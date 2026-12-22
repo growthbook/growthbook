@@ -3,6 +3,7 @@ import {
   isWarehouseImportSupported,
   checkWarehouseImportPopulation,
   getDefaultImportDateRange,
+  type DefaultImportDateRange,
 } from "shared/saved-group-warehouse-imports";
 import {
   attachPopulationStepSource,
@@ -14,11 +15,7 @@ import {
   isResourceAvailableTo,
 } from "shared/util";
 import type { DataSourceInterfaceWithParams } from "shared/types/datasource";
-import type {
-  ExplorationDateRange,
-  PopulationInterface,
-  PopulationStep,
-} from "shared/validators";
+import type { PopulationInterface, PopulationStep } from "shared/validators";
 
 type ImportPopulation = Pick<
   PopulationInterface,
@@ -39,7 +36,7 @@ export type PopulationImportOption = {
   population: ImportPopulation;
   /** The identifier types it can be imported by, in its own order. */
   units: string[];
-  defaultDateRange: ExplorationDateRange;
+  defaultDateRange: DefaultImportDateRange;
   memberLimit: number;
 };
 

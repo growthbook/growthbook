@@ -191,11 +191,14 @@ describe("getPopulationImportOptions", () => {
 
     expect(options.map((o) => o.defaultDateRange)).toEqual([
       {
-        predefined: "customDateRange",
-        startDate: "2026-02-01T10:00:00.000Z",
-        endDate: "2026-03-01T10:00:00.000Z",
+        basis: "experimentPhase",
+        dateRange: {
+          predefined: "customDateRange",
+          startDate: "2026-02-01T10:00:00.000Z",
+          endDate: "2026-03-01T10:00:00.000Z",
+        },
       },
-      { predefined: "last30Days" },
+      { basis: "recentDays", dateRange: { predefined: "last30Days" } },
     ]);
   });
 

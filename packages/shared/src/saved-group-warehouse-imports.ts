@@ -122,19 +122,28 @@ export function checkWarehouseImportPopulation<
   return resolved;
 }
 
+/** The range an import starts on, and what it follows from. */
+export type DefaultImportDateRange = {
+  basis: "recentDays" | "experimentPhase";
+  dateRange: ExplorationDateRange;
+};
+
 export function getDefaultImportDateRange(
   population: ResolvedPopulationStep,
   now: Date,
-): ExplorationDateRange {
+): DefaultImportDateRange {
   switch (population.type) {
     case "factTable":
-      return { predefined: "last30Days" };
+      return { basis: "recentDays", dateRange: { predefined: "last30Days" } };
     // Its period holds every member, however long ago it ended.
     case "experimentExposure":
       return {
-        predefined: "customDateRange",
-        startDate: population.period.startDate.toISOString(),
-        endDate: (population.period.endDate ?? now).toISOString(),
+        basis: "experimentPhase",
+        dateRange: {
+          predefined: "customDateRange",
+          startDate: population.period.startDate.toISOString(),
+          endDate: (population.period.endDate ?? now).toISOString(),
+        },
       };
   }
 }

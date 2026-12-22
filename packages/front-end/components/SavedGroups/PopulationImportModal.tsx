@@ -83,7 +83,11 @@ export default function PopulationImportModal({
   const selected =
     options.find((o) => o.population.id === populationId) ?? options[0];
   const dateRange: ExplorationDateRange = chosenDateRange ??
-    selected?.defaultDateRange ?? { predefined: "last30Days" };
+    selected?.defaultDateRange.dateRange ?? { predefined: "last30Days" };
+  const phaseDates =
+    selected?.defaultDateRange.basis === "experimentPhase"
+      ? calculateProductAnalyticsDateRange(selected.defaultDateRange.dateRange)
+      : null;
   const selectedUnit =
     unit !== null && selected?.units.includes(unit) ? unit : selected?.units[0];
   const resolvedDates = calculateProductAnalyticsDateRange(dateRange);
@@ -250,6 +254,25 @@ export default function PopulationImportModal({
                   {formatUtcDate(resolvedDates.endDate)} (UTC). Imports up to{" "}
                   {selected.memberLimit.toLocaleString("en-US")} members.
                 </Text>
+                {phaseDates &&
+                  (chosenDateRange === null ? (
+                    <Text size="sm" color="text-low">
+                      These are the experiment&apos;s phase dates, which cover
+                      everyone it exposed.
+                    </Text>
+                  ) : (
+                    <Callout status="info" size="sm">
+                      This range replaces the experiment&apos;s phase dates (
+                      {formatUtcDate(phaseDates.startDate)} –{" "}
+                      {formatUtcDate(phaseDates.endDate)}). Units exposed
+                      outside it aren&apos;t imported.{" "}
+                      {!disabled && (
+                        <Link onClick={() => setChosenDateRange(null)}>
+                          Reset to phase dates
+                        </Link>
+                      )}
+                    </Callout>
+                  ))}
               </Flex>
             </Flex>
           )}
