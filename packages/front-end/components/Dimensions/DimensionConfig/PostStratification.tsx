@@ -415,7 +415,7 @@ function PostStratificationContent({
                 gap="4"
               >
                 <Flex direction="column" gap="1">
-                  <Heading as="h2" size="sm" mb="0">
+                  <Heading as="h2" size="xs" mb="0">
                     <LabelWithHelp
                       label="Cell Limit"
                       help="A cell is one combination of a variation and a value of each dimension, like Control · US · Chrome. Each dimension also gets one extra value for everything else."
