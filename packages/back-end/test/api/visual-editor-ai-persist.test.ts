@@ -105,6 +105,10 @@ describe("visual editor AI edit — persist", () => {
         },
       },
       hasPremiumFeature: () => true,
+      models: {
+        projects: { getAll: async () => [] },
+        contextualBandits: { getByIds: async () => [] },
+      },
       throwBadRequestError: (message: string) => {
         throw new BadRequestError(message);
       },
@@ -268,6 +272,15 @@ describe("visual editor AI edit — persist", () => {
       const saved = await readVisualChange();
       expect(saved.domMutations).toHaveLength(1);
       expect(saved.js).toBe("existing();");
+    });
+
+    it("tells the extension when it connects", async () => {
+      const bootstrap = () =>
+        request(app).get("/api/v1/visual-editor/bootstrap");
+
+      expect((await bootstrap()).body.customJsAllowed).toBe(false);
+      useOrg(org);
+      expect((await bootstrap()).body.customJsAllowed).toBe(true);
     });
 
     it("refuses a design insert before calling the model", async () => {
