@@ -25,47 +25,32 @@ export const postCodeRefs = createApiRequestHandler(postCodeRefsValidator)(
 
     const requestedFeatures = new Set(Object.keys(refsByFeature));
 
-    let featuresToRemove: string[] = [];
+    const missingFeatures = deleteMissing
+      ? existingFeatures.filter((feature) => !requestedFeatures.has(feature))
+      : [];
 
-    if (deleteMissing) {
-      featuresToRemove = existingFeatures.filter(
-        (feature) => !requestedFeatures.has(feature),
-      );
-    }
-
-    // Require write access to every feature being upserted or cleared before
-    // touching the collection. Code ref flag keys equal feature ids. Resolve the
-    // project of each existing feature (regardless of the caller's read access)
-    // so a feature in a project the caller can't reach is still checked against
-    // that project — not silently treated as a non-existent key.
-    const affectedFeatureIds = [
-      ...new Set([...requestedFeatures, ...featuresToRemove]),
-    ];
-    const featureProjects = await getFeatureProjectsByIds(
-      req.context,
-      affectedFeatureIds,
-    );
+    // Ignores read access, so a flag the caller can't see isn't taken as unknown.
+    const featureProjects = await getFeatureProjectsByIds(req.context, [
+      ...requestedFeatures,
+      ...missingFeatures,
+    ]);
     const { permissions } = req.context;
     // An unknown flag could later be created in any project.
     const canWriteUnknownFlags =
       permissions.canCreateFeature({}, NO_ENVIRONMENT_BINDING) ||
       permissions.getProjectsWithPermission("manageCodeRefs", []) === null;
-    const cannotWriteAll = affectedFeatureIds.some((featureId) => {
-      if (featureProjects.has(featureId)) {
-        // Existing feature: require write access to its project.
-        return !permissions.canManageCodeRefs({
-          project: featureProjects.get(featureId),
-        });
-      }
-      if (requestedFeatures.has(featureId)) {
-        return !canWriteUnknownFlags;
-      }
-      // Clearing the refs of a deleted feature has no project to gate on.
-      return false;
-    });
-    if (cannotWriteAll) {
+    const canWrite = (featureId: string) =>
+      featureProjects.has(featureId)
+        ? permissions.canManageCodeRefs({
+            project: featureProjects.get(featureId),
+          })
+        : canWriteUnknownFlags;
+
+    if (![...requestedFeatures].every(canWrite)) {
       permissions.throwPermissionError();
     }
+    // Flags the caller can't submit aren't known to be missing.
+    const featuresToRemove = missingFeatures.filter(canWrite);
 
     if (deleteMissing) {
       // Remove references for features not in the request by setting empty refs

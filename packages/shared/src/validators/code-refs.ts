@@ -93,7 +93,7 @@ export const postCodeRefsValidator = {
     .object({
       deleteMissing: booleanQueryField
         .describe(
-          "Whether to delete code references that are no longer present in the submitted data",
+          "Whether to delete code references that are no longer present in the submitted data. References for Feature Flags the API key can't manage are kept.",
         )
         .meta({ default: false }),
     })

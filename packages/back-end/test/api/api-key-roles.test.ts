@@ -179,6 +179,33 @@ describe("the Code References role", () => {
     expect((await submitRefs(["not_a_flag"])).status).toBe(403);
   });
 
+  it("clears missing references only for flags the key can manage", async () => {
+    await actAsKey("gbDefault_codeRefs");
+    await submitRefs(["flag_global", "flag_a", "flag_b", "deleted_flag"]);
+    const clearAll = async () => {
+      const res = await submitRefs([], "?deleteMissing=true");
+      const stored = await collection("featurecoderefs")
+        .find({ "refs.0": { $exists: true } })
+        .toArray();
+      return {
+        cleared: res.body.featuresUpdated,
+        kept: stored.map(({ feature }) => feature).sort(),
+      };
+    };
+    const kept = ["deleted_flag", "flag_b", "flag_global"];
+
+    await actAsKey("noaccess", [
+      { project: "prj_a", ...rule("gbDefault_codeRefs") },
+    ]);
+    expect(await clearAll()).toEqual({
+      cleared: ["flag_a"],
+      kept,
+    });
+
+    await actAsKey("readonly");
+    expect(await clearAll()).toEqual({ cleared: [], kept });
+  });
+
   it("can't submit unknown flags when a Project is off limits", async () => {
     await actAsKey("gbDefault_codeRefs");
     expect((await submitRefs(["not_a_flag"])).status).toBe(200);
