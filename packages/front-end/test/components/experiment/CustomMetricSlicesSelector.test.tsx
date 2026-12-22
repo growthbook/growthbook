@@ -1,40 +1,82 @@
 import React from "react";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
-import { describe, it, beforeEach, vi, expect } from "vitest";
+import { describe, it, vi, expect } from "vitest";
 import { TooltipProvider } from "@radix-ui/react-tooltip";
 import type { CustomMetricSlice } from "shared/validators";
+import type {
+  FactMetricInterface,
+  FactTableDefinition,
+} from "shared/types/fact-table";
 import CustomMetricSlicesSelector from "@/components/Experiment/CustomMetricSlicesSelector";
-import { useDefinitions } from "@/services/DefinitionsContext";
+import {
+  DefinitionsContext,
+  useDefinitions,
+} from "@/services/DefinitionsContext";
 import { RadixTheme } from "@/services/RadixTheme";
+import { UserContext, useUser } from "@/services/UserContext";
 
-vi.mock("@/services/DefinitionsContext", () => ({
-  useDefinitions: vi.fn(),
-}));
+const factMetric = {
+  id: "fact__purchases",
+  metricType: "mean",
+  numerator: { factTableId: "ftb_events" },
+} as FactMetricInterface;
 
-vi.mock("@/services/UserContext", () => ({
-  useUser: () => ({ hasCommercialFeature: () => true }),
-}));
+const factTable = {
+  id: "ftb_events",
+  userIdTypes: ["user_id"],
+  columns: [
+    { column: "country", name: "Country", datatype: "string" },
+    {
+      column: "browser",
+      name: "Browser",
+      datatype: "string",
+      topValues: ["Chrome", "Safari"],
+    },
+  ],
+} as FactTableDefinition;
 
 const existingSlice: CustomMetricSlice = {
   slices: [{ column: "country", levels: ["US"] }],
 };
 
+function Providers({ children }: { children: React.ReactNode }) {
+  const user = useUser();
+  const definitions = useDefinitions();
+  return (
+    <UserContext.Provider
+      value={{
+        ...user,
+        hasCommercialFeature: (feature) => feature === "metric-slices",
+      }}
+    >
+      <DefinitionsContext.Provider
+        value={{
+          ...definitions,
+          factMetrics: [factMetric],
+          factTables: [factTable],
+        }}
+      >
+        <RadixTheme>
+          <TooltipProvider>{children}</TooltipProvider>
+        </RadixTheme>
+      </DefinitionsContext.Provider>
+    </UserContext.Provider>
+  );
+}
+
 function renderInForm(setCustomMetricSlices: (s: CustomMetricSlice[]) => void) {
   const onSubmit = vi.fn((e: React.FormEvent) => e.preventDefault());
   render(
-    <RadixTheme>
-      <TooltipProvider>
-        <form onSubmit={onSubmit}>
-          <CustomMetricSlicesSelector
-            goalMetrics={["fact__purchases"]}
-            secondaryMetrics={[]}
-            guardrailMetrics={[]}
-            customMetricSlices={[existingSlice]}
-            setCustomMetricSlices={setCustomMetricSlices}
-          />
-        </form>
-      </TooltipProvider>
-    </RadixTheme>,
+    <form onSubmit={onSubmit}>
+      <CustomMetricSlicesSelector
+        goalMetrics={[factMetric.id]}
+        secondaryMetrics={[]}
+        guardrailMetrics={[]}
+        customMetricSlices={[existingSlice]}
+        setCustomMetricSlices={setCustomMetricSlices}
+      />
+    </form>,
+    { wrapper: Providers },
   );
   return onSubmit;
 }
@@ -48,35 +90,6 @@ async function startSliceOn(column: string) {
 }
 
 describe("CustomMetricSlicesSelector Enter key", () => {
-  beforeEach(() => {
-    // @ts-expect-error - partial mock
-    vi.mocked(useDefinitions).mockReturnValue({
-      metricGroups: [],
-      factMetrics: [
-        {
-          id: "fact__purchases",
-          metricType: "mean",
-          numerator: { factTableId: "ftb_events" },
-        },
-      ],
-      factTables: [
-        {
-          id: "ftb_events",
-          userIdTypes: ["user_id"],
-          columns: [
-            { column: "country", name: "Country", datatype: "string" },
-            {
-              column: "browser",
-              name: "Browser",
-              datatype: "string",
-              topValues: ["Chrome", "Safari"],
-            },
-          ],
-        },
-      ],
-    });
-  });
-
   it("saves a typed value instead of submitting the form around it", async () => {
     const setCustomMetricSlices = vi.fn();
     const onSubmit = renderInForm(setCustomMetricSlices);
