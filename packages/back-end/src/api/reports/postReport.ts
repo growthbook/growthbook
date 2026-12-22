@@ -12,7 +12,10 @@ import { getLatestSuccessfulSnapshot } from "back-end/src/models/ExperimentSnaps
 import { getMetricMap } from "back-end/src/models/MetricModel";
 import { getFactTableMap } from "back-end/src/models/FactTableModel";
 import { createReport, updateReport } from "back-end/src/models/ReportModel";
-import { createReportSnapshot } from "back-end/src/services/reports";
+import {
+  createReportSnapshot,
+  reportBaseSnapshotType,
+} from "back-end/src/services/reports";
 import { validateReportDimension } from "back-end/src/services/snapshotDimension";
 import {
   resolveOwnerEmail,
@@ -79,9 +82,7 @@ export const postReport = createApiRequestHandler(postReportValidator)(async (
     context: req.context,
     experiment: experiment.id,
     phase: phaseIndex,
-    // Analyses of an older phase are typed "exploratory", so restricting to
-    // "standard" would hide a snapshot the caller just asked for.
-    type: phase === undefined ? "standard" : undefined,
+    type: reportBaseSnapshotType(phaseIndex, experiment.phases.length),
   });
   if (!latestSnapshot) {
     throw new Error(

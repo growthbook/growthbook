@@ -50,6 +50,7 @@ import {
   ExperimentSnapshotInterface,
   ExperimentSnapshotSettings,
   MetricForSnapshot,
+  SnapshotType,
 } from "shared/types/experiment-snapshot";
 import { OrganizationSettings } from "shared/types/organization";
 import { MetricInterface } from "shared/types/metric";
@@ -440,7 +441,7 @@ export async function createReportSnapshot({
         context,
         experiment: experiment.id,
         phase: recoveryPhase,
-        type: "standard",
+        type: reportBaseSnapshotType(recoveryPhase, experiment.phases.length),
       })) || undefined;
     if (!snapshotData)
       throw new Error("Unable to create snapshot for report: no data");
@@ -604,6 +605,17 @@ export async function createReportSnapshot({
   });
 
   return snapshot;
+}
+
+// getSnapshotType stores any analysis of a non-latest phase as "exploratory",
+// so filtering those to "standard" would hide every snapshot of that phase.
+// Keyed on the phase itself, not on how the caller named it, so the same
+// phase resolves the same way through every entry point.
+export function reportBaseSnapshotType(
+  phaseIndex: number,
+  phaseCount: number,
+): SnapshotType | undefined {
+  return phaseIndex === phaseCount - 1 ? "standard" : undefined;
 }
 
 // Reports saved before the index was recorded fall back to their snapshot's

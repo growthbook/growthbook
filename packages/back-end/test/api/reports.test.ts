@@ -194,8 +194,8 @@ describe("reports API phase selection", () => {
 
       expect(response.status).toBe(200);
 
-      // The base snapshot is looked up on the requested phase. Analyses of an
-      // older phase are typed "exploratory", so the type filter must be off.
+      // Phase 0 is not the latest, and analyses of an older phase are stored
+      // as "exploratory", so the lookup must not filter them out.
       expect(getLatestSuccessfulSnapshot).toHaveBeenCalledWith(
         expect.objectContaining({ phase: 0, type: undefined }),
       );
@@ -237,6 +237,32 @@ describe("reports API phase selection", () => {
       expect(
         response.body.report.experimentMetadata.variations.map((v) => v.weight),
       ).toEqual(PHASE_1_WEIGHTS);
+    });
+
+    it("looks the latest phase up the same way whether or not it was named", async () => {
+      getExperimentById.mockResolvedValue(experiment);
+      getLatestSuccessfulSnapshot.mockResolvedValue({
+        id: "snp_1",
+        phase: 1,
+        status: "success",
+        settings: {},
+      });
+
+      for (const body of [
+        { experimentId: experiment.id },
+        { experimentId: experiment.id, phase: 1 },
+      ]) {
+        getLatestSuccessfulSnapshot.mockClear();
+        const response = await request(app)
+          .post("/api/v1/reports")
+          .send(body)
+          .set("Authorization", "Bearer foo");
+
+        expect(response.status).toBe(200);
+        expect(getLatestSuccessfulSnapshot).toHaveBeenCalledWith(
+          expect.objectContaining({ phase: 1, type: "standard" }),
+        );
+      }
     });
 
     it("rejects a phase the experiment does not have", async () => {
@@ -303,6 +329,47 @@ describe("reports API phase selection", () => {
       // The untouched phase must survive byte-for-byte: writing here is the
       // silent no-op this endpoint used to perform on a non-latest report.
       expect(saved.phases[1]).toEqual(phases[1]);
+    });
+
+    it("falls back to the snapshot's phase for a report saved without an index", async () => {
+      getReportById.mockResolvedValue(reportDoc(undefined));
+      assertCanUpdateReport.mockResolvedValue(experiment);
+      findSnapshotById.mockResolvedValue({
+        id: "snp_1",
+        phase: 0,
+        status: "running",
+      });
+
+      const response = await request(app)
+        .put("/api/v1/reports/rep_1/settings")
+        .send({ coverage: 0.25 })
+        .set("Authorization", "Bearer foo");
+
+      expect(response.status).toBe(200);
+
+      const saved = updateReport.mock.calls[0][2].experimentMetadata;
+      expect(saved.phases[0].coverage).toBe(0.25);
+      expect(saved.phases[1]).toEqual(phases[1]);
+    });
+
+    it("writes to the last phase when neither the report nor a snapshot names one", async () => {
+      getReportById.mockResolvedValue({
+        ...reportDoc(undefined),
+        snapshot: "",
+      });
+      assertCanUpdateReport.mockResolvedValue(experiment);
+
+      const response = await request(app)
+        .put("/api/v1/reports/rep_1/settings")
+        .send({ coverage: 0.25 })
+        .set("Authorization", "Bearer foo");
+
+      expect(response.status).toBe(200);
+
+      const saved = updateReport.mock.calls[0][2].experimentMetadata;
+      expect(saved.phases[1].coverage).toBe(0.25);
+      expect(saved.phases[0]).toEqual(phases[0]);
+      expect(findSnapshotById).not.toHaveBeenCalled();
     });
   });
 });
