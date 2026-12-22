@@ -323,8 +323,7 @@ export default function DimensionsList() {
             </Heading>
             <Text as="div" color="text-low">
               Experiment unit properties, like country or browser, that
-              experiment results can be broken down by. Pre-computed dimensions
-              are ready on every results update.{" "}
+              experiment results can be broken down by.{" "}
               {!isManagedWarehouse &&
                 "Add Exposure Dimensions as columns in your assignment queries. "}
               <DocLink docSection="dimensions">View docs</DocLink>
