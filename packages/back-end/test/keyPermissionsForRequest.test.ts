@@ -16,6 +16,7 @@ const org = {
     { id: "u_team_engineer", role: "readonly", teams: ["t_eng"] },
     { id: "u_engineer", role: "engineer" },
   ],
+  customRoles: [{ id: "all_hooks", policies: ["CustomHooksFullAccess"] }],
 } as unknown as OrganizationInterface;
 
 const teams = [
@@ -68,6 +69,14 @@ describe("getKeyPermissionsForRequest", () => {
         restrictedProjects: [],
       }),
     ).toBeUndefined();
+  });
+
+  it("keeps a Feature Flag's hooks when key and member hold them through different policies", () => {
+    const permissions = new Permissions(
+      forRequest(key(rule("all_hooks")), "u_engineer"),
+    );
+    expect(permissions.canManageFeatureCustomHooks({ project: "" })).toBe(true);
+    expect(permissions.canCreateCustomHook({ projects: [] })).toBe(false);
   });
 
   it("keeps a System key's own role", () => {

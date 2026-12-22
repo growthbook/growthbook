@@ -30,8 +30,8 @@ Can be granted for all projects or specific projects:
 - `targetFeatures` — deliver a Feature Flag into another project via Targeting
   Projects; checked in the ADDED project (`canTargetFeatureProjects`,
   `holdsTargetingDestination`), unscoped for "all projects"
-- `manageCustomHooks` — Custom Hooks of any scope; `manageFeatureCustomHooks` and
-  `manageExperimentCustomHooks` cover hooks scoped to one entity in the Project
+- `manageFeatureCustomHooks`, `manageExperimentCustomHooks` — Custom Hooks scoped
+  to one Feature Flag or experiment; `manageCustomHooks` — every other scope
 - `editSavedGroupDrafts`, `reviewSavedGroups`, `publishSavedGroups`,
   `revertSavedGroups`, `createSavedGroups`, `deleteSavedGroups`,
   `bypassApprovalSavedGroups`

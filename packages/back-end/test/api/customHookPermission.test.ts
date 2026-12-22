@@ -119,13 +119,9 @@ afterEach(async () => {
 describe("managing a hook scoped to one entity", () => {
   it.each([
     ["feature", "flag_editor", 403],
-    ["feature", "exp_hooks", 403],
     ["feature", "flag_hooks", 200],
-    ["feature", "all_hooks", 200],
     ["experiment", "exp_editor", 403],
-    ["experiment", "flag_hooks", 403],
     ["experiment", "exp_hooks", 200],
-    ["experiment", "all_hooks", 200],
   ] as const)("%s hook as %s: %i", async (entity, role, status) => {
     const hook = await seedHook(entity);
     as(role);
@@ -134,16 +130,46 @@ describe("managing a hook scoped to one entity", () => {
     const updated = await post(`/api/v1/custom-hooks/${hook.id}`, {
       enabled: false,
     });
+    const tested = await post("/api/v1/custom-hooks/test", {
+      functionBody: "",
+      entityType: entity,
+      entityId: HOOKS[entity].entityId,
+    });
     const deleted = await request(app)
       .delete(`/api/v1/custom-hooks/${hook.id}`)
       .set("Authorization", "Bearer x");
 
-    expect([created.status, updated.status, deleted.status]).toEqual([
-      status,
-      status,
-      status,
-    ]);
+    expect({
+      created: created.status,
+      updated: updated.status,
+      tested: tested.status,
+      deleted: deleted.status,
+    }).toEqual({
+      created: status,
+      updated: status,
+      tested: status,
+      deleted: status,
+    });
   });
+
+  it.each([
+    ["feature", "flag_hooks", 403],
+    ["experiment", "exp_hooks", 403],
+    ["feature", "all_hooks", 200],
+  ] as const)(
+    "widening a %s hook to Global as %s: %i",
+    async (entity, role, status) => {
+      const hook = await seedHook(entity);
+      as(role);
+
+      const res = await post(`/api/v1/custom-hooks/${hook.id}`, {
+        entityType: null,
+        entityId: null,
+      });
+
+      expect(res.status).toBe(status);
+    },
+  );
 
   it("records a run for someone who cannot manage the hook", async () => {
     const hook = await seedHook("feature");

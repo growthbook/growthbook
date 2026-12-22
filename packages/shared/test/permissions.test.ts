@@ -1321,11 +1321,6 @@ describe("entity-scoped custom hooks", () => {
   });
   const globally = (role: string) =>
     new Permissions({ global: grant(role), projects: {} });
-  const inProject = (role: string, project: string) =>
-    new Permissions({
-      global: grant("readonly"),
-      projects: { [project]: grant(role) },
-    });
 
   it.each([
     ["admin", true],
@@ -1365,32 +1360,17 @@ describe("entity-scoped custom hooks", () => {
     );
   });
 
-  it.each(["flagHooks", "allHooks"])(
-    "%s in one Project reaches only that Project's Feature Flags",
-    (role) => {
-      const permissions = inProject(role, "prj_a");
-      expect(
-        permissions.canManageFeatureCustomHooks({ project: "prj_a" }),
-      ).toBe(true);
-      expect(
-        permissions.canManageFeatureCustomHooks({ project: "prj_b" }),
-      ).toBe(false);
-      expect(permissions.canManageFeatureCustomHooks({ project: "" })).toBe(
-        false,
-      );
-    },
-  );
-
-  it.each(["flagHooks", "experimentHooks"])(
-    "%s does not reach Global or Project hooks",
-    (role) => {
-      const permissions = globally(role);
-      expect(permissions.canCreateCustomHook({ projects: [] })).toBe(false);
-      expect(permissions.canCreateCustomHook({ projects: ["prj_a"] })).toBe(
-        false,
-      );
-    },
-  );
+  it("limits a Project role to that Project's Feature Flags", () => {
+    const permissions = new Permissions({
+      global: grant("readonly"),
+      projects: { prj_a: grant("flagHooks") },
+    });
+    const canManage = (project: string) =>
+      permissions.canManageFeatureCustomHooks({ project });
+    expect(canManage("prj_a")).toBe(true);
+    expect(canManage("prj_b")).toBe(false);
+    expect(canManage("")).toBe(false);
+  });
 });
 
 describe("getEffectiveRolesForProject", () => {

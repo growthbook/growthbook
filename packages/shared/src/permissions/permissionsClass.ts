@@ -2046,28 +2046,20 @@ export class Permissions {
   public canManageFeatureCustomHooks = (
     feature: Pick<FeatureInterface, "project">,
   ): boolean => {
-    return this.canManageEntityCustomHooks(feature, "manageFeatureCustomHooks");
+    return this.checkProjectFilterPermission(
+      { projects: feature.project ? [feature.project] : [] },
+      "manageFeatureCustomHooks",
+    );
   };
 
   public canManageExperimentCustomHooks = (
     experiment: Pick<ExperimentInterface, "project">,
   ): boolean => {
-    return this.canManageEntityCustomHooks(
-      experiment,
+    return this.checkProjectFilterPermission(
+      { projects: experiment.project ? [experiment.project] : [] },
       "manageExperimentCustomHooks",
     );
   };
-
-  private canManageEntityCustomHooks(
-    entity: { project?: string },
-    permission: "manageFeatureCustomHooks" | "manageExperimentCustomHooks",
-  ): boolean {
-    const projects = { projects: entity.project ? [entity.project] : [] };
-    return (
-      this.checkProjectFilterPermission(projects, permission) ||
-      this.checkProjectFilterPermission(projects, "manageCustomHooks")
-    );
-  }
 
   public canCreateEventForwarderConfig = (
     config: Pick<EventForwarderConfigInterface, "projects">,

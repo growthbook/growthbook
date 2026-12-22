@@ -162,8 +162,7 @@ export const POLICY_PERMISSION_MAP: Record<Policy, Permission[]> = {
   // Deliver other projects' Feature Flags into this one via Targeting Projects.
   // Features only: Configs and Constants have no targeting projects.
   FlagsTarget: ["readData", "targetFeatures"],
-  // Features only: Config hooks take `manageCustomHooks`. Apart from Edit
-  // because a hook change is live at once, with no draft or review.
+  // Features only: Config hooks take `manageCustomHooks`.
   FlagsCustomHooks: ["readData", "manageFeatureCustomHooks"],
   FlagsRevert: [
     "readData",
@@ -360,7 +359,12 @@ export const POLICY_PERMISSION_MAP: Record<Policy, Permission[]> = {
   GeneralDashboardsFullAccess: ["readData", "manageGeneralDashboards"],
   SqlExplorerFullAccess: ["readData", "runSqlExplorerQueries"],
   HoldoutsFullAccess: ["readData", "createAnalyses", "runQueries"],
-  CustomHooksFullAccess: ["readData", "manageCustomHooks"],
+  CustomHooksFullAccess: [
+    "readData",
+    "manageCustomHooks",
+    "manageFeatureCustomHooks",
+    "manageExperimentCustomHooks",
+  ],
   ManageOfficialResources: [
     "readData",
     "manageOfficialResources",
