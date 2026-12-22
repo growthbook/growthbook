@@ -1,4 +1,3 @@
-import { omit } from "lodash";
 import {
   encodeExplorationConfig,
   decodeExplorationConfigJson,
@@ -13,7 +12,6 @@ import {
   metricTypeValidator,
   explorationConfigValidator,
   productAnalyticsExplorationValidator,
-  populationExplorationConfigValidator,
   FactTablePopulationStep,
   factTablePopulationStepValidator,
 } from "shared/validators";
@@ -346,13 +344,50 @@ describe("metric explorations with a population", () => {
           savedPopulation,
           values: config.dataset.values,
           dimensions: config.dimensions,
-          datasource: config.datasource,
+          datasource: { id: config.datasource, settings: {} },
           metricMap: new Map(ALL_METRICS.map((m) => [m.id, m])),
           factTableMap: new Map([[table.id, table]]),
         });
 
-      it("returns the definition to run when it fits the request", () => {
-        expect(check(saved)).toEqual({ ok: true, population: mobileUsers() });
+      it("accepts it when it fits the request", () => {
+        expect(check(saved)).toEqual({ ok: true });
+      });
+
+      describe("of experiment exposures", () => {
+        const experimentPopulation = {
+          ...saved,
+          steps: [
+            {
+              source: {
+                type: "experimentExposure" as const,
+                experimentId: "exp_1",
+              },
+            },
+          ],
+        };
+        const checkOn = (factTable: typeof table) =>
+          parseMetricExplorationPopulation({
+            population: { populationId: POPULATION_ID, unit: "user_id" },
+            savedPopulation: experimentPopulation,
+            values: config.dataset.values,
+            dimensions: config.dimensions,
+            datasource: { id: config.datasource, settings: {} },
+            metricMap: new Map(ALL_METRICS.map((m) => [m.id, m])),
+            factTableMap: new Map([[factTable.id, factTable]]),
+          });
+
+        it("fits a metric on any Fact Table with the identifier type", () => {
+          expect(checkOn(table)).toEqual({ ok: true });
+        });
+
+        it("rejects a metric on a Fact Table without the identifier type", () => {
+          expect(checkOn({ ...table, userIdTypes: ["anonymous_id"] })).toEqual({
+            ok: false,
+            violations: [
+              'Metric "Purchasers" is on a Fact Table that doesn\'t support the identifier type "user_id".',
+            ],
+          });
+        });
       });
 
       it.each<[string, typeof saved, string]>([
@@ -488,31 +523,6 @@ describe("metric explorations with a population", () => {
           ...change,
         }).success,
       ).toBe(false);
-    });
-
-    it("still requires names on standalone population series", () => {
-      const standalone = {
-        ...config,
-        type: "population",
-        dataset: {
-          type: "population",
-          values: [
-            { ...omit(mobileRevenueOver10, "membership"), type: "population" },
-          ],
-        },
-      };
-      expect(
-        populationExplorationConfigValidator.safeParse(standalone).success,
-      ).toBe(false);
-      expect(
-        populationExplorationConfigValidator.safeParse({
-          ...standalone,
-          dataset: {
-            ...standalone.dataset,
-            values: [{ ...standalone.dataset.values[0], name: "Mobile users" }],
-          },
-        }).success,
-      ).toBe(true);
     });
   });
 

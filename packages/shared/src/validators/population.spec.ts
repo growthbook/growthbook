@@ -24,6 +24,8 @@ export const populationApiSpec = {
     update: ["other.write"],
     delete: ["other.write"],
   },
+  // prod-api logs don't reach Datadog, so Sentry is where a refusal's reason shows.
+  reportRejections: { create: true, update: true, delete: true },
   crudValidatorOverrides: {
     list: {
       paramsSchema: z.never(),
