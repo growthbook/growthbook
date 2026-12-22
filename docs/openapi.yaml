@@ -35931,6 +35931,9 @@ paths:
     post:
       operationId: postFactMetric
       summary: Create a single fact metric
+      description: >-
+        Accepts some legacy metric field names. See [Legacy Names on the Fact
+        Metrics API](/app/metrics/legacy#legacy-names-on-the-fact-metrics-api).
       tags:
         - fact-metrics
       requestBody:
@@ -36738,6 +36741,9 @@ paths:
     post:
       operationId: updateFactMetric
       summary: Update a single fact metric
+      description: >-
+        Accepts some legacy metric field names. See [Legacy Names on the Fact
+        Metrics API](/app/metrics/legacy#legacy-names-on-the-fact-metrics-api).
       tags:
         - fact-metrics
       parameters:
