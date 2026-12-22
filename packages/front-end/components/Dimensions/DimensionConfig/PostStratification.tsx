@@ -681,7 +681,18 @@ function QuerySection({
                           </Flex>
                         </TableCell>
                         <TableCell>
-                          <TruncatedText text={row.column} maxWidth={280} />
+                          <Link
+                            href={getDimensionDetailPath(
+                              datasource.id,
+                              row.dimension,
+                            )}
+                          >
+                            <TruncatedText
+                              text={row.column}
+                              maxWidth={280}
+                              focusable={false}
+                            />
+                          </Link>
                         </TableCell>
                         <TableCell justify="end">
                           <Text color="text-low">{row.values}</Text>
@@ -759,11 +770,13 @@ function QuerySection({
                     </Flex>
                   </TableCell>
                   <TableCell>
-                    <TruncatedText
-                      text={column}
-                      maxWidth={280}
-                      color="text-low"
-                    />
+                    <Link href={getDimensionDetailPath(datasource.id, key)}>
+                      <TruncatedText
+                        text={column}
+                        maxWidth={280}
+                        focusable={false}
+                      />
+                    </Link>
                   </TableCell>
                   <TableCell justify="end">
                     {hasValues ? (
