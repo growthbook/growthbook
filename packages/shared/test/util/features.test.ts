@@ -43,6 +43,7 @@ import {
   extractConditionAttributeKeys,
   findUnregisteredAttributes,
   categorizeUnregisteredAttributes,
+  getUnregisteredAttributesError,
   getRequireRegisteredAttributesSettings,
   ruleAppliesToEnv,
   ruleProjectScope,
@@ -5039,5 +5040,81 @@ describe("draftHasChangesOutsideTargetRef", () => {
       prerequisites: [{ id: "feat_x", condition: '{"value": true}' }],
     });
     expect(draftHasChangesOutsideTargetRef(draft, live, isTarget)).toBe(true);
+  });
+});
+
+describe("getUnregisteredAttributesError with an existing rule", () => {
+  const attributeSchema = [
+    { property: "only_a", datatype: "string" as const, projects: ["a"] },
+    { property: "a_and_b", datatype: "string" as const, projects: ["a", "b"] },
+  ];
+  const save = ({
+    from,
+    to,
+    condition = '{"only_a": "x"}',
+    match = "all",
+    requireProjectScoping = true,
+  }: {
+    from: string[] | null;
+    to: string[] | null;
+    condition?: string;
+    match?: "any" | "all";
+    requireProjectScoping?: boolean;
+  }) =>
+    getUnregisteredAttributesError({
+      label: "rule",
+      parts: { condition },
+      existing: { condition, scopeProjects: from },
+      attributeSchema,
+      requireRegisteredAttributes: { isOn: true, requireProjectScoping },
+      projects: to,
+      match,
+    });
+
+  it("keeps a rule that already breaks the setting editable", () => {
+    expect(save({ from: ["a", "b"], to: ["a", "b"] })).toBeNull();
+    expect(save({ from: ["b", "c"], to: ["b"] })).toBeNull();
+    expect(
+      save({ from: ["a"], to: ["b"], condition: '{"typo": "x"}' }),
+    ).toBeNull();
+  });
+
+  it("treats a reformatted condition as kept", () => {
+    const error = (condition: string) =>
+      getUnregisteredAttributesError({
+        label: "rule",
+        parts: { condition },
+        existing: { condition: '{"only_a":"x"}', scopeProjects: ["a", "b"] },
+        attributeSchema,
+        requireRegisteredAttributes: {
+          isOn: true,
+          requireProjectScoping: true,
+        },
+        projects: ["a", "b"],
+        match: "all",
+      });
+    expect(error('{\n  "only_a": "x"\n}')).toBeNull();
+    expect(error('{"only_a": "y"}')).toMatch(/only_a/);
+  });
+
+  it("refuses a kept attribute that a gained project lacks", () => {
+    expect(save({ from: ["a"], to: ["a", "b"] })).toMatch(/only_a/);
+    expect(save({ from: ["b"], to: ["b", "c"] })).toMatch(/only_a/);
+    expect(
+      save({ from: ["a"], to: ["a", "b"], condition: '{"a_and_b": "x"}' }),
+    ).toBeNull();
+  });
+
+  it("refuses a kept attribute that narrowing puts out of scope", () => {
+    expect(save({ from: null, to: ["b"] })).toMatch(/only_a/);
+    expect(save({ from: ["a", "b"], to: ["b"], match: "any" })).toMatch(
+      /only_a/,
+    );
+  });
+
+  it("ignores projects when project scoping is off", () => {
+    expect(
+      save({ from: ["a"], to: ["a", "b"], requireProjectScoping: false }),
+    ).toBeNull();
   });
 });

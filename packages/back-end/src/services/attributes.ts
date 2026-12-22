@@ -1,9 +1,9 @@
 import {
-  categorizeUnregisteredAttributes,
-  extractConditionAttributeKeys,
-  formatUnregisteredAttributesError,
+  getAttributeKeysByChange,
   getAttributeProjectMatch,
   getRequireRegisteredAttributesSettings,
+  getUnregisteredAttributesError,
+  type AttributeParts,
   type AttributeProjectMatch,
 } from "shared/util";
 import { updateOrganization } from "back-end/src/models/OrganizationModel";
@@ -42,6 +42,11 @@ export async function removeTagInAttribute(
   });
 }
 
+// Only a rule's scope is exactly the Projects it reaches; other scopes are permissive unions.
+export const ruleAttributeProjectMatch = (
+  context: ReqContext | ApiReqContext,
+): AttributeProjectMatch => getAttributeProjectMatch(context.org.settings);
+
 // Rejects saves that reference attribute keys not declared (and not archived)
 // in the org's attributeSchema. No-op unless the org opts in via
 // `settings.requireRegisteredAttributes`. Mirrors the existing saved-group
@@ -51,78 +56,25 @@ export async function removeTagInAttribute(
 // `condition` must be a raw JSON string — this helper does not validate JSON
 // shape (that's `validateCondition`'s job); it only scans field names after
 // parsing and silently returns if parsing fails.
-type AttributeParts = {
-  hashAttribute?: string | null;
-  fallbackAttribute?: string | null;
-  condition?: string | null;
-};
-
-// When `existingParts` is provided, only validates fields that actually
-// changed — so pre-existing violations don't block unrelated edits.
-// When `project` is provided, attributes scoped to other projects are
-// treated as unregistered (matches the frontend dropdown filtering).
-function getChangedAttributeKeys(
-  parts: AttributeParts,
-  existingParts?: AttributeParts,
-): string[] {
-  const keys: string[] = [];
-
-  const changed = (field: keyof AttributeParts): boolean =>
-    !!parts[field] && (!existingParts || parts[field] !== existingParts[field]);
-
-  if (changed("hashAttribute")) keys.push(parts.hashAttribute!);
-  if (changed("fallbackAttribute")) keys.push(parts.fallbackAttribute!);
-
-  if (changed("condition") && parts.condition !== "{}") {
-    try {
-      const parsed = JSON.parse(parts.condition!);
-      keys.push(...extractConditionAttributeKeys(parsed));
-    } catch {
-      // Unparseable condition — `validateCondition` elsewhere will surface
-      // the JSON error. Don't double-throw here.
-    }
-  }
-
-  return keys;
-}
-
-// Only a rule's scope is exactly the Projects it reaches; other scopes are permissive unions.
-export const ruleAttributeProjectMatch = (
-  context: ReqContext | ApiReqContext,
-): AttributeProjectMatch => getAttributeProjectMatch(context.org.settings);
-
 export function assertRegisteredAttributes(
   context: ReqContext | ApiReqContext,
   parts: AttributeParts,
   label: string,
-  existingParts?: AttributeParts,
+  existing?: AttributeParts & { scopeProjects?: string[] | null },
   project?: string | string[],
   match: AttributeProjectMatch = "any",
 ): void {
-  const { isOn, requireProjectScoping } =
-    getRequireRegisteredAttributesSettings(
+  const error = getUnregisteredAttributesError({
+    label,
+    parts,
+    existing,
+    attributeSchema: context.org.settings?.attributeSchema,
+    requireRegisteredAttributes:
       context.org.settings?.requireRegisteredAttributes,
-    );
-  if (!isOn) return;
-
-  const attributeSchema = context.org.settings?.attributeSchema || [];
-  const keys = getChangedAttributeKeys(parts, existingParts);
-  if (!keys.length) return;
-
-  // Pass `project` to the categorizer only when the org has opted into the
-  // stricter project-scope check; otherwise out-of-project attributes are
-  // bucketed as "registered" and pass.
-  const { unknown, outOfProject } = categorizeUnregisteredAttributes(
-    keys,
-    attributeSchema,
-    requireProjectScoping ? project : undefined,
+    projects: project ? [project].flat() : null,
     match,
-  );
-  if (!unknown.length && !outOfProject.length) return;
-
-  throw new BadRequestError(
-    formatUnregisteredAttributesError(label, { unknown, outOfProject }, match),
-  );
+  });
+  if (error) throw new BadRequestError(error);
 }
 
 export type AttributeScopeLoader = () => Promise<string[] | undefined>;
@@ -143,7 +95,7 @@ export async function assertRegisteredAttributesScoped(
       context.org.settings?.requireRegisteredAttributes,
     );
   if (!isOn) return;
-  if (!getChangedAttributeKeys(parts, existingParts).length) return;
+  if (!getAttributeKeysByChange(parts, existingParts).changed.length) return;
 
   assertRegisteredAttributes(
     context,

@@ -495,7 +495,7 @@ const projects =
 checkRules(feature.id, revision.rules, projects);
 ```
 
-Example: Warn when other flags or experiments depend on the one being edited.
+Example: Warn when other flags or experiments depend on the one being edited. Disable **Incremental Changes Only** for this hook. It is on by default, and it hides the warning on every edit where the dependents were already there before the save.
 
 ```js
 const names = [

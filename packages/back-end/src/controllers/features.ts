@@ -4430,8 +4430,8 @@ export async function putFeatureRule(
       ? environmentIds
       : (existingRule.environments ?? []);
 
-  // Opt-in attribute registration check — only validate fields that actually
-  // changed from the revision so pre-existing violations don't block unrelated edits.
+  // Opt-in attribute registration check — only validate what this save changes
+  // from the revision so pre-existing violations don't block unrelated edits.
   // v2 stores rules in a flat list keyed by id; `existingRule` (above) is the
   // pre-edit baseline for the same rule we're now patching.
   assertRegisteredAttributes(
@@ -4449,6 +4449,11 @@ export async function putFeatureRule(
       fallbackAttribute: (existingRule as { fallbackAttribute?: string })
         .fallbackAttribute,
       condition: existingRule.condition,
+      scopeProjects: getRuleAttributeScopeProjectIds(
+        feature,
+        revision.metadata,
+        existingRule,
+      ),
     },
     getRuleAttributeScopeProjectIds(
       feature,

@@ -3,8 +3,10 @@ import { differenceInDays, subMonths, subWeeks } from "date-fns";
 import { jsonrepair } from "jsonrepair";
 import stringify from "json-stringify-pretty-compact";
 import cloneDeep from "lodash/cloneDeep";
+import difference from "lodash/difference";
 import isEqual from "lodash/isEqual";
 import isPlainObject from "lodash/isPlainObject";
+import uniq from "lodash/uniq";
 import { evalCondition } from "@growthbook/growthbook";
 import {
   ContextualBanditRefRule,
@@ -2951,6 +2953,103 @@ export function formatUnregisteredAttributesError(
     );
   }
   return parts.join("\n");
+}
+
+export type AttributeParts = {
+  hashAttribute?: string | null;
+  fallbackAttribute?: string | null;
+  condition?: string | null;
+};
+
+const parseConditionJSON = (condition: string | null | undefined): unknown => {
+  try {
+    return JSON.parse(condition || "{}");
+  } catch {
+    // Condition validation reports the JSON error.
+    return condition;
+  }
+};
+
+// Splits the attributes a save uses by whether it sets the field naming them.
+export function getAttributeKeysByChange(
+  parts: AttributeParts,
+  existing?: AttributeParts,
+): { changed: string[]; kept: string[] } {
+  const changed: string[] = [];
+  const kept: string[] = [];
+  const bucket = (field: "hashAttribute" | "fallbackAttribute") =>
+    existing && parts[field] === existing[field] ? kept : changed;
+
+  if (parts.hashAttribute) bucket("hashAttribute").push(parts.hashAttribute);
+  if (parts.fallbackAttribute) {
+    bucket("fallbackAttribute").push(parts.fallbackAttribute);
+  }
+  const condition = parseConditionJSON(parts.condition);
+  // The app's condition builder reformats the JSON it loads.
+  const conditionKept =
+    !!existing && isEqual(condition, parseConditionJSON(existing.condition));
+  (conditionKept ? kept : changed).push(
+    ...extractConditionAttributeKeys(condition),
+  );
+  return { changed, kept };
+}
+
+// Null when the save may go ahead. An attribute the save keeps is refused only
+// when a change to the rule's Projects puts it out of scope, so a rule that
+// already breaks the setting stays editable.
+export function getUnregisteredAttributesError({
+  label,
+  parts,
+  existing,
+  attributeSchema,
+  requireRegisteredAttributes,
+  projects,
+  match = "any",
+}: {
+  label: string;
+  parts: AttributeParts;
+  // `scopeProjects` is the scope before the save (null = everywhere); omit it
+  // when the save cannot move the scope.
+  existing?: AttributeParts & { scopeProjects?: string[] | null };
+  attributeSchema: SDKAttributeSchema | undefined;
+  requireRegisteredAttributes:
+    | boolean
+    | RequireRegisteredAttributesSettings
+    | undefined
+    | null;
+  projects: string[] | null;
+  match?: AttributeProjectMatch;
+}): string | null {
+  const { isOn, requireProjectScoping } =
+    getRequireRegisteredAttributesSettings(requireRegisteredAttributes);
+  if (!isOn) return null;
+
+  const { changed, kept } = getAttributeKeysByChange(parts, existing);
+  const scope = (requireProjectScoping && projects) || [];
+  const { unknown, outOfProject } = categorizeUnregisteredAttributes(
+    changed,
+    attributeSchema,
+    scope,
+    match,
+  );
+
+  const previousScope = existing?.scopeProjects;
+  if (previousScope !== undefined) {
+    const outside = (projectIds: string[]) =>
+      categorizeUnregisteredAttributes(kept, attributeSchema, projectIds, match)
+        .outOfProject;
+    const gainsProject =
+      previousScope !== null && scope.some((p) => !previousScope.includes(p));
+    const alreadyOutside = gainsProject ? [] : outside(previousScope ?? []);
+    outOfProject.push(...difference(outside(scope), alreadyOutside));
+  }
+
+  if (!unknown.length && !outOfProject.length) return null;
+  return formatUnregisteredAttributesError(
+    label,
+    { unknown, outOfProject: uniq(outOfProject) },
+    match,
+  );
 }
 
 // Returns the subset of `keys` that are NOT declared as active attributes in

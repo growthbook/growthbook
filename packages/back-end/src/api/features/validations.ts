@@ -1117,13 +1117,13 @@ type RuleAttributeParts = Partial<Pick<FeatureRule, "condition">> & {
   fallbackAttribute?: string;
 };
 
-// With `existing`, only attributes the write changes are checked, so a rule
-// that predates a stricter scope does not block unrelated edits.
+// With `existing`, only attributes the write changes or moves out of scope are
+// checked, so a rule that predates a stricter scope does not block unrelated edits.
 export function validateRuleAttributes(
   rule: RuleAttributeParts,
   context: ApiReqContext,
   project?: string | string[],
-  existing?: RuleAttributeParts,
+  existing?: { rule: RuleAttributeParts; scopeProjects: string[] | null },
 ): void {
   const parts = (r: RuleAttributeParts) => ({
     hashAttribute: r.hashAttribute,
@@ -1134,7 +1134,10 @@ export function validateRuleAttributes(
     context,
     parts(rule),
     "rule",
-    existing ? parts(existing) : undefined,
+    existing && {
+      ...parts(existing.rule),
+      scopeProjects: existing.scopeProjects,
+    },
     project,
     ruleAttributeProjectMatch(context),
   );

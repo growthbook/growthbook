@@ -4432,6 +4432,11 @@ export const fromApiEnvSettingsRulesToFeatureEnvSettingsRules = (
             fallbackAttribute: (existingRule as { fallbackAttribute?: string })
               .fallbackAttribute,
             condition: existingRule.condition,
+            scopeProjects: getRuleAttributeScopeProjectIds(
+              feature,
+              undefined,
+              existingRule,
+            ),
           }
         : undefined,
       attributeScope,

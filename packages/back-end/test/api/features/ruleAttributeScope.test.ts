@@ -143,8 +143,8 @@ describe("rule-level attribute scope", () => {
     }
   });
 
-  it("leaves an existing rule's unchanged out-of-scope attribute alone", async () => {
-    const stale = {
+  const seedRule = async (projects: string[]) => {
+    const rule = {
       id: "fr_stale",
       type: "force",
       value: "true",
@@ -152,15 +152,33 @@ describe("rule-level attribute scope", () => {
       description: "",
       allEnvironments: true,
       allProjects: false,
-      projects: [B],
+      projects,
       condition: '{"only_a": "x"}',
     };
     await mongoose.connection
       .collection("features")
       .updateOne(
         { organization: ORG_ID, id: FLAG },
-        { $set: { rules: [stale] } },
+        { $set: { rules: [rule] } },
       );
+    return rule;
+  };
+
+  it("rejects a kept attribute when the rule gains a project that lacks it", async () => {
+    const settings = org.settings;
+    org.settings = { ...settings, matchAttributesToAllProjects: true };
+    try {
+      const rule = await seedRule([A]);
+      const widened = await add({ ...rule, projects: [A, B] });
+      expect(widened.status).toBe(400);
+      expect((widened.body as { message: string }).message).toMatch(/only_a/);
+    } finally {
+      org.settings = settings;
+    }
+  });
+
+  it("leaves an existing rule's unchanged out-of-scope attribute alone", async () => {
+    const stale = await seedRule([B]);
     const renamed = await add({ ...stale, description: "renamed" });
     expect(renamed.status).toBe(200);
     const retargeted = await add({ ...stale, condition: '{"only_a": "y"}' });

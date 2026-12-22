@@ -1664,6 +1664,16 @@ export default function RuleModal({
           matchAttributesToAllProjects: settings.matchAttributesToAllProjects,
           attributeProjects: effectiveAttributeProjects,
         },
+        mode === "edit" && rule
+          ? {
+              rule,
+              scopeProjects: getRuleAttributeScopeProjectIds(
+                baseFeature,
+                draftRevision?.metadata,
+                rule,
+              ),
+            }
+          : undefined,
       );
       if (correctedRule) {
         form.reset(correctedRule);
