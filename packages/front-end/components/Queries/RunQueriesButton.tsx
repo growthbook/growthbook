@@ -191,6 +191,7 @@ const RunQueriesButton = forwardRef<HTMLButtonElement, Props>(
               >
                 <IconButton
                   type="button"
+                  aria-label="Cancel"
                   variant="solid"
                   color="tomato"
                   size="2"
