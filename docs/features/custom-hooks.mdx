@@ -42,13 +42,16 @@ page lists both its own hooks and the hooks it inherits.
 
 Creating or changing a global, Project-scoped, Config-scoped, or SDK
 Connection-scoped hook requires the **Custom Hooks** permission. A hook for one
-Feature Flag requires **Edit** access to that flag instead. If its code uses the
-[Feature Flag hook context](#feature-flag-hook-context), it also requires the
-**Custom Hooks** permission for the flag's Project.
+Feature Flag requires **Edit** access to that flag instead.
+
+Writing any hook that uses the
+[Feature Flag hook context](#feature-flag-hook-context) requires the **Custom
+Hooks** permission for all Projects. Without it, you can still rename such a
+hook or turn it on or off if you can manage it.
 
 <Note>
-The **Custom Hooks** permission lets someone read more than their role allows. On
-a save, a Feature Flag hook can read [targeting details](#feature-flag-hook-context)
+The **Custom Hooks** permission for all Projects lets someone read more than
+their role allows. On a save, a Feature Flag hook can read [targeting details](#feature-flag-hook-context)
 from every Project, including Projects its author and the person saving can't
 see. This is intentional, so a check gives the same result for everyone.
 </Note>

@@ -187,12 +187,11 @@ export class CustomHookModel extends BaseClass {
     return this.context.permissions.canDeleteCustomHook(doc);
   }
 
-  // Flag context covers every Project, so edit access to one flag is not enough to write code that reads it.
-  private assertCanReadFlagContext(
+  private assertCanWriteFlagContextRead(
     doc: CustomHookInterface,
     previousDoc?: CustomHookInterface,
   ) {
-    if (doc.entityType !== "feature") return;
+    if (hookEntityType[doc.hook] !== "feature") return;
     const unchanged =
       previousDoc &&
       previousDoc.code === doc.code &&
@@ -204,12 +203,10 @@ export class CustomHookModel extends BaseClass {
     const names = featureHookContextArgsUsed(doc.code);
     if (!names.length) return;
 
-    const project = this.featureRef(doc)?.project;
     const { permissions } = this.context;
-    if (permissions.canCreateCustomHook({ projects: project ? [project] : [] }))
-      return;
+    if (permissions.canWriteHookReadingFlagContext()) return;
     permissions.throwPermissionError(
-      `This hook uses ${names.join(", ")}, which can include details from Projects you cannot see. Writing it requires the Custom Hooks permission.`,
+      `This hook uses ${names.join(", ")}, which can include details from Projects you cannot see. Writing it requires the Custom Hooks permission for all Projects.`,
     );
   }
 
@@ -243,7 +240,7 @@ export class CustomHookModel extends BaseClass {
       throw new Error("Entity-scoped custom hooks cannot set projects");
     }
 
-    this.assertCanReadFlagContext(doc, previousDoc);
+    this.assertCanWriteFlagContextRead(doc, previousDoc);
 
     // Only verify entity existence when the scope is being set or retargeted —
     // otherwise a hook pinned to a since-deleted entity could never be

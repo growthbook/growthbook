@@ -1,4 +1,4 @@
-import { mapValues, pick } from "lodash";
+import { mapValues, omit, pick } from "lodash";
 import React, {
   ComponentProps,
   ReactNode,
@@ -14,6 +14,7 @@ import {
   FEATURE_HOOK_CONTEXT_ARGS,
   FeatureHookContextArg,
   HOOK_REVISION_FIELDS,
+  featureHookContextArgsUsed,
   SDKConnectionRevisionSnapshot,
   customHookEntityNoun,
   sdkConnectionHookArgs,
@@ -63,6 +64,7 @@ import {
 } from "@/components/ResizablePanels";
 import { PHONE_QUERY } from "@/components/Layout/constants";
 import useMediaQuery from "@/hooks/useMediaQuery";
+import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import ScrollArea from "@/ui/ScrollArea";
 import SegmentedControl from "@/ui/SegmentedControl";
 import { Tabs, TabsList, TabsTrigger } from "@/ui/Tabs";
@@ -969,10 +971,27 @@ export default function CustomHookModal({
       : testArgs[0];
   const [chosenTestState, setChosenTestState] = useState<TestState>("after");
 
+  const canUseContext = usePermissionsUtil().canWriteHookReadingFlagContext();
   const codeCompletions = useMemo(
-    () => hookFieldCompletions(testValues, ["addWarning"]),
-    [testValues],
+    () =>
+      hookFieldCompletions(
+        canUseContext
+          ? testValues
+          : omit(testValues, FEATURE_HOOK_CONTEXT_ARGS),
+        ["addWarning"],
+      ),
+    [testValues, canUseContext],
   );
+  const code = form.watch("code");
+  // The server accepts a hook whose code and type are unchanged.
+  const codeUnchanged = current?.code === code && current.hook === hookType;
+  const blockedContextArgs =
+    canUseContext || codeUnchanged || hookEntityType[hookType] !== "feature"
+      ? []
+      : featureHookContextArgsUsed(code);
+  const contextBlockedReason = blockedContextArgs.length
+    ? `Using ${blockedContextArgs.join(", ")} requires the Custom Hooks permission for all Projects`
+    : undefined;
 
   const runTest = async () => {
     if (featureContextLoading || testRunning) return;
@@ -1056,6 +1075,8 @@ export default function CustomHookModal({
         </Text>
       }
       trackingEventModalType="custom-hooks"
+      ctaEnabled={!contextBlockedReason}
+      ctaDisabledReason={contextBlockedReason}
       submit={validatedSubmit(form, async (value) => {
         const body = {
           ...value,
@@ -1200,6 +1221,7 @@ export default function CustomHookModal({
                 <HookReference
                   args={hookTypeData.availableArguments}
                   completions={codeCompletions}
+                  unavailableArgs={canUseContext ? [] : contextArgs}
                 />
               </Flex>
               <Flex
@@ -1208,11 +1230,16 @@ export default function CustomHookModal({
                 minWidth="0"
                 className={styles.codePane}
               >
+                {contextBlockedReason ? (
+                  <HelperText status="error" mb="2">
+                    {contextBlockedReason}
+                  </HelperText>
+                ) : null}
                 <CodeTextArea
                   language="javascript"
                   id="hook-code"
                   required
-                  value={form.watch("code")}
+                  value={code}
                   setValue={(value) => form.setValue("code", value)}
                   placeholder="// Your validation logic (throw to block, addWarning to warn)"
                   completions={codeCompletions}
@@ -1241,7 +1268,7 @@ export default function CustomHookModal({
                         <Button
                           size="md"
                           onClick={runTest}
-                          disabled={!form.watch("code")}
+                          disabled={!code}
                           loading={featureContextLoading || testRunning}
                           icon={<PiPlayFill />}
                         >

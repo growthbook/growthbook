@@ -124,12 +124,14 @@ const typeOfSample = (json: string) =>
 export default function HookReference({
   args,
   completions,
+  unavailableArgs,
 }: {
   args: Record<
     string,
     { description: string; details?: string; testValue: string }
   >;
   completions: AceCompletion[];
+  unavailableArgs: string[];
 }) {
   const fieldsAt: FieldsAt = (path) =>
     completions.filter((completion) => completion.parent === path);
@@ -147,8 +149,12 @@ export default function HookReference({
                 name={name}
                 type={typeOfSample(testValue)}
                 path={name}
-                description={description}
-                details={details}
+                description={
+                  unavailableArgs.includes(name)
+                    ? "Requires the Custom Hooks permission for all Projects"
+                    : description
+                }
+                details={unavailableArgs.includes(name) ? undefined : details}
                 fieldsAt={fieldsAt}
               />
             ),
