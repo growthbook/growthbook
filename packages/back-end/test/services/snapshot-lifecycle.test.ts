@@ -23,9 +23,9 @@ import {
 import { updateExperiment } from "back-end/src/models/ExperimentModel";
 import {
   createExperimentSnapshotModel,
+  finalizeSnapshotIfRunning,
   findQueuedSnapshotId,
   startQueuedSnapshot,
-  updateSnapshot,
 } from "back-end/src/models/ExperimentSnapshotModel";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getSourceIntegrationObject } from "back-end/src/services/datasource";
@@ -55,7 +55,7 @@ jest.mock("back-end/src/models/ExperimentSnapshotModel", () => ({
   deleteQueuedSnapshots: jest.fn(),
   findQueuedSnapshotId: jest.fn(),
   startQueuedSnapshot: jest.fn(),
-  updateSnapshot: jest.fn(),
+  finalizeSnapshotIfRunning: jest.fn(),
 }));
 
 jest.mock("back-end/src/models/DataSourceModel", () => ({
@@ -873,7 +873,7 @@ describe("snapshot lifecycle", () => {
         expect(await wakeups()).toHaveLength(0);
       });
 
-      it("wakes the DAG after recording an Overall Results startup failure", async () => {
+      it("requests a DAG tick after recording an Overall Results startup failure", async () => {
         const context = makeContext();
         const plan = updatePlan();
         const failure = new Error("Failed to start analysis");
@@ -885,7 +885,7 @@ describe("snapshot lifecycle", () => {
           startPlannedResultsUpdate({ plan, ...args(context) }),
         ).rejects.toBe(failure);
 
-        expect(updateSnapshot).toHaveBeenCalledWith(
+        expect(finalizeSnapshotIfRunning).toHaveBeenCalledWith(
           expect.objectContaining({
             id: plan.main.snapshot.id,
             updates: { status: "error", error: failure.message },
@@ -894,7 +894,7 @@ describe("snapshot lifecycle", () => {
         await expectWakeup(context.org.id);
       });
 
-      it("wakes the DAG after the Overall Results run fails", async () => {
+      it("requests a DAG tick after the Overall Results run fails", async () => {
         const context = makeContext();
         await startPlannedResultsUpdate({
           plan: updatePlan(),

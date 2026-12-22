@@ -6,6 +6,9 @@ import {
 import { DagNode } from "shared/validators";
 import { DimensionFindingsModel } from "back-end/src/enterprise/models/DimensionFindingsModel";
 import { experimentSnapshotDagNodeHandler } from "back-end/src/services/experimentSnapshotDagNode";
+import { retryDagNode } from "back-end/src/services/dagRetries";
+import { SNAPSHOT_CANCELLED_ERROR } from "back-end/src/services/snapshotCancellation";
+import { ExperimentIncrementalRefreshExploratoryQueryRunner } from "back-end/src/queryRunners/ExperimentIncrementalRefreshExploratoryQueryRunner";
 import { encryptParams } from "back-end/src/services/datasource";
 import { RUN_DAG_TICK } from "back-end/src/services/dagTicks";
 import { destroyGrowthBookClient } from "back-end/src/services/growthbook";
@@ -14,6 +17,7 @@ import { runDagTick } from "back-end/src/jobs/runDags";
 import { COLLECTION_NAME } from "back-end/src/models/DagModel";
 import {
   createExperimentSnapshotModel,
+  errorSnapshotIfStillRunning,
   findSnapshotsByIds,
   dangerousFindSnapshotStatusesByIds,
 } from "back-end/src/models/ExperimentSnapshotModel";
@@ -83,6 +87,28 @@ async function tick(dagId: string) {
   return context.models.dags.getById(dagId);
 }
 
+async function createExperimentWithDatasource(experiment: string) {
+  const datasource = `ds_${experiment}`;
+  await getCollection("datasources").insertOne({
+    id: datasource,
+    organization,
+    name: "Warehouse",
+    type: "postgres",
+    params: encryptParams({}),
+    settings: {},
+    projects: [],
+  });
+  await getCollection("experiments").insertOne({
+    id: experiment,
+    organization,
+    datasource,
+    variations: [],
+    tags: [],
+    phases: [],
+  });
+  return datasource;
+}
+
 async function createBreakdownDag(status: "queued" | "success") {
   const snapshot = await createExperimentSnapshotModel({
     context,
@@ -114,23 +140,7 @@ async function createBreakdownDag(status: "queued" | "success") {
 describe("runDagTick with stored targets", () => {
   it("shares a pending wakeup across blocked breakdowns without spending attempts", async () => {
     const experiment = "exp_locked";
-    const datasource = "ds_locked";
-    await getCollection("datasources").insertOne({
-      id: datasource,
-      organization,
-      name: "Warehouse",
-      type: "postgres",
-      params: encryptParams({}),
-      settings: {},
-      projects: [],
-    });
-    await getCollection("experiments").insertOne({
-      id: experiment,
-      organization,
-      datasource,
-      variations: [],
-      phases: [],
-    });
+    const datasource = await createExperimentWithDatasource(experiment);
     await context.models.incrementalRefresh.acquireLock({
       experimentId: experiment,
       phase: 0,
@@ -178,6 +188,14 @@ describe("runDagTick with stored targets", () => {
     const next = await pending();
     expect(next).toHaveLength(1);
     expect(next[0].attrs._id).not.toEqual(jobs[0].attrs._id);
+
+    // The sweep gives a tick that is still running a due date again.
+    await getCollection("agendaJobs").updateOne(
+      { _id: next[0].attrs._id },
+      { $set: { lockedAt: new Date(), nextRunAt: new Date() } },
+    );
+    await tick(dag.id);
+    expect(await pending()).toHaveLength(2);
     expect(
       await dangerousFindSnapshotStatusesByIds(
         nodes.map((node) => node.targetId),
@@ -361,10 +379,11 @@ it("keeps the original deadline when two workers recover the same retry", async 
   });
   // The first worker inserts after the second has already read the reservation.
   await createExperimentSnapshotModel({ context, data: retry });
-  const result = await experimentSnapshotDagNodeHandler.actions.retry({
+  const result = await retryDagNode({
     context,
     dag,
     node: dag.nodes[0],
+    handler: experimentSnapshotDagNodeHandler,
   });
   expect(result).toEqual({
     deferredUntil: new Date(retry.dateCreated.getTime() + 30_000),
@@ -441,3 +460,135 @@ it("recovers a reserved retry after a worker crash and waits before starting it"
     );
   }
 });
+
+it("spends no further attempt on a retry cancelled while its start was failing", async () => {
+  const experiment = "exp_cancelled";
+  const datasourceId = await createExperimentWithDatasource(experiment);
+  const source = await createExperimentSnapshotModel({
+    context,
+    data: snapshotFactory.build({
+      organization,
+      experiment,
+      status: "success",
+      runnerKind: "incremental-full",
+    }),
+  });
+  await context.models.incrementalRefresh.acquireLock({
+    experimentId: experiment,
+    phase: 0,
+    snapshotId: source.id,
+    legacyExperimentSettingsHash: "hash",
+  });
+  await getCollection("incrementalrefresh").updateOne(
+    { experimentId: experiment },
+    { $set: { materializedBySnapshotId: source.id } },
+  );
+  await context.models.incrementalRefresh.releaseLock(experiment, source.id);
+  const retry = await createExperimentSnapshotModel({
+    context,
+    data: snapshotFactory.build({
+      organization,
+      experiment,
+      status: "queued",
+      type: "exploratory",
+      dimension: "country",
+      runnerKind: "incremental-exploratory",
+      settings: { datasourceId },
+      sourceSnapshotId: source.id,
+      retryOf: "snp_failed",
+      dateCreated: new Date(Date.now() - 60_000),
+    }),
+  });
+  const node = {
+    ...snapshotNode("country", retry.id),
+    previousTargetIds: ["snp_failed"],
+    maxAttempts: 3,
+  };
+  const dag = await context.models.dags.create({
+    status: "active",
+    nodes: [node],
+  });
+  const startAnalysis = jest
+    .spyOn(
+      ExperimentIncrementalRefreshExploratoryQueryRunner.prototype,
+      "startAnalysis",
+    )
+    .mockImplementation(async () => {
+      await errorSnapshotIfStillRunning(
+        context,
+        retry.id,
+        { error: SNAPSHOT_CANCELLED_ERROR },
+        "cancelled",
+        { concludedBy: "cancel" },
+      );
+      throw new Error("Could not plan the queries");
+    });
+
+  await tick(dag.id);
+  expect(startAnalysis).toHaveBeenCalledTimes(1);
+  startAnalysis.mockRestore();
+
+  expect(await findSnapshotsByIds(context, [retry.id])).toMatchObject([
+    { status: "error", error: SNAPSHOT_CANCELLED_ERROR },
+  ]);
+  expect(await tick(dag.id)).toMatchObject({ status: "done", nodes: [node] });
+});
+
+it.each([
+  ["drops", "a newer", 1],
+  ["stores", "an older", -1],
+])(
+  "%s a reserved retry when %s Overall Results update than its own exists",
+  async (outcome, _label, offset) => {
+    const recovered = outcome === "stores";
+    const experiment = `exp_other_update_${offset}`;
+    const sourceDate = new Date(Date.now() - 60_000);
+    const [source] = await Promise.all(
+      [0, offset].map((minutes) =>
+        createExperimentSnapshotModel({
+          context,
+          data: snapshotFactory.build({
+            organization,
+            experiment,
+            status: minutes ? "error" : "success",
+            runnerKind: "incremental-update",
+            dateCreated: new Date(sourceDate.getTime() + minutes * 30_000),
+          }),
+        }),
+      ),
+    );
+    const failed = await createExperimentSnapshotModel({
+      context,
+      data: snapshotFactory.build({
+        organization,
+        experiment,
+        status: "error",
+        error: "Timeout",
+        dimension: "country",
+        runnerKind: "incremental-exploratory",
+        sourceSnapshotId: source.id,
+      }),
+    });
+    const retryId = `snp_reserved_${offset}`;
+    const dag = await context.models.dags.create({
+      status: "active",
+      nodes: [
+        {
+          ...snapshotNode("country", retryId),
+          previousTargetIds: [failed.id],
+          retryPending: true,
+          maxAttempts: 3,
+        },
+      ],
+    });
+
+    await tick(dag.id);
+
+    expect(await findSnapshotsByIds(context, [retryId])).toHaveLength(
+      recovered ? 1 : 0,
+    );
+    expect(await tick(dag.id)).toMatchObject({
+      status: recovered ? "active" : "done",
+    });
+  },
+);

@@ -9,17 +9,18 @@ export async function queueDagTick(
   {
     coalesce,
     runAt = new Date(),
-  }: { coalesce?: "sweep" | "lock"; runAt?: Date } = {},
+  }: { coalesce?: "sweep" | "blocked"; runAt?: Date } = {},
 ): Promise<void> {
   const job = getAgendaInstance().create(RUN_DAG_TICK, { organization, dagId });
   if (coalesce === "sweep") job.unique({ organization, dagId });
-  if (coalesce === "lock") {
-    // A pending tick can recheck the lock, but a running tick cannot.
+  if (coalesce === "blocked") {
+    // A tick already waiting to run can do the recheck, but a running one cannot.
     job.unique(
       {
         "data.organization": organization,
         "data.dagId": dagId,
         nextRunAt: { $lte: runAt },
+        lockedAt: null,
       },
       { insertOnly: true },
     );
@@ -28,24 +29,25 @@ export async function queueDagTick(
   await job.save();
 }
 
-export async function notifyDagRunEnded(
+/** Asks for the DAG to be checked now rather than at the next sweep. */
+export async function requestDagTick(
   organization: string,
   dagId: string,
 ): Promise<void> {
   try {
     await queueDagTick(organization, dagId);
   } catch (e) {
-    // The periodic sweep recovers missed wakeups.
-    logger.error({ err: e, dagId }, "Failed to queue a DAG tick after a run");
+    // The periodic sweep recovers missed requests.
+    logger.error({ err: e, dagId }, "Failed to request a DAG tick");
   }
 }
 
-export function trackDagRun(
+export function requestDagTickAfter(
   organization: string,
   dagId: string,
-  running: Promise<void>,
+  run: Promise<void>,
 ): void {
-  const onSettled = () => notifyDagRunEnded(organization, dagId);
+  const onSettled = () => requestDagTick(organization, dagId);
   // A failure can trigger a retry or cleanup.
-  running.then(onSettled, onSettled);
+  run.then(onSettled, onSettled);
 }

@@ -3,6 +3,7 @@ import {
   assertValidDagNodes,
   DagNodeState,
   getDagActions,
+  getDagNodeState,
 } from "back-end/src/services/dags";
 
 const node = (id: string, overrides: Partial<DagNode> = {}): DagNode => ({
@@ -32,6 +33,44 @@ const missing: DagNodeState = { status: "missing" };
 const error = (retryable = true): DagNodeState => ({
   status: "error",
   retryable,
+});
+
+describe("getDagNodeState", () => {
+  const now = new Date("2026-01-01T12:00:00Z");
+  const createdAgo = (age: number) => ({
+    status: "queued" as const,
+    createdAt: new Date(now.getTime() - age),
+  });
+
+  it.each([
+    [1, 10_000],
+    [2, 30_000],
+    [3, 45_000],
+    [4, 45_000],
+  ])("holds retry %i for exactly %i ms", (retryNumber, delay) => {
+    const retry = node("a", {
+      previousTargetIds: Array.from(
+        { length: retryNumber },
+        (_, i) => `snp_prior_${i}`,
+      ),
+    });
+    expect(getDagNodeState(retry, createdAgo(delay - 1), now)).toEqual({
+      status: "queued",
+      deferred: true,
+    });
+    expect(getDagNodeState(retry, createdAgo(delay), now)).toEqual(queued);
+  });
+
+  it("does not hold a first attempt", () => {
+    expect(getDagNodeState(node("a"), createdAgo(0), now)).toEqual(queued);
+  });
+
+  it("tells a retry that was reserved but not stored from a missing target", () => {
+    expect(getDagNodeState(node("a"), undefined, now)).toEqual(missing);
+    expect(
+      getDagNodeState(node("a", { retryPending: true }), undefined, now),
+    ).toEqual({ status: "reserved" });
+  });
 });
 
 describe("getDagActions", () => {
@@ -113,6 +152,20 @@ describe("getDagActions", () => {
         actions({ main: error(), a: queued, cleanup: queued }, nodes),
       ).toEqual([{ type: "drop", nodeId: "a" }]);
     });
+  });
+
+  it("resumes a reserved retry even when it is the last attempt", () => {
+    const last = node("a", {
+      targetId: "snp_a_3",
+      previousTargetIds: ["snp_a_1", "snp_a_2"],
+      retryPending: true,
+    });
+    expect(
+      actions({ main: success, a: { status: "reserved" } }, [
+        node("main"),
+        last,
+      ]),
+    ).toEqual([{ type: "retry", nodeId: "a" }]);
   });
 
   it("does not drop a node whose failed dependency will be retried", () => {

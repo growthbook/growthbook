@@ -223,7 +223,7 @@ import {
   getLatestSuccessfulSnapshot,
   findQueuedSnapshotId,
   startQueuedSnapshot,
-  updateSnapshot,
+  finalizeSnapshotIfRunning,
   updateSnapshotAnalysis,
 } from "back-end/src/models/ExperimentSnapshotModel";
 import { findDimensionById } from "back-end/src/models/DimensionModel";
@@ -284,7 +284,10 @@ import {
 } from "back-end/src/enterprise/services/dimensionFindings";
 import { ExperimentIncrementalRefreshExploratoryQueryRunner } from "back-end/src/queryRunners/ExperimentIncrementalRefreshExploratoryQueryRunner";
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
-import { notifyDagRunEnded, trackDagRun } from "back-end/src/services/dagTicks";
+import {
+  requestDagTick,
+  requestDagTickAfter,
+} from "back-end/src/services/dagTicks";
 import {
   isIncrementalOverallUpdate,
   planSnapshotDimensions,
@@ -2648,7 +2651,7 @@ async function startSnapshotQueryRunner({
 }
 
 // Releases the lock of a snapshot that failed to start and, if the snapshot
-// was already stored as running, marks it as failed.
+// is still running, marks it as failed.
 async function cleanUpFailedSnapshotStart({
   context,
   experiment,
@@ -2678,7 +2681,8 @@ async function cleanUpFailedSnapshotStart({
   }
 
   if (isRunning) {
-    await updateSnapshot({
+    // The run may have been cancelled while it was starting.
+    await finalizeSnapshotIfRunning({
       context,
       id: snapshotId,
       updates: { status: "error", error },
@@ -2929,12 +2933,16 @@ export async function startPlannedResultsUpdate({
       error: e.message,
       experimentUpdateExecutionLogger,
     });
-    if (queuedDagId) await notifyDagRunEnded(context.org.id, queuedDagId);
+    if (queuedDagId) await requestDagTick(context.org.id, queuedDagId);
     throw e;
   }
 
   if (queuedDagId) {
-    trackDagRun(context.org.id, queuedDagId, queryRunner.waitForResults());
+    requestDagTickAfter(
+      context.org.id,
+      queuedDagId,
+      queryRunner.waitForResults(),
+    );
   }
 
   if (defaultAnalysisSettings) {

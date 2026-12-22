@@ -69,6 +69,7 @@ jest.mock("back-end/src/models/ExperimentSnapshotModel", () => ({
   errorQueuedSnapshot: jest.fn(),
   findSnapshotsByIds: jest.fn(),
   cloneSnapshotAsQueued: jest.fn(),
+  hasNewerIncrementalOverallUpdate: jest.fn().mockResolvedValue(false),
 }));
 
 const now = new Date("2026-01-01T12:00:00Z");
@@ -94,32 +95,12 @@ describe("getExperimentSnapshotNodeState", () => {
         snapshot({ status: "queued", runStarted: null, dateCreated: now }),
         now,
       ),
-    ).toEqual({ status: "queued", deferred: false });
+    ).toEqual({ status: "queued", createdAt: now });
     expect(
       getExperimentSnapshotNodeState(snapshot({ status: "success" }), now),
     ).toEqual({
       status: "success",
     });
-  });
-
-  it.each([
-    [1, 10_000],
-    [2, 30_000],
-    [3, 45_000],
-    [4, 45_000],
-  ])("holds retry %i for exactly %i ms", (retryNumber, delay) => {
-    const state = (age: number) =>
-      getExperimentSnapshotNodeState(
-        snapshot({
-          status: "queued",
-          runStarted: null,
-          dateCreated: new Date(now.getTime() - age),
-        }),
-        now,
-        retryNumber,
-      );
-    expect(state(delay - 1)).toEqual({ status: "queued", deferred: true });
-    expect(state(delay)).toEqual({ status: "queued", deferred: false });
   });
 
   it("is stalled only after ten minutes with no queries saved", () => {
@@ -185,42 +166,6 @@ describe("getActions", () => {
     expect(
       getActions({ nodes, dateCreated: minutesAgo(49 * 60) }, states, now),
     ).toEqual([{ type: "drop", nodeId: "a" }, { type: "done" }]);
-  });
-
-  it("finishes storing a reserved retry instead of closing the DAG", () => {
-    const dag = {
-      dateCreated: minutesAgo(5),
-      nodes: [
-        node("main", []),
-        {
-          ...node("a", ["main"]),
-          targetId: "snp_retry",
-          previousTargetIds: ["snp_a"],
-          maxAttempts: 3,
-          retryPending: true as const,
-        },
-      ],
-    };
-    const states = new Map<string, DagNodeState>([
-      ["snp_main", { status: "success" }],
-    ]);
-
-    expect(
-      getActions(
-        dag,
-        (node) => states.get(node.targetId) ?? { status: "missing" },
-        now,
-      ),
-    ).toEqual([{ type: "retry", nodeId: "a" }]);
-
-    states.set("snp_retry", { status: "queued", deferred: false });
-    expect(
-      getActions(
-        dag,
-        (node) => states.get(node.targetId) ?? { status: "missing" },
-        now,
-      ),
-    ).toEqual([{ type: "start", nodeId: "a" }]);
   });
 });
 
@@ -550,8 +495,9 @@ describe("runDagTick", () => {
   describe("retrying a failed node", () => {
     const reserveRetry = jest.fn();
     const endRetryReservation = jest.fn();
+    const reservedId = () => reserveRetry.mock.calls[0][2];
     const retry = {
-      id: "snp_retry",
+      id: "snp_clone",
       dateCreated: now,
     } as ExperimentSnapshotInterface;
     const msUntilScheduled = () =>
@@ -605,7 +551,7 @@ describe("runDagTick", () => {
       expect(reserveRetry).toHaveBeenCalledWith(
         "dag_1",
         expect.objectContaining({ id: "a", targetId: "snp_a" }),
-        "snp_retry",
+        expect.stringMatching(/^snp_/),
       );
       expect(createExperimentSnapshotModel).not.toHaveBeenCalled();
     });
@@ -618,7 +564,7 @@ describe("runDagTick", () => {
 
       expect(createExperimentSnapshotModel).toHaveBeenCalledWith({
         context: expect.anything(),
-        data: retry,
+        data: { ...retry, id: reservedId() },
       });
       expect(reserveRetry.mock.invocationCallOrder[0]).toBeLessThan(
         jest.mocked(createExperimentSnapshotModel).mock.invocationCallOrder[0],
@@ -634,7 +580,7 @@ describe("runDagTick", () => {
       expect(endRetryReservation).toHaveBeenCalledWith(
         "dag_1",
         "a",
-        "snp_retry",
+        reservedId(),
       );
       expect(
         jest.mocked(createExperimentSnapshotModel).mock.invocationCallOrder[0],
@@ -664,7 +610,7 @@ describe("runDagTick", () => {
       await tick();
 
       expect(deleteQueuedSnapshots).toHaveBeenCalledWith(expect.anything(), {
-        ids: ["snp_retry"],
+        ids: [reservedId()],
       });
       expect(create).not.toHaveBeenCalled();
     });
@@ -683,7 +629,7 @@ describe("runDagTick", () => {
       expect(endRetryReservation).toHaveBeenCalledWith(
         "dag_1",
         "a",
-        "snp_retry",
+        reservedId(),
       );
       expect(deleteQueuedSnapshots).not.toHaveBeenCalled();
     });
@@ -912,7 +858,7 @@ describe("runDagTick", () => {
     });
 
     it.each([true, false])(
-      "wakes the DAG after a start failure (snapshot still queued: %s)",
+      "requests a DAG tick after a start failure (snapshot still queued: %s)",
       async (stillQueued) => {
         jest.mocked(errorQueuedSnapshot).mockResolvedValue(stillQueued);
         jest
