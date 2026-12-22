@@ -951,8 +951,7 @@ function SaveConfirmation({
                 {removedFrom.map(queryName).join(", ")}.{" "}
               </Fragment>
             ))}
-            Without incremental refresh, only dimensions used for
-            post-stratification are pre-computed.
+            That requires post-stratification or incremental refresh.
           </Callout>
         )}
         {overLimit.length > 0 && (
@@ -964,9 +963,9 @@ function SaveConfirmation({
                   {name}
                 </Text>{" "}
                 will no longer be pre-computed in{" "}
-                {overLimitIn.map(queryName).join(", ")}, because it no longer
-                fits within the{" "}
-                {MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()}-cell limit.
+                {overLimitIn.map(queryName).join(", ")} because it&apos;s over
+                the {MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()}-cell
+                limit.
               </Fragment>
             ))}
           </Callout>
