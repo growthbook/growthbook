@@ -35,10 +35,7 @@ function useFactTableDependencyOptions(projects: string[]) {
   return getPopulationDependencyOptions({ datasources, factTables, projects });
 }
 
-/**
- * The Data Source a new fact table Population starts on: the same default as
- * a new metric, else any with a usable fact table. Empty when there is none.
- */
+// Empty when no Data Source has a usable fact table.
 export function useDefaultFactTableDatasourceId(projects: string[]): string {
   const { project } = useDefinitions();
   const settings = useOrgSettings();

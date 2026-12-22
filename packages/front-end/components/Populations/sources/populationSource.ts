@@ -5,7 +5,6 @@ import type {
   FactTablePopulationStep,
 } from "shared/validators";
 
-/** A step that can be previewed and saved as it is. */
 export type CompletePopulationStep =
   | FactTablePopulationStep
   | ExperimentExposurePopulationStep;
@@ -47,7 +46,6 @@ export type PopulationSourceState =
   | UnfinishedSource
   | CompleteSource;
 
-/** What the editor checks and shows for a source, whatever its status. */
 export type PopulationSourceChecks = {
   /** Null until there is something to check the rules against. */
   chosen: ChosenSource | null;
@@ -110,7 +108,6 @@ export type PopulationSourceEditor = {
   conditionFields: ReactNode;
 };
 
-/** What every source needs from the Population being edited. */
 export type PopulationSourceContext = {
   /** Null for a new Population, whose source decides its Data Source. */
   savedDatasourceId: string | null;

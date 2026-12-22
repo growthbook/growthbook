@@ -253,12 +253,7 @@ export function getExperimentIdentifierTypes(
   return query ? getExposureQueryIdentifierTypes(query) : [];
 }
 
-/**
- * The identifier types an experiment's users can be counted by as a
- * population. Empty when the experiment can't be one: it reads from another
- * Data Source, has never run, or its assignment query has none of `units`.
- * `units` is null when any identifier type will do.
- */
+// Empty for an experiment that can't be a population here. Null `units` allow any identifier type.
 export function getExperimentPopulationUnits(
   experiment: ExperimentAssignment & {
     datasource: string;
