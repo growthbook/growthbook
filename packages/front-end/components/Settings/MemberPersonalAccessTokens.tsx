@@ -323,7 +323,7 @@ const MemberPersonalAccessTokens: FC = () => {
           }
           content={
             pendingToggle.disabled
-              ? `Requests using ${pendingName} will immediately be accepted again.`
+              ? `Requests using ${pendingName} will immediately be accepted again, unless it has expired or is blocked for another reason.`
               : `Any request using ${pendingName} will be rejected until it is re-enabled.${pendingOwner ? ` ${pendingOwner.name || pendingOwner.email} keeps their access to GrowthBook and can still delete or replace the token themselves.` : ""}`
           }
           yesText={pendingToggle.disabled ? "Enable" : "Disable"}
