@@ -16,6 +16,7 @@ import {
 } from "@dnd-kit/sortable";
 import { isEqual, uniqBy } from "lodash";
 import { PiDotsSixVertical, PiWarningFill } from "react-icons/pi";
+import { PIPELINE_MODE_SUPPORTED_DATA_SOURCE_TYPES } from "shared/enterprise";
 import {
   applyDimensionConfigChanges,
   DIMENSION_SETTINGS_BUDGET_VARIATIONS,
@@ -893,8 +894,9 @@ function SaveConfirmation({
 }) {
   const { hasCommercialFeature } = useUser();
   const canUseIncrementalRefresh =
-    !!datasource.properties?.supportsWritingTables &&
-    hasCommercialFeature("pipeline-mode");
+    PIPELINE_MODE_SUPPORTED_DATA_SOURCE_TYPES.incremental.includes(
+      datasource.type,
+    ) && hasCommercialFeature("pipeline-mode");
   const settings = datasource.settings;
   const queryName = (id: string) =>
     settings.queries?.exposure?.find((q) => q.id === id)?.name ?? id;
