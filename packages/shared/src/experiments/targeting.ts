@@ -9,6 +9,7 @@ import type {
 } from "shared/validators";
 import type { ExperimentTargetingData } from "shared/types/experiment";
 import { sameCanonicalValue } from "../util/sortObjectKeys";
+import { getHoldoutSizes } from "../util/holdouts";
 import { getEqualWeights } from "./experiments";
 import { getLatestPhaseVariations } from "./variations";
 
@@ -67,8 +68,16 @@ export function experimentFieldValue(
   experiment: { phases: Partial<TargetingPhase>[] },
   key: string,
 ): unknown {
+  const latestPhase = experiment.phases[experiment.phases.length - 1];
+  // A holdout's sizes aren't stored: its coverage and weights give them.
+  if (key === "holdoutSize" || key === "measurementSize") {
+    return getHoldoutSizes({
+      coverage: latestPhase?.coverage ?? 0,
+      variationWeights: latestPhase?.variationWeights,
+    })[key];
+  }
   const source: object | undefined = isPhaseField(key)
-    ? experiment.phases[experiment.phases.length - 1]
+    ? latestPhase
     : experiment;
   return (source as Record<string, unknown> | undefined)?.[key] ?? null;
 }
@@ -108,6 +117,8 @@ const FIELD_LABELS: Record<keyof ExperimentChangesFields, string> = {
   seed: "seed",
   coverage: "traffic percent",
   variationWeights: "variation weights",
+  holdoutSize: "holdout size",
+  measurementSize: "measurement group size",
   namespace: "namespace targeting",
   hashAttribute: "assignment attribute",
   fallbackAttribute: "fallback attribute",
@@ -140,8 +151,8 @@ const FIELD_LABELS: Record<keyof ExperimentChangesFields, string> = {
   sequentialTestingTuningParameter: "sequential testing",
   statsEngine: "stats engine",
   customMetricSlices: "custom Metric Slices",
-  precomputedUnitDimensionIds: "pre-computed SQL dimensions",
-  overridePrecomputedUnitDimensions: "pre-computed SQL dimensions",
+  precomputedUnitDimensionIds: "pre-computed SQL Dimensions",
+  overridePrecomputedUnitDimensions: "pre-computed SQL Dimensions",
 };
 
 // Each field once, by its name on the page.

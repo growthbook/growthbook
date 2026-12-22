@@ -1319,6 +1319,17 @@ export function getSavedExposureQueryId(
   return getExposureQuery(settings, undefined, userIdType)?.id ?? "";
 }
 
+// Contextual bandit queries aren't in the data source's assignment queries.
+export function getMetricJoinIdentifierType(
+  exposureQuery: ExposureQuery | null | undefined,
+  exposureQueryIdentifierType: string | undefined,
+  unitIdentifierType: string | undefined,
+): string | undefined {
+  return exposureQuery
+    ? resolveAnalysisIdentifierType(exposureQuery, exposureQueryIdentifierType)
+    : unitIdentifierType;
+}
+
 /**
  * For defaulting a new selection: `preferredIdentifierType` when the query
  * declares it, else the query's first. Saved records use

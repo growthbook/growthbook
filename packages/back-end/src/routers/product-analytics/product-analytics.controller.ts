@@ -22,6 +22,7 @@ import type { FactMetricInterface } from "shared/types/fact-table";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { getContextFromReq } from "back-end/src/services/organizations";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
+import { canReadExplorationPopulation } from "back-end/src/enterprise/services/product-analytics-populations";
 import { logger } from "back-end/src/util/logger";
 import {
   findCachedProductAnalyticsExploration,
@@ -29,6 +30,7 @@ import {
   runProductAnalyticsExploration,
 } from "back-end/src/enterprise/services/product-analytics";
 import { getQueryById } from "back-end/src/models/QueryModel";
+import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { ReqContext } from "back-end/types/request";
 import {
   getConversationStatus,
@@ -327,7 +329,14 @@ export const postProductAnalyticsCached = async (
   const context = getContextFromReq(req);
   // Parsed like /run does, since the cache is keyed on the parsed config
   const config = internalExplorationConfigValidator.parse(req.body.config);
-  const cacheKeys = await loadExplorationCacheKeys(context, config);
+  // Results are only for readers of the Data Source.
+  const datasource = await getDataSourceById(context, config.datasource);
+  if (!datasource) {
+    return res
+      .status(200)
+      .json({ status: 200, exploration: null, query: null });
+  }
+  const cacheKeys = await loadExplorationCacheKeys(context, config, datasource);
   const exploration = await findCachedProductAnalyticsExploration(
     context,
     config,
@@ -349,7 +358,10 @@ export const getExplorationById = async (
   const { id } = req.params;
 
   const exploration = await context.models.analyticsExplorations.getById(id);
-  if (!exploration) {
+  if (
+    !exploration ||
+    !(await canReadExplorationPopulation(context, exploration))
+  ) {
     throw new NotFoundError("Exploration not found");
   }
 

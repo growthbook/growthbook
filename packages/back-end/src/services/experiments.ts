@@ -85,6 +85,7 @@ import {
   isFactMetricId,
   isFactMetricJoinable,
   isMetricJoinable,
+  canonicalizeDimensionId,
   parseDimensionId,
   parseFunnelStepMetricId,
   parseSliceMetricId,
@@ -103,6 +104,7 @@ import {
   getNewMetricsUpdate,
   getResultsDateEnd,
   overridesPrecomputedSqlDimensions,
+  getPhaseCustomFieldsKey,
 } from "shared/experiments";
 import { getValidDate, hoursBetween, resolveScheduledStop } from "shared/dates";
 import { buildAnalysisKey } from "shared/snapshot-analysis-chunks";
@@ -1004,8 +1006,12 @@ export function getSnapshotSettings({
     startDate: phase.dateStarted,
     endDate: analysisEndDate,
     experimentId: experiment.trackingKey || experiment.id,
+    // Only when set, so settings stay comparable with older snapshots.
     phase: {
       index: phaseIndex + "",
+      ...(getPhaseCustomFieldsKey(phase.customFields) && {
+        customFields: phase.customFields,
+      }),
     },
     customFields: experiment.customFields,
     goalMetrics,
@@ -1046,7 +1052,7 @@ async function parseComboConstituent(
     throw new Error(`Dimension "${constituentId}" not found`);
   }
   throw new Error(
-    `Invalid combination dimension "${constituentId}". Each must be an experiment dimension ("exp:<name>") or a unit dimension id`,
+    `Invalid combination dimension "${constituentId}". Each must be an Exposure Dimension ("exp:<name>") or a SQL Dimension id`,
   );
 }
 
@@ -3648,6 +3654,8 @@ export async function planExperimentResultsUpdate({
     ]);
   }
 
+  dimension = dimension && canonicalizeDimensionId(dimension);
+
   const snapshotType =
     type ??
     getSnapshotType({
@@ -4221,6 +4229,7 @@ export async function toExperimentApiInterface(
         matchType: s.match,
         savedGroups: s.ids,
       })),
+      ...(p.customFields && { customFields: p.customFields }),
       namespace: p.namespace?.enabled
         ? (() => {
             const ranges = getNamespaceRanges(p.namespace);
@@ -5971,6 +5980,8 @@ function resolveExperimentUpdateVariationsAndPhases(
         namespace: toPhaseNamespaceValue(p.namespace, orgNamespaces),
         variationWeights,
         variations: phaseVariations,
+        customFields:
+          p.customFields ?? experiment.phases[phaseIndex]?.customFields,
       };
     });
   } else if (hasVariationPayload) {

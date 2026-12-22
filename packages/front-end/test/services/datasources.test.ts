@@ -21,6 +21,7 @@ import {
   getImportIdentifierTypes,
   getInitialExposureQuery,
   getInitialSettings,
+  getMetricJoinIdentifierType,
   getNewExperimentDatasourceDefaults,
   getHashAttributeLinks,
   getSavedExposureQueryId,
@@ -217,6 +218,26 @@ describe("getDefaultIdentifierTypeForQuery", () => {
 
   it("returns the first declared identifier when no preference is given", () => {
     expect(getDefaultIdentifierTypeForQuery(query)).toBe("user_id");
+  });
+});
+
+describe("getMetricJoinIdentifierType", () => {
+  // Set up with session_id, which stays the query's legacy identifier.
+  const query = makeExposureQuery({
+    userIdType: "session_id",
+    userIdTypes: ["user_device_id"],
+  });
+
+  it("uses the identifier the experiment analyzes on over the legacy one", () => {
+    expect(
+      getMetricJoinIdentifierType(query, "user_device_id", undefined),
+    ).toBe("user_device_id");
+  });
+
+  it("uses the query's identifier when it isn't a data source assignment query", () => {
+    expect(getMetricJoinIdentifierType(null, undefined, "user_device_id")).toBe(
+      "user_device_id",
+    );
   });
 });
 

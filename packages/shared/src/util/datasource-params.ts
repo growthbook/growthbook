@@ -412,6 +412,11 @@ export function mergeDataSourceParams(
   return merged;
 }
 
+// Drivers act on settings we never offer, such as a pg connection string
+export function knownDataSourceParams<P>(type: DataSourceType, params: P): P {
+  return mergeDataSourceParams(type, {}, params) as P;
+}
+
 function secretKeysOf(classification: object): string[] {
   return Object.entries(classification)
     .filter(([, sensitivity]) => sensitivity === "secret")
