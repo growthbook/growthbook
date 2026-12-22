@@ -35,7 +35,9 @@ publish and receives revision details without the proposed content, and
    (`FEATURE_HOOK_CONTEXT_ARGS`). Each is
    loaded only for a hook whose code names it, and a hook may declare a
    variable of the same name. Add context this way, not as a new argument of
-   the hook function, which breaks hooks that already use the name.
+   the hook function, which breaks hooks that already use the name. These
+   values cover every Project, so a flag-scoped hook that names one needs
+   `manageCustomHooks` to write, not only edit access to the flag.
 5. **No secrets reach a hook.** A hook's error or log is shown to people who
    may not be allowed to see them. Leave out keys and signing secrets, and never
    pass a whole revision document: its snapshot carries the entity. Webhook
