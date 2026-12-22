@@ -253,30 +253,23 @@ export function getExperimentIdentifierTypes(
   return query ? getExposureQueryIdentifierTypes(query) : [];
 }
 
-/**
- * Whether an experiment's users can be a metric chart's population: it reads
- * from the chart's Data Source, has run, and its assignment query has one of
- * the identifier types the chart can count by. `units` is null before any
- * metric is chosen, when the experiment picked supplies the identifier type.
- */
-export function experimentFitsPopulationChart(
+// Empty for an experiment that can't be a population here. Null `units` allow any identifier type.
+export function getExperimentPopulationUnits(
   experiment: ExperimentAssignment & {
     datasource: string;
     phases: unknown[];
   },
-  chart: {
+  countedOn: {
     datasourceId: string;
     datasource: Pick<DataSourceInterfaceWithParams, "settings"> | null;
     units: string[] | null;
   },
-): boolean {
-  if (experiment.datasource !== chart.datasourceId) return false;
-  if (!experiment.phases.length) return false;
-  const types = getExperimentIdentifierTypes(experiment, chart.datasource);
-  const units = chart.units;
-  return units === null
-    ? types.length > 0
-    : types.some((type) => units.includes(type));
+): string[] {
+  if (experiment.datasource !== countedOn.datasourceId) return [];
+  if (!experiment.phases.length) return [];
+  const types = getExperimentIdentifierTypes(experiment, countedOn.datasource);
+  const { units } = countedOn;
+  return units === null ? types : types.filter((type) => units.includes(type));
 }
 
 /**

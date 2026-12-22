@@ -131,9 +131,9 @@ export default function PopulationPreview({
       <Heading as="h2" size="md" mb="0">
         Population Preview
       </Heading>
-      {!datasource ? (
+      {isDefinitionComplete && !datasource ? (
         <Callout status="error">The Data Source is unavailable.</Callout>
-      ) : !permissions.canRunMetricQueries(datasource) ? (
+      ) : datasource && !permissions.canRunMetricQueries(datasource) ? (
         <DisabledPreview description="Daily member counts for the last 7 complete days appear here">
           <PermissionBlocker>
             You don’t have permission to run queries on this Data Source.

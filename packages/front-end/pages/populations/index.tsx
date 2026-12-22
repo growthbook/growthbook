@@ -31,6 +31,7 @@ import { useAddComputedFields, useSearch } from "@/services/search";
 import { usePopulations, useRefreshPopulations } from "@/hooks/usePopulations";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import PopulationMoreMenu from "@/components/Populations/PopulationMoreMenu";
+import { getPopulationSourceLabel } from "@/components/Populations/populationUtils";
 import { ROW_MENU_COLUMN_WIDTH } from "@/ui/DropdownMenu";
 import Custom404 from "@/pages/404";
 
@@ -75,6 +76,7 @@ export default function PopulationsPage() {
     (p) => ({
       ...p,
       identifierLabel: p.userIdTypes.join(", "),
+      sourceLabel: getPopulationSourceLabel(p) ?? "",
       datasourceName: getDatasourceById(p.datasource)?.name || p.datasource,
       ownerName: getOwnerDisplay(p.owner),
       projectNames: p.projects.map((id) => getProjectById(id)?.name || id),
@@ -98,6 +100,7 @@ export default function PopulationsPage() {
       "name^3",
       "description",
       "identifierLabel",
+      "sourceLabel",
       "ownerName",
       "datasourceName",
     ],
@@ -120,6 +123,7 @@ export default function PopulationsPage() {
         return [...ids, ...ids.map((id) => getProjectById(id)?.name || id)];
       },
       identifier: (item) => item.userIdTypes,
+      source: (item) => item.sourceLabel,
     },
   });
 
@@ -140,9 +144,10 @@ export default function PopulationsPage() {
           </Heading>
           <Box style={{ maxWidth: 640 }}>
             <Text color="text-mid">
-              Groups of users defined by the rows they have in your fact tables.
-              Use them to filter and compare charts in Product Analytics.
-              Membership is recalculated each time a Population refreshes.
+              Groups of users defined by the rows they have in your fact tables
+              or by the experiments they were exposed to. Use them to filter and
+              compare charts in Product Analytics. Membership is recalculated
+              each time a Population refreshes.
             </Text>
           </Box>
         </Box>
@@ -168,7 +173,7 @@ export default function PopulationsPage() {
       ) : !populations.length ? (
         <EmptyState
           title="No Populations yet"
-          description="Define a group of users by the rows they have in your fact tables."
+          description="Define a group of users by the rows they have in your fact tables or by the experiments they were exposed to."
           leftButton={
             <LinkButton
               href={CREATE_POPULATION_DOCS}
@@ -207,6 +212,9 @@ export default function PopulationsPage() {
                 </SortableTableColumnHeader>
                 <SortableTableColumnHeader field="datasourceName">
                   Data Source
+                </SortableTableColumnHeader>
+                <SortableTableColumnHeader field="sourceLabel">
+                  Source
                 </SortableTableColumnHeader>
                 <TableColumnHeader>Projects</TableColumnHeader>
                 <SortableTableColumnHeader field="identifierLabel">
@@ -261,6 +269,7 @@ export default function PopulationsPage() {
                       </Flex>
                     </TableCell>
                     <TableCell>{p.datasourceName}</TableCell>
+                    <TableCell>{p.sourceLabel}</TableCell>
                     <TableCell>
                       <ProjectBadges
                         resourceType="population"
@@ -300,7 +309,7 @@ export default function PopulationsPage() {
               })}
               {!items.length && isFiltered && (
                 <TableRow>
-                  <TableCell colSpan={7} style={{ textAlign: "center" }}>
+                  <TableCell colSpan={8} style={{ textAlign: "center" }}>
                     No matching Populations.{" "}
                     <Link onClick={() => clear()}>Clear search field</Link>
                   </TableCell>

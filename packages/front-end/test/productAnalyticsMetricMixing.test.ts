@@ -6,7 +6,7 @@ import type {
 import type { MetricValue } from "shared/validators";
 import { metricSupportsUnitSelection } from "shared/enterprise";
 import {
-  experimentFitsPopulationChart,
+  getExperimentPopulationUnits,
   getExperimentIdentifierTypes,
   getExperimentPopulationIdentifierTypes,
   getMetricChartPopulationViolations,
@@ -346,7 +346,7 @@ describe("getExperimentPopulationIdentifierTypes", () => {
     ).toEqual(["user_id"]);
   });
 
-  it("fits an experiment that has an identifier type the chart can use", () => {
+  it("counts an experiment by the identifier types its assignment query shares with the chart", () => {
     const datasource = {
       settings: {
         queries: {
@@ -362,42 +362,45 @@ describe("getExperimentPopulationIdentifierTypes", () => {
       exposureQueryId: "b",
       phases: [{}],
     };
-    const chart = { datasourceId: "ds", datasource };
+    const countedOn = { datasourceId: "ds", datasource };
 
     expect(
-      experimentFitsPopulationChart(experiment, { ...chart, units: null }),
-    ).toBe(true);
+      getExperimentPopulationUnits(experiment, { ...countedOn, units: null }),
+    ).toEqual(["organization_id"]);
     expect(
-      experimentFitsPopulationChart(experiment, {
-        ...chart,
+      getExperimentPopulationUnits(experiment, {
+        ...countedOn,
         units: ["user_id", "organization_id"],
       }),
-    ).toBe(true);
+    ).toEqual(["organization_id"]);
     expect(
-      experimentFitsPopulationChart(experiment, {
-        ...chart,
+      getExperimentPopulationUnits(experiment, {
+        ...countedOn,
         units: ["user_id"],
       }),
-    ).toBe(false);
-    // Never run, another Data Source, or an assignment query that's gone.
+    ).toEqual([]);
+  });
+
+  it.each([
+    { reason: "has never run", change: { phases: [] } },
+    {
+      reason: "reads from another Data Source",
+      change: { datasource: "other" },
+    },
+    {
+      reason: "lost its assignment query",
+      change: { exposureQueryId: "gone" },
+    },
+  ])("can't count an experiment that $reason", ({ change }) => {
+    const datasource = {
+      settings: { queries: { exposure: [exposureQuery("b", "user_id")] } },
+    } as Datasource;
     expect(
-      experimentFitsPopulationChart(
-        { ...experiment, phases: [] },
-        { ...chart, units: null },
+      getExperimentPopulationUnits(
+        { datasource: "ds", exposureQueryId: "b", phases: [{}], ...change },
+        { datasourceId: "ds", datasource, units: null },
       ),
-    ).toBe(false);
-    expect(
-      experimentFitsPopulationChart(
-        { ...experiment, datasource: "other" },
-        { ...chart, units: null },
-      ),
-    ).toBe(false);
-    expect(
-      experimentFitsPopulationChart(
-        { ...experiment, exposureQueryId: "gone" },
-        { ...chart, units: null },
-      ),
-    ).toBe(false);
+    ).toEqual([]);
   });
 
   it("has none without a Data Source or assignment queries", () => {

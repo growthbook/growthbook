@@ -1,8 +1,9 @@
-import React, { useId, useMemo, useState } from "react";
+import React, { useId, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { PiPlus, PiX } from "react-icons/pi";
 import { omit } from "lodash";
 import { getValidDate } from "shared/dates";
+import { DELETED_PHASE } from "shared/experiments";
 import type { ExperimentExposurePopulationStep } from "shared/validators";
 import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import SelectField from "@/components/Forms/SelectField";
@@ -15,12 +16,8 @@ import Link from "@/ui/Link";
 import MultiSelectField from "@/ui/MultiSelectField";
 import VariationLabel from "@/ui/VariationLabel";
 import { Select, SelectItem } from "@/ui/Select";
-import { useDefinitions } from "@/services/DefinitionsContext";
+import { formatPhaseName } from "@/components/Populations/populationUtils";
 import { formatCollapsedDateRange } from "@/enterprise/components/ProductAnalytics/comparison-chart";
-import {
-  experimentFitsPopulationChart,
-  getExperimentIdentifierTypes,
-} from "@/enterprise/components/ProductAnalytics/metricMixing";
 
 /** When a phase ran, or null for one with no start date. */
 function formatPhaseDates(phase: {
@@ -34,69 +31,72 @@ function formatPhaseDates(phase: {
     : `Since ${formatCollapsedDateRange(start, start)}`;
 }
 
-/**
- * Chooses the experiment, phase and variation behind a metric chart's ad-hoc
- * population.
- */
-export default function ExperimentPopulationFields({
+export const EXPERIMENT_MEMBERS_HELP =
+  "Members are those exposed during the phase. Only events after a member's first exposure and before the phase ends count.";
+
+/** The wording for what the step belongs to: a chart or a saved Population. */
+export type ExperimentPopulationMessages = {
+  experimentHelp: string;
+  experimentMissing: string;
+  identifierTypeFix: string;
+  noPhasesLeft: string;
+  noExperiments: string;
+};
+
+type ExperimentStep<Phase> = {
+  source: ExperimentExposurePopulationStep["source"];
+  phase?: Phase;
+  variationIds?: string[];
+};
+
+export default function ExperimentPopulationFields<
+  // A chart's phase is never marked as deleted. A saved Population's can be.
+  Phase extends number | typeof DELETED_PHASE,
+>({
+  messages,
   step,
   unit,
-  datasource,
-  units,
+  getUnits,
   experiments,
   loading,
   error,
   onRetry,
   onChange,
 }: {
-  step: ExperimentExposurePopulationStep;
-  /** The chart's identifier type; members are counted by it. */
-  unit: string;
-  datasource: string;
+  messages: ExperimentPopulationMessages;
+  step: ExperimentStep<Phase>;
   /**
-   * The identifier types the chart's metrics can be counted by; an experiment
-   * with any of them is offered, and choosing it switches to one it has. Null
-   * before any metric is chosen, when the experiment supplies it.
+   * The identifier type members are counted by. Null before one is chosen,
+   * when the experiment supplies it.
    */
-  units: string[] | null;
+  unit: string | null;
+  /**
+   * The identifier types an experiment's members can be counted by here.
+   * Empty for an experiment that can't be used, which isn't offered.
+   */
+  getUnits: (experiment: ExperimentInterfaceStringDates) => string[];
   experiments: ExperimentInterfaceStringDates[];
   loading: boolean;
   error: boolean;
   onRetry: () => void;
-  /** `unit` is set when the experiment chosen changes the identifier type. */
-  onChange: (step: ExperimentExposurePopulationStep, unit?: string) => void;
+  /** A phase the fields choose is never a deleted one. */
+  onChange: (step: ExperimentStep<Phase | number>) => void;
 }) {
   const experimentSelectId = useId();
   const variationSelectId = useId();
   // Opened from the link; a filter with variations chosen shows without it.
   const [addingVariationFilter, setAddingVariationFilter] = useState(false);
-  const { getDatasourceById } = useDefinitions();
-  const datasourceObj = getDatasourceById(datasource);
 
   const selected = experiments.find((e) => e.id === step.source.experimentId);
-  const { options, selectedFits } = useMemo(() => {
-    const listed = experiments.filter((e) =>
-      experimentFitsPopulationChart(e, {
-        datasourceId: datasource,
-        datasource: datasourceObj,
-        units,
-      }),
-    );
-    const selectedFits =
-      !selected ||
-      experimentFitsPopulationChart(selected, {
-        datasourceId: datasource,
-        datasource: datasourceObj,
-        units: [unit],
-      });
-    // Keep the applied experiment listed once it no longer fits, so the
-    // select still names it.
-    if (selected && !listed.includes(selected)) listed.push(selected);
-    return {
-      options: listed.map((e) => ({ label: e.name, value: e.id })),
-      selectedFits,
-    };
-  }, [experiments, datasource, datasourceObj, units, unit, selected]);
+  const selectedUnits = selected ? getUnits(selected) : [];
+  const selectedFits =
+    !selected ||
+    (unit === null ? selectedUnits.length > 0 : selectedUnits.includes(unit));
+  // Keep the applied experiment listed once it no longer fits, so the select
+  // still names it.
+  const options = experiments
+    .filter((e) => e === selected || getUnits(e).length > 0)
+    .map((e) => ({ label: e.name, value: e.id }));
 
   if (error) {
     return (
@@ -107,12 +107,15 @@ export default function ExperimentPopulationFields({
   }
 
   const latestPhase = selected ? selected.phases.length - 1 : 0;
-  const getPhaseLabel = (i: number) => {
-    const phaseName = selected?.phases[i]?.name;
-    return `${phaseName ? `Phase ${i + 1}: ${phaseName}` : `Phase ${i + 1}`}${
+  const pinnedPhaseDeleted = !!selected && step.phase === DELETED_PHASE;
+  const hasPhaseChoice =
+    !!selected &&
+    (selected.phases.length > 1 ||
+      (pinnedPhaseDeleted && selected.phases.length > 0));
+  const getPhaseLabel = (i: number) =>
+    `${formatPhaseName(selected?.phases[i], i)}${
       i === latestPhase ? " (latest)" : ""
     }`;
-  };
   const variationIds = step.variationIds ?? [];
   const showVariationFilter = addingVariationFilter || variationIds.length > 0;
   const missing = !loading && !!step.source.experimentId && !selected;
@@ -123,10 +126,7 @@ export default function ExperimentPopulationFields({
           lays out its own, so it lines up with the selects around it. */}
       <Flex direction="column">
         <Text as="label" weight="medium" htmlFor={experimentSelectId}>
-          <LabelWithHelp
-            label="Experiment"
-            help="Members are those exposed during the phase. Only events after a member's first exposure and before the phase ends count. On a chart by date, % of Population and per-member values are running totals up to each day, not that day alone."
-          />
+          <LabelWithHelp label="Experiment" help={messages.experimentHelp} />
         </Text>
         <SelectField
           // Kept for its search, since the experiment list can be long.
@@ -137,47 +137,51 @@ export default function ExperimentPopulationFields({
           disabled={loading}
           onChange={(experimentId) => {
             setAddingVariationFilter(false);
-            const experiment = experiments.find((e) => e.id === experimentId);
-            const types = experiment
-              ? getExperimentIdentifierTypes(experiment, datasourceObj)
-              : [];
-            onChange(
-              { source: { type: "experimentExposure", experimentId } },
-              // Switch to an identifier type the experiment has, when it lacks
-              // the chart's current one.
-              types.includes(unit)
-                ? undefined
-                : types.find((type) => units === null || units.includes(type)),
-            );
+            onChange({ source: { type: "experimentExposure", experimentId } });
           }}
         />
       </Flex>
       {!loading && !options.length && (
-        <HelperText status="warning">
-          No experiments on this Data Source can be used with this chart.
-        </HelperText>
+        <HelperText status="warning">{messages.noExperiments}</HelperText>
       )}
       {missing && (
-        <Callout status="warning">
-          This experiment was deleted or you don&apos;t have access to it.
-          Choose another experiment or All users.
-        </Callout>
+        <Callout status="warning">{messages.experimentMissing}</Callout>
       )}
       {!selectedFits && (
         <Callout status="warning">
-          This experiment can&apos;t be used with the <Text mono>{unit}</Text>{" "}
-          identifier type on this Data Source. Choose another experiment or
-          change Counted by.
+          This experiment can&apos;t be used with
+          {unit === null ? (
+            " any identifier type"
+          ) : (
+            <>
+              {" the "}
+              <Text mono>{unit}</Text> identifier type
+            </>
+          )}{" "}
+          on this Data Source. {messages.identifierTypeFix}
         </Callout>
       )}
-      {selected && selected.phases.length > 1 && (
+      {pinnedPhaseDeleted && !hasPhaseChoice && (
+        <Callout status="warning">{messages.noPhasesLeft}</Callout>
+      )}
+      {selected && hasPhaseChoice && (
         <Select
           label="Phase"
           labelWeight="medium"
+          error={
+            pinnedPhaseDeleted
+              ? "This phase was deleted. Choose another phase."
+              : undefined
+          }
+          errorLevel="warning"
           value={String(step.phase ?? latestPhase)}
           // The dates help choose between phases in the open menu; the closed
           // select has no room for them.
-          valueLabel={getPhaseLabel(step.phase ?? latestPhase)}
+          valueLabel={
+            step.phase === DELETED_PHASE
+              ? "Deleted phase"
+              : getPhaseLabel(step.phase ?? latestPhase)
+          }
           setValue={(value) => {
             const phase = parseInt(value, 10);
             const rest = omit(step, "phase");
