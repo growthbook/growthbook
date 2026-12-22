@@ -891,6 +891,10 @@ function SaveConfirmation({
   close: () => void;
   submit: () => Promise<void>;
 }) {
+  const { hasCommercialFeature } = useUser();
+  const canUseIncrementalRefresh =
+    !!datasource.properties?.supportsWritingTables &&
+    hasCommercialFeature("pipeline-mode");
   const settings = datasource.settings;
   const queryName = (id: string) =>
     settings.queries?.exposure?.find((q) => q.id === id)?.name ?? id;
@@ -951,7 +955,8 @@ function SaveConfirmation({
                 {removedFrom.map(queryName).join(", ")}.{" "}
               </Fragment>
             ))}
-            That requires post-stratification or incremental refresh.
+            {canUseIncrementalRefresh &&
+              `To keep ${removed.length === 1 ? "it" : "them"} pre-computed, turn on incremental refresh.`}
           </Callout>
         )}
         {overLimit.length > 0 && (
