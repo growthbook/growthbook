@@ -133,6 +133,9 @@ const MemberPersonalAccessTokens: FC = () => {
   if (!canManage) return null;
 
   const pendingOwner = users.get(pendingToggle?.userId || "");
+  const pendingName = pendingToggle?.description
+    ? `"${pendingToggle.description}"`
+    : "this token";
 
   // Throws so the confirm dialog stays open and shows the failure; closing on a
   // failed disable would tell the admin a compromised token is off when it isn't.
@@ -320,8 +323,8 @@ const MemberPersonalAccessTokens: FC = () => {
           }
           content={
             pendingToggle.disabled
-              ? `"${pendingToggle.description || pendingToggle.id}" will immediately start accepting requests again.`
-              : `Any request using "${pendingToggle.description || pendingToggle.id}" will be rejected until it is re-enabled. ${pendingOwner?.name || pendingOwner?.email || "The member"} keeps their access to GrowthBook and can still delete or replace the token themselves.`
+              ? `Requests using ${pendingName} will immediately be accepted again.`
+              : `Any request using ${pendingName} will be rejected until it is re-enabled.${pendingOwner ? ` ${pendingOwner.name || pendingOwner.email} keeps their access to GrowthBook and can still delete or replace the token themselves.` : ""}`
           }
           yesText={pendingToggle.disabled ? "Enable" : "Disable"}
           color={pendingToggle.disabled ? "violet" : "red"}

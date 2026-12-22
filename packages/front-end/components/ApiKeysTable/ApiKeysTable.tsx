@@ -88,6 +88,9 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
   const [pendingToggle, setPendingToggle] = useState<ApiKeyInterface | null>(
     null,
   );
+  const pendingName = pendingToggle?.description
+    ? `"${pendingToggle.description}"`
+    : "this key";
   const [rotating, setRotating] = useState<ApiKeyInterface | null>(null);
   const [rotated, setRotated] = useState<RotatedApiKey | null>(null);
   const isDisabledByAdmin = (key: ApiKeyInterface) =>
@@ -367,8 +370,8 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
           }
           content={
             !pendingToggle.disabled
-              ? `Any request using "${pendingToggle.description || pendingToggle.id}" will be rejected until it is re-enabled.`
-              : `"${pendingToggle.description || pendingToggle.id}" will immediately start accepting requests again.`
+              ? `Any request using ${pendingName} will be rejected until it is re-enabled.`
+              : `Requests using ${pendingName} will immediately be accepted again.`
           }
           yesText={!pendingToggle.disabled ? "Disable" : "Enable"}
           color={!pendingToggle.disabled ? "red" : "violet"}
