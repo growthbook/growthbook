@@ -262,7 +262,7 @@ function ValuesModalContent({
       )}
       <Flex className={styles.body}>
         <nav className={styles.nav} aria-label="Post-stratified dimensions">
-          <Flex direction="column" gap="1" pl="2">
+          <Flex direction="column" gap="1">
             <Heading as="h3" size="sm" mb="0">
               Dimensions
             </Heading>
