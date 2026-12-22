@@ -1597,30 +1597,6 @@ export async function findNewMetricsUpdateAncestor(
     .exec();
 }
 
-/** Whether an incremental Overall Results update started after the given one, however it ended. */
-export async function hasNewerIncrementalOverallUpdate(
-  context: Context,
-  updateId: string,
-): Promise<boolean> {
-  const organization = context.org.id;
-  const update = await ExperimentSnapshotModel.findOne(
-    { organization, id: updateId },
-    { experiment: 1, phase: 1, dateCreated: 1 },
-  ).lean<Pick<
-    ExperimentSnapshotInterface,
-    "experiment" | "phase" | "dateCreated"
-  > | null>();
-  if (!update) return false;
-  const newer = await ExperimentSnapshotModel.exists({
-    organization,
-    experiment: update.experiment,
-    phase: update.phase,
-    runnerKind: { $in: ["incremental-full", "incremental-update"] },
-    dateCreated: { $gt: update.dateCreated },
-  });
-  return newer !== null;
-}
-
 async function isParentStillLatestOverall(
   context: Context,
   snapshot: Pick<ExperimentSnapshotInterface, "id" | "experiment" | "phase">,

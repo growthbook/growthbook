@@ -23,6 +23,7 @@ import {
 import { updateExperiment } from "back-end/src/models/ExperimentModel";
 import {
   createExperimentSnapshotModel,
+  deleteQueuedSnapshots,
   finalizeSnapshotIfRunning,
   findQueuedSnapshotId,
   startQueuedSnapshot,
@@ -859,6 +860,21 @@ describe("snapshot lifecycle", () => {
         await expectWakeup(context.org.id);
       });
 
+      it("deletes the breakdowns an earlier update left queued before queueing its own", async () => {
+        const context = makeContext();
+        const plan = updatePlan();
+
+        await startPlannedResultsUpdate({ plan, ...args(context) });
+
+        const deleteQueued = jest.mocked(deleteQueuedSnapshots);
+        expect(deleteQueued.mock.calls).toEqual([
+          [context, { experiment: "exp_123", phase: plan.main.snapshot.phase }],
+        ]);
+        expect(deleteQueued.mock.invocationCallOrder[0]).toBeLessThan(
+          createExperimentSnapshotModelMock.mock.invocationCallOrder[1],
+        );
+      });
+
       it("rejects missing dashboard settings before starting Overall Results or waking its DAG", async () => {
         const context = makeContext();
         const plan = updatePlan();
@@ -880,11 +896,19 @@ describe("snapshot lifecycle", () => {
         incrementalQueryRunnerMock.mockImplementationOnce(() => {
           throw failure;
         });
+        let wakeupsDuringCleanup: number | null = null;
+        jest
+          .mocked(finalizeSnapshotIfRunning)
+          .mockImplementationOnce(async () => {
+            wakeupsDuringCleanup = (await wakeups()).length;
+            return null;
+          });
 
         await expect(
           startPlannedResultsUpdate({ plan, ...args(context) }),
         ).rejects.toBe(failure);
 
+        expect(wakeupsDuringCleanup).toBe(0);
         expect(finalizeSnapshotIfRunning).toHaveBeenCalledWith(
           expect.objectContaining({
             id: plan.main.snapshot.id,
@@ -892,6 +916,28 @@ describe("snapshot lifecycle", () => {
           }),
         );
         await expectWakeup(context.org.id);
+      });
+
+      it("reports the startup failure even when the DAG tick cannot be requested", async () => {
+        const failure = new Error("Failed to start analysis");
+        incrementalQueryRunnerMock.mockImplementationOnce(() => {
+          throw failure;
+        });
+        const createJob = jest
+          .spyOn(getAgendaInstance(), "create")
+          .mockImplementationOnce(() => {
+            throw new Error("Mongo unavailable");
+          });
+
+        await expect(
+          startPlannedResultsUpdate({
+            plan: updatePlan(),
+            ...args(makeContext()),
+          }),
+        ).rejects.toBe(failure);
+
+        expect(createJob).toHaveBeenCalledTimes(1);
+        createJob.mockRestore();
       });
 
       it("requests a DAG tick after the Overall Results run fails", async () => {

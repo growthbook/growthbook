@@ -43,7 +43,6 @@ export default async function (agenda: Agenda) {
 /** Reads the state of each node's current attempt, in one handler call per node type. */
 async function readNodeStates(
   nodes: DagNode[],
-  now: Date,
 ): Promise<(node: DagNode) => DagNodeState> {
   const foundByType = new Map<
     DagNode["type"],
@@ -59,6 +58,7 @@ async function readNodeStates(
     }),
   );
 
+  const now = new Date();
   return (node) => {
     const found = foundByType.get(node.type);
     if (!found) throw new Error(`No state was read for DAG node ${node.id}`);
@@ -94,11 +94,8 @@ export function getActions(
 // unless its nodes finish first. Lower the cap if that list grows.
 export async function sweepDags() {
   const dags = await DagModel.dangerousFindAllActive();
+  const stateOf = await readNodeStates(dags.flatMap((dag) => dag.nodes));
   const now = new Date();
-  const stateOf = await readNodeStates(
-    dags.flatMap((dag) => dag.nodes),
-    now,
-  );
 
   for (const dag of dags) {
     // A tick closes its own DAG at the cap. One still active well past it
@@ -115,7 +112,7 @@ export async function sweepDags() {
       continue;
     }
     if (!getActions(dag, stateOf, now).length) continue;
-    await queueDagTick(dag.organization, dag.id, { coalesce: "sweep" });
+    await queueDagTick(dag.organization, dag.id, { skipIfWaiting: true });
   }
 }
 
@@ -127,8 +124,7 @@ export async function runDagTick(job: RunDagTickJob) {
   const dag = await context.models.dags.getActiveById(dagId);
   if (!dag) return;
 
-  const now = new Date();
-  const actions = getActions(dag, await readNodeStates(dag.nodes, now), now);
+  const actions = getActions(dag, await readNodeStates(dag.nodes), new Date());
   let failed = false;
   let followUp: "immediate" | "blocked" | null = null;
   for (const action of actions) {
@@ -185,7 +181,7 @@ export async function runDagTick(job: RunDagTickJob) {
     await queueDagTick(organization, dagId);
   } else if (followUp === "blocked") {
     await queueDagTick(organization, dagId, {
-      coalesce: "blocked",
+      skipIfWaiting: true,
       runAt: new Date(Date.now() + BLOCKED_RECHECK_MS),
     });
   }

@@ -69,7 +69,6 @@ jest.mock("back-end/src/models/ExperimentSnapshotModel", () => ({
   errorQueuedSnapshot: jest.fn(),
   findSnapshotsByIds: jest.fn(),
   cloneSnapshotAsQueued: jest.fn(),
-  hasNewerIncrementalOverallUpdate: jest.fn().mockResolvedValue(false),
 }));
 
 const now = new Date("2026-01-01T12:00:00Z");
@@ -248,10 +247,6 @@ describe("sweepDags", () => {
       organization: "org_1",
       dagId: "dag_1",
     });
-    expect(unique).toHaveBeenCalledWith({
-      organization: "org_1",
-      dagId: "dag_1",
-    });
     expect(save).toHaveBeenCalled();
   });
 });
@@ -272,23 +267,21 @@ describe("runDagTick", () => {
     jest.mocked(getAgendaInstance).mockReturnValue({
       create,
     } as unknown as ReturnType<typeof getAgendaInstance>);
-    // Older than 48 hours, with a breakdown still queued
+    // Older than 48 hours, with breakdowns still queued
     const dag = {
       id: "dag_1",
       status: "active",
       dateCreated: new Date(0),
       dateUpdated: new Date(0),
       organization: "org_1",
-      nodes: [
-        {
-          id: "a",
-          dependsOn: [],
-          type: "experiment-snapshot",
-          targetId: "snp_a",
-          previousTargetIds: [],
-          maxAttempts: 1,
-        },
-      ],
+      nodes: ["a", "b"].map((id) => ({
+        id,
+        dependsOn: [],
+        type: "experiment-snapshot",
+        targetId: `snp_${id}`,
+        previousTargetIds: [],
+        maxAttempts: 1,
+      })),
     };
     jest.mocked(getContextForAgendaJobByOrgId).mockResolvedValue({
       models: { dags: { getActiveById: async () => dag, markDone } },
@@ -297,6 +290,7 @@ describe("runDagTick", () => {
       .mocked(dangerousFindSnapshotStatusesByIds)
       .mockResolvedValue([
         snapshot({ id: "snp_a", status: "queued", runStarted: null }),
+        snapshot({ id: "snp_b", status: "queued", runStarted: null }),
       ]);
   });
 
@@ -311,13 +305,16 @@ describe("runDagTick", () => {
     );
   });
 
-  it("keeps an expired DAG active when deleting a queued snapshot fails", async () => {
+  it("keeps an expired DAG active when deleting one queued snapshot fails, and still deletes the other", async () => {
     jest
       .mocked(deleteQueuedSnapshots)
       .mockRejectedValueOnce(new Error("Mongo unavailable"));
 
     await tick();
 
+    expect(deleteQueuedSnapshots).toHaveBeenCalledWith(expect.anything(), {
+      ids: ["snp_b"],
+    });
     expect(markDone).not.toHaveBeenCalled();
   });
 

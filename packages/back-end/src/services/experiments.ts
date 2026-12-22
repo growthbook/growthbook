@@ -2804,7 +2804,6 @@ export async function startPlannedResultsUpdate({
   let experimentUpdateExecutionLogger: ExperimentUpdateExecutionLogger | null =
     null;
 
-  let queryRunner: ExperimentSnapshotQueryRunner;
   const newMetricsUpdate = getNewMetricsUpdate(main.snapshot);
   try {
     // Planning read the units table's dimensions before the lock was held. An
@@ -2912,7 +2911,7 @@ export async function startPlannedResultsUpdate({
       { datasource },
     );
 
-    queryRunner = await startSnapshotQueryRunner({
+    const queryRunner = await startSnapshotQueryRunner({
       context,
       experiment,
       integration,
@@ -2923,6 +2922,34 @@ export async function startPlannedResultsUpdate({
       metricMap,
       factTableMap,
     });
+
+    if (queuedDagId) {
+      requestDagTickAfter(
+        context.org.id,
+        queuedDagId,
+        queryRunner.waitForResults(),
+      );
+    }
+
+    if (defaultAnalysisSettings) {
+      updateExperimentDashboards({
+        context,
+        experiment,
+        mainSnapshot: queryRunner.model,
+        statsEngine: defaultAnalysisSettings.statsEngine,
+        regressionAdjustmentEnabled:
+          defaultAnalysisSettings.regressionAdjusted ??
+          DEFAULT_REGRESSION_ADJUSTMENT_ENABLED,
+        postStratificationEnabled:
+          defaultAnalysisSettings.postStratificationEnabled ??
+          DEFAULT_POST_STRATIFICATION_ENABLED,
+        settingsForSnapshotMetrics: main.settingsForSnapshotMetrics,
+        metricMap,
+        factTableMap,
+      });
+    }
+
+    return queryRunner;
   } catch (e) {
     await cleanUpFailedSnapshotStart({
       context,
@@ -2936,34 +2963,6 @@ export async function startPlannedResultsUpdate({
     if (queuedDagId) await requestDagTick(context.org.id, queuedDagId);
     throw e;
   }
-
-  if (queuedDagId) {
-    requestDagTickAfter(
-      context.org.id,
-      queuedDagId,
-      queryRunner.waitForResults(),
-    );
-  }
-
-  if (defaultAnalysisSettings) {
-    updateExperimentDashboards({
-      context,
-      experiment,
-      mainSnapshot: queryRunner.model,
-      statsEngine: defaultAnalysisSettings.statsEngine,
-      regressionAdjustmentEnabled:
-        defaultAnalysisSettings.regressionAdjusted ??
-        DEFAULT_REGRESSION_ADJUSTMENT_ENABLED,
-      postStratificationEnabled:
-        defaultAnalysisSettings.postStratificationEnabled ??
-        DEFAULT_POST_STRATIFICATION_ENABLED,
-      settingsForSnapshotMetrics: main.settingsForSnapshotMetrics,
-      metricMap,
-      factTableMap,
-    });
-  }
-
-  return queryRunner;
 }
 
 // Starts a breakdown that an Overall Results update planned and stored as

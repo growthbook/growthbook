@@ -7,14 +7,13 @@ export async function queueDagTick(
   organization: string,
   dagId: string,
   {
-    coalesce,
+    skipIfWaiting = false,
     runAt = new Date(),
-  }: { coalesce?: "sweep" | "blocked"; runAt?: Date } = {},
+  }: { skipIfWaiting?: boolean; runAt?: Date } = {},
 ): Promise<void> {
   const job = getAgendaInstance().create(RUN_DAG_TICK, { organization, dagId });
-  if (coalesce === "sweep") job.unique({ organization, dagId });
-  if (coalesce === "blocked") {
-    // A tick already waiting to run can do the recheck, but a running one cannot.
+  if (skipIfWaiting) {
+    // A running tick has already read the DAG, so only one still waiting counts.
     job.unique(
       {
         "data.organization": organization,

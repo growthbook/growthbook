@@ -205,6 +205,7 @@ describe("cancelExperimentSnapshot", () => {
 
   beforeAll(async () => {
     await connectTestMongo();
+    await mongoose.model("ExperimentSnapshot").init();
   }, 60000);
 
   afterAll(async () => {

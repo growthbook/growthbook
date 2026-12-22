@@ -9,7 +9,6 @@ import {
   errorQueuedSnapshot,
   errorSnapshotIfStillRunning,
   findSnapshotsByIds,
-  hasNewerIncrementalOverallUpdate,
   SnapshotRunStatus,
 } from "back-end/src/models/ExperimentSnapshotModel";
 import { INCREMENTAL_LOCK_STALE_MS } from "back-end/src/models/IncrementalRefreshModel";
@@ -121,14 +120,6 @@ const createSnapshotRetry: DagNodeRetries["createRetry"] = async ({
 }) => {
   const [failed] = await findSnapshotsByIds(context, [failedTargetId]);
   if (!failed) return null;
-  // A newer Overall Results update deletes the breakdowns still queued behind
-  // an older one, so a retry stored after that would bring one back.
-  if (
-    failed.sourceSnapshotId &&
-    (await hasNewerIncrementalOverallUpdate(context, failed.sourceSnapshotId))
-  ) {
-    return null;
-  }
 
   const retry = { ...cloneSnapshotAsQueued(failed), id: retryTargetId };
   try {

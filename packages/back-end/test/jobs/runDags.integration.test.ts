@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import { clearCache } from "@growthbook/growthbook";
 import {
   DEFAULT_DIMENSION_FINDINGS_SETTINGS,
@@ -10,16 +11,18 @@ import { retryDagNode } from "back-end/src/services/dagRetries";
 import { SNAPSHOT_CANCELLED_ERROR } from "back-end/src/services/snapshotCancellation";
 import { ExperimentIncrementalRefreshExploratoryQueryRunner } from "back-end/src/queryRunners/ExperimentIncrementalRefreshExploratoryQueryRunner";
 import { encryptParams } from "back-end/src/services/datasource";
-import { RUN_DAG_TICK } from "back-end/src/services/dagTicks";
+import { queueDagTick, RUN_DAG_TICK } from "back-end/src/services/dagTicks";
 import { destroyGrowthBookClient } from "back-end/src/services/growthbook";
 import { getAgendaInstance } from "back-end/src/services/queueing";
-import { runDagTick } from "back-end/src/jobs/runDags";
+import { runDagTick, sweepDags } from "back-end/src/jobs/runDags";
 import { COLLECTION_NAME } from "back-end/src/models/DagModel";
 import {
   createExperimentSnapshotModel,
+  deleteQueuedSnapshots,
   errorSnapshotIfStillRunning,
   findSnapshotsByIds,
   dangerousFindSnapshotStatusesByIds,
+  startQueuedSnapshot,
 } from "back-end/src/models/ExperimentSnapshotModel";
 import { getContextForAgendaJobByOrgId } from "back-end/src/services/organizations";
 import { getCollection } from "back-end/src/util/mongo.util";
@@ -35,6 +38,7 @@ let context: ApiReqContext;
 
 beforeAll(async () => {
   await connectTestMongo();
+  await mongoose.model("ExperimentSnapshot").init();
   await getCollection("organizations").insertOne({
     id: organization,
     name: "Org",
@@ -46,7 +50,7 @@ beforeAll(async () => {
     settings: {},
   });
   context = await getContextForAgendaJobByOrgId(organization);
-});
+}, 60000);
 afterAll(async () => {
   destroyGrowthBookClient();
   await clearCache();
@@ -136,6 +140,59 @@ async function createBreakdownDag(status: "queued" | "success") {
   });
   return { dag, snapshot };
 }
+
+it.each([
+  ["reuses a tick that is waiting", null, 1],
+  ["queues a tick while another is running", new Date(), 2],
+])("sweep %s", async (_label, lockedAt, expected) => {
+  const { dag } = await createBreakdownDag("queued");
+  const ticks = { name: RUN_DAG_TICK, "data.dagId": dag.id };
+  await queueDagTick(organization, dag.id);
+  await getCollection("agendaJobs").updateOne(ticks, { $set: { lockedAt } });
+
+  await sweepDags();
+  await sweepDags();
+
+  expect(await getAgendaInstance().jobs(ticks)).toHaveLength(expected);
+});
+
+it("lets only one of two workers claim a queued breakdown", async () => {
+  const { snapshot } = await createBreakdownDag("queued");
+
+  const claims = await Promise.all([
+    startQueuedSnapshot(context, snapshot.id),
+    startQueuedSnapshot(context, snapshot.id),
+  ]);
+
+  expect(claims.filter(Boolean)).toMatchObject([
+    { id: snapshot.id, status: "running" },
+  ]);
+});
+
+it("clears only the queued snapshots of the given experiment and phase", async () => {
+  const create = (
+    experiment: string,
+    phase: number,
+    status: "queued" | "running" | "success" | "error",
+  ) =>
+    createExperimentSnapshotModel({
+      context,
+      data: snapshotFactory.build({ organization, experiment, phase, status }),
+    });
+  const queued = await create("exp_clear", 1, "queued");
+  const kept = [
+    await create("exp_clear", 1, "running"),
+    await create("exp_clear", 1, "success"),
+    await create("exp_clear", 1, "error"),
+    await create("exp_clear", 0, "queued"),
+    await create("exp_other", 1, "queued"),
+  ].map(({ id }) => id);
+
+  await deleteQueuedSnapshots(context, { experiment: "exp_clear", phase: 1 });
+
+  const remaining = await findSnapshotsByIds(context, [queued.id, ...kept]);
+  expect(remaining.map(({ id }) => id).sort()).toEqual(kept.sort());
+});
 
 describe("runDagTick with stored targets", () => {
   it("shares a pending wakeup across blocked breakdowns without spending attempts", async () => {
@@ -533,62 +590,3 @@ it("spends no further attempt on a retry cancelled while its start was failing",
   ]);
   expect(await tick(dag.id)).toMatchObject({ status: "done", nodes: [node] });
 });
-
-it.each([
-  ["drops", "a newer", 1],
-  ["stores", "an older", -1],
-])(
-  "%s a reserved retry when %s Overall Results update than its own exists",
-  async (outcome, _label, offset) => {
-    const recovered = outcome === "stores";
-    const experiment = `exp_other_update_${offset}`;
-    const sourceDate = new Date(Date.now() - 60_000);
-    const [source] = await Promise.all(
-      [0, offset].map((minutes) =>
-        createExperimentSnapshotModel({
-          context,
-          data: snapshotFactory.build({
-            organization,
-            experiment,
-            status: minutes ? "error" : "success",
-            runnerKind: "incremental-update",
-            dateCreated: new Date(sourceDate.getTime() + minutes * 30_000),
-          }),
-        }),
-      ),
-    );
-    const failed = await createExperimentSnapshotModel({
-      context,
-      data: snapshotFactory.build({
-        organization,
-        experiment,
-        status: "error",
-        error: "Timeout",
-        dimension: "country",
-        runnerKind: "incremental-exploratory",
-        sourceSnapshotId: source.id,
-      }),
-    });
-    const retryId = `snp_reserved_${offset}`;
-    const dag = await context.models.dags.create({
-      status: "active",
-      nodes: [
-        {
-          ...snapshotNode("country", retryId),
-          previousTargetIds: [failed.id],
-          retryPending: true,
-          maxAttempts: 3,
-        },
-      ],
-    });
-
-    await tick(dag.id);
-
-    expect(await findSnapshotsByIds(context, [retryId])).toHaveLength(
-      recovered ? 1 : 0,
-    );
-    expect(await tick(dag.id)).toMatchObject({
-      status: recovered ? "active" : "done",
-    });
-  },
-);
