@@ -206,7 +206,7 @@ export class CustomHookModel extends BaseClass {
     const { permissions } = this.context;
     if (permissions.canWriteHookReadingFlagContext()) return;
     permissions.throwPermissionError(
-      `This hook uses ${names.join(", ")}, which can include details from Projects you cannot see. Writing it requires the Custom Hooks permission for all Projects.`,
+      `This hook uses ${names.join(", ")}, which can include details from Projects you cannot see. Writing it requires the Custom Hooks Full Access permission for all Projects.`,
     );
   }
 
@@ -350,13 +350,13 @@ export class CustomHookModel extends BaseClass {
   }
 
   public logSuccess(hook: CustomHookInterface) {
-    this.update(hook, {
+    this.dangerousUpdateBypassPermission(hook, {
       lastSuccess: new Date(),
     }).catch(() => {});
   }
 
   public logFailure(hook: CustomHookInterface) {
-    this.update(hook, {
+    this.dangerousUpdateBypassPermission(hook, {
       lastFailure: new Date(),
     }).catch(() => {});
   }

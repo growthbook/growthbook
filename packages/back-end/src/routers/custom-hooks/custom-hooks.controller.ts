@@ -13,7 +13,7 @@ import { getFeature } from "back-end/src/models/FeatureModel";
 import { getRevision } from "back-end/src/models/FeatureRevisionModel";
 import { NotFoundError } from "back-end/src/util/errors";
 import { revertCustomHookToVersion } from "back-end/src/services/customHookHistory";
-import { getExperimentById } from "back-end/src/models/ExperimentModel";
+import { assertCanTestCustomHook } from "back-end/src/api/custom-hooks/validations";
 
 export const getCustomHooks = async (
   req: AuthRequest,
@@ -178,23 +178,7 @@ export const testCustomHook = async (
   }
 
   const { entityType, entityId } = req.body;
-  if (entityType === "feature" && entityId) {
-    // Feature-scoped test: authorize against the target feature
-    const feature = await getFeature(context, entityId);
-    if (!feature || !context.permissions.canManageFeatureCustomHooks(feature)) {
-      context.permissions.throwPermissionError();
-    }
-  } else if (entityType === "experiment" && entityId) {
-    const experiment = await getExperimentById(context, entityId);
-    if (
-      !experiment ||
-      !context.permissions.canManageExperimentCustomHooks(experiment)
-    ) {
-      context.permissions.throwPermissionError();
-    }
-  } else if (!context.permissions.canCreateCustomHook({ projects: [] })) {
-    context.permissions.throwPermissionError();
-  }
+  await assertCanTestCustomHook(context, entityType, entityId);
 
   const { functionBody, functionArgs, originalFunctionArgs } = req.body;
   const result = await runCustomHookTest(

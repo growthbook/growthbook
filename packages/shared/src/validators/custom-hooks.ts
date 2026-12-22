@@ -340,8 +340,8 @@ export const testCustomHookValidator = {
           "State before the change. When supplied, the hook also runs against it and Incremental Changes Only suppression is applied to the result.",
         )
         .optional(),
-      // Authorization scope only — a feature-scoped test is authorized against
-      // that feature instead of the org-level manageCustomHooks permission.
+      // Authorization scope only — a feature- or experiment-scoped test is
+      // authorized against that entity instead of the org-level manageCustomHooks permission.
       entityType: z.enum(customHookEntityTypes).optional(),
       entityId: z.string().optional(),
     })
