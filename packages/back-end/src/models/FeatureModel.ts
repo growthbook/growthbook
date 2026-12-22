@@ -625,10 +625,12 @@ export async function getAllFeatureIds(
     projects,
     projectsAreReadAllowlist = false,
     includeArchived = false,
+    includeCodeRefsWritable = false,
   }: {
     projects?: string[];
     projectsAreReadAllowlist?: boolean;
     includeArchived?: boolean;
+    includeCodeRefsWritable?: boolean;
   } = {},
 ): Promise<string[]> {
   const q: FilterQuery<FeatureDocument> = { organization: context.org.id };
@@ -655,7 +657,11 @@ export async function getAllFeatureIds(
     >[]
   >();
   return docs
-    .filter((doc) => context.permissions.canReadTargetingScopedResource(doc))
+    .filter(
+      (doc) =>
+        context.permissions.canReadTargetingScopedResource(doc) ||
+        (includeCodeRefsWritable && context.permissions.canManageCodeRefs(doc)),
+    )
     .map((doc) => doc.id);
 }
 

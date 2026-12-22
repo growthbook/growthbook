@@ -13,6 +13,7 @@ export const POLICIES = [
   "FlagsTarget",
   "FlagsBypassApprovals",
   "ArchetypesFullAccess",
+  "CodeRefsFullAccess",
   // Deprecated — see DEPRECATED_POLICIES.
   "FeaturesFullAccess",
   "FeaturesBypassApprovals",
@@ -53,6 +54,7 @@ export const POLICIES = [
   "GeneralSettingsFullAccess",
   "NorthStarMetricFullAccess",
   "TeamManagementFullAccess",
+  "SCIMFullAccess",
   "ProjectsFullAccess",
   "ProjectAdminAccess",
   "TagsFullAccess",
@@ -109,6 +111,7 @@ export const POLICY_PERMISSION_MAP: Record<Policy, Permission[]> = {
     "deleteConfigs",
     "deleteConstants",
     "editFeatureDrafts",
+    "manageCodeRefs",
     "editConfigDrafts",
     "editConstantDrafts",
     "reviewFeatures",
@@ -140,6 +143,7 @@ export const POLICY_PERMISSION_MAP: Record<Policy, Permission[]> = {
   FlagsEditDrafts: [
     "readData",
     "editFeatureDrafts",
+    "manageCodeRefs",
     "editConfigDrafts",
     "editConstantDrafts",
   ],
@@ -175,6 +179,8 @@ export const POLICY_PERMISSION_MAP: Record<Policy, Permission[]> = {
     "bypassApprovalConstants",
   ],
   ArchetypesFullAccess: ["readData", "manageArchetype"],
+  // No readData, so a leaked CI key exposes nothing but Feature Flag keys.
+  CodeRefsFullAccess: ["manageCodeRefs"],
   // Deprecated: mapped to this entity's own atoms to preserve legacy access
   // exactly. Legacy Features access never included publish, so publish/revert
   // are omitted. Pairing this with SDKPayloadPublish is the one legacy
@@ -184,6 +190,7 @@ export const POLICY_PERMISSION_MAP: Record<Policy, Permission[]> = {
     "createFeatures",
     "deleteFeatures",
     "editFeatureDrafts",
+    "manageCodeRefs",
     "reviewFeatures",
     "manageArchetype",
     "targetFeatures",
@@ -196,6 +203,7 @@ export const POLICY_PERMISSION_MAP: Record<Policy, Permission[]> = {
     "createFeatures",
     "deleteFeatures",
     "editFeatureDrafts",
+    "manageCodeRefs",
     "reviewFeatures",
     "bypassApprovalFeatures",
     "bypassApprovalConfigs",
@@ -313,6 +321,7 @@ export const POLICY_PERMISSION_MAP: Record<Policy, Permission[]> = {
   GeneralSettingsFullAccess: ["readData", "organizationSettings"],
   NorthStarMetricFullAccess: ["readData", "manageNorthStarMetric"],
   TeamManagementFullAccess: ["readData", "manageTeam"],
+  SCIMFullAccess: ["manageTeam"],
   ProjectsFullAccess: [
     "readData",
     "manageProjects",
@@ -376,6 +385,7 @@ export const POLICY_DISPLAY_GROUPS: { name: string; policies: Policy[] }[] = [
       "FlagsTarget",
       "FlagsBypassApprovals",
       "ArchetypesFullAccess",
+      "CodeRefsFullAccess",
     ],
   },
   {
@@ -448,6 +458,7 @@ export const POLICY_DISPLAY_GROUPS: { name: string; policies: Policy[] }[] = [
       "GeneralSettingsFullAccess",
       "NorthStarMetricFullAccess",
       "TeamManagementFullAccess",
+      "SCIMFullAccess",
       "CustomRolesFullAccess",
       "CustomFieldsFullAccess",
       "ProjectsFullAccess",
@@ -538,6 +549,11 @@ export const POLICY_METADATA_MAP: Record<
     displayName: "Archetypes",
     description:
       "Create, edit, and delete saved User Archetypes for Feature Flag debugging",
+  },
+  CodeRefsFullAccess: {
+    displayName: "Code References",
+    description:
+      "Submit code references and list Feature Flag keys. Does not include read access to anything else.",
   },
   FeaturesBypassApprovals: {
     displayName: "Features Bypass Approvals",
@@ -707,6 +723,12 @@ export const POLICY_METADATA_MAP: Record<
     displayName: "Team Management Full Access",
     description:
       "Invite users, delete users, change user roles, add/remove users from teams.",
+    warning: "Can be used to create new admin users",
+  },
+  SCIMFullAccess: {
+    displayName: "SCIM Full Access",
+    description:
+      "Add, update, and remove members and teams through SCIM. Does not include read access to anything else.",
     warning: "Can be used to create new admin users",
   },
   ProjectsFullAccess: {
@@ -1026,11 +1048,36 @@ export const DEFAULT_ROLES: Record<DefaultMemberRole, Role> = {
   },
 };
 
+// Built-in roles for automation: assignable to API keys, never to members or teams.
+export const API_KEY_ROLES: Role[] = [
+  {
+    id: "gbDefault_codeRefs",
+    displayName: "Code References",
+    description: "Submit code references from CI, and nothing else",
+    policies: ["CodeRefsFullAccess"],
+  },
+  {
+    id: "gbDefault_metricSync",
+    displayName: "Metric Sync",
+    description: "Sync Fact Tables and Fact Metrics from dbt or a Git repo",
+    policies: ["ReadData", "FactTablesFullAccess", "ManageOfficialResources"],
+  },
+  {
+    id: "gbDefault_scim",
+    displayName: "SCIM Provisioning",
+    description: "Sync members and teams from your identity provider",
+    policies: ["SCIMFullAccess"],
+  },
+];
+
+export const API_KEY_ROLE_IDS = API_KEY_ROLES.map((role) => role.id);
+
 // Reserved role IDs that cannot be used by custom roles
 // There are 2 legacy roles (designer/developer) that we also need to reserve
 // This is because of JIT migrations performed in the organization object
 export const RESERVED_ROLE_IDS = [
   ...Object.keys(DEFAULT_ROLES),
+  ...API_KEY_ROLE_IDS,
   "designer",
   "developer",
 ];
@@ -1074,6 +1121,7 @@ export const PROJECT_SCOPED_PERMISSIONS = [
   "editConstantDrafts",
   "bypassApprovalConstants",
   "manageArchetype",
+  "manageCodeRefs",
   "manageProjects",
   "createProjects",
   "deleteProjects",

@@ -20,9 +20,9 @@ After connecting, you will need to find the data source id. The easiest way to f
 
 ### Create an API Key
 
-Go to **Settings** → **API Keys** and click to create a new Secret Key. Make sure to select the "Admin" role since we will need to use it to create metrics.
+Go to **Settings** → **API Keys** and click to create a new Secret Key. Under **Permissions**, choose **Customize** and select the **Metric Sync** role. On a plan with only the admin role, choose **Full access** instead.
 
-Keep note of this key (it will start with `secret_admin_`), you will need it later.
+Keep note of this key (it will start with `secret_`), you will need it later.
 
 ## Setting up GitHub
 
@@ -116,7 +116,7 @@ This script does 3 things:
 
 The script above follows best practices by using environment variables to store secrets. For this to work, you need to add a secret to GitHub.
 
-In your GitHub repository settings, create a new secret called `GB_API_KEY` and for the value, use the API Key you noted earlier (starting with `secret_admin_`).
+In your GitHub repository settings, create a new secret called `GB_API_KEY` and for the value, use the API Key you noted earlier (starting with `secret_`).
 
 ### Set up GitHub Actions
 

@@ -31,6 +31,12 @@ For other platforms, use the CLI tool or Docker image:
 - [GrowthBook gb-find-code-refs CLI utility](https://github.com/growthbook/gb-find-code-refs)
 - [Dockerized version of gb-find-code-refs](https://hub.docker.com/r/growthbook/gb-find-code-refs)
 
+### Create an API Key
+
+Go to **Settings** → **API Keys** and create a Secret Key. Under **Permissions**, choose **Customize** and select the **Code References** role. A key with this role can list Feature Flag keys and submit code references, and nothing else.
+
+If your CI already uses a key with more access, edit that key to change its role, or give CI its own key when other tools share it. To replace a key's secret without downtime, [rotate it](/integrations/ai-agents/api-keys#rotate-a-key).
+
 ## Enabling Code References in GrowthBook
 
 To enable code references, navigate to your General Settings page and scroll to **Configure Code References**.

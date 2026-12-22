@@ -11,6 +11,7 @@ import { ago, datetime, datetimeWithZone } from "shared/dates";
 import { getExpirationStatus, isExpired } from "shared/api-key-expiration";
 import ClickToReveal from "@/components/Settings/ClickToReveal";
 import {
+  hasActivePreviousKey,
   RotateApiKeyModal,
   RotatedApiKey,
   RotatedApiKeyModal,
@@ -67,9 +68,6 @@ type ApiKeysTableProps = {
 const canRotate = (key: ApiKeyInterface) =>
   !!key.id && !!key.secret && !isExpired(key.expiresAt);
 
-const hasActivePreviousKey = (key: ApiKeyInterface) =>
-  !!key.previousKeyExpiresAt && !isExpired(key.previousKeyExpiresAt);
-
 export const ApiKeysTable: FC<ApiKeysTableProps> = ({
   keys = [],
   onDelete,
@@ -88,7 +86,9 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
   const [pendingToggle, setPendingToggle] = useState<ApiKeyInterface | null>(
     null,
   );
-  const [rotating, setRotating] = useState<ApiKeyInterface | null>(null);
+  const [rotatingId, setRotatingId] = useState<string | null>(null);
+  // Read from the live list, so a retry sees a rotation whose response was lost.
+  const rotating = keys.find((key) => rotatingId && key.id === rotatingId);
   const [rotated, setRotated] = useState<RotatedApiKey | null>(null);
   const isDisabledByAdmin = (key: ApiKeyInterface) =>
     !!key.userId &&
@@ -343,7 +343,7 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
                     onCopy={onCopy}
                     onRotate={
                       onRotate && canRotate(key) && canManageSecret(key)
-                        ? setRotating
+                        ? () => setRotatingId(key.id as string)
                         : undefined
                     }
                     onRevokePrevious={
@@ -387,7 +387,7 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
           onRotate={async (gracePeriodHours) =>
             setRotated(await onRotate(rotating.id as string, gracePeriodHours))
           }
-          close={() => setRotating(null)}
+          close={() => setRotatingId(null)}
         />
       )}
       {rotated && (

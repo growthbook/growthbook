@@ -1,4 +1,3 @@
-import { NO_ENVIRONMENT_BINDING } from "shared/permissions";
 import { groupBy, values } from "lodash";
 import { postCodeRefsValidator } from "shared/validators";
 import { stringToBoolean } from "shared/util";
@@ -48,23 +47,16 @@ export const postCodeRefs = createApiRequestHandler(postCodeRefsValidator)(
     const cannotWriteAll = affectedFeatureIds.some((featureId) => {
       if (featureProjects.has(featureId)) {
         // Existing feature: require write access to its project.
-        const project = featureProjects.get(featureId);
-        return !req.context.permissions.canRevisionAction(
-          "feature",
-          "draft",
-          { projects: project ? [project] : [] },
-          NO_ENVIRONMENT_BINDING,
-        );
+        return !req.context.permissions.canManageCodeRefs({
+          project: featureProjects.get(featureId),
+        });
       }
       // No matching feature in the org. When upserting, this is a flag key with
-      // no GrowthBook feature, gated on a global manageFeatures check. When only
+      // no GrowthBook feature, gated on global code refs access. When only
       // clearing (deleteMissing), the feature was deleted and we're just removing
       // its dangling refs — there's no project to gate on, so allow it.
       if (requestedFeatures.has(featureId)) {
-        return !req.context.permissions.canCreateFeature(
-          {},
-          NO_ENVIRONMENT_BINDING,
-        );
+        return !req.context.permissions.canManageCodeRefs({});
       }
       return false;
     });

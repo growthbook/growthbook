@@ -938,6 +938,15 @@ export class Permissions {
     );
   };
 
+  public canManageCodeRefs = (
+    feature: Pick<FeatureInterface, "project">,
+  ): boolean => {
+    return this.checkProjectFilterPermission(
+      { projects: feature.project ? [feature.project] : [] },
+      "manageCodeRefs",
+    );
+  };
+
   public canCreateArchetype = (
     archetype: Pick<ArchetypeInterface, "projects">,
   ): boolean => {

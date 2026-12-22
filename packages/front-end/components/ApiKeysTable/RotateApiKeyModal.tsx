@@ -2,6 +2,7 @@ import { ReactNode, useState } from "react";
 import { Flex } from "@radix-ui/themes";
 import { ApiKeyInterface } from "shared/types/apikey";
 import {
+  isExpired,
   MaxLifetimeDays,
   previousKeyExpiration,
   ROTATION_GRACE_PRESET_HOURS,
@@ -11,6 +12,7 @@ import { datetimeWithZone } from "shared/dates";
 import CopyableCode from "@/components/Settings/CopyableCode";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import SelectField from "@/components/Forms/SelectField";
+import Callout from "@/ui/Callout";
 import HelperText from "@/ui/HelperText";
 import Text from "@/ui/Text";
 
@@ -26,6 +28,9 @@ const GRACE_LABELS: Record<number, string> = {
   24: "After 24 hours",
   168: "After 7 days",
 };
+
+export const hasActivePreviousKey = (key: ApiKeyInterface) =>
+  !!key.previousKeyExpiresAt && !isExpired(key.previousKeyExpiresAt);
 
 export function RotateApiKeyModal({
   apiKey,
@@ -63,6 +68,15 @@ export function RotateApiKeyModal({
         &quot;{apiKey.description || apiKey.id}&quot; gets a new secret. Its ID
         and permissions stay the same.
       </Text>
+      {hasActivePreviousKey(apiKey) && (
+        <Callout status="warning" mb="4">
+          Rotating again immediately stops the previous secret, which otherwise
+          works until {datetimeWithZone(apiKey.previousKeyExpiresAt as Date)}.{" "}
+          {apiKey.previousKeyLastUsed
+            ? `It was last used ${datetimeWithZone(apiKey.previousKeyLastUsed)}.`
+            : "It hasn't been used since the last rotation."}
+        </Callout>
+      )}
       <Flex direction="column" gap="4">
         <Flex direction="column">
           <SelectField

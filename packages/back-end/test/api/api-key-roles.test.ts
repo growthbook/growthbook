@@ -1,0 +1,355 @@
+import mongoose from "mongoose";
+import request from "supertest";
+import type { ApiKeyInterface } from "shared/types/apikey";
+import type { OrganizationInterface } from "shared/types/organization";
+import { ReqContextClass } from "back-end/src/services/context";
+import { findOrganizationById } from "back-end/src/models/OrganizationModel";
+import { setupApp } from "./api.setup";
+
+// SCIM refuses instances that don't log in through SSO.
+jest.mock("shared/enterprise", () => ({
+  ...jest.requireActual("shared/enterprise"),
+  SSO_CONFIG: {},
+}));
+jest.mock("back-end/src/enterprise", () => ({
+  ...jest.requireActual("back-end/src/enterprise"),
+  orgHasPremiumFeature: () => true,
+}));
+
+const org = {
+  id: "org_api_key_roles",
+  name: "API key roles",
+  ownerEmail: "owner@example.com",
+  url: "",
+  dateCreated: new Date("2026-01-01"),
+  invites: [],
+  members: [],
+  settings: { environments: [{ id: "production", description: "" }] },
+} as unknown as OrganizationInterface;
+
+const { app, setReqContext } = setupApp();
+
+const rule = (role: string) => ({
+  role,
+  limitAccessByEnvironment: false,
+  environments: [],
+});
+
+function adminContext() {
+  const context = new ReqContextClass({
+    org,
+    auditUser: { type: "api_key", apiKey: "key_admin" },
+    role: "admin",
+  });
+  context.hasPremiumFeature = () => true;
+  return context;
+}
+
+// Mints a real key, then makes requests as it.
+async function actAsKey(
+  roleId: string,
+  projectRoles?: ApiKeyInterface["projectRoles"],
+  keyOrg = org,
+) {
+  const key = await adminContext().models.apiKeys.createOrganizationApiKey({
+    description: roleId,
+    roleId,
+    projectRoles,
+  });
+  setReqContext(
+    new ReqContextClass({
+      org: keyOrg,
+      auditUser: { type: "api_key", apiKey: key.id as string },
+      apiKey: key.id,
+      role: roleId,
+      apiKeyData: key,
+    }),
+  );
+}
+
+const get = (path: string) =>
+  request(app).get(path).set("Authorization", "Bearer x");
+const post = (path: string, body: object) =>
+  request(app).post(path).send(body).set("Authorization", "Bearer x");
+
+const submitRefs = (flagKeys: string[], query = "") =>
+  post(`/api/v1/code-refs${query}`, {
+    branch: "main",
+    repoName: "repo",
+    refs: flagKeys.map((flagKey) => ({
+      filePath: "src/app.ts",
+      startingLineNumber: 1,
+      lines: "...",
+      flagKey,
+      contentHash: "abc",
+    })),
+  });
+
+const collection = (name: string) => mongoose.connection.db!.collection(name);
+
+beforeEach(async () => {
+  const seeded = [
+    "projects",
+    "features",
+    "datasources",
+    "apikeys",
+    "organizations",
+    "teams",
+    "users",
+  ];
+  for (const name of seeded) await collection(name).deleteMany({});
+  await collection("organizations").insertOne({ ...org });
+  const now = new Date();
+  const dates = { dateCreated: now, dateUpdated: now };
+  await collection("projects").insertMany(
+    ["prj_a", "prj_b"].map((id) => ({
+      id,
+      organization: org.id,
+      name: id,
+      ...dates,
+    })),
+  );
+  await collection("features").insertMany(
+    [
+      { id: "flag_global", project: "" },
+      { id: "flag_a", project: "prj_a" },
+      { id: "flag_b", project: "prj_b" },
+    ].map((feature) => ({
+      organization: org.id,
+      valueType: "boolean",
+      defaultValue: "false",
+      version: 1,
+      ...dates,
+      ...feature,
+    })),
+  );
+  await collection("datasources").insertOne({
+    id: "ds_1",
+    organization: org.id,
+    name: "Warehouse",
+    type: "postgres",
+    params: "",
+    projects: [],
+    settings: { userIdTypes: [{ userIdType: "user_id", description: "" }] },
+    ...dates,
+  });
+});
+
+describe("the Code References role", () => {
+  it("does what the CI job needs", async () => {
+    await actAsKey("gbDefault_codeRefs");
+
+    for (const version of ["v1", "v2"]) {
+      const keys = await get(`/api/${version}/feature-keys`);
+      expect(keys.body.sort()).toEqual(["flag_a", "flag_b", "flag_global"]);
+    }
+
+    expect((await submitRefs(["flag_global", "flag_a"])).status).toBe(200);
+    const res = await submitRefs(["flag_a"], "?deleteMissing=true");
+    expect(res.status).toBe(200);
+    expect(res.body.featuresUpdated.sort()).toEqual(["flag_a", "flag_global"]);
+  });
+
+  it("can't read or change Feature Flags", async () => {
+    await actAsKey("gbDefault_codeRefs");
+    await submitRefs(["flag_a"]);
+
+    expect((await get("/api/v2/features")).body.features).toEqual([]);
+    expect((await get("/api/v1/code-refs")).body.codeRefs).toEqual([]);
+    expect((await get("/api/v1/code-refs/flag_a")).status).toBe(404);
+    const created = await post("/api/v1/features", {
+      id: "new_flag",
+      owner: "",
+      valueType: "boolean",
+      defaultValue: "false",
+    });
+    expect(created.status).toBe(403);
+  });
+
+  it("stays inside the Project it is limited to", async () => {
+    await actAsKey("noaccess", [
+      { project: "prj_a", ...rule("gbDefault_codeRefs") },
+    ]);
+
+    expect((await get("/api/v1/feature-keys")).body).toEqual(["flag_a"]);
+    expect((await submitRefs(["flag_a"])).status).toBe(200);
+    expect((await submitRefs(["flag_a", "flag_b"])).status).toBe(403);
+    expect((await submitRefs(["not_a_flag"])).status).toBe(403);
+  });
+});
+
+it("a read-only key can't submit code references", async () => {
+  await actAsKey("readonly");
+  expect((await submitRefs(["flag_a"])).status).toBe(403);
+});
+
+it("the Metric Sync role can run a bulk import but not create Feature Flags", async () => {
+  await actAsKey("gbDefault_metricSync");
+
+  const factTables = [
+    {
+      id: "orders",
+      data: {
+        name: "Orders",
+        datasource: "ds_1",
+        userIdTypes: ["user_id"],
+        sql: "SELECT user_id, timestamp FROM orders",
+        columns: [
+          { column: "user_id", datatype: "string" },
+          { column: "timestamp", datatype: "date" },
+        ],
+      },
+    },
+  ];
+  const factMetrics = [
+    {
+      id: "fact__orders",
+      data: {
+        name: "Placed an order",
+        metricType: "proportion",
+        numerator: { factTableId: "orders" },
+      },
+    },
+  ];
+  // The second import updates the official resources the first one created.
+  for (const expected of [{ factMetricsAdded: 1 }, { factMetricsUpdated: 1 }]) {
+    const res = await post("/api/v1/bulk-import/facts", {
+      factTables,
+      factMetrics,
+    });
+    expect(res.body).toMatchObject(expected);
+  }
+  expect(
+    (await get("/api/v1/fact-metrics/fact__orders")).body.factMetric.managedBy,
+  ).toBe("api");
+
+  const created = await post("/api/v1/features", {
+    id: "new_flag",
+    owner: "",
+    valueType: "boolean",
+    defaultValue: "false",
+  });
+  expect(created.status).toBe(403);
+});
+
+describe("the SCIM Provisioning role", () => {
+  const storedOrg = async () =>
+    (await findOrganizationById(org.id)) as OrganizationInterface;
+
+  // The real middleware loads the organization on every request.
+  async function scim(
+    method: "get" | "post" | "patch" | "put" | "delete",
+    path: string,
+    body?: object,
+  ) {
+    await actAsKey("gbDefault_scim", undefined, await storedOrg());
+    const req = request(app)[method](`/scim/v2${path}`);
+    return req
+      .type("application/scim+json")
+      .set("Authorization", "Bearer x")
+      .send(body);
+  }
+
+  const newUser = (growthbookRole: string) => ({
+    displayName: "Casey",
+    userName: "casey@example.com",
+    growthbookRole,
+  });
+
+  it("does what the identity provider needs", async () => {
+    const user = await scim("post", "/users", newUser("engineer"));
+    expect(user.status).toBe(201);
+    const { id } = user.body;
+    expect((await scim("get", "/users")).body.totalResults).toBe(1);
+
+    const promoted = await scim("put", `/users/${id}`, newUser("admin"));
+    expect(promoted.status).toBe(200);
+    expect((await storedOrg()).members).toMatchObject([{ id, role: "admin" }]);
+    await scim("put", `/users/${id}`, newUser("engineer"));
+
+    const group = await scim("post", "/groups", {
+      displayName: "Growth",
+      members: [{ value: id }],
+    });
+    expect(group.status).toBe(201);
+    const groupPath = `/groups/${group.body.id}`;
+    const renamed = await scim("patch", groupPath, {
+      Operations: [{ op: "replace", value: { displayName: "Growth team" } }],
+    });
+    expect(renamed.status).toBe(204);
+    expect((await scim("get", groupPath)).body).toMatchObject({
+      displayName: "Growth team",
+      members: [{ value: id }],
+    });
+    expect((await scim("delete", groupPath)).status).toBe(204);
+
+    const deactivated = await scim("patch", `/users/${id}`, {
+      Operations: [{ op: "replace", value: { active: false } }],
+    });
+    expect(deactivated.status).toBe(200);
+    expect((await storedOrg()).members).toEqual([]);
+  });
+
+  it("can't read or change anything outside members and teams", async () => {
+    await actAsKey("gbDefault_scim");
+
+    expect((await get("/api/v2/features")).body.features).toEqual([]);
+    expect((await get("/api/v1/feature-keys")).body).toEqual([]);
+    expect((await get("/api/v1/projects")).body.projects).toEqual([]);
+    expect((await get("/api/v1/data-sources")).body.dataSources).toEqual([]);
+    const created = await post("/api/v1/features", {
+      id: "new_flag",
+      owner: "",
+      valueType: "boolean",
+      defaultValue: "false",
+    });
+    expect(created.status).toBe(403);
+  });
+
+  it("can't create an API key with more access", async () => {
+    const context = new ReqContextClass({
+      org,
+      auditUser: { type: "api_key", apiKey: "key_scim" },
+      role: "gbDefault_scim",
+    });
+    context.hasPremiumFeature = () => true;
+    await expect(
+      context.models.apiKeys.createOrganizationApiKey({
+        description: "",
+        roleId: "admin",
+      }),
+    ).rejects.toThrow("You do not have access to create this resource");
+  });
+});
+
+it("other API key roles can't use SCIM", async () => {
+  await actAsKey("gbDefault_metricSync");
+  expect((await get("/scim/v2/users")).body.detail).toBe(
+    "You do not have permission to use SCIM.",
+  );
+});
+
+it.each([
+  ["role", rule("gbDefault_codeRefs")],
+  [
+    "additional role",
+    { ...rule("readonly"), additionalRoles: [rule("gbDefault_codeRefs")] },
+  ],
+  [
+    "Project role",
+    {
+      ...rule("readonly"),
+      projectRoles: [{ project: "prj_a", ...rule("gbDefault_codeRefs") }],
+    },
+  ],
+])("a team can't hold an API key role as its %s", async (_slot, roles) => {
+  await expect(
+    adminContext().models.teams.create({
+      name: "Team",
+      description: "",
+      createdBy: "",
+      managedByIdp: false,
+      ...roles,
+    }),
+  ).rejects.toThrow("Invalid role");
+});
