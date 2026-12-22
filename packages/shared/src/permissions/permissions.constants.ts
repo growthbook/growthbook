@@ -320,7 +320,7 @@ export const POLICY_PERMISSION_MAP: Record<Policy, Permission[]> = {
   ],
   GeneralSettingsFullAccess: ["readData", "organizationSettings"],
   NorthStarMetricFullAccess: ["readData", "manageNorthStarMetric"],
-  TeamManagementFullAccess: ["readData", "manageTeam"],
+  TeamManagementFullAccess: ["readData", "manageTeam", "manageScim"],
   SCIMFullAccess: ["manageScim"],
   ProjectsFullAccess: [
     "readData",
@@ -347,7 +347,12 @@ export const POLICY_PERMISSION_MAP: Record<Policy, Permission[]> = {
   EventWebhooksFullAccess: ["readData", "manageEventWebhooks", "viewAuditLog"],
   BillingFullAccess: ["readData", "manageBilling"],
   AuditLogsFullAccess: ["readData", "viewAuditLog"],
-  CustomRolesFullAccess: ["readData", "manageTeam", "manageCustomRoles"],
+  CustomRolesFullAccess: [
+    "readData",
+    "manageTeam",
+    "manageScim",
+    "manageCustomRoles",
+  ],
   CustomFieldsFullAccess: ["readData", "manageCustomFields"],
   TemplatesFullAccess: ["readData", "manageTemplates"],
   GeneralDashboardsFullAccess: ["readData", "manageGeneralDashboards"],

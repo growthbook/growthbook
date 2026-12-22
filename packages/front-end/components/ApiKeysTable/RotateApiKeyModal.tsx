@@ -83,7 +83,12 @@ export function RotateApiKeyModal({
               <>
                 It was last used{" "}
                 <Tooltip content={datetimeWithZone(apiKey.previousKeyLastUsed)}>
-                  <span tabIndex={0}>{ago(apiKey.previousKeyLastUsed)}</span>
+                  <span
+                    tabIndex={0}
+                    aria-label={`Previous secret last used ${datetimeWithZone(apiKey.previousKeyLastUsed)}`}
+                  >
+                    {ago(apiKey.previousKeyLastUsed)}
+                  </span>
                 </Tooltip>
                 .
               </>

@@ -88,6 +88,9 @@ async function openRotate() {
   await screen.findByText("Rotate API Key");
 }
 
+// jsdom has no scrollTo.
+Element.prototype.scrollTo = vi.fn();
+
 afterEach(cleanup);
 
 describe("the Rotate dialog", () => {

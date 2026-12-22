@@ -170,7 +170,7 @@ export class Permissions {
   };
 
   public canUseScim = (): boolean => {
-    return this.canManageTeam() || this.checkGlobalPermission("manageScim");
+    return this.checkGlobalPermission("manageScim");
   };
 
   public canCreateMetricGroup = (): boolean => {
