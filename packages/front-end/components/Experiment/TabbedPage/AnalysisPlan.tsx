@@ -79,18 +79,13 @@ import { QuickEditRow } from "./QuickEditButton";
 import type { TargetingDraft } from "./TrafficAllocationFunnel";
 
 type MetricField = "goalMetrics" | "secondaryMetrics" | "guardrailMetrics";
-export type PlanField =
+type PlanField =
   | "datasource"
   | "exposureQueryId"
   | "exposureQueryIdentifierType"
   | "isClusterExperiment"
   | "clusterSubUnitIdentifier"
   | MetricField;
-// Page defaults that save with the pending edit; "" where there's none.
-export type QueuedPrefill = Record<
-  "datasource" | "exposureQueryId" | "exposureQueryIdentifierType",
-  string
->;
 
 const METRIC_FIELDS: MetricField[] = [
   "goalMetrics",
@@ -98,7 +93,7 @@ const METRIC_FIELDS: MetricField[] = [
   "guardrailMetrics",
 ];
 
-type AssignmentSelection = {
+export type AssignmentSelection = {
   datasource: string;
   exposureQueryId: string;
   // "" leaves it to the query's first declared identifier.
@@ -355,7 +350,7 @@ export default function AnalysisPlan({
     (field) => !isEqual(current[field], stored(field)),
   );
   const dirty = advanced !== null || edited.length > 0;
-  // What the page filled in where the experiment has none goes with any edit.
+  // Metrics are picked against the page's defaults, so those go with any edit.
   const sent = dirty
     ? [
         ...new Set([
@@ -370,34 +365,20 @@ export default function AnalysisPlan({
         ]),
       ]
     : [];
-  const queuedDatasource = dirty && !experiment.datasource ? datasource : "";
-  const queuedExposureQueryId =
-    dirty && !experiment.exposureQueryId ? exposureQueryId : "";
-  const queuedIdentifierType =
-    dirty && !experiment.exposureQueryIdentifierType ? identifierType : "";
-  const [, setQueuedPrefill] = useStagedState<QueuedPrefill | null>(
-    "analysis-plan:queuedPrefill",
+  const [, setQueuedSelection] = useStagedState<AssignmentSelection | null>(
+    "analysis-plan:queuedSelection",
     null,
   );
   useEffect(() => {
-    setQueuedPrefill(
-      queuedDatasource || queuedExposureQueryId || queuedIdentifierType
-        ? {
-            datasource: queuedDatasource,
-            exposureQueryId: queuedExposureQueryId,
-            exposureQueryIdentifierType: queuedIdentifierType,
-          }
-        : null,
+    setQueuedSelection(
+      dirty ? { datasource, exposureQueryId, identifierType } : null,
     );
-  }, [
-    queuedDatasource,
-    queuedExposureQueryId,
-    queuedIdentifierType,
-    setQueuedPrefill,
-  ]);
+  }, [dirty, datasource, exposureQueryId, identifierType, setQueuedSelection]);
 
   const exposureQuerySuggested =
-    !experiment.exposureQueryId && !touched.has("exposureQueryId");
+    !!exposureQueryId &&
+    !experiment.exposureQueryId &&
+    !touched.has("exposureQueryId");
 
   // Fields left alone follow the experiment as other surfaces write it.
   const touchedRef = useRef(touched);
@@ -1036,7 +1017,6 @@ function DataSourceModal({
           />
           {exposureQuerySuggested &&
           sameSource &&
-          !!exposureQueryId &&
           exposureQueryId === value.exposureQueryId ? (
             <HelperText status="info" size="sm">
               Confirm to use this suggested assignment table.

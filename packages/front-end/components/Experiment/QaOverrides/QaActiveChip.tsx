@@ -32,7 +32,6 @@ export default function QaActiveChip({
     <Tooltip
       content={`${qaOverridesCountLabel(overrides.length)}: ${perEnvironment}`}
     >
-      {/* Sized to the badge, not a text line, so it centres like a bare badge. */}
       <Flex display="inline-flex" asChild>
         <Link
           color="inherit"
