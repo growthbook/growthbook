@@ -546,6 +546,43 @@ describe("Data Source dimension settings REST endpoints", () => {
     expect(await storedSettings()).toEqual(before);
   });
 
+  it("changes post-stratification where older saves repeat an assignment query's id", async () => {
+    contextFor("u_admin");
+    await api.post(settingsPath, {
+      postStratificationOrder: order("device", "country"),
+    });
+    const [query] = (await storedSettings())?.queries?.exposure ?? [];
+    await mongoose.connection.db!.collection("datasources").updateOne(
+      { "settings.queries.exposure.id": "eq_users" },
+      {
+        $set: {
+          "settings.queries.exposure": [
+            query,
+            {
+              ...query,
+              dimensions: ["plan", "tier"],
+              dimensionMetadata: ["plan", "tier"].map((dimension) => ({
+                dimension,
+                specifiedSlices: ["a"],
+              })),
+              postStratificationDimensions: ["exp:plan", "exp:tier"],
+            },
+          ],
+        },
+      },
+    );
+
+    const res = await api.post(settingsPath, {
+      dimensions: [postStratify("device", false)],
+    });
+
+    expect(res.status).toBe(200);
+    expect(
+      (await storedSettings())?.queries?.exposure?.[0]
+        .postStratificationDimensions,
+    ).toEqual(["exp:country"]);
+  });
+
   it("returns an order that can be sent back", async () => {
     contextFor("u_admin");
     await api.post(settingsPath, {

@@ -1,4 +1,4 @@
-import { cloneDeep, isEqual } from "lodash";
+import { cloneDeep, isEqual, uniqBy } from "lodash";
 import {
   Dimension,
   ExperimentDimensionWithSpecifiedSlices,
@@ -2028,8 +2028,9 @@ function getPostStratificationLists(
     settings,
     precompute.filter((s) => keys.has(s.dimension)),
   );
+  // Older Data Sources can repeat a query id, and validation uses the first
   const current = new Map(
-    (afterPrecompute.queries?.exposure ?? []).map((q) => [
+    uniqBy(afterPrecompute.queries?.exposure ?? [], "id").map((q) => [
       q.id,
       getUsablePostStratificationDimensions(q),
     ]),
