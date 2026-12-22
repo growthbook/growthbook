@@ -903,18 +903,26 @@ function SaveConfirmation({
   const noLongerPrecomputed = beforeRows.flatMap((before) => {
     const afterRow = afterRows.find((r) => r.dimension === before.dimension);
     if (!afterRow || !before.precompute) return [];
-    const kept = getPrecomputeCoverage({
-      row: afterRow,
-      settings: after,
-      hasIncrementalRefresh,
-    }).precomputed;
-    const queryIds = getPrecomputeCoverage({
+    const { precomputed } = getPrecomputeCoverage({
       row: before,
       settings,
       hasIncrementalRefresh,
-    }).precomputed.filter((id) => !kept.includes(id));
-    return queryIds.length ? [{ name: before.name, queryIds }] : [];
+    });
+    const { notPostStratified, overBudget } = getPrecomputeCoverage({
+      row: afterRow,
+      settings: after,
+      hasIncrementalRefresh,
+    });
+    return [
+      {
+        name: before.name,
+        removedFrom: precomputed.filter((id) => notPostStratified.includes(id)),
+        overLimitIn: precomputed.filter((id) => overBudget.includes(id)),
+      },
+    ];
   });
+  const removed = noLongerPrecomputed.filter((d) => d.removedFrom.length > 0);
+  const overLimit = noLongerPrecomputed.filter((d) => d.overLimitIn.length > 0);
 
   return (
     <ModalStandard
@@ -932,14 +940,27 @@ function SaveConfirmation({
             savePrecomputesMore={!settings.exposureDimensionSettingsConfirmed}
           />
         )}
-        {noLongerPrecomputed.length > 0 && (
+        {removed.length > 0 && (
           <Callout status="warning">
-            {noLongerPrecomputed.map(({ name, queryIds }, i) => (
+            {removed.map(({ name, removedFrom }) => (
+              <Fragment key={name}>
+                <Text weight="semibold">{name}</Text> will no longer be
+                pre-computed in {removedFrom.map(queryName).join(", ")}.{" "}
+              </Fragment>
+            ))}
+            Without incremental refresh, only dimensions used for
+            post-stratification are pre-computed.
+          </Callout>
+        )}
+        {overLimit.length > 0 && (
+          <Callout status="warning">
+            {overLimit.map(({ name, overLimitIn }, i) => (
               <Fragment key={name}>
                 {i > 0 && " "}
                 <Text weight="semibold">{name}</Text> will no longer be
-                pre-computed in {queryIds.map(queryName).join(", ")}, where it
-                isn&apos;t post-stratified within the limit.
+                pre-computed in {overLimitIn.map(queryName).join(", ")}, because
+                it no longer fits within the{" "}
+                {MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()}-cell limit.
               </Fragment>
             ))}
           </Callout>
