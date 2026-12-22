@@ -3,7 +3,7 @@ from functools import partial
 from unittest import TestCase, main as unittest_main
 
 import numpy as np
-from scipy.stats import norm
+from scipy.stats import norm, truncnorm
 
 from gbstats.bayesian.tests import (
     BayesianTestResult,
@@ -267,6 +267,26 @@ class TestGaussianEffectRelativeAbsolutePriors(TestCase):
 
 
 class TestGetRiskNumericalStability(TestCase):
+    def test_risk_matches_truncated_means_across_scales(self):
+        for mu, sigma in [
+            (0.0, 1.0),
+            (0.1, 0.05),
+            (-0.1, 0.05),
+            (37.0, 1.0),
+            (-37.0, 1.0),
+            (1e-200, 1e-200),
+            (1e180, 2e180),
+        ]:
+            with self.subTest(mu=mu, sigma=sigma):
+                z = -mu / sigma
+                p = norm.cdf(0, loc=mu, scale=sigma)
+                negative = truncnorm.mean(-np.inf, z, loc=mu, scale=sigma)
+                positive = truncnorm.mean(z, np.inf, loc=mu, scale=sigma)
+                # The conditional means can be finite even when the variance overflows.
+                with np.errstate(over="raise"):
+                    risk = EffectBayesianABTest.get_risk(mu, sigma)
+                self.assertEqual(risk, [(1 - p) * positive, -p * negative])
+
     def test_extreme_mu_over_sigma_no_overflow(self):
         # Posterior with tiny sigma (e.g. quantile metric over discrete values at
         # large n). Previously overflowed inside scipy truncnorm.
