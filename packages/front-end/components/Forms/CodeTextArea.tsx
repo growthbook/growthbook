@@ -44,6 +44,8 @@ export type AceCompletion = {
   value: string;
   meta: string;
   score: number;
+  // The path this is a field of, "" for a standalone name; unset offers it for any unknown path.
+  parent?: string;
 };
 
 interface AceEditorProps extends IAceEditorProps {
@@ -72,9 +74,87 @@ interface AceDom {
   importCssString: (cssText: string, id: string, target?: boolean) => void;
 }
 
-interface LangTools {
-  setCompleters: (completers: unknown[]) => void;
-  addCompleter: (completer: unknown) => void;
+const completionsByEditor = new WeakMap<Ace.Editor, AceCompletion[]>();
+
+const MEMBER_CHAIN = /((?:[A-Za-z_$][\w$]*(?:\[[^\]]*\])*\??\.)+)$/;
+
+// `x = feature?.rules[0].` reads from `feature.rules[]`.
+function objectPathBefore(code: string): string {
+  const chain = code.match(MEMBER_CHAIN)?.[1] ?? "";
+  return chain
+    .replace(/\?/g, "")
+    .replace(/\[[^\]]*\]/g, "[]")
+    .slice(0, -1);
+}
+
+// A sentence's words and full stops are not code to complete.
+const inProse = (session: Ace.EditSession, at: Ace.Point) =>
+  /comment|string/.test(session.getTokenAt(at.row, at.column)?.type ?? "");
+
+const isScoped = (completion: AceCompletion) =>
+  (completion.parent ?? null) !== null;
+
+// An array's fields belong to its items, at `path[]`.
+function isArrayPath(completions: AceCompletion[], path: string): boolean {
+  const dot = path.lastIndexOf(".");
+  return completions.some(
+    (c) =>
+      c.parent === `${path}[]` ||
+      (dot > 0 &&
+        c.meta === "array" &&
+        c.parent === path.slice(0, dot) &&
+        c.caption === path.slice(dot + 1)),
+  );
+}
+
+// Fields of a same-named path elsewhere, else every key offered for untraced variables.
+function fieldsOfUnknownPath(
+  completions: AceCompletion[],
+  path: string,
+): AceCompletion[] {
+  const lastPart = path.slice(path.lastIndexOf(".") + 1);
+  const borrowed = new Map<string, AceCompletion>();
+  for (const completion of completions) {
+    const parent = completion.parent ?? "";
+    if (
+      (parent === lastPart || parent.endsWith(`.${lastPart}`)) &&
+      !borrowed.has(completion.caption)
+    ) {
+      borrowed.set(completion.caption, completion);
+    }
+  }
+  return borrowed.size
+    ? [...borrowed.values()]
+    : completions.filter((c) => !isScoped(c));
+}
+
+export function matchingCompletions(
+  completions: AceCompletion[],
+  prefix: string,
+  codeBefore: string,
+): AceCompletion[] {
+  let offered = completions;
+  if (completions.some(isScoped)) {
+    const path = objectPathBefore(codeBefore);
+    const fields = completions.filter((c) => c.parent === path);
+    offered =
+      fields.length || path === ""
+        ? fields
+        : isArrayPath(completions, path)
+          ? []
+          : fieldsOfUnknownPath(completions, path);
+  }
+  const lowerPrefix = prefix.trim().toLowerCase();
+  const matches = (text: string) =>
+    text
+      .toLowerCase()
+      .split(".")
+      .some((part) => part.startsWith(lowerPrefix));
+  return offered.filter(
+    // A Data Source without all three levels (db, schema, table) gives empty values.
+    ({ value, caption }) =>
+      value !== "" && (!lowerPrefix || matches(value) || matches(caption)),
+  );
 }
 
 const LIGHT_THEME = "textmate";
@@ -150,8 +230,6 @@ const AceEditor = dynamic(
       root.unmount();
     }
 
-    const langTools = aceTyped.require("ace/ext/language_tools") as LangTools;
-
     // Dark is the light theme inverted, not a theme of its own.
     const light = aceTyped.require(`ace/theme/${LIGHT_THEME}`) as AceTheme;
     const darkClass = `${light.cssClass}-dark`;
@@ -174,77 +252,57 @@ const AceEditor = dynamic(
       },
     );
 
-    // Return a wrapper component that handles completions
     const AceEditorWithCompletions = (props: AceEditorProps) => {
       const { completions, onLoad, ...otherProps } = props;
       const [editor, setEditor] = useState<Ace.Editor | null>(null);
+      useEffect(() => {
+        if (editor) completionsByEditor.set(editor, completions ?? []);
+      }, [editor, completions]);
 
       const handleLoad = (editorInstance: Ace.Editor) => {
+        const offered = () => completionsByEditor.get(editorInstance) ?? [];
+        // Set on the editor: language_tools' own list is shared by every editor on the page.
+        editorInstance.completers = [
+          {
+            getCompletions: (editor, session, pos, prefix, callback) =>
+              callback(
+                null,
+                offered().some(isScoped) && inProse(session, pos)
+                  ? []
+                  : matchingCompletions(
+                      offered(),
+                      prefix,
+                      session
+                        .getLine(pos.row)
+                        .slice(0, pos.column - prefix.length),
+                    ),
+              ),
+            identifierRegexps: [/[a-zA-Z_0-9{]/],
+          },
+        ];
+        // Ace opens suggestions on a word, not on the dot that asks for an object's fields.
+        editorInstance.commands.on("afterExec", ({ command, args }) => {
+          if (
+            command.name !== "insertstring" ||
+            (args as unknown) !== "." ||
+            !offered().some(isScoped)
+          ) {
+            return;
+          }
+          const { session } = editorInstance;
+          const cursor = editorInstance.getCursorPosition();
+          const readsObject = MEMBER_CHAIN.test(
+            session.getLine(cursor.row).slice(0, cursor.column),
+          );
+          if (readsObject && !inProse(session, cursor)) {
+            editorInstance.execCommand("startAutocomplete");
+          }
+        });
         setEditor(editorInstance);
-        // Call the original onLoad if provided
         if (onLoad) {
           onLoad(editorInstance);
         }
       };
-
-      // Update completions whenever they change
-      useEffect(() => {
-        if (editor) {
-          // Clear existing completers and set up fresh one
-          langTools.setCompleters([]);
-
-          // Only add our custom completer if we have completions
-          if (
-            completions &&
-            Array.isArray(completions) &&
-            completions.length > 0
-          ) {
-            const customCompleter = {
-              getCompletions: (
-                editor: Ace.Editor,
-                session: Ace.EditSession,
-                pos: Ace.Position,
-                prefix: string,
-                callback: (err: unknown, results: AceCompletion[]) => void,
-              ) => {
-                const filteredCompletions = completions.filter(
-                  (completion: AceCompletion) => {
-                    if (!prefix || prefix.trim() === "") {
-                      return true;
-                    }
-
-                    const lowerPrefix = prefix.toLowerCase();
-                    const lowerValue = completion.value.toLowerCase();
-                    const lowerCaption = completion.caption.toLowerCase();
-
-                    const checkParts = (text: string) => {
-                      if (text.includes(".")) {
-                        return text
-                          .split(".")
-                          .some((part) => part.startsWith(lowerPrefix));
-                      }
-                      return text.startsWith(lowerPrefix);
-                    };
-
-                    // Safety net - if the value is empty, don't show it
-                    // This can happen for Data Sources that don't support all 3 levels (db, schema, table) like MySQL & Clickhouse
-                    if (lowerValue === "") {
-                      return false;
-                    }
-
-                    return checkParts(lowerValue) || checkParts(lowerCaption);
-                  },
-                );
-
-                callback(null, filteredCompletions);
-              },
-              identifierRegexps: [/[a-zA-Z_0-9{]/],
-            };
-
-            langTools.addCompleter(customCompleter);
-          }
-        }
-      }, [editor, completions]); // Depend on both editor and completions
 
       return createElement(
         (reactAce as { default: ComponentType<IAceEditorProps> }).default,
@@ -275,7 +333,7 @@ export type Language =
 export const FIVE_LINES_HEIGHT = Math.round(5 * EDITOR_LINE_HEIGHT);
 export const TEN_LINES_HEIGHT = Math.round(10 * EDITOR_LINE_HEIGHT);
 // A header's, added to a resizable editor's height so its lines keep theirs.
-const HEADER_HEIGHT = 29;
+export const HEADER_HEIGHT = 29;
 
 type CodeTextAreaFieldProps = Omit<
   FieldProps,
@@ -336,6 +394,8 @@ export type Props = CodeTextAreaFieldProps & {
   actions?: ReactNode;
   // A slim bar inside the frame, above the first line.
   header?: ReactNode;
+  // Taller than HEADER_HEIGHT, for a bar that holds a larger control.
+  headerHeight?: number;
   // Read-only without looking disabled, e.g. a computed view of an editor's.
   readOnly?: boolean;
   // Focuses the editor once it loads, its cursor at the start.
@@ -439,6 +499,7 @@ export default function CodeTextArea({
   lineMarks,
   actions,
   header,
+  headerHeight = HEADER_HEIGHT,
   containerClassName,
   readOnly = false,
   autoFocus = false,
@@ -605,7 +666,7 @@ export default function CodeTextArea({
   // A height the user dragged to stays, whatever the default becomes.
   const [draggedHeight, setDraggedHeight] = useState<number | null>(null);
   const frameHeight =
-    draggedHeight ?? defaultHeight + (showHeader ? HEADER_HEIGHT : 0);
+    draggedHeight ?? defaultHeight + (showHeader ? headerHeight : 0);
   const renderedHeight = useRef(frameHeight);
   useLayoutEffect(() => {
     renderedHeight.current = frameHeight;
@@ -803,7 +864,7 @@ export default function CodeTextArea({
                 {showHeader ? (
                   <div
                     className={styles.header}
-                    style={{ height: HEADER_HEIGHT }}
+                    style={{ height: headerHeight }}
                   >
                     {header}
                   </div>
@@ -834,7 +895,7 @@ export default function CodeTextArea({
                     wrap: !hasLongLine(value),
                     ...(printMargin ? {} : { showPrintMargin: false }),
                     ...(slimGutter ? { showFoldWidgets: false } : {}),
-                    ...(language === "sql"
+                    ...(language === "sql" || completions?.length
                       ? {
                           enableBasicAutocompletion: true,
                           enableLiveAutocompletion: true,

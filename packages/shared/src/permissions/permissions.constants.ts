@@ -838,6 +838,8 @@ export const POLICY_METADATA_MAP: Record<
     displayName: "Custom Hooks Full Access",
     description:
       "Create, edit, and delete Custom Hooks of any scope, including Global and Project",
+    warning:
+      "When granted for all Projects, hooks can read targeting details from every Project",
   },
   ManageOfficialResources: {
     displayName: "Manage Official Resources",

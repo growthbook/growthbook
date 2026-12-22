@@ -2041,6 +2041,13 @@ export class Permissions {
     return this.checkProjectFilterPermission(customHook, "manageCustomHooks");
   };
 
+  // The context is read from every Project, so a Project role without the permission rules it out.
+  public canWriteHookReadingFlagContext = (): boolean => {
+    return ["", ...Object.keys(this.userPermissions.projects)].every(
+      (project) => this.hasPermission("manageCustomHooks", project),
+    );
+  };
+
   // Apart from edit access: a hook change is live at once, with no draft or
   // review, and it decides which later changes are allowed.
   public canManageFeatureCustomHooks = (

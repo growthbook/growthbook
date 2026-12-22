@@ -3,6 +3,7 @@ import {
   CustomHookInterface,
   CustomHookType,
   customHookValidator,
+  featureHookContextArgsUsed,
   hookEntityType,
 } from "shared/validators";
 import { getConfigAncestorKeys } from "shared/util";
@@ -186,6 +187,29 @@ export class CustomHookModel extends BaseClass {
     return this.context.permissions.canDeleteCustomHook(doc);
   }
 
+  private assertCanWriteFlagContextRead(
+    doc: CustomHookInterface,
+    previousDoc?: CustomHookInterface,
+  ) {
+    if (hookEntityType[doc.hook] !== "feature") return;
+    const unchanged =
+      previousDoc &&
+      previousDoc.code === doc.code &&
+      previousDoc.hook === doc.hook &&
+      previousDoc.entityType === doc.entityType &&
+      previousDoc.entityId === doc.entityId;
+    if (unchanged) return;
+
+    const names = featureHookContextArgsUsed(doc.code);
+    if (!names.length) return;
+
+    const { permissions } = this.context;
+    if (permissions.canWriteHookReadingFlagContext()) return;
+    permissions.throwPermissionError(
+      `This hook uses ${names.join(", ")}, which can include details from Projects you cannot see. Writing it requires the Custom Hooks Full Access permission for all Projects.`,
+    );
+  }
+
   // Ensure scoped hooks are well-formed and point at a real resource.
   protected async customValidation(
     doc: CustomHookInterface,
@@ -215,6 +239,8 @@ export class CustomHookModel extends BaseClass {
     if (entityType !== null && doc.projects.length) {
       throw new Error("Entity-scoped custom hooks cannot set projects");
     }
+
+    this.assertCanWriteFlagContextRead(doc, previousDoc);
 
     // Only verify entity existence when the scope is being set or retargeted —
     // otherwise a hook pinned to a since-deleted entity could never be
