@@ -122,9 +122,8 @@ const remoteEvalTooltip = (
       targeting rules or unused feature variations are never seen by the client.
     </Text>
     <Text as="p" mb="2">
-      Remote evaluation provides the same security benefits as a backend SDK.
-      However, remote evaluation is neither needed nor supported for backend
-      SDKs.
+      Remote evaluation provides the same security benefits as a backend SDK. An
+      SDK that runs on your own servers doesn&apos;t need it.
     </Text>
     <Text as="div" mb="2">
       Remote evaluation does come with a few cost considerations:
