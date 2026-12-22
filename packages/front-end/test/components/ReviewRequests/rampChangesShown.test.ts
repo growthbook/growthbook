@@ -92,6 +92,10 @@ describe("a ramp's change", () => {
     const step1 = (patch: object) => ({ steps: [step(patch)] });
     expect(shown(step1({}), step1({ condition: null }))).toContain("Everyone");
     expect(shown(step1({}), step1({ savedGroups: null }))).toContain("None");
+    // With no enabled state, the SDK skips the rule.
+    expect(shown(step1({ enabled: true }), step1({ enabled: null }))).toContain(
+      '"before":"Yes","after":"No"',
+    );
     // The server ignores a null list of environments.
     expect(shown(step1({}), step1({ environments: null }))).toBe("[]");
   });
@@ -122,6 +126,10 @@ describe("a ramp's change", () => {
         "Traffic before step 1: 0%",
       ]),
     );
+    // As the server and the rule form fill in a start from the rule.
+    expect(
+      rows({ force: "same", coverage: null, condition: null }).join(),
+    ).not.toMatch(/before step 1|targeting|Enabled/);
     const staging = { ...rule, allEnvironments: false, environments: ["s"] };
     expect(
       scheduleSummary(

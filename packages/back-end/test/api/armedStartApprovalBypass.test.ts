@@ -710,8 +710,8 @@ describe("a flag draft set to start its experiment when it publishes", () => {
         },
       },
     );
-    const reasonWith = async (variations: object[]) => {
-      await updateDraft({ rules: [{ ...expRule, variations }] });
+    const reasonWith = async (variations: object[], others: object[] = []) => {
+      await updateDraft({ rules: [{ ...expRule, variations }, ...others] });
       const { context, feature, revision } = await load();
       const plan = await planExperimentStarts(context, feature, revision, {
         bypassApproval: true,
@@ -722,6 +722,12 @@ describe("a flag draft set to start its experiment when it publishes", () => {
       /missing variation values/,
     );
     expect(await reasonWith(arms)).not.toMatch(/missing variation values/);
+
+    // A disabled rule serves nobody, whatever it's missing.
+    const off = { ...expRule, id: "fr_off", enabled: false };
+    expect(
+      await reasonWith(arms, [{ ...off, variations: arms.slice(0, 1) }]),
+    ).not.toMatch(/missing variation values/);
 
     // A newer draft of the flag, which this publish leaves alone.
     const addNewer = async (variations: object[]) => {

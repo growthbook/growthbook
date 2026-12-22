@@ -1067,11 +1067,12 @@ export function ruleFieldLabel(field: string): string {
 const SCOPE_KEYS = ["id", "environments", "allEnvironments"];
 const HASHING_KEYS = ["seed", "hashVersion"];
 // The app's own record of a rule, which changes nothing it serves.
-const BOOKKEEPING_KEYS = ["scheduleType", "safeRolloutId", "status"];
+const BOOKKEEPING_KEYS = ["scheduleType", "safeRolloutId"];
 
 const SETTING_LABELS: Record<string, string> = {
   contextualBanditId: "Contextual Bandit",
   experimentId: "Experiment",
+  status: "Rollout status",
 };
 const settingLabel = (key: string) =>
   SETTING_LABELS[key] ?? upperFirst(lowerCase(key));
@@ -1153,6 +1154,8 @@ const UNSET_MEANS: Record<string, unknown> = {
   sparse: false,
   enabled: true,
   disableStickyBucketing: false,
+  // A Safe Rollout's: any other decides which value it serves.
+  status: "running",
   projects: [],
   savedGroups: [],
   prerequisites: [],
@@ -1592,7 +1595,7 @@ export function RuleOrderSide({
   const byId = new Map(rules.map((r) => [r.id, r]));
   const keptWas = was.filter((id) => now.includes(id));
   const keptNow = now.filter((id) => was.includes(id));
-  const list = (ids: string[], tag?: (id: string, no: number) => ReactNode) =>
+  const list = (ids: string[], tag?: (id: string) => ReactNode) =>
     ids.map((id, i) => {
       const rule = byId.get(id);
       return (
@@ -1605,17 +1608,18 @@ export function RuleOrderSide({
                 : "Rule no longer on this Feature Flag"
             }
           />
-          {tag?.(id, i + 1)}
+          {tag?.(id)}
         </div>
       );
     });
-  const moved = (id: string, no: number) => {
+  // Among the rules both have, so ones added or removed move nothing.
+  const moved = (id: string) => {
     if (!was.includes(id)) return <Tag tone="new">New</Tag>;
-    if (keptWas.indexOf(id) === keptNow.indexOf(id)) return null;
-    const from = was.indexOf(id) + 1;
+    const by = keptNow.indexOf(id) - keptWas.indexOf(id);
+    if (!by) return null;
     return (
       <Tag tone="changed">
-        {no < from ? "↑" : "↓"} from {from}
+        Moved {by < 0 ? "up" : "down"}, was {was.indexOf(id) + 1}
       </Tag>
     );
   };

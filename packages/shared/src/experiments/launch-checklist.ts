@@ -307,7 +307,9 @@ export function getLaunchChecklistItems({
       (f) =>
         f.feature.id === publishing?.featureId
           ? publishing.rules.flatMap((r) =>
-              r.type === "experiment-ref" && r.experimentId === experiment.id
+              r.type === "experiment-ref" &&
+              r.experimentId === experiment.id &&
+              r.enabled !== false
                 ? [r.variations]
                 : [],
             )

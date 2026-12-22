@@ -177,20 +177,34 @@ describe("a rule's change", () => {
     expect(text).not.toContain("unused");
   });
 
+  it("says when a new Safe Rollout is already decided", () => {
+    const rollout = (status: string) =>
+      shown("string", null, {
+        ...force(""),
+        type: "safe-rollout",
+        controlValue: "a",
+        variationValue: "b",
+        safeRolloutId: "sr_internal",
+        status,
+      } as unknown as FeatureRule);
+    expect(rollout("rolled-back")).toContain("Rollout statusrolled-back");
+    expect(rollout("running")).not.toContain("Rollout status");
+    expect(rollout("running")).not.toContain("sr_internal");
+  });
+
   it("tells two orders of rules with one name apart", () => {
     const text =
       render(
         <Theme>
           <RuleOrderSide
             base={["a", "b", "gone"]}
-            order={["b", "a", "gone"]}
+            order={["added", "b", "a", "gone"]}
             rules={["a", "b"].map((id) => force("true", { id }))}
             experiments={new Map()}
           />
         </Theme>,
       ).container.textContent ?? "";
-    expect(text).toContain("↑ from 2");
-    expect(text).toContain("↓ from 1");
+    expect(text).toMatch(/New2Force ruleMoved up, was 23Force ruleMoved down/);
     expect(text).toContain("no longer on this Feature Flag");
     expect(text).not.toContain("gone");
   });

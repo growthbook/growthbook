@@ -75,9 +75,16 @@ type StepPart = {
 const when = (d: Date | string | null | undefined, none: string) =>
   d ? datetime(d) : none;
 
-// Traffic a patch sets: a stored null puts a rule back to all of it.
+// What a rule ends up with once the server applies a patch's value: cleared
+// traffic is all of it, and a rule with no enabled state serves nobody.
+function applied(k: StartField, v: unknown): unknown {
+  if (k === "coverage") return v ?? 1;
+  if (k === "enabled") return !!v;
+  return v;
+}
+
 const trafficOf = (patch: FeatureRulePatch | undefined) =>
-  patch?.coverage === null ? 1 : patch?.coverage;
+  patch?.coverage === undefined ? undefined : (patch.coverage ?? 1);
 
 const patchFor = (actions: RampStepAction[] | undefined, ruleId: string) =>
   actions?.find((a) => a.patch.ruleId === ruleId)?.patch;
@@ -548,7 +555,6 @@ function patchText(
 ): string {
   if (key === "condition" && blank(v) === null) return "Everyone";
   if (key === "force" && v === null) return "null";
-  if (key === "enabled" && v === null) return yesNo(true);
   if ((v ?? null) === null) return "None";
   if (key === "coverage" && typeof v === "number") {
     return coveragePercentFormatter.format(v);
@@ -599,11 +605,13 @@ function startStateChanges(
       ];
     }
     if (isEqual(blank(before?.[k]), blank(after?.[k]))) return [];
+    const text = (p: RampStartPatch | undefined) =>
+      patchText(k, p && sets(p, k) ? startFieldValue(p, k) : undefined, names);
     return [
       {
         ...row,
-        before: patchText(k, before?.[k], names),
-        after: patchText(k, after?.[k], names),
+        before: text(before),
+        after: text(after),
         targeting: [targetingOf(k, before?.[k]), targetingOf(k, after?.[k])],
       },
     ];
@@ -630,12 +638,12 @@ function ruleFieldValue(rule: FeatureRule, k: StartField): unknown {
   }
   if (k === "force") return "value" in rule ? rule.value : undefined;
   if (k === "coverage") return "coverage" in rule ? (rule.coverage ?? 1) : 1;
-  if (k === "enabled") return rule.enabled ?? true;
+  if (k === "enabled") return applied(k, rule.enabled);
   return (rule as Record<string, unknown>)[k];
 }
 
 const startFieldValue = (p: RampStartPatch, k: StartField): unknown =>
-  k === "environments" ? environmentsText(p) : p[k];
+  k === "environments" ? environmentsText(p) : applied(k, p[k]);
 
 const startPatch = (s: RampShape, ruleId: string): RampStartPatch | undefined =>
   s.startActions?.find((a) => a.patch.ruleId === ruleId)?.patch;
