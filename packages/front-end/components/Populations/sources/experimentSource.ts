@@ -5,7 +5,6 @@ import type { SavedExperimentExposurePopulationStep } from "shared/validators";
 import type { PopulationSourceState } from "@/components/Populations/sources/populationSource";
 import { getExperimentPopulationUnits } from "@/enterprise/components/ProductAnalytics/metricMixing";
 
-/** How an experiment Population finds the Data Source it reads from. */
 export type ExperimentDatasources = {
   /** Null for a new Population, which takes its experiment's Data Source. */
   savedDatasourceId: string | null;

@@ -59,11 +59,7 @@ export type DescribedExperiment = {
   variations: { id: string; name: string }[];
 };
 
-/**
- * Text and link segments, e.g. "Has Events matching country = US". A null
- * fact table or experiment is one that is missing or still loading: the step
- * names it by id.
- */
+// A null fact table or experiment is missing or still loading, so the step names it by id.
 export function describePopulationStep({
   step,
   identifierTypes,
