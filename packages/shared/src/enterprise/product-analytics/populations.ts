@@ -20,6 +20,7 @@ import {
 import type {
   FactMetricInterface,
   FactMetricType,
+  FactTableInterface,
 } from "shared/types/fact-table";
 import {
   getCappingTailState,
@@ -136,17 +137,8 @@ export function getPopulationCacheKey(
   return omit(population, "membership");
 }
 
-/** As much of a population as checking a request's metrics against it needs. */
-type PopulationForMetrics =
-  | PerBucketPopulationQueryInput
-  | Pick<SinceQualifiedPopulationQueryInput, "membership" | "unit">;
-
 export type ParsedMetricExplorationPopulation =
-  | {
-      ok: true;
-      /** The saved Population's step, as its metrics were checked against it. */
-      population: PopulationForMetrics;
-    }
+  | { ok: true }
   | {
       ok: false;
       /** Every problem at once, so an editor can show them together. */
@@ -165,18 +157,19 @@ type SavedPopulationForExploration = Pick<
  * Population that stopped fitting the request (another Data Source, or no
  * longer supporting the identifier type) would otherwise still be served.
  */
-export function checkSavedPopulation({
+export function checkSavedPopulation<Step>({
   savedPopulation,
   unit,
   datasource,
 }: {
   /** Callers handle a missing Population, each with its own message. */
-  savedPopulation: SavedPopulationForExploration;
+  savedPopulation: Pick<
+    SavedPopulationForExploration,
+    "datasource" | "userIdTypes"
+  > & { steps: Step[] };
   unit: string;
   datasource: string;
-}):
-  | { ok: true; step: SavedPopulationForExploration["steps"][number] }
-  | { ok: false; violations: string[] } {
+}): { ok: true; step: Step } | { ok: false; violations: string[] } {
   if (savedPopulation.datasource !== datasource) {
     return {
       ok: false,
@@ -205,6 +198,19 @@ export function checkSavedPopulation({
   return { ok: true, step };
 }
 
+// A Fact Table Population is counted over its own Fact Table; a members query
+// that doesn't read one can't be handed one.
+export type PopulationMembersQuery =
+  | {
+      membership: "perBucket";
+      population: PerBucketPopulationQueryInput;
+      factTable: FactTableInterface;
+    }
+  | {
+      membership: "sinceQualified";
+      population: SinceQualifiedPopulationQueryInput;
+    };
+
 export function buildFactTableStepQueryInput(
   step: FactTablePopulationStep,
   unit: string,
@@ -214,7 +220,7 @@ export function buildFactTableStepQueryInput(
 
 /**
  * Validates a metric exploration's Population against its saved definition
- * and the request, and returns what its metrics were checked against.
+ * and the request.
  */
 export function parseMetricExplorationPopulation({
   population,
@@ -266,12 +272,7 @@ export function parseMetricExplorationPopulation({
     : [];
   return ruleViolations.length
     ? { ok: false, violations: ruleViolations }
-    : {
-        ok: true,
-        population: factTableStep
-          ? buildFactTableStepQueryInput(factTableStep, population.unit)
-          : { membership: "sinceQualified", unit: population.unit },
-      };
+    : { ok: true };
 }
 
 // The population applies to every metric in the request, so one incompatible

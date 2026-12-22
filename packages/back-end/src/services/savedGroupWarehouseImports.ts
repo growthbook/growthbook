@@ -1,13 +1,22 @@
 import { calculateProductAnalyticsDateRange } from "shared/enterprise";
 import { checkWarehouseImportPopulation } from "shared/saved-group-warehouse-imports";
 import { isResourceAvailableTo } from "shared/util";
+import {
+  getSinglePopulationStep,
+  resolvePopulationStepSnapshot,
+  snapshotPopulationStep,
+} from "shared/populations";
 import type {
+  PopulationStep,
   SavedGroupWarehouseImportInterface,
   SavedGroupWarehouseImportSource,
 } from "shared/validators";
 import { ReqContext } from "back-end/types/request";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
-import { buildPopulationStepQueryInput } from "back-end/src/enterprise/services/product-analytics-populations";
+import {
+  buildPopulationMembersQuery,
+  type ResolvedPopulationQueryStep,
+} from "back-end/src/enterprise/services/product-analytics-populations";
 import { getSourceIntegrationObject } from "back-end/src/services/datasource";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
 import { SavedGroupWarehouseImportQueryRunner } from "back-end/src/queryRunners/SavedGroupWarehouseImportQueryRunner";
@@ -56,11 +65,17 @@ export async function startWarehouseImport(
       "Only members of this organization can start a warehouse import.",
     );
   }
-  const { group, savedPopulation, step, datasource } = await loadImportInputs(
+  const inputs = await loadImportInputs(
     context,
     savedGroupId,
     source.populationId,
+  );
+  const { group, savedPopulation, datasource } = inputs;
+  const population = await resolveImportStep(
+    context,
+    inputs,
     source.unit,
+    savedPopulation.steps,
   );
   const imports = context.models.savedGroupWarehouseImports;
 
@@ -84,11 +99,12 @@ export async function startWarehouseImport(
   const record = await imports.createIfNoneRunning({
     savedGroupId: group.id,
     createdBy: context.actorId,
+    datasourceType: datasource.type,
     source: {
       ...source,
       dateStart: dateRange.startDate.toISOString(),
       dateEnd: dateRange.endDate.toISOString(),
-      populationSnapshot: [step],
+      populationSnapshot: [snapshotPopulationStep(population)],
     },
     stagingKey: newStagingKey(context, group.id),
     fileName: `${savedPopulation.name}.csv`,
@@ -110,12 +126,7 @@ export async function startWarehouseImport(
     await queueWarehouseImport(context.org.id, record.id);
   } catch (e) {
     // Don't leave the group blocked by an import that will never run.
-    await endImport(
-      context,
-      record,
-      { status: "error", error: e.message },
-      { datasourceType: datasource.type },
-    );
+    await endImport(context, record, { status: "error", error: e.message });
     throw e;
   }
   return record;
@@ -158,17 +169,22 @@ export async function runWarehouseImport(
     return;
   }
 
-  let datasourceType: string | undefined;
   try {
-    const { group, step, datasource, integration, factTables, experiments } =
-      await loadImportInputs(
-        context,
-        record.savedGroupId,
-        record.source.populationId,
-        record.source.unit,
-        record.source.populationSnapshot,
-      );
-    datasourceType = integration.datasource.type;
+    const inputs = await loadImportInputs(
+      context,
+      record.savedGroupId,
+      record.source.populationId,
+    );
+    const { group, datasource, integration } = inputs;
+    const population = await resolveImportSnapshot(
+      context,
+      inputs,
+      record.source,
+    );
+    // Only SQL Data Sources can be imported from; this tells TypeScript so
+    if (!(integration instanceof SqlIntegration)) {
+      throw new Error("Warehouse imports need a SQL Data Source.");
+    }
     // No cache: a cached query's staged file was already handed off and deleted.
     const runner = new SavedGroupWarehouseImportQueryRunner(
       context,
@@ -177,13 +193,11 @@ export async function runWarehouseImport(
       false,
     );
     await runner.startAnalysis({
-      population: buildPopulationStepQueryInput(
-        step,
+      members: buildPopulationMembersQuery(
+        population,
         record.source.unit,
         datasource,
-        experiments,
       ),
-      factTableMap: new Map(factTables.map((f) => [f.id, f])),
       dateRange: {
         startDate: new Date(record.source.dateStart),
         endDate: new Date(record.source.dateEnd),
@@ -193,25 +207,18 @@ export async function runWarehouseImport(
     await runner.waitForResults();
   } catch (e) {
     // Does nothing when the runner already failed the import.
-    await endImport(
-      context,
-      record,
-      { status: "error", error: e.message },
-      { datasourceType },
-    );
+    await endImport(context, record, { status: "error", error: e.message });
   }
 }
 
 /**
- * What an import needs, checked as the given user: the group, the Population
- * (with `steps` in place of its current ones, if given), and its Data Source.
+ * What an import needs before its Population's step is resolved, checked as
+ * the given user: the group, the Population and its Data Source.
  */
 async function loadImportInputs(
   context: ReqContext,
   savedGroupId: string,
   populationId: string,
-  unit: string,
-  steps?: SavedGroupWarehouseImportInterface["source"]["populationSnapshot"],
 ) {
   const group = await getRemoteSavedGroupForUpload(context, savedGroupId);
   // The CSV header; an empty one would import ids under no attribute
@@ -220,13 +227,12 @@ async function loadImportInputs(
     throw new BadRequestError("Remote Saved Groups must have an attributeKey");
   }
 
-  const loaded = await getImportPopulation(context, populationId);
-  if (!isResourceAvailableTo(loaded, group)) {
+  const savedPopulation = await getImportPopulation(context, populationId);
+  if (!isResourceAvailableTo(savedPopulation, group)) {
     throw new BadRequestError(
       "This Population isn't in every Project this Saved Group is in.",
     );
   }
-  const savedPopulation = steps ? { ...loaded, steps } : loaded;
 
   const datasource = await getDataSourceById(
     context,
@@ -241,37 +247,69 @@ async function loadImportInputs(
   ) {
     context.permissions.throwPermissionError();
   }
-  const integration = getSourceIntegrationObject(context, datasource, true);
-  const { factTables, experiments } =
-    await context.models.populations.loadDependencies(savedPopulation.steps);
-  // Checked after query permission, so its message can't reveal the Data
-  // Source's links to someone who can't query it.
+
+  return {
+    group: { ...group, attributeKey },
+    savedPopulation,
+    datasource,
+    integration: getSourceIntegrationObject(context, datasource, true),
+  };
+}
+
+type ImportInputs = Awaited<ReturnType<typeof loadImportInputs>>;
+
+/**
+ * The step an import of `steps` reads members from. Takes `ImportInputs`
+ * because those are loaded only for a user who can query the Data Source, so
+ * a refusal here can't reveal its links to someone who can't.
+ */
+async function resolveImportStep(
+  context: ReqContext,
+  { group, savedPopulation, datasource, integration }: ImportInputs,
+  unit: string,
+  steps: PopulationStep[],
+): Promise<ResolvedPopulationQueryStep> {
   const checked = checkWarehouseImportPopulation({
-    population: savedPopulation,
+    population: {
+      ...savedPopulation,
+      steps: await context.models.populations.loadStepSources(steps),
+    },
     unit,
     datasource: {
       ...datasource,
       properties: integration.getSourceProperties(),
     },
-    attributeKey,
-    factTables,
-    experiments,
+    attributeKey: group.attributeKey,
   });
   if (!checked.ok) throw new BadRequestError(checked.message);
-  // Only SQL Data Sources pass the check above; this tells TypeScript so
-  if (!(integration instanceof SqlIntegration)) {
-    throw new Error("Warehouse imports need a SQL Data Source.");
-  }
+  return checked.resolved;
+}
 
-  return {
-    group: { ...group, attributeKey },
-    savedPopulation,
-    step: checked.step,
-    datasource,
-    integration,
-    factTables,
-    experiments,
-  };
+/** The step a queued import reads members from: the one it copied when it started. */
+async function resolveImportSnapshot(
+  context: ReqContext,
+  inputs: ImportInputs,
+  {
+    unit,
+    populationSnapshot,
+  }: Pick<
+    SavedGroupWarehouseImportInterface["source"],
+    "unit" | "populationSnapshot"
+  >,
+): Promise<ResolvedPopulationQueryStep> {
+  const snapshot = getSinglePopulationStep({ steps: populationSnapshot });
+  if (!snapshot) {
+    throw new BadRequestError(
+      "Only Populations with a single step can be imported.",
+    );
+  }
+  const result = await resolvePopulationStepSnapshot(snapshot, (step) =>
+    resolveImportStep(context, inputs, unit, [step]),
+  );
+  if (!result.ok) {
+    throw new BadRequestError(`${result.violation} Start a new import.`);
+  }
+  return result.resolved;
 }
 
 /**

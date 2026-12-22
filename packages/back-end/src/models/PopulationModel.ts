@@ -5,18 +5,24 @@ import {
   ApiPopulation,
   apiCreatePopulationBody,
   apiUpdatePopulationBody,
+  FactTablePopulationStep,
   PopulationInterface,
   PopulationStep,
+  SavedExperimentExposurePopulationStep,
   populationApiSpec,
   populationValidator,
 } from "shared/validators";
 import { CreateProps, UpdateProps } from "shared/types/base-model";
 import type { PhaseMove } from "shared/experiments";
 import {
-  getPopulationExperimentIds,
+  attachPopulationStepSource,
+  findPopulationStepSourcesIn,
+  getExperimentIds,
+  getFactTableIds,
   getPopulationFactTableIds,
   getPopulationProjectViolations,
   getPopulationRuleViolations,
+  splitPopulationStepsByType,
   hasPopulationSourceType,
   POPULATION_DEPENDENCY_LABELS,
   PopulationDependencyType,
@@ -103,13 +109,28 @@ export class PopulationModel extends BaseClass {
     }
   }
 
-  // Only those the caller can read: the rules report the rest as missing.
-  public async loadDependencies(steps: PopulationStep[]) {
+  // Each loads only what the caller can read: the rules report the rest as
+  // missing.
+  public async loadFactTables(steps: FactTablePopulationStep[]) {
+    return getFactTablesByIds(this.context, getFactTableIds(steps));
+  }
+
+  public async loadExperiments(steps: SavedExperimentExposurePopulationStep[]) {
+    return getExperimentsByIds(this.context, getExperimentIds(steps));
+  }
+
+  private async loadSources(steps: PopulationStep[]) {
+    const byType = splitPopulationStepsByType(steps);
     const [factTables, experiments] = await Promise.all([
-      getFactTablesByIds(this.context, getPopulationFactTableIds(steps)),
-      getExperimentsByIds(this.context, getPopulationExperimentIds(steps)),
+      this.loadFactTables(byType.factTable),
+      this.loadExperiments(byType.experimentExposure),
     ]);
     return { factTables, experiments };
+  }
+
+  public async loadStepSources(steps: PopulationStep[]) {
+    const sources = findPopulationStepSourcesIn(await this.loadSources(steps));
+    return steps.map((step) => attachPopulationStepSource(step, sources));
   }
 
   // Phases are stored by position. Raw writes: a Population pinned to a
@@ -236,13 +257,18 @@ export class PopulationModel extends BaseClass {
       );
     }
 
-    const { factTables, experiments } = await this.loadDependencies(doc.steps);
+    const { factTables, experiments } = await this.loadSources(doc.steps);
+    const sources = findPopulationStepSourcesIn({ factTables, experiments });
     const violations = [
-      ...getPopulationRuleViolations(doc, {
+      ...getPopulationRuleViolations(
+        {
+          userIdTypes: doc.userIdTypes,
+          steps: doc.steps.map((step) =>
+            attachPopulationStepSource(step, sources),
+          ),
+        },
         datasource,
-        factTables,
-        experiments,
-      }),
+      ),
       ...getPopulationProjectViolations({
         population: doc,
         previous: previousDoc ?? null,

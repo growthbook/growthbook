@@ -5,6 +5,8 @@ import { upperFirst } from "lodash";
 import { PiPlus } from "react-icons/pi";
 import { populationEndpoints } from "shared/api-endpoints";
 import {
+  attachPopulationStepSource,
+  findPopulationStepSourcesIn,
   getPopulationProjectViolations,
   getPopulationRuleViolations,
   getPopulationDependencyOptions,
@@ -297,17 +299,19 @@ export default function PopulationEditor({
             // Unfinished filters already block Save through missing.rowFilters
             // and get their own cue, so the rules only see finished ones.
             steps: [
-              toStep({
-                ...values,
-                rowFilters: values.rowFilters.filter(isFilterComplete),
-              }),
+              attachPopulationStepSource(
+                toStep({
+                  ...values,
+                  rowFilters: values.rowFilters.filter(isFilterComplete),
+                }),
+                findPopulationStepSourcesIn({
+                  factTables: factTable ? [factTable] : [],
+                  experiments: selectedExperiment ? [selectedExperiment] : [],
+                }),
+              ),
             ],
           },
-          {
-            datasource: selectedDatasource,
-            factTables: factTable ? [factTable] : [],
-            experiments: selectedExperiment ? [selectedExperiment] : [],
-          },
+          selectedDatasource,
         );
 
   // The preview runs without a name; saving needs one.

@@ -1,10 +1,6 @@
-import type { DateRange } from "shared/enterprise";
+import type { DateRange, PopulationMembersQuery } from "shared/enterprise";
 import { getWarehouseImportMemberLimit } from "shared/saved-group-warehouse-imports";
-import type {
-  PopulationQueryInput,
-  SavedGroupWarehouseImportInterface,
-} from "shared/validators";
-import type { FactTableMap } from "shared/types/fact-table";
+import type { SavedGroupWarehouseImportInterface } from "shared/validators";
 import type {
   Queries,
   QueryStatus,
@@ -33,8 +29,7 @@ import { QueryRunner } from "./QueryRunner";
 import { QueryMap } from "./QueryExecutor";
 
 export interface SavedGroupWarehouseImportParams {
-  population: PopulationQueryInput;
-  factTableMap: FactTableMap;
+  members: PopulationMembersQuery;
   dateRange: DateRange;
   attributeKey: string;
 }
@@ -93,10 +88,7 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
       this.context,
       this.model,
       { status: "error", error },
-      {
-        outcome: "timeLimit",
-        datasourceType: this.integration.datasource.type,
-      },
+      { outcome: "timeLimit" },
     );
     await this.cancelQueries(error);
   }
@@ -142,8 +134,7 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
       integration.getSourceProperties(),
     );
     const sql = integration.getPopulationMembersQuery(
-      params.population,
-      params.factTableMap,
+      params.members,
       params.dateRange,
       memberCap + 1,
     );
@@ -274,10 +265,7 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
             this.context,
             this.model,
             { ...updates, status: importStatus },
-            {
-              datasourceType: this.integration.datasource.type,
-              bytes: result?.bytes,
-            },
+            { bytes: result?.bytes },
           );
     // A lost update is expected once the import is stale. Logging is for the
     // case that already created a version, which the import then can't name.

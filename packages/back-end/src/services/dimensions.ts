@@ -33,6 +33,7 @@ import {
   getExposureQueryDimensions,
   applyDerivedExposureDimensionSettings,
   getLatestPhaseVariations,
+  DIMENSION_VALUES_LOOKBACK_DAYS,
   MAX_PRECOMPUTED_DIMENSION_CELLS,
   inheritsDatasourceSqlDimensions,
   parseDimensionId,
@@ -1547,6 +1548,7 @@ function getColumnTraffic(
       value: s.name,
       share: s.percent / 100,
     })),
+    totalValues: result?.totalValues ?? null,
   };
 }
 
@@ -1732,9 +1734,6 @@ export async function getLatestFinishedDimensionValuesRun(
   const statuses = await getDimensionValuesRunStatuses(context, runs);
   return runs.find((r) => statuses.get(r.id) === "succeeded") ?? null;
 }
-
-// Values runs from the Dimensions page look back 14 days, like Auto Slices
-const DIMENSION_VALUES_LOOKBACK_DAYS = 14;
 
 export async function getJoinableDimensionValuesRun(
   context: ReqContext,

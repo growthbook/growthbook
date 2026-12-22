@@ -28,6 +28,13 @@ import type { QueryMap } from "back-end/src/queryRunners/QueryExecutor";
 import type { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import { logger } from "back-end/src/util/logger";
 import { queueWarehouseImport } from "back-end/src/jobs/runSavedGroupWarehouseImport";
+import { trackEventForContext } from "back-end/src/services/growthbook";
+
+jest.mock("back-end/src/services/growthbook", () => ({
+  ...jest.requireActual("back-end/src/services/growthbook"),
+  trackEventForContext: jest.fn(),
+}));
+const trackedEvents = jest.mocked(trackEventForContext);
 
 jest.mock("back-end/src/services/files", () => ({
   deleteFile: jest.fn(async () => undefined),
@@ -136,6 +143,7 @@ describe("getWarehouseImport", () => {
       organization: "org_1",
       savedGroupId: "grp_1",
       createdBy: "u_1",
+      datasourceType: "snowflake",
       source: {
         type: "population",
         populationId: "pop_1",
@@ -197,6 +205,7 @@ const insertImport = (
     organization: "org_1",
     savedGroupId,
     createdBy: "u_1",
+    datasourceType: "snowflake",
     source: {
       type: "population",
       populationId: "pop_1",
@@ -240,8 +249,29 @@ describe("failDeadImportsAndCount", () => {
     // Still running
     await insertImport("sgwimp_3", "grp_3", now, 0);
     const context = makeContext();
+    trackedEvents.mockClear();
 
     expect(await failDeadImportsAndCount(context)).toBe(1);
+
+    // Killed imports can still be split by warehouse
+    expect(
+      trackedEvents.mock.calls.map(([, name, props]) => [name, props]),
+    ).toEqual([
+      [
+        "Saved Group Import Ended",
+        expect.objectContaining({
+          outcome: "expired",
+          datasourceType: "snowflake",
+        }),
+      ],
+      [
+        "Saved Group Import Ended",
+        expect.objectContaining({
+          outcome: "expired",
+          datasourceType: "snowflake",
+        }),
+      ],
+    ]);
 
     const statuses = await getCollection("savedgroupwarehouseimports")
       .find({}, { sort: { id: 1 } })
@@ -376,8 +406,21 @@ describe("SavedGroupWarehouseImportQueryRunner", () => {
     await insertImport("sgwimp_1", "grp_1", overTimeLimit(), 0);
     const runner = await makeRunner();
     const logInfo = jest.spyOn(logger, "info");
+    trackedEvents.mockClear();
 
     await expect(runner.runAnalysis(writtenMembers)).rejects.toThrow();
+
+    expect(trackedEvents).toHaveBeenCalledWith(
+      expect.anything(),
+      "Saved Group Import Ended",
+      {
+        outcome: "timeLimit",
+        datasourceType: "snowflake",
+        durationMs: expect.any(Number),
+        members: null,
+        bytes: null,
+      },
+    );
 
     expect(logInfo).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -661,11 +704,14 @@ describe("startWarehouseImport", () => {
 
       const record = await start();
 
-      expect(record.source.populationSnapshot).toEqual([experimentStep]);
+      expect(record.source.populationSnapshot).toEqual([
+        { ...experimentStep, phaseStartDate: "2026-01-01T00:00:00.000Z" },
+      ]);
       expect(queueWarehouseImport).toHaveBeenCalledWith("org_1", record.id);
     });
 
-    const runAndCaptureQuery = async () => {
+    // The job runs the import as the member who started it.
+    const insertStarter = async () => {
       await getCollection("organizations").insertOne({
         ...makeContext().org,
       });
@@ -674,6 +720,10 @@ describe("startWarehouseImport", () => {
         email: "admin@example.com",
         name: "Admin",
       });
+    };
+
+    const runAndCaptureQuery = async () => {
+      await insertStarter();
       const queried = jest
         .spyOn(Postgres.prototype, "runQuery")
         .mockRejectedValue(new Error("Stopped once the query was captured"));
@@ -696,6 +746,33 @@ describe("startWarehouseImport", () => {
         /gb_member_entered_at >= .*\n?.*AND gb_member_entered_at <= /,
       );
       expect(sql).toContain("AS unit_id");
+    });
+
+    it("fails instead of importing another phase when the experiment's phases change while it waits", async () => {
+      await insertExperiment();
+      await insertStarter();
+      const queried = jest.spyOn(Postgres.prototype, "runQuery");
+      const record = await start();
+      await getCollection("experiments").updateOne(
+        { id: "exp_1" },
+        {
+          $push: {
+            phases: {
+              $each: [{ name: "Restart", dateStarted: new Date("2026-03-01") }],
+              $position: 0,
+            },
+          },
+        },
+      );
+
+      await runWarehouseImport("org_1", record.id);
+
+      expect(
+        (await getCollection("savedgroupwarehouseimports").findOne({}))?.error,
+      ).toBe(
+        "The phases of experiment exp_1 changed since this Population was copied, so it would now use another phase's members. Start a new import.",
+      );
+      expect(queried).not.toHaveBeenCalled();
     });
 
     it("keeps template syntax in a tracking key as text in the query", async () => {

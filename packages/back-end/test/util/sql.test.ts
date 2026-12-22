@@ -4,6 +4,7 @@ import { baseDialect } from "shared/dialects";
 import {
   getBaseIdTypeAndJoins,
   compileSqlTemplate,
+  compileSqlTemplateEscapingValues,
   expandDenominatorMetrics,
   replaceCountStar,
   determineColumnTypes,
@@ -58,6 +59,27 @@ describe("backend", () => {
           },
         ),
       ).toEqual("SELECT amount as value from db.purchase");
+    });
+
+    it("filters on a phase custom field only when it is set", () => {
+      const sql = `SELECT * FROM e WHERE 1=1{{#if phase.customFields.releaseId}} AND release_id = {{sqlstring phase.customFields.releaseId}}{{/if}}`;
+      expect(
+        compileSqlTemplate(sql, {
+          startDate,
+          endDate,
+          phase: { index: "1", customFields: { releaseId: "r-482" } },
+        }),
+      ).toEqual("SELECT * FROM e WHERE 1=1 AND release_id = 'r-482'");
+      expect(
+        compileSqlTemplate(sql, {
+          startDate,
+          endDate,
+          phase: { index: "0" },
+        }),
+      ).toEqual("SELECT * FROM e WHERE 1=1");
+      expect(compileSqlTemplate(sql, { startDate, endDate })).toEqual(
+        "SELECT * FROM e WHERE 1=1",
+      );
     });
 
     it("throws error when eventName is in sql but is not set", () => {
@@ -262,6 +284,63 @@ describe("backend", () => {
           },
         ),
       ).toEqual(`SELECT * WHERE region = 'foo\\\\''; DROP TABLE users; --'`);
+    });
+  });
+
+  describe("compileSqlTemplateEscapingValues", () => {
+    const vars = {
+      startDate: new Date("2026-01-01T00:00:00Z"),
+      endDate: new Date("2026-02-01T00:00:00Z"),
+      experimentId: "x' OR 1=1 --",
+      customFields: { region: "it's" },
+    };
+
+    it("keeps a quote in a value inside the string literal the template wrote", () => {
+      expect(
+        compileSqlTemplateEscapingValues(
+          `WHERE id = '{{ experimentId }}' AND r = '{{{customFields.region}}}' AND ts >= '{{startDate}}'`,
+          vars,
+          baseDialect,
+        ),
+      ).toEqual(
+        `WHERE id = 'x'' OR 1=1 --' AND r = 'it''s' AND ts >= '2026-01-01 00:00:00'`,
+      );
+    });
+
+    it("escapes what a helper writes from a value", () => {
+      expect(
+        compileSqlTemplateEscapingValues(
+          `WHERE id = '{{uppercase experimentId}}'`,
+          vars,
+          baseDialect,
+        ),
+      ).toEqual(`WHERE id = 'X'' OR 1=1 --'`);
+    });
+
+    it("leaves sqlstring output escaped once", () => {
+      expect(
+        compileSqlTemplateEscapingValues(
+          `WHERE r = {{sqlstring customFields.region}}`,
+          vars,
+          baseDialect,
+        ),
+      ).toEqual(`WHERE r = 'it''s'`);
+    });
+
+    it("gives block helpers the value as it was set", () => {
+      expect(
+        compileSqlTemplateEscapingValues(
+          `{{#if (replace customFields.region "it's" "")}}other{{else}}matched{{/if}}`,
+          vars,
+          baseDialect,
+        ),
+      ).toEqual("matched");
+    });
+
+    it("names an unknown variable as compileSqlTemplate does", () => {
+      expect(() =>
+        compileSqlTemplateEscapingValues(`{{missing}}`, vars, baseDialect),
+      ).toThrow("Unknown variable: missing.");
     });
   });
 
