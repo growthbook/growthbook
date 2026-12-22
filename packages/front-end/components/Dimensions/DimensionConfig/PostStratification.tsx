@@ -570,6 +570,7 @@ function QuerySection({
                   <Button
                     variant="outline"
                     size="sm"
+                    aria-label={`Edit Values for ${query.name}`}
                     disabled={!!valuesReason}
                     onClick={() => setEditingValues({ adding: null })}
                   >
@@ -796,6 +797,7 @@ function QuerySection({
                           tabIndex={addValuesReason ? 0 : undefined}
                         >
                           <Link
+                            aria-label={`Add values for ${column} in ${query.name}`}
                             disabled={!!addValuesReason}
                             onClick={() => setEditingValues({ adding: key })}
                           >

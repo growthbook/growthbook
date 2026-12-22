@@ -72,7 +72,7 @@ export function getOverLimitText(names: string, nVariations: number) {
 }
 
 export default function PostStratificationValuesModal(props: Props) {
-  const { datasource, query, close } = props;
+  const { datasource, query, adding, close } = props;
   const { data, error, mutate } = useApi<GetDimensionValuesResponse>(
     `/datasource/${datasource.id}/dimension-values?query=${encodeURIComponent(query.id)}`,
     {
@@ -89,7 +89,7 @@ export default function PostStratificationValuesModal(props: Props) {
       <ModalStandard
         open
         size="lg"
-        header="Edit Values"
+        header={adding ? "Add Values" : "Edit Values"}
         subheader={query.name}
         trackingEventModalType="edit-post-stratification-values"
         close={close}
@@ -241,7 +241,7 @@ function ValuesModalContent({
     <ModalStandard
       open
       size="lg"
-      header="Edit Values"
+      header={adding ? "Add Values" : "Edit Values"}
       subheader={
         <Flex as="span" align="center" gap="2" wrap="wrap">
           <span>{query.name}</span>
