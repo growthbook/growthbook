@@ -28,6 +28,7 @@ export const postReport = createApiRequestHandler(postReportValidator)(async (
 
   const {
     experimentId,
+    phase,
     title,
     description,
     owner,
@@ -69,16 +70,22 @@ export const postReport = createApiRequestHandler(postReportValidator)(async (
     (await resolveOwnerToUserId(owner, req.context, { strict: true })) ??
     req.context.actingUserId;
 
-  const phaseIndex = Math.max(experiment.phases.length - 1, 0);
+  const phaseIndex = phase ?? Math.max(experiment.phases.length - 1, 0);
+  if (!experiment.phases[phaseIndex]) {
+    throw new Error(`Phase ${phaseIndex} not found`);
+  }
+
   const latestSnapshot = await getLatestSuccessfulSnapshot({
     context: req.context,
     experiment: experiment.id,
     phase: phaseIndex,
-    type: "standard",
+    // Analyses of an older phase are typed "exploratory", so restricting to
+    // "standard" would hide a snapshot the caller just asked for.
+    type: phase === undefined ? "standard" : undefined,
   });
   if (!latestSnapshot) {
     throw new Error(
-      "No existing snapshot found for this experiment. Run the experiment at least once before creating a report.",
+      `No existing snapshot found for phase ${phaseIndex} of this experiment. Run the experiment at least once before creating a report.`,
     );
   }
 
@@ -178,8 +185,9 @@ export const postReport = createApiRequestHandler(postReportValidator)(async (
     snapshot: latestSnapshot.id,
     experimentMetadata: {
       type: experiment.type || "standard",
-      phases: experiment.phases.map((phase) =>
-        pick(phase, [
+      phaseIndex,
+      phases: experiment.phases.map((p) =>
+        pick(p, [
           "dateStarted",
           "dateEnded",
           "name",

@@ -6,6 +6,7 @@ import { APP_ORIGIN } from "back-end/src/util/secrets";
 import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
 import { getExposureQueriesForDatasource } from "back-end/src/services/assignmentQuerySelection";
+import { getReportPhaseIndex } from "back-end/src/services/reports";
 
 export async function toReportApiInterface(
   context: ReqContext | ApiReqContext,
@@ -93,10 +94,12 @@ export async function toReportApiInterface(
 
     const meta = report.experimentMetadata;
     if (meta) {
-      const latestPhase = meta.phases?.[meta.phases.length - 1];
-      const variationWeights = latestPhase?.variationWeights ?? [];
+      const phaseIndex = getReportPhaseIndex(report, snapshot);
+      const reportPhase = meta.phases?.[phaseIndex ?? meta.phases.length - 1];
+      const variationWeights = reportPhase?.variationWeights ?? [];
       base.experimentMetadata = {
         type: meta.type,
+        phaseIndex,
         variations: meta.variations?.map((v, i) => ({
           id: v.id,
           name: v.name,

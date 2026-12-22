@@ -16,6 +16,7 @@ import { validateReportDimension } from "back-end/src/services/snapshotDimension
 import {
   assertCanUpdateReport,
   assertValidReportClusterConfig,
+  getReportPhaseIndex,
 } from "back-end/src/services/reports";
 import { toReportApiInterface } from "./toReportApiInterface";
 
@@ -109,14 +110,21 @@ export const putReportSettings = createApiRequestHandler(
   await validateReportDimension(req.context, newSettings, currentSettings);
   updates.experimentAnalysisSettings = newSettings;
 
+  // Resolved before the merge below, which needs the snapshot to find the
+  // phase of a report saved before the index was recorded.
+  const snapshot = report.snapshot
+    ? await findSnapshotById(req.context, report.snapshot)
+    : null;
+
   // Merge variation metadata — update only the variations provided by index match on id.
   if (variations !== undefined || coverage !== undefined) {
     const meta = { ...report.experimentMetadata };
     const phases = meta.phases ? [...meta.phases] : [];
-    const lastIdx = phases.length - 1;
+    const targetIdx =
+      getReportPhaseIndex(report, snapshot) ?? phases.length - 1;
 
-    if (lastIdx >= 0) {
-      const lastPhase = { ...phases[lastIdx] };
+    if (targetIdx >= 0 && phases[targetIdx]) {
+      const targetPhase = { ...phases[targetIdx] };
 
       if (variations !== undefined) {
         // Update variation names/keys by matching on id.
@@ -131,8 +139,7 @@ export const putReportSettings = createApiRequestHandler(
           };
         });
 
-        // Update weights in the latest phase.
-        const weights = [...(lastPhase.variationWeights ?? [])];
+        const weights = [...(targetPhase.variationWeights ?? [])];
         variations.forEach((override) => {
           if (override.weight === undefined) return;
           const idx = (meta.variations ?? []).findIndex(
@@ -140,14 +147,14 @@ export const putReportSettings = createApiRequestHandler(
           );
           if (idx !== -1) weights[idx] = override.weight;
         });
-        lastPhase.variationWeights = weights;
+        targetPhase.variationWeights = weights;
       }
 
       if (coverage !== undefined) {
-        lastPhase.coverage = coverage;
+        targetPhase.coverage = coverage;
       }
 
-      phases[lastIdx] = lastPhase;
+      phases[targetIdx] = targetPhase;
       meta.phases = phases;
     }
 
@@ -163,9 +170,6 @@ export const putReportSettings = createApiRequestHandler(
       : { ...report, ...updates }
   ) as ExperimentSnapshotReportInterface;
 
-  const snapshot = updatedReport.snapshot
-    ? await findSnapshotById(req.context, updatedReport.snapshot)
-    : null;
   const apiReport = await resolveOwnerEmail(
     await toReportApiInterface(req.context, updatedReport, snapshot),
     req.context,

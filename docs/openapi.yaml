@@ -41678,6 +41678,12 @@ paths:
                 experimentId:
                   type: string
                   description: The experiment to create a report for
+                phase:
+                  type: integer
+                  minimum: 0
+                  description: >-
+                    Zero-based phase index to analyze, where 0 is the first
+                    experiment phase. Defaults to the latest phase.
                 title:
                   type: string
                   description: Report title (defaults to experiment name)
@@ -42253,15 +42259,17 @@ paths:
                     additionalProperties: false
                   description: >-
                     Override variation names, keys, or traffic weights used in
-                    this report. Weights are merged into the latest phase.
-                    Changes take effect on the next refresh.
+                    this report. Weights are merged into the phase this report
+                    analyzes (`experimentMetadata.phaseIndex`). Changes take
+                    effect on the next refresh.
                 coverage:
                   type: number
                   minimum: 0
                   maximum: 1
                   description: >-
-                    Traffic coverage (0–1) for the latest phase. Used when
-                    computing scaled impact.
+                    Traffic coverage (0–1) for the phase this report analyzes
+                    (`experimentMetadata.phaseIndex`). Used when computing
+                    scaled impact.
               additionalProperties: false
       responses:
         '200':
@@ -87514,6 +87522,13 @@ components:
                     description: Traffic coverage (0–1)
                 additionalProperties: false
               description: Experiment phases
+            phaseIndex:
+              type: integer
+              description: >-
+                Zero-based index into `phases` that this report analyzes.
+                `variations[].weight` and `phases[phaseIndex].coverage` describe
+                that phase. Omitted for older reports whose phase cannot be
+                determined.
           additionalProperties: false
         results:
           $ref: '#/components/schemas/ExperimentResults'

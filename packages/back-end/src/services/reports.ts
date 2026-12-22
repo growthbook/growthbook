@@ -432,18 +432,22 @@ export async function createReportSnapshot({
       throw new Error(
         "Unable to create snapshot for report: invalid experiment",
       );
+    const recoveryPhase =
+      report.experimentMetadata?.phaseIndex ??
+      Math.max(experiment.phases.length - 1, 0);
     snapshotData =
       (await getLatestSuccessfulSnapshot({
         context,
         experiment: experiment.id,
-        phase: Math.max(experiment.phases.length - 1, 0),
+        phase: recoveryPhase,
         type: "standard",
       })) || undefined;
     if (!snapshotData)
       throw new Error("Unable to create snapshot for report: no data");
   }
 
-  const phaseIndex = snapshotData.phase;
+  const phaseIndex =
+    report.experimentMetadata?.phaseIndex ?? snapshotData.phase;
 
   const project = experiment?.project
     ? await context.models.projects.getById(experiment.project)
@@ -600,6 +604,15 @@ export async function createReportSnapshot({
   });
 
   return snapshot;
+}
+
+// Reports saved before the index was recorded fall back to their snapshot's
+// phase, which is what the report UI already reads.
+export function getReportPhaseIndex(
+  report: ExperimentSnapshotReportInterface,
+  snapshot?: ExperimentSnapshotInterface | null,
+): number | undefined {
+  return report.experimentMetadata?.phaseIndex ?? snapshot?.phase;
 }
 
 export function getReportSnapshotSettings({

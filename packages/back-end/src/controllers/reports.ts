@@ -184,6 +184,7 @@ export async function postReportFromSnapshot(
     snapshot: snapshot.id,
     experimentMetadata: {
       type: experiment.type || "standard",
+      phaseIndex,
       phases: experiment.phases.map((phase) =>
         pick(phase, [
           "dateStarted",
