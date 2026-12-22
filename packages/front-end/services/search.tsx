@@ -1,7 +1,9 @@
 import {
   useState,
   useMemo,
+  ButtonHTMLAttributes,
   ChangeEvent,
+  forwardRef,
   FC,
   MouseEvent,
   ReactNode,
@@ -10,13 +12,14 @@ import {
   useRef,
 } from "react";
 import { FaSort, FaSortDown, FaSortUp } from "react-icons/fa";
-import { PiCaretDown, PiCaretUp, PiCaretUpDown } from "react-icons/pi";
+import { PiCaretDown, PiCaretUp, PiCaretUpDown, PiInfo } from "react-icons/pi";
 import { useRouter } from "next/router";
-import MiniSearch from "minisearch";
+import MiniSearch, { SearchOptions } from "minisearch";
 import clsx from "clsx";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import Pagination from "@/components/Pagination";
 import { TableColumnHeader } from "@/ui/Table";
+import Tooltip from "@/ui/Tooltip";
 import sortStyles from "./SortButton.module.scss";
 
 export function useAddComputedFields<T, ExtraFields>(
@@ -118,6 +121,31 @@ function tokenizeFields(text: string, expandSuffixes: boolean): string[] {
   });
 }
 
+// How every search box matches: whole words by prefix, with typos allowed.
+// useSearch adds its fields and weights.
+const matchRules = {
+  tokenize: (text: string) => tokenizeFields(text, true),
+  searchOptions: {
+    fuzzy: true,
+    prefix: true,
+    tokenize: (text: string) => tokenizeFields(text, false),
+  },
+};
+
+// The texts a query finds, by the same rules as useSearch, for parts of an
+// item (such as a column's JSON sub-fields) that the item's search matched.
+// `options` overrides those rules for this search.
+export function searchTexts(
+  texts: string[],
+  query: string,
+  options?: SearchOptions,
+): string[] {
+  const index = new MiniSearch({ fields: ["text"], ...matchRules });
+  index.addAll(texts.map((text, id) => ({ id, text })));
+  const hits = new Set(index.search(query, options).map((r) => r.id));
+  return texts.filter((_, i) => hits.has(i));
+}
+
 const searchTermOperators = [">", "<", "^", "=", "~", ""] as const;
 
 export type SyntaxFilter = {
@@ -193,6 +221,11 @@ export interface SearchReturn<T> {
     onChange: (e: ChangeEvent<HTMLInputElement>) => void;
   };
   setSearchValue: (value: string) => void;
+  sort: { field: keyof T; dir: number };
+  /** True while a search term orders results by relevance instead of `sort`. */
+  isRelevanceSortActive: boolean;
+  /** Sets the sort the way a header click does, overriding relevance sort. */
+  setSort: (sort: { field: keyof T; dir: number }) => void;
   SortableTH: FC<{
     field: keyof T;
     className?: string;
@@ -207,6 +240,8 @@ export interface SearchReturn<T> {
     style?: React.CSSProperties;
     /** Rendered as a sibling of the sort target, e.g. a resize handle. */
     endAdornment?: ReactNode;
+    /** Shown in a tooltip on the sort button, with an info icon by the label. */
+    help?: ReactNode;
   }>;
   page: number;
   setPage: (page: number) => void;
@@ -222,21 +257,30 @@ export function ariaSort(
   return dir < 0 ? "descending" : "ascending";
 }
 
-export function SortButton({
-  active,
-  dir,
-  subtle = false,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  dir: number;
-  subtle?: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
+export const SortButton = forwardRef<
+  HTMLButtonElement,
+  {
+    active: boolean;
+    dir: number;
+    subtle?: boolean;
+    onClick: () => void;
+    children: ReactNode;
+  } & Omit<
+    ButtonHTMLAttributes<HTMLButtonElement>,
+    "onClick" | "children" | "dir"
+  >
+>(function SortButton(
+  { active, dir, subtle = false, onClick, children, ...rest },
+  ref,
+) {
   return (
-    <button type="button" onClick={onClick} className={sortStyles.button}>
+    <button
+      {...rest}
+      ref={ref}
+      type="button"
+      onClick={onClick}
+      className={sortStyles.button}
+    >
       {children}
       {subtle ? (
         <span
@@ -265,7 +309,7 @@ export function SortButton({
       )}
     </button>
   );
-}
+});
 
 export function useSearch<T extends { id: string }>({
   items,
@@ -340,13 +384,8 @@ export function useSearch<T extends { id: string }>({
     const miniSearchInstance = new MiniSearch({
       idField: internalSearchIdField,
       fields,
-      tokenize: (text) => tokenizeFields(text, true),
-      searchOptions: {
-        boost: keys,
-        fuzzy: true,
-        prefix: true,
-        tokenize: (text) => tokenizeFields(text, false),
-      },
+      tokenize: matchRules.tokenize,
+      searchOptions: { ...matchRules.searchOptions, boost: keys },
     });
 
     // Add items to the index
@@ -559,8 +598,28 @@ export function useSearch<T extends { id: string }>({
       style?: React.CSSProperties;
       /** Rendered as a sibling of the sort target, e.g. a resize handle. */
       endAdornment?: ReactNode;
-    }> = ({ children, field, className, style, endAdornment }) => {
+      help?: ReactNode;
+    }> = ({ children, field, className, style, endAdornment, help }) => {
       const showSortDirection = !isRelevanceSortActive && sort.field === field;
+      const button = (
+        <SortButton
+          active={showSortDirection}
+          dir={sort.dir}
+          subtle={subtleSortIcons}
+          onClick={() => {
+            setDisableRelevanceSort(true);
+            setSort({
+              field,
+              dir: sort.field === field ? sort.dir * -1 : 1,
+            });
+          }}
+        >
+          {children}
+          {help ? (
+            <PiInfo aria-hidden="true" color="var(--color-text-low)" />
+          ) : null}
+        </SortButton>
+      );
 
       return (
         <TableColumnHeader
@@ -568,20 +627,7 @@ export function useSearch<T extends { id: string }>({
           style={style}
           aria-sort={ariaSort(showSortDirection, sort.dir)}
         >
-          <SortButton
-            active={showSortDirection}
-            dir={sort.dir}
-            subtle={subtleSortIcons}
-            onClick={() => {
-              setDisableRelevanceSort(true);
-              setSort({
-                field,
-                dir: sort.field === field ? sort.dir * -1 : 1,
-              });
-            }}
-          >
-            {children}
-          </SortButton>
+          {help ? <Tooltip content={help}>{button}</Tooltip> : button}
           {endAdornment}
         </TableColumnHeader>
       );
@@ -597,6 +643,14 @@ export function useSearch<T extends { id: string }>({
     setValue(e.target.value);
   }, []);
 
+  const applySort = useCallback(
+    (newSort: { field: keyof T; dir: number }) => {
+      setDisableRelevanceSort(true);
+      setSort(newSort);
+    },
+    [setSort],
+  );
+
   return {
     items: paginated,
     unpaginatedItems: sorted,
@@ -609,6 +663,9 @@ export function useSearch<T extends { id: string }>({
       onChange,
     },
     setSearchValue: setValue,
+    sort,
+    isRelevanceSortActive,
+    setSort: applySort,
     SortableTH,
     SortableTableColumnHeader,
     page,

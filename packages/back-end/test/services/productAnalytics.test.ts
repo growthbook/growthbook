@@ -1,5 +1,6 @@
 import {
   ExplorationConfig,
+  PopulationStep,
   draftExplorationMetricValidator,
   explorationConfigValidator,
   internalExplorationConfigValidator,
@@ -88,6 +89,16 @@ const makeFactTable = (
     datasource: "ds_1",
     userIdTypes,
   }) as FactTableInterface;
+
+// Every Fact Table a Population names exists, so only the check under test fails.
+const loadPopulationDependencies = async (steps: PopulationStep[]) => ({
+  factTables: steps.flatMap((step) =>
+    step.source.type === "factTable"
+      ? [makeFactTable(step.source.factTableId)]
+      : [],
+  ),
+  experiments: [],
+});
 
 describe("runProductAnalyticsExploration funnel validation", () => {
   const create = jest.fn();
@@ -319,6 +330,7 @@ describe("draft metric explorations", () => {
     models: {
       factMetrics: { getByIds },
       populations: {
+        loadDependencies: loadPopulationDependencies,
         getById: jest.fn(async () => ({
           id: "pop_1",
           datasource: "ds_1",
@@ -481,7 +493,10 @@ describe("metric dataset population validation", () => {
     permissions,
     models: {
       factMetrics: { getByIds: jest.fn(async () => [metric]) },
-      populations: { getById: getPopulationById },
+      populations: {
+        getById: getPopulationById,
+        loadDependencies: loadPopulationDependencies,
+      },
       analyticsExplorations: { findLatestByConfig, create },
     },
   } as unknown as ReqContext;
@@ -504,7 +519,7 @@ describe("metric dataset population validation", () => {
     await expect(run()).resolves.toBeNull();
     expect(findLatestByConfig.mock.calls[0][0]).toEqual(config);
     expect(findLatestByConfig.mock.calls[0][1]).toMatchObject({
-      savedPopulation,
+      population: { ...savedPopulation.steps[0], unit: "user_id" },
     });
     const testConfig = structuredClone(config);
     if (testConfig.dataset.type !== "metric")

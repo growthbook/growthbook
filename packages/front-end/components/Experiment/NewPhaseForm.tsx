@@ -32,6 +32,9 @@ import SavedGroupTargetingField, {
 } from "@/components/Features/SavedGroupTargetingField";
 import DatePicker from "@/components/DatePicker";
 import Callout from "@/ui/Callout";
+import CustomFieldInput from "@/components/CustomFields/CustomFieldInput";
+import { useReconciledCustomFields } from "@/hooks/useReconciledCustomFields";
+import { usePhaseCustomFieldsEnabled } from "@/hooks/usePhaseCustomFieldsEnabled";
 import {
   getLinkedExperimentAttributeScopes,
   useAttributeScopePicker,
@@ -108,6 +111,16 @@ const NewPhaseForm: FC<{
   });
 
   const { apiCall } = useAuth();
+
+  const phaseFieldsEnabled = usePhaseCustomFieldsEnabled();
+  const { availableFields: customFields, value: customFieldValues } =
+    useReconciledCustomFields({
+      section: "phase",
+      project: experiment.project,
+      value: form.watch("customFields"),
+      setValue: (value) => form.setValue("customFields", value),
+      disabled: !phaseFieldsEnabled,
+    });
 
   const variationWeights = form.watch("variationWeights");
   const isValid = areVariationWeightsValid(variationWeights);
@@ -240,6 +253,15 @@ const NewPhaseForm: FC<{
             trackingKey={experiment.trackingKey}
             experimentHashAttribute={experiment.hashAttribute}
             fallbackAttribute={experiment.fallbackAttribute}
+          />
+        )}
+        {phaseFieldsEnabled && customFields.length > 0 && (
+          <CustomFieldInput
+            fields={customFields}
+            value={customFieldValues}
+            onChange={(value) => form.setValue("customFields", value)}
+            mt="0"
+            clearableEnums
           />
         )}
       </Flex>

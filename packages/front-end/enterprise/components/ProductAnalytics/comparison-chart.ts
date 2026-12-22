@@ -7,6 +7,7 @@ import {
   computeBigNumberTrend,
   createComparisonAlignmentResolver,
   dividesByPopulationCount,
+  getPopulationNumerator,
   getValueName,
   hasNoValueWhenEmpty,
 } from "shared/enterprise";
@@ -534,10 +535,9 @@ function metricIdForDatasetValue(
   config: ExplorationConfig,
   metricIndex: number,
 ): string {
-  if (config.dataset?.type === "funnel" || config.dataset?.type === "journey")
-    return "";
-  const values = config.dataset?.values;
-  if (!values?.[metricIndex]) return "";
+  if (!datasetHasValues(config.dataset)) return "";
+  const values = config.dataset.values;
+  if (!values[metricIndex]) return "";
   const v = values[metricIndex];
   return v.type === "metric" ? v.metricId : "";
 }
@@ -581,10 +581,9 @@ export function buildComparisonOverlaySeriesMaps(
   const dataMap: Record<string, Record<string, ChartPoint>> = {};
   const seriesMeta: Record<string, ExplorerSeriesMeta> = {};
 
-  const numMetrics =
-    config.dataset?.type !== "funnel" && config.dataset?.type !== "journey"
-      ? (config.dataset?.values?.length ?? 0)
-      : 0;
+  const numMetrics = datasetHasValues(config.dataset)
+    ? config.dataset.values.length
+    : 0;
   const numDimensions = config.dimensions?.length ?? 0;
 
   const bump = (seriesKey: string, x: string, point: ChartPoint) => {
@@ -612,7 +611,7 @@ export function buildComparisonOverlaySeriesMaps(
     // A point divided by the Population count has a fraction whenever it has
     // a value; getEffectiveMetricValue decides when it has one.
     if (dividesByPopulationCount(opts?.showAs) && value !== null) {
-      const numerator = cell.numerator ?? 0;
+      const numerator = getPopulationNumerator(cell);
       const populationCount = row.populationCount ?? 0;
       return { value, fraction: { numerator, populationCount } };
     }
@@ -1305,11 +1304,9 @@ export function computeBigNumberComparisonTrends(
   submittedExploreState: ExplorationConfig,
   getFactMetricById: (id: string) => FactMetricInterface | null,
 ): (BigNumberComparisonTrend | null)[] {
-  const n =
-    submittedExploreState.dataset?.type !== "funnel" &&
-    submittedExploreState.dataset?.type !== "journey"
-      ? (submittedExploreState.dataset?.values?.length ?? 0)
-      : 0;
+  const n = datasetHasValues(submittedExploreState.dataset)
+    ? submittedExploreState.dataset.values.length
+    : 0;
   return Array.from({ length: n }, (_, metricIndex) =>
     computeBigNumberComparisonTrendForMetricIndex(
       exploration,
