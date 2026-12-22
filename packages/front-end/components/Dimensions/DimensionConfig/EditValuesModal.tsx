@@ -1,6 +1,6 @@
-import { ReactNode, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Flex } from "@radix-ui/themes";
-import { PiArrowClockwise, PiClock, PiListBullets } from "react-icons/pi";
+import { PiClock, PiListBullets } from "react-icons/pi";
 import { ago, datetime } from "shared/dates";
 import { DIMENSION_VALUES_LOOKBACK_DAYS } from "shared/experiments";
 import { DimensionValuesEntry, DimensionValuesQuery } from "shared/validators";
@@ -9,7 +9,6 @@ import { useDefinitions } from "@/services/DefinitionsContext";
 import EmptyStateMessage from "@/components/EmptyStateMessage";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Link from "@/ui/Link";
-import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import ConfirmDialog from "@/ui/ConfirmDialog";
 import Text from "@/ui/Text";
@@ -17,6 +16,7 @@ import Tooltip from "@/ui/Tooltip";
 import IdentifierTypeBadges, {
   MAX_SUBHEADER_IDENTIFIER_TYPES,
 } from "./IdentifierTypeBadges";
+import ValuesRefreshButton from "./ValuesRefreshButton";
 import styles from "./EditValuesModal.module.scss";
 import ValuesEditor, {
   getValuesState,
@@ -24,11 +24,7 @@ import ValuesEditor, {
   ValuesDraft,
   ValuesRefreshCallouts,
 } from "./ValuesEditor";
-import {
-  getRefreshResultText,
-  NO_REFRESH_PERMISSION,
-  useValuesRefresh,
-} from "./useValuesRefresh";
+import { getRefreshResultText, useValuesRefresh } from "./useValuesRefresh";
 
 export default function EditValuesModal({
   datasourceId,
@@ -53,17 +49,6 @@ export default function EditValuesModal({
   const { apiCall } = useAuth();
   const { mutateDefinitions } = useDefinitions();
   const refresh = useValuesRefresh({ datasourceId, query, mutate });
-  const refreshDisabledReason = canRefresh ? null : NO_REFRESH_PERMISSION;
-  const withRefreshReason = (control: ReactNode) => (
-    <Tooltip content={refreshDisabledReason} enabled={!!refreshDisabledReason}>
-      <Flex
-        display="inline-flex"
-        tabIndex={refreshDisabledReason ? 0 : undefined}
-      >
-        {control}
-      </Flex>
-    </Tooltip>
-  );
 
   const [draft, setDraft] = useState<ValuesDraft>(null);
   // The empty state only opens the modal; once left, both modes stay shown
@@ -170,28 +155,14 @@ export default function EditValuesModal({
               }
             />
             <Flex align="center" gap="4">
-              {withRefreshReason(
-                <Button
-                  size="sm"
-                  icon={<PiArrowClockwise />}
-                  disabled={refreshing || !canRefresh}
-                  onClick={refresh.start}
-                >
-                  {refreshing ? "Getting top values…" : "Get Top Values"}
-                </Button>,
-              )}
-              {refreshing ? (
-                withRefreshReason(
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={!canRefresh}
-                    onClick={refresh.cancel}
-                  >
-                    Cancel refresh
-                  </Button>,
-                )
-              ) : (
+              <ValuesRefreshButton
+                refresh={refresh}
+                canRefresh={canRefresh}
+                cta="Get Top Values"
+                loadingText="Getting top values"
+                radixVariant="solid"
+              />
+              {!refreshing && (
                 <Link
                   onClick={() => {
                     setLeftEmptyState(true);
@@ -213,32 +184,11 @@ export default function EditValuesModal({
             headingActions={
               <Flex align="center" gap="3">
                 {updated && <UpdatedAgo updated={updated} />}
-                {withRefreshReason(
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    icon={<PiArrowClockwise />}
-                    disabled={refreshing || !canRefresh}
-                    onClick={refresh.start}
-                  >
-                    {refreshing
-                      ? "Refreshing…"
-                      : noTopValues
-                        ? "Get Top Values"
-                        : "Refresh"}
-                  </Button>,
-                )}
-                {refreshing &&
-                  withRefreshReason(
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={!canRefresh}
-                      onClick={refresh.cancel}
-                    >
-                      Cancel refresh
-                    </Button>,
-                  )}
+                <ValuesRefreshButton
+                  refresh={refresh}
+                  canRefresh={canRefresh}
+                  cta={noTopValues ? "Get Top Values" : "Refresh"}
+                />
               </Flex>
             }
             notice={

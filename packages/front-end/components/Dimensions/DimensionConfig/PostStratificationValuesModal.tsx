@@ -1,7 +1,7 @@
-import { ReactNode, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import clsx from "clsx";
 import { Flex } from "@radix-ui/themes";
-import { PiArrowClockwise, PiWarningFill } from "react-icons/pi";
+import { PiWarningFill } from "react-icons/pi";
 import { ago, datetime } from "shared/dates";
 import { MAX_PRECOMPUTED_DIMENSION_CELLS } from "shared/experiments";
 import {
@@ -17,7 +17,6 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import LoadingSpinner from "@/components/LoadingSpinner";
-import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import ConfirmDialog from "@/ui/ConfirmDialog";
 import Heading from "@/ui/Heading";
@@ -35,10 +34,10 @@ import ValuesEditor, {
 } from "./ValuesEditor";
 import {
   getRefreshResultText,
-  NO_REFRESH_PERMISSION,
   refreshTurnsOnPrecompute,
   useValuesRefresh,
 } from "./useValuesRefresh";
+import ValuesRefreshButton from "./ValuesRefreshButton";
 import IdentifierTypeBadges, {
   MAX_SUBHEADER_IDENTIFIER_TYPES,
 } from "./IdentifierTypeBadges";
@@ -179,14 +178,6 @@ function ValuesModalContent({
   const fits = new Map(after.rows.map((r) => [r.dimension, r.fits]));
   const overLimit = after.cells > MAX_PRECOMPUTED_DIMENSION_CELLS;
 
-  const refreshReason = canRefresh ? null : NO_REFRESH_PERMISSION;
-  const withRefreshReason = (control: ReactNode) => (
-    <Tooltip content={refreshReason} enabled={!!refreshReason}>
-      <Flex display="inline-flex" tabIndex={refreshReason ? 0 : undefined}>
-        {control}
-      </Flex>
-    </Tooltip>
-  );
   const editedText = edited.length
     ? `${edited.length} ${edited.length === 1 ? "dimension" : "dimensions"} edited`
     : null;
@@ -287,40 +278,13 @@ function ValuesModalContent({
               ) : (
                 <span />
               )}
-              {refreshing ? (
-                withRefreshReason(
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={!canRefresh}
-                    onClick={refresh.cancel}
-                  >
-                    Cancel refresh
-                  </Button>,
-                )
-              ) : refreshReason ? (
-                withRefreshReason(
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    icon={<PiArrowClockwise />}
-                    disabled
-                  >
-                    Refresh
-                  </Button>,
-                )
-              ) : (
-                <Tooltip content="Refresh values for all dimensions">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    icon={<PiArrowClockwise />}
-                    onClick={refresh.start}
-                  >
-                    Refresh
-                  </Button>
-                </Tooltip>
-              )}
+              <ValuesRefreshButton
+                refresh={refresh}
+                canRefresh={canRefresh}
+                tooltip="Refresh values for all dimensions"
+                radixVariant="ghost"
+                minWidth={0}
+              />
             </Flex>
           </Flex>
 

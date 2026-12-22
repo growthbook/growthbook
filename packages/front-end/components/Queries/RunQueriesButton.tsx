@@ -73,7 +73,8 @@ type Props = CancelProps & {
   cta?: string;
   loadingText?: string;
   model: { queries: Queries; runStarted: string | Date | undefined | null };
-  mutate: () => Promise<unknown> | unknown;
+  // Omit when the caller already polls and refetches on its own
+  mutate?: () => Promise<unknown> | unknown;
   icon?: "run" | "refresh";
   position?: "left" | "right";
   resetFilters?: () => void | Promise<void>;
@@ -82,6 +83,8 @@ type Props = CancelProps & {
   onSubmit?: () => void | Promise<void>;
   setError?: (error: string | null) => void;
   disabled?: boolean;
+  canCancel?: boolean;
+  minWidth?: number;
 };
 
 const RunQueriesButton = forwardRef<HTMLButtonElement, Props>(
@@ -101,6 +104,8 @@ const RunQueriesButton = forwardRef<HTMLButtonElement, Props>(
       onSubmit,
       setError,
       disabled,
+      canCancel = true,
+      minWidth = size === "sm" ? 90 : 110,
     },
     ref: ForwardedRef<HTMLButtonElement>,
   ) => {
@@ -124,7 +129,7 @@ const RunQueriesButton = forwardRef<HTMLButtonElement, Props>(
     const timeoutLength = getTimeoutLength(elapsed);
     // Mutate periodically to check for updates
     useEffect(() => {
-      if (status !== "running") return;
+      if (status !== "running" || !mutate) return;
       if (!timeoutLength) return;
 
       let timer = 0;
@@ -169,7 +174,7 @@ const RunQueriesButton = forwardRef<HTMLButtonElement, Props>(
               : "justify-content-start"
           }`}
         >
-          {status === "running" && (
+          {status === "running" && canCancel && (
             <div
               style={{
                 position: "absolute",
@@ -202,7 +207,7 @@ const RunQueriesButton = forwardRef<HTMLButtonElement, Props>(
                     } catch (e) {
                       console.error(e);
                     }
-                    await mutate();
+                    await mutate?.();
                   }}
                 >
                   <PiXBold size={14} />
@@ -223,9 +228,7 @@ const RunQueriesButton = forwardRef<HTMLButtonElement, Props>(
               }}
               setError={setError}
               icon={buttonIcon}
-              style={{
-                minWidth: size === "sm" ? 90 : 110,
-              }}
+              style={{ minWidth }}
             >
               {status === "running" ? (
                 <Text className="small">
