@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/router";
 import { Box, Flex } from "@radix-ui/themes";
 import { ago, datetime } from "shared/dates";
@@ -53,6 +53,7 @@ import {
   SeparateQueriesWarning,
 } from "./EditPrecomputeModal";
 import {
+  getDimensionDetailPath,
   PrecomputeUnavailableCallout,
   usePrecomputeAccess,
 } from "./DimensionsList";
@@ -74,9 +75,16 @@ export default function DimensionDetail({
   const { getDatasourceById, datasources, dimensions, ready, error } =
     useDefinitions();
   const datasource = getDatasourceById(datasourceId);
-  const sqlDimension = dimensions.find(
-    (d) => d.id === dimension && d.datasource === datasourceId,
-  );
+  const router = useRouter();
+  const sqlDimension = dimensions.find((d) => d.id === dimension);
+  const movedPath =
+    sqlDimension && sqlDimension.datasource !== datasourceId
+      ? getDimensionDetailPath(sqlDimension.datasource, sqlDimension.id)
+      : null;
+  useEffect(() => {
+    if (movedPath) void router.replace(movedPath);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [movedPath]);
   const parsed = parseDimensionId(dimension);
   const column =
     parsed.kind === "experiment" && !parsed.precomputed ? parsed.column : null;
@@ -95,7 +103,7 @@ export default function DimensionDetail({
   const showDatasource =
     datasources.filter((d) => d.properties?.dimensions).length > 1;
 
-  if (!ready && !error) return <LoadingOverlay />;
+  if ((!ready && !error) || movedPath) return <LoadingOverlay />;
   if (!error && datasource && sqlDimension) {
     return (
       <SqlDimensionDetail

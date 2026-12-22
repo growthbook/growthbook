@@ -14,7 +14,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import { isEqual } from "lodash";
+import { isEqual, uniqBy } from "lodash";
 import { PiDotsSixVertical, PiWarningFill } from "react-icons/pi";
 import {
   applyDimensionConfigChanges,
@@ -221,15 +221,18 @@ function PostStratificationContent({
     ...new Set(changedQueries.flatMap(listOf).filter((d) => !flagged.has(d))),
   ];
   // Turning pre-compute on would add the dimension to these lists too
-  const postStratification: PostStratificationList[] = queries
-    .filter(
-      (q) =>
-        changedQueries.includes(q) ||
-        turnedOn.some((d) =>
-          getColumnsWithValues(q).has(getExperimentDimensionColumn(d)),
-        ),
-    )
-    .map((q) => ({ exposureQueryId: q.id, dimensions: listOf(q) }));
+  const queriesToSave = queries.filter(
+    (q) =>
+      changedQueries.includes(q) ||
+      turnedOn.some((d) =>
+        getColumnsWithValues(q).has(getExperimentDimensionColumn(d)),
+      ),
+  );
+  // Older Data Sources can repeat a query id, and a save takes one list per id
+  const postStratification: PostStratificationList[] = uniqBy(
+    queriesToSave,
+    "id",
+  ).map((q) => ({ exposureQueryId: q.id, dimensions: listOf(q) }));
   const dimensionSettings = turnedOn.map((dimension) => ({
     dimension,
     precompute: true,
