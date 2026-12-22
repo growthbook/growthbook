@@ -52,10 +52,7 @@ const openApiText = await readFile(
 );
 // Folded YAML scalars only break at spaces, so a markdown link stays on one line.
 const openApiDocsLinks = new Set(
-  [...openApiText.matchAll(/\]\((\/[^)\s]*)\)/g)]
-    .map((m) => m[1])
-    // Mintlify generates these pages from the spec itself, so they are not MDX routes.
-    .filter((link) => !/^\/api\/[^/]+\/operation\//.test(link)),
+  [...openApiText.matchAll(/\]\((\/[^)\s]*)\)/g)].map((m) => m[1]),
 );
 const targets = [
   ...Object.entries(docSections),
