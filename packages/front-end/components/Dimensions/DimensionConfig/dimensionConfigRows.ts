@@ -56,7 +56,6 @@ export function getPostStratificationBudget(
   return { rows, cells: rows.at(-1)?.cumulativeCells ?? nVariations };
 }
 
-// The list a save makes once `added` dimensions get their first values
 export function getListWithFirstValues({
   settings,
   exposureQuery,

@@ -2010,7 +2010,6 @@ export type PostStratifiedUpdate = {
   postStratified: boolean;
 };
 
-// Turns the flags and orders into the lists `planDimensionConfig` checks
 function getPostStratificationLists(
   settings: DataSourceSettings,
   precompute: DimensionConfigSetting[],
