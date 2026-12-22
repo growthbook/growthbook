@@ -617,8 +617,7 @@ export async function getAllFeatures(
   );
 }
 
-// Only the ids of the features the caller can read, selected the same way as
-// `getAllFeatures`. Loads the permission-bearing fields and nothing else.
+// `includeCodeRefsWritable` also returns ids of features the caller can't read.
 export async function getAllFeatureIds(
   context: ReqContext | ApiReqContext,
   {

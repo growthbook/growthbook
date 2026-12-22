@@ -46,8 +46,7 @@ export const postCodeRefs = createApiRequestHandler(postCodeRefsValidator)(
       affectedFeatureIds,
     );
     const { permissions } = req.context;
-    // The flag could later be created in any project, so code refs access alone
-    // has to cover all of them.
+    // An unknown flag could later be created in any project.
     const canWriteUnknownFlags =
       permissions.canCreateFeature({}, NO_ENVIRONMENT_BINDING) ||
       permissions.getProjectsWithPermission("manageCodeRefs", []) === null;
@@ -58,13 +57,10 @@ export const postCodeRefs = createApiRequestHandler(postCodeRefsValidator)(
           project: featureProjects.get(featureId),
         });
       }
-      // No matching feature in the org. When upserting, this is a flag key with
-      // no GrowthBook feature. When only clearing (deleteMissing), the feature
-      // was deleted and we're just removing its dangling refs — there's no
-      // project to gate on, so allow it.
       if (requestedFeatures.has(featureId)) {
         return !canWriteUnknownFlags;
       }
+      // Clearing the refs of a deleted feature has no project to gate on.
       return false;
     });
     if (cannotWriteAll) {

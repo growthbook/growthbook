@@ -209,6 +209,7 @@ import {
   getInstallation,
   setInstallationName,
 } from "back-end/src/models/InstallationModel";
+import { postApiKeyRotateValidator } from "./organizations.validators";
 
 export async function getDefinitions(req: AuthRequest, res: Response) {
   const context = getContextFromReq(req);
@@ -2330,10 +2331,7 @@ export async function putApiKeyDisabled(
 }
 
 export async function postApiKeyRotate(
-  req: AuthRequest<
-    { gracePeriodHours: number; stopPrevious?: boolean },
-    { id: string }
-  >,
+  req: AuthRequest<z.infer<typeof postApiKeyRotateValidator>, { id: string }>,
   res: Response,
 ) {
   const context = getContextFromReq(req);

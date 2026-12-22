@@ -886,8 +886,7 @@ export class ApiKeyModel extends BaseClass {
         "An expired key can't be rotated. Create a new key instead.",
       );
     }
-    // Only one previous secret is kept, and a retry after a lost response would
-    // otherwise cut off the one clients still use.
+    // A retry after a lost response could cut off the secret still in use.
     if (hasActivePreviousKey(doc) && !stopPrevious) {
       this.context.throwBadRequestError(
         "This key was already rotated and its previous secret still works. Rotate it again to stop that secret immediately.",
