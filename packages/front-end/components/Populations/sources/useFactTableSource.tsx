@@ -1,11 +1,7 @@
 import { useState } from "react";
 import { Flex } from "@radix-ui/themes";
 import { PiPlus } from "react-icons/pi";
-import {
-  getPopulationDependencyOptions,
-  getRowFilterViolation,
-} from "shared/populations";
-import type { RowFilter } from "shared/types/fact-table";
+import { getPopulationDependencyOptions } from "shared/populations";
 import Button from "@/ui/Button";
 import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
@@ -17,13 +13,16 @@ import ThresholdBasisRow from "@/components/FactTables/MetricEditor/typeFields/T
 import {
   type FactTableSourceDraft,
   getEmptyFactTableSourceDraft,
-  toFactTableStep,
   withSelected,
 } from "@/components/Populations/populationUtils";
+import {
+  isRowFilterComplete,
+  resolveFactTableSource,
+  thresholdNeedsAmount,
+} from "@/components/Populations/sources/factTableSource";
 import type {
   PopulationSourceContext,
   PopulationSourceEditor,
-  PopulationSourceState,
 } from "@/components/Populations/sources/populationSource";
 import useFullFactTable from "@/hooks/useFullFactTable";
 import useOrgSettings from "@/hooks/useOrgSettings";
@@ -77,64 +76,17 @@ export function useFactTableSource({
     listedFactTable,
   );
 
-  const isFilterComplete = (filter: RowFilter) =>
-    getRowFilterViolation(filter, factTable ?? undefined) === null;
-  // An unfinished filter adds no SQL, so the query would ignore it.
-  const hasUnfinishedFilters = !draft.rowFilters.every(isFilterComplete);
+  const hasUnfinishedFilters = !draft.rowFilters.every((filter) =>
+    isRowFilterComplete(filter, factTable),
+  );
   // A saved filter deleted from the fact table still looks filled in, so the
   // cue says where to look.
   const hasUnfinishedSavedFilter = draft.rowFilters.some(
-    (filter) => filter.operator === "saved_filter" && !isFilterComplete(filter),
+    (filter) =>
+      filter.operator === "saved_filter" &&
+      !isRowFilterComplete(filter, factTable),
   );
-  // toFactTableStep drops a threshold with no comparison.
-  const thresholdNeedsAmount = showThreshold && !draft.aggregateFilter.trim();
-
-  function getState(): PopulationSourceState {
-    if (!draft.datasource) {
-      return {
-        status: "unchosen",
-        datasourceId: null,
-        todo: ["select a Data Source"],
-      };
-    }
-    if (!draft.factTableId) {
-      return {
-        status: "unchosen",
-        datasourceId: draft.datasource,
-        todo: ["select a fact table"],
-      };
-    }
-    const step = toFactTableStep(draft);
-    const chosen = {
-      datasourceId: draft.datasource,
-      stepWithSource: {
-        type: "factTable" as const,
-        step: { ...step, rowFilters: step.rowFilters.filter(isFilterComplete) },
-        factTable,
-      },
-      projectDependencies: {
-        factTables: listedFactTable ? [listedFactTable] : [],
-        experiments: [],
-      },
-    };
-    if (!factTable) {
-      return {
-        status: "unreadable",
-        ...chosen,
-        todo: ["select another fact table"],
-      };
-    }
-    const readable = { ...chosen, supportedIdTypes: factTable.userIdTypes };
-    const todo = [
-      ...(hasUnfinishedFilters
-        ? ["finish or remove unfinished row filters"]
-        : []),
-      ...(thresholdNeedsAmount ? ["enter a threshold amount"] : []),
-    ];
-    return todo.length
-      ? { status: "unfinished", ...readable, todo }
-      : { status: "complete", ...readable, step };
-  }
+  const showThresholdCue = thresholdNeedsAmount(draft, showThreshold);
 
   function changeDatasource(datasource: string) {
     onChange(getEmptyFactTableSourceDraft(datasource));
@@ -239,7 +191,7 @@ export function useFactTableSource({
               Remove
             </Link>
           </Flex>
-          {thresholdNeedsAmount && (
+          {showThresholdCue && (
             <Text size="sm" color="text-mid" as="p">
               Enter an amount, or remove the threshold
             </Text>
@@ -261,5 +213,13 @@ export function useFactTableSource({
     </>
   );
 
-  return { state: getState(), sourceFields, conditionFields };
+  return {
+    state: resolveFactTableSource(draft, {
+      factTable,
+      listedFactTable,
+      thresholdOpen: showThreshold,
+    }),
+    sourceFields,
+    conditionFields,
+  };
 }

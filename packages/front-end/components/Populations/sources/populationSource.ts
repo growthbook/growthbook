@@ -9,96 +9,27 @@ export type CompletePopulationStep =
   | FactTablePopulationStep
   | ExperimentExposurePopulationStep;
 
-/** A fact table or experiment was chosen, so the server's rules can be checked. */
-type ChosenSource = {
-  datasourceId: string;
+export type ChosenPopulationSource = {
   /** Leaves out what `todo` still asks for. */
   stepWithSource: PopulationStepWithSource;
   projectDependencies: {
     factTables: { name: string; projects?: string[] }[];
     experiments: { name: string; project?: string }[];
   };
-};
-
-type ReadableSource = ChosenSource & { supportedIdTypes: string[] };
-
-type UnchosenSource = {
-  status: "unchosen";
-  /** Null until the source says which Data Source the Population reads from. */
-  datasourceId: string | null;
-  todo: string[];
-};
-/** What was chosen was deleted or can't be read. The rules say which. */
-type UnreadableSource = ChosenSource & { status: "unreadable"; todo: string[] };
-type UnfinishedSource = ReadableSource & {
-  status: "unfinished";
-  todo: string[];
-};
-type CompleteSource = ReadableSource & {
-  status: "complete";
-  step: CompletePopulationStep;
-};
-
-/** `todo` lists what Save still needs, phrased to follow each other in a sentence. */
-export type PopulationSourceState =
-  | UnchosenSource
-  | UnreadableSource
-  | UnfinishedSource
-  | CompleteSource;
-
-export type PopulationSourceChecks = {
-  /** Null until there is something to check the rules against. */
-  chosen: ChosenSource | null;
-  /** Null until what the source reads is chosen and loaded. */
+  /** Null when what was chosen was deleted or can't be read. The rules say which. */
   supportedIdTypes: string[] | null;
-  todo: string[];
-  /** Null until the source's fields are finished. */
+  /** Null while `todo` still asks for something in the source's fields. */
   step: CompletePopulationStep | null;
 };
 
-const checksOfUnchosen = (source: UnchosenSource): PopulationSourceChecks => ({
-  chosen: null,
-  supportedIdTypes: null,
-  todo: source.todo,
-  step: null,
-});
-const checksOfUnreadable = (
-  source: UnreadableSource,
-): PopulationSourceChecks => ({
-  chosen: source,
-  supportedIdTypes: null,
-  todo: source.todo,
-  step: null,
-});
-const checksOfUnfinished = (
-  source: UnfinishedSource,
-): PopulationSourceChecks => ({
-  chosen: source,
-  supportedIdTypes: source.supportedIdTypes,
-  todo: source.todo,
-  step: null,
-});
-const checksOfComplete = (source: CompleteSource): PopulationSourceChecks => ({
-  chosen: source,
-  supportedIdTypes: source.supportedIdTypes,
-  todo: [],
-  step: source.step,
-});
-
-export function getPopulationSourceChecks(
-  state: PopulationSourceState,
-): PopulationSourceChecks {
-  switch (state.status) {
-    case "unchosen":
-      return checksOfUnchosen(state);
-    case "unreadable":
-      return checksOfUnreadable(state);
-    case "unfinished":
-      return checksOfUnfinished(state);
-    case "complete":
-      return checksOfComplete(state);
-  }
-}
+export type PopulationSourceState = {
+  /** Null until the source says which Data Source the Population reads from. */
+  datasourceId: string | null;
+  /** What Save still needs, phrased to follow each other in a sentence. */
+  todo: string[];
+  /** Null until a fact table or experiment is chosen and the rules can be checked. */
+  chosen: ChosenPopulationSource | null;
+};
 
 export type PopulationSourceEditor = {
   state: PopulationSourceState;

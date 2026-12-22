@@ -1,17 +1,18 @@
-import { DELETED_PHASE } from "shared/experiments";
 import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { isResourceAvailableTo } from "shared/util";
 import type { SavedExperimentExposurePopulationStep } from "shared/validators";
 import Text from "@/ui/Text";
+import {
+  getExperimentSupportedIdTypes,
+  resolveExperimentSource,
+} from "@/components/Populations/sources/experimentSource";
 import type {
   PopulationSourceContext,
   PopulationSourceEditor,
-  PopulationSourceState,
 } from "@/components/Populations/sources/populationSource";
 import ExperimentPopulationFields, {
   EXPERIMENT_MEMBERS_HELP,
 } from "@/enterprise/components/ProductAnalytics/SideBar/ExperimentPopulationFields";
-import { getExperimentPopulationUnits } from "@/enterprise/components/ProductAnalytics/metricMixing";
 import { usePopulationExperiments } from "@/hooks/usePopulationExperiments";
 import { useDefinitions } from "@/services/DefinitionsContext";
 
@@ -82,18 +83,10 @@ export function useExperimentSource({
   const selectedExperiment =
     experiments.find((e) => e.id === selectedExperimentId) ?? null;
 
-  // A saved Population keeps its Data Source. A new one takes its experiment's.
+  const datasources = { savedDatasourceId, getDatasourceById };
   const datasourceFollowsExperiment = savedDatasourceId === null;
-  const getDatasourceId = (experiment: ExperimentInterfaceStringDates) =>
-    savedDatasourceId ?? experiment.datasource;
-  const getSupportedIdTypes = (experiment: ExperimentInterfaceStringDates) => {
-    const datasourceId = getDatasourceId(experiment);
-    return getExperimentPopulationUnits(experiment, {
-      datasourceId,
-      datasource: getDatasourceById(datasourceId),
-      units: null,
-    });
-  };
+  const getSupportedIdTypes = (experiment: ExperimentInterfaceStringDates) =>
+    getExperimentSupportedIdTypes(experiment, datasources);
 
   const isInProjects = (dependency: { projects?: string[] }) =>
     isResourceAvailableTo(dependency, { projects });
@@ -115,58 +108,6 @@ export function useExperimentSource({
   const offeredExperiments = experiments.filter(
     (e) => e === selectedExperiment || getAvailability(e) === "available",
   );
-
-  function getState(): PopulationSourceState {
-    const unchosen = (todo: string) => ({
-      status: "unchosen" as const,
-      datasourceId: savedDatasourceId,
-      todo: [todo],
-    });
-    if (loading) return unchosen("wait for the experiments to load");
-    if (failed) return unchosen("reload the experiments");
-    if (!selectedExperimentId) return unchosen("select an experiment");
-
-    const chosen = {
-      stepWithSource: {
-        type: "experimentExposure" as const,
-        step,
-        experiment: selectedExperiment,
-      },
-      projectDependencies: {
-        factTables: [],
-        experiments: selectedExperiment ? [selectedExperiment] : [],
-      },
-    };
-    if (!selectedExperiment) {
-      // Without the experiment a new Population has no Data Source to name.
-      return savedDatasourceId === null
-        ? unchosen("select another experiment")
-        : {
-            status: "unreadable",
-            datasourceId: savedDatasourceId,
-            ...chosen,
-            todo: ["select another experiment"],
-          };
-    }
-    const readable = {
-      ...chosen,
-      datasourceId: getDatasourceId(selectedExperiment),
-      supportedIdTypes: getSupportedIdTypes(selectedExperiment),
-    };
-    const { phase } = step;
-    if (phase === DELETED_PHASE) {
-      return {
-        status: "unfinished",
-        ...readable,
-        todo: [
-          selectedExperiment.phases.length
-            ? "choose another phase"
-            : "select another experiment",
-        ],
-      };
-    }
-    return { status: "complete", ...readable, step: { ...step, phase } };
-  }
 
   function changeStep(changed: SavedExperimentExposurePopulationStep) {
     onChange(changed);
@@ -210,5 +151,16 @@ export function useExperimentSource({
     </>
   );
 
-  return { state: getState(), sourceFields, conditionFields: null };
+  return {
+    state: resolveExperimentSource(step, {
+      experiments: loading
+        ? { status: "loading" }
+        : failed
+          ? { status: "failed" }
+          : { status: "loaded", selected: selectedExperiment },
+      datasources,
+    }),
+    sourceFields,
+    conditionFields: null,
+  };
 }

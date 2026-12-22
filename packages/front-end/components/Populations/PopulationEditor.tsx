@@ -29,7 +29,6 @@ import {
 } from "@/components/Populations/populationUtils";
 import {
   type CompletePopulationStep,
-  getPopulationSourceChecks,
   type PopulationSourceContext,
   type PopulationSourceEditor,
 } from "@/components/Populations/sources/populationSource";
@@ -148,15 +147,9 @@ export default function PopulationEditor({
     }),
   };
   const source = sourceEditors[values.sourceType];
-  const {
-    chosen: chosenSource,
-    supportedIdTypes,
-    todo: sourceTodo,
-    step,
-  } = getPopulationSourceChecks(source.state);
-  const datasource = source.state.datasourceId
-    ? getDatasourceById(source.state.datasourceId)
-    : null;
+  const { datasourceId, chosen: chosenSource } = source.state;
+  const datasource = datasourceId ? getDatasourceById(datasourceId) : null;
+  const supportedIdTypes = chosenSource?.supportedIdTypes ?? null;
 
   // Keep saved identifier types the source no longer supports, so they show
   // up and can be removed.
@@ -198,11 +191,14 @@ export default function PopulationEditor({
 
   // The preview runs without a name; saving needs one.
   const runnableDefinition: RunnableDefinition | null =
-    chosenSource && step && !needsIdentifierType && problems.length === 0
+    datasourceId &&
+    chosenSource?.step &&
+    !needsIdentifierType &&
+    problems.length === 0
       ? {
-          datasource: chosenSource.datasourceId,
+          datasource: datasourceId,
           userIdTypes: values.userIdTypes,
-          steps: [step],
+          steps: [chosenSource.step],
         }
       : null;
   const saveableDefinition =
@@ -215,7 +211,7 @@ export default function PopulationEditor({
   const todo = [
     ...(needsName ? ["enter a name"] : []),
     ...(needsProjects ? ["choose at least one Project"] : []),
-    ...sourceTodo,
+    ...source.state.todo,
     ...(needsIdentifierType ? ["select an identifier type"] : []),
   ];
   const todoMessage = todo.length
@@ -235,7 +231,7 @@ export default function PopulationEditor({
   ];
 
   const liveDraft = runnableDefinition ?? {
-    datasource: source.state.datasourceId ?? "",
+    datasource: datasourceId ?? "",
     userIdTypes: values.userIdTypes,
     steps: [],
   };
@@ -249,11 +245,10 @@ export default function PopulationEditor({
 
   function changeSourceType(sourceType: PopulationSourceType) {
     form.setValue("sourceType", sourceType);
-    const newSource = getPopulationSourceChecks(
-      sourceEditors[sourceType].state,
-    );
-    if (newSource.supportedIdTypes !== null) {
-      keepUserIdTypesSupportedBy(newSource.supportedIdTypes);
+    const supportedByNewSource =
+      sourceEditors[sourceType].state.chosen?.supportedIdTypes ?? null;
+    if (supportedByNewSource !== null) {
+      keepUserIdTypesSupportedBy(supportedByNewSource);
     }
   }
 
