@@ -286,7 +286,9 @@ describe("getChecklistItems", () => {
           linkedFeatures: ["f1"],
         }),
         linkedFeatures: [flag("f1", { state: "draft" })],
-        publishingFeatureId: publishing,
+        publishing: publishing
+          ? { featureId: publishing, rules: [] }
+          : undefined,
       }),
       "linkedChanges",
     );

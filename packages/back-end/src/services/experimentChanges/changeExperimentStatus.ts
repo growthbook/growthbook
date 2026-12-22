@@ -2,6 +2,7 @@ import isEqual from "lodash/isEqual";
 import {
   getAllVariations,
   getLaunchChecklistItems,
+  type PublishingDraft,
   sdkConnectionServesProject,
   withScheduledBy,
 } from "shared/experiments";
@@ -202,11 +203,10 @@ export async function getExperimentStartChecklistStatus(
   experiment: ExperimentInterface,
   {
     arming = false,
-    publishingFeatureId,
+    publishing,
   }: {
     arming?: boolean;
-    // Publishing this flag's draft is what starts the experiment.
-    publishingFeatureId?: string;
+    publishing?: PublishingDraft;
   } = {},
 ): Promise<StartChecklistItemStatus[]> {
   const [linkedFeatures, sdkConnections, visualChangesets, urlRedirects] =
@@ -238,7 +238,7 @@ export async function getExperimentStartChecklistStatus(
       sdkConnectionServesProject(c, experiment.project),
     ),
     checklist,
-    publishingFeatureId,
+    publishing,
   }).map(({ key, required, status, manual, label, hardBlock, featureId }) => ({
     key,
     required,
@@ -582,11 +582,10 @@ export async function planStartGates(
     skipChecklist = false,
     bypassApproval = false,
     restApiBypassesReviews = false,
-    publishingFeatureId,
+    publishing,
   }: {
     when: "now" | "arm" | "fire";
-    // Publishing this flag's draft is what starts the experiment.
-    publishingFeatureId?: string;
+    publishing?: PublishingDraft;
     skipChecklist?: boolean;
     // Asks for the caller's approval bypass, judged per flag.
     bypassApproval?: boolean;
@@ -597,7 +596,7 @@ export async function planStartGates(
   const checklistItems = await getExperimentStartChecklistStatus(
     context,
     experiment,
-    { arming: when !== "fire", publishingFeatureId },
+    { arming: when !== "fire", publishing },
   );
   const gates = startChecklistGates(
     experiment.id,
@@ -618,7 +617,7 @@ export async function planStartGates(
     }
   }
   const facing = gates.filter(
-    (g) => !settledByPublishing(g, publishingFeatureId),
+    (g) => !settledByPublishing(g, publishing?.featureId),
   );
   const flagIds = [...new Set(facing.flatMap((g) => g.featureId ?? []))];
   const features = new Map(

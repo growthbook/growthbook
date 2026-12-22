@@ -44,7 +44,16 @@ export type Change = At & {
     | { before: string[]; after: string[] }
     | { parts: StepPart[] }
     | { monitoring: [MonitoringLines | null, MonitoringLines | null] };
+  // Drawn as a rule's targeting is, in place of the text.
+  targeting?: TargetingSides;
+  // A step listed for context: neither side differs.
+  same?: boolean;
 };
+
+export type RampTargeting = Partial<
+  Pick<FeatureRule, "condition" | "savedGroups" | "prerequisites">
+>;
+type TargetingSides = [RampTargeting | undefined, RampTargeting | undefined];
 
 // Settings as [label, value] in a fixed order, so each lines up with its
 // counterpart.
@@ -55,13 +64,23 @@ export type MonitoringLines = {
 };
 
 // A setting of a step that the draft changes, or of a step it adds or removes.
-type StepPart = { label: string; before: string; after: string };
+type StepPart = {
+  label: string;
+  before: string;
+  after: string;
+  same: boolean;
+  targeting?: TargetingSides;
+};
 
 const when = (d: Date | string | null | undefined, none: string) =>
   d ? datetime(d) : none;
 
-const ruleCoverage = (actions: RampStepAction[] | undefined, ruleId: string) =>
-  actions?.find((a) => a.patch.ruleId === ruleId)?.patch.coverage;
+// Traffic a patch sets: a stored null puts a rule back to all of it.
+const trafficOf = (patch: FeatureRulePatch | undefined) =>
+  patch?.coverage === null ? 1 : patch?.coverage;
+
+const patchFor = (actions: RampStepAction[] | undefined, ruleId: string) =>
+  actions?.find((a) => a.patch.ruleId === ruleId)?.patch;
 
 type StepInfo = {
   traffic: number | null;
@@ -71,7 +90,7 @@ type StepInfo = {
   minSampleSize: number | null;
   approvalNotes: string | null;
   // Settings besides traffic the step changes, each with its value.
-  other: Map<string, string>;
+  other: Settings;
 };
 
 type PatchField = Exclude<
@@ -94,25 +113,44 @@ const PATCH_NAMES: Record<PatchField, string> = {
 };
 const PATCH_FIELDS = Object.keys(PATCH_NAMES) as PatchField[];
 
+// Whether a patch changes a setting, as the server applies it: a null clears
+// most of them, but scopes no environments and picks no hashing.
+function sets(patch: RampStartPatch, k: StartField): boolean {
+  if (k === "environments") {
+    return !!patch.allEnvironments || Array.isArray(patch.environments);
+  }
+  if (k === "hashAttribute" || k === "seed" || k === "hashVersion") {
+    return !!patch[k];
+  }
+  return patch[k] !== undefined;
+}
+
+function targetingOf(k: StartField, v: unknown): RampTargeting | undefined {
+  const shown =
+    k === "condition" || k === "savedGroups" || k === "prerequisites";
+  return shown && blank(v) !== null ? { [k]: v } : undefined;
+}
+
 // What a patch sets besides traffic, by name, each with its value.
 function othersOf(
   patch: RampStartPatch | undefined,
   names: RampNames,
-): Map<string, string> {
-  const other = new Map<string, string>();
-  if (!patch) return other;
-  for (const k of PATCH_FIELDS) {
-    const v =
-      k === "environments"
-        ? (patch.environments ?? patch.allEnvironments)
-        : patch[k];
-    if ((v ?? null) === null) continue;
-    other.set(
-      PATCH_NAMES[k],
-      k === "environments" ? environmentsText(patch) : patchText(k, v, names),
-    );
-  }
-  return other;
+): Settings {
+  if (!patch) return new Map();
+  return new Map(
+    PATCH_FIELDS.filter((k) => sets(patch, k)).map((k) => {
+      const v = startFieldValue(patch, k);
+      return [
+        titled(PATCH_NAMES[k]),
+        {
+          text: k === "environments" ? String(v) : patchText(k, v, names),
+          set: true,
+          raw: v,
+          targeting: targetingOf(k, v),
+        },
+      ];
+    }),
+  );
 }
 
 // Steps only carry what they change; traffic carries over from earlier ones.
@@ -123,8 +161,8 @@ function stepInfos(
 ): StepInfo[] {
   let traffic: number | null = null;
   return steps.map((s) => {
-    const patch = s.actions.find((a) => a.patch.ruleId === ruleId)?.patch;
-    traffic = patch?.coverage ?? traffic;
+    const patch = patchFor(s.actions, ruleId);
+    traffic = trafficOf(patch) ?? traffic;
     const other = othersOf(patch, names);
     return {
       traffic,
@@ -180,11 +218,18 @@ const locked = (s: Pick<RampShape, "lockdownConfig">) =>
 const NOT_SET = "Not changed";
 const titled = (name: string) => name[0].toUpperCase() + name.slice(1);
 
-// Each setting's text, and whether it's more than the default.
-type Settings = Map<string, { text: string; set: boolean }>;
+type Setting = {
+  text: string;
+  // Whether it's more than the default.
+  set: boolean;
+  // Compared in place of the text, which can read alike for two values.
+  raw?: unknown;
+  targeting?: RampTargeting;
+};
+type Settings = Map<string, Setting>;
 
-const otherSettings = (other: Map<string, string>): Settings =>
-  new Map([...other].map(([k, text]) => [titled(k), { text, set: true }]));
+const sameSetting = (a: Setting | undefined, b: Setting | undefined) =>
+  a?.text === b?.text && isEqual(a?.raw, b?.raw);
 
 function stepSettings(s: StepInfo): Settings {
   return new Map([
@@ -210,7 +255,7 @@ function stepSettings(s: StepInfo): Settings {
         set: s.minSampleSize !== null,
       },
     ],
-    ...otherSettings(s.other),
+    ...s.other,
   ]);
 }
 
@@ -227,19 +272,34 @@ function settingParts(
     const a = after?.get(label);
     if (!before || !after) {
       const only = a ?? b;
-      return only?.set ? [{ label, before: only.text, after: only.text }] : [];
+      return only?.set
+        ? [
+            {
+              label,
+              before: only.text,
+              after: only.text,
+              same: true,
+              targeting: [only.targeting, only.targeting],
+            },
+          ]
+        : [];
     }
-    const part = {
-      label,
-      before: b?.text ?? NOT_SET,
-      after: a?.text ?? NOT_SET,
-    };
-    return part.before !== part.after || keep(label) ? [part] : [];
+    const same = sameSetting(b, a);
+    if (same && !keep(label)) return [];
+    return [
+      {
+        label,
+        before: b?.text ?? NOT_SET,
+        after: a?.text ?? NOT_SET,
+        same,
+        targeting: [b?.targeting, a?.targeting],
+      },
+    ];
   });
 }
 
-const othersText = (m: Map<string, string>) =>
-  [...m].map(([name, text]) => `${name}: ${text}`).join(", ");
+const othersText = (m: Settings) =>
+  [...m].map(([name, { text }]) => `${name}: ${text}`).join(", ");
 
 // Each step, then the end, a row of its settings; `all` keeps the steps and
 // settings that don't change, otherwise only what does.
@@ -271,21 +331,19 @@ export function stepChanges(
       at: `/steps/${i}`,
       before: was[i] ? stepText(was[i]) : "",
       after: now[i] ? stepText(now[i]) : "",
+      same: !!was[i] && !!now[i] && parts.every((p) => p.same),
       marks: { parts },
     });
   }
   const end = (s: RampShape) => {
-    const patch = s.endActions?.find((a) => a.patch.ruleId === ruleId)?.patch;
-    const traffic = patchText("coverage", patch?.coverage, names);
+    const patch = patchFor(s.endActions, ruleId);
+    const traffic = patchText("coverage", trafficOf(patch), names);
     const other = othersOf(patch, names);
     return {
       text: [traffic, other.size ? `also changes ${othersText(other)}` : null]
         .filter(Boolean)
         .join(" · "),
-      settings: new Map([
-        ["Traffic", { text: traffic, set: true }],
-        ...otherSettings(other),
-      ]),
+      settings: new Map([["Traffic", { text: traffic, set: true }], ...other]),
     };
   };
   const [endWas, endNow] = [end(before), end(after)];
@@ -296,6 +354,7 @@ export function stepChanges(
       at: "/endActions",
       before: endWas.text,
       after: endNow.text,
+      same: endParts.every((p) => p.same),
       marks: { parts: endParts },
     });
   }
@@ -371,6 +430,7 @@ function monitoringText(lines: MonitoringLines | null): string {
 export type SummaryRow = At & {
   label: string;
   text: string;
+  targeting?: RampTargeting;
   monitoring?: MonitoringLines | null;
 };
 
@@ -384,7 +444,7 @@ export function scheduleSummary(
   startsFrom?: FeatureRule,
 ): SummaryRow[] {
   const steps = stepInfos(after.steps, ruleId, names);
-  const end = ruleCoverage(after.endActions, ruleId);
+  const end = trafficOf(patchFor(after.endActions, ruleId));
   const count = (n: number, what: string) => (n ? `${n} ${what}` : null);
   const other = steps.filter((s) => s.other.size).length;
   const approvals = steps.filter((s) => s.approval).length;
@@ -405,11 +465,12 @@ export function scheduleSummary(
     START_FIELDS.forEach((k) => {
       const v = startFieldValue(start, k);
       const from = ruleFieldValue(startsFrom, k);
-      if ((start[k] ?? null) === null || isEqual(blank(v), blank(from))) return;
+      if (!sets(start, k) || isEqual(blank(v), blank(from))) return;
       rows.push({
         label: START_LABELS[k],
         at: `${startPatchAt(after, after, ruleId)}/${k}`,
         text: k === "environments" ? String(v) : patchText(k, v, names),
+        targeting: targetingOf(k, v),
       });
     });
   }
@@ -485,12 +546,14 @@ function patchText(
   v: unknown,
   names: RampNames,
 ): string {
+  if (key === "condition" && blank(v) === null) return "Everyone";
+  if (key === "force" && v === null) return "null";
+  if (key === "enabled" && v === null) return yesNo(true);
   if ((v ?? null) === null) return "None";
   if (key === "coverage" && typeof v === "number") {
     return coveragePercentFormatter.format(v);
   }
   if (typeof v === "boolean") return yesNo(v);
-  if (key === "condition" && (v === "" || v === "{}")) return "Everyone";
   if (Array.isArray(v) && !v.length) return "None";
   if (key === "savedGroups") {
     return (v as SavedGroupTargeting[])
@@ -541,7 +604,7 @@ function startStateChanges(
         ...row,
         before: patchText(k, before?.[k], names),
         after: patchText(k, after?.[k], names),
-        ...(k === "condition" ? { marks: "words" as const } : {}),
+        targeting: [targetingOf(k, before?.[k]), targetingOf(k, after?.[k])],
       },
     ];
   });

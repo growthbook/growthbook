@@ -19,6 +19,7 @@ import {
   getNewDraftExperimentsToPublish,
   liveRevisionFromFeature,
   mergeResultHasChanges,
+  naiveFlattenV1Rules,
 } from "shared/util";
 import { getValidDate } from "shared/dates";
 import { ReqContext } from "back-end/types/request";
@@ -174,6 +175,14 @@ export async function canStartExperiment(
   );
 }
 
+const publishingDraft = (
+  feature: FeatureInterface,
+  revision: FeatureRevisionInterface,
+) => ({
+  featureId: feature.id,
+  rules: naiveFlattenV1Rules(revision.rules),
+});
+
 const checklistReason = (gate: StartGate) =>
   `Its launch checklist isn't finished: ${gate.messages[0]}`;
 
@@ -237,7 +246,7 @@ export async function planExperimentStarts(
         when: startAt ? "arm" : "now",
         skipChecklist: checklistSkipped.has(experimentId),
         bypassApproval,
-        publishingFeatureId: feature.id,
+        publishing: publishingDraft(feature, revision),
       });
       const gate = blocking.at(0);
       if (startAt) {
@@ -386,7 +395,7 @@ export async function applyExperimentStarts({
         when: "now",
         skipChecklist: plan.gates.skipChecklist.includes(reloaded.id),
         bypassApproval: plan.gates.bypassApproval,
-        publishingFeatureId: feature.id,
+        publishing: publishingDraft(feature, revision),
       });
       const gate = blocking.at(0);
       if (gate) throw new Error(checklistReason(gate));

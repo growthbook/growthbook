@@ -722,6 +722,24 @@ describe("a flag draft set to start its experiment when it publishes", () => {
       /missing variation values/,
     );
     expect(await reasonWith(arms)).not.toMatch(/missing variation values/);
+
+    // A newer draft of the flag, which this publish leaves alone.
+    const addNewer = async (variations: object[]) => {
+      await revisions().deleteMany({ ...draftQuery, version: 3 });
+      await revisions().insertOne({
+        ...(await draft()),
+        _id: undefined,
+        id: "frev_newer",
+        version: 3,
+        rules: [{ ...expRule, variations }],
+      } as object);
+    };
+    await addNewer(arms.slice(0, 1));
+    expect(await reasonWith(arms)).not.toMatch(/missing variation values/);
+    await addNewer(arms.map((a) => ({ ...a, value: "true" })));
+    expect(await reasonWith(arms.slice(0, 1))).toMatch(
+      /missing variation values/,
+    );
   });
 
   it("leaves the flag's other draft unpublished", async () => {

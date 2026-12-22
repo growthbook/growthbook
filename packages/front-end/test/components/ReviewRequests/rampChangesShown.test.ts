@@ -88,6 +88,20 @@ describe("a ramp's change", () => {
     expect(text).toContain("1d 3h");
   });
 
+  it("shows a step that clears its targeting, not one that leaves it", () => {
+    const step1 = (patch: object) => ({ steps: [step(patch)] });
+    expect(shown(step1({}), step1({ condition: null }))).toContain("Everyone");
+    expect(shown(step1({}), step1({ savedGroups: null }))).toContain("None");
+    // The server ignores a null list of environments.
+    expect(shown(step1({}), step1({ environments: null }))).toBe("[]");
+  });
+
+  it("tells two Saved Groups with one name apart", () => {
+    const named = { ...names, savedGroup: () => "Same name" };
+    const at = (id: string) => ramp({ steps: [step(groups(id))] });
+    expect(scheduleChanges(at("a"), at("b"), "r1", named)).toHaveLength(1);
+  });
+
   it("shows where a new ramp starts from something other than its rule", () => {
     const rule = {
       id: "r1",
@@ -108,6 +122,15 @@ describe("a ramp's change", () => {
         "Traffic before step 1: 0%",
       ]),
     );
+    const staging = { ...rule, allEnvironments: false, environments: ["s"] };
+    expect(
+      scheduleSummary(
+        ramp({ startActions: [action({ allEnvironments: true })] }),
+        "r1",
+        names,
+        staging,
+      ).map((r) => `${r.label}: ${r.text}`),
+    ).toContain("Ramp runs in: All Environments");
     expect(rows({ force: "same", coverage: 1 }).join()).not.toMatch(
       /Ramp serves|before step 1|runs in/,
     );

@@ -384,11 +384,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   text-decoration-color: var(--red-9);
 }
 
-.orderList {
-  margin: 0;
-  padding-left: var(--space-5);
-}
-
 .env {
   display: inline-flex;
   flex-wrap: wrap;
@@ -432,6 +427,12 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   border-top: 1px solid var(--gray-a3);
 
   &:first-child {
+    border-top: none;
+  }
+
+  // One setting of several, which its row already divides.
+  .stackDetail > & {
+    padding: 0 0 var(--space-2);
     border-top: none;
   }
 

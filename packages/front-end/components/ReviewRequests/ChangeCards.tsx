@@ -16,7 +16,9 @@ import { Box, Flex } from "@radix-ui/themes";
 import clsx from "clsx";
 import isEqual from "lodash/isEqual";
 import mapValues from "lodash/mapValues";
+import lowerCase from "lodash/lowerCase";
 import startCase from "lodash/startCase";
+import upperFirst from "lodash/upperFirst";
 import xor from "lodash/xor";
 import {
   PiArrowRight,
@@ -85,6 +87,7 @@ import {
   runsInNoEnvironments,
   scheduleChanges,
   stepChanges,
+  type RampTargeting,
   scheduleSummary,
   useRampNames,
   type Change,
@@ -1052,10 +1055,10 @@ export function ruleFieldLabel(field: string): string {
     key === "environments"
       ? "Environments"
       : (RULE_FIELDS.find((f) => f.keys.includes(key))?.label ??
-        startCase(key));
+        settingLabel(key));
   // A nested setting: its own name after the setting's.
   const own = rest.filter((s) => !/^\d+$/.test(s)).pop();
-  if (own) return `${label} · ${startCase(own)}`;
+  if (own) return `${label} · ${settingLabel(own)}`;
   return /^\d+$/.test(rest[0] ?? "")
     ? `${label} · Variation ${rest[0]}`
     : label;
@@ -1063,6 +1066,15 @@ export function ruleFieldLabel(field: string): string {
 
 const SCOPE_KEYS = ["id", "environments", "allEnvironments"];
 const HASHING_KEYS = ["seed", "hashVersion"];
+// The app's own record of a rule, which changes nothing it serves.
+const BOOKKEEPING_KEYS = ["scheduleType", "safeRolloutId", "status"];
+
+const SETTING_LABELS: Record<string, string> = {
+  contextualBanditId: "Contextual Bandit",
+  experimentId: "Experiment",
+};
+const settingLabel = (key: string) =>
+  SETTING_LABELS[key] ?? upperFirst(lowerCase(key));
 
 const valueOf = (rule: FeatureRule) => (k: string) =>
   (rule as Record<string, unknown>)[k];
@@ -1081,6 +1093,7 @@ function otherSetKeys(rule: FeatureRule, experiments: Experiments): string[] {
     ...HASHING_KEYS,
     ...RULE_FIELDS.flatMap((f) => f.keys),
     ...(experimentOf(rule, experiments) ? ["experimentId"] : []),
+    ...BOOKKEEPING_KEYS,
   ]);
   return Object.entries(rule).flatMap(([k, v]) =>
     known.has(k) ||
@@ -1381,9 +1394,9 @@ function RuleCard({ row, ctx }: { row: RuleRow<FeatureRule>; ctx: RuleCtx }) {
         {other.map((k) => (
           <Row
             key={k}
-            label={startCase(k)}
+            label={settingLabel(k)}
             muted={removed}
-            {...at(k, startCase(k))}
+            {...at(k, settingLabel(k))}
           >
             <span className={clsx(removed && styles.struck)}>
               <Val v={otherRuleSetting(rule, k)} />
@@ -1452,7 +1465,7 @@ function RuleCard({ row, ctx }: { row: RuleRow<FeatureRule>; ctx: RuleCtx }) {
         const was = otherRuleSetting(before, k);
         const now = otherRuleSetting(after, k);
         return isShortValue(was) && isShortValue(now) ? (
-          <Row key={k} label={startCase(k)} {...at(k, startCase(k))}>
+          <Row key={k} label={settingLabel(k)} {...at(k, settingLabel(k))}>
             {k === "type" ? (
               <InlineChange before={was} after={now} />
             ) : (
@@ -1462,9 +1475,9 @@ function RuleCard({ row, ctx }: { row: RuleRow<FeatureRule>; ctx: RuleCtx }) {
         ) : (
           <BeforeAfter
             key={k}
-            label={startCase(k)}
+            label={settingLabel(k)}
             view={ctx.view}
-            {...at(k, startCase(k))}
+            {...at(k, settingLabel(k))}
             before={<Mono>{was}</Mono>}
             after={<Mono>{now}</Mono>}
           />
@@ -1508,7 +1521,7 @@ export function RuleConflictSide({
           ),
         )}
         {otherSetKeys(rule, experiments).map((k) => (
-          <Row key={k} label={startCase(k)}>
+          <Row key={k} label={settingLabel(k)}>
             <Val v={otherRuleSetting(rule, k)} />
           </Row>
         ))}
@@ -1549,7 +1562,7 @@ export function RuleConflictSide({
           ),
       )}
       {otherRuleKeys(base, rule, keys).map((k) => (
-        <Row key={k} label={startCase(k)}>
+        <Row key={k} label={settingLabel(k)}>
           <InlineChange
             before={otherRuleSetting(base, k)}
             after={otherRuleSetting(rule, k)}
@@ -1560,28 +1573,53 @@ export function RuleConflictSide({
   );
 }
 
-// What one side of a conflict did to the order both started from.
+// What one side of a conflict did to the order both started from. Rules can
+// share a name, so each is numbered, and a moved one says from where.
 export function RuleOrderSide({
   base,
   order,
-  feature,
+  rules,
   experiments,
 }: {
   base: unknown;
   order: unknown;
-  feature: FeatureInterface;
+  // From any version in play: an order can name rules live doesn't have.
+  rules: FeatureRule[];
   experiments: Experiments;
 }) {
-  const rules = new Map((feature.rules ?? []).map((r) => [r.id, r]));
-  const list = (ids: unknown) => (
-    <ol className={styles.orderList}>
-      {(Array.isArray(ids) ? ids.map(String) : []).map((id) => {
-        const rule = rules.get(id);
-        return <li key={id}>{rule ? ruleTitle(rule, experiments) : id}</li>;
-      })}
-    </ol>
-  );
-  return <BeforeAfter before={list(base)} after={list(order)} />;
+  const idsOf = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
+  const [was, now] = [idsOf(base), idsOf(order)];
+  const byId = new Map(rules.map((r) => [r.id, r]));
+  const keptWas = was.filter((id) => now.includes(id));
+  const keptNow = now.filter((id) => was.includes(id));
+  const list = (ids: string[], tag?: (id: string, no: number) => ReactNode) =>
+    ids.map((id, i) => {
+      const rule = byId.get(id);
+      return (
+        <div key={id} className={styles.orderRow}>
+          <Num n={i + 1} />
+          <TruncatedText
+            text={
+              rule
+                ? ruleTitle(rule, experiments)
+                : "Rule no longer on this Feature Flag"
+            }
+          />
+          {tag?.(id, i + 1)}
+        </div>
+      );
+    });
+  const moved = (id: string, no: number) => {
+    if (!was.includes(id)) return <Tag tone="new">New</Tag>;
+    if (keptWas.indexOf(id) === keptNow.indexOf(id)) return null;
+    const from = was.indexOf(id) + 1;
+    return (
+      <Tag tone="changed">
+        {no < from ? "↑" : "↓"} from {from}
+      </Tag>
+    );
+  };
+  return <BeforeAfter before={list(was)} after={list(now, moved)} />;
 }
 
 // Enough to show what a rule serves; outside a review, nothing takes comments.
@@ -3667,8 +3705,27 @@ export function FeatureChangeSections({ ctx }: { ctx: CardContext }) {
   return <>{sections}</>;
 }
 
+// A ramp's targeting reads as its rule's does, never as a query.
+function RampSide({ text, on }: { text: string; on?: RampTargeting }) {
+  return on ? <ConditionDisplay {...on} /> : <>{text}</>;
+}
+
 function RampChangeValue({ change: c }: { change: Change }) {
   const m = c.marks;
+  const sides = ({
+    before,
+    after,
+    targeting: [was, now] = [undefined, undefined],
+  }: Pick<Change, "before" | "after" | "targeting">) =>
+    was || now ? (
+      <BeforeAfter
+        conditions={[was, now]}
+        before={<RampSide text={before} on={was} />}
+        after={<RampSide text={after} on={now} />}
+      />
+    ) : (
+      <InlineChange before={before} after={after} />
+    );
   if (m === "words") return <Words before={c.before} after={c.after} />;
   if (m && "parts" in m) {
     if (!c.before || !c.after) {
@@ -3691,7 +3748,7 @@ function RampChangeValue({ change: c }: { change: Change }) {
                     styles.side,
                   )}
                 >
-                  {p.after}
+                  <RampSide text={p.after} on={p.targeting?.[1]} />
                 </Side>
               </span>
             </Fragment>
@@ -3704,10 +3761,12 @@ function RampChangeValue({ change: c }: { change: Change }) {
         {m.parts.map((p) => (
           <Fragment key={p.label}>
             <span className={styles.stackKey}>{p.label}</span>
-            {p.before === p.after ? (
-              <span>{p.after}</span>
+            {p.same ? (
+              <span>
+                <RampSide text={p.after} on={p.targeting?.[1]} />
+              </span>
             ) : (
-              <InlineChange before={p.before} after={p.after} />
+              sides(p)
             )}
           </Fragment>
         ))}
@@ -3724,7 +3783,7 @@ function RampChangeValue({ change: c }: { change: Change }) {
     }
     return <ListChips before={m.before} after={m.after} />;
   }
-  return <InlineChange before={c.before} after={c.after} />;
+  return sides(c);
 }
 
 function ListChips({ before, after }: { before: string[]; after: string[] }) {
@@ -3953,7 +4012,7 @@ function RampCard({
         )
       : null;
   const shownSteps = steps ?? changes?.filter(isRampStep) ?? [];
-  const stepChanged = shownSteps.map((c) => created || c.before !== c.after);
+  const stepChanged = shownSteps.map((c) => created || !c.same);
   const nearestChanged = (i: number) =>
     stepChanged.reduce<number | null>(
       (best, ok, j) =>
@@ -4001,7 +4060,7 @@ function RampCard({
         {l.monitoring !== undefined ? (
           <MonitoringValue before={l.monitoring} after={l.monitoring} />
         ) : (
-          l.text
+          <RampSide text={l.text} on={l.targeting} />
         )}
       </Row>
     );

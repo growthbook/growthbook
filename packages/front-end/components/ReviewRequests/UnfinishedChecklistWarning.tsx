@@ -85,6 +85,7 @@ function Warning({
           key={experiment.id}
           experiment={experiment}
           feature={feature}
+          rules={draft.rules}
           onReady={(status) => report(experiment.id, status)}
         />
       ))}

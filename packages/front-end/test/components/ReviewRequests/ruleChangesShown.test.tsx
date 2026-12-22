@@ -168,27 +168,31 @@ describe("a rule's change", () => {
       ...force("true"),
       type: "contextual-bandit-ref",
       contextualBanditId: "cb_new",
+      scheduleType: "none",
       variations: [],
       namespace: { enabled: false, name: "unused", range: [0, 1] },
     } as unknown as FeatureRule);
-    expect(text).toContain("cb_new");
+    expect(text).toContain("Contextual Banditcb_new");
+    expect(text).not.toMatch(/schedule type/i);
     expect(text).not.toContain("unused");
   });
 
-  it("shows a reorder by the rules' names, both ways", () => {
-    const named = (id: string) => force("true", { id, description: `R-${id}` });
+  it("tells two orders of rules with one name apart", () => {
     const text =
       render(
         <Theme>
           <RuleOrderSide
-            base={["a", "b"]}
-            order={["b", "a"]}
-            feature={{ rules: [named("a"), named("b")] } as FeatureInterface}
+            base={["a", "b", "gone"]}
+            order={["b", "a", "gone"]}
+            rules={["a", "b"].map((id) => force("true", { id }))}
             experiments={new Map()}
           />
         </Theme>,
       ).container.textContent ?? "";
-    expect(text).toMatch(/R-a.*R-b.*R-b.*R-a/);
+    expect(text).toContain("↑ from 2");
+    expect(text).toContain("↓ from 1");
+    expect(text).toContain("no longer on this Feature Flag");
+    expect(text).not.toContain("gone");
   });
 
   it("leaves out a JSON variation that was only reformatted", () => {

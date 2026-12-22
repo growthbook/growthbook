@@ -2365,7 +2365,13 @@ export default function ReviewAndPublish({
     ) : null;
 
   // ── Focused sub-flow modals (launched from the page) ──
-  const conflictRules = { feature, experiments: experimentsMap };
+  const conflictRules = {
+    feature,
+    experiments: experimentsMap,
+    known: [baseRevision, liveRevision, revision].flatMap(
+      (r) => r?.rules ?? [],
+    ),
+  };
   const conflictModal =
     resolveConflicts && !mergeResult.success ? (
       <ModalStandard
@@ -2727,6 +2733,7 @@ export default function ReviewAndPublish({
           <PreLaunchChecklistForDraftFeature
             experiment={experiment}
             feature={feature}
+            rules={revision.rules}
             mutateExperiment={mutate}
             onReady={(status) => handleChecklistReady(experiment.id, status)}
             details={

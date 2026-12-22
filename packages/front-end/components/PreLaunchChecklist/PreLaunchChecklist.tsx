@@ -2,7 +2,7 @@ import {
   ExperimentInterfaceStringDates,
   LinkedFeatureInfo,
 } from "shared/types/experiment";
-import { FeatureInterface } from "shared/types/feature";
+import { FeatureInterface, FeatureRule } from "shared/types/feature";
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { PiArrowSquareOut, PiCheckBold } from "react-icons/pi";
 import clsx from "clsx";
@@ -363,6 +363,8 @@ export function PreLaunchChecklistPanel() {
 function useDraftFeatureChecklist(
   experiment: ExperimentInterfaceStringDates,
   feature: FeatureInterface,
+  // The draft's own.
+  rules: FeatureRule[],
   onReady?: (status: ChecklistReadyStatus) => void,
 ) {
   const {
@@ -387,10 +389,17 @@ function useDraftFeatureChecklist(
           visualChangesets: [],
           checklist: customChecklist,
           connections,
-          publishingFeatureId: feature.id,
+          publishing: { featureId: feature.id, rules },
         }),
       ),
-    [experiment, experimentData, customChecklist, connections, feature.id],
+    [
+      experiment,
+      experimentData,
+      customChecklist,
+      connections,
+      feature.id,
+      rules,
+    ],
   );
 
   const hasHardBlockers = summary.blocking > 0;
@@ -412,25 +421,29 @@ function useDraftFeatureChecklist(
 export function DraftFeatureChecklistStatus({
   experiment,
   feature,
+  rules,
   onReady,
 }: {
   experiment: ExperimentInterfaceStringDates;
   feature: FeatureInterface;
+  rules: FeatureRule[];
   onReady: (status: ChecklistReadyStatus) => void;
 }) {
-  useDraftFeatureChecklist(experiment, feature, onReady);
+  useDraftFeatureChecklist(experiment, feature, rules, onReady);
   return null;
 }
 
 export function PreLaunchChecklistForDraftFeature({
   experiment,
   feature,
+  rules,
   mutateExperiment,
   onReady,
   details,
 }: {
   experiment: ExperimentInterfaceStringDates;
   feature: FeatureInterface;
+  rules: FeatureRule[];
   mutateExperiment: () => unknown | Promise<unknown>;
   onReady?: (status: ChecklistReadyStatus) => void;
   // Above the checklist, as the start popover has its schedule.
@@ -439,6 +452,7 @@ export function PreLaunchChecklistForDraftFeature({
   const { summary, isLoading, loadError } = useDraftFeatureChecklist(
     experiment,
     feature,
+    rules,
     onReady,
   );
 

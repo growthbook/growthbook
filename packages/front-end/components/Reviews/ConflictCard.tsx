@@ -50,6 +50,8 @@ const isJsonText = (v: unknown) => {
 export type RuleConflictContext = {
   feature: FeatureInterface;
   experiments: Experiments;
+  // Every version's rules, for the ones only named by id.
+  known: FeatureRule[];
 };
 
 // One rule of a Feature Flag; its order is a list of ids.
@@ -108,7 +110,7 @@ function SideChange({
       <RuleOrderSide
         base={base}
         order={value}
-        feature={rules.feature}
+        rules={rules.known}
         experiments={rules.experiments}
       />
     );
