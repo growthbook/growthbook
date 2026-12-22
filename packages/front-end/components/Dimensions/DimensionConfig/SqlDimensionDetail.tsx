@@ -19,9 +19,11 @@ import DimensionForm, {
 import PageHead from "@/components/Layout/PageHead";
 import {
   DetailsPageMenu,
-  DetailsPageTabs,
   DetailsPageTitleBar,
 } from "@/components/Layout/DetailsPageHeader";
+import { DetailsPanelToggle } from "@/components/CollapsiblePanelLayout";
+import { PageBleed } from "@/components/Layout/PageFrame";
+import { usePageTopOffset } from "@/components/Layout/pageTopOffset";
 import DetailsPanel, {
   DetailsPanelLayout,
   PanelSection,
@@ -43,7 +45,6 @@ import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
 import Metadata from "@/ui/Metadata";
 import Switch from "@/ui/Switch";
-import { TabsTrigger } from "@/ui/Tabs";
 import { getDimensionConfigRows } from "./dimensionConfigRows";
 import {
   getManagedDimensionReason,
@@ -78,6 +79,8 @@ export default function SqlDimensionDetail({
     homeTab: "overview",
   });
 
+  const stickyTop = usePageTopOffset();
+
   const managedReason = getManagedDimensionReason(dimension);
   const editReason =
     managedReason ??
@@ -107,50 +110,51 @@ export default function SqlDimensionDetail({
       <DetailsPageTitleBar
         title={dimension.name}
         menu={
-          <DetailsPageMenu open={menuOpen} onOpenChange={setMenuOpen}>
-            <DropdownMenuItem
-              disabled={!!editReason}
-              tooltip={editReason ?? undefined}
-              onClick={() => setEditing(true)}
-            >
-              Edit
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              disabled={!!deleteReason}
-              tooltip={deleteReason ?? undefined}
-              color="red"
-              confirmation={{
-                confirmationTitle: `Delete ${dimension.name}?`,
-                cta: "Delete",
-                ctaColor: "red",
-                submit: async () => {
-                  await apiCall(`/dimensions/${dimension.id}`, {
-                    method: "DELETE",
-                  });
-                  await router.push(
-                    `/dimensions?datasource=${encodeURIComponent(datasource.id)}`,
-                  );
-                  await mutateDefinitions();
-                },
-                getConfirmationContent: async () =>
-                  "Experiments that use this dimension will no longer be able to break down results by it.",
-              }}
-            >
-              Delete
-            </DropdownMenuItem>
-          </DetailsPageMenu>
+          <Flex align="center" gap="2">
+            <DetailsPageMenu open={menuOpen} onOpenChange={setMenuOpen}>
+              <DropdownMenuItem
+                disabled={!!editReason}
+                tooltip={editReason ?? undefined}
+                onClick={() => setEditing(true)}
+              >
+                Edit
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={!!deleteReason}
+                tooltip={deleteReason ?? undefined}
+                color="red"
+                confirmation={{
+                  confirmationTitle: `Delete ${dimension.name}?`,
+                  cta: "Delete",
+                  ctaColor: "red",
+                  submit: async () => {
+                    await apiCall(`/dimensions/${dimension.id}`, {
+                      method: "DELETE",
+                    });
+                    await router.push(
+                      `/dimensions?datasource=${encodeURIComponent(datasource.id)}`,
+                    );
+                    await mutateDefinitions();
+                  },
+                  getConfirmationContent: async () =>
+                    "Experiments that use this dimension will no longer be able to break down results by it.",
+                }}
+              >
+                Delete
+              </DropdownMenuItem>
+            </DetailsPageMenu>
+            <DetailsPanelToggle
+              open={details.open}
+              setOpen={details.toggle}
+              className="header-tabs-toggle"
+            />
+          </Flex>
         }
       />
-      <DetailsPageTabs
-        value="overview"
-        onValueChange={() => {}}
-        triggers={<TabsTrigger value="overview">Overview</TabsTrigger>}
-        detailsOpen={details.open}
-        setDetailsOpen={details.toggle}
-      />
-
+      <PageBleed style={{ borderBottom: "1px solid var(--gray-a5)" }} />
       <DetailsPanelLayout
         details={details}
+        stickyTop={stickyTop}
         panel={
           <DetailsPanel>
             <PanelSection
