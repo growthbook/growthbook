@@ -8,13 +8,14 @@ import {
   ROTATION_GRACE_PRESET_HOURS,
   rotatedExpiration,
 } from "shared/api-key-expiration";
-import { datetimeWithZone } from "shared/dates";
+import { ago, datetimeWithZone } from "shared/dates";
 import CopyableCode from "@/components/Settings/CopyableCode";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import SelectField from "@/components/Forms/SelectField";
 import Callout from "@/ui/Callout";
 import HelperText from "@/ui/HelperText";
 import Text from "@/ui/Text";
+import Tooltip from "@/ui/Tooltip";
 
 export type RotatedApiKey = {
   key: string;
@@ -45,6 +46,7 @@ export function RotateApiKeyModal({
     apiKey.expiresAt,
     parseInt(gracePeriodHours),
   );
+  const stopsPrevious = hasActivePreviousKey(apiKey);
   const newExpiry = rotatedExpiration(
     apiKey.expiresAt,
     apiKey.keyIssuedAt ?? apiKey.dateCreated,
@@ -57,7 +59,13 @@ export function RotateApiKeyModal({
       open
       header={`Rotate ${apiKey.userId ? "Personal Access Token" : "API Key"}`}
       cta="Rotate"
-      ctaColor={gracePeriodHours === "0" ? "red" : "violet"}
+      ctaColor={gracePeriodHours === "0" || stopsPrevious ? "red" : "violet"}
+      // Focusing the last used time would open its tooltip over the warning.
+      onOpenAutoFocus={(e) => {
+        if (!stopsPrevious) return;
+        e.preventDefault();
+        (e.currentTarget as HTMLElement).focus();
+      }}
       close={close}
       submit={() => onRotate(parseInt(gracePeriodHours))}
     >
@@ -65,16 +73,25 @@ export function RotateApiKeyModal({
         &quot;{apiKey.description || apiKey.id}&quot; gets a new secret. Its ID
         and permissions stay the same.
       </Text>
-      {hasActivePreviousKey(apiKey) && (
-        <Callout status="warning" mb="4">
-          Rotating again immediately stops the previous secret, which otherwise
-          works until {datetimeWithZone(apiKey.previousKeyExpiresAt as Date)}.{" "}
-          {apiKey.previousKeyLastUsed
-            ? `It was last used ${datetimeWithZone(apiKey.previousKeyLastUsed)}.`
-            : "It hasn't been used since the last rotation."}
-        </Callout>
-      )}
       <Flex direction="column" gap="4">
+        {stopsPrevious && (
+          <Callout status="warning">
+            Rotating again immediately stops the previous secret, which
+            otherwise works until{" "}
+            {datetimeWithZone(apiKey.previousKeyExpiresAt as Date)}.{" "}
+            {apiKey.previousKeyLastUsed ? (
+              <>
+                It was last used{" "}
+                <Tooltip content={datetimeWithZone(apiKey.previousKeyLastUsed)}>
+                  <span tabIndex={0}>{ago(apiKey.previousKeyLastUsed)}</span>
+                </Tooltip>
+                .
+              </>
+            ) : (
+              "It hasn't been used since the last rotation."
+            )}
+          </Callout>
+        )}
         <Flex direction="column">
           <SelectField
             label="Current secret stops"

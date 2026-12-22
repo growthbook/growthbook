@@ -46,7 +46,10 @@ export default function RoleList() {
           {roles.map((r) => {
             const isCustom = !RESERVED_ROLE_IDS.includes(r.id);
             const isApiKeyOnly = API_KEY_ROLE_IDS.includes(r.id);
-            const holders = isApiKeyOnly ? "API keys" : "members";
+            const name = getRoleDisplayName(r.id, organization);
+            const holders = isApiKeyOnly
+              ? "API keys"
+              : "members, teams, or API keys";
             const isOrgDefault =
               organization.settings?.defaultRole?.role === r.id;
             const isDeactivated = deactivatedRoles.includes(r.id);
@@ -54,9 +57,7 @@ export default function RoleList() {
               <TableRow key={r.id} align="start">
                 <TableCell>
                   <Flex align="center" gap="2">
-                    <Link href={`/settings/role/${r.id}`}>
-                      {getRoleDisplayName(r.id, organization)}
-                    </Link>
+                    <Link href={`/settings/role/${r.id}`}>{name}</Link>
                     {isCustom && (
                       <Badge label="Custom" color="violet" variant="soft" />
                     )}
@@ -75,7 +76,7 @@ export default function RoleList() {
                 <TableCell>{r.description}</TableCell>
                 <TableCell justify="end">
                   <DropdownMenu
-                    trigger={<RowMenuTrigger label={`Actions for ${r.id}`} />}
+                    trigger={<RowMenuTrigger label={`Actions for ${name}`} />}
                     menuPlacement="end"
                     variant="soft"
                   >
@@ -138,7 +139,7 @@ export default function RoleList() {
                           },
                           confirmationTitle: `${
                             isDeactivated ? "Reactivate" : "Deactivate"
-                          } ${r.id}`,
+                          } ${name}`,
                           cta: isDeactivated ? "Reactivate" : "Deactivate",
                           ctaColor: isDeactivated ? "violet" : "red",
                           getConfirmationContent: async () => (
@@ -148,9 +149,8 @@ export default function RoleList() {
                                 : `This role will no longer be listed as an option when creating or updating ${holders}.`}
                               {!isDeactivated ? (
                                 <div style={{ paddingTop: 8 }}>
-                                  Existing {holders} with this role will not
-                                  experience any changes. The role can be
-                                  reactivated at any time.
+                                  Anything that already has this role keeps it.
+                                  The role can be reactivated at any time.
                                 </div>
                               ) : null}
                             </div>
