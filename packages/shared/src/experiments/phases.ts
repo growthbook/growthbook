@@ -20,6 +20,15 @@ export function getActivePhase<T>(experiment: {
   return experiment.phases[getActivePhaseIndex(experiment)];
 }
 
+// Reports saved before the index was recorded fall back to their snapshot.
+// Shared so the app and the API resolve a report's phase the same way.
+export function getReportPhaseIndex(
+  report: { experimentMetadata?: { phaseIndex?: number } },
+  snapshot?: { phase?: number } | null,
+): number | undefined {
+  return report.experimentMetadata?.phaseIndex ?? snapshot?.phase;
+}
+
 // Set on a stored phase index whose phase was deleted, so it fails until
 // re-pinned instead of silently using another phase.
 export const DELETED_PHASE = "deleted";

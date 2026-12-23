@@ -9,6 +9,7 @@ import {
 import { DifferenceType, StatsEngine } from "shared/types/stats";
 import {
   ExperimentReportVariation,
+  ExperimentSnapshotReportInterface,
   MetricSnapshotSettings,
 } from "shared/types/report";
 import { MetricDefaults, SDKAttributeSchema } from "shared/types/organization";
@@ -69,6 +70,8 @@ import {
   parseSliceQueryString,
   SampleSizeSource,
   SliceDataForMetric,
+  getPhaseWeightsByVariation,
+  getReportPhaseIndex,
 } from "shared/experiments";
 import { MetricGroupInterface } from "shared/types/metric-groups";
 import { ReactElement, useMemo } from "react";
@@ -1802,4 +1805,20 @@ export function getResultsSubUnitTotal(
     total += subUnits;
   }
   return found ? total : null;
+}
+
+export function getReportVariations(
+  report: Pick<ExperimentSnapshotReportInterface, "experimentMetadata">,
+  snapshot?: { phase?: number } | null,
+): { id: string; index: number; name: string; weight: number }[] {
+  const meta = report.experimentMetadata;
+  const phase =
+    meta.phases?.[getReportPhaseIndex(report, snapshot) ?? 0] ?? undefined;
+  const weights = getPhaseWeightsByVariation(phase, meta.variations ?? []);
+  return (meta.variations ?? []).map((variation, i) => ({
+    id: variation.id,
+    index: i,
+    name: variation.name,
+    weight: weights[i] || 1 / (meta.variations?.length || 2),
+  }));
 }

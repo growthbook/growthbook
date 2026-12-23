@@ -2,6 +2,7 @@ import omit from "lodash/omit";
 import { putReportSettingsValidator } from "shared/validators";
 import { ExperimentSnapshotReportInterface } from "shared/types/report";
 import { getValidDate } from "shared/dates";
+import { getReportPhaseIndex } from "shared/experiments";
 import { getReportById, updateReport } from "back-end/src/models/ReportModel";
 import { findSnapshotById } from "back-end/src/models/ExperimentSnapshotModel";
 import {
@@ -16,7 +17,6 @@ import { validateReportDimension } from "back-end/src/services/snapshotDimension
 import {
   assertCanUpdateReport,
   assertValidReportClusterConfig,
-  getReportPhaseIndex,
 } from "back-end/src/services/reports";
 import { toReportApiInterface } from "./toReportApiInterface";
 

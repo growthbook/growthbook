@@ -6,7 +6,10 @@ import {
   resolveAnalysisIdentifierType,
 } from "shared/util";
 import React, { RefObject, useCallback, useMemo, useState } from "react";
-import { getClusterSubUnit } from "shared/experiments";
+import {
+  getClusterSubUnit,
+  getPhaseWeightsByVariation,
+} from "shared/experiments";
 import { useForm } from "react-hook-form";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { date, getValidDate } from "shared/dates";
@@ -172,6 +175,24 @@ export default function ConfigureReport({
   // different row than the form edited.
   const reportPhaseIndex =
     report.experimentMetadata.phaseIndex ?? snapshot?.phase ?? latestPhaseIndex;
+
+  const editorVariations = form.watch("experimentMetadata.variations") ?? [];
+  const editorPhase = form.watch(
+    `experimentMetadata.phases.${reportPhaseIndex}`,
+  );
+  const editorWeights = getPhaseWeightsByVariation(
+    editorPhase,
+    editorVariations,
+  );
+  // A weight's slot follows the phase's own variation order, which drifts from
+  // the displayed list once the experiment reorders its variations.
+  const phaseWeightSlot = (displayIndex: number) => {
+    const id = editorVariations[displayIndex]?.id;
+    const slots = editorPhase?.variations?.length
+      ? editorPhase.variations
+      : editorVariations;
+    return slots.findIndex((v) => v.id === id);
+  };
 
   const datasource = experiment?.datasource
     ? getDatasourceById(experiment.datasource)
@@ -949,24 +970,19 @@ export default function ConfigureReport({
             label={null}
             coverageTooltip="Used to compute scaled impact (Difference type: scaled)"
             setWeight={(i, weight) => {
+              const slot = phaseWeightSlot(i);
+              if (slot === -1) return;
               form.setValue(
-                `experimentMetadata.phases.${reportPhaseIndex}.variationWeights.${i}`,
+                `experimentMetadata.phases.${reportPhaseIndex}.variationWeights.${slot}`,
                 weight,
               );
             }}
-            variations={
-              form.watch("experimentMetadata.variations")?.map((v, i) => {
-                return {
-                  value: v.key || "",
-                  name: v.name,
-                  weight:
-                    form.watch(
-                      `experimentMetadata.phases.${reportPhaseIndex}.variationWeights.${i}`,
-                    ) ?? 0,
-                  id: v.id,
-                };
-              }) ?? []
-            }
+            variations={editorVariations.map((v, i) => ({
+              value: v.key || "",
+              name: v.name,
+              weight: editorWeights[i] ?? 0,
+              id: v.id,
+            }))}
             setVariations={(v) => {
               form.setValue(
                 "experimentMetadata.variations",

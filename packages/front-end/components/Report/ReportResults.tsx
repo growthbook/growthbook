@@ -21,6 +21,7 @@ import { Flex } from "@radix-ui/themes";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { SignificanceThresholds } from "shared/types/stats";
 import { SSRPolyfills } from "@/hooks/useSSRPolyfills";
+import { getReportVariations } from "@/services/experiments";
 import { getQueryStatus } from "@/components/Queries/RunQueriesButton";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import useConfidenceLevels from "@/hooks/useConfidenceLevels";
@@ -68,17 +69,7 @@ function ReportResultsContents({
   const phase = phases.length - 1;
   const phaseObj = phases[phase];
 
-  const variations = report.experimentMetadata.variations.map(
-    (variation, i) => ({
-      id: variation.id,
-      index: i,
-      name: variation.name,
-      weight:
-        report.experimentMetadata.phases?.[snapshot?.phase || 0]
-          ?.variationWeights?.[i] ||
-        1 / (report.experimentMetadata?.variations?.length || 2),
-    }),
-  );
+  const variations = getReportVariations(report, snapshot);
   // find analysis matching the difference type
   const analysis = snapshot
     ? (getSnapshotAnalysis(

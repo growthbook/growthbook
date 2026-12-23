@@ -15,6 +15,7 @@ import {
   expandMetricGroups,
   getAllVariations,
   getNewMetricsUpdate,
+  getReportPhaseIndex,
   setCorrectedPValues,
 } from "shared/experiments";
 import { ExperimentInterface } from "shared/types/experiment";
@@ -64,7 +65,6 @@ import {
   canReadSnapshot,
   createReportSnapshot,
   generateExperimentReportSSRData,
-  getReportPhaseIndex,
 } from "back-end/src/services/reports";
 import {
   assertCanEnableClusterExperiment,

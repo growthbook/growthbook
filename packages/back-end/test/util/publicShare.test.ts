@@ -4,6 +4,7 @@ import { DimensionInterface } from "shared/types/dimension";
 import {
   toPublicDimension,
   toPublicFactTable,
+  toPublicReport,
   toPublicSnapshot,
 } from "back-end/src/util/publicShare";
 
@@ -109,5 +110,47 @@ describe("public share projections", () => {
       id: "dim_1",
       name: "Country",
     });
+  });
+});
+
+describe("toPublicReport phase metadata", () => {
+  const report = {
+    id: "rep_1",
+    type: "experiment-snapshot",
+    title: "A report",
+    description: "",
+    dateCreated: new Date(),
+    experimentId: "exp_1",
+    experimentAnalysisSettings: {},
+    experimentMetadata: {
+      type: "standard",
+      phaseIndex: 0,
+      variations: [
+        { id: "var_a", key: "0", name: "Control" },
+        { id: "var_b", key: "1", name: "Variation 1" },
+      ],
+      phases: [
+        {
+          dateStarted: new Date(),
+          variationWeights: [0.2, 0.8],
+          variations: [{ id: "var_a" }, { id: "var_b" }],
+        },
+      ],
+    },
+  } as unknown as Parameters<typeof toPublicReport>[0];
+
+  // Without these the public page can only pair weights by position, so it
+  // disagrees with the private page once variations are reordered.
+  it("carries the analyzed phase and each phase's variation ids", () => {
+    const pub = toPublicReport(report);
+
+    expect(pub.experimentMetadata.phaseIndex).toBe(0);
+    expect(pub.experimentMetadata.phases[0].variations).toEqual([
+      { id: "var_a" },
+      { id: "var_b" },
+    ]);
+    expect(pub.experimentMetadata.phases[0].variationWeights).toEqual([
+      0.2, 0.8,
+    ]);
   });
 });
