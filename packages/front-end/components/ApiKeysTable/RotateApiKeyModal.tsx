@@ -100,17 +100,20 @@ export function RotateApiKeyModal({
 
 export function IssuedApiKeyModal({
   issued,
+  isToken,
   close,
 }: {
   issued: IssuedApiKey;
+  isToken: boolean;
   close: () => void;
 }) {
   const rotated = issued.previousKeyExpiresAt !== undefined;
+  const noun = isToken ? "Token" : "Key";
   return (
     <ModalStandard
       trackingEventModalType=""
       open
-      header={rotated ? "Key Rotated" : "Key Created"}
+      header={`${noun} ${rotated ? "Rotated" : "Created"}`}
       close={close}
       closeCta="Done"
       dismissible={false}
@@ -118,8 +121,8 @@ export function IssuedApiKeyModal({
     >
       <Text as="p" mb="2">
         {rotated && "Update your clients to use the new secret. "}
-        Save this key somewhere safe. You won&apos;t be able to see it again
-        later.
+        Save this {noun.toLowerCase()} somewhere safe. You won&apos;t be able to
+        see it again later.
       </Text>
       <CopyableCode value={issued.key} framed />
       <Flex direction="column" gap="4" mt="4">
@@ -130,7 +133,7 @@ export function IssuedApiKeyModal({
               : "Stopped"}
           </Detail>
         )}
-        <Detail label="Key expires">
+        <Detail label={`${noun} expires`}>
           {issued.expiresAt ? datetimeWithZone(issued.expiresAt) : "Never"}
         </Detail>
       </Flex>

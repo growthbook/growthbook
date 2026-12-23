@@ -108,7 +108,11 @@ const SecretApiKeys: FC<{
       )}
 
       {issued && (
-        <IssuedApiKeyModal issued={issued} close={() => setIssued(null)} />
+        <IssuedApiKeyModal
+          issued={issued}
+          isToken={false}
+          close={() => setIssued(null)}
+        />
       )}
 
       {editingKey && canEditKeys && (

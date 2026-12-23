@@ -67,7 +67,11 @@ export const PersonalAccessTokens: FC<PersonalAccessTokensProps> = ({
       )}
 
       {issued && (
-        <IssuedApiKeyModal issued={issued} close={() => setIssued(null)} />
+        <IssuedApiKeyModal
+          issued={issued}
+          isToken
+          close={() => setIssued(null)}
+        />
       )}
 
       {editingKey && (

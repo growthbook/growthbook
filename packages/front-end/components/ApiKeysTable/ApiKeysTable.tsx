@@ -83,7 +83,10 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
     null,
   );
   const [rotating, setRotating] = useState<ApiKeyInterface | null>(null);
-  const [rotated, setRotated] = useState<IssuedApiKey | null>(null);
+  const [rotated, setRotated] = useState<{
+    issued: IssuedApiKey;
+    isToken: boolean;
+  } | null>(null);
   const isDisabledByAdmin = (key: ApiKeyInterface) =>
     !!key.userId &&
     !!key.disabled &&
@@ -362,13 +365,20 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
           apiKey={rotating}
           maxLifetimeDays={maxLifetimeDays(rotating)}
           onRotate={async (gracePeriodHours) =>
-            setRotated(await onRotate(rotating.id as string, gracePeriodHours))
+            setRotated({
+              issued: await onRotate(rotating.id as string, gracePeriodHours),
+              isToken: !!rotating.userId,
+            })
           }
           close={() => setRotating(null)}
         />
       )}
       {rotated && (
-        <IssuedApiKeyModal issued={rotated} close={() => setRotated(null)} />
+        <IssuedApiKeyModal
+          issued={rotated.issued}
+          isToken={rotated.isToken}
+          close={() => setRotated(null)}
+        />
       )}
     </>
   );

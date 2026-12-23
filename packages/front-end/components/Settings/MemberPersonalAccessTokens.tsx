@@ -147,7 +147,7 @@ const MemberPersonalAccessTokens: FC = () => {
       <SettingsPageHeader
         as="h2"
         title="Member Tokens"
-        description="Disable a member's token without removing them from your organization. Token values stay visible only to the member who created them."
+        description="Disable a member's token without removing them from your organization. Token values are only shown once, to the member who created them."
       />
 
       {loadError ? (
