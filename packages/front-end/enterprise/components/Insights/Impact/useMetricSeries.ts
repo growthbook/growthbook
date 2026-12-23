@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { FactMetricInterface } from "shared/types/fact-table";
 import {
   ExplorationConfig,
@@ -140,35 +140,44 @@ export function useMetricSeries(
   const datasource = metric ? getDatasourceById(metric.datasource) : null;
   const canRun = !!datasource && permissions.canRunMetricQueries(datasource);
 
-  const [state, setState] = useState<{
+  type LoadState = {
     key: string;
     pending: boolean;
     exploration: ProductAnalyticsExploration | null;
     error: string | null;
-  } | null>(null);
-  // Drops responses for a config the user has since changed
-  const latestKey = useRef(configKey);
-  latestKey.current = configKey;
+  };
+  const [state, setState] = useState<LoadState | null>(null);
 
   const load = useCallback(
-    async (cache: CacheOption) => {
-      if (!config) return;
-      const key = JSON.stringify(config);
-      setState({ key, pending: true, exploration: null, error: null });
+    async (cache: CacheOption): Promise<LoadState | null> => {
+      if (!config) return null;
       let { data, error } = await fetchData(config, { cache });
       if (cache === "required" && !data && !error && canRun) {
         ({ data, error } = await fetchData(config, { cache: "preferred" }));
       }
-      if (latestKey.current === key) {
-        setState({ key, pending: false, exploration: data, error });
-      }
+      return { key: configKey, pending: false, exploration: data, error };
     },
-    [config, fetchData, canRun],
+    [config, configKey, fetchData, canRun],
   );
 
   useEffect(() => {
-    load("required");
+    // Drops the response once the config has changed
+    let ignore = false;
+    load("required").then((result) => {
+      if (!ignore && result) setState(result);
+    });
+    return () => {
+      ignore = true;
+    };
   }, [load]);
+
+  const run = async () => {
+    setState({ key: configKey, pending: true, exploration: null, error: null });
+    const result = await load("never");
+    if (result) {
+      setState((prev) => (prev?.key === result.key ? result : prev));
+    }
+  };
 
   const current = state?.key === configKey ? state : null;
   const runningId =
@@ -207,6 +216,6 @@ export function useMetricSeries(
     error: current?.error ?? exploration?.error ?? null,
     lastUpdated: exploration?.dateUpdated ?? null,
     canRun,
-    run: () => load("never"),
+    run,
   };
 }
