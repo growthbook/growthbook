@@ -135,20 +135,14 @@ async function save(
 async function savePostStrat(
   role: Role,
   dimensions: string[],
-  {
-    projectRole,
-    precompute = [],
-  }: { projectRole?: string; precompute?: string[] } = {},
+  projectRole?: string,
 ) {
   const context = makeContext(role, projectRole);
   const datasource = await getDataSourceById(context, DS_ID);
   if (!datasource) throw new Error("seed missing");
-  return savePostStratification(
-    context,
-    datasource,
-    [{ id: "q1", dimensions }],
-    precompute,
-  );
+  return savePostStratification(context, datasource, [
+    { id: "q1", dimensions },
+  ]);
 }
 
 async function storedList(index = 0) {
@@ -515,10 +509,7 @@ describe("savePostStratification", () => {
       },
     );
 
-    await savePostStrat("admin", ["exp:browser", "exp:country"], {
-      projectRole: "readonly",
-      precompute: ["exp:browser"],
-    });
+    await savePostStrat("admin", ["exp:browser", "exp:country"], "readonly");
 
     expect(await storedList()).toEqual(["exp:browser", "exp:country"]);
     expect(await storedList(1)).toEqual(q2List);
@@ -532,9 +523,6 @@ describe("savePostStratification", () => {
     await seed({ sqlPrecomputed: [] });
     await save("admin", [{ dimension: "exp:country", precompute: false }]);
 
-    await expect(savePostStrat("admin", ["exp:country"])).rejects.toThrow(
-      "country isn't pre-computed",
-    );
     await expect(savePostStrat("admin", ["exp:browser"])).rejects.toThrow(
       "browser has no values in the Users assignment query",
     );
@@ -569,20 +557,15 @@ describe("savePostStratification", () => {
     await giveBrowserValues();
 
     await expect(
-      savePostStrat("admin", ["exp:browser", "exp:country"], {
-        projectRole: "readonly",
-      }),
+      savePostStrat("admin", ["exp:browser", "exp:country"], "readonly"),
     ).rejects.toThrow("You do not have permission");
   });
 
   it("needs the Data Source's permission only to confirm the settings or turn pre-compute on", async () => {
     await seed({ sqlPrecomputed: [], projects: ["p1"] });
     await giveBrowserValues();
-    const asProjectAdmin = (dimensions: string[], precompute?: string[]) =>
-      savePostStrat("engineer", dimensions, {
-        projectRole: "admin",
-        precompute,
-      });
+    const asProjectAdmin = (dimensions: string[]) =>
+      savePostStrat("engineer", dimensions, "admin");
 
     await expect(
       asProjectAdmin(["exp:browser", "exp:country"]),
@@ -594,7 +577,7 @@ describe("savePostStratification", () => {
 
     await save("admin", [{ dimension: "exp:browser", precompute: false }]);
     await expect(
-      asProjectAdmin(["exp:browser", "exp:country"], ["exp:browser"]),
+      asProjectAdmin(["exp:browser", "exp:country"]),
     ).rejects.toThrow("You do not have permission");
     expect(await storedList()).toEqual(["exp:country"]);
   });
