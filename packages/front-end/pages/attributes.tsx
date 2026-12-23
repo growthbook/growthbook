@@ -64,7 +64,7 @@ const RESERVED_FILTER_KEYS = new Set([
 
 const PAGE_SIZE = 10;
 
-// The column's visibility settings, which the page reads before the table renders.
+// Shared with the fetch check, so both agree on the column's visibility.
 const USED_IN_COLUMN = { id: "usedIn" };
 
 // Rough char budget for a column of `width` px. Only settles after a resize

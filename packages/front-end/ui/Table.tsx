@@ -53,10 +53,7 @@ export type TableProps = Omit<
    * the specified widths fill the container. `useTableColumns` computes this.
    */
   minTableWidth?: number;
-  /**
-   * Set by `useTableColumns`: widths are authoritative, so cells clip at the
-   * column edge, except the trailing row-actions column.
-   */
+  /** From `useTableColumns`: cells clip at the column edge, except row actions. */
   managedColumns?: boolean;
 };
 

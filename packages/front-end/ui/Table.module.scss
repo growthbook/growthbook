@@ -382,8 +382,7 @@ $pinned-hover-tints:
     }
   }
 
-  // Widths are authoritative here, so content clips at the column edge rather
-  // than spilling into its neighbour. The row-actions column isn't clipped.
+  // Widths are authoritative, so cells clip rather than spill; row actions don't.
   &[data-managed-columns="true"] {
     :global(.rt-TableRow > :not(:last-child)) {
       overflow: hidden !important;

@@ -83,11 +83,7 @@ function isValidLayout(
   );
 }
 
-/**
- * Whether one column shows under a stored layout, without resolving the rest.
- * For work that must be decided before the column defs exist, such as skipping
- * a fetch only a hidden column needs.
- */
+// For decisions made before the column defs exist, such as skipping a fetch.
 export function isColumnVisible(
   stored: TableColumnLayout | null | undefined,
   def: ColumnVisibilityDef,
@@ -114,11 +110,7 @@ export function columnWidthBounds<TRow>(def: TableColumnDef<TRow>): {
   return { min, max: Math.max(min, def.maxWidth ?? MAX_TABLE_COLUMN_WIDTH) };
 }
 
-/**
- * The columns fitting may shrink, rightmost last. Nothing left of the last
- * pinned column qualifies, so a resize only ever moves the columns to its right
- * and the dragged edge stays under the pointer.
- */
+// Only right of the last pinned column, so a dragged edge stays under the pointer.
 function shrinkableColumns<TRow>(
   visible: ResolvedTableColumn<TRow>[],
 ): ResolvedTableColumn<TRow>[] {
@@ -129,15 +121,7 @@ function shrinkableColumns<TRow>(
     .filter((col) => col.resizable !== false && !col.pinned);
 }
 
-/**
- * The widths visible columns render at in a container `available` px wide,
- * keyed by id. Columns with no width (the slack column) are left out: they take
- * whatever is left over.
- *
- * Widths apply as-is while they fit. Past that, columns the user hasn't sized
- * shrink from the right, each down to its minimum before the next one gives,
- * stopping at the last pinned column; then the table overflows.
- */
+// Past the container, unpinned columns give from the right before the table overflows.
 export function fitColumnWidths<TRow>(
   visible: ResolvedTableColumn<TRow>[],
   available: number,

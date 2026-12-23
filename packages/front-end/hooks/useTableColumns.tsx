@@ -34,8 +34,7 @@ export interface TableColumnLayoutState {
 }
 
 /**
- * A table's persisted column layout. Separate from `useTableColumns` so a page
- * can read it before building its column defs, e.g. with `isColumnVisible`.
+ * Separate from `useTableColumns`, so a page can read it before its column defs.
  *
  * The storage key mirrors useSearch's `${localStorageKey}:sort-dir` convention,
  * so a page's persisted table state reads as one family.
@@ -81,7 +80,6 @@ export interface UseTableColumnsReturn<TRow> {
 
 /**
  * Column order, visibility and width for a table, persisted per browser.
- * Columns fit the table's container; see `fitColumnWidths`.
  */
 export function useTableColumns<TRow>({
   layout: { layout, setLayout },
@@ -107,9 +105,7 @@ export function useTableColumns<TRow>({
     [columns],
   );
 
-  // The last resizable column displays at least as wide as the room left over,
-  // so its edge is the row-actions column's. It keeps its own width for
-  // fitting, so that spare room is still free for an earlier column to take.
+  // Shown out to the row-actions edge but fitted at its own width, so the room stays free.
   const fillId = useMemo(
     () => visibleColumns.findLast((col) => col.resizable !== false)?.id,
     [visibleColumns],
@@ -173,9 +169,7 @@ export function useTableColumns<TRow>({
     [columns, write],
   );
 
-  // Pins `id` at `width`, plus any column left of it that fitting had squeezed,
-  // where it is: fitting won't shrink them now, and they mustn't spring back.
-  // Rounded, as fitted widths aren't.
+  // Also pins squeezed columns to its left, so they don't spring back; rounded to save.
   const resizeTo = useCallback(
     (id: string, width: number) => {
       const index = visibleColumns.findIndex((col) => col.id === id);
@@ -216,8 +210,7 @@ export function useTableColumns<TRow>({
   // defaults still reach users who have reset.
   const reset = useCallback(() => setLayout(null), [setLayout]);
 
-  // Mid-drag, re-fit around the dragged column as if it were already committed,
-  // writing the <col> nodes directly rather than rendering every frame.
+  // Writes the <col> nodes directly rather than re-rendering every drag frame.
   const previewWidth = (id: string, width: number) => {
     const fitted = fitColumnWidths(
       visibleColumns.map(resizeTo(id, width)),
@@ -242,8 +235,7 @@ export function useTableColumns<TRow>({
             ref={(el) => {
               colRefs.current.set(col.id, el);
             }}
-            // The fill column takes whatever the others leave, down to the
-            // table floor, which counts its own width and the table's border.
+            // The fill column takes the leftover room, down to the table floor.
             style={
               rendered.has(col.id) && col.id !== fillId
                 ? { width: rendered.get(col.id) }
@@ -273,8 +265,7 @@ export function useTableColumns<TRow>({
         minWidth={min}
         maxWidth={max}
         onCommit={(w) => {
-          // Inside the room it fills, the column snaps back to fill anyway, and
-          // saving that width would overflow every narrower window.
+          // It snaps back to fill anyway, and saving it would overflow narrower windows.
           const own = rendered.get(col.id);
           const inFill =
             col.id === fillId &&
