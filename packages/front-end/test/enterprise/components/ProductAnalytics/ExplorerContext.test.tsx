@@ -65,26 +65,30 @@ describe("ExplorerProvider", () => {
 
   // The dashboard editor re-renders with a new inline onRunComplete on every draft change.
   it("runs once and shows the result when the parent re-renders with a new onRunComplete", async () => {
-    const renderProvider = () => (
-      <ExplorerProvider initialConfig={config} onRunComplete={() => undefined}>
+    const firstOnRunComplete = vi.fn();
+    const latestOnRunComplete = vi.fn();
+    const renderProvider = (onRunComplete: () => void) => (
+      <ExplorerProvider initialConfig={config} onRunComplete={onRunComplete}>
         <ShownResult />
       </ExplorerProvider>
     );
-    const { rerender } = render(renderProvider());
+    const { rerender } = render(renderProvider(firstOnRunComplete));
     await act(async () => undefined);
-    rerender(renderProvider());
+    rerender(renderProvider(latestOnRunComplete));
     await act(async () => undefined);
 
     expect(runUrls()).toEqual(["/product-analytics/run?cache=preferred"]);
 
-    await act(async () =>
-      finishRuns[0]({
-        id: "exp_1",
-        status: "success",
-        config,
-        result: { rows: [] },
-      } as unknown as ProductAnalyticsExploration),
-    );
+    const exploration = {
+      id: "exp_1",
+      status: "success",
+      config,
+      result: { rows: [] },
+    } as unknown as ProductAnalyticsExploration;
+    await act(async () => finishRuns[0](exploration));
     expect(screen.getByTestId("result")).toHaveTextContent("exp_1");
+    expect(latestOnRunComplete).toHaveBeenCalledTimes(1);
+    expect(latestOnRunComplete.mock.calls[0][0]).toBe(exploration);
+    expect(firstOnRunComplete).not.toHaveBeenCalled();
   });
 });
