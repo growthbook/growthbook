@@ -35,6 +35,14 @@ export const experimentQualityCheckKeys = [
 export type ExperimentQualityCheckKey =
   (typeof experimentQualityCheckKeys)[number];
 
+// Parts of a good hypothesis the Hypothesis quality check can judge
+export const hypothesisQualityParts = [
+  "namesChange",
+  "predictsEffect",
+  "givesReason",
+] as const;
+export type HypothesisQualityPart = (typeof hypothesisQualityParts)[number];
+
 // Per-check tunable parameters. One flat optional bag keeps the schema
 // simple; resolution applies per-key defaults and ignores irrelevant keys.
 export const experimentQualityCheckParamsValidator = z
@@ -46,6 +54,8 @@ export const experimentQualityCheckParamsValidator = z
     // no-early-stop: without a scheduled end, pass when the experiment ran
     // at least this many days
     minRuntimeDays: z.number().int().min(1).optional(),
+    // ai-hypothesis-quality: the parts it asks about
+    hypothesisParts: z.array(z.enum(hypothesisQualityParts)).min(1).optional(),
   })
   .strict();
 export type ExperimentQualityCheckParams = z.infer<

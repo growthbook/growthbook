@@ -19,6 +19,7 @@ import {
   getExperimentDigestForCustomRules,
   getExperimentQualityScore,
   getGoalMetricNames,
+  getSkippedHypothesisParts,
   getQualitySummaryKey,
   isAICheckApplicable,
   resolveExperimentQualitySettings,
@@ -197,6 +198,8 @@ async function judgeWithDecisionModel({
     alignmentGuidance:
       settings.checks["ai-hypothesis-metric-alignment"].aiContext?.trim() ||
       undefined,
+    hypothesisParts:
+      settings.checks["ai-hypothesis-quality"].params?.hypothesisParts,
     builtInChecks: checks.length > 0,
     customChecks: customChecks.map(({ key, rule }) => ({ key, rule })),
     experimentDigest: customChecks.length
@@ -260,10 +263,16 @@ async function judgeWithChatModel({
               // the AI settings hypothesis definition) replaces the definition
               // when set — never both
               const definition = checkContext || hypothesisDefinition.trim();
+              const skipped = getSkippedHypothesisParts(
+                settings.checks[key].params?.hypothesisParts,
+              );
               return (
                 `- ${dimensionInstructionByCheckKey[key]}` +
                 (definition
                   ? `\n  Judge the hypothesis against this definition of a good hypothesis: ${definition}`
+                  : "") +
+                (skipped.length
+                  ? `\n  Don't mark it down if it ${skipped.join(", or ")}.`
                   : "")
               );
             }
