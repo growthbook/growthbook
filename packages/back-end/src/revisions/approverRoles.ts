@@ -50,9 +50,7 @@ export type RevisionApproverRoles = {
   teams: Omit<TeamInterface, "members">[];
 };
 
-// The roles behind one revision's reviews, and the teams they hold, so the
-// review panel judges coverage the way publishing does. Limited to the
-// requested ids that actually reviewed this revision.
+// Only ids that reviewed this revision, so the endpoint can't read anyone else's role.
 export async function getRevisionApproverRoles(
   context: Context,
   reviews: { userId?: string | null; user?: EventUser | null }[],

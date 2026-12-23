@@ -146,8 +146,6 @@ export function getKeyPermissionsForRequest({
   );
 }
 
-// The org's members and teams as shown to a viewer who can't manage members:
-// others reduced to id, name and email; the viewer's own entry and teams kept.
 export function summarizeMembersForViewer({
   viewerId,
   members,

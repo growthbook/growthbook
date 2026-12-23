@@ -95,8 +95,7 @@ export function useApprovalCoverage({
   const { users, teams: orgTeams, organization: org } = useUser();
   const { getProjectById } = useDefinitions();
 
-  // Approvers' roles come from the server, so the panel judges approvals the
-  // way publishing does.
+  // Roles from the server, so the panel judges approvals the way publishing does.
   const approvals = useMemo(
     () =>
       reviewers
@@ -128,8 +127,7 @@ export function useApprovalCoverage({
       approverRoleData?.roles[id] ?? null,
     [approverRoleData],
   );
-  // The org and teams as coverage reads them: approvers' team memberships and
-  // their teams' roles filled in from the server.
+  // Approvers' team memberships and their teams' roles come from the server.
   const organization = useMemo(
     () => ({
       ...org,

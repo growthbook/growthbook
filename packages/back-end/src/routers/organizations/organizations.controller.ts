@@ -962,8 +962,7 @@ export async function getOrganization(
     };
   });
 
-  // Same authority as listing members on the REST API; billing managers also
-  // need roles to break seats down by type.
+  // Billing managers need roles to break seats down by type.
   const canSeeMemberRoles =
     context.permissions.canManageTeam() ||
     context.permissions.canManageSomeProjects() ||

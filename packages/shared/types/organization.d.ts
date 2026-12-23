@@ -162,8 +162,7 @@ export type ExpandedMemberInfo = z.infer<
 
 export type ExpandedMember = z.infer<typeof expandedMember>;
 
-// What GET /organization shows of other members and teams to a viewer who
-// can't manage members
+// GET /organization's view of others for a viewer who can't manage members
 export type MemberSummary = Pick<ExpandedMember, "id" | "name" | "email">;
 export type TeamSummary = Pick<
   TeamInterface,
