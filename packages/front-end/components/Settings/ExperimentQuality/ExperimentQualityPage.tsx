@@ -3,7 +3,7 @@ import { countHealthOverrides } from "shared/enterprise";
 import { ORG_DEFAULT_SCOPE } from "shared/validators";
 import Callout from "@/ui/Callout";
 import Heading from "@/ui/Heading";
-import Switch from "@/ui/Switch";
+import Checkbox from "@/ui/Checkbox";
 import Text from "@/ui/Text";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/Tabs";
 import SettingsPage from "@/components/Layout/SettingsPage";
@@ -29,12 +29,9 @@ export default function ExperimentQualityPage() {
   const overrides = experimentationHealthSettings.filter(
     (r) => r.project !== ORG_DEFAULT_SCOPE && countHealthOverrides(r) > 0,
   );
-  // Projects with their own checks don't follow these
+  // Every Project follows the sections it doesn't override, so all are rescored
   const ownChecks = overrides.filter((r) => r.quality?.config);
-  const counts = status?.experimentsByProject ?? {};
-  const rescored =
-    (status?.experiments ?? 0) -
-    ownChecks.reduce((sum, r) => sum + (counts[r.project] ?? 0), 0);
+  const rescored = status?.experiments ?? 0;
   const ownNames = ownChecks.map(
     (r) => getProjectById(r.project)?.name ?? r.project,
   );
@@ -45,7 +42,7 @@ export default function ExperimentQualityPage() {
           : ownNames.length > 1
             ? `${ownNames.slice(0, -1).join(", ")} and ${ownNames[ownNames.length - 1]}`
             : ownNames[0]
-      } keep${ownNames.length === 1 ? "s its" : " their"} overrides.`
+      } keep${ownNames.length === 1 ? "s its" : " their"} overridden sections.`
     : "";
 
   return (
@@ -58,11 +55,12 @@ export default function ExperimentQualityPage() {
         </Box>
       }
       actions={
-        <Switch
+        <Checkbox
+          mb="0"
           label="Scoring on"
           value={form.enabled}
           disabled={!canManageOrg}
-          onChange={form.setEnabled}
+          setValue={form.setEnabled}
         />
       }
     >
@@ -109,9 +107,8 @@ export default function ExperimentQualityPage() {
           <TabsContent value="overrides">
             <ProjectOverridesTab
               overrides={overrides}
-              orgDraft={form.orgDraft}
               orgEnabled={form.orgEnabled}
-              experimentsByProject={counts}
+              experimentsByProject={status?.experimentsByProject ?? {}}
             />
           </TabsContent>
         </Box>

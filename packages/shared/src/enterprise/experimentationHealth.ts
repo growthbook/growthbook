@@ -1,14 +1,18 @@
 // Import the specific validator files, NOT the shared/validators barrel (see
 // experimentQualityScore.ts for the module-initialization cycle it causes).
 import { ExperimentationHealthSettingsInterface } from "../validators/experimentation-health";
-import { ExperimentQualityConfigBody } from "../validators/experiment-quality-score";
+import {
+  ExperimentQualityConfigBody,
+  ExperimentQualitySectionKey,
+  experimentQualitySectionKeys,
+} from "../validators/experiment-quality-score";
 import {
   ResolvedExperimentQualityScoreSettings,
   resolveExperimentQualityScoreSettings,
 } from "./experimentQualityScore";
 
-// Inheritance: a Project record's fields win; everything else comes from the
-// organization default's record, then the built-in defaults
+// Inheritance: a Project record's fields and overridden sections win;
+// everything else comes from the organization default, then the built-ins
 type HealthRecord = Partial<
   Pick<ExperimentationHealthSettingsInterface, "quality">
 >;
@@ -30,11 +34,54 @@ export function resolveQualityScope(
   const project = projectRecord?.quality;
   return {
     enabled: project?.enabled ?? org?.enabled ?? false,
-    config: project?.config ?? org?.config,
+    config: mergeQualityConfig(org?.config, project?.config),
     overridden: {
       enabled: project?.enabled !== undefined,
       config: project?.config !== undefined,
     },
+  };
+}
+
+// A section's on/off value is stored only when a Project overrides it
+const isSectionOverridden = (
+  config: ExperimentQualityConfigBody,
+  key: ExperimentQualitySectionKey,
+) =>
+  (key === "ai" ? config.aiChecksEnabled : config.sections?.[key]?.enabled) !==
+  undefined;
+
+// What a Project record overrides; anything else follows the organization default
+export function getQualityOverrides(config?: ExperimentQualityConfigBody): {
+  sections: ExperimentQualitySectionKey[];
+  weights: boolean;
+} {
+  if (!config) return { sections: [], weights: false };
+  return {
+    sections: experimentQualitySectionKeys.filter((k) =>
+      isSectionOverridden(config, k),
+    ),
+    weights: experimentQualitySectionKeys.some(
+      (k) => config.sections?.[k]?.weight !== undefined,
+    ),
+  };
+}
+
+// The organization default with a Project's overridden sections and weights on top
+export function mergeQualityConfig(
+  org?: ExperimentQualityConfigBody,
+  project?: ExperimentQualityConfigBody,
+): ExperimentQualityConfigBody | undefined {
+  if (!project) return org;
+  return {
+    aiChecksEnabled: project.aiChecksEnabled ?? org?.aiChecksEnabled,
+    sections: Object.fromEntries(
+      experimentQualitySectionKeys.map((k) => [
+        k,
+        { ...org?.sections?.[k], ...project.sections?.[k] },
+      ]),
+    ),
+    checks: { ...org?.checks, ...project.checks },
+    customAiChecks: project.customAiChecks ?? org?.customAiChecks,
   };
 }
 

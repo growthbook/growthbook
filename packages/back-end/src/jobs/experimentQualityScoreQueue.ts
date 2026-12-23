@@ -23,7 +23,7 @@ type RecheckData = {
   force?: boolean;
   // Only this Project's experiments; unset is the whole organization
   project?: string;
-  // Skip Projects with their own checks, which an org default change misses
+  // Skip Projects that override the AI checks, which an org default change misses
   inheritingOnly?: boolean;
   // Only experiments scored by an older release of the checks
   outdatedOnly?: boolean;
