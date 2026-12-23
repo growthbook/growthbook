@@ -63,6 +63,28 @@ export function getStorableVariations(
   );
 }
 
+// phase.variations[i] names the variation phase.variationWeights[i] belongs
+// to. Positions drift once the experiment's variations are reordered, so a
+// phase's weights must be paired by id, not by index.
+export function getPhaseWeightsByVariation(
+  phase:
+    | {
+        variations?: { id: string }[];
+        variationWeights?: number[];
+      }
+    | undefined,
+  variations: { id: string }[],
+): number[] {
+  const weights = phase?.variationWeights ?? [];
+  const phaseVariations = phase?.variations;
+  // Phases saved before per-phase variations existed only have positions.
+  if (!phaseVariations?.length)
+    return variations.map((_, i) => weights[i] ?? 0);
+  const byId = new Map(phaseVariations.map((v, i) => [v.id, weights[i] ?? 0]));
+  // A variation the phase never ran took no traffic in it.
+  return variations.map((v) => byId.get(v.id) ?? 0);
+}
+
 export function getPhaseVariations(
   experiment: ExperimentWithVariationsAndPhases,
   phaseIndex: number,
