@@ -1,9 +1,15 @@
 import { createHash } from "crypto";
+import mongoose from "mongoose";
 import { trackEventForContext } from "back-end/src/services/growthbook";
 import {
   revisionActivityEventName,
   trackRevisionActivity,
 } from "back-end/src/events/revisionActivityTracking";
+import {
+  connectTestMongo,
+  disconnectTestMongo,
+} from "back-end/test/test-helpers";
+import { sdkConnectionFactory } from "back-end/test/factories/SdkConnection.factory";
 
 jest.mock("back-end/src/services/growthbook", () => ({
   trackEventForContext: jest.fn(),
@@ -66,5 +72,40 @@ describe("trackRevisionActivity", () => {
   it("ignores events that aren't about a revision", () => {
     trackRevisionActivity(context, "feature", "updated", "f1", {});
     expect(logged).not.toHaveBeenCalled();
+  });
+
+  describe("sdk_connected on a published feature", () => {
+    const connections = () => mongoose.connection.collection("sdkconnections");
+
+    beforeAll(connectTestMongo);
+    afterAll(disconnectTestMongo);
+    beforeEach(() => connections().deleteMany({}));
+
+    it.each([
+      ["a connection that has been used", { connected: true }, true],
+      ["a connection nothing has used", { connected: false }, false],
+      ["an archived one", { connected: true, archived: true }, false],
+      [
+        "another org's connection",
+        { connected: true, organization: "org_other" },
+        false,
+      ],
+    ])("with %s", async (_, fields, sdkConnected) => {
+      await connections().insertOne(
+        sdkConnectionFactory.build({ organization: "org_123", ...fields }),
+      );
+      await trackRevisionActivity(
+        context,
+        "feature",
+        "revision.published",
+        "f1",
+        { object: { version: 2 } },
+      );
+      expect(logged).toHaveBeenCalledWith(
+        context,
+        "Revision Published",
+        expect.objectContaining({ sdk_connected: sdkConnected }),
+      );
+    });
   });
 });
