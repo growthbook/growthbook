@@ -748,7 +748,6 @@ export interface AITokenUsageInterface {
 export type OrganizationAIDataCounts = {
   conversations: number;
   embeddings: number;
-  embeddingAuditEntries: number;
 };
 
 export const AI_PROMPT_TYPES = [

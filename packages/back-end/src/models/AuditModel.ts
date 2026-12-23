@@ -386,16 +386,6 @@ export async function countAuditByEntity(
   );
 }
 
-export async function countAuditByEntityType(
-  organization: string,
-  type: EntityType,
-): Promise<number> {
-  return await AuditModel.countDocuments({
-    organization,
-    "entity.object": type,
-  });
-}
-
 export async function dangerousDeleteAuditByEntityType(
   organization: string,
   type: EntityType,

@@ -5,7 +5,6 @@ import {
 } from "shared/validators";
 import { UpdateProps } from "shared/types/base-model";
 import { MakeModelClass } from "./BaseModel";
-import { isOrganizationAIEnabled } from "./OrganizationModel";
 
 const BaseClass = MakeModelClass({
   schema: aiConversationValidator,
@@ -40,12 +39,6 @@ export class AIConversationModel extends BaseClass {
 
   protected canDelete(existing: AIConversationInterface): boolean {
     return existing.userId === this.context.userId;
-  }
-
-  protected async beforeCreate() {
-    if (!(await isOrganizationAIEnabled(this.context.org.id))) {
-      throw new Error("AI is turned off for this organization.");
-    }
   }
 
   // Avoid loading the embedded messages for this periodic update.

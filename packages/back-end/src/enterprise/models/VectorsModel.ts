@@ -1,6 +1,5 @@
 import { UpdateProps } from "shared/types/base-model";
 import { MakeModelClass } from "back-end/src/models/BaseModel";
-import { isOrganizationAIEnabled } from "back-end/src/models/OrganizationModel";
 import { vectors, Vectors } from "back-end/src/validators/vectors";
 
 const BaseClass = MakeModelClass({
@@ -96,7 +95,6 @@ export class VectorsModel extends BaseClass {
     if (!joinId) {
       throw new Error("JoinId is required.");
     }
-    if (!(await isOrganizationAIEnabled(this.context.org.id))) return null;
     // Check if the experiment vector already exists
     const existingVector = await this._findOne({
       type: type,

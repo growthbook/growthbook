@@ -248,8 +248,7 @@ function OrganizationDetail({
       ["Attributes", settings.attributeSchema?.length ?? 0],
     ] as const
   ).map(([label, value]) => ({ label, value: value.toLocaleString() }));
-  const hasAIData = Object.values(aiData).some((n) => n > 0);
-  const aiDataSummary = `${plural(aiData.conversations, "AI conversation")}, ${plural(aiData.embeddings, "embedding")} and ${plural(aiData.embeddingAuditEntries, "audit record")} holding embeddings`;
+  const aiDataSummary = `${plural(aiData.conversations, "AI conversation")} and ${plural(aiData.embeddings, "embedding")}, plus any audit records holding embeddings`;
 
   const logIn = () => {
     setOrgId?.(org.id);
@@ -1056,9 +1055,9 @@ function OrganizationDetail({
                   <Flex direction="column">
                     <Text>Clear AI data</Text>
                     <Text size="sm" color="text-mid">
-                      {hasAIData ? aiDataSummary : "No AI data stored."}
+                      {aiDataSummary}
                     </Text>
-                    {hasAIData && aiEnabledInConfig && (
+                    {aiEnabledInConfig && (
                       <Text size="sm" color="text-mid">
                         Turn AI off in config.yml first.
                       </Text>
@@ -1068,7 +1067,7 @@ function OrganizationDetail({
                     size="sm"
                     variant="outline"
                     color="red"
-                    disabled={!hasAIData || aiEnabledInConfig}
+                    disabled={aiEnabledInConfig}
                     onClick={() => setDangerAction("clearAIData")}
                   >
                     Clear

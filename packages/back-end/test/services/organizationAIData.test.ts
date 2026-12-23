@@ -30,19 +30,6 @@ const orgDoc = (id: string): OrganizationInterface => ({
   invites: [],
 });
 
-const createConversation = (context: ReqContextClass) =>
-  context.models.aiConversations.create({
-    userId: "admin",
-    agentType: "product-analytics",
-    title: "Chat",
-    messages: [],
-    isStreaming: false,
-    lastStreamedAt: new Date(),
-    lastAccessedAt: new Date(),
-    messageCount: 0,
-    preview: "",
-  });
-
 async function seedOrg(id: string) {
   await getCollection("organizations").insertOne({
     ...orgDoc(id),
@@ -58,7 +45,17 @@ async function seedOrg(id: string) {
       name: "Admin",
     },
   });
-  await createConversation(context);
+  await context.models.aiConversations.create({
+    userId: "admin",
+    agentType: "product-analytics",
+    title: "Chat",
+    messages: [],
+    isStreaming: false,
+    lastStreamedAt: new Date(),
+    lastAccessedAt: new Date(),
+    messageCount: 0,
+    preview: "",
+  });
   await context.models.vectors.create({
     joinId: "exp_1",
     type: "experiment",
@@ -69,7 +66,6 @@ async function seedOrg(id: string) {
     entity: { object: "experiment", id: "exp_1" },
     details: "",
   });
-  return context;
 }
 
 async function getOrg(id: string) {
@@ -83,62 +79,35 @@ afterAll(async () => {
   await waitForIndexes();
   await disconnectTestMongo();
 });
-
 test("turns off AI, then clears one org's conversations, embeddings and their audit copies", async () => {
   await seedOrg("org_a");
   await seedOrg("org_b");
-  const seeded = {
-    conversations: 1,
-    embeddings: 1,
-    embeddingAuditEntries: 1,
-  };
+  const seeded = { conversations: 1, embeddings: 1 };
+  const auditEvents = async (org: string) =>
+    (await findAuditByOrganization(org)).map((a) => a.event).sort();
   expect(await countOrganizationAIData("org_a")).toEqual(seeded);
 
   expect(await dangerousClearOrganizationAIData(await getOrg("org_a"))).toEqual(
-    { turnedOffAI: true, deleted: seeded },
+    {
+      turnedOffAI: true,
+      deleted: { ...seeded, embeddingAuditEntries: 1 },
+    },
   );
 
   expect(await countOrganizationAIData("org_a")).toEqual({
     conversations: 0,
     embeddings: 0,
-    embeddingAuditEntries: 0,
   });
-  expect((await findAuditByOrganization("org_a")).map((a) => a.event)).toEqual([
-    "experiment.create",
-  ]);
+  expect(await auditEvents("org_a")).toEqual(["experiment.create"]);
   expect((await getOrg("org_a")).settings).toMatchObject({
     aiEnabled: false,
     confidenceLevel: 0.9,
   });
 
   expect(await countOrganizationAIData("org_b")).toEqual(seeded);
+  expect(await auditEvents("org_b")).toEqual([
+    "experiment.create",
+    "vector.create",
+  ]);
   expect((await getOrg("org_b")).settings?.aiEnabled).toBe(true);
-});
-
-test("requests that started before the clear can't write AI data after it", async () => {
-  const cleared = await seedOrg("org_c");
-  const stillOn = await seedOrg("org_d");
-  await dangerousClearOrganizationAIData(await getOrg("org_c"));
-
-  await expect(createConversation(cleared)).rejects.toThrow(
-    "AI is turned off for this organization.",
-  );
-  await cleared.models.vectors.addOrUpdateExperimentVector("exp_2", {
-    embeddings: [0.3],
-  });
-  await createConversation(stillOn);
-  await stillOn.models.vectors.addOrUpdateExperimentVector("exp_2", {
-    embeddings: [0.3],
-  });
-
-  expect(await countOrganizationAIData("org_c")).toEqual({
-    conversations: 0,
-    embeddings: 0,
-    embeddingAuditEntries: 0,
-  });
-  expect(await countOrganizationAIData("org_d")).toEqual({
-    conversations: 2,
-    embeddings: 2,
-    embeddingAuditEntries: 2,
-  });
 });

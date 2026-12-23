@@ -654,11 +654,6 @@ export async function setOrganizationMessages(
   );
 }
 
-// Fresh read for writers whose request context may predate AI being turned off
-export async function isOrganizationAIEnabled(orgId: string): Promise<boolean> {
-  return !!(await findOrganizationById(orgId))?.settings?.aiEnabled;
-}
-
 export async function disableOrganizationAI(orgId: string): Promise<void> {
   await OrganizationModel.updateOne(
     { id: orgId },
