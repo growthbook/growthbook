@@ -138,12 +138,13 @@ export const putReportSettings = createApiRequestHandler(
           };
         });
 
+        const slots = targetPhase.variations?.length
+          ? targetPhase.variations
+          : (meta.variations ?? []);
         const weights = [...(targetPhase.variationWeights ?? [])];
         variations.forEach((override) => {
           if (override.weight === undefined) return;
-          const idx = (meta.variations ?? []).findIndex(
-            (v) => v.id === override.id,
-          );
+          const idx = slots.findIndex((v) => v.id === override.id);
           if (idx !== -1) weights[idx] = override.weight;
         });
         targetPhase.variationWeights = weights;
