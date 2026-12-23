@@ -22,6 +22,7 @@ import {
   MAX_CUSTOM_QUALITY_CHECKS,
   experimentQualityCheckKeys,
   experimentQualitySectionKeys,
+  hypothesisQualityParts,
 } from "../validators/experiment-quality-score";
 import { canJudgeProcess, hasCurrentProcessResults } from "./experimentProcess";
 
@@ -211,6 +212,7 @@ export const EXPERIMENT_QUALITY_CHECKS: Record<
     type: "ai",
     label: "Hypothesis quality",
     defaultEnabled: true,
+    defaultParams: { hypothesisParts: [...hypothesisQualityParts] },
   },
   "ai-hypothesis-metric-alignment": {
     section: "ai",
@@ -307,6 +309,12 @@ function sanitizeParams(
     (!Number.isInteger(merged.minRuntimeDays) || merged.minRuntimeDays < 1)
   ) {
     merged.minRuntimeDays = defaults.minRuntimeDays;
+  }
+  if (merged.hypothesisParts !== undefined) {
+    const parts = hypothesisQualityParts.filter((p) =>
+      merged.hypothesisParts?.includes(p),
+    );
+    merged.hypothesisParts = parts.length ? parts : defaults.hypothesisParts;
   }
   return merged;
 }

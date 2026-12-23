@@ -46,6 +46,7 @@ export async function judgeQualityWithDecisionModel(
     {
       builtInChecks: input.builtInChecks,
       customKeys: input.customChecks?.map((c) => c.key),
+      hypothesisParts: input.hypothesisParts,
     },
   );
 }
