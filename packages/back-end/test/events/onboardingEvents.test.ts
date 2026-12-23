@@ -1,6 +1,6 @@
+import { GrowthBookClient } from "@growthbook/growthbook";
 import { ExperimentInterface } from "shared/types/experiment";
 import { VisualChangesetInterface } from "shared/types/visual-changeset";
-import { trackEventForContext } from "back-end/src/services/growthbook";
 import { postFeatureToggle } from "back-end/src/controllers/features";
 import { ExperimentChangesetOwner } from "back-end/src/services/changesetOwner";
 import {
@@ -25,16 +25,17 @@ import {
 } from "../api/scheduledStart.fixture";
 import { setupApp } from "../api/api.setup";
 
-jest.mock("back-end/src/services/growthbook", () => ({
-  ...jest.requireActual("back-end/src/services/growthbook"),
-  trackEventForContext: jest.fn(),
-}));
+jest
+  .spyOn(GrowthBookClient.prototype, "init")
+  .mockResolvedValue({ success: true, source: "init" });
+const logEvent = jest
+  .spyOn(GrowthBookClient.prototype, "logEvent")
+  .mockImplementation(() => undefined);
 
 const logged = (event: string) =>
-  jest
-    .mocked(trackEventForContext)
-    .mock.calls.filter(([, name]) => name === event)
-    .map(([, , properties]) => properties);
+  logEvent.mock.calls
+    .filter(([name]) => name === event)
+    .map(([, properties]) => properties);
 
 const implementations = () => logged("Experiment Implementation Added");
 
@@ -58,7 +59,7 @@ describe("Experiment Implementation Added", () => {
     const found = await getExperimentById(context, EXP_ID);
     if (!found) throw new Error("Experiment wasn't seeded");
     experiment = found;
-    jest.mocked(trackEventForContext).mockClear();
+    logEvent.mockClear();
   });
 
   it("waits for a visual changeset to have a change in it", async () => {
@@ -127,7 +128,7 @@ describe("Revision Published", () => {
     await isReady;
     await seedOrg();
     await insertFlag("flag_a", "draft", []);
-    jest.mocked(trackEventForContext).mockClear();
+    logEvent.mockClear();
 
     const { res, captured } = resSpy();
     await postFeatureToggle(
