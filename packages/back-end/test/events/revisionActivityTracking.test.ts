@@ -1,6 +1,6 @@
 import { createHash } from "crypto";
+import { GrowthBookClient } from "@growthbook/growthbook";
 import mongoose from "mongoose";
-import { trackEventForContext } from "back-end/src/services/growthbook";
 import {
   revisionActivityEventName,
   trackRevisionActivity,
@@ -11,9 +11,12 @@ import {
 } from "back-end/test/test-helpers";
 import { sdkConnectionFactory } from "back-end/test/factories/SdkConnection.factory";
 
-jest.mock("back-end/src/services/growthbook", () => ({
-  trackEventForContext: jest.fn(),
-}));
+jest
+  .spyOn(GrowthBookClient.prototype, "init")
+  .mockResolvedValue({ success: true, source: "init" });
+const logged = jest
+  .spyOn(GrowthBookClient.prototype, "logEvent")
+  .mockImplementation(() => undefined);
 
 const md5 = (value: string) => createHash("md5").update(value).digest("hex");
 
@@ -32,7 +35,6 @@ describe("trackRevisionActivity", () => {
     org: { id: "org_123" },
     auditUser: { type: "dashboard", id: "u_1" },
   } as unknown as Parameters<typeof trackRevisionActivity>[0];
-  const logged = jest.mocked(trackEventForContext);
 
   beforeEach(() => logged.mockClear());
 
@@ -40,33 +42,45 @@ describe("trackRevisionActivity", () => {
     trackRevisionActivity(context, "savedGroup", "revision.published", "sg_1", {
       object: { version: 3 },
     });
-    expect(logged).toHaveBeenCalledWith(context, "Revision Published", {
-      resource: "savedGroup",
-      action: "published",
-      actor: "dashboard",
-      entity_id_hash: md5("org_123:sg_1"),
-      revision_id_hash: md5("org_123:sg_1:3"),
-      revision_version: 3,
-    });
+    expect(logged).toHaveBeenCalledWith(
+      "Revision Published",
+      {
+        resource: "savedGroup",
+        action: "published",
+        actor: "dashboard",
+        entity_id_hash: md5("org_123:sg_1"),
+        revision_id_hash: md5("org_123:sg_1:3"),
+        revision_version: 3,
+      },
+      expect.anything(),
+    );
   });
 
   it("leaves out what the event doesn't carry", () => {
     trackRevisionActivity(context, "feature", "revision.created", "f1", {});
-    expect(logged).toHaveBeenCalledWith(context, "Revision Created", {
-      resource: "feature",
-      action: "created",
-      actor: "dashboard",
-      entity_id_hash: md5("org_123:f1"),
-    });
+    expect(logged).toHaveBeenCalledWith(
+      "Revision Created",
+      {
+        resource: "feature",
+        action: "created",
+        actor: "dashboard",
+        entity_id_hash: md5("org_123:f1"),
+      },
+      expect.anything(),
+    );
     logged.mockClear();
     trackRevisionActivity(context, "feature", "revision.created", null, {
       object: { version: 1 },
     });
-    expect(logged).toHaveBeenCalledWith(context, "Revision Created", {
-      resource: "feature",
-      action: "created",
-      actor: "dashboard",
-    });
+    expect(logged).toHaveBeenCalledWith(
+      "Revision Created",
+      {
+        resource: "feature",
+        action: "created",
+        actor: "dashboard",
+      },
+      expect.anything(),
+    );
   });
 
   it("ignores events that aren't about a revision", () => {
@@ -102,9 +116,9 @@ describe("trackRevisionActivity", () => {
         { object: { version: 2 } },
       );
       expect(logged).toHaveBeenCalledWith(
-        context,
         "Revision Published",
         expect.objectContaining({ sdk_connected: sdkConnected }),
+        expect.anything(),
       );
     });
   });
