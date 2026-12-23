@@ -340,8 +340,9 @@ describe("saveDimensionConfig", () => {
     ).rejects.toThrow("You do not have permission");
   });
 
-  it("needs no permission on an assignment query whose list only loses unusable entries", async () => {
+  it("leaves an assignment query alone when only unusable entries are missing from its list", async () => {
     await seed({ sqlPrecomputed: [], projects: ["p1"] });
+    await giveBrowserValues();
     await datasources().updateOne(
       { id: DS_ID },
       {
@@ -358,7 +359,16 @@ describe("saveDimensionConfig", () => {
       },
     );
 
-    await save("admin", [], "readonly", q1List(["exp:country"]));
+    await save(
+      "admin",
+      [{ dimension: "exp:browser", precompute: true }],
+      "readonly",
+      q1List(["exp:country"]),
+    );
+    expect(
+      (await stored()).read?.queries?.exposure?.[0]
+        .postStratificationDimensions,
+    ).toEqual(["exp:removed", "exp:country"]);
     await expect(save("admin", [], "readonly", q1List([]))).rejects.toThrow(
       "You do not have permission",
     );

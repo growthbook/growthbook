@@ -1,4 +1,4 @@
-import { cloneDeep, omit, partition } from "lodash";
+import { cloneDeep, isEqual, omit, partition } from "lodash";
 import { MAX_PRECOMPUTED_UNIT_DIMENSIONS } from "shared/constants";
 import {
   ExperimentDimension,
@@ -526,12 +526,23 @@ export function applyDimensionConfigChanges(
     });
   }
 
-  postStratification.forEach(({ exposureQueryId, dimensions }) => {
-    exposureQueries
-      .filter((q) => q.id === exposureQueryId)
-      .forEach((q) => {
-        q.postStratificationDimensions = [...dimensions];
-      });
+  const lists = new Map(
+    postStratification.map((l) => [l.exposureQueryId, l.dimensions]),
+  );
+  (current.queries?.exposure ?? []).forEach((saved, i) => {
+    const dimensions = lists.get(saved.id);
+    if (!dimensions) return;
+    const q = exposureQueries[i];
+    // Callers only see usable entries, so sending those back isn't an edit
+    const unchanged = isEqual(
+      dimensions,
+      getUsablePostStratificationDimensions(saved),
+    );
+    q.postStratificationDimensions = unchanged
+      ? saved.postStratificationDimensions?.filter((d) =>
+          q.postStratificationDimensions?.includes(d),
+        )
+      : [...dimensions];
   });
 
   settings.exposureDimensionSettings = stored;

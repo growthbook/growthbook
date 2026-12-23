@@ -1254,13 +1254,12 @@ export async function planDimensionConfig(
         });
       }
     });
-    // The page sends lists without their unusable entries, which isn't an edit
     changedListIds = (settings.queries?.exposure ?? [])
       .filter(
         (q, i) =>
           !isEqual(
-            getUsablePostStratificationDimensions(q),
-            getUsablePostStratificationDimensions(saved[i]),
+            q.postStratificationDimensions ?? [],
+            saved[i]?.postStratificationDimensions ?? [],
           ),
       )
       .map((q) => q.id);
