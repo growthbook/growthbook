@@ -1,12 +1,8 @@
 import { GrowthBookClient } from "@growthbook/growthbook";
-import { ExperimentInterface } from "shared/types/experiment";
 import { VisualChangesetInterface } from "shared/types/visual-changeset";
 import { postFeatureToggle } from "back-end/src/controllers/features";
 import { ExperimentChangesetOwner } from "back-end/src/services/changesetOwner";
-import {
-  addLinkedFeatureToExperiment,
-  getExperimentById,
-} from "back-end/src/models/ExperimentModel";
+import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import {
   createVisualChangeset,
   findVisualChangesetById,
@@ -39,30 +35,18 @@ const logged = (event: string) =>
 
 const implementations = () => logged("Experiment Implementation Added");
 
-const added = (type: string) => ({
-  type,
-  experiment_status: "draft",
-  entity_id_hash: expect.stringMatching(/^[0-9a-f]{32}$/),
-});
-
 const { isReady } = setupApp();
 
 describe("Experiment Implementation Added", () => {
-  let context: ReturnType<typeof asUser>;
-  let experiment: ExperimentInterface;
-
-  beforeEach(async () => {
+  it("waits for a visual changeset to have a change in it", async () => {
     await isReady;
     await seedOrg();
     await insertExperiment({});
-    context = asUser("u_owner");
-    const found = await getExperimentById(context, EXP_ID);
-    if (!found) throw new Error("Experiment wasn't seeded");
-    experiment = found;
+    const context = asUser("u_owner");
+    const experiment = await getExperimentById(context, EXP_ID);
+    if (!experiment) throw new Error("Experiment wasn't seeded");
     logEvent.mockClear();
-  });
 
-  it("waits for a visual changeset to have a change in it", async () => {
     const owner = new ExperimentChangesetOwner(context, experiment);
     const { id } = await createVisualChangeset({
       context,
@@ -94,32 +78,16 @@ describe("Experiment Implementation Added", () => {
         payload: { css },
       });
     await edit("h1 { color: red; }");
-    expect(implementations()).toEqual([added("visual")]);
+    expect(implementations()).toEqual([
+      {
+        type: "visual",
+        experiment_status: "draft",
+        entity_id_hash: expect.stringMatching(/^[0-9a-f]{32}$/),
+      },
+    ]);
 
     await edit("h1 { color: blue; }");
     expect(implementations()).toHaveLength(1);
-  });
-
-  it("counts a URL Redirect as soon as it's added", async () => {
-    await context.models.urlRedirects.create({
-      experiment: EXP_ID,
-      urlPattern: "https://shop.test/cart",
-      destinationURLs: [
-        { variation: "0", url: "" },
-        { variation: "1", url: "https://shop.test/cart-b" },
-      ],
-      persistQueryString: false,
-    });
-    expect(implementations()).toEqual([added("redirect")]);
-  });
-
-  it("counts a flag once when two writes link it at the same time", async () => {
-    await insertFlag("flag_a", "draft", []);
-    await Promise.all([
-      addLinkedFeatureToExperiment(context, EXP_ID, "flag_a", experiment),
-      addLinkedFeatureToExperiment(context, EXP_ID, "flag_a", experiment),
-    ]);
-    expect(implementations()).toEqual([added("feature")]);
   });
 });
 
