@@ -64,9 +64,17 @@ export function getColumnRole(
 export function getColumnEligibility(
   factTable: FactTableMapping,
   column: ColumnInterface,
-): { canFilter: boolean; canAutoSlice: boolean; canHaveTopValues: boolean } {
+): {
+  canAlwaysInlineFilter: boolean;
+  canAutoSlice: boolean;
+  canHaveTopValues: boolean;
+} {
   if (getColumnRole(factTable, column.column)) {
-    return { canFilter: false, canAutoSlice: false, canHaveTopValues: false };
+    return {
+      canAlwaysInlineFilter: false,
+      canAutoSlice: false,
+      canHaveTopValues: false,
+    };
   }
   const withColumn = {
     ...factTable,
@@ -76,8 +84,8 @@ export function getColumnEligibility(
     ],
   };
   return {
-    // The server only saves inline filtering on string columns
-    canFilter:
+    // Fact Metrics can inline-filter booleans, but the server saves "always ask" on strings only
+    canAlwaysInlineFilter:
       column.datatype === "string" &&
       canInlineFilterColumn(withColumn, column.column),
     canAutoSlice: column.datatype === "string" || column.datatype === "boolean",
@@ -96,19 +104,23 @@ export function prepareColumnUpdate(
 ): { data: UpdateColumnProps; loadTopValues: boolean } {
   const data = { ...changes };
   const datatype = data.datatype ?? column.datatype;
-  const { canFilter, canAutoSlice } = getColumnEligibility(factTable, {
-    ...column,
-    datatype,
-  });
+  const { canAlwaysInlineFilter, canAutoSlice } = getColumnEligibility(
+    factTable,
+    {
+      ...column,
+      datatype,
+    },
+  );
 
   const retyped = datatype !== column.datatype;
-  if (retyped && column.alwaysInlineFilter && !canFilter) {
+  if (retyped && column.alwaysInlineFilter && !canAlwaysInlineFilter) {
     data.alwaysInlineFilter = false;
   }
   if (retyped && column.isAutoSliceColumn && !canAutoSlice) {
     data.isAutoSliceColumn = false;
   }
-  if (data.alwaysInlineFilter && !canFilter) data.alwaysInlineFilter = false;
+  if (data.alwaysInlineFilter && !canAlwaysInlineFilter)
+    data.alwaysInlineFilter = false;
   // Value mappings only apply while filtering
   if (data.alwaysInlineFilter === false) data.conditionalInlineFilters ??= {};
   if (data.isAutoSliceColumn && !canAutoSlice) data.isAutoSliceColumn = false;

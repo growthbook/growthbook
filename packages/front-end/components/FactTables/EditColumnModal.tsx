@@ -104,12 +104,12 @@ export default function EditColumnModal({
   // The mapping roles are set in the SQL, so they replace the other settings
   const role = getColumnRole(factTable, column.column);
   const eligibility = getColumnEligibility(factTable, { ...column, datatype });
-  const canFilter = eligibility.canFilter;
+  const canAlwaysInlineFilter = eligibility.canAlwaysInlineFilter;
   const canAutoSlice =
     eligibility.canAutoSlice && hasCommercialFeature("metric-slices");
   // Boolean levels are fixed to true and false
   const showLevels = canAutoSlice && autoSlice && datatype === "string";
-  const showMappings = canFilter && filter;
+  const showMappings = canAlwaysInlineFilter && filter;
   const canHaveTopValues = eligibility.canHaveTopValues;
   const retyped = !!column.datatype && datatype !== column.datatype;
   const retypeWarning = column.isAutoSliceColumn
@@ -174,7 +174,7 @@ export default function EditColumnModal({
         if (datatype !== column.datatype) data.datatype = datatype;
         if (datatype === "number") data.numberFormat = numberFormat;
         if (datatype === "json") data.jsonFields = jsonFields;
-        if (canFilter) {
+        if (canAlwaysInlineFilter) {
           data.alwaysInlineFilter = filter;
           if (filter) {
             data.conditionalInlineFilters =
@@ -263,7 +263,7 @@ export default function EditColumnModal({
           />
         ) : null}
 
-        {canFilter && (
+        {canAlwaysInlineFilter && (
           <Checkbox
             label="Filter: always ask for a value when creating metrics"
             weight="medium"

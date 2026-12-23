@@ -37,7 +37,7 @@ describe("getColumnEligibility", () => {
   it("never offers filtering or Auto Slice on a mapped column", () => {
     const uid = column({ column: "uid" });
     expect(getColumnEligibility(factTable([uid]), uid)).toEqual({
-      canFilter: false,
+      canAlwaysInlineFilter: false,
       canAutoSlice: false,
       canHaveTopValues: false,
     });
@@ -45,14 +45,14 @@ describe("getColumnEligibility", () => {
 
   it("judges a column that isn't saved yet", () => {
     expect(getColumnEligibility(factTable([]), column({}))).toEqual({
-      canFilter: true,
+      canAlwaysInlineFilter: true,
       canAutoSlice: true,
       canHaveTopValues: true,
     });
     expect(
       getColumnEligibility(factTable([]), column({ datatype: "number" })),
     ).toEqual({
-      canFilter: false,
+      canAlwaysInlineFilter: false,
       canAutoSlice: false,
       canHaveTopValues: false,
     });
