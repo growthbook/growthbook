@@ -169,6 +169,47 @@ describe("postReportFromSnapshot analysis window", () => {
   });
 });
 
+describe("putReport phase variations", () => {
+  it("saves the phase's variation ids alongside their weights", async () => {
+    const created = await createFrom(1);
+    const added = { id: "var_2", key: "2", name: "Variation 2" };
+
+    await putReport(
+      req<Parameters<typeof putReport>[0]>({
+        params: { id: created.id },
+        body: {
+          experimentMetadata: {
+            variations: [...variations, added],
+            phases: [
+              {},
+              {
+                variationWeights: [0.2, 0.3, 0.5],
+                variations: [...variations, added].map((v) => ({
+                  id: v.id,
+                  status: "active",
+                })),
+              },
+            ],
+          },
+        },
+      }),
+      res(),
+    );
+
+    const saved = await collection("reports").findOne({ id: created.id });
+    // Dropping these leaves the ids at [var_0, var_1], so the added variation
+    // reads back with no weight instead of its configured share.
+    expect(saved?.experimentMetadata.phases[1].variations).toEqual([
+      { id: "var_0", status: "active" },
+      { id: "var_1", status: "active" },
+      { id: "var_2", status: "active" },
+    ]);
+    expect(saved?.experimentMetadata.phases[1].variationWeights).toEqual([
+      0.2, 0.3, 0.5,
+    ]);
+  });
+});
+
 describe("putReport phase targeting", () => {
   const editCoverage = async (storePhaseIndex: boolean) => {
     const created = await createFrom(0);
@@ -180,7 +221,7 @@ describe("putReport phase targeting", () => {
     }
 
     await putReport(
-      req({
+      req<Parameters<typeof putReport>[0]>({
         params: { id: created.id },
         body: {
           experimentMetadata: {

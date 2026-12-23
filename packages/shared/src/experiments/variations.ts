@@ -63,9 +63,6 @@ export function getStorableVariations(
   );
 }
 
-// phase.variations[i] names the variation phase.variationWeights[i] belongs
-// to. Positions drift once the experiment's variations are reordered, so a
-// phase's weights must be paired by id, not by index.
 export function getPhaseWeightsByVariation(
   phase:
     | {

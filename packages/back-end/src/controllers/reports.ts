@@ -592,6 +592,7 @@ export async function putReport(
               ...phase,
               ...pick(data.experimentMetadata.phases?.[i] || {}, [
                 "variationWeights",
+                "variations",
                 "coverage",
               ]),
             };

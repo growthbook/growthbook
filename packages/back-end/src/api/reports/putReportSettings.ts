@@ -138,8 +138,6 @@ export const putReportSettings = createApiRequestHandler(
           };
         });
 
-        // A weight's slot is the phase's own variation order, which drifts
-        // from meta.variations once the experiment reorders its variations.
         const slots = targetPhase.variations?.length
           ? targetPhase.variations
           : (meta.variations ?? []);
