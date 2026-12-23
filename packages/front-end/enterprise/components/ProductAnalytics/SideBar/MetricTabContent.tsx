@@ -7,7 +7,11 @@ import {
   isSavedExplorationPopulation,
   type MetricValue,
 } from "shared/validators";
-import { getSinglePopulationStep } from "shared/populations";
+import { getMetricLink } from "shared/experiments";
+import {
+  getPopulationRequiredFactTableId,
+  getSinglePopulationStep,
+} from "shared/populations";
 import {
   configHasPopulation,
   getMetricIdentifierTypes,
@@ -89,7 +93,9 @@ export default function MetricTabContent() {
   const appliedStep = appliedPopulation
     ? getSinglePopulationStep(appliedPopulation)
     : null;
-  const populationFactTableId = appliedStep?.source.factTableId ?? null;
+  const populationFactTableId = appliedStep
+    ? getPopulationRequiredFactTableId(appliedStep)
+    : null;
   const hasAdHocPopulation =
     !!population && !isSavedExplorationPopulation(population);
   const populationFactTable = useMemo(
@@ -301,6 +307,7 @@ export default function MetricTabContent() {
       )}
 
       {values.map((v, idx) => {
+        const selectedMetric = getFactMetricById(v.metricId);
         const lockedUnit = getLockedUnitForSlot(idx);
         const disabledReasonFor = (metricId: string) => {
           const metric = getFactMetricById(metricId);
@@ -330,7 +337,7 @@ export default function MetricTabContent() {
                 }
                 unit={v.unit}
                 metricName={v.name.trim() || `Metric ${idx + 1}`}
-                metricType={getFactMetricById(v.metricId)?.metricType}
+                metricType={selectedMetric?.metricType}
               />
             }
           >
@@ -339,6 +346,7 @@ export default function MetricTabContent() {
                 size="legacy"
                 className={styles.metricSelect}
                 value={v.metricId}
+                link={{ href: getMetricLink, label: "Open Fact Metric page" }}
                 disabled={
                   !permissionsUtil.canRunMetricQueries({
                     projects: [project],

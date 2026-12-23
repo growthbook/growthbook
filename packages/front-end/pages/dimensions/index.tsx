@@ -4,6 +4,7 @@ import { useRouter } from "next/router";
 import { ago } from "shared/dates";
 import { getExposureQueryIdentifierTypes } from "shared/util";
 import { Box, Flex } from "@radix-ui/themes";
+import { useFeatureIsOn } from "@growthbook/growthbook-react";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import Link from "@/ui/Link";
 import LoadingOverlay from "@/components/LoadingOverlay";
@@ -40,6 +41,8 @@ import {
   officialNameCellStyle,
 } from "@/components/OfficialBadgeColumn";
 import { useUser } from "@/services/UserContext";
+import DimensionsList from "@/components/Dimensions/DimensionConfig/DimensionsList";
+import { DIMENSION_CONFIG_FLAG } from "@/services/datasources";
 
 type ExperimentDimensionItem = {
   id: string;
@@ -80,7 +83,7 @@ function getExperimentDimensions(
   return experimentDimensions;
 }
 
-const DimensionsPage: FC = () => {
+const LegacyDimensionsPage: FC = () => {
   const {
     dimensions,
     datasources,
@@ -440,6 +443,12 @@ const DimensionsPage: FC = () => {
       )}
     </Box>
   );
+};
+
+const DimensionsPage: FC = () => {
+  // Evaluating the flag here logs the rollout experiment's exposure
+  const newPage = useFeatureIsOn(DIMENSION_CONFIG_FLAG);
+  return newPage ? <DimensionsList /> : <LegacyDimensionsPage />;
 };
 
 export default DimensionsPage;

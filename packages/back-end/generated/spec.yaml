@@ -16741,6 +16741,13 @@ paths:
                             - weight
                           additionalProperties: false
                         description: Per-variation weights. Mirrors the GET response.
+                      customFields:
+                        type: object
+                        propertyNames:
+                          type: string
+                        additionalProperties:
+                          type: string
+                        description: Values for custom fields that apply to phases.
                     required:
                       - name
                       - dateStarted
@@ -17585,6 +17592,18 @@ paths:
                             - weight
                           additionalProperties: false
                         description: Per-variation weights. Mirrors the GET response.
+                      customFields:
+                        type: object
+                        propertyNames:
+                          type: string
+                        additionalProperties:
+                          type: string
+                        description: >-
+                          Values for custom fields that apply to phases. Omit to
+                          keep the existing values of the phase at the same
+                          position. Required for every phase when removing
+                          phases from an experiment whose phases have custom
+                          field values.
                     required:
                       - name
                       - dateStarted
@@ -19849,6 +19868,10 @@ paths:
                                   - multipleExposures
                                 additionalProperties: false
                               - type: 'null'
+                          unknownVariations:
+                            type: array
+                            items:
+                              type: string
                         required:
                           - attributes
                           - sseTrajectory
@@ -19857,6 +19880,7 @@ paths:
                           - snapshotId
                           - dateCreated
                           - health
+                          - unknownVariations
                         additionalProperties: false
                       - type: 'null'
                   latest:
@@ -34423,7 +34447,9 @@ paths:
                   description: >-
                     Arguments exposed to the function as named globals (e.g.
                     `feature`, `config`, `revision`, `sdkConnection`,
-                    `sdkWebhooks`)
+                    `sdkWebhooks`). A Feature Flag hook that reads `attributes`,
+                    `savedGroups`, `prerequisites`, `dependents` or
+                    `dependentExperiments` needs them here too.
                 originalFunctionArgs:
                   type: object
                   propertyNames:
@@ -35905,6 +35931,9 @@ paths:
     post:
       operationId: postFactMetric
       summary: Create a single fact metric
+      description: >-
+        Accepts some legacy metric field names. See [Legacy Names on the Fact
+        Metrics API](/app/metrics/legacy#legacy-names-on-the-fact-metrics-api).
       tags:
         - fact-metrics
       requestBody:
@@ -36712,6 +36741,9 @@ paths:
     post:
       operationId: updateFactMetric
       summary: Update a single fact metric
+      description: >-
+        Accepts some legacy metric field names. See [Legacy Names on the Fact
+        Metrics API](/app/metrics/legacy#legacy-names-on-the-fact-metrics-api).
       tags:
         - fact-metrics
       parameters:
@@ -45125,16 +45157,6 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
-                                      bigNumberStyle:
-                                        description: >-
-                                          Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows
-                                          joined tiles, up to 4 per row, each with
-                                          its change from the comparison period.
-                                        type: string
-                                        enum:
-                                          - cards
-                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -45592,16 +45614,6 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
-                                      bigNumberStyle:
-                                        description: >-
-                                          Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows
-                                          joined tiles, up to 4 per row, each with
-                                          its change from the comparison period.
-                                        type: string
-                                        enum:
-                                          - cards
-                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -46024,16 +46036,6 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
-                                      bigNumberStyle:
-                                        description: >-
-                                          Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows
-                                          joined tiles, up to 4 per row, each with
-                                          its change from the comparison period.
-                                        type: string
-                                        enum:
-                                          - cards
-                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -46473,16 +46475,6 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
-                                      bigNumberStyle:
-                                        description: >-
-                                          Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows
-                                          joined tiles, up to 4 per row, each with
-                                          its change from the comparison period.
-                                        type: string
-                                        enum:
-                                          - cards
-                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -46922,16 +46914,6 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
-                                      bigNumberStyle:
-                                        description: >-
-                                          Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows
-                                          joined tiles, up to 4 per row, each with
-                                          its change from the comparison period.
-                                        type: string
-                                        enum:
-                                          - cards
-                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -48676,16 +48658,6 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
-                                      bigNumberStyle:
-                                        description: >-
-                                          Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows
-                                          joined tiles, up to 4 per row, each with
-                                          its change from the comparison period.
-                                        type: string
-                                        enum:
-                                          - cards
-                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -49135,16 +49107,6 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
-                                      bigNumberStyle:
-                                        description: >-
-                                          Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows
-                                          joined tiles, up to 4 per row, each with
-                                          its change from the comparison period.
-                                        type: string
-                                        enum:
-                                          - cards
-                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -49559,16 +49521,6 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
-                                      bigNumberStyle:
-                                        description: >-
-                                          Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows
-                                          joined tiles, up to 4 per row, each with
-                                          its change from the comparison period.
-                                        type: string
-                                        enum:
-                                          - cards
-                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -50000,16 +49952,6 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
-                                      bigNumberStyle:
-                                        description: >-
-                                          Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows
-                                          joined tiles, up to 4 per row, each with
-                                          its change from the comparison period.
-                                        type: string
-                                        enum:
-                                          - cards
-                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -50441,16 +50383,6 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
-                                      bigNumberStyle:
-                                        description: >-
-                                          Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows
-                                          joined tiles, up to 4 per row, each with
-                                          its change from the comparison period.
-                                        type: string
-                                        enum:
-                                          - cards
-                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -52422,16 +52354,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -52878,16 +52800,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -53300,16 +53212,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -53739,16 +53641,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -54178,16 +54070,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -56170,16 +56052,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -56626,16 +56498,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -57048,16 +56910,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -57487,16 +57339,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -57926,16 +57768,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -60828,9 +60660,11 @@ paths:
                       - feature
                       - experiment
                       - attribute
+                      - phase
                   description: >-
                     What types of objects this custom field is applicable to
-                    (feature, experiment, attribute)
+                    (feature, experiment, attribute, phase). Phase fields can't
+                    be required.
               required:
                 - id
                 - name
@@ -61026,9 +60860,11 @@ paths:
                       - feature
                       - experiment
                       - attribute
+                      - phase
                   description: >-
                     What types of objects this custom field is applicable to
-                    (feature, experiment, attribute)
+                    (feature, experiment, attribute, phase). Phase fields can't
+                    be required.
                 active:
                   type: boolean
               additionalProperties: false
@@ -62701,15 +62537,6 @@ paths:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -63245,16 +63072,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -63639,15 +63456,6 @@ paths:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -64156,16 +63964,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -64516,15 +64314,6 @@ paths:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -65050,16 +64839,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -65427,15 +65206,6 @@ paths:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -65964,16 +65734,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -66344,15 +66104,6 @@ paths:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -66874,16 +66625,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -67247,15 +66988,6 @@ paths:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -67799,16 +67531,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -70100,10 +69822,17 @@ paths:
                   maximum: 0.5
                   description: >-
                     Proportion of traffic placed in the holdout group (e.g. 0.05
-                    for 5%). An equally sized comparison group is sampled from
-                    the remaining traffic for measurement, so 2× this value
-                    enters the holdout experiment in total. Must be greater than
-                    0 and at most 0.5.
+                    for 5%). Must be greater than 0 and at most 0.5. To change
+                    it, send it together with `measurementSize`.
+                measurementSize:
+                  type: number
+                  exclusiveMinimum: 0
+                  maximum: 1
+                  description: >-
+                    Proportion of traffic sampled from outside the holdout group
+                    to compare against it (e.g. 0.05 for 5%). Together with
+                    `holdoutSize`, at most 1. To change it, send it together
+                    with `holdoutSize`.
                 hashAttribute:
                   type: string
                 targetingCondition:
@@ -70299,8 +70028,16 @@ paths:
                   maximum: 0.5
                   description: >-
                     Proportion of traffic held out, expressed as a decimal (e.g.
-                    0.05 for 5%). An equally-sized control group is bucketed
-                    alongside it. Defaults to 0.05. Maximum 0.5.
+                    0.05 for 5%). Defaults to 0.05. Maximum 0.5.
+                measurementSize:
+                  type: number
+                  exclusiveMinimum: 0
+                  maximum: 1
+                  description: >-
+                    Proportion of traffic sampled from outside the holdout group
+                    to compare against it, expressed as a decimal (e.g. 0.05 for
+                    5%). Defaults to `holdoutSize`. Together with `holdoutSize`,
+                    at most 1.
                 hashAttribute:
                   type: string
                 targetingCondition:
@@ -71017,8 +70754,9 @@ paths:
                   description: >-
                     Ids of the Projects the Population is in. An empty list
                     means all Projects, which is the default for a new
-                    Population. The Data Source and every fact table must be in
-                    each of these Projects, or in all Projects
+                    Population. The Data Source, every fact table and every
+                    experiment must be in each of these Projects, or in all
+                    Projects
                   type: array
                   items:
                     type: string
@@ -71032,17 +70770,18 @@ paths:
                     type: string
                   description: >-
                     Identifier types the Population can be joined on. Every
-                    step's fact table must support all of them
+                    step's fact table or experiment assignment query must
+                    support all of them
                 steps:
                   minItems: 1
                   maxItems: 1
                   type: array
                   items:
-                    type: object
-                    properties:
-                      source:
-                        oneOf:
-                          - type: object
+                    anyOf:
+                      - type: object
+                        properties:
+                          source:
+                            type: object
                             properties:
                               type:
                                 type: string
@@ -71053,63 +70792,96 @@ paths:
                               - type
                               - factTableId
                             additionalProperties: false
-                      rowFilters:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            operator:
-                              type: string
-                              enum:
-                                - '='
-                                - '!='
-                                - <
-                                - <=
-                                - '>'
-                                - '>='
-                                - between
-                                - not_between
-                                - in
-                                - not_in
-                                - contains
-                                - not_contains
-                                - matches_pattern
-                                - not_matches_pattern
-                                - starts_with
-                                - ends_with
-                                - is_null
-                                - not_null
-                                - is_true
-                                - is_false
-                                - sql_expr
-                                - saved_filter
-                            column:
-                              type: string
-                            values:
-                              type: array
-                              items:
+                          rowFilters:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                operator:
+                                  type: string
+                                  enum:
+                                    - '='
+                                    - '!='
+                                    - <
+                                    - <=
+                                    - '>'
+                                    - '>='
+                                    - between
+                                    - not_between
+                                    - in
+                                    - not_in
+                                    - contains
+                                    - not_contains
+                                    - matches_pattern
+                                    - not_matches_pattern
+                                    - starts_with
+                                    - ends_with
+                                    - is_null
+                                    - not_null
+                                    - is_true
+                                    - is_false
+                                    - sql_expr
+                                    - saved_filter
+                                column:
+                                  type: string
+                                values:
+                                  type: array
+                                  items:
+                                    type: string
+                              required:
+                                - operator
+                              additionalProperties: false
+                          aggregateFilter:
+                            description: >-
+                              Conditions on each unit's total within the queried
+                              date range, such as ">=3" or ">=3,<10". Requires
+                              aggregateFilterColumn
+                            type: string
+                          aggregateFilterColumn:
+                            description: >-
+                              Numeric column to total, or "$$count" to count
+                              rows. Requires aggregateFilter
+                            type: string
+                        required:
+                          - source
+                        additionalProperties: false
+                      - type: object
+                        properties:
+                          source:
+                            type: object
+                            properties:
+                              type:
                                 type: string
-                          required:
-                            - operator
-                          additionalProperties: false
-                      aggregateFilter:
-                        description: >-
-                          Conditions on each unit's total within the queried
-                          date range, such as ">=3" or ">=3,<10". Requires
-                          aggregateFilterColumn
-                        type: string
-                      aggregateFilterColumn:
-                        description: >-
-                          Numeric column to total, or "$$count" to count rows.
-                          Requires aggregateFilter
-                        type: string
-                    required:
-                      - source
-                    additionalProperties: false
+                                const: experimentExposure
+                              experimentId:
+                                type: string
+                            required:
+                              - type
+                              - experimentId
+                            additionalProperties: false
+                          phase:
+                            description: >-
+                              Index of the experiment phase. Omit to follow the
+                              latest phase
+                            type: integer
+                            minimum: 0
+                          variationIds:
+                            description: >-
+                              Limit members to these variations. Omit to include
+                              all
+                            type: array
+                            items:
+                              type: string
+                        required:
+                          - source
+                        additionalProperties: false
                   description: >-
-                    Steps a unit must complete, in order, to be included.
-                    Currently limited to 1 step with support for multiple steps
-                    coming soon.
+                    Steps a unit must complete, in order, to be included. A fact
+                    table step's members are the units with matching rows in
+                    each date bucket. An experiment exposure step's members are
+                    the units exposed to a standard experiment during one phase,
+                    from their first exposure on. Currently limited to 1 step
+                    with support for multiple steps coming soon.
               required:
                 - name
                 - datasource
@@ -71196,8 +70968,9 @@ paths:
                   description: >-
                     Ids of the Projects the Population is in. An empty list
                     means all Projects, which is the default for a new
-                    Population. The Data Source and every fact table must be in
-                    each of these Projects, or in all Projects
+                    Population. The Data Source, every fact table and every
+                    experiment must be in each of these Projects, or in all
+                    Projects
                   type: array
                   items:
                     type: string
@@ -71208,17 +70981,18 @@ paths:
                     type: string
                   description: >-
                     Identifier types the Population can be joined on. Every
-                    step's fact table must support all of them
+                    step's fact table or experiment assignment query must
+                    support all of them
                 steps:
                   minItems: 1
                   maxItems: 1
                   type: array
                   items:
-                    type: object
-                    properties:
-                      source:
-                        oneOf:
-                          - type: object
+                    anyOf:
+                      - type: object
+                        properties:
+                          source:
+                            type: object
                             properties:
                               type:
                                 type: string
@@ -71229,63 +71003,96 @@ paths:
                               - type
                               - factTableId
                             additionalProperties: false
-                      rowFilters:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            operator:
-                              type: string
-                              enum:
-                                - '='
-                                - '!='
-                                - <
-                                - <=
-                                - '>'
-                                - '>='
-                                - between
-                                - not_between
-                                - in
-                                - not_in
-                                - contains
-                                - not_contains
-                                - matches_pattern
-                                - not_matches_pattern
-                                - starts_with
-                                - ends_with
-                                - is_null
-                                - not_null
-                                - is_true
-                                - is_false
-                                - sql_expr
-                                - saved_filter
-                            column:
-                              type: string
-                            values:
-                              type: array
-                              items:
+                          rowFilters:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                operator:
+                                  type: string
+                                  enum:
+                                    - '='
+                                    - '!='
+                                    - <
+                                    - <=
+                                    - '>'
+                                    - '>='
+                                    - between
+                                    - not_between
+                                    - in
+                                    - not_in
+                                    - contains
+                                    - not_contains
+                                    - matches_pattern
+                                    - not_matches_pattern
+                                    - starts_with
+                                    - ends_with
+                                    - is_null
+                                    - not_null
+                                    - is_true
+                                    - is_false
+                                    - sql_expr
+                                    - saved_filter
+                                column:
+                                  type: string
+                                values:
+                                  type: array
+                                  items:
+                                    type: string
+                              required:
+                                - operator
+                              additionalProperties: false
+                          aggregateFilter:
+                            description: >-
+                              Conditions on each unit's total within the queried
+                              date range, such as ">=3" or ">=3,<10". Requires
+                              aggregateFilterColumn
+                            type: string
+                          aggregateFilterColumn:
+                            description: >-
+                              Numeric column to total, or "$$count" to count
+                              rows. Requires aggregateFilter
+                            type: string
+                        required:
+                          - source
+                        additionalProperties: false
+                      - type: object
+                        properties:
+                          source:
+                            type: object
+                            properties:
+                              type:
                                 type: string
-                          required:
-                            - operator
-                          additionalProperties: false
-                      aggregateFilter:
-                        description: >-
-                          Conditions on each unit's total within the queried
-                          date range, such as ">=3" or ">=3,<10". Requires
-                          aggregateFilterColumn
-                        type: string
-                      aggregateFilterColumn:
-                        description: >-
-                          Numeric column to total, or "$$count" to count rows.
-                          Requires aggregateFilter
-                        type: string
-                    required:
-                      - source
-                    additionalProperties: false
+                                const: experimentExposure
+                              experimentId:
+                                type: string
+                            required:
+                              - type
+                              - experimentId
+                            additionalProperties: false
+                          phase:
+                            description: >-
+                              Index of the experiment phase. Omit to follow the
+                              latest phase
+                            type: integer
+                            minimum: 0
+                          variationIds:
+                            description: >-
+                              Limit members to these variations. Omit to include
+                              all
+                            type: array
+                            items:
+                              type: string
+                        required:
+                          - source
+                        additionalProperties: false
                   description: >-
-                    Steps a unit must complete, in order, to be included.
-                    Currently limited to 1 step with support for multiple steps
-                    coming soon.
+                    Steps a unit must complete, in order, to be included. A fact
+                    table step's members are the units with matching rows in
+                    each date bucket. An experiment exposure step's members are
+                    the units exposed to a standard experiment during one phase,
+                    from their first exposure on. Currently limited to 1 step
+                    with support for multiple steps coming soon.
                 owner:
                   type: string
                   description: >-
@@ -77359,6 +77166,11 @@ components:
                     - matchType
                     - savedGroups
                   additionalProperties: false
+              customFields:
+                type: object
+                propertyNames:
+                  type: string
+                additionalProperties: {}
             required:
               - name
               - dateStarted
@@ -78525,6 +78337,11 @@ components:
                     - matchType
                     - savedGroups
                   additionalProperties: false
+              customFields:
+                type: object
+                propertyNames:
+                  type: string
+                additionalProperties: {}
             required:
               - name
               - dateStarted
@@ -89679,16 +89496,6 @@ components:
                               draw one chart per value, each with its own
                               y-axis.
                             type: boolean
-                          bigNumberStyle:
-                            description: >-
-                              Big Numbers only: `cards` (default) shows separate
-                              cards; `tiles` shows joined tiles, up to 4 per
-                              row, each with its change from the comparison
-                              period.
-                            type: string
-                            enum:
-                              - cards
-                              - tiles
                         additionalProperties: false
                       type:
                         type: string
@@ -90137,16 +89944,6 @@ components:
                               draw one chart per value, each with its own
                               y-axis.
                             type: boolean
-                          bigNumberStyle:
-                            description: >-
-                              Big Numbers only: `cards` (default) shows separate
-                              cards; `tiles` shows joined tiles, up to 4 per
-                              row, each with its change from the comparison
-                              period.
-                            type: string
-                            enum:
-                              - cards
-                              - tiles
                         additionalProperties: false
                       type:
                         type: string
@@ -90565,16 +90362,6 @@ components:
                               draw one chart per value, each with its own
                               y-axis.
                             type: boolean
-                          bigNumberStyle:
-                            description: >-
-                              Big Numbers only: `cards` (default) shows separate
-                              cards; `tiles` shows joined tiles, up to 4 per
-                              row, each with its change from the comparison
-                              period.
-                            type: string
-                            enum:
-                              - cards
-                              - tiles
                         additionalProperties: false
                       type:
                         type: string
@@ -91010,16 +90797,6 @@ components:
                               draw one chart per value, each with its own
                               y-axis.
                             type: boolean
-                          bigNumberStyle:
-                            description: >-
-                              Big Numbers only: `cards` (default) shows separate
-                              cards; `tiles` shows joined tiles, up to 4 per
-                              row, each with its change from the comparison
-                              period.
-                            type: string
-                            enum:
-                              - cards
-                              - tiles
                         additionalProperties: false
                       type:
                         type: string
@@ -91458,16 +91235,6 @@ components:
                               draw one chart per value, each with its own
                               y-axis.
                             type: boolean
-                          bigNumberStyle:
-                            description: >-
-                              Big Numbers only: `cards` (default) shows separate
-                              cards; `tiles` shows joined tiles, up to 4 per
-                              row, each with its change from the comparison
-                              period.
-                            type: string
-                            enum:
-                              - cards
-                              - tiles
                         additionalProperties: false
                       type:
                         type: string
@@ -91653,21 +91420,21 @@ components:
                         const: experimentExposure
                       experimentId:
                         type: string
-                      phase:
-                        description: >-
-                          Index of the experiment phase. Omit to follow the
-                          latest phase
-                        type: integer
-                        minimum: 0
-                      variationIds:
-                        description: Limit members to these variations. Omit to include all
-                        type: array
-                        items:
-                          type: string
                     required:
                       - type
                       - experimentId
                     additionalProperties: false
+                  phase:
+                    description: >-
+                      Index of the experiment phase. Omit to follow the latest
+                      phase
+                    type: integer
+                    minimum: 0
+                  variationIds:
+                    description: Limit members to these variations. Omit to include all
+                    type: array
+                    items:
+                      type: string
                 required:
                   - source
                 additionalProperties: false
@@ -93485,15 +93252,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -93938,15 +93696,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -94364,15 +94113,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -94807,15 +94547,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -95253,15 +94984,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -96991,15 +96713,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -97437,15 +97150,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -97856,15 +97560,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -98292,15 +97987,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -98728,15 +98414,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -99955,6 +99632,7 @@ components:
               - feature
               - experiment
               - attribute
+              - phase
         active:
           type: boolean
       required:
@@ -100717,15 +100395,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -101052,15 +100721,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -101360,15 +101020,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -101685,15 +101336,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -102013,15 +101655,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -102334,15 +101967,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -102949,9 +102573,15 @@ components:
           maximum: 0.5
           description: >-
             Proportion of traffic placed in the holdout group (e.g. 0.05 for
-            5%). An equally sized comparison group is sampled from the remaining
-            traffic for measurement, so 2× this value enters the holdout
-            experiment in total. Must be greater than 0 and at most 0.5.
+            5%). Must be greater than 0 and at most 0.5.
+        measurementSize:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 1
+          description: >-
+            Proportion of traffic sampled from outside the holdout group to
+            compare against it (e.g. 0.05 for 5%). Together with `holdoutSize`,
+            at most 1.
         hashAttribute:
           type: string
           description: Attribute used to assign users to the Holdout.
@@ -102968,9 +102598,8 @@ components:
         coverage:
           type: number
           description: >-
-            Proportion of traffic included in the Holdout experiment: the
-            holdout group plus the equally sized comparison group, so 2×
-            `holdoutSize`.
+            Proportion of traffic included in the Holdout experiment:
+            `holdoutSize` plus `measurementSize`.
         trafficSplit:
           type: array
           items:
@@ -103194,6 +102823,7 @@ components:
         - experimentId
         - skipAsDefaultHoldout
         - holdoutSize
+        - measurementSize
         - hashAttribute
         - seed
         - hashVersion
@@ -103401,11 +103031,11 @@ components:
         steps:
           type: array
           items:
-            type: object
-            properties:
-              source:
-                oneOf:
-                  - type: object
+            anyOf:
+              - type: object
+                properties:
+                  source:
+                    type: object
                     properties:
                       type:
                         type: string
@@ -103416,59 +103046,91 @@ components:
                       - type
                       - factTableId
                     additionalProperties: false
-              rowFilters:
-                type: array
-                items:
-                  type: object
-                  properties:
-                    operator:
-                      type: string
-                      enum:
-                        - '='
-                        - '!='
-                        - <
-                        - <=
-                        - '>'
-                        - '>='
-                        - between
-                        - not_between
-                        - in
-                        - not_in
-                        - contains
-                        - not_contains
-                        - matches_pattern
-                        - not_matches_pattern
-                        - starts_with
-                        - ends_with
-                        - is_null
-                        - not_null
-                        - is_true
-                        - is_false
-                        - sql_expr
-                        - saved_filter
-                    column:
-                      type: string
-                    values:
-                      type: array
-                      items:
+                  rowFilters:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        operator:
+                          type: string
+                          enum:
+                            - '='
+                            - '!='
+                            - <
+                            - <=
+                            - '>'
+                            - '>='
+                            - between
+                            - not_between
+                            - in
+                            - not_in
+                            - contains
+                            - not_contains
+                            - matches_pattern
+                            - not_matches_pattern
+                            - starts_with
+                            - ends_with
+                            - is_null
+                            - not_null
+                            - is_true
+                            - is_false
+                            - sql_expr
+                            - saved_filter
+                        column:
+                          type: string
+                        values:
+                          type: array
+                          items:
+                            type: string
+                      required:
+                        - operator
+                      additionalProperties: false
+                  aggregateFilter:
+                    description: >-
+                      Conditions on each unit's total within the queried date
+                      range, such as ">=3" or ">=3,<10". Requires
+                      aggregateFilterColumn
+                    type: string
+                  aggregateFilterColumn:
+                    description: >-
+                      Numeric column to total, or "$$count" to count rows.
+                      Requires aggregateFilter
+                    type: string
+                required:
+                  - source
+                  - rowFilters
+                additionalProperties: false
+              - type: object
+                properties:
+                  source:
+                    type: object
+                    properties:
+                      type:
                         type: string
-                  required:
-                    - operator
-                  additionalProperties: false
-              aggregateFilter:
-                description: >-
-                  Conditions on each unit's total within the queried date range,
-                  such as ">=3" or ">=3,<10". Requires aggregateFilterColumn
-                type: string
-              aggregateFilterColumn:
-                description: >-
-                  Numeric column to total, or "$$count" to count rows. Requires
-                  aggregateFilter
-                type: string
-            required:
-              - source
-              - rowFilters
-            additionalProperties: false
+                        const: experimentExposure
+                      experimentId:
+                        type: string
+                    required:
+                      - type
+                      - experimentId
+                    additionalProperties: false
+                  phase:
+                    description: >-
+                      Index of the experiment phase, or "deleted" if that phase
+                      was deleted. Omit to follow the latest phase
+                    anyOf:
+                      - type: integer
+                        minimum: 0
+                      - type: string
+                        const: deleted
+                  variationIds:
+                    description: Limit members to these variations. Omit to include all
+                    type: array
+                    items:
+                      type: string
+                required:
+                  - source
+                additionalProperties: false
       required:
         - id
         - dateCreated

@@ -35,7 +35,9 @@ import Callout from "@/ui/Callout";
 import Button from "@/ui/Button";
 import LinkButton from "@/ui/LinkButton";
 import {
+  getFindingsSnapshot,
   getHonoredPrecomputedUnitDimensionIds,
+  getIsExperimentIncludedInIncrementalRefresh,
   getNewMetricRowStates,
 } from "@/services/experiments";
 import track from "@/services/track";
@@ -44,6 +46,8 @@ import Link from "@/ui/Link";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import AnalysisSettingInfo from "@/components/AnalysisSettingInfo";
 import { useResultsRedesign } from "@/components/Experiment/ResultsRedesign";
+import useDimensionFindings from "@/hooks/useDimensionFindings";
+import { useLocalStorage } from "@/hooks/useLocalStorage";
 import AnalysisSettingsSummary from "./AnalysisSettingsSummary";
 import { ExperimentTab } from ".";
 
@@ -82,6 +86,8 @@ export interface Props {
   sortDirection: "asc" | "desc" | null;
   setSortDirection: (d: "asc" | "desc" | null) => void;
   showValue: boolean;
+  showAllValues: boolean;
+  setShowAllValues: (show: boolean) => void;
   setShowValue: (show: boolean) => void;
 }
 
@@ -158,6 +164,8 @@ export default function ResultsTab({
   setSortDirection,
   holdoutProjects,
   showValue,
+  showAllValues,
+  setShowAllValues,
   setShowValue,
 }: Props) {
   const {
@@ -194,6 +202,7 @@ export default function ResultsTab({
 
   const {
     snapshot,
+    dimensionless,
     analysis,
     latestSummary,
     phase,
@@ -210,6 +219,39 @@ export default function ResultsTab({
 
   const permissionsUtil = usePermissionsUtil();
   const { organization, hasCommercialFeature } = useUser();
+
+  const [resultsView, setResultsViewState] = useState<"all" | "findings">(
+    "all",
+  );
+  const {
+    hasFeature: findingsEnabled,
+    findings,
+    latest: latestFindings,
+    error: findingsError,
+    isLoading: findingsLoading,
+  } = useDimensionFindings({
+    experimentId: experiment.id,
+    snapshotId: getFindingsSnapshot(dimensionless, snapshot)?.id,
+    enabled: resultsRedesign,
+  });
+  const [seenFindingsSnapshot, setSeenFindingsSnapshot] = useLocalStorage<
+    string | null
+  >(`${organization.id}:${experiment.id}:findings-seen`, null);
+  const findingCount = findings?.rows?.length ?? 0;
+  const setResultsView = useCallback(
+    (view: "all" | "findings") => {
+      if (view !== resultsView) {
+        track("Experiment Results: select view", { view, findingCount });
+      }
+      setResultsViewState(view);
+    },
+    [resultsView, findingCount],
+  );
+  const hasNewFindings =
+    !!findings &&
+    findingCount > 0 &&
+    findings.snapshotId !== seenFindingsSnapshot;
+
   const project = getProjectById(experiment.project || "");
   const isDemoExperiment =
     !!experiment.project &&
@@ -229,6 +271,25 @@ export default function ResultsTab({
       experimentDatasource,
       hasCommercialFeature("pipeline-mode"),
     );
+
+  const findingsSettingsWillProduce =
+    getIsExperimentIncludedInIncrementalRefresh(
+      (experiment.datasource
+        ? getDatasourceById(experiment.datasource)
+        : undefined) ?? undefined,
+      experiment.id,
+      experiment.type,
+    ) && (experiment.precomputedUnitDimensionIds?.length ?? 0) > 0;
+  const showFindingsSegment =
+    resultsRedesign && (!!findings || findingsSettingsWillProduce);
+
+  const effectiveResultsView = showFindingsSegment ? resultsView : "all";
+
+  useEffect(() => {
+    if (effectiveResultsView === "findings" && findings?.snapshotId) {
+      setSeenFindingsSnapshot(findings.snapshotId);
+    }
+  }, [effectiveResultsView, findings?.snapshotId, setSeenFindingsSnapshot]);
 
   const { settings: scopedSettings } = getScopedSettings({
     organization,
@@ -384,6 +445,8 @@ export default function ResultsTab({
       sortDirection={sortDirection}
       onSnapshotSuccessfulUpdate={onSnapshotSuccessfulUpdate}
       showValue={showValue}
+      showAllValues={showAllValues}
+      setShowAllValues={setShowAllValues}
       setShowValue={setShowValue}
       setBaselineRow={(baselineRow) =>
         setAnalysisBarSettings((prev) => ({ ...prev, baselineRow }))
@@ -396,6 +459,16 @@ export default function ResultsTab({
       }
       dimensionValuesFilter={dimensionValuesFilter}
       setDimensionValuesFilter={setDimensionValuesFilter}
+      resultsView={effectiveResultsView}
+      setResultsView={setResultsView}
+      showFindings={showFindingsSegment}
+      findingsEnabled={findingsEnabled}
+      findingCount={findingCount}
+      findingsAnalyzing={
+        findings?.status === "analyzing" ||
+        latestFindings?.status === "analyzing"
+      }
+      hasNewFindings={hasNewFindings}
     />
   );
 
@@ -648,6 +721,13 @@ export default function ResultsTab({
                   sortDirection={sortDirection}
                   setSortDirection={setSortDirection}
                   showValue={showValue}
+                  showAllValues={showAllValues}
+                  resultsView={effectiveResultsView}
+                  findings={findings}
+                  findingsEnabled={findingsEnabled}
+                  findingsLoading={findingsLoading}
+                  findingsError={findingsError}
+                  latestFindings={latestFindings}
                 />
               )}
             </>

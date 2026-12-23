@@ -40,6 +40,12 @@ export type AppEvents = {
     numPriorFlagged: number;
     numCappingFlagged: number;
   };
+  // A visual changeset counts once it has a change in it
+  "Experiment Implementation Added": {
+    type: "feature" | "visual" | "redirect";
+    experiment_status: string;
+    entity_id_hash: string;
+  };
   "Experiment Started": {
     source: string;
     hasDatasource: boolean;
@@ -69,6 +75,16 @@ export type AppEvents = {
     reqContentSize?: number;
     resContentSize: number;
   };
+  // Error text stays out: it can hold a customer's SQL or table names.
+  "Saved Group Import Ended":
+    | { outcome: "refused"; datasourceType: string }
+    | {
+        outcome: "success" | "error" | "expired" | "timeLimit";
+        datasourceType: string;
+        durationMs: number;
+        members: number | null;
+        bytes: number | null;
+      };
   // One event per revision action, e.g. "Revision Review Requested"
   [name: `Revision ${string}`]: {
     resource: string;
@@ -77,6 +93,8 @@ export type AppEvents = {
     entity_id_hash?: string;
     revision_id_hash?: string;
     revision_version?: number;
+    // Only on a feature's "Revision Published"
+    sdk_connected?: boolean;
   };
 };
 
