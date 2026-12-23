@@ -1,4 +1,4 @@
-import { cloneDeep, isEqual, uniqBy } from "lodash";
+import { cloneDeep, isEqual } from "lodash";
 import {
   Dimension,
   ExperimentDimensionWithSpecifiedSlices,
@@ -25,9 +25,7 @@ import {
   applyDimensionConfigChanges,
   countDimensionLevels,
   countPrecomputedSqlDimensions,
-  DIMENSION_SETTINGS_BUDGET_VARIATIONS,
   getColumnsWithValues,
-  getOverBudgetColumns,
   getPrecomputedExposureDimensionKeys,
   getUsablePostStratificationDimensions,
   needsPrecompute,
@@ -1023,10 +1021,6 @@ export type DimensionChangeProblem = {
   index?: number;
   // The key names no dimension the user can see
   unknown?: boolean;
-  // The post-stratification list it's about, and the entry within it
-  list?: { index: number; entry?: number };
-  // The `postStratified` update it's about
-  postStratified?: number;
 };
 
 type DimensionChangeChecks = {
@@ -1280,13 +1274,12 @@ export async function planDimensionConfig(
     const turnedOff = new Set(
       changes.filter((c) => !c.precompute).map((c) => c.dimension),
     );
-    lists.forEach(({ query, dimensions, index }) =>
+    lists.forEach(({ query, dimensions }) =>
       dimensions.forEach((d) => {
         if (!turnedOff.has(d) && !needsPrecompute(query, d, flagged)) return;
         problems.push({
           key: d,
           message: `${getExperimentDimensionColumn(d)} must be pre-computed to be used for post-stratification. Turn its pre-compute on in the same request.`,
-          list: { index },
         });
       }),
     );
@@ -1311,16 +1304,15 @@ function getValidPostStratificationLists(
   saved: ExposureQuery[],
   postStratification: PostStratificationListUpdate[],
   problems: DimensionChangeProblem[],
-): (PostStratificationList & { query: ExposureQuery; index: number })[] {
+): (PostStratificationList & { query: ExposureQuery })[] {
   const seen = new Set<string>();
-  return postStratification.flatMap(({ source, dimensions }, index) => {
+  return postStratification.flatMap(({ source, dimensions }) => {
     const query = saved.find((q) => q.id === source.id);
     if (!query) {
       problems.push({
         key: source.id,
         message: `Unknown assignment query: ${source.id}`,
         unknown: true,
-        list: { index },
       });
       return [];
     }
@@ -1328,7 +1320,6 @@ function getValidPostStratificationLists(
       problems.push({
         key: source.id,
         message: `${query.name} is listed more than once. List each assignment query once.`,
-        list: { index },
       });
       return [];
     }
@@ -1349,10 +1340,10 @@ function getValidPostStratificationLists(
             : null;
       seenKeys.add(key);
       if (message === null) return true;
-      problems.push({ key, message, list: { index } });
+      problems.push({ key, message });
       return false;
     });
-    return [{ exposureQueryId: query.id, query, dimensions: valid, index }];
+    return [{ exposureQueryId: query.id, query, dimensions: valid }];
   });
 }
 
@@ -1962,15 +1953,8 @@ function getDimensionSettingsWarnings(
   applyDerivedExposureDimensionSettings(current);
   const before = withoutValues(current);
   const after = withoutValues(updated);
-  const overBudgetBefore = new Map(
-    (current.queries?.exposure ?? []).map((q) => [
-      q.id,
-      getOverBudgetColumns(q),
-    ]),
-  );
-  const cellLimit = `${MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString("en-US")}-cell limit`;
-  return (updated.queries?.exposure ?? []).flatMap((q) => [
-    ...(q.dimensions ?? [])
+  return (updated.queries?.exposure ?? []).flatMap((q) =>
+    (q.dimensions ?? [])
       .filter((c) => after.has(`${q.id}/${c}`) && !before.has(`${q.id}/${c}`))
       .map((c) => ({
         column: c,
@@ -1979,18 +1963,7 @@ function getDimensionSettingsWarnings(
           ? `${c} has no values in the ${q.name} assignment query, so it runs as a separate warehouse query on every experiment update and won't be used for post-stratification in experiments using that query. Refresh its Top Values or set custom values on that assignment query to make it available for post-stratification and, in some cases, reduce query load.`
           : `${c} has no values in the ${q.name} assignment query, so it won't be pre-computed or used for post-stratification in experiments using that query. Refresh its Top Values or set custom values on that assignment query to pre-compute it and make it available for post-stratification.`,
       })),
-    ...[...getOverBudgetColumns(q)]
-      .filter((c) => !overBudgetBefore.get(q.id)?.has(c))
-      .map((c) => ({
-        column: c,
-        exposureQueryId: q.id,
-        message: `${c} goes over the ${cellLimit} in the ${q.name} assignment query, even for experiments with ${DIMENSION_SETTINGS_BUDGET_VARIATIONS} variations, so ${
-          incremental
-            ? "it runs as a separate warehouse query on every experiment update and won't be used for post-stratification"
-            : "it won't be pre-computed or used for post-stratification"
-        } in experiments using that query. Post-stratify by fewer dimensions or save fewer values to make room for it.`,
-      })),
-  ]);
+  );
 }
 
 export type DimensionSettingsPlan = DimensionChangeChecks & {
@@ -2004,131 +1977,13 @@ export type DimensionSettingsPlan = DimensionChangeChecks & {
   valuesChanged: boolean;
 };
 
-export type PostStratifiedUpdate = {
-  exposureQueryId: string;
-  dimension: string;
-  postStratified: boolean;
-};
-
-function getPostStratificationLists(
-  settings: DataSourceSettings,
-  precompute: DimensionConfigSetting[],
-  postStratified: PostStratifiedUpdate[],
-  orders: PostStratificationListUpdate[],
-): {
-  lists: PostStratificationListUpdate[];
-  problems: DimensionChangeProblem[];
-} {
-  const problems: DimensionChangeProblem[] = [];
-  const queries = settings.queries?.exposure ?? [];
-  const keys = new Set(
-    queries.flatMap((q) => (q.dimensions ?? []).map(getExperimentDimensionKey)),
-  );
-  const { settings: afterPrecompute } = applyDimensionConfigChanges(
-    settings,
-    precompute.filter((s) => keys.has(s.dimension)),
-  );
-  // Older Data Sources can repeat a query id, and validation uses the first
-  const current = new Map(
-    uniqBy(afterPrecompute.queries?.exposure ?? [], "id").map((q) => [
-      q.id,
-      getUsablePostStratificationDimensions(q),
-    ]),
-  );
-  const changed = new Map<string, string[]>();
-
-  postStratified.forEach((update, index) => {
-    const { exposureQueryId, dimension } = update;
-    const query = queries.find((q) => q.id === exposureQueryId);
-    const column = getExperimentDimensionColumn(dimension);
-    if (!query || !(query.dimensions ?? []).includes(column)) {
-      problems.push({
-        key: dimension,
-        message: query
-          ? `${column} isn't a dimension of the ${query.name} assignment query`
-          : `Unknown assignment query: ${exposureQueryId}`,
-        postStratified: index,
-      });
-      return;
-    }
-    const list = changed.get(query.id) ?? current.get(query.id) ?? [];
-    const others = list.filter((d) => d !== dimension);
-    changed.set(
-      query.id,
-      !update.postStratified
-        ? others
-        : list.includes(dimension)
-          ? list
-          : [...others, dimension],
-    );
-  });
-
-  const seen = new Set<string>();
-  orders.forEach(({ source, dimensions }, index) => {
-    const query = queries.find((q) => q.id === source.id);
-    if (!query || seen.has(source.id)) {
-      problems.push({
-        key: source.id,
-        message: query
-          ? `${query.name} is listed more than once. List each assignment query once.`
-          : `Unknown assignment query: ${source.id}`,
-        list: { index },
-      });
-      return;
-    }
-    seen.add(query.id);
-    const list = changed.get(query.id) ?? current.get(query.id) ?? [];
-    const before = problems.length;
-    dimensions.forEach((key, entry) => {
-      const name = getExperimentDimensionColumn(key);
-      if (dimensions.indexOf(key) !== entry) {
-        problems.push({
-          key,
-          message: `${name} is listed more than once for the ${query.name} assignment query`,
-          list: { index, entry },
-        });
-      } else if (!list.includes(key)) {
-        problems.push({
-          key,
-          message: `${name} isn't used for post-stratification in the ${query.name} assignment query. Set its \`postStratified\` to true in the same request, or leave it out of the order.`,
-          list: { index, entry },
-        });
-      }
-    });
-    const missing = list.filter((key) => !dimensions.includes(key));
-    if (missing.length) {
-      problems.push({
-        key: source.id,
-        message: `The order for the ${query.name} assignment query must list every dimension used for post-stratification there. Missing: ${missing.map(getExperimentDimensionColumn).join(", ")}.`,
-        list: { index },
-      });
-    }
-    if (problems.length === before) changed.set(query.id, dimensions);
-  });
-
-  return {
-    problems,
-    lists: [...changed].map(([id, dimensions]) => ({
-      source: { type: "exposureQuery", id },
-      dimensions,
-    })),
-  };
-}
-
 export async function planDimensionSettings(
   context: ReqContext,
   datasource: DataSourceInterface,
   {
     precompute,
     values,
-    postStratified = [],
-    postStratificationOrder = [],
-  }: {
-    precompute: DimensionConfigSetting[];
-    values: DimensionValuesUpdate[];
-    postStratified?: PostStratifiedUpdate[];
-    postStratificationOrder?: PostStratificationListUpdate[];
-  },
+  }: { precompute: DimensionConfigSetting[]; values: DimensionValuesUpdate[] },
 ): Promise<DimensionSettingsPlan> {
   const valuesPlan = await planDimensionValues(context, datasource, values);
   // Re-derive from the new values; only dimensions left on use the budget
@@ -2137,33 +1992,13 @@ export async function planDimensionSettings(
     settings,
     new Set(precompute.filter((s) => !s.precompute).map((s) => s.dimension)),
   );
-  const { lists, problems: listProblems } = getPostStratificationLists(
-    settings,
-    precompute,
-    postStratified,
-    postStratificationOrder,
-  );
   const configPlan = await planDimensionConfig(
     context,
     { ...datasource, settings },
     precompute,
-    lists,
-  );
-  // Only a dimension just turned on can be refused from a list built above
-  const configProblems = configPlan.problems.map(({ list, ...p }) =>
-    list
-      ? {
-          ...p,
-          postStratified: postStratified.findIndex(
-            (u) =>
-              u.dimension === p.key &&
-              u.exposureQueryId === lists[list.index].source.id,
-          ),
-        }
-      : p,
   );
   return {
-    problems: [...valuesPlan.problems, ...listProblems, ...configProblems],
+    problems: [...valuesPlan.problems, ...configPlan.problems],
     forbidden: valuesPlan.forbidden || configPlan.forbidden,
     settings: configPlan.settings,
     warnings: getDimensionSettingsWarnings(
@@ -2299,12 +2134,6 @@ export function toDimensionSettingsApiInterface(
         precompute: !!d.precompute,
       })),
     ],
-    postStratificationOrder: queries.map((q) => ({
-      assignmentQueryId: q.id,
-      columns: getUsablePostStratificationDimensions(q).map(
-        getExperimentDimensionColumn,
-      ),
-    })),
   };
 }
 
