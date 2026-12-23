@@ -1327,6 +1327,7 @@ export async function savePostStratification(
   context: ReqContext,
   datasource: DataSourceInterface,
   requested: PostStratificationList[],
+  expectedPrecompute: string[],
 ): Promise<void> {
   const saved = datasource.settings.queries?.exposure ?? [];
   const problems: DimensionChangeProblem[] = [];
@@ -1335,6 +1336,14 @@ export async function savePostStratification(
     datasource.settings,
     lists,
   );
+  turnedOn
+    .filter((key) => !expectedPrecompute.includes(key))
+    .forEach((key) =>
+      problems.push({
+        key,
+        message: `${getExperimentDimensionColumn(key)} isn't pre-computed, which post-stratification needs. Reload the page to see the latest settings, then try again.`,
+      }),
+    );
   // Confirming freezes the flags of every query, even when no flag changes
   const changesFlags =
     turnedOn.length > 0 ||

@@ -47,6 +47,8 @@ export type PostStratificationList = z.infer<
 export const putPostStratificationBodyValidator = z
   .object({
     queries: z.array(postStratificationListValidator).min(1),
+    // What the page said would turn on, so an outdated one can't do more
+    expectedPrecompute: z.array(z.string()),
   })
   .strict();
 

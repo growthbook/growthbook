@@ -56,7 +56,12 @@ export const putPostStratification = async (
 ) => {
   const context = getContextFromReq(req);
   const datasource = await getEditableDataSource(context, req.params.id);
-  await savePostStratification(context, datasource, req.body.queries);
+  await savePostStratification(
+    context,
+    datasource,
+    req.body.queries,
+    req.body.expectedPrecompute,
+  );
   res.status(200).json({ status: 200 });
 };
 

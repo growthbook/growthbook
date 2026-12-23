@@ -302,7 +302,10 @@ function PostStratificationContent({
                   `/datasource/${datasource.id}/post-stratification`,
                   {
                     method: "PUT",
-                    body: JSON.stringify({ queries: lists }),
+                    body: JSON.stringify({
+                      queries: lists,
+                      expectedPrecompute: preview.turnedOn,
+                    }),
                   },
                 );
                 navigationGuard.allowUnload();
