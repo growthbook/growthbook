@@ -60,9 +60,9 @@ const POLICY_OPTIONS: {
     value: "org-apps",
     label: "Only this organization's OAuth apps",
     description:
-      "Members can authorize only the apps registered below. Tokens held by other applications stop working.",
+      "Members can authorize only apps registered in this organization. Tokens held by other applications stop working.",
     confirm:
-      "Tokens held by applications not registered below stop working immediately, including MCP clients. Switching back to Any application restores them.",
+      "Tokens held by applications not registered in this organization stop working immediately, including MCP clients. Switching back to Any application restores them.",
   },
   {
     value: "none",
