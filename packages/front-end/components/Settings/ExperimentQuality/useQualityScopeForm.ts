@@ -3,7 +3,7 @@ import isEqual from "lodash/isEqual";
 import isUndefined from "lodash/isUndefined";
 import omitBy from "lodash/omitBy";
 import { ORG_DEFAULT_SCOPE } from "shared/validators";
-import { getQualityThreshold } from "shared/enterprise";
+import { getQualityThreshold, mergeQualityConfig } from "shared/enterprise";
 import { AIPromptInterface, AI_PROMPT_DEFAULTS } from "shared/ai";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
@@ -12,6 +12,7 @@ import {
   QualityConfigDraft,
   configToDraft,
   draftToConfig,
+  draftToOverrideConfig,
   isDegenerateDraft,
   isSectionChanged,
 } from "./qualityConfigDraft";
@@ -59,10 +60,15 @@ export function useQualityScopeForm(scope: string, copyFrom?: string | null) {
   const savedEnabled = startRecord?.quality?.enabled ?? orgEnabled;
   const savedDraft = useMemo(
     () =>
-      startRecord?.quality?.config
-        ? configToDraft(startRecord.quality.config)
-        : orgDraft,
-    [startRecord, orgDraft],
+      isOrg || !startRecord?.quality?.config
+        ? orgDraft
+        : configToDraft(
+            mergeQualityConfig(
+              orgRecord?.quality?.config,
+              startRecord.quality.config,
+            ),
+          ),
+    [isOrg, startRecord, orgRecord, orgDraft],
   );
 
   const savedThreshold = getQualityThreshold(orgRecord);
@@ -101,7 +107,7 @@ export function useQualityScopeForm(scope: string, copyFrom?: string | null) {
         omitBy(
           {
             enabled: enabled !== orgEnabled ? enabled : undefined,
-            config: isEqual(draft, orgDraft) ? undefined : draftToConfig(draft),
+            config: draftToOverrideConfig(draft, orgDraft),
           },
           isUndefined,
         );
