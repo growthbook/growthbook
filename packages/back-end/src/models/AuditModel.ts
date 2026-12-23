@@ -386,6 +386,27 @@ export async function countAuditByEntity(
   );
 }
 
+export async function countAuditByEntityType(
+  organization: string,
+  type: EntityType,
+): Promise<number> {
+  return await AuditModel.countDocuments({
+    organization,
+    "entity.object": type,
+  });
+}
+
+export async function dangerousDeleteAuditByEntityType(
+  organization: string,
+  type: EntityType,
+): Promise<number> {
+  const { deletedCount } = await AuditModel.deleteMany({
+    organization,
+    "entity.object": type,
+  });
+  return deletedCount;
+}
+
 // Which audited keys were personal access tokens and which org keys. Their
 // audits record a token's owner as `userId`, null for an org key; older audits
 // record neither, so those keys are in `all` only.

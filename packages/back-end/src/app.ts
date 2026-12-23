@@ -180,6 +180,7 @@ import { experimentExposuresRouter } from "./routers/experiment-exposures/experi
 import { dimensionFindingsRouter } from "./routers/dimension-findings/dimension-findings.router";
 import { adminManagedWarehouseRouter } from "./routers/admin-managed-warehouse/admin-managed-warehouse.router";
 import { adminAutoExperimentsRouter } from "./routers/admin-auto-experiments/admin-auto-experiments.router";
+import { adminAIDataRouter } from "./routers/admin-ai-data/admin-ai-data.router";
 import { superAdminTokensRouter } from "./routers/super-admin-tokens/super-admin-tokens.router";
 import { agentRouter } from "./routers/agent/agent.router";
 
@@ -1311,6 +1312,7 @@ app.post(
 );
 app.use(adminManagedWarehouseRouter);
 app.use(adminAutoExperimentsRouter);
+app.use(adminAIDataRouter);
 app.use(superAdminTokensRouter);
 
 // License
