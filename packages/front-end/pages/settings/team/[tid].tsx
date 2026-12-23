@@ -22,7 +22,9 @@ import { capitalizeFirstLetter } from "@/services/utils";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import Callout from "@/ui/Callout";
-import SettingsPage from "@/components/Layout/SettingsPage";
+import SettingsPage, {
+  SettingsNoAccess,
+} from "@/components/Layout/SettingsPage";
 import { useNewAppShell } from "@/components/Layout/AppShell";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
@@ -115,6 +117,9 @@ const TeamPage: FC = () => {
   // Membership follows the team predicate, so a Project Admin who administers
   // every project a project-scoped team covers can manage its members here.
   const canManageMembers = permissionsUtil.canManageTeamMembership(team);
+  if (!canManageTeam && !canManageMembers) {
+    return <SettingsNoAccess title="Team" />;
+  }
 
   return (
     <>

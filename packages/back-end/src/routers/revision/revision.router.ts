@@ -133,6 +133,16 @@ router.get(
   revisionController.getRevision,
 );
 
+// Roles of the members and keys who reviewed a revision, for the review panel
+router.get(
+  "/:id/approver-roles",
+  validateRequestMiddleware({
+    params: z.object({ id: z.string() }).strict(),
+    query: z.object({ ids: z.string().optional() }).strict(),
+  }),
+  revisionController.getRevisionApproverRolesHandler,
+);
+
 /** Exported for middleware-boundary validation tests. */
 export const submitBodySchema = z
   .object({

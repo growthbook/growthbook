@@ -1,5 +1,9 @@
 import {
+  ExpandedMember,
+  Member,
+  MemberSummary,
   OrganizationInterface,
+  TeamSummary,
   UserPermissions,
 } from "shared/types/organization";
 import { TeamInterface } from "shared/types/team";
@@ -140,6 +144,42 @@ export function getKeyPermissionsForRequest({
     ),
     getUserPermissions({ id: requesterId }, org, teams, restrictedProjects),
   );
+}
+
+export function summarizeMembersForViewer({
+  viewerId,
+  members,
+  rawMembers,
+  teams,
+}: {
+  viewerId: string;
+  members: ExpandedMember[];
+  rawMembers: Member[];
+  teams: TeamInterface[];
+}): {
+  members: (ExpandedMember | MemberSummary)[];
+  rawMembers: (Member | Pick<Member, "id">)[];
+  teams: (TeamInterface | TeamSummary)[];
+} {
+  const viewerTeams = new Set(
+    rawMembers.find((m) => m.id === viewerId)?.teams ?? [],
+  );
+  return {
+    members: members.map((m) =>
+      m.id === viewerId ? m : { id: m.id, name: m.name, email: m.email },
+    ),
+    rawMembers: rawMembers.map((m) => (m.id === viewerId ? m : { id: m.id })),
+    teams: teams.map((t) =>
+      viewerTeams.has(t.id)
+        ? { ...t, members: [viewerId] }
+        : {
+            id: t.id,
+            name: t.name,
+            description: t.description,
+            defaultProject: t.defaultProject,
+          },
+    ),
+  };
 }
 
 // Strips the separators people paste around addresses (whitespace, `;`, `,`).

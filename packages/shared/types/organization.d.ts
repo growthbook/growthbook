@@ -162,6 +162,13 @@ export type ExpandedMemberInfo = z.infer<
 
 export type ExpandedMember = z.infer<typeof expandedMember>;
 
+// GET /organization's view of others for a viewer who can't manage members
+export type MemberSummary = Pick<ExpandedMember, "id" | "name" | "email">;
+export type TeamSummary = Pick<
+  TeamInterface,
+  "id" | "name" | "description" | "defaultProject" | "members"
+>;
+
 export interface NorthStarMetric {
   //enabled: boolean;
   title: string;
@@ -582,8 +589,11 @@ export type NamespaceUsage = Record<
 
 export type GetOrganizationResponse = {
   status: 200;
-  organization: OrganizationInterface;
-  members: ExpandedMember[];
+  organization: Omit<OrganizationInterface, "members"> & {
+    members: (Member | Pick<Member, "id">)[];
+  };
+  // The viewer's own entry is always complete
+  members: (ExpandedMember | MemberSummary)[];
   seatsInUse: number;
   roles: Role[];
   agreements: AgreementType[];
@@ -598,7 +608,7 @@ export type GetOrganizationResponse = {
   subscription: SubscriptionInfo | null;
   licenseKey?: string;
   currentUserPermissions: UserPermissions;
-  teams: TeamInterface[];
+  teams: (TeamInterface | TeamSummary)[];
   watching: {
     experiments: string[];
     features: string[];
