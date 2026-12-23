@@ -27,12 +27,13 @@ import {
 } from "back-end/src/enterprise/sandbox/sandbox-eval";
 import { getExperimentLaunchChecklist } from "back-end/src/models/ExperimentLaunchChecklistModel";
 import {
+  assertAutoExperimentsCanStart,
   getExperimentById,
   updateExperiment,
 } from "back-end/src/models/ExperimentModel";
 import { queueExperimentProcessScoreUpdate } from "back-end/src/jobs/updateExperimentProcessScores";
 import { logger } from "back-end/src/util/logger";
-import { findSDKConnectionsByOrganization } from "back-end/src/models/SdkConnectionModel";
+import { findServingSDKConnections } from "back-end/src/models/SdkConnectionModel";
 import { findVisualChangesetsByExperiment } from "back-end/src/models/VisualChangesetModel";
 import { ReqContext } from "back-end/types/request";
 import { flagBypass } from "back-end/src/services/featurePublishGates";
@@ -64,6 +65,7 @@ import {
   ChecklistIncompleteError,
   ConflictError,
   InvalidStatusError,
+  NotFoundError,
   PendingDraftPublishFailedError,
 } from "back-end/src/util/errors";
 import {
@@ -208,7 +210,7 @@ export async function getExperimentStartChecklistStatus(
         experiment,
         arming ? { publisher: context } : {},
       ),
-      findSDKConnectionsByOrganization(context),
+      findServingSDKConnections(context),
       findVisualChangesetsByExperiment(experiment.id, context.org.id),
       context.models.urlRedirects.findByExperiment(experiment.id),
     ]);
@@ -247,7 +249,7 @@ async function loadAndValidateExperimentForStatusChange(
 ) {
   const experiment = await getExperimentById(context, experimentId);
   if (!experiment) {
-    throw new Error("Could not find experiment");
+    throw new NotFoundError("Could not find experiment");
   }
   if (experiment.organization !== context.org.id) {
     throw new Error("You do not have access to this experiment");
@@ -660,6 +662,8 @@ export async function assertStartAllowed(
   experiment: ExperimentInterface,
   options: Parameters<typeof planStartGates>[2],
 ): Promise<StartPlan> {
+  // Also checked on the write; here so a refused start publishes no drafts.
+  await assertAutoExperimentsCanStart(context, experiment);
   await assertCanPublishPendingFeatureDrafts(context, experiment);
   const plan = await planStartGates(context, experiment, options);
   assertStartNotBlocked(plan);
@@ -672,6 +676,7 @@ export async function assertScheduledStartNotHardBlocked(
   experiment: ExperimentInterface,
   bypassApproval = false,
 ): Promise<void> {
+  await assertAutoExperimentsCanStart(context, experiment);
   assertStartNotBlocked(
     await planStartGates(context, experiment, {
       when: "fire",

@@ -43,6 +43,7 @@ export function OfficialBadge({
   showOfficialLabel,
   color,
   leftGap,
+  iconSize = "1em",
   ...marginProps
 }: {
   type: string;
@@ -55,6 +56,8 @@ export function OfficialBadge({
   showOfficialLabel?: boolean;
   color?: string;
   leftGap?: boolean;
+  // Smaller than the text beside a large heading.
+  iconSize?: string;
 } & MarginProps) {
   if (!managedBy) {
     if (leftGap)
@@ -70,7 +73,12 @@ export function OfficialBadge({
   }
 
   return (
-    <Box display="inline" className="text-purple mr-1" {...marginProps}>
+    // An mr given replaces the default gap, which Bootstrap marks important.
+    <Box
+      display="inline"
+      className={clsx("text-purple", marginProps.mr === undefined && "mr-1")}
+      {...marginProps}
+    >
       <Tooltip
         usePortal={usePortal}
         body={
@@ -98,22 +106,23 @@ export function OfficialBadge({
                   {type}
                 </span>
               </h4>
-              This {type} is being managed by{" "}
               {managedBy === "config" ? (
                 <>
-                  a <code>config.yml</code> file
+                  This {type} is managed in a <code>config.yml</code> file
                 </>
               ) : managedBy === "admin" ? (
-                <>admins.</>
+                <>
+                  Only admins and people with the Manage Official Resources
+                  policy can change this {type}
+                </>
               ) : managedBy === "dbt" ? (
                 <>
-                  dbt. It is read-only and cannot be modified from within
-                  GrowthBook.
+                  This {type} is managed in dbt and can&apos;t be changed here
                 </>
               ) : (
                 <>
-                  the API. It is read-only and cannot be modified from within
-                  GrowthBook.
+                  This {type} is managed through the API and can&apos;t be
+                  changed here
                 </>
               )}
             </>
@@ -122,7 +131,7 @@ export function OfficialBadge({
       >
         <HiBadgeCheck
           style={{
-            fontSize: "1em",
+            fontSize: iconSize,
             lineHeight: "1em",
             marginTop: "-2px",
             marginLeft: leftGap ? "4px" : "0px",

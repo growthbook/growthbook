@@ -1,0 +1,17 @@
+.remove {
+  opacity: 0;
+  transition: opacity 0.1s ease-in-out;
+
+  .row:hover &,
+  .row:focus-within &,
+  &:focus-visible {
+    opacity: 1;
+  }
+}
+
+// Touch screens have no hover, so it would never show.
+@media (hover: none) {
+  .remove {
+    opacity: 1;
+  }
+}

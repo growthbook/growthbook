@@ -17,8 +17,19 @@ import {
   getMetricPreviewConfig,
   getMetricPreviewUnits,
 } from "@/components/FactTables/MetricEditor/metricPreview";
-import { pollDelayForExploration } from "@/enterprise/components/Dashboards/DashboardEditor/DashboardBlock/ProductAnalyticsExplorerBlock";
+import { explorationPollDelayMs } from "@/enterprise/components/ProductAnalytics/util";
 import { MetricSeriesPoint } from "./impactData";
+
+// Back off while the exploration runs; stop once it's done or gone
+function pollDelayForExploration(
+  exploration: ProductAnalyticsExploration | undefined | null,
+): number {
+  if (exploration?.status !== "running") return 0;
+  const started = exploration.runStarted
+    ? new Date(exploration.runStarted).getTime()
+    : Date.now();
+  return explorationPollDelayMs(Math.floor((Date.now() - started) / 1000));
+}
 
 // Scaled impact exists only for these, so they're the only ones charted
 const CHARTABLE_TYPES: FactMetricInterface["metricType"][] = [
@@ -77,13 +88,21 @@ function toSeries(
           DAY_MS,
         1 / 24,
       );
+      // No population, so no population count
+      const value = getEffectiveMetricValue(
+        cell,
+        {
+          showAs: perUnit ? "per_unit" : "total",
+          isRatio: false,
+          isQuantile: false,
+        },
+        undefined,
+      );
+      if (value === null) return [];
       return [
         {
           date,
-          value: getEffectiveMetricValue(cell, {
-            showAs: perUnit ? "per_unit" : "total",
-            isRatio: false,
-          }),
+          value,
           total: (cell.numerator ?? 0) / days,
           end: bucketEnd,
         },

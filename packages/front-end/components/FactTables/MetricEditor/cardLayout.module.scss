@@ -1,0 +1,64 @@
+.partDivider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--gray-11);
+
+  > span {
+    display: grid;
+    place-items: center;
+    min-width: 28px;
+    height: 28px;
+    padding: 0 var(--space-2);
+    border: 1px solid var(--gray-a5);
+    border-radius: 999px;
+    background: var(--gray-a2);
+
+    // A circle for an icon, a pill for a word.
+    &:has(> svg) {
+      padding: 0;
+    }
+  }
+}
+
+// Just the icon, where the layout already says how the parts relate.
+.iconOnly {
+  > span {
+    border: 0;
+    background: none;
+  }
+}
+
+// Once the editor stacks its rows' labels (SetupFieldRow's `setup-rows`
+// container), a part's label goes above its card too: the card's first row no
+// longer needs matching, and joins and buttons start at the left edge.
+.partLabel {
+  padding-top: var(--space-4);
+}
+
+.partInset {
+  padding-left: calc(180px + var(--space-4));
+}
+
+// Stacked as SetupFieldRow.module.scss stacks the editor's rows.
+@mixin stacked {
+  .partLabel {
+    width: 100% !important;
+    padding-top: 0;
+  }
+
+  .partInset {
+    padding-left: 0;
+  }
+}
+
+@container setup-rows (max-width: 659px) {
+  @include stacked;
+}
+
+// Only inside an editor that stacks its rows (data-stacks-setup-rows).
+@media (max-width: 1180px) {
+  :global([data-stacks-setup-rows]) {
+    @include stacked;
+  }
+}

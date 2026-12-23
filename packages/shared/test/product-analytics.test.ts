@@ -1,12 +1,12 @@
 import {
+  buildFactTableStepQueryInput,
   calculateProductAnalyticsDateRange,
   generateProductAnalyticsSQL,
-  transformProductAnalyticsRowsToResult,
 } from "shared/enterprise";
 import { format, createLikeStringMatchFn } from "shared/sql";
 import {
   ExplorationConfig,
-  PopulationValue,
+  FactTablePopulationStep,
   ProductAnalyticsDimension,
 } from "shared/validators";
 import { SqlDialect } from "shared/types/sql";
@@ -1664,18 +1664,15 @@ describe("productAnalytics", () => {
   });
 
   describe("population datasets", () => {
-    const populationValue = (
-      overrides: Partial<PopulationValue> = {},
-    ): PopulationValue => ({
-      type: "population",
-      name: "Big spenders",
-      unit: "user_id",
+    const populationStep = (
+      overrides: Partial<FactTablePopulationStep> = {},
+    ): FactTablePopulationStep => ({
       source: { type: "factTable", factTableId: "orders" },
       rowFilters: [{ operator: ">", column: "revenue", values: ["10"] }],
       ...overrides,
     });
     const populationConfig = (
-      values: PopulationValue[] = [populationValue()],
+      step: FactTablePopulationStep = populationStep(),
       overrides: Partial<
         Pick<ExplorationConfig, "dateRange" | "dimensions">
       > = {},
@@ -1694,22 +1691,28 @@ describe("productAnalytics", () => {
         { dimensionType: "date", column: null, dateGranularity: "day" },
       ],
       ...overrides,
-      dataset: { type: "population", values },
+      dataset: { type: "population", unit: "user_id", steps: [step] },
     });
-    const countAtLeastThree = populationValue({
+    const generate = (
+      step: FactTablePopulationStep = populationStep(),
+      overrides: Parameters<typeof populationConfig>[1] = {},
+    ) =>
+      generateProductAnalyticsSQL(
+        populationConfig(step, overrides),
+        factTableMap,
+        metricMap,
+        helpers,
+        datasource,
+        buildFactTableStepQueryInput(step, "user_id"),
+      );
+    const countAtLeastThree = populationStep({
       rowFilters: [],
       aggregateFilter: ">=3",
       aggregateFilterColumn: "$$count",
     });
 
     it("counts each matching unit once per date bucket", () => {
-      const { sql, orderedMetricIds } = generateProductAnalyticsSQL(
-        populationConfig(),
-        factTableMap,
-        metricMap,
-        helpers,
-        datasource,
-      );
+      const { sql, orderedMetricIds } = generate();
 
       expect(orderedMetricIds).toEqual(["population_0"]);
       expect(sql).toMatch(
@@ -1721,13 +1724,7 @@ describe("productAnalytics", () => {
     });
 
     it("applies the aggregate filter per unit within each date bucket", () => {
-      const { sql } = generateProductAnalyticsSQL(
-        populationConfig([countAtLeastThree]),
-        factTableMap,
-        metricMap,
-        helpers,
-        datasource,
-      );
+      const { sql } = generate(countAtLeastThree);
 
       expect(sql).toMatch(
         /SELECT\s+unit0,\s+dimension0,\s+CASE\s+WHEN \(SUM\(m0\) >= 3\) THEN 1\s+ELSE NULL\s+END AS m0\s+FROM\s+_factTable0_rows\s+GROUP BY\s+unit0,\s+dimension0/,
@@ -1742,18 +1739,12 @@ describe("productAnalytics", () => {
         lookbackValue: null,
         lookbackUnit: null,
       };
-      const { sql } = generateProductAnalyticsSQL(
-        populationConfig([countAtLeastThree], {
-          dateRange,
-          dimensions: [
-            { dimensionType: "date", column: null, dateGranularity: "week" },
-          ],
-        }),
-        factTableMap,
-        metricMap,
-        helpers,
-        datasource,
-      );
+      const { sql } = generate(countAtLeastThree, {
+        dateRange,
+        dimensions: [
+          { dimensionType: "date", column: null, dateGranularity: "week" },
+        ],
+      });
 
       const { startDate } = calculateProductAnalyticsDateRange(dateRange);
       expect(sql).toContain(`timestamp >= ${helpers.toTimestamp(startDate)}`);
@@ -1766,81 +1757,16 @@ describe("productAnalytics", () => {
       );
     });
 
-    it("counts each value as its own series", () => {
-      const { sql, orderedMetricIds } = generateProductAnalyticsSQL(
-        populationConfig([
-          populationValue(),
-          populationValue({
-            name: "Repeat visitors",
-            unit: "anonymous_id",
-            rowFilters: [],
-            aggregateFilter: ">=3",
-            aggregateFilterColumn: "$$count",
-          }),
-        ]),
-        factTableMap,
-        metricMap,
-        helpers,
-        datasource,
-      );
-
-      expect(orderedMetricIds).toEqual(["population_0", "population_1"]);
-      expect(sql).toMatch(
-        /SELECT\s+unit0,\s+dimension0,\s+MAX\(m0\) AS m0\s+FROM\s+_factTable0_rows\s+GROUP BY\s+unit0,\s+dimension0/,
-      );
-      expect(sql).toMatch(
-        /SELECT\s+unit1,\s+dimension0,\s+CASE\s+WHEN \(SUM\(m1\) >= 3\) THEN 1\s+ELSE NULL\s+END AS m1\s+FROM\s+_factTable0_rows\s+GROUP BY\s+unit1,\s+dimension0/,
-      );
-    });
-
-    it("preserves population labels with interleaved fact tables", () => {
-      const orders = factTableMap.get("orders")!;
-      const tables = new Map(factTableMap);
-      tables.set("other_orders", { ...orders, id: "other_orders" });
-      const config = populationConfig([
-        populationValue(),
-        populationValue({
-          source: { type: "factTable", factTableId: "other_orders" },
-        }),
-        populationValue(),
-      ]);
-      const { orderedMetricIds } = generateProductAnalyticsSQL(
-        config,
-        tables,
-        metricMap,
-        helpers,
-        datasource,
-      );
-      const result = transformProductAnalyticsRowsToResult(
-        config,
-        [
-          {
-            dimension0: "2026-10-22",
-            m0_numerator: 10,
-            m1_numerator: 20,
-            m2_numerator: 30,
-          },
-        ],
-        orderedMetricIds,
-      );
-
-      expect(result.rows[0].values).toEqual([
-        expect.objectContaining({ metricId: "population_0", numerator: 10 }),
-        expect.objectContaining({ metricId: "population_1", numerator: 20 }),
-        expect.objectContaining({ metricId: "population_2", numerator: 30 }),
-      ]);
-    });
-
-    it("requires a unit on every value", () => {
+    it("requires the population to be resolved", () => {
       expect(() =>
         generateProductAnalyticsSQL(
-          populationConfig([populationValue({ unit: null })]),
+          populationConfig(),
           factTableMap,
           metricMap,
           helpers,
           datasource,
         ),
-      ).toThrow("Population unit is required");
+      ).toThrow("The population was not resolved");
     });
   });
 });

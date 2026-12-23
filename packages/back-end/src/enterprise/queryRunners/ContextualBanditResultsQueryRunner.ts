@@ -35,9 +35,11 @@ import { hasUsableContextualBanditTargeting } from "back-end/src/integrations/sq
 import { logger } from "back-end/src/util/logger";
 import {
   ContextualBanditResult,
+  detectUnknownContextualVariations,
   runContextualStatsEngine,
 } from "back-end/src/enterprise/services/contextualBanditStats";
-import { QueryMap, QueryRunner } from "back-end/src/queryRunners/QueryRunner";
+import { QueryRunner } from "back-end/src/queryRunners/QueryRunner";
+import { QueryMap } from "back-end/src/queryRunners/QueryExecutor";
 import { chi2pvalue } from "back-end/src/util/stats";
 import { analyzeExperimentTraffic } from "back-end/src/services/stats";
 
@@ -63,6 +65,7 @@ export type ContextualBanditQueryRunResult = ContextualBanditResult & {
   srm?: ContextualBanditSrmResult;
   multipleExposures?: number;
   traffic?: ExperimentSnapshotTraffic;
+  unknownVariations?: string[];
 };
 
 /** Name of the decision-metric sub-query; shared by `startQueries` and `runAnalysis`. */
@@ -101,12 +104,16 @@ export class ContextualBanditResultsQueryRunner extends QueryRunner<
 
     const cb = await this.loadCbDoc();
 
+    const identifierQuote = getIntegrationIdentifierQuote(this.integration);
+
     // TODO(query-runner): remove need for snapshotSettings
     const expSnapshotSettings = buildSnapshotSettingsForCb(
       this.snapshotSettings,
+      identifierQuote,
     );
     const cbUnitsSettings = buildUnitsQuerySettingsFromCb(
       this.snapshotSettings,
+      identifierQuote,
     );
 
     if (!hasUsableContextualBanditTargeting(cbUnitsSettings)) {
@@ -206,7 +213,7 @@ export class ContextualBanditResultsQueryRunner extends QueryRunner<
 
     const canComputeSrm = queryHasContextualBanditSrmColumns(
       cbUnitsSettings.exposureQuery.query,
-      getIntegrationIdentifierQuote(this.integration),
+      identifierQuote,
     );
     if (!canComputeSrm) {
       logger.info(
@@ -297,6 +304,7 @@ export class ContextualBanditResultsQueryRunner extends QueryRunner<
 
     const expSnapshotSettings = buildSnapshotSettingsForCb(
       this.snapshotSettings,
+      getIntegrationIdentifierQuote(this.integration),
     );
 
     // Traffic rows are tagged with the variation key (emitted by the assignment query),
@@ -355,7 +363,12 @@ export class ContextualBanditResultsQueryRunner extends QueryRunner<
       phaseLengthDays: windowLengthDays,
     });
 
-    return { ...analysis, srm, multipleExposures, traffic };
+    const unknownVariations = detectUnknownContextualVariations(
+      rows,
+      cb.variations,
+    );
+
+    return { ...analysis, srm, multipleExposures, traffic, unknownVariations };
   }
 
   private extractTraffic(
@@ -530,6 +543,8 @@ export class ContextualBanditResultsQueryRunner extends QueryRunner<
         effectiveStatus === "partially-succeeded") &&
       result
     ) {
+      updates.unknownVariations = result.unknownVariations ?? [];
+
       const latest = await this.getLatestModel();
       if (!latest.contextualBanditEventId) {
         const cbe = await persistContextualBanditEvent(

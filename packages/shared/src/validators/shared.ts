@@ -238,7 +238,7 @@ export const ignoreWarningsBodyField = z
   .boolean()
   .optional()
   .describe(
-    `Set to true to acknowledge the warnings listed in a blocked response and continue. This covers experiment guards, locked dependents, and references affected by an archive. When the organization treats schema failures as warnings, it also covers schema and invariant warnings. It never bypasses a rejected Custom Hook. On revision publish endpoints, it can also force-publish an out-of-date draft when the caller has Bypass draft approvals access. ${HUMAN_OVERRIDE_NOTE}`,
+    `Set to true to acknowledge the warnings listed in a blocked response and continue. This covers experiment guards, locked dependents, references affected by an archive, and ramp template metrics a rule's identifier can't analyze. When the organization treats schema failures as warnings, it also covers schema and invariant warnings. It never bypasses a rejected Custom Hook. On revision publish endpoints, it can also force-publish an out-of-date draft when the caller has Bypass draft approvals access. ${HUMAN_OVERRIDE_NOTE}`,
   );
 export const skipSchemaValidationBodyField = z
   .boolean()
@@ -275,6 +275,31 @@ export const bypassApprovalPublishBodyField = z
   .describe(
     "Deprecated and ignored. Approval is bypassed automatically when the caller has Bypass draft approvals access for this resource or when the organization enables the REST API approval bypass. Otherwise, the revision must be approved before it can be published.",
   );
+
+// Direct REST writes to an SDK Connection, or to its webhooks, while an
+// approval rule covers it.
+export const sdkConnectionBypassApprovalBodyField = z
+  .boolean()
+  .optional()
+  .describe(
+    "Set to true to write directly to the live SDK Connection without approval. The caller must have Bypass draft approvals access in the SDK Connection's Projects, unless the organization enables the REST API approval bypass. This field has no effect when approval is not required.",
+  );
+
+// The ways past a Custom Hook, on every SDK Connection write that runs one.
+export const sdkConnectionHookOverrideFields = {
+  ignoreWarnings: z
+    .boolean()
+    .optional()
+    .describe(
+      `Set to true to continue past a warning: one raised by a Custom Hook, or a webhook that references a secret that doesn't exist. On publish, it also force-publishes an out-of-date draft when the caller has Bypass draft approvals access. It never clears a Custom Hook rejection. ${HUMAN_OVERRIDE_NOTE}`,
+    ),
+  skipHooks: z
+    .boolean()
+    .optional()
+    .describe(
+      `Set to true to continue despite a Custom Hook rejection. The caller must have Bypass draft approvals access for SDK Connections in every Project. Otherwise, this field is ignored. ${HUMAN_OVERRIDE_NOTE}`,
+    ),
+};
 
 /**
  * The closed set of bypass sources a response may report: a request field

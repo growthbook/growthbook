@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { reconcileInlineFilterPrompts } from "shared/experiments";
-import { Box, Flex, TextField } from "@radix-ui/themes";
+import { Box, Flex, IconButton, TextField } from "@radix-ui/themes";
 import {
   PiCaretDown,
   PiCaretRight,
@@ -8,9 +8,7 @@ import {
   PiPencilSimple,
   PiPlus,
   PiUserFill,
-  PiX,
 } from "react-icons/pi";
-import Collapsible from "react-collapsible";
 import {
   ConversionWindow,
   ExplorationConfig,
@@ -21,8 +19,11 @@ import { RowFilter } from "shared/types/fact-table";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import SelectField from "@/components/Forms/SelectField";
 import Button from "@/ui/Button";
+import Collapse from "@/ui/Collapse";
 import Text from "@/ui/Text";
 import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
+import FunnelStepDragHandle from "@/components/FactTables/FunnelStepDragHandle";
+import FunnelStepActionsMenu from "@/components/FactTables/FunnelStepActionsMenu";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import { useExplorerContext } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
 import Field from "@/components/Forms/Field";
@@ -34,6 +35,9 @@ import {
 import { factTableToColumnSource } from "@/components/FactTables/rowFilterUtils";
 import { ExplorerRowFilterInput } from "./ExplorerRowFilterInput";
 import styles from "./ValueCard.module.scss";
+
+// Undo Radix ghost negative margins so the 4px gap shows.
+const HEADER_BUTTON_STYLE: React.CSSProperties = { margin: 0 };
 
 const CONVERSION_WINDOW_UNITS: ConversionWindow["unit"][] = [
   "minutes",
@@ -71,10 +75,13 @@ interface Props {
   /** Delete handler lives in the parent so it can keep the per-step
    *  collapse state aligned with the underlying steps array. */
   onDelete: (index: number) => void;
+  onInsert: (atIndex: number) => void;
+  canAddStep: boolean;
+  dragHandleProps?: React.HTMLAttributes<HTMLElement>;
   /** Intersection of user id types across all steps; step 1 shows the unit
    *  picker beside Add Filter when non-empty. */
   funnelUnitOptions: string[];
-  /** `react-collapsible` duration (ms). Use `0` for programmatic batch collapses. */
+  /** Collapse duration (ms). Use `0` for programmatic batch collapses. */
   collapsibleTransitionMs?: number;
 }
 
@@ -86,6 +93,9 @@ export default function FunnelStepCard({
   isCollapsed,
   onToggleCollapsed,
   onDelete,
+  onInsert,
+  canAddStep,
+  dragHandleProps,
   funnelUnitOptions,
   collapsibleTransitionMs = 100,
 }: Props) {
@@ -221,13 +231,17 @@ export default function FunnelStepCard({
         backgroundColor: "var(--color-panel-translucent)",
       }}
     >
-      <Flex justify="between" align="center">
+      <Flex justify="between" align="center" gap="1">
         <Flex
           align="center"
           gap="2"
           className={styles.titleGroup}
           style={{ minWidth: 0, flex: 1 }}
         >
+          <FunnelStepDragHandle
+            handleProps={dragHandleProps}
+            label={step.name}
+          />
           <Box style={{ flexShrink: 0 }}>
             <Text size="sm" color="text-low">
               {index + 1}.
@@ -265,36 +279,43 @@ export default function FunnelStepCard({
                   {step.name}
                 </Text>
               </Box>
-              <Button
+              <IconButton
                 className={styles.editBtn}
                 variant="ghost"
-                size="sm"
+                size="1"
+                radius="full"
+                style={HEADER_BUTTON_STYLE}
                 onClick={handleStartNameEdit}
+                aria-label="Edit name"
                 title="Edit name"
               >
                 <PiPencilSimple size={14} />
-              </Button>
+              </IconButton>
             </>
           )}
         </Flex>
-        <Flex align="center" style={{ flexShrink: 0 }}>
-          <Button
+        <Flex align="center" gap="1" style={{ flexShrink: 0 }}>
+          <IconButton
             variant="ghost"
-            size="sm"
+            size="1"
+            radius="full"
+            style={HEADER_BUTTON_STYLE}
             onClick={onToggleCollapsed}
+            aria-label={isCollapsed ? "Expand" : "Collapse"}
             title={isCollapsed ? "Expand" : "Collapse"}
           >
             {isCollapsed ? <PiCaretDown size={14} /> : <PiCaretUp size={14} />}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={steps.length === 1}
-            onClick={() => onDelete(index)}
-            title="Delete step"
-          >
-            <PiX size={14} />
-          </Button>
+          </IconButton>
+          <FunnelStepActionsMenu
+            rowFilters={step.rowFilters}
+            canInsertAbove={canAddStep && index > 0}
+            canInsertBelow={canAddStep}
+            canDelete={steps.length > 1}
+            onInsertAbove={() => onInsert(index)}
+            onInsertBelow={() => onInsert(index + 1)}
+            onDelete={() => onDelete(index)}
+            triggerStyle={HEADER_BUTTON_STYLE}
+          />
         </Flex>
       </Flex>
       {isCollapsed && collapsedSubline && (
@@ -315,12 +336,7 @@ export default function FunnelStepCard({
           </Text>
         </Box>
       )}
-      <Collapsible
-        open={!isCollapsed}
-        trigger=""
-        triggerDisabled
-        transitionTime={collapsibleTransitionMs}
-      >
+      <Collapse open={!isCollapsed} duration={collapsibleTransitionMs}>
         <Box mt="2">
           {/* Fact-table picker / inheritance row */}
           {index === 0 || overrideOpen ? (
@@ -329,6 +345,7 @@ export default function FunnelStepCard({
                 Fact Table
               </Text>
               <SelectField
+                aria-label="Fact table"
                 value={step.factTableId}
                 onChange={handleFactTableChange}
                 options={availableFactTables.map((ft) => ({
@@ -444,12 +461,7 @@ export default function FunnelStepCard({
                   </Flex>
                 </Button>
               </Flex>
-              <Collapsible
-                transitionTime={100}
-                open={advancedOpen}
-                trigger=""
-                triggerDisabled
-              >
+              <Collapse open={advancedOpen} duration={100}>
                 <Flex direction="column" gap="2" mt="1">
                   <Checkbox
                     label="Optional step"
@@ -521,11 +533,11 @@ export default function FunnelStepCard({
                     </Button>
                   )}
                 </Flex>
-              </Collapsible>
+              </Collapse>
             </Flex>
           )}
         </Box>
-      </Collapsible>
+      </Collapse>
     </Box>
   );
 }

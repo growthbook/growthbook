@@ -1,4 +1,4 @@
-import { NO_ENVIRONMENT_BINDING } from "shared/permissions";
+import { NO_ENVIRONMENT_BINDING, Policy } from "shared/permissions";
 import {
   OrganizationInterface,
   UserPermission,
@@ -63,7 +63,7 @@ describe("Role permissions", () => {
     expect(p.canCreateArchetype(projectsResource)).toBe(false);
     expect(p.canCreateAttribute(projectsResource)).toBe(false);
     expect(p.canCreateDataSource(projectsResource)).toBe(false);
-    expect(p.canCreateDimension()).toBe(false);
+    expect(p.canCreateDimension({})).toBe(false);
     expect(p.canCreateEventWebhook(eventWebhook)).toBe(false);
     expect(p.canCreateExperiment(projectResource)).toBe(false);
     expect(p.canCreateFactMetric(projectsResource)).toBe(false);
@@ -85,7 +85,7 @@ describe("Role permissions", () => {
     expect(p.canDeleteArchetype(projectsResource)).toBe(false);
     expect(p.canDeleteAttribute(projectsResource)).toBe(false);
     expect(p.canDeleteDataSource(projectsResource)).toBe(false);
-    expect(p.canDeleteDimension()).toBe(false);
+    expect(p.canDeleteDimension({})).toBe(false);
     expect(p.canDeleteEventWebhook(eventWebhook)).toBe(false);
     expect(p.canDeleteExperiment(projectResource)).toBe(false);
     expect(p.canDeleteFactMetric(projectsResource)).toBe(false);
@@ -127,7 +127,7 @@ describe("Role permissions", () => {
     expect(p.canUpdateAttribute(projectsResource, updates)).toBe(false);
     expect(p.canUpdateDataSourceParams(projectsResource)).toBe(false);
     expect(p.canUpdateDataSourceSettings(projectsResource)).toBe(false);
-    expect(p.canUpdateDimension()).toBe(false);
+    expect(p.canUpdateDimension({}, {})).toBe(false);
     expect(p.canUpdateEventWebhook(eventWebhook, updates)).toBe(false);
     expect(p.canUpdateExperiment(projectResource, updates)).toBe(false);
     expect(p.canUpdateFactMetric(projectsResource, updates)).toBe(false);
@@ -199,7 +199,7 @@ describe("Role permissions", () => {
     expect(p.canCreateArchetype(projectsResource)).toBe(false);
     expect(p.canCreateAttribute(projectsResource)).toBe(false);
     expect(p.canCreateDataSource(projectsResource)).toBe(false);
-    expect(p.canCreateDimension()).toBe(false);
+    expect(p.canCreateDimension({})).toBe(false);
     expect(p.canCreateEventWebhook(eventWebhook)).toBe(false);
     expect(p.canCreateExperiment(projectResource)).toBe(false);
     expect(p.canCreateFactMetric(projectsResource)).toBe(false);
@@ -221,7 +221,7 @@ describe("Role permissions", () => {
     expect(p.canDeleteArchetype(projectsResource)).toBe(false);
     expect(p.canDeleteAttribute(projectsResource)).toBe(false);
     expect(p.canDeleteDataSource(projectsResource)).toBe(false);
-    expect(p.canDeleteDimension()).toBe(false);
+    expect(p.canDeleteDimension({})).toBe(false);
     expect(p.canDeleteEventWebhook(eventWebhook)).toBe(false);
     expect(p.canDeleteExperiment(projectResource)).toBe(false);
     expect(p.canDeleteFactMetric(projectsResource)).toBe(false);
@@ -264,7 +264,7 @@ describe("Role permissions", () => {
     expect(p.canUpdateAttribute(projectsResource, updates)).toBe(false);
     expect(p.canUpdateDataSourceParams(projectsResource)).toBe(false);
     expect(p.canUpdateDataSourceSettings(projectsResource)).toBe(false);
-    expect(p.canUpdateDimension()).toBe(false);
+    expect(p.canUpdateDimension({}, {})).toBe(false);
     expect(p.canUpdateEventWebhook(eventWebhook, updates)).toBe(false);
     expect(p.canUpdateExperiment(projectResource, updates)).toBe(false);
     expect(p.canUpdateFactMetric(projectsResource, updates)).toBe(false);
@@ -336,7 +336,7 @@ describe("Role permissions", () => {
     expect(p.canCreateArchetype(projectsResource)).toBe(false);
     expect(p.canCreateAttribute(projectsResource)).toBe(false);
     expect(p.canCreateDataSource(projectsResource)).toBe(false);
-    expect(p.canCreateDimension()).toBe(false);
+    expect(p.canCreateDimension({})).toBe(false);
     expect(p.canCreateEventWebhook(eventWebhook)).toBe(false);
     expect(p.canCreateExperiment(projectResource)).toBe(false);
     expect(p.canCreateFactMetric(projectsResource)).toBe(false);
@@ -358,7 +358,7 @@ describe("Role permissions", () => {
     expect(p.canDeleteArchetype(projectsResource)).toBe(false);
     expect(p.canDeleteAttribute(projectsResource)).toBe(false);
     expect(p.canDeleteDataSource(projectsResource)).toBe(false);
-    expect(p.canDeleteDimension()).toBe(false);
+    expect(p.canDeleteDimension({})).toBe(false);
     expect(p.canDeleteEventWebhook(eventWebhook)).toBe(false);
     expect(p.canDeleteExperiment(projectResource)).toBe(false);
     expect(p.canDeleteFactMetric(projectsResource)).toBe(false);
@@ -401,7 +401,7 @@ describe("Role permissions", () => {
     expect(p.canUpdateAttribute(projectsResource, updates)).toBe(false);
     expect(p.canUpdateDataSourceParams(projectsResource)).toBe(false);
     expect(p.canUpdateDataSourceSettings(projectsResource)).toBe(false);
-    expect(p.canUpdateDimension()).toBe(false);
+    expect(p.canUpdateDimension({}, {})).toBe(false);
     expect(p.canUpdateEventWebhook(eventWebhook, updates)).toBe(false);
     expect(p.canUpdateExperiment(projectResource, updates)).toBe(false);
     expect(p.canUpdateFactMetric(projectsResource, updates)).toBe(false);
@@ -473,7 +473,7 @@ describe("Role permissions", () => {
     expect(p.canCreateArchetype(projectsResource)).toBe(false);
     expect(p.canCreateAttribute(projectsResource)).toBe(false);
     expect(p.canCreateDataSource(projectsResource)).toBe(false);
-    expect(p.canCreateDimension()).toBe(false);
+    expect(p.canCreateDimension({})).toBe(false);
     expect(p.canCreateEventWebhook(eventWebhook)).toBe(false);
     expect(p.canCreateExperiment(projectResource)).toBe(false);
     expect(p.canCreateFactMetric(projectsResource)).toBe(false);
@@ -495,7 +495,7 @@ describe("Role permissions", () => {
     expect(p.canDeleteArchetype(projectsResource)).toBe(false);
     expect(p.canDeleteAttribute(projectsResource)).toBe(false);
     expect(p.canDeleteDataSource(projectsResource)).toBe(false);
-    expect(p.canDeleteDimension()).toBe(false);
+    expect(p.canDeleteDimension({})).toBe(false);
     expect(p.canDeleteEventWebhook(eventWebhook)).toBe(false);
     expect(p.canDeleteExperiment(projectResource)).toBe(false);
     expect(p.canDeleteFactMetric(projectsResource)).toBe(false);
@@ -538,7 +538,7 @@ describe("Role permissions", () => {
     expect(p.canUpdateAttribute(projectsResource, updates)).toBe(false);
     expect(p.canUpdateDataSourceParams(projectsResource)).toBe(false);
     expect(p.canUpdateDataSourceSettings(projectsResource)).toBe(false);
-    expect(p.canUpdateDimension()).toBe(false);
+    expect(p.canUpdateDimension({}, {})).toBe(false);
     expect(p.canUpdateEventWebhook(eventWebhook, updates)).toBe(false);
     expect(p.canUpdateExperiment(projectResource, updates)).toBe(false);
     expect(p.canUpdateFactMetric(projectsResource, updates)).toBe(false);
@@ -610,7 +610,7 @@ describe("Role permissions", () => {
     expect(p.canCreateArchetype(projectsResource)).toBe(true);
     expect(p.canCreateAttribute(projectsResource)).toBe(true);
     expect(p.canCreateDataSource(projectsResource)).toBe(false);
-    expect(p.canCreateDimension()).toBe(false);
+    expect(p.canCreateDimension({})).toBe(false);
     expect(p.canCreateEventWebhook(eventWebhook)).toBe(false);
     expect(p.canCreateExperiment(projectResource)).toBe(false);
     expect(p.canCreateFactMetric(projectsResource)).toBe(false);
@@ -632,7 +632,7 @@ describe("Role permissions", () => {
     expect(p.canDeleteArchetype(projectsResource)).toBe(true);
     expect(p.canDeleteAttribute(projectsResource)).toBe(true);
     expect(p.canDeleteDataSource(projectsResource)).toBe(false);
-    expect(p.canDeleteDimension()).toBe(false);
+    expect(p.canDeleteDimension({})).toBe(false);
     expect(p.canDeleteEventWebhook(eventWebhook)).toBe(false);
     expect(p.canDeleteExperiment(projectResource)).toBe(false);
     expect(p.canDeleteFactMetric(projectsResource)).toBe(false);
@@ -675,7 +675,7 @@ describe("Role permissions", () => {
     expect(p.canUpdateAttribute(projectsResource, updates)).toBe(true);
     expect(p.canUpdateDataSourceParams(projectsResource)).toBe(false);
     expect(p.canUpdateDataSourceSettings(projectsResource)).toBe(false);
-    expect(p.canUpdateDimension()).toBe(false);
+    expect(p.canUpdateDimension({}, {})).toBe(false);
     expect(p.canUpdateEventWebhook(eventWebhook, updates)).toBe(false);
     expect(p.canUpdateExperiment(projectResource, updates)).toBe(false);
     expect(p.canUpdateFactMetric(projectsResource, updates)).toBe(false);
@@ -747,7 +747,7 @@ describe("Role permissions", () => {
     expect(p.canCreateArchetype(projectsResource)).toBe(false);
     expect(p.canCreateAttribute(projectsResource)).toBe(false);
     expect(p.canCreateDataSource(projectsResource)).toBe(false);
-    expect(p.canCreateDimension()).toBe(true);
+    expect(p.canCreateDimension({})).toBe(true);
     expect(p.canCreateEventWebhook(eventWebhook)).toBe(false);
     expect(p.canCreateExperiment(projectResource)).toBe(true);
     expect(p.canCreateFactMetric(projectsResource)).toBe(true);
@@ -769,7 +769,7 @@ describe("Role permissions", () => {
     expect(p.canDeleteArchetype(projectsResource)).toBe(false);
     expect(p.canDeleteAttribute(projectsResource)).toBe(false);
     expect(p.canDeleteDataSource(projectsResource)).toBe(false);
-    expect(p.canDeleteDimension()).toBe(true);
+    expect(p.canDeleteDimension({})).toBe(true);
     expect(p.canDeleteEventWebhook(eventWebhook)).toBe(false);
     expect(p.canDeleteExperiment(projectResource)).toBe(true);
     expect(p.canDeleteFactMetric(projectsResource)).toBe(true);
@@ -812,7 +812,7 @@ describe("Role permissions", () => {
     expect(p.canUpdateAttribute(projectsResource, updates)).toBe(false);
     expect(p.canUpdateDataSourceParams(projectsResource)).toBe(false);
     expect(p.canUpdateDataSourceSettings(projectsResource)).toBe(true);
-    expect(p.canUpdateDimension()).toBe(true);
+    expect(p.canUpdateDimension({}, {})).toBe(true);
     expect(p.canUpdateEventWebhook(eventWebhook, updates)).toBe(false);
     expect(p.canUpdateExperiment(projectResource, updates)).toBe(true);
     expect(p.canUpdateFactMetric(projectsResource, updates)).toBe(true);
@@ -884,7 +884,7 @@ describe("Role permissions", () => {
     expect(p.canCreateArchetype(projectsResource)).toBe(true);
     expect(p.canCreateAttribute(projectsResource)).toBe(true);
     expect(p.canCreateDataSource(projectsResource)).toBe(false);
-    expect(p.canCreateDimension()).toBe(true);
+    expect(p.canCreateDimension({})).toBe(true);
     expect(p.canCreateEventWebhook(eventWebhook)).toBe(false);
     expect(p.canCreateExperiment(projectResource)).toBe(true);
     expect(p.canCreateFactMetric(projectsResource)).toBe(true);
@@ -906,7 +906,7 @@ describe("Role permissions", () => {
     expect(p.canDeleteArchetype(projectsResource)).toBe(true);
     expect(p.canDeleteAttribute(projectsResource)).toBe(true);
     expect(p.canDeleteDataSource(projectsResource)).toBe(false);
-    expect(p.canDeleteDimension()).toBe(true);
+    expect(p.canDeleteDimension({})).toBe(true);
     expect(p.canDeleteEventWebhook(eventWebhook)).toBe(false);
     expect(p.canDeleteExperiment(projectResource)).toBe(true);
     expect(p.canDeleteFactMetric(projectsResource)).toBe(true);
@@ -949,7 +949,7 @@ describe("Role permissions", () => {
     expect(p.canUpdateAttribute(projectsResource, updates)).toBe(true);
     expect(p.canUpdateDataSourceParams(projectsResource)).toBe(false);
     expect(p.canUpdateDataSourceSettings(projectsResource)).toBe(true);
-    expect(p.canUpdateDimension()).toBe(true);
+    expect(p.canUpdateDimension({}, {})).toBe(true);
     expect(p.canUpdateEventWebhook(eventWebhook, updates)).toBe(false);
     expect(p.canUpdateExperiment(projectResource, updates)).toBe(true);
     expect(p.canUpdateFactMetric(projectsResource, updates)).toBe(true);
@@ -1021,7 +1021,7 @@ describe("Role permissions", () => {
     expect(p.canCreateArchetype(projectsResource)).toBe(true);
     expect(p.canCreateAttribute(projectsResource)).toBe(true);
     expect(p.canCreateDataSource(projectsResource)).toBe(true);
-    expect(p.canCreateDimension()).toBe(true);
+    expect(p.canCreateDimension({})).toBe(true);
     expect(p.canCreateEventWebhook(eventWebhook)).toBe(true);
     expect(p.canCreateExperiment(projectResource)).toBe(true);
     expect(p.canCreateFactMetric(projectsResource)).toBe(true);
@@ -1043,7 +1043,7 @@ describe("Role permissions", () => {
     expect(p.canDeleteArchetype(projectsResource)).toBe(true);
     expect(p.canDeleteAttribute(projectsResource)).toBe(true);
     expect(p.canDeleteDataSource(projectsResource)).toBe(true);
-    expect(p.canDeleteDimension()).toBe(true);
+    expect(p.canDeleteDimension({})).toBe(true);
     expect(p.canDeleteEventWebhook(eventWebhook)).toBe(true);
     expect(p.canDeleteExperiment(projectResource)).toBe(true);
     expect(p.canDeleteFactMetric(projectsResource)).toBe(true);
@@ -1086,7 +1086,7 @@ describe("Role permissions", () => {
     expect(p.canUpdateAttribute(projectsResource, updates)).toBe(true);
     expect(p.canUpdateDataSourceParams(projectsResource)).toBe(true);
     expect(p.canUpdateDataSourceSettings(projectsResource)).toBe(true);
-    expect(p.canUpdateDimension()).toBe(true);
+    expect(p.canUpdateDimension({}, {})).toBe(true);
     expect(p.canUpdateEventWebhook(eventWebhook, updates)).toBe(true);
     expect(p.canUpdateExperiment(projectResource, updates)).toBe(true);
     expect(p.canUpdateFactMetric(projectsResource, updates)).toBe(true);
@@ -1237,63 +1237,65 @@ describe("event webhook permissions", () => {
   });
 });
 
-describe("canManageFeatureCustomHooks", () => {
-  const testOrg: OrganizationInterface = {
-    id: "org_sktwi1id9l7z9xkjb",
-    name: "Test Org",
-    ownerEmail: "test@test.com",
-    url: "https://test.com",
-    dateCreated: new Date(),
-    invites: [],
-    members: [],
-    settings: {
-      environments: [{ id: "production", description: "" }],
-    },
+describe("SDK webhook permissions", () => {
+  const none: UserPermission = {
+    permissions: {},
+    limitAccessByEnvironment: false,
+    environments: [],
   };
 
-  function getPermissions(role: string) {
-    return new Permissions({
-      global: {
-        permissions: roleToPermissionMap(role, testOrg),
-        limitAccessByEnvironment: false,
-        environments: [],
+  it("take the SDK webhook permission, scoped by the connection", () => {
+    const p = new Permissions({
+      global: none,
+      projects: {
+        prj_a: {
+          permissions: { manageSDKWebhooks: true },
+          limitAccessByEnvironment: true,
+          environments: ["dev"],
+        },
       },
+    });
+    const connection = (project: string, environment: string) => ({
+      projects: [project],
+      environment,
+    });
+    expect(p.canManageSomeSDKWebhooks()).toBe(true);
+    expect(p.canUpdateSDKWebhook(connection("prj_a", "dev"))).toBe(true);
+    expect(p.canUpdateSDKWebhook(connection("prj_a", "prod"))).toBe(false);
+    expect(p.canUpdateSDKWebhook(connection("prj_b", "dev"))).toBe(false);
+    expect(p.canManageLegacySDKWebhooks()).toBe(false);
+  });
+
+  it("aren't opened by the event webhook permission", () => {
+    const p = new Permissions({
+      global: { ...none, permissions: { manageEventWebhooks: true } },
       projects: {},
     });
-  }
-
-  const featureResource = { project: "" };
-
-  it("lets admins manage feature hooks (they have manageFeatures)", () => {
-    expect(
-      getPermissions("admin").canManageFeatureCustomHooks(
-        featureResource,
-        NO_ENVIRONMENT_BINDING,
-      ),
-    ).toBe(true);
-  });
-
-  it("lets feature editors manage feature hooks", () => {
-    // engineer has manageFeatures
-    expect(
-      getPermissions("engineer").canManageFeatureCustomHooks(
-        featureResource,
-        NO_ENVIRONMENT_BINDING,
-      ),
-    ).toBe(true);
-  });
-
-  it("does not let users without feature edit access manage hooks", () => {
-    expect(
-      getPermissions("readonly").canManageFeatureCustomHooks(
-        featureResource,
-        NO_ENVIRONMENT_BINDING,
-      ),
-    ).toBe(false);
+    expect(p.canManageSomeSDKWebhooks()).toBe(false);
+    expect(p.canManageLegacySDKWebhooks()).toBe(true);
   });
 });
 
-describe("canManageExperimentCustomHooks", () => {
+describe("entity-scoped custom hooks", () => {
+  const rolePolicies: Record<string, Policy[]> = {
+    flagDrafter: ["ReadData", "FlagsEditDrafts"],
+    flagEveryPartButHooks: [
+      "FlagsCreate",
+      "FlagsEditDrafts",
+      "FlagsReview",
+      "FlagsPublish",
+      "FlagsRevert",
+      "FlagsDelete",
+      "FlagsTarget",
+    ],
+    flagHooks: ["FlagsCustomHooks"],
+    legacyFeatures: ["FeaturesFullAccess"],
+    legacyFeaturesBypass: ["FeaturesBypassApprovals"],
+    experimentEditor: ["ExperimentsEdit"],
+    experimentHooks: ["ExperimentsCustomHooks"],
+    holdouts: ["HoldoutsFullAccess"],
+    allHooks: ["CustomHooksFullAccess"],
+  };
   const testOrg: OrganizationInterface = {
     id: "org_sktwi1id9l7z9xkjb",
     name: "Test Org",
@@ -1302,46 +1304,72 @@ describe("canManageExperimentCustomHooks", () => {
     dateCreated: new Date(),
     invites: [],
     members: [],
+    customRoles: Object.entries(rolePolicies).map(([id, policies]) => ({
+      id,
+      description: "",
+      policies,
+    })),
     settings: {
       environments: [{ id: "production", description: "" }],
     },
   };
 
-  function getPermissions(role: string) {
-    return new Permissions({
-      global: {
-        permissions: roleToPermissionMap(role, testOrg),
-        limitAccessByEnvironment: false,
-        environments: [],
-      },
-      projects: {},
+  const grant = (role: string) => ({
+    permissions: roleToPermissionMap(role, testOrg),
+    limitAccessByEnvironment: false,
+    environments: [],
+  });
+  const globally = (role: string) =>
+    new Permissions({ global: grant(role), projects: {} });
+
+  it.each([
+    ["admin", true],
+    ["gbDefault_projectAdmin", true],
+    ["engineer", true],
+    ["experimenter", true],
+    ["analyst", false],
+    ["readonly", false],
+    ["flagDrafter", false],
+    ["flagEveryPartButHooks", false],
+    ["flagHooks", true],
+    ["legacyFeatures", true],
+    ["legacyFeaturesBypass", true],
+    ["experimentHooks", false],
+    ["allHooks", true],
+  ])("%s managing a Feature Flag's hooks: %s", (role, allowed) => {
+    expect(globally(role).canManageFeatureCustomHooks({ project: "" })).toBe(
+      allowed,
+    );
+  });
+
+  it.each([
+    ["admin", true],
+    ["gbDefault_projectAdmin", true],
+    ["analyst", true],
+    ["experimenter", true],
+    ["engineer", false],
+    ["readonly", false],
+    ["experimentEditor", false],
+    ["holdouts", false],
+    ["experimentHooks", true],
+    ["flagHooks", false],
+    ["allHooks", true],
+  ])("%s managing an experiment's hooks: %s", (role, allowed) => {
+    expect(globally(role).canManageExperimentCustomHooks({ project: "" })).toBe(
+      allowed,
+    );
+  });
+
+  it("limits a Project role to that Project's Feature Flags", () => {
+    const permissions = new Permissions({
+      global: grant("readonly"),
+      projects: { prj_a: grant("flagHooks") },
     });
-  }
-
-  const experimentResource = { project: "" };
-
-  it("lets admins manage experiment hooks", () => {
-    expect(
-      getPermissions("admin").canManageExperimentCustomHooks(
-        experimentResource,
-      ),
-    ).toBe(true);
-  });
-
-  it("lets experiment editors manage experiment hooks", () => {
-    expect(
-      getPermissions("experimenter").canManageExperimentCustomHooks(
-        experimentResource,
-      ),
-    ).toBe(true);
-  });
-
-  it("does not let users without experiment edit access manage hooks", () => {
-    expect(
-      getPermissions("readonly").canManageExperimentCustomHooks(
-        experimentResource,
-      ),
-    ).toBe(false);
+    const canManage = (project: string) =>
+      permissions.canManageFeatureCustomHooks({ project });
+    expect(canManage("prj_a")).toBe(true);
+    expect(canManage("prj_b")).toBe(false);
+    expect(canManage("")).toBe(false);
   });
 });
 
@@ -1795,5 +1823,41 @@ describe("assignment query permissions", () => {
     expect(
       p.canRunPastExperimentQuery({ projects: ["prj_a"] }, datasource),
     ).toBe(false);
+  });
+});
+
+describe("canViewCreatePopulation", () => {
+  const managePopulations: UserPermission = {
+    permissions: { managePopulations: true },
+    limitAccessByEnvironment: false,
+    environments: [],
+  };
+  const none: UserPermission = {
+    permissions: {},
+    limitAccessByEnvironment: false,
+    environments: [],
+  };
+  const allProjects = [{ id: "prj_a" }, { id: "prj_b" }];
+
+  it("checks the selected Project", () => {
+    const p = new Permissions({
+      global: none,
+      projects: { prj_a: managePopulations },
+    });
+    expect(p.canViewCreatePopulation("prj_a", allProjects)).toBe(true);
+    expect(p.canViewCreatePopulation("prj_b", allProjects)).toBe(false);
+  });
+
+  it("allows All Projects when the user can create in one Project", () => {
+    const p = new Permissions({
+      global: none,
+      projects: { prj_a: managePopulations },
+    });
+    expect(p.canViewCreatePopulation("", allProjects)).toBe(true);
+  });
+
+  it("blocks All Projects when the user can't create anywhere", () => {
+    const p = new Permissions({ global: none, projects: {} });
+    expect(p.canViewCreatePopulation("", allProjects)).toBe(false);
   });
 });

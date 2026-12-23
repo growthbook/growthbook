@@ -19,10 +19,12 @@ import { Box, Flex } from "@radix-ui/themes";
 import { PiLinkBold } from "react-icons/pi";
 import { datetime } from "shared/dates";
 import { useFeatureValue, useGrowthBook } from "@growthbook/growthbook-react";
-import { AppFeatures } from "shared/types/app-features";
 import { getDataSourceSqlDialect } from "shared/dialects";
+import { PHONE_QUERY } from "@/components/Layout/constants";
+import useMediaQuery from "@/hooks/useMediaQuery";
 import { isInterleavingEnabled } from "@/services/interleaving";
 import ManagedWarehouseNoEventsCallout from "@/components/ManagedWarehouse/ManagedWarehouseNoEventsCallout";
+import ManagedWarehouseActivity from "@/components/ManagedWarehouse/ManagedWarehouseActivity";
 import Link from "@/ui/Link";
 import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -63,6 +65,11 @@ import { FeatureEvaluationQueries } from "@/components/Settings/EditDataSource/F
 import Heading from "@/ui/Heading";
 import Metadata from "@/ui/Metadata";
 import Text from "@/ui/Text";
+import { hasGoogleAnalytics4ExposureQuery } from "@/services/datasources";
+import {
+  GA4_EVENTS_TEMPLATE,
+  getAllowedNewFactTableProjects,
+} from "@/services/factTables";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import HistoryTable from "@/components/HistoryTable";
 import EventForwarder from "@/components/Settings/EditDataSource/EventForwarder/EventForwarder";
@@ -94,7 +101,10 @@ const DATA_SOURCE_TABS = [
   "settings",
 ] as const;
 
-type DataSourceTab = (typeof DATA_SOURCE_TABS)[number] | "event-forwarder";
+type DataSourceTab =
+  | (typeof DATA_SOURCE_TABS)[number]
+  | "event-forwarder"
+  | "recent-events";
 
 // Used when Finish Setting Up is on the page, so Explore stays a normal
 // scrolling section instead of a viewport-locked panel.
@@ -225,6 +235,7 @@ const DataSourcePage: FC = () => {
   const router = useRouter();
   const pageRef = useRef<HTMLDivElement>(null);
   const explorerSlotRef = useRef<HTMLDivElement>(null);
+  const isPhone = useMediaQuery(PHONE_QUERY);
   const [pageHeight, setPageHeight] = useState<number | null>(null);
   const [explorerHeight, setExplorerHeight] = useState<number | null>(null);
 
@@ -234,6 +245,7 @@ const DataSourcePage: FC = () => {
     ready,
     error,
     projects,
+    project,
     factTables: allFactTables,
   } = useDefinitions();
   const { did } = router.query as { did: string };
@@ -256,9 +268,13 @@ const DataSourcePage: FC = () => {
       d?.eventForwarderConfig &&
       d.eventForwarderConfig.status !== "unconfigured",
   );
+  // Recent Events is first for a Managed Warehouse, for the same reason.
+  const isManagedWarehouse = d?.type === "growthbook_clickhouse";
   const tabIds: readonly DataSourceTab[] = showEventForwarderTab
     ? ["event-forwarder", ...DATA_SOURCE_TABS]
-    : DATA_SOURCE_TABS;
+    : isManagedWarehouse
+      ? ["recent-events", ...DATA_SOURCE_TABS]
+      : DATA_SOURCE_TABS;
   const [tab, setTab] = useURLHash();
   // A full page load renders on the server, where the hash is invisible, so
   // read it once here. Legacy anchors are not tab ids; open Queries and
@@ -274,7 +290,8 @@ const DataSourcePage: FC = () => {
     }
     if (
       (DATA_SOURCE_TABS as readonly string[]).includes(hash) ||
-      hash === "event-forwarder"
+      hash === "event-forwarder" ||
+      hash === "recent-events"
     ) {
       setTab(hash);
     }
@@ -293,6 +310,26 @@ const DataSourcePage: FC = () => {
   const combinedMetrics = useCombinedMetrics({});
   const metrics = combinedMetrics.filter((m) => m.datasource === did);
   const factTables = allFactTables.filter((ft) => ft.datasource === did);
+  // Set when the connect page just set up GA4, until the notice is dismissed.
+  const ga4JustSetUp =
+    router.query.setup === "ga4" &&
+    !!d &&
+    hasGoogleAnalytics4ExposureQuery(d.settings);
+  const ga4FactTableCreated = factTables.some(
+    (ft) => ft.name === GA4_EVENTS_TEMPLATE.name,
+  );
+  // Why a missing GA4 fact table is missing, so the notice can say what to do.
+  // The connect page skips it without permission; otherwise the request failed.
+  const ga4FactTableNoPermission =
+    !!d &&
+    getAllowedNewFactTableProjects({
+      datasource: d,
+      project,
+      permissionsUtil,
+    }) === null;
+  // Matches the "Add fact table" button in Finish Setting Up.
+  const canAddFactTable =
+    !!d && permissionsUtil.canCreateFactTable({ projects: d.projects ?? [] });
   const { data: experimentsData, error: experimentsError } = useApi<{
     experiments: ExperimentInterfaceStringDates[];
   }>(
@@ -314,7 +351,6 @@ const DataSourcePage: FC = () => {
     setDataSourceNameError(null);
   }, [d?.name]);
 
-  const isManagedWarehouse = d?.type === "growthbook_clickhouse";
   const showFinishSettingUp =
     !!d &&
     d.properties?.queryLanguage === "sql" &&
@@ -371,8 +407,7 @@ const DataSourcePage: FC = () => {
   const { hasCommercialFeature, settings: orgSettings } = useUser();
   // Default ON; the remote flag only turns this off for specific orgs.
   const contextualBanditsEnabled = useFeatureValue("contextual-bandits", true);
-  const interleavingEnabled =
-    isInterleavingEnabled(useGrowthBook<AppFeatures>());
+  const interleavingEnabled = isInterleavingEnabled(useGrowthBook());
 
   // Only the never-provisioned state replaces the settings UI with the onboarding
   // callout. A transient migration must NOT blank the config page — query sub-surfaces
@@ -512,7 +547,9 @@ const DataSourcePage: FC = () => {
     !supportsSQL && (hashTab === "queries" || hashTab === "explore")
       ? "usage"
       : hashTab;
-  const exploreFillsViewport = activeTab === "explore" && !showFinishSettingUp;
+  // On a phone the explorer stacks and the page scrolls instead.
+  const exploreFillsViewport =
+    activeTab === "explore" && !showFinishSettingUp && !isPhone;
   const supportsEvents = d.properties?.events || false;
   // The tab is the Event Forwarder surface for the new setup. Unconfigured
   // forwarders keep the card in Settings.
@@ -531,7 +568,11 @@ const DataSourcePage: FC = () => {
           ? {
               display: "flex",
               flexDirection: "column",
-              height: pageHeight ?? "calc(100vh - 56px)",
+              // The window under the header and any bar pinned there, less
+              // the page frame's spacing above and below.
+              height:
+                pageHeight ??
+                "calc(100vh - var(--page-top-offset) - var(--page-top-padding) - var(--page-bottom-padding))",
               overflow: "hidden",
               boxSizing: "border-box",
             }
@@ -600,6 +641,14 @@ const DataSourcePage: FC = () => {
           />
         ) : null}
       </Flex>
+      {d.verifyServerCert === false && (
+        <Callout status="warning" mt="3">
+          The database&apos;s SSL certificate could not be verified against the
+          CA Cert saved for this Data Source, so the connection is encrypted but
+          the server&apos;s identity is not checked. Fix the CA Cert or host in
+          the connection settings, or remove the CA Cert.
+        </Callout>
+      )}
       {d.type === "mixpanel" && (
         <Callout status="warning" mt="3">
           Using Mixpanel as a direct data source is deprecated and no longer
@@ -624,6 +673,48 @@ const DataSourcePage: FC = () => {
             : undefined
         }
       >
+        {ga4JustSetUp && (
+          <Callout
+            status={ga4FactTableCreated ? "success" : "warning"}
+            mb="4"
+            action={
+              <Button
+                size="sm"
+                variant="ghost"
+                color="inherit"
+                onClick={() =>
+                  router.replace(`/datasources/${did}`, undefined, {
+                    shallow: true,
+                  })
+                }
+              >
+                Dismiss
+              </Button>
+            }
+          >
+            {ga4FactTableCreated ? (
+              <>
+                Google Analytics 4 is set up. GrowthBook added the{" "}
+                <Text mono>user_id</Text> and <Text mono>anonymous_id</Text>{" "}
+                identifier types, an experiment assignment query, and a GA4
+                Events fact table.
+              </>
+            ) : (
+              <>
+                Google Analytics 4 is partly set up. GrowthBook added the{" "}
+                <Text mono>user_id</Text> and <Text mono>anonymous_id</Text>{" "}
+                identifier types and an experiment assignment query
+                {ga4FactTableNoPermission
+                  ? ", but you don't have permission to create the GA4 Events fact table."
+                  : ", but couldn't create the GA4 Events fact table."}{" "}
+                {canAddFactTable
+                  ? "Add a fact table in Finish Setting Up below."
+                  : "Ask an admin to add one in Finish Setting Up."}
+              </>
+            )}
+          </Callout>
+        )}
+
         {showFinishSettingUp && (
           <Frame px="0" py="0" style={{ overflow: "hidden" }}>
             <FinishSettingUp
@@ -642,24 +733,6 @@ const DataSourcePage: FC = () => {
             />
           </Frame>
         )}
-
-        {isManagedWarehouse &&
-          (managedWarehouseAwaitingProvisioning ? (
-            <ManagedWarehouseNoEventsCallout />
-          ) : (
-            <Frame>
-              <Heading as="h2" size="md" mb="2">
-                Sending Events
-              </Heading>
-              <Text>
-                <DocLink useRadix={false} docSection="managedWarehouseTracking">
-                  Read our full docs
-                </DocLink>{" "}
-                with instructions on how to send events from your app to
-                GrowthBook.
-              </Text>
-            </Frame>
-          ))}
 
         <Tabs
           value={activeTab}
@@ -686,6 +759,9 @@ const DataSourcePage: FC = () => {
             {showEventForwarderTab ? (
               <TabsTrigger value="event-forwarder">Event Forwarder</TabsTrigger>
             ) : null}
+            {isManagedWarehouse ? (
+              <TabsTrigger value="recent-events">Recent Events</TabsTrigger>
+            ) : null}
             {supportsSQL && <TabsTrigger value="queries">Queries</TabsTrigger>}
             <TabsTrigger value="usage">Usage</TabsTrigger>
             <TabsTrigger value="resources">Connected Resources</TabsTrigger>
@@ -707,16 +783,35 @@ const DataSourcePage: FC = () => {
             </TabsContent>
           ) : null}
 
+          {isManagedWarehouse ? (
+            <TabsContent value="recent-events">
+              <Flex direction="column" gap="2" mt="3">
+                {managedWarehouseAwaitingProvisioning ? (
+                  <ManagedWarehouseNoEventsCallout />
+                ) : (
+                  <Frame mb="0">
+                    <ManagedWarehouseActivity dataSource={d} />
+                    <Text as="p" mt="4" mb="0">
+                      <DocLink docSection="managedWarehouseTracking">
+                        Read our full docs
+                      </DocLink>{" "}
+                      with instructions on how to send events from your app to
+                      GrowthBook.
+                    </Text>
+                  </Frame>
+                )}
+              </Flex>
+            </TabsContent>
+          ) : null}
+
           <TabsContent value="usage">
-            <Flex direction="column" gap="2" mt="3">
-              <Frame mb="0">
-                <DataSourceUsage datasource={d} />
-              </Frame>
-            </Flex>
+            <Box mt="4">
+              <DataSourceUsage datasource={d} />
+            </Box>
           </TabsContent>
 
           <TabsContent value="resources">
-            <Box mt="3">
+            <Box mt="4">
               <ConnectedResources
                 factTables={factTables.map((factTable) => ({
                   id: factTable.id,
@@ -925,9 +1020,10 @@ const DataSourcePage: FC = () => {
                   </Flex>
                   <Flex
                     align="center"
-                    gap="4"
+                    gapX="4"
+                    gapY="2"
                     wrap="wrap"
-                    style={{ flexShrink: 0 }}
+                    minWidth="0"
                   >
                     <Metadata
                       label="Type"
@@ -989,6 +1085,9 @@ const DataSourcePage: FC = () => {
                     dataSource={d}
                     canEdit={canUpdateDataSourceSettings}
                     onRefresh={refreshDataSource}
+                    showTitle
+                    // Its own tab appears once it exists, so go there
+                    onCreated={() => setTab("event-forwarder")}
                   />
                 </Frame>
               ) : null}
@@ -1037,7 +1136,12 @@ const DataSourcePage: FC = () => {
               />
 
               <Frame mb="0">
-                <HistoryTable type="datasource" id={d.id} maxHeight="420px" />
+                <HistoryTable
+                  type="datasource"
+                  id={d.id}
+                  showHeading
+                  maxHeight="420px"
+                />
               </Frame>
 
               {canDelete && (

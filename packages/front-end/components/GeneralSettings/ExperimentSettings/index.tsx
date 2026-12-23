@@ -1,9 +1,11 @@
 import cronstrue from "cronstrue";
 import React, { useState } from "react";
 import { useFormContext } from "react-hook-form";
+import { useFeatureIsOn } from "@growthbook/growthbook-react";
 import { Box } from "@radix-ui/themes";
 import { useSettingsForm } from "@/components/GeneralSettings/SettingsFormProvider";
 import Checkbox from "@/ui/Checkbox";
+import { RESULTS_REDESIGN_FLAG } from "@/components/Experiment/ResultsRedesign";
 import { hasFileConfig } from "@/services/env";
 import { useUser } from "@/services/UserContext";
 import Button from "@/ui/Button";
@@ -20,11 +22,14 @@ import {
   SettingsGroup,
   UnsavedMark,
 } from "@/components/GeneralSettings/SettingsGroup";
+import AutoExperimentSettings from "@/components/AutoExperiments/AutoExperimentSettings";
 import StickyBucketingSettings from "./StickyBucketingSettings";
 import DecisionFrameworkSettings from "./DecisionFrameworkSettings";
 
 export default function ExperimentSettings() {
   const { hasCommercialFeature } = useUser();
+  // The setting only has an effect in the results redesign.
+  const resultsRedesign = useFeatureIsOn(RESULTS_REDESIGN_FLAG);
   const form = useFormContext();
   const { defaultFor } = useSettingsForm();
   const cron = form.watch("updateSchedule.cron") || "";
@@ -150,7 +155,7 @@ export default function ExperimentSettings() {
         id="exp-results"
         title="Results & Refresh"
         description="How often results update and how they're computed."
-        keywords="auto-update refresh schedule cron data cutoff lag conversion window attribution dimensions slices import past experiments"
+        keywords="auto-update refresh schedule cron data cutoff lag conversion window attribution dimensions slices import past experiments new metrics"
       >
         <SettingsField
           name={[
@@ -317,6 +322,82 @@ export default function ExperimentSettings() {
           </SettingsField>
         )}
 
+        <UnsavedMark name="disableResultsUpdateForStoppedExperiments">
+          <Checkbox
+            id="toggle-disableResultsUpdateForStoppedExperiments"
+            label="Disable updating results for stopped experiments"
+            description={
+              <>
+                Once an experiment is stopped, this setting disables updates
+                (overall and dimension breakdowns) to preserve the results at
+                the time the experiment was stopped. Custom reports remain
+                available for ad-hoc analysis. When on, you can set a grace
+                period to allow updates for a period of time after stopping.
+              </>
+            }
+            value={!!form.watch("disableResultsUpdateForStoppedExperiments")}
+            setValue={(v) =>
+              form.setValue("disableResultsUpdateForStoppedExperiments", v)
+            }
+          />
+          {form.watch("disableResultsUpdateForStoppedExperiments") && (
+            <Box ml="6" mt="3">
+              <SettingsField
+                name="disableResultsUpdateForStoppedExperimentGraceHours"
+                htmlFor="settings-disableResultsUpdateForStoppedExperimentGraceHours"
+                label="Grace period"
+                help="How long results can still be updated after an experiment stops."
+              >
+                <Box width="150px">
+                  <Field
+                    id="settings-disableResultsUpdateForStoppedExperimentGraceHours"
+                    size="md"
+                    append="hours"
+                    type="number"
+                    step="any"
+                    min={0}
+                    containerClassName="mb-0"
+                    disabled={hasFileConfig()}
+                    placeholder="0"
+                    {...form.register(
+                      "disableResultsUpdateForStoppedExperimentGraceHours",
+                      {
+                        valueAsNumber: true,
+                        min: 0,
+                      },
+                    )}
+                  />
+                </Box>
+              </SettingsField>
+            </Box>
+          )}
+        </UnsavedMark>
+
+        <SettingsField
+          name="newMetricsUpdateWindowHours"
+          htmlFor="settings-newMetricsUpdateWindowHours"
+          label="Update only new metrics when results are newer than"
+          help="Applies to the Update button and to API updates that don't set a scope. Results' age is counted from their end date. Set 0 to always update all metrics."
+        >
+          <Box width="150px">
+            <Field
+              id="settings-newMetricsUpdateWindowHours"
+              size="md"
+              type="number"
+              append="hours"
+              step="any"
+              min={0}
+              containerClassName="mb-0"
+              disabled={hasFileConfig()}
+              placeholder={defaultFor("newMetricsUpdateWindowHours")}
+              {...form.register("newMetricsUpdateWindowHours", {
+                valueAsNumber: true,
+                min: 0,
+              })}
+            />
+          </Box>
+        </SettingsField>
+
         <SettingsField
           name="attributionModel"
           label={
@@ -365,7 +446,7 @@ export default function ExperimentSettings() {
                     </p>
                     <p>
                       This setting will also enable post-stratification, a
-                      forthcoming variance reduction technique.
+                      variance reduction technique.
                     </p>
                   </>
                 }
@@ -373,7 +454,7 @@ export default function ExperimentSettings() {
                 Pre-compute dimension breakdowns <GBInfo />
               </PremiumTooltip>
             }
-            description="Compute dimension slices in the main analysis query for faster breakdowns. Costs more aggregation in each query. Doesn't apply to standalone unit dimensions."
+            description="Compute dimension slices in the main analysis query for faster breakdowns. Costs more aggregation in each query. Doesn't apply to SQL Dimensions."
             disabled={!hasCommercialFeature("precomputed-dimensions")}
             value={
               hasCommercialFeature("precomputed-dimensions") &&
@@ -382,6 +463,18 @@ export default function ExperimentSettings() {
             setValue={(v) => form.setValue("disablePrecomputedDimensions", !v)}
           />
         </UnsavedMark>
+
+        {resultsRedesign ? (
+          <UnsavedMark name="showExperimentResultsValues">
+            <Checkbox
+              id="toggle-showExperimentResultsValues"
+              label="Show metric values in experiment results"
+              description="Adds each variation's value beside its result by default. Anyone can change this for themselves under View Options on an experiment's results."
+              value={form.watch("showExperimentResultsValues")}
+              setValue={(v) => form.setValue("showExperimentResultsValues", v)}
+            />
+          </UnsavedMark>
+        ) : null}
 
         <SettingsField
           name="pastExperimentsMinLength"
@@ -409,6 +502,15 @@ export default function ExperimentSettings() {
             />
           </Box>
         </SettingsField>
+      </SettingsGroup>
+
+      <SettingsGroup
+        id="exp-auto"
+        title="AI Visual Editor and URL Redirects"
+        description="Experiments that SDKs apply to your pages on their own."
+        keywords="visual editor url redirect custom javascript js cross origin auto experiments security"
+      >
+        <AutoExperimentSettings />
       </SettingsGroup>
 
       <SettingsGroup
@@ -541,6 +643,23 @@ export default function ExperimentSettings() {
         keywords="decision framework shipping recommendation mde minimum runtime decision criteria"
       >
         <DecisionFrameworkSettings />
+      </SettingsGroup>
+
+      <SettingsGroup
+        id="exp-sharing"
+        title="Public Sharing"
+        description="Whether experiments and reports can be shared with people outside your organization."
+        keywords="public share link anonymous login report"
+      >
+        <UnsavedMark name="disablePublicSharing">
+          <Checkbox
+            id="toggle-disablePublicSharing"
+            label="Disable public sharing"
+            description="Public links to experiments and reports stop working. Unchecking this restores them."
+            value={!!form.watch("disablePublicSharing")}
+            setValue={(v) => form.setValue("disablePublicSharing", v)}
+          />
+        </UnsavedMark>
       </SettingsGroup>
 
       {editChecklistOpen ? (

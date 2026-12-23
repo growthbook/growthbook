@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import omit from "lodash/omit";
-import mongoose from "mongoose";
+import mongoose, { FilterQuery } from "mongoose";
 import { isEqual } from "lodash";
 import {
   NotificationEventResource,
@@ -16,6 +16,8 @@ import {
   zodNotificationEventNamesEnum,
   zodNotificationEventResources,
   eventData,
+  EventApprover,
+  EventRelatedEntity,
 } from "shared/validators";
 import { EventInterface, BaseEventInterface } from "shared/types/events/event";
 import { DiffResult } from "shared/types/events/diff";
@@ -23,6 +25,8 @@ import { errorStringFromZodResult } from "back-end/src/util/validation";
 import { logger } from "back-end/src/util/logger";
 import { ReqContext } from "back-end/types/request";
 import { EventNotifier } from "back-end/src/events/notifiers/EventNotifier";
+import { trackRevisionActivity } from "back-end/src/events/revisionActivityTracking";
+import { currentRequestSource } from "back-end/src/services/growthbook";
 
 const API_VERSION = "2024-07-31" as const;
 const MODEL_VERSION = 1 as const;
@@ -242,6 +246,8 @@ export type CreateEventParams<
   projects: string[];
   tags: string[];
   environments: string[];
+  relatedEntities?: EventRelatedEntity[];
+  approvers?: EventApprover[];
   notify?: boolean;
 };
 
@@ -258,9 +264,12 @@ export const createEvent = async <
   projects,
   tags,
   environments,
+  relatedEntities,
+  approvers,
   notify = true,
-}: CreateEventParams<Resource, Event>) =>
-  createEventWithPayload<Resource, Event>({
+}: CreateEventParams<Resource, Event>) => {
+  trackRevisionActivity(context, object, event, objectId ?? null, data);
+  return createEventWithPayload<Resource, Event>({
     payload: {
       event: `${object}.${event}`,
       object,
@@ -270,11 +279,15 @@ export const createEvent = async <
       environments,
       containsSecrets,
       user: context.auditUser ?? { type: "system" },
+      requestSource: currentRequestSource(),
+      ...(relatedEntities?.length ? { relatedEntities } : {}),
+      ...(approvers?.length ? { approvers } : {}),
     },
     organizationId: context.org.id,
     notify,
     ...(objectId ? { objectId } : {}),
   });
+};
 
 /**
  * Get an event by ID
@@ -316,9 +329,10 @@ export const getEventsForOrganization = async (
     to?: string;
     sortOrder?: 1 | -1;
   },
+  customFilter?: FilterQuery<BaseEventInterface<unknown, unknown>>,
 ): Promise<EventInterface[]> => {
   const query = applyFiltersToQuery(organizationId, filters);
-  const docs = await EventModel.find(query)
+  const docs = await EventModel.find({ ...query, ...customFilter })
     .sort([["dateCreated", filters.sortOrder ?? -1]])
     .skip((filters.page - 1) * filters.perPage)
     .limit(filters.perPage);

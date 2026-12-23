@@ -6,6 +6,7 @@ import {
 import {
   getFactMetricFactTableIds,
   isBinomialMetric,
+  isFactCompoundMetric,
   isFactFunnelMetric,
   isFactMetricJoinable,
   isMetricJoinable,
@@ -18,11 +19,15 @@ import {
   ARCHIVED_METRIC_REASON,
   ArchivedLabel,
   getArchivedFactMetricReason,
-} from "@/components/Experiment/MetricsSelector";
+  OptionWithUsage,
+} from "@/components/Experiment/MetricOptionLabel";
+import { compareMetricOptions } from "@/services/metrics";
+import { useMetricUsage } from "@/hooks/useMetricUsage";
 
 export type MetricOption = {
   id: string;
   name: string;
+  managedBy?: string;
   datasource: string;
   tags: string[];
   projects: string[];
@@ -31,6 +36,7 @@ export type MetricOption = {
   isBinomial: boolean;
   isConversionWindowMetric: boolean;
   isFactFunnelMetric: boolean;
+  isFactCompoundMetric: boolean;
 };
 
 const MetricSelector: FC<
@@ -44,6 +50,7 @@ const MetricSelector: FC<
     availableIds?: string[];
     onlyBinomial?: boolean;
     filterConversionWindowMetrics?: boolean;
+    /** Hides funnel and compound fact metrics (not valid activation metrics). */
     filterFactFunnelMetrics?: boolean;
     sortMetrics?: (a: MetricOption, b: MetricOption) => number;
     filterMetrics?: (m: MetricOption) => boolean;
@@ -77,6 +84,7 @@ const MetricSelector: FC<
     getFactTableById,
     getDatasourceById,
   } = useDefinitions();
+  const { enabled: usageSortEnabled, usage } = useMetricUsage();
 
   // Keep an archived selection as an option so it still displays.
   const selectedId = selectProps.value;
@@ -115,6 +123,7 @@ const MetricSelector: FC<
     ].map((m) => ({
       id: m.id,
       name: m.name,
+      managedBy: m.managedBy,
       datasource: m.datasource || "",
       tags: m.tags || [],
       projects: m.projects || [],
@@ -129,6 +138,7 @@ const MetricSelector: FC<
             ),
       isBinomial: isBinomialMetric(m) && !m.denominator,
       isFactFunnelMetric: isFactFunnelMetric(m),
+      isFactCompoundMetric: false,
       isConversionWindowMetric: m?.windowSettings?.type === "conversion",
     })),
     ...(includeFacts
@@ -138,6 +148,7 @@ const MetricSelector: FC<
         ].map((m) => ({
           id: m.id,
           name: m.name,
+          managedBy: m.managedBy,
           datasource: m.datasource,
           tags: m.tags || [],
           projects: m.projects || [],
@@ -152,21 +163,25 @@ const MetricSelector: FC<
               ),
           isBinomial: isBinomialMetric(m),
           isFactFunnelMetric: isFactFunnelMetric(m),
+          isFactCompoundMetric: isFactCompoundMetric(m),
           isConversionWindowMetric: m?.windowSettings?.type === "conversion",
         }))
       : []),
   ].filter((m) => (filterMetrics ? filterMetrics(m) : true));
 
-  if (sortMetrics) {
-    options.sort(sortMetrics);
-    selectProps.sort = false;
-  }
+  // A caller's own order wins over official, then most used, then by name.
+  const presorted = !!sortMetrics || usageSortEnabled;
+  if (presorted) options.sort(sortMetrics ?? compareMetricOptions(usage));
 
   const filteredOptions = options
     .filter((m) => !availableIds || availableIds.includes(m.id))
     .filter((m) => (datasource ? m.datasource === datasource : true))
     .filter((m) => !onlyBinomial || m.isBinomial)
-    .filter((m) => !filterFactFunnelMetrics || !m.isFactFunnelMetric)
+    .filter(
+      (m) =>
+        !filterFactFunnelMetrics ||
+        (!m.isFactFunnelMetric && !m.isFactCompoundMetric),
+    )
     .filter((m) => m.joinable)
     .filter((m) => {
       if (projects && !project) {
@@ -189,6 +204,7 @@ const MetricSelector: FC<
       size="legacy"
       placeholder={placeholder ?? "Select metric..."}
       {...selectProps}
+      sort={presorted ? false : selectProps.sort}
       options={filteredOptions.map((m) => {
         return {
           value: m.id,
@@ -199,18 +215,23 @@ const MetricSelector: FC<
         if (!value) return label;
         const note = context === "menu" ? optionNote?.(value) : null;
         return (
-          <ArchivedLabel
-            archived={!!archivedReason && value === selectedId}
-            alignRight
-            tooltip={archivedReason}
+          <OptionWithUsage
+            count={usage?.get(value)?.usageCount}
+            context={context}
           >
-            <MetricName id={value} />
-            {note && (
-              <Text size="sm" color="text-low" ml="2">
-                {note}
-              </Text>
-            )}
-          </ArchivedLabel>
+            <ArchivedLabel
+              archived={!!archivedReason && value === selectedId}
+              alignRight
+              tooltip={archivedReason}
+            >
+              <MetricName id={value} />
+              {note && (
+                <Text size="sm" color="text-low" ml="2">
+                  {note}
+                </Text>
+              )}
+            </ArchivedLabel>
+          </OptionWithUsage>
         );
       }}
       onPaste={onPaste}

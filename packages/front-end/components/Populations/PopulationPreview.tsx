@@ -1,6 +1,10 @@
 import { useMemo, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { ApiPopulation, ProductAnalyticsExploration } from "shared/validators";
+import {
+  getSinglePopulationStep,
+  hasPopulationSourceType,
+} from "shared/populations";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import DailyBarChart from "@/components/QueryPreview/DailyBarChart";
@@ -21,6 +25,39 @@ import Callout from "@/ui/Callout";
 import Heading from "@/ui/Heading";
 import PermissionBlocker from "@/ui/PermissionBlocker";
 import Text from "@/ui/Text";
+
+function NewMembersChart({
+  exploration,
+}: {
+  exploration: ProductAnalyticsExploration;
+}) {
+  const chart = getPopulationMemberCounts(exploration);
+  return (
+    <>
+      <Box minWidth="0">
+        <Text as="div" color="text-mid">
+          Members
+        </Text>
+        <PreviewHeadline
+          value={formatPreviewHeadline(chart.total)}
+          title={chart.total.toLocaleString()}
+        />
+        <Text size="sm" color="text-mid">
+          New members per day, by first exposure during the phase.
+        </Text>
+      </Box>
+      <DailyBarChart
+        dailyValues={chart.dailyValues}
+        seriesName="New members"
+        integerYAxis
+        height={280}
+      />
+      {chart.total === 0 && (
+        <Text color="text-mid">No members were exposed during this phase.</Text>
+      )}
+    </>
+  );
+}
 
 function MembersChart({
   exploration,
@@ -64,7 +101,7 @@ function MembersChart({
 export default function PopulationPreview({
   population,
 }: {
-  population: ApiPopulation;
+  population: Pick<ApiPopulation, "datasource" | "userIdTypes" | "steps">;
 }) {
   const { getDatasourceById, getFactTableById } = useDefinitions();
   const permissions = usePermissionsUtil();
@@ -74,12 +111,16 @@ export default function PopulationPreview({
       ? selectedUnit
       : population.userIdTypes[0];
   const dateRange = usePreviewDateRange();
+  const isDefinitionComplete = population.steps.length > 0;
   const config = useMemo(
-    () => getPopulationPreviewConfig(population, unit, dateRange),
-    [population, unit, dateRange],
+    () =>
+      isDefinitionComplete
+        ? getPopulationPreviewConfig(population, unit, dateRange)
+        : null,
+    [isDefinitionComplete, population, unit, dateRange],
   );
   const datasource = getDatasourceById(population.datasource);
-  const step = population.steps[0];
+  const step = getSinglePopulationStep(population);
   const factTable =
     step?.source.type === "factTable"
       ? getFactTableById(step.source.factTableId)
@@ -93,7 +134,7 @@ export default function PopulationPreview({
       {!datasource ? (
         <Callout status="error">The Data Source is unavailable.</Callout>
       ) : !permissions.canRunMetricQueries(datasource) ? (
-        <DisabledPreview description="Daily member counts for the last 7 complete days appear here.">
+        <DisabledPreview description="Daily member counts for the last 7 complete days appear here">
           <PermissionBlocker>
             You don’t have permission to run queries on this Data Source.
           </PermissionBlocker>
@@ -102,19 +143,26 @@ export default function PopulationPreview({
         <PreviewExplorer
           config={config}
           trackingSource="population-preview"
-          emptyDescription="Run the query to see daily member counts for the last 7 complete days."
-          warehouseUnavailableText="The preview will be available when the warehouse is ready."
-          renderChart={({ exploration, submittedExploreState }) => (
-            <MembersChart
-              exploration={exploration}
-              hasAggregateFilter={
-                submittedExploreState.dataset.type === "population" &&
-                submittedExploreState.dataset.values.some(
-                  (value) => !!value.aggregateFilter,
-                )
-              }
-            />
-          )}
+          emptyDescription="Run the query to see daily member counts"
+          incompleteDescription="Complete the definition to preview members"
+          warehouseUnavailableText="The preview will be available when the warehouse is ready"
+          renderChart={({ exploration, submittedExploreState }) =>
+            step && hasPopulationSourceType(step, "experimentExposure") ? (
+              <NewMembersChart exploration={exploration} />
+            ) : (
+              <MembersChart
+                exploration={exploration}
+                hasAggregateFilter={
+                  submittedExploreState.dataset.type === "population" &&
+                  submittedExploreState.dataset.steps.some(
+                    (s) =>
+                      hasPopulationSourceType(s, "factTable") &&
+                      !!s.aggregateFilter,
+                  )
+                }
+              />
+            )
+          }
           controls={
             <PreviewUnitSelect
               units={population.userIdTypes}

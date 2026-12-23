@@ -1,10 +1,16 @@
 import { FeatureInterface, FeatureRule } from "shared/types/feature";
 import { FeatureRevisionInterface } from "shared/types/feature-revision";
-import { validateFeatureValue } from "shared/util";
+import { isSparseRule, validateFeatureValue } from "shared/util";
 import isEqual from "lodash/isEqual";
 import { BadRequestError } from "./errors";
 
-type FeatureValues = Partial<Pick<FeatureInterface, "defaultValue" | "rules">>;
+export type FeatureValues = Partial<
+  Pick<FeatureInterface, "defaultValue" | "rules"> & {
+    // What the holdout's held-out units are served, repaired and checked
+    // wherever the other values are; null clears the holdout.
+    holdout: FeatureInterface["holdout"] | null;
+  }
+>;
 
 export class FeatureValueError extends BadRequestError {}
 
@@ -12,9 +18,20 @@ export class FeatureValueError extends BadRequestError {}
 // editing targeting does not repair (or reject) unrelated legacy values.
 export function mapChangedFeatureValues<T extends FeatureValues>(
   values: T,
-  transform: (value: string, label: string) => string,
+  // `sparseBase`: for a rule's sparse patch, the default value it's merged onto.
+  transform: (
+    value: string,
+    label: string,
+    sparseBase: string | null,
+  ) => string,
   previous?: FeatureValues,
+  // The default value sparse patches are merged onto.
+  sparseBase?: string,
 ): T {
+  const baseMoved =
+    sparseBase !== undefined &&
+    previous?.defaultValue !== undefined &&
+    sparseBase !== previous.defaultValue;
   const previousRules = new Map(
     (previous?.rules ?? []).filter(Boolean).map((rule) => [rule.id, rule]),
   );
@@ -22,14 +39,23 @@ export function mapChangedFeatureValues<T extends FeatureValues>(
     value: string,
     oldValue: string | undefined,
     label: string,
+    sparse = false,
   ) =>
     typeof value === "string" && value === oldValue
       ? value
-      : transform(value, label);
+      : transform(value, label, sparse ? (sparseBase ?? null) : null);
   const mapRule = (rule: FeatureRule, index: number): FeatureRule => {
     const stored = rule.id ? previousRules.get(rule.id) : undefined;
     previousRules.delete(rule.id);
-    const prior = stored?.type === rule.type ? stored : undefined;
+    const sparse = isSparseRule(rule);
+    // A value means something else once its rule's sparse flag changes, and
+    // a sparse one once the default it's merged onto does.
+    const prior =
+      stored?.type === rule.type &&
+      isSparseRule(stored) === sparse &&
+      !(sparse && baseMoved)
+        ? stored
+        : undefined;
     const label = `Rule #${index + 1}`;
     switch (rule.type) {
       case "force":
@@ -40,6 +66,7 @@ export function mapChangedFeatureValues<T extends FeatureValues>(
             rule.value,
             prior && "value" in prior ? prior.value : undefined,
             label,
+            sparse,
           ),
         };
       case "experiment":
@@ -76,6 +103,7 @@ export function mapChangedFeatureValues<T extends FeatureValues>(
                 variation.value,
                 priorValue,
                 `${label} variation #${i + 1}`,
+                sparse,
               ),
             };
           }),
@@ -117,6 +145,18 @@ export function mapChangedFeatureValues<T extends FeatureValues>(
           rules: values.rules
             .filter((rule) => rule !== null && typeof rule === "object")
             .map(mapRule),
+        }
+      : {}),
+    ...(values.holdout
+      ? {
+          holdout: {
+            ...values.holdout,
+            value: mapValue(
+              values.holdout.value,
+              previous?.holdout?.value,
+              "Holdout value",
+            ),
+          },
         }
       : {}),
   };

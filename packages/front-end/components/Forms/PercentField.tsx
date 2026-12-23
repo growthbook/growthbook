@@ -8,7 +8,7 @@ type Props = {
   onChange: (_: number | undefined) => void;
   min?: number;
   max?: number;
-  step?: number;
+  step?: number | "any";
 } & Omit<
   FieldProps,
   | "ref"
@@ -41,7 +41,7 @@ export default function PercentField({
     <Field
       size="legacy"
       type="number"
-      step={step * 100}
+      step={step === "any" ? step : step * 100}
       append="%"
       {...fieldProps}
       min={min === undefined ? undefined : min * 100}
