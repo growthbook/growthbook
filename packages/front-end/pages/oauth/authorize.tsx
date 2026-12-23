@@ -36,7 +36,7 @@ type AuthorizeInfoResponse = {
   client?: {
     clientId: string;
     clientName: string;
-    // Set for org OAuth apps: registered by an admin, so the name is vouched for.
+    // Set for org OAuth apps: registered inside that org, so the name is vouched for.
     registeredBy?: { id: string; name: string };
   };
   redirectUri?: string;
@@ -402,7 +402,7 @@ export default function OAuthAuthorizePage() {
           </Text>
           <Text as="div" size="sm" color="text-low" align="center">
             {info?.client?.registeredBy
-              ? `Registered by an admin of ${info.client.registeredBy.name}.`
+              ? `Registered by ${info.client.registeredBy.name}.`
               : "Name provided by the application. GrowthBook does not verify application identity."}
           </Text>
         </Flex>

@@ -623,7 +623,7 @@ export async function revokeToken(params: {
   clientId?: string;
   clientSecret?: string;
 }): Promise<void> {
-  // RFC 7009 §2.1: confidential clients must authenticate to revoke.
+  // RFC 7009 §2.1: a confidential client that names itself must authenticate.
   const client = params.clientId
     ? await findOAuthClient(params.clientId)
     : null;
