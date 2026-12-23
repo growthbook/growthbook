@@ -7,6 +7,7 @@ export function ChangedDot() {
     <Tooltip content="Changed from the organization default">
       <span
         role="img"
+        tabIndex={0}
         aria-label="Changed from the organization default"
         style={{
           display: "inline-block",

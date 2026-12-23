@@ -36,7 +36,6 @@ export default function OverrideScoreModal({
       trackingEventModalType="experiment-quality-override"
       header="Override Quality Score"
       cta="Override score"
-      ctaEnabled={!!newBand && !!reason.trim()}
       close={close}
       submit={async () => {
         if (!newBand) throw new Error("Enter a whole number from 0 to 100.");
