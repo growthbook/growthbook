@@ -32,8 +32,7 @@ import Tooltip from "@/components/Tooltip/Tooltip";
 import VariationUsersTable from "@/components/Experiment/TabbedPage/VariationUsersTable";
 import Callout from "@/ui/Callout";
 import { useUser } from "@/services/UserContext";
-// eslint-disable-next-line no-restricted-imports
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import MetricDrilldownOverview from "@/components/MetricDrilldown/MetricDrilldownOverview";
 
 // ---------------------------------------------------------------------------
@@ -410,10 +409,10 @@ function SafeRolloutMetricDrilldownModal({
   );
 
   return (
-    <Modal
+    <ModalStandard
       open={true}
       header={<MetricName metric={metric} officialBadgePosition="right" />}
-      subHeader={
+      subheader={
         metric.description ? (
           <Text as="div" size="sm" color="text-mid">
             {metric.description}
@@ -422,9 +421,13 @@ function SafeRolloutMetricDrilldownModal({
       }
       close={close}
       size="max"
-      cta="Close"
-      submit={close}
-      autoFocusSelector=""
+      fitHeight
+      closeCta="Close"
+      // Nothing to type into, so focus the dialog rather than the first control.
+      onOpenAutoFocus={(e) => {
+        e.preventDefault();
+        if (e.currentTarget instanceof HTMLElement) e.currentTarget.focus();
+      }}
       trackingEventModalType="safe-rollout-metric-drilldown"
     >
       <MetricDrilldownOverview
@@ -459,7 +462,7 @@ function SafeRolloutMetricDrilldownModal({
         labelMaxWidth={120}
         oneSided
       />
-    </Modal>
+    </ModalStandard>
   );
 }
 
@@ -567,14 +570,16 @@ export function MetricSection({
 
   return (
     <Box>
-      <Text as="div" weight="medium" size="md" mb="1">
+      <Text as="div" weight="medium" size="md" color="text-high" mb="1">
         {title}
       </Text>
       <Text as="div" size="sm" color="text-low" mb="2">
         {subtitle}
       </Text>
 
-      <div style={{ overflowX: "auto" }}>
+      {/* Padded, and pulled back by as much, so a hovered row's shadow isn't
+          cut off by the scroll box. */}
+      <div style={{ overflowX: "auto", padding: 8, margin: -8 }}>
         <div style={{ minWidth: 600 }}>
           <table className="experiment-results table-sm">
             <thead>
@@ -638,13 +643,14 @@ export function MetricSection({
                       hasData ? () => setDrilldownRowIndex(i) : undefined
                     }
                   >
-                    <td style={{ width: 280 }}>
+                    {/* Inset as its header is. */}
+                    <td style={{ width: 280, paddingLeft: 10 }}>
                       <div
                         className="d-flex align-items-center"
                         style={{ minHeight: ROW_HEIGHT }}
                       >
                         <span
-                          className="font-weight-bold metric-label text-ellipsis"
+                          className="metric-label text-ellipsis"
                           style={{
                             overflow: "hidden",
                             whiteSpace: "nowrap",

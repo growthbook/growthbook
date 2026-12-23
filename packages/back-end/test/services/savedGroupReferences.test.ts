@@ -24,12 +24,21 @@ describe("loadSavedGroupReferences", () => {
     savedGroups: [],
     ...fields,
   });
-  const context = (bandits: ReturnType<typeof bandit>[]) =>
+  const context = (
+    bandits: ReturnType<typeof bandit>[],
+    interleavings: ReturnType<typeof bandit>[] = [],
+    qaOverrides: {
+      experiment: string;
+      filters: Record<string, unknown>;
+    }[] = [],
+  ) =>
     ({
       org: { id: "org", settings: { environments: [{ id: "production" }] } },
       models: {
         savedGroups: { getAllWithoutValues: async () => [group] },
         contextualBandits: { getAll: async () => bandits },
+        interleavings: { getAll: async () => interleavings },
+        experimentQaOverrides: { getAllForPayload: async () => qaOverrides },
       },
     }) as unknown as ReqContext;
 
@@ -95,6 +104,36 @@ describe("loadSavedGroupReferences", () => {
     expect(refs?.experiments.map((e) => e.id)).toEqual(["exp_holdout"]);
   });
 
+  it("counts a draft experiment whose QA override filters name the group", async () => {
+    jest.mocked(getAllExperiments).mockImplementation(async (...args) =>
+      args[1]?.type === "holdout"
+        ? []
+        : ([
+            { id: "exp_qa", name: "QA draft", project: "p1", phases: [{}] },
+            { id: "exp_other", name: "Other", project: "p1", phases: [{}] },
+          ] as never),
+    );
+
+    const refs = await loadSavedGroupReferences(
+      context(
+        [],
+        [],
+        [
+          {
+            experiment: "exp_qa",
+            filters: { savedGroups: [{ match: "any", ids: ["sg_1"] }] },
+          },
+          {
+            experiment: "exp_other",
+            filters: { savedGroups: [{ match: "any", ids: ["sg_10"] }] },
+          },
+        ],
+      ),
+      "sg_1",
+    );
+    expect(refs?.experiments.map((e) => e.id)).toEqual(["exp_qa"]);
+  });
+
   it("counts bandits that name the group, not stopped ones or a longer id", async () => {
     const refs = await loadSavedGroupReferences(
       context([
@@ -112,6 +151,33 @@ describe("loadSavedGroupReferences", () => {
     expect(refs?.contextualBandits.map((cb) => cb.id)).toEqual([
       "cb_cond",
       "cb_groups",
+    ]);
+  });
+
+  it("counts interleavings that name the group, not stopped or archived ones", async () => {
+    const groups = [{ match: "any", ids: ["sg_1"] }];
+    const refs = await loadSavedGroupReferences(
+      context(
+        [],
+        [
+          bandit("il_draft", { status: "draft", savedGroups: groups }),
+          bandit("il_running", {
+            status: "running",
+            condition: '{"id":{"$inGroup":"sg_1"}}',
+          }),
+          bandit("il_stopped", { status: "stopped", savedGroups: groups }),
+          bandit("il_archived", {
+            status: "running",
+            archived: true,
+            savedGroups: groups,
+          }),
+        ],
+      ),
+      "sg_1",
+    );
+    expect(refs?.interleavings.map((il) => il.id)).toEqual([
+      "il_draft",
+      "il_running",
     ]);
   });
 });

@@ -7,16 +7,33 @@ import {
   DimensionSlicesResult,
 } from "shared/types/dimension";
 import { Queries } from "shared/types/query";
-import { getPreferredIdentifierType } from "shared/util";
+import { ExposureQuery } from "shared/types/datasource";
+import { getExposureQueryIdentifierTypes } from "shared/util";
 import {
   getDimensionSlicesById,
   updateDimensionSlices,
 } from "back-end/src/models/DimensionSlicesModel";
-import { QueryRunner, QueryMap } from "./QueryRunner";
+import { logger } from "back-end/src/util/logger";
+import { QueryRunner } from "./QueryRunner";
+import { QueryMap } from "./QueryExecutor";
 export type DimensionSlicesParams = {
   exposureQueryId: string;
   lookbackDays: number;
 };
+
+/**
+ * Level counts work on any identifier the query declares. Prefers the legacy
+ * `userIdType` so reordering doesn't change the slices, but not once the query
+ * stops declaring it.
+ */
+export function getDimensionSlicesIdentifierType(
+  query: Pick<ExposureQuery, "userIdType" | "userIdTypes">,
+): string {
+  const declared = getExposureQueryIdentifierTypes(query);
+  return declared.includes(query.userIdType)
+    ? query.userIdType
+    : (declared[0] ?? "");
+}
 
 export class DimensionSlicesQueryRunner extends QueryRunner<
   DimensionSlicesInterface,
@@ -54,8 +71,9 @@ export class DimensionSlicesQueryRunner extends QueryRunner<
           exposureQuery: {
             query: exposureQuery?.query ?? "",
             identifierType: exposureQuery
-              ? getPreferredIdentifierType(exposureQuery)
+              ? getDimensionSlicesIdentifierType(exposureQuery)
               : "",
+            columnMapping: exposureQuery?.columnMapping,
           },
           dimensions: dimensions,
           lookbackDays: params.lookbackDays,
@@ -77,8 +95,12 @@ export class DimensionSlicesQueryRunner extends QueryRunner<
 
     // Group by experiment and exposureQuery
     const dimValueMap = new Map<string, { name: string; percent: number }[]>();
+    const totalValues = new Map<string, number>();
     dimensionSlices.forEach((d) => {
       const dimName = d.dimension_name.replace(/^dim_exp_/g, "");
+      if (d.total_values !== undefined) {
+        totalValues.set(dimName, d.total_values);
+      }
       const dimArray = dimValueMap.get(dimName);
       if (dimArray) {
         dimArray.push({
@@ -100,6 +122,9 @@ export class DimensionSlicesQueryRunner extends QueryRunner<
       results.push({
         dimension: dimName,
         dimensionSlices: dimValues,
+        ...(totalValues.has(dimName)
+          ? { totalValues: totalValues.get(dimName) }
+          : {}),
       });
     });
     return results;
@@ -123,11 +148,21 @@ export class DimensionSlicesQueryRunner extends QueryRunner<
     result?: DimensionSlicesResult[] | undefined;
     error?: string | undefined;
   }): Promise<DimensionSlicesInterface> {
-    return updateDimensionSlices(this.model, {
+    const model = await updateDimensionSlices(this.model, {
       queries,
       runStarted,
       results,
       error,
     });
+    if (results?.length && !error && model.applyWhenFinished) {
+      // Imported here because the dimensions service imports this runner
+      const { applyFinishedDimensionValuesRun } = await import(
+        "back-end/src/services/dimensions"
+      );
+      await applyFinishedDimensionValuesRun(this.context, model).catch((e) =>
+        logger.error(e, "Failed to save a finished Top Values refresh"),
+      );
+    }
+    return model;
   }
 }

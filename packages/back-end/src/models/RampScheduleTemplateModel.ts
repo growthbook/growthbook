@@ -1,7 +1,7 @@
 import { NO_ENVIRONMENT_BINDING } from "shared/permissions";
 import { CreateProps, UpdateProps } from "shared/types/base-model";
 import {
-  ApiRampMonitoringConfigInput,
+  ApiRampTemplateMonitoringConfigInput,
   ApiRampScheduleTemplateInterface,
   RampScheduleTemplateInterface,
   rampScheduleTemplateValidator,
@@ -24,20 +24,29 @@ import { migrateRampStepTriggers } from "./RampScheduleModel";
  * and absent configs pass through.
  */
 async function withInternalMonitoringConfig<
-  T extends { monitoringConfig?: ApiRampMonitoringConfigInput | null },
+  T extends { monitoringConfig?: ApiRampTemplateMonitoringConfigInput | null },
 >(
   context: ReqContext | ApiReqContext,
   body: T,
   previous: RampScheduleTemplateInterface["monitoringConfig"] | undefined,
 ) {
   if (!body.monitoringConfig) return body;
+  const monitoringConfig = await resolveApiMonitoringConfig(
+    context,
+    body.monitoringConfig,
+    previous,
+  );
+  // The config is replaced whole, so a client that predates the flag would
+  // otherwise turn it off.
+  const keepsFlag =
+    body.monitoringConfig.identifierFromHashAttribute === undefined &&
+    !!previous?.identifierFromHashAttribute &&
+    previous.datasourceId === body.monitoringConfig.datasourceId;
   return {
     ...body,
-    monitoringConfig: await resolveApiMonitoringConfig(
-      context,
-      body.monitoringConfig,
-      previous,
-    ),
+    monitoringConfig: keepsFlag
+      ? { ...monitoringConfig, identifierFromHashAttribute: true }
+      : monitoringConfig,
   };
 }
 
@@ -139,7 +148,7 @@ export class RampScheduleTemplateModel extends BaseClass {
         "monitoringConfig"
       > & {
         order?: number;
-        monitoringConfig?: ApiRampMonitoringConfigInput | null;
+        monitoringConfig?: ApiRampTemplateMonitoringConfigInput | null;
       },
       null,
     )) as CreateProps<RampScheduleTemplateInterface> & { order?: number };
@@ -155,21 +164,25 @@ export class RampScheduleTemplateModel extends BaseClass {
   ) {
     const { id } = req.params as { id: string };
     const existing = await this.getById(id);
+    if (!existing) req.context.throwNotFoundError();
     const toUpdate = (await withInternalMonitoringConfig(
       this.context,
       req.body as Omit<
         UpdateProps<RampScheduleTemplateInterface>,
         "monitoringConfig"
-      > & { monitoringConfig?: ApiRampMonitoringConfigInput | null },
-      existing?.monitoringConfig,
+      > & { monitoringConfig?: ApiRampTemplateMonitoringConfigInput | null },
+      existing.monitoringConfig,
     )) as UpdateProps<RampScheduleTemplateInterface>;
     return resolveOwnerEmail(
-      this.toApiInterface(await this.updateById(id, toUpdate)),
+      this.toApiInterface(await this._updateOne(existing, toUpdate)),
       this.context,
     );
   }
 
-  /** Runs for internal and REST writes. */
+  /**
+   * Runs for internal and REST writes. Templates aren't tied to a Project, so
+   * the query's project scope isn't checked.
+   */
   protected override async customValidation(
     doc: RampScheduleTemplateInterface,
     previousDoc?: RampScheduleTemplateInterface,

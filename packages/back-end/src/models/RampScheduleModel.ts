@@ -1,18 +1,21 @@
 import escapeRegExp from "lodash/escapeRegExp";
-import mongoose from "mongoose";
-import { UpdateProps } from "shared/types/base-model";
 import {
+  eventUserToApiEventUser,
   ANCHORED_RAMP_SCHEDULE_STATUSES,
   ApiRampScheduleInterface,
   RampScheduleInterface,
+  RampScheduleStatus,
   RampStartAction,
   RampStepAction,
   RampTarget,
   StepHoldConditions,
+  getRampRetry,
   isAwaitingStartApproval,
   isReadyForApproval,
   rampScheduleValidator,
 } from "shared/validators";
+import mongoose from "mongoose";
+import { UpdateProps } from "shared/types/base-model";
 import {
   rampSchedulePublishEnvironments,
   RULE_ID_ENV_SUFFIX_DELIMITER,
@@ -96,12 +99,17 @@ const BaseClass = MakeModelClass({
     updateEvent: "rampSchedule.update",
     deleteEvent: "rampSchedule.delete",
   },
+  // Retry bookkeeping, written on every failed attempt.
+  skipAuditLogFields: ["stepFailure"],
+  skipDateUpdatedFields: ["stepFailure"],
   additionalIndexes: [
     // Agenda poller queries by nextProcessAt on every tick — must be indexed.
     // Intentionally omits the organization prefix because
     // dangerouslyFindAllDueSchedules is a cross-tenant query.
     // sparse: true matches the existing index (most documents have nextProcessAt: null).
     { fields: { nextProcessAt: 1 }, sparse: true },
+    // ...and by the retry time of a failed step.
+    { fields: { "stepFailure.retryAt": 1 }, sparse: true },
     // Every feature publish reads the feature's schedules (getAllByFeatureId).
     { fields: { organization: 1, entityId: 1 } },
   ],
@@ -250,6 +258,7 @@ export function rampScheduleToApiInterface(
   context: ReqContext | ApiReqContext,
   doc: RampScheduleInterface,
 ): ApiRampScheduleInterface {
+  const stepFailure = getRampRetry(doc);
   const monitoringConfig = doc.monitoringConfig
     ? {
         ...monitoringConfigToApi(
@@ -311,12 +320,22 @@ export function rampScheduleToApiInterface(
         ? {
             ...doc.stepApproval,
             approvedAt: doc.stepApproval.approvedAt.toISOString(),
+            approvedByUser: eventUserToApiEventUser(
+              doc.stepApproval.approvedByUser ?? undefined,
+            ),
           }
         : undefined,
     awaitingApproval: isReadyForApproval(doc) || isAwaitingStartApproval(doc),
     monitoringStartDate: dateToIso(doc.monitoringStartDate),
     lastRollbackAt: dateToIso(doc.lastRollbackAt),
     lastRollbackReason: doc.lastRollbackReason,
+    stepFailure: stepFailure
+      ? {
+          attempts: stepFailure.attempts,
+          lastError: stepFailure.lastError,
+          retryAt: stepFailure.retryAt.toISOString(),
+        }
+      : null,
     monitoringStatus: doc.monitoringConfig
       ? (() => {
           const autoUpdateState = getEffectiveRampAutoUpdateState(doc);
@@ -444,10 +463,13 @@ export class RampScheduleModel extends BaseClass {
     doc: RampScheduleInterface,
     previousDoc?: RampScheduleInterface,
   ) {
+    const project = this.getProject(doc);
     await assertValidMonitoringConfigChange(
       this.context,
       previousDoc?.monitoringConfig,
       doc.monitoringConfig,
+      // A ramp without an anchoring feature has no project to check against.
+      project === undefined ? undefined : { project },
     );
   }
   protected override async beforeUpdate(
@@ -460,9 +482,28 @@ export class RampScheduleModel extends BaseClass {
     );
   }
 
+  // Raw anchor projects: the feature ref cache omits flags the caller can't read.
+  private anchorProjects = new Map<string, string | undefined>();
+  protected override async populateForeignRefs(docs: RampScheduleInterface[]) {
+    await super.populateForeignRefs(docs);
+    const missing = [...new Set(docs.map((d) => d.entityId))].filter(
+      (id) => !this.anchorProjects.has(id),
+    );
+    const { getFeatureProjectsByIds } = await import(
+      "back-end/src/models/FeatureModel"
+    );
+    const projects = await getFeatureProjectsByIds(this.context, missing);
+    projects.forEach((project, id) => this.anchorProjects.set(id, project));
+  }
+
+  // Ids of `docs` the caller can't read, so messages can leave them out.
+  public async unreadableIds(docs: RampScheduleInterface[]) {
+    await this.populateForeignRefs(docs);
+    return new Set(docs.filter((d) => !this.canRead(d)).map((d) => d.id));
+  }
+
   private getProject(doc: RampScheduleInterface): string | undefined {
-    const { feature } = this.getForeignRefs(doc, false);
-    return feature?.project;
+    return this.anchorProjects.get(doc.entityId);
   }
 
   protected canRead(doc: RampScheduleInterface) {
@@ -914,7 +955,7 @@ export class RampScheduleModel extends BaseClass {
   ) {
     const schedule = await this.getById(req.params.id);
     if (!schedule) {
-      throw new Error("Ramp schedule not found");
+      throw new NotFoundError("Ramp schedule not found");
     }
 
     if (schedule.status === "running") {
@@ -973,20 +1014,56 @@ export class RampScheduleModel extends BaseClass {
     });
   }
 
-  // Schedules whose anchor a publish of `featureId` must reconcile with.
+  public async getByStatuses(
+    statuses: RampScheduleStatus[],
+  ): Promise<RampScheduleInterface[]> {
+    // Older docs still store `pending-approval`, which reads back as running.
+    return this._find({
+      status: {
+        $in: statuses.includes("running")
+          ? [...statuses, "pending-approval"]
+          : statuses,
+      },
+    });
+  }
+
+  // Schedules whose anchor a publish of `featureId` must reconcile with. Unfiltered:
+  // the publish gate authorizes them, even when the anchor's project is unreadable.
   public async findAnchoredByTargetFeature(
     featureId: string,
   ): Promise<RampScheduleInterface[]> {
-    return this._find({
-      status: { $in: ANCHORED_RAMP_SCHEDULE_STATUSES },
-      targets: {
-        $elemMatch: {
-          entityType: "feature",
-          entityId: featureId,
-          status: "active",
+    return this._find(
+      {
+        status: { $in: ANCHORED_RAMP_SCHEDULE_STATUSES },
+        targets: {
+          $elemMatch: {
+            entityType: "feature",
+            entityId: featureId,
+            status: "active",
+          },
         },
       },
-    });
+      { bypassReadPermissionChecks: true },
+    );
+  }
+
+  public async dangerousGetByIdBypassPermission(
+    id: string,
+  ): Promise<RampScheduleInterface | null> {
+    const [doc] = await this._find(
+      { id },
+      { bypassReadPermissionChecks: true },
+    );
+    return doc ?? null;
+  }
+
+  public async dangerousGetByIdsBypassPermission(
+    ids: string[],
+  ): Promise<RampScheduleInterface[]> {
+    return this._find(
+      { id: { $in: ids } },
+      { bypassReadPermissionChecks: true },
+    );
   }
 
   public async findByTargetRule(
@@ -1153,6 +1230,8 @@ export class RampScheduleModel extends BaseClass {
             // Ready schedules whose start is due are matched by startDate too,
             // so a deferred "start now" survives a clobbered nextProcessAt.
             { status: "ready", startDate: { $ne: null, $lte: now } },
+            // A failed step retries on its own clock, whatever drives the rest.
+            { "stepFailure.retryAt": { $ne: null, $lte: now } },
           ],
         },
         { projection: { id: 1, organization: 1, _id: 0 } },

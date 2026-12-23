@@ -1,7 +1,12 @@
-import { generateProductAnalyticsSQL } from "shared/enterprise";
+import {
+  buildFactTableStepQueryInput,
+  calculateProductAnalyticsDateRange,
+  generateProductAnalyticsSQL,
+} from "shared/enterprise";
 import { format, createLikeStringMatchFn } from "shared/sql";
 import {
   ExplorationConfig,
+  FactTablePopulationStep,
   ProductAnalyticsDimension,
 } from "shared/validators";
 import { SqlDialect } from "shared/types/sql";
@@ -1656,5 +1661,112 @@ describe("productAnalytics", () => {
         datasource,
       ),
     ).toThrow("Timestamp column is required");
+  });
+
+  describe("population datasets", () => {
+    const populationStep = (
+      overrides: Partial<FactTablePopulationStep> = {},
+    ): FactTablePopulationStep => ({
+      source: { type: "factTable", factTableId: "orders" },
+      rowFilters: [{ operator: ">", column: "revenue", values: ["10"] }],
+      ...overrides,
+    });
+    const populationConfig = (
+      step: FactTablePopulationStep = populationStep(),
+      overrides: Partial<
+        Pick<ExplorationConfig, "dateRange" | "dimensions">
+      > = {},
+    ): ExplorationConfig => ({
+      type: "population",
+      datasource: "ds_1",
+      chartType: "bar",
+      dateRange: {
+        predefined: "last7Days",
+        startDate: null,
+        endDate: null,
+        lookbackValue: null,
+        lookbackUnit: null,
+      },
+      dimensions: [
+        { dimensionType: "date", column: null, dateGranularity: "day" },
+      ],
+      ...overrides,
+      dataset: { type: "population", unit: "user_id", steps: [step] },
+    });
+    const generate = (
+      step: FactTablePopulationStep = populationStep(),
+      overrides: Parameters<typeof populationConfig>[1] = {},
+    ) =>
+      generateProductAnalyticsSQL(
+        populationConfig(step, overrides),
+        factTableMap,
+        metricMap,
+        helpers,
+        datasource,
+        buildFactTableStepQueryInput(step, "user_id"),
+      );
+    const countAtLeastThree = populationStep({
+      rowFilters: [],
+      aggregateFilter: ">=3",
+      aggregateFilterColumn: "$$count",
+    });
+
+    it("counts each matching unit once per date bucket", () => {
+      const { sql, orderedMetricIds } = generate();
+
+      expect(orderedMetricIds).toEqual(["population_0"]);
+      expect(sql).toMatch(
+        /SELECT\s+unit0,\s+dimension0,\s+MAX\(m0\) AS m0\s+FROM\s+_factTable0_rows\s+GROUP BY\s+unit0,\s+dimension0/,
+      );
+      expect(sql).toMatch(
+        /CASE\s+WHEN \(\(revenue > 10\)\) THEN 1\s+ELSE NULL\s+END AS m0/,
+      );
+    });
+
+    it("applies the aggregate filter per unit within each date bucket", () => {
+      const { sql } = generate(countAtLeastThree);
+
+      expect(sql).toMatch(
+        /SELECT\s+unit0,\s+dimension0,\s+CASE\s+WHEN \(SUM\(m0\) >= 3\) THEN 1\s+ELSE NULL\s+END AS m0\s+FROM\s+_factTable0_rows\s+GROUP BY\s+unit0,\s+dimension0/,
+      );
+    });
+
+    it("counts members per week over the last 30 days", () => {
+      const dateRange: ExplorationConfig["dateRange"] = {
+        predefined: "last30Days",
+        startDate: null,
+        endDate: null,
+        lookbackValue: null,
+        lookbackUnit: null,
+      };
+      const { sql } = generate(countAtLeastThree, {
+        dateRange,
+        dimensions: [
+          { dimensionType: "date", column: null, dateGranularity: "week" },
+        ],
+      });
+
+      const { startDate } = calculateProductAnalyticsDateRange(dateRange);
+      expect(sql).toContain(`timestamp >= ${helpers.toTimestamp(startDate)}`);
+      expect(sql).toContain("date_trunc('week', timestamp) AS dimension0");
+      expect(sql).toMatch(
+        /SELECT\s+unit0,\s+dimension0,\s+CASE\s+WHEN \(SUM\(m0\) >= 3\) THEN 1\s+ELSE NULL\s+END AS m0\s+FROM\s+_factTable0_rows\s+GROUP BY\s+unit0,\s+dimension0/,
+      );
+      expect(sql).toMatch(
+        /_factTable0_unit0_rollup AS \(\s+SELECT\s+dimension0,\s+CAST\(SUM\(m0\) AS FLOAT\) AS m0_numerator,[\s\S]*?FROM\s+_factTable0_unit0\s+GROUP BY\s+dimension0\s+\)/,
+      );
+    });
+
+    it("requires the population to be resolved", () => {
+      expect(() =>
+        generateProductAnalyticsSQL(
+          populationConfig(),
+          factTableMap,
+          metricMap,
+          helpers,
+          datasource,
+        ),
+      ).toThrow("The population was not resolved");
+    });
   });
 });

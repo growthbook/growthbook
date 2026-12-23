@@ -4,6 +4,7 @@ import { SavedGroupWithoutValues } from "shared/types/saved-group";
 import { PiArrowSquareOut } from "react-icons/pi";
 import { Flex, Heading, Text } from "@radix-ui/themes";
 import IdLists from "@/components/SavedGroups/IdLists";
+import RemoteGroups from "@/components/SavedGroups/RemoteGroups";
 import ConditionGroups from "@/components/SavedGroups/ConditionGroups";
 import SavedGroupReviews from "@/components/SavedGroups/SavedGroupReviews";
 import { useUser } from "@/services/UserContext";
@@ -17,6 +18,15 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/ui/Tabs";
 import Link from "@/ui/Link";
 import Callout from "@/ui/Callout";
 import HelperText from "@/ui/HelperText";
+
+function isTab(hash: string) {
+  return (
+    hash === "idLists" ||
+    hash === "conditionGroups" ||
+    hash === "drafts" ||
+    hash === "remoteGroups"
+  );
+}
 
 export default function SavedGroupsPage() {
   const router = useRouter();
@@ -41,11 +51,7 @@ export default function SavedGroupsPage() {
   const getInitialTab = () => {
     if (typeof window !== "undefined") {
       const hash = window.location.hash.slice(1); // Remove the #
-      if (
-        hash === "idLists" ||
-        hash === "conditionGroups" ||
-        hash === "drafts"
-      ) {
+      if (isTab(hash)) {
         return hash;
       }
     }
@@ -58,11 +64,7 @@ export default function SavedGroupsPage() {
   useEffect(() => {
     const handleHashChange = () => {
       const hash = window.location.hash.slice(1);
-      if (
-        hash === "idLists" ||
-        hash === "conditionGroups" ||
-        hash === "drafts"
-      ) {
+      if (isTab(hash)) {
         setActiveTab(hash);
       }
     };
@@ -81,19 +83,14 @@ export default function SavedGroupsPage() {
   const permissionsUtil = usePermissionsUtil();
   const { apiCall } = useAuth();
   const attributeSchema = useAttributeSchema();
-  const [idLists, conditionGroups] = useMemo(() => {
-    const idLists: SavedGroupWithoutValues[] = [];
-    const conditionGroups: SavedGroupWithoutValues[] = [];
-    savedGroups.forEach((savedGroup) => {
-      if (savedGroup.type === "condition") {
-        conditionGroups.push(savedGroup);
-      }
-      if (savedGroup.type === "list") {
-        idLists.push(savedGroup);
-      }
-    });
-    return [idLists, conditionGroups];
-  }, [savedGroups]);
+  const [idLists, conditionGroups, remoteGroups] = useMemo(
+    () => [
+      savedGroups.filter((g) => g.type === "list"),
+      savedGroups.filter((g) => g.type === "condition"),
+      savedGroups.filter((g) => g.type === "remote"),
+    ],
+    [savedGroups],
+  );
 
   useEffect(() => {
     // Not using $groups attribute in a any saved groups
@@ -134,7 +131,7 @@ export default function SavedGroupsPage() {
   if (!data && !error) return <LoadingOverlay />;
 
   return (
-    <div className="p-3 container-fluid pagecontents">
+    <div className="container-fluid pagecontents">
       <Flex align="center" justify="between" mb="3">
         <Heading size="7" as="h1">
           Saved Groups
@@ -144,7 +141,7 @@ export default function SavedGroupsPage() {
         Create reusable user groups as targets for Feature Flags or experiments.
       </Text>
       <HelperText status="info" my="4">
-        Learn more about using Condition Groups and ID Lists.
+        Learn more about using Condition Groups, ID Lists and Remote Groups.
         <Link
           href="https://docs.growthbook.io/features/targeting#saved-groups"
           target="_blank"
@@ -196,6 +193,15 @@ export default function SavedGroupsPage() {
                   {idLists.length}
                 </span>
               </TabsTrigger>
+              <TabsTrigger value="remoteGroups">
+                Remote Groups
+                <span
+                  className="round-text-background text-main"
+                  style={{ marginLeft: 8 }}
+                >
+                  {remoteGroups.length}
+                </span>
+              </TabsTrigger>
               <TabsTrigger value="drafts">
                 Drafts
                 <span className="ml-2 round-text-background text-main">
@@ -212,6 +218,10 @@ export default function SavedGroupsPage() {
 
             <TabsContent value="idLists">
               <IdLists groups={allSavedGroups} mutate={mutateGroups} />
+            </TabsContent>
+
+            <TabsContent value="remoteGroups">
+              <RemoteGroups groups={allSavedGroups} mutate={mutateGroups} />
             </TabsContent>
 
             <TabsContent value="drafts">

@@ -9,7 +9,12 @@ import {
   ExplorationConfig,
   ExplorationDataset,
   ProductAnalyticsDimension,
+  datasetHasValues,
 } from "../../validators/product-analytics";
+import {
+  getPopulationFactTableIds,
+  hasPopulationSourceType,
+} from "../../populations";
 
 export interface AvailableDimensionColumn {
   column: string;
@@ -170,6 +175,9 @@ export function getRelevantFactTableIds(
       if (initialStepFactTableId) ids.add(initialStepFactTableId);
       break;
     }
+    case "population":
+      getPopulationFactTableIds(dataset.steps).forEach((id) => ids.add(id));
+      break;
     case "data_source":
     case "sql":
       break;
@@ -253,6 +261,20 @@ export function getAvailableDimensionColumns(
         : null;
       return ft ? getFactTableDimensionColumns(ft) : [];
     }
+    case "population": {
+      const factTables = dataset.steps.map((step) =>
+        hasPopulationSourceType(step, "factTable")
+          ? getFactTableById(step.source.factTableId)
+          : null,
+      );
+      if (factTables.some((ft) => !ft)) return [];
+      const [first, ...rest] = factTables as DimensionFactTable[];
+      // Every step's fact table has to resolve the column, or that step
+      // couldn't be broken down by it.
+      return getFactTableDimensionColumns(first).filter((c) =>
+        rest.every((ft) => factTableHasResolvableColumn(ft, c.column)),
+      );
+    }
     default: {
       const _exhaustive: never = dataset;
       return _exhaustive;
@@ -334,7 +356,7 @@ export function getMaxDimensions(dataset: ExplorationDataset): number {
   // Phase 1 funnels and journeys are capped at a single dimension.
   if (dataset.type === "funnel" || dataset.type === "journey") return 1;
   let maxDimensions = 2;
-  if (dataset.values.length > 1) {
+  if (datasetHasValues(dataset) && dataset.values.length > 1) {
     maxDimensions -= 1;
   }
   return maxDimensions;

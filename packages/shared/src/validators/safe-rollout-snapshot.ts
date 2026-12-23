@@ -119,6 +119,31 @@ const dimensionForSnapshotObject = z.object({
     .optional(),
 });
 
+const slicedExposureDimensionObject = z.object({
+  id: z.string(),
+  slices: z.array(z.string()),
+});
+
+// The assignment-query dimensions a snapshot's queries read, by what reads
+// them
+const exposureDimensionsForSnapshotObject = z.object({
+  // The dimensions the units query writes besides the ones in `dimensions`.
+  // `slices` is null where the Incremental Pipeline stores the raw column.
+  unitsQuery: z.array(
+    z.object({ id: z.string(), slices: z.array(z.string()).nullable() }),
+  ),
+  // The dimensions the health query unions together. Null when no health
+  // query runs; empty runs it without a split.
+  healthQuery: z.array(slicedExposureDimensionObject).nullable(),
+  // The dimensions used for post-stratification. Empty for cluster
+  // experiments, which are not post-stratified.
+  postStratification: z.array(slicedExposureDimensionObject),
+});
+
+export type ExposureDimensionsForSnapshot = z.infer<
+  typeof exposureDimensionsForSnapshotObject
+>;
+
 const metricForSnapshotObject = z.object({
   id: z.string(),
   settings: z
@@ -159,6 +184,7 @@ const snapshotSettingsVariationValidator = z.object({
 const safeRolloutSnapshotSettings = z.object({
   experimentId: z.string(),
   dimensions: z.array(dimensionForSnapshotObject),
+  exposureDimensions: exposureDimensionsForSnapshotObject.optional(),
   metricSettings: z.array(metricForSnapshotObject),
   guardrailMetrics: z.array(z.string()),
   defaultMetricPriorSettings: priorSettingsValidator,

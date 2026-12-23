@@ -90,6 +90,23 @@ export function holdoutEnvsForChange({
   return { envs: [...envs], unresolved };
 }
 
+export function interleavingEnvsForChange({
+  existing,
+  updated,
+  environmentIds,
+}: {
+  existing: { environmentSettings?: Record<string, { enabled?: boolean }> };
+  /** Omitted on create, or when the change doesn't touch environments. */
+  updated?: { environmentSettings?: Record<string, { enabled?: boolean }> };
+  environmentIds: string[];
+}): string[] {
+  const envs = new Set(servingEnvironments(existing, environmentIds));
+  if (updated) {
+    servingEnvironments(updated, environmentIds).forEach((e) => envs.add(e));
+  }
+  return [...envs];
+}
+
 export function featurePublishFootprint({
   feature,
   liveRules,
@@ -238,11 +255,13 @@ export function archiveFootprintForControl({
 
 /** Ramp actions reach patched environments and the target rule's current scope. */
 export function rampActionFootprint({
+  featureId,
   rampActions,
   liveRules,
   environmentIds,
   schedules,
 }: {
+  featureId: string;
   rampActions?: RevisionRampAction[];
   liveRules: FeatureRule[];
   environmentIds: string[];
@@ -258,7 +277,7 @@ export function rampActionFootprint({
       // each target it removes serves.
       const schedule = schedules?.find((s) => s.id === action.rampScheduleId);
       const detached = schedule
-        ? rampTargetsDetachedBy(schedule.targets, action.ruleId)
+        ? rampTargetsDetachedBy(schedule.targets, featureId, action.ruleId)
         : [];
       const targets = detached.length
         ? detached.flatMap((t) =>

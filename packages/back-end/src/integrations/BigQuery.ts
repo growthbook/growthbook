@@ -2,6 +2,9 @@ import {
   BigQueryDate,
   BigQueryDatetime,
   BigQueryTimestamp,
+  type Job,
+  type QueryResultsOptions,
+  type QueryRowsResponse,
   type TableField,
 } from "@google-cloud/bigquery";
 import { QueryResultsResponse } from "@google-cloud/bigquery/build/src/bigquery";
@@ -18,14 +21,17 @@ import {
   QueryResponseColumnData,
   MaxTimestampMetricSourceQueryParams,
   MaxTimestampIncrementalUnitsQueryParams,
+  QueryRowStream,
 } from "shared/types/integrations";
 import { BigQueryConnectionParams } from "shared/types/integrations/bigquery";
-import { RunQueryMetadata } from "shared/types/query";
+import { QueryStatistics, RunQueryMetadata } from "shared/types/query";
 import { decryptDataSourceParams } from "back-end/src/services/datasource";
 import { ExternalQueryStatus } from "back-end/src/types/Integration";
 import { formatInformationSchema } from "back-end/src/util/informationSchemas";
 import { getErrorMessage } from "back-end/src/util/errors";
 import { logger } from "back-end/src/util/logger";
+import { promiseAllChunks } from "back-end/src/util/promise";
+import { toOptionalNumber } from "back-end/src/util/integration";
 import {
   BigQueryDataType,
   getFactTableTypeFromBigQueryType,
@@ -33,6 +39,13 @@ import {
 } from "back-end/src/services/bigquery";
 import { createBigQueryClient } from "back-end/src/services/bigqueryClient";
 import SqlIntegration from "./SqlIntegration";
+
+const GA4_DATASET_RE = /^analytics_\d+$/;
+const GA4_EVENTS_SHARD_RE = /^events_(intraday_)?\d{8}$/;
+// Each dataset is one table-listing call. Cap how many a connection test
+// checks, and list them a few at a time to stay under BigQuery rate limits.
+const MAX_GA4_DATASETS = 25;
+const GA4_DATASET_LIST_CONCURRENCY = 5;
 
 export default class BigQuery extends SqlIntegration {
   params!: BigQueryConnectionParams;
@@ -111,16 +124,13 @@ export default class BigQuery extends SqlIntegration {
     }
   }
 
-  async runQuery(
+  private async submitJob(
     sql: string,
     setExternalId: ExternalIdCallback | undefined,
     queryMetadata: RunQueryMetadata,
-  ): Promise<QueryResponse> {
-    const client = this.getClient();
-
+  ): Promise<Job> {
     const labels = sanitizeQueryMetadataForBigQueryLabels(queryMetadata);
-
-    const [job] = await client.createQueryJob({
+    const [job] = await this.getClient().createQueryJob({
       labels: {
         ...labels,
         integration: "growthbook",
@@ -131,7 +141,6 @@ export default class BigQuery extends SqlIntegration {
         ? { reservation: this.params.reservation }
         : {}),
     });
-
     if (setExternalId && job.id) {
       // Persist location so cancelQuery can target the right region.
       await setExternalId(
@@ -139,28 +148,47 @@ export default class BigQuery extends SqlIntegration {
         job.location ? { location: job.location } : undefined,
       );
     }
+    return job;
+  }
 
-    const [rows, _, queryResultsResponse] = await job.getQueryResults();
+  private async getJobStatistics(job: Job): Promise<QueryStatistics> {
     const [metadata] = await job.getMetadata();
 
     const rowsInserted =
       metadata?.statistics?.query?.statementType === "INSERT"
-        ? Number(metadata?.statistics?.query?.numDmlAffectedRows)
+        ? toOptionalNumber(metadata?.statistics?.query?.numDmlAffectedRows)
         : undefined;
-    const statistics = {
-      executionDurationMs: Number(
+    const partitionsScanned = toOptionalNumber(
+      metadata?.statistics?.query?.totalPartitionsProcessed,
+    );
+    return {
+      executionDurationMs: toOptionalNumber(
         metadata?.statistics?.finalExecutionDurationMs,
       ),
-      totalSlotMs: Number(metadata?.statistics?.totalSlotMs),
-      bytesProcessed: Number(metadata?.statistics?.totalBytesProcessed),
-      bytesBilled: Number(metadata?.statistics?.query?.totalBytesBilled),
+      totalSlotMs: toOptionalNumber(metadata?.statistics?.totalSlotMs),
+      bytesProcessed: toOptionalNumber(
+        metadata?.statistics?.totalBytesProcessed,
+      ),
+      bytesBilled: toOptionalNumber(
+        metadata?.statistics?.query?.totalBytesBilled,
+      ),
       warehouseCachedResult: metadata?.statistics?.query?.cacheHit,
       partitionsUsed:
-        metadata?.statistics?.query?.totalPartitionsProcessed !== undefined
-          ? metadata.statistics.query.totalPartitionsProcessed > 0
-          : undefined,
+        partitionsScanned !== undefined ? partitionsScanned > 0 : undefined,
+      partitionsScanned,
       ...(rowsInserted !== undefined && { rowsInserted }),
     };
+  }
+
+  async runQuery(
+    sql: string,
+    setExternalId: ExternalIdCallback | undefined,
+    queryMetadata: RunQueryMetadata,
+  ): Promise<QueryResponse> {
+    const job = await this.submitJob(sql, setExternalId, queryMetadata);
+
+    const [rows, _, queryResultsResponse] = await job.getQueryResults();
+    const statistics = await this.getJobStatistics(job);
 
     const columns = queryResultsResponse
       ? this.getQueryResultResponseColumns(queryResultsResponse)
@@ -188,6 +216,23 @@ export default class BigQuery extends SqlIntegration {
     };
   }
 
+  async *streamQuery(
+    sql: string,
+    setExternalId: ExternalIdCallback | undefined,
+    queryMetadata: RunQueryMetadata,
+  ): QueryRowStream {
+    const job = await this.submitJob(sql, setExternalId, queryMetadata);
+    // A caller stopping early only stops paging: the job is done by page one.
+    let next: QueryResultsOptions | null = { autoPaginate: false };
+    while (next) {
+      const [rows, nextQuery]: QueryRowsResponse =
+        await job.getQueryResults(next);
+      if (rows.length) yield rows;
+      next = nextQuery ?? null;
+    }
+    return this.getJobStatistics(job);
+  }
+
   createUnitsTableOptions() {
     if (!this.datasource.settings.pipelineSettings) {
       throw new Error("Pipeline settings are required to create a units table");
@@ -203,12 +248,9 @@ export default class BigQuery extends SqlIntegration {
   getDefaultDatabase() {
     return this.params.projectId || "";
   }
-  getInformationSchemaTable(schema?: string, database?: string): string {
-    return this.generateTablePath(
-      "INFORMATION_SCHEMA.COLUMNS",
-      schema,
-      database,
-    );
+  protected informationSchemaTablePath = "INFORMATION_SCHEMA.COLUMNS";
+  getPartitionColumnCondition(): string {
+    return "is_partitioning_column = 'YES'";
   }
 
   async listDatasets(): Promise<string[]> {
@@ -223,6 +265,40 @@ export default class BigQuery extends SqlIntegration {
     }
 
     return datasetNames;
+  }
+
+  // GA4's BigQuery export: an analytics_<property id> dataset of daily
+  // events_YYYYMMDD shards. Table metadata isn't billed and doesn't wait on
+  // the information schema, so this is quick enough for a connection test.
+  async listGoogleAnalytics4Exports(): Promise<string[]> {
+    // The project GrowthBook queries, which can differ from the service
+    // account's own project. Auto-discovery only has this one.
+    const projectId = this.params.defaultProject || this.params.projectId;
+    const [datasets] = await this.getClient().getDatasets({ projectId });
+    const paths = await promiseAllChunks(
+      datasets
+        .filter((dataset) => dataset.id && GA4_DATASET_RE.test(dataset.id))
+        .slice(0, MAX_GA4_DATASETS)
+        .map((dataset) => async () => {
+          // Catch inside: promiseAllChunks skips later chunks after a rejection.
+          try {
+            // Tables list by name, so any events_ shards are on the first page.
+            const [tables] = await dataset.getTables({
+              maxResults: 100,
+              autoPaginate: false,
+            });
+            if (!tables.some((t) => t.id && GA4_EVENTS_SHARD_RE.test(t.id))) {
+              return null;
+            }
+            return `\`${projectId}.${dataset.id}.events_*\``;
+          } catch (e) {
+            logger.warn(e, `Could not list tables in ${dataset.id}`);
+            return null;
+          }
+        }),
+      GA4_DATASET_LIST_CONCURRENCY,
+    );
+    return paths.filter((path): path is string => path !== null);
   }
 
   async getInformationSchema(): Promise<InformationSchema[]> {

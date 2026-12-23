@@ -1,9 +1,15 @@
 import { Request, Response } from "express";
-import { oauthDcrRequestValidator } from "shared/validators";
+import {
+  oauthDcrRequestValidator,
+  oauthTokenPermissionsValidator,
+} from "shared/validators";
 import { isOAuthClientAllowed } from "shared/util";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { findOrganizationsByMemberId } from "back-end/src/models/OrganizationModel";
-import { getContextFromReq } from "back-end/src/services/organizations";
+import {
+  getContextFromReq,
+  isValidLoginMethod,
+} from "back-end/src/services/organizations";
 import {
   exchangeAuthorizationCode,
   exchangeRefreshToken,
@@ -193,11 +199,12 @@ export async function getAuthorizeInfoHandler(
           "This application is registered to an organization you are not a member of",
       });
     }
+    const loginOrgs = eligibleOrgs.filter((o) => isValidLoginMethod(o, req));
     // Refuse before consent, not after: the token endpoint would reject it anyway.
-    const orgs = eligibleOrgs.filter((o) =>
+    const orgs = loginOrgs.filter((o) =>
       isOAuthClientAllowed(o, info.organization),
     );
-    if (eligibleOrgs.length && !orgs.length) {
+    if (loginOrgs.length && !orgs.length) {
       return res.status(403).json({
         status: 403,
         message:
@@ -211,7 +218,7 @@ export async function getAuthorizeInfoHandler(
         clientId: info.clientId,
         clientName: info.clientName,
         registeredBy: info.organization
-          ? { id: orgs[0].id, name: orgs[0].name }
+          ? { id: eligibleOrgs[0].id, name: eligibleOrgs[0].name }
           : undefined,
       },
       redirectUri: info.redirectUri,
@@ -247,6 +254,7 @@ export async function postAuthorize(
     scope?: string;
     resource?: string;
     organization?: string;
+    permissions?: unknown;
   }>,
   res: Response,
 ) {
@@ -266,12 +274,25 @@ export async function postAuthorize(
         message: "organization is required",
       });
     }
+    // The role, scope and confirmations are checked when the token is minted.
+    const permissions = oauthTokenPermissionsValidator
+      .nullable()
+      .optional()
+      .safeParse(body.permissions);
+    if (!permissions.success) {
+      return res.status(400).json({
+        status: 400,
+        message: "permissions is invalid",
+      });
+    }
 
     // Verify the user is a member of the chosen org. No superadmin bypass:
     // the whole grant lifecycle (issuance, refresh) requires membership —
     // refresh tears down grants for non-members, so a non-member grant would
     // die on first rotation anyway.
-    const orgs = await findOrganizationsByMemberId(req.userId);
+    const orgs = (await findOrganizationsByMemberId(req.userId)).filter((o) =>
+      isValidLoginMethod(o, req),
+    );
     if (!orgs.some((o) => o.id === organization)) {
       return res.status(403).json({
         status: 403,
@@ -289,6 +310,7 @@ export async function postAuthorize(
       scope: body.scope ? String(body.scope) : undefined,
       resource: body.resource ? String(body.resource) : undefined,
       state: body.state ? String(body.state) : undefined,
+      permissions: permissions.data ?? null,
     });
 
     return res.status(200).json({ status: 200, redirectTo });

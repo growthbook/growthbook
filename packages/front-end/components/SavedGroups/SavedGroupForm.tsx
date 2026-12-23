@@ -1,8 +1,13 @@
 import { NO_ENVIRONMENT_BINDING } from "shared/permissions";
+import {
+  MAX_SAVED_GROUP_DESCRIPTION_LENGTH,
+  isInternalAttributeName,
+} from "shared/constants";
 import { FC, useEffect, useMemo, useRef, useState } from "react";
 import {
   CreateSavedGroupProps,
   UpdateSavedGroupProps,
+  SavedGroupEnvironmentOverrides,
   SavedGroupInterface,
   SavedGroupType,
   SavedGroupWithoutValues,
@@ -13,24 +18,31 @@ import {
   JsonPatchOperation,
   getApprovalFlowSettings,
 } from "shared/enterprise";
+import { savedGroupEnvironmentOverridesValidator } from "shared/validators";
 import { useForm } from "react-hook-form";
+import { z } from "zod";
+import { useRouter } from "next/router";
 import {
   draftValuesEqual,
+  withEnvironmentOverride,
+  withUploadVersion,
   isIdListSupportedAttribute,
+  isRemoteGroupSupportedAttribute,
   validateAndFixCondition,
 } from "shared/util";
 import { getDefaultProjectsForNewResource } from "shared/demo-datasource";
 import { PiPlus } from "react-icons/pi";
 import clsx from "clsx";
-import { Flex, Text } from "@radix-ui/themes";
+import { Box, Flex, Text } from "@radix-ui/themes";
 import { useIncrementer } from "@/hooks/useIncrementer";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
-import { useAttributeSchema } from "@/services/features";
+import { useAttributeSchema, useEnvironments } from "@/services/features";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useUser } from "@/services/UserContext";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 import Field from "@/components/Forms/Field";
 import SelectField from "@/components/Forms/SelectField";
 import ConditionInput from "@/components/Features/ConditionInput";
@@ -45,6 +57,14 @@ import Callout from "@/ui/Callout";
 import LargeSavedGroupPerformanceWarning, {
   useLargeSavedGroupSupport,
 } from "@/components/SavedGroups/LargeSavedGroupSupportWarning";
+import {
+  EnvironmentUploadChoice,
+  EnvironmentUploadFields,
+  environmentUploadChoice,
+  environmentUploadOverride,
+  UploadTarget,
+  UseUploadTargetFields,
+} from "@/components/SavedGroups/RemoteGroupUploadTargets";
 import ConflictCallout, {
   ConflictProvider,
 } from "@/components/DraftConflicts/ConflictContext";
@@ -55,8 +75,28 @@ import SavedGroupDraftSelectorForChanges, {
 } from "@/components/SavedGroups/SavedGroupDraftSelectorForChanges";
 
 import useProjectOptions from "@/hooks/useProjectOptions";
+import { draftModeCta } from "@/components/DraftSelector";
 
-type SavedGroupFormValues = CreateSavedGroupProps;
+/** The uploads in a 409 response's `conflict.current`. */
+const conflictUploadsValidator = z.object({
+  current: z
+    .object({
+      currentUploadVersion: z.number().nullable().optional(),
+      environmentOverrides: savedGroupEnvironmentOverridesValidator.optional(),
+    })
+    .nullable()
+    .optional(),
+});
+
+// The uploads are form values so resolving a conflict can change them.
+type SavedGroupFormValues = CreateSavedGroupProps &
+  Pick<UpdateSavedGroupProps, "currentUploadVersion" | "environmentOverrides">;
+
+export const SAVED_GROUP_TYPE_LABELS: Record<SavedGroupType, string> = {
+  condition: "Condition Group",
+  list: "ID List",
+  remote: "Remote Group",
+};
 
 const SavedGroupForm: FC<{
   close: () => void;
@@ -72,6 +112,11 @@ const SavedGroupForm: FC<{
   liveVersion?: SavedGroupInterface;
   editInfoOnly?: boolean;
   editConditionOnly?: boolean;
+  focusDescription?: boolean;
+  /** Remote groups: use this upload version, by default or in some environments. */
+  useUploadVersion?: number;
+  /** Remote groups: change which upload this environment uses, and nothing else. */
+  editEnvironment?: string;
   autoBypassApproval?: boolean;
   mutate?: () => void | Promise<void>;
 }> = ({
@@ -88,10 +133,14 @@ const SavedGroupForm: FC<{
   liveVersion,
   editInfoOnly = false,
   editConditionOnly = false,
+  focusDescription = false,
+  useUploadVersion,
+  editEnvironment,
   autoBypassApproval = false,
   mutate,
 }) => {
   const { apiCall, orgId } = useAuth();
+  const router = useRouter();
   const settings = useOrgSettings();
   const { savedGroupSizeLimit } = settings;
   const { user } = useUser();
@@ -157,6 +206,10 @@ const SavedGroupForm: FC<{
     if (isMetadataOnlyRevisionFlow) return "new";
     return draftSelectedId ? "existing" : "new";
   });
+  const cta = draftModeCta(draftMode, {
+    bypassesApproval: isApprovalFlowRequired && !autoBypassApproval,
+    publishLabel: editInfoOnly ? "Save" : "Publish",
+  });
 
   const allRevisionsForLabel = allRevisions ?? openRevisions;
 
@@ -167,6 +220,7 @@ const SavedGroupForm: FC<{
   );
 
   const attributeSchema = useAttributeSchema();
+  const environments = useEnvironments();
 
   // Use controlled or internal state for selected revision
   const currentRevision =
@@ -197,8 +251,7 @@ const SavedGroupForm: FC<{
   );
   const savedGroupsLoaded = savedGroupsData !== undefined;
 
-  const [errorMessage, setErrorMessage] = useState("");
-  const [showDescription, setShowDescription] = useState(false);
+  const [showDescription, setShowDescription] = useState(focusDescription);
   const [upgradeModal, setUpgradeModal] = useState(false);
   const [adminBypassSizeLimit, setAdminBypassSizeLimit] = useState(false);
 
@@ -210,6 +263,8 @@ const SavedGroupForm: FC<{
 
   const form = useForm<SavedGroupFormValues>({
     defaultValues: {
+      currentUploadVersion: useUploadVersion ?? current.currentUploadVersion,
+      environmentOverrides: current.environmentOverrides ?? {},
       groupName: current.groupName || "",
       owner: current.owner || "",
       attributeKey: current.attributeKey || "",
@@ -229,16 +284,22 @@ const SavedGroupForm: FC<{
   // Flag-only: a condition blob and an id list can't be merged granularly, so
   // the guard surfaces the change and makes the user choose rather than
   // silently overwriting it.
-  const conflict = useDraftConflict<Record<string, unknown>>({
-    initial: {
-      groupName: current.groupName ?? "",
-      owner: current.owner ?? "",
-      description: current.description ?? "",
-      projects: current.projects ?? [],
-      ...(current.type === "condition"
-        ? { condition: current.condition ?? "" }
+  const conflictInitial: Record<string, unknown> = {
+    groupName: current.groupName ?? "",
+    owner: current.owner ?? "",
+    description: current.description ?? "",
+    projects: current.projects ?? [],
+    ...(current.type === "condition"
+      ? { condition: current.condition ?? "" }
+      : current.type === "remote"
+        ? {
+            currentUploadVersion: current.currentUploadVersion ?? null,
+            environmentOverrides: current.environmentOverrides ?? {},
+          }
         : { values: current.values ?? [] }),
-    },
+  };
+  const conflict = useDraftConflict<Record<string, unknown>>({
+    initial: conflictInitial,
     labels: {
       groupName: "Name",
       owner: "Owner",
@@ -246,6 +307,8 @@ const SavedGroupForm: FC<{
       projects: "Projects",
       condition: "Condition",
       values: "IDs",
+      currentUploadVersion: "Upload version",
+      environmentOverrides: "Environment uploads",
     },
     formatters: {
       projects: namedProjectsFormatter(getProjectById),
@@ -264,6 +327,142 @@ const SavedGroupForm: FC<{
   const [livePin] = useState<SavedGroupInterface | undefined>(
     () => liveVersion,
   );
+
+  // The uploads the change starts from, set when the form is seeded
+  const uploadBase = useRef<{
+    currentUploadVersion: number | undefined;
+    environmentOverrides: SavedGroupEnvironmentOverrides;
+  }>({
+    currentUploadVersion: current.currentUploadVersion,
+    environmentOverrides: current.environmentOverrides ?? {},
+  });
+  const [targetsEnvironments, setTargetsEnvironments] = useState(false);
+  const formOverrides = form.watch("environmentOverrides");
+  // The checked environments are read from the form, so taking their version
+  // in a conflict unchecks the environments it changed.
+  const uploadTarget: UploadTarget = {
+    environments: targetsEnvironments
+      ? environments
+          .map((e) => e.id)
+          .filter(
+            (id) => formOverrides?.[id]?.uploadVersion === useUploadVersion,
+          )
+      : null,
+  };
+  const [chosenEnvironmentUpload, setChosenEnvironmentUpload] =
+    useState<EnvironmentUploadChoice>(() =>
+      environmentUploadChoice(
+        editEnvironment
+          ? current.environmentOverrides?.[editEnvironment]
+          : undefined,
+      ),
+    );
+  // Read from the form, so a conflict resolution shows in the dialog. Only an
+  // override with no version picked yet isn't in the form.
+  const editedOverride = editEnvironment
+    ? form.watch("environmentOverrides")?.[editEnvironment]
+    : undefined;
+  const environmentChoice: EnvironmentUploadChoice =
+    chosenEnvironmentUpload.type === "own" &&
+    chosenEnvironmentUpload.version === null &&
+    editedOverride === undefined
+      ? chosenEnvironmentUpload
+      : environmentUploadChoice(editedOverride);
+  const applyUploadTarget = (target: UploadTarget) => {
+    setTargetsEnvironments(target.environments !== null);
+    if (useUploadVersion === undefined) return;
+    const next = withUploadVersion(
+      uploadBase.current,
+      useUploadVersion,
+      target.environments,
+    );
+    form.setValue("currentUploadVersion", next.currentUploadVersion);
+    form.setValue("environmentOverrides", next.environmentOverrides);
+  };
+  const applyEnvironmentChoice = (choice: EnvironmentUploadChoice) => {
+    setChosenEnvironmentUpload(choice);
+    if (!editEnvironment) return;
+    form.setValue(
+      "environmentOverrides",
+      withEnvironmentOverride(
+        uploadBase.current.environmentOverrides,
+        editEnvironment,
+        environmentUploadOverride(choice),
+      ),
+    );
+  };
+  /**
+   * The overrides an upload change saves: `uploadBase`'s, with only the
+   * environments this dialog edits taken from the form. Keeping your version
+   * after a conflict then doesn't drop someone else's change to another
+   * environment.
+   */
+  const editedOverrides = (
+    formOverrides: SavedGroupEnvironmentOverrides | undefined,
+  ) =>
+    (editEnvironment
+      ? [editEnvironment]
+      : (uploadTarget.environments ?? [])
+    ).reduce(
+      (overrides, environment) =>
+        withEnvironmentOverride(
+          overrides,
+          environment,
+          formOverrides?.[environment] ?? null,
+        ),
+      uploadBase.current.environmentOverrides,
+    );
+  // Only "Use … as the default" changes the default. Other upload changes
+  // never send it, so a stale form value can't undo someone else's change
+  // after a conflict.
+  const setsDefaultUpload =
+    useUploadVersion !== undefined && uploadTarget.environments === null;
+  /** Rebuilds the upload fields from `uploadBase` plus the user's choice. */
+  const reapplyUploadChoice = () => {
+    if (useUploadVersion !== undefined) {
+      applyUploadTarget(uploadTarget);
+    } else if (editEnvironment) {
+      form.setValue(
+        "currentUploadVersion",
+        uploadBase.current.currentUploadVersion,
+      );
+      applyEnvironmentChoice(environmentChoice);
+    }
+  };
+
+  // Rebase an upload change on the target picked in the draft selector, so
+  // the dialog shows that target's uploads, keeps its other overrides and
+  // sends them as the conflict baseline. The user's choice is kept.
+  const targetKey = `${draftMode}:${draftMode === "existing" ? draftSelectedId : ""}`;
+  const targetKeyRef = useRef(targetKey);
+  useEffect(() => {
+    if (targetKeyRef.current === targetKey) return;
+    targetKeyRef.current = targetKey;
+    if (useUploadVersion === undefined && editEnvironment === undefined) return;
+    const draft =
+      draftMode === "existing"
+        ? openRevisions.find((r) => r.id === draftSelectedId)
+        : undefined;
+    const state: Partial<SavedGroupInterface> = draft
+      ? applyTopLevelPatchOps(
+          draft.target.snapshot as SavedGroupInterface,
+          draft.target.proposedChanges as JsonPatchOperation[],
+        )
+      : (livePin ?? current);
+    uploadBase.current = {
+      currentUploadVersion: state.currentUploadVersion,
+      environmentOverrides: state.environmentOverrides ?? {},
+    };
+    reapplyUploadChoice();
+    conflict.clear({
+      ...conflictInitial,
+      currentUploadVersion: state.currentUploadVersion ?? null,
+      environmentOverrides: state.environmentOverrides ?? {},
+    });
+    // Runs only when the target changes; the other values are read as they
+    // are at that moment
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targetKey]);
 
   // Reseed only when the backing revision changes: a same-revision SWR refresh
   // must not clobber unsaved edits — the stale baseline 409s instead.
@@ -288,8 +487,14 @@ const SavedGroupForm: FC<{
       baseData = current;
     }
 
+    uploadBase.current = {
+      currentUploadVersion: baseData.currentUploadVersion,
+      environmentOverrides: baseData.environmentOverrides ?? {},
+    };
     const currentFormValues = form.getValues();
     const newValues = {
+      currentUploadVersion: useUploadVersion ?? baseData.currentUploadVersion,
+      environmentOverrides: baseData.environmentOverrides ?? {},
       groupName: baseData.groupName || "",
       owner: baseData.owner || "",
       attributeKey: baseData.attributeKey || "",
@@ -317,6 +522,7 @@ const SavedGroupForm: FC<{
     seedKey,
     currentRevision,
     liveVersion,
+    useUploadVersion,
     type,
     project,
     orgId,
@@ -373,27 +579,69 @@ const SavedGroupForm: FC<{
   const listAboveSizeLimit = savedGroupSizeLimit
     ? (form.watch("values") ?? []).length > savedGroupSizeLimit
     : false;
-  const isValid = editInfoOnly
-    ? !!form.watch("groupName")
-    : editConditionOnly
-      ? !!form.watch("condition")
-      : !!form.watch("groupName") &&
-        (type === "list"
-          ? !!form.watch("attributeKey") &&
-            (!listAboveSizeLimit || adminBypassSizeLimit)
-          : !!form.watch("condition"));
+  const editUploadOnly =
+    useUploadVersion !== undefined || editEnvironment !== undefined;
+  // Content-only edits don't touch the fields the project check is about.
+  const editContentOnly = editConditionOnly || editUploadOnly;
+  const uploadChoiceMade = editEnvironment
+    ? !(environmentChoice.type === "own" && environmentChoice.version === null)
+    : uploadTarget.environments === null ||
+      uploadTarget.environments.length > 0;
+  // The same comparison the submit makes, so an empty change can't be saved
+  const uploadChanged =
+    (setsDefaultUpload &&
+      form.watch("currentUploadVersion") !==
+        uploadBase.current.currentUploadVersion) ||
+    !draftValuesEqual(
+      editedOverrides(form.watch("environmentOverrides")),
+      uploadBase.current.environmentOverrides,
+    );
+  const isValid = editUploadOnly
+    ? uploadChoiceMade && uploadChanged
+    : editInfoOnly
+      ? !!form.watch("groupName")
+      : editConditionOnly
+        ? !!form.watch("condition")
+        : !!form.watch("groupName") &&
+          (type === "condition"
+            ? !!form.watch("condition")
+            : !!form.watch("attributeKey") &&
+              (type === "remote" ||
+                !listAboveSizeLimit ||
+                adminBypassSizeLimit));
 
   const getCtaDisabledMessage = (): string | undefined => {
     if (isEditBlocked) {
       return "This revision is discarded and cannot be edited.";
     }
-    if (!hasProjectPermission && !editConditionOnly) {
+    if (!hasProjectPermission && !editContentOnly) {
       if (!selectedProjects.length && projectsOptions.length > 0) {
         return "Select a project to continue.";
       }
       return `You don't have permission to ${current.id ? "update" : "create"} Saved Groups.`;
     }
     if (isValid) return undefined;
+    if (editEnvironment) {
+      return uploadChoiceMade
+        ? `${editEnvironment} already uses this upload.`
+        : "Choose a version to continue.";
+    }
+    if (editUploadOnly) {
+      if (uploadTarget.environments === null) {
+        const formDefault = form.watch("currentUploadVersion");
+        // After taking their version in a conflict, the default is theirs
+        return formDefault !== useUploadVersion
+          ? `Version ${formDefault} is the default now.`
+          : `Version ${useUploadVersion} is already the default. To pin environments to it, choose "For specific environments".`;
+      }
+      return environments.every(
+        ({ id }) =>
+          uploadBase.current.environmentOverrides[id]?.uploadVersion ===
+          useUploadVersion,
+      )
+        ? "Every environment already uses this version."
+        : "Choose an environment that doesn't use this version yet.";
+    }
     if (editConditionOnly) {
       return form.watch("condition")
         ? undefined
@@ -401,7 +649,7 @@ const SavedGroupForm: FC<{
     }
     if (!form.watch("groupName")) return "Enter a name to continue.";
     if (editInfoOnly) return undefined;
-    if (type === "list") {
+    if (type !== "condition") {
       if (!form.watch("attributeKey")) {
         return "Select an attribute key to continue.";
       }
@@ -413,57 +661,46 @@ const SavedGroupForm: FC<{
   };
   const ctaDisabledMessage = getCtaDisabledMessage();
 
+  const isSupportedAttribute =
+    type === "remote"
+      ? isRemoteGroupSupportedAttribute
+      : isIdListSupportedAttribute;
+
   // Create a Map from saved groups for cycle detection
   const groupMap = useMemo(
     () => new Map(savedGroups.map((group) => [group.id, group])),
     [savedGroups],
   );
 
+  const flush = { marginBottom: 0 };
   // In a variable so the provider wrapper doesn't reindent the tree.
   const modalContent = (
-    <Modal
+    <ModalStandard
       trackingEventModalType="saved-group-form"
       close={close}
       open={true}
       size="lg"
       header={
-        editInfoOnly
-          ? "Edit Information"
-          : editConditionOnly
-            ? "Edit Condition"
-            : `${current.id ? "Edit" : "Add"} ${
-                type === "condition" ? "Condition Group" : "ID List"
-              }`
+        editEnvironment
+          ? `Change Upload for ${editEnvironment}`
+          : editUploadOnly
+            ? `Use Version ${useUploadVersion}`
+            : editInfoOnly
+              ? "Edit Information"
+              : editConditionOnly
+                ? "Edit Condition"
+                : `${current.id ? "Edit" : "Add"} ${SAVED_GROUP_TYPE_LABELS[type]}`
       }
-      cta={
-        !current.id
-          ? "Submit"
-          : draftMode === "publish"
-            ? isApprovalFlowRequired && !autoBypassApproval
-              ? "Publish"
-              : "Save"
-            : isMetadataOnlyRevisionFlow
-              ? draftMode === "existing"
-                ? "Update revision"
-                : "Add to a new revision"
-              : "Save to draft"
-      }
-      submitColor={
-        current.id &&
-        draftMode === "publish" &&
-        isApprovalFlowRequired &&
-        !autoBypassApproval
-          ? "danger"
-          : "primary"
-      }
+      cta={current.id ? cta.label : "Submit"}
+      ctaColor={current.id && cta.bypass ? "red" : "violet"}
       ctaEnabled={
         isValid &&
-        (editConditionOnly || hasProjectPermission) &&
+        (editContentOnly || hasProjectPermission) &&
         !isEditBlocked &&
         conflict.resolved
       }
-      disabledMessage={ctaDisabledMessage}
-      submit={form.handleSubmit(async (value) => {
+      ctaDisabledReason={ctaDisabledMessage}
+      submit={validatedSubmit(form, async (value) => {
         if (!editInfoOnly && type === "condition") {
           const conditionRes = validateAndFixCondition(
             value.condition,
@@ -507,6 +744,25 @@ const SavedGroupForm: FC<{
                 ? { description: value.description }
                 : {}),
               ...(fieldChanged("projects") ? { projects: value.projects } : {}),
+            };
+          } else if (editUploadOnly) {
+            // Compared with the chosen target's uploads, which the form is
+            // rebased on when the target changes
+            const base = uploadBase.current;
+            const environmentOverrides = editedOverrides(
+              value.environmentOverrides,
+            );
+            payload = {
+              ...(setsDefaultUpload &&
+              value.currentUploadVersion !== base.currentUploadVersion
+                ? { currentUploadVersion: value.currentUploadVersion }
+                : {}),
+              ...(!draftValuesEqual(
+                environmentOverrides,
+                base.environmentOverrides,
+              )
+                ? { environmentOverrides }
+                : {}),
             };
           } else if (editConditionOnly) {
             payload = fieldChanged("condition")
@@ -561,7 +817,13 @@ const SavedGroupForm: FC<{
               ? Object.fromEntries(
                   Object.keys(payload).map((k) => [
                     k,
-                    (livePin as unknown as Record<string, unknown>)[k],
+                    // null, not undefined: JSON drops undefined, which would
+                    // skip the conflict check for a group's first upload
+                    k === "currentUploadVersion"
+                      ? (livePin.currentUploadVersion ?? null)
+                      : k === "environmentOverrides"
+                        ? (livePin.environmentOverrides ?? {})
+                        : (livePin as unknown as Record<string, unknown>)[k],
                   ]),
                 )
               : guard.baseline;
@@ -576,7 +838,28 @@ const SavedGroupForm: FC<{
                 method: "PUT",
                 body: JSON.stringify({ ...payload, baseline: submitBaseline }),
               },
-              guard.onError,
+              (responseData) => {
+                guard.onError(responseData);
+                // Later choices build on the server's uploads, so they keep
+                // the change that caused the conflict
+                const latest = conflictUploadsValidator.safeParse(
+                  responseData?.status === 409 ? responseData.conflict : null,
+                );
+                const server = latest.success ? latest.data.current : null;
+                // It has the baseline's fields, which can include ones this
+                // request didn't send
+                if (server) {
+                  uploadBase.current = {
+                    currentUploadVersion:
+                      "currentUploadVersion" in server
+                        ? (server.currentUploadVersion ?? undefined)
+                        : uploadBase.current.currentUploadVersion,
+                    environmentOverrides:
+                      server.environmentOverrides ??
+                      uploadBase.current.environmentOverrides,
+                  };
+                }
+              },
             ),
           );
           conflict.clear();
@@ -602,12 +885,12 @@ const SavedGroupForm: FC<{
           }
         }
         // Create new saved group
-        else {
+        let createdId: string | null = null;
+        if (!current.id) {
           const payload: CreateSavedGroupProps = {
             ...value,
           };
-          setErrorMessage("");
-          await apiCall(
+          const res = await apiCall<{ savedGroup: SavedGroupInterface }>(
             `/saved-groups`,
             {
               method: "POST",
@@ -615,17 +898,21 @@ const SavedGroupForm: FC<{
             },
             (responseData) => {
               if (responseData.status === 413) {
-                setErrorMessage(
+                throw new Error(
                   "Cannot import such a large CSV. Try again with a smaller payload",
                 );
               }
             },
           );
+          createdId = res.savedGroup.id;
         }
         mutateDefinitions({});
         await mutate?.();
+        // Uploads happen on the group's page
+        if (type === "remote" && createdId) {
+          await router.push(`/saved-groups/${createdId}`);
+        }
       })}
-      error={errorMessage}
     >
       {current.id && (
         <SavedGroupDraftSelectorForChanges
@@ -658,158 +945,193 @@ const SavedGroupForm: FC<{
             {...largeSavedGroupSupport}
             openUpgradeModal={() => setUpgradeModal(true)}
           />
-          <div className="form-group">
+          <Text as="p" mb="4">
             Updating this group will automatically update any associated
             Features and Experiments.
-          </div>
+          </Text>
         </>
       )}
-      {!editConditionOnly && (
-        <>
-          <Field
-            size="legacy"
-            label={`${type === "list" ? "List" : "Group"} Name`}
-            labelClassName="font-weight-bold"
-            required
-            {...form.register("groupName")}
-            placeholder="e.g. beta-users or internal-team-members"
+      {current.id && editEnvironment ? (
+        <EnvironmentUploadFields
+          savedGroupId={current.id}
+          environment={editEnvironment}
+          defaultVersion={uploadBase.current.currentUploadVersion}
+          choice={environmentChoice}
+          setChoice={applyEnvironmentChoice}
+        />
+      ) : (
+        current.id &&
+        useUploadVersion !== undefined && (
+          <UseUploadTargetFields
+            savedGroupId={current.id}
+            version={useUploadVersion}
+            environmentOverrides={uploadBase.current.environmentOverrides}
+            target={uploadTarget}
+            setTarget={applyUploadTarget}
           />
-          <ConflictCallout field="groupName" />
-          {showDescription || descriptionContested ? (
-            <>
-              <Field
-                size="legacy"
-                label="Description"
-                labelClassName="font-weight-bold"
-                required={false}
-                textarea
-                maxLength={100}
-                value={form.watch("description")}
-                onChange={(e) => {
-                  form.setValue("description", e.target.value);
-                }}
-              />
-              <ConflictCallout field="description" />
-            </>
-          ) : (
-            <Link
-              onClick={(e) => {
-                e.preventDefault();
-                setShowDescription(true);
-              }}
-              mb="5"
-            >
-              <Flex align="center" gap="1">
-                <PiPlus />
-                <Text weight="medium">Add a description</Text>
-              </Flex>
-            </Link>
-          )}
-          <MultiSelectField
-            legacyHeight
-            label="Projects"
-            labelClassName="font-weight-bold"
-            placeholder={
-              canCreateWithoutProject ? "All Projects" : "Select projects..."
-            }
-            value={selectedProjects}
-            onChange={(projects) => form.setValue("projects", projects)}
-            options={projectsOptions}
-            sort={false}
-            closeMenuOnSelect={true}
-          />
-          <ConflictCallout field="projects" />
-          {current.id && (
-            <SelectOwner
-              placeholder="Optional"
-              value={form.watch("owner")}
-              onChange={(v) => form.setValue("owner", v)}
-            />
-          )}
-          <ConflictCallout field="owner" />
-        </>
+        )
       )}
-
-      {!editInfoOnly &&
-        (type === "condition" ? (
+      <Flex direction="column" gap="4">
+        {!editContentOnly && (
           <>
-            <ConditionInput
-              defaultValue={form.watch("condition") || ""}
-              onChange={(v) => {
-                form.setValue("condition", v);
-              }}
-              project={selectedProjects[0] || ""}
-              allowNestedSavedGroups={true}
-              excludeSavedGroupId={current.id}
-              // Seeds its own state from defaultValue, so a resolved conflict
-              // has to remount it to show the value that was applied.
-              key={`${conditionKey}-${conflict.renderKey}`}
-            />
-            <ConflictCallout field="condition" />
-          </>
-        ) : (
-          <>
-            <SelectField
-              size="legacy"
-              label="Attribute Key"
+            <Field
+              label={`${type === "list" ? "List" : "Group"} Name`}
               labelClassName="font-weight-bold"
               required
-              value={form.watch("attributeKey") || ""}
-              disabled={!!current.attributeKey}
-              onChange={(v) => form.setValue("attributeKey", v)}
-              placeholder="Choose one..."
-              options={attributeSchema.map((a) => ({
-                value: a.property,
-                label: a.property,
-              }))}
-              isOptionDisabled={({ label }) => {
-                const attr = attributeSchema.find(
-                  (attr) => attr.property === label,
-                );
-                if (!attr) return false;
-                return !isIdListSupportedAttribute(attr);
-              }}
-              sort={false}
-              formatOptionLabel={({ label }) => {
-                const attr = attributeSchema.find(
-                  (attr) => attr.property === label,
-                );
-                if (!attr) return label;
-                const unsupported = !isIdListSupportedAttribute(attr);
-                return (
-                  <div className={clsx(unsupported ? "disabled" : "")}>
-                    {label}
-                    {unsupported && (
-                      <span className="float-right">
-                        <Tooltip
-                          body="The datatype for this attribute key isn't valid for ID Lists. Try using a Condition Group instead"
-                          tipPosition="top"
-                        >
-                          unsupported datatype
-                        </Tooltip>
-                      </span>
-                    )}
-                  </div>
-                );
-              }}
-              helpText={current.attributeKey && "This field cannot be edited."}
+              {...form.register("groupName")}
+              placeholder="e.g. beta-users or internal-team-members"
+              containerStyle={flush}
             />
-            {!current.id && (
-              <IdListItemInput
-                values={form.watch("values") || []}
-                setValues={(newValues) => {
-                  form.setValue("values", newValues);
-                }}
-                openUpgradeModal={() => setUpgradeModal(true)}
-                listAboveSizeLimit={listAboveSizeLimit}
-                bypassSizeLimit={adminBypassSizeLimit}
-                setBypassSizeLimit={setAdminBypassSizeLimit}
-                projects={form.watch("projects")}
+            <ConflictCallout field="groupName" />
+            {showDescription || descriptionContested ? (
+              <>
+                <Field
+                  label="Description"
+                  labelClassName="font-weight-bold"
+                  required={false}
+                  textarea
+                  maxLength={MAX_SAVED_GROUP_DESCRIPTION_LENGTH}
+                  autoFocus={focusDescription}
+                  value={form.watch("description")}
+                  onChange={(e) => {
+                    form.setValue("description", e.target.value);
+                  }}
+                  containerStyle={flush}
+                />
+                <ConflictCallout field="description" />
+              </>
+            ) : (
+              <Box>
+                <Link
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setShowDescription(true);
+                  }}
+                >
+                  <Flex align="center" gap="1">
+                    <PiPlus />
+                    <Text weight="medium">Add a description</Text>
+                  </Flex>
+                </Link>
+              </Box>
+            )}
+            <MultiSelectField
+              legacyHeight
+              label="Projects"
+              labelClassName="font-weight-bold"
+              placeholder={
+                canCreateWithoutProject ? "All Projects" : "Select projects..."
+              }
+              value={selectedProjects}
+              onChange={(projects) => form.setValue("projects", projects)}
+              options={projectsOptions}
+              sort={false}
+              closeMenuOnSelect={true}
+              containerStyle={flush}
+            />
+            <ConflictCallout field="projects" />
+            {current.id && (
+              <SelectOwner
+                placeholder="Optional"
+                value={form.watch("owner")}
+                onChange={(v) => form.setValue("owner", v)}
+                containerStyle={flush}
               />
             )}
+            <ConflictCallout field="owner" />
           </>
-        ))}
-    </Modal>
+        )}
+
+        {!editInfoOnly &&
+          !editUploadOnly &&
+          (type === "condition" ? (
+            <>
+              <ConditionInput
+                defaultValue={form.watch("condition") || ""}
+                onChange={(v) => {
+                  form.setValue("condition", v);
+                }}
+                project={selectedProjects[0] || ""}
+                allowNestedSavedGroups={true}
+                excludeSavedGroupId={current.id}
+                // Seeds its own state from defaultValue, so a resolved conflict
+                // has to remount it to show the value that was applied.
+                key={`${conditionKey}-${conflict.renderKey}`}
+              />
+              <ConflictCallout field="condition" />
+            </>
+          ) : (
+            <>
+              <SelectField
+                label="Attribute Key"
+                labelClassName="font-weight-bold"
+                required
+                value={form.watch("attributeKey") || ""}
+                disabled={!!current.attributeKey}
+                onChange={(v) => form.setValue("attributeKey", v)}
+                placeholder="Choose one..."
+                options={attributeSchema
+                  .filter((a) => !isInternalAttributeName(a.property))
+                  .map((a) => ({
+                    value: a.property,
+                    label: a.property,
+                  }))}
+                isOptionDisabled={({ label }) => {
+                  const attr = attributeSchema.find(
+                    (attr) => attr.property === label,
+                  );
+                  if (!attr) return false;
+                  return !isSupportedAttribute(attr);
+                }}
+                sort={false}
+                formatOptionLabel={({ label }) => {
+                  const attr = attributeSchema.find(
+                    (attr) => attr.property === label,
+                  );
+                  if (!attr) return label;
+                  const unsupported = !isSupportedAttribute(attr);
+                  return (
+                    <div className={clsx(unsupported ? "disabled" : "")}>
+                      {label}
+                      {unsupported && (
+                        <span className="float-right">
+                          <Tooltip
+                            body={
+                              type === "remote"
+                                ? "Remote Groups need a string or number attribute."
+                                : "The datatype for this attribute key isn't valid for ID Lists. Try using a Condition Group instead"
+                            }
+                            tipPosition="top"
+                          >
+                            unsupported datatype
+                          </Tooltip>
+                        </span>
+                      )}
+                    </div>
+                  );
+                }}
+                helpText={
+                  current.attributeKey && "This field cannot be edited."
+                }
+                containerStyle={flush}
+              />
+              {!current.id && type === "list" && (
+                <IdListItemInput
+                  values={form.watch("values") || []}
+                  setValues={(newValues) => {
+                    form.setValue("values", newValues);
+                  }}
+                  openUpgradeModal={() => setUpgradeModal(true)}
+                  listAboveSizeLimit={listAboveSizeLimit}
+                  bypassSizeLimit={adminBypassSizeLimit}
+                  setBypassSizeLimit={setAdminBypassSizeLimit}
+                  projects={form.watch("projects")}
+                />
+              )}
+            </>
+          ))}
+      </Flex>
+    </ModalStandard>
   );
 
   return upgradeModal ? (

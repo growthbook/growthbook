@@ -1,10 +1,9 @@
-import { BsThreeDotsVertical } from "react-icons/bs";
-import { IconButton } from "@radix-ui/themes";
 import { ApiKeyInterface } from "shared/types/apikey";
 import {
   DropdownMenu,
   DropdownMenuGroup,
   DropdownMenuItem,
+  RowMenuTrigger,
 } from "@/ui/DropdownMenu";
 
 interface ApiKeyRowMenuProps {
@@ -17,6 +16,8 @@ interface ApiKeyRowMenuProps {
   toggleLockedReason?: string;
   onShowAuditLog?: (key: ApiKeyInterface) => void;
   onCopy?: (key: ApiKeyInterface) => void;
+  onRotate?: (key: ApiKeyInterface) => void;
+  onRevokePrevious?: () => Promise<void>;
 }
 
 export default function ApiKeyRowMenu({
@@ -28,20 +29,15 @@ export default function ApiKeyRowMenu({
   toggleLockedReason,
   onShowAuditLog,
   onCopy,
+  onRotate,
+  onRevokePrevious,
 }: ApiKeyRowMenuProps) {
   return (
     <DropdownMenu
       trigger={
-        <IconButton
-          variant="ghost"
-          color="gray"
-          radius="full"
-          size="2"
-          highContrast
-          aria-label="API key actions"
-        >
-          <BsThreeDotsVertical size={18} />
-        </IconButton>
+        <RowMenuTrigger
+          label={`Actions for ${apiKey.description || "API key"}`}
+        />
       }
       menuPlacement="end"
       variant="soft"
@@ -55,6 +51,26 @@ export default function ApiKeyRowMenu({
               Edit key
             </DropdownMenuItem>
           )}
+        {onRotate && (
+          <DropdownMenuItem onClick={() => onRotate(apiKey)}>
+            Rotate key
+          </DropdownMenuItem>
+        )}
+        {onRevokePrevious && (
+          <DropdownMenuItem
+            color="red"
+            confirmation={{
+              submit: onRevokePrevious,
+              getConfirmationContent: async () =>
+                "Requests using the secret this key had before its last rotation will be rejected immediately.",
+              confirmationTitle: "Revoke Previous Secret",
+              cta: "Revoke",
+              ctaColor: "red",
+            }}
+          >
+            Revoke previous secret
+          </DropdownMenuItem>
+        )}
         {onCopy && (
           <DropdownMenuItem onClick={() => onCopy(apiKey)}>
             Copy settings to new key

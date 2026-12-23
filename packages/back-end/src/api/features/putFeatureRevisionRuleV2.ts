@@ -24,6 +24,7 @@ import { assertConfigBackedFeatureValuesValid } from "back-end/src/services/conf
 import { recordRevisionUpdate } from "back-end/src/services/featureRevisionEvents";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import { createApiRequestHandler } from "back-end/src/util/handler";
+import { holdRoute } from "back-end/src/services/confirmations";
 import { getFeature } from "back-end/src/models/FeatureModel";
 import {
   getRevision,
@@ -34,9 +35,11 @@ import {
   discardIfJustCreated,
   isDraftStatus,
   normalizeInlineRampSchedule,
+  assertInlineTemplateAcknowledged,
   buildScheduleRampAction,
   validateRuleAttributes,
   assertValidRevisionRulePrerequisites,
+  assertScopedRules,
   validatePrerequisiteConditions,
   validateRuleReferences,
   resolveOrCreateRevision,
@@ -45,13 +48,14 @@ import {
   stagedFeature,
   validateRampPlanPatches,
   withTemplatePlan,
+  withStagedSchema,
 } from "./validations";
 import { applyPatch } from "./putFeatureRevisionRule";
 import {
   assertNoRawConfigExtends,
   assertValidRuleConfigKeys,
   composeConfigBacking,
-  resolveScopeFromInput,
+  withPatchedScope,
   assertCanUseRuleScheduling,
   assertValidExperimentRefRule,
   experimentRefChanged,
@@ -70,6 +74,12 @@ export const putFeatureRevisionRuleV2 = createApiRequestHandler(
   const { schedule } = req.body;
   const inlineRampSchedule = req.body.rampSchedule;
   const patch = req.body.rule as RulePatchInputV2;
+  const { allEnvironments, environments, ...basePatch } = patch;
+  const patchRule = (rule: FeatureRule) =>
+    withPatchedScope(applyPatch(rule, basePatch as RulePatchInput), {
+      allEnvironments,
+      environments,
+    });
 
   if (inlineRampSchedule && (schedule?.startDate || schedule?.endDate)) {
     throw new BadRequestError(
@@ -93,6 +103,31 @@ export const putFeatureRevisionRuleV2 = createApiRequestHandler(
       },
     ),
   );
+  const stagedRule = staged.rules?.find((r) => r.id === req.params.ruleId);
+  if (stagedRule) {
+    assertScopedRules(
+      req.context,
+      [withPatchedScope(stagedRule, patch)],
+      [stagedRule],
+    );
+  }
+  if (stagedRule && inlineRampSchedule?.templateId) {
+    const liveSchedules =
+      await req.context.models.rampSchedules.findByTargetRule(
+        req.params.ruleId,
+        undefined,
+      );
+    await assertInlineTemplateAcknowledged(
+      req.context,
+      inlineRampSchedule,
+      feature,
+      {
+        rule: patchRule(stagedRule),
+        updatesLiveSchedule: liveSchedules.length > 0,
+      },
+    );
+  }
+  await holdRoute(req.context, putFeatureRevisionRuleV2Validator, req);
 
   const { revision, created } = await resolveOrCreateRevision(
     req.context,
@@ -199,22 +234,7 @@ export const putFeatureRevisionRuleV2 = createApiRequestHandler(
     }
 
     // Apply patch including v2 scope fields.
-    const { allEnvironments, environments, ...basePatch } = patch;
-    const updatedRule = applyPatch(oldRule, basePatch as RulePatchInput);
-
-    // Apply scope changes if present. When the client sends only
-    // `environments` (without `allEnvironments`), infer `allEnvironments:false`
-    // — the user explicitly listed envs, so they want single/multi-env scope
-    // even if the rule was previously `allEnvironments: true`.
-    if (allEnvironments !== undefined || environments !== undefined) {
-      const { allEnvironments: resolvedAllEnvs, environments: resolvedEnvs } =
-        resolveScopeFromInput(
-          allEnvironments,
-          environments ?? (oldRule.environments as string[] | undefined),
-        );
-      (updatedRule as FeatureRule).allEnvironments = resolvedAllEnvs;
-      (updatedRule as FeatureRule).environments = resolvedEnvs;
-    }
+    const updatedRule = patchRule(oldRule);
 
     // Recompose config-backing into the stored value(s). For force/rollout an
     // omitted `config`/`value` is preserved from the existing rule; `config:
@@ -270,7 +290,7 @@ export const putFeatureRevisionRuleV2 = createApiRequestHandler(
     // ?skipSchemaValidation=true.
     assertFeatureValuesValid(
       req.context,
-      feature,
+      withStagedSchema(feature, revision),
       { rules: [updatedRule as FeatureRule] },
       { rules: [oldRule] },
     );
@@ -356,6 +376,8 @@ export const putFeatureRevisionRuleV2 = createApiRequestHandler(
         feature,
         {
           previousMonitoringConfig: liveSchedulesForRule[0]?.monitoringConfig,
+          rule: updatedRule,
+          updatesLiveSchedule: liveSchedulesForRule.length > 0,
         },
       );
       updatedRule.scheduleRules = [];

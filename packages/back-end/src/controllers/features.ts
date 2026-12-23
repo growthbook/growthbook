@@ -41,19 +41,19 @@ import {
   resolveDraftEdit,
   getReviewSetting,
   getRulesForEnvironment,
+  ruleFootprint,
   isFeatureStale,
   liveRevisionFromFeature,
   mergeResultHasChanges,
   mergeRevision,
   namespacesToMap,
   normalizeTargetingInUpdates,
-  normalizeTargetingProjects,
-  reconcileMergeBaselines,
   computeFeatureHealth,
   FeatureHealthStateEntry,
   rebasedRevisionChanges,
   getFeaturePageDefaultVersion,
   naiveFlattenV1Rules,
+  evalDeterministicPrereqValue,
 } from "shared/util";
 import {
   statusFromStandingVerdicts,
@@ -68,6 +68,7 @@ import {
 } from "shared/sdk-versioning";
 import {
   ACTIVE_DRAFT_STATUSES,
+  eventUserIdentity,
   RampScheduleInterface,
   RampStepAction,
   RevisionMetadata,
@@ -92,10 +93,7 @@ import {
   FeatureUsageDataPoint,
 } from "shared/types/feature";
 import { FeatureUsageRecords } from "shared/types/realtime";
-import {
-  EventUserForResponseLocals,
-  EventUserLoggedIn,
-} from "shared/types/events/event-types";
+import { EventUserForResponseLocals } from "shared/types/events/event-types";
 import {
   FeatureRevisionInterface,
   RevisionLog,
@@ -114,7 +112,6 @@ import type { GroupMap } from "shared/types/saved-group";
 import { canWriteArchiveIntoDraft } from "back-end/src/revisions/landAuthority";
 import { isArmedWithAuthorizedPublisher } from "back-end/src/revisions/approveAndPublish";
 import {
-  assertCanCreateFeatureInState,
   assertCanPublishFeatureRevision,
   canAdvanceFeatureDraft,
   canDiscardFeatureDraft,
@@ -136,7 +133,6 @@ import {
 } from "back-end/src/services/organizations";
 import {
   addLinkedExperiment,
-  createFeature,
   deleteFeature,
   editFeatureRule,
   getAllFeatures,
@@ -158,15 +154,14 @@ import {
 import { getRealtimeUsageByHour } from "back-end/src/models/RealtimeModel";
 import { dangerousLookupOrganizationByApiKey } from "back-end/src/util/api-key.util";
 import { generateId } from "back-end/src/util/uuid";
+import { mergeSyncRules } from "back-end/src/util/flattenRules";
 import {
   addIdsToFlatRules,
-  addIdsToRules,
   inheritStoredRolloutSeeds,
   assertFeatureDeletable,
   evaluateAllFeatures,
   evaluateFeature,
   FeatureDefinitionSDKPayload,
-  generateRuleId,
   getFeatureDefinitions,
   getMergeResultPublishEnvs,
   getSavedGroupMap,
@@ -178,12 +173,14 @@ import {
   getDraftRevision,
   assertCanAutoPublish,
   assertFeatureValuesValid,
+  assertHoldoutValueValid,
   revisionRequiresReview,
   assertCanUndoFeatureReview,
 } from "back-end/src/services/features";
 import { assessRevisionApproval } from "back-end/src/services/featurePublishGates";
 import { linkFeatureToContextualBandit } from "back-end/src/enterprise/services/contextualBandits";
 import { resolveHoldoutExperimentToLink } from "back-end/src/services/holdouts";
+import { resolveOwnerToUserId } from "back-end/src/services/owner";
 import { assertFeatureArchiveDependentsGuard } from "back-end/src/services/archiveDependentsGuard";
 import { assertFeatureMoveDependentsGuard } from "back-end/src/services/moveDependentsGuard";
 import { assertPendingScheduleAcknowledged } from "back-end/src/revisions/pendingScheduleGuard";
@@ -201,6 +198,7 @@ import {
 import {
   assertRegisteredAttributes,
   assertRegisteredAttributesScoped,
+  ruleAttributeProjectMatch,
 } from "back-end/src/services/attributes";
 import { canLandArchivedState } from "back-end/src/revisions/archiveTransition";
 import {
@@ -235,6 +233,7 @@ import {
   recallReview,
   undoReview,
   getActiveDraft,
+  getActiveDraftDates,
   getActiveDraftStates,
   DraftStatusCounts,
   getMinimalRevisions,
@@ -244,7 +243,6 @@ import {
   getOpenDraftRules,
   getRevisionsByStatus,
   markRevisionAsReviewRequested,
-  normalizeRulesInputToV2,
   prevalidateRevisionUpdate,
   ReviewSubmittedType,
   submitReviewAndComments,
@@ -265,6 +263,7 @@ import {
 } from "back-end/src/models/SdkConnectionModel";
 import { logger } from "back-end/src/util/logger";
 import { yieldEventLoop } from "back-end/src/util/yield";
+import { sendJsonWithSlicedList } from "back-end/src/util/slicedJson";
 import { addTagsDiff } from "back-end/src/models/TagModel";
 import {
   CACHE_CONTROL_MAX_AGE,
@@ -296,6 +295,7 @@ import { repairFeatureDriftIfNeeded } from "back-end/src/services/featureDriftRe
 import { getGrowthbookDatasource } from "back-end/src/models/DataSourceModel";
 import {
   assertCanPublishPendingFeatureDrafts,
+  assertValidExperimentPhases,
   getChangesToStartExperiment,
 } from "back-end/src/services/experiments";
 import {
@@ -304,15 +304,21 @@ import {
 } from "back-end/src/services/experimentChanges/changeExperimentStatus";
 import {
   formatPendingDraftFailureMessage,
+  linkFeatureToExperiment,
   PendingDraftPublishResult,
   publishPendingFeatureDraftsForExperiment,
 } from "back-end/src/services/experiment-feature";
-import { validateCreateSafeRolloutFields } from "back-end/src/validators/safe-rollout";
+import { validateSafeRolloutFields } from "back-end/src/validators/safe-rollout";
 import { getSafeRolloutRuleFromFeature } from "back-end/src/routers/safe-rollout/safe-rollout.helper";
-import { UnrecoverableApiError } from "back-end/src/util/errors";
+import { UnrecoverableApiError, NotFoundError } from "back-end/src/util/errors";
+import {
+  MAX_IDS_QUERY_LENGTH,
+  parseIdsQuery,
+} from "back-end/src/util/validation";
 import {
   canDisarmFeatureAutoPublishOnApproval,
   canEnableFeatureAutoPublishOnApproval,
+  assertArmDoesNotLaunchExperiments,
   canPublishFeatureRevision,
   canScheduleFeaturePublish,
   maybeAutoPublishFeatureRevision,
@@ -323,7 +329,6 @@ import {
   shouldValidateCustomFieldsOnUpdate,
   validateCustomFieldsForSection,
 } from "back-end/src/util/custom-fields";
-import { getInitialFeatureJsonSchema } from "back-end/src/util/feature-json-schema";
 import {
   getStartPatchForRule,
   normalizeRampPlanForceValues,
@@ -342,6 +347,11 @@ import {
   validateRampPlanPatches,
 } from "back-end/src/api/features/validations";
 import { assertValidPrerequisiteParents } from "back-end/src/services/prerequisiteParents";
+import {
+  insertNewFeature,
+  NewFeatureInput,
+  prepareNewFeature,
+} from "back-end/src/services/featureCreate";
 import {
   getSavedGroupIdsForFeatureDefinitions,
   loadSavedGroupsWithNested,
@@ -538,6 +548,8 @@ export type SDKPayloadParams = Pick<
   | "includeDraftExperimentRefs"
   | "includeExperimentNames"
   | "includeRedirectExperiments"
+  | "allowCustomJs"
+  | "allowCrossOriginRedirects"
   | "includeRuleIds"
   | "hashSecureAttributes"
   | "savedGroupFormat"
@@ -548,7 +560,9 @@ export type SDKPayloadParams = Pick<
   | "includeTagsInMetadata"
   | "includeReferencedPrerequisites"
 > &
-  Partial<Pick<SDKConnectionInterface, "organization">> & {
+  // Without an `id` the payload is built for no connection in particular, and
+  // QA overrides are left out.
+  Partial<Pick<SDKConnectionInterface, "organization" | "id">> & {
     // Extend languages to allow "legacy" for old API keys
     languages: SDKLanguage[] | ["legacy"];
   };
@@ -583,6 +597,7 @@ export async function getPayloadParamsFromApiKey(
 
     return {
       key: connection.key,
+      id: connection.id,
       organization: connection.organization,
       environment: connection.environment,
       projects: connection.projects,
@@ -593,6 +608,8 @@ export async function getPayloadParamsFromApiKey(
       includeDraftExperimentRefs: connection.includeDraftExperimentRefs,
       includeExperimentNames: connection.includeExperimentNames,
       includeRedirectExperiments: connection.includeRedirectExperiments,
+      allowCustomJs: connection.allowCustomJs,
+      allowCrossOriginRedirects: connection.allowCrossOriginRedirects,
       includeRuleIds: connection.includeRuleIds,
       includeProjectIdInMetadata: connection.includeProjectIdInMetadata,
       includeCustomFieldsInMetadata: connection.includeCustomFieldsInMetadata,
@@ -608,11 +625,6 @@ export async function getPayloadParamsFromApiKey(
   }
   // Old, legacy API Key
   else {
-    let projectFilter = "";
-    if (typeof req.query?.project === "string") {
-      projectFilter = req.query.project;
-    }
-
     const {
       organization,
       secret,
@@ -633,9 +645,10 @@ export async function getPayloadParamsFromApiKey(
       );
     }
 
-    if (project && !projectFilter) {
-      projectFilter = project;
-    }
+    // A key limited to one project can't pick another with `?project=`
+    const projectFilter =
+      project ||
+      (typeof req.query?.project === "string" ? req.query.project : "");
 
     // Synthesize a legacy cache key in lieu of an SDK connection key
     const cacheKey = formatLegacyCacheKey({
@@ -718,6 +731,8 @@ export async function getFeatureDefinitionsWithCache({
       includeDraftExperimentRefs: params.includeDraftExperimentRefs,
       includeExperimentNames: params.includeExperimentNames,
       includeRedirectExperiments: params.includeRedirectExperiments,
+      allowCustomJs: params.allowCustomJs,
+      allowCrossOriginRedirects: params.allowCrossOriginRedirects,
       includeRuleIds: params.includeRuleIds,
       includeProjectIdInMetadata: params.includeProjectIdInMetadata,
       includeCustomFieldsInMetadata: params.includeCustomFieldsInMetadata,
@@ -728,6 +743,7 @@ export async function getFeatureDefinitionsWithCache({
       // it, so filtering here too would only make the two disagree.
       savedGroupFormat: params.savedGroupFormat,
       includeReferencedPrerequisites: params.includeReferencedPrerequisites,
+      sdkConnectionId: params.id,
     });
 
     // Write back to cache to populate it for future reads (fire and forget)
@@ -864,7 +880,14 @@ export async function getEvaluatedFeaturesPublic(req: Request, res: Response) {
 
     // todo: don't use link. investigate why clicking through returns the stub only.
     const payload = await evaluateFeatures({
-      payload: defs,
+      // proxy-eval types dateUpdated as a string. The cached payload already
+      // has a string at runtime, despite the Date type
+      payload: {
+        ...defs,
+        dateUpdated: defs.dateUpdated
+          ? new Date(defs.dateUpdated).toISOString()
+          : undefined,
+      },
       attributes,
       forcedVariations,
       forcedFeatures,
@@ -884,205 +907,15 @@ export async function getEvaluatedFeaturesPublic(req: Request, res: Response) {
 }
 
 export async function postFeatures(
-  req: AuthRequest<Partial<FeatureInterface> & { duplicateOf?: string }>,
+  req: AuthRequest<NewFeatureInput>,
   res: Response<
     { status: 200; feature: FeatureInterface },
     EventUserForResponseLocals
   >,
 ) {
   const context = getContextFromReq(req);
-  const { org, userId } = context;
-  const {
-    id,
-    environmentSettings,
-    holdout,
-    customFields,
-    jsonSchema,
-    duplicateOf,
-    ...otherProps
-  } = req.body;
-
-  if (
-    !context.permissions.canCreateFeature(
-      req.body,
-      Array.from(
-        getEnabledEnvironments(
-          req.body as FeatureInterface,
-          getEnvironmentIdsFromOrg(context.org),
-        ),
-      ),
-    )
-  ) {
-    context.permissions.throwPermissionError();
-  }
-
-  if (!id) {
-    throw new Error("Must specify feature key");
-  }
-
-  if (org.settings?.featureRegexValidator) {
-    const regex = new RegExp(org.settings.featureRegexValidator);
-    if (!regex.test(id)) {
-      throw new Error(
-        `Feature key must match the regex validator. '${org.settings.featureRegexValidator}' Example: '${org.settings.featureKeyExample}'`,
-      );
-    }
-  }
-
-  if (!environmentSettings) {
-    throw new Error("Feature missing initial environment toggle settings");
-  }
-
-  if (!id.match(/^[a-zA-Z0-9_.:|-]+$/)) {
-    throw new Error(
-      "Feature keys can only include letters, numbers, hyphens, and underscores.",
-    );
-  }
-
-  if (org.settings?.requireProjectForFeatures && !otherProps.project) {
-    throw new Error("Must specify a project for new features");
-  }
-  // Validate projects - We can remove this validation when FeatureModel is migrated to BaseModel
-  if (otherProps.project) {
-    await context.models.projects.ensureProjectsExist([otherProps.project]);
-  }
-  // Read-gated, so a caller can't link a flag into a Holdout outside their scope.
-  // The linkage write itself deliberately bypasses read scope, so this is the
-  // only place the id is authorized.
-  await assertValidHoldout(
-    holdout?.id ? holdout : null,
-    context,
-    otherProps.project ?? "",
-  );
-
-  await validateCustomFieldsForSection({
-    customFieldValues: customFields,
-    customFieldsModel: context.models.customFields,
-    section: "feature",
-    project: otherProps.project || undefined,
-  });
-
-  const existing = await getFeature(context, id);
-  if (existing) {
-    throw new Error(
-      "This feature key already exists. Feature keys must be unique.",
-    );
-  }
-
-  const initialJsonSchema = getInitialFeatureJsonSchema(jsonSchema);
-
-  const feature: FeatureInterface = {
-    defaultValue: "",
-    valueType: "boolean",
-    owner: userId,
-    description: "",
-    project: "",
-    environmentSettings: {},
-    rules: [],
-    customFields,
-    ...otherProps,
-    dateCreated: new Date(),
-    dateUpdated: new Date(),
-    organization: org.id,
-    id,
-    archived: false,
-    version: 1,
-    holdout: holdout?.id ? holdout : undefined,
-    jsonSchema: initialJsonSchema,
-  };
-  Object.assign(feature, normalizeTargetingProjects(feature));
-
-  const allEnvironments = getEnvironments(org);
-  const environments = filterEnvironmentsByFeature(allEnvironments, feature);
-  const environmentIds = environments.map((e) => e.id);
-
-  // construct environmentSettings, scrub environments if not allowed in project
-  feature.environmentSettings = Object.fromEntries(
-    Object.entries(environmentSettings).filter(([env]) =>
-      environmentIds.includes(env),
-    ),
-  );
-
-  await assertCanCreateFeatureInState({ context, feature, environmentIds });
-  // After the gate so an unreadable id cannot be probed for existence.
-  if (feature.targetingProjects?.length) {
-    await context.models.projects.ensureProjectIdsExist(
-      feature.targetingProjects,
-    );
-  }
-
-  addIdsToRules(feature.environmentSettings, feature.id);
-
-  // Accept v1-shape (env-nested rules) or v2-shape (top-level `rules`) bodies,
-  // but never both — mixing silently concats into feature.rules and can
-  // corrupt rule ids. buildFeatureUpdate strips stray envSettings[env].rules
-  // on write.
-  const inboundEnvRules = Object.fromEntries(
-    Object.entries(feature.environmentSettings ?? {}).map(([env, settings]) => [
-      env,
-      ((settings as unknown as { rules?: FeatureRule[] }).rules ??
-        []) as FeatureRule[],
-    ]),
-  );
-  const hasTopLevelRules = Array.isArray(otherProps.rules)
-    ? otherProps.rules.length > 0
-    : false;
-  const hasPerEnvRules = Object.values(inboundEnvRules).some(
-    (r) => Array.isArray(r) && r.length > 0,
-  );
-  if (hasTopLevelRules && hasPerEnvRules) {
-    throw new Error(
-      "Feature create received both top-level `rules` and `environmentSettings[env].rules`. " +
-        "Use one shape or the other — the v1 per-env shape is for v1 clients; the v2 flat `rules` array is for v2 clients.",
-    );
-  }
-  // v1-shape (per-env) input is normalized through `normalizeRulesInputToV2`
-  // so content-identical rules across envs merge into a single v2 rule with
-  // `environments: [...envs]` (or `allEnvironments: true` when applicable),
-  // matching the read-path JIT migration. The naive shared `naiveFlattenV1Rules`
-  // would split the same rule id across envs, forcing `ensureUniqueRuleIds`
-  // to suffix and breaking v1 round-trip semantics.
-  const flattenedInbound = normalizeRulesInputToV2(inboundEnvRules, {
-    orgEnvs: getEnvironments(org),
-    featureProject: feature.project,
-  });
-  if (flattenedInbound.length > 0) {
-    feature.rules = [...(feature.rules ?? []), ...flattenedInbound];
-  }
-
-  // Inbound v2 rules (e.g. from FeatureFromExperimentModal) often arrive with
-  // `id: ""`; stamp ids so they're addressable by later update/delete ops.
-  addIdsToFlatRules(feature.rules, feature.id);
-  // A duplicate echoes its source's rules; only what the copy changes is
-  // re-checked.
-  const source = duplicateOf ? await getFeature(context, duplicateOf) : null;
-  await assertValidFeatureRules(context, feature.rules ?? [], source?.rules);
-  await assertValidPrerequisiteParents(context, feature, source ?? undefined);
-  assertFeatureValuesValid(context, feature, {
-    defaultValue: feature.defaultValue,
-    rules: feature.rules,
-  });
-
-  await createFeature(context, feature);
-  await context.models.watch.upsertWatch({
-    userId,
-    item: feature.id,
-    type: "features",
-  });
-
-  await req.audit({
-    event: "feature.create",
-    entity: {
-      object: "feature",
-      id: feature.id,
-    },
-    details: auditDetailsCreate(feature),
-  });
-
-  if (holdout && holdout.id) {
-    await context.models.holdout.addFeatureToHoldout(holdout.id, id);
-  }
-
+  const feature = await prepareNewFeature(context, req.body);
+  await insertNewFeature(context, feature, req.audit);
   res.status(200).json({
     status: 200,
     feature,
@@ -1106,7 +939,7 @@ export async function postFeatureRebase(
   const feature = await getFeature(context, id);
 
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   const allEnvironments = getEnvironments(org);
@@ -1121,7 +954,7 @@ export async function postFeatureRebase(
     version: parseInt(version),
   });
   if (!revision) {
-    throw new Error("Could not find feature revision");
+    throw new NotFoundError("Could not find feature revision");
   }
   const rebasableStatuses = [
     "draft",
@@ -1216,7 +1049,7 @@ export async function postFeatureRebase(
     feature,
     finalRevision,
     "revision.rebased",
-    { baseVersion: live.version },
+    {},
   );
 
   // A clean rebase (no review reset) keeps an approved+armed draft approved;
@@ -1246,7 +1079,7 @@ export async function postFeatureScheduledPublish(
   const { scheduledPublishAt, lockEdits, lockOthers } = req.body;
 
   const feature = await getFeature(context, id);
-  if (!feature) throw new Error("Could not find feature");
+  if (!feature) throw new NotFoundError("Could not find feature");
 
   const revision = await getRevision({
     context,
@@ -1255,7 +1088,7 @@ export async function postFeatureScheduledPublish(
     feature,
     version: parseInt(version),
   });
-  if (!revision) throw new Error("Could not find feature revision");
+  if (!revision) throw new NotFoundError("Could not find feature revision");
 
   if (
     !["draft", "pending-review", "changes-requested", "approved"].includes(
@@ -1276,6 +1109,7 @@ export async function postFeatureScheduledPublish(
   if (!allowed) {
     context.permissions.throwPermissionError();
   }
+  if (date) await assertArmDoesNotLaunchExperiments(context, feature, revision);
 
   // Committing a schedule on a draft is the no-approval path (fires without a
   // review cycle), so only allow it when the change doesn't require review (or
@@ -1359,7 +1193,7 @@ export async function postFeatureRequestReview(
   } = req.body;
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
   const revision = await getRevision({
     context,
@@ -1369,7 +1203,7 @@ export async function postFeatureRequestReview(
     version: parseInt(version),
   });
   if (!revision) {
-    throw new Error("Could not find feature revision");
+    throw new NotFoundError("Could not find feature revision");
   }
   // Draft authority, or revert authority over a draft that only restores a
   // published revision — otherwise a revert-only role can open a rollback it
@@ -1390,6 +1224,9 @@ export async function postFeatureRequestReview(
     !(await canScheduleFeaturePublish(context, feature, revision))
   ) {
     context.permissions.throwPermissionError();
+  }
+  if (enableAutoPublish || scheduledDate !== null) {
+    await assertArmDoesNotLaunchExperiments(context, feature, revision);
   }
 
   await markRevisionAsReviewRequested(
@@ -1470,7 +1307,7 @@ export async function postFeatureReviewOrComment(
   const { comment, review = "Comment" } = req.body;
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   // A verdict is the review atom; a plain comment is participation, so the
@@ -1512,7 +1349,7 @@ export async function postFeatureReviewOrComment(
     version: parseInt(version),
   });
   if (!revision) {
-    throw new Error("Could not find feature revision");
+    throw new NotFoundError("Could not find feature revision");
   }
 
   // A verdict is judged against what the draft changes, so it waits on the
@@ -1533,14 +1370,15 @@ export async function postFeatureReviewOrComment(
       context.permissions.throwPermissionError();
     }
   }
-  const createdByUser = revision.createdBy as EventUserLoggedIn;
-
   // Verdicts may stand alone, but a plain comment must have a body.
   if (review === "Comment" && !comment?.trim()) {
     throw new Error("Comment cannot be empty");
   }
 
-  if (createdByUser?.id === context.userId && review !== "Comment") {
+  if (
+    eventUserIdentity(revision.createdBy) === context.actorId &&
+    review !== "Comment"
+  ) {
     throw Error("cannot submit a review for yourself");
   }
 
@@ -1602,12 +1440,6 @@ export async function postFeatureReviewOrComment(
   });
   const finalRevision = updatedRevision ?? revision;
 
-  const auditUser = context.auditUser;
-  const reviewer =
-    auditUser && auditUser.type !== "system"
-      ? { id: auditUser.id, name: auditUser.name, email: auditUser.email }
-      : {};
-
   await dispatchRevisionReviewEvent(
     context,
     feature,
@@ -1615,7 +1447,6 @@ export async function postFeatureReviewOrComment(
     finalRevision,
     review,
     comment,
-    reviewer,
   );
 
   if (review === "Approved") {
@@ -1643,7 +1474,7 @@ export async function postFeatureApproveAndPublish(
   const { id, version } = req.params;
   const { comment } = req.body;
   const feature = await getFeature(context, id);
-  if (!feature) throw new Error("Could not find feature");
+  if (!feature) throw new NotFoundError("Could not find feature");
 
   // Coarse refusal first: no review rights should 403, not 404 on a bad version.
   if (
@@ -1663,7 +1494,7 @@ export async function postFeatureApproveAndPublish(
     feature,
     version: parseInt(version),
   });
-  if (!revision) throw new Error("Could not find feature revision");
+  if (!revision) throw new NotFoundError("Could not find feature revision");
 
   // Granting the approval, so judge it against what the draft would change.
   const approveFootprint = await getFeatureReviewFootprint({
@@ -1681,8 +1512,7 @@ export async function postFeatureApproveAndPublish(
     context.permissions.throwPermissionError();
   }
 
-  const createdByUser = revision.createdBy as EventUserLoggedIn;
-  if (createdByUser?.id === context.userId) {
+  if (eventUserIdentity(revision.createdBy) === context.actorId) {
     throw Error("Cannot approve a draft you created");
   }
 
@@ -1923,12 +1753,6 @@ export async function postFeatureApproveAndPublish(
   });
   const finalApproved = approvedRevision ?? revision;
 
-  const auditUser = context.auditUser;
-  const reviewer =
-    auditUser && auditUser.type !== "system"
-      ? { id: auditUser.id, name: auditUser.name, email: auditUser.email }
-      : {};
-
   await dispatchRevisionReviewEvent(
     context,
     feature,
@@ -1936,7 +1760,6 @@ export async function postFeatureApproveAndPublish(
     finalApproved,
     "Approved",
     comment,
-    reviewer,
   );
 
   if (armedApproval) {
@@ -1971,7 +1794,7 @@ export async function postFeatureToggleAutoPublish(
   const { enabled } = req.body;
 
   const feature = await getFeature(context, id);
-  if (!feature) throw new Error("Could not find feature");
+  if (!feature) throw new NotFoundError("Could not find feature");
 
   const revision = await getRevision({
     context,
@@ -1980,7 +1803,7 @@ export async function postFeatureToggleAutoPublish(
     feature,
     version: parseInt(version),
   });
-  if (!revision) throw new Error("Could not find feature revision");
+  if (!revision) throw new NotFoundError("Could not find feature revision");
 
   if (
     !["draft", "pending-review", "changes-requested", "approved"].includes(
@@ -2002,6 +1825,9 @@ export async function postFeatureToggleAutoPublish(
     : await canDisarmFeatureAutoPublishOnApproval(context, feature, revision);
   if (!mayToggle) {
     context.permissions.throwPermissionError();
+  }
+  if (enabled) {
+    await assertArmDoesNotLaunchExperiments(context, feature, revision);
   }
 
   await setAutoPublishOnApproval(revision, !!enabled, context.userId || null);
@@ -2042,7 +1868,7 @@ export async function postFeatureRecallReview(
   const context = getContextFromReq(req);
   const { id, version } = req.params;
   const feature = await getFeature(context, id);
-  if (!feature) throw new Error("Could not find feature");
+  if (!feature) throw new NotFoundError("Could not find feature");
   const revision = await getRevision({
     context,
     organization: context.org.id,
@@ -2050,7 +1876,7 @@ export async function postFeatureRecallReview(
     feature,
     version: parseInt(version),
   });
-  if (!revision) throw new Error("Could not find feature revision");
+  if (!revision) throw new NotFoundError("Could not find feature revision");
   if (!(await canRecallFeatureReview({ context, feature, draft: revision }))) {
     context.permissions.throwPermissionError();
   }
@@ -2086,7 +1912,7 @@ export async function postFeatureUndoReview(
   const context = getContextFromReq(req);
   const { id, version } = req.params;
   const feature = await getFeature(context, id);
-  if (!feature) throw new Error("Could not find feature");
+  if (!feature) throw new NotFoundError("Could not find feature");
   const revision = await getRevision({
     context,
     organization: context.org.id,
@@ -2094,7 +1920,7 @@ export async function postFeatureUndoReview(
     feature,
     version: parseInt(version),
   });
-  if (!revision) throw new Error("Could not find feature revision");
+  if (!revision) throw new NotFoundError("Could not find feature revision");
   await assertCanUndoFeatureReview({
     context,
     feature,
@@ -2148,7 +1974,7 @@ export async function putFeatureRevisionLogComment(
     throw new Error("Comment cannot be empty");
   }
   const feature = await getFeature(context, id);
-  if (!feature) throw new Error("Could not find feature");
+  if (!feature) throw new NotFoundError("Could not find feature");
   await context.models.featureRevisionLogs.updateCommentText(logId, comment, {
     featureId: feature.id,
     version: parseInt(version),
@@ -2169,7 +1995,7 @@ export async function deleteFeatureRevisionLogEntry(
   const context = getContextFromReq(req);
   const { id, version, logId } = req.params;
   const feature = await getFeature(context, id);
-  if (!feature) throw new Error("Could not find feature");
+  if (!feature) throw new NotFoundError("Could not find feature");
   await context.models.featureRevisionLogs.deleteOwnedEntry(logId, {
     featureId: feature.id,
     version: parseInt(version),
@@ -2201,7 +2027,7 @@ export async function postFeaturePublish(
   const feature = await getFeature(context, id);
 
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   const allEnvironments = getEnvironments(org);
@@ -2224,7 +2050,7 @@ export async function postFeaturePublish(
     "approved",
   ];
   if (!revision) {
-    throw new Error("Could not find feature revision");
+    throw new NotFoundError("Could not find feature revision");
   }
   const { live, base } = await getLiveAndBaseRevisionsForFeature({
     context,
@@ -2518,6 +2344,12 @@ export async function postFeaturePublish(
   }
 
   for (const { experiment, changes } of experimentsToUpdate) {
+    // Also checked on the write; here so a refused start publishes nothing.
+    assertValidExperimentPhases(
+      changes.phases ?? experiment.phases,
+      experiment.phases,
+      true,
+    );
     await validateExperimentChange({ context, experiment, changes });
   }
 
@@ -2678,7 +2510,7 @@ export async function postFeatureRevert(
 
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   const allEnvironments = getEnvironments(org);
@@ -2693,7 +2525,7 @@ export async function postFeatureRevert(
     version: parseInt(version),
   });
   if (!revision) {
-    throw new Error("Could not find feature revision");
+    throw new NotFoundError("Could not find feature revision");
   }
 
   if (revision.version === feature.version || revision.status !== "published") {
@@ -3045,7 +2877,7 @@ export async function postFeatureRevertDraft(
 
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   const revision = await getRevision({
@@ -3056,7 +2888,7 @@ export async function postFeatureRevertDraft(
     version: parseInt(version),
   });
   if (!revision) {
-    throw new Error("Could not find feature revision");
+    throw new NotFoundError("Could not find feature revision");
   }
 
   if (revision.version === feature.version || revision.status !== "published") {
@@ -3169,7 +3001,7 @@ export async function postFeatureFork(
   const feature = await getFeature(context, id);
 
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   const revision = await getRevision({
@@ -3180,7 +3012,7 @@ export async function postFeatureFork(
     version: parseInt(version),
   });
   if (!revision) {
-    throw new Error("Could not find feature revision");
+    throw new NotFoundError("Could not find feature revision");
   }
 
   if (!context.permissions.canEditFeatureDrafts(feature)) {
@@ -3221,7 +3053,7 @@ export async function postFeatureDiscard(
   const feature = await getFeature(context, id);
 
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   const revision = await getRevision({
@@ -3232,7 +3064,7 @@ export async function postFeatureDiscard(
     version: parseInt(version),
   });
   if (!revision) {
-    throw new Error("Could not find feature revision");
+    throw new NotFoundError("Could not find feature revision");
   }
 
   if (revision.status === "published" || revision.status === "discarded") {
@@ -3303,7 +3135,7 @@ export async function postFeatureReopen(
   const feature = await getFeature(context, id);
 
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   const revision = await getRevision({
@@ -3314,7 +3146,7 @@ export async function postFeatureReopen(
     version: parseInt(version),
   });
   if (!revision) {
-    throw new Error("Could not find feature revision");
+    throw new NotFoundError("Could not find feature revision");
   }
 
   if (revision.status !== "discarded") {
@@ -3381,7 +3213,7 @@ export async function postFeatureRule(
 
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   const allEnvironments = getEnvironments(context.org);
@@ -3414,20 +3246,22 @@ export async function postFeatureRule(
     async () =>
       getRuleAttributeScopeProjectIds(feature, staged?.metadata, rule) ??
       undefined,
+    ruleAttributeProjectMatch(context),
   );
 
   // Pre-generate the safeRollout id so hooks see the rule's final shape; the doc is created after prevalidation
   let validatedSafeRolloutFields: Awaited<
-    ReturnType<typeof validateCreateSafeRolloutFields>
+    ReturnType<typeof validateSafeRolloutFields>
   > | null = null;
   if (rule.type === "safe-rollout") {
     if (!context.hasPremiumFeature("safe-rollout")) {
       throw new Error(`Safe Rollout rules is a premium feature.`);
     }
 
-    validatedSafeRolloutFields = await validateCreateSafeRolloutFields(
+    validatedSafeRolloutFields = await validateSafeRolloutFields(
       omit(safeRolloutFields, "rampUpSchedule"),
       context,
+      { project: feature.project ?? "" },
     );
 
     rule.status = "running";
@@ -3669,7 +3503,8 @@ export async function postFeatureSync(
       FeatureInterface,
       "organization" | "version" | "dateCreated" | "dateUpdated"
     >,
-    { id: string }
+    { id: string },
+    { mirror?: string }
   >,
   res: Response<
     { status: 200; feature: FeatureInterface },
@@ -3699,10 +3534,32 @@ export async function postFeatureSync(
     context.permissions.throwPermissionError();
   }
 
+  const mirror = req.query.mirror === "true";
+
+  const environmentsEnabled: Record<string, boolean> = {};
+  const envEnabledIn = data.environmentSettings as
+    | Record<string, { enabled?: boolean }>
+    | undefined;
+  for (const env of environments) {
+    const enabled = envEnabledIn?.[env]?.enabled;
+    if (
+      mirror &&
+      typeof enabled === "boolean" &&
+      enabled !== !!feature.environmentSettings?.[env]?.enabled
+    ) {
+      environmentsEnabled[env] = enabled;
+    }
+  }
+
   if (
     !context.permissions.canPublishFeature(
       feature,
-      Array.from(getEnabledEnvironments(feature, environments)),
+      Array.from(
+        new Set([
+          ...getEnabledEnvironments(feature, environments),
+          ...Object.keys(environmentsEnabled),
+        ]),
+      ),
     )
   ) {
     context.permissions.throwPermissionError();
@@ -3724,74 +3581,41 @@ export async function postFeatureSync(
     metadata.description = data.description;
   }
   if ((data.owner ?? null) !== null && data.owner !== feature.owner) {
-    metadata.owner = data.owner;
+    metadata.owner = data.owner
+      ? await resolveOwnerToUserId(data.owner, context)
+      : data.owner;
   }
   if ((data.tags ?? null) !== null && !isEqual(data.tags, feature.tags ?? [])) {
     metadata.tags = data.tags;
   }
 
-  // The Sync endpoint accepts per-env rule arrays under
-  // `environmentSettings[env].rules`. Produce a flat array with unique ids by
-  // narrowing live rules to the envs the caller did NOT override, then
-  // appending the caller's inbound rules stamped per env. A naive per-env
-  // fan-out would duplicate `allEnvironments: true` rules across envs.
   const liveFeatureRules: FeatureRule[] = feature.rules ?? [];
   const envSettingsIn = data.environmentSettings as
     | Record<string, { rules?: FeatureRule[] }>
     | undefined;
-  const inboundEnvs = new Set<string>(
-    environments.filter((e) => envSettingsIn?.[e]?.rules !== undefined),
-  );
-
-  const buildNextFlatRules = (): FeatureRule[] => {
-    const result: FeatureRule[] = [];
-
-    for (const r of liveFeatureRules) {
-      // Env subset of this rule NOT replaced by an inbound per-env override.
-      let remainingEnvs: string[];
-      if (r.allEnvironments) {
-        remainingEnvs = environments.filter((e) => !inboundEnvs.has(e));
-        if (remainingEnvs.length === 0) continue;
-        if (remainingEnvs.length === environments.length) {
-          result.push(r);
-          continue;
-        }
-      } else {
-        remainingEnvs = (r.environments ?? []).filter(
-          (e) => !inboundEnvs.has(e),
-        );
-        if (remainingEnvs.length === 0) continue;
-      }
-      result.push({
-        ...r,
-        allEnvironments: false,
-        environments: remainingEnvs,
-      });
-    }
-
-    // Append inbound rules for overridden envs, each stamped to a single env.
-    environments.forEach((env) => {
-      const inbound = envSettingsIn?.[env]?.rules;
-      if (inbound === undefined) return;
-      inbound.forEach((r) =>
-        result.push({
-          ...r,
-          allEnvironments: false,
-          environments: [env],
-        } as FeatureRule),
-      );
-    });
-
-    return result;
-  };
-  const nextFlatRules = buildNextFlatRules();
+  const flatRulesIn =
+    mirror && Array.isArray(data.rules) ? data.rules : undefined;
+  if (flatRulesIn) {
+    inheritStoredRolloutSeeds(flatRulesIn, liveFeatureRules);
+    addIdsToFlatRules(flatRulesIn, feature.id);
+  }
+  const { rules: nextFlatRules, replacedAll } = mergeSyncRules({
+    liveRules: liveFeatureRules,
+    environments,
+    envSettings: envSettingsIn,
+    rules: flatRulesIn,
+    knownEnvironments: Object.keys(data.environmentSettings ?? {}),
+  });
   const changes: Partial<FeatureRevisionInterface> = {
     rules: nextFlatRules,
     defaultValue: data.defaultValue ?? feature.defaultValue,
     ...(Object.keys(metadata).length ? { metadata } : {}),
+    ...(Object.keys(environmentsEnabled).length ? { environmentsEnabled } : {}),
   };
 
-  let needsNewRevision = Object.keys(metadata).length > 0;
+  let needsNewRevision =
+    Object.keys(metadata).length > 0 ||
+    Object.keys(environmentsEnabled).length > 0;
 
   if (
     data.defaultValue != null &&
@@ -3800,7 +3624,9 @@ export async function postFeatureSync(
     needsNewRevision = true;
   }
 
-  await assertValidFeatureRules(context, nextFlatRules, feature.rules ?? []);
+  await assertValidFeatureRules(context, nextFlatRules, feature.rules ?? [], {
+    copiesRules: true,
+  });
   await assertValidPrerequisiteParents(
     context,
     { ...feature, rules: nextFlatRules },
@@ -3829,6 +3655,9 @@ export async function postFeatureSync(
     ) {
       needsNewRevision = true;
     }
+  }
+  if (replacedAll && !isEqual(nextFlatRules, liveFeatureRules)) {
+    needsNewRevision = true;
   }
 
   // Lands like every other dashboard route: draft, review check, then the
@@ -3896,32 +3725,12 @@ export async function postFeatureExperimentRefRule(
   >,
 ) {
   const context = getContextFromReq(req);
-  const { environments } = context;
   const { id } = req.params;
   const { rule, autoPublish, draftVersion, forceNewDraft } = req.body;
 
-  if (
-    rule.type !== "experiment-ref" ||
-    !rule.experimentId ||
-    !rule.variations ||
-    !rule.variations.length
-  ) {
-    throw new Error("Invalid experiment rule");
-  }
-
-  if (!environments.length) {
-    throw new Error(
-      "Must have at least one environment configured to use Feature Flags",
-    );
-  }
-
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
-  }
-
-  if (!context.permissions.canEditFeatureDrafts(feature)) {
-    context.permissions.throwPermissionError();
+    throw new NotFoundError("Could not find feature");
   }
 
   const experiment = await getExperimentById(context, rule.experimentId);
@@ -3929,198 +3738,21 @@ export async function postFeatureExperimentRefRule(
     throw new Error("Invalid experiment selected");
   }
 
-  // allEnvironments:true strips any stale environments[]; false passes the
-  // explicit list through. Legacy callers that send neither default to every
-  // applicable org env.
-  let scopedRule: FeatureRule;
-  if (rule.allEnvironments === true) {
-    scopedRule = {
-      ...omit(rule, ["environments"]),
-      id: generateRuleId(),
-      allEnvironments: true,
-    } as FeatureRule;
-  } else if (
-    rule.allEnvironments === false &&
-    Array.isArray(rule.environments)
-  ) {
-    scopedRule = { ...rule, id: generateRuleId() } as FeatureRule;
-  } else {
-    scopedRule = stampRuleForEnvs(
-      { ...rule, id: generateRuleId() } as FeatureRule,
-      environments,
-    );
-  }
-
-  await assertValidRuleWrite(
+  const { version, published } = await linkFeatureToExperiment({
     context,
-    withStagedSchema(
-      feature,
-      await stagedRevision(context, feature, draftVersion),
-    ),
-    scopedRule,
-  );
-  const ruleEnvFootprint = scopedRule.allEnvironments
-    ? environments
-    : (scopedRule.environments ?? []);
-
-  // Landing authority only when this call lands. Staging the rule into a draft
-  // is authoring, already gated above; the draft reaches no one until published.
-  if (
-    autoPublish &&
-    !context.permissions.canPublishFeature(feature, ruleEnvFootprint)
-  ) {
-    context.permissions.throwPermissionError();
-  }
-
-  // Experiment/MAB-served values must satisfy the backing Config's schema +
-  // invariants, the same as a REST publish. No-op unless the feature is
-  // config-backed JSON.
-  await assertConfigBackedFeatureValuesValid(context, feature, {
-    rules: [scopedRule],
-  });
-
-  // autoPublish always starts from live so the merge stays clean.
-  const targetVersion = autoPublish
-    ? feature.version
-    : forceNewDraft
-      ? feature.version
-      : (draftVersion ?? feature.version);
-
-  const revision = await getDraftRevision(context, feature, targetVersion);
-
-  // If posting to a different revision, use the holdout from that revision
-  // to check compatibility
-  const effectiveHoldout = getEffectiveRevisionHoldout(revision, feature);
-
-  await resolveHoldoutExperimentToLink({
-    context,
+    experiment,
     feature,
-    experiment,
-    effectiveHoldout,
+    rule,
+    eventAudit: res.locals.eventAudit,
+    audit: req.audit,
+    autoPublish,
+    draftVersion,
+    forceNewDraft,
   });
-
-  // One-way: any rule-footprint env that's currently off flips on. We never
-  // turn envs off here.
-  const baseEnvEnabled: Record<string, boolean> = {
-    ...Object.fromEntries(
-      environments.map((e) => [
-        e,
-        feature.environmentSettings?.[e]?.enabled ?? false,
-      ]),
-    ),
-    ...(revision.environmentsEnabled ?? {}),
-  };
-  const envToggles: Record<string, boolean> = {};
-  for (const envId of ruleEnvFootprint) {
-    if (!environments.includes(envId)) continue;
-    if (!baseEnvEnabled[envId]) envToggles[envId] = true;
-  }
-
-  const existingRules = cloneDeep(revision.rules ?? []);
-  const nextRules = [...existingRules, scopedRule];
-
-  const combinedChanges: Partial<FeatureRevisionInterface> = {
-    rules: nextRules,
-  };
-  if (Object.keys(envToggles).length > 0) {
-    combinedChanges.environmentsEnabled = {
-      ...(revision.environmentsEnabled ?? {}),
-      ...envToggles,
-    };
-  }
-  // Title fresh drafts only — don't clobber a user's title on an existing draft.
-  const bundlingIntoExistingDraft =
-    !!draftVersion && !forceNewDraft && !autoPublish;
-  if (!bundlingIntoExistingDraft && !revision.title) {
-    combinedChanges.title =
-      experiment.type === "multi-armed-bandit"
-        ? "Publish bandit"
-        : "Publish experiment";
-  }
-
-  const auditSubject = scopedRule.allEnvironments
-    ? "to all environments"
-    : `to ${ruleEnvFootprint.join(", ") || "no environments"}`;
-  const updatedRevision =
-    (await updateRevision(context, feature, revision, combinedChanges, {
-      user: res.locals.eventAudit,
-      action: "add experiment rule",
-      subject: auditSubject,
-      value: JSON.stringify(scopedRule),
-    })) ?? revision;
-  await recordRevisionUpdate(context, feature, updatedRevision, "rule.add", {
-    environments: ruleEnvFootprint,
-  });
-
-  let published = false;
-  if (autoPublish) {
-    await assertCanAutoPublish(context, feature, updatedRevision);
-    const { live, base } = await getLiveAndBaseRevisionsForFeature({
-      context,
-      feature,
-      revision: updatedRevision,
-    });
-    const orgEnvIds = environments;
-    const { live: mergeLive, base: mergeBase } = reconcileMergeBaselines(
-      feature,
-      live,
-      base,
-    );
-    const mergeResult = autoMerge(
-      mergeLive,
-      mergeBase,
-      updatedRevision,
-      orgEnvIds,
-      {},
-    );
-    if (!mergeResult.success) {
-      throw new Error(
-        `Unable to auto-publish: please resolve conflicts on draft #${updatedRevision.version} before publishing.`,
-      );
-    }
-    const updatedFeature = await publishRevision({
-      context,
-      feature,
-      revision: updatedRevision,
-      result: mergeResult.result,
-      comment: `Add experiment rule for "${experiment.name}"`,
-      bypassLockdown: context.permissions.canBypassFlagApprovalChecks(
-        feature,
-        "feature",
-      ),
-    });
-    await req.audit({
-      event: "feature.publish",
-      entity: { object: "feature", id: feature.id },
-      details: auditDetailsUpdate(feature, updatedFeature, {
-        revision: updatedRevision.version,
-        comment: `Add experiment rule for "${experiment.name}"`,
-      }),
-    });
-    published = true;
-  } else {
-    // Queue the draft for auto-publish on `status -> running`.
-    await addPendingFeatureDraftToExperiment(
-      context,
-      rule.experimentId,
-      feature.id,
-      updatedRevision.version,
-    );
-  }
-
-  if (!feature.linkedExperiments?.includes(experiment.id)) {
-    await addLinkedExperiment(feature, experiment.id);
-  }
-  await addLinkedFeatureToExperiment(
-    context,
-    rule.experimentId,
-    feature.id,
-    experiment,
-  );
 
   res.status(200).json({
     status: 200,
-    version: updatedRevision.version,
+    version,
     published,
   });
 }
@@ -4146,7 +3778,7 @@ export async function postFeatureContextualBanditRefRule(
 
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   const contextualBandit = await context.models.contextualBandits.getById(
@@ -4194,7 +3826,7 @@ export async function putRevisionComment(
 
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   // Editing a comment is commenting, judged by the same shared predicate as posting
@@ -4215,7 +3847,7 @@ export async function putRevisionComment(
     version: parseInt(version),
   });
   if (!revision) {
-    throw new Error("Could not find feature revision");
+    throw new NotFoundError("Could not find feature revision");
   }
 
   const updatedRevisionAfterComment = await updateRevision(
@@ -4255,7 +3887,7 @@ export async function putRevisionTitle(
 
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   if (!context.permissions.canEditFeatureDrafts(feature)) {
@@ -4270,7 +3902,7 @@ export async function putRevisionTitle(
     version: parseInt(version),
   });
   if (!revision) {
-    throw new Error("Could not find feature revision");
+    throw new NotFoundError("Could not find feature revision");
   }
 
   const updatedRevisionAfterTitle = await updateRevision(
@@ -4320,7 +3952,7 @@ export async function postFeatureDefaultValue(
 
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   if (!context.permissions.canEditFeatureDrafts(feature)) {
@@ -4417,7 +4049,7 @@ export async function postFeatureSchema(
   const feature = await getFeature(context, id);
 
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   if (!context.permissions.canEditFeatureDrafts(feature)) {
@@ -4486,22 +4118,32 @@ export async function putSafeRolloutStatus(
 ) {
   const context = getContextFromReq(req);
   const { id } = req.params;
-  // `environment` names the one environment this status flip reaches — it scopes
-  // the publish gate below as well as the audit context.
   const { status, environment, ruleId } = req.body;
   const { org } = context;
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
-  // A status flip is a live write in one environment; the revision below is
-  // just the mechanism. safe-rollout rules are deprecated, so no bespoke policy.
-  if (!context.permissions.canPublishFeature(feature, [environment])) {
+  // A status flip is a live write; the revision below is just the mechanism.
+  // Check every environment the rule reaches before creating the draft, so a
+  // refusal leaves none behind. safe-rollout rules are deprecated, so no bespoke policy.
+  const allEnvironments = getEnvironments(org);
+  const environments = filterEnvironmentsByFeature(allEnvironments, feature);
+  const environmentIds = environments.map((e) => e.id);
+  const rule = (feature.rules ?? []).find((r) => r.id === ruleId);
+  if (!rule) {
+    throw new NotFoundError("Could not find rule");
+  }
+  if (
+    !context.permissions.canPublishFeature(feature, [
+      ...new Set([environment, ...ruleFootprint(rule, environmentIds)]),
+    ])
+  ) {
     context.permissions.throwPermissionError();
   }
 
-  const revision = await createRevision({
+  const draft = await createRevision({
     context,
     feature,
     user: context.auditUser,
@@ -4510,10 +4152,11 @@ export async function putSafeRolloutStatus(
     org,
   });
 
-  await editFeatureRule(
+  // Merge and publish the edited draft: the publish claim is guarded on its dateUpdated.
+  const revision = await editFeatureRule(
     context,
     feature,
-    revision,
+    draft,
     ruleId,
     { status },
     res.locals.eventAudit,
@@ -4525,9 +4168,6 @@ export async function putSafeRolloutStatus(
     feature,
     revision,
   });
-  const allEnvironments = getEnvironments(org);
-  const environments = filterEnvironmentsByFeature(allEnvironments, feature);
-  const environmentIds = environments.map((e) => e.id);
 
   const requiresReview = checkIfRevisionNeedsReview({
     feature,
@@ -4646,7 +4286,7 @@ export async function putFeatureRule(
 
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   const allEnvironments = getEnvironments(context.org);
@@ -4790,8 +4430,8 @@ export async function putFeatureRule(
       ? environmentIds
       : (existingRule.environments ?? []);
 
-  // Opt-in attribute registration check — only validate fields that actually
-  // changed from the revision so pre-existing violations don't block unrelated edits.
+  // Opt-in attribute registration check — only validate what this save changes
+  // from the revision so pre-existing violations don't block unrelated edits.
   // v2 stores rules in a flat list keyed by id; `existingRule` (above) is the
   // pre-edit baseline for the same rule we're now patching.
   assertRegisteredAttributes(
@@ -4809,12 +4449,18 @@ export async function putFeatureRule(
       fallbackAttribute: (existingRule as { fallbackAttribute?: string })
         .fallbackAttribute,
       condition: existingRule.condition,
+      scopeProjects: getRuleAttributeScopeProjectIds(
+        feature,
+        revision.metadata,
+        existingRule,
+      ),
     },
     getRuleAttributeScopeProjectIds(
       feature,
       revision.metadata,
       effectiveRule,
     ) ?? undefined,
+    ruleAttributeProjectMatch(context),
   );
 
   let rampActionsUpdate:
@@ -5107,7 +4753,7 @@ export async function postFeatureCreateDraft(
   const feature = await getFeature(context, id);
 
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   if (!context.permissions.canEditFeatureDrafts(feature)) {
@@ -5197,7 +4843,7 @@ export async function postFeatureToggle(
   const feature = await getFeature(context, id);
 
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   if (!environments || typeof environments !== "object") {
@@ -5410,7 +5056,7 @@ export async function postFeatureMoveRule(
   const feature = await getFeature(context, id);
 
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   if (!context.permissions.canEditFeatureDrafts(feature)) {
@@ -5473,10 +5119,13 @@ export async function getDraftandReviewRevisions(
   const featureIds = Array.from(new Set(revisions.map((r) => r.featureId)));
   const featureMeta = await getFeatureMetaInfoByIds(context, featureIds);
   const featureMetaMap = new Map(featureMeta.map((f) => [f.id, f]));
-  const revisionsWithMeta = revisions.map((r) => ({
-    ...r,
-    featureMeta: featureMetaMap.get(r.featureId),
-  }));
+  // getFeatureMetaInfoByIds only returns features the caller can read.
+  const revisionsWithMeta = revisions
+    .filter((r) => featureMetaMap.has(r.featureId))
+    .map((r) => ({
+      ...r,
+      featureMeta: featureMetaMap.get(r.featureId),
+    }));
 
   res.status(200).json({
     status: 200,
@@ -5498,7 +5147,7 @@ export async function deleteFeatureRule(
 
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   const allEnvironments = getEnvironments(context.org);
@@ -5610,7 +5259,7 @@ export async function putFeature(
   const feature = await getFeature(context, id);
 
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   const {
@@ -5782,6 +5431,12 @@ export async function putFeature(
         !isEqual(v, effective(k)),
     ),
   ) as Partial<FeatureInterface>;
+  if (metadataUpdates.owner) {
+    metadataUpdates.owner = await resolveOwnerToUserId(
+      metadataUpdates.owner,
+      context,
+    );
+  }
   const stagedTargeting = withStagedTargeting(feature, targetDraft?.metadata);
   normalizeTargetingInUpdates(metadataUpdates, stagedTargeting);
   assertTargetingDestination({
@@ -5807,6 +5462,12 @@ export async function putFeature(
       metadataUpdates.project ?? feature.project,
     );
   }
+  // Judged by the schema the draft it lands in would publish.
+  assertHoldoutValueValid(
+    context,
+    withStagedSchema(feature, targetDraft),
+    holdoutUpdate,
+  );
 
   if (Object.keys(metadataUpdates).length > 0 || holdoutUpdate !== undefined) {
     const envelopeChanges: Parameters<
@@ -6048,7 +5709,7 @@ export async function postFeatureEvaluate(
 
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   const revision = await getRevision({
@@ -6059,7 +5720,7 @@ export async function postFeatureEvaluate(
     version: parseInt(version),
   });
   if (!revision) {
-    throw new Error("Could not find feature revision");
+    throw new NotFoundError("Could not find feature revision");
   }
   const date = evalDate ? new Date(evalDate) : new Date();
 
@@ -6198,7 +5859,7 @@ export async function postFeatureArchive(
   const feature = await getFeature(context, id);
 
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   const {
@@ -6260,10 +5921,7 @@ export async function postFeatureArchive(
       model: "feature",
       entity: feature,
       revision: {
-        authorId:
-          targetDraft.createdBy && "id" in targetDraft.createdBy
-            ? targetDraft.createdBy.id
-            : undefined,
+        authorId: eventUserIdentity(targetDraft.createdBy) ?? undefined,
         contributors: targetDraft.contributors,
       },
       userId: context.userId,
@@ -6368,20 +6026,30 @@ export async function getFeatures(
   }
   const includeArchived = !!req.query.includeArchived;
 
+  // Every feature in the organization can take a while to load and encode,
+  // so stop as soon as the client gives up
+  const disconnected = new AbortController();
+  res.on("close", () => disconnected.abort());
+
   const features = await getAllFeatures(context, {
     projects: project ? [project] : undefined,
     includeArchived,
+    signal: disconnected.signal,
   });
+  if (disconnected.signal.aborted) return;
 
   const hasArchived = includeArchived
     ? features.some((f) => f.archived)
     : await hasArchivedFeatures(context, project);
+  if (disconnected.signal.aborted) return;
 
-  res.status(200).json({
-    status: 200,
+  await sendJsonWithSlicedList(
+    res,
+    { status: 200, hasArchived },
+    "features",
     features,
-    hasArchived,
-  });
+    disconnected.signal,
+  );
 }
 
 // Code references are only shown on the flag's Stats tab, so they load there
@@ -6393,7 +6061,7 @@ export async function getFeatureCodeRefs(
   const context = getContextFromReq(req);
   const feature = await getFeature(context, req.params.id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
   const codeRefs = await getAllCodeRefsForFeature({
     feature: feature.id,
@@ -6412,7 +6080,7 @@ export async function getFeatureRevisions(
 
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   const versionsParam = req.query.versions ?? "";
@@ -6453,7 +6121,7 @@ export async function getRevisionLog(
 
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   // In the past logs were stored on the revisions.
@@ -6466,7 +6134,7 @@ export async function getRevisionLog(
     includeLog: true,
   });
   if (!revision) {
-    throw new Error("Could not find feature revision");
+    throw new NotFoundError("Could not find feature revision");
   }
 
   // But now we store logs in a separate table as they are too large
@@ -6505,7 +6173,7 @@ export async function getFeatureById(
 
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   const [minimalRevisions, rampScheduleDocs, holdout] = await Promise.all([
@@ -6544,8 +6212,7 @@ export async function getFeatureById(
     );
   }
 
-  // If feature doesn't have any revisions, add revision 1 automatically
-  // We haven't always created revisions when creating a feature, so this lets us backfill
+  // We haven't always created revisions when creating a feature
   if (!fullRevisions.length) {
     try {
       fullRevisions.push(
@@ -6667,7 +6334,7 @@ export async function getFeatureUsage(
   const feature = await getFeature(context, id);
 
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   const allEnvironments = getEnvironments(org);
@@ -6875,7 +6542,7 @@ export async function toggleStaleFFDetectionForFeature(
 
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   if (!context.permissions.canEditFeatureDrafts(feature)) {
@@ -7048,7 +6715,7 @@ export async function postPrerequisite(
 
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   if (!context.permissions.canEditFeatureDrafts(feature)) {
@@ -7116,7 +6783,7 @@ export async function putPrerequisite(
 
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   if (!context.permissions.canEditFeatureDrafts(feature)) {
@@ -7197,7 +6864,7 @@ export async function deletePrerequisite(
 
   const feature = await getFeature(context, id);
   if (!feature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   if (!context.permissions.canEditFeatureDrafts(feature)) {
@@ -7268,7 +6935,7 @@ export async function getPrerequisiteStates(
 
   const baseFeature = await getFeature(context, id);
   if (!baseFeature) {
-    throw new Error("Could not find feature");
+    throw new NotFoundError("Could not find feature");
   }
 
   let envIds: string[];
@@ -7647,7 +7314,7 @@ async function evaluatePrerequisiteStateAsync(
       );
 
       if (prereqState === "deterministic") {
-        const evaled = evalDeterministicPrereqValueBackend(
+        const evaled = evalDeterministicPrereqValue(
           prereqValue ?? null,
           prereq.condition,
         );
@@ -7674,51 +7341,6 @@ async function evaluatePrerequisiteStateAsync(
   return result;
 }
 
-function evalDeterministicPrereqValueBackend(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  value: any,
-  condition: string,
-): "pass" | "fail" {
-  try {
-    const conditionObj = JSON.parse(condition || "{}");
-    // Empty condition means "is truthy"
-    if (Object.keys(conditionObj).length === 0) {
-      return value ? "pass" : "fail";
-    }
-    // Check if condition references "value" field
-    if ("value" in conditionObj) {
-      const valueCondition = conditionObj.value;
-      // Handle $exists checks
-      if (typeof valueCondition === "object" && valueCondition !== null) {
-        if ("$exists" in valueCondition) {
-          return valueCondition.$exists ===
-            (value !== null && value !== undefined)
-            ? "pass"
-            : "fail";
-        }
-        if ("$eq" in valueCondition) {
-          return valueCondition.$eq === value ? "pass" : "fail";
-        }
-        if ("$ne" in valueCondition) {
-          return valueCondition.$ne !== value ? "pass" : "fail";
-        }
-        if ("$in" in valueCondition && Array.isArray(valueCondition.$in)) {
-          return valueCondition.$in.includes(value) ? "pass" : "fail";
-        }
-        if ("$nin" in valueCondition && Array.isArray(valueCondition.$nin)) {
-          return !valueCondition.$nin.includes(value) ? "pass" : "fail";
-        }
-      }
-      // Direct value comparison
-      return valueCondition === value ? "pass" : "fail";
-    }
-    // Default: value must be truthy
-    return value ? "pass" : "fail";
-  } catch (e) {
-    return "fail";
-  }
-}
-
 // Return lightweight feature metadata for UI components
 export async function getFeatureMetaInfo(
   req: AuthRequest<
@@ -7737,7 +7359,7 @@ export async function getFeatureMetaInfo(
   const features = await getFeatureMetaInfoById(context, {
     includeDefaultValue: defaultValue === "1",
     project: project || undefined,
-    ids: ids ? ids.split(",").filter(Boolean) : undefined,
+    ids: parseIdsQuery(ids),
   });
 
   res.status(200).json({ status: 200, features });
@@ -7754,9 +7376,7 @@ export async function getFeatureDraftStates(
   >,
 ) {
   const context = getContextFromReq(req);
-  const featureIds = req.query.ids
-    ? req.query.ids.split(",").filter(Boolean)
-    : undefined;
+  const featureIds = parseIdsQuery(req.query.ids);
   const features = await getActiveDraftStates(context.org.id, featureIds);
   res.status(200).json({ status: 200, features });
 }
@@ -7770,14 +7390,11 @@ export async function getFeaturesHealth(
   >,
 ) {
   const context = getContextFromReq(req);
-  const featureIds = req.query.ids
-    ? req.query.ids.split(",").filter(Boolean)
-    : undefined;
+  const featureIds = parseIdsQuery(req.query.ids);
 
   const [
-    { features: allFeatures, experiments: allExperiments },
+    { features: allFeatures, experiments: allExperiments, draftDates },
     requestedFeatures,
-    draftRevisions,
     allRampSchedules,
     safeRollouts,
     jsonSchemas,
@@ -7789,17 +7406,18 @@ export async function getFeaturesHealth(
       : Promise.all([
           getAllFeaturesWithoutEditorFields(context),
           getAllExperimentsForStaleGraph(context),
-        ]).then(([features, experiments]) => ({ features, experiments })),
+          getActiveDraftDates(context.org.id),
+        ]).then(([features, experiments, draftDates]) => ({
+          features,
+          experiments,
+          draftDates,
+        })),
     featureIds
       ? getAllFeaturesWithoutEditorFields(context, {
           ids: featureIds,
           includeArchived: true,
         })
       : null,
-    getRevisionsByStatus(context as ReqContext, [...ACTIVE_DRAFT_STATUSES], {
-      sparse: true,
-      featureIds,
-    }),
     featureIds
       ? context.models.rampSchedules.getAllByFeatureIds(featureIds)
       : context.models.rampSchedules.getAll(),
@@ -7819,15 +7437,6 @@ export async function getFeaturesHealth(
     context.org.settings,
     context.hasPremiumFeature("decision-framework"),
   );
-
-  const mostRecentDraftDateByFeatureId = new Map<string, Date>();
-  for (const rev of draftRevisions) {
-    const existing = mostRecentDraftDateByFeatureId.get(rev.featureId);
-    const revDate = new Date(rev.dateUpdated ?? 0);
-    if (!existing || revDate > existing) {
-      mostRecentDraftDateByFeatureId.set(rev.featureId, revDate);
-    }
-  }
 
   const targetFeatures = requestedFeatures ?? allFeatures;
   // Whether a referenced group exists is checked org-wide: a group the viewer
@@ -7881,8 +7490,8 @@ export async function getFeaturesHealth(
       features: allFeatures,
       environments: applicableEnvIds,
       ...lookups,
-      mostRecentDraftDate:
-        mostRecentDraftDateByFeatureId.get(feature.id) ?? null,
+      mostRecentDraftDate: draftDates.get(feature.id) ?? null,
+      draftDates,
     });
 
     result[feature.id] = {
@@ -7917,9 +7526,9 @@ export async function getFeaturesStatus(
   >,
 ) {
   const context = getContextFromReq(req);
-  const featureIds = req.query.ids
-    ? req.query.ids.split(",").filter(Boolean)
-    : undefined;
+  const featureIds = parseIdsQuery(req.query.ids, {
+    max: MAX_IDS_QUERY_LENGTH,
+  });
 
   const raw = await getFeatureEnvStatus(context, featureIds);
 
@@ -7951,9 +7560,7 @@ export async function getFeaturesDependents(
   >,
 ) {
   const context = getContextFromReq(req);
-  const featureIds = req.query.ids
-    ? req.query.ids.split(",").filter(Boolean)
-    : [];
+  const featureIds = parseIdsQuery(req.query.ids) ?? [];
 
   if (!featureIds.length) {
     return res.status(200).json({ status: 200, dependents: {} });
@@ -8253,9 +7860,9 @@ export async function getFeatureRampStates(
   >,
 ) {
   const context = getContextFromReq(req);
-  const featureIds = req.query.ids
-    ? req.query.ids.split(",").filter(Boolean)
-    : undefined;
+  const featureIds = parseIdsQuery(req.query.ids, {
+    max: MAX_IDS_QUERY_LENGTH,
+  });
 
   const NON_TERMINAL_STATUSES = [
     "pending",
@@ -8295,6 +7902,9 @@ export async function getFeatureWatchers(
 ) {
   const context = getContextFromReq(req);
   const { id } = req.params;
+  if (!(await getFeature(context, id))) {
+    throw new NotFoundError("Could not find feature");
+  }
   const watchers = await context.models.watch.getFeatureWatchers(id);
   res.status(200).json({
     status: 200,

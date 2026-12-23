@@ -4,7 +4,11 @@ import {
   EventType,
   EventTypes,
 } from "shared/types/audit";
-import { entityTypes } from "shared/constants";
+import {
+  entityTypes,
+  watchedExperimentEvents,
+  watchedFeatureEvents,
+} from "shared/constants";
 import { findAuditByEntityList } from "back-end/src/models/AuditModel";
 import { ApiReqContext } from "back-end/types/api";
 import { ReqContext } from "back-end/types/request";
@@ -27,29 +31,14 @@ export async function getRecentWatchedAudits(
   startTime.setDate(startTime.getDate() - 7);
 
   const experimentsFilter = {
-    event: {
-      $in: [
-        "experiment.start",
-        "experiment.stop",
-        "experiment.phase",
-        "experiment.results",
-      ],
-    },
+    event: { $in: [...watchedExperimentEvents] },
     dateCreated: {
       $gte: startTime,
     },
   };
 
   const featuresFilter = {
-    event: {
-      $in: [
-        "feature.publish",
-        "feature.update",
-        "feature.toggle",
-        "feature.create",
-        "feature.delete",
-      ],
-    },
+    event: { $in: [...watchedFeatureEvents] },
     dateCreated: {
       $gte: startTime,
     },
@@ -113,6 +102,8 @@ export type AuditLogConfig<Entity extends EntityType> = {
   deleteEvent: EventTypes<Entity>;
   autocreateEvent?: EventTypes<Entity>;
   detailsAllowlist?: readonly string[];
+  // For details a flat allowlist can't express, e.g. one nested field.
+  toAuditDetails?: (doc: object) => object;
   omitDetails?: boolean;
   // Field shown as the entity name in the audit log; defaults to `name`.
   nameField?: string;
@@ -125,8 +116,12 @@ function getAuditEntityName(doc: object, nameField = "name"): string {
 
 function getAuditDetailsDoc(
   doc: object,
-  detailsAllowlist?: readonly string[],
+  {
+    detailsAllowlist,
+    toAuditDetails,
+  }: Pick<AuditLogConfig<EntityType>, "detailsAllowlist" | "toAuditDetails">,
 ): object {
+  if (toAuditDetails) return toAuditDetails(doc);
   if (!detailsAllowlist) return doc;
 
   const source = doc as Record<string, unknown>;
@@ -158,9 +153,7 @@ export function createModelAuditLogger<E extends EntityType>(
           event: config.createEvent,
           details: config.omitDetails
             ? ""
-            : auditDetailsCreate(
-                getAuditDetailsDoc(doc, config.detailsAllowlist),
-              ),
+            : auditDetailsCreate(getAuditDetailsDoc(doc, config)),
         } as AuditInterfaceTemplate<E>);
       } catch (e) {
         context.logger.error(
@@ -188,8 +181,8 @@ export function createModelAuditLogger<E extends EntityType>(
           details: config.omitDetails
             ? ""
             : auditDetailsUpdate(
-                getAuditDetailsDoc(doc, config.detailsAllowlist),
-                getAuditDetailsDoc(newDoc, config.detailsAllowlist),
+                getAuditDetailsDoc(doc, config),
+                getAuditDetailsDoc(newDoc, config),
               ),
         } as AuditInterfaceTemplate<E>);
       } catch (e) {
@@ -208,9 +201,7 @@ export function createModelAuditLogger<E extends EntityType>(
           event: config.deleteEvent,
           details: config.omitDetails
             ? ""
-            : auditDetailsDelete(
-                getAuditDetailsDoc(doc, config.detailsAllowlist),
-              ),
+            : auditDetailsDelete(getAuditDetailsDoc(doc, config)),
         } as AuditInterfaceTemplate<E>);
       } catch (e) {
         context.logger.error(
@@ -232,9 +223,7 @@ export function createModelAuditLogger<E extends EntityType>(
           event: config.autocreateEvent,
           details: config.omitDetails
             ? ""
-            : auditDetailsCreate(
-                getAuditDetailsDoc(doc, config.detailsAllowlist),
-              ),
+            : auditDetailsCreate(getAuditDetailsDoc(doc, config)),
         } as AuditInterfaceTemplate<E>);
       } catch (e) {
         context.logger.error(

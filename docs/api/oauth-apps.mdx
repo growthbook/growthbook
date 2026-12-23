@@ -91,4 +91,4 @@ Members can revoke your app from **Personal Access Tokens → Connected Apps**. 
 
 ## Self-hosted
 
-Set `OAUTH_AS_ENABLED=1` on the API server; see [Environment variables](/self-host/env#oauth-authorization-server-mcp). The settings page shows a warning while it is off. If your organization settings come from a `config.yml`, set `oauthAccess` there; see [Config file](/self-host/config).
+OAuth apps need the Authorization Server endpoints, which are on unless `OAUTH_AS_ENABLED` turns them off; see [Environment variables](/self-host/env#oauth-authorization-server-mcp). The settings page shows a warning while they are off. If your organization settings come from a `config.yml`, set `oauthAccess` there; see [Config file](/self-host/config).

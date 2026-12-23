@@ -3,18 +3,17 @@ import { ApiKeyInterface } from "shared/types/apikey";
 import { ago, datetime } from "shared/dates";
 import { getExpirationStatus } from "shared/api-key-expiration";
 import { Box, Flex } from "@radix-ui/themes";
+import { PiMagnifyingGlass } from "react-icons/pi";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
 import { useSearch } from "@/services/search";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
-import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import TextField from "@/ui/TextField";
 import Button from "@/ui/Button";
 import Badge from "@/ui/Badge";
 import Callout from "@/ui/Callout";
-import Frame from "@/ui/Frame";
 import ConfirmDialog from "@/ui/ConfirmDialog";
 import Tooltip from "@/ui/Tooltip";
 import Switch from "@/ui/Switch";
@@ -22,6 +21,7 @@ import ExpiresCell from "@/components/ApiKeysTable/ExpiresCell";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import HistoryTable from "@/components/HistoryTable";
+import { SettingsPageHeader } from "@/components/Layout/SettingsPage";
 import Table, {
   TableBody,
   TableCell,
@@ -62,9 +62,7 @@ const MemberPersonalAccessTokens: FC = () => {
   const { users, settings } = useUser();
   const orgTokensDisabled = !!settings?.disablePersonalAccessTokens;
   const permissionsUtil = usePermissionsUtil();
-  const canManage = permissionsUtil.canDeleteApiKey();
-  // The apiKey history endpoint gates on create, not delete.
-  const canViewAuditLog = permissionsUtil.canCreateApiKey();
+  const canManage = permissionsUtil.canManagePersonalAccessTokens();
   const [pendingToggle, setPendingToggle] = useState<ApiKeyInterface | null>(
     null,
   );
@@ -129,6 +127,7 @@ const MemberPersonalAccessTokens: FC = () => {
     defaultSortField: "memberName",
     searchFields: ["memberName", "memberEmail", "description"],
     pageSize: 20,
+    subtleSortIcons: true,
   });
 
   if (!canManage) return null;
@@ -144,24 +143,21 @@ const MemberPersonalAccessTokens: FC = () => {
   };
 
   return (
-    <Frame mb="4">
-      <Heading as="h3" size="md" mb="1">
-        Member Tokens
-      </Heading>
-      <Text as="p" color="text-mid" mb="3">
-        Disable a member&apos;s token without removing them from your
-        organization. Token values stay visible only to the member who created
-        them.
-      </Text>
+    <Box mt="6" mb="4">
+      <SettingsPageHeader
+        as="h2"
+        title="Member Tokens"
+        description="Disable a member's token without removing them from your organization. Token values stay visible only to the member who created them."
+      />
 
       {loadError ? (
         <Callout status="error">{loadError.message}</Callout>
       ) : !data ? (
-        <Text as="p" color="text-mid">
+        <Text as="p" color="text-mid" mb="0">
           <LoadingSpinner /> Loading...
         </Text>
       ) : rows.length === 0 ? (
-        <Text as="p" color="text-mid">
+        <Text as="p" color="text-mid" mb="0">
           No members have created personal access tokens.
         </Text>
       ) : (
@@ -175,15 +171,18 @@ const MemberPersonalAccessTokens: FC = () => {
           )}
           <Flex align="center" gap="3" mb="2">
             <Text weight="medium">{`${visibleRows.length} token${visibleRows.length === 1 ? "" : "s"}`}</Text>
-            <Box width="250px" flexShrink="0">
+            <Box width="280px" flexShrink="0">
               <TextField
                 type="search"
-                placeholder="Search..."
+                aria-label="Search tokens"
+                placeholder="Search tokens"
+                prepend={<PiMagnifyingGlass aria-hidden />}
                 {...searchInputProps}
               />
             </Box>
             {expiredCount > 0 && (
               <Switch
+                ml="auto"
                 size="sm"
                 label={`Show expired tokens (${expiredCount})`}
                 value={showExpired}
@@ -191,9 +190,9 @@ const MemberPersonalAccessTokens: FC = () => {
               />
             )}
           </Flex>
-          <Table variant="surface">
+          <Table variant="surface" minTableWidth={720}>
             <TableHeader>
-              <TableRow>
+              <TableRow style={{ whiteSpace: "nowrap" }}>
                 <SortableTableColumnHeader field="memberName">
                   Member
                 </SortableTableColumnHeader>
@@ -276,7 +275,7 @@ const MemberPersonalAccessTokens: FC = () => {
                       />
                     </TableCell>
                     <TableCell>
-                      <Flex gap="4">
+                      <Flex gap="4" justify="end">
                         <Button
                           variant="ghost"
                           color={token.disabled ? "violet" : "red"}
@@ -284,14 +283,12 @@ const MemberPersonalAccessTokens: FC = () => {
                         >
                           {token.disabled ? "Enable" : "Disable"}
                         </Button>
-                        {canViewAuditLog && (
-                          <Button
-                            variant="ghost"
-                            onClick={() => setAuditLogToken(token)}
-                          >
-                            Audit log
-                          </Button>
-                        )}
+                        <Button
+                          variant="ghost"
+                          onClick={() => setAuditLogToken(token)}
+                        >
+                          Audit log
+                        </Button>
                       </Flex>
                     </TableCell>
                   </TableRow>
@@ -345,7 +342,7 @@ const MemberPersonalAccessTokens: FC = () => {
           <HistoryTable type="apiKey" id={auditLogToken.id} />
         </ModalStandard>
       )}
-    </Frame>
+    </Box>
   );
 };
 

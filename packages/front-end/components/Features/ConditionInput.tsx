@@ -4,15 +4,11 @@ import React, { useState, useEffect, useMemo } from "react";
 import {
   isSavedGroupAvailableForProjects,
   extractConditionAttributeKeys,
+  isRemoteGroupSupportedAttribute,
 } from "shared/util";
-import { some } from "lodash";
-import {
-  PiBracketsCurly,
-  PiPlusCircleBold,
-  PiXBold,
-  PiTextAa,
-} from "react-icons/pi";
-import { FaMagic } from "react-icons/fa";
+import { isInternalAttributeName } from "shared/constants";
+import { some, uniq } from "lodash";
+import { PiPlusCircleBold, PiXBold } from "react-icons/pi";
 import clsx from "clsx";
 import format from "date-fns/format";
 import { Box, Flex, IconButton, Separator } from "@radix-ui/themes";
@@ -20,6 +16,7 @@ import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 import Switch from "@/ui/Switch";
 import {
+  AttributeData,
   Condition,
   condToJson,
   jsonToConds,
@@ -27,11 +24,10 @@ import {
   useAttributeSchema,
   getDefaultOperator,
   getFormatEquivalentOperator,
-  formatJSON,
-  LARGE_FILE_SIZE,
   resolveAttributeFilter,
 } from "@/services/features";
 import { useDefinitions } from "@/services/DefinitionsContext";
+import FormatJsonAction from "@/components/Features/FormatJsonAction";
 import Field from "@/components/Forms/Field";
 import SelectField, {
   FormatOptionLabelType,
@@ -49,6 +45,14 @@ import Callout from "@/ui/Callout";
 import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
 import RadioGroup from "@/ui/RadioGroup";
+import RemoteGroupNotLoadedWarning from "@/components/SavedGroups/RemoteGroupNotLoadedWarning";
+import CaseInsensitiveToggle from "@/components/Features/CaseInsensitiveToggle";
+import {
+  describeJsonWarning,
+  describeRowWarning,
+  getConditionWarnings,
+  getJsonConditionRows,
+} from "@/services/conditionWarnings";
 import SDKCapabilityWarning from "./SDKCapabilityWarning";
 import {
   OperatorOption,
@@ -67,23 +71,10 @@ import {
   formatAttributeOptionLabel,
   toAttributeOption,
 } from "./AttributeOptionTooltip";
-import { formatSavedGroupOptionLabel } from "./SavedGroupOptionTooltip";
-
-export function ConditionLabel({
-  label,
-  width = 35,
-}: {
-  label: string;
-  width?: number;
-}) {
-  return (
-    <Flex align="center" flexShrink="0" style={{ width }} mb="1">
-      <Text weight="medium" size="md">
-        {label}
-      </Text>
-    </Flex>
-  );
-}
+import {
+  formatSavedGroupOptionLabel,
+  formatSavedGroupOptionLabelFor,
+} from "./SavedGroupOptionTooltip";
 
 /** Operators that support a case-insensitive variant via checkbox (list + regex) */
 const OPERATORS_WITH_CASE_INSENSITIVE = new Set([
@@ -132,9 +123,13 @@ function useScopedAttributes(
       // Dotted keys reference a property on an object attribute.
       referenced.add(k.split(".")[0]);
     }
-    const scoped = new Set(scopedSchema.map((s) => s.property));
+    // Internal attributes are set by GrowthBook's SDKs, not targeted directly.
+    const visibleSchema = scopedSchema.filter(
+      (s) => !isInternalAttributeName(s.property),
+    );
+    const scoped = new Set(visibleSchema.map((s) => s.property));
     const attributeSchema = [
-      ...scopedSchema,
+      ...visibleSchema,
       ...allSchema.filter(
         (s) => !scoped.has(s.property) && referenced.has(s.property),
       ),
@@ -144,6 +139,29 @@ function useScopedAttributes(
     );
     return { attributes, attributeSchema };
   }, [allAttributes, scopedSchema, allSchema, referencedKey]);
+}
+
+function isSavedGroupField(field: string): boolean {
+  return field === "$savedGroups" || field === "$notSavedGroups";
+}
+
+function describeConditionSubject(field: string): string {
+  return isSavedGroupField(field)
+    ? "Saved Group condition"
+    : `${field} condition`;
+}
+
+function getJsonConditionWarnings(
+  json: string,
+  attributes: Map<string, AttributeData>,
+): string[] {
+  return uniq(
+    getJsonConditionRows(json, attributes).flatMap((conds) =>
+      [...getConditionWarnings(conds, attributes)].map(([i, warning]) =>
+        describeJsonWarning(warning, describeConditionSubject(conds[i].field)),
+      ),
+    ),
+  );
 }
 
 export function operatorSupportsCaseInsensitive(operator: string): boolean {
@@ -240,10 +258,6 @@ export default function ConditionInput({
   const [conds, setConds] = useState(
     () => jsonToConds(defaultValue, attributes) || [],
   );
-  const defaultCodeEditorToggledOn = value.length <= LARGE_FILE_SIZE;
-  const [codeEditorToggledOn, setCodeEditorToggledOn] = useState(
-    defaultCodeEditorToggledOn,
-  );
 
   const showAddRemoveSelector =
     !!addRemoveMode && !!addRemoveValue && !!onAddRemoveValueChange;
@@ -294,6 +308,11 @@ export default function ConditionInput({
     ]);
   }, [showAddRemoveSelector, addRemoveValue, conds, attributeSchema]);
 
+  const jsonWarnings = useMemo(
+    () => (advanced ? getJsonConditionWarnings(value, attributes) : []),
+    [advanced, value, attributes],
+  );
+
   const usingDisabledEqualityAttributes = conds.some((cond) =>
     cond.some((c) => !!attributes.get(c.field)?.disableEqualityConditions),
   );
@@ -307,54 +326,18 @@ export default function ConditionInput({
       ),
     );
 
-    const formatted = formatJSON(value);
-
-    const codeEditorToggleButton = locked ? null : (
-      <Link
-        onClick={(e) => {
-          e.preventDefault();
-          setCodeEditorToggledOn(!codeEditorToggledOn);
-        }}
-        style={{ whiteSpace: "nowrap" }}
-      >
-        <PiBracketsCurly />{" "}
-        {codeEditorToggledOn ? "Use text editor" : "Use code editor"}
-      </Link>
-    );
-
-    const formatJSONButton = locked ? null : (
-      <Link
-        onClick={(e) => {
-          e.preventDefault();
-          if (formatted && formatted !== value) {
-            setValue(formatted);
-          }
-        }}
-        style={{
-          whiteSpace: "nowrap",
-          opacity: !formatted || formatted === value ? 0.5 : 1,
-          cursor: !formatted || formatted === value ? "default" : "pointer",
-        }}
-      >
-        <FaMagic /> Format JSON
-      </Link>
-    );
-
     const combinedHelpText = (
       <>
-        <Flex justify="between" align="center">
-          <div>JSON format using MongoDB query syntax.</div>
-          <Flex gap="3">
-            {codeEditorToggleButton}
-            {formatJSONButton}
-          </Flex>
-        </Flex>
-        {hasSecureAttributes && (
-          <HelperText status="warning" mt="2">
-            Secure attribute hashing not guaranteed to work for complicated
-            rules
+        <div>
+          JSON format using MongoDB query syntax.
+          {hasSecureAttributes &&
+            " Secure attribute hashing is not guaranteed to work for complicated rules."}
+        </div>
+        {jsonWarnings.map((warning) => (
+          <HelperText key={warning} status="warning" mt="2">
+            {warning}
           </HelperText>
-        )}
+        ))}
         <CaseInsensitiveRegexWarning value={value} project={project} />
       </>
     );
@@ -436,35 +419,23 @@ export default function ConditionInput({
         {renderAddRemoveSelector()}
         {!isRemoveSelection && (
           <Box mb="3">
-            {codeEditorToggledOn ? (
-              <CodeTextArea
-                labelClassName={labelClassName}
-                language="json"
-                value={value}
-                setValue={setValue}
-                helpText={combinedHelpText}
-                resizable={true}
-                defaultHeight={FIVE_LINES_HEIGHT}
-                showCopyButton={!locked}
-                showFullscreenButton={!locked}
-                disabled={locked}
-              />
-            ) : (
-              <Field
-                size="legacy"
-                labelClassName={labelClassName}
-                containerClassName="mb-0"
-                placeholder=""
-                value={value}
-                onChange={(e) => {
-                  setValue(e.target.value);
-                }}
-                textarea
-                minRows={1}
-                helpText={combinedHelpText}
-                disabled={locked}
-              />
-            )}
+            <CodeTextArea
+              labelClassName={labelClassName}
+              language="json"
+              value={value}
+              setValue={setValue}
+              helpText={combinedHelpText}
+              resizable={true}
+              defaultHeight={FIVE_LINES_HEIGHT}
+              showCopyButton={!locked}
+              showFullscreenButton={!locked}
+              disabled={locked}
+              actions={
+                locked ? null : (
+                  <FormatJsonAction value={value} setValue={setValue} />
+                )
+              }
+            />
           </Box>
         )}
       </Box>
@@ -781,12 +752,21 @@ function ConditionAndGroupInput({
     if (changed) setConds(next);
   }, [conds, attributes, setConds]);
 
+  const warnings = useMemo(
+    () => getConditionWarnings(conds, attributes),
+    [conds, attributes],
+  );
+
   const listOperators = ["$in", "$nin", "$ini", "$nini"];
 
   return (
     <>
       {conds.flatMap(({ field, operator, value }, i) => {
         const attribute = attributes.get(field);
+        const warning = warnings.get(i);
+        const warningText =
+          warning &&
+          describeRowWarning(warning, i, describeConditionSubject(field));
 
         const handleCondsChange = (value: string, name: string) => {
           const newConds = [...conds];
@@ -816,6 +796,7 @@ function ConditionAndGroupInput({
             disabled={disabled}
             withRadixThemedPortal
             extraIndicator={props.attributeSelectIndicator}
+            outlineStyle={warning ? "warning" : undefined}
             value={field}
             options={
               props.allowNestedSavedGroups
@@ -901,7 +882,7 @@ function ConditionAndGroupInput({
           />
         );
 
-        if (field === "$savedGroups" || field === "$notSavedGroups") {
+        if (isSavedGroupField(field)) {
           const groupOptions = savedGroups
             .filter((g) => g.id !== props.excludeSavedGroupId)
             .filter(
@@ -951,18 +932,24 @@ function ConditionAndGroupInput({
                 )
               }
               attributeSlot={fieldSelector}
+              warning={warningText}
               valueSlot={
-                <MultiSelectField
-                  legacyHeight
-                  disabled={disabled}
-                  value={ids}
-                  options={groupOptions}
-                  onChange={handleListChange}
-                  name="value"
-                  formatOptionLabel={formatSavedGroupOptionLabel}
-                  valueTitles={false}
-                  required
-                />
+                <Box style={{ flexBasis: "100%", minWidth: 0 }}>
+                  <MultiSelectField
+                    legacyHeight
+                    disabled={disabled}
+                    value={ids}
+                    options={groupOptions}
+                    onChange={handleListChange}
+                    name="value"
+                    formatOptionLabel={formatSavedGroupOptionLabel}
+                    required
+                  />
+                  {field === "$notSavedGroups" &&
+                    ids.map((id) => (
+                      <RemoteGroupNotLoadedWarning key={id} groupId={id} />
+                    ))}
+                </Box>
               }
               removeSlot={
                 (conds.length > 1 ||
@@ -1001,7 +988,17 @@ function ConditionAndGroupInput({
         }
 
         const savedGroupOptions = savedGroups
-          .filter((g) => g.type === "list" && g.attributeKey === field)
+          // A remote group works on another string or number attribute: its
+          // IDs are matched against this attribute's raw value. Hashed
+          // attributes never match, so they don't get the option.
+          .filter(
+            (g) =>
+              (g.type === "list" && g.attributeKey === field) ||
+              (g.type === "remote" &&
+                (g.attributeKey === field ||
+                  isRemoteGroupSupportedAttribute(attribute) ||
+                  g.id === value)),
+          )
           .filter((group) => {
             // Preserve the selected group on existing out-of-scope conditions.
             if (
@@ -1091,63 +1088,40 @@ function ConditionAndGroupInput({
               )
             }
             attributeSlot={fieldSelector}
+            warning={warningText}
             operatorSlot={
-              <Flex gap="3" align="start">
-                <Box flexGrow="1">
-                  <SelectField
-                    size="legacy"
-                    disabled={disabled}
-                    value={getDisplayOperator(operator)}
-                    name="operator"
-                    options={operatorOptions}
-                    sort={false}
-                    formatOptionLabel={
-                      formatOperatorLabel as FormatOptionLabelType
-                    }
-                    onChange={(v) => {
-                      const newOperator = withOperatorCaseInsensitivity(
-                        v,
-                        isCaseInsensitiveOperator(operator),
-                      );
-                      handleCondsChange(newOperator, "operator");
-                    }}
-                  />
-                </Box>
-                {operatorSupportsCaseInsensitive(operator) &&
-                  datatypeSupportsCaseInsensitive(attribute?.datatype) && (
-                    <Tooltip
-                      content={`Case insensitive: ${isCaseInsensitiveOperator(operator) ? "ON" : "OFF"}`}
-                    >
-                      <IconButton
-                        type="button"
-                        disabled={disabled}
-                        variant={
-                          isCaseInsensitiveOperator(operator) ? "soft" : "ghost"
-                        }
-                        size="2"
-                        radius="medium"
-                        onClick={() => {
-                          const newOperator = withOperatorCaseInsensitivity(
-                            getDisplayOperator(operator),
-                            !isCaseInsensitiveOperator(operator),
-                          );
-                          handleCondsChange(newOperator, "operator");
-                        }}
-                        style={{
-                          width: 36,
-                          height: 36,
-                          padding: 0,
-                          flexShrink: 0,
-                          alignSelf: "center",
-                          marginLeft: -4,
-                          marginRight: -4,
-                        }}
-                      >
-                        <PiTextAa size={18} />
-                      </IconButton>
-                    </Tooltip>
-                  )}
-              </Flex>
+              <SelectField
+                size="legacy"
+                disabled={disabled}
+                value={getDisplayOperator(operator)}
+                name="operator"
+                options={operatorOptions}
+                sort={false}
+                formatOptionLabel={formatOperatorLabel as FormatOptionLabelType}
+                onChange={(v) => {
+                  const newOperator = withOperatorCaseInsensitivity(
+                    v,
+                    isCaseInsensitiveOperator(operator),
+                  );
+                  handleCondsChange(newOperator, "operator");
+                }}
+                extraIndicator={
+                  operatorSupportsCaseInsensitive(operator) &&
+                  datatypeSupportsCaseInsensitive(attribute?.datatype) ? (
+                    <CaseInsensitiveToggle
+                      on={isCaseInsensitiveOperator(operator)}
+                      disabled={disabled}
+                      onToggle={() => {
+                        const newOperator = withOperatorCaseInsensitivity(
+                          getDisplayOperator(operator),
+                          !isCaseInsensitiveOperator(operator),
+                        );
+                        handleCondsChange(newOperator, "operator");
+                      }}
+                    />
+                  ) : undefined
+                }
+              />
             }
             valueSlot={
               displayType === "select-only" ? undefined : (
@@ -1166,11 +1140,16 @@ function ConditionAndGroupInput({
                         onChange={(v) => {
                           handleCondsChange(v, "value");
                         }}
-                        formatOptionLabel={formatSavedGroupOptionLabel}
+                        formatOptionLabel={formatSavedGroupOptionLabelFor(
+                          field,
+                        )}
                         name="value"
                         initialOption="Choose group..."
                         required
                       />
+                      {operator === "$notInGroup" && value && (
+                        <RemoteGroupNotLoadedWarning groupId={value} />
+                      )}
                     </Box>
                   ) : displayType === "array-field" ? (
                     <Flex

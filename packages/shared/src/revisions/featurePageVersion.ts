@@ -1,3 +1,5 @@
+import { EventUser, eventUserPersonId } from "../validators/event-user";
+
 // The version a flag page opens on, decided the same way by the server (so the
 // first response already includes it) and by the page itself.
 
@@ -11,11 +13,13 @@ const ACTIVE_DRAFT_STATUSES = new Set<string>([
 export type FeaturePageRevisionSummary = {
   version: number;
   status: string;
-  createdBy?: { type?: string; subtype?: string; id?: string } | null;
+  createdBy?: EventUser;
   contributors?: string[];
 };
 
-function isOpenUserDraft(revision: FeaturePageRevisionSummary): boolean {
+export function isOpenUserDraft(
+  revision: Pick<FeaturePageRevisionSummary, "status" | "createdBy">,
+): boolean {
   const createdBy = revision.createdBy;
   // Drafts a ramp schedule makes for itself aren't anyone's work in progress
   if (createdBy?.type === "system" && createdBy.subtype === "ramp-schedule") {
@@ -50,7 +54,7 @@ export function getFeaturePageDefaultVersion({
       ? revisionList.find(
           (r) =>
             isOpenUserDraft(r) &&
-            (r.createdBy?.id === userId ||
+            (eventUserPersonId(r.createdBy ?? null) === userId ||
               (r.contributors ?? []).includes(userId)),
         )
       : undefined;

@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { ExposureQuery } from "shared/types/datasource";
 import {
-  coverageToHoldoutSize,
   getAllowedHoldoutStageSources,
   getEnabledHoldoutEnvironments,
+  getHoldoutSizes,
   getHoldoutStage,
+  HOLDOUT_HASH_VERSION,
   HoldoutStage,
   isHoldoutStageTransitionAllowed,
   stringToBoolean,
@@ -225,6 +226,7 @@ export function toApiHoldout(
   const lastPhase = experiment.phases[experiment.phases.length - 1];
   const firstPhase = experiment.phases[0];
   const stage = getHoldoutStage(holdout, experiment);
+  const sizes = getHoldoutSizes(activePhase);
 
   return {
     id: holdout.id,
@@ -241,8 +243,16 @@ export function toApiHoldout(
     experimentId: holdout.experimentId,
     skipAsDefaultHoldout: holdout.skipAsDefaultHoldout ?? false,
 
-    holdoutSize: coverageToHoldoutSize(activePhase?.coverage ?? 0),
+    holdoutSize: sizes.holdoutSize,
+    measurementSize: sizes.measurementSize,
     hashAttribute: experiment.hashAttribute,
+    seed: activePhase?.seed || experiment.trackingKey,
+    hashVersion: HOLDOUT_HASH_VERSION,
+    coverage: activePhase?.coverage ?? 0,
+    trafficSplit: experiment.variations.map((v, i) => ({
+      variationId: v.id,
+      weight: activePhase?.variationWeights[i] ?? 0,
+    })),
     targetingCondition: activePhase?.condition ?? "",
     savedGroupTargeting: activePhase?.savedGroups,
 
@@ -479,6 +489,7 @@ export class HoldoutModel extends BaseClass {
         assignmentQueryIdentifierType: assignmentQueryInput.identifierType,
         hashAttribute: body.hashAttribute || "id",
         holdoutSize: body.holdoutSize,
+        measurementSize: body.measurementSize,
         targetingCondition: body.targetingCondition,
         savedGroups: body.savedGroupTargeting,
         goalMetrics: body.goalMetrics,
@@ -866,6 +877,12 @@ export class HoldoutModel extends BaseClass {
           : { linkedFeatures: { ...linkedFeatures, [feature.id]: feature } },
       NO_NEW_LINKAGE,
     );
+  }
+
+  public async getByExperimentId(
+    experimentId: string,
+  ): Promise<HoldoutInterface | null> {
+    return this._findOne({ experimentId });
   }
 
   // Bypasses read scope: the Holdout reference is already committed on the

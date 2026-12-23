@@ -1,6 +1,26 @@
 import { z } from "zod";
-import { isLoopbackHost } from "../util/oauth";
 import { baseSchema, createBaseSchemaWithPrimaryKey } from "./base-model";
+import { projectMemberRole, roleRule } from "./organization";
+import { confirmRulesValidator } from "./confirmations";
+
+/**
+ * What the user allowed on the consent page, applied to every access token the
+ * grant mints. Same fields a personal access token takes: without `scopedRole`
+ * the token acts with the user's own permissions. Null or absent (grants from
+ * before consent asked) means the user's own permissions, with no confirmations.
+ */
+export const oauthTokenPermissionsValidator = z.strictObject({
+  scopedRole: z.string().optional(),
+  limitAccessByEnvironment: z.boolean().optional(),
+  environments: z.array(z.string()).optional(),
+  additionalRoles: z.array(roleRule).optional(),
+  projectRoles: z.array(projectMemberRole).optional(),
+  confirmRules: confirmRulesValidator.nullable().optional(),
+});
+
+export type OAuthTokenPermissions = z.infer<
+  typeof oauthTokenPermissionsValidator
+>;
 
 // "org-apps" allows only OAuth apps registered by this organization's admins.
 export const oauthAccessPolicyValidator = z.enum(["any", "org-apps", "none"]);
@@ -36,7 +56,7 @@ const oauthAppRedirectUri = z
     // Plain http is only safe on loopback, where the code never leaves the machine.
     return (
       protocol === "https:" ||
-      (protocol === "http:" && isLoopbackHost(hostname))
+      (protocol === "http:" && LOOPBACK_HOSTS.includes(hostname))
     );
   }, "Redirect URIs must use https (http is allowed only for localhost)");
 
@@ -86,6 +106,7 @@ export const oauthAuthCodeValidator = createBaseSchemaWithPrimaryKey({
   codeChallengeMethod: z.literal("S256"),
   scope: z.string().optional(),
   resource: z.string().optional(),
+  permissions: oauthTokenPermissionsValidator.nullable().optional(),
   used: z.boolean(),
   expiresAt: z.date(),
 });
@@ -130,31 +151,109 @@ export const oauthGrantValidator = createBaseSchemaWithPrimaryKey({
   userId: z.string(),
   scope: z.string().optional(),
   resource: z.string().optional(),
+  permissions: oauthTokenPermissionsValidator.nullable().optional(),
   revoked: z.boolean(),
-  // Set with `revoked`; consent that predates it can't re-arm the grant.
+  // Last revoked, kept through a later consent so work a revoked sign-in
+  // scheduled never runs.
   revokedAt: z.date().nullable().optional(),
   expiresAt: z.date(),
 });
 
 export type OAuthGrantInterface = z.infer<typeof oauthGrantValidator>;
 
+// Schemes that run or render content in the browser instead of handing off to an app.
+const UNSAFE_REDIRECT_SCHEMES = [
+  "javascript:",
+  "data:",
+  "vbscript:",
+  "file:",
+  "blob:",
+  "about:",
+  "filesystem:",
+  "intent:",
+];
+
+export const LOOPBACK_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
+
+export function isSafeOAuthRedirectUri(uri: string): boolean {
+  try {
+    const url = new URL(uri);
+    // Plain http only to loopback (RFC 8252 §8.3); anything else sends the code in cleartext.
+    if (url.protocol === "http:") return LOOPBACK_HOSTS.includes(url.hostname);
+    return !UNSAFE_REDIRECT_SCHEMES.includes(url.protocol);
+  } catch {
+    return false;
+  }
+}
+
+// What the consent page shows as the code's destination: null for loopback (noise),
+// else the parsed URI without credentials and with punycode hosts, so it can't mimic another host.
+export function getOAuthRedirectDestination(
+  redirectUri?: string,
+): string | null {
+  if (!redirectUri) return null;
+  try {
+    const url = new URL(redirectUri);
+    const isWeb = url.protocol === "http:" || url.protocol === "https:";
+    if (isWeb && LOOPBACK_HOSTS.includes(url.hostname)) return null;
+    url.username = "";
+    url.password = "";
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+// Generous bounds for registration metadata; real clients register one or two redirect URIs.
+export const OAUTH_DCR_MAX_LIST_ITEMS = 10;
+export const OAUTH_DCR_MAX_URI_LENGTH = 2048;
+const MAX_NAME_LENGTH = 256;
+const MAX_SCOPE_LENGTH = 1024;
+const MAX_TOKEN_LENGTH = 100;
+
+const dcrOptionalUri = z
+  .string()
+  .max(OAUTH_DCR_MAX_URI_LENGTH)
+  .url()
+  .optional()
+  .or(z.literal(""));
+const dcrTokenList = z
+  .array(z.string().max(MAX_TOKEN_LENGTH))
+  .max(OAUTH_DCR_MAX_LIST_ITEMS)
+  .optional();
+
 /** RFC 7591 registration request body (public MCP clients).
  * Not `.strict()` — clients (e.g. Cursor) send optional metadata like logo_uri.
  * Unknown keys are stripped; only fields we care about are kept.
  */
 export const oauthDcrRequestValidator = z.object({
-  redirect_uris: z.array(z.string().url()).min(1),
+  redirect_uris: z
+    .array(
+      z
+        .string()
+        .max(OAUTH_DCR_MAX_URI_LENGTH)
+        .url()
+        .refine(
+          isSafeOAuthRedirectUri,
+          "Redirect URI must be https, loopback http, or an app scheme",
+        ),
+    )
+    .min(1)
+    .max(OAUTH_DCR_MAX_LIST_ITEMS),
   // Accepted but not honored: DCR clients are always registered as public (RFC 7591 §3.2.1).
-  token_endpoint_auth_method: z.string().optional(),
-  grant_types: z.array(z.string()).optional(),
-  response_types: z.array(z.string()).optional(),
-  client_name: z.string().optional(),
-  client_uri: z.string().url().optional().or(z.literal("")),
-  logo_uri: z.string().url().optional().or(z.literal("")),
-  tos_uri: z.string().url().optional().or(z.literal("")),
-  policy_uri: z.string().url().optional().or(z.literal("")),
-  scope: z.string().optional(),
-  contacts: z.array(z.string()).optional(),
+  token_endpoint_auth_method: z.string().max(MAX_TOKEN_LENGTH).optional(),
+  grant_types: dcrTokenList,
+  response_types: dcrTokenList,
+  client_name: z.string().max(MAX_NAME_LENGTH).optional(),
+  client_uri: dcrOptionalUri,
+  logo_uri: dcrOptionalUri,
+  tos_uri: dcrOptionalUri,
+  policy_uri: dcrOptionalUri,
+  scope: z.string().max(MAX_SCOPE_LENGTH).optional(),
+  contacts: z
+    .array(z.string().max(MAX_NAME_LENGTH))
+    .max(OAUTH_DCR_MAX_LIST_ITEMS)
+    .optional(),
 });
 
 export type OAuthDcrRequest = z.infer<typeof oauthDcrRequestValidator>;

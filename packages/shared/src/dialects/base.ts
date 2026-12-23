@@ -9,6 +9,8 @@ export const baseDialect: Omit<SqlDialect, "unpivotLabeledPairs"> = {
   // Standard SQL quotes identifiers with double quotes. MySQL and BigQuery
   // override this with a backtick.
   identifierQuote: '"',
+  bracketIdentifiers: false,
+  eStrings: false,
 
   escapeStringLiteral: baseEscapeStringLiteral,
 
@@ -60,6 +62,8 @@ export const baseDialect: Omit<SqlDialect, "unpivotLabeledPairs"> = {
   castToFloat: (col: string) => col,
 
   castToString: (col: string) => `cast(${col} as varchar)`,
+
+  lowerString: (col: string) => `LOWER(${col})`,
 
   castToDate: (col: string) => `CAST(${col} AS DATE)`,
 

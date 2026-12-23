@@ -7,10 +7,15 @@ import {
   DEFAULT_HOLDOUT_SIZE,
   generateVariationId,
   getEnabledHoldoutEnvironments,
+  getHoldoutSizes,
+  getHoldoutSizesError,
   getHoldoutStage,
-  holdoutSizeToCoverage,
+  HoldoutSizes,
+  holdoutSizesToPhase,
   HoldoutStage,
+  isSameHoldoutSizes,
   validateCondition,
+  getHoldoutLinkBlocker,
   parseAssignmentQuerySelection,
   parseAssignmentQueryInput,
   resolveAssignmentQuerySelectionChange,
@@ -19,6 +24,8 @@ import {
   ApiUpdateHoldoutBody,
   CreateHoldoutInput,
   HoldoutInterface,
+  HoldoutMissingLink,
+  HoldoutMissingLinkage,
   HoldoutNextScheduledStatusUpdate,
   HOLDOUT_API_EXPERIMENT_UPDATE_FIELDS,
   HOLDOUT_API_TARGETING_UPDATE_FIELDS,
@@ -41,17 +48,18 @@ import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
 import {
   createExperiment,
+  dangerouslyGetExperimentsByIdsBypassPermission,
   deleteExperimentByIdForOrganization,
   getExperimentsByIds,
   updateExperiment,
 } from "back-end/src/models/ExperimentModel";
 import {
+  getFeatureProjectsByIds,
   getFeaturesByIds,
   removeHoldoutFromFeature,
 } from "back-end/src/models/FeatureModel";
 import { getEnvironmentIdsFromOrg } from "back-end/src/services/organizations";
 import { getEnabledEnvironments } from "back-end/src/util/features";
-import { isHoldoutAvailableForProject } from "back-end/src/services/holdout-availability";
 import { getAffectedSDKPayloadKeys } from "back-end/src/util/holdouts";
 import { queueSDKPayloadRefresh } from "back-end/src/services/features";
 import { BadRequestError } from "back-end/src/util/errors";
@@ -294,68 +302,43 @@ export async function resolveHoldoutExperimentToLink({
   effectiveHoldout: { id: string } | null | undefined;
   makeError?: (message: string) => Error;
 }): Promise<void> {
-  if (effectiveHoldout?.id) {
-    // Experiment already belongs to a different holdout — refuse the mismatch.
-    if (experiment.holdoutId && experiment.holdoutId !== effectiveHoldout.id) {
-      const featureHoldout = await context.models.holdout.getById(
-        effectiveHoldout.id,
-      );
-      const expHoldout = await context.models.holdout.getById(
-        experiment.holdoutId,
-      );
+  const featureHoldoutId = effectiveHoldout?.id ?? null;
+  // Only a holdout the experiment would join has a project scope to check.
+  const joining =
+    !!featureHoldoutId && !experiment.holdoutId
+      ? await context.models.holdout.getByIdForLinkage(featureHoldoutId)
+      : null;
+  const blocker = getHoldoutLinkBlocker({
+    featureId: feature.id,
+    featureHoldoutId,
+    featureHoldoutProjects: joining?.projects ?? null,
+    experiment,
+  });
+  if (!blocker) return;
+
+  const holdoutName = async (id: string) =>
+    (await context.models.holdout.getById(id))?.name || id;
+  switch (blocker.reason) {
+    case "different-holdout":
       throw makeError(
-        `Cannot add experiment rule: experiment belongs to holdout "${expHoldout?.name || experiment.holdoutId}" but this feature flag uses holdout "${featureHoldout?.name || effectiveHoldout.id}".`,
+        `Cannot add experiment rule: experiment belongs to holdout "${await holdoutName(blocker.experimentHoldoutId)}" but this feature flag uses holdout "${await holdoutName(blocker.featureHoldoutId)}".`,
       );
-    }
-
-    // Not yet linked: validate it can join the holdout, then signal the caller
-    // to perform the link.
-    if (!experiment.holdoutId) {
-      // Re-checked at publish, which is what actually gates the linkage.
-      const holdout = await context.models.holdout.getByIdForLinkage(
-        effectiveHoldout.id,
+    case "holdout-unavailable":
+      throw makeError(
+        `Cannot add experiment rule: holdout "${joining?.name}" is not available in the experiment's Project.`,
       );
-      if (
-        holdout &&
-        !isHoldoutAvailableForProject(holdout, experiment.project)
-      ) {
-        throw makeError(
-          `Cannot add experiment rule: holdout "${holdout.name}" is not available in the experiment's Project.`,
-        );
-      }
-      if (experiment.status !== "draft") {
-        throw makeError(
-          `Cannot add experiment rule: this feature flag uses a holdout, so the experiment must be in "draft" status (currently "${experiment.status ?? "unknown"}").`,
-        );
-      }
-      // Self-links never count: linkedFeatures is deliberately sticky (see
-      // syncFeatureExperimentLinkages), so a discarded draft on this same feature
-      // leaves one behind, and counting it blocked re-adding the rule.
-      const expHasLinkedChanges =
-        (experiment.linkedFeatures?.some((fid) => fid !== feature.id) ??
-          false) ||
-        experiment.hasURLRedirects ||
-        experiment.hasVisualChangesets;
-      if (expHasLinkedChanges) {
-        throw makeError(
-          `Cannot add experiment rule: this feature flag uses a holdout, but the experiment already has linked Feature Flags, URL redirects, or visual changesets. Unlink them first.`,
-        );
-      }
-      return;
-    }
-
-    // Already linked to this same holdout: nothing to do.
-    return;
-  }
-
-  // Feature is not in a holdout, but the experiment already belongs to one.
-  if (experiment.holdoutId) {
-    const expHoldout = await context.models.holdout.getById(
-      experiment.holdoutId,
-    );
-    throw makeError(
-      `Cannot add experiment rule: this experiment belongs to holdout "${expHoldout?.name || experiment.holdoutId}", but this feature flag is not in a holdout. Add the feature flag to that holdout first, then add the experiment.`,
-    );
+    case "not-draft":
+      throw makeError(
+        `Cannot add experiment rule: this feature flag uses a holdout, so the experiment must be in "draft" status (currently "${experiment.status ?? "unknown"}").`,
+      );
+    case "has-linked-changes":
+      throw makeError(
+        `Cannot add experiment rule: this feature flag uses a holdout, but the experiment already has linked Feature Flags, URL redirects, or visual changesets. Unlink them first.`,
+      );
+    case "not-in-holdout":
+      throw makeError(
+        `Cannot add experiment rule: this experiment belongs to holdout "${await holdoutName(blocker.experimentHoldoutId)}", but this feature flag is not in a holdout. Add the feature flag to that holdout first, then add the experiment.`,
+      );
   }
 }
 
@@ -393,6 +376,10 @@ export async function createHoldoutWithExperiment(
         identifierType: data.assignmentQueryIdentifierType,
         onOmitted,
         field: "assignmentQuery",
+        scope: {
+          projects: data.projects ?? [],
+          datasourceProjects: datasource?.projects,
+        },
       },
     );
     if (!parsed.ok) throw new Error(parsed.error);
@@ -422,6 +409,14 @@ export async function createHoldoutWithExperiment(
   );
 
   assertValidHoldoutEnvironments(context, data.environmentSettings);
+
+  const holdoutSize = data.holdoutSize ?? DEFAULT_HOLDOUT_SIZE;
+  const sizes = {
+    holdoutSize,
+    measurementSize: data.measurementSize ?? holdoutSize,
+  };
+  const sizesError = getHoldoutSizesError(sizes);
+  if (sizesError) throw new Error(sizesError.message);
 
   const variations = [
     {
@@ -463,12 +458,9 @@ export async function createHoldoutWithExperiment(
         name: "Holdout",
         reason: "",
         dateStarted: new Date(),
-        coverage: holdoutSizeToCoverage(
-          data.holdoutSize ?? DEFAULT_HOLDOUT_SIZE,
-        ),
+        ...holdoutSizesToPhase(sizes),
         condition: data.targetingCondition ?? "",
         savedGroups: data.savedGroups,
-        variationWeights: [0.5, 0.5],
         variations: variations.map((v) => ({
           id: v.id,
           status: "active" as const,
@@ -665,16 +657,35 @@ export async function updateHoldoutWithExperiment(
 
     // The analysis-period phase must carry the same targeting as the payload
     // phase, so mirror the change across every phase, not just the last.
-    const targetingCoverage =
-      body.holdoutSize === undefined
-        ? undefined
-        : holdoutSizeToCoverage(body.holdoutSize);
+    let sizeChanges: ReturnType<typeof holdoutSizesToPhase> | undefined;
+    if (body.holdoutSize !== undefined || body.measurementSize !== undefined) {
+      const stored = getHoldoutSizes(phases[0]);
+      const sizes = {
+        holdoutSize: body.holdoutSize ?? stored.holdoutSize,
+        measurementSize: body.measurementSize ?? stored.measurementSize,
+      };
+      if (!isSameHoldoutSizes(stored, sizes)) {
+        // `holdoutSize` sent alone used to resize both groups. Asking for both
+        // keeps a caller that relies on that from getting a different split.
+        if (
+          body.holdoutSize === undefined ||
+          body.measurementSize === undefined
+        ) {
+          throw new Error(
+            "`holdoutSize` and `measurementSize` must be sent together to change either",
+          );
+        }
+        const sizesError = getHoldoutSizesChangeError(experiment, sizes);
+        if (sizesError) throw new Error(sizesError);
+        sizeChanges = holdoutSizesToPhase(sizes);
+      }
+    }
 
     experimentChanges.phases = phases.map((phase) => ({
       ...phase,
       condition: body.targetingCondition ?? phase.condition,
       savedGroups: body.savedGroupTargeting ?? phase.savedGroups,
-      coverage: targetingCoverage ?? phase.coverage,
+      ...sizeChanges,
     }));
     if (body.hashAttribute !== undefined) {
       experimentChanges.hashAttribute = body.hashAttribute;
@@ -726,6 +737,10 @@ export async function updateHoldoutWithExperiment(
           },
           onOmitted: "requireUnambiguous",
           field: "assignmentQuery",
+          scope: {
+            projects: body.projects ?? holdout.projects,
+            datasourceProjects: datasource?.projects,
+          },
         },
       );
       if (!resolved.ok) throw new Error(resolved.error);
@@ -1121,6 +1136,96 @@ export async function setHoldoutStage(
   }
 }
 
+// What a holdout lists, split into what still points back at it and what
+// doesn't. Entries the caller can't read are left out of both.
+export async function getHoldoutLinkage(
+  context: ReqContext,
+  holdout: HoldoutInterface,
+): Promise<{
+  experiments: ExperimentInterface[];
+  features: FeatureInterface[];
+  missing: HoldoutMissingLinkage;
+}> {
+  const experimentIds = Object.keys(holdout.linkedExperiments);
+  const featureIds = Object.keys(holdout.linkedFeatures);
+  const [experiments, features, existingExperiments, existingFeatures] =
+    await Promise.all([
+      getExperimentsByIds(context, experimentIds),
+      getFeaturesByIds(context, featureIds),
+      dangerouslyGetExperimentsByIdsBypassPermission(
+        context.org.id,
+        experimentIds,
+      ),
+      getFeatureProjectsByIds(context, featureIds),
+    ]);
+  const experimentExists = new Set(existingExperiments.map((e) => e.id));
+  const deleted = (id: string): HoldoutMissingLink => ({
+    id,
+    name: null,
+    problem: "deleted",
+  });
+  const unlinked = (id: string, name: string): HoldoutMissingLink => ({
+    id,
+    name,
+    problem: "unlinked",
+  });
+
+  return {
+    experiments: experiments.filter((e) => e.holdoutId === holdout.id),
+    features: features.filter((f) => f.holdout?.id === holdout.id),
+    missing: {
+      experiments: [
+        ...experimentIds.filter((id) => !experimentExists.has(id)).map(deleted),
+        ...experiments
+          .filter((e) => e.holdoutId !== holdout.id)
+          .map((e) => unlinked(e.id, e.name)),
+      ],
+      features: [
+        ...featureIds.filter((id) => !existingFeatures.has(id)).map(deleted),
+        ...features
+          .filter((f) => f.holdout?.id !== holdout.id)
+          .map((f) => unlinked(f.id, f.id)),
+      ],
+    },
+  };
+}
+
+// Drops the holdout's side of a link that's already broken. Never re-links:
+// pointing the experiment or flag back would change who's held out mid-run.
+export async function removeHoldoutMissingLink(
+  context: ReqContext,
+  holdout: HoldoutInterface,
+  kind: "experiment" | "feature",
+  id: string,
+): Promise<void> {
+  if (!context.permissions.canUpdateHoldout(holdout, holdout)) {
+    context.permissions.throwPermissionError();
+  }
+  const { missing } = await getHoldoutLinkage(context, holdout);
+  const broken = (
+    kind === "experiment" ? missing.experiments : missing.features
+  ).some((link) => link.id === id);
+  if (!broken) {
+    throw new BadRequestError(
+      `${id} still belongs to this holdout, or you can't see it.`,
+    );
+  }
+  if (kind === "experiment") {
+    await context.models.holdout.removeExperimentFromHoldout(holdout.id, id);
+  } else {
+    await context.models.holdout.removeFeatureFromHoldout(holdout.id, id);
+  }
+  // A publish can point it back between the check and the removal, and finds
+  // the entry still there to keep. Put it back then, or the holdout could drop
+  // out of the payload and stop holding anyone out.
+  const after = await getHoldoutLinkage(context, holdout);
+  if (kind === "experiment" && after.experiments.some((e) => e.id === id)) {
+    await context.models.holdout.addExperimentToHoldout(holdout.id, id);
+  } else if (kind === "feature" && after.features.some((f) => f.id === id)) {
+    await context.models.holdout.addFeatureToHoldout(holdout.id, id);
+  }
+}
+
 /**
  * Callers are responsible for experiment-level permission checks; deleting the
  * holdout itself enforces canDeleteHoldout.
@@ -1213,15 +1318,39 @@ export function isHoldoutExperiment(
   return experiment.type === "holdout";
 }
 
+// Results check a phase's traffic split against its stored weights, so sizes
+// that changed after the start would fail that check for traffic already
+// collected.
+export function getHoldoutSizesChangeError(
+  experiment: Pick<ExperimentInterface, "status" | "phases">,
+  sizes: HoldoutSizes,
+): string | null {
+  if (isSameHoldoutSizes(getHoldoutSizes(experiment.phases[0]), sizes)) {
+    return null;
+  }
+  if (experiment.status !== "draft") {
+    return "The holdout size and measurement group size cannot change after the holdout has started.";
+  }
+  return getHoldoutSizesError(sizes)?.message ?? null;
+}
+
 export function getHoldoutLivePayloadChanges(
   experiment: ExperimentInterface & { type: "holdout" },
   coverage: number | undefined,
+  variationWeights?: number[],
 ): { changesLivePayload: boolean; changedFields: string[] } {
   const payloadPhase = experiment.phases[0];
   const coverageChanged =
     coverage !== undefined && coverage !== payloadPhase?.coverage;
+  const variationWeightsChanged =
+    variationWeights !== undefined &&
+    !isEqual(variationWeights, payloadPhase?.variationWeights);
+  const changedFields = [
+    coverageChanged && "coverage",
+    variationWeightsChanged && "variationWeights",
+  ].filter((f): f is string => !!f);
   return {
-    changesLivePayload: coverageChanged,
-    changedFields: coverageChanged ? ["coverage"] : [],
+    changesLivePayload: changedFields.length > 0,
+    changedFields,
   };
 }

@@ -14,6 +14,8 @@ const snowflakeEscapeStringLiteral = (value: string) =>
 
 export const snowflakeDialect: SqlDialect = {
   ...baseDialect,
+  lineComments: ["//"],
+  dollarQuotedStrings: true,
   concatStrings: (parts: string[]) => parts.join(" || "),
   formatDialect: "snowflake",
   // Result metadata is lowercased, but unquoted Snowflake identifiers are UPPER.
@@ -81,6 +83,13 @@ export const snowflakeDialect: SqlDialect = {
   },
   jsonExtract: (jsonCol: string, path: string, isNumeric: boolean) =>
     `PARSE_JSON(${jsonCol}):${path}::${isNumeric ? "float" : "string"}`,
+  // ::string first so a VARIANT column round-trips through its JSON text
+  // instead of failing PARSE_JSON's VARCHAR input requirement
+  jsonArray: {
+    unnest: (jsonColumn, itemAlias) =>
+      `, LATERAL FLATTEN(INPUT => PARSE_JSON(${jsonColumn}::string)) ${itemAlias}`,
+    fieldText: (itemAlias, field) => `${itemAlias}.value:${field}::string`,
+  },
   evalBoolean: (col: string, value: boolean) =>
     `${col} = ${value ? "true" : "false"}`,
   // Snowflake aggregate-with-sort uses `WITHIN GROUP`. NULLs are skipped

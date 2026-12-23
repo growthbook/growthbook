@@ -4,11 +4,15 @@ import { date, datetime } from "shared/dates";
 import { BsThreeDotsVertical } from "react-icons/bs";
 import { Box, Flex, IconButton, Separator } from "@radix-ui/themes";
 import { reviewScopesRequiringTeam } from "shared/util";
+import { holdsGlobalAdmin } from "shared/permissions";
 import { useAuth } from "@/services/auth";
 import TeamModal from "@/components/Teams/TeamModal";
 import { AddMembersModal } from "@/components/Teams/AddMembersModal";
 import { PermissionsModal } from "@/components/Settings/Teams/PermissionModal";
-import { RoleRuleLines } from "@/components/Settings/Team/RoleRuleLabel";
+import {
+  projectRuleRows,
+  RoleRuleLines,
+} from "@/components/Settings/Team/RoleRuleLabel";
 import Frame from "@/ui/Frame";
 import { useUser } from "@/services/UserContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
@@ -18,7 +22,8 @@ import { capitalizeFirstLetter } from "@/services/utils";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import Callout from "@/ui/Callout";
-import PageHead from "@/components/Layout/PageHead";
+import SettingsPage from "@/components/Layout/SettingsPage";
+import { useNewAppShell } from "@/components/Layout/AppShell";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import Button from "@/ui/Button";
@@ -33,6 +38,7 @@ import {
   DropdownMenu,
   DropdownMenuGroup,
   DropdownMenuItem,
+  RowMenuTrigger,
 } from "@/ui/DropdownMenu";
 
 const TeamPage: FC = () => {
@@ -46,6 +52,15 @@ const TeamPage: FC = () => {
 
   const permissionsUtil = usePermissionsUtil();
   const canManageTeam = permissionsUtil.canManageTeam();
+  // The new header shows the Settings nav group as plain text: a group isn't a
+  // page. The old header links it for users who can open Projects.
+  const newShell = useNewAppShell();
+  const orgCrumb = {
+    display: "Organization",
+    ...(!newShell && permissionsUtil.canViewProjectsPage()
+      ? { href: "/projects" }
+      : {}),
+  };
 
   const { teams, refreshOrganization, settings, organization } = useUser();
 
@@ -73,7 +88,14 @@ const TeamPage: FC = () => {
 
   if (!team) {
     return (
-      <div className="container pagecontents">
+      <SettingsPage
+        title="Team"
+        breadcrumb={[
+          orgCrumb,
+          { display: "Teams", href: "/settings/team#teams" },
+          { display: String(tid ?? "") },
+        ]}
+      >
         <Callout status="error">
           Team{" "}
           <Text as="span" size="inherit" mono>
@@ -81,11 +103,15 @@ const TeamPage: FC = () => {
           </Text>{" "}
           does not exist.
         </Callout>
-      </div>
+      </SettingsPage>
     );
   }
 
   const memberCount = team.members?.length ?? 0;
+  // A global admin team's project rules have no effect, so they sit behind
+  // Admin's chip instead of in their own rows.
+  const adminEverywhere = holdsGlobalAdmin(team, []);
+  const projectRoles = adminEverywhere ? [] : (team.projectRoles ?? []);
   // Membership follows the team predicate, so a Project Admin who administers
   // every project a project-scoped team covers can manage its members here.
   const canManageMembers = permissionsUtil.canManageTeamMembership(team);
@@ -112,21 +138,27 @@ const TeamPage: FC = () => {
         onSuccess={() => refreshOrganization()}
       />
 
-      <PageHead
-        breadcrumb={[
+      <SettingsPage
+        title={team.name}
+        hideHeader
+        breadcrumb={
           canManageTeam
-            ? { display: "Teams", href: "/settings/team#teams" }
-            : {
-                display: crumbProject?.name ?? "Projects",
-                href: crumbProject
-                  ? `/project/${crumbProject.id}`
-                  : "/projects",
-              },
-          { display: team.name },
-        ]}
-      />
-
-      <div className="container pagecontents">
+            ? [
+                orgCrumb,
+                { display: "Teams", href: "/settings/team#teams" },
+                { display: team.name },
+              ]
+            : [
+                {
+                  display: crumbProject?.name ?? "Projects",
+                  href: crumbProject
+                    ? `/project/${crumbProject.id}`
+                    : "/projects",
+                },
+                { display: team.name },
+              ]
+        }
+      >
         {!isEditable && (
           <Callout status="info" mb="4">
             This team is managed by an idP. To make changes to the{" "}
@@ -212,16 +244,28 @@ const TeamPage: FC = () => {
                 <Flex align="start" gap="3" wrap="wrap">
                   <Box style={{ minWidth: 160 }}>
                     <Text weight="medium">
-                      {team.projectRoles?.length
+                      {projectRoles.length
                         ? "All other Projects"
                         : "All Projects"}
                     </Text>
                   </Box>
                   <Box>
-                    <RoleRuleLines scope={team} organization={organization} />
+                    <RoleRuleLines
+                      scope={team}
+                      organization={organization}
+                      shadowedProjects={
+                        adminEverywhere
+                          ? projectRuleRows(
+                              team.projectRoles ?? [],
+                              getProjectById,
+                              organization,
+                            )
+                          : undefined
+                      }
+                    />
                   </Box>
                 </Flex>
-                {team.projectRoles?.map((rule) => (
+                {projectRoles.map((rule) => (
                   <Flex key={rule.project} align="start" gap="3" wrap="wrap">
                     <Box style={{ minWidth: 160 }}>
                       <Link href={`/project/${rule.project}`}>
@@ -313,7 +357,7 @@ const TeamPage: FC = () => {
           </TableHeader>
           <TableBody>
             {team.members?.map((member) => (
-              <TableRow key={member.id}>
+              <TableRow key={member.id} align="start">
                 <TableCell>{member.name}</TableCell>
                 <TableCell>{member.email}</TableCell>
                 <TableCell
@@ -325,20 +369,13 @@ const TeamPage: FC = () => {
                 >
                   {member.dateCreated && date(member.dateCreated)}
                 </TableCell>
-                <TableCell>
+                <TableCell justify="end">
                   {canManageMembers && isEditable && (
                     <DropdownMenu
                       trigger={
-                        <IconButton
-                          variant="ghost"
-                          color="gray"
-                          radius="full"
-                          size="2"
-                          highContrast
-                          aria-label="Member actions"
-                        >
-                          <BsThreeDotsVertical size={18} />
-                        </IconButton>
+                        <RowMenuTrigger
+                          label={`Actions for ${member.name || member.email}`}
+                        />
                       }
                       menuPlacement="end"
                       variant="soft"
@@ -375,7 +412,7 @@ const TeamPage: FC = () => {
             )}
           </TableBody>
         </Table>
-      </div>
+      </SettingsPage>
     </>
   );
 };

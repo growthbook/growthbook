@@ -4,6 +4,7 @@ import type { Request } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
 import { ReqContextClass } from "back-end/src/services/context";
 import { runInSandbox } from "back-end/src/enterprise/sandbox/sandbox-pool";
+import { collectValidateFeatureHookResults } from "back-end/src/enterprise/sandbox/sandbox-eval";
 import {
   createInitialRevision,
   createRevision,
@@ -19,7 +20,7 @@ jest.mock("back-end/src/enterprise/sandbox/sandbox-pool", () => ({
 
 // Field validation needs a real datasource + metrics; return a canned valid shape instead
 jest.mock("back-end/src/validators/safe-rollout", () => ({
-  validateCreateSafeRolloutFields: jest.fn(async () => ({
+  validateSafeRolloutFields: jest.fn(async () => ({
     datasourceId: "ds_1",
     exposureQueryId: "q_1",
     guardrailMetricIds: ["met_1"],
@@ -44,6 +45,10 @@ const ORG = {
       { id: "production", description: "" },
       { id: "dev", description: "" },
     ],
+    attributeSchema: [
+      { property: "id", datatype: "string" },
+      { property: "appVersion", datatype: "string", projects: ["prj_desktop"] },
+    ],
   },
 } as unknown as OrganizationInterface;
 
@@ -59,7 +64,7 @@ function makeContext(query: Record<string, string> = {}) {
   });
 }
 
-async function seedFeature() {
+async function seedFeature(overrides: Record<string, unknown> = {}) {
   await mongoose.connection.collection("features").insertOne({
     id: FEATURE_ID,
     organization: ORG.id,
@@ -78,6 +83,7 @@ async function seedFeature() {
       dev: { enabled: false },
     },
     archived: false,
+    ...overrides,
   });
 }
 
@@ -102,17 +108,21 @@ async function seedDraftRevision(context: ReqContextClass) {
   });
 }
 
-async function seedRevisionHook() {
+async function seedRevisionHook(
+  code = "// behavior comes from the mock",
+  hook = "validateFeatureRevision",
+  id = "hook_test_1",
+) {
   await mongoose.connection.collection("customhooks").insertOne({
-    id: "hook_test_1",
+    id,
     organization: ORG.id,
     dateCreated: new Date(),
     dateUpdated: new Date(),
     enabled: true,
     projects: [],
     name: "test revision hook",
-    hook: "validateFeatureRevision",
-    code: "// behavior comes from the runInSandbox mock",
+    hook,
+    code,
   });
 }
 
@@ -246,5 +256,253 @@ describe("rule-add custom hook prevalidation", () => {
       .findOne({ featureId: FEATURE_ID, version: revision.version });
     expect(revisionDoc?.rules).toHaveLength(1);
     expect(revisionDoc?.rules[0].type).toBe("safe-rollout");
+  });
+
+  const GATE = [{ id: "placeholder", condition: '{"value": true}' }];
+  const gateOn = (id: string) => [{ ...GATE[0], id }];
+
+  async function addRuleWithHook(code: string) {
+    const context = makeContext();
+    setReqContext(context);
+    await seedFeature({ id: "grandparent", project: "prj_web" });
+    await seedFeature({
+      id: "parent",
+      project: "prj_web",
+      targetingProjects: ["prj_desktop"],
+      prerequisites: gateOn("grandparent"),
+      rules: [
+        {
+          id: "fr_parent",
+          type: "force",
+          description: "",
+          value: "true",
+          enabled: true,
+          allEnvironments: true,
+          condition: '{"appVersion":"2"}',
+          savedGroups: [{ match: "any", ids: ["grp_outer"] }],
+        },
+      ],
+    });
+    await seedFeature({ prerequisites: gateOn("parent") });
+    await seedFeature({
+      id: "child",
+      project: "prj_desktop",
+      prerequisites: gateOn(FEATURE_ID),
+    });
+    await seedFeature({
+      id: "grandchild",
+      rules: [
+        {
+          id: "fr_grandchild",
+          type: "force",
+          description: "",
+          value: "true",
+          enabled: true,
+          allEnvironments: true,
+          prerequisites: gateOn("child"),
+        },
+      ],
+    });
+    await seedFeature({ id: "unrelated" });
+    const group = {
+      organization: ORG.id,
+      owner: "",
+      dateCreated: new Date(),
+      dateUpdated: new Date(),
+      projects: [],
+    };
+    await mongoose.connection.collection("savedgroups").insertMany([
+      {
+        ...group,
+        id: "grp_outer",
+        groupName: "Outer",
+        type: "condition",
+        condition: '{"$savedGroups":["grp_inner"]}',
+      },
+      {
+        ...group,
+        id: "grp_inner",
+        groupName: "Inner",
+        type: "list",
+        attributeKey: "id",
+        values: ["secret-id"],
+      },
+    ]);
+    const experiment = {
+      organization: ORG.id,
+      project: "prj_desktop",
+      status: "running",
+      variations: [],
+    };
+    const gatedOn = (id: string) => ({ prerequisites: gateOn(id) });
+    await mongoose.connection.collection("experiments").insertMany([
+      {
+        ...experiment,
+        id: "exp_direct",
+        name: "Direct",
+        phases: [gatedOn(FEATURE_ID)],
+      },
+      {
+        ...experiment,
+        id: "exp_indirect",
+        name: "Indirect",
+        phases: [gatedOn("grandchild")],
+      },
+      {
+        ...experiment,
+        id: "exp_earlier_phase",
+        name: "Earlier phase",
+        phases: [gatedOn(FEATURE_ID), gatedOn("unrelated")],
+      },
+      {
+        ...experiment,
+        id: "exp_archived",
+        name: "Archived",
+        archived: true,
+        phases: [gatedOn(FEATURE_ID)],
+      },
+    ]);
+    const revision = await seedDraftRevision(context);
+    await seedRevisionHook(code);
+
+    const response = await request(app)
+      .post(
+        `/api/v1/features/${FEATURE_ID}/revisions/${revision.version}/rules`,
+      )
+      .set("Authorization", "Bearer foo")
+      .send({
+        environment: "production",
+        rule: { type: "force", value: "true" },
+      });
+    expect(response.status).toBe(200);
+    return mockRunInSandbox.mock.calls[0][1];
+  }
+
+  it("gives a feature hook the context its code names", async () => {
+    const args = await addRuleWithHook(
+      "return [attributes, savedGroups, prerequisites, dependents, dependentExperiments];",
+    );
+
+    expect(args.attributes).toEqual([
+      { property: "id", datatype: "string", projects: [], archived: false },
+      {
+        property: "appVersion",
+        datatype: "string",
+        projects: ["prj_desktop"],
+        archived: false,
+      },
+    ]);
+    expect(args.prerequisites).toEqual([
+      {
+        id: "parent",
+        project: "prj_web",
+        targetingProjects: ["prj_desktop"],
+        targetingAllProjects: false,
+        archived: false,
+        prerequisites: gateOn("grandparent"),
+        rules: [
+          {
+            id: "fr_parent",
+            type: "force",
+            description: "",
+            enabled: true,
+            allEnvironments: true,
+            condition: '{"appVersion":"2"}',
+            savedGroups: [{ match: "any", ids: ["grp_outer"] }],
+          },
+        ],
+      },
+      expect.objectContaining({ id: "grandparent", rules: [] }),
+    ]);
+    expect(args.dependents).toEqual([
+      {
+        id: "child",
+        project: "prj_desktop",
+        targetingProjects: [],
+        targetingAllProjects: false,
+      },
+      expect.objectContaining({ id: "grandchild" }),
+    ]);
+    expect(args.dependentExperiments).toEqual([
+      {
+        id: "exp_direct",
+        name: "Direct",
+        project: "prj_desktop",
+        status: "running",
+        prerequisites: [FEATURE_ID],
+      },
+      expect.objectContaining({ id: "exp_indirect" }),
+    ]);
+    expect(args.savedGroups).toEqual([
+      {
+        id: "grp_outer",
+        groupName: "Outer",
+        type: "condition",
+        condition: '{"$savedGroups":["grp_inner"]}',
+        projects: [],
+      },
+      {
+        id: "grp_inner",
+        groupName: "Inner",
+        type: "list",
+        attributeKey: "id",
+        projects: [],
+      },
+    ]);
+  });
+
+  it("loads only what the code names, and not a property of the same name", async () => {
+    const args = await addRuleWithHook(
+      "return [feature.prerequisites, feature?.savedGroups, ...dependents];",
+    );
+
+    expect(Object.keys(args).sort()).toEqual([
+      "dependents",
+      "feature",
+      "revision",
+    ]);
+  });
+
+  it("keeps one hook's context from a hook that does not name it", async () => {
+    const plain = "return feature.id;";
+    await seedRevisionHook(plain, "validateFeatureRevision", "hook_test_2");
+    await addRuleWithHook("return dependents;");
+
+    // The last run is the save itself, where both hooks match.
+    const plainArgs = mockRunInSandbox.mock.calls
+      .filter(([code]) => code === plain)
+      .pop()?.[1];
+    expect(Object.keys(plainArgs ?? {}).sort()).toEqual([
+      "feature",
+      "revision",
+    ]);
+  });
+
+  it("reads another item's proposed state during a bulk publish", async () => {
+    const context = makeContext();
+    await seedFeature({ id: "parent", project: "prj_web" });
+    await seedFeature({ prerequisites: gateOn("parent") });
+    await seedRevisionHook("return prerequisites;", "validateFeature");
+    const feature = await getFeature(context, FEATURE_ID);
+    const parent = await getFeature(context, "parent");
+    if (!feature || !parent) throw new Error("seed features missing");
+
+    const scanContext = makeContext();
+    scanContext.featureScanOverlay = new Map([
+      ["parent", { ...parent, targetingProjects: ["prj_proposed"] }],
+    ]);
+    context.scanContextOverride = scanContext;
+    await collectValidateFeatureHookResults({
+      context,
+      feature,
+      original: null,
+    });
+
+    expect(mockRunInSandbox.mock.calls[0][1].prerequisites).toEqual([
+      expect.objectContaining({
+        id: "parent",
+        targetingProjects: ["prj_proposed"],
+      }),
+    ]);
   });
 });

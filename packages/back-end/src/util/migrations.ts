@@ -7,8 +7,15 @@ import {
   DEFAULT_STICKY_BUCKETING_ON_BY_DEFAULT,
 } from "shared/constants";
 import { RESERVED_ROLE_IDS, getDefaultRole } from "shared/permissions";
-import { getOAuthAccessPolicy, stringifyFeatureValue } from "shared/util";
-import { v4 as uuidv4 } from "uuid";
+import {
+  getOAuthAccessPolicy,
+  stringifyFeatureValue,
+  withIsProduction,
+} from "shared/util";
+import {
+  applyDerivedExposureDimensionSettings,
+  markStoredExposureDimensionSettingsConfirmed,
+} from "shared/experiments";
 import { accountFeatures } from "shared/enterprise";
 import {
   LegacyExperimentReportArgs,
@@ -170,6 +177,8 @@ export function upgradeMetricDoc(doc: LegacyMetricInterface): MetricInterface {
   delete newDoc.capValue;
   delete newDoc.conversionDelayHours;
   delete newDoc.conversionWindowHours;
+  delete newDoc.winRisk;
+  delete newDoc.loseRisk;
 
   return newDoc as MetricInterface;
 }
@@ -292,6 +301,8 @@ export function upgradeDatasourceObject(
   }
 
   settings.queries?.exposure?.forEach(upgradeExposureQuery);
+  markStoredExposureDimensionSettingsConfirmed(settings);
+  applyDerivedExposureDimensionSettings(settings);
 
   // mode field was added later -- default to ephemeral if missing
   if (
@@ -570,12 +581,12 @@ export function upgradeOrganizationDoc(
   // Add default environments if there are none yet
   org.settings.environments = getEnvironments(org);
 
-  // Change old `implementationTypes` field to new `visualEditorEnabled` field
+  // Backfill isProduction for environments that predate the flag
+  if (org.settings.environments.some((e) => e.isProduction === undefined)) {
+    org.settings.environments = org.settings.environments.map(withIsProduction);
+  }
+
   if (org.settings.implementationTypes) {
-    if (!("visualEditorEnabled" in org.settings)) {
-      org.settings.visualEditorEnabled =
-        org.settings.implementationTypes.includes("visual");
-    }
     delete org.settings.implementationTypes;
   }
 
@@ -689,6 +700,12 @@ export function upgradeOrganizationDoc(
         !org.settings.postStratificationDisabled;
     }
     delete org.settings.postStratificationDisabled;
+  }
+
+  // Orgs from before the setting existed never stored it. They get the default
+  // of new orgs, so no reader has to decide what unset means.
+  if (org.settings.disablePrecomputedDimensions === undefined) {
+    org.settings.disablePrecomputedDimensions = false;
   }
 
   // Copy first: healPriorSettings edits its argument in place
@@ -826,6 +843,14 @@ export function upgradeExperimentDoc(
   if (experiment.decisionFrameworkSettings === undefined) {
     experiment.decisionFrameworkSettings = {};
   }
+  // The old target MDE modal saved a cleared field as null, meaning the
+  // metric's own target MDE, which is what leaving the entry out says.
+  const targetMDEOverrides =
+    experiment.decisionFrameworkSettings.decisionFrameworkMetricOverrides;
+  if (targetMDEOverrides) {
+    experiment.decisionFrameworkSettings.decisionFrameworkMetricOverrides =
+      targetMDEOverrides.filter((o) => (o.targetMDE ?? null) !== null);
+  }
 
   // releasedVariationId
   if (!("releasedVariationId" in experiment)) {
@@ -854,9 +879,11 @@ export function upgradeExperimentDoc(
   if (!("shareLevel" in experiment)) {
     experiment.shareLevel = "organization";
   }
-  if (!("uid" in experiment)) {
-    experiment.uid = uuidv4().replace(/-/g, "");
-  }
+
+  // An experiment saved before the flag existed overrides its Data Source when
+  // it has SQL dimensions of its own
+  experiment.overridePrecomputedUnitDimensions ??=
+    !!experiment.precomputedUnitDimensionIds?.length;
 
   return experiment as ExperimentInterface;
 }

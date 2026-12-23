@@ -1,10 +1,10 @@
 /**
- * Event forwarder sink types. snowflake is a Confluent Cloud managed connector;
- * databricks and bigquery are written by the GrowthBook-owned consumer.
+ * Event forwarder sink types, all written by the GrowthBook-owned consumer.
  */
 export type EventForwarderSinkType = "bigquery" | "snowflake" | "databricks";
 
 export type EventForwarderStatus =
+  | "unconfigured"
   | "pending"
   | "ready"
   | "paused"
@@ -28,6 +28,8 @@ export interface BigQueryEventForwarderStoredConfig {
   dataset: string;
   tablePrefix: string;
   serviceAccountKey?: string;
+  /** The Data Source API endpoint the key was saved for; absent on keys saved before this was tracked. */
+  serviceAccountKeyEndpoint?: string;
   /** Table names within `dataset`. */
   tables: { events: string; experiment_viewed: string; feature_usage: string };
 }
@@ -48,6 +50,8 @@ export interface SnowflakeEventForwarderConfigDraft {
 /** Encrypted payload saved for provisioning; credentials are copied from datasource params at sync time. */
 export interface SnowflakeEventForwarderStoredConfig {
   tablePrefix: string;
+  /** Table names within `database.schema`. */
+  tables: { events: string; experiment_viewed: string; feature_usage: string };
   account: string;
   accessUrl?: string;
   username: string;
@@ -85,20 +89,26 @@ export type EventForwarderConfigDraft =
   | {
       sinkType: "bigquery";
       config: BigQueryEventForwarderConfigDraft;
-      /** AWS region to provision the forwarder's Kafka/Confluent resources in. Set once at creation. */
+      /** AWS region to provision the forwarder's Kafka resources in. Set once at creation. */
       region?: "us-east-1" | "eu-west-1";
+      /** Environments whose events are forwarded; empty means all. */
+      environments?: string[];
     }
   | {
       sinkType: "snowflake";
       config: SnowflakeEventForwarderConfigDraft;
-      /** AWS region to provision the forwarder's Kafka/Confluent resources in. Set once at creation. */
+      /** AWS region to provision the forwarder's Kafka resources in. Set once at creation. */
       region?: "us-east-1" | "eu-west-1";
+      /** Environments whose events are forwarded; empty means all. */
+      environments?: string[];
     }
   | {
       sinkType: "databricks";
       config: DatabricksEventForwarderConfigDraft;
-      /** AWS region to provision the forwarder's Kafka/Confluent resources in. Set once at creation. */
+      /** AWS region to provision the forwarder's Kafka resources in. Set once at creation. */
       region?: "us-east-1" | "eu-west-1";
+      /** Environments whose events are forwarded; empty means all. */
+      environments?: string[];
     };
 
 export type EventForwarderConfigWithMetadata = EventForwarderConfigDraft & {
@@ -106,4 +116,5 @@ export type EventForwarderConfigWithMetadata = EventForwarderConfigDraft & {
   connectorName?: string;
   connectorId?: string;
   lastProvisioningError?: string;
+  inHouseConsumer: boolean;
 };

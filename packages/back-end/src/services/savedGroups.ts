@@ -1,17 +1,23 @@
 import {
   experimentsReferencingSavedGroups,
   featuresReferencingSavedGroups,
+  isRemoteGroupSupportedAttribute,
   targetingReferencesSavedGroup,
   contextualBanditTargetingServes,
+  interleavingTargetingServes,
 } from "shared/util";
 import { forEachSavedGroupIdInCondition } from "shared/sdk-versioning";
 import type { FeatureInterface } from "shared/types/feature";
 import type { ExperimentInterface } from "shared/types/experiment";
+import type { ExperimentQaOverrideInterface } from "shared/types/experiment-qa-override";
 import type {
   GroupMap,
   SavedGroupWithoutValues,
 } from "shared/types/saved-group";
-import type { ContextualBanditInterface } from "shared/validators";
+import type {
+  ContextualBanditInterface,
+  InterleavingInterface,
+} from "shared/validators";
 import type { SDKPayloadKey } from "back-end/types/sdk-payload";
 import { ReqContext } from "back-end/types/request";
 import {
@@ -22,8 +28,15 @@ import {
 } from "back-end/src/models/ExperimentModel";
 import { ApiReqContext } from "back-end/types/api";
 import { getAllFeaturesForGraph } from "back-end/src/models/FeatureModel";
-import { BadRequestError } from "back-end/src/util/errors";
-import { getAffectedSDKPayloadKeys } from "back-end/src/util/features";
+import {
+  BadRequestError,
+  PlanDoesNotAllowError,
+} from "back-end/src/util/errors";
+import { UPLOAD_METHOD } from "back-end/src/util/secrets";
+import {
+  getAffectedSDKPayloadKeys,
+  getContextualBanditVisualPayloadKeys,
+} from "back-end/src/util/features";
 import {
   getSavedGroupIdsForFeatureDefinitions,
   getSavedGroupIdsInTargeting,
@@ -31,13 +44,21 @@ import {
   TargetingSource,
 } from "back-end/src/util/featureDefinitionReferences.util";
 import { getEnvironmentIdsFromOrg } from "back-end/src/util/organization.util";
+import { getInterleavingPayloadKeys } from "back-end/src/util/interleavings";
+import {
+  EventReach,
+  getDependentEntities,
+  dependentsReach,
+  refreshThenReport,
+} from "back-end/src/events/relatedEntities";
 import { queueSDKPayloadRefresh } from "./features";
 import { getContextForAgendaJobByOrgObject } from "./organizations";
 
 /**
  * What a change to one saved group can alter in SDK payloads: the features and
- * experiments whose targeting names it, directly or through condition groups
- * that name it. `holdoutAffected` is set when a holdout's targeting names it.
+ * experiments (and interleavings) whose targeting names it, directly or through
+ * condition groups that name it. `holdoutAffected` is set when a holdout's
+ * targeting names it.
  */
 export function findSavedGroupDependents({
   groupId,
@@ -46,6 +67,8 @@ export function findSavedGroupDependents({
   experiments,
   holdoutExperiments,
   bandits,
+  interleavings,
+  qaOverrides = [],
 }: {
   groupId: string;
   savedGroups: Pick<SavedGroupWithoutValues, "id" | "condition">[];
@@ -53,6 +76,8 @@ export function findSavedGroupDependents({
   experiments: Iterable<ExperimentInterface>;
   holdoutExperiments: ExperimentInterface[];
   bandits: ContextualBanditInterface[];
+  interleavings: InterleavingInterface[];
+  qaOverrides?: Pick<ExperimentQaOverrideInterface, "filters">[];
 }) {
   // The group plus every condition group that reaches it.
   const reaching = new Set([groupId]);
@@ -82,26 +107,32 @@ export function findSavedGroupDependents({
       reaching.has(id),
     );
 
-  const banditIds = new Set(
-    bandits
-      .filter((bandit) => names({ features: [], bandits: [bandit] }))
-      .map((bandit) => bandit.id),
+  const namedBandits = bandits.filter((bandit) =>
+    names({ features: [], bandits: [bandit] }),
   );
+  const banditIds = new Set(namedBandits.map((bandit) => bandit.id));
+  const uses = (feature: FeatureInterface) =>
+    names({ features: [feature] }) ||
+    (feature.rules ?? []).some(
+      (rule) =>
+        rule?.type === "contextual-bandit-ref" &&
+        banditIds.has(rule.contextualBanditId),
+    );
   return {
-    features: features.filter(
-      (feature) =>
-        names({ features: [feature] }) ||
-        (feature.rules ?? []).some(
-          (rule) =>
-            rule?.type === "contextual-bandit-ref" &&
-            banditIds.has(rule.contextualBanditId),
-        ),
-    ),
+    bandits: namedBandits,
+    features: features.filter(uses),
+    uses,
     experiments: [...experiments].filter((experiment) =>
       names({ features: [], experiments: [experiment] }),
     ),
     holdoutAffected: holdoutExperiments.some((experiment) =>
       names({ features: [], experiments: [experiment] }),
+    ),
+    interleavings: interleavings.filter((interleaving) =>
+      names({ features: [], interleavings: [interleaving] }),
+    ),
+    qaAffected: qaOverrides.some((override) =>
+      names({ features: [], qaOverrides: [override.filters] }),
     ),
   };
 }
@@ -112,14 +143,33 @@ export async function getSavedGroupPayloadKeys(
   context: ReqContext,
   groupId: string,
 ): Promise<SDKPayloadKey[] | null> {
-  const [savedGroups, features, experimentMap, holdoutExperiments, bandits] =
-    await Promise.all([
-      context.models.savedGroups.getAllWithoutValues(),
-      getAllFeaturesForGraph(context, {}),
-      getAllPayloadExperiments(context),
-      getAllExperiments(context, { type: "holdout" }),
-      context.models.contextualBandits.getAll(),
-    ]);
+  return (await getSavedGroupReach(context, groupId))?.payloadKeys ?? null;
+}
+
+async function getSavedGroupReach(
+  context: ReqContext,
+  groupId: string,
+): Promise<{
+  payloadKeys: SDKPayloadKey[];
+  reach: EventReach;
+} | null> {
+  const [
+    savedGroups,
+    features,
+    experimentMap,
+    holdoutExperiments,
+    bandits,
+    interleavings,
+    qaOverrides,
+  ] = await Promise.all([
+    context.models.savedGroups.getAllWithoutValues(),
+    getAllFeaturesForGraph(context, {}),
+    getAllPayloadExperiments(context),
+    getAllExperiments(context, { type: "holdout" }),
+    context.models.contextualBandits.getAll(),
+    context.models.interleavings.getAllPayloadInterleavings(),
+    context.models.experimentQaOverrides.getAllForPayload(),
+  ]);
   const dependents = findSavedGroupDependents({
     groupId,
     savedGroups,
@@ -127,15 +177,28 @@ export async function getSavedGroupPayloadKeys(
     experiments: experimentMap.values(),
     holdoutExperiments,
     bandits,
+    interleavings,
+    qaOverrides,
   });
-  if (dependents.holdoutAffected) return null;
+  // A QA override can reach any connection in its environment.
+  if (dependents.holdoutAffected || dependents.qaAffected) return null;
 
   const allProjectIds = await context.getAllProjectIds();
   const featuresById = new Map(features.map((f) => [f.id, f]));
-  return [
+  const environments = getEnvironmentIdsFromOrg(context.org);
+  const otherPayloadKeys = [
+    ...getInterleavingPayloadKeys(dependents.interleavings, environments),
+    ...dependents.bandits
+      .filter((bandit) => bandit.hasVisualChangesets)
+      .flatMap((bandit) =>
+        getContextualBanditVisualPayloadKeys(bandit, environments),
+      ),
+  ];
+  const payloadKeys = [
+    ...otherPayloadKeys,
     ...getAffectedSDKPayloadKeys(
       dependents.features,
-      getEnvironmentIdsFromOrg(context.org),
+      environments,
       undefined,
       allProjectIds,
     ),
@@ -150,6 +213,15 @@ export async function getSavedGroupPayloadKeys(
       ),
     ),
   ];
+  const relatedEntities = getDependentEntities(
+    dependents,
+    { environments, projectIds: allProjectIds },
+    featuresById,
+  );
+  return {
+    payloadKeys,
+    reach: dependentsReach(relatedEntities, otherPayloadKeys, environments),
+  };
 }
 
 // Reference checks read ids and conditions, never the ID lists, and only for
@@ -165,11 +237,30 @@ export async function getSavedGroupsForValidation(
   return new Map(groups.map((group) => [group.id, group]));
 }
 
+// `onReach` gets what the change reaches once the scan is done.
 export async function savedGroupUpdated(
   baseContext: ReqContext | ApiReqContext,
   groupId?: string,
-  { projectsChanged = false }: { projectsChanged?: boolean } = {},
+  {
+    projectsChanged = false,
+    onReach,
+  }: {
+    projectsChanged?: boolean;
+    onReach?: (reach: EventReach) => Promise<unknown>;
+  } = {},
 ) {
+  await refreshThenReport(
+    baseContext.org,
+    () => refreshSavedGroupPayloads(baseContext, groupId, projectsChanged),
+    onReach,
+  );
+}
+
+async function refreshSavedGroupPayloads(
+  baseContext: ReqContext | ApiReqContext,
+  groupId: string | undefined,
+  projectsChanged: boolean,
+): Promise<EventReach | null> {
   // This is a background job, so create a new context with full read permissions
   const context = getContextForAgendaJobByOrgObject(baseContext.org);
   // Carry the bulk publisher's refresh buffer across the context boundary so a
@@ -180,17 +271,21 @@ export async function savedGroupUpdated(
   // A project change, a holdout reference or a failed scan refreshes every
   // payload.
   if (groupId && !projectsChanged) {
-    let payloadKeys: SDKPayloadKey[] | null = null;
+    let scoped: Awaited<ReturnType<typeof getSavedGroupReach>> = null;
     try {
-      payloadKeys = await getSavedGroupPayloadKeys(context, groupId);
+      scoped = await getSavedGroupReach(context, groupId);
     } catch (e) {
       context.logger.warn(e, "Scoping a saved group refresh failed");
     }
-    if (payloadKeys) {
-      if (payloadKeys.length) {
-        queueSDKPayloadRefresh({ context, payloadKeys, auditContext });
+    if (scoped) {
+      if (scoped.payloadKeys.length) {
+        queueSDKPayloadRefresh({
+          context,
+          payloadKeys: scoped.payloadKeys,
+          auditContext,
+        });
       }
-      return;
+      return scoped.reach;
     }
   }
 
@@ -200,6 +295,7 @@ export async function savedGroupUpdated(
     treatEmptyProjectAsGlobal: true,
     auditContext,
   });
+  return null;
 }
 
 export type SavedGroupReferences = {
@@ -211,6 +307,7 @@ export type SavedGroupReferences = {
     projects?: string[];
   }[];
   contextualBandits: { id: string; name: string; project?: string }[];
+  interleavings: { id: string; name: string; project?: string }[];
   savedGroups: { id: string; groupName: string; projects?: string[] }[];
 };
 
@@ -241,15 +338,23 @@ export async function loadSavedGroupReferences(
   // The lean loader: the reference scan reads only rules/env settings, and
   // this loader honors the bulk publisher's feature scan overlay so the scan
   // can evaluate a release's proposed end-state.
-  const [allFeatures, allExperiments, holdoutExperiments, allBandits] =
-    await Promise.all([
-      getAllFeaturesForGraph(context, {}),
-      getAllExperiments(context, {}),
-      // Left out of the default experiment query; a holdout's phase targeting
-      // is served on every feature it holds out.
-      getAllExperiments(context, { type: "holdout" }),
-      context.models.contextualBandits.getAll(),
-    ]);
+  const [
+    allFeatures,
+    allExperiments,
+    holdoutExperiments,
+    allBandits,
+    allInterleavings,
+    allQaOverrides,
+  ] = await Promise.all([
+    getAllFeaturesForGraph(context, {}),
+    getAllExperiments(context, {}),
+    // Left out of the default experiment query; a holdout's phase targeting
+    // is served on every feature it holds out.
+    getAllExperiments(context, { type: "holdout" }),
+    context.models.contextualBandits.getAll(),
+    context.models.interleavings.getAll(),
+    context.models.experimentQaOverrides.getAllForPayload(),
+  ]);
 
   const featureRefMap = featuresReferencingSavedGroups({
     savedGroups: savedGroupsToCheck,
@@ -286,6 +391,19 @@ export async function loadSavedGroupReferences(
   }
 
   const groupIds = savedGroupsToCheck.map((sg) => sg.id);
+  for (const override of allQaOverrides) {
+    if (
+      !groupIds.some((id) =>
+        targetingReferencesSavedGroup(override.filters, id),
+      )
+    ) {
+      continue;
+    }
+    const e = allExperiments.find((exp) => exp.id === override.experiment);
+    if (e) {
+      experimentsSet.set(e.id, { id: e.id, name: e.name, project: e.project });
+    }
+  }
   const contextualBandits = allBandits
     .filter(
       (cb) =>
@@ -293,11 +411,19 @@ export async function loadSavedGroupReferences(
         groupIds.some((id) => targetingReferencesSavedGroup(cb, id)),
     )
     .map((cb) => ({ id: cb.id, name: cb.name, project: cb.project }));
+  const interleavings = allInterleavings
+    .filter(
+      (il) =>
+        interleavingTargetingServes(il) &&
+        groupIds.some((id) => targetingReferencesSavedGroup(il, id)),
+    )
+    .map((il) => ({ id: il.id, name: il.name, project: il.project }));
 
   return {
     features: Array.from(featuresSet.values()),
     experiments: Array.from(experimentsSet.values()),
     contextualBandits,
+    interleavings,
     savedGroups: savedGroupsReferencingTarget.map((sg) => ({
       id: sg.id,
       groupName: sg.groupName,
@@ -311,6 +437,7 @@ export function totalSavedGroupReferences(refs: SavedGroupReferences): number {
     refs.features.length +
     refs.experiments.length +
     refs.contextualBandits.length +
+    refs.interleavings.length +
     refs.savedGroups.length
   );
 }
@@ -336,6 +463,9 @@ export async function assertSavedGroupDeletable(
   if (refs.contextualBandits.length) {
     parts.push(`${refs.contextualBandits.length} contextual bandit(s)`);
   }
+  if (refs.interleavings.length) {
+    parts.push(`${refs.interleavings.length} interleaving experiment(s)`);
+  }
   if (refs.savedGroups.length) {
     parts.push(`${refs.savedGroups.length} other Saved Group(s)`);
   }
@@ -344,4 +474,52 @@ export async function assertSavedGroupDeletable(
       ", ",
     )}. Remove these references first.`,
   );
+}
+
+/**
+ * Creating and changing Remote Groups needs an Enterprise plan. Existing groups
+ * keep working without it: loaders, downloads, deleting uploads and archiving.
+ */
+export function assertRemoteSavedGroupsLicensed(
+  context: Pick<ReqContext | ApiReqContext, "hasPremiumFeature">,
+): void {
+  if (!context.hasPremiumFeature("large-saved-groups")) {
+    throw new PlanDoesNotAllowError(
+      "Remote Saved Groups require an Enterprise plan",
+    );
+  }
+}
+
+/** Remote groups' files go straight from the client to storage, by signed URL. */
+export function assertRemoteSavedGroupStorage(): void {
+  if (UPLOAD_METHOD === "local") {
+    throw new BadRequestError(
+      "Remote Saved Groups need S3 or Google Cloud Storage for uploads",
+    );
+  }
+}
+
+/**
+ * A remote group needs one of the organization's string or number attributes.
+ * Checked here, not in a request validator, because it depends on the
+ * organization's attributes.
+ */
+export function assertRemoteSavedGroupAttribute(
+  org: ReqContext["org"] | ApiReqContext["org"],
+  attributeKey: string | undefined,
+): void {
+  if (!attributeKey) {
+    throw new BadRequestError("Remote Saved Groups must have an attributeKey");
+  }
+  const attribute = org.settings?.attributeSchema?.find(
+    (a) => a.property === attributeKey,
+  );
+  if (!attribute) {
+    throw new BadRequestError("Unknown attributeKey");
+  }
+  if (!isRemoteGroupSupportedAttribute(attribute)) {
+    throw new BadRequestError(
+      "Remote Saved Groups can only use string or number attributes",
+    );
+  }
 }

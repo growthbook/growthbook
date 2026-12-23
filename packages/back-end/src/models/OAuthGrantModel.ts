@@ -1,4 +1,8 @@
-import { OAuthGrantInterface, oauthGrantValidator } from "shared/validators";
+import {
+  OAuthGrantInterface,
+  oauthGrantValidator,
+  OAuthTokenPermissions,
+} from "shared/validators";
 import { OAUTH_REFRESH_TOKEN_TTL_SECONDS } from "back-end/src/util/secrets";
 import {
   getCollection,
@@ -30,11 +34,11 @@ const BaseClass = MakeModelClass({
     updateEvent: "oauthGrant.update",
     deleteEvent: "oauthGrant.delete",
   },
-  // Every refresh bumps the TTL; only consent and revocation are worth an audit row.
-  skipAuditLogFields: ["expiresAt"],
   defaultValues: {
     revoked: false,
   },
+  // Every hourly refresh extends a grant's expiry; that alone isn't audited.
+  skipAuditLogFields: ["expiresAt"],
   additionalIndexes: [
     // Unique so concurrent authorizations can't fork a grant into two targets.
     { fields: { organization: 1, clientId: 1, userId: 1 }, unique: true },
@@ -120,6 +124,7 @@ export class OAuthGrantModel extends BaseClass {
     userId: string;
     scope?: string;
     resource?: string;
+    permissions?: OAuthTokenPermissions | null;
     revoked: boolean;
     revokedAt?: Date;
     expiresAt: Date;
@@ -137,7 +142,7 @@ export class OAuthGrantModel extends BaseClass {
   }
 
   /**
-   * Consent: create, or clear `revoked` and refresh scope on re-consent.
+   * Consent: create, or clear `revoked` and refresh scope and permissions on re-consent.
    * Returns null when the grant was revoked after this consent was given, so
    * a code minted before an admin revoke can't undo it.
    */
@@ -146,6 +151,7 @@ export class OAuthGrantModel extends BaseClass {
     userId: string;
     scope?: string;
     resource?: string;
+    permissions: OAuthTokenPermissions | null;
     consentedAt: Date;
   }): Promise<OAuthGrantInterface | null> {
     const { grant, created } = await this.getOrCreateGrant({
@@ -153,6 +159,7 @@ export class OAuthGrantModel extends BaseClass {
       userId: params.userId,
       scope: params.scope,
       resource: params.resource,
+      permissions: params.permissions,
       revoked: false,
       expiresAt: grantExpiry(),
     });
@@ -166,9 +173,9 @@ export class OAuthGrantModel extends BaseClass {
     }
     return this.update(grant, {
       revoked: false,
-      revokedAt: null,
       scope: params.scope,
       resource: params.resource,
+      permissions: params.permissions,
       expiresAt: grantExpiry(),
     });
   }
@@ -201,19 +208,19 @@ export class OAuthGrantModel extends BaseClass {
    * post-write re-check still sees `revoked`.
    */
   public async markRevoked(clientId: string, userId: string): Promise<void> {
-    const now = new Date();
+    const revokedAt = new Date();
     const { grant, created } = await this.getOrCreateGrant({
       clientId,
       userId,
       revoked: true,
-      revokedAt: now,
-      expiresAt: grantExpiry(now),
+      revokedAt,
+      expiresAt: grantExpiry(revokedAt),
     });
     if (created || grant.revoked) return;
     await this.update(grant, {
       revoked: true,
-      revokedAt: now,
-      expiresAt: grantExpiry(now),
+      revokedAt,
+      expiresAt: grantExpiry(revokedAt),
     });
   }
 }

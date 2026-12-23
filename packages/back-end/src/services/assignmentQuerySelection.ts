@@ -5,21 +5,62 @@ import type {
   DataSourceInterface,
   ExposureQuery,
 } from "shared/types/datasource";
+import type { ExperimentInterface } from "shared/types/experiment";
 import type {
   ApiAssignmentQueryRefInput,
+  FeatureRule,
   RampMonitoringConfig,
+  RampStartAction,
+  RampTemplateMonitoringConfig,
 } from "shared/validators";
 import {
   apiMonitoringConfigToInternal,
+  AssignmentQueryScope,
   AssignmentQuerySelection,
   isSameAssignmentQuerySelection,
   parseAssignmentQuerySelection,
   resolveAssignmentQuerySelectionChange,
+  resolveTemplateMonitoringConfig,
   toMonitoringSelection,
   withKeptIdentifierType,
 } from "shared/util";
+import {
+  expandMetricGroups,
+  getFactMetricFactTableIds,
+  getUnjoinableMetricNames,
+  isFactMetric,
+} from "shared/experiments";
 import type { ReqContext } from "back-end/types/request";
 import type { ApiReqContext } from "back-end/types/api";
+
+/** A scope whose data source projects are filled in from the loaded data source. */
+export type RecordAssignmentQueryScope = Omit<
+  AssignmentQueryScope,
+  "datasourceProjects"
+>;
+
+/** Queries without their own projects inherit the data source's. */
+function withDatasourceProjects(
+  scope: RecordAssignmentQueryScope | undefined,
+  datasource: DataSourceInterface,
+): AssignmentQueryScope | undefined {
+  return scope && { ...scope, datasourceProjects: datasource.projects };
+}
+
+/**
+ * Where an experiment uses its query: its project, or for a holdout's
+ * experiment, which has no project, every project the holdout covers.
+ */
+export async function getExperimentAssignmentQueryScope(
+  context: ReqContext | ApiReqContext,
+  experiment: Pick<ExperimentInterface, "id" | "type">,
+  project: string,
+): Promise<RecordAssignmentQueryScope> {
+  if (experiment.type !== "holdout") return { project };
+  const holdout = await context.models.holdout.getByExperimentId(experiment.id);
+  if (!holdout) throw new Error("Could not find this experiment's holdout");
+  return { projects: holdout.projects };
+}
 
 /**
  * Whether `next` changes `previous` (always when `previous` is null), with the
@@ -73,11 +114,20 @@ export async function resolveAssignmentQueryIdentifier(
     next,
     onOmitted,
     field,
+    scope,
   }: {
     previous: AssignmentQuerySelection | null;
     next: AssignmentQuerySelection;
     onOmitted: "defaultToFirst" | "requireUnambiguous";
     field?: "assignmentQuery" | "exposureQuery";
+    /**
+     * Where the record uses the query. Omit to skip the project check. Pass a
+     * function when finding the scope costs a lookup, so it only runs for a
+     * changed selection.
+     */
+    scope?:
+      | RecordAssignmentQueryScope
+      | (() => Promise<RecordAssignmentQueryScope>);
   },
 ): Promise<{ identifierType: string | undefined; changed: boolean }> {
   const kept = withKeptIdentifierType(previous, next);
@@ -97,7 +147,16 @@ export async function resolveAssignmentQueryIdentifier(
   }
   const result = resolveAssignmentQuerySelectionChange(
     selection.datasource.settings.queries?.exposure ?? [],
-    { previous, next: kept, onOmitted, field },
+    {
+      previous,
+      next: kept,
+      onOmitted,
+      field,
+      scope: withDatasourceProjects(
+        typeof scope === "function" ? await scope() : scope,
+        selection.datasource,
+      ),
+    },
   );
   if (!result.ok) throw new Error(result.error);
   return result;
@@ -111,6 +170,8 @@ export async function assertValidAssignmentQuerySelectionChange(
   context: ReqContext | ApiReqContext,
   previous: AssignmentQuerySelection | null,
   next: AssignmentQuerySelection,
+  /** Where the record uses the query. Omit to skip the project check. */
+  scope?: RecordAssignmentQueryScope,
 ): Promise<void> {
   const selection = await loadChangedAssignmentQuerySelection(
     context,
@@ -124,6 +185,7 @@ export async function assertValidAssignmentQuerySelectionChange(
       exposureQueryId: next.exposureQueryId,
       identifierType: next.identifierType,
       onOmitted: "defaultToFirst",
+      scope: withDatasourceProjects(scope, selection.datasource),
     },
   );
   if (!parsed.ok) throw new Error(parsed.error);
@@ -178,4 +240,90 @@ export async function resolveApiMonitoringConfig<
   return identifierType === undefined
     ? rest
     : { ...rest, exposureQueryIdentifierType: identifierType };
+}
+
+/** A template's monitoring config as `rule` gets it. */
+export async function getTemplateMonitoringConfigForRule(
+  context: ReqContext | ApiReqContext,
+  config: RampTemplateMonitoringConfig | null | undefined,
+  {
+    project,
+    rule,
+    startActions,
+  }: {
+    project: string | undefined;
+    rule: FeatureRule | undefined;
+    startActions: RampStartAction[] | undefined;
+  },
+): Promise<RampMonitoringConfig | undefined> {
+  if (!config) return undefined;
+  if (config.identifierFromHashAttribute) {
+    await context.populateForeignRefs({ datasource: [config.datasourceId] });
+  }
+  // The ramp buckets on the attribute its start actions set, if any.
+  const startHashAttribute = startActions?.find((a) => a.patch.hashAttribute)
+    ?.patch.hashAttribute;
+  return resolveTemplateMonitoringConfig(config, {
+    project,
+    hashAttribute:
+      startHashAttribute ??
+      (rule && "hashAttribute" in rule ? rule.hashAttribute : undefined),
+    datasource: context.foreignRefs.datasource.get(config.datasourceId),
+  });
+}
+
+// The template's metrics were picked for its stored identifier; one that can't
+// join the rule's would be skipped at analysis without an error.
+export async function getTemplateMetricsWarning(
+  context: ReqContext | ApiReqContext,
+  config: RampTemplateMonitoringConfig | null | undefined,
+  options: Parameters<typeof getTemplateMonitoringConfigForRule>[2],
+): Promise<string | null> {
+  if (!config?.identifierFromHashAttribute) return null;
+  const resolved = await getTemplateMonitoringConfigForRule(
+    context,
+    config,
+    options,
+  );
+  const metricIds = [
+    ...(resolved?.guardrailMetricIds ?? []),
+    ...(resolved?.signalMetricIds ?? []),
+  ];
+  if (
+    !resolved ||
+    resolved.exposureQueryIdentifierType ===
+      config.exposureQueryIdentifierType ||
+    !metricIds.length
+  ) {
+    return null;
+  }
+  const [{ getFactTablesByIds }, { joinList }] = await Promise.all([
+    import("back-end/src/models/FactTableModel"),
+    import("back-end/src/util/errors"),
+  ]);
+  // Only the metrics and fact tables in play: an org can have thousands.
+  const metricGroups = await context.models.metricGroups.getAll();
+  const ids = [...new Set(expandMetricGroups(metricIds, metricGroups))];
+  await context.populateForeignRefs({ metric: ids });
+  const factTables = await getFactTablesByIds(context, [
+    ...new Set(
+      ids.flatMap((id) => {
+        const metric = context.foreignRefs.metric.get(id);
+        return metric && isFactMetric(metric)
+          ? getFactMetricFactTableIds(metric)
+          : [];
+      }),
+    ),
+  ]);
+  const names = getUnjoinableMetricNames({
+    metricIds,
+    identifierType: resolved.exposureQueryIdentifierType,
+    datasourceSettings: context.foreignRefs.datasource.get(config.datasourceId)
+      ?.settings,
+    metricGroups,
+    getMetricById: (id) => context.foreignRefs.metric.get(id),
+    getFactTableById: (id) => factTables.find((t) => t.id === id),
+  });
+  if (!names.length) return null;
+  return `${joinList(names)} can't be analyzed by ${resolved.exposureQueryIdentifierType}, the identifier this rule's hash attribute links to, so ${names.length === 1 ? "it" : "they"} won't trigger a rollback or pause`;
 }

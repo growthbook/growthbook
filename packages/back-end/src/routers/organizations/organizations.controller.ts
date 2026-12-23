@@ -1,5 +1,6 @@
 import { Response } from "express";
-import { cloneDeep } from "lodash";
+import { cloneDeep, isEqual } from "lodash";
+import { z } from "zod";
 import { freeEmailDomains } from "free-email-domains-typescript";
 import {
   assertTargetingRulesDisjoint,
@@ -9,11 +10,20 @@ import {
   parseIntWithDefaultCapped,
   pruneApprovalRuleReferences,
 } from "shared/util";
-import { getRoles } from "shared/permissions";
+import {
+  canApplyExpirationPolicy,
+  canManageApiKeySecret,
+  getRoles,
+  hasSuperAdminPermission,
+  holdsAllSuperAdminPermissions,
+  normalizeSuperAdmin,
+} from "shared/permissions";
+import { isExpired } from "shared/api-key-expiration";
 import uniqid from "uniqid";
 import { LicenseInterface, accountFeatures } from "shared/enterprise";
 import {
   AgreementType,
+  ConfirmRule,
   oauthAccessPolicyValidator,
   updateSdkWebhookValidator,
 } from "shared/validators";
@@ -36,6 +46,7 @@ import {
 } from "shared/types/organization";
 import { ExperimentRule, NamespaceValue } from "shared/types/feature";
 import { TeamInterface } from "shared/types/team";
+import { getApproverRoles } from "back-end/src/revisions/approverRoles";
 import { ApiKeyModel } from "back-end/src/models/ApiKeyModel";
 import {
   assertNamespaceHashAttributeChangeAllowed,
@@ -65,12 +76,19 @@ import {
   importConfig,
   inviteUser,
   isEnterpriseSSO,
+  isOrgScopedLogin,
+  isValidLoginMethod,
   removeMember,
   revokeInvite,
   setLicenseKey,
   assertProjectRulesReferenceProjects,
+  getContextForAgendaJobByOrgObject,
 } from "back-end/src/services/organizations";
-import { BadRequestError } from "back-end/src/util/errors";
+import {
+  isDataRetentionOptInBlocked,
+  trackDataRetentionPolicyChanges,
+} from "back-end/src/services/dataRetentionTracking";
+import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import { updatePassword } from "back-end/src/services/users";
 import {
   auditDetailsCreate,
@@ -79,6 +97,7 @@ import {
   getRecentWatchedAudits,
   isValidAuditEntityType,
 } from "back-end/src/services/audit";
+import { parseDateCursor } from "back-end/src/util/dateCursor";
 import {
   getAllFeatures,
   hasNonDemoFeature,
@@ -127,6 +146,10 @@ import {
 } from "back-end/src/util/signup-attribution";
 import { usingOpenId } from "back-end/src/services/auth";
 import { getSdkPayloadSizeAlerts } from "back-end/src/services/sdkPayloadSize";
+import {
+  getBackendFeatureValue,
+  getTrustedOrgAttributes,
+} from "back-end/src/services/growthbook";
 import { getSSOConnectionSummary } from "back-end/src/models/SSOConnectionModel";
 import { getUserPermissions } from "back-end/src/util/organization.util";
 import {
@@ -141,17 +164,34 @@ import {
 } from "back-end/src/models/UserModel";
 import {
   getAllExperiments,
+  getAllPayloadExperiments,
+  getAllURLRedirectExperiments,
+  getAllVisualExperiments,
   getExperimentsForActivityFeed,
   hasNonDemoExperiment,
 } from "back-end/src/models/ExperimentModel";
+import { getAllCbVisualExperiments } from "back-end/src/models/VisualChangesetModel";
+import { filterServedCbVisualExperiments } from "back-end/src/services/contextualBanditPayload";
+import {
+  queueSDKPayloadRefresh,
+  refreshSDKPayloadCache,
+} from "back-end/src/services/features";
+import { findServingSDKConnections } from "back-end/src/models/SdkConnectionModel";
+import {
+  getAutoExperimentAccess,
+  getAutoExperimentSettingsUpdate,
+  getLiveAutoExperimentUsage,
+} from "back-end/src/services/autoExperiments";
 import { getAuditHistory } from "back-end/src/models/AuditModel";
-import { fireSdkWebhook } from "back-end/src/jobs/sdkWebhooks";
+import {
+  canReadApiKeyHistory,
+  getApiKeyIdsHiddenFromKeyViewers,
+} from "back-end/src/services/apiKeyHistory";
 import {
   getInstallationName,
   getLicenseMetaData,
   getUserCodesForOrg,
 } from "back-end/src/services/licenseData";
-import { findSDKConnectionsByIds } from "back-end/src/models/SdkConnectionModel";
 import {
   getLicense,
   licenseInit,
@@ -165,6 +205,7 @@ import {
 import { getUsageFromCache } from "back-end/src/enterprise/billing";
 import { logger } from "back-end/src/util/logger";
 import { validatePriorSettings } from "back-end/src/util/priors";
+import { getAnalysisEndDateSettingsError } from "back-end/src/services/scheduledAnalysisEndDate";
 import {
   getInstallation,
   setInstallationName,
@@ -183,32 +224,29 @@ export async function getDefinitions(req: AuthRequest, res: Response) {
   // (both bumped by relevant writes via touchDefinitionsVersion) with the
   // user's permission fingerprint (the response is permission-filtered) and,
   // under config.yml, the parsed file's hash (file-managed resources bypass the
-  // Mongo writes that bump the version). Gated behind a feature flag.
-  if (req.gb?.getFeatureValue("definitions-etag-304", true) === true) {
-    const { version, projectVersions } =
-      await getDefinitionsVersionState(orgId);
-    const etag = buildDefinitionsEtag({
-      version,
-      projectVersions,
-      organization: orgId,
-      permissionsFingerprint: context.getPermissionsFingerprint(),
-      buildFingerprint: definitionsBuildFingerprint(),
-      // null = the user can read all projects, so every project's version counts.
-      readableProjects: context.permissions.getProjectsWithPermission(
-        "readData",
-        await context.models.projects.getAllIdsForOrg(),
-      ),
-      configFileHash: getConfigFileHash(),
-    });
-    // Make the browser behavior we rely on explicit: store, but always
-    // revalidate (private keeps shared caches out). Vary on the org header so
-    // the cache doesn't reuse one org's entry for another.
-    res.set("Cache-Control", "private, no-cache");
-    res.vary("X-Organization");
-    res.set("ETag", etag);
-    if (ifNoneMatchMatches(req.headers["if-none-match"], etag)) {
-      return res.status(304).end();
-    }
+  // Mongo writes that bump the version).
+  const { version, projectVersions } = await getDefinitionsVersionState(orgId);
+  const etag = buildDefinitionsEtag({
+    version,
+    projectVersions,
+    organization: orgId,
+    permissionsFingerprint: context.getPermissionsFingerprint(),
+    buildFingerprint: definitionsBuildFingerprint(),
+    // null = the user can read all projects, so every project's version counts.
+    readableProjects: context.permissions.getProjectsWithPermission(
+      "readData",
+      await context.models.projects.getAllIdsForOrg(),
+    ),
+    configFileHash: getConfigFileHash(),
+  });
+  // Make the browser behavior we rely on explicit: store, but always
+  // revalidate (private keeps shared caches out). Vary on the org header so
+  // the cache doesn't reuse one org's entry for another.
+  res.set("Cache-Control", "private, no-cache");
+  res.vary("X-Organization");
+  res.set("ETag", etag);
+  if (ifNoneMatchMatches(req.headers["if-none-match"], etag)) {
+    return res.status(304).end();
   }
 
   const definitions = await getDefinitionsData(context);
@@ -277,10 +315,9 @@ export async function getHistory(
     });
   }
 
-  // API key history can expose roles/scope/descriptions, so gate it behind the
-  // same admin permission used to manage keys (matching the admin-gated UI).
-  // Other entity types keep their existing org-scoped access.
-  if (type === "apiKey" && !context.permissions.canCreateApiKey()) {
+  // API key history can expose roles/scope/descriptions, so it needs the same
+  // permission as listing the key. Other entity types keep their org-scoped access.
+  if (type === "apiKey" && !(await canReadApiKeyHistory(context, id))) {
     context.permissions.throwPermissionError();
   }
   if (
@@ -292,12 +329,17 @@ export async function getHistory(
   }
 
   // Leave out Projects the user can't read; deleted ones stay visible.
+  // Members' tokens share the apiKey log, so leave them out unless the user manages them.
   const excludeIds =
     type === "project"
       ? (await context.getAllProjectIds()).filter(
           (p) => !context.permissions.canReadSingleProjectResource(p),
         )
-      : [];
+      : type === "apiKey" &&
+          !id &&
+          !context.permissions.canManagePersonalAccessTokens()
+        ? await getApiKeyIdsHiddenFromKeyViewers(context)
+        : [];
 
   const history = await getAuditHistory(
     context.org.id,
@@ -306,7 +348,7 @@ export async function getHistory(
     parseIntWithDefaultCapped(req.query.limit, 50, 100), // Max 100 per page
     {
       event: parseEventParam(req.query.event),
-      before: req.query.cursor ? new Date(req.query.cursor) : undefined,
+      before: parseDateCursor(context, req.query.cursor),
       excludeIds,
     },
   );
@@ -426,7 +468,16 @@ export async function putMemberProjectRole(
 
   // Project-admins can update project roles for their project - so we check if they have the canUpdateProject permission
   // rather than the canManageTeam permission
-  if (!context.permissions.canUpdateProject(projectRole.project)) {
+  const existingRules = org.members.find((m) => m.id === id)?.projectRoles;
+  if (
+    !context.permissions.canUpdateProject(projectRole.project) ||
+    !context.permissions.canChangeProjectRoles(existingRules, [
+      ...(existingRules ?? []).filter(
+        (rule) => rule.project !== projectRole.project,
+      ),
+      projectRole,
+    ])
+  ) {
     context.permissions.throwPermissionError();
   }
 
@@ -524,7 +575,7 @@ export async function putMember(
   }
 
   // ensure org matches one of the calculated verified org
-  const organizations = await findVerifiedOrgsForNewUser(req.email);
+  const organizations = await findVerifiedOrgsForNewUser(req.email, req);
   if (!organizations) {
     throw new Error("Invalid orgId");
   }
@@ -858,6 +909,7 @@ export async function getOrganization(
     watch,
     sdkPayloadSizeAlerts,
     expiringPersonalAccessTokens,
+    expiringApiKeys,
   ] = await Promise.all([
     resolveLicense(),
     getInstallationName(org),
@@ -866,6 +918,11 @@ export async function getOrganization(
     context.models.watch.getWatchedByUser(userId),
     getSdkPayloadSizeAlerts(context),
     context.models.apiKeys.getExpiringPersonalAccessTokens(userId),
+    // Renewing a key means extending it (Edit) or replacing it (Create).
+    context.permissions.canCreateApiKey() ||
+    context.permissions.canUpdateApiKey()
+      ? context.models.apiKeys.getExpiringOrgApiKeys()
+      : [],
   ]);
 
   const filteredAttributes = settings?.attributeSchema?.filter((attribute) =>
@@ -918,6 +975,11 @@ export async function getOrganization(
   const commercialFeatureLowestPlan = getLowestPlanPerFeature(accountFeatures);
   const effectiveAccountPlan = getEffectiveAccountPlan(org);
 
+  // Keeps the "license" prefix the UI branches on without exposing the key.
+  const canSeeLicenseKey = context.permissions.canManageBilling();
+  const maskKey = (key?: string) =>
+    key && !canSeeLicenseKey ? `${key.slice(0, 8)}…` : key;
+
   return res.status(200).json({
     status: 200,
     enterpriseSSO,
@@ -930,12 +992,17 @@ export async function getOrganization(
     members: expandedMembers,
     currentUserPermissions,
     teams: teamsWithMembers,
-    license,
+    license: license && { ...license, id: maskKey(license.id) },
     installationName: installationName || null,
     subscription: license ? getSubscriptionFromLicense(license) : null,
     agreements: agreementsAgreed || [],
     aiKeyProviders,
     sttModel,
+    newAppShell: getBackendFeatureValue(
+      "new-app-shell",
+      false,
+      getTrustedOrgAttributes(org),
+    ),
     watching: {
       experiments: watch?.experiments || [],
       features: watch?.features || [],
@@ -948,7 +1015,7 @@ export async function getOrganization(
       name,
       id,
       url,
-      licenseKey,
+      licenseKey: maskKey(licenseKey),
       freeSeats,
       enterprise: org.enterprise,
       disableSelfServeBilling,
@@ -976,6 +1043,7 @@ export async function getOrganization(
     usage: getUsageFromCache(org),
     sdkPayloadSizeAlerts,
     expiringPersonalAccessTokens,
+    expiringApiKeys,
   });
 }
 
@@ -1167,7 +1235,7 @@ export async function putNamespaces(
   // Make sure this namespace exists
   const target = namespaces.find((n) => n.name === name);
   if (!target) {
-    throw new Error("Namespace not found.");
+    throw new NotFoundError("Namespace not found.");
   }
 
   await assertNamespaceHashAttributeChangeAllowed(
@@ -1241,7 +1309,7 @@ export async function deleteNamespace(
   });
 
   if (namespaces.length === updatedNamespaces.length) {
-    throw new Error("Namespace not found.");
+    throw new NotFoundError("Namespace not found.");
   }
 
   await assertNamespaceNotInUse(context, name, "delete");
@@ -1313,6 +1381,15 @@ export async function postInviteAccept(
   try {
     if (!req.userId || !req.email) {
       throw new Error("Must be logged in");
+    }
+    // An SSO or Vercel login only vouches for the email within its own org
+    if (isOrgScopedLogin(req)) {
+      const invitingOrg = await findOrganizationByInviteKey(key);
+      if (invitingOrg && !isValidLoginMethod(invitingOrg, req)) {
+        throw new Error(
+          "Log out and sign in with Google or email and password to accept this invitation.",
+        );
+      }
     }
     const org = await acceptInvite(key, req.userId, req.email);
     await licenseInit(org, getUserCodesForOrg, getLicenseMetaData, true);
@@ -1472,6 +1549,13 @@ export async function signup(
   // Note: Request will not have an organization at this point. Do not use getContextFromReq
   const { company, externalId, demographicData } = req.body;
 
+  // The new org wouldn't accept this login, so the user would be locked out of it
+  if (isOrgScopedLogin(req)) {
+    throw new Error(
+      "Log out and sign in with Google or email and password to create an organization.",
+    );
+  }
+
   const orgs = await hasOrganization();
   // Only allow one organization per site unless IS_MULTI_ORG is true
   if (!IS_MULTI_ORG && orgs) {
@@ -1480,7 +1564,11 @@ export async function signup(
 
   let verifiedDomain = "";
   if (IS_MULTI_ORG) {
-    if (orgs && !ALLOW_SELF_ORG_CREATION && !req.superAdmin) {
+    if (
+      orgs &&
+      !ALLOW_SELF_ORG_CREATION &&
+      !hasSuperAdminPermission(req.superAdmin, "create")
+    ) {
       throw new Error(
         "You are not allowed to create an organization.  Ask your site admin.",
       );
@@ -1588,10 +1676,18 @@ export async function putOrganization(
     licenseKey,
   } = req.body;
 
+  // An object here would reach the global users lookup as a Mongo operator
+  if (ownerEmail && typeof ownerEmail !== "string") {
+    return res.status(400).json({ status: 400, message: "Invalid ownerEmail" });
+  }
+
   if (connections || name || ownerEmail || installationName) {
     if (!context.permissions.canManageOrgSettings()) {
       context.permissions.throwPermissionError();
     }
+  }
+  if (licenseKey && !context.permissions.canManageBilling()) {
+    context.permissions.throwPermissionError();
   }
   if (settings) {
     (Object.keys(settings) as (keyof OrganizationSettings)[]).forEach((k) => {
@@ -1599,7 +1695,12 @@ export async function putOrganization(
         throw new Error(
           "Not supported: Updating organization environments not supported via this route.",
         );
-      } else if (k === "sdkInstructionsViewed" || k === "visualEditorEnabled") {
+      } else if (k === "autoExperiments") {
+        settings.autoExperiments = getAutoExperimentSettingsUpdate(
+          context,
+          settings.autoExperiments,
+        );
+      } else if (k === "sdkInstructionsViewed") {
         if (
           !context.permissions.canCreateSDKConnection({
             projects: [],
@@ -1652,6 +1753,13 @@ export async function putOrganization(
           "Saved Groups approval flows require the Require Approvals enterprise feature.",
         );
       }
+      if (
+        settings?.approvalFlows?.sdkConnections?.some((rule) => rule?.required)
+      ) {
+        throw new Error(
+          "SDK Connections approval flows require the Require Approvals enterprise feature.",
+        );
+      }
     }
 
     if (name) {
@@ -1680,10 +1788,10 @@ export async function putOrganization(
     if (ownerEmail && ownerEmail !== org.ownerEmail) {
       // the owner email is being changed
       const newOwnerUser = await getUserByEmail(ownerEmail);
-      if (!newOwnerUser) {
-        throw Error("New owner does not have an account");
+      if (!newOwnerUser || !org.members.some((m) => m.id === newOwnerUser.id)) {
+        throw Error("The new owner must be a member of this organization");
       }
-      updates.ownerEmail = ownerEmail;
+      updates.ownerEmail = newOwnerUser.email;
       orig.ownerEmail = org.ownerEmail;
       // send email to original owner and new owner alerting them of the change:
       try {
@@ -1691,7 +1799,7 @@ export async function putOrganization(
           req.email,
           org.name,
           org.ownerEmail,
-          ownerEmail,
+          newOwnerUser.email,
         );
       } catch (e) {
         req.log.error(e, "Failed to send owner email change email");
@@ -1717,6 +1825,11 @@ export async function putOrganization(
         assertTargetingRulesDisjoint(pruned.targetingReviewMode);
       }
       updates.settings = { ...org.settings, ...pruned };
+      if (isDataRetentionOptInBlocked(org, updates.settings)) {
+        context.throwBadRequestError(
+          "Data retention isn't available for your organization yet.",
+        );
+      }
       orig.settings = org.settings;
     }
 
@@ -1727,6 +1840,13 @@ export async function putOrganization(
     }
 
     validatePriorSettings(updates.settings?.metricDefaults?.priorSettings);
+
+    const analysisEndDateError = getAnalysisEndDateSettingsError(
+      settings?.updateSchedule,
+    );
+    if (analysisEndDateError) {
+      context.throwBadRequestError(analysisEndDateError);
+    }
 
     for (const field of [
       "maxPatLifetimeDays",
@@ -1745,6 +1865,29 @@ export async function putOrganization(
       }
     }
 
+    const disableGraceHours =
+      settings?.disableResultsUpdateForStoppedExperimentGraceHours;
+    if (
+      (disableGraceHours ?? null) !== null &&
+      (typeof disableGraceHours !== "number" || disableGraceHours < 0)
+    ) {
+      context.throwBadRequestError(
+        "Grace period for updating stopped experiments must be a number of hours, at least 0",
+      );
+    }
+
+    const newMetricsWindow = settings?.newMetricsUpdateWindowHours;
+    if (
+      (newMetricsWindow ?? null) !== null &&
+      (typeof newMetricsWindow !== "number" ||
+        !Number.isFinite(newMetricsWindow) ||
+        newMetricsWindow < 0)
+    ) {
+      context.throwBadRequestError(
+        "The new metrics update window must be a number of hours, at least 0",
+      );
+    }
+
     const topValuesLookbackValue = settings?.topValuesLookbackValue;
     if (
       typeof topValuesLookbackValue === "number" &&
@@ -1757,7 +1900,46 @@ export async function putOrganization(
       );
     }
 
+    // Only the SDK Connections whose payload can change: most serve no
+    // visual editor or URL redirect experiments either way.
+    // Read with full access: the admin may not be able to see every Project,
+    // and a connection they can't see must stop serving too.
+    const autoExperimentConnections =
+      updates.settings &&
+      !isEqual(updates.settings.autoExperiments, org.settings?.autoExperiments)
+        ? (
+            await findServingSDKConnections(
+              getContextForAgendaJobByOrgObject(org),
+            )
+          ).filter(
+            (c) =>
+              !isEqual(
+                getAutoExperimentAccess(org, c),
+                getAutoExperimentAccess({ settings: updates.settings }, c),
+              ),
+          )
+        : [];
+
     await updateOrganization(org.id, updates);
+
+    if (updates.settings) {
+      trackDataRetentionPolicyChanges(context, org.settings, updates.settings);
+    }
+
+    if (autoExperimentConnections.length) {
+      // The rebuild reads the opt-ins off the context's organization.
+      org.settings = updates.settings;
+      queueSDKPayloadRefresh({
+        context,
+        payloadKeys: [],
+        sdkConnections: autoExperimentConnections,
+        auditContext: {
+          event: "updated",
+          model: "organization",
+          id: org.id,
+        },
+      });
+    }
 
     await req.audit({
       event: "organization.update",
@@ -1861,7 +2043,7 @@ export async function getApiKeys(req: AuthRequest, res: Response) {
 export async function getPersonalAccessTokens(req: AuthRequest, res: Response) {
   const context = getContextFromReq(req);
 
-  if (!context.permissions.canDeleteApiKey()) {
+  if (!context.permissions.canManagePersonalAccessTokens()) {
     context.permissions.throwPermissionError();
   }
 
@@ -1871,6 +2053,27 @@ export async function getPersonalAccessTokens(req: AuthRequest, res: Response) {
     status: 200,
     keys,
   });
+}
+
+// The current role of each key that approved as itself, so the review panel
+// judges a key's approval the way publishing does. Members' roles are already
+// on the client.
+// The roles of org keys that approved, for the review panel. Like members'
+// roles, they're visible to every member.
+export async function getApproverKeyRoles(
+  req: AuthRequest<null, null, { ids?: unknown }>,
+  res: Response,
+) {
+  const context = getContextFromReq(req);
+  const ids = z
+    .string()
+    .catch("")
+    .parse(req.query.ids)
+    .split(",")
+    .filter((id) => id && !context.org.members.some((m) => m.id === id))
+    .slice(0, 100);
+  const roles = await getApproverRoles(context, ids);
+  res.status(200).json({ status: 200, roles: Object.fromEntries(roles) });
 }
 
 // Rejects a malformed date rather than letting `new Date()` yield Invalid Date,
@@ -1897,7 +2100,7 @@ export async function postApplyExpirationPolicy(
   if (kind !== "pat" && kind !== "secret") {
     context.throwBadRequestError("Invalid key kind");
   }
-  if (!context.permissions.canDeleteApiKey()) {
+  if (!canApplyExpirationPolicy(context.permissions, kind)) {
     context.permissions.throwPermissionError();
   }
 
@@ -1927,8 +2130,10 @@ export async function postApiKey(
     limitAccessByEnvironment?: boolean;
     environments?: string[];
     additionalRoles?: ApiKeyInterface["additionalRoles"];
-    projectRoles?: ProjectMemberRole[];
+    projectRoles?: ApiKeyInterface["projectRoles"];
+    actAs?: ApiKeyInterface["actAs"];
     expiresAt?: string | null;
+    confirmRules?: ConfirmRule[] | null;
   }>,
   res: Response,
 ) {
@@ -1942,7 +2147,9 @@ export async function postApiKey(
     environments,
     additionalRoles,
     projectRoles,
+    actAs,
     expiresAt: expiresAtInput,
+    confirmRules,
   } = req.body;
 
   const expiresAt = parseExpiresAt(expiresAtInput);
@@ -1955,6 +2162,13 @@ export async function postApiKey(
         "Cannot create user personal access token without a user ID",
       );
     }
+    // Tokens take super admin from the user record, not from this login
+    const user = await getUserById(userId);
+    if (normalizeSuperAdmin(user?.superAdmin) && !req.superAdmin) {
+      throw new Error(
+        "Super admins must sign in with a method that grants super admin access to create personal access tokens.",
+      );
+    }
     key = await context.models.apiKeys.createUserPersonalAccessApiKey({
       description,
       userId: userId,
@@ -1964,6 +2178,7 @@ export async function postApiKey(
       additionalRoles,
       projectRoles,
       expiresAt,
+      confirmRules,
     });
   }
   // Handle organization secret tokens
@@ -1975,7 +2190,9 @@ export async function postApiKey(
       environments,
       additionalRoles,
       projectRoles,
+      actAs,
       expiresAt,
+      confirmRules,
     });
   }
 
@@ -2004,8 +2221,10 @@ export async function putApiKey(
       limitAccessByEnvironment?: boolean;
       environments?: string[];
       additionalRoles?: ApiKeyInterface["additionalRoles"];
-      projectRoles?: ProjectMemberRole[];
+      projectRoles?: ApiKeyInterface["projectRoles"];
+      actAs?: ApiKeyInterface["actAs"];
       expiresAt?: string | null;
+      confirmRules?: ConfirmRule[] | null;
     },
     { id: string }
   >,
@@ -2021,7 +2240,9 @@ export async function putApiKey(
     environments,
     additionalRoles,
     projectRoles,
+    actAs,
     expiresAt,
+    confirmRules,
   } = req.body;
 
   // The model returns both the pre- and post-update docs from a single read so
@@ -2036,8 +2257,10 @@ export async function putApiKey(
       environments,
       additionalRoles,
       projectRoles,
+      actAs,
       expiresAt:
         expiresAt === undefined ? undefined : parseExpiresAt(expiresAt),
+      confirmRules,
     });
 
   await req.audit({
@@ -2118,6 +2341,67 @@ export async function putApiKeyDisabled(
   res.status(200).json({ status: 200 });
 }
 
+export async function postApiKeyRotate(
+  req: AuthRequest<{ gracePeriodHours: number }, { id: string }>,
+  res: Response,
+) {
+  const context = getContextFromReq(req);
+  const { id } = req.params;
+
+  const { before, after } = await context.models.apiKeys.rotateSecret(
+    id,
+    req.body.gracePeriodHours,
+  );
+
+  await req.audit({
+    event: "apiKey.rotate",
+    entity: {
+      object: "apiKey",
+      id,
+      name: after.description,
+    },
+    details: auditDetailsUpdate(
+      ApiKeyModel.toAuditDetails(before),
+      ApiKeyModel.toAuditDetails(after),
+    ),
+  });
+
+  res.status(200).json({
+    status: 200,
+    key: after.key,
+    expiresAt: after.expiresAt ?? null,
+    // An immediate rotation keeps the old secret, already expired.
+    previousKeyExpiresAt: isExpired(after.previousKeyExpiresAt)
+      ? null
+      : (after.previousKeyExpiresAt ?? null),
+  });
+}
+
+export async function deleteApiKeyPreviousKey(
+  req: AuthRequest<null, { id: string }>,
+  res: Response,
+) {
+  const context = getContextFromReq(req);
+  const { id } = req.params;
+
+  const { before, after } = await context.models.apiKeys.revokePreviousKey(id);
+
+  await req.audit({
+    event: "apiKey.update",
+    entity: {
+      object: "apiKey",
+      id,
+      name: after.description,
+    },
+    details: auditDetailsUpdate(
+      ApiKeyModel.toAuditDetails(before),
+      ApiKeyModel.toAuditDetails(after),
+    ),
+  });
+
+  res.status(200).json({ status: 200 });
+}
+
 export async function postApiKeyReveal(
   req: AuthRequest<{ id: string }>,
   res: Response,
@@ -2132,20 +2416,11 @@ export async function postApiKeyReveal(
     });
   }
 
-  if (!key.userId) {
-    // Only admins can reveal non-user keys
-    if (!context.permissions.canCreateApiKey()) {
-      context.permissions.throwPermissionError();
-    }
-  } else {
-    // This is a user key
-    // The key must be owned by the user requesting to reveal it
-    const isMatchingUserKey = req.userId === key.userId;
-    if (!isMatchingUserKey) {
-      return res.status(403).json({
-        status: 403,
-      });
-    }
+  if (!canManageApiKeySecret(context.permissions, key, context.userId)) {
+    if (!key.userId) context.permissions.throwPermissionError();
+    return res.status(403).json({
+      status: 403,
+    });
   }
 
   res.status(200).json({
@@ -2166,30 +2441,70 @@ export async function getLegacyWebhooks(req: AuthRequest, res: Response) {
   });
 }
 
+// What turning each opt-in off would stop serving, so the settings page can
+// say so first.
+export async function getAutoExperimentUsage(req: AuthRequest, res: Response) {
+  const context = getContextFromReq(req);
+  if (!context.permissions.canManageOrgSettings()) {
+    context.permissions.throwPermissionError();
+  }
+  // Read with full access: what stops serving doesn't depend on who asks.
+  const full = getContextForAgendaJobByOrgObject(context.org);
+  const experimentMap = await getAllPayloadExperiments(full);
+  const [visualExperiments, redirectExperiments, cbVisualExperiments] =
+    await Promise.all([
+      getAllVisualExperiments(full, experimentMap),
+      getAllURLRedirectExperiments(full, experimentMap),
+      getAllCbVisualExperiments(full),
+    ]);
+  res.status(200).json({
+    status: 200,
+    usage: getLiveAutoExperimentUsage({
+      visualExperiments,
+      redirectExperiments,
+      cbVisualExperiments: filterServedCbVisualExperiments(cbVisualExperiments),
+      // Names stay hidden for Projects the caller can't read.
+      canReadProject: (project) =>
+        context.permissions.canReadSingleProjectResource(project),
+    }),
+  });
+}
+
+// For a change that nothing else rebuilds payloads for, such as an environment
+// variable that alters what they carry.
+export async function postRebuildSDKPayloads(req: AuthRequest, res: Response) {
+  const context = getContextFromReq(req);
+  if (!context.permissions.canManageOrgSettings()) {
+    context.permissions.throwPermissionError();
+  }
+  // Read with full access: the admin may not be able to see every Project.
+  const sdkConnections = await findServingSDKConnections(
+    getContextForAgendaJobByOrgObject(context.org),
+  );
+  // Awaited, so the response comes after the rebuild. A single connection
+  // that fails to rebuild is still only logged.
+  await refreshSDKPayloadCache({
+    context,
+    payloadKeys: [],
+    sdkConnections,
+    auditContext: {
+      event: "rebuilt",
+      model: "organization",
+      id: context.org.id,
+    },
+  });
+  res.status(200).json({
+    status: 200,
+    sdkConnections: sdkConnections.length,
+  });
+}
+
 export async function testSDKWebhook(
   req: AuthRequest<Record<string, unknown>, { id: string }>,
   res: Response,
 ) {
-  const webhookId = req.params.id;
-
   const context = getContextFromReq(req);
-  const webhook = await context.models.sdkWebhooks.getById(webhookId);
-  if (!webhook) {
-    throw new Error("Could not find webhook");
-  }
-
-  const conns = await findSDKConnectionsByIds(context, webhook.sdks);
-  if (!conns.length) {
-    throw new Error("Could not find any SDK connection tied to this webhook");
-  }
-
-  if (!conns.every((c) => context.permissions.canUpdateSDKWebhook(c))) {
-    context.permissions.throwPermissionError();
-  }
-
-  await fireSdkWebhook(context, webhook).catch(() => {
-    // Do nothing, already being logged in Mongo
-  });
+  await context.models.sdkWebhooks.testDirect(req.params.id);
   res.status(200).json({
     status: 200,
   });
@@ -2200,42 +2515,13 @@ export async function putSDKWebhook(
   res: Response,
 ) {
   const context = getContextFromReq(req);
-
-  const { id } = req.params;
-  const webhook = await context.models.sdkWebhooks.getById(id);
-  if (!webhook) {
-    throw new Error("Could not find webhook");
-  }
-
-  const conns = await findSDKConnectionsByIds(context, webhook.sdks);
-  if (!conns.length) {
-    throw new Error("Could not find any SDK connection tied to this webhook");
-  }
-
-  if (!conns.every((c) => context.permissions.canUpdateSDKWebhook(c))) {
-    context.permissions.throwPermissionError();
-  }
-
-  const parsedUpdates = updateSdkWebhookValidator.parse(req.body);
-
-  // Reset failure state when endpoint changes
-  const resetFields =
-    parsedUpdates.endpoint && parsedUpdates.endpoint !== webhook.endpoint
-      ? { consecutiveFailures: 0, disabled: false }
-      : {};
-
-  const updatedWebhook = await context.models.sdkWebhooks.update(webhook, {
-    ...parsedUpdates,
-    ...resetFields,
-  });
-
-  // Fire the webhook now that it has changed
-  fireSdkWebhook(context, updatedWebhook).catch(() => {
-    // Do nothing, already being logged in Mongo
-  });
+  const { webhook } = await context.models.sdkWebhooks.updateDirect(
+    req.params.id,
+    updateSdkWebhookValidator.parse(req.body),
+  );
   res.status(200).json({
     status: 200,
-    webhook: updatedWebhook,
+    webhook,
   });
 }
 
@@ -2261,20 +2547,7 @@ export async function deleteSDKWebhook(
   res: Response,
 ) {
   const context = getContextFromReq(req);
-  const { id } = req.params;
-
-  const webhook = await context.models.sdkWebhooks.getById(id);
-  if (webhook) {
-    // It's ok if conns is empty here
-    // We still want to allow deleting orphaned webhooks
-    const conns = await findSDKConnectionsByIds(context, webhook.sdks);
-    if (!conns.every((c) => context.permissions.canDeleteSDKWebhook(c))) {
-      context.permissions.throwPermissionError();
-    }
-  }
-
-  await context.models.sdkWebhooks.deleteById(id);
-
+  await context.models.sdkWebhooks.deleteDirect(req.params.id);
   res.status(200).json({
     status: 200,
   });
@@ -2317,7 +2590,7 @@ export async function getOrphanedUsers(req: AuthRequest, res: Response) {
     throw new Error("Unable to get orphaned users on GrowthBook Cloud");
   }
 
-  if (IS_MULTI_ORG && !req.superAdmin) {
+  if (IS_MULTI_ORG && !hasSuperAdminPermission(req.superAdmin, "users")) {
     throw new Error(
       "Only super admins get orphaned users on multi-org deployments",
     );
@@ -2361,7 +2634,7 @@ export async function addOrphanedUser(
     throw new Error("This action is not permitted on GrowthBook Cloud");
   }
 
-  if (IS_MULTI_ORG && !req.superAdmin) {
+  if (IS_MULTI_ORG && !hasSuperAdminPermission(req.superAdmin, "users")) {
     throw new Error(
       "Only super admins can add orphaned users on multi-org deployments",
     );
@@ -2381,8 +2654,8 @@ export async function addOrphanedUser(
   // Make sure user exists
   const user = await getUserById(id);
   if (!user) {
-    return res.status(400).json({
-      status: 400,
+    return res.status(404).json({
+      status: 404,
       message: "Cannot find user with that id",
     });
   }
@@ -2451,7 +2724,7 @@ export async function deleteOrphanedUser(
     throw new Error("Unable to delete orphaned users on GrowthBook Cloud");
   }
 
-  if (IS_MULTI_ORG && !req.superAdmin) {
+  if (IS_MULTI_ORG && !hasSuperAdminPermission(req.superAdmin, "users")) {
     throw new Error(
       "Only super admins delete orphaned users on multi-org deployments",
     );
@@ -2462,9 +2735,17 @@ export async function deleteOrphanedUser(
   // Make sure user exists
   const user = await getUserById(id);
   if (!user) {
-    return res.status(400).json({
-      status: 400,
+    return res.status(404).json({
+      status: 404,
       message: "Cannot find user with that id",
+    });
+  }
+
+  // A less privileged admin must not be able to remove a super admin
+  if (!holdsAllSuperAdminPermissions(req.superAdmin, user.superAdmin)) {
+    return res.status(403).json({
+      status: 403,
+      message: "You cannot delete a user with more super admin access than you",
     });
   }
 
@@ -2523,6 +2804,22 @@ export async function putAdminResetUserPassword(
         "Cannot change password of users outside your organization.",
       );
     }
+  }
+
+  const user = await getUserById(userToUpdateId);
+  if (!user) {
+    return res.status(404).json({
+      status: 404,
+      message: "Cannot find user with that id",
+    });
+  }
+  // Setting a password takes over the account, super admin access included
+  if (!holdsAllSuperAdminPermissions(req.superAdmin, user.superAdmin)) {
+    return res.status(403).json({
+      status: 403,
+      message:
+        "You cannot change the password of a user with more super admin access than you",
+    });
   }
 
   await updatePassword(userToUpdateId, updatedPassword);

@@ -1,18 +1,33 @@
 import { Permissions, roleToPermissionMap } from "shared/permissions";
+import cloneDeep from "lodash/cloneDeep";
 import {
   DataSourceInterface,
   DataSourceSettings,
+  ExposureQuery,
 } from "shared/types/datasource";
 import { OrganizationInterface } from "shared/types/organization";
 import {
+  createDataSource,
   updateDataSource,
   validateExposureQueriesAndAddMissingIds,
   hasActualChanges,
   toDataSourceApiInterface,
+  removeProjectFromDatasources,
 } from "back-end/src/models/DataSourceModel";
-import { testQueryValidity } from "back-end/src/services/datasource";
+import {
+  encryptParams,
+  testDataSourceConnection,
+  testQueryValidity,
+} from "back-end/src/services/datasource";
 import { usingFileConfig } from "back-end/src/init/config";
 import { ReqContext } from "back-end/types/request";
+import { getCollection } from "back-end/src/util/mongo.util";
+import { upgradeDatasourceObject } from "back-end/src/util/migrations";
+import { planExposureDimensionSettings } from "back-end/src/services/dimensions";
+import {
+  connectTestMongo,
+  disconnectTestMongo,
+} from "back-end/test/test-helpers";
 
 jest.mock("back-end/src/services/datasource");
 jest.mock("back-end/src/init/config");
@@ -85,6 +100,29 @@ describe("dataSourceModel", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  describe("createDataSource", () => {
+    it("drops connection settings the data source type does not have", async () => {
+      // Stops before the save; the params are encrypted before the test runs
+      jest
+        .mocked(testDataSourceConnection)
+        .mockRejectedValueOnce(new Error("stop"));
+      await createDataSource(
+        context,
+        "New",
+        "postgres",
+        {
+          host: "db.example.com",
+          connectionString: "postgres://10.0.0.5",
+        } as never,
+        {},
+      ).catch(() => undefined);
+
+      expect(jest.mocked(encryptParams)).toHaveBeenCalledWith({
+        host: "db.example.com",
+      });
+    });
   });
 
   describe("hasActualChanges", () => {
@@ -589,5 +627,246 @@ describe("dataSourceModel", () => {
         updateDataSource(context, datasource, updates),
       ).rejects.toThrow("Cannot update. Data sources managed by config.yml");
     });
+  });
+});
+
+describe("removeProjectFromDatasources", () => {
+  const datasources = () => getCollection("datasources");
+  const query = (id: string, projects?: string[]) => ({
+    id,
+    name: id,
+    userIdType: "user_id",
+    userIdTypes: ["user_id"],
+    query: "SELECT 1",
+    ...(projects ? { projects } : {}),
+  });
+  const queryProjects = async (id: string) => {
+    const doc = await datasources().findOne({ id });
+    return doc?.settings?.queries?.exposure?.map(
+      (q: { projects?: string[] }) => q.projects,
+    );
+  };
+
+  beforeAll(connectTestMongo);
+  afterAll(disconnectTestMongo);
+
+  it("drops the project from data sources and assignment query scopes", async () => {
+    await datasources().insertMany([
+      {
+        id: "ds_scoped",
+        organization: "org_1",
+        projects: ["prj_a", "prj_b"],
+        settings: { queries: { exposure: [query("eq_1", ["prj_a"])] } },
+      },
+      {
+        id: "ds_unscoped",
+        organization: "org_1",
+        projects: [],
+        settings: {
+          queries: {
+            exposure: [
+              query("eq_a", ["prj_a", "prj_b"]),
+              query("eq_b", ["prj_b"]),
+              query("eq_all"),
+            ],
+          },
+        },
+      },
+      {
+        id: "ds_no_queries",
+        organization: "org_1",
+        projects: ["prj_a"],
+        settings: {},
+      },
+      {
+        id: "ds_other_org",
+        organization: "org_2",
+        projects: ["prj_a"],
+        settings: { queries: { exposure: [query("eq_x", ["prj_a"])] } },
+      },
+    ]);
+
+    await removeProjectFromDatasources("prj_a", "org_1");
+
+    expect(
+      (await datasources().findOne({ id: "ds_scoped" }))?.projects,
+    ).toEqual(["prj_b"]);
+    expect(await queryProjects("ds_scoped")).toEqual([[]]);
+    expect(await queryProjects("ds_unscoped")).toEqual([
+      ["prj_b"],
+      ["prj_b"],
+      undefined,
+    ]);
+    expect(
+      (await datasources().findOne({ id: "ds_no_queries" }))?.projects,
+    ).toEqual([]);
+    expect(
+      (await datasources().findOne({ id: "ds_other_org" }))?.projects,
+    ).toEqual(["prj_a"]);
+    expect(await queryProjects("ds_other_org")).toEqual([["prj_a"]]);
+  });
+});
+
+describe("storing dimension settings", () => {
+  const datasources = () => getCollection("datasources");
+  const org = { id: "org_dims" } as OrganizationInterface;
+  const context = {
+    org,
+    permissions: new Permissions({
+      global: {
+        permissions: roleToPermissionMap("admin", org),
+        limitAccessByEnvironment: false,
+        environments: [],
+      },
+      projects: {},
+    }),
+    forgetDataSourceRefs: () => undefined,
+    auditLog: jest.fn(),
+    models: {
+      populations: { assertDependencyProjectsChangeAllowed: jest.fn() },
+    },
+  } as unknown as ReqContext;
+  const query: ExposureQuery = {
+    id: "eq_users",
+    name: "Users",
+    userIdType: "user_id",
+    userIdTypes: ["user_id"],
+    query: "SELECT 1",
+    dimensions: ["country"],
+    dimensionMetadata: [{ dimension: "country", specifiedSlices: ["US"] }],
+  };
+  const stored = (settings: DataSourceSettings) => ({
+    id: "ds_dims",
+    organization: org.id,
+    name: "Warehouse",
+    type: "postgres",
+    params: "",
+    projects: [],
+    settings,
+    dateCreated: new Date(),
+    dateUpdated: new Date(),
+  });
+
+  // Saves a rename of the query, starting from the data source as a read
+  // returns it, and returns the settings left in the database.
+  async function renameQuery(settings: DataSourceSettings) {
+    await datasources().insertOne(stored(cloneDeep(settings)));
+    const datasource = upgradeDatasourceObject(
+      stored(cloneDeep(settings)) as DataSourceInterface,
+    );
+    const [readQuery] = datasource.settings.queries?.exposure ?? [];
+    await updateDataSource(
+      context,
+      datasource,
+      {
+        settings: {
+          ...datasource.settings,
+          queries: { exposure: [{ ...readQuery, name: "Renamed" }] },
+        },
+      },
+      { skipExposureQueryValidation: true },
+    );
+    return (await datasources().findOne({ id: "ds_dims" }))?.settings;
+  }
+
+  beforeAll(connectTestMongo);
+  afterAll(disconnectTestMongo);
+  beforeEach(() => mockedUsingFileConfig.mockReturnValue(false));
+  afterEach(() => datasources().deleteMany({}));
+
+  it("stores dimension settings only once the data source is confirmed", async () => {
+    const unconfirmed = await renameQuery({ queries: { exposure: [query] } });
+    expect(unconfirmed.queries.exposure[0].name).toBe("Renamed");
+    expect(unconfirmed).not.toHaveProperty("exposureDimensionSettings");
+    expect(unconfirmed.queries.exposure[0]).not.toHaveProperty(
+      "postStratificationDimensions",
+    );
+
+    await datasources().deleteMany({});
+    const confirmed = await renameQuery({
+      exposureDimensionSettingsConfirmed: true,
+      exposureDimensionSettings: [
+        { dimension: "exp:country", precompute: false },
+      ],
+      queries: {
+        exposure: [{ ...query, postStratificationDimensions: [] }],
+      },
+    });
+    expect(confirmed.exposureDimensionSettings).toEqual([
+      { dimension: "exp:country", precompute: false },
+    ]);
+    expect(confirmed.queries.exposure[0].postStratificationDimensions).toEqual(
+      [],
+    );
+    // Stored settings are what mark it confirmed on the next read
+    expect(confirmed).not.toHaveProperty("exposureDimensionSettingsConfirmed");
+    const readBack = upgradeDatasourceObject(
+      stored(cloneDeep(confirmed)) as DataSourceInterface,
+    );
+    expect(readBack.settings.exposureDimensionSettingsConfirmed).toBe(true);
+    expect(readBack.settings.exposureDimensionSettings).toEqual([
+      { dimension: "exp:country", precompute: false },
+    ]);
+  });
+
+  it("post-stratifies by the query's column order", async () => {
+    const values = (column: string) => ({
+      dimension: column,
+      specifiedSlices: Array.from({ length: 30 }, (_, i) => `${column}_${i}`),
+    });
+    const settings: DataSourceSettings = {
+      exposureDimensionSettingsConfirmed: true,
+      exposureDimensionSettings: [
+        { dimension: "exp:country", precompute: true },
+        { dimension: "exp:device", precompute: true },
+      ],
+      queries: {
+        exposure: [
+          {
+            ...query,
+            dimensions: ["country", "device"],
+            dimensionMetadata: [values("country"), values("device")],
+            postStratificationDimensions: ["exp:country", "exp:device"],
+          },
+        ],
+      },
+    };
+    await datasources().insertOne(stored(cloneDeep(settings)));
+    const datasource = upgradeDatasourceObject(
+      stored(cloneDeep(settings)) as DataSourceInterface,
+    );
+    const [readQuery] = datasource.settings.queries?.exposure ?? [];
+    await updateDataSource(
+      context,
+      datasource,
+      {
+        settings: {
+          ...datasource.settings,
+          queries: {
+            exposure: [{ ...readQuery, dimensions: ["device", "country"] }],
+          },
+        },
+      },
+      { skipExposureQueryValidation: true },
+    );
+    const { settings: saved } = upgradeDatasourceObject(
+      (await datasources().findOne({
+        id: "ds_dims",
+      })) as unknown as DataSourceInterface,
+    );
+    const savedQuery: ExposureQuery = saved.queries!.exposure![0];
+
+    // 31 x 31 cells x 2 variations is over the budget, so only one fits
+    const { postStratification } = planExposureDimensionSettings({
+      settings: saved,
+      exposureQuery: savedQuery,
+      dimensionsWithSlices: savedQuery.dimensionMetadata!.map((m) => ({
+        type: "experiment",
+        id: m.dimension,
+        specifiedSlices: m.specifiedSlices,
+      })),
+      nVariations: 2,
+    });
+    expect(postStratification.map((d) => d.id)).toEqual(["device"]);
   });
 });

@@ -7,11 +7,6 @@ import {
 // Cosmetic only: nothing trusts the prefix, see isOAuthClientAllowed.
 export const ORG_OAUTH_APP_CLIENT_ID_PREFIX = "gbapp_";
 
-// URL.hostname keeps IPv6 brackets, so "[::1]" is the form to match.
-export function isLoopbackHost(hostname: string): boolean {
-  return ["localhost", "127.0.0.1", "[::1]"].includes(hostname);
-}
-
 // Unset falls back to the PAT kill switch, which covered OAuth tokens before this
 // setting existed; upgradeOrganizationDoc pins the result on the org doc.
 export function getOAuthAccessPolicy(

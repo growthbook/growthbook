@@ -1,7 +1,9 @@
 import clsx from "clsx";
 import { PiFunnel } from "react-icons/pi";
-import Tooltip from "@/ui/Tooltip";
+import { getAttributeProjectMatch } from "shared/util";
+import FieldIndicator from "@/ui/FieldIndicator";
 import { useDefinitions } from "@/services/DefinitionsContext";
+import useOrgSettings from "@/hooks/useOrgSettings";
 
 export default function AttributeScopeToggle({
   allProjects,
@@ -13,6 +15,7 @@ export default function AttributeScopeToggle({
   scopeProjects?: string[] | null;
 }) {
   const { getProjectById } = useDefinitions();
+  const match = getAttributeProjectMatch(useOrgSettings());
 
   const scopeNames = (scopeProjects ?? []).map(
     (id) => getProjectById(id)?.name || id,
@@ -25,39 +28,27 @@ export default function AttributeScopeToggle({
     : scopeNames.length > 1
       ? "Projects: "
       : "Project: ";
-
-  const handleClick = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setAllProjects(!allProjects);
-  };
-
-  const handleMouseDown = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-  };
+  const lead =
+    !allProjects && scopeNames.length > 1 && match === "all"
+      ? "Showing attributes available in all of these"
+      : "Showing attributes for";
 
   return (
-    <Tooltip
-      content={
+    <FieldIndicator
+      label={`${lead} ${scopePrefix}${scopeLabel}`}
+      tooltip={
         <>
-          Showing attributes for {scopePrefix}
+          {lead} {scopePrefix}
           <strong>{scopeLabel}</strong>
         </>
       }
+      onClick={() => setAllProjects(!allProjects)}
+      className={clsx("gb-select__toggle", {
+        "gb-select__toggle--on": !allProjects,
+      })}
+      aria-pressed={!allProjects}
     >
-      <button
-        type="button"
-        className={clsx("gb-select__scope-toggle", {
-          "gb-select__scope-toggle--filtering": !allProjects,
-        })}
-        aria-label={`Showing attributes for ${scopePrefix}${scopeLabel}`}
-        aria-pressed={!allProjects}
-        onClick={handleClick}
-        onMouseDown={handleMouseDown}
-      >
-        <PiFunnel />
-      </button>
-    </Tooltip>
+      <PiFunnel />
+    </FieldIndicator>
   );
 }

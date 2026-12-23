@@ -19,11 +19,13 @@ const pastExperimentsSchema = new mongoose.Schema({
     {
       _id: false,
       trackingKey: String,
+      identifierType: String,
       experimentName: String,
       variationNames: [String],
       numVariations: Number,
       variationKeys: [String],
       weights: [Number],
+      observedWeights: [Number],
       users: Number,
       startDate: Date,
       endDate: Date,
@@ -42,6 +44,15 @@ const pastExperimentsSchema = new mongoose.Schema({
   dateCreated: Date,
   dateUpdated: Date,
   latestData: Date,
+  exposureQueryRuns: [
+    {
+      _id: false,
+      exposureQueryId: String,
+      identifierTypes: [String],
+      start: Date,
+      lastRunAt: Date,
+    },
+  ],
 });
 
 type PastExperimentsDocument = mongoose.Document & PastExperimentsInterface;
@@ -66,6 +77,7 @@ export async function getPastExperimentsModelByDatasource(
   organization: string,
   datasource: string,
 ) {
+  if (datasource && typeof datasource !== "string") return null;
   const doc = await PastExperimentsModel.findOne({ organization, datasource });
 
   return doc ? toInterface(doc) : null;

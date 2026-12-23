@@ -13,20 +13,19 @@ import OAuthAppsSettings from "./OAuthAppsSettings";
 const ApiKeys: FC = () => {
   const permissionsUtils = usePermissionsUtil();
   // OAuth Apps has its own permission, so a viewer may be here without access to secret keys.
-  const canManageKeys =
-    permissionsUtils.canCreateApiKey() || permissionsUtils.canDeleteApiKey();
+  const canViewKeys = permissionsUtils.canViewApiKeys();
   const { data, error, mutate } = useApi<{ keys: ApiKeyInterface[] }>("/keys", {
-    shouldRun: () => canManageKeys,
+    shouldRun: () => canViewKeys,
   });
   const { settings } = useUser();
   const canManageTokens =
     permissionsUtils.canManageOrgSettings() ||
-    permissionsUtils.canDeleteApiKey();
+    permissionsUtils.canManagePersonalAccessTokens();
 
   if (error) {
     return <Callout status="error">{error.message}</Callout>;
   }
-  if (canManageKeys && !data) {
+  if (canViewKeys && !data) {
     return <LoadingOverlay />;
   }
 
@@ -34,7 +33,7 @@ const ApiKeys: FC = () => {
     <>
       {data && (
         <SecretApiKeys keys={data.keys} mutate={mutate}>
-          {permissionsUtils.canDeleteApiKey() && (
+          {permissionsUtils.canViewApiKeys() && (
             <OrganizationPoliciesCard
               kind="secret"
               keys={data.keys.filter((k) => k.secret && !k.userId)}

@@ -1,11 +1,17 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { flushSync } from "react-dom";
 import { date, datetime } from "shared/dates";
 import { isProjectListValidForProject } from "shared/util";
-import { getMetricLink, isFactMetricId } from "shared/experiments";
+import {
+  getFactMetricPrimaryFactTableId,
+  getMetricLink,
+  isFactMetricId,
+} from "shared/experiments";
+import { FactMetricInterface } from "shared/types/fact-table";
 import { useRouter } from "next/router";
-import { Box, Flex, IconButton } from "@radix-ui/themes";
-import { BsThreeDotsVertical } from "react-icons/bs";
+import { useGrowthBook } from "@growthbook/growthbook-react";
+import { Box, Flex } from "@radix-ui/themes";
 import { FaArchive } from "react-icons/fa";
 import { startCase } from "lodash";
 import SortedTags from "@/components/Tags/SortedTags";
@@ -26,23 +32,38 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  MoreMenuTrigger,
+  ROW_MENU_COLUMN_WIDTH,
+  RowMenuTrigger,
 } from "@/ui/DropdownMenu";
 import { useAuth } from "@/services/auth";
+import { pluralize } from "@/services/factTableColumns";
 import AutoGenerateMetricsModal from "@/components/AutoGenerateMetricsModal";
 import AutoGenerateMetricsButton from "@/components/AutoGenerateMetricsButton";
-import { OfficialBadge } from "@/components/Metrics/MetricName";
+import {
+  OfficialCell,
+  OfficialColumnHeader,
+  hasOfficialItem,
+  officialNameCellStyle,
+} from "@/components/OfficialBadgeColumn";
 import Tooltip from "@/ui/Tooltip";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import CustomMarkdown from "@/components/Markdown/CustomMarkdown";
-import Button from "@/ui/Button";
 import {
   MetricModal,
   MetricModalState,
 } from "@/components/FactTables/NewMetricModal";
+import SearchFilterRow from "@/components/Search/SearchFilterRow";
 import MetricSearchFilters from "@/components/Search/MetricSearchFilters";
 import PremiumCallout from "@/ui/PremiumCallout";
 import { useDemoDataSourceProject } from "@/hooks/useDemoDataSourceProject";
-import LinkButton from "@/ui/LinkButton";
+import useFactMetricFlow from "@/hooks/useFactMetricFlow";
+import Text from "@/ui/Text";
+import Callout from "@/ui/Callout";
+import Button from "@/ui/Button";
+import { FilterHeading, FilterItem } from "@/components/Search/SearchFilters";
+import { useMetricUsage } from "@/hooks/useMetricUsage";
+import MetricForm from "@/components/Metrics/MetricForm";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import {
   isMergeAggregationMetric,
@@ -55,6 +76,14 @@ import Table, {
   TableColumnHeader,
   TableCell,
 } from "@/ui/Table";
+
+const SORT_OPTIONS = [
+  { field: "name", dir: 1, label: "Name" },
+  { field: "usageCount", dir: -1, label: "Most used", needsUsage: true },
+  { field: "lastUsed", dir: -1, label: "Recently used", needsUsage: true },
+  { field: "dateCreated", dir: -1, label: "Newest" },
+  { field: "dateUpdated", dir: -1, label: "Last updated" },
+] as const;
 
 function MetricRowMenu({ metric }: { metric: MetricTableItem }) {
   const [open, setOpen] = useState(false);
@@ -83,17 +112,7 @@ function MetricRowMenu({ metric }: { metric: MetricTableItem }) {
 
   return (
     <DropdownMenu
-      trigger={
-        <IconButton
-          variant="ghost"
-          color="gray"
-          radius="full"
-          size="2"
-          highContrast
-        >
-          <BsThreeDotsVertical size={16} />
-        </IconButton>
-      }
+      trigger={<RowMenuTrigger label={`Actions for ${metric.name}`} />}
       open={open}
       onOpenChange={setOpen}
       menuPlacement="end"
@@ -168,7 +187,7 @@ function MetricRowMenu({ metric }: { metric: MetricTableItem }) {
 
 export interface MetricTableItem {
   id: string;
-  managedBy: "" | "api" | "config" | "admin";
+  managedBy: "" | "api" | "config" | "admin" | "dbt";
   name: string;
   description?: string;
   type: string;
@@ -192,15 +211,24 @@ export interface MetricTableItem {
 
 export function useCombinedMetrics({
   setMetricModalProps,
+  onDuplicateFactMetric,
+  onEditFactMetric,
   afterArchive,
 }: {
+  // Still the legacy-metric edit/duplicate mechanism (opens MetricForm via
+  // the modal state) - not a stand-in for "does this caller want row
+  // actions" anymore now that fact metrics navigate instead of using it.
   setMetricModalProps?: (props: MetricModalState) => void;
+  // Open the caller's fact metric flow (useFactMetricFlow).
+  onDuplicateFactMetric?: (metric: FactMetricInterface) => void;
+  onEditFactMetric?: (metric: FactMetricInterface) => void;
   afterArchive?: (id: string, archived: boolean) => void;
 }): MetricTableItem[] {
   const {
     _metricsIncludingArchived: inlineMetrics,
     _factMetricsIncludingArchived: factMetrics,
     mutateDefinitions,
+    getFactTableById,
   } = useDefinitions();
 
   const permissionsUtil = usePermissionsUtil();
@@ -293,13 +321,15 @@ export function useCombinedMetrics({
       return item;
     }),
     ...factMetrics.map((m) => {
+      // Match /fact-metrics/new: the copy gets its fact table's Projects.
+      const seedTable = getFactTableById(getFactMetricPrimaryFactTableId(m));
       const canDuplicate = permissionsUtil.canCreateFactMetric({
-        projects: m.projects,
+        projects: seedTable ? seedTable.projects || [] : m.projects,
       });
       let canEdit = permissionsUtil.canUpdateFactMetric(m, {});
       let canDelete = permissionsUtil.canDeleteFactMetric(m);
 
-      if (m.managedBy && ["admin", "api"].includes(m.managedBy)) {
+      if (m.managedBy && ["admin", "api", "dbt"].includes(m.managedBy)) {
         canEdit = false;
         canDelete = false;
       }
@@ -341,24 +371,11 @@ export function useCombinedMetrics({
             }
           : undefined,
         onDuplicate:
-          canDuplicate && setMetricModalProps
-            ? () =>
-                setMetricModalProps({
-                  mode: "duplicate",
-                  currentFactMetric: {
-                    ...m,
-                    name: m.name + " (copy)",
-                  },
-                })
+          canDuplicate && onDuplicateFactMetric
+            ? () => onDuplicateFactMetric(m)
             : undefined,
         onEdit:
-          canEdit && setMetricModalProps
-            ? () =>
-                setMetricModalProps({
-                  mode: "edit",
-                  currentFactMetric: m,
-                })
-            : undefined,
+          canEdit && onEditFactMetric ? () => onEditFactMetric(m) : undefined,
         onDelete: canDelete
           ? async () => {
               await apiCall(`/fact-metrics/${m.id}`, {
@@ -378,6 +395,7 @@ export function useCombinedMetrics({
 
 const MetricsList = (): React.ReactElement => {
   const [modalData, setModalData] = useState<MetricModalState | null>(null);
+  const [showLegacyForm, setShowLegacyForm] = useState(false);
 
   const [showAutoGenerateMetricsModal, setShowAutoGenerateMetricsModal] =
     useState(false);
@@ -388,7 +406,6 @@ const MetricsList = (): React.ReactElement => {
     getProjectById,
     metricGroups,
     project,
-    factTables,
     metrics: legacyMetrics,
     ready,
   } = useDefinitions();
@@ -401,10 +418,23 @@ const MetricsList = (): React.ReactElement => {
   const { disableLegacyMetricCreation } = settings;
 
   const [showArchived, setShowArchived] = useState(false);
+  const [sortOpen, setSortOpen] = useState(false);
+  const factMetricFlow = useFactMetricFlow("blank-state");
   const combinedMetrics = useCombinedMetrics({
     setMetricModalProps: setModalData,
+    onDuplicateFactMetric: (m) => factMetricFlow.open({ duplicate: m }),
+    onEditFactMetric: (m) => factMetricFlow.edit(m),
   });
 
+  const {
+    enabled: usageEnabled,
+    usage,
+    error: usageError,
+    mutate: mutateUsage,
+  } = useMetricUsage({ refetchOnMount: true });
+
+  const showOfficial = hasOfficialItem(combinedMetrics);
+  const nameCellStyle = showOfficial ? officialNameCellStyle : undefined;
   const metrics = useAddComputedFields(
     combinedMetrics,
     (m) => ({
@@ -416,8 +446,11 @@ const MetricsList = (): React.ReactElement => {
         ? getDatasourceById(m.datasource)?.description || undefined
         : undefined,
       ownerName: getOwnerDisplay(m.owner),
+      // Left undefined until usage loads, so the Usage cell stays empty.
+      usageCount: usage ? (usage.get(m.id)?.usageCount ?? 0) : undefined,
+      lastUsed: usage?.get(m.id)?.lastUsed ?? undefined,
     }),
-    [getDatasourceById, getOwnerDisplay],
+    [getDatasourceById, getOwnerDisplay, usage],
   );
   const filteredMetrics = project
     ? metrics.filter((m) => isProjectListValidForProject(m.projects, project))
@@ -429,15 +462,12 @@ const MetricsList = (): React.ReactElement => {
       f.datasource !== demoDataSourceId,
   ); // Don't factor in demo datasource metrics
 
-  const hasFactTables = factTables.some((f) =>
-    isProjectListValidForProject(f.projects, project),
-  );
-
-  // Show the create fact table button if there are no legacy metrics and no fact tables
-  // If disableLegacyMetricCreation is true, show the create fact table button if there are no fact tables
-  const showCreateFactTableButton = disableLegacyMetricCreation
-    ? !hasFactTables
-    : !hasLegacyMetrics && !hasFactTables;
+  const canCreateLegacyMetric =
+    !disableLegacyMetricCreation &&
+    permissionsUtil.canCreateMetric({ projects: project ? [project] : [] });
+  // Orgs that already have legacy metrics can keep making them, but only as
+  // an explicit choice next to the fact metric flow.
+  const showLegacyOption = canCreateLegacyMetric && hasLegacyMetrics;
 
   //searching:
   const filterResults = useCallback(
@@ -457,11 +487,16 @@ const MetricsList = (): React.ReactElement => {
     isFiltered,
     syntaxFilters,
     setSearchValue,
+    sort,
+    isRelevanceSortActive,
+    setSort,
     SortableTableColumnHeader,
     pagination,
   } = useSearch({
     items: filteredMetrics,
     defaultSortField: "name",
+    // Plain values for missing ones, so they sort as unused / oldest.
+    defaultMappings: { usageCount: 0, lastUsed: "", dateCreated: "" },
     localStorageKey: "metrics",
     searchFields: ["name^3", "description"],
     updateSearchQueryOnChange: true,
@@ -502,6 +537,22 @@ const MetricsList = (): React.ReactElement => {
     filterResults,
     pageSize: 20,
   });
+  // The flag reads false until flags load, so wait before dropping a saved sort.
+  const flagsReady = useGrowthBook()?.ready ?? false;
+  // A usage sort persisted while the flag was on has no column or menu now.
+  useEffect(() => {
+    if (
+      flagsReady &&
+      !usageEnabled &&
+      SORT_OPTIONS.some((o) => "needsUsage" in o && o.field === sort.field)
+    ) {
+      setSort({ field: "name", dir: 1 });
+    }
+  }, [flagsReady, usageEnabled, sort.field, setSort]);
+  // A search term orders by relevance, so no sort option applies.
+  const activeSort = isRelevanceSortActive
+    ? undefined
+    : SORT_OPTIONS.find((o) => o.field === sort.field && o.dir === sort.dir);
   // watch to see if we should include archived features or not:
   useEffect(() => {
     const isArchivedFilter = syntaxFilters.some(
@@ -526,6 +577,16 @@ const MetricsList = (): React.ReactElement => {
       {modalData ? (
         <MetricModal {...modalData} close={closeModal} source="blank-state" />
       ) : null}
+      {factMetricFlow.modal}
+      {showLegacyForm && (
+        <MetricForm
+          current={{ projects: project ? [project] : [] }}
+          edit={false}
+          header="New Legacy SQL Metric"
+          source="metrics-list-legacy"
+          onClose={() => setShowLegacyForm(false)}
+        />
+      )}
       {showAutoGenerateMetricsModal && (
         <AutoGenerateMetricsModal
           source="metric-index-page"
@@ -540,65 +601,109 @@ const MetricsList = (): React.ReactElement => {
         gap="3"
         wrap="wrap"
       >
-        <Flex align="center" gap="2">
-          <div>
-            Define what constitutes success and failure for your organization.
-          </div>
-          <DocLink
-            useRadix={false}
-            docSection="metrics"
-            className="align-self-center pb-1"
-          >
-            View Docs
-          </DocLink>
-        </Flex>
+        <Text>
+          Define what constitutes success and failure for your organization.{" "}
+          <DocLink docSection="metrics">View Docs</DocLink>
+        </Text>
         <Box style={{ flex: 1 }} />
-        {envAllowsCreatingMetrics() && !showCreateFactTableButton ? (
-          <Flex gap="2">
+        {envAllowsCreatingMetrics() ? (
+          <Flex gap="2" align="center">
             <AutoGenerateMetricsButton
               setShowAutoGenerateMetricsModal={setShowAutoGenerateMetricsModal}
             />
-            <Tooltip
-              content="You don't have permission to add metrics in this project."
-              enabled={
-                !permissionsUtil.canCreateMetric({ projects: [project] })
-              }
-            >
-              <Button
-                disabled={
-                  !permissionsUtil.canCreateMetric({ projects: [project] })
+            {factMetricFlow.createButton()}
+            {showLegacyOption && (
+              // Legacy creation stays possible for orgs that already use
+              // it, tucked behind this menu and a confirmation.
+              <DropdownMenu
+                trigger={
+                  <MoreMenuTrigger label="More metric options" size="lg" />
                 }
-                onClick={() => setModalData({ mode: "new" })}
+                menuPlacement="end"
               >
-                Add Metric
-              </Button>
-            </Tooltip>
+                <DropdownMenuItem
+                  confirmation={{
+                    confirmationTitle: "Create a Legacy SQL Metric?",
+                    cta: "Continue with legacy SQL metric",
+                    ctaColor: "violet",
+                    submit: () => setShowLegacyForm(true),
+                    getConfirmationContent: async (close) => (
+                      <Flex direction="column" gap="2">
+                        <Text as="p" mb="0">
+                          Legacy SQL metrics are no longer the recommended way
+                          to define metrics. Fact Metrics support more metric
+                          types, reuse shared fact tables, and run faster
+                          queries.
+                        </Text>
+                        <Text as="p" mb="0">
+                          If needed, create a fact table first.
+                        </Text>
+                        {factMetricFlow.createButton(
+                          {},
+                          {
+                            variant: "ghost",
+                            children: "Create a Fact Metric instead",
+                          },
+                          // Unmount the focus trap before opening the legacy portal.
+                          () => flushSync(close),
+                        )}
+                      </Flex>
+                    ),
+                  }}
+                >
+                  Add legacy SQL metric…
+                </DropdownMenuItem>
+              </DropdownMenu>
+            )}
           </Flex>
-        ) : permissionsUtil.canCreateFactTable({ projects: [project] }) ? (
-          <Box>
-            <LinkButton href="/fact-tables">Create Fact Table</LinkButton>
-          </Box>
         ) : null}
       </Flex>
       <Box mt="4">
         <CustomMarkdown page={"metricList"} />
       </Box>
-      <Flex justify="between" mb="3" gap="3" align="center">
-        <Box className="relative" width="40%">
-          <Field
-            size="legacy"
-            placeholder="Search..."
-            type="search"
-            {...searchInputProps}
-          />
-        </Box>
-        <MetricSearchFilters
-          combinedMetrics={combinedMetrics}
-          searchInputProps={searchInputProps}
-          setSearchValue={setSearchValue}
-          syntaxFilters={syntaxFilters}
-        />
-      </Flex>
+      <SearchFilterRow
+        mb="3"
+        search={
+          <Box className="relative">
+            <Field
+              size="legacy"
+              placeholder="Search..."
+              type="search"
+              {...searchInputProps}
+            />
+          </Box>
+        }
+        filters={
+          <Flex gap="5" align="center">
+            <MetricSearchFilters
+              combinedMetrics={combinedMetrics}
+              searchInputProps={searchInputProps}
+              setSearchValue={setSearchValue}
+              syntaxFilters={syntaxFilters}
+            />
+            {usageEnabled ? (
+              <DropdownMenu
+                trigger={FilterHeading({
+                  // Labels imply a direction, so match both; a header sort shows plain "sort"
+                  heading: activeSort ? `sort: ${activeSort.label}` : "sort",
+                  open: sortOpen,
+                })}
+                open={sortOpen}
+                onOpenChange={setSortOpen}
+              >
+                {SORT_OPTIONS.map((o) => (
+                  <DropdownMenuItem
+                    key={o.field}
+                    onClick={() => setSort({ field: o.field, dir: o.dir })}
+                  >
+                    <FilterItem item={o.label} exists={o === activeSort} />
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenu>
+            ) : null}
+          </Flex>
+        }
+      />
       {metrics.length > 4 && !metricGroups.length ? (
         <PremiumCallout
           commercialFeature="metric-groups"
@@ -611,17 +716,30 @@ const MetricsList = (): React.ReactElement => {
           metrics at scale.
         </PremiumCallout>
       ) : null}
+      {usageEnabled && usageError ? (
+        <Callout
+          status="error"
+          size="sm"
+          contentAlign="center"
+          mb="2"
+          action={
+            <Button
+              color="inherit"
+              variant="soft"
+              onClick={() => mutateUsage()}
+            >
+              Retry
+            </Button>
+          }
+        >
+          Couldn&apos;t load how many experiments use each metric.
+        </Callout>
+      ) : null}
       <Table variant="list" stickyHeader roundedCorners className="appbox">
         <TableHeader>
           <TableRow>
-            <TableColumnHeader
-              style={{
-                paddingInline: "var(--space-2)",
-              }}
-            >
-              <span className="sr-only">Official</span>
-            </TableColumnHeader>
-            <SortableTableColumnHeader field="name">
+            {showOfficial ? <OfficialColumnHeader /> : null}
+            <SortableTableColumnHeader field="name" style={nameCellStyle}>
               Metric Name
             </SortableTableColumnHeader>
             <SortableTableColumnHeader field="type">
@@ -635,16 +753,27 @@ const MetricsList = (): React.ReactElement => {
             >
               Last Updated
             </SortableTableColumnHeader>
+            {usageEnabled ? (
+              <SortableTableColumnHeader field="usageCount">
+                Usage
+              </SortableTableColumnHeader>
+            ) : null}
             <TableColumnHeader />
-            <TableColumnHeader
-              style={{
-                paddingInline: "var(--space-2)",
-              }}
-            />
+            <TableColumnHeader style={{ width: ROW_MENU_COLUMN_WIDTH }} />
           </TableRow>
         </TableHeader>
         <TableBody>
           {items.map((metric) => {
+            const usageDetails = [
+              metric.lastUsed
+                ? `Last used ${date(metric.lastUsed)}`
+                : metric.usageCount
+                  ? "Not analyzed yet"
+                  : "Not used in any experiment",
+              ...(metric.dateCreated
+                ? [`Created ${date(metric.dateCreated)}`]
+                : []),
+            ].join(" · ");
             return (
               <TableRow
                 key={metric.id}
@@ -672,33 +801,13 @@ const MetricsList = (): React.ReactElement => {
                   color: metric.archived ? "var(--gray-11)" : undefined,
                 }}
               >
-                <TableCell
-                  style={{
-                    maxWidth: 36,
-                    textAlign: "center",
-                    verticalAlign: "middle",
-                    whiteSpace: "nowrap",
-                    paddingInline: "var(--space-4)",
-                    paddingBlock: "var(--space-2)",
-                    boxSizing: "border-box",
-                    lineHeight: 1,
-                  }}
-                >
-                  <Box
-                    style={{
-                      display: "inline-flex",
-                      justifyContent: "center",
-                      maxWidth: "100%",
-                      marginRight: -3,
-                    }}
-                  >
-                    <OfficialBadge
-                      type="metric"
-                      managedBy={metric.managedBy || ""}
-                    />
-                  </Box>
-                </TableCell>
-                <TableCell>
+                {showOfficial ? (
+                  <OfficialCell
+                    type="metric"
+                    managedBy={metric.managedBy || ""}
+                  />
+                ) : null}
+                <TableCell style={nameCellStyle}>
                   <Link
                     href={getMetricLink(metric.id)}
                     style={{
@@ -736,23 +845,32 @@ const MetricsList = (): React.ReactElement => {
                     ? ""
                     : date(metric.dateUpdated || "")}
                 </TableCell>
+                {usageEnabled ? (
+                  <TableCell>
+                    {metric.usageCount === undefined ? null : (
+                      <Tooltip content={usageDetails}>
+                        <span
+                          tabIndex={0}
+                          aria-label={`${pluralize(metric.usageCount, "experiment")}. ${usageDetails}`}
+                        >
+                          {metric.usageCount}
+                        </span>
+                      </Tooltip>
+                    )}
+                  </TableCell>
+                ) : null}
                 <TableCell style={{ color: "var(--gray-11)" }}>
                   {metric.archived && (
                     <Tooltip content="Archived">
-                      <FaArchive />
+                      <span style={{ display: "inline-flex" }}>
+                        <FaArchive />
+                      </span>
                     </Tooltip>
                   )}
                 </TableCell>
                 <TableCell
-                  style={{
-                    width: "1%",
-                    cursor: "initial",
-                    textAlign: "right",
-                    verticalAlign: "middle",
-                    whiteSpace: "nowrap",
-                    paddingInline: "var(--space-2)",
-                    boxSizing: "border-box",
-                  }}
+                  justify="end"
+                  style={{ width: ROW_MENU_COLUMN_WIDTH, cursor: "initial" }}
                   onClick={(e) => {
                     e.stopPropagation();
                   }}
@@ -765,7 +883,10 @@ const MetricsList = (): React.ReactElement => {
 
           {!items.length && isFiltered && (
             <TableRow>
-              <TableCell colSpan={8} style={{ textAlign: "center" }}>
+              <TableCell
+                colSpan={7 + Number(showOfficial) + Number(usageEnabled)}
+                style={{ textAlign: "center" }}
+              >
                 No matching metrics
               </TableCell>
             </TableRow>

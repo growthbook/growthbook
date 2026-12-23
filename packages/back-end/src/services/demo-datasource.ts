@@ -41,7 +41,7 @@ import {
   getExperimentById,
 } from "back-end/src/models/ExperimentModel";
 import {
-  createSnapshot,
+  startResultsUpdate,
   getDefaultExperimentAnalysisSettings,
 } from "back-end/src/services/experiments";
 import { decryptDataSourceParams } from "back-end/src/services/datasource";
@@ -195,8 +195,6 @@ const DEMO_RATIO_METRIC: Pick<
 
 const DEMO_FACT_METRIC_DEFAULTS: Pick<
   FactMetricInterface,
-  | "winRisk"
-  | "loseRisk"
   | "regressionAdjustmentOverride"
   | "regressionAdjustmentEnabled"
   | "metricAutoSlices"
@@ -209,9 +207,8 @@ const DEMO_FACT_METRIC_DEFAULTS: Pick<
   | "regressionAdjustmentDays"
   | "quantileSettings"
   | "funnelSettings"
+  | "compoundSettings"
 > = {
-  winRisk: 0.0025,
-  loseRisk: 0.0125,
   regressionAdjustmentOverride: false,
   regressionAdjustmentEnabled: false,
   metricAutoSlices: [],
@@ -232,6 +229,7 @@ const DEMO_FACT_METRIC_DEFAULTS: Pick<
   regressionAdjustmentDays: 14,
   quantileSettings: null,
   funnelSettings: null,
+  compoundSettings: null,
 };
 
 // endregion Constants for Demo Datasource
@@ -606,12 +604,13 @@ async function ensureDemoSnapshot(
       regressionAdjustmentEnabled: experiment.regressionAdjustmentEnabled,
       postStratificationEnabled: scopedSettings.postStratificationEnabled.value,
       pValueThreshold: scopedSettings.pValueThreshold.value,
+      pValueCorrection: scopedSettings.pValueCorrection.value,
     });
 
   const metricMap = await getMetricMap(context);
   const factTableMap = await getFactTableMap(context);
 
-  await createSnapshot({
+  await startResultsUpdate({
     experiment,
     context,
     phaseIndex: 0,
@@ -791,6 +790,15 @@ async function deleteResourcesForDatasource(
   );
   for (const savedQuery of savedQueries) {
     await context.models.savedQueries.delete(savedQuery);
+  }
+
+  const populations = (await context.models.populations.getAll()).filter(
+    (population) => population.datasource === datasourceId,
+  );
+  for (const population of populations) {
+    await context.models.populations.dangerousDeleteBypassPermission(
+      population,
+    );
   }
 
   const factTables = await getFactTablesForDatasource(context, datasourceId);
