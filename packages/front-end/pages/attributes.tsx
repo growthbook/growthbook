@@ -64,6 +64,9 @@ const RESERVED_FILTER_KEYS = new Set([
 
 const PAGE_SIZE = 10;
 
+// The column's visibility settings, which the page reads before the table renders.
+const USED_IN_COLUMN = { id: "usedIn" };
+
 // Rough char budget for a column of `width` px. Only settles after a resize
 // commits, which is why it takes the committed width rather than a live one.
 function truncateCharsForWidth(width: number | undefined) {
@@ -582,7 +585,7 @@ const FeatureAttributesPage = (): React.ReactElement => {
   const attributeLayout = useTableColumnLayout("attributes");
   const identifierLayout = useTableColumnLayout("identifiers");
   // Used in is the table's one expensive fetch; skip it while the column is hidden.
-  const showUsedIn = isColumnVisible(identifierLayout.layout, { id: "usedIn" });
+  const showUsedIn = isColumnVisible(identifierLayout.layout, USED_IN_COLUMN);
   const { references: identifierReferences } = useAttributeReferences(
     showUsedIn ? identifiers.map((i) => i.property) : [],
   );
@@ -678,7 +681,7 @@ const FeatureAttributesPage = (): React.ReactElement => {
         onEdit: (v) => setIdentifierModal({ existing: v }),
         extraColumns: [
           {
-            id: "usedIn",
+            ...USED_IN_COLUMN,
             label: "Used in",
             sortField: "usedIn",
             defaultWidth: 130,

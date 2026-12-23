@@ -256,17 +256,20 @@ export function useTableColumns<TRow>({
     return Group;
   }, [visibleColumns, rendered, fillId]);
 
+  // The fill column displays past its own width, by the room it fills.
+  const displayedWidth = (col: ResolvedTableColumn<TRow>) => {
+    const width = rendered.get(col.id);
+    return col.id === fillId && width !== undefined ? width + fillExtra : width;
+  };
+
   const renderResizeHandle = (col: ResolvedTableColumn<TRow>) => {
     if (col.resizable === false) return null;
     const { min, max } = columnWidthBounds(col);
-    const width = rendered.get(col.id);
     return (
       <ColumnResizeHandle
         label={col.label}
         // The fill column's handle sits at its displayed edge, so it resizes from there.
-        width={
-          col.id === fillId && width !== undefined ? width + fillExtra : width
-        }
+        width={displayedWidth(col)}
         minWidth={min}
         maxWidth={max}
         onCommit={(w) => setWidth(col.id, w)}
@@ -302,7 +305,7 @@ export function useTableColumns<TRow>({
 
   const renderCell = (col: ResolvedTableColumn<TRow>, row: TRow) => (
     <TableCell key={col.id} {...col.cellProps?.(row)}>
-      {col.render(row, rendered.get(col.id))}
+      {col.render(row, displayedWidth(col))}
     </TableCell>
   );
 
