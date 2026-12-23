@@ -7,7 +7,8 @@ import {
   getListedDimensionsWithValues,
   getOverBudgetColumns,
   getPrecomputedExposureDimensionKeys,
-  orderByExposureQueryColumns,
+  getPostStratificationList,
+  syncExposureDimensionSettingsWithSavedValues,
   trimPrecomputedDimensionsToMaxCells,
 } from "shared/experiments";
 import { getExposureQueryIdentifierTypes } from "shared/util";
@@ -56,30 +57,36 @@ export function getPostStratificationBudget(
   return { rows, cells: rows.at(-1)?.cumulativeCells ?? nVariations };
 }
 
-export function getListWithFirstValues({
+// The post-stratification list once a query's values are saved
+export function getListAfterValuesSave({
   settings,
-  exposureQuery,
-  list,
-  listEdited,
-  added,
+  previous,
+  updated,
+  editedList,
 }: {
   settings: DataSourceSettings;
-  exposureQuery: ExposureQuery;
-  list: string[];
-  listEdited: boolean;
-  added: string[];
+  previous: ExposureQuery;
+  updated: ExposureQuery;
+  editedList: string[] | null;
 }): string[] {
   const confirmed = !!settings.exposureDimensionSettingsConfirmed;
-  const joining = added.filter(
-    (key) =>
-      !confirmed ||
-      settings.exposureDimensionSettings?.find((s) => s.dimension === key)
-        ?.precompute !== false,
+  if (!confirmed && !editedList) {
+    return getPostStratificationList(settings, updated);
+  }
+  const query = editedList
+    ? { ...updated, postStratificationDimensions: editedList }
+    : updated;
+  const { postStratificationDimensions } =
+    syncExposureDimensionSettingsWithSavedValues({
+      // Derived flags are off for columns without values, but nobody chose that
+      settings: confirmed ? settings : {},
+      previous,
+      updated: query,
+    });
+  return getPostStratificationList(
+    { exposureDimensionSettingsConfirmed: true },
+    { ...query, postStratificationDimensions },
   );
-  const next = [...list, ...joining];
-  return confirmed || listEdited
-    ? next
-    : orderByExposureQueryColumns(exposureQuery, next);
 }
 
 // Expects settings as returned by the API, where unconfirmed settings are

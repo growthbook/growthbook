@@ -22,7 +22,7 @@ import {
   DIMENSION_SETTINGS_BUDGET_VARIATIONS,
   getColumnsWithValues,
   getPrecomputedExposureDimensionKeys,
-  getUsablePostStratificationDimensions,
+  getPostStratificationList,
   needsPrecompute,
   getExperimentDimensionColumn,
   getExperimentDimensionKey,
@@ -198,9 +198,9 @@ function PostStratificationContent({
     (q) => (q.dimensions ?? []).length > 0,
   );
   const listOf = (q: ExposureQuery) =>
-    draft.get(q.id) ?? getUsablePostStratificationDimensions(q);
+    draft.get(q.id) ?? getPostStratificationList(settings, q);
   const changedQueries = queries.filter(
-    (q) => !isEqual(listOf(q), getUsablePostStratificationDimensions(q)),
+    (q) => !isEqual(listOf(q), getPostStratificationList(settings, q)),
   );
   const hasChanges = changedQueries.length > 0;
   const discard = () => setDraft(new Map());

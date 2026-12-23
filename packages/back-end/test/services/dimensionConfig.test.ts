@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import type { Request } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
+import { getPostStratificationOrder } from "shared/experiments";
 import { getRolePermissions } from "shared/permissions";
 import type { DimensionValuesUpdate } from "shared/validators";
 import { ReqContextClass } from "back-end/src/services/context";
@@ -8,6 +9,7 @@ import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { findDimensionsByDataSource } from "back-end/src/models/DimensionModel";
 import {
   getDimensionValues,
+  planExposureDimensionSettings,
   saveDimensionConfig,
   savePostStratification,
   saveDimensionValues,
@@ -446,6 +448,44 @@ describe("savePostStratification", () => {
     await savePostStrat("admin", ["exp:country", "exp:browser"]);
 
     expect(await storedList()).toEqual(["exp:country", "exp:browser"]);
+  });
+
+  it("keeps the order experiments run for assignment queries the first save doesn't list", async () => {
+    await seed({ sqlPrecomputed: [] });
+    await giveBrowserValues();
+    const [q1] =
+      (await datasources().findOne({ id: DS_ID }))?.settings.queries.exposure ??
+      [];
+    // Its values are in the opposite order to its columns
+    const dimensionMetadata = [...q1.dimensionMetadata].reverse();
+    await datasources().updateOne(
+      { id: DS_ID },
+      {
+        $set: {
+          "settings.queries.exposure": [
+            q1,
+            { ...q1, id: "q2", dimensionMetadata },
+          ],
+        },
+      },
+    );
+    const experimentOrder = async () => {
+      const settings = (await getDataSourceById(makeContext("admin"), DS_ID))
+        ?.settings;
+      const exposureQuery = settings?.queries?.exposure?.[1];
+      if (!settings || !exposureQuery) throw new Error("seed missing");
+      return planExposureDimensionSettings({
+        settings,
+        exposureQuery,
+        dimensionsWithSlices: getPostStratificationOrder({}, exposureQuery),
+        nVariations: 2,
+      }).postStratification.map((d) => d.id);
+    };
+    expect(await experimentOrder()).toEqual(["browser", "country"]);
+
+    await savePostStrat("admin", ["exp:browser", "exp:country"]);
+
+    expect(await experimentOrder()).toEqual(["browser", "country"]);
   });
 
   it("turns pre-compute on without changing assignment queries that aren't listed", async () => {

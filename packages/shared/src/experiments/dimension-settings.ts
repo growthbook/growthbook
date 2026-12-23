@@ -1,4 +1,4 @@
-import { cloneDeep, omit, partition } from "lodash";
+import { cloneDeep, isEqual, omit } from "lodash";
 import { MAX_PRECOMPUTED_UNIT_DIMENSIONS } from "shared/constants";
 import {
   ExperimentDimension,
@@ -118,38 +118,62 @@ export function countDimensionLevels(
   return nLevels.reduce((acc, n) => acc * n, 1) * nVariations;
 }
 
-// Dimensions being turned off keep their place but use none of the budget
-function getDimensionsWithSlicesUnderBudget(
+// Skips columns the query has since lost, or that lost their values
+function getListedDimensions(
   exposureQuery: ExposureQuery,
-  beingTurnedOff?: Set<string>,
 ): ExperimentDimensionWithSpecifiedSlices[] {
-  const dimensions = getDimensionsWithSpecifiedSlices({
-    dimensions: getExposureQueryDimensions({ exposureQuery }),
-    exposureQuery,
-  });
-  const [leaving, staying] = partition(dimensions, (d) =>
-    beingTurnedOff?.has(getExperimentDimensionKey(d.id)),
+  const byKey = new Map(
+    getDimensionsWithSpecifiedSlices({
+      dimensions: getExposureQueryDimensions({ exposureQuery }),
+      exposureQuery,
+    }).map((d) => [getExperimentDimensionKey(d.id), d]),
   );
-  return [
-    ...trimPrecomputedDimensionsToMaxCells(
-      staying,
-      DIMENSION_SETTINGS_BUDGET_VARIATIONS,
-    ),
-    ...leaving,
-  ];
+  return [...new Set(exposureQuery.postStratificationDimensions)].flatMap(
+    (key) => byKey.get(key) ?? [],
+  );
+}
+
+// Before any cell limit, which depends on the number of variations
+export function getPostStratificationOrder(
+  settings: Pick<DataSourceSettings, "exposureDimensionSettingsConfirmed">,
+  exposureQuery: ExposureQuery,
+): ExperimentDimensionWithSpecifiedSlices[] {
+  return settings.exposureDimensionSettingsConfirmed
+    ? getListedDimensions(exposureQuery)
+    : getDimensionsWithSpecifiedSlices({
+        dimensions: getExposureQueryDimensions({ exposureQuery }),
+        exposureQuery,
+      });
 }
 
 export function derivePostStratificationDimensions(
   exposureQuery: ExposureQuery,
   beingTurnedOff?: Set<string>,
 ): string[] {
-  // In the order a save stores them, so an unchanged query reads as unchanged
-  return orderByExposureQueryColumns(
-    exposureQuery,
-    getDimensionsWithSlicesUnderBudget(exposureQuery, beingTurnedOff).map((d) =>
-      getExperimentDimensionKey(d.id),
+  const order = getPostStratificationOrder({}, exposureQuery);
+  // Dimensions being turned off keep their place but use none of the budget
+  const isLeaving = (d: ExperimentDimensionWithSpecifiedSlices) =>
+    !!beingTurnedOff?.has(getExperimentDimensionKey(d.id));
+  const fits = new Set(
+    trimPrecomputedDimensionsToMaxCells(
+      order.filter((d) => !isLeaving(d)),
+      DIMENSION_SETTINGS_BUDGET_VARIATIONS,
     ),
   );
+  return order
+    .filter((d) => isLeaving(d) || fits.has(d))
+    .map((d) => getExperimentDimensionKey(d.id));
+}
+
+export function getPostStratificationList(
+  settings: Pick<DataSourceSettings, "exposureDimensionSettingsConfirmed">,
+  exposureQuery: ExposureQuery,
+): string[] {
+  return settings.exposureDimensionSettingsConfirmed
+    ? getPostStratificationOrder(settings, exposureQuery).map((d) =>
+        getExperimentDimensionKey(d.id),
+      )
+    : derivePostStratificationDimensions(exposureQuery);
 }
 
 export function deriveExposureDimensionSettings(
@@ -220,9 +244,7 @@ export function omitUnconfirmedExposureDimensionSettings(
   };
 }
 
-// Derived lists keep Exposure dimensions while they fit the cell budget, so the
-// query's column order is their priority.
-export function orderByExposureQueryColumns(
+function orderByExposureQueryColumns(
   exposureQuery: Pick<ExposureQuery, "dimensions">,
   dimensions: string[],
 ): string[] {
@@ -244,21 +266,6 @@ export function getColumnsWithValues(
     (exposureQuery.dimensionMetadata ?? [])
       .filter((m) => m.specifiedSlices?.length)
       .map((m) => m.dimension),
-  );
-}
-
-// Stored lists keep columns the query has since lost, or that lost their values
-export function getUsablePostStratificationDimensions(
-  exposureQuery: ExposureQuery,
-): string[] {
-  const withValues = getColumnsWithValues(exposureQuery);
-  const usable = new Set(
-    (exposureQuery.dimensions ?? [])
-      .filter((column) => withValues.has(column))
-      .map(getExperimentDimensionKey),
-  );
-  return (exposureQuery.postStratificationDimensions ?? []).filter((d) =>
-    usable.has(d),
   );
 }
 
@@ -289,10 +296,7 @@ export function getListedDimensionsWithValues(
 export function getOverBudgetColumns(
   exposureQuery: ExposureQuery,
 ): Set<string> {
-  const listed = getListedDimensionsWithValues(
-    exposureQuery,
-    getUsablePostStratificationDimensions(exposureQuery),
-  );
+  const listed = getListedDimensions(exposureQuery);
   const fits = new Set(
     trimPrecomputedDimensionsToMaxCells(
       listed,
@@ -320,6 +324,35 @@ export function needsPrecompute(
     !flagged.has(dimension) &&
     !exposureQuery.postStratificationDimensions?.includes(dimension)
   );
+}
+
+// Mutates `query`. Returns whether anything changed.
+export function setDimensionValues(
+  query: ExposureQuery,
+  column: string,
+  values: string[],
+  custom: boolean,
+): boolean {
+  const metadata = [...(query.dimensionMetadata ?? [])];
+  const index = metadata.findIndex((m) => m.dimension === column);
+  const existing = index === -1 ? null : metadata[index];
+  if (
+    existing &&
+    isEqual(existing.specifiedSlices ?? [], values) &&
+    !!existing.customSlices === custom
+  ) {
+    return false;
+  }
+  const entry = {
+    ...existing,
+    dimension: column,
+    specifiedSlices: values,
+    customSlices: custom,
+  };
+  if (index === -1) metadata.push(entry);
+  else metadata[index] = entry;
+  query.dimensionMetadata = metadata;
+  return true;
 }
 
 // One with no setting yet becomes pre-computed, as before settings existed
