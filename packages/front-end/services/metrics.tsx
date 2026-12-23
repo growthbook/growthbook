@@ -1,9 +1,10 @@
 import { MetricType } from "shared/types/metric";
 import {
-  ColumnInterface,
   ColumnRef,
   FactTableDefinition,
   FactMetricInterface,
+  NumberFormat,
+  CompoundSettings,
   FunnelSettings,
   RowFilter,
   StandardFactMetricInterface,
@@ -37,8 +38,21 @@ import {
 } from "shared/types/organization";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import { formatByteSizeString, getNumberFormatDigits } from "shared/util";
+import { isRowFilterComplete } from "@/components/FactTables/rowFilterUtils";
 import { decimalToPercent } from "@/services/utils";
 import { getNewExperimentDatasourceDefaults } from "@/services/datasources";
+import type { MetricUsageMap } from "@/hooks/useMetricUsage";
+
+// Official metrics first, then the most used, then by name.
+export function compareMetricOptions(usage: MetricUsageMap | null) {
+  return (
+    a: { id: string; name: string; managedBy?: string },
+    b: { id: string; name: string; managedBy?: string },
+  ) =>
+    Number(!a.managedBy) - Number(!b.managedBy) ||
+    (usage?.get(b.id)?.usageCount ?? 0) - (usage?.get(a.id)?.usageCount ?? 0) ||
+    a.name.localeCompare(b.name);
+}
 
 export function duplicateFactMetric(
   metric: FactMetricInterface,
@@ -90,10 +104,12 @@ export type CreateStandardFactMetricProps =
 // (MetricWorkspace's handleSave), the same way FactMetricModal already does.
 export type CreateFactMetricFormProps = Omit<
   CreateStandardFactMetricProps,
-  "metricType" | "funnelSettings"
+  "metricType" | "funnelSettings" | "compoundSettings"
 > & {
   metricType: FactMetricInterface["metricType"];
   funnelSettings: FunnelSettings | null;
+  // Same treatment as funnelSettings; numerator is a stale placeholder.
+  compoundSettings: CompoundSettings | null;
 };
 
 export function getDefaultFactMetricProps({
@@ -103,6 +119,7 @@ export function getDefaultFactMetricProps({
   project,
   datasources,
   initialFactTable,
+  initialRowFilters,
   initialDatasource,
   managedBy,
 }: {
@@ -112,6 +129,9 @@ export function getDefaultFactMetricProps({
   datasources: DataSourceInterfaceWithParams[];
   existing?: Partial<FactMetricInterface>;
   initialFactTable?: FactTableDefinition;
+  // Row filters to start from on initialFactTable (e.g. "Add Fact Metric for
+  // this event" on the fact table page). Blank prompts are added for the rest.
+  initialRowFilters?: RowFilter[];
   // Starting data source when no fact table is chosen yet (e.g. "Add" from a
   // data source's page) - otherwise the org default wins.
   initialDatasource?: string;
@@ -128,7 +148,7 @@ export function getDefaultFactMetricProps({
       factTableId: initialFactTable?.id || "",
       column: "$$count",
       rowFilters: initialFactTable
-        ? getInitialInlineFilters(initialFactTable)
+        ? getInitialInlineFilters(initialFactTable, initialRowFilters)
         : [],
     },
     projects: existing?.projects || [],
@@ -156,6 +176,7 @@ export function getDefaultFactMetricProps({
     // steps in its own separate state and never reads this field.
     // MetricWorkspace overlays the real value from `existing` itself.
     funnelSettings: null,
+    compoundSettings: null,
     windowSettings: existing?.windowSettings || {
       type: DEFAULT_FACT_METRIC_WINDOW,
       windowUnit: "days",
@@ -225,8 +246,9 @@ export function fromFactMetricFormValues(
 ): CreateFactMetricFormProps {
   const result = { ...values };
   if (result.targetMDE) result.targetMDE = result.targetMDE / 100;
-  result.minPercentChange = result.minPercentChange / 100;
-  result.maxPercentChange = result.maxPercentChange / 100;
+  // A cleared field (NaN, or null after a round trip) stays cleared, not 0.
+  result.minPercentChange = (result.minPercentChange ?? NaN) / 100;
+  result.maxPercentChange = (result.maxPercentChange ?? NaN) / 100;
 
   if (
     result.metricType !== "ratio" &&
@@ -292,7 +314,16 @@ export function fromFactMetricFormValues(
   // `col = ''` they would match almost no rows.
   const dropPlaceholders = (rowFilters: RowFilter[] | undefined) =>
     rowFilters?.filter((rf) => !isEmptyInlineFilterPlaceholder(rf));
-  if (type === "funnel") {
+  if (type === "compound") {
+    if (result.compoundSettings) {
+      result.compoundSettings = {
+        components: result.compoundSettings.components.map((component) => ({
+          ...component,
+          rowFilters: dropPlaceholders(component.rowFilters) ?? [],
+        })),
+      };
+    }
+  } else if (type === "funnel") {
     if (result.funnelSettings) {
       result.funnelSettings = {
         ...result.funnelSettings,
@@ -331,7 +362,11 @@ export function getFactMetricTrackProps(
   source: string,
   flow: "modal" | "page",
 ) {
-  if (values.metricType === "funnel" || !values.numerator) {
+  if (
+    values.metricType === "funnel" ||
+    values.metricType === "compound" ||
+    !values.numerator
+  ) {
     return { type: values.metricType, source, flow };
   }
   const agg = (ref: ColumnRef | null) =>
@@ -373,10 +408,25 @@ export function validateFactMetricFormValues(
     typeof n === "number" && Number.isFinite(n);
   const type = values.metricType;
 
+  // Save doesn't submit the form, so the fields' `required` never runs.
+  const rowFilters =
+    type === "funnel"
+      ? (values.funnelSettings?.steps.flatMap((s) => s.rowFilters) ?? [])
+      : type === "compound"
+        ? (values.compoundSettings?.components.flatMap((c) => c.rowFilters) ??
+          [])
+        : [
+            ...(values.numerator.rowFilters ?? []),
+            ...(type === "ratio" ? (values.denominator?.rowFilters ?? []) : []),
+          ];
+  if (!rowFilters.every(isRowFilterComplete)) {
+    throw new Error("Finish or remove each row filter");
+  }
+
   if (type !== "funnel") {
     const numerator = values.numerator;
     if (numerator.aggregateFilterColumn && !numerator.aggregateFilter?.trim()) {
-      throw new Error("Enter a threshold comparison, such as >= 3.");
+      throw new Error("Enter a threshold amount");
     }
     if (
       numerator.aggregateFilterColumn &&
@@ -584,14 +634,19 @@ export function formatKilobytes(value: number) {
   return formatByteSizeString(value * 1024, true);
 }
 
-export function getColumnFormatter(
-  column: ColumnInterface,
+/** How a metric value displays: a column's number format or a percentage. */
+export type MetricValueNumberFormat = NumberFormat | "percent";
+
+export function getNumberFormatFormatter(
+  format: MetricValueNumberFormat,
 ): (value: number, options?: Intl.NumberFormatOptions) => string {
-  switch (column.numberFormat) {
+  switch (format) {
     case "":
       return formatNumber;
     case "currency":
       return formatCurrency;
+    case "percent":
+      return formatPercent;
     case "time:seconds":
       return formatDurationSeconds;
     case "time:milliseconds":
@@ -605,25 +660,64 @@ export function getColumnFormatter(
   }
 }
 
-export function getColumnRefFormatter(
+type NumberFormatFactTable = Pick<FactTableDefinition, "columns">;
+
+/** A column ref's number format; "" (a plain number) for counts. */
+export function getColumnRefNumberFormat(
   columnRef: ColumnRef | null,
-  getFactTableById: (id: string) => FactTableDefinition | null,
-): (value: number, options?: Intl.NumberFormatOptions) => string {
+  getFactTableById: (id: string) => NumberFormatFactTable | null,
+): NumberFormat {
   if (
     !columnRef ||
     columnRef.column === "$$count" ||
     columnRef.column === "$$distinctUsers" ||
-    columnRef.column === "$$distinctDates"
+    columnRef.column === "$$distinctDates" ||
+    columnRef.aggregation === "count distinct"
   ) {
-    return formatNumber;
+    return "";
   }
-
-  const fact = getFactTableById(columnRef.factTableId)?.columns?.find(
+  const column = getFactTableById(columnRef.factTableId)?.columns?.find(
     (c) => c.column === columnRef.column,
   );
-  if (!fact) return formatNumber;
+  return column?.numberFormat ?? "";
+}
 
-  return getColumnFormatter(fact);
+export function getColumnRefFormatter(
+  columnRef: ColumnRef | null,
+  getFactTableById: (id: string) => FactTableDefinition | null,
+): (value: number, options?: Intl.NumberFormatOptions) => string {
+  return getNumberFormatFormatter(
+    getColumnRefNumberFormat(columnRef, getFactTableById),
+  );
+}
+
+/**
+ * The format of a mean, quantile or ratio metric's value, shared by experiment
+ * results and the Product Analytics Explorer.
+ */
+export function getFactMetricValueNumberFormat(
+  metric: Pick<
+    FactMetricInterface,
+    "metricType" | "numerator" | "denominator" | "displayAsPercentage"
+  >,
+  getFactTableById: (id: string) => NumberFormatFactTable | null,
+): MetricValueNumberFormat {
+  const numerator = getColumnRefNumberFormat(
+    metric.numerator,
+    getFactTableById,
+  );
+  if (metric.metricType !== "ratio") return numerator;
+
+  if (metric.displayAsPercentage) return "percent";
+
+  // The same unit cancels out: profit / revenue = $ / $ = a plain number.
+  const denominator = getColumnRefNumberFormat(
+    metric.denominator,
+    getFactTableById,
+  );
+  if (numerator === denominator) return "";
+
+  return numerator;
 }
 
 export function getExperimentMetricFormatter(
@@ -654,6 +748,7 @@ export function getExperimentMetricFormatter(
     case "proportion":
     case "retention":
     case "funnel":
+    case "compound":
       if (proportionFormat === "number") {
         return formatNumber;
       }
@@ -662,38 +757,12 @@ export function getExperimentMetricFormatter(
       }
       return formatPercent;
     case "ratio":
-      return (() => {
-        // If user has set displayAsPercentage to true, format as a percentage
-        if (metric.displayAsPercentage) {
-          return formatPercent;
-        }
-
-        // If the metric is ratio of the same unit, they cancel out
-        // For example: profit/revenue = $/$ = plain number
-        const numerator = getFactTableById(
-          metric.numerator.factTableId,
-        )?.columns?.find((c) => c.column === metric.numerator.column);
-        const denominator =
-          metric.denominator &&
-          getFactTableById(metric.denominator.factTableId)?.columns?.find(
-            (c) => c.column === metric.denominator?.column,
-          );
-        if (
-          numerator &&
-          denominator &&
-          numerator.numberFormat === denominator.numberFormat
-        ) {
-          return formatNumber;
-        }
-
-        // Otherwise, just use the numerator to figure out the value type
-        return getColumnRefFormatter(metric.numerator, getFactTableById);
-      })();
-
     case "quantile":
     case "mean":
     default:
-      return getColumnRefFormatter(metric.numerator, getFactTableById);
+      return getNumberFormatFormatter(
+        getFactMetricValueNumberFormat(metric, getFactTableById),
+      );
   }
 }
 

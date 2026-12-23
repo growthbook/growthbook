@@ -1,16 +1,13 @@
 import type { QueryRunnerFailureCause } from "shared/types/query";
-import { analyzeExperimentPower } from "shared/enterprise";
-import { tabulateCovariateImbalance } from "shared/health";
-import { addDays } from "date-fns";
 import {
   ExperimentMetricInterface,
   getAllMetricIdsFromExperiment,
+  getDefinitionMetricId,
   getFactTableIdsForMetrics,
   getIsolatedDimensionIds,
+  getNewMetricsUpdate,
   quantileMetricType,
 } from "shared/experiments";
-import { FALLBACK_EXPERIMENT_MAX_LENGTH_DAYS } from "shared/constants";
-import { daysBetween } from "shared/dates";
 import {
   resolveExposureQueryForAnalysis,
   buildUnitsQuerySettingsFromSnapshot,
@@ -18,9 +15,6 @@ import {
 import { SegmentInterface } from "shared/types/segment";
 import {
   Dimension,
-  ExperimentAggregateUnitsQueryResponseRows,
-  ExperimentClusterHealthQueryResponseRows,
-  ExperimentDimensionWithSpecifiedSlices,
   ExperimentFactMetricsQueryParams,
   ExperimentMetricQueryParams,
   ExperimentMetricStats,
@@ -28,7 +22,6 @@ import {
   ExperimentResults,
   ExperimentUnitsQueryParams,
 } from "shared/types/integrations";
-import { ExperimentReportResults } from "shared/types/report";
 import {
   ExperimentSnapshotAnalysis,
   ExperimentSnapshotHealth,
@@ -52,32 +45,42 @@ import {
   findSnapshotById,
   updateSnapshot,
 } from "back-end/src/models/ExperimentSnapshotModel";
-import { getExposureQueryEligibleDimensions } from "back-end/src/services/dimensions";
+import {
+  assertResultsRunnerPostStratification,
+  getExperimentDimensionsWithSlices,
+} from "back-end/src/services/dimensions";
 import { getExposureQuery } from "back-end/src/integrations/sql/queries/exposure-query";
 import {
   getFactMetricGroups,
   getQueryableMetricsFromSnapshotSettings,
 } from "back-end/src/services/experimentQueries/experimentQueries";
 import { parseDimension } from "back-end/src/services/experiments";
-import {
-  analyzeExperimentClusterHealth,
-  analyzeExperimentResults,
-  analyzeExperimentTraffic,
-} from "back-end/src/services/stats";
+import { summarizeHealth } from "back-end/src/services/experimentResults/summarize/health";
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import { expandDenominatorMetrics } from "back-end/src/util/sql";
 import { FactTableMap } from "back-end/src/models/FactTableModel";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
 import { updateReport } from "back-end/src/models/ReportModel";
+import { analyzeSnapshotResults } from "back-end/src/services/experimentResults/compute/analyzeSnapshot";
 import {
-  QueryRunner,
+  getNewMetricsUpdateQueryStatus,
+  startNewMetricsUpdateResultQueries,
+} from "back-end/src/services/experimentResults/query/newMetricsUpdateQueries";
+import { QueryRunner } from "./QueryRunner";
+import {
   QueryMap,
   ProcessedRowsType,
   RowsType,
   StartQueryParams,
-} from "./QueryRunner";
-import { shouldRunHealthTrafficQuery } from "./snapshotQueryHelpers";
+} from "./QueryExecutor";
 import { getUnitDimQueryName } from "./unitDimensionQueryNaming";
+import {
+  CLUSTER_HEALTH_QUERY_NAME,
+  CLUSTER_TRAFFIC_QUERY_NAME,
+  getGroupQueryName,
+  type ResultQueryScope,
+  TRAFFIC_QUERY_NAME,
+} from "./experimentQueryNaming";
 export type SnapshotResult = {
   unknownVariations: string[];
   multipleExposures: number;
@@ -96,12 +99,6 @@ export type ExperimentResultsQueryParams = {
   experimentQueryMetadata: ExperimentQueryMetadata | null;
 };
 
-export const TRAFFIC_QUERY_NAME = "traffic";
-
-export const CLUSTER_TRAFFIC_QUERY_NAME = "clusterTraffic";
-
-export const CLUSTER_HEALTH_QUERY_NAME = "clusterHealth";
-
 export const UNITS_TABLE_PREFIX = "growthbook_tmp_units";
 
 export const startExperimentResultQueries = async (
@@ -111,6 +108,7 @@ export const startExperimentResultQueries = async (
   startQuery: (
     params: StartQueryParams<RowsType, ProcessedRowsType>,
   ) => Promise<QueryPointer>,
+  scope?: ResultQueryScope,
 ): Promise<Queries> => {
   const snapshotType = params.snapshotType;
   const snapshotSettings = params.snapshotSettings;
@@ -128,7 +126,9 @@ export const startExperimentResultQueries = async (
   const selectedMetrics = getQueryableMetricsFromSnapshotSettings(
     snapshotSettings,
     metricMap,
-  );
+  ).filter((m) => !scope || scope.metricIds.has(getDefinitionMetricId(m.id)));
+  const groupQueryName = (i: number) =>
+    getGroupQueryName(i + (scope?.firstGroupIndex ?? 0));
   if (!selectedMetrics.length) {
     throw new UnrecoverableSnapshotError(
       "Experiment must have at least 1 metric selected.",
@@ -143,10 +143,6 @@ export const startExperimentResultQueries = async (
   }
 
   const settings = integration.datasource.settings;
-
-  const exposureQuery = (settings?.queries?.exposure || []).find(
-    (q) => q.id === snapshotSettings.exposureQueryId,
-  );
 
   // Resolve the exposure query the same way the SQL builders used to internally:
   // an empty exposureQueryId falls back to the auto-generated anonymous_id/user_id
@@ -178,6 +174,14 @@ export const startExperimentResultQueries = async (
   const parentSnapshotDimensions: Dimension[] = parsedSnapshotDimensions
     .filter((d) => !isolatedDimensionIds.has(d.id))
     .map((d) => d.dimension);
+  // Only Overall Results are post-stratified. Any other snapshot is grouped
+  // by the breakdown it was asked for.
+  if (snapshotType === "standard") {
+    assertResultsRunnerPostStratification(
+      snapshotSettings.exposureDimensions?.postStratification,
+      parentSnapshotDimensions,
+    );
+  }
   const isolatedSnapshotDimensions = parsedSnapshotDimensions.filter((d) =>
     isolatedDimensionIds.has(d.id),
   );
@@ -219,21 +223,12 @@ export const startExperimentResultQueries = async (
       : "";
 
   // Settings for health query
-  const runTrafficQuery = shouldRunHealthTrafficQuery({
-    snapshotType,
-    snapshotDimensions: snapshotSettings.dimensions,
-    runHealthTrafficQuery: org.settings?.runHealthTrafficQuery,
-  });
-
-  const { eligibleDimensionsWithSlices: dimensionsForTraffic } = exposureQuery
-    ? getExposureQueryEligibleDimensions({
-        exposureQuery,
-        incrementalRefreshModel: null,
-        nVariations: snapshotSettings.variations.length,
-      })
-    : {
-        eligibleDimensionsWithSlices: [],
-      };
+  const healthQueryDimensions =
+    snapshotSettings.exposureDimensions?.healthQuery ?? null;
+  const runTrafficQuery = !scope && healthQueryDimensions !== null;
+  const dimensionsForTraffic = getExperimentDimensionsWithSlices(
+    healthQueryDimensions ?? [],
+  );
 
   const unitsSettings = buildUnitsQuerySettingsFromSnapshot(
     snapshotSettings,
@@ -242,9 +237,12 @@ export const startExperimentResultQueries = async (
 
   const unitQueryParams: ExperimentUnitsQueryParams = {
     activationMetric: activationMetric,
-    dimensions: snapshotDimensions.length
-      ? snapshotDimensions
-      : dimensionsForTraffic,
+    dimensions: [
+      ...snapshotDimensions,
+      ...getExperimentDimensionsWithSlices(
+        snapshotSettings.exposureDimensions?.unitsQuery,
+      ),
+    ],
     segment: segmentObj,
     unitsSettings,
     unitsTableFullName: unitsTableFullName,
@@ -362,7 +360,7 @@ export const startExperimentResultQueries = async (
 
     queries.push(
       await startQuery({
-        name: `group_${i}`,
+        name: groupQueryName(i),
         query: integration.getExperimentFactMetricsQuery(queryParams),
         dependencies: unitQuery ? [unitQuery.query] : [],
         run: (query, setExternalId, queryMetadata) =>
@@ -408,7 +406,7 @@ export const startExperimentResultQueries = async (
       };
       queries.push(
         await startQuery({
-          name: getUnitDimQueryName(dimensionId, `group_${i}`),
+          name: getUnitDimQueryName(dimensionId, groupQueryName(i)),
           query: integration.getExperimentFactMetricsQuery(queryParams),
           dependencies,
           run: (query, setExternalId, queryMetadata) =>
@@ -494,28 +492,12 @@ export const startExperimentResultQueries = async (
 
   let trafficQuery: QueryPointer | null = null;
   if (runTrafficQuery) {
-    // the basic traffic query should only use experiment dimensions with specified slices
-    // and if there are snapshot dimensions, it should be a subset of those that
-    // have specified slices
-    const snapshotDimensionsForTraffic: ExperimentDimensionWithSpecifiedSlices[] =
-      [];
-    snapshotDimensions.forEach((d) => {
-      if (d.type === "experiment" && d.specifiedSlices?.length) {
-        snapshotDimensionsForTraffic.push({
-          ...d,
-          specifiedSlices: d.specifiedSlices,
-        });
-      }
-    });
-
     trafficQuery = await startQuery({
       name: TRAFFIC_QUERY_NAME,
       query: integration.getExperimentAggregateUnitsQuery({
         ...unitQueryParams,
         settings: snapshotSettings,
-        dimensions: snapshotDimensionsForTraffic.length
-          ? snapshotDimensionsForTraffic
-          : dimensionsForTraffic,
+        dimensions: dimensionsForTraffic,
         useUnitsTable: !!unitQuery,
       }),
       dependencies: unitQuery ? [unitQuery.query] : [],
@@ -537,9 +519,7 @@ export const startExperimentResultQueries = async (
         query: integration.getExperimentAggregateUnitsQuery({
           ...unitQueryParams,
           settings: snapshotSettings,
-          dimensions: snapshotDimensionsForTraffic.length
-            ? snapshotDimensionsForTraffic
-            : dimensionsForTraffic,
+          dimensions: dimensionsForTraffic,
           useUnitsTable: !!unitQuery,
           clusterGrain: true,
         }),
@@ -559,9 +539,7 @@ export const startExperimentResultQueries = async (
         query: integration.getExperimentClusterHealthQuery({
           ...unitQueryParams,
           settings: snapshotSettings,
-          dimensions: snapshotDimensionsForTraffic.length
-            ? snapshotDimensionsForTraffic
-            : dimensionsForTraffic,
+          dimensions: dimensionsForTraffic,
           useUnitsTable: !!unitQuery,
         }),
         dependencies: unitQuery ? [unitQuery.query] : [],
@@ -628,142 +606,58 @@ export class ExperimentResultsQueryRunner extends QueryRunner<
       );
     }
     if (
-      this.integration.getSourceProperties().separateExperimentResultQueries
+      !this.integration.getSourceProperties().separateExperimentResultQueries
     ) {
-      return startExperimentResultQueries(
+      return this.startLegacyQueries(params);
+    }
+    const startQueries = (scope?: ResultQueryScope) =>
+      startExperimentResultQueries(
         this.context,
         params,
         this.integration,
         this.startQuery.bind(this),
+        scope,
       );
-    } else {
-      return this.startLegacyQueries(params);
-    }
+    const newMetricsUpdate = getNewMetricsUpdate(this.model);
+    return newMetricsUpdate
+      ? startNewMetricsUpdateResultQueries(
+          this.context,
+          this.model,
+          newMetricsUpdate,
+          startQueries,
+        )
+      : startQueries();
+  }
+
+  protected override getOverallQueryStatus(): QueryStatus {
+    return getNewMetricsUpdateQueryStatus(
+      this.model,
+      super.getOverallQueryStatus(),
+    );
   }
 
   async runAnalysis(queryMap: QueryMap): Promise<SnapshotResult> {
-    const { results: analysesResults, banditResult } =
-      await analyzeExperimentResults({
-        queryData: queryMap,
-        snapshotSettings: this.model.settings,
-        analysisSettings: this.model.analyses.map((a) => a.settings),
-        variationNames: this.variationNames,
-        metricMap: this.metricMap,
-      });
-
-    const result: SnapshotResult = {
-      analyses: this.model.analyses,
-      multipleExposures: 0,
-      unknownVariations: [],
-      banditResult,
-    };
-
-    analysesResults.forEach((results: ExperimentReportResults, i: number) => {
-      const analysis = this.model.analyses[i];
-      if (!analysis) return;
-
-      analysis.results = results.dimensions || [];
-      analysis.status = "success";
-      analysis.error = "";
-
-      // TODO: do this once, not per analysis
-      result.unknownVariations = results.unknownVariations || [];
-      result.multipleExposures = results.multipleExposures ?? 0;
+    const result: SnapshotResult = await analyzeSnapshotResults({
+      context: this.context,
+      snapshot: this.model,
+      queryMap,
+      metricMap: this.metricMap,
+      variationNames: this.variationNames,
     });
 
-    // Run health checks
-    const healthQuery = queryMap.get(TRAFFIC_QUERY_NAME);
-    if (healthQuery) {
-      const rows =
-        healthQuery.result as ExperimentAggregateUnitsQueryResponseRows;
-      const trafficHealth = analyzeExperimentTraffic({
-        rows: rows,
-        error: healthQuery.error,
-        variations: this.model.settings.variations,
-      });
-
-      result.health = {
-        traffic: trafficHealth,
-      };
+    const healthSummary = summarizeHealth({
+      trafficQuery: queryMap.get(TRAFFIC_QUERY_NAME),
+      clusterTrafficQuery: queryMap.get(CLUSTER_TRAFFIC_QUERY_NAME),
+      clusterHealthQuery: queryMap.get(CLUSTER_HEALTH_QUERY_NAME),
+      settings: this.model.settings,
+      analyses: result.analyses,
+      experimentMaxLengthDays:
+        this.context.org.settings?.experimentMaxLengthDays,
+    });
+    if (healthSummary) {
+      result.health = healthSummary.health;
       result.multipleExposures =
-        trafficHealth.multipleExposures ?? result.multipleExposures;
-
-      const clusterTrafficQuery = queryMap.get(CLUSTER_TRAFFIC_QUERY_NAME);
-      if (clusterTrafficQuery) {
-        result.health.clusterTraffic = analyzeExperimentTraffic({
-          rows: clusterTrafficQuery.result as ExperimentAggregateUnitsQueryResponseRows,
-          error: clusterTrafficQuery.error,
-          variations: this.model.settings.variations,
-        });
-      }
-
-      const clusterHealthQuery = queryMap.get(CLUSTER_HEALTH_QUERY_NAME);
-      if (clusterHealthQuery) {
-        const clusterHealth = analyzeExperimentClusterHealth({
-          rows: clusterHealthQuery.result as ExperimentClusterHealthQueryResponseRows,
-          error: clusterHealthQuery.error,
-          variations: this.model.settings.variations,
-        });
-        result.health.clusterUnits = clusterHealth.clusterUnits;
-        result.health.clusterAssignment = clusterHealth.clusterAssignment;
-        result.health.clusterSubUnitMapping =
-          clusterHealth.clusterSubUnitMapping;
-        result.health.subUnitMultipleExposures =
-          clusterHealth.subUnitMultipleExposures;
-        // The traffic query drops any cluster containing a multi-exposed
-        // sub-unit, so its count is always 0 here; use the pre-filter count.
-        if (!clusterHealth.subUnitMultipleExposures.error) {
-          result.multipleExposures =
-            clusterHealth.subUnitMultipleExposures.multipleExposedSubUnits;
-        }
-      }
-
-      const relativeAnalysis = this.model.analyses.find(
-        (a) => a.settings.differenceType === "relative",
-      );
-
-      const isEligibleForMidExperimentPowerAnalysis =
-        relativeAnalysis &&
-        this.model.settings.banditSettings === undefined &&
-        rows &&
-        rows.length;
-
-      if (isEligibleForMidExperimentPowerAnalysis) {
-        const today = new Date();
-        const phaseStartDate = this.model.settings.startDate;
-        const experimentMaxLengthDays =
-          this.context.org.settings?.experimentMaxLengthDays;
-
-        const experimentTargetEndDate = addDays(
-          phaseStartDate,
-          experimentMaxLengthDays && experimentMaxLengthDays > 0
-            ? experimentMaxLengthDays
-            : FALLBACK_EXPERIMENT_MAX_LENGTH_DAYS,
-        );
-        const targetDaysRemaining = daysBetween(today, experimentTargetEndDate);
-        // NB: This does not run a SQL query, but it is a health check that depends on the trafficHealth
-        result.health.power = analyzeExperimentPower({
-          trafficHealth,
-          targetDaysRemaining,
-          analysis: relativeAnalysis,
-          goalMetrics: this.model.settings.goalMetrics,
-          variationsSettings: this.model.settings.variations,
-        });
-      }
-      const analysisForCovariateImbalance = this.model.analyses.find(
-        (a) => a.settings.useCovariateAsResponse === true,
-      );
-      const isEligibleForCovariateImbalanceAnalysis =
-        !!analysisForCovariateImbalance;
-      if (isEligibleForCovariateImbalanceAnalysis) {
-        result.health.covariateImbalance = tabulateCovariateImbalance(
-          analysisForCovariateImbalance,
-          this.model.settings.goalMetrics,
-          this.model.settings.guardrailMetrics,
-          this.model.settings.secondaryMetrics,
-          this.model.settings.metricSettings,
-        );
-      }
+        healthSummary.multipleExposures ?? result.multipleExposures;
     }
     return result;
   }

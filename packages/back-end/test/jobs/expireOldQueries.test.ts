@@ -871,6 +871,7 @@ describe.each([
     parent: { contextualBandit: "cb_1" },
   },
   { collection: "saferolloutsnapshots", parent: { safeRolloutId: "sr_1" } },
+  { collection: "analyticsexploration", parent: {} },
 ])("expireOldQueries $collection", ({ collection, parent }) => {
   const HOUR = 60 * 60 * 1000;
   const updateOne = jest.fn();
@@ -1274,6 +1275,70 @@ describe("expireOldQueries safe rollout retry", () => {
     await runJob();
 
     expect(updateOneCallsFor("saferollout")).toEqual([]);
+  });
+});
+
+describe("expireOldQueries product analytics explorations", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const updateOne = jest.fn();
+
+  it("reaps an orphaned exploration that is older than a day", async () => {
+    jest.clearAllMocks();
+    const createdAt = new Date(Date.now() - 3 * DAY);
+    updateOne.mockResolvedValue({ modifiedCount: 1 });
+    mockCollection(
+      "analyticsexploration",
+      () => [
+        {
+          id: "ae_1",
+          organization: "org_1",
+          status: "running",
+          dateCreated: createdAt,
+          queries: [
+            {
+              name: "productAnalyticsExploration",
+              query: "qry_1",
+              status: "queued",
+            },
+          ],
+        },
+      ],
+      updateOne,
+    );
+    (getStaleQueries as jest.Mock).mockResolvedValue([]);
+    (getQueryStatusesByIds as jest.Mock).mockResolvedValue([
+      {
+        id: "qry_1",
+        status: "queued",
+        createdAt,
+        heartbeat: new Date(createdAt.getTime() + 60 * 1000),
+      },
+    ]);
+    (markPendingQueriesAsFailed as jest.Mock).mockResolvedValue(1);
+    (getContextForAgendaJobByOrgId as jest.Mock).mockResolvedValue({
+      org: { id: "org_1" },
+    });
+    (
+      dangerousFindStalledRunningSnapshotsFromAllOrgs as jest.Mock
+    ).mockResolvedValue([]);
+
+    await runJob();
+
+    expect(updateOne).toHaveBeenCalledWith(
+      { id: "ae_1", status: "running" },
+      {
+        $set: expect.objectContaining({
+          status: "error",
+          error:
+            "Exploration stalled: queries were never started. This can happen when the server restarts mid-refresh. Please try updating results again.",
+        }),
+      },
+    );
+    expect(markPendingQueriesAsFailed).toHaveBeenCalledWith(
+      { org: { id: "org_1" } },
+      ["qry_1"],
+      expect.any(String),
+    );
   });
 });
 

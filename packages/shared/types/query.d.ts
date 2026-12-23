@@ -112,6 +112,8 @@ export type QueryType =
   | "impactEstimate"
   // Query used by the product analytics tool
   | "productAnalyticsExploration"
+  // Lists a Population's members to import into a remote Saved Group
+  | "populationImport"
 
   // ---
   // Non-persisted / utility queries (for cost attribution tracking)
@@ -124,6 +126,8 @@ export type QueryType =
   | "exposureQueryValidation"
   // Validates new or changed feature usage queries when a data source is saved
   | "featureUsageQueryValidation"
+  // Validates dimension SQL columns when a dimension is saved
+  | "dimensionValidation"
   // Datasource connectivity probe (SELECT 1)
   | "connectionTest"
   // Schema introspection: list tables + column counts
@@ -138,6 +142,8 @@ export type QueryType =
   | "userExposure"
   // Feature evaluation diagnostics
   | "featureEvalDiagnostics"
+  // Live feature usage chart on the feature page (polled)
+  | "featureUsage"
   // Fact table column top-values scan (auto-slices + column refresh)
   | "columnTopValues"
   // Auto fact table tracked-event discovery scan

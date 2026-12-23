@@ -7,11 +7,11 @@ import {
 } from "react-select";
 import TextareaAutosize from "react-textarea-autosize";
 import { PiRepeatBold, PiXBold } from "react-icons/pi";
-import { Tooltip } from "@radix-ui/themes";
 import Field, { FieldProps } from "@/components/Forms/Field";
 import { ReactSelectProps } from "@/components/Forms/SelectField";
+import { usePatternHint } from "@/hooks/usePatternHint";
 import { Size } from "@/ui/sizes";
-import { CopyIcon } from "@/ui/ActionIcons";
+import FieldIndicator, { CopyFieldIndicator } from "@/ui/FieldIndicator";
 
 export type StringArrayFieldSize = Size<"md" | "lg">;
 
@@ -28,6 +28,10 @@ export type Props = Omit<
   size?: StringArrayFieldSize;
   /** Preserve the pre-design-system 36px control height. */
   legacyHeight?: boolean;
+  /** Under the field when entered text doesn't match `pattern`. */
+  patternMessage?: string;
+  /** Names the control when its visible label isn't the `label` prop. */
+  "aria-label"?: string;
 };
 
 const DEFAULT_DELIMITERS = ["Enter", "Tab", " ", ","];
@@ -104,51 +108,13 @@ function RawTextModeToggleButton({
   onToggle: () => void;
 }) {
   return (
-    <Tooltip
-      content={rawTextMode ? "Switch to token mode" : "Switch to raw text mode"}
+    <FieldIndicator
+      label={rawTextMode ? "Switch to token mode" : "Switch to raw text mode"}
+      onClick={onToggle}
+      className="gb-select__raw-text-mode-indicator"
     >
-      <button
-        type="button"
-        className="gb-select__raw-text-mode-indicator"
-        onClick={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          onToggle();
-        }}
-      >
-        <PiRepeatBold />
-      </button>
-    </Tooltip>
-  );
-}
-
-function CopyButton({ value }: { value: string[] }) {
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-
-    const text = value.join(", ");
-    navigator.clipboard.writeText(text).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 750);
-    });
-  };
-
-  return (
-    <Tooltip
-      content={copied ? "Copied" : "Copy to clipboard"}
-      open={copied ? true : undefined}
-    >
-      <button
-        type="button"
-        className="gb-select__copy-button"
-        onClick={handleCopy}
-      >
-        <CopyIcon />
-      </button>
-    </Tooltip>
+      <PiRepeatBold />
+    </FieldIndicator>
   );
 }
 
@@ -168,7 +134,12 @@ function IndicatorsContainerWithButtons(
 
   return (
     <SelectComponents.IndicatorsContainer {...props}>
-      {showCopy && value && <CopyButton value={value} />}
+      {showCopy && value && (
+        <CopyFieldIndicator
+          value={value.join(", ")}
+          className="gb-select__copy-button"
+        />
+      )}
       {showToggle && (
         <RawTextModeToggleButton
           rawTextMode={false}
@@ -194,8 +165,11 @@ export default function StringArrayField({
   size,
   legacyHeight,
   helpText,
+  patternMessage,
+  "aria-label": ariaLabel,
   ...otherProps
 }: Props) {
+  const patternHint = usePatternHint(pattern, patternMessage);
   const resolvedSize = size ?? "md";
   const usesLegacyHeight = legacyHeight ?? size === undefined;
   const styleSize = usesLegacyHeight ? "legacy" : resolvedSize;
@@ -220,15 +194,6 @@ export default function StringArrayField({
   const components = {
     ...baseComponents,
     Input: InputWithPasteHandler,
-    MultiValueLabel: (
-      props: React.ComponentProps<typeof SelectComponents.MultiValueLabel>,
-    ) => {
-      const title = props.data as string;
-      const innerProps = { ...props.innerProps, title };
-      return (
-        <SelectComponents.MultiValueLabel {...props} innerProps={innerProps} />
-      );
-    },
     MultiValueRemove: CustomMultiValueRemove,
     ClearIndicator: CustomClearIndicator,
     ...(showButtons
@@ -239,11 +204,7 @@ export default function StringArrayField({
   };
 
   const onChange = (val: string[]) => {
-    if (pattern) {
-      const regex = new RegExp(pattern);
-      val = val.filter((v) => regex.test(v));
-    }
-    origOnChange(val);
+    origOnChange(patternHint.keep(val));
   };
 
   // The text as typed while editing; parsing drops empty entries, so text
@@ -323,6 +284,11 @@ export default function StringArrayField({
     if (!inputValue) return;
     if (delimiters.includes(event.key)) {
       event.preventDefault();
+      // Refused text stays to be fixed
+      if (!patternHint.fits(inputValue)) {
+        patternHint.keep([inputValue]);
+        return;
+      }
       if (removeDuplicates && value.includes(inputValue)) {
         setInputValue("");
         return;
@@ -346,12 +312,7 @@ export default function StringArrayField({
       let newValues = pastedText
         .split(/[\t\n,]+/)
         .map((s) => s.trim())
-        .filter(Boolean)
-        .filter((v) => {
-          // pattern validation
-          if (!pattern) return true;
-          return new RegExp(pattern).test(v);
-        });
+        .filter(Boolean);
 
       if (removeDuplicates) {
         // Remove duplicates within pasted values AND against existing values
@@ -373,6 +334,7 @@ export default function StringArrayField({
   return (
     <Field
       {...fieldProps}
+      error={fieldProps.error ?? patternHint.hint}
       helpText={
         rawTextMode
           ? (helpText ??
@@ -398,6 +360,7 @@ export default function StringArrayField({
                 <div className="gb-select__value-container gb-select__raw-text-value-container">
                   <TextareaAutosize
                     id={id}
+                    aria-label={ariaLabel}
                     className="form-control gb-select__raw-text-input"
                     value={rawTextValue}
                     onChange={(e) => setRawText(e.target.value)}
@@ -440,6 +403,7 @@ export default function StringArrayField({
           >
             <CreatableSelect
               id={id}
+              aria-label={ariaLabel}
               ref={ref}
               isDisabled={disabled}
               components={components}
@@ -457,7 +421,10 @@ export default function StringArrayField({
               getOptionLabel={(option) => option}
               getOptionValue={(option) => option}
               onChange={(val) => onChange(val as string[])}
-              onInputChange={(val) => setInputValue(val)}
+              onInputChange={(val, meta) => {
+                setInputValue(val);
+                if (meta.action === "input-change") patternHint.typed(val);
+              }}
               onKeyDown={(event) => handleKeyDown(event)}
               onBlur={() => {
                 if (!inputValue) return;
@@ -468,10 +435,7 @@ export default function StringArrayField({
                 onChange([...value, inputValue]);
                 setInputValue("");
               }}
-              isValidNewOption={(val) => {
-                if (!pattern) return !!val;
-                return new RegExp(pattern).test(val);
-              }}
+              isValidNewOption={(val) => !!val && patternHint.fits(val)}
               placeholder={placeholder}
               value={value}
               {...ReactSelectProps}

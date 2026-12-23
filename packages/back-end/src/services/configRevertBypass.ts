@@ -5,7 +5,8 @@ import { Revision, RevisionTargetType } from "shared/enterprise";
 // revision is a genuine, already-merged revision of THIS entity. `revertedFrom`
 // is a caller-supplied query string, so without this check any autoPublish
 // request could name an arbitrary id (or another entity's revision) to launder
-// an unrelated change past review. Shared by the config and constant controllers.
+// an unrelated change past review. Shared by the config, constant and saved-group
+// controllers.
 export function isValidRevertBypass({
   revision,
   entityType,

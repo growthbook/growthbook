@@ -1,11 +1,13 @@
 import { useState, FC, useMemo } from "react";
 import { Environment } from "shared/types/organization";
-import { isProjectListValidForProject } from "shared/util";
+import {
+  isProductionEnvironment,
+  isProjectListValidForProject,
+} from "shared/util";
 import { BiShow } from "react-icons/bi";
-import { BsThreeDotsVertical } from "react-icons/bs";
-import { FaRegCircleCheck, FaRegCircleXmark } from "react-icons/fa6";
 import { ImBlocked } from "react-icons/im";
-import { Flex, IconButton } from "@radix-ui/themes";
+import { PiCheck } from "react-icons/pi";
+import { Flex } from "@radix-ui/themes";
 import Text from "@/ui/Text";
 import { useAuth } from "@/services/auth";
 import { useEnvironments } from "@/services/features";
@@ -13,7 +15,7 @@ import { useUser } from "@/services/UserContext";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import ProjectBadges from "@/components/ProjectBadges";
 import useSDKConnections from "@/hooks/useSDKConnections";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import EnvironmentModal from "@/components/Settings/EnvironmentModal";
 import EnvironmentConnectionsList from "@/components/Settings/EnvironmentConnectionsList";
@@ -22,10 +24,12 @@ import Button from "@/ui/Button";
 import Link from "@/ui/Link";
 import Heading from "@/ui/Heading";
 import {
+  ROW_MENU_COLUMN_WIDTH,
   DropdownMenu,
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  RowMenuTrigger,
 } from "@/ui/DropdownMenu";
 import Table, {
   TableHeader,
@@ -34,6 +38,16 @@ import Table, {
   TableColumnHeader,
   TableCell,
 } from "@/ui/Table";
+
+const BooleanStatusIcon: FC<{ value: boolean; tooltip: string }> = ({
+  value,
+  tooltip,
+}) =>
+  value ? (
+    <Tooltip body={tooltip}>
+      <PiCheck aria-label="Yes" style={{ fontSize: 16 }} />
+    </Tooltip>
+  ) : null;
 
 const EnvironmentsPage: FC = () => {
   const { project } = useDefinitions();
@@ -45,7 +59,9 @@ const EnvironmentsPage: FC = () => {
       )
     : environments;
 
-  const { data: sdkConnectionData } = useSDKConnections();
+  const { data: sdkConnectionData } = useSDKConnections({
+    includeArchived: true,
+  });
   const sdkConnectionsMap = useMemo(() => {
     const map: Record<string, string[]> = {};
     sdkConnectionData?.connections?.forEach((c) => {
@@ -58,6 +74,15 @@ const EnvironmentsPage: FC = () => {
   const [showConnectionsModal, setShowConnectionsModal] = useState<
     number | null
   >(null);
+  const modalEnvId =
+    showConnectionsModal !== null
+      ? filteredEnvironments[showConnectionsModal]?.id
+      : undefined;
+  const connectionsInModal = modalEnvId
+    ? (sdkConnectionData?.connections ?? []).filter((c) =>
+        (sdkConnectionsMap[modalEnvId] ?? []).includes(c.id),
+      )
+    : [];
 
   const { refreshOrganization } = useUser();
   // const permissions = usePermissions();
@@ -85,29 +110,19 @@ const EnvironmentsPage: FC = () => {
       )}
       {showConnectionsModal !== null &&
         filteredEnvironments[showConnectionsModal] && (
-          <Modal
+          <ModalStandard
             header={`'${filteredEnvironments[showConnectionsModal].id}' SDK Connections`}
+            subheader={`${connectionsInModal.length} SDK connection${connectionsInModal.length === 1 ? " uses" : "s use"} this environment`}
             trackingEventModalType="show-environment-connections"
             close={() => setShowConnectionsModal(null)}
             open={true}
             closeCta="Close"
           >
-            <Text as="p" mb="3">
-              The following SDK connections use this environment.
-            </Text>
-            <EnvironmentConnectionsList
-              connections={(sdkConnectionData?.connections ?? []).filter((c) =>
-                (
-                  sdkConnectionsMap?.[
-                    filteredEnvironments[showConnectionsModal].id
-                  ] || []
-                ).includes(c.id),
-              )}
-            />
-          </Modal>
+            <EnvironmentConnectionsList connections={connectionsInModal} />
+          </ModalStandard>
         )}
       <Flex align="center" justify="between" mb="1">
-        <Heading as="h1" size="xl" mb="0">
+        <Heading as="h1" size="xl" mb="2">
           Environments
         </Heading>
         {canCreate && (
@@ -120,16 +135,21 @@ const EnvironmentsPage: FC = () => {
       </Text>
 
       {filteredEnvironments.length > 0 ? (
-        <Table variant="list">
+        <Table variant="list" stickyLastColumn>
           <TableHeader>
             <TableRow>
               <TableColumnHeader>Environment</TableColumnHeader>
               <TableColumnHeader>Description</TableColumnHeader>
               <TableColumnHeader>Projects</TableColumnHeader>
               <TableColumnHeader>SDK Connections</TableColumnHeader>
-              <TableColumnHeader>Default state</TableColumnHeader>
-              <TableColumnHeader>Show on features page</TableColumnHeader>
-              <TableColumnHeader style={{ width: 30 }} />
+              <TableColumnHeader justify="center">
+                New features
+              </TableColumnHeader>
+              <TableColumnHeader justify="center">Production</TableColumnHeader>
+              <TableColumnHeader justify="center">
+                Features list
+              </TableColumnHeader>
+              <TableColumnHeader style={{ width: ROW_MENU_COLUMN_WIDTH }} />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -155,7 +175,7 @@ const EnvironmentsPage: FC = () => {
                 refreshOrganization();
               };
               return (
-                <TableRow key={e.id}>
+                <TableRow key={e.id} align="start">
                   <TableCell>{e.id}</TableCell>
                   <TableCell>{e.description}</TableCell>
                   <TableCell>
@@ -191,39 +211,39 @@ const EnvironmentsPage: FC = () => {
                       </Tooltip>
                     )}
                   </TableCell>
-                  <TableCell>
-                    <Tooltip
-                      body={
+                  <TableCell justify="center">
+                    <BooleanStatusIcon
+                      value={e.defaultState !== false}
+                      tooltip={
                         e.defaultState === false
-                          ? "New features default to disabled"
-                          : "New features default to enabled"
+                          ? "Not pre-selected when someone creates a feature"
+                          : "Pre-selected when someone creates a feature"
                       }
-                    >
-                      {e.defaultState === false ? (
-                        <FaRegCircleXmark
-                          style={{ color: "var(--gray-8)", fontSize: 18 }}
-                        />
-                      ) : (
-                        <FaRegCircleCheck
-                          style={{ color: "var(--green-9)", fontSize: 18 }}
-                        />
-                      )}
-                    </Tooltip>
+                    />
                   </TableCell>
-                  <TableCell>{e.toggleOnList ? "yes" : ""}</TableCell>
-                  <TableCell>
-                    <DropdownMenu
-                      trigger={
-                        <IconButton
-                          variant="ghost"
-                          color="gray"
-                          radius="full"
-                          size="2"
-                          highContrast
-                        >
-                          <BsThreeDotsVertical size={18} />
-                        </IconButton>
+                  <TableCell justify="center">
+                    <BooleanStatusIcon
+                      value={isProductionEnvironment(e)}
+                      tooltip={
+                        isProductionEnvironment(e)
+                          ? "Production environment"
+                          : "Non-production environment"
                       }
+                    />
+                  </TableCell>
+                  <TableCell justify="center">
+                    <BooleanStatusIcon
+                      value={!!e.toggleOnList}
+                      tooltip={
+                        e.toggleOnList
+                          ? "Has a column on the features list"
+                          : "No column on the features list"
+                      }
+                    />
+                  </TableCell>
+                  <TableCell justify="end">
+                    <DropdownMenu
+                      trigger={<RowMenuTrigger label={`Actions for ${e.id}`} />}
                       menuPlacement="end"
                       variant="soft"
                     >

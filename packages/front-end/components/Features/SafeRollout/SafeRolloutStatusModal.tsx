@@ -5,7 +5,7 @@ import {
   SafeRolloutRule,
 } from "shared/validators";
 import { useForm } from "react-hook-form";
-import { Text } from "@radix-ui/themes";
+import { Box, Flex, Text } from "@radix-ui/themes";
 import {
   getHealthSettings,
   getSafeRolloutDaysLeft,
@@ -15,7 +15,8 @@ import { ExperimentResultStatus } from "shared/types/experiment";
 import { useEffect, useMemo } from "react";
 import { featureRequiresReview } from "shared/util";
 import { useAuth } from "@/services/auth";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 import { useUser } from "@/services/UserContext";
 import { useSafeRolloutSnapshot } from "@/components/SafeRollout/SnapshotProvider";
 import Callout from "@/ui/Callout";
@@ -144,12 +145,12 @@ export default function SafeRolloutStatusModal({
   }, [form, status, defaultStatus]);
 
   return (
-    <Modal
+    <ModalStandard
       open={open}
       close={() => setStatusModalOpen(false)}
       header={`End Safe Rollout`}
       ctaEnabled={!!status}
-      submit={form.handleSubmit(async (values) => {
+      submit={validatedSubmit(form, async (values) => {
         const res = await apiCall<{ version: number }>(
           `/feature/${feature.id}/safeRollout/status`,
           {
@@ -165,18 +166,16 @@ export default function SafeRolloutStatusModal({
         mutate?.();
       })}
       size="lg"
-      bodyClassName="px-4 pt-4"
       trackingEventModalType={"updateSafeRolloutStatus"}
       allowlistedTrackingEventProps={{ status }}
     >
-      {text ? (
-        <Text as="div" size="2" mb="4">
-          {text}
-        </Text>
-      ) : null}
-      <div className="mb-4">
+      <Flex direction="column" gap="4">
+        {text ? (
+          <Text as="div" size="2">
+            {text}
+          </Text>
+        ) : null}
         <SelectField
-          size="legacy"
           label="Update Safe Rollout status"
           value={form.watch("status")}
           required
@@ -194,21 +193,22 @@ export default function SafeRolloutStatusModal({
             },
           ]}
           sort={false}
+          containerStyle={{ marginBottom: 0 }}
         />
-      </div>
-      {status && selectedValue !== null ? (
-        <div className="form-group mb-4">
-          <label>Value to roll out</label>
-          <div>
-            <ValueDisplay type={valueType} value={selectedValue} />
-          </div>
-        </div>
-      ) : null}
-      <Callout status="info" my="4">
-        {reviewRequired
-          ? "A new draft will be created and the safe rollout will continue running until the draft is reviewed and published."
-          : "A new revision will be published and changes will take effect immediately."}
-      </Callout>
-    </Modal>
+        {status && selectedValue !== null ? (
+          <Box>
+            <label>Value to roll out</label>
+            <div>
+              <ValueDisplay type={valueType} value={selectedValue} />
+            </div>
+          </Box>
+        ) : null}
+        <Callout status="info">
+          {reviewRequired
+            ? "A new draft will be created and the safe rollout will continue running until the draft is reviewed and published."
+            : "A new revision will be published and changes will take effect immediately."}
+        </Callout>
+      </Flex>
+    </ModalStandard>
   );
 }

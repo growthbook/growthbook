@@ -3,8 +3,10 @@ import { useRouter } from "next/router";
 import {
   FactMetricInterface,
   FactTableInterface,
+  RowFilter,
 } from "shared/types/fact-table";
 import { isProjectListValidForProject } from "shared/util";
+import { getFactMetricPrimaryFactTableId } from "shared/experiments";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { envAllowsCreatingMetrics } from "@/services/env";
@@ -18,6 +20,8 @@ import Tooltip from "@/ui/Tooltip";
 
 type FactMetricCreationTarget = {
   factTable?: string;
+  // Starting row filters on factTable, e.g. the event the metric starts from.
+  rowFilters?: RowFilter[];
   duplicate?: FactMetricInterface;
   datasource?: string;
   project?: string;
@@ -52,8 +56,9 @@ export default function useFactMetricFlow(
     const targetProject = target.project ?? project;
     const factTableId =
       target.factTable ??
-      target.duplicate?.numerator?.factTableId ??
-      target.duplicate?.funnelSettings?.steps[0]?.factTableId;
+      (target.duplicate
+        ? getFactMetricPrimaryFactTableId(target.duplicate)
+        : undefined);
     const table = (
       createdTable ? [createdTable, ...factTables] : factTables
     ).find((table) =>
@@ -94,6 +99,8 @@ export default function useFactMetricFlow(
       source: target.duplicate ? `${source}-duplicate` : source,
     });
     if (target.factTable) params.set("factTable", target.factTable);
+    if (target.factTable && target.rowFilters?.length)
+      params.set("rowFilters", JSON.stringify(target.rowFilters));
     if (target.duplicate) params.set("duplicate", target.duplicate.id);
     if (target.datasource) params.set("datasource", target.datasource);
     return {
@@ -256,6 +263,7 @@ export default function useFactMetricFlow(
     <FactMetricModal
       close={close}
       initialFactTable={modalTarget.factTable}
+      initialRowFilters={modalTarget.rowFilters}
       datasource={modalTarget.datasource}
       source={modalTarget.source}
     />

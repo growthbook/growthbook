@@ -72,18 +72,23 @@ class TestableSessionReplayModel extends SessionReplayModel {
 // Helpers
 // ---------------------------------------------------------------------------
 
+type PermCheck = boolean | ((projects: string[]) => boolean);
+
 function makeContext(
   orgId = "org_1",
   {
     canView = true,
     canDelete = true,
-  }: { canView?: boolean; canDelete?: boolean } = {},
+  }: { canView?: PermCheck; canDelete?: PermCheck } = {},
 ): ReqContext {
+  const resolve =
+    (check: PermCheck) => (arg?: { projects?: string[] } | null) =>
+      typeof check === "function" ? check(arg?.projects ?? []) : check;
   return {
     org: { id: orgId },
     permissions: {
-      canViewSessionReplay: () => canView,
-      canDeleteSessionReplay: () => canDelete,
+      canViewSessionReplay: resolve(canView),
+      canDeleteSessionReplay: resolve(canDelete),
     },
   } as unknown as ReqContext;
 }
@@ -284,6 +289,46 @@ describe("SessionReplayModel — list()", () => {
     expect(mockListSessionReplays).not.toHaveBeenCalled();
   });
 
+  it("queries only the client keys whose projects grant view access", async () => {
+    const { findSDKConnectionsByOrganization } = jest.requireMock<
+      typeof import("back-end/src/models/SdkConnectionModel")
+    >("back-end/src/models/SdkConnectionModel");
+    (findSDKConnectionsByOrganization as jest.Mock).mockResolvedValueOnce([
+      { key: "ck_allowed", projects: ["prj_a"] },
+      { key: "ck_denied", projects: ["prj_b"] },
+    ]);
+    mockListSessionReplays.mockResolvedValue([]);
+
+    const model = new SessionReplayModel(
+      makeContext("org_1", {
+        canView: (projects) => projects.includes("prj_a"),
+      }),
+    );
+    await model.list();
+
+    expect(mockListSessionReplays).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ clientKeys: ["ck_allowed"] }),
+    );
+  });
+
+  it("returns empty without querying when view access is denied everywhere", async () => {
+    const { findSDKConnectionsByOrganization } = jest.requireMock<
+      typeof import("back-end/src/models/SdkConnectionModel")
+    >("back-end/src/models/SdkConnectionModel");
+    (findSDKConnectionsByOrganization as jest.Mock).mockResolvedValueOnce([
+      { key: "ck_a", projects: ["prj_a"] },
+      { key: "ck_b", projects: [] },
+    ]);
+
+    const model = new SessionReplayModel(
+      makeContext("org_1", { canView: false }),
+    );
+
+    await expect(model.list()).resolves.toEqual([]);
+    expect(mockListSessionReplays).not.toHaveBeenCalled();
+  });
+
   it("passes options through to listSessionReplays", async () => {
     mockListSessionReplays.mockResolvedValue([]);
 
@@ -387,6 +432,26 @@ describe("SessionReplayModel — list()", () => {
 // getBySessionId()
 // ---------------------------------------------------------------------------
 
+describe("SessionReplayModel — permitted key memoization", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("looks up SDK connections once across list() and getBySessionId()", async () => {
+    const { findSDKConnectionsByOrganization } = jest.requireMock<
+      typeof import("back-end/src/models/SdkConnectionModel")
+    >("back-end/src/models/SdkConnectionModel");
+    mockListSessionReplays.mockResolvedValue([]);
+    mockGetSessionReplayChunksBySessionId.mockResolvedValue([makeRow()]);
+
+    const model = new SessionReplayModel(makeContext());
+    await model.list();
+    await model.getBySessionId("sess_abc123");
+
+    expect(findSDKConnectionsByOrganization).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("SessionReplayModel — getBySessionId()", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -414,6 +479,16 @@ describe("SessionReplayModel — getBySessionId()", () => {
     const model = new SessionReplayModel(
       makeContext("org_1", { canView: false }),
     );
+    await expect(model.getBySessionId("sess_abc123")).resolves.toBeNull();
+  });
+
+  it("returns null when any chunk comes from a connection the caller cannot view", async () => {
+    mockGetSessionReplayChunksBySessionId.mockResolvedValue([
+      makeRow({ client_key: "ck_test" }),
+      makeRow({ client_key: "ck_hidden" }),
+    ]);
+
+    const model = new SessionReplayModel(makeContext());
     await expect(model.getBySessionId("sess_abc123")).resolves.toBeNull();
   });
 

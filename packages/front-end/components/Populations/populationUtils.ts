@@ -2,10 +2,11 @@ import type {
   ApiPopulation,
   ExplorationConfig,
   PopulationExplorationConfig,
-  PopulationStep,
+  FactTablePopulationStep,
   ProductAnalyticsExploration,
 } from "shared/validators";
-import type { FactTableDefinition } from "shared/types/fact-table";
+import type { FactTableDefinition, RowFilter } from "shared/types/fact-table";
+import { hasPopulationSourceType } from "shared/populations";
 import { getRowFilterDescription } from "@/components/FactTables/rowFilterUtils";
 import { getDailyBuckets } from "@/components/QueryPreview/activityChart";
 
@@ -28,7 +29,7 @@ export function describePopulationStep({
   identifierTypes,
   factTable,
 }: {
-  step: PopulationStep;
+  step: FactTablePopulationStep;
   identifierTypes: string[];
   factTable: FactTableDefinition | null;
 }): PopulationStepDescriptionSegment[] {
@@ -77,23 +78,11 @@ export function getPopulationPreviewConfig(
     type: "population",
     datasource: population.datasource,
     chartType: "bar",
-    showAs: "total",
     dateRange,
     dimensions: [
       { dimensionType: "date", column: "date", dateGranularity: "day" },
     ],
-    dataset: {
-      type: "population",
-      values: population.steps.map((step) => ({
-        type: "population",
-        name: "Members",
-        unit,
-        source: step.source,
-        rowFilters: step.rowFilters,
-        aggregateFilter: step.aggregateFilter,
-        aggregateFilterColumn: step.aggregateFilterColumn,
-      })),
-    },
+    dataset: { type: "population", unit, steps: population.steps },
   };
 }
 
@@ -117,4 +106,60 @@ export function getPopulationMemberCounts(
     dailyValues,
     total: dailyValues.reduce((sum, { value }) => sum + value, 0),
   };
+}
+
+export type PopulationFormValues = {
+  name: string;
+  description: string;
+  datasource: string;
+  userIdTypes: string[];
+  factTableId: string;
+  rowFilters: RowFilter[];
+  aggregateFilterColumn: string;
+  aggregateFilter: string;
+};
+
+// The MVP edits a single step, so the form flattens it into top-level fields.
+export function toFormValues(
+  existing: ApiPopulation | null,
+  defaultDatasource: string,
+): PopulationFormValues {
+  const firstStep = existing?.steps[0];
+  const step =
+    firstStep && hasPopulationSourceType(firstStep, "factTable")
+      ? firstStep
+      : undefined;
+  return {
+    name: existing?.name ?? "",
+    description: existing?.description ?? "",
+    datasource: existing?.datasource ?? defaultDatasource,
+    userIdTypes: existing?.userIdTypes ?? [],
+    factTableId: step?.source.factTableId ?? "",
+    rowFilters: step?.rowFilters ?? [],
+    aggregateFilterColumn: step?.aggregateFilterColumn ?? "",
+    aggregateFilter: step?.aggregateFilter ?? "",
+  };
+}
+
+export function toStep(values: PopulationFormValues): FactTablePopulationStep {
+  const hasThreshold = values.aggregateFilter.trim() !== "";
+  return {
+    source: { type: "factTable", factTableId: values.factTableId },
+    rowFilters: values.rowFilters,
+    ...(hasThreshold && {
+      aggregateFilter: values.aggregateFilter.trim(),
+      aggregateFilterColumn: values.aggregateFilterColumn || "$$count",
+    }),
+  };
+}
+
+// Keeps the selected option listed when the options leave it out, or the
+// select shows nothing.
+export function withSelected<T extends { id: string }>(
+  options: T[],
+  selected: T | null,
+): T[] {
+  return selected && !options.some((o) => o.id === selected.id)
+    ? [...options, selected]
+    : options;
 }

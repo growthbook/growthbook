@@ -14,7 +14,10 @@ import {
   publishBypassedGatesField,
   revisionScheduleResponseFields,
 } from "./shared";
-import { apiSavedGroupValidator } from "./saved-group";
+import {
+  apiSavedGroupValidator,
+  savedGroupEnvironmentOverrideValidator,
+} from "./saved-group";
 import {
   jsonPatchOperationValidator,
   reviewDecision,
@@ -184,9 +187,9 @@ const revisionResponse = z.object({
 const mergeConflictSchema = z
   .object({
     field: z.string(),
-    baseValue: z.unknown(),
-    liveValue: z.unknown(),
-    proposedValue: z.unknown(),
+    baseValue: z.unknown().optional(),
+    liveValue: z.unknown().optional(),
+    proposedValue: z.unknown().optional(),
   })
   .strict();
 
@@ -575,19 +578,34 @@ export const putSavedGroupRevisionUploadVersionValidator = {
   operationId: "putSavedGroupRevisionUploadVersion",
   summary: "Set the upload a remote saved group draft revision uses",
   description:
-    'Stages which upload the group uses. Only valid for `remote` saved groups, and the upload must be valid. Pass `version: "new"` to auto-create a draft.',
+    'Stages which upload the group uses by default (`currentUploadVersion`), or in one environment (`environment` and `override`). Only valid for `remote` saved groups, and the upload must be valid. Pass `version: "new"` to auto-create a draft.',
   tags: ["saved-group-revisions"],
   paramsSchema: revisionParams,
-  bodySchema: z
-    .object({
-      ...newDraftMetadataFields,
-      currentUploadVersion: z
-        .number()
-        .int()
-        .positive()
-        .describe("The version of the upload the group uses"),
-    })
-    .strict(),
+  bodySchema: z.union([
+    z
+      .object({
+        ...newDraftMetadataFields,
+        currentUploadVersion: z
+          .number()
+          .int()
+          .positive()
+          .describe(
+            "The version of the upload the group uses in environments without an override",
+          ),
+      })
+      .strict(),
+    z
+      .object({
+        ...newDraftMetadataFields,
+        environment: z.string().describe("The environment ID"),
+        override: savedGroupEnvironmentOverrideValidator
+          .nullable()
+          .describe(
+            "The upload this environment uses (`uploadVersion: null` for no IDs), or null to use the group's default upload again",
+          ),
+      })
+      .strict(),
+  ]),
   querySchema: z.never(),
   responseSchema: revisionResponse,
 };
@@ -710,7 +728,7 @@ export const postSavedGroupRevisionReopenValidator = {
     "Returns a previously discarded revision to `draft` status so it can be edited and published again. Only discarded revisions can be reopened.",
   tags: ["saved-group-revisions"],
   paramsSchema: revisionParamsStrict,
-  bodySchema: z.object({}).strict(),
+  bodySchema: z.never(),
   querySchema: z.never(),
   responseSchema: revisionResponse,
 };
@@ -725,7 +743,7 @@ export const postSavedGroupRevisionRecallReviewValidator = {
     "Pulls a revision in review (`pending-review`, `changes-requested`, or `approved`) back to `draft`, clearing existing reviews and disarming any auto-publish-on-approval.",
   tags: ["saved-group-revisions"],
   paramsSchema: revisionParamsStrict,
-  bodySchema: z.object({}).strict(),
+  bodySchema: z.never(),
   querySchema: z.never(),
   responseSchema: revisionResponse,
 };
@@ -739,7 +757,7 @@ export const postSavedGroupRevisionUndoReviewValidator = {
   description: `Retracts the calling user's own active \`approve\` or \`request-changes\` verdict, returning the revision to \`pending-review\`. Review comments stay in the log. Retracting a \`request-changes\` can leave the revision approved by someone else, in which case an armed auto-publish fires. ${REVIEW_VERDICT_NOTE}`,
   tags: ["saved-group-revisions"],
   paramsSchema: revisionParamsStrict,
-  bodySchema: z.object({}).strict(),
+  bodySchema: z.never(),
   querySchema: z.never(),
   responseSchema: revisionResponse,
 };

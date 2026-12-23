@@ -1,26 +1,91 @@
 import {
-  coverageToHoldoutSize,
   getAllowedHoldoutStageSources,
   getEnabledHoldoutEnvironments,
   getHoldoutLinkBlocker,
+  getHoldoutSizes,
+  getHoldoutSizesError,
   getHoldoutStage,
-  holdoutSizeToCoverage,
+  holdoutSizesToPhase,
   isHoldoutAvailableForProject,
   isHoldoutStageTransitionAllowed,
-  MAX_HOLDOUT_SIZE,
 } from "../../src/util/holdouts";
 
-describe("holdout size / coverage conversion", () => {
-  it("converts between holdoutSize and coverage", () => {
-    expect(holdoutSizeToCoverage(0.05)).toBe(0.1);
-    expect(coverageToHoldoutSize(0.1)).toBe(0.05);
-    expect(holdoutSizeToCoverage(MAX_HOLDOUT_SIZE)).toBe(1);
+describe("holdout sizes / phase conversion", () => {
+  it("reads a holdout stored before measurement sizes as an equal split", () => {
+    expect(
+      getHoldoutSizes({ coverage: 0.1, variationWeights: [0.5, 0.5] }),
+    ).toEqual({
+      holdoutSize: 0.05,
+      measurementSize: 0.05,
+    });
   });
 
-  it("round-trips", () => {
-    for (const size of [0.01, 0.03, 0.05, 0.07, 0.1, 0.15, 0.2, 0.33, 0.5]) {
-      expect(coverageToHoldoutSize(holdoutSizeToCoverage(size))).toBe(size);
+  it("round-trips without float error", () => {
+    const sizes = [0.01, 0.03, 0.05, 0.07, 0.1, 0.15, 0.2, 0.33, 0.5];
+    for (const holdoutSize of sizes) {
+      for (const measurementSize of sizes) {
+        expect(
+          getHoldoutSizes(
+            holdoutSizesToPhase({ holdoutSize, measurementSize }),
+          ),
+        ).toEqual({ holdoutSize, measurementSize });
+      }
     }
+  });
+});
+
+describe("getHoldoutSizesError", () => {
+  it.each([
+    [{ holdoutSize: 0.05, measurementSize: 0.2 }, null, []],
+    [{ holdoutSize: 0.5, measurementSize: 0.5 }, null, []],
+    [
+      { holdoutSize: 0, measurementSize: 0.05 },
+      "holdout size must be greater than 0",
+      ["holdoutSize"],
+    ],
+    [
+      { holdoutSize: NaN, measurementSize: 0.05 },
+      "holdout size must be greater than 0",
+      ["holdoutSize"],
+    ],
+    [
+      { holdoutSize: 0.6, measurementSize: 0.1 },
+      "more than 50%",
+      ["holdoutSize"],
+    ],
+    [
+      { holdoutSize: 0.05, measurementSize: 0 },
+      "measurement group size must be greater than 0",
+      ["measurementSize"],
+    ],
+    [
+      { holdoutSize: 0.05, measurementSize: NaN },
+      "measurement group size must be greater than 0",
+      ["measurementSize"],
+    ],
+    [
+      { holdoutSize: 0.3, measurementSize: 0.8 },
+      "more than 100%",
+      ["holdoutSize", "measurementSize"],
+    ],
+  ])("checks %o", (sizes, message, fields) => {
+    const error = getHoldoutSizesError(sizes);
+    if (message === null) {
+      expect(error).toBeNull();
+    } else {
+      expect(error?.message).toContain(message);
+      expect(error?.fields).toEqual(fields);
+    }
+  });
+
+  it("accepts sizes read back from a phase at the limits", () => {
+    expect(
+      getHoldoutSizesError(
+        getHoldoutSizes(
+          holdoutSizesToPhase({ holdoutSize: 0.5, measurementSize: 0.3 }),
+        ),
+      ),
+    ).toBeNull();
   });
 });
 

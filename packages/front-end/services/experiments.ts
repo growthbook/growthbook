@@ -1,6 +1,10 @@
 import {
+  ExperimentSnapshotAnalysis,
+  ExperimentSnapshotInterface,
   ExperimentSnapshotSettings,
   SnapshotMetric,
+  SnapshotStatusSummary,
+  SnapshotVariation,
 } from "shared/types/experiment-snapshot";
 import { DifferenceType, StatsEngine } from "shared/types/stats";
 import {
@@ -19,6 +23,7 @@ import {
 import {
   DataSourceInterfaceWithParams,
   DataSourcePipelineSettings,
+  DataSourceSettings,
   ExposureQuery,
 } from "shared/types/datasource";
 import cloneDeep from "lodash/cloneDeep";
@@ -37,6 +42,7 @@ import {
 import {
   ExperimentMetricDefinition,
   getAllMetricIdsFromExperiment,
+  getNewMetricsUpdate,
   getClusterExperimentMetricEligibility,
   getEqualWeights,
   getFunnelStepMetric,
@@ -46,8 +52,11 @@ import {
   hasEnoughData,
   isFactFunnelMetric,
   isFactMetric,
+  isFactMetricJoinable,
+  isMetricJoinable,
   isMetricGroupId,
   isRatioMetric,
+  isScalableClusterSubUnitMetric,
   isSubUnitClusterMetric,
   isSuspiciousUplift,
   quantileMetricType,
@@ -244,9 +253,88 @@ export type ExperimentTableRow = {
   // parent row this equals its label; child rows (e.g. funnel steps) carry it
   // because their label is the step name, not the dimension value.
   dimensionValue?: string;
+  // Which dimension that value came from, where rows mix several.
+  dimensionId?: string;
+  variationIndexes?: number[];
+  isOverallRow?: boolean;
   isHiddenByFilter?: boolean;
   labelOnly?: boolean;
+  showAllValues?: number;
+  newMetricState?: NewMetricRowState;
 };
+
+export type NewMetricRowState =
+  | { status: "notComputed" }
+  | { status: "running" }
+  | { status: "failed"; error: string | null };
+
+export function getUnjoinableMetricIds({
+  metricIds,
+  getExperimentMetricById,
+  getFactTableById,
+  userIdType,
+  datasourceSettings,
+}: {
+  metricIds: string[];
+  getExperimentMetricById: (id: string) => ExperimentMetricDefinition | null;
+  getFactTableById: Parameters<typeof isFactMetricJoinable>[2];
+  userIdType: string | undefined;
+  datasourceSettings: DataSourceSettings | undefined;
+}): Set<string> {
+  if (!userIdType || !datasourceSettings) return new Set();
+  return new Set(
+    metricIds.filter((id) => {
+      const metric = getExperimentMetricById(id);
+      if (!metric) return false;
+      return !(isFactMetric(metric)
+        ? isFactMetricJoinable(
+            metric,
+            userIdType,
+            getFactTableById,
+            datasourceSettings,
+          )
+        : isMetricJoinable(
+            metric.userIdTypes || [],
+            userIdType,
+            datasourceSettings,
+          ));
+    }),
+  );
+}
+
+/**
+ * Rows for the metrics added after the current results: being computed while
+ * an update that includes them runs, failed when the new-metrics update that
+ * included them failed, otherwise not computed yet.
+ */
+export function getNewMetricRowStates({
+  newMetricIds,
+  latest,
+}: {
+  newMetricIds: readonly string[];
+  latest: Pick<
+    SnapshotStatusSummary,
+    "type" | "status" | "error" | "updateScope"
+  > | null;
+}): Map<string, NewMetricRowState> {
+  const newMetricsUpdate = latest ? getNewMetricsUpdate(latest) : null;
+  const getState = (metricId: string): NewMetricRowState => {
+    if (latest?.status === "running") {
+      return !newMetricsUpdate ||
+        newMetricsUpdate.queriedMetricIds.includes(metricId)
+        ? { status: "running" }
+        : { status: "notComputed" };
+    }
+    if (
+      latest?.status === "error" &&
+      newMetricsUpdate?.queriedMetricIds.includes(metricId)
+    ) {
+      return { status: "failed", error: latest.error ?? null };
+    }
+    return { status: "notComputed" };
+  };
+  return new Map(newMetricIds.map((id) => [id, getState(id)]));
+}
 
 /**
  * A funnel expands into its steps in a results table; its slices are per-step
@@ -702,7 +790,7 @@ export type RowResults = {
   hasData: boolean;
   enoughData: boolean;
   enoughDataMeta: EnoughDataMeta;
-  hasScaledImpact: boolean;
+  scaledImpactEligible: boolean;
   significant: boolean;
   significantUnadjusted: boolean;
   significantReason: string;
@@ -782,11 +870,10 @@ export function getRowResults({
     maximumFractionDigits: 2,
   });
 
-  // Subunit cluster metrics are analyzed as ratios, which can't be scaled.
-  const hasScaledImpact =
-    !isRatioMetric(metric, denominator) &&
-    !quantileMetricType(metric) &&
-    !(clusterSettings && isSubUnitClusterMetric(metric, clusterSettings));
+  const scaledImpactEligible =
+    clusterSettings && isSubUnitClusterMetric(metric, clusterSettings)
+      ? isScalableClusterSubUnitMetric(metric, clusterSettings)
+      : !isRatioMetric(metric, denominator) && !quantileMetricType(metric);
   const metricSampleSize = getMetricSampleSize(
     baseline,
     stats,
@@ -963,7 +1050,7 @@ export function getRowResults({
     hasData,
     enoughData,
     enoughDataMeta,
-    hasScaledImpact,
+    scaledImpactEligible,
     significant,
     significantUnadjusted,
     significantReason,
@@ -1095,7 +1182,7 @@ export function convertExperimentToTemplate(
   return template;
 }
 
-export function datasourceHasWritableEphemeralPipeline(
+export function datasourceHasWritablePipeline(
   datasource: DataSourceInterfaceWithParams | null | undefined,
   hasPipelineModeFeature: boolean,
 ): boolean {
@@ -1103,9 +1190,36 @@ export function datasourceHasWritableEphemeralPipeline(
   return (
     !!datasource?.properties?.supportsWritingTables &&
     !!pipelineSettings?.allowWriting &&
-    pipelineSettings?.mode === "ephemeral" &&
     !!pipelineSettings?.writeDataset &&
     hasPipelineModeFeature
+  );
+}
+
+export function datasourceHasWritableEphemeralPipeline(
+  datasource: DataSourceInterfaceWithParams | null | undefined,
+  hasPipelineModeFeature: boolean,
+): boolean {
+  return (
+    datasource?.settings?.pipelineSettings?.mode === "ephemeral" &&
+    datasourceHasWritablePipeline(datasource, hasPipelineModeFeature)
+  );
+}
+
+export function getFindingsSnapshot(
+  dimensionless: ExperimentSnapshotInterface | undefined,
+  snapshot: ExperimentSnapshotInterface | undefined,
+): ExperimentSnapshotInterface | undefined {
+  const candidate = dimensionless ?? snapshot;
+  return candidate && !candidate.dimension ? candidate : undefined;
+}
+
+export function getFindingsAnalysis(
+  findingsSnapshot: ExperimentSnapshotInterface | undefined,
+): ExperimentSnapshotAnalysis | null {
+  return (
+    (findingsSnapshot?.analyses ?? []).find(
+      (a) => (a.settings?.dimensions ?? []).length === 0,
+    ) ?? null
   );
 }
 
@@ -1668,4 +1782,24 @@ export function getClusterSubUnitsLabel(
     return undefined;
   }
   return getUnitDisplayName(settings?.clusterSubUnitIdentifier);
+}
+
+/**
+ * Mirrors how each variation's unit count is the max across its metrics, using
+ * the subunit counts of metrics rolled up from the subunit. Null when none has one.
+ */
+export function getResultsSubUnitTotal(
+  variations: SnapshotVariation[],
+): number | null {
+  let total = 0;
+  let found = false;
+  for (const variation of variations) {
+    const subUnits = Math.max(
+      0,
+      ...Object.values(variation.metrics).map((m) => m.stats?.sub_count ?? 0),
+    );
+    if (subUnits) found = true;
+    total += subUnits;
+  }
+  return found ? total : null;
 }

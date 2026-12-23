@@ -16,7 +16,8 @@ import {
   SDKAttributeSchema,
 } from "shared/types/organization";
 import { FeatureDefinition } from "shared/types/sdk";
-import { ConditionInterface } from "@growthbook/growthbook";
+import { ConditionInterface, GrowthBook } from "@growthbook/growthbook";
+import { holdoutSizesToPhase } from "shared/util";
 import {
   getSDKCapabilities,
   savedGroupFormatFromConnection,
@@ -35,6 +36,7 @@ import {
   type ConnectionPayloadOptions,
 } from "back-end/src/services/features";
 import { getFeatureDefinition } from "back-end/src/util/features";
+import { toApiHoldout } from "back-end/src/models/HoldoutModel";
 
 jest.mock("back-end/src/models/VisualChangesetModel", () => ({
   getAllCbVisualExperiments: jest.fn().mockResolvedValue([]),
@@ -1363,6 +1365,87 @@ describe("SDK payload generation (scenario-specific)", () => {
       // No project filter → parent in scope → prerequisite evaluates correctly → child included
       expect(Object.keys(outBoth.features)).toContain("child");
       expect(Object.keys(outBoth.features)).toContain("parent");
+    });
+
+    it("includeReferencedPrerequisites carries only the parents the connection's environment gates on", async () => {
+      const envs = ["production", "development"];
+      const flag = (
+        id: string,
+        project: string,
+        rules: Partial<FeatureRule>[],
+      ): FeatureInterface =>
+        ({
+          id,
+          project,
+          organization: "org-1",
+          owner: "",
+          description: "",
+          valueType: "boolean",
+          defaultValue: "true",
+          version: 1,
+          archived: false,
+          dateCreated: new Date(),
+          dateUpdated: new Date(),
+          environmentSettings: Object.fromEntries(
+            envs.map((env) => [env, { enabled: true }]),
+          ),
+          rules: rules.map((rule, i) => ({
+            id: `${id}_rule_${i}`,
+            type: "force",
+            value: "true",
+            enabled: true,
+            allEnvironments: true,
+            ...rule,
+          })),
+        }) as unknown as FeatureInterface;
+      const gatedOn = (parent: string, environment: string) => ({
+        allEnvironments: false,
+        environments: [environment],
+        prerequisites: [{ id: parent, condition: '{"value": true}' }],
+      });
+      // A rule keeps each parent conditional, so its gate isn't folded away.
+      const parent = (id: string, project: string) =>
+        flag(id, project, [{ value: "false", condition: '{"country":"FR"}' }]);
+
+      const data = minimalRawData({
+        features: [
+          flag("child", "p1", [
+            gatedOn("prod_parent", "production"),
+            gatedOn("dev_parent", "development"),
+          ]),
+          parent("prod_parent", "p2"),
+          parent("dev_parent", "p3"),
+        ],
+      });
+      const build = (environment: string) =>
+        buildSDKPayloadForConnection({
+          context: minimalContext(),
+          connection: {
+            capabilities: ["prerequisites", "bucketingV2"],
+            environment,
+            projects: ["p1"],
+            includeReferencedPrerequisites: true,
+          },
+          data,
+        });
+
+      const production = await build("production");
+      const development = await build("development");
+
+      expect(Object.keys(production.features).sort()).toEqual([
+        "child",
+        "prod_parent",
+      ]);
+      expect(production.features.child.rules).toMatchObject([
+        { parentConditions: [{ id: "prod_parent" }] },
+      ]);
+      expect(Object.keys(development.features).sort()).toEqual([
+        "child",
+        "dev_parent",
+      ]);
+      expect(development.features.child.rules).toMatchObject([
+        { parentConditions: [{ id: "dev_parent" }] },
+      ]);
     });
 
     it("holdouts + capabilities: holdout rule on feature only when prerequisites capability", async () => {
@@ -2724,6 +2807,90 @@ describe("generateHoldoutsPayload saved groups", () => {
   it("leaves a condition with no saved groups alone", () => {
     expect(conditionFor(V2, JSON.stringify({ country: "US" }))).toEqual({
       country: "US",
+    });
+  });
+});
+
+describe("toApiHoldout hashing config", () => {
+  const holdout = {
+    id: "ho_1",
+    projects: [],
+    dateCreated: new Date(),
+    dateUpdated: new Date(),
+    environmentSettings: {},
+    linkedFeatures: {},
+    linkedExperiments: {},
+  } as unknown as HoldoutInterface;
+
+  const experimentWith = (seed?: string) =>
+    ({
+      type: "holdout",
+      trackingKey: "ho-key",
+      hashAttribute: "id",
+      tags: [],
+      goalMetrics: [],
+      secondaryMetrics: [],
+      variations: [
+        { id: "v0", key: "0", name: "Holdout" },
+        { id: "v1", key: "1", name: "Treatment" },
+      ],
+      phases: [
+        { coverage: 0.1, variationWeights: [0.5, 0.5], seed, condition: "{}" },
+      ],
+    }) as unknown as ExperimentInterface;
+
+  it.each([["own-seed"], [undefined]])(
+    "matches the $holdout rule the SDK payload emits (seed %s)",
+    (seed) => {
+      const experiment = experimentWith(seed);
+      const rule = generateHoldoutsPayload({
+        holdoutsMap: new Map([
+          ["ho_1", { holdout, holdoutExperiment: experiment }],
+        ]),
+        groupMap: new Map(),
+      })["$holdout:ho_1"].rules?.[0];
+      const api = toApiHoldout(holdout, experiment, []);
+
+      expect(api.seed).toBe(seed ?? "ho-key");
+      expect(api.seed).toBe(rule?.seed ?? rule?.key);
+      expect(api.hashAttribute).toBe(rule?.hashAttribute);
+      expect(api.hashVersion).toBe(rule?.hashVersion);
+      expect(api.coverage).toBe(rule?.coverage);
+      expect(api.holdoutSize).toBe(0.05);
+      expect(api.trafficSplit.map((t) => t.weight)).toEqual(rule?.weights);
+      expect(api.trafficSplit.map((t) => t.variationId)).toEqual(["v0", "v1"]);
+    },
+  );
+
+  it("puts the stored share of traffic in each group when the SDK evaluates the rule", () => {
+    const experiment = experimentWith("own-seed");
+    experiment.phases[0] = {
+      ...experiment.phases[0],
+      ...holdoutSizesToPhase({ holdoutSize: 0.05, measurementSize: 0.2 }),
+    };
+    const features = generateHoldoutsPayload({
+      holdoutsMap: new Map([
+        ["ho_1", { holdout, holdoutExperiment: experiment }],
+      ]),
+      groupMap: new Map(),
+    });
+
+    const users = 20000;
+    const counts: Record<string, number> = {};
+    for (let i = 0; i < users; i++) {
+      const gb = new GrowthBook({ features, attributes: { id: `u_${i}` } });
+      const value = gb.getFeatureValue("$holdout:ho_1", "");
+      counts[value] = (counts[value] ?? 0) + 1;
+    }
+
+    const share = (value: string) => counts[value] / users;
+    expect(Math.abs(share("holdoutcontrol") - 0.05)).toBeLessThan(0.01);
+    expect(Math.abs(share("holdouttreatment") - 0.2)).toBeLessThan(0.01);
+    expect(Math.abs(share("genpop") - 0.75)).toBeLessThan(0.01);
+    expect(toApiHoldout(holdout, experiment, [])).toMatchObject({
+      holdoutSize: 0.05,
+      measurementSize: 0.2,
+      coverage: 0.25,
     });
   });
 });
