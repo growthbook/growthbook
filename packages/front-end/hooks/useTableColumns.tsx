@@ -283,7 +283,9 @@ export function useTableColumns<TRow>({
             own !== undefined &&
             w >= own &&
             w <= own + fillExtra;
-          if (!inFill) setWidth(col.id, w);
+          // Nothing re-renders then, so undo the drag's preview by hand.
+          if (inFill) previewWidth(col.id, own);
+          else setWidth(col.id, w);
         }}
         setLiveWidth={(w) => previewWidth(col.id, w)}
       />
