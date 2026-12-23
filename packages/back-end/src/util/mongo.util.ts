@@ -11,6 +11,11 @@ import type { Document as MongooseDocument } from "mongoose";
 import mongoose from "mongoose";
 import { promiseAllChunks } from "./promise";
 
+// Mongoose 7+ passes unknown filter paths to the driver by default; we strip them.
+export function setMongooseDefaults() {
+  mongoose.set("strictQuery", true);
+}
+
 /**
  * Assists in migrating any field options that MongoDB has changed between major versions 3 and 4.
  * Replaces the query with an equivalent where keys that can be mapped 1-to-1 are replaced with their new values.
@@ -38,11 +43,7 @@ import { promiseAllChunks } from "./promise";
  *  - domainsEnabled: is no longer documented
  *  - bufferMaxEntries: is no longer documented
  *
- * Drivers 6 and 7 reject URIs that driver 4 accepted: the ssl* aliases, the legacy logger options,
- * some no-ops, repeated options, and boolean values other than an exact `true`/`false`. Option names match in any case,
- * as the driver reads them. The ssl* options map to their tls* names. Separate sslCert and sslKey files
- * come back as `tlsFiles` for the caller to pass as connect options, since tlsCertificateKeyFile takes
- * one PEM holding both.
+ * Separate sslCert/sslKey files come back as `tlsFiles`: tlsCertificateKeyFile takes one PEM holding both.
  */
 export const getConnectionStringWithDeprecatedKeysMigrated = (
   uri: string,

@@ -44,7 +44,7 @@ export const getAgendaInstance = (): Agenda => {
 
     agendaInstance = new Agenda({
       backend,
-      // Like agenda 5, run a job this process saves now without waiting for the next poll
+      // Run a job this process saves now instead of waiting for the next poll
       notificationChannel: new InMemoryNotificationChannel(),
       defaultLockLimit: parseEnvInt(
         process.env.GB_AGENDA_DEFAULT_LOCK_LIMIT,
@@ -53,7 +53,7 @@ export const getAgendaInstance = (): Agenda => {
       ),
       defaultLockLifetime: 10 * 60 * 1000, // 10 minutes
     });
-    // Agenda's own listener swallows these; agenda 5 surfaced them as unhandled rejections
+    // Agenda's own listener swallows these, so nothing else would report them
     agendaInstance.on("error", (err) => logger.error({ err }, "Agenda error"));
     const originalDefine = agendaInstance.define.bind(agendaInstance);
 

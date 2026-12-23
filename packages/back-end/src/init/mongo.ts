@@ -2,10 +2,12 @@ import { readFileSync } from "fs";
 import mongoose, { ConnectOptions } from "mongoose";
 import { MONGODB_URI } from "back-end/src/util/secrets";
 import { logger } from "back-end/src/util/logger";
-import { getConnectionStringWithDeprecatedKeysMigrated } from "back-end/src/util/mongo.util";
+import {
+  getConnectionStringWithDeprecatedKeysMigrated,
+  setMongooseDefaults,
+} from "back-end/src/util/mongo.util";
 
-// Mongoose 7 defaults this to false; keep stripping unknown filter paths as 6 did.
-mongoose.set("strictQuery", true);
+setMongooseDefaults();
 
 // The driver names the server's version and the minimum it supports
 function throwIfServerTooOld(e: unknown) {
