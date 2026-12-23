@@ -124,6 +124,28 @@ export type ApiRampMonitoringConfigInput = z.infer<
   typeof apiRampMonitoringConfigInput
 >;
 
+const identifierFromHashAttribute = z
+  .boolean()
+  .optional()
+  .describe(
+    "Analyze each rule by the identifier linked to its hash attribute. The stored assignment query and identifier are used when the link is missing or unclear.",
+  );
+
+export const rampTemplateMonitoringConfig = rampMonitoringConfig.extend({
+  identifierFromHashAttribute,
+});
+export type RampTemplateMonitoringConfig = z.infer<
+  typeof rampTemplateMonitoringConfig
+>;
+export const apiRampTemplateMonitoringConfig = apiRampMonitoringConfig.extend({
+  identifierFromHashAttribute,
+});
+export const apiRampTemplateMonitoringConfigInput =
+  apiRampMonitoringConfigInput.extend({ identifierFromHashAttribute });
+export type ApiRampTemplateMonitoringConfigInput = z.infer<
+  typeof apiRampTemplateMonitoringConfigInput
+>;
+
 export const rampStepAction = z.object({
   targetType: z.literal("feature-rule"),
   targetId: z.string(),
@@ -288,6 +310,18 @@ export const rampScheduleValidator = baseSchema
         ]),
       })
       .nullish(),
+    // Failed attempts since the last clean scheduler tick; the scheduler waits
+    // until `retryAt` between them and pauses the schedule once they run out.
+    // `heldSince` is how far the step timers have been pushed back: time spent
+    // failing counts like a pause.
+    stepFailure: z
+      .object({
+        attempts: z.number().int(),
+        lastError: z.string(),
+        retryAt: z.date(),
+        heldSince: z.date(),
+      })
+      .nullish(),
 
     lockdownConfig: lockdownConfigSchema.optional(),
 
@@ -442,6 +476,17 @@ export function isAwaitingApproval(schedule: {
   );
 }
 
+// The failed step the scheduler is retrying; a finished schedule has nothing
+// left to retry.
+export function getRampRetry<F>(schedule: {
+  status: RampScheduleStatus;
+  stepFailure?: F | null;
+}): F | null {
+  return isTerminalRampScheduleStatus(schedule.status)
+    ? null
+    : (schedule.stepFailure ?? null);
+}
+
 /**
  * Whether the current step is *ready* to be approved right now.
  *
@@ -529,7 +574,7 @@ export const rampScheduleTemplateValidator = baseSchema.extend({
   endPatch: templateEndPatchValidator.optional(),
   official: z.boolean().optional(),
   lockdownConfig: lockdownConfigSchema.optional(),
-  monitoringConfig: rampMonitoringConfig.nullish(),
+  monitoringConfig: rampTemplateMonitoringConfig.nullish(),
   // Manual display/priority order within the org. Lower sorts first; the first
   // official template in this order is used as the editor default.
   order: z.number(),
@@ -599,7 +644,7 @@ export const apiRampScheduleTemplateValidator = namedSchema(
     steps: z.array(apiTemplateRampStep),
     endPatch: templateEndPatchValidator.optional(),
     official: z.boolean().optional(),
-    monitoringConfig: apiRampMonitoringConfig.nullish(),
+    monitoringConfig: apiRampTemplateMonitoringConfig.nullish(),
     lockdownConfig: lockdownConfigSchema.nullish(),
     order: z
       .number()
@@ -730,6 +775,21 @@ export const apiRampScheduleInterface = namedSchema(
       ),
     lastRollbackAt: z.iso.datetime().nullish(),
     lastRollbackReason: z.string().nullish(),
+    stepFailure: z
+      .object({
+        attempts: z
+          .number()
+          .int()
+          .describe("Failed attempts since the last clean pass."),
+        lastError: z.string().describe("The most recent attempt's error."),
+        retryAt: z.iso
+          .datetime()
+          .describe("When the scheduler makes the next attempt."),
+      })
+      .nullish()
+      .describe(
+        "Set while the scheduler is retrying a failed step. The schedule holds at its current step and pauses once the retries run out. Use `/actions/retry` to make the next attempt now.",
+      ),
     monitoringStatus: z
       .object({
         safeRolloutId: z.string().nullish(),

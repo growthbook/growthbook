@@ -1,11 +1,12 @@
 import { FC, useState } from "react";
-import { Box, Flex, Text } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import { DecisionCriteriaData } from "shared/types/experiment";
 import { PRESET_DECISION_CRITERIAS } from "shared/enterprise";
 import { useForm } from "react-hook-form";
 import Callout from "@/ui/Callout";
+import Text from "@/ui/Text";
 import useApi from "@/hooks/useApi";
-import { Select, SelectItem } from "@/ui/Select";
+import SelectField from "@/components/Forms/SelectField";
 import { useDecisionCriteriaForm } from "@/hooks/useDecisionCriteriaForm";
 import DecisionCriteriaModalContent from "@/components/DecisionCriteria/DecisionCriteriaModalContent";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
@@ -64,32 +65,39 @@ const DecisionCriteriaSelectorModal: FC<DecisionCriteriaSelectorModalProps> = ({
       size="lg"
     >
       <Flex direction="column" gap="4">
-        <Box mb="2">
-          <Flex justify="between" align="center" mb="2">
-            <Text as="label" weight="bold">
-              Select Decision Criteria
-            </Text>
-          </Flex>
-          <Select
-            value={selectedCriteria?.id || ""}
-            setValue={(value) => {
-              setSelectedCriteria(
-                decisionCriterias.find((c) => c.id === value),
-              );
-              form.setValue("decisionCriteriaId", value);
-            }}
-            size="md"
-          >
-            {decisionCriterias.map((criteria) => (
-              <SelectItem key={criteria.id} value={criteria.id}>
-                <Text weight="bold">{criteria.name}</Text>
-                {criteria.description ? (
-                  <Text color="gray">{`: ${criteria.description}`}</Text>
+        <SelectField
+          label="Select decision criteria"
+          legacyLabelFormatting={false}
+          size="md"
+          sort={false}
+          isSearchable={false}
+          value={selectedCriteria?.id || ""}
+          onChange={(value) => {
+            setSelectedCriteria(decisionCriterias.find((c) => c.id === value));
+            form.setValue("decisionCriteriaId", value);
+          }}
+          options={decisionCriterias.map((c) => ({
+            label: c.name,
+            value: c.id,
+          }))}
+          formatOptionLabel={({ value }, { context }) => {
+            const criteria = decisionCriterias.find((c) => c.id === value);
+            // In the field, a line each, cut short; in the menu, in full.
+            const inField = context === "value";
+            return (
+              <Box py={inField ? "2" : undefined}>
+                <Text as="div" weight="semibold" truncate={inField}>
+                  {criteria?.name}
+                </Text>
+                {criteria?.description ? (
+                  <Text as="div" color="text-mid" truncate={inField}>
+                    {criteria.description}
+                  </Text>
                 ) : null}
-              </SelectItem>
-            ))}
-          </Select>
-        </Box>
+              </Box>
+            );
+          }}
+        />
 
         {selectedCriteria && (
           <>
@@ -100,6 +108,7 @@ const DecisionCriteriaSelectorModal: FC<DecisionCriteriaSelectorModalProps> = ({
             <DecisionCriteriaModalContent
               decisionCriteriaFormProps={decisionCriteriaFormProps}
               editable={false}
+              showNameAndDescription={false}
             />
           </>
         )}

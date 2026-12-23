@@ -764,6 +764,7 @@ export const AI_PROMPT_TYPES = [
   "chat-autocomplete",
   "experiment-quality",
   "experiment-quality-summary",
+  "chat-compaction",
 ] as const;
 export type AIPromptType = (typeof AI_PROMPT_TYPES)[number];
 
@@ -815,6 +816,7 @@ export const AI_PROMPT_DEFAULTS: Record<AIPromptType, string> = {
     "You summarize an A/B test experiment's quality score in one short, plain sentence of at most 15 words." +
     '\nName its main strength, if any, then its biggest problems, for example: "Well documented, but the analysis changed mid-run and the hypothesis is vague."' +
     "\nMention at most two problems. Use only the facts given. Don't mention points, scores or check names.",
+  "chat-compaction": "", // Always uses the default prompt set in conversation-compaction.ts
 };
 
 // Prompt types that have default values and can be customized by users

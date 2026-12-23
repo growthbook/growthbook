@@ -2,7 +2,8 @@ import mongoose from "mongoose";
 import { omit } from "lodash";
 import { QueryInterface, QueryStatistics, QueryType } from "shared/types/query";
 import { QueryLanguage } from "shared/types/datasource";
-import { ApiQuery } from "shared/validators";
+import { ApiQuery, queryStatusValidator } from "shared/validators";
+import { PRODUCT_ANALYTICS_RETENTION_QUERY_TYPES } from "shared/constants";
 import { QUERY_CACHE_TTL_MINS } from "back-end/src/util/secrets";
 import { generateId } from "back-end/src/util/uuid";
 import { logger } from "back-end/src/util/logger";
@@ -58,6 +59,9 @@ const querySchema = new mongoose.Schema({
 });
 
 querySchema.index({ organization: 1, datasource: 1, status: 1, createdAt: -1 });
+// Not a TTL: the collection is shared with experiment queries, and deleting a
+// query must also delete its sqlresultchunks
+querySchema.index({ organization: 1, queryType: 1, createdAt: 1 });
 
 type QueryDocument = mongoose.Document & QueryInterface;
 
@@ -120,6 +124,26 @@ export async function getQueryById(
     id: id,
   });
   return doc ? toInterface(doc) : null;
+}
+
+export async function getQueriesByDatasource(
+  organization: string,
+  datasource: string,
+  limit: number = 50,
+) {
+  // Results aren't returned and can be large
+  const docs = await QueryModel.find(
+    {
+      organization,
+      datasource,
+      // Every status, so the status-first index can merge-sort by createdAt
+      status: { $in: queryStatusValidator.options },
+    },
+    { result: 0, rawResult: 0 },
+  )
+    .limit(limit)
+    .sort({ createdAt: -1 });
+  return docs.map((doc) => toInterface(doc));
 }
 
 // Queries still in flight; querylogs only gets a row once a query finishes
@@ -585,6 +609,48 @@ export async function createCompletedQuery(
   }
 }
 
+export async function dangerousFindExpiredProductAnalyticsQueriesForOrgs(
+  organizations: string[],
+  cutoff: Date,
+  limit: number,
+): Promise<{ id: string; organization: string }[]> {
+  const docs = await QueryModel.find(
+    {
+      organization: { $in: organizations },
+      queryType: { $in: PRODUCT_ANALYTICS_RETENTION_QUERY_TYPES },
+      createdAt: { $lt: cutoff },
+    },
+    { id: 1, organization: 1, _id: 0 },
+  )
+    .limit(limit)
+    .lean<{ id: string; organization: string }[]>();
+  return docs.map((d) => ({ id: d.id, organization: d.organization }));
+}
+
+export async function dangerousGetOldestProductAnalyticsQueryDateForOrgs(
+  organizations: string[],
+): Promise<Date | null> {
+  const doc = await QueryModel.findOne(
+    {
+      organization: { $in: organizations },
+      queryType: { $in: PRODUCT_ANALYTICS_RETENTION_QUERY_TYPES },
+    },
+    { createdAt: 1, _id: 0 },
+  )
+    .sort({ createdAt: 1 })
+    .lean<{ createdAt: Date }>();
+  return doc?.createdAt ?? null;
+}
+
+export async function dangerousDeleteQueriesByIds(
+  organization: string,
+  ids: string[],
+): Promise<number> {
+  if (!ids.length) return 0;
+  const res = await QueryModel.deleteMany({ organization, id: { $in: ids } });
+  return res.deletedCount ?? 0;
+}
+
 export function toQueryApiInterface(query: QueryInterface): ApiQuery {
   return {
     id: query.id,
@@ -595,7 +661,9 @@ export function toQueryApiInterface(query: QueryInterface): ApiQuery {
     queryType: query.queryType || "",
     createdAt: query.createdAt?.toISOString() || "",
     startedAt: query.startedAt?.toISOString() || "",
+    finishedAt: query.finishedAt?.toISOString() ?? null,
     status: query.status,
+    error: query.error || null,
     externalId: query.externalId ? query.externalId : "",
     dependencies: query.dependencies ? query.dependencies : [],
     runAtEnd: query.runAtEnd ? query.runAtEnd : false,

@@ -7,8 +7,8 @@ import {
   isRemoteGroupSupportedAttribute,
 } from "shared/util";
 import { isInternalAttributeName } from "shared/constants";
-import { some } from "lodash";
-import { PiPlusCircleBold, PiXBold, PiTextAa } from "react-icons/pi";
+import { some, uniq } from "lodash";
+import { PiPlusCircleBold, PiXBold } from "react-icons/pi";
 import clsx from "clsx";
 import format from "date-fns/format";
 import { Box, Flex, IconButton, Separator } from "@radix-ui/themes";
@@ -16,6 +16,7 @@ import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 import Switch from "@/ui/Switch";
 import {
+  AttributeData,
   Condition,
   condToJson,
   jsonToConds,
@@ -45,6 +46,13 @@ import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
 import RadioGroup from "@/ui/RadioGroup";
 import RemoteGroupNotLoadedWarning from "@/components/SavedGroups/RemoteGroupNotLoadedWarning";
+import CaseInsensitiveToggle from "@/components/Features/CaseInsensitiveToggle";
+import {
+  describeJsonWarning,
+  describeRowWarning,
+  getConditionWarnings,
+  getJsonConditionRows,
+} from "@/services/conditionWarnings";
 import SDKCapabilityWarning from "./SDKCapabilityWarning";
 import {
   OperatorOption,
@@ -131,6 +139,29 @@ function useScopedAttributes(
     );
     return { attributes, attributeSchema };
   }, [allAttributes, scopedSchema, allSchema, referencedKey]);
+}
+
+function isSavedGroupField(field: string): boolean {
+  return field === "$savedGroups" || field === "$notSavedGroups";
+}
+
+function describeConditionSubject(field: string): string {
+  return isSavedGroupField(field)
+    ? "Saved Group condition"
+    : `${field} condition`;
+}
+
+function getJsonConditionWarnings(
+  json: string,
+  attributes: Map<string, AttributeData>,
+): string[] {
+  return uniq(
+    getJsonConditionRows(json, attributes).flatMap((conds) =>
+      [...getConditionWarnings(conds, attributes)].map(([i, warning]) =>
+        describeJsonWarning(warning, describeConditionSubject(conds[i].field)),
+      ),
+    ),
+  );
 }
 
 export function operatorSupportsCaseInsensitive(operator: string): boolean {
@@ -277,6 +308,11 @@ export default function ConditionInput({
     ]);
   }, [showAddRemoveSelector, addRemoveValue, conds, attributeSchema]);
 
+  const jsonWarnings = useMemo(
+    () => (advanced ? getJsonConditionWarnings(value, attributes) : []),
+    [advanced, value, attributes],
+  );
+
   const usingDisabledEqualityAttributes = conds.some((cond) =>
     cond.some((c) => !!attributes.get(c.field)?.disableEqualityConditions),
   );
@@ -292,13 +328,16 @@ export default function ConditionInput({
 
     const combinedHelpText = (
       <>
-        <div>JSON format using MongoDB query syntax.</div>
-        {hasSecureAttributes && (
-          <HelperText status="warning" mt="2">
-            Secure attribute hashing not guaranteed to work for complicated
-            rules
+        <div>
+          JSON format using MongoDB query syntax.
+          {hasSecureAttributes &&
+            " Secure attribute hashing is not guaranteed to work for complicated rules."}
+        </div>
+        {jsonWarnings.map((warning) => (
+          <HelperText key={warning} status="warning" mt="2">
+            {warning}
           </HelperText>
-        )}
+        ))}
         <CaseInsensitiveRegexWarning value={value} project={project} />
       </>
     );
@@ -713,12 +752,21 @@ function ConditionAndGroupInput({
     if (changed) setConds(next);
   }, [conds, attributes, setConds]);
 
+  const warnings = useMemo(
+    () => getConditionWarnings(conds, attributes),
+    [conds, attributes],
+  );
+
   const listOperators = ["$in", "$nin", "$ini", "$nini"];
 
   return (
     <>
       {conds.flatMap(({ field, operator, value }, i) => {
         const attribute = attributes.get(field);
+        const warning = warnings.get(i);
+        const warningText =
+          warning &&
+          describeRowWarning(warning, i, describeConditionSubject(field));
 
         const handleCondsChange = (value: string, name: string) => {
           const newConds = [...conds];
@@ -748,6 +796,7 @@ function ConditionAndGroupInput({
             disabled={disabled}
             withRadixThemedPortal
             extraIndicator={props.attributeSelectIndicator}
+            outlineStyle={warning ? "warning" : undefined}
             value={field}
             options={
               props.allowNestedSavedGroups
@@ -833,7 +882,7 @@ function ConditionAndGroupInput({
           />
         );
 
-        if (field === "$savedGroups" || field === "$notSavedGroups") {
+        if (isSavedGroupField(field)) {
           const groupOptions = savedGroups
             .filter((g) => g.id !== props.excludeSavedGroupId)
             .filter(
@@ -883,6 +932,7 @@ function ConditionAndGroupInput({
                 )
               }
               attributeSlot={fieldSelector}
+              warning={warningText}
               valueSlot={
                 <Box style={{ flexBasis: "100%", minWidth: 0 }}>
                   <MultiSelectField
@@ -893,7 +943,6 @@ function ConditionAndGroupInput({
                     onChange={handleListChange}
                     name="value"
                     formatOptionLabel={formatSavedGroupOptionLabel}
-                    valueTitles={false}
                     required
                   />
                   {field === "$notSavedGroups" &&
@@ -1039,63 +1088,40 @@ function ConditionAndGroupInput({
               )
             }
             attributeSlot={fieldSelector}
+            warning={warningText}
             operatorSlot={
-              <Flex gap="3" align="start">
-                <Box flexGrow="1">
-                  <SelectField
-                    size="legacy"
-                    disabled={disabled}
-                    value={getDisplayOperator(operator)}
-                    name="operator"
-                    options={operatorOptions}
-                    sort={false}
-                    formatOptionLabel={
-                      formatOperatorLabel as FormatOptionLabelType
-                    }
-                    onChange={(v) => {
-                      const newOperator = withOperatorCaseInsensitivity(
-                        v,
-                        isCaseInsensitiveOperator(operator),
-                      );
-                      handleCondsChange(newOperator, "operator");
-                    }}
-                  />
-                </Box>
-                {operatorSupportsCaseInsensitive(operator) &&
-                  datatypeSupportsCaseInsensitive(attribute?.datatype) && (
-                    <Tooltip
-                      content={`Case insensitive: ${isCaseInsensitiveOperator(operator) ? "ON" : "OFF"}`}
-                    >
-                      <IconButton
-                        type="button"
-                        disabled={disabled}
-                        variant={
-                          isCaseInsensitiveOperator(operator) ? "soft" : "ghost"
-                        }
-                        size="2"
-                        radius="medium"
-                        onClick={() => {
-                          const newOperator = withOperatorCaseInsensitivity(
-                            getDisplayOperator(operator),
-                            !isCaseInsensitiveOperator(operator),
-                          );
-                          handleCondsChange(newOperator, "operator");
-                        }}
-                        style={{
-                          width: 36,
-                          height: 36,
-                          padding: 0,
-                          flexShrink: 0,
-                          alignSelf: "center",
-                          marginLeft: -4,
-                          marginRight: -4,
-                        }}
-                      >
-                        <PiTextAa size={18} />
-                      </IconButton>
-                    </Tooltip>
-                  )}
-              </Flex>
+              <SelectField
+                size="legacy"
+                disabled={disabled}
+                value={getDisplayOperator(operator)}
+                name="operator"
+                options={operatorOptions}
+                sort={false}
+                formatOptionLabel={formatOperatorLabel as FormatOptionLabelType}
+                onChange={(v) => {
+                  const newOperator = withOperatorCaseInsensitivity(
+                    v,
+                    isCaseInsensitiveOperator(operator),
+                  );
+                  handleCondsChange(newOperator, "operator");
+                }}
+                extraIndicator={
+                  operatorSupportsCaseInsensitive(operator) &&
+                  datatypeSupportsCaseInsensitive(attribute?.datatype) ? (
+                    <CaseInsensitiveToggle
+                      on={isCaseInsensitiveOperator(operator)}
+                      disabled={disabled}
+                      onToggle={() => {
+                        const newOperator = withOperatorCaseInsensitivity(
+                          getDisplayOperator(operator),
+                          !isCaseInsensitiveOperator(operator),
+                        );
+                        handleCondsChange(newOperator, "operator");
+                      }}
+                    />
+                  ) : undefined
+                }
+              />
             }
             valueSlot={
               displayType === "select-only" ? undefined : (

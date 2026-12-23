@@ -8,15 +8,16 @@ import {
   PiCaretUp,
   PiUserFill,
 } from "react-icons/pi";
-import Collapsible from "react-collapsible";
 import { z } from "zod";
-import { rowFilterValidator } from "shared/validators";
+import { datasetHasValues, rowFilterValidator } from "shared/validators";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import useFullFactTable from "@/hooks/useFullFactTable";
 import Button from "@/ui/Button";
+import Collapse from "@/ui/Collapse";
 import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
 import { useExplorerContext } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
 import Text from "@/ui/Text";
+import Tooltip from "@/ui/Tooltip";
 import {
   factTableToColumnSource,
   columnTypesToColumnSource,
@@ -29,9 +30,15 @@ type RowFilter = z.infer<typeof rowFilterValidator>;
 export default function ValueCard({
   index,
   children,
+  filterActions,
+  readOnlyUnit = null,
 }: {
   index: number;
   children: React.ReactNode;
+  /** Rendered beside the add-filter buttons. */
+  filterActions?: React.ReactNode;
+  /** Metric charts saved with mixed units show each card's unit here. */
+  readOnlyUnit?: string | null;
 }) {
   const { draftExploreState, updateValueInDataset, deleteValueFromDataset } =
     useExplorerContext();
@@ -40,14 +47,8 @@ export default function ValueCard({
   // ValueCard is only mounted from metric/fact_table/data_source tabs —
   // funnels manage their own step UI. The hooks below must run unconditionally,
   // so we narrow defensively but defer the early return until after them.
-  const isValuesDataset =
-    draftExploreState.dataset.type !== "funnel" &&
-    draftExploreState.dataset.type !== "journey";
-  const dataset = isValuesDataset
-    ? (draftExploreState.dataset as Exclude<
-        typeof draftExploreState.dataset,
-        { type: "funnel" } | { type: "journey" }
-      >)
+  const dataset = datasetHasValues(draftExploreState.dataset)
+    ? draftExploreState.dataset
     : null;
   const value = dataset?.values[index];
   const name = value?.name ?? "";
@@ -94,6 +95,8 @@ export default function ValueCard({
   if (!dataset || !value) return null;
 
   const displayName = name.trim();
+  const removeLabel = `Remove ${displayName || "value"}`;
+  const isOnlyValue = dataset.values.length === 1;
 
   const handleStartEdit = () => {
     setEditValue(name);
@@ -127,6 +130,8 @@ export default function ValueCard({
     });
   };
 
+  // Metric explorations pick one unit for the whole chart (MetricTabContent),
+  // so their cards only show the unit when an older config mixes them.
   let supportsUnitSelection = false;
 
   switch (draftExploreState.dataset.type) {
@@ -136,29 +141,10 @@ export default function ValueCard({
       supportsUnitSelection =
         draftExploreState.dataset.values[index].valueType === "unit_count";
       break;
-    case "metric": {
-      const factMetric = getFactMetricById(
-        draftExploreState.dataset.values[index].metricId ?? "",
-      );
-      if (
-        factMetric?.metricType === "mean" ||
-        factMetric?.metricType === "proportion" ||
-        factMetric?.metricType === "retention" ||
-        factMetric?.metricType === "dailyParticipation"
-      ) {
-        supportsUnitSelection = true;
-      } else if (
-        factMetric?.metricType === "ratio" &&
-        factMetric.numerator.column === "$$distinctUsers"
-      ) {
-        supportsUnitSelection = true;
-        // TODO: handle separate denominator unit selector
-      }
-      break;
-    }
     case "population":
       supportsUnitSelection = true;
       break;
+    case "metric":
     case "funnel":
     case "journey":
       break;
@@ -217,6 +203,16 @@ export default function ValueCard({
           )}
         </Flex>
         <Flex align="center" style={{ flexShrink: 0 }}>
+          {readOnlyUnit && (
+            <Tooltip content="Identifier type">
+              <Flex align="center" gap="1" mr="2">
+                <PiUserFill size={12} />
+                <Text size="sm" color="text-low">
+                  {readOnlyUnit}
+                </Text>
+              </Flex>
+            </Tooltip>
+          )}
           <Button
             variant="ghost"
             size="sm"
@@ -226,23 +222,32 @@ export default function ValueCard({
             {isCollapsed ? <PiCaretDown size={14} /> : <PiCaretUp size={14} />}
           </Button>
           {
-            <Button
-              variant="ghost"
-              disabled={dataset.values.length === 1}
-              size="sm"
-              onClick={() => deleteValueFromDataset(index)}
+            <Tooltip
+              content={
+                isOnlyValue ? "At least one value is required" : removeLabel
+              }
             >
-              <PiX size={14} />
-            </Button>
+              {/* aria-disabled, unlike disabled, keeps focus and hover for the
+                  tooltip; data-disabled gives it Radix's disabled look */}
+              <Button
+                variant="ghost"
+                aria-disabled={isOnlyValue || undefined}
+                data-disabled={isOnlyValue || undefined}
+                size="sm"
+                onClick={
+                  isOnlyValue ? undefined : () => deleteValueFromDataset(index)
+                }
+                aria-label={removeLabel}
+                // Bootstrap's pointer cursor outranks Radix's [data-disabled] one
+                style={isOnlyValue ? { cursor: "not-allowed" } : undefined}
+              >
+                <PiX size={14} />
+              </Button>
+            </Tooltip>
           }
         </Flex>
       </Flex>
-      <Collapsible
-        open={!isCollapsed}
-        trigger=""
-        triggerDisabled
-        transitionTime={100}
-      >
+      <Collapse open={!isCollapsed} duration={100}>
         <Box mt="2">
           {children}
           {columnSource && (
@@ -278,11 +283,12 @@ export default function ValueCard({
                     ))}
                   </DropdownMenu>
                 )}
+                {filterActions}
               </ExplorerRowFilterInput>
             </Box>
           )}
         </Box>
-      </Collapsible>
+      </Collapse>
     </Box>
   );
 }

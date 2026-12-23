@@ -4,10 +4,13 @@ import {
 } from "shared/types/experiment";
 import { HoldoutInterface } from "../validators/holdout";
 
-// Capped at 0.5 because an equal control group is reserved alongside the holdout.
 export const MAX_HOLDOUT_SIZE = 0.5;
 
 export const DEFAULT_HOLDOUT_SIZE = 0.05;
+
+// What the SDK payload's `$holdout:<id>` rule hashes with. The REST API reports
+// the same value, so both read it from here.
+export const HOLDOUT_HASH_VERSION = 2;
 
 /**
  * Enabled environment ids from a holdout-style environment map. Accepts both the
@@ -30,12 +33,86 @@ export function getEnabledHoldoutEnvironments(
   );
 }
 
-export function holdoutSizeToCoverage(holdoutSize: number): number {
-  return holdoutSize * 2;
+export type HoldoutSizes = {
+  holdoutSize: number;
+  measurementSize: number;
+};
+
+// The SDK buckets the first variation into [0, coverage × w0] and the second
+// into [w0, w0 + coverage × w1], so these weights give the holdout group and
+// the measurement group exactly their sizes without overlapping.
+export function holdoutSizesToPhase({
+  holdoutSize,
+  measurementSize,
+}: HoldoutSizes): { coverage: number; variationWeights: number[] } {
+  const coverage = holdoutSize + measurementSize;
+  if (coverage <= 0) return { coverage: 0, variationWeights: [0.5, 0.5] };
+  const holdoutWeight = holdoutSize / coverage;
+  return { coverage, variationWeights: [holdoutWeight, 1 - holdoutWeight] };
 }
 
-export function coverageToHoldoutSize(coverage: number): number {
-  return coverage / 2;
+// Multiplying coverage by a weight leaves float error, which rounding to this
+// many decimal places drops.
+const HOLDOUT_SIZE_DECIMALS = 10;
+
+export function getHoldoutSizes(
+  phase: { coverage: number; variationWeights?: number[] } | undefined,
+): HoldoutSizes {
+  const coverage = phase?.coverage ?? 0;
+  const [holdoutWeight = 0.5, measurementWeight = 0.5] =
+    phase?.variationWeights ?? [];
+  const round = (size: number) => +size.toFixed(HOLDOUT_SIZE_DECIMALS);
+  return {
+    holdoutSize: round(coverage * holdoutWeight),
+    measurementSize: round(coverage * measurementWeight),
+  };
+}
+
+// A size a caller sends can differ from the stored one by float error.
+const HOLDOUT_SIZE_TOLERANCE = 1e-9;
+
+export function isSameHoldoutSizes(a: HoldoutSizes, b: HoldoutSizes): boolean {
+  return (
+    Math.abs(a.holdoutSize - b.holdoutSize) < HOLDOUT_SIZE_TOLERANCE &&
+    Math.abs(a.measurementSize - b.measurementSize) < HOLDOUT_SIZE_TOLERANCE
+  );
+}
+
+export type HoldoutSizesError = {
+  message: string;
+  fields: (keyof HoldoutSizes)[];
+};
+
+export function getHoldoutSizesError({
+  holdoutSize,
+  measurementSize,
+}: HoldoutSizes): HoldoutSizesError | null {
+  if (!(holdoutSize > 0)) {
+    return {
+      message: "The holdout size must be greater than 0.",
+      fields: ["holdoutSize"],
+    };
+  }
+  if (holdoutSize > MAX_HOLDOUT_SIZE + HOLDOUT_SIZE_TOLERANCE) {
+    return {
+      message: `The holdout size cannot be more than ${MAX_HOLDOUT_SIZE * 100}% of traffic.`,
+      fields: ["holdoutSize"],
+    };
+  }
+  if (!(measurementSize > 0)) {
+    return {
+      message: "The measurement group size must be greater than 0.",
+      fields: ["measurementSize"],
+    };
+  }
+  if (holdoutSize + measurementSize > 1 + HOLDOUT_SIZE_TOLERANCE) {
+    return {
+      message:
+        "The holdout size and measurement group size together cannot be more than 100% of traffic.",
+      fields: ["holdoutSize", "measurementSize"],
+    };
+  }
+  return null;
 }
 
 export const holdoutStage = [

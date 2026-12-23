@@ -16,13 +16,17 @@ import ReactSelect, {
 } from "react-select";
 import cloneDeep from "lodash/cloneDeep";
 import clsx from "clsx";
-import { PiXBold, PiCaretDown } from "react-icons/pi";
+import { PiXBold, PiArrowSquareOut, PiCaretDown } from "react-icons/pi";
 import CreatableSelect from "react-select/creatable";
 import VirtualizedMenuList from "@/components/Forms/VirtualizedMenuList";
+import WindowBoundMenu from "@/components/Forms/WindowBoundMenu";
 import Text, { TextSizes, TextWeights } from "@/ui/Text";
 import { Size } from "@/ui/sizes";
 import { RadixTheme } from "@/services/RadixTheme";
 import HelperText from "@/ui/HelperText";
+import Tooltip from "@/ui/Tooltip";
+import Link from "@/ui/Link";
+import { usePatternHint } from "@/hooks/usePatternHint";
 import Field, { FieldProps } from "./Field";
 
 export const RadixThemeMenuPortal = (
@@ -86,6 +90,9 @@ export type SelectFieldProps = Omit<
   // Rendered before the dropdown caret; mirrors MultiSelectField's copy button.
   extraIndicator?: ReactNode;
   withRadixThemedPortal?: boolean;
+  // Portals the menu to the theme root, out of any scroll box or stacking
+  // context. Not in a modal: the menu would open beneath it.
+  portalMenu?: boolean;
   legacyLabelFormatting?: boolean;
   labelSize?: TextSizes;
   labelWeight?: TextWeights;
@@ -95,6 +102,10 @@ export type SelectFieldProps = Omit<
   "aria-label"?: string;
   /** Tallest the open menu grows before it scrolls, in px (default 300). */
   maxMenuHeight?: number;
+  /** Under the field when entered text doesn't match `pattern`. */
+  patternMessage?: string;
+  /** Joins a button to the select that opens the selected option in a new tab. Not shown for typed-in values. */
+  link?: { href: (value: string) => string; label: string };
 };
 
 // The shared ladder, plus `legacy` for the un-migrated default.
@@ -227,6 +238,8 @@ export const ReactSelectProps = {
         color: "var(--text-color-main)",
         ...(isFocused && {
           gridTemplateColumns: "0 minmax(2px, 1fr)",
+          // Only typed text sizes the column, so opening doesn't widen it
+          "& input": { width: "0 !important", minWidth: "100% !important" },
         }),
       };
     },
@@ -312,6 +325,7 @@ const SelectField: FC<SelectFieldProps> = ({
   containerStyles = {},
   extraIndicator,
   withRadixThemedPortal = false,
+  portalMenu = false,
   legacyLabelFormatting = true,
   labelSize,
   labelWeight = "semibold",
@@ -319,17 +333,24 @@ const SelectField: FC<SelectFieldProps> = ({
   errorLevel = "error",
   "aria-label": ariaLabel,
   maxMenuHeight,
+  patternMessage,
+  link,
   ...otherProps
 }) => {
   const [map, sorted] = useSelectOptions(options, initialOption, sort);
-  let selected = map.get(value);
-
-  if (!selected && value && createable) {
-    selected = {
-      label: value,
-      value: value,
-    };
-  }
+  const patternHint = usePatternHint(otherProps.pattern, patternMessage);
+  const menuPortalTarget =
+    portalMenu && typeof document !== "undefined"
+      ? document.querySelector<HTMLElement>(".radix-themes")
+      : null;
+  const portalClassNames = portalMenu
+    ? { menu: () => "gb-select__menu--field-width" }
+    : undefined;
+  const selectedOption = map.get(value);
+  const selected =
+    !selectedOption && value && createable
+      ? { label: value, value }
+      : selectedOption;
 
   const [inputValue, setInputValue] = useState("");
 
@@ -455,6 +476,7 @@ const SelectField: FC<SelectFieldProps> = ({
               className={clsx(
                 "gb-select-wrapper position-relative",
                 `gb-select-wrapper--${size}`,
+                link && selectedOption && "gb-select-wrapper--linked",
                 disabled ? "disabled" : "",
                 className,
               )}
@@ -463,9 +485,11 @@ const SelectField: FC<SelectFieldProps> = ({
                 <CreatableSelect
                   {...ReactSelectProps}
                   styles={mergedStyles}
-                  id={id}
+                  inputId={id}
                   aria-label={ariaLabel}
                   maxMenuHeight={maxMenuHeight}
+                  menuPortalTarget={menuPortalTarget}
+                  classNames={portalClassNames}
                   ref={ref}
                   className={clsx({
                     error: outline === "error",
@@ -478,12 +502,12 @@ const SelectField: FC<SelectFieldProps> = ({
                   inputValue={inputValue}
                   options={sorted}
                   formatCreateLabel={formatCreateLabel}
-                  isValidNewOption={(value) => {
-                    if (!otherProps.pattern) return !!value;
-                    return new RegExp(otherProps.pattern).test(value);
-                  }}
+                  isValidNewOption={(value) =>
+                    !!value && patternHint.fits(value)
+                  }
                   autoFocus={autoFocus}
                   onChange={(selected: { value: string }) => {
+                    patternHint.clear();
                     onChange(selected?.value || "");
                     setInputValue("");
                   }}
@@ -495,17 +519,24 @@ const SelectField: FC<SelectFieldProps> = ({
                   }}
                   onBlur={(e) => {
                     if (!inputValue) return;
+                    if (!patternHint.keep([inputValue]).length) return;
                     onChange(inputValue);
                     onBlur && onBlur(e);
                   }}
-                  onInputChange={(val) => {
+                  onInputChange={(val, meta) => {
                     setInputValue(val);
+                    if (meta.action === "input-change") patternHint.typed(val);
                   }}
                   onKeyDown={(event) => {
                     if (!inputValue) return;
                     switch (event.key) {
                       case "Enter":
                       case "Tab":
+                        // Refused text stays to be fixed
+                        if (!patternHint.keep([inputValue]).length) {
+                          if (event.key === "Enter") event.preventDefault();
+                          return;
+                        }
                         onChange(inputValue);
                         setInputValue("");
                         ref.current.blur();
@@ -529,6 +560,7 @@ const SelectField: FC<SelectFieldProps> = ({
                     IndicatorSeparator: () => null,
                     ClearIndicator: CustomClearIndicator,
                     IndicatorsContainer: IndicatorsContainerWithExtra,
+                    Menu: WindowBoundMenu,
                     MenuList: VirtualizedMenuList,
                     ...(withRadixThemedPortal && {
                       MenuPortal: RadixThemeMenuPortal,
@@ -540,9 +572,11 @@ const SelectField: FC<SelectFieldProps> = ({
                 <ReactSelect
                   {...ReactSelectProps}
                   styles={mergedStyles}
-                  id={id}
+                  inputId={id}
                   aria-label={ariaLabel}
                   maxMenuHeight={maxMenuHeight}
+                  menuPortalTarget={menuPortalTarget}
+                  classNames={portalClassNames}
                   ref={ref}
                   className={clsx({
                     error: outline === "error",
@@ -573,6 +607,7 @@ const SelectField: FC<SelectFieldProps> = ({
                     IndicatorSeparator: () => null,
                     ClearIndicator: CustomClearIndicator,
                     IndicatorsContainer: IndicatorsContainerWithExtra,
+                    Menu: WindowBoundMenu,
                     MenuList: VirtualizedMenuList,
                     ...(withRadixThemedPortal && {
                       MenuPortal: RadixThemeMenuPortal,
@@ -580,6 +615,19 @@ const SelectField: FC<SelectFieldProps> = ({
                   }}
                   isOptionDisabled={isOptionDisabled}
                 />
+              )}
+              {link && selectedOption && (
+                <Tooltip content={link.label}>
+                  <Link
+                    href={link.href(selectedOption.value)}
+                    external
+                    underline="none"
+                    className="gb-select__link"
+                    aria-label={`${link.label}: ${selectedOption.label}`}
+                  >
+                    <PiArrowSquareOut size={16} />
+                  </Link>
+                </Tooltip>
               )}
               {required && (
                 <input
@@ -605,11 +653,15 @@ const SelectField: FC<SelectFieldProps> = ({
                 />
               )}
             </div>
-            {error && (
+            {error ? (
               <HelperText status={errorLevel} mt="1">
                 {error}
               </HelperText>
-            )}
+            ) : patternHint.hint ? (
+              <HelperText status="error" mt="1">
+                {patternHint.hint}
+              </HelperText>
+            ) : null}
           </>
         );
       }}

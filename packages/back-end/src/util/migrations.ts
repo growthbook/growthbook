@@ -7,8 +7,11 @@ import {
   DEFAULT_STICKY_BUCKETING_ON_BY_DEFAULT,
 } from "shared/constants";
 import { RESERVED_ROLE_IDS, getDefaultRole } from "shared/permissions";
-import { stringifyFeatureValue } from "shared/util";
-import { v4 as uuidv4 } from "uuid";
+import { stringifyFeatureValue, withIsProduction } from "shared/util";
+import {
+  applyDerivedExposureDimensionSettings,
+  markStoredExposureDimensionSettingsConfirmed,
+} from "shared/experiments";
 import { accountFeatures } from "shared/enterprise";
 import {
   LegacyExperimentReportArgs,
@@ -294,6 +297,8 @@ export function upgradeDatasourceObject(
   }
 
   settings.queries?.exposure?.forEach(upgradeExposureQuery);
+  markStoredExposureDimensionSettingsConfirmed(settings);
+  applyDerivedExposureDimensionSettings(settings);
 
   // mode field was added later -- default to ephemeral if missing
   if (
@@ -572,12 +577,12 @@ export function upgradeOrganizationDoc(
   // Add default environments if there are none yet
   org.settings.environments = getEnvironments(org);
 
-  // Change old `implementationTypes` field to new `visualEditorEnabled` field
+  // Backfill isProduction for environments that predate the flag
+  if (org.settings.environments.some((e) => e.isProduction === undefined)) {
+    org.settings.environments = org.settings.environments.map(withIsProduction);
+  }
+
   if (org.settings.implementationTypes) {
-    if (!("visualEditorEnabled" in org.settings)) {
-      org.settings.visualEditorEnabled =
-        org.settings.implementationTypes.includes("visual");
-    }
     delete org.settings.implementationTypes;
   }
 
@@ -685,6 +690,12 @@ export function upgradeOrganizationDoc(
         !org.settings.postStratificationDisabled;
     }
     delete org.settings.postStratificationDisabled;
+  }
+
+  // Orgs from before the setting existed never stored it. They get the default
+  // of new orgs, so no reader has to decide what unset means.
+  if (org.settings.disablePrecomputedDimensions === undefined) {
+    org.settings.disablePrecomputedDimensions = false;
   }
 
   // Copy first: healPriorSettings edits its argument in place
@@ -858,9 +869,11 @@ export function upgradeExperimentDoc(
   if (!("shareLevel" in experiment)) {
     experiment.shareLevel = "organization";
   }
-  if (!("uid" in experiment)) {
-    experiment.uid = uuidv4().replace(/-/g, "");
-  }
+
+  // An experiment saved before the flag existed overrides its Data Source when
+  // it has SQL dimensions of its own
+  experiment.overridePrecomputedUnitDimensions ??=
+    !!experiment.precomputedUnitDimensionIds?.length;
 
   return experiment as ExperimentInterface;
 }

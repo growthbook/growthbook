@@ -9,6 +9,8 @@ import type { FeatureRevisionInterface } from "shared/types/feature-revision";
 import type { decideConfirmation as Decide } from "back-end/src/services/confirmationDecisions";
 import { ReqContextClass } from "back-end/src/services/context";
 import { findAuditByEntity } from "back-end/src/models/AuditModel";
+import { factMetricFactory } from "../factories/FactMetric.factory";
+import { factTableFactory } from "../factories/FactTable.factory";
 import { setupApp } from "./api.setup";
 
 // A held REST write runs only after its person confirms it in the app.
@@ -659,6 +661,36 @@ describe("confirmations", () => {
     });
   });
 
+  it("refuses a review request with nothing to review before asking anyone", async () => {
+    await seed("production");
+    setReqContext(asKey(pat));
+    const unchanged = await auth(
+      request(app).post(`/api/v2/features/${FLAG}/revisions`),
+    ).send({});
+    expect(unchanged.status).toBe(200);
+
+    setReqContext(asKey({ ...pat, ...everything }));
+    const requestReview = (version: number) =>
+      auth(
+        request(app).post(
+          `/api/v2/features/${FLAG}/revisions/${version}/request-review`,
+        ),
+      ).send({});
+
+    const refused = await requestReview(unchanged.body.revision.version);
+    expect(refused.status).toBe(400);
+    expect(refused.body.message).toMatch(/no changes detected/);
+    expect(
+      await mongoose.connection.collection("confirmations").countDocuments(),
+    ).toBe(0);
+
+    const held = await requestReview(2);
+    expect(held.status).toBe(202);
+    expect(held.body.confirmation.actions).toEqual([
+      { action: "feature.draft", environments: [] },
+    ]);
+  });
+
   it("holds a request that asks to skip a check, even on a draft", async () => {
     await seed("production");
     setReqContext(
@@ -748,6 +780,44 @@ describe("confirmations", () => {
     });
   });
 
+  it("doesn't show a try at something missing as a check the retry skips", async () => {
+    await seed("production");
+    setReqContext(asKey({ ...pat, ...everything }));
+    const LATER = "hitl_later";
+    // Skipping a check, so the hold looks for what the last try said.
+    const createDraft = () =>
+      auth(
+        request(app).post(
+          `/api/v2/features/${LATER}/revisions?overrideDraftLimit=true`,
+        ),
+      ).send({});
+
+    expect((await createDraft()).status).toBe(404);
+    const flag = await mongoose.connection
+      .collection("features")
+      .findOne({ id: FLAG }, { projection: { _id: 0 } });
+    await mongoose.connection
+      .collection("features")
+      .insertOne({ ...flag, id: LATER });
+    const live = await mongoose.connection
+      .collection("featurerevisions")
+      .findOne({ featureId: FLAG, version: 1 }, { projection: { _id: 0 } });
+    await mongoose.connection
+      .collection("featurerevisions")
+      .insertOne({ ...live, featureId: LATER });
+
+    const held = await createDraft();
+    expect(held.status).toBe(202);
+    expect(held.body.confirmation.actions).toContainEqual({
+      action: "override.draftLimit",
+      environments: [],
+    });
+    const stored = await mongoose.connection
+      .collection("confirmations")
+      .findOne({ id: held.body.confirmation.id });
+    expect(stored?.notices ?? []).toEqual([]);
+  });
+
   it("refuses a draft past the cap first, then shows why when the retry skips it", async () => {
     await seed("production");
     setReqContext(
@@ -789,6 +859,58 @@ describe("confirmations", () => {
       ],
       lastAttemptAt: expect.any(Date),
     });
+  });
+
+  it("refuses a Config draft value off its schema first, then shows why when the retry acknowledges it", async () => {
+    await seed("production");
+    await mongoose.connection.collection("configs").insertOne({
+      id: "cfg_hitl_strict",
+      organization: ORG_ID,
+      key: "hitl_strict",
+      name: "hitl_strict",
+      owner: "",
+      project: "",
+      value: "{}",
+      extensible: false,
+      dateCreated: now,
+      dateUpdated: now,
+    });
+    setReqContext(
+      asKey({ ...pat, confirmRules: [{ actions: ["override.*"] }] }),
+    );
+    const putValue = (body: Record<string, unknown>) =>
+      auth(
+        request(app).put("/api/v1/configs-revisions/hitl_strict/new/value"),
+      ).send(body);
+
+    const refused = await putValue({ value: { x: 1 } });
+    expect(refused.status).toBe(422);
+    expect(refused.body.message).toContain('"ignoreWarnings": true');
+    const held = await putValue({ value: { x: 1 }, ignoreWarnings: true });
+    expect(held.status).toBe(202);
+    expect(held.body.confirmation.actions).toEqual([
+      { action: "override.ignoreWarnings", environments: [] },
+    ]);
+    expect(
+      await mongoose.connection
+        .collection("confirmations")
+        .findOne({ id: held.body.confirmation.id }),
+    ).toMatchObject({
+      notices: [
+        {
+          severity: "warning",
+          messages: [
+            expect.stringContaining("can't be published as it is"),
+            ...refused.body.warnings,
+          ],
+          via: null,
+        },
+      ],
+    });
+    expect(refused.body.warnings).toEqual([
+      expect.stringContaining("can't be published until"),
+      expect.stringContaining("x isn't in the schema"),
+    ]);
   });
 
   it("holds a rule for all environments and projects once the org requires scoped rules", async () => {
@@ -839,6 +961,136 @@ describe("confirmations", () => {
         })
       ).status,
     ).toBe(200);
+  });
+
+  it("refuses a template ramp whose guardrails can't analyze the rule before asking anyone, then shows why", async () => {
+    await seed("production");
+    await mongoose.connection.collection("datasources").insertOne({
+      id: "ds_hitl",
+      organization: ORG_ID,
+      name: "Warehouse",
+      type: "postgres",
+      params: "",
+      projects: [],
+      settings: {
+        userIdTypes: [
+          { userIdType: "user_id", attributes: ["company"] },
+          { userIdType: "anonymous_id", attributes: ["id"] },
+        ],
+        queries: {
+          exposure: [
+            {
+              id: "eq_anon",
+              name: "Visitors",
+              userIdType: "anonymous_id",
+              query: "SELECT 1",
+              dimensions: [],
+            },
+            {
+              id: "eq_users",
+              name: "Users",
+              userIdType: "user_id",
+              query: "SELECT 1",
+              dimensions: [],
+            },
+          ],
+        },
+      },
+      dateCreated: now,
+      dateUpdated: now,
+    });
+    await mongoose.connection.collection("facttables").insertOne(
+      factTableFactory.build({
+        id: "ft_hitl",
+        organization: ORG_ID,
+        datasource: "ds_hitl",
+        userIdTypes: ["user_id"],
+      }),
+    );
+    await mongoose.connection.collection("factmetrics").insertOne(
+      factMetricFactory.build({
+        id: "fact__hitl_revenue",
+        organization: ORG_ID,
+        datasource: "ds_hitl",
+        name: "Revenue",
+        numerator: { factTableId: "ft_hitl", column: "amount" },
+      }),
+    );
+    await mongoose.connection.collection("rampscheduletemplates").insertOne({
+      id: "rst_hitl",
+      organization: ORG_ID,
+      name: "Match each rule",
+      order: 0,
+      steps: [
+        {
+          interval: 3600,
+          actions: [
+            {
+              targetType: "feature-rule",
+              targetId: "t",
+              patch: { coverage: 0.5 },
+            },
+          ],
+        },
+      ],
+      monitoringConfig: {
+        datasourceId: "ds_hitl",
+        exposureQueryId: "eq_users",
+        exposureQueryIdentifierType: "user_id",
+        guardrailMetricIds: ["fact__hitl_revenue"],
+        identifierFromHashAttribute: true,
+      },
+      dateCreated: now,
+      dateUpdated: now,
+    });
+    setReqContext(
+      asKey({
+        ...pat,
+        confirmRules: [{ actions: ["feature.*", "override.*"] }],
+      }),
+    );
+    const addRule = (body: object) =>
+      auth(
+        request(app).post(`/api/v2/features/${FLAG}/revisions/2/rules`),
+      ).send({
+        rule: {
+          type: "rollout",
+          value: "true",
+          coverage: 0,
+          hashAttribute: "id",
+          allEnvironments: true,
+        },
+        rampSchedule: { templateId: "rst_hitl" },
+        ...body,
+      });
+
+    const refused = await addRule({});
+    expect(refused.status).toBe(422);
+    expect(refused.body.message).toContain(
+      "Revenue can't be analyzed by anonymous_id",
+    );
+    const held = await addRule({ ignoreWarnings: true });
+    expect(held.status).toBe(202);
+    expect(held.body.confirmation.actions).toContainEqual({
+      action: "override.ignoreWarnings",
+      environments: [],
+    });
+    expect(
+      await mongoose.connection
+        .collection("confirmations")
+        .findOne({ id: held.body.confirmation.id }),
+    ).toMatchObject({
+      notices: [
+        {
+          severity: "warning",
+          messages: expect.arrayContaining([
+            expect.stringContaining(
+              "Revenue can't be analyzed by anonymous_id",
+            ),
+          ]),
+        },
+      ],
+    });
   });
 
   it("lets only the member a request names confirm it, assumed or not", async () => {

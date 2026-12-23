@@ -1,6 +1,5 @@
-import { Heading } from "@radix-ui/themes";
-import Callout from "@/ui/Callout";
-import Modal from "./Modal";
+import Text from "@/ui/Text";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 
 type ResourceType =
   | "Segment"
@@ -21,27 +20,19 @@ export default function OfficialResourceModal({
   source: string;
 }) {
   return (
-    <Modal
+    <ModalStandard
       open={true}
       trackingEventModalType={`convert-to-official-${resourceType}`}
       trackingEventModalSource={source}
       close={close}
-      header={null}
-      showHeaderCloseButton={false}
-      submit={() => onSubmit()}
-      closeCta="Cancel"
-      cta="Confirm"
+      header={`Convert to Official ${resourceType}?`}
+      submit={onSubmit}
+      cta="Convert"
     >
-      <div className="mr-4 pb-2">
-        <Heading as="h4" size="3">
-          Convert to Official {resourceType}?
-        </Heading>
-        <Callout status="info" icon={null} mt="4">
-          Once converted to an <strong>Official {resourceType}</strong>, it can
-          only be modified in the UI by an Admin or by someone with the{" "}
-          <code>ManageOfficialResources</code> policy.
-        </Callout>
-      </div>
-    </Modal>
+      <Text as="p" mb="0">
+        Once it&apos;s official, only admins and people with the Manage Official
+        Resources policy can change it in the app
+      </Text>
+    </ModalStandard>
   );
 }

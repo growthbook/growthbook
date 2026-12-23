@@ -11,12 +11,7 @@ import {
   getDefaultPrerequisiteCondition,
 } from "shared/util";
 import { getConnectionsSDKCapabilities } from "shared/sdk-versioning";
-import {
-  PiXBold,
-  PiPlusCircleBold,
-  PiTextAa,
-  PiCaretRightFill,
-} from "react-icons/pi";
+import { PiXBold, PiPlusCircleBold, PiCaretRightFill } from "react-icons/pi";
 import { RxInfoCircled } from "react-icons/rx";
 import {
   Box,
@@ -50,7 +45,7 @@ import {
   useBatchPrerequisiteStates,
   PrerequisiteStateResult,
 } from "@/hooks/usePrerequisiteStates";
-import { condToJson, jsonToConds } from "@/services/features";
+import { condToJson, hasAtMostOneRow, jsonToConds } from "@/services/features";
 import SelectField, {
   FormatOptionLabelType,
 } from "@/components/Forms/SelectField";
@@ -61,7 +56,15 @@ import Link from "@/ui/Link";
 import RadioGroup from "@/ui/RadioGroup";
 import Switch from "@/ui/Switch";
 import Tooltip from "@/components/Tooltip/Tooltip";
+import CaseInsensitiveToggle from "@/components/Features/CaseInsensitiveToggle";
+import FormatJsonAction from "@/components/Features/FormatJsonAction";
 import Callout from "@/ui/Callout";
+import HelperText from "@/ui/HelperText";
+import {
+  describeJsonWarning,
+  describeRowWarning,
+  getPrerequisiteWarnings,
+} from "@/services/conditionWarnings";
 import {
   datatypeSupportsCaseInsensitive,
   getDisplayOperator,
@@ -159,9 +162,7 @@ export default function PrerequisiteInput({
       });
 
       setAdvancedMode(
-        value.map(
-          (v, i) => jsonToConds(v.condition, parentValueMaps[i]) === null,
-        ),
+        value.map((v, i) => !hasAtMostOneRow(v.condition, parentValueMaps[i])),
       );
     }
   }, [value.length, featureNames, value, advancedMode.length]);
@@ -397,6 +398,11 @@ export default function PrerequisiteInput({
     });
   }, [value, featureNames]);
 
+  const prerequisiteWarnings = useMemo(
+    () => getPrerequisiteWarnings(value, parentValueMaps),
+    [value, parentValueMaps],
+  );
+
   const updateCondition = (i: number, newCondition: string) => {
     setValue([
       ...value.slice(0, i),
@@ -448,28 +454,24 @@ export default function PrerequisiteInput({
     setValue([{ id: "", condition: "{}" }]);
   }, [showAddRemoveSelector, addRemoveValue, value, setValue]);
 
-  const addPrerequisiteLink = (
+  const addPrerequisiteLinkBody = (
+    <Link
+      mt="2"
+      disabled={!hasPrerequisitesCommercialFeature || locked}
+      onClick={() => setValue([{ id: "", condition: "{}" }])}
+    >
+      <Text weight="semibold" size="md">
+        <PiPlusCircleBold className="mr-1" />
+        Add prerequisite targeting
+      </Text>
+    </Link>
+  );
+  // The label already carries the plan badge.
+  const addPrerequisiteLink = label ? (
+    addPrerequisiteLinkBody
+  ) : (
     <PremiumTooltip commercialFeature="prerequisite-targeting">
-      <Link
-        mt="2"
-        onClick={() => {
-          if (!hasPrerequisitesCommercialFeature || locked) return;
-          setValue([{ id: "", condition: "{}" }]);
-        }}
-      >
-        <Text
-          weight="semibold"
-          size="md"
-          color={
-            !hasPrerequisitesCommercialFeature || locked
-              ? "text-low"
-              : undefined
-          }
-        >
-          <PiPlusCircleBold className="mr-1" />
-          Add prerequisite targeting
-        </Text>
-      </Link>
+      {addPrerequisiteLinkBody}
     </PremiumTooltip>
   );
 
@@ -492,7 +494,8 @@ export default function PrerequisiteInput({
           slimMode={slimMode}
           advancedToggle={
             value.length > 0 &&
-            featureNames.find((f) => f.id === value[0].id) ? (
+            featureNames.find((f) => f.id === value[0].id) &&
+            hasAtMostOneRow(value[0].condition, parentValueMaps[0]) ? (
               <Switch
                 value={advancedMode[0]}
                 onChange={(checked) => {
@@ -543,7 +546,17 @@ export default function PrerequisiteInput({
 
             const parentValueMap = parentValueMaps[i];
             const conds = jsonToConds(v.condition, parentValueMap) || [];
-            const isAdvanced = advancedMode[i];
+            const fitsSimpleEditor = hasAtMostOneRow(
+              v.condition,
+              parentValueMap,
+            );
+            const isAdvanced = advancedMode[i] || !fitsSimpleEditor;
+            const warning = prerequisiteWarnings.get(i);
+            const warningText = !warning
+              ? undefined
+              : warning.otherIndex === i
+                ? describeJsonWarning(warning, "condition")
+                : describeRowWarning(warning, i, `${v.id} prerequisite`);
 
             return (
               <React.Fragment key={`${i}-${v.id}-${conditionKeys[i] ?? 0}`}>
@@ -561,7 +574,7 @@ export default function PrerequisiteInput({
                     <ConditionRowHeader
                       label="AND"
                       advancedToggle={
-                        parentFeature ? (
+                        parentFeature && fitsSimpleEditor ? (
                           <Switch
                             value={isAdvanced}
                             onChange={(checked) => {
@@ -605,66 +618,56 @@ export default function PrerequisiteInput({
                             featureProject={featureProject}
                             environments={environments}
                             hasSDKWithPrerequisites={hasSDKWithPrerequisites}
+                            outlineStyle={warning ? "warning" : undefined}
                           />
                         }
+                        warning={warningText}
                         operatorSlot={
-                          <Flex gap="3" align="start">
-                            <Box flexGrow="1">
-                              <SelectField
-                                size="legacy"
-                                disabled={locked}
-                                value={getDisplayOperator(
-                                  conds?.[0]?.[0]?.operator || "",
-                                )}
-                                options={getPrereqOperators(
-                                  parentFeatureMeta?.valueType,
-                                )}
-                                sort={false}
-                                formatOptionLabel={
-                                  formatOperatorLabel as FormatOptionLabelType
-                                }
-                                onChange={(op) => {
-                                  if (!conds?.[0]?.[0]) return;
-                                  const newConds = [...conds[0]];
-                                  newConds[0] = {
-                                    ...newConds[0],
-                                    operator: withOperatorCaseInsensitivity(
-                                      op,
-                                      isCaseInsensitiveOperator(
-                                        conds[0][0].operator,
-                                      ),
-                                    ),
-                                  };
-                                  updateCondition(
-                                    i,
-                                    condToJson([newConds], parentValueMap),
-                                  );
-                                }}
-                              />
-                            </Box>
-                            {conds?.[0]?.[0] &&
-                              operatorSupportsCaseInsensitive(
-                                conds[0][0].operator,
-                              ) &&
-                              datatypeSupportsCaseInsensitive(
+                          !v.id ? null : (
+                            <SelectField
+                              size="legacy"
+                              disabled={locked}
+                              value={getDisplayOperator(
+                                conds?.[0]?.[0]?.operator || "",
+                              )}
+                              options={getPrereqOperators(
                                 parentFeatureMeta?.valueType,
-                              ) && (
-                                <Tooltip
-                                  body={`Case insensitive: ${isCaseInsensitiveOperator(conds[0][0].operator) ? "ON" : "OFF"}`}
-                                >
-                                  <IconButton
-                                    type="button"
+                              )}
+                              sort={false}
+                              formatOptionLabel={
+                                formatOperatorLabel as FormatOptionLabelType
+                              }
+                              onChange={(op) => {
+                                if (!conds?.[0]?.[0]) return;
+                                const newConds = [...conds[0]];
+                                newConds[0] = {
+                                  ...newConds[0],
+                                  operator: withOperatorCaseInsensitivity(
+                                    op,
+                                    isCaseInsensitiveOperator(
+                                      conds[0][0].operator,
+                                    ),
+                                  ),
+                                };
+                                updateCondition(
+                                  i,
+                                  condToJson([newConds], parentValueMap),
+                                );
+                              }}
+                              extraIndicator={
+                                conds?.[0]?.[0] &&
+                                operatorSupportsCaseInsensitive(
+                                  conds[0][0].operator,
+                                ) &&
+                                datatypeSupportsCaseInsensitive(
+                                  parentFeatureMeta?.valueType,
+                                ) ? (
+                                  <CaseInsensitiveToggle
+                                    on={isCaseInsensitiveOperator(
+                                      conds[0][0].operator,
+                                    )}
                                     disabled={locked}
-                                    variant={
-                                      isCaseInsensitiveOperator(
-                                        conds[0][0].operator,
-                                      )
-                                        ? "soft"
-                                        : "ghost"
-                                    }
-                                    size="1"
-                                    radius="medium"
-                                    onClick={() => {
+                                    onToggle={() => {
                                       const newConds = [...conds[0]];
                                       newConds[0] = {
                                         ...newConds[0],
@@ -682,21 +685,14 @@ export default function PrerequisiteInput({
                                         condToJson([newConds], parentValueMap),
                                       );
                                     }}
-                                    style={{
-                                      width: 24,
-                                      height: 24,
-                                      margin: "8px 0 0 0",
-                                      padding: 0,
-                                    }}
-                                  >
-                                    <PiTextAa />
-                                  </IconButton>
-                                </Tooltip>
-                              )}
-                          </Flex>
+                                  />
+                                ) : undefined
+                              }
+                            />
+                          )
                         }
                         valueSlot={
-                          !conds?.[0]?.[0] ? null : ![
+                          !v.id || !conds?.[0]?.[0] ? null : ![
                               "$exists",
                               "$notExists",
                               "$true",
@@ -837,6 +833,7 @@ export default function PrerequisiteInput({
                             featureProject={featureProject}
                             environments={environments}
                             hasSDKWithPrerequisites={hasSDKWithPrerequisites}
+                            outlineStyle={warning ? "warning" : undefined}
                           />
                         }
                         operatorSlot={null}
@@ -892,6 +889,14 @@ export default function PrerequisiteInput({
                         maxLines={6}
                         showCopyButton={!locked}
                         showFullscreenButton={!locked}
+                        actions={
+                          locked ? null : (
+                            <FormatJsonAction
+                              value={v.condition}
+                              setValue={(newVal) => updateCondition(i, newVal)}
+                            />
+                          )
+                        }
                       />
                       <Box>
                         <Text color="text-low" size="sm">
@@ -913,6 +918,11 @@ export default function PrerequisiteInput({
                           </Tooltip>
                         </Text>
                       </Box>
+                      {warningText && (
+                        <HelperText status="warning" mt="2">
+                          {warningText}
+                        </HelperText>
+                      )}
                     </Box>
                   )}
 

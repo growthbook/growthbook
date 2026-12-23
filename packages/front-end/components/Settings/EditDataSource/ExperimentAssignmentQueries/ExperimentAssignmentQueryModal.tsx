@@ -22,7 +22,10 @@ import {
 import { DetectedColumn, FactTableColumnType } from "shared/types/fact-table";
 import { getDataSourceSqlDialect } from "shared/dialects";
 import SourceStep from "@/components/SchemaBrowser/SourceStep";
-import { useSourceTable } from "@/components/SchemaBrowser/useSourceTable";
+import {
+  SQL_BODY_HEIGHT,
+  useSourceTable,
+} from "@/components/SchemaBrowser/useSourceTable";
 import ColumnMappingRow, {
   validColumn,
 } from "@/components/SchemaBrowser/ColumnMappingRow";
@@ -45,8 +48,7 @@ import {
   validateSQL,
 } from "@/services/datasources";
 import { useAuth } from "@/services/auth";
-import PagedModal from "@/components/Modal/PagedModal";
-import Page from "@/components/Modal/Page";
+import ModalPaged from "@/ui/Modal/Patterns/ModalPaged";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import useProjectOptions from "@/hooks/useProjectOptions";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
@@ -60,8 +62,6 @@ import UITooltip from "@/ui/Tooltip";
 import TextField from "@/ui/TextField";
 import MultiSelectField from "@/ui/MultiSelectField";
 import Table, { TableBody } from "@/ui/Table";
-
-const BODY_HEIGHT = "calc(93vh - 200px)";
 
 const getExposureQueryColumnMappingError = (
   columns: DetectedColumn[],
@@ -162,7 +162,7 @@ export const ExperimentAssignmentQueryModal = ({
     : [];
 
   // Editing starts on the mapping, since most edits don't touch the SQL.
-  const [step, setStep] = useState(exposureQuery ? 1 : 0);
+  const [page, setPage] = useState(exposureQuery ? "configure" : "sql");
   const [sql, setSql] = useState(
     () =>
       exposureQuery?.query ??
@@ -528,7 +528,8 @@ export const ExperimentAssignmentQueryModal = ({
   }
 
   return (
-    <PagedModal
+    <ModalPaged
+      open={true}
       trackingEventModalType={
         exposureQuery
           ? "edit-experiment-assignment-query"
@@ -539,305 +540,294 @@ export const ExperimentAssignmentQueryModal = ({
           ? "Edit Experiment Assignment Query"
           : "Add Experiment Assignment Query"
       }
-      step={step}
-      setStep={setStep}
+      page={page}
+      setPage={setPage}
       submit={submit}
       close={onCancel}
       cta={exposureQuery ? "Save" : "Add"}
-      size={step === 0 && mode === "sql" ? "max" : "lg"}
-      disabledMessage={
-        step === 0 && source.loadingColumns ? "Loading columns..." : undefined
-      }
-      ctaEnabled={step > 0 || source.canContinue}
-      overflowAuto={false}
-      autoFocusSelector=""
-      hideNav
-      bodyClassName="p-0"
-      backButton
-      onBackFirstStep={source.backToTableMode}
-    >
-      <Page
-        display="Write SQL"
-        validate={async () => {
-          await validateSql.current?.();
-        }}
-      >
-        <Box
-          p="2"
-          style={
-            mode === "sql"
-              ? { height: BODY_HEIGHT }
-              : { maxHeight: BODY_HEIGHT, overflowY: "auto" }
-          }
-        >
-          <SourceStep
-            key={mode}
-            source={source}
-            validateRef={validateSql}
-            tableHint={
-              showEventTableHint ? (
-                <Callout status="info" size="sm">
-                  This looks like an events table. Add a filter on{" "}
-                  <code>{eventTypeColumn}</code>, like{" "}
-                  <code>{eventTypeColumn} = &apos;experiment_viewed&apos;</code>
-                  , so only exposure events are scanned.
-                </Callout>
-              ) : null
-            }
-            placeholder={`SELECT\n${starterIdentifierTypes
-              .map((id) => `  ${id},\n`)
-              .join(
-                "",
-              )}  timestamp,\n  experiment_id,\n  variation_id\nFROM\n  exposures`}
-          />
-        </Box>
-      </Page>
-
-      <Page display="Configure">
-        <Box
-          px="4"
-          py="2"
-          style={{ maxHeight: BODY_HEIGHT, overflowY: "auto" }}
-        >
-          <Flex direction="column" gap="3">
-            {mode === "table" && selectedTable ? (
-              <>
-                <TextField
-                  label="Source table"
-                  value={selectedTable.path.replace(/`/g, "")}
-                  readOnly
-                  append={<Link onClick={() => setStep(0)}>Change</Link>}
+      size="lg"
+      showSteps={false}
+      onBack={source.backToTableMode}
+      pages={[
+        {
+          id: "sql",
+          label: "Write SQL",
+          size: mode === "sql" ? "max" : undefined,
+          blocked: source.continueBlocked,
+          onNext: () => validateSql.current?.(),
+          content: (
+            <Box
+              style={mode === "sql" ? { height: SQL_BODY_HEIGHT } : undefined}
+            >
+              <SourceStep
+                key={mode}
+                source={source}
+                validateRef={validateSql}
+                tableHint={
+                  showEventTableHint ? (
+                    <Callout status="info" size="sm">
+                      This looks like an events table. Add a filter on{" "}
+                      <code>{eventTypeColumn}</code>, like{" "}
+                      <code>
+                        {eventTypeColumn} = &apos;experiment_viewed&apos;
+                      </code>
+                      , so only exposure events are scanned.
+                    </Callout>
+                  ) : null
+                }
+                placeholder={`SELECT\n${starterIdentifierTypes
+                  .map((id) => `  ${id},\n`)
+                  .join(
+                    "",
+                  )}  timestamp,\n  experiment_id,\n  variation_id\nFROM\n  exposures`}
+              />
+            </Box>
+          ),
+        },
+        {
+          id: "configure",
+          label: "Configure",
+          content: (
+            <Flex direction="column" gap="3">
+              {mode === "table" && selectedTable ? (
+                <>
+                  <TextField
+                    label="Source table"
+                    value={selectedTable.path.replace(/`/g, "")}
+                    readOnly
+                    append={<Link onClick={() => setPage("sql")}>Change</Link>}
+                  />
+                  {source.template ? (
+                    <Callout status="info" size="sm">
+                      GA4 events table detected. The{" "}
+                      <code>experiment_viewed</code> events were selected
+                      automatically.
+                    </Callout>
+                  ) : null}
+                </>
+              ) : (
+                <Code
+                  language="sql"
+                  code={querySql}
+                  expandable
+                  collapsedLines={3}
+                  filename={
+                    <Link onClick={() => setPage("sql")}>
+                      <Flex align="center" gap="1">
+                        <PiArrowLeft /> Edit SQL
+                      </Flex>
+                    </Link>
+                  }
                 />
-                {source.template ? (
-                  <Callout status="info" size="sm">
-                    GA4 events table detected. The{" "}
-                    <code>experiment_viewed</code> events were selected
-                    automatically.
+              )}
+              <TextField
+                label="Display name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+                autoFocus
+              />
+              <TextField
+                label="Description"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+              />
+              {allProjects.length > 0 && (
+                <MultiSelectField
+                  label="Projects"
+                  placeholder={
+                    canCoverAllProjects
+                      ? "All Data Source Projects"
+                      : "Choose Projects"
+                  }
+                  value={projects}
+                  options={projectOptions}
+                  onChange={setProjects}
+                  required={!canCoverAllProjects}
+                  helpText={
+                    canCoverAllProjects
+                      ? "Leave empty to use this Data Source's Projects."
+                      : "Choose at least one Project."
+                  }
+                />
+              )}
+
+              <Box>
+                <Flex align="center" justify="between" mb="2">
+                  <Text as="div" weight="semibold">
+                    Column mapping
+                  </Text>
+                  {exposureQuery ? (
+                    <UITooltip
+                      content="You don't have permission to run test queries"
+                      enabled={!canRunQueries}
+                    >
+                      <span style={{ display: "inline-flex" }}>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          icon={<PiArrowClockwise />}
+                          onClick={refreshColumns}
+                          loading={refreshingColumns}
+                          disabled={!canRunQueries || !sql}
+                        >
+                          Refresh columns
+                        </Button>
+                      </span>
+                    </UITooltip>
+                  ) : null}
+                </Flex>
+                {!columnsDetected ? (
+                  <Callout status="info" mb="2">
+                    Only the columns this query already uses are listed.
+                    {canRunQueries
+                      ? " Refresh columns to see everything it returns."
+                      : ""}
                   </Callout>
                 ) : null}
-              </>
-            ) : (
-              <Code
-                language="sql"
-                code={querySql}
-                expandable
-                collapsedLines={3}
-                filename={
-                  <Link onClick={() => setStep(0)}>
-                    <Flex align="center" gap="1">
-                      <PiArrowLeft /> Edit SQL
-                    </Flex>
-                  </Link>
-                }
-              />
-            )}
-            <TextField
-              label="Display name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-              autoFocus
-            />
-            <TextField
-              label="Description"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-            />
-            {allProjects.length > 0 && (
-              <MultiSelectField
-                label="Projects"
-                placeholder={
-                  canCoverAllProjects
-                    ? "All Data Source Projects"
-                    : "Choose Projects"
-                }
-                value={projects}
-                options={projectOptions}
-                onChange={setProjects}
-                required={!canCoverAllProjects}
-                helpText={
-                  canCoverAllProjects
-                    ? "Leave empty to use this Data Source's Projects."
-                    : "Choose at least one Project."
-                }
-              />
-            )}
-
-            <Box>
-              <Flex align="center" justify="between" mb="2">
-                <Text as="div" weight="semibold">
-                  Column mapping
-                </Text>
-                {exposureQuery ? (
-                  <UITooltip
-                    content="You don't have permission to run test queries"
-                    enabled={!canRunQueries}
-                  >
-                    <span style={{ display: "inline-flex" }}>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        icon={<PiArrowClockwise />}
-                        onClick={refreshColumns}
-                        loading={refreshingColumns}
-                        disabled={!canRunQueries || !sql}
-                      >
-                        Refresh columns
-                      </Button>
-                    </span>
-                  </UITooltip>
+                {refreshError ? (
+                  <Callout status="error" mb="2">
+                    {refreshError}
+                  </Callout>
                 ) : null}
-              </Flex>
-              {!columnsDetected ? (
-                <Callout status="info" mb="2">
-                  Only the columns this query already uses are listed.
-                  {canRunQueries
-                    ? " Refresh columns to see everything it returns."
-                    : ""}
-                </Callout>
-              ) : null}
-              {refreshError ? (
-                <Callout status="error" mb="2">
-                  {refreshError}
-                </Callout>
-              ) : null}
-              {missingRoleColumns.length > 0 ? (
-                <Callout status="warning" mb="2">
-                  {`Your query no longer returns ${missingRoleColumns
-                    .map(
-                      ([role, column]) =>
-                        `"${column}" (${ROLE_LABELS[role] ?? role})`,
-                    )
-                    .join(", ")}. Choose a new column for each.`}
-                </Callout>
-              ) : null}
-              <Table size="sm" variant="surface" layout="fixed" mb="2">
-                <TableBody>
-                  <ColumnMappingRow
-                    label="Experiment ID"
-                    kind="experiment"
-                    value={experimentIdColumn}
-                    options={columns}
-                    setValue={setExperimentIdColumn}
-                  />
-                  <ColumnMappingRow
-                    label="Variation ID"
-                    kind="variation"
-                    value={variationIdColumn}
-                    options={columns}
-                    setValue={setVariationIdColumn}
-                  />
-                  <ColumnMappingRow
-                    label="Timestamp"
-                    kind="timestamp"
-                    tooltip="When the unit was exposed to the experiment"
-                    value={timestampColumn}
-                    options={timestampOptions}
-                    setValue={setTimestampColumn}
-                  />
-                  {identifierTypes.map((idType) => (
+                {missingRoleColumns.length > 0 ? (
+                  <Callout status="warning" mb="2">
+                    {`Your query no longer returns ${missingRoleColumns
+                      .map(
+                        ([role, column]) =>
+                          `"${column}" (${ROLE_LABELS[role] ?? role})`,
+                      )
+                      .join(", ")}. Choose a new column for each.`}
+                  </Callout>
+                ) : null}
+                <Table size="sm" variant="surface" layout="fixed" mb="2">
+                  <TableBody>
                     <ColumnMappingRow
-                      key={idType}
-                      label={idType}
-                      kind="identifier"
-                      value={userIdColumns[idType] || ""}
-                      options={identifierOptions}
-                      setValue={(v) =>
-                        setUserIdColumns((prev) => ({ ...prev, [idType]: v }))
-                      }
-                      onRemove={() =>
-                        setUserIdColumns((prev) => omit(prev, idType))
-                      }
+                      label="Experiment ID"
+                      kind="experiment"
+                      value={experimentIdColumn}
+                      options={columns}
+                      setValue={setExperimentIdColumn}
                     />
-                  ))}
-                  <ColumnMappingRow
-                    label="Experiment name"
-                    kind="experiment"
-                    tooltip="Display name for imported experiments. Map it with the variation name, or leave both empty."
-                    value={experimentNameColumn}
-                    options={columns}
-                    setValue={setExperimentNameColumn}
-                    onRemove={() => setExperimentNameColumn("")}
-                  />
-                  <ColumnMappingRow
-                    label="Variation name"
-                    kind="variation"
-                    tooltip="Display name for imported variations. Map it with the experiment name, or leave both empty."
-                    value={variationNameColumn}
-                    options={columns}
-                    setValue={setVariationNameColumn}
-                    onRemove={() => setVariationNameColumn("")}
-                  />
-                  {mode === "table" &&
-                  !source.template &&
-                  partition.available ? (
                     <ColumnMappingRow
-                      kind="partition"
-                      label="Date partition"
-                      tooltip="Only reads partitions from the experiment's start date on, to limit data scanned"
-                      value={partition.column}
-                      options={partition.options}
-                      setValue={partition.setColumn}
-                      onRemove={() => partition.setColumn("")}
-                      append={
-                        partition.formats.length ? (
-                          <Select
-                            size="sm"
-                            mb="0"
-                            aria-label="Partition format"
-                            value={partition.format}
-                            setValue={partition.setFormat}
-                          >
-                            {partition.formats.map((f) => (
-                              <SelectItem key={f} value={f}>
-                                {f.toUpperCase()}
-                              </SelectItem>
-                            ))}
-                          </Select>
-                        ) : null
-                      }
+                      label="Variation ID"
+                      kind="variation"
+                      value={variationIdColumn}
+                      options={columns}
+                      setValue={setVariationIdColumn}
                     />
-                  ) : null}
-                </TableBody>
-              </Table>
-              {columnsNeedingQuotes.length ? (
-                <Callout status="warning" size="sm" mb="2">
-                  {getColumnsNeedingQuotesMessage(columnsNeedingQuotes)}
-                </Callout>
-              ) : null}
-              {!experimentName !== !variationName ? (
-                <Callout status="warning" size="sm" mb="2">
-                  Map both the experiment name and the variation name, or leave
-                  both empty.
-                </Callout>
-              ) : null}
-              {removedIdentifierTypes.length > 0 ? (
-                <Callout status="warning">
-                  {`Experiments analyzed on ${removedIdentifierTypes
-                    .map((idType) => `"${idType}"`)
-                    .join(
-                      ", ",
-                    )} won't be able to update results until they're switched to another identifier.${
-                    removesLegacyIdentifierType
-                      ? ` Experiments, reports, and safe rollouts created before this query declared multiple identifiers also analyze on "${exposureQuery?.userIdType}". Adding it back restores them.`
-                      : ""
-                  }`}
-                </Callout>
-              ) : null}
-            </Box>
+                    <ColumnMappingRow
+                      label="Timestamp"
+                      kind="timestamp"
+                      tooltip="When the unit was exposed to the experiment"
+                      value={timestampColumn}
+                      options={timestampOptions}
+                      setValue={setTimestampColumn}
+                    />
+                    {identifierTypes.map((idType) => (
+                      <ColumnMappingRow
+                        key={idType}
+                        label={idType}
+                        kind="identifier"
+                        value={userIdColumns[idType] || ""}
+                        options={identifierOptions}
+                        setValue={(v) =>
+                          setUserIdColumns((prev) => ({ ...prev, [idType]: v }))
+                        }
+                        onRemove={() =>
+                          setUserIdColumns((prev) => omit(prev, idType))
+                        }
+                      />
+                    ))}
+                    <ColumnMappingRow
+                      label="Experiment name"
+                      kind="experiment"
+                      tooltip="Display name for imported experiments. Map it with the variation name, or leave both empty."
+                      value={experimentNameColumn}
+                      options={columns}
+                      setValue={setExperimentNameColumn}
+                      onRemove={() => setExperimentNameColumn("")}
+                    />
+                    <ColumnMappingRow
+                      label="Variation name"
+                      kind="variation"
+                      tooltip="Display name for imported variations. Map it with the experiment name, or leave both empty."
+                      value={variationNameColumn}
+                      options={columns}
+                      setValue={setVariationNameColumn}
+                      onRemove={() => setVariationNameColumn("")}
+                    />
+                    {mode === "table" &&
+                    !source.template &&
+                    partition.available ? (
+                      <ColumnMappingRow
+                        kind="partition"
+                        label="Date partition"
+                        tooltip="Only reads partitions from the experiment's start date on, to limit data scanned"
+                        value={partition.column}
+                        options={partition.options}
+                        setValue={partition.setColumn}
+                        onRemove={() => partition.setColumn("")}
+                        append={
+                          partition.formats.length ? (
+                            <Select
+                              size="sm"
+                              mb="0"
+                              aria-label="Partition format"
+                              value={partition.format}
+                              setValue={partition.setFormat}
+                            >
+                              {partition.formats.map((f) => (
+                                <SelectItem key={f} value={f}>
+                                  {f.toUpperCase()}
+                                </SelectItem>
+                              ))}
+                            </Select>
+                          ) : null
+                        }
+                      />
+                    ) : null}
+                  </TableBody>
+                </Table>
+                {columnsNeedingQuotes.length ? (
+                  <Callout status="warning" size="sm" mb="2">
+                    {getColumnsNeedingQuotesMessage(columnsNeedingQuotes)}
+                  </Callout>
+                ) : null}
+                {!experimentName !== !variationName ? (
+                  <Callout status="warning" size="sm" mb="2">
+                    Map both the experiment name and the variation name, or
+                    leave both empty.
+                  </Callout>
+                ) : null}
+                {removedIdentifierTypes.length > 0 ? (
+                  <Callout status="warning">
+                    {`Experiments analyzed on ${removedIdentifierTypes
+                      .map((idType) => `"${idType}"`)
+                      .join(
+                        ", ",
+                      )} won't be able to update results until they're switched to another identifier.${
+                      removesLegacyIdentifierType
+                        ? ` Experiments, reports, and safe rollouts created before this query declared multiple identifiers also analyze on "${exposureQuery?.userIdType}". Adding it back restores them.`
+                        : ""
+                    }`}
+                  </Callout>
+                ) : null}
+              </Box>
 
-            <MultiSelectField
-              label="Dimension columns"
-              placeholder="No dimensions"
-              value={dimensions}
-              options={dimensionOptions}
-              sortOptions={false}
-              onChange={setDimensions}
-              helpText="Columns to break experiment results down by."
-            />
-          </Flex>
-        </Box>
-      </Page>
-    </PagedModal>
+              <MultiSelectField
+                label="Dimension columns"
+                placeholder="No dimensions"
+                value={dimensions}
+                options={dimensionOptions}
+                sortOptions={false}
+                onChange={setDimensions}
+                helpText="Columns to break experiment results down by."
+              />
+            </Flex>
+          ),
+        },
+      ]}
+    />
   );
 };

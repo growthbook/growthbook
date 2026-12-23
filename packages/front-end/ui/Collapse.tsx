@@ -1,14 +1,17 @@
 import clsx from "clsx";
-import { ReactNode, TransitionEvent, useState } from "react";
+import { CSSProperties, ReactNode, TransitionEvent, useState } from "react";
 import { PiCaretDown, PiCaretRight } from "react-icons/pi";
 import styles from "./Collapse.module.scss";
 
 /** Content that slides open and shut; mounted on first open, untabbable shut. */
 export default function Collapse({
   open,
+  duration,
   children,
 }: {
   open: boolean;
+  // In ms; 200 by default.
+  duration?: number;
   children: ReactNode;
 }) {
   const [opened, setOpened] = useState(open);
@@ -16,7 +19,8 @@ export default function Collapse({
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
-    setSettled(false);
+    // A 0ms transition never runs, so no transitionend will settle it.
+    setSettled(open && duration === 0);
     if (open) setOpened(true);
   }
   const onTransitionEnd = (e: TransitionEvent<HTMLDivElement>) => {
@@ -26,6 +30,11 @@ export default function Collapse({
   return (
     <div
       className={clsx(styles.collapse, !open && styles.closed)}
+      style={
+        duration === undefined
+          ? undefined
+          : ({ "--collapse-duration": `${duration}ms` } as CSSProperties)
+      }
       onTransitionEnd={onTransitionEnd}
     >
       <div className={clsx(styles.inner, open && settled && styles.unclipped)}>
@@ -41,13 +50,17 @@ export function CollapseTrigger({
   onOpenChange,
   caret = "end",
   action,
+  flush = false,
   children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  caret?: "start" | "end";
+  /** Before the label, right after it, or at the row's end. */
+  caret?: "start" | "after" | "end";
   /** Follows the toggle without toggling, or ends the row if the caret doesn't. */
   action?: ReactNode;
+  /** Keeps the hover tint to the row's own height, for text right under it. */
+  flush?: boolean;
   children: ReactNode;
 }) {
   const icon = (
@@ -56,7 +69,7 @@ export function CollapseTrigger({
     </span>
   );
   return (
-    <div className={styles.trigger}>
+    <div className={clsx(styles.trigger, flush && styles.flush)}>
       <button
         type="button"
         className={styles.toggle}
@@ -65,11 +78,10 @@ export function CollapseTrigger({
       >
         {caret === "start" ? icon : null}
         {children}
+        {caret === "after" ? icon : null}
       </button>
       {action ? (
-        <span
-          className={clsx(styles.action, caret === "start" && styles.atEnd)}
-        >
+        <span className={clsx(styles.action, caret !== "end" && styles.atEnd)}>
           {action}
         </span>
       ) : null}

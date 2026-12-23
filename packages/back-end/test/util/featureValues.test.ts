@@ -10,7 +10,9 @@ import {
 import {
   assertFeatureValuesValid,
   assertFeatureValuesValidForPublish,
+  assertHoldoutValueValid,
 } from "back-end/src/services/features";
+import { collectFeatureConfigBackedValues } from "back-end/src/services/configValidation";
 import { getJSONValue } from "back-end/src/util/features";
 
 const jsonFeature: Pick<FeatureInterface, "valueType" | "jsonSchema"> = {
@@ -491,12 +493,163 @@ describe("schema validation overrides", () => {
     ).toThrow();
   });
 
+  it.each([assertFeatureValuesValid, assertFeatureValuesValidForPublish])(
+    "%p checks a sparse rule's value merged onto the default",
+    (validate) => {
+      const feature = { ...jsonFeature, defaultValue: '{"requiredKey":1}' };
+      const rule: FeatureRule = { ...baseRule, type: "force", value: "{}" };
+      const sparseRule = { ...rule, sparse: true };
+      expect(() =>
+        validate(context(false), feature, { rules: [rule] }),
+      ).toThrow("Rule #1");
+      expect(() =>
+        validate(context(false), feature, { rules: [sparseRule] }),
+      ).not.toThrow();
+      // Without a default to merge onto, the patch is the whole value.
+      expect(() =>
+        validate(context(false), jsonFeature, { rules: [sparseRule] }),
+      ).toThrow("Rule #1");
+      // The same value, no longer sparse.
+      expect(() =>
+        validate(
+          context(false),
+          feature,
+          { rules: [rule] },
+          { rules: [sparseRule] },
+        ),
+      ).toThrow("Rule #1");
+    },
+  );
+
+  it.each([assertFeatureValuesValid, assertFeatureValuesValidForPublish])(
+    "%p rechecks an unchanged sparse rule once its default changes",
+    (validate) => {
+      const feature: typeof jsonFeature = {
+        valueType: "json",
+        jsonSchema: {
+          schemaType: "schema",
+          schema: '{"type":["object","null"],"required":["requiredKey"]}',
+          simple: { type: "object", fields: [] },
+          date: new Date(),
+          enabled: true,
+        },
+      };
+      const sparseRule: FeatureRule = {
+        ...baseRule,
+        type: "force",
+        value: "{}",
+        sparse: true,
+      };
+      const wholeRule: FeatureRule = { ...sparseRule, id: "whole" };
+      delete wholeRule.sparse;
+      const live = {
+        defaultValue: '{"requiredKey":1}',
+        rules: [sparseRule, wholeRule],
+      };
+      expect(() => validate(context(false), feature, live, live)).not.toThrow();
+      // With nothing to merge onto, the patch is served whole.
+      expect(() =>
+        validate(
+          context(false),
+          feature,
+          { ...live, defaultValue: "null" },
+          live,
+        ),
+      ).toThrow("Rule #1");
+      expect(() =>
+        validate(
+          context(false),
+          feature,
+          { defaultValue: "null", rules: [wholeRule] },
+          live,
+        ),
+      ).not.toThrow();
+      // Only the schema reads a sparse value with its default: skipped, or
+      // with none, an unchanged value that no longer parses stays as it is.
+      const legacy = {
+        defaultValue: live.defaultValue,
+        rules: [{ ...sparseRule, value: "{ not-an-object }" }],
+      };
+      const moved = { ...legacy, defaultValue: '{"requiredKey":2}' };
+      expect(() =>
+        validate(context(true), feature, moved, legacy),
+      ).not.toThrow();
+      expect(() =>
+        validate(context(false), { valueType: "json" }, moved, legacy),
+      ).not.toThrow();
+    },
+  );
+
   it("still permits acknowledged schema warnings at publish", () => {
     expect(() =>
       assertFeatureValuesValidForPublish(context(false, true), jsonFeature, {
         defaultValue: "{}",
       }),
     ).not.toThrow();
+  });
+});
+
+describe("holdout values", () => {
+  const context = {
+    canSkipSchemaValidationFor: () => false,
+    ignoreWarnings: false,
+    org: { settings: {} },
+  } as unknown as ReqContext;
+  const holdout = (value: string) => ({ id: "hld_1", value });
+
+  it.each([
+    ["loose JSON", { valueType: "json" as const }, "{ answer: 42 }"],
+    ["a non-number", { valueType: "number" as const }, "abc"],
+    ["a value outside the schema", jsonFeature, "{}"],
+  ])("rejects %s on write", (_, feature, value) => {
+    expect(() =>
+      assertHoldoutValueValid(context, feature, holdout(value)),
+    ).toThrow(/Holdout value/);
+  });
+
+  it("passes the stored value through unchanged, but not a new one", () => {
+    const stored = { valueType: "json" as const, holdout: holdout("{ a: 1 }") };
+    expect(() =>
+      assertHoldoutValueValid(context, stored, holdout("{ a: 1 }")),
+    ).not.toThrow();
+    expect(() =>
+      assertHoldoutValueValid(context, stored, holdout("{ b: 2 }")),
+    ).toThrow(/Holdout value/);
+  });
+
+  it.each([null, undefined])("ignores a %s holdout", (value) => {
+    expect(() =>
+      assertHoldoutValueValid(context, jsonFeature, value),
+    ).not.toThrow();
+  });
+
+  it("is repaired with the other values when a write is normalized", () => {
+    const result = normalizeFeatureJSONValues(
+      { valueType: "json" },
+      { holdout: holdout("{ answer: 42 }") },
+    );
+    expect(getJSONValue("json", result.holdout?.value ?? "")).toEqual({
+      answer: 42,
+    });
+  });
+
+  it("is re-checked at publish", () => {
+    expect(() =>
+      assertFeatureValuesValidForPublish(context, jsonFeature, {
+        holdout: holdout("{}"),
+      }),
+    ).toThrow(/Holdout value/);
+  });
+
+  it("is checked against a config-backed flag's config", () => {
+    expect(
+      collectFeatureConfigBackedValues(
+        { baseConfig: "theme" },
+        { holdout: holdout('{"color":"red"}') },
+      ),
+    ).toEqual([
+      { config: "theme", patch: '{"color":"red"}', label: "Holdout value" },
+    ]);
   });
 });
 

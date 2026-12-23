@@ -7,10 +7,11 @@ export const customFieldSectionValues = [
   "feature",
   "experiment",
   "attribute",
+  "phase",
 ] as const;
 export const customFieldSectionTypes = z.enum(customFieldSectionValues);
-// All valid sections — use as the default when no section is specified.
-export const ALL_SECTIONS = [...customFieldSectionValues] as const;
+// Phase is left out so new fields only apply to phases when chosen.
+export const DEFAULT_SECTIONS = ["feature", "experiment", "attribute"] as const;
 
 export const customFieldTypes = z.enum([
   "text",
@@ -136,7 +137,7 @@ export const apiCreateCustomFieldBody = z.strictObject({
   sections: z
     .array(customFieldSectionTypes)
     .describe(
-      "What types of objects this custom field is applicable to (feature, experiment, attribute)",
+      "What types of objects this custom field is applicable to (feature, experiment, attribute, phase). Phase fields can't be required.",
     ),
 });
 

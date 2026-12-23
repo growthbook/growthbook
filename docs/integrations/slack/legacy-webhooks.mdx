@@ -58,28 +58,24 @@ When you finish, Slack shows a webhook URL. Copy it for the next step.
 
 Go to [Settings → Webhooks](https://app.growthbook.io/settings/webhooks) in GrowthBook. You need permission to manage webhooks to see this page.
 
-Click **Create an Event Webhook**.
+Click **Add webhook**, then fill in these fields:
 
-<Frame><img src="/static/images/webhooks/slack/new-webhook.png" alt="Create a Slack event webhook in GrowthBook" width="450" /></Frame>
-
-Fill in these fields:
+<Frame><img src="/static/images/webhooks/slack/new-webhook.png" alt="A new Slack webhook in GrowthBook with its name, Slack payload type, incoming webhook URL, events and environment filled in" width="680" /></Frame>
 
 - **Name:** helps you tell webhooks apart. It also shows in the context text of each alert.
+- **Payload type:** select **Slack**.
 - **Endpoint URL:** the webhook URL from your Slack app.
-- **Payload:** select `Slack`.
-- **Event filters:** optional. For example, choose `feature.deleted` to only hear about deleted features. Leave blank for all events.
-- **Environment filters:** optional. For example, choose `production` to only hear about production. Leave blank for all environments.
-- **Project filters:** optional. Leave blank for all projects.
-- **Tag filters:** optional. Leave blank for all tags.
+- **Events:** the events to send, such as `feature.deleted` to only hear about deleted features.
+- **Environments:** optional. For example, choose `production` to only hear about production. Leave blank for all environments.
+- **Projects:** optional. Leave blank for all projects.
+- **Tags:** optional. Leave blank for all tags.
 
-Click **Create** to save. You can edit these fields later.
-
-<Frame><img src="/static/images/webhooks/slack/edit-webhook.png" alt="Edit a Slack notification webhook in GrowthBook" width="450" /></Frame>
+Click **Save** in the bar at the bottom of the page. The webhook then has its own page: change its settings on the **Setup** tab, and check its deliveries on the **Diagnostics** tab.
 
 To alert another channel, add another incoming webhook in Slack, then create another event webhook in GrowthBook with the new URL.
 
 ### Test your alerts
 
-Click **Test** on the webhook's settings page to send a test notification.
+Click **Send test** on the webhook's page to send a test notification.
 
-Then perform one of the actions you're filtering for. If you didn't add event filters, the quickest test is to create a test feature (and delete it afterward), or toggle an environment on or off for an existing feature.
+Then perform one of the actions you chose. For example, create a test feature (and delete it afterward), or toggle an environment on or off for an existing feature.

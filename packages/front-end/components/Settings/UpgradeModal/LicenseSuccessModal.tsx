@@ -1,5 +1,6 @@
 import router from "next/router";
-import Modal from "@/components/Modal";
+import { Box } from "@radix-ui/themes";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 
 interface Props {
   close: () => void;
@@ -15,25 +16,26 @@ export default function LicenseSuccessModal({
   isTrial,
 }: Props) {
   return (
-    <Modal
+    <ModalStandard
       trackingEventModalType=""
       open={true}
       cta="Invite Members"
-      closeCta={"Skip"}
+      closeCta="Skip"
       close={close}
       size="md"
-      header={<h3>{header}</h3>}
+      header={header}
       submit={() => {
         router.push("/settings/team?just-subscribed=true");
-        return Promise.resolve();
       }}
     >
-      <div>
-        {(isTrial && (
-          <b>Your free 14-day {plan} trial has been activated!</b>
-        )) || <b>Your {plan} subscription has been activated!</b>}
-      </div>
-      <div>Invite team members and start exploring {plan} features.</div>
-    </Modal>
+      <Box>
+        <b>
+          {isTrial
+            ? `Your free 14-day ${plan} trial has been activated!`
+            : `Your ${plan} subscription has been activated!`}
+        </b>
+      </Box>
+      <Box>Invite team members and start exploring {plan} features.</Box>
+    </ModalStandard>
   );
 }

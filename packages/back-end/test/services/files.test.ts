@@ -6,13 +6,16 @@ import {
   deleteFile,
   getFileInfo,
   getFileSize,
+  getSignedImageUrl,
   getUploadsDir,
   readFileRange,
   readFileStream,
   resolveUploadPath,
   uploadFile,
+  writeFileStream,
 } from "back-end/src/services/files";
 import { s3FileStorage } from "back-end/src/services/files/s3";
+import { localFileStorage } from "back-end/src/services/files/local";
 import { DestinationConfig } from "back-end/src/services/files/config";
 
 // Commands keep their input, so tests can check what was sent.
@@ -22,15 +25,30 @@ jest.mock("@aws-sdk/client-s3", () => {
     constructor(public input: unknown) {}
   };
   return {
-    S3Client: jest.fn(() => ({ send: mockSend })),
+    S3Client: jest.fn(() => ({
+      send: mockSend,
+      // Read by lib-storage's multipart Upload.
+      config: { requestChecksumCalculation: async () => "WHEN_REQUIRED" },
+    })),
     GetObjectCommand: command,
     HeadObjectCommand: command,
     CopyObjectCommand: command,
     PutObjectCommand: command,
     DeleteObjectCommand: command,
     ListObjectsV2Command: command,
+    CreateMultipartUploadCommand: class CreateMultipartUploadCommand extends command {},
+    UploadPartCommand: class UploadPartCommand extends command {},
+    CompleteMultipartUploadCommand: class CompleteMultipartUploadCommand extends command {},
+    AbortMultipartUploadCommand: class AbortMultipartUploadCommand extends command {},
   };
 });
+
+// Yields `size` bytes, then fails once the write has had time to start.
+async function* failingBody(size: number) {
+  yield Buffer.alloc(size, "a");
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  throw new Error("too many members");
+}
 
 describe("resolveUploadPath", () => {
   const root = getUploadsDir();
@@ -61,6 +79,33 @@ describe("resolveUploadPath", () => {
       "Path must not escape out of the 'uploads' directory.",
     );
   });
+});
+
+describe("getSignedImageUrl", () => {
+  const sign = jest.spyOn(localFileStorage, "getSignedReadUrl");
+  beforeAll(() => sign.mockImplementation(async (key) => `signed:${key}`));
+  afterAll(() => sign.mockRestore());
+
+  it("signs the org's own files, as a key or a stored URL", async () => {
+    for (const path of [
+      "org_a/2025-06/img.png",
+      "https://bucket.example/org_a/2025-06/img.png",
+      "http://localhost:3100/upload/org_a/2025-06/img.png",
+    ]) {
+      expect(await getSignedImageUrl(path, "org_a")).toBe(
+        "signed:org_a/2025-06/img.png",
+      );
+    }
+  });
+
+  it.each([["org_b/img.png"], ["org_a/../org_b/img.png"], ["org_ab/img.png"]])(
+    "won't sign %p for another org",
+    async (path) => {
+      await expect(getSignedImageUrl(path, "org_a")).rejects.toThrow(
+        "File not found",
+      );
+    },
+  );
 });
 
 describe("attachmentDisposition", () => {
@@ -133,6 +178,13 @@ describe("file helpers (local storage)", () => {
     await expect(deleteFile(key("src.csv"))).resolves.toBeUndefined();
   });
 
+  it("leaves no file when a streamed write's body throws", async () => {
+    await expect(
+      writeFileStream(key("partial.csv"), "text/csv", failingBody(10)),
+    ).rejects.toThrow("too many members");
+    expect(await getFileSize(key("partial.csv"))).toBeNull();
+  });
+
   it("rejects keys that escape the uploads dir", async () => {
     await expect(readFileRange("../secrets", 0, 1)).rejects.toThrow();
     await expect(copyFile(key("src.csv"), "../evil")).rejects.toThrow();
@@ -192,6 +244,29 @@ describe("s3FileStorage", () => {
       CopySource: "bucket/a/b%20c.csv",
       Key: "a/d.csv",
     });
+  });
+
+  it("aborts a streamed write whose body throws, keeping the body's error when the abort is denied", async () => {
+    const sent: string[] = [];
+    mockSend.mockImplementation(async (cmd: object) => {
+      const name = cmd.constructor.name;
+      sent.push(name);
+      if (name === "CreateMultipartUploadCommand") return { UploadId: "u1" };
+      if (name === "UploadPartCommand") return { ETag: "e1" };
+      if (name === "AbortMultipartUploadCommand")
+        throw new Error("AccessDenied");
+      return {};
+    });
+    await expect(
+      s3FileStorage.writeStream(
+        "a/b.csv",
+        "text/csv",
+        failingBody(6 * 1024 * 1024),
+        cfg,
+      ),
+    ).rejects.toThrow("too many members");
+    expect(sent).toContain("AbortMultipartUploadCommand");
+    expect(sent).not.toContain("CompleteMultipartUploadCommand");
   });
 
   it("passes storage errors through", async () => {

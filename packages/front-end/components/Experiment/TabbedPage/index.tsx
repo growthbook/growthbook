@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
 import { getDemoDatasourceProjectIdForOrganization } from "shared/demo-datasource";
 import { useRouter } from "next/router";
+import { useFeatureIsOn } from "@growthbook/growthbook-react";
 import { DifferenceType } from "shared/types/stats";
 import { URLRedirectInterface } from "shared/types/url-redirect";
 import {
@@ -17,18 +18,20 @@ import {
   HoldoutMissingLinkage,
 } from "shared/validators";
 import { FeatureInterface } from "shared/types/feature";
-import { Box } from "@radix-ui/themes";
 import {
   getAvailableMetricsFilters,
   getAvailableMetricTags,
   getAvailableSliceTags,
 } from "@/services/experiments";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
-import CollapsiblePanelLayout, {
-  PANEL_WIDTH_PX,
-} from "@/components/CollapsiblePanelLayout";
+import useOrgSettings from "@/hooks/useOrgSettings";
+import { DetailsPanelLayout, useDetailsPanel } from "@/components/DetailsPanel";
+import {
+  RESULTS_REDESIGN_FLAG,
+  ResultsRedesignContext,
+} from "@/components/Experiment/ResultsRedesign";
 import FeatureFromExperimentModal from "@/components/Features/FeatureModal/FeatureFromExperimentModal";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import {
   getBrowserDevice,
   openVisualEditor,
@@ -50,12 +53,6 @@ import Callout from "@/ui/Callout";
 import Link from "@/ui/Link";
 import CompareExperimentEventsModal from "@/components/Experiment/CompareExperimentEventsModal";
 import { PreLaunchChecklistProvider } from "@/components/PreLaunchChecklist/PreLaunchChecklistProvider";
-import {
-  NARROW_LAYOUT_BREAKPOINT_PX,
-  TABS_BAR_HEIGHT_PX,
-  TABS_HEADER_HEIGHT_PX,
-} from "@/components/Layout/constants";
-import useMediaQuery from "@/hooks/useMediaQuery";
 import { useRunningExperimentStatus } from "@/hooks/useExperimentStatusIndicator";
 import type { AnalysisFormFocus } from "@/components/Experiment/AnalysisForm";
 import ConfirmDialog from "@/ui/ConfirmDialog";
@@ -63,9 +60,7 @@ import useExperimentQualityScore from "@/hooks/useExperimentQualityScore";
 import ExperimentHeader from "./ExperimentHeader";
 import useExperimentEditing from "./useExperimentEditing";
 import useStartExperiment from "./useStartExperiment";
-import ExperimentDetailsPanel, {
-  DetailsPanelTab,
-} from "./ExperimentDetailsPanel";
+import ExperimentDetailsPanel from "./ExperimentDetailsPanel";
 import {
   ExperimentEditsProvider,
   HoldoutDraft,
@@ -135,6 +130,8 @@ export interface Props {
   newPhase?: (() => void) | null;
   editPhases?: (() => void) | null;
   editTargeting?: (() => void) | null;
+  /** Opens the Make Changes form, set where it's the way to edit delivery. */
+  makeChanges?: ((openAt?: "traffic") => void) | null;
   /** Targeting confirmed in a modal but not yet written. */
   targetingDraft?: TargetingDraft;
   editTraffic?: (() => void) | null;
@@ -149,12 +146,18 @@ export interface Props {
 
 /** The provider has to sit outside, so the page itself can read its state. */
 export default function TabbedPage(props: Props) {
+  const resultsRedesign =
+    useFeatureIsOn(RESULTS_REDESIGN_FLAG) &&
+    props.experiment.type !== "multi-armed-bandit" &&
+    props.experiment.type !== "holdout";
   return (
     <ExperimentEditsProvider
       experiment={props.experiment}
       mutate={props.mutate}
     >
-      <TabbedPageContents {...props} />
+      <ResultsRedesignContext.Provider value={resultsRedesign}>
+        <TabbedPageContents {...props} />
+      </ResultsRedesignContext.Provider>
     </ExperimentEditsProvider>
   );
 }
@@ -173,6 +176,7 @@ function TabbedPageContents({
   datasourceMissing = false,
   urlRedirects,
   editTargeting,
+  makeChanges,
   targetingDraft,
   editTraffic,
   canAddVariation,
@@ -203,17 +207,15 @@ function TabbedPageContents({
   const edits = useExperimentEdits();
 
   const [compareModal, setCompareModal] = useState(false);
+  const tabName = tab.split("/")[0];
+  const onSetup = tabName === "overview";
   // Open state is remembered per experiment; width is a global preference.
-  const [detailsOpen, setDetailsOpen] = useLocalStorage(
-    `experiment-details-panel-open__${experiment.id}`,
-    true,
-  );
-  const [detailsWidth, setDetailsWidth] = useLocalStorage(
-    `experiment-details-panel-width`,
-    PANEL_WIDTH_PX,
-  );
-  // Up here because the panel unmounts whenever it closes.
-  const [detailsTab, setDetailsTab] = useState<DetailsPanelTab>("details");
+  const details = useDetailsPanel({
+    openKey: `experiment-details-panel-open__${experiment.id}`,
+    widthKey: "experiment-details-panel-width",
+    tab: tabName,
+    homeTab: "overview",
+  });
   const qualityScore = useExperimentQualityScore(experiment);
   const recheckQuality = async () => {
     await apiCall(
@@ -280,31 +282,6 @@ function TabbedPageContents({
   // Every tab keeps the details rail; the dashboard view is a page of its own.
   const showDetailsPanel = !showDashboardView;
 
-  // When narrow, the panel opens only on request, over the content; the stored
-  // choice is for a wide window, so narrowing never overwrites it.
-  const narrow = useMediaQuery(`(max-width: ${NARROW_LAYOUT_BREAKPOINT_PX}px)`);
-  const [openWhileNarrow, setOpenWhileNarrow] = useState(false);
-  useEffect(() => setOpenWhileNarrow(false), [narrow]);
-  // Off Setup the rail starts closed, and opening it there lasts until the
-  // tab changes; Setup keeps the stored choice.
-  const tabName = tab.split("/")[0];
-  const onSetup = tabName === "overview";
-  const [openOffSetup, setOpenOffSetup] = useState(false);
-  useEffect(() => setOpenOffSetup(false), [tabName]);
-  const [detailsShown, setDetailsShown]: [boolean, (open: boolean) => void] =
-    narrow
-      ? [openWhileNarrow, setOpenWhileNarrow]
-      : onSetup
-        ? [detailsOpen, setDetailsOpen]
-        : [openOffSetup, setOpenOffSetup];
-  const detailsPanelOpen = showDetailsPanel && detailsShown;
-
-  // The toggle is a fresh start: a width dragged out earlier is forgotten.
-  const toggleDetailsPanel = (open: boolean) => {
-    setDetailsWidth(PANEL_WIDTH_PX);
-    setDetailsShown(open);
-  };
-
   // Results tab filters
   const [analysisBarSettings, setAnalysisBarSettings] = useState<{
     dimension: string;
@@ -336,6 +313,19 @@ function TabbedPageContents({
   const [sortDirection, setSortDirection] = useLocalStorage<
     "asc" | "desc" | null
   >(`experiment-page__${experiment.id}__sort_direction`, null);
+
+  const orgSettings = useOrgSettings();
+  // The org sets the default; a viewer's own choice, kept in their browser,
+  // holds across experiments.
+  const [showValueChoice, setShowValue] = useLocalStorage<boolean | null>(
+    "experiment-results__show_values",
+    null,
+  );
+  const showValue =
+    showValueChoice ?? orgSettings.showExperimentResultsValues ?? true;
+  // Not persisted: this is a way to explore one experiment's findings, not a
+  // display preference to carry to the next one.
+  const [showAllValues, setShowAllValues] = useState(false);
 
   const setMetricTagFilterWithPriority = (newMetricTagFilter: string[]) => {
     setMetricTagFilter(newMetricTagFilter);
@@ -627,8 +617,9 @@ function TabbedPageContents({
   const showStoppedBanner =
     experiment.status === "stopped" && tab !== "dashboards";
   // Setup's content starts close under the tabs; the other tabs pad their own.
+  const resultsLikeTab = tab === "results" || (isBandit && tab === "explore");
   const bannerMargin = {
-    mt: "3",
+    mt: resultsLikeTab ? "5" : "3",
     mb: tab === "overview" ? "4" : "0",
   } as const;
   const showRunningBanners =
@@ -657,19 +648,19 @@ function TabbedPageContents({
         />
       )}
       {watchersModal && (
-        <Modal
+        <ModalStandard
           trackingEventModalType=""
           open={true}
           header="Experiment Watchers"
           close={() => setWatchersModal(false)}
           closeCta="Close"
         >
-          <ul>
+          <ul style={{ marginBottom: 0 }}>
             {usersWatching.map((u, i) => (
               <li key={i}>{u}</li>
             ))}
           </ul>
-        </Modal>
+        </ModalStandard>
       )}
       {visualEditorModal && (
         <VisualChangesetModal
@@ -751,8 +742,9 @@ function TabbedPageContents({
         mutateWatchers={mutateWatchers}
         editResult={editResult || undefined}
         editTargeting={editTargeting}
-        detailsOpen={detailsShown}
-        setDetailsOpen={toggleDetailsPanel}
+        makeChanges={makeChanges ? () => makeChanges() : null}
+        detailsOpen={details.open}
+        setDetailsOpen={details.toggle}
         start={start}
         startOpen={startOpen}
         setStartOpen={setStartOpen}
@@ -764,305 +756,300 @@ function TabbedPageContents({
         showDashboardView={showDashboardView}
         editSchedule={editSchedule}
       />
-      <Box
-        mx="auto"
-        width="100%"
-        style={{ maxWidth: "var(--page-content-max-width)" }}
-      >
-        <CollapsiblePanelLayout
-          open={detailsPanelOpen}
-          top={TABS_HEADER_HEIGHT_PX + TABS_BAR_HEIGHT_PX}
-          width={detailsWidth}
-          onWidthChange={setDetailsWidth}
-          onCollapse={() => setDetailsShown(false)}
-          // Only the content's edits stage; the panel's save as they're made.
-          footer={<UnsavedEditsBar />}
-          // So what a save judges as saved is what it sent.
-          busy={!!edits?.saving}
-          panel={
-            showDetailsPanel ? (
-              <ExperimentDetailsPanel
-                experiment={experiment}
-                datasourceMissing={datasourceMissing}
-                holdout={holdout}
-                mutate={mutate}
-                disableEditing={viewingOldPhase}
-                stagedHoldoutId={stagedHoldout}
-                tab={detailsTab}
-                setTab={setDetailsTab}
-                quality={
-                  qualityScore && {
-                    result: qualityScore,
-                    implementationId: IMPLEMENTATION_ID,
-                    targets: {
-                      openSetup: (id) => setTabAndScroll("overview", id),
-                      openDetails: () => setDetailsTab("details"),
-                      openHistory: () => setCompareModal(true),
-                      editMetrics,
-                      editResult,
-                      recheckAI: canEditExperiment ? recheckQuality : null,
-                    },
-                  }
+      <DetailsPanelLayout
+        details={details}
+        // Only the content's edits stage; the panel's save as they're made.
+        footer={<UnsavedEditsBar />}
+        // So what a save judges as saved is what it sent.
+        busy={!!edits?.saving}
+        panel={
+          showDetailsPanel ? (
+            <ExperimentDetailsPanel
+              experiment={experiment}
+              datasourceMissing={datasourceMissing}
+              holdout={holdout}
+              mutate={mutate}
+              disableEditing={viewingOldPhase}
+              stagedHoldoutId={stagedHoldout}
+              tab={details.panelTab}
+              setTab={details.setPanelTab}
+              quality={
+                qualityScore && {
+                  result: qualityScore,
+                  implementationId: IMPLEMENTATION_ID,
+                  targets: {
+                    openSetup: (id) => setTabAndScroll("overview", id),
+                    openDetails: () => details.setPanelTab("details"),
+                    openHistory: () => setCompareModal(true),
+                    editMetrics,
+                    editResult,
+                    recheckAI: canEditExperiment ? recheckQuality : null,
+                  },
                 }
-              />
-            ) : null
-          }
-        >
-          <div className="experiment-column">
-            <div
-              className={clsx(
-                "container-fluid pagecontents px-4",
-                showDashboardView && "pt-0",
+              }
+            />
+          ) : null
+        }
+      >
+        <div className="experiment-column">
+          <div
+            className={clsx(
+              "container-fluid pagecontents px-0",
+              showDashboardView && "pt-0",
+            )}
+          >
+            {experiment.type !== "holdout" &&
+              tab !== "dashboards" &&
+              !showDashboardView && (
+                <CustomMarkdown page={"experiment"} variables={variables} />
               )}
-            >
-              {experiment.type !== "holdout" &&
-                tab !== "dashboards" &&
-                !showDashboardView && (
-                  <CustomMarkdown page={"experiment"} variables={variables} />
-                )}
-              {edits?.refreshFailed ? (
-                <Callout
-                  status="warning"
-                  action={
-                    <Link onClick={() => window.location.reload()}>Reload</Link>
-                  }
-                  {...bannerMargin}
-                >
-                  Your changes saved, but the page couldn&apos;t refresh to show
-                  them.
-                </Callout>
-              ) : null}
-              {showStoppedBanner && (
-                <StoppedExperimentBanner
-                  experiment={experiment}
-                  linkedFeatures={linkedFeatures}
-                  mutate={mutate}
-                  editResult={editResult || undefined}
-                  {...bannerMargin}
-                />
-              )}
-              {showRunningBanners &&
-              tab !== "health" &&
-              showsUnhealthyBanner(experiment, runningExperimentStatus) ? (
-                <UnhealthyExperimentBanner
-                  status={runningExperimentStatus!}
-                  viewHealth={
-                    healthTabAvailable ? () => setTabAndScroll("health") : null
-                  }
-                  isClusterExperiment={!!experiment.isClusterExperiment}
-                  {...bannerMargin}
-                />
-              ) : null}
-              {showRunningBanners && runningExperimentStatus ? (
-                <RunningExperimentDecisionBanner
-                  experiment={experiment}
-                  runningExperimentStatus={runningExperimentStatus}
-                  decisionCriteria={decisionCriteria}
-                  makeDecision={editResult || undefined}
-                  {...bannerMargin}
-                />
-              ) : null}
-              {showRunningBanners && !isBandit ? (
-                <ScheduledEndPassedBanner
-                  experiment={experiment}
-                  runningExperimentStatus={runningExperimentStatus}
-                  editSchedule={
-                    canEditExperiment && editSchedule ? editSchedule : undefined
-                  }
-                  {...bannerMargin}
-                />
-              ) : null}
-              {viewingOldPhase &&
-                ((!isBandit && tab === "results") ||
-                  (isBandit && tab === "explore")) && (
-                  <Callout
-                    status="info"
-                    contentAlign="center"
-                    action={
-                      <Link
-                        onClick={() => setPhase(experiment.phases.length - 1)}
-                      >
-                        {isHoldout
-                          ? "Switch to analysis phase"
-                          : "Switch to latest phase"}
-                      </Link>
-                    }
-                    {...bannerMargin}
-                  >
-                    {isHoldout
-                      ? "You're viewing results for the whole holdout period. The analysis phase looks back from its own start date."
-                      : "You're viewing results from a previous phase."}
-                  </Callout>
-                )}
-
-              {showDashboardView && (
-                <DashboardsTab
-                  experiment={experiment}
-                  initialDashboardId={experiment.defaultDashboardId ?? ""}
-                  isTabActive
-                  showDashboardView
-                  switchToExperimentView={() => setShowDashboardView(false)}
-                  updateTabPath={persistTabPath}
-                />
-              )}
-              <div
-                className={clsx(
-                  "pt-2",
-                  // Hidden, never unmounted: staged edits live in Setup.
-                  tab === "overview" && !showDashboardView
-                    ? "d-block"
-                    : "d-none d-print-block",
-                )}
+            {edits?.refreshFailed ? (
+              <Callout
+                status="warning"
+                action={
+                  <Link onClick={() => window.location.reload()}>Reload</Link>
+                }
+                {...bannerMargin}
               >
-                <ScheduledUpdateFailureCallout
-                  experiment={experiment}
-                  editSchedule={editSchedule}
-                />
-                <DraftReviewCallouts
-                  experiment={experiment}
-                  linkedFeatures={linkedFeatures}
-                />
-                <SetupTabOverview
-                  experiment={experiment}
-                  holdout={holdout}
-                  holdoutExperiments={holdoutExperiments}
-                  mutate={mutate}
-                  disableEditing={viewingOldPhase}
-                  editSchedule={editSchedule}
-                />
-                <Implementation
-                  experiment={experiment}
-                  datasourceMissing={datasourceMissing}
-                  holdoutDraft={holdoutDraft}
-                  disableEditing={viewingOldPhase}
-                  holdout={holdout}
-                  holdoutFeatures={holdoutFeatures}
-                  holdoutExperiments={holdoutExperiments}
-                  holdoutMissingLinkage={holdoutMissingLinkage}
-                  mutate={mutate}
-                  setFeatureModal={setFeatureModal}
-                  setVisualEditorModal={setVisualEditorModal}
-                  visualChangesets={visualChangesets}
-                  urlRedirects={urlRedirects}
-                  editTargeting={editTargeting}
-                  targetingDraft={targetingDraft}
-                  analysisSettingsOpen={analysisSettingsOpen}
-                  setAnalysisSettingsOpen={showAnalysisSettings}
-                  analysisSettingsFocus={analysisSettingsFocus}
-                  editTraffic={editTraffic}
-                  canAddVariation={canAddVariation}
-                  editNamespace={editNamespace}
-                  linkedFeatures={linkedFeatures}
-                  envs={envs}
-                  visualChangesetEnvStates={visualChangesetEnvStates}
-                  urlRedirectEnvStates={urlRedirectEnvStates}
-                />
-              </div>
-              {isBandit && !showDashboardView ? (
-                <div
-                  className={
-                    // todo: standardize explore & results tabs across experiment types
-                    isBandit && tab === "results"
-                      ? "container-fluid pagecontents px-4 py-4 d-block"
-                      : "d-none d-print-block"
-                  }
-                >
-                  <BanditSummaryResultsTab
-                    experiment={experiment}
-                    mutate={mutate}
-                    isTabActive={tab === "results"}
-                  />
-                </div>
-              ) : null}
-            </div>
-            <div
-              className={
-                // todo: standardize explore & results tabs across experiment types
-                ((!isBandit && tab === "results") ||
-                  (isBandit && tab === "explore")) &&
-                !showDashboardView
-                  ? "container-fluid pagecontents px-4 py-4 d-block"
-                  : "d-none d-print-block"
-              }
-            >
-              {showMetricGroupPromo() ? (
-                <PremiumCallout
-                  commercialFeature="metric-groups"
-                  dismissible={true}
-                  id="metrics-list-metric-group-promo"
-                  docSection="metricGroups"
-                  mb="2"
-                >
-                  <strong>Metric Groups</strong> help you organize and manage
-                  your metrics at scale.
-                </PremiumCallout>
-              ) : null}
-              {/* TODO: Update ResultsTab props to include redirect and pipe through to StartExperimentBanner */}
-              <ResultsTab
+                Your changes saved, but the page couldn&apos;t refresh to show
+                them.
+              </Callout>
+            ) : null}
+            {showStoppedBanner && (
+              <StoppedExperimentBanner
                 experiment={experiment}
+                linkedFeatures={linkedFeatures}
                 mutate={mutate}
-                holdoutProjects={holdout?.projects}
-                editMetrics={editMetrics}
-                envs={envs}
-                setTab={setTabAndScroll}
-                isTabActive={tab === "results"}
-                metricTagFilter={metricTagFilter}
-                metricsFilter={metricsFilter}
-                setMetricsFilter={setMetricsFilter}
-                availableMetricsFilters={availableMetricsFilters}
-                availableMetricTags={availableMetricTags}
-                availableSliceTags={availableSliceTags}
-                sliceTagsFilter={sliceTagsFilter}
-                setSliceTagsFilter={setSliceTagsFilter}
-                analysisBarSettings={analysisBarSettings}
-                setAnalysisBarSettings={setAnalysisBarSettings}
-                setMetricTagFilter={setMetricTagFilterWithPriority}
-                sortBy={sortBy}
-                setSortBy={setSortBy}
-                sortDirection={sortDirection}
-                setSortDirection={setSortDirection}
+                editResult={editResult || undefined}
+                {...bannerMargin}
               />
-            </div>
-            <div
-              className={
-                tab === "dashboards" && !showDashboardView
-                  ? "container-fluid pagecontents px-4 py-4 d-block"
-                  : "d-none d-print-block"
-              }
-            >
+            )}
+            {showRunningBanners &&
+            tab !== "health" &&
+            showsUnhealthyBanner(experiment, runningExperimentStatus) ? (
+              <UnhealthyExperimentBanner
+                status={runningExperimentStatus!}
+                viewHealth={
+                  healthTabAvailable ? () => setTabAndScroll("health") : null
+                }
+                isClusterExperiment={!!experiment.isClusterExperiment}
+                {...bannerMargin}
+              />
+            ) : null}
+            {showRunningBanners && runningExperimentStatus ? (
+              <RunningExperimentDecisionBanner
+                experiment={experiment}
+                runningExperimentStatus={runningExperimentStatus}
+                decisionCriteria={decisionCriteria}
+                makeDecision={editResult || undefined}
+                {...bannerMargin}
+              />
+            ) : null}
+            {showRunningBanners && !isBandit ? (
+              <ScheduledEndPassedBanner
+                experiment={experiment}
+                runningExperimentStatus={runningExperimentStatus}
+                editSchedule={
+                  canEditExperiment && editSchedule ? editSchedule : undefined
+                }
+                {...bannerMargin}
+              />
+            ) : null}
+            {viewingOldPhase &&
+              ((!isBandit && tab === "results") ||
+                (isBandit && tab === "explore")) && (
+                <Callout
+                  status="info"
+                  contentAlign="center"
+                  action={
+                    <Link
+                      onClick={() => setPhase(experiment.phases.length - 1)}
+                    >
+                      {isHoldout
+                        ? "Switch to analysis phase"
+                        : "Switch to latest phase"}
+                    </Link>
+                  }
+                  {...bannerMargin}
+                >
+                  {isHoldout
+                    ? "You're viewing results for the whole holdout period. The analysis phase looks back from its own start date."
+                    : "You're viewing results from a previous phase."}
+                </Callout>
+              )}
+
+            {showDashboardView && (
               <DashboardsTab
                 experiment={experiment}
-                initialDashboardId={tabPath}
-                isTabActive={tab === "dashboards"}
-                mutateExperiment={mutate}
+                initialDashboardId={experiment.defaultDashboardId ?? ""}
+                isTabActive
+                showDashboardView
+                switchToExperimentView={() => setShowDashboardView(false)}
                 updateTabPath={persistTabPath}
               />
-            </div>
+            )}
             <div
-              className={
-                tab === "health" && !showDashboardView
-                  ? "container-fluid pagecontents px-4 py-4 d-block"
-                  : "d-none d-print-block"
-              }
+              className={clsx(
+                "pt-2",
+                // Hidden, never unmounted: staged edits live in Setup.
+                tab === "overview" && !showDashboardView
+                  ? "d-block"
+                  : "d-none d-print-block",
+              )}
             >
-              <HealthTab
+              <ScheduledUpdateFailureCallout
                 experiment={experiment}
-                onHealthNotify={handleIncrementHealthNotifications}
-                onSnapshotUpdate={handleSnapshotChange}
-                resetResultsSettings={() => {
-                  setAnalysisBarSettings({
-                    ...analysisBarSettings,
-                    baselineRow: 0,
-                    differenceType: "relative",
-                    variationFilter: [],
-                  });
-                }}
-                isTabActive={tab === "health"}
+                editSchedule={editSchedule}
+              />
+              <DraftReviewCallouts
+                experiment={experiment}
+                linkedFeatures={linkedFeatures}
+              />
+              <SetupTabOverview
+                experiment={experiment}
+                holdout={holdout}
+                holdoutExperiments={holdoutExperiments}
+                mutate={mutate}
+                disableEditing={viewingOldPhase}
+                editSchedule={editSchedule}
+              />
+              <Implementation
+                experiment={experiment}
+                datasourceMissing={datasourceMissing}
+                holdoutDraft={holdoutDraft}
+                disableEditing={viewingOldPhase}
+                holdout={holdout}
+                holdoutFeatures={holdoutFeatures}
+                holdoutExperiments={holdoutExperiments}
+                holdoutMissingLinkage={holdoutMissingLinkage}
+                mutate={mutate}
+                setFeatureModal={setFeatureModal}
+                setVisualEditorModal={setVisualEditorModal}
+                visualChangesets={visualChangesets}
+                urlRedirects={urlRedirects}
+                editTargeting={editTargeting}
+                makeChanges={makeChanges}
+                targetingDraft={targetingDraft}
+                analysisSettingsOpen={analysisSettingsOpen}
+                setAnalysisSettingsOpen={showAnalysisSettings}
+                analysisSettingsFocus={analysisSettingsFocus}
+                editTraffic={editTraffic}
+                canAddVariation={canAddVariation}
+                editNamespace={editNamespace}
+                linkedFeatures={linkedFeatures}
+                envs={envs}
+                visualChangesetEnvStates={visualChangesetEnvStates}
+                urlRedirectEnvStates={urlRedirectEnvStates}
               />
             </div>
+            {isBandit && !showDashboardView ? (
+              <div
+                className={
+                  // todo: standardize explore & results tabs across experiment types
+                  isBandit && tab === "results"
+                    ? "container-fluid pagecontents px-0 py-4 d-block"
+                    : "d-none d-print-block"
+                }
+              >
+                <BanditSummaryResultsTab
+                  experiment={experiment}
+                  mutate={mutate}
+                  isTabActive={tab === "results"}
+                />
+              </div>
+            ) : null}
           </div>
-        </CollapsiblePanelLayout>
-      </Box>
+          <div
+            className={
+              // todo: standardize explore & results tabs across experiment types
+              ((!isBandit && tab === "results") ||
+                (isBandit && tab === "explore")) &&
+              !showDashboardView
+                ? "container-fluid pagecontents px-0 py-4 d-block"
+                : "d-none d-print-block"
+            }
+          >
+            {showMetricGroupPromo() ? (
+              <PremiumCallout
+                commercialFeature="metric-groups"
+                dismissible={true}
+                id="metrics-list-metric-group-promo"
+                docSection="metricGroups"
+                mb="2"
+              >
+                <strong>Metric Groups</strong> help you organize and manage your
+                metrics at scale.
+              </PremiumCallout>
+            ) : null}
+            {/* TODO: Update ResultsTab props to include redirect and pipe through to StartExperimentBanner */}
+            <ResultsTab
+              experiment={experiment}
+              mutate={mutate}
+              holdoutProjects={holdout?.projects}
+              editMetrics={editMetrics}
+              envs={envs}
+              setTab={setTabAndScroll}
+              isTabActive={tab === "results"}
+              metricTagFilter={metricTagFilter}
+              metricsFilter={metricsFilter}
+              setMetricsFilter={setMetricsFilter}
+              availableMetricsFilters={availableMetricsFilters}
+              availableMetricTags={availableMetricTags}
+              availableSliceTags={availableSliceTags}
+              sliceTagsFilter={sliceTagsFilter}
+              setSliceTagsFilter={setSliceTagsFilter}
+              analysisBarSettings={analysisBarSettings}
+              setAnalysisBarSettings={setAnalysisBarSettings}
+              setMetricTagFilter={setMetricTagFilterWithPriority}
+              sortBy={sortBy}
+              setSortBy={setSortBy}
+              sortDirection={sortDirection}
+              setSortDirection={setSortDirection}
+              showValue={showValue}
+              setShowValue={setShowValue}
+              showAllValues={showAllValues}
+              setShowAllValues={setShowAllValues}
+            />
+          </div>
+          <div
+            className={
+              tab === "dashboards" && !showDashboardView
+                ? "container-fluid pagecontents px-0 py-4 d-block"
+                : "d-none d-print-block"
+            }
+          >
+            <DashboardsTab
+              experiment={experiment}
+              initialDashboardId={tabPath}
+              isTabActive={tab === "dashboards"}
+              mutateExperiment={mutate}
+              updateTabPath={persistTabPath}
+            />
+          </div>
+          <div
+            className={
+              tab === "health" && !showDashboardView
+                ? "container-fluid pagecontents px-0 py-4 d-block"
+                : "d-none d-print-block"
+            }
+          >
+            <HealthTab
+              experiment={experiment}
+              onHealthNotify={handleIncrementHealthNotifications}
+              onSnapshotUpdate={handleSnapshotChange}
+              resetResultsSettings={() => {
+                setAnalysisBarSettings({
+                  ...analysisBarSettings,
+                  baselineRow: 0,
+                  differenceType: "relative",
+                  variationFilter: [],
+                });
+              }}
+              isTabActive={tab === "health"}
+            />
+          </div>
+        </div>
+      </DetailsPanelLayout>
     </PreLaunchChecklistProvider>
   );
 }
