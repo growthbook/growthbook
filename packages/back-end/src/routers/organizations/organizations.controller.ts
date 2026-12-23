@@ -962,7 +962,7 @@ export async function getOrganization(
     };
   });
 
-  // Billing managers need roles to break seats down by type.
+  // Who may list members on the REST API, plus billing managers for the seat breakdown.
   const canSeeMemberRoles =
     context.permissions.canManageTeam() ||
     context.permissions.canManageSomeProjects() ||
