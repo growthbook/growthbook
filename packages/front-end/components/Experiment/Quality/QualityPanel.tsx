@@ -354,7 +354,6 @@ export default function QualityPanel({
     ? date(experiment.aiQualityResults.dateComputed)
     : null;
 
-  // A re-run is queued, so poll until new verdicts land or it's been a while
   const verdictsDate = experiment.aiQualityResults?.dateComputed ?? null;
   const [recheckState, setRecheck] = useState<
     | { status: "running"; since: typeof verdictsDate }
@@ -366,14 +365,16 @@ export default function QualityPanel({
     recheckState?.status === "running" && verdictsDate !== recheckState.since
       ? { status: "done" as const, message: undefined }
       : recheckState;
-  const polling = recheck?.status === "running";
+  // Verdicts are computed by a queued job, so poll until they land or it's been a while
+  const polling = recheck?.status === "running" || result.pending;
   useEffect(() => {
     if (!polling) return;
     let ticks = 0;
     const timer = window.setInterval(() => {
       ticks += 1;
       if (ticks * RECHECK_TICK_MS > RECHECK_POLL_MS) {
-        setRecheck({ status: "slow" });
+        window.clearInterval(timer);
+        setRecheck((r) => (r?.status === "running" ? { status: "slow" } : r));
       } else {
         mutate();
       }
