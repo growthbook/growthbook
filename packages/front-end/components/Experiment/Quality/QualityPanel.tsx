@@ -47,6 +47,7 @@ import styles from "./Quality.module.scss";
 const MAX_FIXES = 5;
 // How long to wait for re-run AI verdicts before saying they're still running
 const RECHECK_POLL_MS = 90_000;
+const RECHECK_TICK_MS = 5000;
 
 const rounded = (points: number) => Math.round(points);
 
@@ -348,33 +349,33 @@ export default function QualityPanel({
 
   // A re-run is queued, so poll until new verdicts land or it's been a while
   const verdictsDate = experiment.aiQualityResults?.dateComputed ?? null;
-  const [recheck, setRecheck] = useState<
-    | { status: "running"; since: typeof verdictsDate; startedAt: number }
-    | { status: "done" | "slow" | "error"; message?: string }
+  const [recheckState, setRecheck] = useState<
+    | { status: "running"; since: typeof verdictsDate }
+    | { status: "slow" | "error"; message?: string }
     | null
   >(null);
+  // Done once new verdicts arrive
+  const recheck =
+    recheckState?.status === "running" && verdictsDate !== recheckState.since
+      ? { status: "done" as const, message: undefined }
+      : recheckState;
+  const polling = recheck?.status === "running";
   useEffect(() => {
-    if (recheck?.status !== "running") return;
-    if (verdictsDate !== recheck.since) {
-      setRecheck({ status: "done" });
-      return;
-    }
+    if (!polling) return;
+    let ticks = 0;
     const timer = window.setInterval(() => {
-      if (Date.now() - recheck.startedAt > RECHECK_POLL_MS) {
+      ticks += 1;
+      if (ticks * RECHECK_TICK_MS > RECHECK_POLL_MS) {
         setRecheck({ status: "slow" });
       } else {
         mutate();
       }
-    }, 5000);
+    }, RECHECK_TICK_MS);
     return () => window.clearInterval(timer);
-  }, [recheck, verdictsDate, mutate]);
+  }, [polling, mutate]);
   const recheckAI = targets.recheckAI
     ? async () => {
-        setRecheck({
-          status: "running",
-          since: verdictsDate,
-          startedAt: Date.now(),
-        });
+        setRecheck({ status: "running", since: verdictsDate });
         try {
           await targets.recheckAI?.();
         } catch (e) {
