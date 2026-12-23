@@ -52,12 +52,17 @@ const oauthAppRedirectUri = z
   .string()
   .url()
   .refine((uri) => {
-    const { protocol, hostname } = new URL(uri);
-    // Plain http is only safe on loopback, where the code never leaves the machine.
-    return (
-      protocol === "https:" ||
-      (protocol === "http:" && LOOPBACK_HOSTS.includes(hostname))
-    );
+    // Zod runs this even after .url() fails, so it must not throw.
+    try {
+      const { protocol, hostname } = new URL(uri);
+      // Plain http is only safe on loopback, where the code never leaves the machine.
+      return (
+        protocol === "https:" ||
+        (protocol === "http:" && LOOPBACK_HOSTS.includes(hostname))
+      );
+    } catch {
+      return false;
+    }
   }, "Redirect URIs must use https (http is allowed only for localhost)");
 
 export const oauthAppPropsValidator = z

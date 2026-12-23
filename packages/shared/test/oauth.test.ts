@@ -1,4 +1,6 @@
+import type { OrganizationSettings } from "shared/types/organization";
 import { getOAuthAccessPolicy, isOAuthClientAllowed } from "../src/util/oauth";
+import { oauthAppPropsValidator } from "../src/validators/oauth";
 
 describe("getOAuthAccessPolicy", () => {
   it("defaults to allowing any client", () => {
@@ -26,6 +28,15 @@ describe("getOAuthAccessPolicy", () => {
       }),
     ).toBe("any");
   });
+
+  it.each(["org_apps", "None", false])(
+    "treats an unrecognized config.yml value (%p) as none",
+    (oauthAccess) => {
+      const settings = { oauthAccess } as unknown as OrganizationSettings;
+      expect(getOAuthAccessPolicy(settings)).toBe("none");
+      expect(isOAuthClientAllowed({ id: "org-1", settings }, null)).toBe(false);
+    },
+  );
 });
 
 describe("isOAuthClientAllowed", () => {
@@ -42,4 +53,14 @@ describe("isOAuthClientAllowed", () => {
       expect(isOAuthClientAllowed(org, null)).toBe(dcrClient);
     },
   );
+});
+
+describe("oauthAppPropsValidator", () => {
+  it("rejects a redirect URI without a scheme instead of throwing", () => {
+    const result = oauthAppPropsValidator.safeParse({
+      clientName: "Internal MCP",
+      redirectUris: ["mcp.example.com/callback"],
+    });
+    expect(result.success).toBe(false);
+  });
 });
