@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { computeAIUsageData } from "shared/ai";
@@ -17,6 +17,15 @@ import ExperimentTextValue, {
   EXPERIMENT_TEXT_FIELDS,
   ExperimentTextFieldKey,
 } from "./ExperimentTextValue";
+
+const OPEN_EDITOR_EVENT = "experiment-setup-open-editor";
+
+// Opens the editor of the Setup field anchored at this id, if it has one
+export function openSetupEditor(elementId: string) {
+  window.dispatchEvent(
+    new CustomEvent(OPEN_EDITOR_EVENT, { detail: elementId }),
+  );
+}
 
 export interface Props {
   experiment: ExperimentInterfaceStringDates;
@@ -47,6 +56,18 @@ export default function ExperimentTextField({
     () => value.trim() !== savedValue.trim(),
   );
   const editable = editableHere || editingOnDemand;
+  const anchorId = `experiment-${field}`;
+
+  useEffect(() => {
+    if (!canEdit) return;
+    const onOpen = (e: Event) => {
+      if (e instanceof CustomEvent && e.detail === anchorId) {
+        setEditingOnDemand(true);
+      }
+    };
+    window.addEventListener(OPEN_EDITOR_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_EDITOR_EVENT, onOpen);
+  }, [anchorId, canEdit]);
 
   const dirty = editable && value.trim() !== savedValue.trim();
   useExperimentFieldEdit(slot, dirty, experiment, {
@@ -95,7 +116,7 @@ export default function ExperimentTextField({
 
   return (
     // An anchor for links that point at the field, like quality fixes
-    <div id={`experiment-${field}`} style={{ scrollMarginTop: "100px" }}>
+    <div id={anchorId} style={{ scrollMarginTop: "100px" }}>
       <SetupFieldRow
         label={label}
         labelSize="lg"
