@@ -28,6 +28,7 @@ import {
   getJoinableDimensionValuesRun,
   getLatestFinishedDimensionValuesRun,
   planDimensionSettings,
+  PostStratifiedUpdate,
   startDimensionValuesRun,
   toDimensionSettingsApiInterface,
   writeDimensionSettings,
@@ -88,7 +89,8 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
 )(async (req) => {
   const dryRun = req.body.dryRun === true;
   const datasource = await getEditableDataSource(req.context, req.params.id);
-  const { dimensions } = req.body;
+  const dimensions = req.body.dimensions ?? [];
+  const orders = req.body.postStratificationOrder ?? [];
   const keyOf = (d: (typeof dimensions)[number]) =>
     d.type === "exposure" ? getExperimentDimensionKey(d.column) : d.dimensionId;
 
@@ -134,6 +136,8 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
   );
   const valuesPaths: string[] = [];
   const values: DimensionValuesUpdate[] = [];
+  const postStratifiedPaths: string[] = [];
+  const postStratified: PostStratifiedUpdate[] = [];
   const latestRuns = new Map<string, string | undefined>();
   const queryIds = new Set(exposureQueries.map((q) => q.id));
   for (const [i, c] of settable) {
@@ -143,7 +147,17 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
         source: { type: "exposureQuery" as const, id: q.id },
         dimension: getExperimentDimensionKey(c.column),
       };
-      valuesPaths.push(`dimensions[${i}].assignmentQueries[${j}]`);
+      const path = `dimensions[${i}].assignmentQueries[${j}]`;
+      if (q.postStratified !== undefined) {
+        postStratifiedPaths.push(`${path}.postStratified`);
+        postStratified.push({
+          exposureQueryId: q.id,
+          dimension: target.dimension,
+          postStratified: q.postStratified,
+        });
+      }
+      if (!("valuesSource" in q)) continue;
+      valuesPaths.push(path);
       if (q.valuesSource === "custom") {
         values.push({ ...target, mode: "custom", values: q.values });
         continue;
@@ -167,11 +181,25 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
   const plan = await planDimensionSettings(req.context, datasource, {
     precompute,
     values,
+    postStratified,
+    postStratificationOrder: orders.map((o) => ({
+      source: { type: "exposureQuery", id: o.assignmentQueryId },
+      dimensions: o.columns.map(getExperimentDimensionKey),
+    })),
   });
   plan.problems.push(...requestProblems.keys());
   assertNoDimensionProblems(req.context, plan, (p) => {
     const requestPath = requestProblems.get(p);
     if (requestPath) return requestPath;
+    if (p.postStratified !== undefined) {
+      return postStratifiedPaths[p.postStratified];
+    }
+    if (p.list) {
+      const orderPath = `postStratificationOrder[${p.list.index}]`;
+      return p.list.entry === undefined
+        ? orderPath
+        : `${orderPath}.columns[${p.list.entry}]`;
+    }
     if (p.index !== undefined) return valuesPaths[p.index];
     const i = indexByKey.get(p.key) ?? 0;
     const field = p.unknown
@@ -183,7 +211,10 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
   });
 
   const actions = [
-    ...(plan.valuesChanged || plan.changes.length || plan.confirms
+    ...(plan.valuesChanged ||
+    plan.changes.length ||
+    plan.confirms ||
+    plan.listsChanged
       ? (["settings.dataSources"] as const)
       : []),
     ...(plan.sqlUpdates.length ? (["dimension.edit"] as const) : []),
@@ -199,6 +230,18 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
   }
 
   const updated = { ...datasource, settings: plan.settings };
+  // The request often doesn't list the assignment query a warning is about
+  const getWarningPath = (w: (typeof plan.warnings)[number]) => {
+    const order = orders.findIndex(
+      (o) => o.assignmentQueryId === w.exposureQueryId,
+    );
+    const entry = orders[order]?.columns.indexOf(w.column) ?? -1;
+    if (entry !== -1) {
+      return `postStratificationOrder[${order}].columns[${entry}]`;
+    }
+    const i = indexByKey.get(getExperimentDimensionKey(w.column));
+    return i === undefined ? "dimensions" : `dimensions[${i}]`;
+  };
   return {
     dimensionSettings: toDimensionSettingsApiInterface(
       plan.settings,
@@ -206,16 +249,12 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
       await getDimensionValues(req.context, updated, {}),
     ),
     dryRun,
-    // The request often doesn't list the assignment query a warning is about
     warnings: plan.warnings
-      .map((w) => {
-        const i = indexByKey.get(getExperimentDimensionKey(w.column));
-        return {
-          path: i === undefined ? "dimensions" : `dimensions[${i}]`,
-          assignmentQueryId: w.exposureQueryId,
-          message: w.message,
-        };
-      })
+      .map((w) => ({
+        path: getWarningPath(w),
+        assignmentQueryId: w.exposureQueryId,
+        message: w.message,
+      }))
       .sort(compareByRequestPath),
   };
 });
