@@ -342,7 +342,7 @@ function OrganizationDetail({
               disable: `${org.name} will be hidden from its members, who will lose access, and its SSO connections will be disabled. Use this for duplicate or abandoned organizations.`,
               enable: `Members of ${org.name} will regain access, and its SSO connections will be re-enabled.`,
               clearAIData: settings.aiEnabled
-                ? `AI is still on for ${org.name}, and while it is, saving experiments and Learnings rebuilds embeddings. This turns AI off, then permanently deletes the ${aiDataSummary}. AI-generated content members saved, such as Learnings, is kept. Members can turn AI back on in their settings. The deletion can't be undone.`
+                ? `AI is still on for ${org.name}, and while it is, saving experiments and Learnings rebuilds embeddings. This turns AI off, then permanently deletes the ${aiDataSummary}. AI-generated content members saved, such as Learnings, is kept. AI can be turned back on in the organization's settings. The deletion can't be undone.`
                 : `Permanently deletes ${org.name}'s ${aiDataSummary}. AI-generated content members saved, such as Learnings, is kept. This can't be undone.`,
             }[dangerAction]
           }

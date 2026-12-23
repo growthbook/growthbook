@@ -4,6 +4,7 @@ import type { AuthRequest } from "back-end/src/types/AuthRequest";
 import { getOrganizationById } from "back-end/src/services/organizations";
 import { dangerousClearOrganizationAIData } from "back-end/src/services/organizationAIData";
 import { auditDetailsDelete } from "back-end/src/services/audit";
+import { getConfigOrganizationSettings } from "back-end/src/init/config";
 
 export async function deleteOrganizationAIData(
   req: AuthRequest<null, { orgId: string }>,
@@ -21,6 +22,15 @@ export async function deleteOrganizationAIData(
     return res.status(404).json({
       status: 404,
       message: "Organization not found",
+    });
+  }
+
+  // config.yml settings override the database on every read, so AI can't be turned off here
+  if (getConfigOrganizationSettings().aiEnabled) {
+    return res.status(400).json({
+      status: 400,
+      message:
+        "AI is turned on in config.yml. Turn it off there before clearing AI data.",
     });
   }
 
