@@ -462,6 +462,8 @@ export function getTrustedOrgAttributes(
       : "",
     accountPlan: getEffectiveAccountPlan(org),
     hasLicenseKey: !!org.licenseKey,
+    orgOwnerJobTitle: org.demographicData?.ownerJobTitle,
+    orgOwnerUsageIntents: org.demographicData?.ownerUsageIntents,
   };
 }
 

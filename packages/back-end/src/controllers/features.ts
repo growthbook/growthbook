@@ -223,6 +223,7 @@ import {
   getPublishedRevisionForEvents,
   recordRevisionUpdate,
 } from "back-end/src/services/featureRevisionEvents";
+import { trackRevisionActivity } from "back-end/src/events/revisionActivityTracking";
 import {
   deleteRevisionForFailedLanding,
   cleanUpPreviousRevisions,
@@ -4971,6 +4972,15 @@ export async function postFeatureToggle(
       entity: { object: "feature", id: feature.id },
       details: auditDetailsUpdate(prevStates, changes),
     });
+
+    // Logged directly: this route sends no `revision.published` webhook event.
+    await trackRevisionActivity(
+      context,
+      "feature",
+      "revision.published",
+      feature.id,
+      { object: { version: revision.version } },
+    );
 
     return res
       .status(200)
