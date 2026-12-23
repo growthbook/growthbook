@@ -552,6 +552,26 @@ describe("getExperimentQualityScore", () => {
     });
   });
 
+  it("leaves the hypothesis checks out for bandits and holdouts", () => {
+    const hypothesisChecks = [
+      "hypothesis",
+      "ai-hypothesis-quality",
+      "ai-hypothesis-metric-alignment",
+    ];
+    for (const type of ["multi-armed-bandit", "holdout"] as const) {
+      const result = score(baseExperiment({ type, hypothesis: "" }));
+      for (const key of hypothesisChecks) {
+        expect(checkByKey(result, key)?.applicable).toBe(false);
+      }
+    }
+    expect(
+      checkByKey(
+        score(baseExperiment({ hypothesis: "" })),
+        "ai-hypothesis-quality",
+      ),
+    ).toMatchObject({ applicable: true, score: 0 });
+  });
+
   describe("process checks", () => {
     const processResults = (
       rules: NonNullable<ExperimentForQualityScore["processResults"]>["rules"],
