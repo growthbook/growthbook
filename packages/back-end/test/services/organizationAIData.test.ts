@@ -1,5 +1,4 @@
-import mongoose from "mongoose";
-import { MongoMemoryServer } from "mongodb-memory-server";
+import { OrganizationInterface } from "shared/types/organization";
 import { ReqContextClass } from "back-end/src/services/context";
 import { waitForIndexes } from "back-end/src/models/BaseModel";
 import {
@@ -9,16 +8,26 @@ import {
 import { findAuditByOrganization } from "back-end/src/models/AuditModel";
 import { findOrganizationById } from "back-end/src/models/OrganizationModel";
 import { getCollection } from "back-end/src/util/mongo.util";
+import {
+  connectTestMongo,
+  disconnectTestMongo,
+} from "back-end/test/test-helpers";
 
-let mongo: MongoMemoryServer;
-
-const orgDoc = (id: string) => ({
+const orgDoc = (id: string): OrganizationInterface => ({
   id,
   name: id,
   ownerEmail: "admin@example.com",
   url: "",
   dateCreated: new Date(),
-  members: [{ id: "admin", role: "admin" }],
+  members: [
+    {
+      id: "admin",
+      role: "admin",
+      limitAccessByEnvironment: false,
+      environments: [],
+    },
+  ],
+  invites: [],
 });
 
 async function seedOrg(id: string) {
@@ -29,7 +38,12 @@ async function seedOrg(id: string) {
   const context = new ReqContextClass({
     org: orgDoc(id),
     user: { id: "admin", email: "admin@example.com" },
-    auditUser: { id: "admin", email: "admin@example.com", name: "Admin" },
+    auditUser: {
+      type: "dashboard",
+      id: "admin",
+      email: "admin@example.com",
+      name: "Admin",
+    },
   });
   await context.models.aiConversations.create({
     userId: "admin",
@@ -52,6 +66,7 @@ async function seedOrg(id: string) {
     entity: { object: "experiment", id: "exp_1" },
     details: "",
   });
+  return context;
 }
 
 async function getOrg(id: string) {
@@ -60,14 +75,10 @@ async function getOrg(id: string) {
   return org;
 }
 
-beforeAll(async () => {
-  mongo = await MongoMemoryServer.create();
-  await mongoose.connect(mongo.getUri());
-}, 30000);
+beforeAll(connectTestMongo);
 afterAll(async () => {
   await waitForIndexes();
-  await mongoose.disconnect();
-  await mongo?.stop();
+  await disconnectTestMongo();
 });
 
 test("turns off AI, then clears one org's conversations, embeddings and their audit copies", async () => {
@@ -99,4 +110,20 @@ test("turns off AI, then clears one org's conversations, embeddings and their au
 
   expect(await countOrganizationAIData("org_b")).toEqual(seeded);
   expect((await getOrg("org_b")).settings?.aiEnabled).toBe(true);
+});
+
+test("an embedding generated before the clear is not saved after it", async () => {
+  const cleared = await seedOrg("org_c");
+  const stillOn = await seedOrg("org_d");
+  await dangerousClearOrganizationAIData(await getOrg("org_c"));
+
+  await cleared.models.vectors.addOrUpdateExperimentVector("exp_2", {
+    embeddings: [0.3],
+  });
+  await stillOn.models.vectors.addOrUpdateExperimentVector("exp_2", {
+    embeddings: [0.3],
+  });
+
+  expect((await countOrganizationAIData("org_c")).embeddings).toBe(0);
+  expect((await countOrganizationAIData("org_d")).embeddings).toBe(2);
 });

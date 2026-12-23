@@ -81,6 +81,7 @@ import { _dangerousCountExperimentsByOrganization } from "back-end/src/models/Ex
 import { _dangerousCountSDKConnectionsByOrganization } from "back-end/src/models/SdkConnectionModel";
 import { MANAGED_WAREHOUSE_MIGRATION_VERSION } from "back-end/src/jobs/migrateManagedWarehouse";
 import { countOrganizationAIData } from "back-end/src/services/organizationAIData";
+import { getConfigOrganizationSettings } from "back-end/src/init/config";
 import {
   getLicenseMetaData,
   getUserCodesForOrg,
@@ -231,6 +232,7 @@ export async function _dangerousAdminGetOrganization(
         : null,
     counts: { projects, features, experiments, sdkConnections, savedGroups },
     aiData,
+    aiEnabledInConfig: !!getConfigOrganizationSettings().aiEnabled,
   });
 }
 

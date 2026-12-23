@@ -1,5 +1,6 @@
 import { UpdateProps } from "shared/types/base-model";
 import { MakeModelClass } from "back-end/src/models/BaseModel";
+import { findOrganizationById } from "back-end/src/models/OrganizationModel";
 import { vectors, Vectors } from "back-end/src/validators/vectors";
 
 const BaseClass = MakeModelClass({
@@ -95,6 +96,9 @@ export class VectorsModel extends BaseClass {
     if (!joinId) {
       throw new Error("JoinId is required.");
     }
+    // Re-read: clearing AI data can turn AI off while these embeddings were generated
+    const org = await findOrganizationById(this.context.org.id);
+    if (!org?.settings?.aiEnabled) return null;
     // Check if the experiment vector already exists
     const existingVector = await this._findOne({
       type: type,

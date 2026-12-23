@@ -89,6 +89,7 @@ type OrgDetailResponse = {
     savedGroups: number;
   };
   aiData: OrganizationAIDataCounts;
+  aiEnabledInConfig: boolean;
 };
 
 type DangerAction =
@@ -155,6 +156,7 @@ function OrganizationDetail({
   managedWarehouseMigration: migration,
   counts,
   aiData,
+  aiEnabledInConfig,
   mutate,
 }: OrgDetailResponse & { mutate: () => Promise<unknown> }) {
   const router = useRouter();
@@ -1056,12 +1058,17 @@ function OrganizationDetail({
                     <Text size="sm" color="text-mid">
                       {hasAIData ? aiDataSummary : "No AI data stored."}
                     </Text>
+                    {hasAIData && aiEnabledInConfig && (
+                      <Text size="sm" color="text-mid">
+                        Turn AI off in config.yml first.
+                      </Text>
+                    )}
                   </Flex>
                   <Button
                     size="sm"
                     variant="outline"
                     color="red"
-                    disabled={!hasAIData}
+                    disabled={!hasAIData || aiEnabledInConfig}
                     onClick={() => setDangerAction("clearAIData")}
                   >
                     Clear
