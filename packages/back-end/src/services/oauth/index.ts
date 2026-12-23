@@ -261,14 +261,18 @@ export interface OrgOAuthGrant {
   lastUsedAt: Date;
 }
 
+/** Active grants in the org, leaving out people who have left it. */
+export async function getActiveMemberGrants(context: ApiReqContext) {
+  const memberIds = new Set(context.org.members.map((m) => m.id));
+  const grants = await context.models.oauthGrants.dangerousGetAllActiveForOrg();
+  return grants.filter((g) => memberIds.has(g.userId));
+}
+
 /** Every member's active grant in the org, enriched with client and user details. */
 export async function listOrgGrants(
   context: ApiReqContext,
 ): Promise<OrgOAuthGrant[]> {
-  const memberIds = new Set(context.org.members.map((m) => m.id));
-  const grants = (
-    await context.models.oauthGrants.dangerousGetAllActiveForOrg()
-  ).filter((g) => memberIds.has(g.userId));
+  const grants = await getActiveMemberGrants(context);
   const clientIds = [...new Set(grants.map((g) => g.clientId))];
   const [orgApps, publicClients, users] = await Promise.all([
     context.models.orgOAuthClients.getByIds(clientIds),

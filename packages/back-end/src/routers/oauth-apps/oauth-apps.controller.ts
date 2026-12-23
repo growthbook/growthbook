@@ -5,6 +5,7 @@ import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { ReqContext } from "back-end/types/request";
 import { getContextFromReq } from "back-end/src/services/organizations";
 import {
+  getActiveMemberGrants,
   listOrgGrants,
   revokeAllGrantsForClient,
   revokeMemberGrant,
@@ -44,7 +45,7 @@ export async function getOAuthApps(req: AuthRequest, res: Response) {
 
   const [apps, grants] = await Promise.all([
     context.models.orgOAuthClients.getAll(),
-    context.models.oauthGrants.dangerousGetAllActiveForOrg(),
+    getActiveMemberGrants(context),
   ]);
   const authorizedUsers = countBy(grants, "clientId");
 
