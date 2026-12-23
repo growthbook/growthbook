@@ -30,6 +30,19 @@ const orgDoc = (id: string): OrganizationInterface => ({
   invites: [],
 });
 
+const createConversation = (context: ReqContextClass) =>
+  context.models.aiConversations.create({
+    userId: "admin",
+    agentType: "product-analytics",
+    title: "Chat",
+    messages: [],
+    isStreaming: false,
+    lastStreamedAt: new Date(),
+    lastAccessedAt: new Date(),
+    messageCount: 0,
+    preview: "",
+  });
+
 async function seedOrg(id: string) {
   await getCollection("organizations").insertOne({
     ...orgDoc(id),
@@ -45,17 +58,7 @@ async function seedOrg(id: string) {
       name: "Admin",
     },
   });
-  await context.models.aiConversations.create({
-    userId: "admin",
-    agentType: "product-analytics",
-    title: "Chat",
-    messages: [],
-    isStreaming: false,
-    lastStreamedAt: new Date(),
-    lastAccessedAt: new Date(),
-    messageCount: 0,
-    preview: "",
-  });
+  await createConversation(context);
   await context.models.vectors.create({
     joinId: "exp_1",
     type: "experiment",
@@ -112,18 +115,30 @@ test("turns off AI, then clears one org's conversations, embeddings and their au
   expect((await getOrg("org_b")).settings?.aiEnabled).toBe(true);
 });
 
-test("an embedding generated before the clear is not saved after it", async () => {
+test("requests that started before the clear can't write AI data after it", async () => {
   const cleared = await seedOrg("org_c");
   const stillOn = await seedOrg("org_d");
   await dangerousClearOrganizationAIData(await getOrg("org_c"));
 
+  await expect(createConversation(cleared)).rejects.toThrow(
+    "AI is turned off for this organization.",
+  );
   await cleared.models.vectors.addOrUpdateExperimentVector("exp_2", {
     embeddings: [0.3],
   });
+  await createConversation(stillOn);
   await stillOn.models.vectors.addOrUpdateExperimentVector("exp_2", {
     embeddings: [0.3],
   });
 
-  expect((await countOrganizationAIData("org_c")).embeddings).toBe(0);
-  expect((await countOrganizationAIData("org_d")).embeddings).toBe(2);
+  expect(await countOrganizationAIData("org_c")).toEqual({
+    conversations: 0,
+    embeddings: 0,
+    embeddingAuditEntries: 0,
+  });
+  expect(await countOrganizationAIData("org_d")).toEqual({
+    conversations: 2,
+    embeddings: 2,
+    embeddingAuditEntries: 2,
+  });
 });

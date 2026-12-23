@@ -4,6 +4,7 @@ import type { AuthRequest } from "back-end/src/types/AuthRequest";
 import { getOrganizationById } from "back-end/src/services/organizations";
 import { dangerousClearOrganizationAIData } from "back-end/src/services/organizationAIData";
 import { auditDetailsDelete } from "back-end/src/services/audit";
+import { insertAudit } from "back-end/src/models/AuditModel";
 import { getConfigOrganizationSettings } from "back-end/src/init/config";
 
 export async function deleteOrganizationAIData(
@@ -36,10 +37,14 @@ export async function deleteOrganizationAIData(
 
   const { turnedOffAI, deleted } = await dangerousClearOrganizationAIData(org);
 
-  await req.audit({
+  // In the cleared org, not the super admin's current one, which may be another customer's
+  await insertAudit({
+    organization: org.id,
+    user: { id: req.userId ?? "", email: req.email, name: req.name ?? "" },
     event: "organization.clearAIData",
     entity: { object: "organization", id: org.id, name: org.name },
     details: auditDetailsDelete(deleted, { turnedOffAI }),
+    dateCreated: new Date(),
   });
 
   res.status(200).json({ status: 200, turnedOffAI, deleted });
