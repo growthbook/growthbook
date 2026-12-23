@@ -306,6 +306,8 @@ export interface ExperimentSnapshotInterface {
   // Status and meta info about the snapshot run
   error?: string;
   dateCreated: Date;
+  // The failed attempt this DAG retry replaces.
+  retryOf?: string;
   // For incremental-pipeline exploratory snapshots as their analysis
   // is built on top of the overall results snapshot
   sourceSnapshotId?: string;

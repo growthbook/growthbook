@@ -1,10 +1,23 @@
 import { z } from "zod";
+import { legacyMetricTypeEnum } from "./metrics";
+import type {
+  apiMetricTypeEnum,
+  postCappingSettings,
+  postWindowSettings,
+} from "./fact-metrics";
 
 type LegacyInputIssue = { path: string[]; message: string };
 type LegacyInputResult =
   | { ok: true; body: unknown }
   | { ok: false; issues: LegacyInputIssue[] };
 type Body = Record<string, unknown>;
+type WindowSettingsInput = z.input<typeof postWindowSettings>;
+type CappingSettingsInput = z.input<typeof postCappingSettings>;
+// Caller-supplied values pass through unchecked; only the key names are typed.
+type WithUnchecked<T, K extends keyof T> = Omit<T, K> &
+  Partial<Record<K, unknown>>;
+
+const HOURS = "hours" satisfies NonNullable<WindowSettingsInput["windowUnit"]>;
 
 // Anything else left in behavior stays nested, so the strict parse rejects it.
 const BEHAVIOR_KEYS = [
@@ -27,8 +40,12 @@ const BEHAVIOR_KEYS = [
 ] as const;
 
 const LEGACY_METRIC_TYPES: Record<
-  string,
-  { metricType: string; defaultColumn?: string; columnHolds?: string }
+  z.infer<typeof legacyMetricTypeEnum>,
+  {
+    metricType: z.infer<typeof apiMetricTypeEnum>;
+    defaultColumn?: string;
+    columnHolds?: string;
+  }
 > = {
   binomial: { metricType: "proportion" },
   count: { metricType: "mean", defaultColumn: "$$count" },
@@ -41,7 +58,7 @@ const FACT_TABLE_SQL_HINT =
 
 const REJECTED_KEYS: Record<string, string> = {
   ignoreNulls:
-    "ignoreNulls is not supported on Fact Metrics. To exclude null values, add a row filter in numerator.rowFilters.",
+    'ignoreNulls is not supported on Fact Metrics. For a close match, use metricType "ratio" with denominator { factTableId, column: "$$distinctUsers", rowFilters: [{ operator: "!=", column, values: ["0"] }] }, with the Fact Table and column from the numerator. If the numerator column is "$$count", leave out rowFilters.',
   sql: `sql is not supported on Fact Metrics. ${FACT_TABLE_SQL_HINT}`,
   sqlBuilder:
     "sqlBuilder is not supported on Fact Metrics. Create a Fact Table for the table (POST /api/v1/fact-tables) and set numerator.factTableId to its ID.",
@@ -82,10 +99,8 @@ function isSet(value: unknown): boolean {
 }
 
 function legacyTypeRow(value: unknown) {
-  return typeof value === "string" &&
-    Object.prototype.hasOwnProperty.call(LEGACY_METRIC_TYPES, value)
-    ? LEGACY_METRIC_TYPES[value]
-    : undefined;
+  const parsed = legacyMetricTypeEnum.safeParse(value);
+  return parsed.success ? LEGACY_METRIC_TYPES[parsed.data] : undefined;
 }
 
 function hasLegacyName(body: Body): boolean {
@@ -125,7 +140,10 @@ export function normalizeLegacyFactMetricInput(
       if (isSet(body[key])) {
         issues.push({
           path: ["behavior", key],
-          message: `Send ${key} either at the top level or in behavior, not both.`,
+          message:
+            key === "windowSettings" || key === "cappingSettings"
+              ? `Send either ${key} or behavior.${key}, not both. behavior.${key} is a legacy name; use ${key}.`
+              : `Send ${key} either at the top level or in behavior, not both.`,
         });
       } else {
         body[key] = rest[key];
@@ -220,7 +238,10 @@ function translateGoal(body: Body, fail: Fail, nameOf: NameOf) {
       `Send either inverse or ${name}, not both. ${name} is a legacy name; use inverse.`,
     );
   } else if (goal !== "decrease" && goal !== "increase") {
-    fail("goal", `${name} must be "increase" or "decrease". Or use inverse.`);
+    fail(
+      "goal",
+      `${name} must be "increase" or "decrease". ${name} is a legacy name; use inverse.`,
+    );
   } else {
     body.inverse = goal === "decrease";
   }
@@ -260,9 +281,12 @@ function translateWindow(body: Body, fail: Fail, nameOf: NameOf) {
     body.windowSettings = {
       type: "conversion",
       windowValue: window,
-      windowUnit: "hours",
-      ...(delay !== undefined && { delayValue: delay, delayUnit: "hours" }),
-    };
+      windowUnit: HOURS,
+      ...(delay !== undefined && { delayValue: delay, delayUnit: HOURS }),
+    } satisfies WithUnchecked<
+      WindowSettingsInput,
+      "windowValue" | "delayValue"
+    >;
   } else if (range.length !== 2) {
     fail(
       range[0],
@@ -280,13 +304,16 @@ function translateWindow(body: Body, fail: Fail, nameOf: NameOf) {
     body.windowSettings = {
       type: "conversion",
       delayValue: start,
-      delayUnit: "hours",
+      delayUnit: HOURS,
       windowValue:
         typeof start === "number" && typeof end === "number"
           ? end - start
           : end,
-      windowUnit: "hours",
-    };
+      windowUnit: HOURS,
+    } satisfies WithUnchecked<
+      WindowSettingsInput,
+      "windowValue" | "delayValue"
+    >;
   }
 }
 
@@ -322,7 +349,12 @@ function translateCapping(
       );
     } else {
       body.cappingSettings =
-        cap === 0 ? { type: "none" } : { type: "absolute", value: cap };
+        cap === 0
+          ? ({ type: "none" } satisfies CappingSettingsInput)
+          : ({ type: "absolute", value: cap } satisfies WithUnchecked<
+              CappingSettingsInput,
+              "value"
+            >);
     }
   } else if (!isSet(capping) && capValueSent) {
     fail(
@@ -330,7 +362,7 @@ function translateCapping(
       `capping is required when ${nameOf("capValue")} is set. Or use cappingSettings { type, value }.`,
     );
   } else if (!isSet(capping)) {
-    body.cappingSettings = { type: "none" };
+    body.cappingSettings = { type: "none" } satisfies CappingSettingsInput;
   } else if (!capValueSent) {
     if (origins.capping) origins.capValue = ["behavior", "capValue"];
     fail(
@@ -339,7 +371,12 @@ function translateCapping(
     );
   } else {
     body.cappingSettings =
-      capValue === 0 ? { type: "none" } : { type: capping, value: capValue };
+      capValue === 0
+        ? ({ type: "none" } satisfies CappingSettingsInput)
+        : ({ type: capping, value: capValue } satisfies WithUnchecked<
+            CappingSettingsInput,
+            "type" | "value"
+          >);
   }
 }
 

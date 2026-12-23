@@ -89,8 +89,12 @@ export default function ImportFromEppo() {
   const project = projects.find((p) => p.name === projectName.trim())?.id ?? "";
   const newProjectName = project ? "" : projectName.trim();
   const [pickedDatasourceId, setDatasourceId] = useState<string | null>(null);
+  const sqlDatasources = datasources.filter(
+    (d) => d.properties?.queryLanguage === "sql",
+  );
   const datasourceId =
-    pickedDatasourceId ?? (datasources.length === 1 ? datasources[0].id : "");
+    pickedDatasourceId ??
+    (sqlDatasources.length === 1 ? sqlDatasources[0].id : "");
   const datasource = getDatasourceById(datasourceId);
 
   const [eppo, setEppo] = useState<EppoData | null>(null);
@@ -384,7 +388,7 @@ export default function ImportFromEppo() {
             label="Data Source"
             value={datasourceId}
             initialOption="None"
-            options={datasources.map((ds) => ({
+            options={sqlDatasources.map((ds) => ({
               label: ds.name,
               value: ds.id,
             }))}
