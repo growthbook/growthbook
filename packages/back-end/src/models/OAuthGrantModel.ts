@@ -8,7 +8,7 @@ import {
   getCollection,
   isDuplicateKeyError,
 } from "back-end/src/util/mongo.util";
-import { MakeModelClass } from "./BaseModel";
+import { CasConflictError, MakeModelClass } from "./BaseModel";
 
 export const COLLECTION_NAME = "oauthgrants";
 
@@ -143,8 +143,8 @@ export class OAuthGrantModel extends BaseClass {
 
   /**
    * Consent: create, or clear `revoked` and refresh scope and permissions on re-consent.
-   * Returns null when the grant was revoked after this consent was given, so
-   * a code minted before an admin revoke can't undo it.
+   * Returns null when the grant was revoked after this consent was given, or
+   * during this call, so a code minted before an admin revoke can't undo it.
    */
   public async startGrant(params: {
     clientId: string;
@@ -171,13 +171,25 @@ export class OAuthGrantModel extends BaseClass {
     ) {
       return null;
     }
-    return this.update(grant, {
-      revoked: false,
-      scope: params.scope,
-      resource: params.resource,
-      permissions: params.permissions,
-      expiresAt: grantExpiry(),
-    });
+    try {
+      return await this._updateOne(
+        grant,
+        {
+          revoked: false,
+          scope: params.scope,
+          resource: params.resource,
+          permissions: params.permissions,
+          expiresAt: grantExpiry(),
+        },
+        // A revoke that lands after the read above must win.
+        {
+          guard: { revoked: grant.revoked, revokedAt: grant.revokedAt ?? null },
+        },
+      );
+    } catch (e) {
+      if (e instanceof CasConflictError) return null;
+      throw e;
+    }
   }
 
   /**
