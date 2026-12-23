@@ -4,14 +4,15 @@ import { PiInfo, PiPlus, PiTrash } from "react-icons/pi";
 import {
   EXPERIMENT_QUALITY_CHECKS,
   EXPERIMENT_QUALITY_SECTIONS,
+  HYPOTHESIS_PART_LABELS,
   getChecksForSection,
 } from "shared/enterprise";
 import {
   ExperimentQualityCheckKey,
-  ExperimentQualityCheckParams,
   ExperimentQualitySectionKey,
   MAX_CUSTOM_QUALITY_CHECKS,
   experimentQualitySectionKeys,
+  hypothesisQualityParts,
 } from "shared/validators";
 import isEqual from "lodash/isEqual";
 import Badge from "@/ui/Badge";
@@ -60,7 +61,7 @@ const PARAMS: Partial<
   Record<
     ExperimentQualityCheckKey,
     {
-      param: keyof ExperimentQualityCheckParams;
+      param: "maxGoalMetrics" | "maxVariations" | "minRuntimeDays";
       before: string;
       after?: string;
       min: number;
@@ -127,6 +128,9 @@ function CheckRow({
   const contextChanged =
     !!baseCheck &&
     (baseCheck.aiContext?.trim() ?? "") !== (check.aiContext?.trim() ?? "");
+  const partsChanged =
+    !!baseCheck &&
+    !isEqual(baseCheck.params?.hypothesisParts, check.params?.hypothesisParts);
   const id = `quality-check-${checkKey}`;
 
   return (
@@ -142,7 +146,7 @@ function CheckRow({
           }
         />
         <Flex align="center" gap="2" wrap="wrap" flexGrow="1">
-          {enabledChanged || paramChanged || contextChanged ? (
+          {enabledChanged || paramChanged || contextChanged || partsChanged ? (
             <ChangedDot />
           ) : null}
           <label htmlFor={id} style={{ margin: 0 }}>
@@ -191,6 +195,52 @@ function CheckRow({
           {below}
         </Box>
       ) : null}
+    </Box>
+  );
+}
+
+function HypothesisParts({
+  draft,
+  setDraft,
+}: {
+  draft: QualityConfigDraft;
+  setDraft: (draft: QualityConfigDraft) => void;
+}) {
+  const check = draft.checks["ai-hypothesis-quality"];
+  const parts = check.params?.hypothesisParts ?? hypothesisQualityParts;
+  const label = "Parts of a good hypothesis to check";
+  return (
+    <Box mb="3">
+      <Text as="p" size="sm" color="text-mid" mb="1">
+        {label}
+      </Text>
+      <Flex role="group" aria-label={label} gap="4" wrap="wrap">
+        {hypothesisQualityParts.map((part) => {
+          const on = parts.includes(part);
+          return (
+            <Checkbox
+              key={part}
+              label={HYPOTHESIS_PART_LABELS[part]}
+              labelSize="sm"
+              value={on}
+              // The check needs at least one part to judge
+              disabled={on && parts.length === 1}
+              setValue={(v) =>
+                setDraft(
+                  updateCheck(draft, "ai-hypothesis-quality", {
+                    params: {
+                      ...check.params,
+                      hypothesisParts: hypothesisQualityParts.filter((p) =>
+                        p === part ? v : parts.includes(p),
+                      ),
+                    },
+                  }),
+                )
+              }
+            />
+          );
+        })}
+      </Flex>
     </Box>
   );
 }
@@ -301,23 +351,28 @@ function SectionCard({
           setDraft={setDraft}
           below={
             isAI ? (
-              <TextBelow
-                label={
-                  <>
-                    Context <Text color="text-low">(optional)</Text>
-                  </>
-                }
-                placeholder={AI_CONTEXT_PLACEHOLDER}
-                value={
-                  draft.checks[checkKey].aiContext ??
-                  (checkKey === "ai-hypothesis-quality"
-                    ? hypothesisDefinition
-                    : "")
-                }
-                onChange={(aiContext) =>
-                  setDraft(updateCheck(draft, checkKey, { aiContext }))
-                }
-              />
+              <>
+                {checkKey === "ai-hypothesis-quality" ? (
+                  <HypothesisParts draft={draft} setDraft={setDraft} />
+                ) : null}
+                <TextBelow
+                  label={
+                    <>
+                      Context <Text color="text-low">(optional)</Text>
+                    </>
+                  }
+                  placeholder={AI_CONTEXT_PLACEHOLDER}
+                  value={
+                    draft.checks[checkKey].aiContext ??
+                    (checkKey === "ai-hypothesis-quality"
+                      ? hypothesisDefinition
+                      : "")
+                  }
+                  onChange={(aiContext) =>
+                    setDraft(updateCheck(draft, checkKey, { aiContext }))
+                  }
+                />
+              </>
             ) : null
           }
         />
