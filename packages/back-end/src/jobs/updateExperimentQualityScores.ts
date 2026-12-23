@@ -15,7 +15,6 @@ import {
   getExperimentIdsPage,
   getExperimentsByIds,
 } from "back-end/src/models/ExperimentModel";
-import { queueExperimentProcessScoreBackfill } from "back-end/src/jobs/updateExperimentProcessScores";
 import {
   computeAndStoreAIQualityChecks,
   getQualityScopeFilter,
@@ -28,6 +27,7 @@ import {
   RecheckExperimentQualityJob,
   UPDATE_SINGLE_EXPERIMENT_QUALITY,
   UpdateSingleExperimentQualityJob,
+  queueExperimentProcessScoreBackfill,
   queueExperimentQualityRecheck,
   queueExperimentQualityScoreUpdate,
 } from "back-end/src/jobs/experimentQualityScoreQueue";

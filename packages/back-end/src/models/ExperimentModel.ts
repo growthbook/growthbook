@@ -103,7 +103,10 @@ import {
   notifyExperimentStatusTransition,
   notifyExperimentBanditWeightsTransition,
 } from "back-end/src/services/experimentNotifications";
-import { queueExperimentQualityScoreUpdate } from "back-end/src/jobs/experimentQualityScoreQueue";
+import {
+  queueExperimentProcessScoreUpdate,
+  queueExperimentQualityScoreUpdate,
+} from "back-end/src/jobs/experimentQualityScoreQueue";
 import {
   getExperimentReach,
   NO_REACH,
@@ -3099,6 +3102,22 @@ const onExperimentUpdate = async ({
   notifyAlerts();
 
   queueQualityScoreUpdate(context, newExperiment);
+  // How it was run is settled once it stops, by any path
+  if (
+    oldExperiment.status !== "stopped" &&
+    newExperiment.status === "stopped" &&
+    context.hasPremiumFeature("experiment-quality-score")
+  ) {
+    queueExperimentProcessScoreUpdate(
+      newExperiment.organization,
+      newExperiment.id,
+    ).catch((e) =>
+      logger.error(
+        e,
+        `Failed to queue process score update for experiment ${newExperiment.id}`,
+      ),
+    );
+  }
 
   if (context.org.isVercelIntegration)
     await updateVercelExperimentationItemFromExperiment({

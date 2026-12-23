@@ -9,6 +9,7 @@ import {
   PiInfo,
   PiPencilSimple,
   PiTrendUp,
+  PiWarningCircle,
   PiX,
 } from "react-icons/pi";
 import {
@@ -34,6 +35,7 @@ import {
 } from "@/ui/DropdownMenu";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useAuth } from "@/services/auth";
+import { useSheetClose } from "@/components/CollapsiblePanelLayout";
 import QualityDonut from "./QualityDonut";
 import OverrideScoreModal from "./OverrideScoreModal";
 import { BAND_DISPLAY, getBandDisplay } from "./qualityDisplay";
@@ -84,7 +86,7 @@ function Disclosure({
   );
 }
 
-function CheckMark({ check }: { check: ExperimentQualityCheckResult }) {
+export function CheckMark({ check }: { check: ExperimentQualityCheckResult }) {
   if (!check.applicable) {
     return <Text color="text-low">–</Text>;
   }
@@ -96,16 +98,21 @@ function CheckMark({ check }: { check: ExperimentQualityCheckResult }) {
   if (check.score >= 0.999) {
     return <PiCheck color="var(--green-11)" role="img" aria-label="Passed" />;
   }
-  if (check.score >= QUALITY_CHECK_PASS_THRESHOLD || check.score > 0) {
+  if (check.score >= QUALITY_CHECK_PASS_THRESHOLD) {
     return (
       <PiCircleHalfFill
-        color={
-          check.score >= QUALITY_CHECK_PASS_THRESHOLD
-            ? "var(--green-11)"
-            : "var(--red-11)"
-        }
+        color="var(--green-11)"
         role="img"
         aria-label="Partly passed"
+      />
+    );
+  }
+  if (check.score > 0) {
+    return (
+      <PiWarningCircle
+        color="var(--red-11)"
+        role="img"
+        aria-label="Partly failed"
       />
     );
   }
@@ -387,7 +394,16 @@ export default function QualityPanel({
         }
       }
     : null;
-  const panelTargets = { ...targets, recheckAI };
+  const closeSheet = useSheetClose();
+  const panelTargets: QualityFixTargets = {
+    ...targets,
+    // On a phone the rail is a sheet over the Setup tab
+    openSetup: (id) => {
+      closeSheet?.();
+      targets.openSetup(id);
+    },
+    recheckAI: recheck?.status === "running" ? null : recheckAI,
+  };
 
   const submitOverride = async (body: {
     score: number | null;
@@ -477,30 +493,32 @@ export default function QualityPanel({
           <Box maxWidth="250px">
             <Text as="p" align="center" mb="0">
               {draft
-                ? "Scored once the experiment starts. Fix these first."
+                ? `Scored once the experiment starts.${fixes.length ? " Fix these first." : ""}`
                 : summary}
             </Text>
           </Box>
-          {recheck ? (
-            <HelperText
-              size="sm"
-              status={
-                recheck.status === "done"
-                  ? "success"
-                  : recheck.status === "error"
-                    ? "error"
-                    : "info"
-              }
-            >
-              {recheck.status === "running"
-                ? "Re-running AI checks…"
-                : recheck.status === "done"
-                  ? "AI checks updated."
-                  : recheck.status === "slow"
-                    ? "AI checks are still running. They'll show here when they finish."
-                    : recheck.message}
-            </HelperText>
-          ) : null}
+          <Box role="status" aria-live="polite">
+            {recheck ? (
+              <HelperText
+                size="sm"
+                status={
+                  recheck.status === "done"
+                    ? "success"
+                    : recheck.status === "error"
+                      ? "error"
+                      : "info"
+                }
+              >
+                {recheck.status === "running"
+                  ? "Re-running AI checks…"
+                  : recheck.status === "done"
+                    ? "AI checks updated."
+                    : recheck.status === "slow"
+                      ? "AI checks are still running. They'll show here when they finish."
+                      : recheck.message}
+              </HelperText>
+            ) : null}
+          </Box>
         </Flex>
         <Flex direction="column" gap="2" mt="4">
           {override && result.computedScore !== null ? (
@@ -539,6 +557,22 @@ export default function QualityPanel({
                 ) : null}
               </Box>
             </Disclosure>
+          ) : null}
+          {override && result.computedScore === null ? (
+            <Box>
+              <Text as="p" size="sm" color="text-mid" mb="1">
+                Overridden
+                {override.userName ? ` by ${override.userName}` : ""}
+                {override.dateOverridden
+                  ? ` · ${date(override.dateOverridden)}`
+                  : ""}
+              </Text>
+              {override.reason ? (
+                <Text as="p" size="sm" mb="0">
+                  “{override.reason}”
+                </Text>
+              ) : null}
+            </Box>
           ) : null}
           {fixes.length ? (
             <Disclosure

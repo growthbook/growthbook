@@ -40,6 +40,9 @@ export default function SectionWeights({
   const weightOf = (k: ExperimentQualitySectionKey) =>
     enabled.includes(k) ? draft.sections[k].weight : 0;
   const total = enabled.reduce((sum, k) => sum + weightOf(k), 0) || 1;
+  // What scoring uses; differs from the weights while a section is unavailable
+  const shareOf = (k: ExperimentQualitySectionKey) =>
+    Math.round((weightOf(k) / total) * 100);
   const boundaries = enabled
     .slice(0, -1)
     .map((_, i) =>
@@ -101,8 +104,8 @@ export default function SectionWeights({
             aria-label={`Divider between ${EXPERIMENT_QUALITY_SECTIONS[enabled[i]].label} and ${EXPERIMENT_QUALITY_SECTIONS[enabled[i + 1]].label}`}
             aria-valuemin={0}
             aria-valuemax={100}
-            aria-valuenow={position}
-            aria-valuetext={`${EXPERIMENT_QUALITY_SECTIONS[enabled[i]].label} ${weightOf(enabled[i])}%, ${EXPERIMENT_QUALITY_SECTIONS[enabled[i + 1]].label} ${weightOf(enabled[i + 1])}%`}
+            aria-valuenow={Math.round((position / total) * 100)}
+            aria-valuetext={`${EXPERIMENT_QUALITY_SECTIONS[enabled[i]].label} ${shareOf(enabled[i])}%, ${EXPERIMENT_QUALITY_SECTIONS[enabled[i + 1]].label} ${shareOf(enabled[i + 1])}%`}
             aria-disabled={disabled}
             className={styles.weightHandle}
             style={{ left: `${(position / total) * 100}%` }}
@@ -128,7 +131,7 @@ export default function SectionWeights({
                 {EXPERIMENT_QUALITY_SECTIONS[k].label}
               </Text>
               <PercentInput
-                value={weightOf(k)}
+                value={shareOf(k)}
                 disabled={!on || disabled}
                 ariaLabel={`${EXPERIMENT_QUALITY_SECTIONS[k].label} weight`}
                 onChange={(v) =>

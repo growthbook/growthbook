@@ -83,3 +83,54 @@ export async function queueExperimentQualityRecheck(
   job.schedule(new Date(Date.now() + delayMs));
   await job.save();
 }
+
+export const UPDATE_PROCESS_SCORES = "updateExperimentProcessScores";
+
+export type UpdateProcessScoresJob = Job<{
+  organization: string;
+  experimentIds: string[];
+  // Recompute even when the cached results are current (e.g. a re-stop)
+  force?: boolean;
+}>;
+
+export async function queueProcessScoresJob(
+  data: UpdateProcessScoresJob["attrs"]["data"],
+  // Jobs sharing a key are merged into one; follow-up pages have none
+  uniqueKey?: Record<string, unknown>,
+  delayMs = 0,
+) {
+  const job = getAgendaInstance().create(
+    UPDATE_PROCESS_SCORES,
+    data,
+  ) as UpdateProcessScoresJob;
+  if (uniqueKey) job.unique(uniqueKey);
+  job.schedule(new Date(Date.now() + delayMs));
+  await job.save();
+}
+
+// Callers audit a stop after it returns, so judging waits for that entry
+const AFTER_STOP_DELAY_MS = 2 * 60 * 1000;
+
+// Re-judges one experiment once it has stopped
+export function queueExperimentProcessScoreUpdate(
+  organization: string,
+  experimentId: string,
+) {
+  return queueProcessScoresJob(
+    { organization, experimentIds: [experimentId], force: true },
+    { organization, processExperimentId: experimentId },
+    AFTER_STOP_DELAY_MS,
+  );
+}
+
+// Fills in missing or outdated results; one pending backfill per org, and
+// experiments already up to date are skipped when it runs
+export function queueExperimentProcessScoreBackfill(
+  organization: string,
+  experimentIds: string[],
+) {
+  return queueProcessScoresJob(
+    { organization, experimentIds },
+    { organization, processBackfill: true },
+  );
+}
