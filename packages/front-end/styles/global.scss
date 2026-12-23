@@ -9,6 +9,12 @@
 // Bootstrap theme overrides must be loaded AFTER Bootstrap
 @import "_bootstrap-theme-overrides";
 
+// Icons hold their size beside text that outgrows a flex row. The class comes
+// from ICON_CLASS in components/Icons.tsx; :where() keeps it overridable.
+:where(.gb-icon) {
+  flex-shrink: 0;
+}
+
 // The app shell's sizes, read by the shell, the page frame
 // (components/Layout/PageFrame) and whatever pins under the header or fills
 // the window.
