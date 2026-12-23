@@ -22,6 +22,7 @@ import {
   getFactMetricFactTableIds,
   parseDimensionId,
   getPhaseCustomFieldsKey,
+  getPhaseWeightsByVariation,
 } from "shared/experiments";
 import {
   assertExposureQueryDeclaresIdentifierType,
@@ -618,7 +619,7 @@ export function reportBaseSnapshotType(
 // Reports saved before the index was recorded fall back to their snapshot.
 export function getReportPhaseIndex(
   report: ExperimentSnapshotReportInterface,
-  snapshot?: ExperimentSnapshotInterface | null,
+  snapshot?: { phase?: number } | null,
 ): number | undefined {
   return report.experimentMetadata?.phaseIndex ?? snapshot?.phase;
 }
@@ -775,6 +776,10 @@ export function getReportSnapshotSettings({
     : [];
 
   const phase = report.experimentMetadata.phases?.[phaseIndex];
+  const phaseWeights = getPhaseWeightsByVariation(
+    phase,
+    report.experimentMetadata.variations,
+  );
   return {
     activationMetric:
       report.experimentAnalysisSettings.activationMetric || null,
@@ -812,7 +817,7 @@ export function getReportSnapshotSettings({
     metricSettings,
     variations: report.experimentMetadata.variations.map((v, i) => ({
       id: v.key || i + "",
-      weight: phase?.variationWeights?.[i] || 0,
+      weight: phaseWeights[i] || 0,
     })),
     coverage: phase?.coverage ?? 1,
   };

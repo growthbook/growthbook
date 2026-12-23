@@ -138,12 +138,15 @@ export const putReportSettings = createApiRequestHandler(
           };
         });
 
+        // A weight's slot is the phase's own variation order, which drifts
+        // from meta.variations once the experiment reorders its variations.
+        const slots = targetPhase.variations?.length
+          ? targetPhase.variations
+          : (meta.variations ?? []);
         const weights = [...(targetPhase.variationWeights ?? [])];
         variations.forEach((override) => {
           if (override.weight === undefined) return;
-          const idx = (meta.variations ?? []).findIndex(
-            (v) => v.id === override.id,
-          );
+          const idx = slots.findIndex((v) => v.id === override.id);
           if (idx !== -1) weights[idx] = override.weight;
         });
         targetPhase.variationWeights = weights;

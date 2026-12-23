@@ -36,7 +36,7 @@ const org = {
 
 // Phase 0 ran two variations and ended; phase 1 added a third and still runs.
 // Every assertion turns on which of these two rows is used.
-const PHASE_0_WEIGHTS = [0.5, 0.5];
+const PHASE_0_WEIGHTS = [0.2, 0.8];
 const PHASE_1_WEIGHTS = [0.34, 0.33, 0.33];
 const PHASE_0_START = new Date("2026-01-01");
 const PHASE_0_END = new Date("2026-02-01");
@@ -56,6 +56,11 @@ const phases = [
     dateEnded: PHASE_0_END,
     coverage: 1,
     variationWeights: PHASE_0_WEIGHTS,
+    // Phase 0 ran only the first two variations.
+    variations: [
+      { id: "var_control", status: "active" },
+      { id: "var_1", status: "active" },
+    ],
   },
   {
     name: "Phase 1",
@@ -64,6 +69,11 @@ const phases = [
     dateStarted: PHASE_0_END,
     coverage: 1,
     variationWeights: PHASE_1_WEIGHTS,
+    variations: [
+      { id: "var_control", status: "active" },
+      { id: "var_1", status: "active" },
+      { id: "var_2", status: "active" },
+    ],
   },
 ];
 
@@ -301,6 +311,35 @@ describe("reports API phase selection", () => {
       ).toEqual(PHASE_0_WEIGHTS.concat(0));
     });
 
+    it("keeps each variation's weight after the experiment reorders them", async () => {
+      // PUT /experiments can reorder variations on a stopped experiment while
+      // an earlier phase keeps the weight order it ran with.
+      const reordered = [variations[1], variations[0], variations[2]];
+      await seedReport({
+        experimentMetadata: {
+          ...metadata(0),
+          variations: reordered.map(({ id, key, name }) => ({ id, key, name })),
+        },
+      });
+
+      const res = await request(app)
+        .get("/api/v1/reports/rep_1")
+        .set("Authorization", "Bearer foo");
+
+      expect(res.status).toBe(200);
+      // Phase 0 ran var_control and var_1 at 0.5 each; var_2 was not in it.
+      expect(
+        res.body.report.experimentMetadata.variations.map((v) => [
+          v.id,
+          v.weight,
+        ]),
+      ).toEqual([
+        ["var_1", 0.8],
+        ["var_control", 0.2],
+        ["var_2", 0],
+      ]);
+    });
+
     it("falls back to the snapshot's phase when none is stored", async () => {
       await seedSnapshot("snp_report", 0, "exploratory");
       await seedReport({ experimentMetadata: metadata(undefined) });
@@ -331,7 +370,7 @@ describe("reports API phase selection", () => {
       const saved = await storedReport();
       expect(saved?.experimentMetadata.phases[0].coverage).toBe(0.25);
       expect(saved?.experimentMetadata.phases[0].variationWeights).toEqual([
-        0.5, 0.4,
+        0.2, 0.4,
       ]);
       // The refresh reads only the analyzed phase, so the other must not move.
       expect(saved?.experimentMetadata.phases[1].coverage).toBe(1);
@@ -376,6 +415,23 @@ describe("reports API phase selection", () => {
   });
 
   describe("GET /reports", () => {
+    it("agrees with GET /reports/:id when no phase is stored", async () => {
+      await seedSnapshot("snp_report", 0, "exploratory");
+      await seedReport({ experimentMetadata: metadata(undefined) });
+
+      const list = await request(app)
+        .get(`/api/v1/reports?experimentId=${EXP_ID}`)
+        .set("Authorization", "Bearer foo");
+      const one = await request(app)
+        .get("/api/v1/reports/rep_1")
+        .set("Authorization", "Bearer foo");
+
+      expect(list.body.reports[0].experimentMetadata).toEqual(
+        one.body.report.experimentMetadata,
+      );
+      expect(list.body.reports[0].experimentMetadata.phaseIndex).toBe(0);
+    });
+
     it("returns the stored phase without loading a snapshot", async () => {
       await seedReport({ experimentMetadata: metadata(0) });
 
