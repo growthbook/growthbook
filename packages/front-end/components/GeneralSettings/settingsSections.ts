@@ -33,6 +33,11 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDef[] = [
       "Defaults for new metrics, Data Source lookbacks, and North Star metrics.",
   },
   {
+    id: "data-retention",
+    title: "Data Retention",
+    description: "Delete data that can contain personal information.",
+  },
+  {
     id: "features",
     title: "Feature Flags",
     description:
@@ -126,6 +131,7 @@ const SECTION_FIELDS: Record<string, string[]> = {
     "clusterIssueMinPercent",
     "attributionModel",
     "disablePrecomputedDimensions",
+    "showExperimentResultsValues",
     "useStickyBucketing",
     "stickyBucketingOnByDefault",
     "useFallbackAttributes",
@@ -169,6 +175,7 @@ const SECTION_FIELDS: Record<string, string[]> = {
     "topValuesLookbackValue",
     "northStar",
   ],
+  "data-retention": ["productAnalyticsResultRetentionEnabled"],
   features: [
     "featureKeyExample",
     "featureRegexValidator",
@@ -199,6 +206,7 @@ const SECTION_FIELDS: Record<string, string[]> = {
     "savedGroupSizeLimit",
     "enforceSavedGroupProjectScope",
     "requireRegisteredAttributes",
+    "matchAttributesToAllProjects",
   ],
   ai: [
     "aiEnabled",

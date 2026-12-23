@@ -66,24 +66,16 @@ describe("mapLicenseConnectorPhaseToEventForwarderStatus", () => {
 });
 
 describe("buildEventForwarderStatusResponse", () => {
-  it("includes message, confluent state, and task errors from license server", () => {
+  it("includes message from license server", () => {
     const response = buildEventForwarderStatusResponse({
-      confluentState: "FAILED",
       phase: "error",
       message: "Task failed",
-      taskErrors: [
-        {
-          id: 0,
-          state: "USER_ACTIONABLE_ERROR",
-          trace: "snowflake.url.name: Cannot connect",
-        },
-      ],
     });
-    expect(response.status).toBe("error");
-    expect(response.phase).toBe("error");
-    expect(response.message).toBe("Task failed");
-    expect(response.confluentState).toBe("FAILED");
-    expect(response.taskErrors).toHaveLength(1);
+    expect(response).toEqual({
+      status: "error",
+      phase: "error",
+      message: "Task failed",
+    });
   });
 
   it("passes the consumer's backlog and stop times through", () => {
@@ -104,10 +96,7 @@ describe("buildEventForwarderStatusResponse", () => {
 describe("syncEventForwarderStatusFromLicenseServer", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    statusMock.mockResolvedValue({
-      confluentState: "RUNNING",
-      phase: "ready",
-    });
+    statusMock.mockResolvedValue({ phase: "ready" });
     warehouseSyncMock.mockResolvedValue(undefined);
   });
 

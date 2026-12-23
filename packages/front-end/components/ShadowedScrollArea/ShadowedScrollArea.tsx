@@ -13,7 +13,7 @@ export default function ShadowedScrollArea({
   children,
   height,
   style,
-  shadowColor = "var(--color-background)",
+  shadowColor = "var(--page-bg)",
   shadowHeight = 36,
 }: ShadowedScrollAreaProps) {
   const [scrollState, setScrollState] = useState({

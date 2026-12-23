@@ -1,0 +1,55 @@
+---
+title: "Managed Warehouse privacy and data handling"
+description: "Where Managed Warehouse data lives, what GrowthBook stores for each event, how long it's kept, and how to delete it."
+sidebarTitle: "Privacy and data handling"
+---
+
+This page answers some of the most common privacy questions we're asked about our [Managed Warehouse](/app/managed-warehouse) on GrowthBook Cloud.
+
+## Where is my data stored?
+
+Your Managed Warehouse runs in one of two AWS regions: US East (`us-east-1`) or EU West (`eu-west-1`). You pick the region when you create the warehouse. With `eu-west-1`, event ingestion and storage stay in the EU. Operational logs from the EU ingestor, which include visitors' IP addresses, user agents, and referrers, are processed in the US by Datadog and Sentry. The SDK tracking plugin defaults to the US host, so explicitly send events to `https://eu-west-1.gb-ingest.com`. See [Sending events to the right region](/app/managed-warehouse#sending-events-to-the-right-region).
+
+The GrowthBook app, its API, and its application database run in the US, whichever region your warehouse uses. The application database holds your feature flags, experiment settings, and results. Queries against your warehouse run from the US app, so any rows a query returns are processed in the US, and some are stored there. See [Does row-level data end up in GrowthBook itself?](#does-row-level-data-end-up-in-growthbook-itself)
+
+## What does GrowthBook store for each event?
+
+GrowthBook stores your events in three tables: `events`, `experiment_views`, and `feature_usage`. Events that fail validation are kept in a separate `failed_events` table, with the raw payload, IP address, and user agent. If **Accept traces** is on for an SDK connection, GrowthBook also stores the trace spans you send.
+
+Each row includes the event name and time, your identifiers (`user_id`, `device_id`, `session_id`), the `properties` and `attributes` you send, the page URL, page title, and UTM tags, and the IP address and user agent. The page URL is stored in full, with its query string, which often carries email addresses or tokens. Keep personal data out of your URLs, or send your own `url` without it. GrowthBook adds country, city, latitude, longitude, browser, OS, and device type from the IP address and user agent.
+
+If you use Session Replay, GrowthBook also stores a row for each recorded session, with its start and end times, your identifiers, the attributes you send, the URLs visited, the page title, the screen size, and the feature flags and experiments it saw. The recordings themselves are stored in Amazon S3.
+
+The SDK tracking plugin sends all of your SDK attributes with every event. Keep names, email addresses, and other personal data you don't need out of attributes and properties. For `user_id` and `device_id`, use random or internal IDs rather than email addresses or names.
+
+## How are IP addresses and user agents handled?
+
+By default, GrowthBook uses the IP address and user agent of the request that delivered the event, and stores them with the event. To use other values, such as a truncated IP address, send your own `ip` and `ua` with the event.
+
+GrowthBook's ingestion servers still see each request's IP address, and their logs record it. Those logs are processed in the US.
+
+To prevent visitors' IP addresses from reaching GrowthBook when your SDKs fetch feature flags, serve them through [your own CDN](/self-host/cdn) or a [GrowthBook Proxy](/self-host/proxy).
+
+## Does row-level data end up in GrowthBook itself?
+
+Experiment results are stored as aggregates. SQL Explorer queries, saved queries, and previews are different: GrowthBook saves up to 1,000 result rows per query in its application database, so a query that selects individual events could save those rows.
+
+To limit this, give people a role without SQL Explorer access, such as Read Only, Collaborator, or Engineer. Analysts, Experimenters, Project Admins, and Admins can query. On the Free plan, every member is an Admin. See [roles and permissions](/account/user-permissions).
+
+An admin can also have GrowthBook delete these results after 30 days. Turn on **Delete product analytics results after 30 days** under **Settings** → **General** → **Data Retention**. It covers the result rows of saved SQL Explorer queries (Custom SQL Reports), Explorer results, and dashboard block results. See [Result retention](/app/product-analytics#result-retention).
+
+## Can my event data stay in my own warehouse?
+
+Yes. With [Event Forwarder](/app/event-forwarder), your events are stored only in your own BigQuery, Snowflake, or Databricks warehouse, but they pass through GrowthBook on the way: the ingestor and its request logs, and a Kafka queue that keeps them for 7 days. If delivery fails, GrowthBook holds them in an S3 bucket for up to 90 days. If you [connect your own warehouse](/warehouses) and send events with your own pipeline, they never reach GrowthBook. See [Choose your data path](/app/choose-data-path).
+
+## How long is my data kept?
+
+Contact [support@growthbook.io](mailto:support@growthbook.io) for current retention periods.
+
+## How do I delete a person's data?
+
+Email [support@growthbook.io](mailto:support@growthbook.io) in writing with the `user_id` or `device_id` to delete. Support deletes the matching events from your warehouse and from GrowthBook's ingestion pipeline.
+
+## How do I get a DPA or the subprocessor list?
+
+Both are on our website: the [Data Protection Addendum (DPA)](https://www.growthbook.io/legal/dpa) and the [subprocessor list](https://www.growthbook.io/legal/subprocessors). For questions, email [support@growthbook.io](mailto:support@growthbook.io).

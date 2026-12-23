@@ -7,9 +7,12 @@ import { SQL_ROW_LIMIT } from "shared/sql";
 import {
   getEventForwarderDatasourceParams,
   buildManagedWarehouseExposureQueries,
+  getManagedWarehouseBuiltinIdentifiers,
   getManagedWarehouseUserIdTypeSettings,
+  getManagedWarehouseTypedAttributeColumns,
   getSavedQueriesSharingId,
   MANAGED_WAREHOUSE_RECREATABLE_TABLES,
+  knownDataSourceParams,
 } from "shared/util";
 import {
   PIPELINE_MODE_SUPPORTED_DATA_SOURCE_TYPES,
@@ -105,8 +108,10 @@ import { getUserById } from "back-end/src/models/UserModel";
 import {
   createDimensionSlices,
   getDimensionSlicesById,
+  updateDimensionSlices,
 } from "back-end/src/models/DimensionSlicesModel";
 import { DimensionSlicesQueryRunner } from "back-end/src/queryRunners/DimensionSlicesQueryRunner";
+import { syncDimensionSettingsWithSavedValues } from "back-end/src/services/dimensions";
 import { logger } from "back-end/src/util/logger";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import { errorStringFromZodResult } from "back-end/src/util/validation";
@@ -119,12 +124,10 @@ import {
   withDefaultEventSettings,
 } from "back-end/src/services/datasourceChanges";
 import { IS_CLOUD } from "back-end/src/util/secrets";
-import {
-  removeManagedWarehouseLegacyIdentifier,
-  setManagedWarehouseIdAttributeIdentifier,
-} from "back-end/src/services/clickhouse";
+import { removeManagedWarehouseLegacyIdentifier } from "back-end/src/services/clickhouse";
 import { requestManagedWarehouseRecreates } from "back-end/src/services/managedWarehouseRecreate";
 import { queueManagedWarehouseRecreate } from "back-end/src/jobs/recreateManagedWarehouseTables";
+import { MANAGED_WAREHOUSE_MIGRATION_VERSION } from "back-end/src/jobs/migrateManagedWarehouse";
 import { UNITS_TABLE_PREFIX } from "back-end/src/queryRunners/ExperimentResultsQueryRunner";
 import { getExperimentsByTrackingKeys } from "back-end/src/models/ExperimentModel";
 import { createBigQueryClient } from "back-end/src/services/bigqueryClient";
@@ -215,6 +218,12 @@ export async function postDataSources(
 
   if (!context.permissions.canCreateDataSource({ projects, type })) {
     context.permissions.throwPermissionError();
+  }
+  if (type === "growthbook_clickhouse") {
+    return res.status(400).json({
+      status: 400,
+      message: "A Managed Warehouse cannot be added as a Data Source.",
+    });
   }
 
   let datasource;
@@ -363,7 +372,13 @@ export async function postManagedWarehouse(
   // queries are derived from the org's hashAttribute attributes.
   const datasourceSettings = getManagedWarehouseJsonSettings(
     context.org.settings?.attributeSchema,
-    { hasBeenProvisioned: false, region },
+    {
+      hasBeenProvisioned: false,
+      region,
+      identifiersFromAttributes: true,
+      appliedMigrationVersion: MANAGED_WAREHOUSE_MIGRATION_VERSION,
+      desiredMigrationVersion: MANAGED_WAREHOUSE_MIGRATION_VERSION,
+    },
   );
 
   const datasource = await createDataSource(
@@ -460,7 +475,9 @@ export async function postTestDataSourceConnection(
       dateCreated: null,
       dateUpdated: null,
       type,
-      params: encryptParams(params as DataSourceParams),
+      params: encryptParams(
+        knownDataSourceParams(type, params) as DataSourceParams,
+      ),
       projects,
       settings: {},
       verifyServerCert: getNextVerifyServerCert(type, {}, params, null),
@@ -1391,10 +1408,17 @@ export async function updateExposureQuery(
   }
   // Only dimension metadata; the rest of the query is edited through the data
   // source save, which validates it.
-  copy.settings.queries.exposure[exposureQueryIndex] = {
+  const updatedExposureQuery = {
     ...exposureQuery,
     ...pick(updates, ["dimensions", "dimensionSlicesId", "dimensionMetadata"]),
   };
+  copy.settings.queries.exposure[exposureQueryIndex] = updatedExposureQuery;
+  syncDimensionSettingsWithSavedValues({
+    context,
+    datasource: dataSource,
+    settings: copy.settings,
+    previous: exposureQuery,
+  });
 
   try {
     const updates: Partial<DataSourceInterface> = {
@@ -1804,6 +1828,8 @@ export async function cancelDimensionSlices(
     integration,
   );
   await queryRunner.cancelQueries();
+  // cancelQueries leaves no queries and no error, which reads as still starting
+  await updateDimensionSlices(dimensionSlices, { cancelledAt: new Date() });
 
   res.status(200).json({
     status: 200,
@@ -1974,60 +2000,34 @@ export async function postRemoveManagedWarehouseLegacyIdentifier(
   });
 }
 
-export async function putManagedWarehouseIdAttributeIdentifier(
-  req: AuthRequest<{ identifier?: string }, { datasourceId: string }>,
-  res: Response,
-) {
-  const context = getContextFromReq(req);
-  const { datasourceId } = req.params;
-  const { identifier } = req.body;
-
-  if (identifier !== "user_id" && identifier !== "device_id") {
-    throw new Error('Identifier must be "user_id" or "device_id"');
-  }
-
-  const datasource = await getDataSourceById(context, datasourceId);
-  if (!datasource) {
-    throw new NotFoundError("Cannot find datasource");
-  }
-  if (datasource.type !== "growthbook_clickhouse") {
-    throw new Error(
-      "Can only change the id attribute mapping on a Managed Warehouse datasource",
-    );
-  }
-  if (!context.permissions.canUpdateDataSourceSettings(datasource)) {
-    context.permissions.throwPermissionError();
-  }
-
-  await setManagedWarehouseIdAttributeIdentifier(
-    context,
-    datasource,
-    identifier,
-  );
-
-  res.status(200).json({
-    status: 200,
-  });
-}
-
 // Managed-warehouse settings for the JSON-columns model: identifiers and exposure
 // queries derive from the org's hashAttribute attributes.
 function getManagedWarehouseJsonSettings(
   attributeSchema: SDKAttributeSchema | undefined,
   existing: GrowthbookClickhouseDataSource["settings"],
 ): GrowthbookClickhouseSettings {
+  const builtinIdentifiers = getManagedWarehouseBuiltinIdentifiers(
+    existing,
+    attributeSchema,
+  );
   return {
     ...existing,
     useJsonColumns: true,
-    materializedColumns: undefined,
-    userIdTypes: getManagedWarehouseUserIdTypeSettings(attributeSchema),
+    // The license server reads these when it provisions the tables
+    typedAttributeColumns:
+      getManagedWarehouseTypedAttributeColumns(attributeSchema),
+    userIdTypes: getManagedWarehouseUserIdTypeSettings(
+      attributeSchema,
+      [],
+      builtinIdentifiers,
+    ),
     queries: {
       ...existing.queries,
       exposure: buildManagedWarehouseExposureQueries(
         attributeSchema,
         [],
         [],
-        existing.idAttributeIdentifier === "user_id" ? "user_id" : "device_id",
+        builtinIdentifiers,
       ),
     },
   };

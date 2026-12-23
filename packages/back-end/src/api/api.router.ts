@@ -73,6 +73,7 @@ import { archetypesRoutes } from "./archetypes/archetypes.router";
 import { queriesRoutes } from "./queries/queries.router";
 import { settingsRoutes } from "./settings/settings.router";
 import { metaRoutes } from "./meta/meta.router";
+import { docsRoutes } from "./docs/docs.router";
 import { confirmationsRoutes } from "./confirmations/confirmations.router";
 import { informationSchemaTablesRoutes } from "./information-schema-tables/information-schema-tables.router";
 import { rampSchedulesRoutes } from "./ramp-schedules/ramp-schedules.router";
@@ -235,6 +236,7 @@ export const allRoutes = [
   ...queriesRoutes,
   ...settingsRoutes,
   ...metaRoutes,
+  ...docsRoutes,
   ...confirmationsRoutes,
   ...informationSchemaTablesRoutes,
   ...rampSchedulesRoutes,

@@ -17,7 +17,6 @@ import {
   EventForwarderConfigDraft,
   EventForwarderStatus,
 } from "shared/types/event-forwarder";
-import { EventForwarderStatusResponse } from "shared/validators";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import { BigQueryConnectionParams } from "shared/types/integrations/bigquery";
 import { DatabricksConnectionParams } from "shared/types/integrations/databricks";
@@ -134,32 +133,13 @@ const statusColors: Record<
 const EVENT_FORWARDER_MODAL_FAILURE_MESSAGE =
   "Something went wrong. Update your settings and try again.";
 
-function getTaskErrorMessage(
-  taskErrors: EventForwarderStatusResponse["taskErrors"],
-): string | undefined {
-  if (!taskErrors?.length) return undefined;
-
-  const traces = [
-    ...new Set(
-      taskErrors
-        .map((task) => task.trace?.trim())
-        .filter((trace): trace is string => Boolean(trace)),
-    ),
-  ];
-  return traces.length > 0 ? traces.join("\n") : undefined;
-}
-
 function getPrimaryConnectorErrorMessage({
   lastProvisioningError,
   pollTimedOut,
-  taskErrors,
 }: {
   lastProvisioningError: string | undefined;
   pollTimedOut: boolean;
-  taskErrors: EventForwarderStatusResponse["taskErrors"];
 }): string | undefined {
-  const taskErrorMessage = getTaskErrorMessage(taskErrors);
-  if (taskErrorMessage) return taskErrorMessage;
   if (lastProvisioningError?.trim()) return lastProvisioningError.trim();
   if (pollTimedOut) return PROVISIONING_TIMEOUT_MESSAGE;
   return undefined;
@@ -896,7 +876,7 @@ function EventForwarderStoppedBanner({
     daysToDeletion <= DELETION_WARNING_DAYS;
   const deletionDate = deletionStartsAt ? dateNoYear(deletionStartsAt) : "";
 
-  // No queue claims without a count: Confluent-backed forwarders never report one.
+  // No queue claims without a count: pre-consumer forwarders never report one.
   const headline = !hasBacklog
     ? ""
     : deleting
@@ -1059,7 +1039,6 @@ export default function EventForwarder({
     isProvisioning,
     isError,
     pollTimedOut,
-    taskErrors,
     backlogCount,
     replaying,
     replayedCount,
@@ -1082,7 +1061,6 @@ export default function EventForwarder({
   const destinationErrorMessage = getPrimaryConnectorErrorMessage({
     lastProvisioningError: eventForwarderConfig?.lastProvisioningError,
     pollTimedOut,
-    taskErrors,
   });
   const showDestinationError =
     !isProvisioning && isError && !!destinationErrorMessage;

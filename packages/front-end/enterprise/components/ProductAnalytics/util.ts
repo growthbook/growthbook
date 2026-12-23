@@ -8,7 +8,6 @@ import type {
   FactTableValue,
   DataSourceValue,
   SqlValue,
-  PopulationValue,
   ProductAnalyticsValue,
   DatasetType,
   ExplorationDataset,
@@ -29,6 +28,7 @@ import {
   SqlDataset,
   MAX_JOURNEY_STEP_COLUMNS,
   datasetHasValues,
+  isSavedExplorationPopulation,
   omitRenderOnlyFields,
 } from "shared/validators";
 import {
@@ -58,6 +58,7 @@ import {
   getAnnotatedName,
   getExplorationRenderOpts,
   getValueName,
+  resolveDateDimensions,
 } from "shared/enterprise";
 import type {
   DimensionFactTable,
@@ -69,6 +70,10 @@ import {
   isRowFilterComplete,
 } from "@/components/FactTables/rowFilterUtils";
 import { renumberStepNames } from "@/components/FactTables/funnelStepUpdates";
+import {
+  formatExplorerValue,
+  type ExplorerValueFormat,
+} from "@/enterprise/components/ProductAnalytics/valueFormat";
 
 export const EXPLORER_TYPE_LABELS: Record<DatasetType, string> = {
   metric: "Metric",
@@ -194,6 +199,13 @@ export function explorationPollDelayMs(elapsedSec: number): number {
   if (elapsedSec < 300) return 10000;
   if (elapsedSec < 600) return 20000;
   return 0;
+}
+
+export function getQueryTimeoutErrorMessage(
+  datasetType: ExplorationConfig["dataset"]["type"],
+): string {
+  const fewerSteps = datasetType === "funnel" ? " or fewer steps" : "";
+  return `This query is taking longer than expected. Try a shorter date range${fewerSteps}, then run again.`;
 }
 
 export const VALUE_TYPE_OPTIONS: {
@@ -508,13 +520,7 @@ export function createEmptyValue(type: DatasetType): ProductAnalyticsValue {
         unit: null,
       } as SqlValue;
     case "population":
-      return {
-        ...base,
-        name: generateUniqueValueName("Population", []),
-        type: "population",
-        unit: null,
-        source: { type: "factTable", factTableId: "" },
-      } as PopulationValue;
+      throw new Error("Populations do not use values");
     case "funnel":
       // The funnel sidebar manages steps directly; nothing in the codebase
       // should ask for a "value" on a funnel dataset.
@@ -840,10 +846,16 @@ export function removeIncompleteInputs(
   dataset: ExplorationDataset,
 ): ExplorationDataset {
   if (dataset.type === "metric") {
-    return {
+    const cleaned = {
       ...dataset,
       values: dataset.values.filter((v) => v.metricId).map(cleanRowFilters),
     };
+    // An ad-hoc population with no experiment chosen yet isn't applied.
+    return dataset.population &&
+      !isSavedExplorationPopulation(dataset.population) &&
+      dataset.population.steps.some((step) => !step.source.experimentId)
+      ? omit(cleaned, "population")
+      : cleaned;
   } else if (dataset.type === "fact_table") {
     return {
       ...dataset,
@@ -1041,8 +1053,10 @@ export function applyTimestampColumn<T extends ExplorerDraftConfig>(
     if (chartType === "bar" || chartType === "table") {
       chartType = "line";
     }
+    // Big Numbers show one value per metric, so they never take a date.
     if (
       chartType !== "rawTable" &&
+      chartType !== "bigNumber" &&
       !dimensions.some((dimension) => dimension.dimensionType === "date")
     ) {
       dimensions = [DEFAULT_DATE_DIMENSION, ...dimensions];
@@ -1200,7 +1214,8 @@ export function toFetchKey(
       ? stripExplorerDraftFields(config)
       : config;
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { showAs, chartSettings, ...rest } = base;
+  const { showAs, chartSettings, ...unresolved } = base;
+  const rest = { ...unresolved, dimensions: resolveDateDimensions(base) };
   if (base.dataset.type === "sql" && base.chartType === "rawTable") {
     return {
       ...rest,
@@ -1243,6 +1258,13 @@ export function toFetchKey(
       ...rest,
       chartType: getChartCategory(base.chartType),
       dataset: omit(base.dataset, "heightScale"),
+    };
+  }
+  if (base.dataset.type === "population") {
+    return {
+      ...rest,
+      chartType: getChartCategory(base.chartType),
+      dataset: base.dataset,
     };
   }
   return {
@@ -1353,6 +1375,7 @@ export function hasUnsatisfiedInlineFilters(
  *  - data_source: also needs a table + timestamp column
  *  - funnel: needs ≥2 steps with fact tables, a `unit`, and the unit must
  *    exist as a userIdType on every step's fact table.
+ *  - population: needs a step
  */
 export function isSubmittableConfig(
   cleanedConfig: ExplorationConfig,
@@ -1385,6 +1408,8 @@ export function isSubmittableConfig(
       if (!ft) return false;
       if (!ft.userIdTypes?.includes(dataset.unit)) return false;
     }
+  } else if (cleanedConfig.dataset.type === "population") {
+    if (!cleanedConfig.dataset.steps.length) return false;
   } else if (
     cleanedConfig.dataset.type !== "sql" ||
     cleanedConfig.chartType !== "rawTable"
@@ -1569,7 +1594,14 @@ export function formatDateByGranularity(
  */
 export type ExplorationTableColumnFormat =
   | { type: "text" }
-  | { type: "number"; fractionDigits: number };
+  | { type: "number"; fractionDigits: number }
+  | {
+      type: "value";
+      format: Exclude<ExplorerValueFormat, "">;
+      currency: string;
+      /** The column's shared decimal count, for currency and percentages. */
+      fractionDigits: number;
+    };
 
 /**
  * The single place result-table cells become display strings. Rows hold
@@ -1581,6 +1613,16 @@ export function formatExplorationTableCell(
   format: ExplorationTableColumnFormat | undefined,
 ): string {
   if (value == null) return "";
+  if (
+    format?.type === "value" &&
+    typeof value === "number" &&
+    Number.isFinite(value)
+  ) {
+    return formatExplorerValue(value, format.format, {
+      currency: format.currency,
+      fractionDigits: format.fractionDigits,
+    });
+  }
   if (
     format?.type === "number" &&
     typeof value === "number" &&
@@ -1598,16 +1640,18 @@ export function formatExplorationTableCell(
  * Column formats for a result table. `textKeys` are label columns. Each group
  * in `numberKeyGroups` shares one decimal count (two when any of its values
  * has a fraction, otherwise none) so a column, or a current/previous pair,
- * reads consistently.
+ * reads consistently. `valueFormats.groupValueFormats` is index-aligned with
+ * `numberKeyGroups`: a group with a format shows it instead of plain numbers.
  */
 export function buildExplorationTableColumnFormats(
   rowData: Record<string, unknown>[],
   textKeys: string[],
   numberKeyGroups: string[][],
+  valueFormats?: { groupValueFormats: ExplorerValueFormat[]; currency: string },
 ): Record<string, ExplorationTableColumnFormat> {
   const formats: Record<string, ExplorationTableColumnFormat> = {};
   for (const key of textKeys) formats[key] = { type: "text" };
-  for (const group of numberKeyGroups) {
+  numberKeyGroups.forEach((group, groupIndex) => {
     const hasFraction = rowData.some((row) =>
       group.some((key) => {
         const v = row[key];
@@ -1616,10 +1660,20 @@ export function buildExplorationTableColumnFormats(
         );
       }),
     );
+    const fractionDigits = hasFraction ? 2 : 0;
+    const format = valueFormats?.groupValueFormats[groupIndex] ?? "";
     for (const key of group) {
-      formats[key] = { type: "number", fractionDigits: hasFraction ? 2 : 0 };
+      formats[key] =
+        valueFormats && format !== ""
+          ? {
+              type: "value",
+              format,
+              currency: valueFormats.currency,
+              fractionDigits,
+            }
+          : { type: "number", fractionDigits };
     }
-  }
+  });
   return formats;
 }
 
@@ -1707,6 +1761,9 @@ export function hasSubmittablePayload(
   }
   if (config.dataset.type === "journey") {
     return isJourneyDatasetRunnable(config.dataset, config.dimensions[0]);
+  }
+  if (config.dataset.type === "population") {
+    return config.dataset.steps.length > 0;
   }
   if (config.dataset.type === "sql" && config.chartType === "rawTable") {
     return (

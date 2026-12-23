@@ -45,7 +45,7 @@ import {
   useBatchPrerequisiteStates,
   PrerequisiteStateResult,
 } from "@/hooks/usePrerequisiteStates";
-import { condToJson, jsonToConds } from "@/services/features";
+import { condToJson, hasAtMostOneRow, jsonToConds } from "@/services/features";
 import SelectField, {
   FormatOptionLabelType,
 } from "@/components/Forms/SelectField";
@@ -59,6 +59,12 @@ import Tooltip from "@/components/Tooltip/Tooltip";
 import CaseInsensitiveToggle from "@/components/Features/CaseInsensitiveToggle";
 import FormatJsonAction from "@/components/Features/FormatJsonAction";
 import Callout from "@/ui/Callout";
+import HelperText from "@/ui/HelperText";
+import {
+  describeJsonWarning,
+  describeRowWarning,
+  getPrerequisiteWarnings,
+} from "@/services/conditionWarnings";
 import {
   datatypeSupportsCaseInsensitive,
   getDisplayOperator,
@@ -156,9 +162,7 @@ export default function PrerequisiteInput({
       });
 
       setAdvancedMode(
-        value.map(
-          (v, i) => jsonToConds(v.condition, parentValueMaps[i]) === null,
-        ),
+        value.map((v, i) => !hasAtMostOneRow(v.condition, parentValueMaps[i])),
       );
     }
   }, [value.length, featureNames, value, advancedMode.length]);
@@ -394,6 +398,11 @@ export default function PrerequisiteInput({
     });
   }, [value, featureNames]);
 
+  const prerequisiteWarnings = useMemo(
+    () => getPrerequisiteWarnings(value, parentValueMaps),
+    [value, parentValueMaps],
+  );
+
   const updateCondition = (i: number, newCondition: string) => {
     setValue([
       ...value.slice(0, i),
@@ -485,7 +494,8 @@ export default function PrerequisiteInput({
           slimMode={slimMode}
           advancedToggle={
             value.length > 0 &&
-            featureNames.find((f) => f.id === value[0].id) ? (
+            featureNames.find((f) => f.id === value[0].id) &&
+            hasAtMostOneRow(value[0].condition, parentValueMaps[0]) ? (
               <Switch
                 value={advancedMode[0]}
                 onChange={(checked) => {
@@ -536,7 +546,17 @@ export default function PrerequisiteInput({
 
             const parentValueMap = parentValueMaps[i];
             const conds = jsonToConds(v.condition, parentValueMap) || [];
-            const isAdvanced = advancedMode[i];
+            const fitsSimpleEditor = hasAtMostOneRow(
+              v.condition,
+              parentValueMap,
+            );
+            const isAdvanced = advancedMode[i] || !fitsSimpleEditor;
+            const warning = prerequisiteWarnings.get(i);
+            const warningText = !warning
+              ? undefined
+              : warning.otherIndex === i
+                ? describeJsonWarning(warning, "condition")
+                : describeRowWarning(warning, i, `${v.id} prerequisite`);
 
             return (
               <React.Fragment key={`${i}-${v.id}-${conditionKeys[i] ?? 0}`}>
@@ -554,7 +574,7 @@ export default function PrerequisiteInput({
                     <ConditionRowHeader
                       label="AND"
                       advancedToggle={
-                        parentFeature ? (
+                        parentFeature && fitsSimpleEditor ? (
                           <Switch
                             value={isAdvanced}
                             onChange={(checked) => {
@@ -598,77 +618,81 @@ export default function PrerequisiteInput({
                             featureProject={featureProject}
                             environments={environments}
                             hasSDKWithPrerequisites={hasSDKWithPrerequisites}
+                            outlineStyle={warning ? "warning" : undefined}
                           />
                         }
+                        warning={warningText}
                         operatorSlot={
-                          <SelectField
-                            size="legacy"
-                            disabled={locked}
-                            value={getDisplayOperator(
-                              conds?.[0]?.[0]?.operator || "",
-                            )}
-                            options={getPrereqOperators(
-                              parentFeatureMeta?.valueType,
-                            )}
-                            sort={false}
-                            formatOptionLabel={
-                              formatOperatorLabel as FormatOptionLabelType
-                            }
-                            onChange={(op) => {
-                              if (!conds?.[0]?.[0]) return;
-                              const newConds = [...conds[0]];
-                              newConds[0] = {
-                                ...newConds[0],
-                                operator: withOperatorCaseInsensitivity(
-                                  op,
-                                  isCaseInsensitiveOperator(
-                                    conds[0][0].operator,
-                                  ),
-                                ),
-                              };
-                              updateCondition(
-                                i,
-                                condToJson([newConds], parentValueMap),
-                              );
-                            }}
-                            extraIndicator={
-                              conds?.[0]?.[0] &&
-                              operatorSupportsCaseInsensitive(
-                                conds[0][0].operator,
-                              ) &&
-                              datatypeSupportsCaseInsensitive(
+                          !v.id ? null : (
+                            <SelectField
+                              size="legacy"
+                              disabled={locked}
+                              value={getDisplayOperator(
+                                conds?.[0]?.[0]?.operator || "",
+                              )}
+                              options={getPrereqOperators(
                                 parentFeatureMeta?.valueType,
-                              ) ? (
-                                <CaseInsensitiveToggle
-                                  on={isCaseInsensitiveOperator(
-                                    conds[0][0].operator,
-                                  )}
-                                  disabled={locked}
-                                  onToggle={() => {
-                                    const newConds = [...conds[0]];
-                                    newConds[0] = {
-                                      ...newConds[0],
-                                      operator: withOperatorCaseInsensitivity(
-                                        getDisplayOperator(
-                                          conds[0][0].operator,
+                              )}
+                              sort={false}
+                              formatOptionLabel={
+                                formatOperatorLabel as FormatOptionLabelType
+                              }
+                              onChange={(op) => {
+                                if (!conds?.[0]?.[0]) return;
+                                const newConds = [...conds[0]];
+                                newConds[0] = {
+                                  ...newConds[0],
+                                  operator: withOperatorCaseInsensitivity(
+                                    op,
+                                    isCaseInsensitiveOperator(
+                                      conds[0][0].operator,
+                                    ),
+                                  ),
+                                };
+                                updateCondition(
+                                  i,
+                                  condToJson([newConds], parentValueMap),
+                                );
+                              }}
+                              extraIndicator={
+                                conds?.[0]?.[0] &&
+                                operatorSupportsCaseInsensitive(
+                                  conds[0][0].operator,
+                                ) &&
+                                datatypeSupportsCaseInsensitive(
+                                  parentFeatureMeta?.valueType,
+                                ) ? (
+                                  <CaseInsensitiveToggle
+                                    on={isCaseInsensitiveOperator(
+                                      conds[0][0].operator,
+                                    )}
+                                    disabled={locked}
+                                    onToggle={() => {
+                                      const newConds = [...conds[0]];
+                                      newConds[0] = {
+                                        ...newConds[0],
+                                        operator: withOperatorCaseInsensitivity(
+                                          getDisplayOperator(
+                                            conds[0][0].operator,
+                                          ),
+                                          !isCaseInsensitiveOperator(
+                                            conds[0][0].operator,
+                                          ),
                                         ),
-                                        !isCaseInsensitiveOperator(
-                                          conds[0][0].operator,
-                                        ),
-                                      ),
-                                    };
-                                    updateCondition(
-                                      i,
-                                      condToJson([newConds], parentValueMap),
-                                    );
-                                  }}
-                                />
-                              ) : undefined
-                            }
-                          />
+                                      };
+                                      updateCondition(
+                                        i,
+                                        condToJson([newConds], parentValueMap),
+                                      );
+                                    }}
+                                  />
+                                ) : undefined
+                              }
+                            />
+                          )
                         }
                         valueSlot={
-                          !conds?.[0]?.[0] ? null : ![
+                          !v.id || !conds?.[0]?.[0] ? null : ![
                               "$exists",
                               "$notExists",
                               "$true",
@@ -809,6 +833,7 @@ export default function PrerequisiteInput({
                             featureProject={featureProject}
                             environments={environments}
                             hasSDKWithPrerequisites={hasSDKWithPrerequisites}
+                            outlineStyle={warning ? "warning" : undefined}
                           />
                         }
                         operatorSlot={null}
@@ -893,6 +918,11 @@ export default function PrerequisiteInput({
                           </Tooltip>
                         </Text>
                       </Box>
+                      {warningText && (
+                        <HelperText status="warning" mt="2">
+                          {warningText}
+                        </HelperText>
+                      )}
                     </Box>
                   )}
 

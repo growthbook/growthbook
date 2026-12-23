@@ -309,6 +309,8 @@ export interface OrganizationSettings {
   runHealthTrafficQuery?: boolean;
   srmThreshold?: number;
   aiEnabled?: boolean;
+  // Opt-in: removes Product Analytics query results 30 days after they run.
+  productAnalyticsResultRetentionEnabled?: boolean;
   aiAskDataEnabled?: boolean;
   /** Inline suggestions in the AI Assistant composer. Unset means on. */
   aiAutocompleteEnabled?: boolean;
@@ -379,6 +381,9 @@ export interface OrganizationSettings {
   defaultDataSource?: string;
   testQueryDays?: number;
   disablePrecomputedDimensions?: boolean;
+  // Whether experiment results show each variation's value by default. Unset
+  // (orgs from before the setting) means shown.
+  showExperimentResultsValues?: boolean;
   useStickyBucketing?: boolean;
   stickyBucketingOnByDefault?: boolean;
   useFallbackAttributes?: boolean;
@@ -409,6 +414,8 @@ export interface OrganizationSettings {
   requireRegisteredAttributes?:
     | boolean
     | { isOn: boolean; requireProjectScoping: boolean };
+  // A scoped attribute must be in every Project a rule reaches, not just one.
+  matchAttributesToAllProjects?: boolean;
   featureListMarkdown?: string;
   featurePageMarkdown?: string;
   experimentListMarkdown?: string;

@@ -185,13 +185,15 @@ export async function dangerousLookupOrganizationByApiKey(
 
 export const REQUESTED_BY_HEADER = "x-growthbook-requested-by";
 
+type LookedUpMember = {
+  id: string;
+  name?: string;
+  email: string;
+  suspended?: boolean;
+};
 type MemberLookup = {
-  byId: (
-    id: string,
-  ) => Promise<{ id: string; name?: string; email: string } | null>;
-  byEmail: (
-    email: string,
-  ) => Promise<{ id: string; name?: string; email: string } | null>;
+  byId: (id: string) => Promise<LookedUpMember | null>;
+  byEmail: (email: string) => Promise<LookedUpMember | null>;
 };
 
 function headerValue(value: string | string[] | undefined): string | null {
@@ -217,6 +219,11 @@ export async function resolveRequestedBy(
   if (!user || !memberIds.has(user.id)) {
     throw new BadRequestError(
       `X-GrowthBook-Requested-By does not match a member of this organization: ${named}`,
+    );
+  }
+  if (user.suspended) {
+    throw new BadRequestError(
+      `X-GrowthBook-Requested-By names a suspended user: ${named}`,
     );
   }
   return { id: user.id, name: user.name || "", email: user.email };

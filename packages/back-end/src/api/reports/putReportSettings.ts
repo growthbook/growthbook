@@ -12,6 +12,7 @@ import { resolveOwnerEmail } from "back-end/src/services/owner";
 import { createApiRequestHandler } from "back-end/src/util/handler";
 import { getExposureQueriesForDatasource } from "back-end/src/services/assignmentQuerySelection";
 import { NotFoundError } from "back-end/src/util/errors";
+import { validateReportDimension } from "back-end/src/services/snapshotDimension";
 import {
   assertCanUpdateReport,
   assertValidReportClusterConfig,
@@ -105,6 +106,7 @@ export const putReportSettings = createApiRequestHandler(
     newSettings,
     currentSettings,
   );
+  await validateReportDimension(req.context, newSettings, currentSettings);
   updates.experimentAnalysisSettings = newSettings;
 
   // Merge variation metadata — update only the variations provided by index match on id.

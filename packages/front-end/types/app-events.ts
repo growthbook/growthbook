@@ -1,6 +1,10 @@
 import type { AIUsageData } from "shared/ai";
 import type { StatsEngine } from "shared/types/stats";
 import type { InitialPlanOptions } from "@/components/Auth/SelectInitialPlan";
+import type {
+  ExplorationErrorKind,
+  ExplorationPopulationScope,
+} from "@/enterprise/components/ProductAnalytics/explorationTracking";
 
 // An event that has no properties
 type NoProps = Record<string, never>;
@@ -363,6 +367,10 @@ export type AppEvents = {
     language: string[];
     eventTracker: string;
   };
+  "Experiment Analysis: select dimension": {
+    dimensionType: string;
+    redesign: boolean;
+  };
   "Experiment Analysis: switch baseline": {
     baseline: number;
   };
@@ -392,6 +400,27 @@ export type AppEvents = {
   "Experiment Report: Set Share Level": {
     type: string;
     source: string;
+  };
+  "Experiment Results: front-end error": {
+    errorType: "error" | "unhandledrejection";
+    errorName: string;
+    redesign: boolean;
+  };
+  "Experiment Results: expand finding": {
+    dimensionType: string;
+  };
+  "Experiment Results: select view": {
+    view: "all" | "findings";
+    findingCount: number;
+  };
+  "Experiment Results: toggle findings show all values": {
+    showAllValues: boolean;
+  };
+  "Experiment Results: toggle show values": {
+    showValue: boolean;
+  };
+  "Experiment Results: view": {
+    redesign: boolean;
   };
   "Experiment Viewed": {
     leaf_id?: number;
@@ -506,6 +535,9 @@ export type AppEvents = {
   "Import from LaunchDarkly clicked": {
     service: string;
   };
+  "Import from Optimizely clicked": {
+    service: string;
+  };
   "Import from Statsig clicked": {
     service: string;
   };
@@ -586,6 +618,18 @@ export type AppEvents = {
     action: string;
     source: string;
   };
+  "Optimizely import fetch started": {
+    source: string;
+  };
+  "Optimizely import finished": {
+    completed: number;
+    source: string;
+    failed: number;
+  };
+  "Optimizely import started": {
+    source: string;
+    items: number;
+  };
   "Page View": {
     pathName: string;
   };
@@ -631,7 +675,8 @@ export type AppEvents = {
   "Product Analytics Explorer: Refresh Failure": {
     num_dimensions: number;
     chart_type: string;
-    error_message: string;
+    error_kind: ExplorationErrorKind;
+    population_scope: ExplorationPopulationScope;
     type: string;
     num_values: number;
     datasource_type: string | null;
@@ -645,6 +690,7 @@ export type AppEvents = {
     type: string;
     num_values: number;
     row_count: number;
+    population_scope: ExplorationPopulationScope;
     datasource_type: string | null;
     source: string;
     duration_ms: number;

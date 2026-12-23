@@ -78,7 +78,11 @@ import { MetricInterface } from "shared/types/metric";
 import { DimensionInterface } from "shared/types/dimension";
 import { DataSourceInterface } from "shared/types/datasource";
 import { LegacyExperimentPhase } from "shared/types/experiment";
-import { PValueCorrection } from "shared/types/stats";
+import {
+  DifferenceType,
+  PValueCorrection,
+  StatsEngine,
+} from "shared/types/stats";
 import { getScopedSettings } from "shared/settings";
 import { TeamInterface } from "shared/types/team";
 import { isExpired } from "shared/api-key-expiration";
@@ -167,6 +171,7 @@ import { ProjectModel } from "back-end/src/models/ProjectModel";
 import { findVercelInstallationByInstallationId } from "back-end/src/models/VercelNativeIntegrationModel";
 import { findSDKConnectionsByOrganization } from "back-end/src/models/SdkConnectionModel";
 import { assertEventForwarderKeyStaysWithDestination } from "back-end/src/services/eventForwarder/config";
+import { assertDimensionWriteAllowed } from "back-end/src/services/dimensions";
 import {
   encryptParams,
   getSourceIntegrationObject,
@@ -331,8 +336,9 @@ function confidenceLevelsFromScopedSettings(
   return {
     ciUpper,
     ciLower: 1 - ciUpper,
-    ciUpperDisplay: Math.round(ciUpper * 100) + "%",
-    ciLowerDisplay: Math.round((1 - ciUpper) * 100) + "%",
+    // toFixed(4) keeps thresholds like 97.5% from rounding to 98%.
+    ciUpperDisplay: Number((ciUpper * 100).toFixed(4)) + "%",
+    ciLowerDisplay: Number(((1 - ciUpper) * 100).toFixed(4)) + "%",
   };
 }
 
@@ -371,6 +377,43 @@ export async function getSignificanceSettingsForProject(
     pValueThreshold:
       settings.pValueThreshold.value ?? DEFAULT_P_VALUE_THRESHOLD,
     pValueCorrection: settings.pValueCorrection.value ?? null,
+  };
+}
+
+/**
+ * The settings `getMetricResultStatus` needs to call a metric's result won,
+ * lost or not significant: the stats engine, the significance thresholds and
+ * the metric defaults. The p-value threshold is the one the analysis ran at
+ * when it stored one, so that the status only changes when the results do.
+ */
+export async function getMetricResultStatusSettings(
+  context: ReqContext,
+  projectId: string | undefined,
+  analysisSettings: {
+    statsEngine: StatsEngine;
+    pValueThreshold?: number;
+    differenceType?: DifferenceType;
+  },
+): Promise<{
+  statsEngine: StatsEngine;
+  differenceType: DifferenceType;
+  pValueThreshold: number;
+  ciUpper: number;
+  ciLower: number;
+  metricDefaults: MetricDefaults;
+}> {
+  const significance = await getSignificanceSettingsForProject(
+    context,
+    projectId,
+  );
+  return {
+    statsEngine: analysisSettings.statsEngine,
+    differenceType: analysisSettings.differenceType ?? "relative",
+    pValueThreshold:
+      analysisSettings.pValueThreshold ?? significance.pValueThreshold,
+    ciUpper: significance.ciUpper,
+    ciLower: significance.ciLower,
+    metricDefaults: getMetricDefaultsForOrg(context),
   };
 }
 
@@ -1646,11 +1689,21 @@ export async function importConfig(
           const existing = await findDimensionById(k, organization.id);
           if (
             existing
-              ? !context.permissions.canUpdateDimension()
-              : !context.permissions.canCreateDimension()
+              ? !context.permissions.canUpdateDimension(existing, d)
+              : !context.permissions.canCreateDimension(d)
           ) {
             context.permissions.throwPermissionError();
           }
+          const next = { ...existing, ...d };
+          const datasource = await getDataSourceById(context, next.datasource);
+          if (!datasource)
+            throw new Error(`Could not find Data Source ${next.datasource}`);
+          await assertDimensionWriteAllowed(
+            context,
+            datasource,
+            { ...next, id: k },
+            existing ?? undefined,
+          );
           if (existing) {
             const updates: Partial<DimensionInterface> = {
               ...d,
@@ -1839,8 +1892,10 @@ export async function addMemberFromSSOConnection(
 
     organization = orgs[0];
   }
-  // Never auto-join users into a disabled organization
-  if (!organization || organization.disabled) return null;
+  // Never auto-join users into a disabled or suspended organization
+  if (!organization || organization.disabled || organization.suspended) {
+    return null;
+  }
 
   // If the org has explicitly disabled autoApproveMembers, add the user as a pending member
   // This differs from the non-SSO path (`undefined` is auto-approved there) to preserve existing behavior
@@ -2034,7 +2089,10 @@ export async function getContextForApiKeyIdInOrg(
     return null;
   }
   const user = key.userId ? await getUserById(key.userId) : null;
-  if (key.userId && (!user || org.settings?.disablePersonalAccessTokens)) {
+  if (
+    key.userId &&
+    (!user || user.suspended || org.settings?.disablePersonalAccessTokens)
+  ) {
     return null;
   }
   if (user && !org.members.some((m) => m.id === user.id)) {
@@ -2044,7 +2102,10 @@ export async function getContextForApiKeyIdInOrg(
   const requester = requesterId ? await getUserById(requesterId) : null;
   if (
     requesterId &&
-    (key.userId || !requester || !org.members.some((m) => m.id === requesterId))
+    (key.userId ||
+      !requester ||
+      requester.suspended ||
+      !org.members.some((m) => m.id === requesterId))
   ) {
     return null;
   }
@@ -2161,7 +2222,7 @@ export async function getContextForUserIdInOrg(
   userId: string,
 ): Promise<ApiReqContext | null> {
   const user = await getUserById(userId);
-  if (!user) return null;
+  if (!user || user.suspended) return null;
 
   const isMember = org.members.some((m) => m.id === user.id);
   if (!isMember) return null;

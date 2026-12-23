@@ -9,7 +9,7 @@ import ConfirmDialog from "@/ui/ConfirmDialog";
 import FileInput from "@/ui/FileInput";
 import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
-import Switch from "@/ui/Switch";
+import Checkbox from "@/ui/Checkbox";
 import { GBInfo } from "@/components/Icons";
 import {
   KEEP_EXISTING_PLACEHOLDER,
@@ -383,11 +383,11 @@ const SnowflakeForm: FC<{
       </div>
       <div className="col-md-12">
         <div className="form-group">
-          <Switch
+          <Checkbox
             id="access-url"
             label="Use Access URL (optional)"
             value={useAccessUrl}
-            onChange={(v) => {
+            setValue={(v) => {
               setUseAccessUrl(v);
               if (!v) {
                 onManualParamChange("accessUrl", "");

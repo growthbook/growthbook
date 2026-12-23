@@ -3,6 +3,7 @@ import { Flex, Box } from "@radix-ui/themes";
 import { PiSparkle } from "react-icons/pi";
 import {
   ExplorationConfig,
+  isBigNumberTiles,
   ProductAnalyticsExploration,
 } from "shared/validators";
 import { z } from "zod";
@@ -114,7 +115,7 @@ export default function ExplorationBubble({
                 color="violet"
                 onClick={() => setShowSaveModal(true)}
               >
-                Save to Dashboard
+                Save to dashboard
               </Button>
             )}
           {explorerUrl && (
@@ -143,7 +144,6 @@ export default function ExplorationBubble({
             exploration={chartData.exploration}
             error={chartData.exploration?.error ?? null}
             submittedExploreState={chartData.config}
-            loading={false}
           />
         </Flex>
       ) : isTable ? (
@@ -159,7 +159,7 @@ export default function ExplorationBubble({
             minHeight: compact ? 240 : 260,
             minWidth: 0,
             width: "100%",
-            overflow: "hidden",
+            overflow: isBigNumberTiles(chartData.config) ? "auto" : "hidden",
           }}
         >
           <ExplorerChart

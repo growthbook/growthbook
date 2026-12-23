@@ -1,54 +1,37 @@
 import md5 from "md5";
-import type { ExplorationConfig, PopulationInterface } from "shared/validators";
+import type {
+  ExplorationConfig,
+  PopulationQueryInput,
+} from "shared/validators";
 import { omitRenderOnlyFields } from "shared/validators";
 import {
-  calculateProductAnalyticsDateRange,
-  getDateGranularity,
   getPopulationCacheKey,
+  resolveDateDimensions,
 } from "shared/enterprise";
 import { journeyFamilyIdentity } from "shared/journeys";
 
 /**
- * `savedPopulation` is the saved Population behind a metric dataset's
- * `population`. Required when the config has one: the cache is keyed on its
- * definition, so edits to it invalidate cached results and Populations with
- * the same definition share them. `metricDefinitions` maps each saved metric
- * id to its `EXPLORATION_METRIC_QUERY_FIELDS`, so only query edits invalidate.
+ * `population` is the config's population, resolved. Required when a metric
+ * dataset has a population: the cache is keyed on its definition, so edits to
+ * it invalidate cached results and Populations with the same definition share
+ * them. `metricDefinitions` maps each saved metric id to its
+ * `EXPLORATION_METRIC_QUERY_FIELDS`, so only query edits invalidate.
  */
 export function getExplorationConfigHashes(
   config: ExplorationConfig,
-  savedPopulation: Pick<PopulationInterface, "steps"> | null = null,
+  population: PopulationQueryInput | null = null,
   metricDefinitions: Map<string, object> | null = null,
 ) {
   const dataset = config.dataset;
   if (!dataset) return null;
 
-  let populationKey: object | null = null;
-  if (dataset.type === "metric" && dataset.population) {
-    if (!savedPopulation) {
-      throw new Error("The exploration's saved Population is required");
-    }
-    populationKey = getPopulationCacheKey(
-      savedPopulation,
-      dataset.population.unit,
-    );
+  if (dataset.type === "metric" && dataset.population && !population) {
+    throw new Error("The exploration's population is required");
   }
+  const populationKey = population ? getPopulationCacheKey(population) : null;
 
-  const dateRange = calculateProductAnalyticsDateRange(config.dateRange);
-
-  const dimensions = config.dimensions.map((dimension) => {
-    if (dimension.dimensionType === "date") {
-      // Evaluate "auto" granularity for higher cache hit rates
-      return {
-        ...dimension,
-        dateGranularity: getDateGranularity(
-          dimension.dateGranularity,
-          dateRange,
-        ),
-      };
-    }
-    return dimension;
-  });
+  // Resolve "auto" granularity for higher cache hit rates
+  const dimensions = resolveDateDimensions(config);
 
   // General settings hash
   const generalSettingsHash = md5(
@@ -90,20 +73,22 @@ export function getExplorationConfigHashes(
       ? [md5(JSON.stringify(dataset.steps))]
       : dataset.type === "journey"
         ? [md5("journey")]
-        : config.chartType === "rawTable"
-          ? []
-          : dataset.values.map((value) => {
-              const metric =
-                "metricId" in value
-                  ? metricDefinitions?.get(value.metricId)
-                  : undefined;
-              return md5(
-                JSON.stringify({
-                  ...omitRenderOnlyFields(value),
-                  ...(metric ? { metric } : {}),
-                }),
-              );
-            });
+        : dataset.type === "population"
+          ? [md5(JSON.stringify({ unit: dataset.unit, steps: dataset.steps }))]
+          : config.chartType === "rawTable"
+            ? []
+            : dataset.values.map((value) => {
+                const metric =
+                  "metricId" in value
+                    ? metricDefinitions?.get(value.metricId)
+                    : undefined;
+                return md5(
+                  JSON.stringify({
+                    ...omitRenderOnlyFields(value),
+                    ...(metric ? { metric } : {}),
+                  }),
+                );
+              });
 
   return {
     generalSettingsHash,

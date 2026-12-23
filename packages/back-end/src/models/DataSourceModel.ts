@@ -10,7 +10,7 @@ import {
   getExposureQueryProjectScopeViolations,
   isEventForwarderManaged,
   isManagedWarehouseAwaitingProvisioning,
-  isManagedWarehouseUnavailable,
+  knownDataSourceParams,
   findNewDuplicateUserIdTypeName,
   getExposureQueryIdentifierTypes,
   findColumnsNeedingQuotes,
@@ -18,6 +18,11 @@ import {
   resolveAnalysisIdentifierType,
   parseOptionalInt,
 } from "shared/util";
+import {
+  applyDerivedExposureDimensionSettings,
+  omitUnconfirmedExposureDimensionSettings,
+  orderByExposureQueryColumns,
+} from "shared/experiments";
 import {
   DataSourceInterface,
   DataSourceParams,
@@ -110,12 +115,14 @@ dataSourceSchema.index({ id: 1, organization: 1 }, { unique: true });
 // Managed Warehouse recreate state isn't part of the datasource and is written
 // outside this schema: `recreateRequest` by super admins, `recreateStatus` and
 // the lock's `lockOwner` by the license server. Only the admin endpoints read
-// them (services/managedWarehouseRecreate).
+// them (services/managedWarehouseRecreate). Likewise `migrationFailure`, which
+// the migration job writes (jobs/migrateManagedWarehouse).
 dataSourceSchema.set("toJSON", {
   transform: (doc, ret) => {
     delete ret.recreateRequest;
     delete ret.recreateStatus;
     delete ret.lockOwner;
+    delete ret.migrationFailure;
     return ret;
   },
 });
@@ -409,7 +416,7 @@ export async function deleteDatasource(
 
 /**
  * Deletes data sources where the provided project is the only project of that data source.
- * Runs event-forwarder teardown per datasource before removal so Confluent resources are not orphaned.
+ * Runs event-forwarder teardown per datasource before removal so license-server state is not orphaned.
  */
 export async function projectHasDataSources(
   organizationId: string,
@@ -545,6 +552,7 @@ export async function createDataSource(
   if (usingFileConfig()) {
     throw new Error("Cannot add. Data sources managed by config.yml");
   }
+  params = knownDataSourceParams(type, params);
 
   // Unfiltered by project permissions so a Managed Warehouse the user can't
   // read still counts.
@@ -619,7 +627,10 @@ export async function createDataSource(
 
   let model: DataSourceDocument;
   try {
-    model = (await DataSourceModel.create(datasource)) as DataSourceDocument;
+    model = (await DataSourceModel.create({
+      ...datasource,
+      settings: omitUnconfirmedExposureDimensionSettings(datasource.settings),
+    })) as DataSourceDocument;
   } catch (error) {
     // The fixed managed-warehouse id can lose to {id, organization} instead of
     // the partial index. Either duplicate key means the org already has one.
@@ -672,6 +683,12 @@ export async function validateExposureQueriesAndAddMissingIds(
         if (!exposure.id) {
           exposure.id = uniqid("exq_");
         }
+        if (exposure.postStratificationDimensions) {
+          exposure.postStratificationDimensions = orderByExposureQueryColumns(
+            exposure,
+            [...new Set(exposure.postStratificationDimensions)],
+          );
+        }
         if (!exposure.userIdTypes?.length) {
           exposure.userIdTypes = [exposure.userIdType].filter(Boolean);
         }
@@ -702,7 +719,7 @@ export async function validateExposureQueriesAndAddMissingIds(
         // provisioned OR mid-migration (tables being recreated). Otherwise a
         // concurrent settings save would test-run against unavailable tables and
         // stamp a spurious error that self-heals only on the next validation.
-        if (isManagedWarehouseUnavailable(datasource)) {
+        if (isManagedWarehouseAwaitingProvisioning(datasource)) {
           exposure.error = undefined;
           return;
         }
@@ -749,7 +766,7 @@ export async function validateExposureQueriesAndAddMissingIds(
   if (updatesCopy.queries?.featureUsage) {
     await Promise.all(
       updatesCopy.queries.featureUsage.map(async (featureUsage) => {
-        if (isManagedWarehouseUnavailable(datasource)) {
+        if (isManagedWarehouseAwaitingProvisioning(datasource)) {
           featureUsage.error = undefined;
           return;
         }
@@ -863,12 +880,21 @@ export async function updateDataSource(
       updates.projects !== undefined ? (datasource.projects ?? []) : undefined,
     );
   }
+  await context.models.populations.assertDependencyProjectsChangeAllowed(
+    "datasource",
+    datasource,
+    updates.projects,
+  );
 
   if (updates.settings) {
+    // The stored copy was read with its derived dimension settings, so a writer
+    // that rebuilds its queries without them would always look changed.
+    const settings = cloneDeep(updates.settings);
+    applyDerivedExposureDimensionSettings(settings);
     updates.settings = await validateExposureQueriesAndAddMissingIds(
       context,
       datasource,
-      updates.settings,
+      settings,
       skipExposureQueryValidation
         ? "skip"
         : forceCheckValidity
@@ -926,7 +952,15 @@ export async function updateDataSource(
         organization: context.org.id,
       },
       {
-        $set: updates,
+        // Comparisons and the audit entry keep the derived values
+        $set: updates.settings
+          ? {
+              ...updates,
+              settings: omitUnconfirmedExposureDimensionSettings(
+                updates.settings,
+              ),
+            }
+          : updates,
       },
     );
   } catch (error) {

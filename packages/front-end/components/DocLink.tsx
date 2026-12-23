@@ -1,6 +1,7 @@
 import { ReactNode } from "react";
 import { DocSection, docSections, docsOrigin } from "@/components/docSections";
 import Link from "@/ui/Link";
+import LegacyTooltip from "@/components/Tooltip/Tooltip";
 
 export type { DocSection };
 
@@ -186,5 +187,14 @@ export function DocLink({
     >
       {children}
     </a>
+  );
+}
+
+// The docs icon a modal header shows after its title.
+export function DocHeaderIcon({ docSection }: { docSection: DocSection }) {
+  return (
+    <DocLink useRadix={false} docSection={docSection}>
+      <LegacyTooltip body="View Documentation" className="ml-1 w-4 h-4" />
+    </DocLink>
   );
 }

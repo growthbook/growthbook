@@ -44,6 +44,7 @@ import {
   stemRuleId,
   stripConfigExtends,
   toApiNamespace,
+  getValidation,
   validateFeatureValue,
   contextualBanditTargetingServes,
   monitoringConfigToApi,
@@ -159,6 +160,7 @@ import {
   liveRevisionFromFeature,
   type ReviewAuthorityFootprint,
   getEnvsForRampTarget,
+  HOLDOUT_HASH_VERSION,
 } from "shared/util";
 import { measureSdkPayloadSize } from "shared/health";
 import { getAutoExperimentAccess } from "back-end/src/services/autoExperiments";
@@ -175,7 +177,10 @@ import {
   loadSavedGroupsWithNested,
 } from "back-end/src/util/featureDefinitionReferences.util";
 import { ApiReqContext } from "back-end/types/api";
-import { assertRegisteredAttributes } from "back-end/src/services/attributes";
+import {
+  assertRegisteredAttributes,
+  ruleAttributeProjectMatch,
+} from "back-end/src/services/attributes";
 import {
   buildCbVisualAutoExperiment,
   CB_PAYLOAD_WARN_BYTES,
@@ -192,6 +197,7 @@ import { getResolvableValues } from "back-end/src/services/resolvableValues";
 import {
   getAllFeatures,
   getAllFeaturesWithoutEditorFields,
+  loadLiveRevision,
 } from "back-end/src/models/FeatureModel";
 import {
   getAllExperimentsForStaleGraph,
@@ -463,9 +469,9 @@ export function generateHoldoutsPayload({
       coverage: mainPhase.coverage,
       hashAttribute: exp.hashAttribute,
       seed: mainPhase.seed,
-      hashVersion: 2,
+      hashVersion: HOLDOUT_HASH_VERSION,
       variations: ["holdoutcontrol", "holdouttreatment"],
-      weights: [0.5, 0.5],
+      weights: mainPhase.variationWeights,
       key: exp.trackingKey,
       phase: `${exp.phases.length - 1}`,
       meta: [{ key: "0" }, { key: "1" }],
@@ -4264,12 +4270,28 @@ export function validateFeatureRuleValues(
   }
 }
 
+// A sparse rule's value is checked as what it serves, merged onto the default
+// value. Without one it's checked as the whole value.
+type SchemaCheckedFeature = Pick<FeatureInterface, "valueType" | "jsonSchema"> &
+  Partial<Pick<FeatureInterface, "defaultValue">>;
+
+// Only a schema judges a sparse value by what it's merged onto. A type check
+// reads the value alone, so a new default value doesn't reopen it.
+function sparseBaseFor(
+  feature: SchemaCheckedFeature,
+  values: FeatureValues,
+): string | undefined {
+  return getValidation(feature).validationEnabled
+    ? (values.defaultValue ?? feature.defaultValue)
+    : undefined;
+}
+
 // Enforce value types even when schema validation is skipped. Pass the EFFECTIVE feature —
 // i.e. one already carrying the inbound/draft `jsonSchema`, `valueType`, so a
 // request that changes the schema validates against the new schema.
 export function assertFeatureValuesValid(
   context: ReqContext | ApiReqContext,
-  feature: Pick<FeatureInterface, "valueType" | "jsonSchema">,
+  feature: SchemaCheckedFeature,
   values: FeatureValues,
   previous?: FeatureValues,
 ): void {
@@ -4278,8 +4300,10 @@ export function assertFeatureValuesValid(
     : feature;
   mapChangedFeatureValues(
     values,
-    (value, label) => assertStorableFeatureValue(valueFeature, value, label),
+    (value, label, sparseBase) =>
+      assertStorableFeatureValue(valueFeature, value, label, sparseBase),
     previous,
+    sparseBaseFor(valueFeature, values),
   );
 }
 
@@ -4310,29 +4334,30 @@ export function assertHoldoutValueValid(
 // weigh them (throw, or emit a publish gate). Shared by the throwing assert and
 // the REST publish handler's gate collector.
 export function collectFeatureValueErrorsForPublish(
-  feature: Pick<FeatureInterface, "valueType" | "jsonSchema">,
+  feature: SchemaCheckedFeature,
   values: FeatureValues,
   previous?: FeatureValues,
 ): string[] {
   const errors: string[] = [];
   mapChangedFeatureValues(
     values,
-    (value, label) => {
+    (value, label, sparseBase) => {
       try {
-        validateFeatureValue(feature, value, label);
+        validateFeatureValue(feature, value, label, sparseBase);
       } catch (e) {
         errors.push(e instanceof Error ? e.message : String(e));
       }
       return value;
     },
     previous,
+    sparseBaseFor(feature, values),
   );
   return errors;
 }
 
 export function assertFeatureValuesValidForPublish(
   context: ReqContext | ApiReqContext,
-  feature: Pick<FeatureInterface, "valueType" | "jsonSchema">,
+  feature: SchemaCheckedFeature,
   values: FeatureValues,
   previous?: FeatureValues,
 ): void {
@@ -4407,9 +4432,15 @@ export const fromApiEnvSettingsRulesToFeatureEnvSettingsRules = (
             fallbackAttribute: (existingRule as { fallbackAttribute?: string })
               .fallbackAttribute,
             condition: existingRule.condition,
+            scopeProjects: getRuleAttributeScopeProjectIds(
+              feature,
+              undefined,
+              existingRule,
+            ),
           }
         : undefined,
       attributeScope,
+      ruleAttributeProjectMatch(context),
     );
 
     // Preserve rule-level project scope on the round-trip (mirrors
@@ -4441,6 +4472,7 @@ export const fromApiEnvSettingsRulesToFeatureEnvSettingsRules = (
               valFeature,
               v.value,
               `${ruleLabel} variation ${i + 1}`,
+              r.sparse ? feature.defaultValue : null,
             ),
           })),
           ...(r.sparse !== undefined && { sparse: r.sparse }),
@@ -4496,6 +4528,7 @@ export const fromApiEnvSettingsRulesToFeatureEnvSettingsRules = (
             valFeature,
             r.value,
             `${ruleLabel} value`,
+            r.sparse ? feature.defaultValue : null,
           ),
           condition: r.condition,
           savedGroups: resolveSavedGroupsInput(r) ?? [],
@@ -4520,6 +4553,7 @@ export const fromApiEnvSettingsRulesToFeatureEnvSettingsRules = (
             valFeature,
             r.value,
             `${ruleLabel} value`,
+            r.sparse ? feature.defaultValue : null,
           ),
           condition: r.condition,
           savedGroups: resolveSavedGroupsInput(r) ?? [],
@@ -4945,13 +4979,7 @@ export async function getLiveRevisionForFeature(
   context: ReqContext | ApiReqContext,
   feature: FeatureInterface,
 ): Promise<FeatureRevisionInterface> {
-  const live = await getRevision({
-    context,
-    organization: feature.organization,
-    featureId: feature.id,
-    feature,
-    version: feature.version,
-  });
+  const live = await loadLiveRevision(context, feature);
   if (!live) {
     throw new Error(`Could not find live revision for feature ${feature.id}`);
   }
@@ -5170,11 +5198,15 @@ export async function getMergeResultPublishEnvs({
     ),
   ];
   const rampEnvs = rampActionFootprint({
+    featureId: feature.id,
     rampActions,
     liveRules: filledLiveRules,
     environmentIds: effectiveEnvironmentIds,
+    // Unfiltered, as the detach reads them: a hidden schedule still sizes its reach.
     schedules: detachScheduleIds.length
-      ? await context.models.rampSchedules.getByIds(detachScheduleIds)
+      ? await context.models.rampSchedules.dangerousGetByIdsBypassPermission(
+          detachScheduleIds,
+        )
       : [],
   });
   if (rampEnvs === "all") return [...effectiveEnvironmentIds];

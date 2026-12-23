@@ -15,9 +15,7 @@ import {
   buildExplorerChartComparisonSeriesList,
   sortDateXValues,
   compareBarFramePx,
-  computeBigNumberComparisonTrendForMetricIndex,
   buildCompareChartLegendModel,
-  computeBigNumberComparisonTrends,
   formatCollapsedDateRange,
   formatComparisonMetricLabel,
   getAlignedComparisonDimensionKeyForTooltip,
@@ -25,7 +23,12 @@ import {
   sortProductAnalyticsTooltipAxisItems,
   getProductAnalyticsTooltipRowOrder,
   getSeriesValueAxes,
+  getComparisonPeriodValue,
+  getBigNumberDelta,
+  getBigNumberValueKind,
+  buildBigNumberTiles,
 } from "@/enterprise/components/ProductAnalytics/comparison-chart";
+import { getExplorationRenderOpts } from "@/enterprise/components/ProductAnalytics/util";
 
 describe("buildCompareChartLegendModel", () => {
   const labels = { currentLabel: "C", previousLabel: "P" };
@@ -568,6 +571,23 @@ describe("buildExplorerChartTooltipFormatter row order", () => {
       "Bravo",
     ]);
   });
+
+  it("formats each row with its own series' formatter", () => {
+    const formatter = buildExplorerChartTooltipFormatter({
+      ...args,
+      rowOrder: "value",
+      // Reordered rows must keep their own formatter; Charlie has none.
+      seriesValueFormatters: [(v) => `USD ${v}`, (v) => `${v}s`],
+    });
+    const items = dateItems.map((item, seriesIndex) => ({
+      ...item,
+      seriesIndex,
+    }));
+    const html = formatter?.(items) ?? "";
+    expect(html).toContain("<b>USD 5</b>");
+    expect(html).toContain("<b>90s</b>");
+    expect(html).toContain("<b>20</b>");
+  });
 });
 
 describe("parseComparisonTooltipSeriesName", () => {
@@ -718,94 +738,23 @@ const submittedExploreStateFixture = {
   },
 } as unknown as ExplorationConfig;
 
-describe("computeBigNumberComparisonTrendForMetricIndex", () => {
-  it("returns pctChange from current and previous aggregate cells", () => {
-    const current = explorationFromValues([cell(100), cell(50)]);
-    const previous = explorationFromValues([cell(80), cell(40)]);
-    expect(
-      computeBigNumberComparisonTrendForMetricIndex(
-        current,
-        previous,
-        submittedExploreStateFixture,
-        getFactMetricById,
-        0,
-      ),
-    ).toEqual({
-      currentValue: 100,
-      previousValue: 80,
-      pctChange: 0.25,
-    });
-    expect(
-      computeBigNumberComparisonTrendForMetricIndex(
-        current,
-        previous,
-        submittedExploreStateFixture,
-        getFactMetricById,
-        1,
-      ),
-    ).toEqual({
-      currentValue: 50,
-      previousValue: 40,
-      pctChange: 0.25,
-    });
+describe("getComparisonPeriodValue", () => {
+  const renderOpts = getExplorationRenderOpts(
+    submittedExploreStateFixture,
+    getFactMetricById,
+  );
+
+  it("reads a value's aggregate in the comparison period, including 0", () => {
+    const previous = explorationFromValues([cell(0), cell(40)]);
+    expect(getComparisonPeriodValue(previous, renderOpts, 0)).toBe(0);
+    expect(getComparisonPeriodValue(previous, renderOpts, 1)).toBe(40);
   });
 
-  it("returns null when the previous value is 0", () => {
-    const current = explorationFromValues([cell(10)]);
-    const previous = explorationFromValues([cell(0)]);
+  it("is null when the comparison period has no value", () => {
+    expect(getComparisonPeriodValue(null, renderOpts, 0)).toBeNull();
     expect(
-      computeBigNumberComparisonTrendForMetricIndex(
-        current,
-        previous,
-        submittedExploreStateFixture,
-        getFactMetricById,
-        0,
-      ),
+      getComparisonPeriodValue(explorationFromValues([]), renderOpts, 0),
     ).toBeNull();
-  });
-
-  it("returns null when comparison cell is missing", () => {
-    const current = explorationFromValues([cell(1), cell(2)]);
-    const previous = explorationFromValues([cell(1)]);
-    expect(
-      computeBigNumberComparisonTrendForMetricIndex(
-        current,
-        previous,
-        submittedExploreStateFixture,
-        getFactMetricById,
-        1,
-      ),
-    ).toBeNull();
-  });
-
-  it("returns null for negative metric index", () => {
-    const current = explorationFromValues([cell(1)]);
-    const previous = explorationFromValues([cell(1)]);
-    expect(
-      computeBigNumberComparisonTrendForMetricIndex(
-        current,
-        previous,
-        submittedExploreStateFixture,
-        getFactMetricById,
-        -1,
-      ),
-    ).toBeNull();
-  });
-});
-
-describe("computeBigNumberComparisonTrends", () => {
-  it("returns one trend entry per dataset value", () => {
-    const current = explorationFromValues([cell(100), cell(50)]);
-    const previous = explorationFromValues([cell(80), cell(40)]);
-    const trends = computeBigNumberComparisonTrends(
-      current,
-      previous,
-      submittedExploreStateFixture,
-      getFactMetricById,
-    );
-    expect(trends).toHaveLength(2);
-    expect(trends[0]?.pctChange).toBe(0.25);
-    expect(trends[1]?.pctChange).toBe(0.25);
   });
 });
 
@@ -1306,5 +1255,210 @@ describe("compareBarFramePx", () => {
   it("keeps the frame within the limits", () => {
     expect(compareBarFramePx(4, 2, 20, 0.15)).toBe(2);
     expect(compareBarFramePx(500, 2, 20, 0.15)).toBe(20);
+  });
+});
+
+describe("getBigNumberValueKind", () => {
+  it("treats a percent format as a fraction", () => {
+    expect(getBigNumberValueKind("percent", null)).toBe("fraction-percent");
+  });
+
+  it("treats % of Population as a value already in percent", () => {
+    expect(getBigNumberValueKind("", "percent_of_population")).toBe(
+      "population-percent",
+    );
+  });
+
+  it("treats a proportion total as a plain value", () => {
+    expect(getBigNumberValueKind("", "total")).toBe("plain");
+  });
+});
+
+describe("getBigNumberDelta", () => {
+  const base = { compareEnabled: true, kind: "plain", inverse: false } as const;
+
+  it("shows a relative rise as good when higher is better", () => {
+    expect(
+      getBigNumberDelta({ ...base, current: 103.1, previous: 100 }),
+    ).toEqual({
+      state: "changed",
+      direction: "up",
+      tone: "good",
+      text: "3.1%",
+    });
+  });
+
+  it("shows a rise as bad for an inverse metric", () => {
+    expect(
+      getBigNumberDelta({
+        ...base,
+        inverse: true,
+        current: 110,
+        previous: 100,
+      }),
+    ).toEqual({
+      state: "changed",
+      direction: "up",
+      tone: "bad",
+      text: "10.0%",
+    });
+  });
+
+  it("shows a fall as good for an inverse metric", () => {
+    expect(
+      getBigNumberDelta({ ...base, inverse: true, current: 90, previous: 100 }),
+    ).toEqual({
+      state: "changed",
+      direction: "down",
+      tone: "good",
+      text: "10.0%",
+    });
+  });
+
+  it("measures against the magnitude of a negative previous value", () => {
+    expect(
+      getBigNumberDelta({ ...base, current: -50, previous: -100 }),
+    ).toEqual({
+      state: "changed",
+      direction: "up",
+      tone: "good",
+      text: "50.0%",
+    });
+  });
+
+  it("shows percentage points for a fraction", () => {
+    expect(
+      getBigNumberDelta({
+        ...base,
+        kind: "fraction-percent",
+        current: 0.412,
+        previous: 0.4,
+      }),
+    ).toEqual({
+      state: "changed",
+      direction: "up",
+      tone: "good",
+      text: "1.2 pts",
+    });
+  });
+
+  it("shows percentage points for a % of Population value without rescaling", () => {
+    expect(
+      getBigNumberDelta({
+        ...base,
+        kind: "population-percent",
+        current: 41.2,
+        previous: 40,
+      }),
+    ).toEqual({
+      state: "changed",
+      direction: "up",
+      tone: "good",
+      text: "1.2 pts",
+    });
+  });
+
+  it("shows percentage points from a previous value of 0", () => {
+    expect(
+      getBigNumberDelta({
+        ...base,
+        kind: "population-percent",
+        current: 5,
+        previous: 0,
+      }),
+    ).toEqual({
+      state: "changed",
+      direction: "up",
+      tone: "good",
+      text: "5.0 pts",
+    });
+  });
+
+  it("shows a change that rounds to zero as flat", () => {
+    expect(
+      getBigNumberDelta({ ...base, current: 100.04, previous: 100 }),
+    ).toEqual({
+      state: "flat",
+      text: "0.0%",
+    });
+  });
+
+  it("shows a tiny fall as flat, not -0.0", () => {
+    expect(
+      getBigNumberDelta({
+        ...base,
+        kind: "fraction-percent",
+        current: 0.3999,
+        previous: 0.4,
+      }),
+    ).toEqual({ state: "flat", text: "0.0 pts" });
+  });
+
+  it("is unavailable when the previous value is 0 or missing", () => {
+    expect(getBigNumberDelta({ ...base, current: 5, previous: 0 })).toEqual({
+      state: "unavailable",
+    });
+    expect(getBigNumberDelta({ ...base, current: 5, previous: null })).toEqual({
+      state: "unavailable",
+    });
+  });
+
+  it("is off when the current value is missing or compare is off", () => {
+    expect(getBigNumberDelta({ ...base, current: null, previous: 5 })).toEqual({
+      state: "off",
+    });
+    expect(
+      getBigNumberDelta({
+        ...base,
+        compareEnabled: false,
+        current: 6,
+        previous: 5,
+      }),
+    ).toEqual({ state: "off" });
+  });
+});
+
+describe("buildBigNumberTiles", () => {
+  const values =
+    submittedExploreStateFixture.dataset?.type === "fact_table"
+      ? submittedExploreStateFixture.dataset.values
+      : [];
+  const tilesConfig = (names: string[]) =>
+    ({
+      ...submittedExploreStateFixture,
+      dataset: {
+        ...submittedExploreStateFixture.dataset,
+        values: names.map((name, i) => ({ ...values[i % 2], name })),
+      },
+    }) as ExplorationConfig;
+  const build = (config: ExplorationConfig, labels: string[]) =>
+    buildBigNumberTiles({
+      config,
+      bigNumberValues: labels.map((label) => ({ label, value: 1 })),
+      renderOpts: getExplorationRenderOpts(config, getFactMetricById),
+      valueFormats: [],
+      formatValue: String,
+      compareEnabled: false,
+      comparisonExploration: null,
+      getFactMetricById,
+    });
+
+  it("shows bare names, keeping the show-as note only on names that repeat", () => {
+    expect(
+      build(tilesConfig(["Revenue", "Revenue", "Orders"]), [
+        "Revenue (total)",
+        "Revenue (per user)",
+        "Orders (total)",
+      ])?.map((tile) => tile.label),
+    ).toEqual(["Revenue (total)", "Revenue (per user)", "Orders"]);
+  });
+
+  it("is null unless the chart is Big Numbers", () => {
+    expect(
+      build({ ...submittedExploreStateFixture, chartType: "bar" }, [
+        "M0",
+        "M1",
+      ]),
+    ).toBeNull();
   });
 });

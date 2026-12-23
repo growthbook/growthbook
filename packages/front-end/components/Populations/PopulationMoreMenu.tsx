@@ -2,13 +2,13 @@ import { useState } from "react";
 import { useRouter } from "next/router";
 import { populationEndpoints } from "shared/api-endpoints";
 import { ApiPopulation } from "shared/validators";
-import { IconButton } from "@radix-ui/themes";
-import { PiDotsThreeVertical } from "react-icons/pi";
-import { radixSize } from "@/ui/sizes";
+import { getPopulationStepInputs } from "shared/populations";
 import {
   DropdownMenu,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  MoreMenuTrigger,
+  RowMenuTrigger,
 } from "@/ui/DropdownMenu";
 import { useRestApiCall } from "@/services/restApi";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
@@ -18,11 +18,13 @@ export default function PopulationMoreMenu({
   onDuplicated,
   onDeleted,
   onAuditLog,
+  inTable = false,
 }: {
   population: ApiPopulation;
   onDuplicated: (copy: ApiPopulation) => Promise<unknown> | void;
   onDeleted: () => Promise<unknown> | void;
   onAuditLog?: () => void;
+  inTable?: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -30,7 +32,10 @@ export default function PopulationMoreMenu({
   const permissionsUtil = usePermissionsUtil();
 
   const canEdit = permissionsUtil.canUpdatePopulation(population, {});
-  const canDuplicate = permissionsUtil.canCreatePopulation(population);
+  const duplicateSteps = permissionsUtil.canCreatePopulation(population)
+    ? getPopulationStepInputs(population.steps)
+    : null;
+  const canDuplicate = duplicateSteps !== null;
   const canDelete = permissionsUtil.canDeletePopulation(population);
   if (!canEdit && !canDuplicate && !canDelete && !onAuditLog) return null;
 
@@ -39,16 +44,11 @@ export default function PopulationMoreMenu({
       open={open}
       onOpenChange={setOpen}
       trigger={
-        <IconButton
-          variant="ghost"
-          color="gray"
-          radius="full"
-          size={radixSize("md")}
-          highContrast
-          aria-label="Population actions"
-        >
-          <PiDotsThreeVertical size={18} />
-        </IconButton>
+        inTable ? (
+          <RowMenuTrigger label={`Actions for ${population.name}`} />
+        ) : (
+          <MoreMenuTrigger label="Population actions" />
+        )
       }
       menuPlacement="end"
       variant="soft"
@@ -73,7 +73,7 @@ export default function PopulationMoreMenu({
           Audit log
         </DropdownMenuItem>
       )}
-      {canDuplicate && (
+      {duplicateSteps && (
         <DropdownMenuItem
           onClick={async () => {
             const { population: copy } = await restApiCall(
@@ -85,7 +85,7 @@ export default function PopulationMoreMenu({
                   projects: population.projects,
                   datasource: population.datasource,
                   userIdTypes: population.userIdTypes,
-                  steps: population.steps,
+                  steps: duplicateSteps,
                 },
               },
             );

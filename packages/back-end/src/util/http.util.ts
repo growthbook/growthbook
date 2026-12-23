@@ -153,7 +153,8 @@ export const cancellableFetch = async (
 
     // An unreachable endpoint comes back as a 502 from the proxy, so ECONNREFUSED means the proxy itself is down.
     if (WEBHOOK_PROXY && e.name === "FetchError" && e.code === "ECONNREFUSED") {
-      logger.error({ err: e }, "Webhook proxy connection refused");
+      // Not the error itself: its message quotes the URL, secrets filled in
+      logger.error("Webhook proxy connection refused");
     }
 
     throw e;

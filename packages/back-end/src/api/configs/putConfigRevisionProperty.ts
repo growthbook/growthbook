@@ -93,6 +93,7 @@ export const putConfigRevisionProperty = createApiRequestHandler(
             value: strippedValue,
           }),
           { value: strippedValue },
+          { draft: target },
         );
 
         return buildPatchOps({ value: strippedValue });

@@ -20,6 +20,7 @@ import {
   hasPendingScheduledStart,
   isProjectListValidForProject,
   resolveAnalysisIdentifierType,
+  getHashAttributeIdentifierTypeMap,
 } from "shared/util";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
@@ -38,7 +39,6 @@ import {
 import {
   followAssignmentAttribute,
   getExposureQueriesInScope,
-  getHashAttributeIdentifierTypeMap,
   resolveAssignmentIdentifier,
 } from "@/services/datasources";
 import { useTargetingDefaults } from "@/components/Experiment/useExperimentTargetingForm";
@@ -93,7 +93,7 @@ const METRIC_FIELDS: MetricField[] = [
   "guardrailMetrics",
 ];
 
-type AssignmentSelection = {
+export type AssignmentSelection = {
   datasource: string;
   exposureQueryId: string;
   // "" leaves it to the query's first declared identifier.
@@ -350,8 +350,7 @@ export default function AnalysisPlan({
     (field) => !isEqual(current[field], stored(field)),
   );
   const dirty = advanced !== null || edited.length > 0;
-  // Values the page filled in where the experiment has none show as chosen, so
-  // they go with any edit.
+  // Metrics are picked against the page's defaults, so those go with any edit.
   const sent = dirty
     ? [
         ...new Set([
@@ -366,6 +365,20 @@ export default function AnalysisPlan({
         ]),
       ]
     : [];
+  const [, setQueuedSelection] = useStagedState<AssignmentSelection | null>(
+    "analysis-plan:queuedSelection",
+    null,
+  );
+  useEffect(() => {
+    setQueuedSelection(
+      dirty ? { datasource, exposureQueryId, identifierType } : null,
+    );
+  }, [dirty, datasource, exposureQueryId, identifierType, setQueuedSelection]);
+
+  const exposureQuerySuggested =
+    !!exposureQueryId &&
+    !experiment.exposureQueryId &&
+    !touched.has("exposureQueryId");
 
   // Fields left alone follow the experiment as other surfaces write it.
   const touchedRef = useRef(touched);
@@ -752,7 +765,8 @@ export default function AnalysisPlan({
           stagesAttribute={!!stageHashAttribute}
           value={{ datasource, exposureQueryId, identifierType }}
           cluster={{ isClusterExperiment, clusterSubUnitIdentifier }}
-          suggested={!experiment.datasource}
+          suggested={!experiment.datasource || exposureQuerySuggested}
+          exposureQuerySuggested={exposureQuerySuggested}
           options={datasourceOptions}
           close={() => setEditingDatasource(false)}
           change={(selection, cluster) => {
@@ -863,6 +877,7 @@ export default function AnalysisPlan({
             goalMetrics.length > 0,
           )}
           canEdit={canEdit}
+          savedUnitDimensionIds={experiment.precomputedUnitDimensionIds ?? []}
         />
       </Box>
     </>
@@ -876,6 +891,7 @@ function DataSourceModal({
   value,
   cluster,
   suggested,
+  exposureQuerySuggested,
   options,
   close,
   change,
@@ -888,6 +904,7 @@ function DataSourceModal({
   cluster: ClusterSelection;
   // Filled in by the page rather than saved, so confirming it is a change.
   suggested: boolean;
+  exposureQuerySuggested: boolean;
   options: { value: string; label: string }[];
   close: () => void;
   change: (next: AssignmentSelection, cluster: ClusterSelection) => void;
@@ -992,11 +1009,20 @@ function DataSourceModal({
         }
       />
       {selected?.properties?.exposureQueries ? (
-        <AssignmentQueryFields
-          selection={selection}
-          placeholder="Choose..."
-          progressive
-        />
+        <>
+          <AssignmentQueryFields
+            selection={selection}
+            placeholder="Choose..."
+            progressive
+          />
+          {exposureQuerySuggested &&
+          sameSource &&
+          exposureQueryId === value.exposureQueryId ? (
+            <HelperText status="info" size="sm">
+              Confirm to use this suggested assignment table.
+            </HelperText>
+          ) : null}
+        </>
       ) : null}
       {supportsClusterExperiments ? (
         <ClusterExperimentFields

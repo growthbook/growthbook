@@ -5,7 +5,7 @@ import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import {
   isManagedWarehouse,
   isManagedWarehousePendingQueryError,
-  isManagedWarehouseUnavailable,
+  isManagedWarehouseAwaitingProvisioning,
   resolveAnalysisIdentifierType,
   truncateString,
 } from "shared/util";
@@ -115,7 +115,7 @@ export function useCanRunExposureLogs(
   return (
     !!datasource &&
     hasHealthData(datasource) &&
-    !isManagedWarehouseUnavailable(datasource) &&
+    !isManagedWarehouseAwaitingProvisioning(datasource) &&
     !!exposureQuery &&
     permissionsUtil.canRunHealthQueries(datasource)
   );

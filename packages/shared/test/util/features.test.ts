@@ -43,6 +43,7 @@ import {
   extractConditionAttributeKeys,
   findUnregisteredAttributes,
   categorizeUnregisteredAttributes,
+  getUnregisteredAttributesError,
   getRequireRegisteredAttributesSettings,
   ruleAppliesToEnv,
   ruleProjectScope,
@@ -370,6 +371,51 @@ describe("autoMerge", () => {
         // sharedForce and its new rule both land.
         rules: [revisionShared, revisionForce],
       },
+    });
+  });
+
+  describe("environments the live feature has no record of", () => {
+    const base: RevisionFields = {
+      defaultValue: "false",
+      rules: [],
+      environmentsEnabled: { dev: true },
+      version: 1,
+    };
+    const draft: RevisionFields = {
+      ...base,
+      rules: [devRule("r1")],
+      environmentsEnabled: { dev: true, prod: false },
+      version: 3,
+    };
+
+    it.each([
+      ["same base", 1],
+      ["diverged", 2],
+    ])("does not report a disabled one as a toggle (%s)", (_, version) => {
+      expect(
+        autoMerge({ ...base, version }, base, draft, ["dev", "prod"], {}),
+      ).toEqual({
+        success: true,
+        conflicts: [],
+        result: { rules: draft.rules },
+      });
+    });
+
+    it("merges enabling one that live has since recorded as disabled", () => {
+      const live = {
+        ...base,
+        environmentsEnabled: { dev: true, prod: false },
+        version: 2,
+      };
+      const enabling = {
+        ...draft,
+        environmentsEnabled: { dev: true, prod: true },
+      };
+      expect(autoMerge(live, base, enabling, ["dev", "prod"], {})).toEqual({
+        success: true,
+        conflicts: [],
+        result: { rules: draft.rules, environmentsEnabled: { prod: true } },
+      });
     });
   });
 
@@ -2253,6 +2299,69 @@ describe("validateFeatureValue", () => {
     });
   });
 
+  describe("sparse patches with a schema", () => {
+    const f: Pick<FeatureInterface, "valueType" | "jsonSchema"> = {
+      valueType: "json",
+      jsonSchema: {
+        schemaType: "schema",
+        schema: JSON.stringify({
+          type: "object",
+          required: ["a", "b"],
+          properties: {
+            a: { type: "string" },
+            b: {
+              type: "object",
+              required: ["c"],
+              properties: { c: { type: "integer" } },
+            },
+          },
+          additionalProperties: false,
+        }),
+        simple: { type: "object", fields: [] },
+        date: new Date(),
+        enabled: true,
+      },
+    };
+
+    const base = '{"a":"x","b":{"c":1}}';
+
+    it("checks what a patch serves, merged onto the default", () => {
+      expect(() => validateFeatureValue(f, '{"a":"y"}', "testVal")).toThrow(
+        "Missing required field",
+      );
+      expect(validateFeatureValue(f, '{"a":"y"}', "testVal", base)).toEqual(
+        '{"a":"y"}',
+      );
+      expect(validateFeatureValue(f, "{}", "testVal", base)).toEqual("{}");
+    });
+
+    it.each([
+      { name: "a wrong type", value: '{"a":1}' },
+      { name: "a key the schema doesn't have", value: '{"z":1}' },
+      { name: "a nested object missing its required key", value: '{"b":{}}' },
+      { name: "a value that isn't an object", value: "[]" },
+    ])("still rejects $name", ({ value }) => {
+      expect(() =>
+        validateFeatureValue(f, value, "testVal", base),
+      ).toThrowError();
+    });
+
+    it.each([
+      { name: "isn't an object", base: "[]" },
+      { name: "lacks a required key itself", base: '{"a":"x"}' },
+    ])("rejects a patch whose default $name", ({ base }) => {
+      expect(() =>
+        validateFeatureValue(f, '{"a":"y"}', "testVal", base),
+      ).toThrow("Missing required field");
+    });
+
+    it("returns a loose patch repaired, not merged", () => {
+      expect(validateFeatureValue(f, "{a:'y',}", "testVal", base)).toEqual(
+        '{"a": "y"}',
+      );
+    });
+  });
+
   describe("string values with a schema", () => {
     const stringFeature = (
       schema: object,
@@ -2960,6 +3069,25 @@ describe("categorizeUnregisteredAttributes", () => {
         "proj_one",
         "proj_two",
       ]),
+    ).toEqual({ unknown: [], outOfProject: [] });
+  });
+
+  it("requires every project in a multi-project context when matching all", () => {
+    expect(
+      categorizeUnregisteredAttributes(
+        ["userId", "betaFlag"],
+        schema,
+        ["proj_one", "proj_two"],
+        "all",
+      ),
+    ).toEqual({ unknown: [], outOfProject: ["betaFlag"] });
+    expect(
+      categorizeUnregisteredAttributes(
+        ["betaFlag"],
+        schema,
+        ["proj_two"],
+        "all",
+      ),
     ).toEqual({ unknown: [], outOfProject: [] });
   });
 
@@ -4703,6 +4831,16 @@ describe("sparse JSON rule helpers", () => {
         ),
       ).toEqual({});
     });
+
+    it("keeps a pinned key that matches the default", () => {
+      const def = JSON.stringify({ a: 1, b: 2 });
+      const full = JSON.stringify({ a: 1, b: 3 });
+      expect(JSON.parse(stripDefaultsForSparse(full, def))).toEqual({ b: 3 });
+      expect(JSON.parse(stripDefaultsForSparse(full, def, ["a"]))).toEqual({
+        a: 1,
+        b: 3,
+      });
+    });
   });
 
   describe("expandSparseToFull", () => {
@@ -4947,5 +5085,90 @@ describe("draftHasChangesOutsideTargetRef", () => {
       prerequisites: [{ id: "feat_x", condition: '{"value": true}' }],
     });
     expect(draftHasChangesOutsideTargetRef(draft, live, isTarget)).toBe(true);
+  });
+});
+
+describe("getUnregisteredAttributesError with an existing rule", () => {
+  const attributeSchema = [
+    { property: "only_a", datatype: "string" as const, projects: ["a"] },
+    { property: "a_and_b", datatype: "string" as const, projects: ["a", "b"] },
+  ];
+  const save = ({
+    from,
+    to,
+    condition = '{"only_a": "x"}',
+    match = "all",
+    requireProjectScoping = true,
+  }: {
+    from: string[] | null;
+    to: string[] | null;
+    condition?: string;
+    match?: "any" | "all";
+    requireProjectScoping?: boolean;
+  }) =>
+    getUnregisteredAttributesError({
+      label: "rule",
+      parts: { condition },
+      existing: { condition, scopeProjects: from },
+      attributeSchema,
+      requireRegisteredAttributes: { isOn: true, requireProjectScoping },
+      projects: to,
+      match,
+    });
+
+  it("keeps a rule that already breaks the setting editable", () => {
+    expect(save({ from: ["a", "b"], to: ["a", "b"] })).toBeNull();
+    expect(save({ from: ["b", "c"], to: ["b"] })).toBeNull();
+    expect(
+      save({ from: ["a"], to: ["b"], condition: '{"typo": "x"}' }),
+    ).toBeNull();
+  });
+
+  it("treats a reformatted condition as kept", () => {
+    const error = (condition: string) =>
+      getUnregisteredAttributesError({
+        label: "rule",
+        parts: { condition },
+        existing: { condition: '{"only_a":"x"}', scopeProjects: ["a", "b"] },
+        attributeSchema,
+        requireRegisteredAttributes: {
+          isOn: true,
+          requireProjectScoping: true,
+        },
+        projects: ["a", "b"],
+        match: "all",
+      });
+    expect(error('{\n  "only_a": "x"\n}')).toBeNull();
+    expect(error('{"only_a": "y"}')).toMatch(/only_a/);
+  });
+
+  it("refuses a kept attribute that a gained project lacks", () => {
+    expect(save({ from: ["a"], to: ["a", "b"] })).toMatch(/only_a/);
+    expect(save({ from: ["b"], to: ["b", "c"] })).toMatch(/only_a/);
+    expect(
+      save({ from: ["a"], to: ["a", "b"], condition: '{"a_and_b": "x"}' }),
+    ).toBeNull();
+  });
+
+  it("allows a gained project under any-project matching", () => {
+    expect(save({ from: ["b"], to: ["b", "c"], match: "any" })).toBeNull();
+    expect(save({ from: ["a"], to: ["b"], match: "any" })).toMatch(/only_a/);
+  });
+
+  it("allows a gained project that has the attribute an old one lacks", () => {
+    expect(save({ from: ["b"], to: ["a", "b"] })).toBeNull();
+  });
+
+  it("refuses a kept attribute that narrowing puts out of scope", () => {
+    expect(save({ from: null, to: ["b"] })).toMatch(/only_a/);
+    expect(save({ from: ["a", "b"], to: ["b"], match: "any" })).toMatch(
+      /only_a/,
+    );
+  });
+
+  it("ignores projects when project scoping is off", () => {
+    expect(
+      save({ from: ["a"], to: ["a", "b"], requireProjectScoping: false }),
+    ).toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
-import React, { FC, useState, useEffect } from "react";
+import React, { FC, useState, useEffect, useMemo } from "react";
 import dynamic from "next/dynamic";
 import {
   DifferenceType,
@@ -33,17 +33,25 @@ import {
   SNAPSHOT_QUEUED_MESSAGE,
   useSnapshot,
 } from "@/components/Experiment/SnapshotProvider";
+import { useResultsRedesign } from "@/components/Experiment/ResultsRedesign";
 import DateResults from "@/components/Experiment/DateResults";
 import VariationIdWarning from "@/components/Experiment/VariationIdWarning";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import { trackSnapshot } from "@/services/track";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import Callout from "@/ui/Callout";
+import FindingsResults from "@/components/Experiment/Findings/FindingsResults";
+import {
+  DimensionFindingsStatus,
+  ResolvedDimensionFindings,
+} from "@/types/dimension-findings";
 import Link from "@/ui/Link";
 import Button from "@/ui/Button";
 import AsyncQueriesModal from "@/components/Queries/AsyncQueriesModal";
 import { MetricDrilldownProvider } from "@/components/MetricDrilldown/MetricDrilldownContext";
 import {
+  getFindingsAnalysis,
+  getFindingsSnapshot,
   getIsExperimentIncludedInIncrementalRefresh,
   NewMetricRowState,
 } from "@/services/experiments";
@@ -78,12 +86,22 @@ const Results: FC<{
   metricTagFilter?: string[];
   metricsFilter?: string[];
   sliceTagsFilter?: string[];
+  dimensionValuesFilter?: string[];
+  setDimensionValuesFilter?: (dimensionValuesFilter: string[]) => void;
   isTabActive?: boolean;
   setTab?: (tab: ExperimentTab) => void;
   sortBy?: "significance" | "change" | null;
   setSortBy?: (s: "significance" | "change" | null) => void;
   sortDirection?: "asc" | "desc" | null;
   setSortDirection?: (d: "asc" | "desc" | null) => void;
+  showValue?: boolean;
+  showAllValues?: boolean;
+  resultsView?: "all" | "findings";
+  findings?: ResolvedDimensionFindings | null;
+  findingsEnabled?: boolean;
+  findingsLoading?: boolean;
+  findingsError?: Error;
+  latestFindings?: DimensionFindingsStatus | null;
 }> = ({
   experiment,
   mutateExperiment,
@@ -95,14 +113,29 @@ const Results: FC<{
   metricTagFilter,
   metricsFilter,
   sliceTagsFilter,
+  dimensionValuesFilter,
+  setDimensionValuesFilter,
   isTabActive = true,
   setTab,
   sortBy,
   setSortBy,
   sortDirection,
   setSortDirection,
+  showValue = true,
+  showAllValues = false,
+  resultsView = "all",
+  findings = null,
+  findingsEnabled = false,
+  findingsLoading = false,
+  findingsError,
+  latestFindings = null,
 }) => {
   const { apiCall } = useAuth();
+  const resultsRedesign = useResultsRedesign();
+  const redesign = useMemo(
+    () => (resultsRedesign ? { showValue } : undefined),
+    [resultsRedesign, showValue],
+  );
 
   const [queriesModalOpen, setQueriesModalOpen] = useState(false);
 
@@ -196,6 +229,15 @@ const Results: FC<{
         !!m.computedSettings?.regressionAdjustmentAvailable,
     })) || [];
 
+  const findingsSnapshot = getFindingsSnapshot(dimensionless, snapshot);
+  const findingsAnalysis = getFindingsAnalysis(findingsSnapshot);
+
+  const showFindings =
+    resultsRedesign &&
+    resultsView === "findings" &&
+    findingsSnapshot &&
+    findingsAnalysis;
+
   const showCompactResults =
     hasData &&
     hasValidStatsEngine &&
@@ -218,7 +260,7 @@ const Results: FC<{
 
   if (error) {
     return (
-      <Callout status="error" mx="3" my="4">
+      <Callout status="error" my="4">
         {error.message}
       </Callout>
     );
@@ -284,7 +326,6 @@ const Results: FC<{
         <Callout
           status="info"
           contentAlign="center"
-          mx="3"
           my="3"
           action={
             editMetrics && (
@@ -302,7 +343,6 @@ const Results: FC<{
         <Callout
           status="error"
           contentAlign="center"
-          mx="3"
           my="3"
           action={
             hasQueries ? (
@@ -317,12 +357,14 @@ const Results: FC<{
       ) : null}
 
       {status === "queued" && hasMetrics && (
-        <Callout status="info" contentAlign="center" mx="3" my="3">
+        <Callout status="info" contentAlign="center" my="3">
           {SNAPSHOT_QUEUED_MESSAGE}
         </Callout>
       )}
 
       {(!hasData || !hasValidStatsEngine) &&
+        // Findings carry their own notice about what a stale analysis means.
+        !showFindings &&
         status !== "failed" && // failed is handled above
         status !== "running" &&
         status !== "queued" &&
@@ -330,7 +372,7 @@ const Results: FC<{
         hasMetrics &&
         !dimensionNeedsOverallResultsFirst &&
         !snapshotLoading && (
-          <Callout status="info" contentAlign="center" mx="3" my="3">
+          <Callout status="info" contentAlign="center" my="3">
             No data yet. {noDataHint()}
           </Callout>
         )}
@@ -393,6 +435,7 @@ const Results: FC<{
           phase={phase}
           experimentStatus={experiment.status}
           analysis={analysis}
+          findingsAnalysis={findingsAnalysis}
           variations={variations}
           goalMetrics={experiment.goalMetrics}
           secondaryMetrics={experiment.secondaryMetrics}
@@ -417,7 +460,50 @@ const Results: FC<{
           sortBy={sortBy}
           sortDirection={sortDirection}
         >
-          {showDateResults ? (
+          {showFindings ? (
+            <FindingsResults
+              experimentId={experiment.id}
+              findings={findings}
+              latest={latestFindings}
+              expandNonFindings={showAllValues}
+              enabled={findingsEnabled}
+              isLoading={findingsLoading}
+              loadError={findingsError}
+              snapshot={findingsSnapshot}
+              analysis={findingsAnalysis}
+              overallResult={findingsAnalysis.results[0]}
+              variations={variations}
+              variationFilter={analysisBarSettings.variationFilter}
+              setVariationFilter={(v: number[]) =>
+                setAnalysisBarSettings({
+                  ...analysisBarSettings,
+                  variationFilter: v,
+                })
+              }
+              baselineRow={analysisBarSettings.baselineRow}
+              goalMetrics={experiment.goalMetrics}
+              secondaryMetrics={experiment.secondaryMetrics}
+              guardrailMetrics={experiment.guardrailMetrics}
+              metricOverrides={experiment.metricOverrides ?? []}
+              settingsForSnapshotMetrics={settingsForSnapshotMetrics}
+              significanceThresholds={significanceThresholds}
+              metricsFilter={metricsFilter}
+              metricTagFilter={metricTagFilter}
+              // The configured engine, not the one this snapshot was run
+              // with: the view compares them to say the findings are stale.
+              statsEngine={statsEngine}
+              pValueCorrection={pValueCorrection}
+              sequentialTestingEnabled={analysis.settings?.sequentialTesting}
+              differenceType={analysis.settings?.differenceType || "relative"}
+              status={experiment.status}
+              phase={phase}
+              isLatestPhase={phase === experiment.phases.length - 1}
+              startDate={phaseObj?.dateStarted ?? ""}
+              endDate={phaseObj?.dateEnded ?? ""}
+              reportDate={getSnapshotDataAsOfDate(findingsSnapshot)}
+              isTabActive={isTabActive}
+            />
+          ) : showDateResults ? (
             <DateResults
               significanceThresholds={significanceThresholds}
               goalMetrics={experiment.goalMetrics}
@@ -464,6 +550,8 @@ const Results: FC<{
               dimensionId={
                 analysis?.settings?.dimensions?.[0] ?? snapshot.dimension ?? ""
               }
+              dimensionValuesFilter={dimensionValuesFilter}
+              setDimensionValuesFilter={setDimensionValuesFilter}
               showErrorsOnQuantileMetrics={showErrorsOnQuantileMetrics}
               isLatestPhase={phase === experiment.phases.length - 1}
               phase={phase}
@@ -494,6 +582,8 @@ const Results: FC<{
               setSortDirection={setSortDirection}
               analysisBarSettings={analysisBarSettings}
               customMetricSlices={experiment.customMetricSlices}
+              redesign={redesign}
+              editMetrics={editMetrics}
             />
           ) : showCompactResults ? (
             <CompactResults
@@ -574,6 +664,7 @@ const Results: FC<{
               sortDirection={sortDirection}
               setSortDirection={setSortDirection}
               analysisBarSettings={analysisBarSettings}
+              redesign={redesign}
             />
           ) : null}
         </MetricDrilldownProvider>

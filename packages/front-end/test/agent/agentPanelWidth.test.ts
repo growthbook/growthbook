@@ -104,6 +104,8 @@ describe("keyPanelWidth", () => {
     expect(keyPanelWidth(500, "End", false, 700)).toBe(700);
     expect(keyPanelWidth(690, "ArrowLeft", false, 700)).toBe(700);
     expect(keyPanelWidth(310, "ArrowRight", false, 700)).toBe(PANEL_MIN_WIDTH);
+    expect(keyPanelWidth(290, "ArrowRight", false, 700, 280)).toBe(280);
+    expect(keyPanelWidth(500, "Home", false, 700, 280)).toBe(280);
   });
 
   it("ignores other keys", () => {

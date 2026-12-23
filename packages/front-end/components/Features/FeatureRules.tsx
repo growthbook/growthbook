@@ -334,6 +334,7 @@ export default function FeatureRules({
       <TabsList
         // Its own More menu also holds the view toggles.
         overflowMenu={false}
+        className="feature-rules-tabs"
         style={{ boxShadow: "none", flexWrap: "nowrap" }}
       >
         <Flex ref={tabsBarRef} flexGrow="1" minWidth="0">
@@ -484,6 +485,7 @@ export default function FeatureRules({
       <SectionFrame
         title="Rules"
         mt="4"
+        bareOnPhone
         stickyTop={stickyHeaderTop}
         actions={
           (!isLocked || lockedBySchedule) &&

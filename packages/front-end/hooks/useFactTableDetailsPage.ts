@@ -11,8 +11,7 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 const LOCKED_MANAGERS = ["api", "dbt", "config"];
 
 // The one controller for a fact table page: loading, the full fact table, its
-// metrics and data source, and what the viewer may do. Both the legacy and the
-// redesigned page render from it.
+// metrics and data source, and what the viewer may do.
 export default function useFactTableDetailsPage() {
   const router = useRouter();
   const { ftid } = router.query;

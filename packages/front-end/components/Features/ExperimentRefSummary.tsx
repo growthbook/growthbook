@@ -376,7 +376,7 @@ function ExperimentRefVariationValue({
         defaultValue={feature.defaultValue}
         actionsOverlay={{ inline: true }}
       />
-      <ValidateValue value={value} feature={feature} />
+      <ValidateValue value={value} feature={feature} sparse={sparse} />
     </>
   );
 }

@@ -306,7 +306,14 @@ export const updateFeatureV2 = createApiRequestHandler(
           undefined,
           rule,
         ) ?? undefined,
-        existingRule,
+        existingRule && {
+          rule: existingRule,
+          scopeProjects: getRuleAttributeScopeProjectIds(
+            feature,
+            undefined,
+            existingRule,
+          ),
+        },
       );
     }
     inboundFlatRules = req.body.rules.map((rule) =>
@@ -339,7 +346,10 @@ export const updateFeatureV2 = createApiRequestHandler(
     // here (against the effective schema, opt-out via ?skipSchemaValidation).
     assertFeatureValuesValid(
       req.context,
-      effectiveFeature,
+      {
+        ...effectiveFeature,
+        defaultValue: storedDefault ?? feature.defaultValue,
+      },
       { rules: inboundFlatRules },
       jsonSchema === null ? feature : undefined,
     );

@@ -81,7 +81,7 @@ const ContextualBanditSearchFilters: FC<
   }, [contextualBandits, getOwnerDisplay]);
 
   return (
-    <Flex gap="5" align="center">
+    <Flex gapX="5" gapY="2" align="center" wrap="wrap">
       <FilterDropdown
         filter="metric"
         heading="Metric"

@@ -40,6 +40,11 @@ import {
   type RenderOpts,
 } from "@/enterprise/components/ProductAnalytics/util";
 import { useDefinitions } from "@/services/DefinitionsContext";
+import { useExplorerValueFormats } from "@/enterprise/components/ProductAnalytics/useExplorerValueFormats";
+import {
+  getExplorationColumnFormat,
+  type ExplorerValueFormat,
+} from "@/enterprise/components/ProductAnalytics/valueFormat";
 
 // In compare mode only metric columns split into current and previous (a
 // ratio's Numerator / Denominator are hidden)
@@ -580,6 +585,11 @@ export default function useExplorationTableData(
     [submittedExploreState, getFactMetricById],
   );
 
+  const { valueFormats, displayCurrency } = useExplorerValueFormats(
+    submittedExploreState,
+    renderOpts,
+  );
+
   const columns = useMemo(
     () => buildExplorationColumns(submittedExploreState, renderOpts),
     [submittedExploreState, renderOpts],
@@ -870,17 +880,20 @@ export default function useExplorationTableData(
   const columnFormats = useMemo(() => {
     const textKeys: string[] = [];
     const numberKeyGroups: string[][] = [];
+    const groupValueFormats: ExplorerValueFormat[] = [];
     for (const col of columns) {
       if (col.kind === "dimension") {
         textKeys.push(col.key);
-      } else if (tableCompareActive && col.kind === "metric") {
+        continue;
+      }
+      if (tableCompareActive && col.kind === "metric") {
+        if (!isComparedMetricColumn(col)) continue;
         // Current and previous share decimals so the pair reads consistently.
-        if (isComparedMetricColumn(col)) {
-          numberKeyGroups.push([`${col.key}__curr`, `${col.key}__prev`]);
-        }
+        numberKeyGroups.push([`${col.key}__curr`, `${col.key}__prev`]);
       } else {
         numberKeyGroups.push([col.key]);
       }
+      groupValueFormats.push(getExplorationColumnFormat(col, valueFormats));
     }
     if (tableCompareActive && firstDimensionIsDate) {
       textKeys.push(PREV_BUCKET_DATE_KEY);
@@ -889,8 +902,16 @@ export default function useExplorationTableData(
       rowData,
       textKeys,
       numberKeyGroups,
+      { groupValueFormats, currency: displayCurrency },
     );
-  }, [columns, rowData, tableCompareActive, firstDimensionIsDate]);
+  }, [
+    columns,
+    rowData,
+    tableCompareActive,
+    firstDimensionIsDate,
+    valueFormats,
+    displayCurrency,
+  ]);
 
   if (funnelTableData) return funnelTableData;
   if (journeyTableData) return journeyTableData;

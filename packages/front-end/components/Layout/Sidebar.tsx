@@ -20,10 +20,11 @@ import {
   PiChartLine,
   PiCode,
   PiDatabase,
-  PiFlagPennant,
+  PiFlag,
   PiFlask,
   PiGearSix,
   PiMagnifyingGlass,
+  PiShieldCheck,
   PiSidebarSimple,
   PiX,
 } from "react-icons/pi";
@@ -85,6 +86,7 @@ import styles from "./Sidebar.module.scss";
 const SearchIcon = withOpticalWeight(PiMagnifyingGlass);
 const SettingsIcon = withOpticalWeight(PiGearSix);
 const UpgradeIcon = withOpticalWeight(PiArrowCircleUp);
+const AdminIcon = withOpticalWeight(PiShieldCheck);
 
 /**
  * Phosphor's regular lightbulb without the inner highlight, thickened like
@@ -113,7 +115,7 @@ const LightbulbNoHighlight: IconType = GenIcon({
  */
 const GROUP_ICONS: Record<NavGroupId, IconType | null> = {
   home: null,
-  features: withOpticalWeight(PiFlagPennant),
+  features: withOpticalWeight(PiFlag),
   experimentation: withOpticalWeight(PiFlask),
   productAnalytics: withOpticalWeight(PiChartLine),
   metricsAndData: PiDatabase,
@@ -379,6 +381,8 @@ function CollapsedSection({
       align="start"
       // 8px past the sidebar's edge: the icon sits 8px inside it.
       sideOffset={16}
+      // Up by the heading's height, so the first page sits level with the icon.
+      alignOffset={-36}
       showArrow={false}
       contentClassName={clsx(styles.popover, styles.sectionPopover)}
       // The padding is on the list inside (.popoverBody), so the whole
@@ -1124,6 +1128,16 @@ export default function Sidebar() {
                 className={styles.upgrade}
               />
             ) : null}
+            {ADMIN_LINK && showAdmin ? (
+              <SidebarItem
+                collapsed={contentCollapsed}
+                Icon={AdminIcon}
+                label={ADMIN_LINK.name}
+                href={ADMIN_LINK.href}
+                active={isActive(ADMIN_LINK)}
+                tooltipDelay={BOTTOM_TOOLTIP_DELAY_MS}
+              />
+            ) : null}
             <SidebarItem
               collapsed={contentCollapsed}
               Icon={SettingsIcon}
@@ -1135,12 +1149,6 @@ export default function Sidebar() {
             <ProfileMenu
               sidebarItem={sidebarItem}
               inPlace={menuInPlace("profile")}
-              // In the profile menu, not the side nav.
-              adminLink={
-                ADMIN_LINK && showAdmin
-                  ? { name: ADMIN_LINK.name, href: ADMIN_LINK.href }
-                  : null
-              }
             />
             <HelpMenu sidebarItem={sidebarItem} inPlace={menuInPlace("help")} />
           </div>
