@@ -26,6 +26,7 @@ import useOrgSettings from "@/hooks/useOrgSettings";
 import { useExperimentStatusIndicator } from "@/hooks/useExperimentStatusIndicator";
 import ProjectBadges from "@/components/ProjectBadges";
 import ResultsIndicator from "@/components/Experiment/ResultsIndicator";
+import type { AssignmentSelection } from "./AnalysisPlan";
 import { useStagedState } from "./ExperimentEdits";
 import { runLength } from "./statusSchedule";
 
@@ -74,18 +75,19 @@ export function ExperimentDataFields({
   const { useStickyBucketing } = useOrgSettings();
   const { getDatasourceById } = useDefinitions();
   // The Analysis Plan's staged changes, until they're saved.
-  const [datasourceId] = useStagedState(
-    "analysis-plan:datasource",
-    experiment.datasource || "",
+  const [queuedSelection] = useStagedState<AssignmentSelection | null>(
+    "analysis-plan:queuedSelection",
+    null,
   );
-  const [exposureQueryId] = useStagedState(
-    "analysis-plan:exposureQueryId",
-    experiment.exposureQueryId || "",
-  );
-  const [identifierType] = useStagedState(
-    "analysis-plan:exposureQueryIdentifierType",
-    experiment.exposureQueryIdentifierType || "",
-  );
+  const {
+    datasource: datasourceId,
+    exposureQueryId,
+    identifierType,
+  } = queuedSelection ?? {
+    datasource: experiment.datasource || "",
+    exposureQueryId: experiment.exposureQueryId || "",
+    identifierType: experiment.exposureQueryIdentifierType || "",
+  };
   const [isClusterExperiment] = useStagedState(
     "analysis-plan:isClusterExperiment",
     !!experiment.isClusterExperiment,

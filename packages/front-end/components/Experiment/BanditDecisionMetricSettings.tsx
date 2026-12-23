@@ -114,6 +114,7 @@ export default function BanditDecisionMetricSettings({
         experimentType="multi-armed-bandit"
         datasource={datasource?.id}
         exposureQueryId={exposureQueryId}
+        exposureQueryIdentifierType={form.watch("exposureQueryIdentifierType")}
         project={project}
         forceSingleGoalMetric={true}
         noQuantileGoalMetrics={true}
