@@ -311,7 +311,7 @@ describe("Legacy names on Fact Metric input", () => {
       "behavior ignoreNulls",
       { behavior: { ignoreNulls: true } },
       ["behavior", "ignoreNulls"],
-      "ignoreNulls is not supported on Fact Metrics. To exclude null values, add a row filter in numerator.rowFilters.",
+      'ignoreNulls is not supported on Fact Metrics. To count only users with a value, use metricType "ratio" with a denominator column of "$$distinctUsers" on the same fact table.',
     ],
     [
       "a metric ID denominator",
