@@ -143,7 +143,7 @@ function mockOrgContext(
     overrides.dangerousGetAllActiveForOrg ?? jest.fn().mockResolvedValue([]);
 
   const context = {
-    org: { id: "org-1" },
+    org: { id: "org-1", members: [{ id: "user-1" }, { id: "user-2" }] },
     userId: overrides.userId ?? "user-1",
     throwNotFoundError: jest.fn(() => {
       throw new Error("not found");
@@ -915,6 +915,22 @@ describe("admin view of member grants", () => {
       // A deleted DCR client still lists under its ID
       ["gbc_gone", false, "bob@example.com"],
     ]);
+  });
+
+  it("hides grants held by people who have left the org", async () => {
+    const { context } = mockOrgContext({
+      dangerousGetAllActiveForOrg: jest.fn().mockResolvedValue([
+        {
+          clientId: "client-a",
+          userId: "user-left",
+          dateCreated: new Date("2026-01-01"),
+          dateUpdated: new Date("2026-01-02"),
+        },
+      ]),
+    });
+    jest.mocked(getOAuthClientsByIds).mockResolvedValue([]);
+
+    expect(await listOrgGrants(context as never)).toEqual([]);
   });
 
   it("revokes only the named member's grant", async () => {

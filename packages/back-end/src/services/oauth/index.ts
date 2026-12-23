@@ -265,7 +265,10 @@ export interface OrgOAuthGrant {
 export async function listOrgGrants(
   context: ApiReqContext,
 ): Promise<OrgOAuthGrant[]> {
-  const grants = await context.models.oauthGrants.dangerousGetAllActiveForOrg();
+  const memberIds = new Set(context.org.members.map((m) => m.id));
+  const grants = (
+    await context.models.oauthGrants.dangerousGetAllActiveForOrg()
+  ).filter((g) => memberIds.has(g.userId));
   const clientIds = [...new Set(grants.map((g) => g.clientId))];
   const [orgApps, publicClients, users] = await Promise.all([
     context.models.orgOAuthClients.getByIds(clientIds),
