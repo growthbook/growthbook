@@ -219,6 +219,47 @@ function withWeights(
   return { ...draft, sections };
 }
 
+// A Project's stored config: only the sections, and the weights, that differ
+// from the organization default
+export function draftToOverrideConfig(
+  draft: QualityConfigDraft,
+  base: QualityConfigDraft,
+): ExperimentQualityConfigBody | undefined {
+  const full = draftToConfig(draft);
+  // The default's weights re-split over the sections this draft turns on
+  const baseWeights = normalizeSections({
+    ...base,
+    sectionEnabled: draft.sectionEnabled,
+  }).sections;
+  const weightsChanged = getEnabledSectionKeys(draft).some(
+    (k) => draft.sections[k].weight !== baseWeights[k].weight,
+  );
+  const config: ExperimentQualityConfigBody = {};
+  for (const key of experimentQualitySectionKeys) {
+    const changed = isSectionChanged(draft, base, key);
+    if (changed || weightsChanged) {
+      config.sections = {
+        ...config.sections,
+        [key]: {
+          ...(changed && key !== "ai"
+            ? { enabled: draft.sectionEnabled[key] }
+            : {}),
+          ...(weightsChanged ? { weight: draft.sections[key].weight } : {}),
+        },
+      };
+    }
+    if (!changed) continue;
+    for (const check of getChecksForSection(key)) {
+      config.checks = { ...config.checks, [check]: full.checks?.[check] };
+    }
+    if (key === "ai") {
+      config.aiChecksEnabled = full.aiChecksEnabled;
+      config.customAiChecks = full.customAiChecks;
+    }
+  }
+  return Object.keys(config).length ? config : undefined;
+}
+
 // --- Comparing with the organization default ----------------------------------
 
 const sectionPart = (
@@ -245,15 +286,6 @@ export function isSectionChanged(
   section: ExperimentQualitySectionKey,
 ): boolean {
   return !isEqual(sectionPart(draft, section), sectionPart(base, section));
-}
-
-export function areWeightsChanged(
-  draft: QualityConfigDraft,
-  base: QualityConfigDraft,
-): boolean {
-  return experimentQualitySectionKeys.some(
-    (k) => draft.sections[k].weight !== base.sections[k].weight,
-  );
 }
 
 // A section's checks and switch as the organization default has them

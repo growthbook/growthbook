@@ -3,6 +3,7 @@ import {
   EXPERIMENT_PROCESS_RULES_VERSION,
   EXPERIMENT_QUALITY_PROMPT_VERSION,
   EXPERIMENT_QUALITY_SCORE_VERSION,
+  getQualityOverrides,
 } from "shared/enterprise";
 import {
   getAISettingsForOrg,
@@ -128,7 +129,13 @@ const recheckExperimentQuality = async (job: RecheckExperimentQualityJob) => {
           ? {
               project: {
                 $nin: records
-                  .filter((r) => r.project && r.quality?.config)
+                  .filter(
+                    (r) =>
+                      r.project &&
+                      getQualityOverrides(r.quality?.config).sections.includes(
+                        "ai",
+                      ),
+                  )
                   .map((r) => r.project),
               },
             }
