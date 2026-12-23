@@ -1,14 +1,16 @@
-import { getChecksForSection } from "shared/enterprise";
+import { getChecksForSection, mergeQualityConfig } from "shared/enterprise";
 import {
   QualityConfigDraft,
   addCustomCheck,
   configToDraft,
   draftToConfig,
+  draftToOverrideConfig,
   getEnabledSectionKeys,
   isDegenerateDraft,
   isSectionChanged,
   moveSectionDivider,
   resetSection,
+  setSectionEnabled,
   setSectionWeight,
   removeCustomCheck,
   setCustomCheckJudge,
@@ -21,6 +23,52 @@ const sectionTotal = (draft: QualityConfigDraft) =>
     (sum, key) => sum + draft.sections[key].weight,
     0,
   );
+
+describe("Project overrides", () => {
+  it("store only the changed section, so the rest follows the default", () => {
+    const org = configToDraft({ checks: { screenshots: { enabled: true } } });
+    const draft = updateCheck(org, "goal-metrics", {
+      params: { maxGoalMetrics: 5 },
+    });
+    const config = draftToOverrideConfig(draft, org);
+    expect(config?.sections).toEqual({ setup: { enabled: true } });
+    expect(Object.keys(config?.checks ?? {}).sort()).toEqual(
+      [...getChecksForSection("setup")].sort(),
+    );
+    expect(config?.customAiChecks).toBeUndefined();
+
+    const later = mergeQualityConfig(
+      { checks: { screenshots: { enabled: false } } },
+      config,
+    );
+    expect(configToDraft(later).checks.screenshots.enabled).toBe(false);
+    expect(configToDraft(later).checks["goal-metrics"].params).toEqual({
+      maxGoalMetrics: 5,
+    });
+    expect(
+      draftToOverrideConfig(resetSection(draft, org, "setup"), org),
+    ).toBeUndefined();
+  });
+
+  it("follow the default's weights until a Project moves them", () => {
+    const org = configToDraft({ sections: { setup: { weight: 10 } } });
+    expect(
+      draftToOverrideConfig(setSectionEnabled(org, "process", false), org)
+        ?.sections,
+    ).toEqual({ process: { enabled: false } });
+
+    const moved = draftToOverrideConfig(
+      setSectionWeight(org, "setup", 40),
+      org,
+    );
+    expect(moved?.checks).toBeUndefined();
+    expect(
+      Object.values(moved?.sections ?? {}).every(
+        (s) => s?.weight !== undefined,
+      ),
+    ).toBe(true);
+  });
+});
 
 describe("qualityConfigDraft", () => {
   it("round-trips a saved configuration unchanged", () => {

@@ -12,7 +12,10 @@ import {
   resolveExperimentQualityScoreSettings,
   roundToTotal,
 } from "../../src/enterprise/experimentQualityScore";
-import { resolveQualityScope } from "../../src/enterprise/experimentationHealth";
+import {
+  getQualityOverrides,
+  resolveQualityScope,
+} from "../../src/enterprise/experimentationHealth";
 import { EXPERIMENT_PROCESS_RULES_VERSION } from "../../src/enterprise/experimentProcess";
 
 const NOW = new Date("2026-07-23T12:00:00Z");
@@ -234,10 +237,25 @@ describe("resolveExperimentQualityScoreSettings", () => {
         quality: { config: projectConfig },
       });
       expect(configOnly.enabled).toBe(true);
-      expect(configOnly.config).toBe(projectConfig);
+      // The Project's section on top of the organization default's
+      expect(configOnly.config?.sections?.process?.enabled).toBe(false);
+      expect(configOnly.config?.aiChecksEnabled).toBe(false);
       expect(configOnly.overridden).toEqual({
         enabled: false,
         config: true,
+      });
+    });
+
+    it("reads which sections and weights a Project overrides", () => {
+      expect(
+        getQualityOverrides({
+          aiChecksEnabled: true,
+          sections: { process: { enabled: false }, setup: { weight: 30 } },
+        }),
+      ).toEqual({ sections: ["process", "ai"], weights: true });
+      expect(getQualityOverrides(undefined)).toEqual({
+        sections: [],
+        weights: false,
       });
     });
 
