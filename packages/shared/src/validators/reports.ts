@@ -496,7 +496,7 @@ const putReportSettingsBody = z
         }),
       )
       .describe(
-        "Override variation names, keys, or traffic weights used in this report. Weights are merged into the phase this report analyzes (`experimentMetadata.phaseIndex`). Changes take effect on the next refresh.",
+        "Override variation names, keys, or traffic weights used in this report. Weights are merged into the latest phase. Changes take effect on the next refresh.",
       )
       .optional(),
     coverage: z
@@ -504,7 +504,7 @@ const putReportSettingsBody = z
       .min(0)
       .max(1)
       .describe(
-        "Traffic coverage (0–1) for the phase this report analyzes (`experimentMetadata.phaseIndex`). Used when computing scaled impact.",
+        "Traffic coverage (0–1) for the latest phase. Used when computing scaled impact.",
       )
       .optional(),
   })

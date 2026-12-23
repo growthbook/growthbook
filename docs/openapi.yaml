@@ -42272,17 +42272,15 @@ paths:
                     additionalProperties: false
                   description: >-
                     Override variation names, keys, or traffic weights used in
-                    this report. Weights are merged into the phase this report
-                    analyzes (`experimentMetadata.phaseIndex`). Changes take
-                    effect on the next refresh.
+                    this report. Weights are merged into the latest phase.
+                    Changes take effect on the next refresh.
                 coverage:
                   type: number
                   minimum: 0
                   maximum: 1
                   description: >-
-                    Traffic coverage (0–1) for the phase this report analyzes
-                    (`experimentMetadata.phaseIndex`). Used when computing
-                    scaled impact.
+                    Traffic coverage (0–1) for the latest phase. Used when
+                    computing scaled impact.
               additionalProperties: false
       responses:
         '200':

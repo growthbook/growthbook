@@ -64,7 +64,6 @@ import {
   canReadSnapshot,
   createReportSnapshot,
   generateExperimentReportSSRData,
-  getReportPhaseIndex,
 } from "back-end/src/services/reports";
 import {
   assertCanEnableClusterExperiment,
@@ -577,17 +576,10 @@ export async function putReport(
       ]),
     };
     if (data?.experimentMetadata?.phases) {
-      // Refresh reads this phase, so edits to any other one are dropped.
-      const snapshot = report.snapshot
-        ? await findSnapshotById(context, report.snapshot)
-        : null;
-      const targetIdx =
-        getReportPhaseIndex(report, snapshot) ??
-        report.experimentMetadata.phases.length - 1;
       updates.experimentMetadata = {
         ...report.experimentMetadata,
         phases: report.experimentMetadata.phases.map((phase, i) => {
-          if (i === targetIdx) {
+          if (i === report.experimentMetadata.phases.length - 1) {
             return {
               ...phase,
               ...pick(data.experimentMetadata.phases?.[i] || {}, [

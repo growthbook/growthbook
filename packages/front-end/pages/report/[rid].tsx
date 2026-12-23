@@ -144,7 +144,6 @@ export default function ReportPage() {
       {editAnalysisOpen && (
         <ConfigureReport
           report={report}
-          snapshot={snapshot}
           mutate={mutate}
           close={() => setEditAnalysisOpen(false)}
           runQueriesButtonRef={runQueriesButtonRef}

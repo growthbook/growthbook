@@ -618,7 +618,7 @@ export function reportBaseSnapshotType(
 // Reports saved before the index was recorded fall back to their snapshot.
 export function getReportPhaseIndex(
   report: ExperimentSnapshotReportInterface,
-  snapshot?: { phase?: number } | null,
+  snapshot?: ExperimentSnapshotInterface | null,
 ): number | undefined {
   return report.experimentMetadata?.phaseIndex ?? snapshot?.phase;
 }
