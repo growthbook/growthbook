@@ -234,13 +234,16 @@ export function getChecklistItems({
       case "sdkConnection":
         return {
           ...row,
-          action: (servingConnections.length
+          // The first-connection form can't fix Projects on existing ones.
+          action: (connections.length
             ? undefined
             : onClick(createSdkConnection)) ?? { href: "/sdks" },
           warning:
-            servingConnections.length > 0 && !verifiedConnections
-              ? "An SDK Connection exists, but it has not been verified to be working yet"
-              : undefined,
+            connections.length > 0 && !servingConnections.length
+              ? "None of your SDK Connections serve this experiment's Project or its linked Feature Flags' Projects"
+              : servingConnections.length > 0 && !verifiedConnections
+                ? "An SDK Connection exists, but it has not been verified to be working yet"
+                : undefined,
         };
       case "visualEditorSdk":
       case "urlRedirectSdk":

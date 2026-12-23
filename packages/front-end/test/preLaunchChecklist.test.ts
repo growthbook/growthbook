@@ -135,10 +135,10 @@ const flag = (
     ...over,
   }) as unknown as LinkedFeatureInfo;
 
-const connection = (connected: boolean) =>
+const connection = (connected: boolean, projects: string[] = []) =>
   ({
     id: "sdk_1",
-    projects: [],
+    projects,
     connected,
   }) as unknown as SDKConnectionInterface;
 
@@ -256,6 +256,14 @@ describe("getChecklistItems", () => {
       connections: [connection(false)],
       create: onClick,
       status: "complete",
+      action: { href: "/sdks" },
+      warned: true,
+    },
+    {
+      name: "only ones in other Projects",
+      connections: [connection(true, ["prj_other"])],
+      create: onClick,
+      status: "incomplete",
       action: { href: "/sdks" },
       warned: true,
     },
