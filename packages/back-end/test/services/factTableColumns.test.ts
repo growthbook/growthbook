@@ -564,18 +564,25 @@ describe("runColumnDetectionQuery", () => {
 
   it("samples every event only for the managed warehouse events table", async () => {
     const result = { columns: [], results: [], duration: 1 };
-    const sampledQuery = async (managedWarehouse: boolean) => {
+    const sampleParams = async (managedWarehouse: boolean) => {
       await refreshColumns({
         column: makeCol("country"),
         result,
         managedWarehouse,
       });
       const integration = getSourceIntegrationObjectMock.mock.results.at(-1);
-      return integration?.value.getTestQuery.mock.calls[0][0].query;
+      return integration?.value.getTestQuery.mock.calls[0][0];
     };
 
-    expect(await sampledQuery(true)).toContain("LIMIT 5 BY event_name");
-    expect(await sampledQuery(false)).toBe("SELECT * FROM fact_table");
+    // 5 rows for each of 200 events, so the outer limit drops none of them
+    expect(await sampleParams(true)).toMatchObject({
+      query: expect.stringContaining("LIMIT 5 BY event_name"),
+      limit: 1000,
+    });
+    expect(await sampleParams(false)).toMatchObject({
+      query: "SELECT * FROM fact_table",
+      limit: 200,
+    });
   });
 
   it("backfills a missing warehouse datatype from query metadata", async () => {

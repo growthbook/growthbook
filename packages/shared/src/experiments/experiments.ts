@@ -404,6 +404,10 @@ export function expandVirtualColumnsInSql(
   );
 }
 
+// Most dialects put the path in the SQL unescaped
+export const SAFE_JSON_FIELD_PATH =
+  /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$/;
+
 function getJsonFieldRef(
   column: string,
   factTable: Pick<FactTableInterface, "columns">,

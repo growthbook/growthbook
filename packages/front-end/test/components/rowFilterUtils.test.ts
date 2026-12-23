@@ -713,10 +713,11 @@ describe("typed JSON fields", () => {
         jsonFields: { plan: { datatype: "string" } },
       }),
       col("old_json", { datatype: "json", deleted: true }),
+      col("virtual_json", { datatype: "json", isVirtual: true }),
     ],
   });
   const emptyFilter = { column: "", operator: "=" as const, values: [] };
-  const known = ["country", "props", "props.plan"];
+  const known = ["country", "props", "props.plan", "virtual_json"];
   const optionValues = (typedText: string) =>
     getRowFilterColumnOptions(source, emptyFilter, typedText).map(
       (o) => o.value,
@@ -737,8 +738,11 @@ describe("typed JSON fields", () => {
     "props.a..b",
     "props.plan",
     "props.it's",
+    "props.order-total",
+    "props.Order ID",
     "country.foo",
     "old_json.foo",
+    "virtual_json.foo",
   ])("adds no option for %s", (typedText) => {
     expect(optionValues(typedText)).toEqual(known);
   });

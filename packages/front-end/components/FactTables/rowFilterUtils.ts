@@ -1,4 +1,5 @@
 import {
+  SAFE_JSON_FIELD_PATH,
   getRowFilterSQL,
   isValidRowFilterDateValue,
   normalizeRowFilterDateValue,
@@ -578,17 +579,13 @@ export interface FilterColumnSource {
   timeColumn?: string;
 }
 
-// No quotes or backslashes: most dialects put the path in the SQL unescaped
-const JSON_FIELD_PATH = /^[^.'"`\\]+(\.[^.'"`\\]+)*$/;
-
-/** The option for typed text like `properties.foo`, or null if it isn't one. */
 export function getTypedJsonFieldOption(
   text: string,
   jsonColumns: SingleValue[] = [],
 ): SingleValue | null {
   const [base, ...rest] = text.trim().split(".");
   const path = rest.join(".");
-  if (!JSON_FIELD_PATH.test(path)) return null;
+  if (!SAFE_JSON_FIELD_PATH.test(path)) return null;
   const jsonColumn = jsonColumns.find((c) =>
     [c.value, c.label].some((n) => n.toLowerCase() === base.toLowerCase()),
   );
@@ -663,7 +660,7 @@ export function factTableToColumnSource(
   return {
     columns,
     jsonColumns: factTable.columns
-      .filter((c) => c.datatype === "json" && !c.deleted)
+      .filter((c) => c.datatype === "json" && !c.deleted && !c.isVirtual)
       .map((c) => ({ label: c.name || c.column, value: c.column })),
     savedFilters: factTable.filters.map((f) => ({ id: f.id, name: f.name })),
     getColumnInfo: (column) => getColumnInfo(factTable, column),
