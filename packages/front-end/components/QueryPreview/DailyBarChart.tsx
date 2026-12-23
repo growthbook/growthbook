@@ -30,6 +30,12 @@ export default function DailyBarChart({
   const { theme } = useAppearanceUITheme();
   const { textColor, tooltipBackgroundColor } = getChartThemeColors(theme);
   const axisLabelColor = cssColorToHex("var(--gray-10)");
+  const barColor = cssColorToHex("var(--violet-9)");
+  const todayBarStyle = {
+    color: cssColorToHex("var(--violet-5)"),
+    borderColor: barColor,
+    borderWidth: 1,
+  };
 
   return (
     <EChartsReact
@@ -60,7 +66,9 @@ export default function DailyBarChart({
               `${seriesName}: ${value.toLocaleString()}`,
             ];
             return [
-              `<strong>${date(new Date(`${day}T00:00:00Z`), "UTC")}</strong>`,
+              `<strong>${date(new Date(`${day}T00:00:00Z`), "UTC")}${
+                isUtcToday(day) ? " (UTC), so far" : ""
+              }</strong>`,
               ...lines,
             ].join("<br/>");
           },
@@ -93,10 +101,10 @@ export default function DailyBarChart({
             type: "bar",
             barCategoryGap: "15%",
             data: dailyValues.map(({ day, value }) =>
-              isUtcToday(day) ? { value, itemStyle: { opacity: 0.5 } } : value,
+              isUtcToday(day) ? { value, itemStyle: todayBarStyle } : value,
             ),
             itemStyle: {
-              color: cssColorToHex("var(--violet-9)"),
+              color: barColor,
               borderRadius: [2, 2, 0, 0],
             },
           },

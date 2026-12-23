@@ -88,7 +88,11 @@ export default function MetricPreviewChart({
 
   return (
     <Flex direction="column" minWidth="0" width="100%">
-      {summary && (
+      {!summary ? (
+        <Text as="div" color="text-mid">
+          No complete days yet
+        </Text>
+      ) : (
         <Box pb="2" minWidth="0">
           <Text as="div" color="text-mid">
             {summary.label}
