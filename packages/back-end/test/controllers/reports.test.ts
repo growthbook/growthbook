@@ -209,3 +209,42 @@ describe("putReport phase variations", () => {
     ]);
   });
 });
+
+describe("putReport phase targeting", () => {
+  const editCoverage = async (storePhaseIndex: boolean) => {
+    const created = await createFrom(0);
+    if (!storePhaseIndex) {
+      await collection("reports").updateOne(
+        { id: created.id },
+        { $unset: { "experimentMetadata.phaseIndex": "" } },
+      );
+    }
+
+    await putReport(
+      req<Parameters<typeof putReport>[0]>({
+        params: { id: created.id },
+        body: {
+          experimentMetadata: {
+            phases: phases.map(() => ({ coverage: 0.25 })),
+          },
+        },
+      }),
+      res(),
+    );
+    return collection("reports").findOne({ id: created.id });
+  };
+
+  it("edits the phase the report analyzes, not the last one", async () => {
+    const saved = await editCoverage(true);
+
+    expect(saved?.experimentMetadata.phases[0].coverage).toBe(0.25);
+    expect(saved?.experimentMetadata.phases[1].coverage).toBe(0.8);
+  });
+
+  it("falls back to the snapshot's phase when none is stored", async () => {
+    const saved = await editCoverage(false);
+
+    expect(saved?.experimentMetadata.phases[0].coverage).toBe(0.25);
+    expect(saved?.experimentMetadata.phases[1].coverage).toBe(0.8);
+  });
+});

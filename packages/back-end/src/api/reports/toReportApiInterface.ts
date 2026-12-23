@@ -2,17 +2,19 @@ import { ApiReport } from "shared/validators";
 import { ReportInterface } from "shared/types/report";
 import { ExperimentSnapshotInterface } from "shared/types/experiment-snapshot";
 import { toApiAssignmentQueryRef } from "shared/util";
-import { getPhaseWeightsByVariation } from "shared/experiments";
+import {
+  getPhaseWeightsByVariation,
+  getReportPhaseIndex,
+} from "shared/experiments";
 import { APP_ORIGIN } from "back-end/src/util/secrets";
 import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
 import { getExposureQueriesForDatasource } from "back-end/src/services/assignmentQuerySelection";
-import { getReportPhaseIndex } from "back-end/src/services/reports";
 
 export async function toReportApiInterface(
   context: ReqContext | ApiReqContext,
   report: ReportInterface,
-  snapshot?: ExperimentSnapshotInterface | null,
+  snapshot?: Partial<ExperimentSnapshotInterface> | null,
 ): Promise<ApiReport> {
   // Reports persisted before share controls existed have undefined shareLevel.
   // Treat those as "private" in the API surface so we never silently expose them.

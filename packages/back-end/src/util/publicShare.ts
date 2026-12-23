@@ -203,8 +203,11 @@ export function toPublicReport(report: ExperimentSnapshotReportInterface) {
     ]),
     experimentMetadata: {
       type: report.experimentMetadata.type,
+      phaseIndex: report.experimentMetadata.phaseIndex,
+      // variations names which weight is whose; without it the page can only
+      // pair them by position.
       phases: report.experimentMetadata.phases.map((p) =>
-        pick(p, ["dateStarted", "dateEnded", "variationWeights"]),
+        pick(p, ["dateStarted", "dateEnded", "variationWeights", "variations"]),
       ),
       variations: report.experimentMetadata.variations.map((v) =>
         pick(v, ["id", "key", "name"]),

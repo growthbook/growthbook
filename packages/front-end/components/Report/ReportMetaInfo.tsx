@@ -10,6 +10,7 @@ import { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import { useForm } from "react-hook-form";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { useDefinitions } from "@/services/DefinitionsContext";
+import { getReportVariations } from "@/services/experiments";
 import Button from "@/ui/Button";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { useAuth } from "@/services/auth";
@@ -109,17 +110,7 @@ export default function ReportMetaInfo({
   });
 
   // Report/snapshot info for dropdown menu controls
-  const variations = report.experimentMetadata.variations.map(
-    (variation, i) => ({
-      id: variation.id,
-      index: i,
-      name: variation.name,
-      weight:
-        report.experimentMetadata.phases?.[snapshot?.phase || 0]
-          ?.variationWeights?.[i] ||
-        1 / (report.experimentMetadata?.variations?.length || 2),
-    }),
-  );
+  const variations = getReportVariations(report, snapshot);
   const analysis = snapshot
     ? (getSnapshotAnalysis(snapshot) ?? undefined)
     : undefined;

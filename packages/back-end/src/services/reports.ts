@@ -616,14 +616,6 @@ export function reportBaseSnapshotType(
   return phaseIndex === phaseCount - 1 ? "standard" : undefined;
 }
 
-// Reports saved before the index was recorded fall back to their snapshot.
-export function getReportPhaseIndex(
-  report: ExperimentSnapshotReportInterface,
-  snapshot?: ExperimentSnapshotInterface | null,
-): number | undefined {
-  return report.experimentMetadata?.phaseIndex ?? snapshot?.phase;
-}
-
 export function getReportSnapshotSettings({
   report,
   analysisSettings,

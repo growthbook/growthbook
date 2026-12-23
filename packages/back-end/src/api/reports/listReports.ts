@@ -1,9 +1,11 @@
 import { listReportsValidator } from "shared/validators";
+import { ExperimentSnapshotReportInterface } from "shared/types/report";
 import {
   getReportsByExperimentId,
   getReportsByOrg,
 } from "back-end/src/models/ReportModel";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
+import { findSnapshotPhasesByIds } from "back-end/src/models/ExperimentSnapshotModel";
 import { resolveOwnerEmails } from "back-end/src/services/owner";
 import {
   createApiRequestHandler,
@@ -35,10 +37,27 @@ export const listReports = createApiRequestHandler(listReportsValidator)(async (
 
   const { filtered, returnFields } = applyPagination(reports, req.query);
 
+  // One projected read, so a report saved without a stored phase still lists
+  // the phase GET reports for it.
+  const phases = await findSnapshotPhasesByIds(
+    req.context,
+    filtered
+      .filter((r) => r.type === "experiment-snapshot" && r.snapshot)
+      .map((r) => (r as ExperimentSnapshotReportInterface).snapshot),
+  );
+
   return {
     reports: await resolveOwnerEmails(
       await Promise.all(
-        filtered.map((r) => toReportApiInterface(req.context, r)),
+        filtered.map((r) =>
+          toReportApiInterface(
+            req.context,
+            r,
+            r.type === "experiment-snapshot" && phases.has(r.snapshot)
+              ? { phase: phases.get(r.snapshot) }
+              : undefined,
+          ),
+        ),
       ),
       req.context,
     ),

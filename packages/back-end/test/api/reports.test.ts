@@ -415,6 +415,23 @@ describe("reports API phase selection", () => {
   });
 
   describe("GET /reports", () => {
+    it("agrees with GET /reports/:id when no phase is stored", async () => {
+      await seedSnapshot("snp_report", 0, "exploratory");
+      await seedReport({ experimentMetadata: metadata(undefined) });
+
+      const list = await request(app)
+        .get(`/api/v1/reports?experimentId=${EXP_ID}`)
+        .set("Authorization", "Bearer foo");
+      const one = await request(app)
+        .get("/api/v1/reports/rep_1")
+        .set("Authorization", "Bearer foo");
+
+      expect(list.body.reports[0].experimentMetadata).toEqual(
+        one.body.report.experimentMetadata,
+      );
+      expect(list.body.reports[0].experimentMetadata.phaseIndex).toBe(0);
+    });
+
     it("returns the stored phase without loading a snapshot", async () => {
       await seedReport({ experimentMetadata: metadata(0) });
 
