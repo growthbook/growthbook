@@ -1,8 +1,10 @@
 import mongoose from "mongoose";
 import request from "supertest";
+import { Response } from "express";
 import { ApiKeyInterface } from "shared/types/apikey";
 import { OrganizationInterface } from "shared/types/organization";
 import { ReqContextClass } from "back-end/src/services/context";
+import { postFactTable } from "back-end/src/routers/fact-table/fact-table.controller";
 import { setupApp } from "./api.setup";
 
 const organization: OrganizationInterface = {
@@ -12,7 +14,14 @@ const organization: OrganizationInterface = {
   url: "",
   dateCreated: new Date("2026-01-01"),
   invites: [],
-  members: [],
+  members: [
+    {
+      id: "u_admin",
+      role: "admin",
+      limitAccessByEnvironment: false,
+      environments: [],
+    },
+  ],
   settings: { environments: [] },
 };
 
@@ -140,4 +149,35 @@ describe("POST /api/v1/bulk-import/facts", () => {
       ).toBe(0);
     },
   );
+});
+
+describe("app Fact Table create", () => {
+  it("rejects a Data Source that doesn't use SQL", async () => {
+    const res = { status: jest.fn(), json: jest.fn() };
+    res.status.mockReturnValue(res);
+    const req = {
+      organization,
+      userId: "u_admin",
+      email: "admin@example.com",
+      name: "Admin",
+      teams: [],
+      body: {
+        name: "Events",
+        datasource: "ds_mixpanel",
+        userIdTypes: [],
+        sql: "SELECT 1",
+      },
+    } as unknown as Parameters<typeof postFactTable>[0];
+
+    await expect(
+      postFactTable(req, res as unknown as Response),
+    ).rejects.toThrow(
+      "Fact Tables need a SQL Data Source. Mixpanel doesn't use SQL.",
+    );
+    expect(
+      await collection("facttables").countDocuments({
+        organization: organization.id,
+      }),
+    ).toBe(0);
+  });
 });
