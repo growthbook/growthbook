@@ -113,7 +113,7 @@ const OAuthAppsSettings: FC = () => {
   );
   const [policyError, setPolicyError] = useState<string | null>(null);
 
-  if (!canManageApps) return null;
+  if (!canManageApps && !canManageOrgSettings) return null;
 
   const policy = getOAuthAccessPolicy(settings);
 
@@ -150,7 +150,7 @@ const OAuthAppsSettings: FC = () => {
       )}
 
       <Text as="div" weight="semibold" mb="2">
-        Which applications can act as members
+        OAuth access
       </Text>
       <RadioGroup
         mb="4"
@@ -289,11 +289,13 @@ const OAuthAppsSettings: FC = () => {
         </Text>
       )}
 
-      <PremiumTooltip commercialFeature="oauth-apps">
-        <Button disabled={!hasFeature} onClick={() => setEditing("new")}>
-          New OAuth app
-        </Button>
-      </PremiumTooltip>
+      {canManageApps && (
+        <PremiumTooltip commercialFeature="oauth-apps">
+          <Button disabled={!hasFeature} onClick={() => setEditing("new")}>
+            New OAuth app
+          </Button>
+        </PremiumTooltip>
+      )}
 
       {grantsData && (
         <OAuthGrantsTable grants={grantsData.grants} onRevoked={refresh} />
