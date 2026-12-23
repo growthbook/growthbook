@@ -34447,7 +34447,9 @@ paths:
                   description: >-
                     Arguments exposed to the function as named globals (e.g.
                     `feature`, `config`, `revision`, `sdkConnection`,
-                    `sdkWebhooks`)
+                    `sdkWebhooks`). A Feature Flag hook that reads `attributes`,
+                    `savedGroups`, `prerequisites`, `dependents` or
+                    `dependentExperiments` needs them here too.
                 originalFunctionArgs:
                   type: object
                   propertyNames:
@@ -35929,6 +35931,9 @@ paths:
     post:
       operationId: postFactMetric
       summary: Create a single fact metric
+      description: >-
+        Accepts some legacy metric field names. See [Legacy Names on the Fact
+        Metrics API](/app/metrics/legacy#legacy-names-on-the-fact-metrics-api).
       tags:
         - fact-metrics
       requestBody:
@@ -36736,6 +36741,9 @@ paths:
     post:
       operationId: updateFactMetric
       summary: Update a single fact metric
+      description: >-
+        Accepts some legacy metric field names. See [Legacy Names on the Fact
+        Metrics API](/app/metrics/legacy#legacy-names-on-the-fact-metrics-api).
       tags:
         - fact-metrics
       parameters:
@@ -45149,16 +45157,6 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
-                                      bigNumberStyle:
-                                        description: >-
-                                          Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows
-                                          joined tiles, up to 4 per row, each with
-                                          its change from the comparison period.
-                                        type: string
-                                        enum:
-                                          - cards
-                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -45616,16 +45614,6 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
-                                      bigNumberStyle:
-                                        description: >-
-                                          Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows
-                                          joined tiles, up to 4 per row, each with
-                                          its change from the comparison period.
-                                        type: string
-                                        enum:
-                                          - cards
-                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -46048,16 +46036,6 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
-                                      bigNumberStyle:
-                                        description: >-
-                                          Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows
-                                          joined tiles, up to 4 per row, each with
-                                          its change from the comparison period.
-                                        type: string
-                                        enum:
-                                          - cards
-                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -46497,16 +46475,6 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
-                                      bigNumberStyle:
-                                        description: >-
-                                          Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows
-                                          joined tiles, up to 4 per row, each with
-                                          its change from the comparison period.
-                                        type: string
-                                        enum:
-                                          - cards
-                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -46946,16 +46914,6 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
-                                      bigNumberStyle:
-                                        description: >-
-                                          Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows
-                                          joined tiles, up to 4 per row, each with
-                                          its change from the comparison period.
-                                        type: string
-                                        enum:
-                                          - cards
-                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -48700,16 +48658,6 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
-                                      bigNumberStyle:
-                                        description: >-
-                                          Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows
-                                          joined tiles, up to 4 per row, each with
-                                          its change from the comparison period.
-                                        type: string
-                                        enum:
-                                          - cards
-                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -49159,16 +49107,6 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
-                                      bigNumberStyle:
-                                        description: >-
-                                          Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows
-                                          joined tiles, up to 4 per row, each with
-                                          its change from the comparison period.
-                                        type: string
-                                        enum:
-                                          - cards
-                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -49583,16 +49521,6 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
-                                      bigNumberStyle:
-                                        description: >-
-                                          Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows
-                                          joined tiles, up to 4 per row, each with
-                                          its change from the comparison period.
-                                        type: string
-                                        enum:
-                                          - cards
-                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -50024,16 +49952,6 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
-                                      bigNumberStyle:
-                                        description: >-
-                                          Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows
-                                          joined tiles, up to 4 per row, each with
-                                          its change from the comparison period.
-                                        type: string
-                                        enum:
-                                          - cards
-                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -50465,16 +50383,6 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
-                                      bigNumberStyle:
-                                        description: >-
-                                          Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows
-                                          joined tiles, up to 4 per row, each with
-                                          its change from the comparison period.
-                                        type: string
-                                        enum:
-                                          - cards
-                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -52446,16 +52354,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -52902,16 +52800,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -53324,16 +53212,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -53763,16 +53641,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -54202,16 +54070,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -56194,16 +56052,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -56650,16 +56498,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -57072,16 +56910,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -57511,16 +57339,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -57950,16 +57768,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -62729,15 +62537,6 @@ paths:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -63273,16 +63072,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -63667,15 +63456,6 @@ paths:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -64184,16 +63964,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -64544,15 +64314,6 @@ paths:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -65078,16 +64839,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -65455,15 +65206,6 @@ paths:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -65992,16 +65734,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -66372,15 +66104,6 @@ paths:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -66902,16 +66625,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -67275,15 +66988,6 @@ paths:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -67827,16 +67531,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -89802,16 +89496,6 @@ components:
                               draw one chart per value, each with its own
                               y-axis.
                             type: boolean
-                          bigNumberStyle:
-                            description: >-
-                              Big Numbers only: `cards` (default) shows separate
-                              cards; `tiles` shows joined tiles, up to 4 per
-                              row, each with its change from the comparison
-                              period.
-                            type: string
-                            enum:
-                              - cards
-                              - tiles
                         additionalProperties: false
                       type:
                         type: string
@@ -90260,16 +89944,6 @@ components:
                               draw one chart per value, each with its own
                               y-axis.
                             type: boolean
-                          bigNumberStyle:
-                            description: >-
-                              Big Numbers only: `cards` (default) shows separate
-                              cards; `tiles` shows joined tiles, up to 4 per
-                              row, each with its change from the comparison
-                              period.
-                            type: string
-                            enum:
-                              - cards
-                              - tiles
                         additionalProperties: false
                       type:
                         type: string
@@ -90688,16 +90362,6 @@ components:
                               draw one chart per value, each with its own
                               y-axis.
                             type: boolean
-                          bigNumberStyle:
-                            description: >-
-                              Big Numbers only: `cards` (default) shows separate
-                              cards; `tiles` shows joined tiles, up to 4 per
-                              row, each with its change from the comparison
-                              period.
-                            type: string
-                            enum:
-                              - cards
-                              - tiles
                         additionalProperties: false
                       type:
                         type: string
@@ -91133,16 +90797,6 @@ components:
                               draw one chart per value, each with its own
                               y-axis.
                             type: boolean
-                          bigNumberStyle:
-                            description: >-
-                              Big Numbers only: `cards` (default) shows separate
-                              cards; `tiles` shows joined tiles, up to 4 per
-                              row, each with its change from the comparison
-                              period.
-                            type: string
-                            enum:
-                              - cards
-                              - tiles
                         additionalProperties: false
                       type:
                         type: string
@@ -91581,16 +91235,6 @@ components:
                               draw one chart per value, each with its own
                               y-axis.
                             type: boolean
-                          bigNumberStyle:
-                            description: >-
-                              Big Numbers only: `cards` (default) shows separate
-                              cards; `tiles` shows joined tiles, up to 4 per
-                              row, each with its change from the comparison
-                              period.
-                            type: string
-                            enum:
-                              - cards
-                              - tiles
                         additionalProperties: false
                       type:
                         type: string
@@ -93608,15 +93252,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -94061,15 +93696,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -94487,15 +94113,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -94930,15 +94547,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -95376,15 +94984,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -97114,15 +96713,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -97560,15 +97150,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -97979,15 +97560,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -98415,15 +97987,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -98851,15 +98414,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -100841,15 +100395,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -101176,15 +100721,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -101484,15 +101020,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -101809,15 +101336,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -102137,15 +101655,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -102458,15 +101967,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string

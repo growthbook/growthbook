@@ -12,6 +12,26 @@ export const hooks = [
   "validateSdkConnectionRevision",
 ] as const;
 
+// What a Feature Flag hook can read beyond the flag itself, by naming it.
+export const FEATURE_HOOK_CONTEXT_ARGS = [
+  "attributes",
+  "savedGroups",
+  "prerequisites",
+  "dependents",
+  "dependentExperiments",
+] as const;
+
+export type FeatureHookContextArg = (typeof FEATURE_HOOK_CONTEXT_ARGS)[number];
+
+// `feature.prerequisites` reads a property; `...prerequisites` names the argument.
+export function featureHookContextArgsUsed(
+  code: string,
+): FeatureHookContextArg[] {
+  return FEATURE_HOOK_CONTEXT_ARGS.filter((name) =>
+    new RegExp(`(?<![\\w$])(?<!(?<!\\.\\.)\\.)${name}\\b`).test(code),
+  );
+}
+
 // Resource types a hook can be scoped to via entityType/entityId.
 export const customHookEntityTypes = [
   "feature",
@@ -311,7 +331,7 @@ export const testCustomHookValidator = {
       functionArgs: z
         .record(z.string(), z.unknown())
         .describe(
-          "Arguments exposed to the function as named globals (e.g. `feature`, `config`, `revision`, `sdkConnection`, `sdkWebhooks`)",
+          "Arguments exposed to the function as named globals (e.g. `feature`, `config`, `revision`, `sdkConnection`, `sdkWebhooks`). A Feature Flag hook that reads `attributes`, `savedGroups`, `prerequisites`, `dependents` or `dependentExperiments` needs them here too.",
         )
         .optional(),
       originalFunctionArgs: z
@@ -320,8 +340,8 @@ export const testCustomHookValidator = {
           "State before the change. When supplied, the hook also runs against it and Incremental Changes Only suppression is applied to the result.",
         )
         .optional(),
-      // Authorization scope only — a feature-scoped test is authorized against
-      // that feature instead of the org-level manageCustomHooks permission.
+      // Authorization scope only — a feature- or experiment-scoped test is
+      // authorized against that entity instead of the org-level manageCustomHooks permission.
       entityType: z.enum(customHookEntityTypes).optional(),
       entityId: z.string().optional(),
     })

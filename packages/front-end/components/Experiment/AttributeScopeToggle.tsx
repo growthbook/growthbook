@@ -1,7 +1,9 @@
 import clsx from "clsx";
 import { PiFunnel } from "react-icons/pi";
+import { getAttributeProjectMatch } from "shared/util";
 import FieldIndicator from "@/ui/FieldIndicator";
 import { useDefinitions } from "@/services/DefinitionsContext";
+import useOrgSettings from "@/hooks/useOrgSettings";
 
 export default function AttributeScopeToggle({
   allProjects,
@@ -13,6 +15,7 @@ export default function AttributeScopeToggle({
   scopeProjects?: string[] | null;
 }) {
   const { getProjectById } = useDefinitions();
+  const match = getAttributeProjectMatch(useOrgSettings());
 
   const scopeNames = (scopeProjects ?? []).map(
     (id) => getProjectById(id)?.name || id,
@@ -25,13 +28,17 @@ export default function AttributeScopeToggle({
     : scopeNames.length > 1
       ? "Projects: "
       : "Project: ";
+  const lead =
+    !allProjects && scopeNames.length > 1 && match === "all"
+      ? "Showing attributes available in all of these"
+      : "Showing attributes for";
 
   return (
     <FieldIndicator
-      label={`Showing attributes for ${scopePrefix}${scopeLabel}`}
+      label={`${lead} ${scopePrefix}${scopeLabel}`}
       tooltip={
         <>
-          Showing attributes for {scopePrefix}
+          {lead} {scopePrefix}
           <strong>{scopeLabel}</strong>
         </>
       }
