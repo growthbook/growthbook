@@ -2,7 +2,7 @@ import {
   explorationConfigReferencesColumn,
   populationReferencesColumn,
 } from "shared/enterprise";
-import { ExplorationConfig, PopulationStep } from "shared/validators";
+import { ExplorationConfig, FactTablePopulationStep } from "shared/validators";
 
 const baseConfig = {
   datasource: "ds1",
@@ -101,7 +101,7 @@ describe("explorationConfigReferencesColumn", () => {
 describe("populationReferencesColumn", () => {
   const filters = [{ id: "flt_1", value: "plan = 'pro'" }];
   const population = (
-    step: Partial<PopulationStep> = {},
+    step: Partial<FactTablePopulationStep> = {},
     userIdTypes = ["user_id"],
   ) => ({
     userIdTypes,

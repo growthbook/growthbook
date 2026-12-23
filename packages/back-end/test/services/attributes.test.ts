@@ -12,6 +12,7 @@ const makeContext = (
     requireRegisteredAttributes:
       | boolean
       | { isOn: boolean; requireProjectScoping: boolean };
+    matchAttributesToAllProjects: boolean;
     attributeSchema: Array<{
       property: string;
       datatype: "string";
@@ -24,6 +25,7 @@ const makeContext = (
       settings: {
         requireRegisteredAttributes:
           overrides.requireRegisteredAttributes ?? true,
+        matchAttributesToAllProjects: overrides.matchAttributesToAllProjects,
         attributeSchema: overrides.attributeSchema ?? [
           { property: "userId", datatype: "string" },
           { property: "country", datatype: "string" },

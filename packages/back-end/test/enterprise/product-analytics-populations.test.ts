@@ -1,9 +1,10 @@
 import type { ExplorationConfig } from "shared/validators";
 import type { DataSourceInterface } from "shared/types/datasource";
+import type { ExperimentInterface } from "shared/types/experiment";
 import { ExperimentModel } from "back-end/src/models/ExperimentModel";
 import {
   canReadExplorationPopulation,
-  resolveExperimentExposurePopulation,
+  buildExperimentExposureStepQueryInput,
 } from "back-end/src/enterprise/services/product-analytics-populations";
 import type { ReqContext } from "back-end/types/request";
 import {
@@ -78,37 +79,30 @@ describe("canReadExplorationPopulation", () => {
 
   it("allows a reader of the experiment's Project", async () => {
     expect(
-      await canReadExplorationPopulation(
-        contextReading(["proj_experiment"]),
-        experimentPopulation,
-      ),
+      await canReadExplorationPopulation(contextReading(["proj_experiment"]), {
+        config: experimentPopulation,
+      }),
     ).toBe(true);
   });
 
   it("refuses a caller who can't read the experiment's Project", async () => {
     expect(
-      await canReadExplorationPopulation(
-        contextReading(["proj_other"]),
-        experimentPopulation,
-      ),
+      await canReadExplorationPopulation(contextReading(["proj_other"]), {
+        config: experimentPopulation,
+      }),
     ).toBe(false);
   });
 
-  it("doesn't look for an experiment when there is no experiment population", async () => {
-    const context = contextReading([]);
-    expect(await canReadExplorationPopulation(context, metricConfig())).toBe(
-      true,
-    );
+  it("doesn't look for an experiment when there is no population", async () => {
     expect(
-      await canReadExplorationPopulation(
-        context,
-        metricConfig({ populationId: "pop_1", unit: "user_id" }),
-      ),
+      await canReadExplorationPopulation(contextReading([]), {
+        config: metricConfig(),
+      }),
     ).toBe(true);
   });
 });
 
-describe("resolveExperimentExposurePopulation", () => {
+describe("buildExperimentExposureStepQueryInput", () => {
   const datasource = {
     id: "ds_1",
     type: "postgres",
@@ -128,40 +122,24 @@ describe("resolveExperimentExposurePopulation", () => {
     },
   } as unknown as DataSourceInterface;
 
-  beforeAll(async () => {
-    await connectTestMongo();
-    await ExperimentModel.collection.insertOne({
-      id: "exp_filtered",
-      organization: ORG,
-      project: "proj_experiment",
-      name: "Checkout layout, no bots",
-      trackingKey: "checkout-layout-filtered",
-      datasource: "ds_1",
-      exposureQueryId: "user_id",
-      queryFilter: "e.is_bot = false",
-      phases: [{ name: "Main", dateStarted: new Date("2026-01-01") }],
-      variations: [],
-    });
-  });
-  afterAll(disconnectTestMongo);
+  const experiment = {
+    id: "exp_filtered",
+    trackingKey: "checkout-layout-filtered",
+    datasource: "ds_1",
+    exposureQueryId: "user_id",
+    queryFilter: "e.is_bot = false",
+    phases: [{ name: "Main", dateStarted: new Date("2026-01-01") }],
+    variations: [],
+  } as unknown as ExperimentInterface;
 
-  it("applies the experiment's Custom SQL filter to its members", async () => {
-    const resolved = await resolveExperimentExposurePopulation(
-      contextReading(["proj_experiment"]),
-      {
-        unit: "user_id",
-        steps: [
-          {
-            source: {
-              type: "experimentExposure",
-              experimentId: "exp_filtered",
-            },
-          },
-        ],
-      },
+  it("applies the experiment's Custom SQL filter to its members", () => {
+    const queryInput = buildExperimentExposureStepQueryInput(
+      { source: { type: "experimentExposure", experimentId: "exp_filtered" } },
+      "user_id",
       datasource,
+      experiment,
     );
-    expect(resolved.membersSql).toContain("e.is_bot = false");
-    expect(resolved.cacheKey.queryFilter).toBe("e.is_bot = false");
+    expect(queryInput.membersSql).toContain("e.is_bot = false");
+    expect(queryInput.cacheKey.queryFilter).toBe("e.is_bot = false");
   });
 });

@@ -6,6 +6,14 @@ describe("sandboxEval", () => {
     expect(result).toEqual({ ok: true, returnVal: 3, log: "", warnings: [] });
   });
 
+  it("lets a hook declare a variable named like a context argument", async () => {
+    const result = await sandboxEval(
+      "const prerequisites = feature.prerequisites; return [prerequisites, dependents];",
+      { feature: { prerequisites: ["own"] }, prerequisites: [], dependents: 1 },
+    );
+    expect(result).toMatchObject({ ok: true, returnVal: [["own"], 1] });
+  });
+
   it("should return an error for invalid code", async () => {
     const result = await sandboxEval("invalid code", { num: 2 });
     expect(result).toEqual({

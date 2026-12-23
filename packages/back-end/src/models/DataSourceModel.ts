@@ -880,7 +880,7 @@ export async function updateDataSource(
       updates.projects !== undefined ? (datasource.projects ?? []) : undefined,
     );
   }
-  await context.models.populations.assertSourceProjectsChangeAllowed(
+  await context.models.populations.assertDependencyProjectsChangeAllowed(
     "datasource",
     datasource,
     updates.projects,

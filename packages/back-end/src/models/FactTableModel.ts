@@ -484,7 +484,7 @@ export async function updateFactTable(
   );
   if (!changed) return;
 
-  await context.models.populations.assertSourceProjectsChangeAllowed(
+  await context.models.populations.assertDependencyProjectsChangeAllowed(
     "factTable",
     factTable,
     changes.projects,

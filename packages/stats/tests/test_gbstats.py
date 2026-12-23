@@ -834,6 +834,59 @@ class TestDetectVariations(TestCase):
 
 
 class TestReduceDimensionality(TestCase):
+    def test_other_keeps_each_post_stratified_row_once(self):
+        sizes = {"a": 40, "b": 30, "c": 20, "d": 10}
+        countries = ("US", "CA", "MX")
+        for num_variations in (2, 3):
+            with self.subTest(num_variations=num_variations):
+                names = ["zero", "one", "two"][:num_variations]
+                var_ids = {name: i for i, name in enumerate(names)}
+                rows = pd.DataFrame(
+                    [
+                        {
+                            "dimension": dimension,
+                            "dim_exp_country": country,
+                            "variation": name,
+                            "users": users + i,
+                        }
+                        for dimension, users in sizes.items()
+                        for country in countries
+                        for name, i in var_ids.items()
+                    ]
+                )
+                dimensions = get_metric_dfs(rows, var_ids, names, post_stratify=True)
+
+                top, other = reduce_dimensionality(
+                    dimensions, num_variations, max=2, combine_strata=False
+                )
+
+                self.assertEqual((top.dimension, other.dimension), ("a", "(other)"))
+                self.assertEqual(len(other.data), 9)
+                columns = ["baseline_users", "v1_users", "v2_users"][:num_variations]
+                self.assertCountEqual(
+                    other.data[["strata", *columns]].itertuples(index=False, name=None),
+                    [
+                        (country, *range(users, users + num_variations))
+                        for country in countries
+                        for users in (30, 20, 10)
+                    ],
+                )
+
+    def test_single_row_matches_dataframe_for_other_with_missing_denominators(self):
+        rows = MULTI_DIMENSION_STATISTICS_DF.assign(denominator_sum=np.nan)
+
+        def analyze(use_single_row):
+            dimensions = get_metric_dfs(
+                rows,
+                {"zero": 0, "one": 1},
+                ["zero", "one"],
+                use_single_row=use_single_row,
+            )
+            reduced = reduce_dimensionality(dimensions, num_variations=2, max=1)
+            return analyze_metric_df(reduced, 2, COUNT_METRIC, DEFAULT_ANALYSIS)
+
+        self.assertEqual(analyze(use_single_row=True), analyze(use_single_row=False))
+
     def test_reduce_dimensionality(self):
         rows = pd.concat([MULTI_DIMENSION_STATISTICS_DF, THIRD_DIMENSION_STATISTICS_DF])
         df = get_metric_dfs(
