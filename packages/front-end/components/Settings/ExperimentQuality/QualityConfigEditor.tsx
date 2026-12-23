@@ -18,7 +18,6 @@ import isEqual from "lodash/isEqual";
 import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
 import Checkbox from "@/ui/Checkbox";
-import Switch from "@/ui/Switch";
 import Tooltip from "@/ui/Tooltip";
 import Text from "@/ui/Text";
 import { TextField } from "@/ui/TextField";
@@ -312,14 +311,16 @@ function SectionCard({
             {base && base.sectionEnabled[sectionKey] !== included ? (
               <ChangedDot />
             ) : null}
-            <Text weight="semibold" size="lg">
-              {section.label}
-            </Text>
-            <Switch
-              aria-label={`Include ${section.label}`}
+            <Checkbox
+              mb="0"
+              label={
+                <Text weight="semibold" size="lg">
+                  {section.label}
+                </Text>
+              }
               value={included && !aiOff}
               disabled={readOnly || aiOff}
-              onChange={(v) =>
+              setValue={(v) =>
                 setDraft(setSectionEnabled(draft, sectionKey, v))
               }
             />
