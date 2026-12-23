@@ -1,4 +1,4 @@
-import { cloneDeep, isEqual, partition, uniq } from "lodash";
+import { cloneDeep, isEqual, uniq } from "lodash";
 import {
   Dimension,
   ExperimentDimensionWithSpecifiedSlices,
@@ -30,7 +30,6 @@ import {
   getPrecomputedExposureDimensionKeys,
   getPostStratificationList,
   getPostStratificationOrder,
-  needsPrecompute,
   setDimensionValues,
   DEFAULT_DIMENSION_TIMING,
   DimensionConfigChange,
@@ -1282,7 +1281,7 @@ function getValidPostStratificationLists(
   saved: ExposureQuery[],
   lists: PostStratificationList[],
   problems: DimensionChangeProblem[],
-): (PostStratificationList & { query: ExposureQuery })[] {
+): PostStratificationList[] {
   const seen = new Set<string>();
   return lists.flatMap(({ id, dimensions }) => {
     const query = saved.find((q) => q.id === id);
@@ -1320,7 +1319,7 @@ function getValidPostStratificationLists(
       problems.push({ key, message });
       return false;
     });
-    return [{ id, query, dimensions: valid }];
+    return [{ id, dimensions: valid }];
   });
 }
 
@@ -1328,30 +1327,18 @@ export async function savePostStratification(
   context: ReqContext,
   datasource: DataSourceInterface,
   requested: PostStratificationList[],
-  precompute: string[],
 ): Promise<void> {
-  const { settings } = datasource;
-  const saved = settings.queries?.exposure ?? [];
+  const saved = datasource.settings.queries?.exposure ?? [];
   const problems: DimensionChangeProblem[] = [];
   const lists = getValidPostStratificationLists(saved, requested, problems);
-  const flagged = new Set(getPrecomputedExposureDimensionKeys(settings));
-  const [turnedOn, notPrecomputed] = partition(
-    uniq(
-      lists.flatMap(({ query, dimensions }) =>
-        dimensions.filter((d) => needsPrecompute(query, d, flagged)),
-      ),
-    ),
-    (d) => precompute.includes(d),
-  );
-  notPrecomputed.forEach((key) =>
-    problems.push({
-      key,
-      message: `${getExperimentDimensionColumn(key)} isn't pre-computed, which post-stratification needs. Reload the page to see the latest settings, then try again.`,
-    }),
+  const { settings, turnedOn } = applyPostStratificationLists(
+    datasource.settings,
+    lists,
   );
   // Confirming freezes the flags of every query, even when no flag changes
   const changesFlags =
-    turnedOn.length > 0 || !settings.exposureDimensionSettingsConfirmed;
+    turnedOn.length > 0 ||
+    !datasource.settings.exposureDimensionSettingsConfirmed;
   const forbidden =
     (changesFlags &&
       !context.permissions.canUpdateDataSourceSettings(datasource)) ||
@@ -1363,7 +1350,7 @@ export async function savePostStratification(
     context,
     datasource,
     {
-      settings: applyPostStratificationLists(settings, lists, turnedOn),
+      settings,
       dateUpdated: new Date(),
     },
     // Only dimension settings change, never the queries' SQL

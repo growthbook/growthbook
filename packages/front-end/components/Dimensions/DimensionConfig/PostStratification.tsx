@@ -207,17 +207,13 @@ function PostStratificationContent({
   const navigationGuard = useUnsavedChangesGuard(hasChanges, discard);
 
   const flagged = new Set(getPrecomputedExposureDimensionKeys(settings));
-  const turnedOn = [
-    ...new Set(
-      changedQueries.flatMap((q) =>
-        listOf(q).filter((d) => needsPrecompute(q, d, flagged)),
-      ),
-    ),
-  ];
   // Older Data Sources can repeat a query id, and a save takes one list per id
   const lists: PostStratificationList[] = uniqBy(changedQueries, "id").map(
     (q) => ({ id: q.id, dimensions: listOf(q) }),
   );
+  const preview = confirming
+    ? applyPostStratificationLists(settings, lists)
+    : null;
 
   const hasPipeline = datasourceHasWritablePipeline(
     datasource,
@@ -292,13 +288,13 @@ function PostStratificationContent({
               onDismiss={navigationGuard.cancelNavigation}
             />
           ) : null}
-          {confirming && (
+          {preview && (
             <SaveConfirmation
               datasource={datasource}
               changedQueries={changedQueries}
               listOf={listOf}
-              turnedOn={turnedOn}
-              after={applyPostStratificationLists(settings, lists, turnedOn)}
+              turnedOn={preview.turnedOn}
+              after={preview.settings}
               hasIncrementalRefresh={hasIncrementalRefresh}
               close={() => setConfirming(false)}
               submit={async () => {
@@ -306,10 +302,7 @@ function PostStratificationContent({
                   `/datasource/${datasource.id}/post-stratification`,
                   {
                     method: "PUT",
-                    body: JSON.stringify({
-                      queries: lists,
-                      precompute: turnedOn,
-                    }),
+                    body: JSON.stringify({ queries: lists }),
                   },
                 );
                 navigationGuard.allowUnload();

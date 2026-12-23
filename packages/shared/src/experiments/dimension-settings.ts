@@ -559,23 +559,27 @@ export function applyDimensionConfigChanges(
 export function applyPostStratificationLists(
   current: DataSourceSettings,
   lists: { id: string; dimensions: string[] }[],
-  precompute: string[],
-): DataSourceSettings {
+): { settings: DataSourceSettings; turnedOn: string[] } {
   const { settings } = applyDimensionConfigChanges(current, []);
-  settings.exposureDimensionSettings = [
-    ...(settings.exposureDimensionSettings ?? []).filter(
-      (s) => !precompute.includes(s.dimension),
-    ),
-    ...precompute.map((dimension) => ({ dimension, precompute: true })),
-  ];
+  const flagged = new Set(getPrecomputedExposureDimensionKeys(settings));
+  const turnedOn = new Set<string>();
   lists.forEach(({ id, dimensions }) =>
     (settings.queries?.exposure ?? [])
       .filter((q) => q.id === id)
       .forEach((q) => {
+        dimensions
+          .filter((d) => needsPrecompute(q, d, flagged))
+          .forEach((d) => turnedOn.add(d));
         q.postStratificationDimensions = [...dimensions];
       }),
   );
-  return settings;
+  settings.exposureDimensionSettings = [
+    ...(settings.exposureDimensionSettings ?? []).filter(
+      (s) => !turnedOn.has(s.dimension),
+    ),
+    ...[...turnedOn].map((dimension) => ({ dimension, precompute: true })),
+  ];
+  return { settings, turnedOn: [...turnedOn] };
 }
 
 // Per identifier type, for the MAX_PRECOMPUTED_UNIT_DIMENSIONS cap
