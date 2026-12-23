@@ -1,4 +1,8 @@
-import type { CustomQualityCheckJudge } from "../validators/experiment-quality-score";
+import {
+  type CustomQualityCheckJudge,
+  type HypothesisQualityPart,
+  hypothesisQualityParts,
+} from "../validators/experiment-quality-score";
 
 // Built-in AI quality checks as decision-model questions (TypeSafe's System
 // One API, served by Jev and compatible models). Each check is split into
@@ -44,6 +48,7 @@ const HYPOTHESIS_PARTS = {
       },
     },
     missing: "doesn't say what will change",
+    met: "names the change",
   },
   predictsEffect: {
     question: {
@@ -57,6 +62,7 @@ const HYPOTHESIS_PARTS = {
       },
     },
     missing: "doesn't predict a specific effect",
+    met: "predicts an effect",
   },
   givesReason: {
     question: {
@@ -69,8 +75,33 @@ const HYPOTHESIS_PARTS = {
       },
     },
     missing: "doesn't explain why",
+    met: "explains why",
   },
-} satisfies Record<string, { question: NoulQuestion; missing: string }>;
+} satisfies Record<
+  HypothesisQualityPart,
+  { question: NoulQuestion; missing: string; met: string }
+>;
+
+// For the settings page
+export const HYPOTHESIS_PART_LABELS: Record<HypothesisQualityPart, string> = {
+  namesChange: "Says what will change",
+  predictsEffect: "Predicts an effect",
+  givesReason: "Explains why",
+};
+
+// What the chat model shouldn't mark a hypothesis down for
+export function getSkippedHypothesisParts(
+  parts: readonly HypothesisQualityPart[] = hypothesisQualityParts,
+): string[] {
+  return hypothesisQualityParts
+    .filter((p) => !parts.includes(p))
+    .map((p) => HYPOTHESIS_PARTS[p].missing);
+}
+
+const listOf = (items: string[]) =>
+  items.length > 1
+    ? `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`
+    : (items[0] ?? "");
 
 const ALIGNMENT_LEVELS: ScoreQuestion["criteria"] = [
   "None of the goal metrics measure the outcome the hypothesis predicts",
@@ -101,6 +132,7 @@ export function buildQualityDecisionRequest({
   goalMetricNames,
   hypothesisGuidance,
   alignmentGuidance,
+  hypothesisParts = hypothesisQualityParts,
   builtInChecks = true,
   customChecks = [],
   experimentDigest = "",
@@ -109,6 +141,8 @@ export function buildQualityDecisionRequest({
   goalMetricNames: string[];
   hypothesisGuidance?: string;
   alignmentGuidance?: string;
+  // The parts of a good hypothesis the admins turned on
+  hypothesisParts?: readonly HypothesisQualityPart[];
   // False when only custom rules are judged here
   builtInChecks?: boolean;
   // Custom AI rules routed to the decision model, keyed by result key
@@ -134,8 +168,8 @@ export function buildQualityDecisionRequest({
   if (customChecks.length) state.experiment = experimentDigest;
   if (!builtInChecks) return { state, questions };
 
-  for (const [key, part] of Object.entries(HYPOTHESIS_PARTS)) {
-    questions[key] = part.question;
+  for (const part of hypothesisParts) {
+    questions[part] = HYPOTHESIS_PARTS[part].question;
   }
   if (hypothesisGuidance) {
     state.hypothesisGuidance = hypothesisGuidance;
@@ -183,7 +217,12 @@ export function interpretQualityDecisions(
   {
     builtInChecks = true,
     customKeys = [],
-  }: { builtInChecks?: boolean; customKeys?: string[] } = {},
+    hypothesisParts = hypothesisQualityParts,
+  }: {
+    builtInChecks?: boolean;
+    customKeys?: string[];
+    hypothesisParts?: readonly HypothesisQualityPart[];
+  } = {},
 ): QualityDecisionVerdicts {
   const verdicts: QualityDecisionVerdicts = {};
   for (const key of customKeys) {
@@ -202,9 +241,9 @@ export function interpretQualityDecisions(
     return answer?.type === "noul" ? answer.noul : 0;
   };
   const parts = [
-    ...Object.entries(HYPOTHESIS_PARTS).map(([key, part]) => ({
-      yes: yes(key),
-      missing: part.missing,
+    ...hypothesisParts.map((part) => ({
+      yes: yes(part),
+      missing: HYPOTHESIS_PARTS[part].missing,
     })),
     ...(answers.hypothesisGuidance
       ? [
@@ -220,13 +259,14 @@ export function interpretQualityDecisions(
     score: round2(parts.reduce((sum, p) => sum + p.yes, 0) / parts.length),
     reason: missing.length
       ? `The hypothesis ${missing.join(", ")}`
-      : "Names the change, predicts an effect and explains why",
+      : `The hypothesis ${listOf(hypothesisParts.map((p) => HYPOTHESIS_PARTS[p].met))}`,
   };
 
   const alignment = answers.alignment;
   const predictsEffect = answers.predictsEffect;
   if (
     alignment &&
+    hypothesisParts.includes("predictsEffect") &&
     !(predictsEffect?.type === "noul" && predictsEffect.noul >= YES)
   ) {
     // Without a prediction there's nothing for the metrics to measure; the
