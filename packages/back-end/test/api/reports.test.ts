@@ -235,6 +235,11 @@ describe("reports API phase selection", () => {
       expect(res.body.message).toMatch(
         /No existing snapshot found for phase 1/,
       );
+      // The experiment has already run, so "run it again" is advice that
+      // cannot work; the message must name the call that fixes it.
+      expect(res.body.message).toContain(
+        'POST /experiments/{id}/snapshot and "phase": 1',
+      );
     });
 
     it("rejects a phase the experiment does not have", async () => {
@@ -246,7 +251,27 @@ describe("reports API phase selection", () => {
         .send({ experimentId: EXP_ID, phase: 5 });
 
       expect(res.status).toBe(400);
-      expect(res.body.message).toBe("Phase 5 not found");
+      expect(res.body.message).toBe(
+        "Phase 5 not found. Use a zero-based phase index no higher than 1.",
+      );
+    });
+
+    it("says to add a phase when the experiment has none", async () => {
+      await collection("experiments").updateOne(
+        { id: EXP_ID },
+        { $set: { phases: [] } },
+      );
+
+      const res = await request(app)
+        .post("/api/v1/reports")
+        .set("Authorization", "Bearer foo")
+        .send({ experimentId: EXP_ID });
+
+      expect(res.status).toBe(400);
+      // Not "Phase 0 not found", which names an index the caller never sent.
+      expect(res.body.message).toBe(
+        "This experiment has no phases. Add a phase before creating a report.",
+      );
     });
 
     it("rejects a phase that is not a non-negative integer", async () => {

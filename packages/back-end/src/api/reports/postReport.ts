@@ -73,9 +73,16 @@ export const postReport = createApiRequestHandler(postReportValidator)(async (
     (await resolveOwnerToUserId(owner, req.context, { strict: true })) ??
     req.context.actingUserId;
 
-  const phaseIndex = phase ?? Math.max(experiment.phases.length - 1, 0);
+  if (!experiment.phases.length) {
+    throw new Error(
+      "This experiment has no phases. Add a phase before creating a report.",
+    );
+  }
+  const phaseIndex = phase ?? experiment.phases.length - 1;
   if (!experiment.phases[phaseIndex]) {
-    throw new Error(`Phase ${phaseIndex} not found`);
+    throw new Error(
+      `Phase ${phaseIndex} not found. Use a zero-based phase index no higher than ${experiment.phases.length - 1}.`,
+    );
   }
 
   const latestSnapshot = await getLatestSuccessfulSnapshot({
@@ -86,7 +93,7 @@ export const postReport = createApiRequestHandler(postReportValidator)(async (
   });
   if (!latestSnapshot) {
     throw new Error(
-      `No existing snapshot found for phase ${phaseIndex} of this experiment. Run the experiment at least once before creating a report.`,
+      `No existing snapshot found for phase ${phaseIndex} of this experiment. Create one with POST /experiments/{id}/snapshot and "phase": ${phaseIndex}, wait for it to finish, then create the report.`,
     );
   }
 

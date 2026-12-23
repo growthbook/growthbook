@@ -1,4 +1,6 @@
 import mongoose from "mongoose";
+import { Response } from "express";
+import { ExperimentSnapshotAnalysis } from "shared/types/experiment-snapshot";
 import type { OrganizationInterface } from "shared/types/organization";
 import {
   postReportFromSnapshot,
@@ -61,8 +63,9 @@ const phases = [
 setupApp();
 const collection = (name: string) => mongoose.connection.db!.collection(name);
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
-const req = (fields: Record<string, unknown>) =>
+// AuthRequest is a full Express Request, so the shape the handler reads is
+// built here and cast through unknown, as the other controller specs do.
+const req = <T>(fields: Record<string, unknown>): T =>
   ({
     organization: org,
     userId: USER.id,
@@ -72,10 +75,29 @@ const req = (fields: Record<string, unknown>) =>
     headers: {},
     audit: jest.fn(),
     ...fields,
-  }) as any;
+  }) as unknown as T;
 
-const res = () =>
-  ({ status: jest.fn().mockReturnThis(), json: jest.fn() }) as any;
+type MockRes = Response & { json: jest.Mock };
+
+const res = (): MockRes => {
+  const r = { status: jest.fn(), json: jest.fn() };
+  r.status.mockReturnValue(r);
+  return r as unknown as MockRes;
+};
+
+const analysis: ExperimentSnapshotAnalysis = {
+  analysisKey: "default",
+  settings: {
+    dimensions: [],
+    statsEngine: "bayesian",
+    differenceType: "relative",
+    numGoalMetrics: 0,
+    numGuardrailMetrics: 0,
+  },
+  dateCreated: new Date(),
+  status: "success",
+  results: [],
+};
 
 const seedSnapshot = (id: string, phase: number) =>
   collection("experimentsnapshots").insertOne(
@@ -85,17 +107,9 @@ const seedSnapshot = (id: string, phase: number) =>
       experiment: EXP_ID,
       phase,
       status: "success",
-      analyses: [
-        {
-          settings: { differenceType: "relative" },
-          dateCreated: new Date(),
-          status: "success",
-          results: [],
-        },
-      ] as any,
+      analyses: [analysis],
     }),
   );
-/* eslint-enable @typescript-eslint/no-explicit-any */
 
 beforeEach(async () => {
   await collection("experiments").insertOne({
@@ -126,7 +140,12 @@ beforeEach(async () => {
 const createFrom = async (phase: number) => {
   await seedSnapshot("snp_src", phase);
   const r = res();
-  await postReportFromSnapshot(req({ params: { snapshot: "snp_src" } }), r);
+  await postReportFromSnapshot(
+    req<Parameters<typeof postReportFromSnapshot>[0]>({
+      params: { snapshot: "snp_src" },
+    }),
+    r,
+  );
   return r.json.mock.calls[0][0].report;
 };
 
