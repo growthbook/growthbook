@@ -816,7 +816,7 @@ ${sql}
 WHERE (event_name, timestamp) IN (
   SELECT
     event_name,
-    toDateTime(-arrayJoin(groupArraySorted(${SAMPLE_ROWS_PER_EVENT})(-toInt64(timestamp))))
+    arrayJoin(groupArraySorted(${SAMPLE_ROWS_PER_EVENT})((-toInt64(timestamp), timestamp))).2
   FROM (
 ${sql}
   )
