@@ -110,8 +110,7 @@ export const putReportSettings = createApiRequestHandler(
   await validateReportDimension(req.context, newSettings, currentSettings);
   updates.experimentAnalysisSettings = newSettings;
 
-  // Resolved before the merge below, which needs the snapshot to find the
-  // phase of a report saved before the index was recorded.
+  // The merge below needs this to resolve a report with no stored phase.
   const snapshot = report.snapshot
     ? await findSnapshotById(req.context, report.snapshot)
     : null;

@@ -1,143 +1,190 @@
-import { Response } from "express";
-import { postReportFromSnapshot } from "back-end/src/controllers/reports";
-import { getContextFromReq } from "back-end/src/services/organizations";
+import mongoose from "mongoose";
+import type { OrganizationInterface } from "shared/types/organization";
 import {
-  createExperimentSnapshotModel,
-  findSnapshotById,
-} from "back-end/src/models/ExperimentSnapshotModel";
-import { getExperimentById } from "back-end/src/models/ExperimentModel";
-import { createReport } from "back-end/src/models/ReportModel";
-import { canReadSnapshot } from "back-end/src/services/reports";
-import { validateReportDimension } from "back-end/src/services/snapshotDimension";
+  postReportFromSnapshot,
+  putReport,
+} from "back-end/src/controllers/reports";
+import { snapshotFactory } from "back-end/test/factories/Snapshot.factory";
+import { setupApp } from "back-end/test/api/api.setup";
 
-jest.mock("back-end/src/services/organizations", () => ({
-  getContextFromReq: jest.fn(),
-}));
+const ORG_ID = "org_report_ctrl";
+const EXP_ID = "exp_ctrl";
+const USER = { id: "u_admin", email: "admin@example.com", name: "Admin" };
 
-jest.mock("back-end/src/models/ExperimentSnapshotModel", () => ({
-  findSnapshotById: jest.fn(),
-  createExperimentSnapshotModel: jest.fn(),
-  findLatestSuccessfulReportSnapshotId: jest.fn(),
-}));
+const org = {
+  id: ORG_ID,
+  name: "Reports",
+  ownerEmail: USER.email,
+  url: "",
+  dateCreated: new Date("2026-01-01"),
+  invites: [],
+  members: [
+    {
+      id: USER.id,
+      role: "admin",
+      limitAccessByEnvironment: false,
+      environments: [],
+    },
+  ],
+  settings: {},
+} as unknown as OrganizationInterface;
 
-jest.mock("back-end/src/models/ExperimentModel", () => ({
-  getExperimentById: jest.fn(),
-  getExperimentsByIds: jest.fn(),
-}));
-
-jest.mock("back-end/src/models/ReportModel", () => ({
-  createReport: jest.fn(),
-  deleteReportById: jest.fn(),
-  getReportById: jest.fn(),
-  getReportByUid: jest.fn(),
-  getReportsByExperimentId: jest.fn(),
-  getReportsByOrg: jest.fn(),
-  updateReport: jest.fn(),
-}));
-
-jest.mock("back-end/src/services/reports", () => ({
-  ...jest.requireActual("back-end/src/services/reports"),
-  canReadSnapshot: jest.fn(),
-}));
-
-jest.mock("back-end/src/services/snapshotDimension", () => ({
-  validateReportDimension: jest.fn(),
-}));
-
-// A phase ends the moment the next one starts, so a running experiment can
-// hold an ended phase 0. Reporting on it must stop at that end date.
+// A running experiment can hold an ended phase 0, once phase 1 starts.
+const PHASE_0_START = new Date("2026-01-01");
 const PHASE_0_END = new Date("2026-02-01");
 
-const experiment = {
-  id: "exp_1",
-  organization: "org_1",
-  name: "My Experiment",
-  type: "standard",
-  status: "running",
-  trackingKey: "my-experiment",
-  datasource: "ds_1",
-  userIdType: "user",
-  variations: [
-    { id: "var_0", key: "0", name: "Control", screenshots: [] },
-    { id: "var_1", key: "1", name: "Variation 1", screenshots: [] },
-  ],
-  phases: [
-    {
-      name: "Phase 0",
-      dateStarted: new Date("2026-01-01"),
-      dateEnded: PHASE_0_END,
-      coverage: 1,
-      variationWeights: [0.5, 0.5],
-    },
-    {
-      name: "Phase 1",
-      dateStarted: PHASE_0_END,
-      coverage: 1,
-      variationWeights: [0.5, 0.5],
-    },
-  ],
-};
+const variations = [
+  { id: "var_0", key: "0", name: "Control", screenshots: [] },
+  { id: "var_1", key: "1", name: "Variation 1", screenshots: [] },
+];
 
-const snapshotOnPhase = (phase: number) => ({
-  id: "snp_1",
-  organization: "org_1",
-  experiment: experiment.id,
-  phase,
-  dimension: null,
-  status: "success",
-  dateCreated: new Date(),
-  runStarted: new Date(),
-  settings: { exposureQueryId: "", exposureQueryIdentifierType: "user" },
-  analyses: [{ settings: { differenceType: "relative" }, results: [] }],
-  health: {},
+const phases = [
+  {
+    name: "Phase 0",
+    reason: "",
+    condition: "",
+    dateStarted: PHASE_0_START,
+    dateEnded: PHASE_0_END,
+    coverage: 1,
+    variationWeights: [0.5, 0.5],
+  },
+  {
+    name: "Phase 1",
+    reason: "",
+    condition: "",
+    dateStarted: PHASE_0_END,
+    coverage: 0.8,
+    variationWeights: [0.3, 0.7],
+  },
+];
+
+setupApp();
+const collection = (name: string) => mongoose.connection.db!.collection(name);
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const req = (fields: Record<string, unknown>) =>
+  ({
+    organization: org,
+    userId: USER.id,
+    email: USER.email,
+    name: USER.name,
+    query: {},
+    headers: {},
+    audit: jest.fn(),
+    ...fields,
+  }) as any;
+
+const res = () =>
+  ({ status: jest.fn().mockReturnThis(), json: jest.fn() }) as any;
+
+const seedSnapshot = (id: string, phase: number) =>
+  collection("experimentsnapshots").insertOne(
+    snapshotFactory.build({
+      id,
+      organization: ORG_ID,
+      experiment: EXP_ID,
+      phase,
+      status: "success",
+      analyses: [
+        {
+          settings: { differenceType: "relative" },
+          dateCreated: new Date(),
+          status: "success",
+          results: [],
+        },
+      ] as any,
+    }),
+  );
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
+beforeEach(async () => {
+  await collection("experiments").insertOne({
+    id: EXP_ID,
+    organization: ORG_ID,
+    trackingKey: EXP_ID,
+    name: "My Experiment",
+    type: "standard",
+    owner: USER.id,
+    project: "",
+    hypothesis: "",
+    description: "",
+    tags: [],
+    dateCreated: new Date(),
+    dateUpdated: new Date(),
+    archived: false,
+    status: "running",
+    autoSnapshots: false,
+    hashAttribute: "id",
+    hashVersion: 2,
+    datasource: "ds_1",
+    exposureQueryId: "eq_1",
+    variations,
+    phases,
+  });
 });
 
-const run = async (snapshot: ReturnType<typeof snapshotOnPhase>) => {
-  findSnapshotById.mockResolvedValue(snapshot);
-  canReadSnapshot.mockResolvedValue(true);
-  getExperimentById.mockResolvedValue(experiment);
-  validateReportDimension.mockResolvedValue(undefined);
-  createExperimentSnapshotModel.mockResolvedValue(undefined);
-  createReport.mockImplementation(async (_org, data) => ({
-    ...data,
-    id: "rep_1",
-  }));
-  getContextFromReq.mockReturnValue({
-    org: { id: "org_1" },
-    permissions: {
-      canCreateReport: () => true,
-      throwPermissionError: () => {},
-    },
-  });
-
-  const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
-  await postReportFromSnapshot(
-    {
-      body: {},
-      params: { snapshot: snapshot.id },
-      userId: "u_1",
-      audit: jest.fn(),
-    } as unknown as Parameters<typeof postReportFromSnapshot>[0],
-    res as unknown as Response,
-  );
-  return createReport.mock.calls[0][1].experimentAnalysisSettings;
+const createFrom = async (phase: number) => {
+  await seedSnapshot("snp_src", phase);
+  const r = res();
+  await postReportFromSnapshot(req({ params: { snapshot: "snp_src" } }), r);
+  return r.json.mock.calls[0][0].report;
 };
-
-afterEach(() => jest.clearAllMocks());
 
 describe("postReportFromSnapshot analysis window", () => {
   it("bounds an ended phase at its end date even while the experiment runs", async () => {
-    const settings = await run(snapshotOnPhase(0));
+    const report = await createFrom(0);
 
-    expect(settings.dateStarted).toEqual(experiment.phases[0].dateStarted);
+    expect(report.experimentMetadata.phaseIndex).toBe(0);
+    expect(report.experimentAnalysisSettings.dateStarted).toEqual(
+      PHASE_0_START,
+    );
     // Without this the report reads through today and mixes in phase 1.
-    expect(settings.dateEnded).toEqual(PHASE_0_END);
+    expect(report.experimentAnalysisSettings.dateEnded).toEqual(PHASE_0_END);
   });
 
   it("leaves the running latest phase open-ended", async () => {
-    const settings = await run(snapshotOnPhase(1));
+    const report = await createFrom(1);
 
-    expect(settings.dateStarted).toEqual(experiment.phases[1].dateStarted);
-    expect(settings.dateEnded).toBeUndefined();
+    expect(report.experimentMetadata.phaseIndex).toBe(1);
+    expect(report.experimentAnalysisSettings.dateEnded).toBeUndefined();
+  });
+});
+
+describe("putReport phase targeting", () => {
+  const editCoverage = async (storePhaseIndex: boolean) => {
+    const created = await createFrom(0);
+    if (!storePhaseIndex) {
+      await collection("reports").updateOne(
+        { id: created.id },
+        { $unset: { "experimentMetadata.phaseIndex": "" } },
+      );
+    }
+
+    await putReport(
+      req({
+        params: { id: created.id },
+        body: {
+          experimentMetadata: {
+            phases: phases.map(() => ({ coverage: 0.25 })),
+          },
+        },
+      }),
+      res(),
+    );
+    return collection("reports").findOne({ id: created.id });
+  };
+
+  it("edits the phase the report analyzes, not the last one", async () => {
+    const saved = await editCoverage(true);
+
+    expect(saved?.experimentMetadata.phases[0].coverage).toBe(0.25);
+    expect(saved?.experimentMetadata.phases[1].coverage).toBe(0.8);
+  });
+
+  it("falls back to the snapshot's phase when none is stored", async () => {
+    const saved = await editCoverage(false);
+
+    expect(saved?.experimentMetadata.phases[0].coverage).toBe(0.25);
+    expect(saved?.experimentMetadata.phases[1].coverage).toBe(0.8);
   });
 });

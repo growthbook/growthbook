@@ -1437,6 +1437,21 @@ export type SnapshotRunStatus = {
 };
 
 /** Run status of snapshots from any organization, without their results. */
+// Lets a list endpoint resolve many reports' phases without loading snapshots.
+export async function findSnapshotPhasesByIds(
+  context: Context,
+  ids: string[],
+): Promise<Map<string, number>> {
+  if (!ids.length) return new Map();
+  const docs = await ExperimentSnapshotModel.find(
+    { organization: context.org.id, id: { $in: ids } },
+    { id: 1, phase: 1 },
+  )
+    .lean<Pick<ExperimentSnapshotInterface, "id" | "phase">[]>()
+    .exec();
+  return new Map(docs.map((d) => [d.id, d.phase]));
+}
+
 export async function dangerousFindSnapshotStatusesByIds(
   ids: string[],
 ): Promise<SnapshotRunStatus[]> {

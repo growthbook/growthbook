@@ -1,380 +1,383 @@
+import mongoose from "mongoose";
 import request from "supertest";
-import { getExperimentById } from "back-end/src/models/ExperimentModel";
-import {
-  findSnapshotById,
-  getLatestSuccessfulSnapshot,
-} from "back-end/src/models/ExperimentSnapshotModel";
-import {
-  createReport,
-  getReportById,
-  updateReport,
-} from "back-end/src/models/ReportModel";
-import { getMetricMap } from "back-end/src/models/MetricModel";
-import { getFactTableMap } from "back-end/src/models/FactTableModel";
-import {
-  assertCanUpdateReport,
-  assertValidReportClusterConfig,
-  createReportSnapshot,
-} from "back-end/src/services/reports";
-import { validateReportDimension } from "back-end/src/services/snapshotDimension";
-import {
-  resolveOwnerEmail,
-  resolveOwnerToUserId,
-} from "back-end/src/services/owner";
-import { getExposureQueriesForDatasource } from "back-end/src/services/assignmentQuerySelection";
+import type { OrganizationInterface } from "shared/types/organization";
+import { ReqContextClass } from "back-end/src/services/context";
+import { snapshotFactory } from "back-end/test/factories/Snapshot.factory";
+import { createReportSnapshot } from "back-end/src/services/reports";
 import { setupApp } from "./api.setup";
 
-jest.mock("back-end/src/models/ExperimentModel", () => ({
-  getExperimentById: jest.fn(),
-}));
-
-jest.mock("back-end/src/models/ExperimentSnapshotModel", () => ({
-  findSnapshotById: jest.fn(),
-  getLatestSuccessfulSnapshot: jest.fn(),
-}));
-
-jest.mock("back-end/src/models/ReportModel", () => ({
-  createReport: jest.fn(),
-  getReportById: jest.fn(),
-  updateReport: jest.fn(),
-}));
-
-jest.mock("back-end/src/models/MetricModel", () => ({
-  getMetricMap: jest.fn(),
-}));
-
-jest.mock("back-end/src/models/FactTableModel", () => ({
-  getFactTableMap: jest.fn(),
-}));
-
-// getReportPhaseIndex stays real — it is the resolver under test.
+// The only external edge: this one runs warehouse queries.
 jest.mock("back-end/src/services/reports", () => ({
   ...jest.requireActual("back-end/src/services/reports"),
   createReportSnapshot: jest.fn(),
-  assertCanUpdateReport: jest.fn(),
-  assertValidReportClusterConfig: jest.fn(),
 }));
 
-jest.mock("back-end/src/services/snapshotDimension", () => ({
-  validateReportDimension: jest.fn(),
-}));
+const ORG_ID = "org_reports_phase";
+const EXP_ID = "exp_phase";
+const USER = { id: "u_admin", email: "admin@example.com", name: "Admin" };
 
-jest.mock("back-end/src/services/owner", () => ({
-  resolveOwnerEmail: jest.fn(),
-  resolveOwnerToUserId: jest.fn(),
-}));
-
-jest.mock("back-end/src/services/assignmentQuerySelection", () => ({
-  getExposureQueriesForDatasource: jest.fn(),
-}));
-
-describe("reports API phase selection", () => {
-  const { app, setReqContext } = setupApp();
-
-  const org = { id: "org" };
-
-  // Phase 0 ran two variations; phase 1 added a third and re-split traffic.
-  // Every assertion below turns on which of these two rows is used.
-  const PHASE_0_WEIGHTS = [0.5, 0.5];
-  const PHASE_1_WEIGHTS = [0.34, 0.33, 0.33];
-
-  const variations = [
-    { id: "var_control", key: "0", name: "Control" },
-    { id: "var_1", key: "1", name: "Model 1" },
-    { id: "var_2", key: "2", name: "Model 2" },
-  ];
-
-  const phases = [
+const org = {
+  id: ORG_ID,
+  name: "Reports",
+  ownerEmail: USER.email,
+  url: "",
+  dateCreated: new Date("2026-01-01"),
+  invites: [],
+  members: [
     {
-      name: "Phase 0",
-      dateStarted: new Date("2026-01-01"),
-      dateEnded: new Date("2026-02-01"),
-      coverage: 1,
-      variationWeights: PHASE_0_WEIGHTS,
+      id: USER.id,
+      role: "admin",
+      limitAccessByEnvironment: false,
+      environments: [],
     },
-    {
-      name: "Phase 1",
-      dateStarted: new Date("2026-02-01"),
-      coverage: 1,
-      variationWeights: PHASE_1_WEIGHTS,
-    },
-  ];
+  ],
+  settings: {},
+} as unknown as OrganizationInterface;
 
-  const experiment = {
-    id: "exp_1",
-    organization: org.id,
+// Phase 0 ran two variations and ended; phase 1 added a third and still runs.
+// Every assertion turns on which of these two rows is used.
+const PHASE_0_WEIGHTS = [0.5, 0.5];
+const PHASE_1_WEIGHTS = [0.34, 0.33, 0.33];
+const PHASE_0_START = new Date("2026-01-01");
+const PHASE_0_END = new Date("2026-02-01");
+
+const variations = [
+  { id: "var_control", key: "0", name: "Control", screenshots: [] },
+  { id: "var_1", key: "1", name: "Model 1", screenshots: [] },
+  { id: "var_2", key: "2", name: "Model 2", screenshots: [] },
+];
+
+const phases = [
+  {
+    name: "Phase 0",
+    reason: "",
+    condition: "",
+    dateStarted: PHASE_0_START,
+    dateEnded: PHASE_0_END,
+    coverage: 1,
+    variationWeights: PHASE_0_WEIGHTS,
+  },
+  {
+    name: "Phase 1",
+    reason: "",
+    condition: "",
+    dateStarted: PHASE_0_END,
+    coverage: 1,
+    variationWeights: PHASE_1_WEIGHTS,
+  },
+];
+
+const { app, setReqContext } = setupApp();
+const collection = (name: string) => mongoose.connection.db!.collection(name);
+
+const seedExperiment = () =>
+  collection("experiments").insertOne({
+    id: EXP_ID,
+    organization: ORG_ID,
+    trackingKey: EXP_ID,
     name: "My Experiment",
     type: "standard",
+    owner: USER.id,
+    project: "",
+    hypothesis: "",
+    description: "",
+    tags: [],
+    dateCreated: new Date(),
+    dateUpdated: new Date(),
+    archived: false,
     status: "running",
-    trackingKey: "my-experiment",
+    autoSnapshots: false,
+    hashAttribute: "id",
+    hashVersion: 2,
     datasource: "ds_1",
+    exposureQueryId: "user",
     variations,
     phases,
-  };
-
-  const experimentMetadata = (phaseIndex?: number) => ({
-    type: "standard" as const,
-    ...(phaseIndex === undefined ? {} : { phaseIndex }),
-    phases,
-    variations,
   });
 
-  const reportDoc = (phaseIndex?: number) => ({
+// `type` is what getSnapshotType would have stored for that phase: a non-latest
+// phase's analyses are "exploratory", the running phase's are "standard".
+const seedSnapshot = (
+  id: string,
+  phase: number,
+  type: "standard" | "exploratory",
+) =>
+  collection("experimentsnapshots").insertOne(
+    snapshotFactory.build({
+      id,
+      organization: ORG_ID,
+      experiment: EXP_ID,
+      phase,
+      type,
+      status: "success",
+    }),
+  );
+
+const seedReport = (fields: Record<string, unknown>) =>
+  collection("reports").insertOne({
     id: "rep_1",
-    organization: org.id,
-    type: "experiment-snapshot" as const,
+    organization: ORG_ID,
+    userId: USER.id,
+    type: "experiment-snapshot",
     uid: "uid_1",
-    shareLevel: "organization" as const,
-    editLevel: "organization" as const,
+    shareLevel: "organization",
+    editLevel: "organization",
     title: "A report",
     description: "",
     runStarted: null,
     dateCreated: new Date(),
     dateUpdated: new Date(),
-    experimentId: experiment.id,
-    userId: "u_1",
-    snapshot: "snp_1",
-    experimentMetadata: experimentMetadata(phaseIndex),
-    experimentAnalysisSettings: { datasource: "ds_1", trackingKey: "my-exp" },
+    experimentId: EXP_ID,
+    snapshot: "snp_report",
+    experimentAnalysisSettings: { datasource: "ds_1", trackingKey: EXP_ID },
+    ...fields,
   });
 
-  const grantAll = () =>
-    setReqContext({
+const metadata = (phaseIndex?: number) => ({
+  type: "standard",
+  ...(phaseIndex === undefined ? {} : { phaseIndex }),
+  phases,
+  variations: variations.map(({ id, key, name }) => ({ id, key, name })),
+});
+
+const storedReport = async (id = "rep_1") =>
+  collection("reports").findOne({ id });
+
+beforeEach(async () => {
+  setReqContext(
+    new ReqContextClass({
       org,
-      actingUserId: "u_1",
-      permissions: {
-        canCreateReport: () => true,
-        canUpdateReport: () => true,
-        canReadSingleProjectResource: () => true,
-        throwPermissionError: () => {
-          throw new Error("permission error");
-        },
-      },
-    });
-
-  beforeEach(() => {
-    grantAll();
-    resolveOwnerToUserId.mockResolvedValue("u_1");
-    resolveOwnerEmail.mockImplementation(async (r) => r);
-    getExposureQueriesForDatasource.mockResolvedValue([]);
-    getMetricMap.mockResolvedValue(new Map());
-    getFactTableMap.mockResolvedValue(new Map());
-    validateReportDimension.mockResolvedValue(undefined);
-    assertValidReportClusterConfig.mockResolvedValue(undefined);
-    updateReport.mockResolvedValue(undefined);
-    createReport.mockImplementation(async (_orgId, data) => ({
-      ...data,
-      id: "rep_1",
-      organization: _orgId,
-      uid: "uid_1",
-      dateCreated: new Date(),
-      dateUpdated: new Date(),
-    }));
-    createReportSnapshot.mockResolvedValue({
-      id: "snp_new",
-      phase: 0,
-      status: "running",
-    });
+      auditUser: { type: "api_key", apiKey: "key_test" },
+      user: USER,
+      role: "admin",
+    }),
+  );
+  // No datasource is seeded, so the real createReportSnapshot would throw.
+  createReportSnapshot.mockResolvedValue({
+    id: "snp_new",
+    phase: 0,
+    status: "running",
   });
+  await seedExperiment();
+});
 
+describe("reports API phase selection", () => {
   describe("POST /reports", () => {
-    it("builds the report from the requested phase, not the latest", async () => {
-      getExperimentById.mockResolvedValue(experiment);
-      getLatestSuccessfulSnapshot.mockResolvedValue({
-        id: "snp_1",
-        phase: 0,
-        status: "success",
-        settings: {},
-      });
+    it("picks the requested phase's snapshot and stores that phase", async () => {
+      await seedSnapshot("snp_p0", 0, "exploratory");
+      await seedSnapshot("snp_p1", 1, "standard");
 
-      const response = await request(app)
+      const res = await request(app)
         .post("/api/v1/reports")
-        .send({ experimentId: experiment.id, phase: 0 })
-        .set("Authorization", "Bearer foo");
+        .set("Authorization", "Bearer foo")
+        .send({ experimentId: EXP_ID, phase: 0 });
 
-      expect(response.status).toBe(200);
+      expect(res.status).toBe(200);
 
-      // Phase 0 is not the latest, and analyses of an older phase are stored
-      // as "exploratory", so the lookup must not filter them out.
-      expect(getLatestSuccessfulSnapshot).toHaveBeenCalledWith(
-        expect.objectContaining({ phase: 0, type: undefined }),
+      const saved = await storedReport(res.body.report.id);
+      expect(saved?.snapshot).toBe("snp_new");
+      expect(saved?.experimentMetadata.phaseIndex).toBe(0);
+      expect(saved?.experimentAnalysisSettings.dateStarted).toEqual(
+        PHASE_0_START,
+      );
+      expect(saved?.experimentAnalysisSettings.dateEnded).toEqual(PHASE_0_END);
+
+      // The phase-0 snapshot is "exploratory", so a "standard" filter would
+      // have found nothing and the request would have failed.
+      expect(createReportSnapshot).toHaveBeenCalledWith(
+        expect.objectContaining({
+          previousSnapshot: expect.objectContaining({ id: "snp_p0", phase: 0 }),
+        }),
       );
 
-      expect(createReport.mock.calls[0][1].experimentMetadata).toMatchObject({
-        phaseIndex: 0,
-      });
-
-      const saved = createReport.mock.calls[0][1].experimentAnalysisSettings;
-      expect(saved.dateStarted).toEqual(phases[0].dateStarted);
-      expect(saved.dateEnded).toEqual(phases[0].dateEnded);
-
-      expect(response.body.report.experimentMetadata.phaseIndex).toBe(0);
+      expect(res.body.report.experimentMetadata.phaseIndex).toBe(0);
       expect(
-        response.body.report.experimentMetadata.variations.map((v) => v.weight),
+        res.body.report.experimentMetadata.variations.map((v) => v.weight),
       ).toEqual(PHASE_0_WEIGHTS.concat(0));
     });
 
-    it("defaults to the latest phase and only its standard snapshots", async () => {
-      getExperimentById.mockResolvedValue(experiment);
-      getLatestSuccessfulSnapshot.mockResolvedValue({
-        id: "snp_1",
-        phase: 1,
-        status: "success",
-        settings: {},
-      });
+    it("defaults to the latest phase and leaves it open-ended", async () => {
+      await seedSnapshot("snp_p0", 0, "exploratory");
+      await seedSnapshot("snp_p1", 1, "standard");
 
-      const response = await request(app)
+      const res = await request(app)
         .post("/api/v1/reports")
-        .send({ experimentId: experiment.id })
-        .set("Authorization", "Bearer foo");
+        .set("Authorization", "Bearer foo")
+        .send({
+          experimentId: EXP_ID,
+        });
 
-      expect(response.status).toBe(200);
-      expect(getLatestSuccessfulSnapshot).toHaveBeenCalledWith(
-        expect.objectContaining({ phase: 1, type: "standard" }),
+      expect(res.status).toBe(200);
+      expect(createReportSnapshot).toHaveBeenCalledWith(
+        expect.objectContaining({
+          previousSnapshot: expect.objectContaining({ id: "snp_p1", phase: 1 }),
+        }),
       );
-      expect(response.body.report.experimentMetadata.phaseIndex).toBe(1);
-      expect(
-        response.body.report.experimentMetadata.variations.map((v) => v.weight),
-      ).toEqual(PHASE_1_WEIGHTS);
 
-      // The running latest phase is open-ended, so the analysis must stay
-      // open-ended too — dropping the stopped-status guard must not bound it.
+      const saved = await storedReport(res.body.report.id);
+      expect(saved?.experimentMetadata.phaseIndex).toBe(1);
+      // The running latest phase has no end, so the analysis must not get one.
+      expect(saved?.experimentAnalysisSettings.dateEnded).toBeUndefined();
       expect(
-        createReport.mock.calls[0][1].experimentAnalysisSettings.dateEnded,
-      ).toBeUndefined();
+        res.body.report.experimentMetadata.variations.map((v) => v.weight),
+      ).toEqual(PHASE_1_WEIGHTS);
     });
 
-    it("looks the latest phase up the same way whether or not it was named", async () => {
-      getExperimentById.mockResolvedValue(experiment);
-      getLatestSuccessfulSnapshot.mockResolvedValue({
-        id: "snp_1",
-        phase: 1,
-        status: "success",
-        settings: {},
-      });
+    it("ignores another phase's snapshot when the latest has none", async () => {
+      await seedSnapshot("snp_p0", 0, "exploratory");
 
-      for (const body of [
-        { experimentId: experiment.id },
-        { experimentId: experiment.id, phase: 1 },
-      ]) {
-        getLatestSuccessfulSnapshot.mockClear();
-        const response = await request(app)
-          .post("/api/v1/reports")
-          .send(body)
-          .set("Authorization", "Bearer foo");
+      const res = await request(app)
+        .post("/api/v1/reports")
+        .set("Authorization", "Bearer foo")
+        .send({ experimentId: EXP_ID });
 
-        expect(response.status).toBe(200);
-        expect(getLatestSuccessfulSnapshot).toHaveBeenCalledWith(
-          expect.objectContaining({ phase: 1, type: "standard" }),
-        );
-      }
+      expect(res.status).toBe(400);
+      expect(res.body.message).toMatch(
+        /No existing snapshot found for phase 1/,
+      );
     });
 
     it("rejects a phase the experiment does not have", async () => {
-      getExperimentById.mockResolvedValue(experiment);
+      await seedSnapshot("snp_p1", 1, "standard");
 
-      const response = await request(app)
+      const res = await request(app)
         .post("/api/v1/reports")
-        .send({ experimentId: experiment.id, phase: 5 })
-        .set("Authorization", "Bearer foo");
+        .set("Authorization", "Bearer foo")
+        .send({ experimentId: EXP_ID, phase: 5 });
 
-      expect(response.status).toBe(400);
-      expect(response.body).toMatchObject({ message: "Phase 5 not found" });
-      expect(getLatestSuccessfulSnapshot).not.toHaveBeenCalled();
+      expect(res.status).toBe(400);
+      expect(res.body.message).toBe("Phase 5 not found");
+    });
+
+    it("rejects a phase that is not a non-negative integer", async () => {
+      for (const phase of [-1, 1.5, "0"]) {
+        const res = await request(app)
+          .post("/api/v1/reports")
+          .set("Authorization", "Bearer foo")
+          .send({ experimentId: EXP_ID, phase });
+        expect(res.status).toBe(400);
+        expect(res.body.message).toContain("[phase]");
+      }
     });
   });
 
   describe("GET /reports/:id", () => {
-    it("reads weights from the snapshot's phase for a report saved without an index", async () => {
-      getReportById.mockResolvedValue(reportDoc(undefined));
-      getExperimentById.mockResolvedValue(experiment);
-      findSnapshotById.mockResolvedValue({
-        id: "snp_1",
-        phase: 0,
-        status: "running",
-      });
+    it("reports the stored phase's weights", async () => {
+      await seedReport({ experimentMetadata: metadata(0) });
 
-      const response = await request(app)
+      const res = await request(app)
         .get("/api/v1/reports/rep_1")
         .set("Authorization", "Bearer foo");
 
-      expect(response.status).toBe(200);
-      expect(response.body.report.experimentMetadata.phaseIndex).toBe(0);
+      expect(res.status).toBe(200);
+      expect(res.body.report.experimentMetadata.phaseIndex).toBe(0);
       expect(
-        response.body.report.experimentMetadata.variations.map((v) => v.weight),
+        res.body.report.experimentMetadata.variations.map((v) => v.weight),
+      ).toEqual(PHASE_0_WEIGHTS.concat(0));
+    });
+
+    it("falls back to the snapshot's phase when none is stored", async () => {
+      await seedSnapshot("snp_report", 0, "exploratory");
+      await seedReport({ experimentMetadata: metadata(undefined) });
+
+      const res = await request(app)
+        .get("/api/v1/reports/rep_1")
+        .set("Authorization", "Bearer foo");
+
+      expect(res.status).toBe(200);
+      expect(res.body.report.experimentMetadata.phaseIndex).toBe(0);
+      expect(
+        res.body.report.experimentMetadata.variations.map((v) => v.weight),
       ).toEqual(PHASE_0_WEIGHTS.concat(0));
     });
   });
 
   describe("PUT /reports/:id/settings", () => {
     it("merges coverage and weights into the phase the report analyzes", async () => {
-      const report = reportDoc(0);
-      getReportById.mockResolvedValue(report);
-      assertCanUpdateReport.mockResolvedValue(experiment);
-      findSnapshotById.mockResolvedValue({
-        id: "snp_1",
-        phase: 0,
-        status: "running",
-      });
+      await seedReport({ experimentMetadata: metadata(0) });
 
-      const response = await request(app)
+      const res = await request(app)
         .put("/api/v1/reports/rep_1/settings")
-        .send({
-          coverage: 0.5,
-          variations: [{ id: "var_1", weight: 0.4 }],
-        })
-        .set("Authorization", "Bearer foo");
+        .set("Authorization", "Bearer foo")
+        .send({ coverage: 0.25, variations: [{ id: "var_1", weight: 0.4 }] });
 
-      expect(response.status).toBe(200);
+      expect(res.status).toBe(200);
 
-      const saved = updateReport.mock.calls[0][2].experimentMetadata;
-      expect(saved.phases[0].coverage).toBe(0.5);
-      expect(saved.phases[0].variationWeights).toEqual([0.5, 0.4]);
-
-      // The untouched phase must survive byte-for-byte: writing here is the
-      // silent no-op this endpoint used to perform on a non-latest report.
-      expect(saved.phases[1]).toEqual(phases[1]);
+      const saved = await storedReport();
+      expect(saved?.experimentMetadata.phases[0].coverage).toBe(0.25);
+      expect(saved?.experimentMetadata.phases[0].variationWeights).toEqual([
+        0.5, 0.4,
+      ]);
+      // The refresh reads only the analyzed phase, so the other must not move.
+      expect(saved?.experimentMetadata.phases[1].coverage).toBe(1);
+      expect(saved?.experimentMetadata.phases[1].variationWeights).toEqual(
+        PHASE_1_WEIGHTS,
+      );
     });
 
-    it("falls back to the snapshot's phase for a report saved without an index", async () => {
-      getReportById.mockResolvedValue(reportDoc(undefined));
-      assertCanUpdateReport.mockResolvedValue(experiment);
-      findSnapshotById.mockResolvedValue({
-        id: "snp_1",
-        phase: 0,
-        status: "running",
-      });
+    it("falls back to the snapshot's phase when none is stored", async () => {
+      await seedSnapshot("snp_report", 0, "exploratory");
+      await seedReport({ experimentMetadata: metadata(undefined) });
 
-      const response = await request(app)
+      const res = await request(app)
         .put("/api/v1/reports/rep_1/settings")
-        .send({ coverage: 0.25 })
-        .set("Authorization", "Bearer foo");
+        .set("Authorization", "Bearer foo")
+        .send({ coverage: 0.25 });
 
-      expect(response.status).toBe(200);
+      expect(res.status).toBe(200);
 
-      const saved = updateReport.mock.calls[0][2].experimentMetadata;
-      expect(saved.phases[0].coverage).toBe(0.25);
-      expect(saved.phases[1]).toEqual(phases[1]);
+      const saved = await storedReport();
+      expect(saved?.experimentMetadata.phases[0].coverage).toBe(0.25);
+      expect(saved?.experimentMetadata.phases[1].coverage).toBe(1);
     });
 
-    it("writes to the last phase when neither the report nor a snapshot names one", async () => {
-      getReportById.mockResolvedValue({
-        ...reportDoc(undefined),
+    it("writes to the last phase when nothing names one", async () => {
+      await seedReport({
+        experimentMetadata: metadata(undefined),
         snapshot: "",
       });
-      assertCanUpdateReport.mockResolvedValue(experiment);
 
-      const response = await request(app)
+      const res = await request(app)
         .put("/api/v1/reports/rep_1/settings")
-        .send({ coverage: 0.25 })
+        .set("Authorization", "Bearer foo")
+        .send({ coverage: 0.25 });
+
+      expect(res.status).toBe(200);
+
+      const saved = await storedReport();
+      expect(saved?.experimentMetadata.phases[1].coverage).toBe(0.25);
+      expect(saved?.experimentMetadata.phases[0].coverage).toBe(1);
+    });
+  });
+
+  describe("GET /reports", () => {
+    it("agrees with GET /reports/:id when no phase is stored", async () => {
+      await seedSnapshot("snp_report", 0, "exploratory");
+      await seedReport({ experimentMetadata: metadata(undefined) });
+
+      const list = await request(app)
+        .get(`/api/v1/reports?experimentId=${EXP_ID}`)
+        .set("Authorization", "Bearer foo");
+      const one = await request(app)
+        .get("/api/v1/reports/rep_1")
         .set("Authorization", "Bearer foo");
 
-      expect(response.status).toBe(200);
+      expect(list.body.reports[0].experimentMetadata).toEqual(
+        one.body.report.experimentMetadata,
+      );
+      expect(list.body.reports[0].experimentMetadata.phaseIndex).toBe(0);
+    });
 
-      const saved = updateReport.mock.calls[0][2].experimentMetadata;
-      expect(saved.phases[1].coverage).toBe(0.25);
-      expect(saved.phases[0]).toEqual(phases[0]);
-      expect(findSnapshotById).not.toHaveBeenCalled();
+    it("returns the stored phase without loading a snapshot", async () => {
+      await seedReport({ experimentMetadata: metadata(0) });
+
+      const res = await request(app)
+        .get(`/api/v1/reports?experimentId=${EXP_ID}`)
+        .set("Authorization", "Bearer foo");
+
+      expect(res.status).toBe(200);
+      expect(res.body.reports).toHaveLength(1);
+      expect(res.body.reports[0].experimentMetadata.phaseIndex).toBe(0);
     });
   });
 });

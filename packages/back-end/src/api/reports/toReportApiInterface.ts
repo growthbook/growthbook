@@ -11,7 +11,7 @@ import { getReportPhaseIndex } from "back-end/src/services/reports";
 export async function toReportApiInterface(
   context: ReqContext | ApiReqContext,
   report: ReportInterface,
-  snapshot?: ExperimentSnapshotInterface | null,
+  snapshot?: Partial<ExperimentSnapshotInterface> | null,
 ): Promise<ApiReport> {
   // Reports persisted before share controls existed have undefined shareLevel.
   // Treat those as "private" in the API surface so we never silently expose them.

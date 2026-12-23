@@ -607,10 +607,7 @@ export async function createReportSnapshot({
   return snapshot;
 }
 
-// getSnapshotType stores any analysis of a non-latest phase as "exploratory",
-// so filtering those to "standard" would hide every snapshot of that phase.
-// Keyed on the phase itself, not on how the caller named it, so the same
-// phase resolves the same way through every entry point.
+// Non-latest phases are stored as "exploratory", so "standard" hides them.
 export function reportBaseSnapshotType(
   phaseIndex: number,
   phaseCount: number,
@@ -618,11 +615,10 @@ export function reportBaseSnapshotType(
   return phaseIndex === phaseCount - 1 ? "standard" : undefined;
 }
 
-// Reports saved before the index was recorded fall back to their snapshot's
-// phase, which is what the report UI already reads.
+// Reports saved before the index was recorded fall back to their snapshot.
 export function getReportPhaseIndex(
   report: ExperimentSnapshotReportInterface,
-  snapshot?: ExperimentSnapshotInterface | null,
+  snapshot?: { phase?: number } | null,
 ): number | undefined {
   return report.experimentMetadata?.phaseIndex ?? snapshot?.phase;
 }

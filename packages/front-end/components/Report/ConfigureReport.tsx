@@ -1,5 +1,6 @@
 import { HoldoutInterfaceStringDates } from "shared/validators";
 import { ExperimentSnapshotReportInterface } from "shared/types/report";
+import { ExperimentSnapshotInterface } from "shared/types/experiment-snapshot";
 import {
   getExposureQueryIdentifierTypes,
   resolveAnalysisIdentifierType,
@@ -59,12 +60,14 @@ type TabOptions = "overview" | "metrics" | "analysis" | "variations";
 const NO_METRICS: string[] = [];
 export default function ConfigureReport({
   report,
+  snapshot,
   mutate,
   close,
   canEdit,
   runQueriesButtonRef,
 }: {
   report: ExperimentSnapshotReportInterface;
+  snapshot?: ExperimentSnapshotInterface;
   mutate: () => Promise<unknown> | unknown;
   close: () => void;
   canEdit?: boolean;
@@ -165,6 +168,10 @@ export default function ConfigureReport({
   });
 
   const latestPhaseIndex = (experiment?.phases?.length ?? 1) - 1;
+  // Must match how putReport resolves the phase, or the save targets a
+  // different row than the form edited.
+  const reportPhaseIndex =
+    report.experimentMetadata.phaseIndex ?? snapshot?.phase ?? latestPhaseIndex;
 
   const datasource = experiment?.datasource
     ? getDatasourceById(experiment.datasource)
@@ -943,7 +950,7 @@ export default function ConfigureReport({
             coverageTooltip="Used to compute scaled impact (Difference type: scaled)"
             setWeight={(i, weight) => {
               form.setValue(
-                `experimentMetadata.phases.${latestPhaseIndex}.variationWeights.${i}`,
+                `experimentMetadata.phases.${reportPhaseIndex}.variationWeights.${i}`,
                 weight,
               );
             }}
@@ -954,7 +961,7 @@ export default function ConfigureReport({
                   name: v.name,
                   weight:
                     form.watch(
-                      `experimentMetadata.phases.${latestPhaseIndex}.variationWeights.${i}`,
+                      `experimentMetadata.phases.${reportPhaseIndex}.variationWeights.${i}`,
                     ) ?? 0,
                   id: v.id,
                 };
@@ -976,11 +983,11 @@ export default function ConfigureReport({
                 }),
               );
               form.setValue(
-                `experimentMetadata.phases.${latestPhaseIndex}.variationWeights`,
+                `experimentMetadata.phases.${reportPhaseIndex}.variationWeights`,
                 v.map((v) => v.weight),
               );
               form.setValue(
-                `experimentMetadata.phases.${latestPhaseIndex}.variations`,
+                `experimentMetadata.phases.${reportPhaseIndex}.variations`,
                 v.map((data) => ({
                   id: data.id,
                   status: "active" as const,
@@ -988,11 +995,11 @@ export default function ConfigureReport({
               );
             }}
             coverage={form.watch(
-              `experimentMetadata.phases.${latestPhaseIndex}.coverage`,
+              `experimentMetadata.phases.${reportPhaseIndex}.coverage`,
             )}
             setCoverage={(c) =>
               form.setValue(
-                `experimentMetadata.phases.${latestPhaseIndex}.coverage`,
+                `experimentMetadata.phases.${reportPhaseIndex}.coverage`,
                 c,
               )
             }
