@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { Flex } from "@radix-ui/themes";
 import { TextField } from "@/ui/TextField";
 import HelperText from "@/ui/HelperText";
@@ -27,8 +27,9 @@ export function NumberInput({
   onChange: (v: number) => void;
 }) {
   const errorId = useId();
-  const [text, setText] = useState(String(value));
-  useEffect(() => setText(String(value)), [value]);
+  // What's typed while editing; otherwise the value
+  const [draft, setDraft] = useState<string | null>(null);
+  const text = draft ?? String(value);
   const isValid = (t: string) =>
     t.trim() !== "" &&
     Number.isInteger(Number(t)) &&
@@ -51,10 +52,10 @@ export function NumberInput({
         aria-describedby={valid ? undefined : errorId}
         inputClassName={valid ? undefined : "error"}
         onChange={(e) => {
-          setText(e.target.value);
+          setDraft(e.target.value);
           if (isValid(e.target.value)) onChange(Number(e.target.value));
         }}
-        onBlur={() => setText(String(value))}
+        onBlur={() => setDraft(null)}
       />
       {suffix ? <Text color="text-mid">{suffix}</Text> : null}
       {!valid ? (
