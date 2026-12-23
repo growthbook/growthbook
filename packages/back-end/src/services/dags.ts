@@ -3,15 +3,18 @@ import { ApiReqContext } from "back-end/types/api";
 
 /** The state of a node whose target exists. */
 export type DagNodeFoundState =
-  | { status: "queued" }
+  // createdAt: what a retry's delay is counted from
+  | { status: "queued"; createdAt: Date | null }
   | { status: "success" }
   // stalled: started, but its handler judges it will never progress
   | { status: "running"; stalled: boolean }
   | { status: "error"; retryable: boolean };
 
 export type DagNodeState =
-  | DagNodeFoundState
-  // missing: the node's target was looked up and no longer exists
+  | Exclude<DagNodeFoundState, { status: "queued" }>
+  | { status: "queued"; deferred: boolean }
+  // The node points at a retry whose target is not stored yet
+  | { status: "reserved" }
   | { status: "missing" };
 
 export type DagAction =
@@ -25,24 +28,74 @@ export type DagAction =
 
 export type DagNodeAction = Exclude<DagAction["type"], "done">;
 
+export type DagActionResult =
+  // The target's state changed, so the DAG is checked again at once
+  | "completed"
+  | "skipped"
+  // The target cannot start yet. It stays queued and is tried again later.
+  | "blocked"
+  | { running: Promise<void> };
+
+type DagNodeActionArgs = {
+  context: ApiReqContext;
+  dag: DagInterface;
+  node: DagNode;
+};
+
+/** How a node type creates another attempt. The DAG job does the rest. */
+export type DagNodeRetries = {
+  newTargetId: () => string;
+  /**
+   * Stores a queued copy of the failed target under the given ID. Another
+   * worker may have stored it already: that copy is kept and its date returned.
+   * Null when there is nothing left to retry.
+   */
+  createRetry: (args: {
+    context: ApiReqContext;
+    failedTargetId: string;
+    retryTargetId: string;
+  }) => Promise<{ createdAt: Date } | null>;
+};
+
 /** What a node type supplies so the DAG job can run its nodes. */
 export type DagNodeHandler = {
   // Takes no organization context: the sweep reads every active DAG.
   // Must return every target that exists, keyed by its ID: the job reads one
   // that is left out as missing, which ends what depends on it.
   dangerousGetFoundStates: (
-    targetIds: string[],
+    nodes: DagNode[],
   ) => Promise<Map<string, DagNodeFoundState>>;
   dangerousDropQueued: (targetId: string) => Promise<void>;
   actions: Record<
-    DagNodeAction,
-    (args: {
-      context: ApiReqContext;
-      dag: DagInterface;
-      node: DagNode;
-    }) => Promise<void>
+    Exclude<DagNodeAction, "retry">,
+    (args: DagNodeActionArgs) => Promise<DagActionResult>
   >;
+  // Null for a type that never reports a retryable error
+  retries: DagNodeRetries | null;
 };
+
+// A retry that started at once would spend every attempt on one short outage.
+export function getRetryStartAt(createdAt: Date, retryNumber: number): Date {
+  const seconds = retryNumber === 1 ? 10 : retryNumber === 2 ? 30 : 45;
+  return new Date(createdAt.getTime() + seconds * 1000);
+}
+
+export function getDagNodeState(
+  node: DagNode,
+  found: DagNodeFoundState | undefined,
+  now: Date,
+): DagNodeState {
+  if (!found) return { status: node.retryPending ? "reserved" : "missing" };
+  if (found.status !== "queued") return found;
+  const retryNumber = node.previousTargetIds.length;
+  return {
+    status: "queued",
+    deferred:
+      retryNumber > 0 &&
+      found.createdAt !== null &&
+      now < getRetryStartAt(found.createdAt, retryNumber),
+  };
+}
 
 /**
  * Throws unless node IDs are unique, every dependency is a node of the DAG,
@@ -98,6 +151,7 @@ export function getDagActions(
         return true;
       case "error":
         return !canRetry(node);
+      case "reserved":
       case "queued":
       case "running":
         return false;
@@ -112,6 +166,7 @@ export function getDagActions(
     const state = stateOf(node);
     switch (state.status) {
       case "queued": {
+        if (state.deferred) break;
         const succeeded = (id: string) => {
           const dependency = nodesById.get(id);
           return !!dependency && stateOf(dependency).status === "success";
@@ -128,6 +183,11 @@ export function getDagActions(
         }
         break;
       }
+      case "reserved":
+        // Resume this retry even when it is the last attempt allowed: it was
+        // counted against maxAttempts when it was reserved.
+        actions.push({ type: "retry", nodeId: node.id });
+        break;
       case "error":
         if (canRetry(node)) actions.push({ type: "retry", nodeId: node.id });
         break;
