@@ -41,7 +41,7 @@ const FACT_TABLE_SQL_HINT =
 
 const REJECTED_KEYS: Record<string, string> = {
   ignoreNulls:
-    'ignoreNulls is not supported on Fact Metrics. For a close match, use metricType "ratio" with denominator { factTableId, column: "$$distinctUsers", rowFilters: [{ operator: "!=", column, values: ["0"] }] }, with the Fact Table and column from the numerator.',
+    'ignoreNulls is not supported on Fact Metrics. For a close match, use metricType "ratio" with denominator { factTableId, column: "$$distinctUsers", rowFilters: [{ operator: "!=", column, values: ["0"] }] }, with the Fact Table and column from the numerator. If the numerator column is "$$count", leave out rowFilters.',
   sql: `sql is not supported on Fact Metrics. ${FACT_TABLE_SQL_HINT}`,
   sqlBuilder:
     "sqlBuilder is not supported on Fact Metrics. Create a Fact Table for the table (POST /api/v1/fact-tables) and set numerator.factTableId to its ID.",
