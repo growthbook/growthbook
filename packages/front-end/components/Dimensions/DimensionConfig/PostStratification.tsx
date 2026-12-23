@@ -18,7 +18,7 @@ import { isEqual, uniqBy } from "lodash";
 import { PiDotsSixVertical, PiWarningFill } from "react-icons/pi";
 import { PIPELINE_MODE_SUPPORTED_DATA_SOURCE_TYPES } from "shared/enterprise";
 import {
-  applyDimensionConfigChanges,
+  applyPostStratificationLists,
   DIMENSION_SETTINGS_BUDGET_VARIATIONS,
   getColumnsWithValues,
   getPrecomputedExposureDimensionKeys,
@@ -27,9 +27,9 @@ import {
   getExperimentDimensionColumn,
   getExperimentDimensionKey,
   MAX_PRECOMPUTED_DIMENSION_CELLS,
-  PostStratificationList,
 } from "shared/experiments";
 import { DEFAULT_POST_STRATIFICATION_ENABLED } from "shared/constants";
+import { PostStratificationList } from "shared/validators";
 import { DimensionInterface } from "shared/types/dimension";
 import {
   DataSourceInterfaceWithParams,
@@ -214,23 +214,10 @@ function PostStratificationContent({
       ),
     ),
   ];
-  // Turning pre-compute on would add the dimension to these lists too
-  const queriesToSave = queries.filter(
-    (q) =>
-      changedQueries.includes(q) ||
-      turnedOn.some((d) =>
-        getColumnsWithValues(q).has(getExperimentDimensionColumn(d)),
-      ),
-  );
   // Older Data Sources can repeat a query id, and a save takes one list per id
-  const postStratification: PostStratificationList[] = uniqBy(
-    queriesToSave,
-    "id",
-  ).map((q) => ({ exposureQueryId: q.id, dimensions: listOf(q) }));
-  const dimensionSettings = turnedOn.map((dimension) => ({
-    dimension,
-    precompute: true,
-  }));
+  const lists: PostStratificationList[] = uniqBy(changedQueries, "id").map(
+    (q) => ({ id: q.id, dimensions: listOf(q) }),
+  );
 
   const hasPipeline = datasourceHasWritablePipeline(
     datasource,
@@ -311,26 +298,20 @@ function PostStratificationContent({
               changedQueries={changedQueries}
               listOf={listOf}
               turnedOn={turnedOn}
-              after={
-                applyDimensionConfigChanges(
-                  settings,
-                  dimensionSettings,
-                  postStratification,
-                ).settings
-              }
+              after={applyPostStratificationLists(settings, lists, turnedOn)}
               hasIncrementalRefresh={hasIncrementalRefresh}
               close={() => setConfirming(false)}
               submit={async () => {
-                await apiCall(`/datasource/${datasource.id}/dimension-config`, {
-                  method: "PUT",
-                  body: JSON.stringify({
-                    dimensionSettings,
-                    postStratification: postStratification.map((l) => ({
-                      source: { type: "exposureQuery", id: l.exposureQueryId },
-                      dimensions: l.dimensions,
-                    })),
-                  }),
-                });
+                await apiCall(
+                  `/datasource/${datasource.id}/post-stratification`,
+                  {
+                    method: "PUT",
+                    body: JSON.stringify({
+                      queries: lists,
+                      precompute: turnedOn,
+                    }),
+                  },
+                );
                 navigationGuard.allowUnload();
                 await mutateDefinitions();
                 discard();

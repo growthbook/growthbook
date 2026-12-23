@@ -1,4 +1,4 @@
-import { cloneDeep, isEqual } from "lodash";
+import { cloneDeep, isEqual, partition, uniq } from "lodash";
 import {
   Dimension,
   ExperimentDimensionWithSpecifiedSlices,
@@ -19,10 +19,11 @@ import {
   DimensionValuesTraffic,
   DimensionValuesUpdate,
   dimensionTimingValidator,
-  PostStratificationListUpdate,
+  PostStratificationList,
 } from "shared/validators";
 import {
   applyDimensionConfigChanges,
+  applyPostStratificationLists,
   countDimensionLevels,
   countPrecomputedSqlDimensions,
   getColumnsWithValues,
@@ -42,7 +43,6 @@ import {
   MAX_PRECOMPUTED_DIMENSION_CELLS,
   inheritsDatasourceSqlDimensions,
   parseDimensionId,
-  PostStratificationList,
   precomputedDimensionsEnabled,
   syncExposureDimensionSettingsWithSavedValues,
   trimPrecomputedDimensionsToMaxCells,
@@ -1084,8 +1084,6 @@ export type DimensionConfigPlan = DimensionChangeChecks & {
   changes: DimensionConfigChange[];
   // Any explicit flag saves settings never saved, so derivation can't undo it
   confirms: boolean;
-  // A reorder changes no flag, so `changes` misses it
-  listsChanged: boolean;
   sqlUpdates: { dimension: DimensionInterface; precompute: boolean }[];
   // The Data Source's SQL dimensions the user can read, as they'd be saved
   sqlDimensions: DimensionInterface[];
@@ -1096,7 +1094,6 @@ export async function planDimensionConfig(
   context: ReqContext,
   datasource: DataSourceInterface,
   requested: DimensionConfigSetting[],
-  postStratification: PostStratificationListUpdate[] = [],
 ): Promise<DimensionConfigPlan> {
   const problems: DimensionChangeProblem[] = [];
   let forbidden = false;
@@ -1214,22 +1211,15 @@ export async function planDimensionConfig(
     });
     return false;
   });
-  const lists = getValidPostStratificationLists(
-    saved,
-    postStratification,
-    problems,
-  );
   let changes: DimensionConfigChange[] = [];
   let settings = datasource.settings;
-  let changedListIds: string[] = [];
   const confirms =
-    (exposureDimensionSettings.length > 0 || postStratification.length > 0) &&
+    exposureDimensionSettings.length > 0 &&
     !datasource.settings.exposureDimensionSettingsConfirmed;
-  if (exposureDimensionSettings.length || lists.length) {
+  if (exposureDimensionSettings.length) {
     ({ settings, changes } = applyDimensionConfigChanges(
       datasource.settings,
       exposureDimensionSettings,
-      lists,
     ));
     // Confirming freezes the flags of every query, even when no flag changes
     if (
@@ -1253,36 +1243,16 @@ export async function planDimensionConfig(
           message: `${parsed.column} has no values on any assignment query. Set its values first, or in the same request. Only a Data Source with incremental refresh can pre-compute an Exposure Dimension without values.`,
         });
       }
+      if (
+        c.postStratificationExposureQueryIds
+          .flatMap((id) => getSavedQueriesSharingId(saved, id))
+          .some(
+            (q) => !context.permissions.canUpdateExposureQuery(q, datasource),
+          )
+      ) {
+        forbidden = true;
+      }
     });
-    changedListIds = (settings.queries?.exposure ?? [])
-      .filter(
-        (q, i) =>
-          !isEqual(
-            q.postStratificationDimensions ?? [],
-            saved[i]?.postStratificationDimensions ?? [],
-          ),
-      )
-      .map((q) => q.id);
-    if (
-      changedListIds
-        .flatMap((id) => getSavedQueriesSharingId(saved, id))
-        .some((q) => !context.permissions.canUpdateExposureQuery(q, datasource))
-    ) {
-      forbidden = true;
-    }
-    const flagged = new Set(getPrecomputedExposureDimensionKeys(settings));
-    const turnedOff = new Set(
-      changes.filter((c) => !c.precompute).map((c) => c.dimension),
-    );
-    lists.forEach(({ query, dimensions }) =>
-      dimensions.forEach((d) => {
-        if (!turnedOff.has(d) && !needsPrecompute(query, d, flagged)) return;
-        problems.push({
-          key: d,
-          message: `${getExperimentDimensionColumn(d)} must be pre-computed to be used for post-stratification. Turn its pre-compute on in the same request.`,
-        });
-      }),
-    );
   }
 
   return {
@@ -1291,7 +1261,6 @@ export async function planDimensionConfig(
     settings,
     changes,
     confirms,
-    listsChanged: changedListIds.length > 0,
     sqlUpdates,
     sqlDimensions: sqlDimensions.map((d) => {
       const update = sqlUpdates.find((u) => u.dimension.id === d.id);
@@ -1300,25 +1269,38 @@ export async function planDimensionConfig(
   };
 }
 
+export async function saveDimensionConfig(
+  context: ReqContext,
+  datasource: DataSourceInterface,
+  dimensionSettings: DimensionConfigSetting[],
+): Promise<void> {
+  const plan = await planDimensionConfig(
+    context,
+    datasource,
+    dimensionSettings,
+  );
+  throwFirstDimensionProblem(context, plan);
+  await writeDimensionSettings(context, datasource, plan);
+}
+
 function getValidPostStratificationLists(
   saved: ExposureQuery[],
-  postStratification: PostStratificationListUpdate[],
+  lists: PostStratificationList[],
   problems: DimensionChangeProblem[],
 ): (PostStratificationList & { query: ExposureQuery })[] {
   const seen = new Set<string>();
-  return postStratification.flatMap(({ source, dimensions }) => {
-    const query = saved.find((q) => q.id === source.id);
+  return lists.flatMap(({ id, dimensions }) => {
+    const query = saved.find((q) => q.id === id);
     if (!query) {
       problems.push({
-        key: source.id,
-        message: `Unknown assignment query: ${source.id}`,
-        unknown: true,
+        key: id,
+        message: `Unknown assignment query: ${id}`,
       });
       return [];
     }
     if (seen.has(query.id)) {
       problems.push({
-        key: source.id,
+        key: id,
         message: `${query.name} is listed more than once. List each assignment query once.`,
       });
       return [];
@@ -1343,24 +1325,55 @@ function getValidPostStratificationLists(
       problems.push({ key, message });
       return false;
     });
-    return [{ exposureQueryId: query.id, query, dimensions: valid }];
+    return [{ id, query, dimensions: valid }];
   });
 }
 
-export async function saveDimensionConfig(
+export async function savePostStratification(
   context: ReqContext,
   datasource: DataSourceInterface,
-  dimensionSettings: DimensionConfigSetting[],
-  postStratification: PostStratificationListUpdate[] = [],
+  requested: PostStratificationList[],
+  precompute: string[],
 ): Promise<void> {
-  const plan = await planDimensionConfig(
+  const { settings } = datasource;
+  const saved = settings.queries?.exposure ?? [];
+  const problems: DimensionChangeProblem[] = [];
+  const lists = getValidPostStratificationLists(saved, requested, problems);
+  const flagged = new Set(getPrecomputedExposureDimensionKeys(settings));
+  const [turnedOn, notPrecomputed] = partition(
+    uniq(
+      lists.flatMap(({ query, dimensions }) =>
+        dimensions.filter((d) => needsPrecompute(query, d, flagged)),
+      ),
+    ),
+    (d) => precompute.includes(d),
+  );
+  notPrecomputed.forEach((key) =>
+    problems.push({
+      key,
+      message: `${getExperimentDimensionColumn(key)} isn't pre-computed, which post-stratification needs. Reload the page to see the latest settings, then try again.`,
+    }),
+  );
+  // Confirming freezes the flags of every query, even when no flag changes
+  const changesFlags =
+    turnedOn.length > 0 || !settings.exposureDimensionSettingsConfirmed;
+  const forbidden =
+    (changesFlags &&
+      !context.permissions.canUpdateDataSourceSettings(datasource)) ||
+    lists.some(
+      ({ id }) => !canUpdateExposureQueryById(context, datasource, id),
+    );
+  throwFirstDimensionProblem(context, { problems, forbidden });
+  await updateDataSource(
     context,
     datasource,
-    dimensionSettings,
-    postStratification,
+    {
+      settings: applyPostStratificationLists(settings, lists, turnedOn),
+      dateUpdated: new Date(),
+    },
+    // Only dimension settings change, never the queries' SQL
+    { skipExposureQueryValidation: true },
   );
-  throwFirstDimensionProblem(context, plan);
-  await writeDimensionSettings(context, datasource, plan);
 }
 
 // The save runs later as whoever started the refresh, so check access now
@@ -1971,7 +1984,6 @@ export type DimensionSettingsPlan = DimensionChangeChecks & {
   warnings: DimensionSettingsWarning[];
   changes: DimensionConfigChange[];
   confirms: boolean;
-  listsChanged: boolean;
   sqlUpdates: DimensionConfigPlan["sqlUpdates"];
   sqlDimensions: DimensionInterface[];
   valuesChanged: boolean;
@@ -2008,7 +2020,6 @@ export async function planDimensionSettings(
     ),
     changes: configPlan.changes,
     confirms: configPlan.confirms,
-    listsChanged: configPlan.listsChanged,
     sqlUpdates: configPlan.sqlUpdates,
     sqlDimensions: configPlan.sqlDimensions,
     valuesChanged: valuesPlan.changed,
@@ -2020,12 +2031,7 @@ export async function writeDimensionSettings(
   datasource: DataSourceInterface,
   plan: DimensionConfigPlan & { valuesChanged?: boolean },
 ): Promise<void> {
-  if (
-    plan.valuesChanged ||
-    plan.changes.length ||
-    plan.confirms ||
-    plan.listsChanged
-  ) {
+  if (plan.valuesChanged || plan.changes.length || plan.confirms) {
     await updateDataSource(
       context,
       datasource,

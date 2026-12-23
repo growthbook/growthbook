@@ -1,4 +1,4 @@
-import { cloneDeep, isEqual, omit, partition } from "lodash";
+import { cloneDeep, omit, partition } from "lodash";
 import { MAX_PRECOMPUTED_UNIT_DIMENSIONS } from "shared/constants";
 import {
   ExperimentDimension,
@@ -468,16 +468,9 @@ export type DimensionConfigChange = {
   postStratificationExposureQueryIds: string[];
 };
 
-export type PostStratificationList = {
-  exposureQueryId: string;
-  dimensions: string[];
-};
-
-// Lists given in `postStratification` replace what the flags would make of them
 export function applyDimensionConfigChanges(
   current: DataSourceSettings,
   columnSettings: ExposureDimensionSetting[],
-  postStratification: PostStratificationList[] = [],
 ): { settings: DataSourceSettings; changes: DimensionConfigChange[] } {
   const settings = cloneDeep(current);
   const exposureQueries = settings.queries?.exposure ?? [];
@@ -513,7 +506,6 @@ export function applyDimensionConfigChanges(
         q.postStratificationDimensions = list.filter((d) => d !== dimension);
         return [q.id];
       }
-      // Turning pre-compute on also post-stratifies, unless a list is given
       if (list.includes(dimension) || !getColumnsWithValues(q).has(column))
         return [];
       q.postStratificationDimensions = [...list, dimension];
@@ -526,28 +518,31 @@ export function applyDimensionConfigChanges(
     });
   }
 
-  const lists = new Map(
-    postStratification.map((l) => [l.exposureQueryId, l.dimensions]),
-  );
-  (current.queries?.exposure ?? []).forEach((saved, i) => {
-    const dimensions = lists.get(saved.id);
-    if (!dimensions) return;
-    const q = exposureQueries[i];
-    // Callers only see usable entries, so sending those back isn't an edit
-    const unchanged = isEqual(
-      dimensions,
-      getUsablePostStratificationDimensions(saved),
-    );
-    q.postStratificationDimensions = unchanged
-      ? saved.postStratificationDimensions?.filter((d) =>
-          q.postStratificationDimensions?.includes(d),
-        )
-      : [...dimensions];
-  });
-
   settings.exposureDimensionSettings = stored;
   settings.exposureDimensionSettingsConfirmed = true;
   return { settings, changes };
+}
+
+export function applyPostStratificationLists(
+  current: DataSourceSettings,
+  lists: { id: string; dimensions: string[] }[],
+  precompute: string[],
+): DataSourceSettings {
+  const { settings } = applyDimensionConfigChanges(current, []);
+  settings.exposureDimensionSettings = [
+    ...(settings.exposureDimensionSettings ?? []).filter(
+      (s) => !precompute.includes(s.dimension),
+    ),
+    ...precompute.map((dimension) => ({ dimension, precompute: true })),
+  ];
+  lists.forEach(({ id, dimensions }) =>
+    (settings.queries?.exposure ?? [])
+      .filter((q) => q.id === id)
+      .forEach((q) => {
+        q.postStratificationDimensions = [...dimensions];
+      }),
+  );
+  return settings;
 }
 
 // Per identifier type, for the MAX_PRECOMPUTED_UNIT_DIMENSIONS cap
