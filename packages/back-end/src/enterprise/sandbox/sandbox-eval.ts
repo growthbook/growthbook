@@ -1,4 +1,4 @@
-import { pick, union } from "lodash";
+import { difference, omit, pick, union } from "lodash";
 import type {
   EventUser,
   SDKConnectionRevisionSnapshot,
@@ -8,9 +8,12 @@ import {
   CustomHookErrorDetail,
   CustomHookInterface,
   CustomHookType,
+  FEATURE_HOOK_CONTEXT_ARGS,
+  FeatureHookContextArg,
   HOOK_REVISION_FIELDS,
   customHookEntityNoun,
   eventUserIdentity,
+  featureHookContextArgsUsed,
   hookEntityType,
   revisionActor,
   sdkConnectionHookArgs,
@@ -49,6 +52,11 @@ import {
   configToResolvable,
   ResolvableValue,
 } from "back-end/src/services/resolvableValues";
+import {
+  featureHookContextLoader,
+  requestFeatureHookContextLoader,
+  type FeatureHookState,
+} from "./featureHookContext";
 import type { SandboxEvalResult } from "./sandbox-core";
 import { runInSandbox } from "./sandbox-pool";
 
@@ -58,7 +66,83 @@ export function customHooksActive(context: Context): boolean {
   return !IS_CLOUD && context.hasPremiumFeature("custom-hooks");
 }
 
-export async function runValidateFeatureHooks({
+type HookCall = Parameters<typeof collectCustomHookResults>;
+
+type FeatureHookSide = {
+  args: Record<string, unknown>;
+  state: FeatureHookState;
+};
+
+async function featureHookCall(
+  context: Context,
+  hookType: "validateFeature" | "validateFeatureRevision",
+  feature: FeatureInterface,
+  proposed: FeatureHookSide,
+  original: FeatureHookSide | null,
+): Promise<HookCall> {
+  const call = (
+    proposedArgs: Record<string, unknown>,
+    originalArgs: Record<string, unknown> | undefined,
+    hooks?: CustomHookInterface[],
+  ): HookCall => [
+    context,
+    hookType,
+    proposedArgs,
+    feature.project,
+    feature.id,
+    originalArgs,
+    undefined,
+    hooks,
+  ];
+  if (!customHooksActive(context)) return call(proposed.args, original?.args);
+
+  const adminContext = getContextForAgendaJobByOrgObject(context.org);
+  const hooks = await adminContext.models.customHooks.getByHook(
+    hookType,
+    feature.project,
+    feature.id,
+  );
+  const namedBy = (matching: CustomHookInterface[]): FeatureHookContextArg[] =>
+    union(...matching.map((h) => featureHookContextArgsUsed(h.code)));
+  const names = namedBy(hooks);
+  if (!names.length) return call(proposed.args, original?.args, hooks);
+
+  // A bulk publish reads the other items' proposed states through this.
+  const load = requestFeatureHookContextLoader(
+    context,
+    feature.id,
+    context.scanContextOverride ?? adminContext,
+  );
+  return call(
+    { ...proposed.args, ...(await load(names, proposed.state)) },
+    original
+      ? {
+          ...original.args,
+          ...(await load(
+            namedBy(hooks.filter((h) => h.incrementalChangesOnly)),
+            original.state,
+          )),
+        }
+      : undefined,
+    hooks,
+  );
+}
+
+// A hook receives only the context values its own code names.
+const withNamedContext = (
+  hook: CustomHookInterface,
+  args: Record<string, unknown> | undefined,
+) =>
+  args &&
+  omit(
+    args,
+    difference(
+      FEATURE_HOOK_CONTEXT_ARGS,
+      featureHookContextArgsUsed(hook.code),
+    ),
+  );
+
+const validateFeatureHookCall = ({
   context,
   feature,
   original,
@@ -66,15 +150,19 @@ export async function runValidateFeatureHooks({
   context: Context;
   feature: FeatureInterface;
   original: FeatureInterface | null;
-}): Promise<void> {
-  return _runCustomHooks(
+}) =>
+  featureHookCall(
     context,
     "validateFeature",
-    { feature },
-    feature.project,
-    feature.id,
-    original ? { feature: original } : undefined,
+    feature,
+    { args: { feature }, state: feature },
+    original && { args: { feature: original }, state: original },
   );
+
+export async function runValidateFeatureHooks(
+  input: Parameters<typeof validateFeatureHookCall>[0],
+): Promise<void> {
+  return _runCustomHooks(...(await validateFeatureHookCall(input)));
 }
 
 // For hooks that gate on team rather than identity.
@@ -172,7 +260,28 @@ async function hookReviewerVerdicts(
   return toHookReviewerVerdicts(reviews, resolve);
 }
 
-export async function runValidateFeatureRevisionHooks({
+const revisionHookState = (
+  feature: FeatureInterface,
+  revision: FeatureRevisionInterface,
+): FeatureHookState => ({
+  id: feature.id,
+  prerequisites: revision.prerequisites ?? feature.prerequisites,
+  rules: revision.rules,
+});
+
+// The hook tester reads with the caller's own access, not an org-wide one.
+export async function featureHookTestContext(
+  context: Context,
+  feature: FeatureInterface,
+  revision: FeatureRevisionInterface | null,
+) {
+  return featureHookContextLoader(context)(
+    [...FEATURE_HOOK_CONTEXT_ARGS],
+    revision ? revisionHookState(feature, revision) : feature,
+  );
+}
+
+async function validateFeatureRevisionHookCall({
   context,
   feature,
   revision,
@@ -182,64 +291,47 @@ export async function runValidateFeatureRevisionHooks({
   feature: FeatureInterface;
   revision: FeatureRevisionInterface;
   original: FeatureRevisionInterface;
-}): Promise<void> {
-  return _runCustomHooks(
+}) {
+  return featureHookCall(
     context,
     "validateFeatureRevision",
-    { feature, revision: await withHookRevisionContext(context, revision) },
-    feature.project,
-    feature.id,
+    feature,
     {
-      feature,
-      revision: await withHookRevisionContext(context, original),
+      args: {
+        feature,
+        revision: await withHookRevisionContext(context, revision),
+      },
+      state: revisionHookState(feature, revision),
+    },
+    {
+      args: {
+        feature,
+        revision: await withHookRevisionContext(context, original),
+      },
+      state: revisionHookState(feature, original),
     },
   );
+}
+
+export async function runValidateFeatureRevisionHooks(
+  input: Parameters<typeof validateFeatureRevisionHookCall>[0],
+): Promise<void> {
+  return _runCustomHooks(...(await validateFeatureRevisionHookCall(input)));
 }
 
 // Non-throwing variants for the REST publish handler, which surfaces hook
-// outcomes as publish gates instead of exceptions (mirrors
-// collectValidateConfigRevisionHookResults). Same arg prep as the throwing
-// runValidate* wrappers above, but returns the collected results.
-export async function collectValidateFeatureHookResults({
-  context,
-  feature,
-  original,
-}: {
-  context: Context;
-  feature: FeatureInterface;
-  original: FeatureInterface | null;
-}): Promise<CustomHookResults> {
-  return collectCustomHookResults(
-    context,
-    "validateFeature",
-    { feature },
-    feature.project,
-    feature.id,
-    original ? { feature: original } : undefined,
-  );
+// outcomes as publish gates instead of exceptions.
+export async function collectValidateFeatureHookResults(
+  input: Parameters<typeof validateFeatureHookCall>[0],
+): Promise<CustomHookResults> {
+  return collectCustomHookResults(...(await validateFeatureHookCall(input)));
 }
 
-export async function collectValidateFeatureRevisionHookResults({
-  context,
-  feature,
-  revision,
-  original,
-}: {
-  context: Context;
-  feature: FeatureInterface;
-  revision: FeatureRevisionInterface;
-  original: FeatureRevisionInterface;
-}): Promise<CustomHookResults> {
+export async function collectValidateFeatureRevisionHookResults(
+  input: Parameters<typeof validateFeatureRevisionHookCall>[0],
+): Promise<CustomHookResults> {
   return collectCustomHookResults(
-    context,
-    "validateFeatureRevision",
-    { feature, revision: await withHookRevisionContext(context, revision) },
-    feature.project,
-    feature.id,
-    {
-      feature,
-      revision: await withHookRevisionContext(context, original),
-    },
+    ...(await validateFeatureRevisionHookCall(input)),
   );
 }
 
@@ -824,6 +916,7 @@ export async function collectCustomHookResults(
   entityId: string = "",
   originalFunctionArgs?: Record<string, unknown>,
   configBases?: { parent?: string; extends?: string[] },
+  matched?: CustomHookInterface[],
 ): Promise<CustomHookResults> {
   if (!customHooksActive(context)) return { hardErrors: [], warnings: [] };
 
@@ -832,21 +925,24 @@ export async function collectCustomHookResults(
   // — ignoreWarnings/skipSchemaValidation — is read from the original context).
   const adminContext = getContextForAgendaJobByOrgObject(context.org);
 
-  const hooks = await adminContext.models.customHooks.getByHook(
-    hookType,
-    project,
-    entityId,
-    configBases,
-  );
+  const hooks =
+    matched ??
+    (await adminContext.models.customHooks.getByHook(
+      hookType,
+      project,
+      entityId,
+      configBases,
+    ));
 
   const hardErrors: CustomHookErrorDetail[] = [];
   const warnings: string[] = [];
   for (const hook of hooks) {
+    const args = withNamedContext(hook, functionArgs) ?? functionArgs;
     const { error, warnings: hookWarnings } = await _runCustomHook(
       adminContext,
       hook,
-      withHookTarget(hook, functionArgs) ?? functionArgs,
-      withHookTarget(hook, originalFunctionArgs),
+      withHookTarget(hook, args) ?? args,
+      withHookTarget(hook, withNamedContext(hook, originalFunctionArgs)),
     );
     if (error) hardErrors.push(error);
     warnings.push(...hookWarnings);
@@ -865,6 +961,7 @@ async function _runCustomHooks(
   // Staged immediate bases of the target config (config hook types only) —
   // lets family-scoped hooks match descendants of their entityId.
   configBases?: { parent?: string; extends?: string[] },
+  matched?: CustomHookInterface[],
 ) {
   const { hardErrors, warnings } = await collectCustomHookResults(
     context,
@@ -874,6 +971,7 @@ async function _runCustomHooks(
     entityId,
     originalFunctionArgs,
     configBases,
+    matched,
   );
 
   // A hard hook error (a hook threw) blocks unless the caller passes the

@@ -134,6 +134,12 @@ export type OpenApiModelSpec<
   confirmation?: Partial<Record<CrudAction, readonly ConfirmAction[]>>;
   /** CRUD actions whose handler holds for confirmation itself, once it knows the change. */
   confirmationInHandler?: Partial<Record<CrudAction, boolean>>;
+  /**
+   * CRUD actions whose 4xx answers over HTTP go to Sentry. The report's own
+   * fields hold codes, not request values, but Sentry adds the URL and user.
+   * Calls from the AI assistant's in-process dispatcher aren't reported.
+   */
+  reportRejections?: Partial<Record<CrudAction, boolean>>;
   /** Human-readable label shown in the docs nav (e.g. "Ramp Schedule Templates"). Defaults to the raw tag name. */
   navDisplayName?: string;
   /** Short description shown under the nav label in the docs. */
@@ -224,6 +230,7 @@ export type CrudEndpoint<S extends OpenApiModelSpec, A extends CrudAction> = {
   possibleErrors?: readonly ApiErrorCode[];
   confirmation?: readonly ConfirmAction[];
   confirmationInHandler?: boolean;
+  reportRejections?: boolean;
 };
 
 function getFullPath(basePath: string, pathFragment: string): string {
@@ -293,6 +300,7 @@ export function crudEndpoint<
     possibleErrors: spec.possibleErrors?.[action],
     confirmation: spec.confirmation?.[action],
     confirmationInHandler: spec.confirmationInHandler?.[action],
+    reportRejections: spec.reportRejections?.[action],
   } as CrudEndpoint<S, A>;
 }
 

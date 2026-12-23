@@ -106,6 +106,10 @@ describe("trackEventForContext", () => {
     licenseKey: "",
     members: [],
     settings: {},
+    demographicData: {
+      ownerJobTitle: "engineer",
+      ownerUsageIntents: ["featureFlags", "experiments"],
+    },
   } as unknown as OrganizationInterface;
   type Context = Parameters<typeof trackEventForContext>[0];
   const appRequest = {
@@ -174,6 +178,8 @@ describe("trackEventForContext", () => {
       expect(attributes).toEqual(
         expect.objectContaining({
           cloudOrgId: expect.anything(),
+          orgOwnerJobTitle: "engineer",
+          orgOwnerUsageIntents: ["featureFlags", "experiments"],
           requestSource: origin ?? "unknown",
         }),
       );

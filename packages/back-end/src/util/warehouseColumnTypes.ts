@@ -237,6 +237,7 @@ export function getFactTableTypeFromMssqlDeclaration(
     case "geometry":
     case "udt":
     case "tvp":
+    case "sql_variant":
     case "variant":
       return "other";
   }

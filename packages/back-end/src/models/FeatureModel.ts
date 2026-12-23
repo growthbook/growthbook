@@ -699,7 +699,14 @@ export async function getAllFeaturesForGraph(
 export async function getFeaturesWithPrerequisitesOn(
   context: ReqContext | ApiReqContext,
   ids: string[],
-  { includeArchived = false }: { includeArchived?: boolean } = {},
+  {
+    includeArchived = false,
+    includeNamed = true,
+  }: {
+    includeArchived?: boolean;
+    // False for a walk that already holds `ids`
+    includeNamed?: boolean;
+  } = {},
 ): Promise<FeatureInterface[]> {
   if (!ids.length) return [];
   const named = { $in: ids };
@@ -709,7 +716,7 @@ export async function getFeaturesWithPrerequisitesOn(
       includeArchived,
       filter: {
         $or: [
-          { id: named },
+          ...(includeNamed ? [{ id: named }] : []),
           { "prerequisites.id": named },
           { "rules.prerequisites.id": named },
           ...getEnvironmentIdsFromOrg(context.org).map((env) => ({

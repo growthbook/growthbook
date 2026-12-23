@@ -51,6 +51,7 @@ Most of this is already handled by the shared components. Use them, and the narr
 ## Side panels and sheets
 
 - **Side rails** use `CollapsiblePanelLayout` or `DetailsPanel`. Below `NARROW_LAYOUT_BREAKPOINT_PX` the rail overlays the page, and on a touch phone it becomes a sheet. A page can pass its own `narrowBreakpointPx` when its rail should stay docked longer.
+- **Drawers** (`@/ui/Drawer`) need no phone code. Below `PHONE_QUERY` every drawer rises from the bottom whatever its `side`: `sm` and `md` as a sheet, `lg` and up over the whole screen. The close button always shows there.
 - **Other sheets** use `BottomSheet`. It rises above the on-screen keyboard via `useVisibleViewport`.
 
 ## Touch

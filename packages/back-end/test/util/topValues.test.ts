@@ -3,6 +3,7 @@ import {
   buildTopValuesWrite,
   getTopValueFields,
   keepStoredTopValues,
+  loadsTopValuesOnSave,
   populateAutoSlices,
   refillAutoSlices,
   storedTopValuesFilter,
@@ -65,6 +66,49 @@ describe("withDerivedTopValues", () => {
   });
 });
 
+describe("loadsTopValuesOnSave", () => {
+  const before = {
+    column: "country",
+    datatype: "string",
+    disableTopValues: true,
+  } as ColumnInterface;
+  const factTable = { columns: [before], userIdTypes: [], userIdColumns: {} };
+
+  it("loads a column's top values when they're turned back on", () => {
+    expect(
+      loadsTopValuesOnSave(factTable, before, {
+        ...before,
+        disableTopValues: false,
+      }),
+    ).toBe(true);
+  });
+
+  it("loads a JSON column's field values when they're turned back on", () => {
+    const json = {
+      column: "attributes",
+      datatype: "json",
+      disableTopValues: true,
+      jsonFields: { plan: { datatype: "string" } },
+    } as ColumnInterface;
+    expect(
+      loadsTopValuesOnSave({ ...factTable, columns: [json] }, json, {
+        ...json,
+        disableTopValues: false,
+      }),
+    ).toBe(true);
+  });
+
+  it("loads none for a column that can't have them", () => {
+    expect(
+      loadsTopValuesOnSave(factTable, before, {
+        ...before,
+        datatype: "number",
+        disableTopValues: false,
+      }),
+    ).toBe(false);
+  });
+});
+
 describe("keepStoredTopValues", () => {
   it("keeps each stored column's top values on a whole-column save", () => {
     const topValuesDate = new Date("2026-11-01T00:00:00Z");
@@ -90,6 +134,37 @@ describe("keepStoredTopValues", () => {
         topValuesDate,
       },
       { column: "plan" },
+    ]);
+  });
+
+  it("drops the stored top values of a column that turns them off", () => {
+    const stored = [
+      {
+        column: "ip",
+        topValueCounts: [{ value: "10.0.0.1", count: 4 }],
+        topValuesDate: new Date("2026-11-01T00:00:00Z"),
+      } as ColumnInterface,
+      {
+        column: "props",
+        jsonFields: { plan: { datatype: "string", topValues: ["pro"] } },
+      } as ColumnInterface,
+    ];
+    expect(
+      keepStoredTopValues(stored, [
+        { column: "ip", disableTopValues: true },
+        {
+          column: "props",
+          disableTopValues: true,
+          jsonFields: { plan: { datatype: "string" as const } },
+        },
+      ]),
+    ).toEqual([
+      { column: "ip", disableTopValues: true },
+      {
+        column: "props",
+        disableTopValues: true,
+        jsonFields: { plan: { datatype: "string" } },
+      },
     ]);
   });
 
@@ -181,7 +256,9 @@ describe("buildTopValuesWrite", () => {
         "columns.$[c0].topValuesDate": refreshedAt,
       },
       $unset: { "columns.$[c0].topValues": "" },
-      arrayFilters: [{ "c0.column": "country" }],
+      arrayFilters: [
+        { "c0.column": "country", "c0.disableTopValues": { $ne: true } },
+      ],
       filter: {},
       changed: true,
     });
@@ -202,8 +279,48 @@ describe("buildTopValuesWrite", () => {
       ],
     );
     expect(write?.arrayFilters).toEqual([
-      { "c0.column": "v" },
-      { "c1.column": "n" },
+      { "c0.column": "v", "c0.disableTopValues": { $ne: true } },
+      { "c1.column": "n", "c1.disableTopValues": { $ne: true } },
+    ]);
+  });
+
+  it("never writes top values for a column that turns them off", () => {
+    expect(
+      buildTopValuesWrite(
+        {
+          ...current,
+          columns: [
+            { column: "ip", datatype: "string", disableTopValues: true },
+            {
+              column: "props",
+              datatype: "json",
+              disableTopValues: true,
+              jsonFields: { plan: { datatype: "string" } },
+            },
+          ] as ColumnInterface[],
+        },
+        [
+          { column: "ip", snapshot },
+          { column: "props.plan", snapshot },
+        ],
+      ),
+    ).toBeNull();
+  });
+
+  it("writes a column whose name differs only in case from one that turns them off", () => {
+    expect(
+      buildTopValuesWrite(
+        {
+          ...current,
+          columns: [
+            { column: "Country", datatype: "string", disableTopValues: true },
+            { column: "country", datatype: "string" },
+          ] as ColumnInterface[],
+        },
+        [{ column: "country", snapshot }],
+      )?.arrayFilters,
+    ).toEqual([
+      { "c0.column": "country", "c0.disableTopValues": { $ne: true } },
     ]);
   });
 
@@ -243,7 +360,7 @@ describe("buildTopValuesWrite", () => {
         { column: "country", snapshot: empty, slices: "refill" },
         { column: "uid", snapshot },
       ])?.arrayFilters,
-    ).toEqual([{ "c1.column": "uid" }]);
+    ).toEqual([{ "c1.column": "uid", "c1.disableTopValues": { $ne: true } }]);
     expect(
       buildTopValuesWrite(current, [{ column: "country", snapshot: empty }]),
     ).toBe(null);
@@ -301,7 +418,9 @@ describe("buildTopValuesWrite for JSON fields", () => {
         "columns.$[j0].topValuesDate": snapshot.refreshedAt,
       },
       $unset: {},
-      arrayFilters: [{ "j0.column": "props" }],
+      arrayFilters: [
+        { "j0.column": "props", "j0.disableTopValues": { $ne: true } },
+      ],
       filter: {
         $and: [{ columns: { $elemMatch: { column: "props", jsonFields } } }],
       },

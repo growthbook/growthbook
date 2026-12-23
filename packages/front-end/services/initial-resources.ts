@@ -106,6 +106,7 @@ function getBuiltInWarehouseResources(
         {
           datatype: c.datatype,
           ...(c.alwaysInlineFilter ? { alwaysInlineFilter: true } : {}),
+          ...(c.disableTopValues ? { disableTopValues: true } : {}),
           ...(c.jsonFields ? { jsonFields: c.jsonFields } : {}),
         },
       ]),

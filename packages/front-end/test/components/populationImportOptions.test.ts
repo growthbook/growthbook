@@ -101,7 +101,14 @@ describe("getPopulationImportOptions", () => {
         named("pop_private", "ds_private"),
         named("pop_broken", "ds_1", "flt_deleted"),
         named("pop_deleted_ds", "ds_deleted"),
+        {
+          ...named("pop_experiment", "ds_1"),
+          steps: [
+            { source: { type: "experimentExposure", experimentId: "exp_1" } },
+          ],
+        },
       ],
+      groupProjects: [],
       getDatasourceById: (id) => datasources[id] ?? null,
       canQuery: (ds) => ds !== datasources.ds_private,
       attributeKey: "id",
@@ -120,11 +127,45 @@ describe("getPopulationImportOptions", () => {
   it("skips Populations with no identifier type linked to the attribute", () => {
     const candidates = getPopulationImportCandidates({
       populations: [named("pop_ok", "ds_1")],
+      groupProjects: [],
       getDatasourceById: (id) => datasources[id] ?? null,
       canQuery: () => true,
       attributeKey: "company",
     });
     expect(candidates).toEqual([]);
+  });
+
+  it("lists only Populations in every Project the group is in", () => {
+    const candidates = getPopulationImportCandidates({
+      populations: [
+        { ...named("pop_all", "ds_1"), projects: [] },
+        { ...named("pop_both", "ds_1"), projects: ["prj_a", "prj_b"] },
+        { ...named("pop_a", "ds_1"), projects: ["prj_a"] },
+        { ...named("pop_other", "ds_1"), projects: ["prj_c"] },
+      ],
+      groupProjects: ["prj_a", "prj_b"],
+      getDatasourceById: (id) => datasources[id] ?? null,
+      canQuery: () => true,
+      attributeKey: "id",
+    });
+    expect(candidates.map((c) => c.population.id)).toEqual([
+      "pop_all",
+      "pop_both",
+    ]);
+  });
+
+  it("lists only Populations in all Projects for a group in all Projects", () => {
+    const candidates = getPopulationImportCandidates({
+      populations: [
+        { ...named("pop_all", "ds_1"), projects: [] },
+        { ...named("pop_a", "ds_1"), projects: ["prj_a"] },
+      ],
+      groupProjects: [],
+      getDatasourceById: (id) => datasources[id] ?? null,
+      canQuery: () => true,
+      attributeKey: "id",
+    });
+    expect(candidates.map((c) => c.population.id)).toEqual(["pop_all"]);
   });
 });
 

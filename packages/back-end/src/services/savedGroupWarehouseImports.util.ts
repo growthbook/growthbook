@@ -6,6 +6,7 @@ import type { QueryStatus } from "shared/types/query";
 import type { UpdateProps } from "shared/types/base-model";
 import type { Context } from "back-end/src/models/BaseModel";
 import { deleteStagedFile } from "back-end/src/services/remoteSavedGroups";
+import { trackEventForContext } from "back-end/src/services/growthbook";
 
 // Imports streamed to storage stop at whichever limit comes first: this or
 // the member limit in shared/saved-group-warehouse-imports. The byte limit is
@@ -138,7 +139,7 @@ export function logUnrecordedImportVersion(
 }
 
 type ImportEndDetails = {
-  datasourceType?: string;
+  outcome?: "timeLimit";
   bytes?: number;
 };
 
@@ -162,7 +163,9 @@ export async function endImport(
   if (updates.status === "error") {
     await deleteStagedFile(warehouseImport.stagingKey);
   }
-  if (ended) logImportEnded(context, ended, updates.status, details);
+  if (ended) {
+    logImportEnded(context, ended, details.outcome ?? updates.status, details);
+  }
   return ended;
 }
 
@@ -182,31 +185,40 @@ export function logImportRefused(
     },
     "Warehouse import refused",
   );
+  trackEventForContext(context, "Saved Group Import Ended", {
+    outcome: "refused",
+    datasourceType,
+  });
 }
 
 /**
- * One line per import when it ends, so we can see how often imports are
- * refused, killed (expired) or slow, and how much they move.
+ * One log line and one product event per import when it ends, so we can see
+ * how often imports are refused, killed (expired), stopped at the time limit
+ * or slow, and how much they move.
  */
 export function logImportEnded(
   context: Context,
   warehouseImport: SavedGroupWarehouseImportInterface,
-  outcome: "success" | "error" | "expired",
+  outcome: "success" | "error" | "expired" | "timeLimit",
   details: ImportEndDetails = {},
 ): void {
+  const measures = {
+    outcome,
+    datasourceType: warehouseImport.datasourceType,
+    durationMs: Date.now() - warehouseImport.dateCreated.getTime(),
+    members: warehouseImport.memberCount,
+    bytes: details.bytes ?? null,
+  };
   context.logger.info(
     {
       event: "warehouse_import_ended",
-      outcome,
+      ...measures,
       organization: warehouseImport.organization,
       importId: warehouseImport.id,
       savedGroupId: warehouseImport.savedGroupId,
-      datasourceType: details.datasourceType ?? null,
-      durationMs: Date.now() - warehouseImport.dateCreated.getTime(),
-      members: warehouseImport.memberCount,
-      bytes: details.bytes ?? null,
       error: warehouseImport.error,
     },
     "Warehouse import ended",
   );
+  trackEventForContext(context, "Saved Group Import Ended", measures);
 }

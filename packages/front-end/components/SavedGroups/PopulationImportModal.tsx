@@ -31,9 +31,9 @@ function checkFailed(e: Error): never {
 function ListedPopulationsRule({ attributeKey }: { attributeKey: string }) {
   return (
     <>
-      A Population is listed when it&apos;s on a Data Source you can query with
-      an identifier type linked to this group&apos;s{" "}
-      <Text mono>{attributeKey}</Text> attribute.
+      A Population is listed when it&apos;s in every Project this group is in,
+      on a Data Source you can query, with an identifier type linked to this
+      group&apos;s <Text mono>{attributeKey}</Text> attribute.
     </>
   );
 }
@@ -64,7 +64,7 @@ export default function PopulationImportModal({
   const { apiCall } = useAuth();
   const attributeKey = savedGroup.attributeKey ?? "";
   const { options, populationCount, loading, error } =
-    usePopulationImportOptions(attributeKey);
+    usePopulationImportOptions(attributeKey, savedGroup.projects ?? []);
 
   const [populationId, setPopulationId] = useState<string | null>(null);
   const [unit, setUnit] = useState<string | null>(null);

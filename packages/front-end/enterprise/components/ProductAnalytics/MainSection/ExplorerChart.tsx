@@ -13,7 +13,6 @@ import type {
   ComparisonMode,
   ExplorationConfig,
   ProductAnalyticsExploration,
-  ProductAnalyticsRunComparisonPayload,
 } from "shared/validators";
 import { datasetHasValues } from "shared/validators";
 import { isManagedWarehousePendingQueryError } from "shared/util";
@@ -42,10 +41,14 @@ import {
   type RenderOpts,
 } from "@/enterprise/components/ProductAnalytics/util";
 import { buildDateTimeAxisOption } from "@/enterprise/components/ProductAnalytics/dateTimeAxis";
+import {
+  getBucketsAfterPhaseEnd,
+  getPopulationPhaseMarkers,
+  toPopulationPhaseDates,
+} from "@/enterprise/components/ProductAnalytics/populationPhase";
 import { useAppearanceUITheme } from "@/services/AppearanceUIThemeProvider";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useDashboardCharts } from "@/enterprise/components/Dashboards/DashboardChartsContext";
-import BigValueChart from "@/components/SqlExplorer/BigValueChart";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import HelperText from "@/ui/HelperText";
 import Callout from "@/ui/Callout";
@@ -63,7 +66,6 @@ import {
   buildValueAxes,
   buildExplorerChartComparisonSeriesList,
   buildExplorerCompareSparseFlatBarSeries,
-  computeBigNumberComparisonTrends,
   getComparisonPeriodLabels,
   parseComparisonTooltipSeriesName,
   getProductAnalyticsTooltipRowOrder,
@@ -84,7 +86,6 @@ import {
   getValueAxisFormat,
 } from "@/enterprise/components/ProductAnalytics/valueFormat";
 import { useExplorerValueFormats } from "@/enterprise/components/ProductAnalytics/useExplorerValueFormats";
-import ComparisonTrendLabel from "@/enterprise/components/ProductAnalytics/ComparisonTrendLabel";
 import ComparisonChartLegend from "@/enterprise/components/ProductAnalytics/ComparisonChartLegend";
 import {
   CHART_COLORS,
@@ -152,7 +153,6 @@ function ExplorerChartPanel({
   animate = true,
   submittedPreviousTimeFrame = null,
   submittedComparisonMode = null,
-  serverBigNumberTrends = null,
   hideSingleCompareLegend = false,
   hideSingleSeriesLegend = false,
 }: {
@@ -166,9 +166,6 @@ function ExplorerChartPanel({
   animate?: boolean;
   submittedPreviousTimeFrame?: ExplorationConfig["dateRange"] | null;
   submittedComparisonMode?: ComparisonMode | null;
-  serverBigNumberTrends?:
-    | ProductAnalyticsRunComparisonPayload["bigNumberTrends"]
-    | null;
   /** Skip a compare legend that only names this chart's one series (its heading already does). */
   hideSingleCompareLegend?: boolean;
   /** Skip the legend when its only series is the value, e.g. a separate chart whose heading names it. */
@@ -239,35 +236,7 @@ function ExplorerChartPanel({
       submittedExploreState.chartType === "stackedHorizontalBar") &&
     getSecondaryValueAxisName(renderOpts) !== null;
 
-  const bigNumberComparisonTrends = useMemo(() => {
-    if (!compareEnabled) return null;
-    if (serverBigNumberTrends?.length) {
-      return serverBigNumberTrends.map((t) =>
-        t
-          ? {
-              currentValue: t.currentValue,
-              previousValue: t.previousValue,
-              pctChange: t.pctChangeFraction,
-            }
-          : null,
-      );
-    }
-    return computeBigNumberComparisonTrends(
-      exploration,
-      comparisonExploration,
-      submittedExploreState,
-      getFactMetricById,
-    );
-  }, [
-    compareEnabled,
-    exploration,
-    comparisonExploration,
-    submittedExploreState,
-    getFactMetricById,
-    serverBigNumberTrends,
-  ]);
-
-  const bigNumberCards = useMemo(() => {
+  const bigNumberValues = useMemo(() => {
     if (
       !exploration?.result?.rows?.length ||
       submittedExploreState.chartType !== "bigNumber"
@@ -290,7 +259,7 @@ function ExplorerChartPanel({
     () =>
       buildBigNumberTiles({
         config: submittedExploreState,
-        cards: bigNumberCards,
+        bigNumberValues,
         renderOpts,
         valueFormats,
         formatValue: (value, format) =>
@@ -304,7 +273,7 @@ function ExplorerChartPanel({
         getFactMetricById,
       }),
     [
-      bigNumberCards,
+      bigNumberValues,
       comparisonExploration,
       compareEnabled,
       displayCurrency,
@@ -383,7 +352,9 @@ function ExplorerChartPanel({
     const { uniqueXValues, dataMap, seriesMeta } =
       buildComparisonOverlaySeriesMaps(rows, submittedExploreState, renderOpts);
 
-    const numMetrics = submittedExploreState?.dataset?.values?.length ?? 0;
+    const numMetrics = datasetHasValues(submittedExploreState?.dataset)
+      ? submittedExploreState.dataset.values.length
+      : 0;
     const numDimensions = submittedExploreState?.dimensions?.length ?? 0;
 
     // 2. Compute cumulative totals for sorting
@@ -447,6 +418,30 @@ function ExplorerChartPanel({
       renderOpts,
     );
     fillPopulationSeriesGaps(dataMap, populationSeriesKeys, sortedXValues);
+
+    const populationPhase =
+      isLineOrArea && firstDimensionIsDate && exploration.result.populationPhase
+        ? toPopulationPhaseDates(exploration.result.populationPhase)
+        : null;
+    if (populationPhase?.endDate) {
+      // Events after the phase aren't counted, so the lines end with it.
+      const uncounted = getBucketsAfterPhaseEnd(
+        sortedXValues,
+        populationPhase.endDate,
+      );
+      for (const points of Object.values(dataMap)) {
+        for (const x of uncounted) points[x] = { value: null };
+      }
+    }
+    const phaseMarkers = populationPhase
+      ? getPopulationPhaseMarkers({
+          phase: populationPhase,
+          bucketIsos: sortedXValues,
+          range: calculateProductAnalyticsDateRange(
+            submittedExploreState.dateRange,
+          ),
+        })
+      : [];
     const joinGapsSeriesKeys = getJoinGapsSeriesKeys(seriesMeta, renderOpts);
 
     // 3. Build Series (ordered by cumulative total, highest first)
@@ -929,7 +924,44 @@ function ExplorerChartPanel({
       },
       xAxis,
       yAxis,
-      series: seriesConfigs,
+      series: phaseMarkers.length
+        ? [
+            ...seriesConfigs,
+            // Unnamed, so it stays out of the legends and the tooltip.
+            {
+              type: "line" as const,
+              data: [],
+              silent: true,
+              markLine: {
+                silent: true,
+                symbol: "none",
+                animation: false,
+                lineStyle: {
+                  type: "dashed" as const,
+                  color: textColor,
+                  opacity: 0.6,
+                  width: 1,
+                },
+                label: {
+                  formatter: "{b}",
+                  color: textColor,
+                  fontSize: 11,
+                },
+                data: phaseMarkers.map((marker) => ({
+                  name: marker.label,
+                  xAxis: marker.time,
+                  // Each label sits inside the phase, clear of the value axis.
+                  label: {
+                    position:
+                      marker.kind === "start"
+                        ? ("insideEndBottom" as const)
+                        : ("insideEndTop" as const),
+                  },
+                })),
+              },
+            },
+          ]
+        : seriesConfigs,
     };
   }, [
     exploration,
@@ -1190,72 +1222,6 @@ function ExplorerChartPanel({
             submittedComparisonMode ?? "previousPeriod",
           )}
         />
-      ) : bigNumberCards && bigNumberCards.length > 0 ? (
-        <Flex
-          direction="column"
-          p="4"
-          style={{ flex: 1, minHeight: 0, minWidth: 0 }}
-        >
-          <Box
-            style={{
-              display: "grid",
-              flex: 1,
-              minHeight: 0,
-              width: "100%",
-              height: "100%",
-              gridTemplateColumns:
-                "repeat(auto-fit, minmax(min(100%, max(11rem, calc((100% - 3rem) / 4))), 1fr))",
-              gridAutoRows: "minmax(0, 1fr)",
-              gap: "var(--space-4)",
-              alignItems: "stretch",
-            }}
-          >
-            {bigNumberCards.map((card, metricIndex) => {
-              const trend = bigNumberComparisonTrends?.[metricIndex];
-              return (
-                <Box
-                  key={`${card.label}-${metricIndex}`}
-                  style={{
-                    minWidth: 0,
-                    minHeight: 0,
-                    height: "100%",
-                    display: "flex",
-                    flexDirection: "column",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    backgroundColor: "var(--color-panel-solid)",
-                    borderRadius: "var(--radius-4)",
-                    boxShadow:
-                      theme === "dark"
-                        ? "0 1px 3px rgba(0, 0, 0, 0.35), 0 2px 8px rgba(0, 0, 0, 0.25)"
-                        : "var(--shadow-3)",
-                    padding: "var(--space-4)",
-                  }}
-                >
-                  <BigValueChart
-                    value={card.value}
-                    formatter={(value) =>
-                      formatExplorerValue(
-                        value,
-                        valueFormats[metricIndex]?.value ?? "",
-                        {
-                          currency: displayCurrency,
-                          compact: true,
-                          formatPlain: formatNumber,
-                        },
-                      )
-                    }
-                    label={card.label}
-                    fillContainer
-                    compareSlot={
-                      trend ? <ComparisonTrendLabel trend={trend} /> : undefined
-                    }
-                  />
-                </Box>
-              );
-            })}
-          </Box>
-        </Flex>
       ) : chartConfig ? (
         <Flex
           direction="column"
@@ -1327,12 +1293,7 @@ function ExplorerChartPanel({
 export default function ExplorerChart(
   props: Parameters<typeof ExplorerChartPanel>[0],
 ) {
-  const {
-    submittedExploreState,
-    exploration,
-    comparisonExploration,
-    serverBigNumberTrends,
-  } = props;
+  const { submittedExploreState, exploration, comparisonExploration } = props;
   const { getFactMetricById } = useDefinitions();
   const separate = showsSeparateValueCharts(submittedExploreState);
 
@@ -1355,9 +1316,6 @@ export default function ExplorerChart(
           comparisonExploration ?? null,
           i,
         ).exploration,
-        serverBigNumberTrends: serverBigNumberTrends
-          ? [serverBigNumberTrends[i] ?? null]
-          : null,
       };
     });
   }, [
@@ -1365,7 +1323,6 @@ export default function ExplorerChart(
     submittedExploreState,
     exploration,
     comparisonExploration,
-    serverBigNumberTrends,
     getFactMetricById,
   ]);
 
@@ -1398,7 +1355,6 @@ export default function ExplorerChart(
             submittedExploreState={panel.config}
             exploration={panel.exploration}
             comparisonExploration={panel.comparisonExploration}
-            serverBigNumberTrends={panel.serverBigNumberTrends}
             // The first chart's legend keys the periods for all; its toggles act on its own metric, which it names
             hideSingleCompareLegend={i > 0}
             hideSingleSeriesLegend

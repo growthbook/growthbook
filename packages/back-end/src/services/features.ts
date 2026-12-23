@@ -161,7 +161,6 @@ import {
   type ReviewAuthorityFootprint,
   getEnvsForRampTarget,
   HOLDOUT_HASH_VERSION,
-  HOLDOUT_TRAFFIC_WEIGHTS,
 } from "shared/util";
 import { measureSdkPayloadSize } from "shared/health";
 import { getAutoExperimentAccess } from "back-end/src/services/autoExperiments";
@@ -178,7 +177,10 @@ import {
   loadSavedGroupsWithNested,
 } from "back-end/src/util/featureDefinitionReferences.util";
 import { ApiReqContext } from "back-end/types/api";
-import { assertRegisteredAttributes } from "back-end/src/services/attributes";
+import {
+  assertRegisteredAttributes,
+  ruleAttributeProjectMatch,
+} from "back-end/src/services/attributes";
 import {
   buildCbVisualAutoExperiment,
   CB_PAYLOAD_WARN_BYTES,
@@ -469,7 +471,7 @@ export function generateHoldoutsPayload({
       seed: mainPhase.seed,
       hashVersion: HOLDOUT_HASH_VERSION,
       variations: ["holdoutcontrol", "holdouttreatment"],
-      weights: [...HOLDOUT_TRAFFIC_WEIGHTS],
+      weights: mainPhase.variationWeights,
       key: exp.trackingKey,
       phase: `${exp.phases.length - 1}`,
       meta: [{ key: "0" }, { key: "1" }],
@@ -4448,9 +4450,15 @@ export const fromApiEnvSettingsRulesToFeatureEnvSettingsRules = (
             fallbackAttribute: (existingRule as { fallbackAttribute?: string })
               .fallbackAttribute,
             condition: existingRule.condition,
+            scopeProjects: getRuleAttributeScopeProjectIds(
+              feature,
+              undefined,
+              existingRule,
+            ),
           }
         : undefined,
       attributeScope,
+      ruleAttributeProjectMatch(context),
     );
 
     // Preserve rule-level project scope on the round-trip (mirrors

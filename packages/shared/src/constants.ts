@@ -1,5 +1,6 @@
 import { FactMetricType } from "shared/types/fact-table";
 import { EntityEvents, EventTypes } from "shared/types/audit";
+import type { QueryType } from "shared/types/query";
 import {
   ApprovalFlowConfigurations,
   LearningStatus,
@@ -12,6 +13,14 @@ export const CONSTANT_EXTENDS_KEY = "$extends";
 
 // The single NAT gateway address all GrowthBook Cloud egress leaves from; keep in sync with docs/ip-addresses.mdx.
 export const CLOUD_EGRESS_IP = "52.70.79.40";
+
+// Product analytics and SQL Explorer result rows can contain PII, so they are
+// removed this many days after they were produced.
+export const PRODUCT_ANALYTICS_RESULT_RETENTION_DAYS = 30;
+export const PRODUCT_ANALYTICS_RETENTION_QUERY_TYPES = [
+  "productAnalyticsExploration",
+  "askDataAgentQuery",
+] as const satisfies readonly QueryType[];
 
 export const GB_SDK_ID_DEV = "sdk-UmQ03OkUDAu7Aox";
 export const GB_SDK_ID_PROD = "sdk-ueFMOgZ2daLa0M";
@@ -386,6 +395,16 @@ export const entityEvents = {
 } as const;
 
 export const entityTypes = Object.keys(entityEvents) as [keyof EntityEvents];
+
+// The only entity types /user/history returns, so Home can't list one it never gets.
+export const historyEntityTypes = [
+  "experiment",
+  "feature",
+  "metric",
+  "savedGroup",
+  "datasource",
+] as const satisfies readonly (keyof EntityEvents)[];
+export type HistoryEntityType = (typeof historyEntityTypes)[number];
 
 // Audit events GET /activity returns for the experiments and features a user watches.
 export const watchedExperimentEvents = [
