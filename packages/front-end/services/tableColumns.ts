@@ -121,7 +121,7 @@ function shrinkableColumns<TRow>(
     .filter((col) => col.resizable !== false && !col.pinned);
 }
 
-// Past the container, unpinned columns give from the right before the table overflows.
+// Unsized columns are left out; past the container, unpinned ones give from the right.
 export function fitColumnWidths<TRow>(
   visible: ResolvedTableColumn<TRow>[],
   available: number,

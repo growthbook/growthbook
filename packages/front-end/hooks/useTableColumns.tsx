@@ -105,7 +105,7 @@ export function useTableColumns<TRow>({
     [columns],
   );
 
-  // Shown out to the row-actions edge but fitted at its own width, so the room stays free.
+  // Shown out to the row-actions edge but fitted at its own width, so an earlier column can still take the room.
   const fillId = useMemo(
     () => visibleColumns.findLast((col) => col.resizable !== false)?.id,
     [visibleColumns],
@@ -169,7 +169,7 @@ export function useTableColumns<TRow>({
     [columns, write],
   );
 
-  // Also pins squeezed columns to its left, so they don't spring back; rounded to save.
+  // Also pins squeezed columns to its left so they don't spring back; rounded, as fitted widths can be fractional.
   const resizeTo = useCallback(
     (id: string, width: number) => {
       const index = visibleColumns.findIndex((col) => col.id === id);

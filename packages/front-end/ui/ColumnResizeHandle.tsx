@@ -80,7 +80,7 @@ export default function ColumnResizeHandle({
     if (!state) return;
     state.raf = null;
     setLiveWidth(state.pending);
-    // A filling column keeps its edge, so the handle follows the pointer until release.
+    // A filling column keeps its edge, so the handle alone follows the pointer until release.
     const lag = state.pending - measure();
     if (ref.current) {
       ref.current.style.transform = lag < -0.5 ? `translateX(${lag}px)` : "";
