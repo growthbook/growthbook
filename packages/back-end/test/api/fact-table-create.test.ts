@@ -98,3 +98,46 @@ describe("POST /api/v1/fact-tables", () => {
     ).toBe(1);
   });
 });
+
+describe("POST /api/v1/bulk-import/facts", () => {
+  const message =
+    "Fact Tables need a SQL Data Source. Mixpanel doesn't use SQL.";
+  const importFactTable = (dryRun: boolean) =>
+    request(app)
+      .post("/api/v1/bulk-import/facts")
+      .set("Authorization", "Bearer foo")
+      .send({
+        dryRun,
+        factTables: [
+          {
+            id: "ftb_events",
+            data: {
+              name: "Events",
+              datasource: "ds_mixpanel",
+              userIdTypes: [],
+              sql: "SELECT 1",
+            },
+          },
+        ],
+      });
+
+  it.each([
+    { dryRun: true, status: 200 },
+    { dryRun: false, status: 400 },
+  ])(
+    "reports a new Fact Table on a Data Source that doesn't use SQL (dryRun: $dryRun)",
+    async ({ dryRun, status }) => {
+      const response = await importFactTable(dryRun);
+
+      expect(response.status).toBe(status);
+      expect(response.body.errors).toEqual([
+        { resourceType: "factTable", id: "ftb_events", message },
+      ]);
+      expect(
+        await collection("facttables").countDocuments({
+          organization: organization.id,
+        }),
+      ).toBe(0);
+    },
+  );
+});
