@@ -21,11 +21,10 @@ import {
 } from "shared/permissions";
 import isEqual from "lodash/isEqual";
 import { Flex, Box } from "@radix-ui/themes";
-import { useFeatureRevisionByVersion } from "@/hooks/useFeatureRevisionByVersion";
+import { useFeatureRevisions } from "@/hooks/useFeatureRevisions";
 import { useEnvironments } from "@/services/features";
 import { useAuth } from "@/services/auth";
-// eslint-disable-next-line no-restricted-imports
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Field from "@/components/Forms/Field";
 import {
   useFeatureRevisionDiff,
@@ -47,8 +46,6 @@ export interface Props {
   revision: FeatureRevisionInterface;
   /** Minimal list for the dropdown — up to 200 entries. */
   revisionList: MinimalFeatureRevisionInterface[];
-  /** Full revisions for diff preview — lazily cached. */
-  allRevisions: FeatureRevisionInterface[];
   rampSchedules: RampScheduleInterface[];
   close: () => void;
   mutate: () => void;
@@ -59,7 +56,6 @@ export default function RevertModal({
   feature,
   revision,
   revisionList,
-  allRevisions,
   rampSchedules,
   close,
   mutate,
@@ -118,10 +114,8 @@ export default function RevertModal({
     effectiveApprovalsRequired ? "new" : "publish",
   );
 
-  const targetRevision = useFeatureRevisionByVersion(
-    feature.id,
+  const targetRevision = useFeatureRevisions(feature.id, [targetVersion]).get(
     targetVersion,
-    allRevisions,
   );
   const isLoadingRevision = !targetRevision;
   // Fall back to current revision only for submit/permissions — never for the diff.
@@ -140,9 +134,14 @@ export default function RevertModal({
   const rampDetaches = targetRevision
     ? getRevertRampDetachActions(feature.id, targetRevision, rampSchedules)
     : [];
-  const rampStopWarning = revertRampStopWarning(rampDetaches, rampSchedules, {
-    draft: mode === "new",
-  });
+  const rampStopWarning = revertRampStopWarning(
+    feature.id,
+    rampDetaches,
+    rampSchedules,
+    {
+      draft: mode === "new",
+    },
+  );
 
   const environmentIds = environments.map((e) => e.id);
   const changedRuleEnvs = environmentIds.filter(
@@ -178,6 +177,7 @@ export default function RevertModal({
     : changedRuleEnvs;
   // Detached ramps are felt wherever their rule serves, as the server gates.
   const rampEnvs = rampActionFootprint({
+    featureId: feature.id,
     rampActions: rampDetaches,
     liveRules: feature.rules ?? [],
     environmentIds,
@@ -248,7 +248,7 @@ export default function RevertModal({
   const canSubmit = mode === "new" ? canCreateDraft : canAutoPublish;
 
   return (
-    <Modal
+    <ModalStandard
       trackingEventModalType=""
       open={true}
       header="Revert"
@@ -286,7 +286,7 @@ export default function RevertModal({
     >
       <DraftSelectorForChanges
         feature={feature}
-        revisionList={allRevisions}
+        revisionList={revisionList}
         mode={mode}
         setMode={setMode}
         selectedDraft={null}
@@ -298,48 +298,49 @@ export default function RevertModal({
         defaultExpanded
       />
 
-      <Heading as="h4" size="md" mb="3">
-        Review Changes
-      </Heading>
-      <Flex align="center" gap="2" mb="3" wrap="wrap">
-        <Text weight="medium">Reverting to:</Text>
-        <Box style={{ flex: 1, minWidth: 200, maxWidth: 480 }}>
-          <RevisionDropdown
-            feature={feature}
-            revisions={publishedRevisions}
-            version={targetVersion}
-            setVersion={setTargetVersion}
-            publishedOnly={true}
-            menuPlacement="start"
-          />
+      <Flex direction="column" gap="4">
+        <Heading as="h4" size="md" mb="0">
+          Review Changes
+        </Heading>
+        <Flex align="center" gap="2" wrap="wrap">
+          <Text weight="medium">Reverting to:</Text>
+          <Box style={{ flex: 1, minWidth: 200, maxWidth: 480 }}>
+            <RevisionDropdown
+              feature={feature}
+              revisions={publishedRevisions}
+              version={targetVersion}
+              setVersion={setTargetVersion}
+              publishedOnly={true}
+              menuPlacement="start"
+            />
+          </Box>
+        </Flex>
+        <Box>
+          {isLoadingRevision ? (
+            <Text color="text-low">Loading revision…</Text>
+          ) : (
+            diffs
+              .filter((d) => d.a !== d.b)
+              .map((diff) => (
+                <ExpandableDiff key={diff.key ?? diff.title} {...diff} />
+              ))
+          )}
         </Box>
-      </Flex>
-      <div className="list-group mb-4">
-        {isLoadingRevision ? (
-          <div className="text-muted">Loading revision…</div>
-        ) : (
-          diffs
-            .filter((d) => d.a !== d.b)
-            .map((diff) => (
-              <ExpandableDiff key={diff.key ?? diff.title} {...diff} />
-            ))
+        <Field
+          label="Add a Comment (optional)"
+          textarea
+          value={comment}
+          onChange={(e) => {
+            setComment(e.target.value);
+          }}
+          containerStyle={{ marginBottom: 0 }}
+        />
+        {rampStopWarning && (
+          <Callout status="warning" size="sm">
+            {rampStopWarning}
+          </Callout>
         )}
-      </div>
-
-      <Field
-        size="legacy"
-        label="Add a Comment (optional)"
-        textarea
-        value={comment}
-        onChange={(e) => {
-          setComment(e.target.value);
-        }}
-      />
-      {rampStopWarning && (
-        <Callout status="warning" size="sm" mt="3">
-          {rampStopWarning}
-        </Callout>
-      )}
-    </Modal>
+      </Flex>
+    </ModalStandard>
   );
 }

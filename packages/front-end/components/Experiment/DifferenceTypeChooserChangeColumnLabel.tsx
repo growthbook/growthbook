@@ -82,10 +82,10 @@ function getChangeTooltip(
           <p className="mt-2 mb-0">
             Because your organization has multiple comparisons corrections
             enabled, these confidence intervals have been inflated so that they
-            match the adjusted psuedo-p-value. Because confidence intervals do
+            match the adjusted pseudo-p-value. Because confidence intervals do
             not generally exist for all adjusted p-values, we use a method that
             recreates the confidence intervals that would have produced these
-            psuedo-p-values. For adjusted psuedo-p-values that are 1.0, the
+            pseudo-p-values. For adjusted pseudo-p-values that are 1.0, the
             confidence intervals are infinite.
           </p>
         )}
@@ -122,32 +122,35 @@ export interface DifferenceTypeChooserChangeColumnLabelProps {
   mutate?: () => void;
 }
 
-export default function DifferenceTypeChooserChangeColumnLabel({
-  changeTitle,
+export const differenceTypeMap = new Map<DifferenceType, string>([
+  ["relative", "Relative"],
+  ["absolute", "Absolute"],
+  ["scaled", "Scaled"],
+]);
+
+export function useDifferenceTypeChange({
   differenceType,
   setDifferenceType,
-  statsEngine,
-  sequentialTestingEnabled,
-  pValueCorrection,
-  pValueThreshold,
   snapshot,
   phase,
   analysis,
   setAnalysisSettings,
   mutate,
-}: DifferenceTypeChooserChangeColumnLabelProps) {
+}: Pick<
+  DifferenceTypeChooserChangeColumnLabelProps,
+  | "differenceType"
+  | "setDifferenceType"
+  | "snapshot"
+  | "phase"
+  | "analysis"
+  | "setAnalysisSettings"
+  | "mutate"
+>) {
   const { apiCall } = useAuth();
 
   const [postLoading, setPostLoading] = useState(false);
-  const [dropdownOpen, setDropdownOpen] = useState(false);
   const [desiredDifferenceType, setDesiredDifferenceType] =
     useState<DifferenceType>(differenceType);
-
-  const differenceTypeMap = new Map<DifferenceType, string>([
-    ["relative", "Relative"],
-    ["absolute", "Absolute"],
-    ["scaled", "Scaled"],
-  ]);
 
   useEffect(() => {
     setDesiredDifferenceType(differenceType);
@@ -205,6 +208,35 @@ export default function DifferenceTypeChooserChangeColumnLabel({
       setPostLoading(false);
     }
   };
+
+  return { handleChangeDifferenceType, postLoading, desiredDifferenceType };
+}
+
+export default function DifferenceTypeChooserChangeColumnLabel({
+  changeTitle,
+  differenceType,
+  setDifferenceType,
+  statsEngine,
+  sequentialTestingEnabled,
+  pValueCorrection,
+  pValueThreshold,
+  snapshot,
+  phase,
+  analysis,
+  setAnalysisSettings,
+  mutate,
+}: DifferenceTypeChooserChangeColumnLabelProps) {
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const { handleChangeDifferenceType, postLoading, desiredDifferenceType } =
+    useDifferenceTypeChange({
+      differenceType,
+      setDifferenceType,
+      snapshot,
+      phase,
+      analysis,
+      setAnalysisSettings,
+      mutate,
+    });
 
   const tooltipBody = (
     <div style={{ lineHeight: 1.5 }}>

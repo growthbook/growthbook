@@ -3,20 +3,21 @@ import {
   ExperimentReportResultDimension,
   MetricSnapshotSettings,
 } from "shared/types/report";
-import { MetricOverride } from "shared/types/experiment";
-import { PValueCorrection, StatsEngine } from "shared/types/stats";
+import { CustomMetricSlice, MetricOverride } from "shared/types/experiment";
+import { FactTableDefinition } from "shared/types/fact-table";
+import { MetricGroupInterface } from "shared/types/metric-groups";
 import {
   expandMetricGroups,
   ExperimentMetricDefinition,
   ExperimentSortBy,
   quantileMetricType,
-  setAdjustedCIs,
-  setAdjustedPValuesOnResults,
   isMetricGroupId,
   isFactFunnelMetric,
   funnelStepMetricId,
   resolveMetricsForSnapshot,
-  resolveSnapshotMetricIds,
+  getSliceDataForMetric,
+  SliceDataForMetric,
+  restoreOpenAdjustedCI,
 } from "shared/experiments";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import {
@@ -30,9 +31,203 @@ import { SSRPolyfills } from "@/hooks/useSSRPolyfills";
 import { useOrganizationMetricDefaults } from "@/hooks/useOrganizationMetricDefaults";
 import {
   filterMetricsByTags,
+  getSliceRowLabel,
   sortMetricsByCustomOrder,
   sortMetricsByTags,
 } from "./useExperimentTableRows";
+
+export function getFilteredExperimentMetrics({
+  goalMetrics,
+  secondaryMetrics,
+  guardrailMetrics,
+  metricsFilter,
+  metricGroups,
+}: {
+  goalMetrics: string[];
+  secondaryMetrics: string[];
+  guardrailMetrics: string[];
+  metricsFilter?: string[];
+  metricGroups: MetricGroupInterface[];
+}): {
+  expandedGoals: string[];
+  expandedSecondaries: string[];
+  expandedGuardrails: string[];
+} {
+  // Check for selector IDs in metricsFilter (they constrain which categories to show)
+  const hasGoalSelector = metricsFilter?.includes("experiment-goal") ?? false;
+  const hasSecondarySelector =
+    metricsFilter?.includes("experiment-secondary") ?? false;
+  const hasGuardrailSelector =
+    metricsFilter?.includes("experiment-guardrail") ?? false;
+
+  // Filter out selector IDs from the actual metric filter
+  const actualMetricFilter =
+    metricsFilter?.filter(
+      (id) =>
+        ![
+          "experiment-goal",
+          "experiment-secondary",
+          "experiment-guardrail",
+        ].includes(id),
+    ) ?? [];
+
+  // Determine which categories to include based on selector IDs
+  // If no selectors are present, include all categories (equivalent to "all")
+  const includeGoals =
+    hasGoalSelector ||
+    (!hasGoalSelector && !hasSecondarySelector && !hasGuardrailSelector);
+  const includeSecondaries =
+    hasSecondarySelector ||
+    (!hasGoalSelector && !hasSecondarySelector && !hasGuardrailSelector);
+  const includeGuardrails =
+    hasGuardrailSelector ||
+    (!hasGoalSelector && !hasSecondarySelector && !hasGuardrailSelector);
+
+  const allowedMetricIds = new Set<string>();
+  actualMetricFilter.forEach((id) => {
+    if (isMetricGroupId(id)) {
+      const group = metricGroups.find((g) => g.id === id);
+      if (group) {
+        group.metrics.forEach((metricId) => allowedMetricIds.add(metricId));
+      }
+    } else {
+      allowedMetricIds.add(id);
+    }
+  });
+
+  // Filter by metric groups if filter is active
+  let filteredGoalMetrics: string[] = [];
+  let filteredSecondaryMetrics: string[] = [];
+  let filteredGuardrailMetrics: string[] = [];
+
+  if (
+    actualMetricFilter.length > 0 ||
+    hasGoalSelector ||
+    hasSecondarySelector ||
+    hasGuardrailSelector
+  ) {
+    // Filter metrics by group or allowed metric IDs
+    // Only include categories that are selected via selector IDs
+    // For groups, expand them first and check if any expanded metric matches
+    if (includeGoals) {
+      filteredGoalMetrics = goalMetrics.filter((id) => {
+        // If no actual metric filter, include all goal metrics (selector-only case)
+        if (actualMetricFilter.length === 0) return true;
+        // Otherwise, filter by actual metric filter (within goal category)
+        if (actualMetricFilter.includes(id)) return true;
+        if (allowedMetricIds.has(id)) return true;
+        // If it's a group, expand it and check if any metric matches
+        if (isMetricGroupId(id)) {
+          const group = metricGroups.find((g) => g.id === id);
+          if (group) {
+            return group.metrics.some((metricId) =>
+              allowedMetricIds.has(metricId),
+            );
+          }
+        }
+        return false;
+      });
+    }
+
+    if (includeSecondaries) {
+      filteredSecondaryMetrics = secondaryMetrics.filter((id) => {
+        // If no actual metric filter, include all secondary metrics (selector-only case)
+        if (actualMetricFilter.length === 0) return true;
+        // Otherwise, filter by actual metric filter (within secondary category)
+        if (actualMetricFilter.includes(id)) return true;
+        if (allowedMetricIds.has(id)) return true;
+        // If it's a group, expand it and check if any metric matches
+        if (isMetricGroupId(id)) {
+          const group = metricGroups.find((g) => g.id === id);
+          if (group) {
+            return group.metrics.some((metricId) =>
+              allowedMetricIds.has(metricId),
+            );
+          }
+        }
+        return false;
+      });
+    }
+
+    if (includeGuardrails) {
+      filteredGuardrailMetrics = guardrailMetrics.filter((id) => {
+        // If no actual metric filter, include all guardrail metrics (selector-only case)
+        if (actualMetricFilter.length === 0) return true;
+        // Otherwise, filter by actual metric filter (within guardrail category)
+        if (actualMetricFilter.includes(id)) return true;
+        if (allowedMetricIds.has(id)) return true;
+        // If it's a group, expand it and check if any metric matches
+        if (isMetricGroupId(id)) {
+          const group = metricGroups.find((g) => g.id === id);
+          if (group) {
+            return group.metrics.some((metricId) =>
+              allowedMetricIds.has(metricId),
+            );
+          }
+        }
+        return false;
+      });
+    }
+  } else {
+    // No filter at all - include all metrics
+    filteredGoalMetrics = goalMetrics;
+    filteredSecondaryMetrics = secondaryMetrics;
+    filteredGuardrailMetrics = guardrailMetrics;
+  }
+
+  const expandedGoals = expandMetricGroups(filteredGoalMetrics, metricGroups);
+  const expandedSecondaries = expandMetricGroups(
+    filteredSecondaryMetrics,
+    metricGroups,
+  );
+  const expandedGuardrails = expandMetricGroups(
+    filteredGuardrailMetrics,
+    metricGroups,
+  );
+
+  // allowedMetricIds is the set of metrics that are explicitly selected
+  // by the user either directly or via the group. This code will drop
+  // metrics in groups that are not explicitly selected via the group or
+  // themselves.
+  const finalExpandedGoals =
+    actualMetricFilter.length > 0
+      ? expandedGoals.filter((id) => allowedMetricIds.has(id))
+      : expandedGoals;
+  const finalExpandedSecondaries =
+    actualMetricFilter.length > 0
+      ? expandedSecondaries.filter((id) => allowedMetricIds.has(id))
+      : expandedSecondaries;
+  const finalExpandedGuardrails =
+    actualMetricFilter.length > 0
+      ? expandedGuardrails.filter((id) => allowedMetricIds.has(id))
+      : expandedGuardrails;
+
+  // Dedupe metric rows to prevent rendering the same metric multiple times
+  const dedupedGoals: string[] = [];
+  finalExpandedGoals.forEach((metricId) => {
+    if (!dedupedGoals.includes(metricId)) {
+      dedupedGoals.push(metricId);
+    }
+  });
+  const dedupedSecondaries: string[] = [];
+  finalExpandedSecondaries.forEach((metricId) => {
+    if (!dedupedSecondaries.includes(metricId)) {
+      dedupedSecondaries.push(metricId);
+    }
+  });
+  const dedupedGuardrails: string[] = [];
+  finalExpandedGuardrails.forEach((metricId) => {
+    if (!dedupedGuardrails.includes(metricId)) {
+      dedupedGuardrails.push(metricId);
+    }
+  });
+
+  return {
+    expandedGoals: dedupedGoals,
+    expandedSecondaries: dedupedSecondaries,
+    expandedGuardrails: dedupedGuardrails,
+  };
+}
 
 export interface UseExperimentDimensionRowsParams {
   results: ExperimentReportResultDimension[];
@@ -49,12 +244,10 @@ export interface UseExperimentDimensionRowsParams {
   analysisBarSettings?: {
     variationFilter: number[];
   };
-  statsEngine: StatsEngine;
-  pValueCorrection?: PValueCorrection;
   settingsForSnapshotMetrics?: MetricSnapshotSettings[];
   dimensionValuesFilter?: string[];
   showErrorsOnQuantileMetrics?: boolean;
-  pValueThreshold: number;
+  customMetricSlices?: CustomMetricSlice[];
 }
 
 export interface UseExperimentDimensionRowsReturn {
@@ -78,206 +271,39 @@ export function useExperimentDimensionRows({
   sortDirection,
   customMetricOrder,
   analysisBarSettings,
-  statsEngine,
-  pValueCorrection,
   settingsForSnapshotMetrics,
   dimensionValuesFilter,
   showErrorsOnQuantileMetrics = false,
-  pValueThreshold,
+  customMetricSlices,
 }: UseExperimentDimensionRowsParams): UseExperimentDimensionRowsReturn {
-  const { getExperimentMetricById, metricGroups, ready } = useDefinitions();
+  const {
+    getExperimentMetricById,
+    getFactTableById: _getFactTableById,
+    metricGroups,
+    ready,
+  } = useDefinitions();
+  const getFactTableById: (id: string) => FactTableDefinition | null =
+    ssrPolyfills?.getFactTableById || _getFactTableById;
   const { metricDefaults } = useOrganizationMetricDefaults();
 
-  const { expandedGoals, expandedSecondaries, expandedGuardrails } =
-    useMemo(() => {
-      const allMetricGroups = ssrPolyfills?.metricGroups || metricGroups;
-
-      // Check for selector IDs in metricsFilter (they constrain which categories to show)
-      const hasGoalSelector =
-        metricsFilter?.includes("experiment-goal") ?? false;
-      const hasSecondarySelector =
-        metricsFilter?.includes("experiment-secondary") ?? false;
-      const hasGuardrailSelector =
-        metricsFilter?.includes("experiment-guardrail") ?? false;
-
-      // Filter out selector IDs from the actual metric filter
-      const actualMetricFilter =
-        metricsFilter?.filter(
-          (id) =>
-            ![
-              "experiment-goal",
-              "experiment-secondary",
-              "experiment-guardrail",
-            ].includes(id),
-        ) ?? [];
-
-      // Determine which categories to include based on selector IDs
-      // If no selectors are present, include all categories (equivalent to "all")
-      const includeGoals =
-        hasGoalSelector ||
-        (!hasGoalSelector && !hasSecondarySelector && !hasGuardrailSelector);
-      const includeSecondaries =
-        hasSecondarySelector ||
-        (!hasGoalSelector && !hasSecondarySelector && !hasGuardrailSelector);
-      const includeGuardrails =
-        hasGuardrailSelector ||
-        (!hasGoalSelector && !hasSecondarySelector && !hasGuardrailSelector);
-
-      const allowedMetricIds = new Set<string>();
-      actualMetricFilter.forEach((id) => {
-        if (isMetricGroupId(id)) {
-          const group = allMetricGroups.find((g) => g.id === id);
-          if (group) {
-            group.metrics.forEach((metricId) => allowedMetricIds.add(metricId));
-          }
-        } else {
-          allowedMetricIds.add(id);
-        }
-      });
-
-      // Filter by metric groups if filter is active
-      let filteredGoalMetrics: string[] = [];
-      let filteredSecondaryMetrics: string[] = [];
-      let filteredGuardrailMetrics: string[] = [];
-
-      if (
-        actualMetricFilter.length > 0 ||
-        hasGoalSelector ||
-        hasSecondarySelector ||
-        hasGuardrailSelector
-      ) {
-        // Filter metrics by group or allowed metric IDs
-        // Only include categories that are selected via selector IDs
-        // For groups, expand them first and check if any expanded metric matches
-        if (includeGoals) {
-          filteredGoalMetrics = goalMetrics.filter((id) => {
-            // If no actual metric filter, include all goal metrics (selector-only case)
-            if (actualMetricFilter.length === 0) return true;
-            // Otherwise, filter by actual metric filter (within goal category)
-            if (actualMetricFilter.includes(id)) return true;
-            if (allowedMetricIds.has(id)) return true;
-            // If it's a group, expand it and check if any metric matches
-            if (isMetricGroupId(id)) {
-              const group = allMetricGroups.find((g) => g.id === id);
-              if (group) {
-                return group.metrics.some((metricId) =>
-                  allowedMetricIds.has(metricId),
-                );
-              }
-            }
-            return false;
-          });
-        }
-
-        if (includeSecondaries) {
-          filteredSecondaryMetrics = secondaryMetrics.filter((id) => {
-            // If no actual metric filter, include all secondary metrics (selector-only case)
-            if (actualMetricFilter.length === 0) return true;
-            // Otherwise, filter by actual metric filter (within secondary category)
-            if (actualMetricFilter.includes(id)) return true;
-            if (allowedMetricIds.has(id)) return true;
-            // If it's a group, expand it and check if any metric matches
-            if (isMetricGroupId(id)) {
-              const group = allMetricGroups.find((g) => g.id === id);
-              if (group) {
-                return group.metrics.some((metricId) =>
-                  allowedMetricIds.has(metricId),
-                );
-              }
-            }
-            return false;
-          });
-        }
-
-        if (includeGuardrails) {
-          filteredGuardrailMetrics = guardrailMetrics.filter((id) => {
-            // If no actual metric filter, include all guardrail metrics (selector-only case)
-            if (actualMetricFilter.length === 0) return true;
-            // Otherwise, filter by actual metric filter (within guardrail category)
-            if (actualMetricFilter.includes(id)) return true;
-            if (allowedMetricIds.has(id)) return true;
-            // If it's a group, expand it and check if any metric matches
-            if (isMetricGroupId(id)) {
-              const group = allMetricGroups.find((g) => g.id === id);
-              if (group) {
-                return group.metrics.some((metricId) =>
-                  allowedMetricIds.has(metricId),
-                );
-              }
-            }
-            return false;
-          });
-        }
-      } else {
-        // No filter at all - include all metrics
-        filteredGoalMetrics = goalMetrics;
-        filteredSecondaryMetrics = secondaryMetrics;
-        filteredGuardrailMetrics = guardrailMetrics;
-      }
-
-      const expandedGoals = expandMetricGroups(
-        filteredGoalMetrics,
-        allMetricGroups,
-      );
-      const expandedSecondaries = expandMetricGroups(
-        filteredSecondaryMetrics,
-        allMetricGroups,
-      );
-      const expandedGuardrails = expandMetricGroups(
-        filteredGuardrailMetrics,
-        allMetricGroups,
-      );
-
-      // allowedMetricIds is the set of metrics that are explicitly selected
-      // by the user either directly or via the group. This code will drop
-      // metrics in groups that are not explicitly selected via the group or
-      // themselves.
-      const finalExpandedGoals =
-        actualMetricFilter.length > 0
-          ? expandedGoals.filter((id) => allowedMetricIds.has(id))
-          : expandedGoals;
-      const finalExpandedSecondaries =
-        actualMetricFilter.length > 0
-          ? expandedSecondaries.filter((id) => allowedMetricIds.has(id))
-          : expandedSecondaries;
-      const finalExpandedGuardrails =
-        actualMetricFilter.length > 0
-          ? expandedGuardrails.filter((id) => allowedMetricIds.has(id))
-          : expandedGuardrails;
-
-      // Dedupe metric rows to prevent rendering the same metric multiple times
-      const dedupedGoals: string[] = [];
-      finalExpandedGoals.forEach((metricId) => {
-        if (!dedupedGoals.includes(metricId)) {
-          dedupedGoals.push(metricId);
-        }
-      });
-      const dedupedSecondaries: string[] = [];
-      finalExpandedSecondaries.forEach((metricId) => {
-        if (!dedupedSecondaries.includes(metricId)) {
-          dedupedSecondaries.push(metricId);
-        }
-      });
-      const dedupedGuardrails: string[] = [];
-      finalExpandedGuardrails.forEach((metricId) => {
-        if (!dedupedGuardrails.includes(metricId)) {
-          dedupedGuardrails.push(metricId);
-        }
-      });
-
-      return {
-        expandedGoals: dedupedGoals,
-        expandedSecondaries: dedupedSecondaries,
-        expandedGuardrails: dedupedGuardrails,
-      };
-    }, [
+  const { expandedGoals, expandedSecondaries, expandedGuardrails } = useMemo(
+    () =>
+      getFilteredExperimentMetrics({
+        goalMetrics,
+        secondaryMetrics,
+        guardrailMetrics,
+        metricsFilter,
+        metricGroups: ssrPolyfills?.metricGroups || metricGroups,
+      }),
+    [
       goalMetrics,
       metricGroups,
       ssrPolyfills?.metricGroups,
       secondaryMetrics,
       guardrailMetrics,
       metricsFilter,
-    ]);
+    ],
+  );
 
   const tables = useMemo(() => {
     const getMetricById = (id: string) =>
@@ -286,19 +312,6 @@ export function useExperimentDimensionRows({
 
     if (!results.length || (!ready && !ssrPolyfills)) {
       return [];
-    }
-
-    if (pValueCorrection && statsEngine === "frequentist") {
-      setAdjustedPValuesOnResults(
-        results,
-        resolveSnapshotMetricIds({
-          metricIds: expandedGoals,
-          getExperimentMetricById: getMetricById,
-          results,
-        }),
-        pValueCorrection,
-      );
-      setAdjustedCIs(results, pValueThreshold);
     }
 
     // Helper function to process metrics by type
@@ -379,6 +392,12 @@ export function useExperimentDimensionRows({
             metricSnapshotSettings,
             newMetric,
             replacedByMetricName,
+            sliceData: getSliceDataForMetric({
+              metric,
+              metricName: newMetric?.name || "",
+              customMetricSlices,
+              getFactTable: getFactTableById,
+            }),
           }),
         };
       };
@@ -419,11 +438,12 @@ export function useExperimentDimensionRows({
         sortDirection: sortDirection || "desc",
       };
 
-      // A funnel table's rows are dimension-value parents with per-step child
-      // rows beneath each. Sort the parents but keep each parent's steps
-      // attached in step order; a flat sort would tear that grouping apart.
+      // A funnel (or sliced metric) table's rows are dimension-value parents
+      // with child rows (funnel steps or metric slices) beneath each. Sort the
+      // parents but keep each parent's children attached in their original
+      // order; a flat sort would tear that grouping apart.
       return tables.map((table) =>
-        isFactFunnelMetric(table.metric)
+        table.rows.some((row) => row.isChildRow)
           ? {
               ...table,
               rows: sortFunnelDimensionRows(table.rows, sortOptions),
@@ -448,14 +468,13 @@ export function useExperimentDimensionRows({
     sortDirection,
     customMetricOrder,
     analysisBarSettings,
-    statsEngine,
-    pValueCorrection,
     settingsForSnapshotMetrics,
     dimensionValuesFilter,
     getExperimentMetricById,
+    getFactTableById,
+    customMetricSlices,
     ready,
     metricDefaults,
-    pValueThreshold,
     expandedGoals,
     expandedSecondaries,
     expandedGuardrails,
@@ -501,6 +520,7 @@ export function generateDimensionRowsForMetric({
   metricSnapshotSettings,
   newMetric,
   replacedByMetricName,
+  sliceData = [],
 }: {
   metricId: string;
   resultGroup: "goal" | "secondary" | "guardrail";
@@ -510,6 +530,7 @@ export function generateDimensionRowsForMetric({
   metricSnapshotSettings: MetricSnapshotSettings | undefined;
   newMetric: ExperimentMetricDefinition;
   replacedByMetricName?: string;
+  sliceData?: SliceDataForMetric[];
 }): ExperimentTableRow[] {
   const filteredResults = includeVariation(results, dimensionValuesFilter);
 
@@ -528,7 +549,9 @@ export function generateDimensionRowsForMetric({
 
   // One row per dimension result. For a funnel metric the dimension value is
   // the parent (whole-funnel completion) and each step follows as a child row,
-  // mirroring the overall table's nesting one level deeper.
+  // mirroring the overall table's nesting one level deeper. Metric slices nest
+  // the same way: each slice of the metric becomes a child row of the
+  // dimension value, read from that dimension value's results.
   filteredResults.forEach((dimensionResult) => {
     const parentRow: ExperimentTableRow = {
       label: dimensionResult.name,
@@ -536,20 +559,65 @@ export function generateDimensionRowsForMetric({
       metric: newMetric,
       metricOverrideFields: overrideFields,
       rowClass: newMetric?.inverse ? "inverse" : "",
-      variations: dimensionResult.variations.map(
-        (v) => v.metrics?.[metricId] || noData(),
-      ),
+      variations: dimensionResult.variations.map((v) => {
+        const stats = v.metrics?.[metricId];
+        return stats ? restoreOpenAdjustedCI(stats) : noData();
+      }),
       metricSnapshotSettings,
       resultGroup,
       replacedByMetricName,
     };
 
+    const parentRowId = `${metricId}:${dimensionResult.name}`;
+
     if (!funnelSteps.length) {
-      rows.push(parentRow);
+      const sliceRows: ExperimentTableRow[] = [];
+      sliceData.forEach((slice) => {
+        const variations = dimensionResult.variations.map(
+          (v) => v.metrics?.[slice.id] || noData(),
+        );
+        // Skip "other" slice rows with no data (matches the overall table)
+        if (
+          slice.sliceLevels.every((dl) => dl.levels.length === 0) &&
+          variations.every((v) => v.value === 0)
+        ) {
+          return;
+        }
+        sliceRows.push({
+          label: getSliceRowLabel(slice),
+          dimensionValue: dimensionResult.name,
+          metric: {
+            ...newMetric,
+            name: slice.name,
+          },
+          metricOverrideFields: overrideFields,
+          rowClass: newMetric?.inverse ? "inverse" : "",
+          sliceId: slice.id,
+          variations,
+          metricSnapshotSettings,
+          resultGroup,
+          replacedByMetricName,
+          numChildren: 0,
+          isSliceRow: true,
+          isChildRow: true,
+          childRowType: "slice",
+          parentRowId,
+          sliceLevels: slice.sliceLevels.map((dl) => ({
+            column: dl.column,
+            datatype: dl.datatype,
+            levels: dl.levels,
+          })),
+          allSliceLevels: slice.allSliceLevels,
+          isHiddenByFilter: false,
+        });
+      });
+      if (sliceRows.length) {
+        parentRow.numChildren = sliceRows.length;
+      }
+      rows.push(parentRow, ...sliceRows);
       return;
     }
 
-    const parentRowId = `${metricId}:${dimensionResult.name}`;
     parentRow.numChildren = funnelSteps.length;
     rows.push(parentRow);
 
@@ -612,4 +680,18 @@ export function sortFunnelDimensionRows(
   return groupFunnelDimensionRows(rows)
     .sort((a, b) => compareRows(a.parent, b.parent, sortOptions))
     .flatMap((group) => [group.parent, ...group.children]);
+}
+
+export const DEFAULT_VISIBLE_DIMENSION_VALUES = 6;
+
+export function limitDimensionValueRows(
+  rows: ExperimentTableRow[],
+  limit: number,
+): { rows: ExperimentTableRow[]; hiddenCount: number } {
+  let valuesSeen = 0;
+  const kept = rows.filter((row) => {
+    if (!row.isChildRow) valuesSeen++;
+    return valuesSeen <= limit;
+  });
+  return { rows: kept, hiddenCount: Math.max(valuesSeen - limit, 0) };
 }

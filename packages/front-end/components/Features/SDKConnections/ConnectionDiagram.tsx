@@ -1,4 +1,6 @@
+import { useEffect, useRef, useState } from "react";
 import { SDKConnectionInterface } from "shared/types/sdk-connection";
+import { Box } from "@radix-ui/themes";
 import clsx from "clsx";
 import { BsLightningFill } from "react-icons/bs";
 import { FaLock } from "react-icons/fa";
@@ -16,6 +18,7 @@ import ProxyTestButton from "@/components/Features/SDKConnections/ProxyTestButto
 import SDKLanguageLogo from "@/components/Features/SDKConnections/SDKLanguageLogo";
 import { GBHashLock, GBRemoteEvalIcon } from "@/components/Icons";
 import ProjectBadges from "@/components/ProjectBadges";
+import EnvironmentProjectsBadge from "@/components/Features/SDKConnections/EnvironmentProjectsBadge";
 import Badge from "@/ui/Badge";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useEnvironments } from "@/services/features";
@@ -32,6 +35,15 @@ export default function ConnectionDiagram({
   showConnectionTitle?: boolean;
 }) {
   const { projects } = useDefinitions();
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [rowWidth, setRowWidth] = useState<number | null>(null);
+  useEffect(() => {
+    const el = rowRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => setRowWidth(el.clientWidth));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   // Either currently enabled or was enabled but had too many failures
   const showProxy =
@@ -64,6 +76,8 @@ export default function ConnectionDiagram({
     ...filteredProjectIds,
     ...disallowedProjectIds,
   ];
+  // Too narrow for the nodes side by side, they stack.
+  const vertical = rowWidth !== null && rowWidth < (showProxy ? 900 : 640);
   return (
     <>
       <div className="mb-4 row">
@@ -77,11 +91,9 @@ export default function ConnectionDiagram({
 
             <div>
               {showAllEnvironmentProjects && (
-                <Badge
-                  key="All env projects"
-                  color="teal"
-                  variant="solid"
-                  label={`All env projects (${envProjects.length})`}
+                <EnvironmentProjectsBadge
+                  environment={connection.environment}
+                  projectIds={envProjects}
                 />
               )}
               <div
@@ -115,6 +127,12 @@ export default function ConnectionDiagram({
           </div>
         )}
 
+        {connection.tracesEnabled && (
+          <Box px="3">
+            Accepts traces: <strong>yes</strong>
+          </Box>
+        )}
+
         {connection.hashSecureAttributes && (
           <div className="col-auto">
             Secure Attribute Hashing:{" "}
@@ -143,25 +161,29 @@ export default function ConnectionDiagram({
       )}
 
       <div
+        ref={rowRef}
         className="d-flex align-items-center position-relative"
         style={{
           justifyContent: "space-between",
+          flexDirection: vertical ? "column" : "row",
         }}
       >
-        <div
-          style={{
-            position: "absolute",
-            top: "50%",
-            left: 10,
-            right: 10,
-            height: 0,
-            marginTop: -9,
-            borderTop: `1px ${connection.connected ? "solid" : "dashed"} ${
-              connection.connected ? teal.teal11 : slate.slate7
-            }`,
-          }}
-        />
-        <ConnectionNode first title="Your App">
+        {vertical ? null : (
+          <div
+            style={{
+              position: "absolute",
+              top: "50%",
+              left: 10,
+              right: 10,
+              height: 0,
+              marginTop: -9,
+              borderTop: `1px ${connection.connected ? "solid" : "dashed"} ${
+                connection.connected ? teal.teal11 : slate.slate7
+              }`,
+            }}
+          />
+        )}
+        <ConnectionNode first vertical={vertical} title="Your App">
           <div
             className="d-flex flex-wrap justify-content-center"
             style={{ maxWidth: 325 }}
@@ -183,6 +205,7 @@ export default function ConnectionDiagram({
         </ConnectionNode>
 
         <ConnectionStatus
+          vertical={vertical}
           connected={connection.connected}
           canRefresh={canUpdate && !connection.connected}
           refresh={
@@ -199,6 +222,7 @@ export default function ConnectionDiagram({
         {showProxy && (
           <>
             <ConnectionNode
+              vertical={vertical}
               title={
                 <>
                   <BsLightningFill className="text-warning" /> GB Proxy
@@ -222,6 +246,7 @@ export default function ConnectionDiagram({
             </ConnectionNode>
 
             <ConnectionStatus
+              vertical={vertical}
               connected={connection.proxy.connected}
               canRefresh={canUpdate && !!connection.proxy.host}
               error={!connection.proxy.connected}
@@ -231,7 +256,7 @@ export default function ConnectionDiagram({
                   host={connection.proxy.host}
                   id={connection.id}
                   mutate={mutate}
-                  showButton={true}
+                  showButton={canUpdate}
                 />
               }
             />
@@ -249,6 +274,7 @@ export default function ConnectionDiagram({
             </>
           }
           last
+          vertical={vertical}
         >
           <code className="text-muted">{getApiBaseUrl()}</code>
         </ConnectionNode>

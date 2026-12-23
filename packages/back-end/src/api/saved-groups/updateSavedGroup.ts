@@ -1,6 +1,6 @@
 import { isEqual } from "lodash";
 import { Revision } from "shared/enterprise";
-import { validateCondition } from "shared/util";
+import { validateCondition, withEnvironmentOverride } from "shared/util";
 import { updateSavedGroupValidator } from "shared/validators";
 import { UpdateSavedGroupProps } from "shared/types/saved-group";
 import { canUseRestApiBypassSetting } from "back-end/src/api/features/reviewBypass";
@@ -9,6 +9,10 @@ import { landDirectChange } from "back-end/src/revisions/revertActions";
 import { runGuardedWrite } from "back-end/src/revisions/landingSequence";
 import { holdsMoveDestination } from "back-end/src/revisions/moveAuthority";
 import { resolveOwnerEmail } from "back-end/src/services/owner";
+import {
+  assertUsableUploadVersion,
+  assertValidEnvironmentOverride,
+} from "back-end/src/services/remoteSavedGroups";
 import { createApiRequestHandler } from "back-end/src/util/handler";
 import { validateListSize } from "back-end/src/routers/saved-group/saved-group.controller";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
@@ -18,11 +22,21 @@ import {
   ensureLiveRevisionExists,
 } from "back-end/src/revisions/util";
 import { dispatchSavedGroupRevisionEvent } from "back-end/src/services/savedGroupRevisionEvents";
+import { assertValidDescription } from "./validations";
 
 export const updateSavedGroup = createApiRequestHandler(
   updateSavedGroupValidator,
 )(async (req) => {
-  const { name, values, condition, owner, projects } = req.body;
+  const {
+    name,
+    description,
+    values,
+    condition,
+    owner,
+    projects,
+    currentUploadVersion,
+    environmentOverrides,
+  } = req.body;
   const bypassApproval = req.body.bypassApproval === true;
 
   const { id } = req.params;
@@ -56,6 +70,14 @@ export const updateSavedGroup = createApiRequestHandler(
   if (savedGroup.type === "list" && condition && condition !== "{}") {
     throw new Error("Cannot specify a condition for list groups");
   }
+  if (
+    savedGroup.type === "remote" &&
+    (values?.length || (condition && condition !== "{}"))
+  ) {
+    throw new BadRequestError(
+      "Remote Saved Groups get their values from uploads. Use POST /saved-groups/{id}/upload-url, then POST /saved-groups/{id}/uploads.",
+    );
+  }
 
   const fieldsToUpdate: UpdateSavedGroupProps = {};
 
@@ -66,6 +88,13 @@ export const updateSavedGroup = createApiRequestHandler(
     fieldsToUpdate.owner = owner;
   }
   if (
+    typeof description !== "undefined" &&
+    description !== (savedGroup.description ?? "")
+  ) {
+    assertValidDescription(description);
+    fieldsToUpdate.description = description;
+  }
+  if (
     savedGroup.type === "list" &&
     values &&
     !isEqual(values, savedGroup.values)
@@ -74,16 +103,19 @@ export const updateSavedGroup = createApiRequestHandler(
     validateListSize(
       values,
       req.context.org.settings?.savedGroupSizeLimit,
-      req.context.permissions.canBypassSavedGroupSizeLimit(projects),
+      req.context.permissions.canBypassSavedGroupSizeLimit(savedGroup.projects),
     );
   }
   if (
     savedGroup.type === "condition" &&
-    condition &&
+    condition !== undefined &&
     condition !== savedGroup.condition
   ) {
-    const allSavedGroups = await req.context.models.savedGroups.getAll();
-    const groupMap = new Map(allSavedGroups.map((sg) => [sg.id, sg]));
+    const referencedGroups =
+      await req.context.models.savedGroups.getReferencedWithoutValues(
+        condition,
+      );
+    const groupMap = new Map(referencedGroups.map((sg) => [sg.id, sg]));
     // Include the updated condition in the groupMap for validation
     groupMap.set(savedGroup.id, {
       ...savedGroup,
@@ -100,7 +132,55 @@ export const updateSavedGroup = createApiRequestHandler(
 
     fieldsToUpdate.condition = condition;
   }
-  if (!isEqual(savedGroup.projects, projects)) {
+  if (
+    typeof currentUploadVersion !== "undefined" &&
+    currentUploadVersion !== savedGroup.currentUploadVersion
+  ) {
+    if (savedGroup.type !== "remote") {
+      throw new BadRequestError(
+        "Only remote Saved Groups can have a currentUploadVersion",
+      );
+    }
+    // Checked now too, since a draft doesn't write the group until it's
+    // published
+    await assertUsableUploadVersion(
+      req.context,
+      savedGroup.id,
+      currentUploadVersion,
+    );
+    fieldsToUpdate.currentUploadVersion = currentUploadVersion;
+  }
+  if (environmentOverrides && Object.keys(environmentOverrides).length) {
+    if (savedGroup.type !== "remote") {
+      throw new BadRequestError(
+        "Only remote Saved Groups can have environmentOverrides",
+      );
+    }
+    // Merged into the current overrides, so unlisted environments keep theirs
+    let next = savedGroup.environmentOverrides ?? {};
+    for (const [environment, override] of Object.entries(
+      environmentOverrides,
+    )) {
+      if (override && !isEqual(override, next[environment])) {
+        await assertValidEnvironmentOverride(
+          req.context,
+          savedGroup.id,
+          environment,
+          override,
+        );
+      }
+      next = withEnvironmentOverride(next, environment, override);
+    }
+    if (!isEqual(next, savedGroup.environmentOverrides ?? {})) {
+      fieldsToUpdate.environmentOverrides = next;
+    }
+  }
+  // Only update project scoping when explicitly provided in the request.
+  // Requests that only update values/condition should preserve existing scope.
+  if (
+    typeof projects !== "undefined" &&
+    !isEqual(savedGroup.projects, projects)
+  ) {
     if (projects) {
       await req.context.models.projects.ensureProjectsExist(projects);
     }

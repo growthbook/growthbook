@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { MAX_DESCRIPTION_LENGTH } from "shared/constants";
+import {
+  MAX_DESCRIPTION_LENGTH,
+  MAX_SAVED_GROUP_DESCRIPTION_LENGTH,
+} from "shared/constants";
 import {
   ownerEmailField,
   ownerField,
@@ -14,8 +17,62 @@ import {
 } from "./shared";
 
 import { namedSchema } from "./openapi-helpers";
+import {
+  SAVED_GROUP_DESCRIPTION,
+  SAVED_GROUP_NAME_DESCRIPTION,
+} from "./api-field-descriptions";
+import { PUBLISH_OVERRIDE_ACTIONS } from "./confirmations";
 
-export const savedGroupTypeValidator = z.enum(["condition", "list"]);
+export const savedGroupTypeValidator = z.enum(["condition", "list", "remote"]);
+
+/** What one environment uses instead of the group's defaults. */
+export const savedGroupEnvironmentOverrideValidator = z
+  .object({
+    // Remote groups: the upload this environment loads; null loads no IDs, so
+    // the group matches nobody there.
+    uploadVersion: z.number().int().positive().nullable(),
+  })
+  .strict();
+
+/** Environment ID → override. Environments without one use the defaults. */
+export const savedGroupEnvironmentOverridesValidator = z.record(
+  z.string(),
+  savedGroupEnvironmentOverrideValidator,
+);
+
+// Empty values or condition count as unset.
+function refineRemoteSavedGroupBody(
+  body: {
+    type?: z.infer<typeof savedGroupTypeValidator>;
+    attributeKey?: string;
+    values?: string[];
+    condition?: string;
+  },
+  ctx: z.RefinementCtx,
+): void {
+  if (body.type !== "remote") return;
+  if (!body.attributeKey) {
+    ctx.addIssue({
+      code: "custom",
+      message: "attributeKey is required for remote Saved Groups",
+      path: ["attributeKey"],
+    });
+  }
+  if (body.values?.length) {
+    ctx.addIssue({
+      code: "custom",
+      message: "values are not allowed for remote Saved Groups",
+      path: ["values"],
+    });
+  }
+  if (body.condition) {
+    ctx.addIssue({
+      code: "custom",
+      message: "condition is not allowed for remote Saved Groups",
+      path: ["condition"],
+    });
+  }
+}
 
 export const savedGroupValidator = z
   .object({
@@ -33,6 +90,9 @@ export const savedGroupValidator = z
     projects: z.array(z.string()).optional(),
     useEmptyListGroup: z.boolean().optional(),
     archived: z.boolean().optional(),
+    // Remote groups: the upload whose IDs the group uses
+    currentUploadVersion: z.number().int().positive().optional(),
+    environmentOverrides: savedGroupEnvironmentOverridesValidator.optional(),
   })
   .strict();
 
@@ -49,24 +109,30 @@ export const savedGroupUpdatableFieldsSchema = savedGroupValidator.pick({
   projects: true,
   useEmptyListGroup: true,
   archived: true,
+  currentUploadVersion: true,
+  environmentOverrides: true,
 });
 
-export const postSavedGroupBodyValidator = z.object({
-  groupName: z.string(),
-  owner: ownerInputField,
-  type: savedGroupTypeValidator,
-  condition: z.string().optional(),
-  attributeKey: z.string().optional(),
-  values: z.string().array().optional(),
-  description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
-  projects: z.string().array().optional(),
-});
+export const postSavedGroupBodyValidator = z
+  .object({
+    groupName: z.string(),
+    owner: ownerInputField,
+    type: savedGroupTypeValidator,
+    condition: z.string().optional(),
+    attributeKey: z.string().optional(),
+    values: z.string().array().optional(),
+    description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
+    projects: z.string().array().optional(),
+  })
+  .superRefine(refineRemoteSavedGroupBody);
 
 export const putSavedGroupBodyValidator = z.object({
   groupName: z.string().optional(),
   owner: ownerInputField.optional(),
   values: z.string().array().optional(),
   condition: z.string().optional(),
+  currentUploadVersion: z.number().int().positive().optional(),
+  environmentOverrides: savedGroupEnvironmentOverridesValidator.optional(),
   description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
   projects: z.string().array().optional(),
   archived: z.boolean().optional(),
@@ -79,6 +145,9 @@ export const putSavedGroupBodyValidator = z.object({
       owner: ownerInputField,
       values: z.string().array(),
       condition: z.string(),
+      // null when the group didn't use an upload yet
+      currentUploadVersion: z.number().int().positive().nullable(),
+      environmentOverrides: savedGroupEnvironmentOverridesValidator,
       description: z.string(),
       projects: z.string().array(),
     })
@@ -88,13 +157,23 @@ export const putSavedGroupBodyValidator = z.object({
 
 // --- External API validators (correspond to YAML specs) ---
 
+const apiSavedGroupUploadRef = z.object({
+  version: z.number().int(),
+  dateCreated: z.string().meta({ format: "date-time" }),
+  numeric: z
+    .boolean()
+    .describe(
+      "Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)).",
+    ),
+});
+
 // Corresponds to schemas/SavedGroup.yaml
 export const apiSavedGroupValidator = namedSchema(
   "SavedGroup",
   z
     .object({
       id: z.string(),
-      type: z.enum(["condition", "list"]),
+      type: savedGroupTypeValidator,
       dateCreated: z.string().meta({ format: "date-time" }),
       dateUpdated: z.string().meta({ format: "date-time" }),
       name: z.string(),
@@ -109,7 +188,7 @@ export const apiSavedGroupValidator = namedSchema(
       attributeKey: z
         .string()
         .describe(
-          "When type = 'list', this is the attribute key the group is based on",
+          "When type = 'list' or 'remote', this is the attribute key the group is based on",
         )
         .optional(),
       values: z
@@ -122,6 +201,44 @@ export const apiSavedGroupValidator = namedSchema(
       projects: z.array(z.string()).optional(),
       archived: z.boolean().optional(),
       useEmptyListGroup: z.boolean().optional(),
+      currentUploadVersion: z
+        .number()
+        .int()
+        .describe(
+          "When type = 'remote', the version of the upload the group uses. Absent when it uses none.",
+        )
+        .optional(),
+      currentUpload: apiSavedGroupUploadRef
+        .nullable()
+        .describe(
+          "When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override.",
+        )
+        .optional(),
+      environmentOverrides: z
+        .record(
+          z.string(),
+          z
+            .object({
+              uploadVersion: z
+                .number()
+                .int()
+                .nullable()
+                .describe(
+                  "The upload this environment uses, or null for no IDs (the group matches nobody there).",
+                ),
+              upload: apiSavedGroupUploadRef
+                .nullable()
+                .describe(
+                  "The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events.",
+                )
+                .optional(),
+            })
+            .strict(),
+        )
+        .describe(
+          "When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`.",
+        )
+        .optional(),
     })
     .strict(),
 );
@@ -131,9 +248,13 @@ export type ApiSavedGroup = z.infer<typeof apiSavedGroupValidator>;
 // Post body from postSavedGroup.yaml requestBody
 const postSavedGroupBody = z
   .object({
-    name: z.string().describe("The display name of the Saved Group"),
-    type: z
-      .enum(["condition", "list"])
+    name: z.string().describe(SAVED_GROUP_NAME_DESCRIPTION),
+    description: z
+      .string()
+      .max(MAX_SAVED_GROUP_DESCRIPTION_LENGTH)
+      .describe(SAVED_GROUP_DESCRIPTION)
+      .optional(),
+    type: savedGroupTypeValidator
       .describe(
         "The type of Saved Group (inferred from other arguments if missing)",
       )
@@ -147,7 +268,7 @@ const postSavedGroupBody = z
     attributeKey: z
       .string()
       .describe(
-        "When type = 'list', this is the attribute key the group is based on",
+        "When type = 'list' or 'remote', this is the attribute key the group is based on",
       )
       .optional(),
     values: z
@@ -165,12 +286,16 @@ const postSavedGroupBody = z
       )
       .optional(),
   })
-  .strict();
+  .strict()
+  .superRefine(refineRemoteSavedGroupBody);
 
 // Update body from updateSavedGroup.yaml requestBody
 const updateSavedGroupBody = z
   .object({
-    name: z.string().describe("The display name of the Saved Group").optional(),
+    name: z.string().describe(SAVED_GROUP_NAME_DESCRIPTION).optional(),
+    // No `.max()`: the handler only checks a changed description, so a client
+    // echoing back an older, longer description still succeeds.
+    description: z.string().describe(SAVED_GROUP_DESCRIPTION).optional(),
     condition: z
       .string()
       .describe(
@@ -185,6 +310,20 @@ const updateSavedGroupBody = z
       .optional(),
     owner: ownerInputField.optional(),
     projects: z.array(z.string()).optional(),
+    currentUploadVersion: z
+      .number()
+      .int()
+      .positive()
+      .describe(
+        "When type = 'remote', the upload whose IDs the group uses. Must be a valid upload of this group.",
+      )
+      .optional(),
+    environmentOverrides: z
+      .record(z.string(), savedGroupEnvironmentOverrideValidator.nullable())
+      .describe(
+        "When type = 'remote', changes the upload some environments use. Each key is an environment ID: `{ uploadVersion: 13 }` uses that upload there, `{ uploadVersion: null }` loads no IDs there, and `null` goes back to the default upload. Environments not listed keep their current upload.",
+      )
+      .optional(),
     bypassApproval: z
       .boolean()
       .describe(
@@ -205,6 +344,9 @@ export const listSavedGroupsValidator = {
   querySchema: z
     .object({
       ...paginationQueryFields,
+      type: savedGroupTypeValidator
+        .describe("Only list Saved Groups of this type")
+        .optional(),
     })
     .strict(),
   paramsSchema: z.never(),
@@ -231,13 +373,14 @@ export const postSavedGroupValidator = {
     })
     .strict(),
   summary: "Create a single saved group",
+  confirmation: ["savedGroup.create"] as const,
   operationId: "postSavedGroup",
   tags: ["saved-groups"],
   method: "post" as const,
   path: "/saved-groups",
   exampleRequest: {
     body: {
-      name: "interal-users",
+      name: "Internal users",
       values: ["userId-123", "userId-345", "userId-678"],
       attributeKey: "userId",
       owner: "",
@@ -277,6 +420,7 @@ export const updateSavedGroupValidator = {
   summary: "Partially update a single saved group",
   description:
     "Applies the change immediately and records it as a published revision, so it appears in history and fires revision webhooks. When the organization requires approvals, open a draft instead or pass `bypassApproval` with the bypass permission.",
+  confirmation: ["savedGroup.publish", ...PUBLISH_OVERRIDE_ACTIONS] as const,
   operationId: "updateSavedGroup",
   tags: ["saved-groups"],
   method: "post" as const,
@@ -300,6 +444,8 @@ export const archiveSavedGroupValidator = {
   summary: "Archive a single saved group",
   description:
     'Archives a Saved Group. If it is still referenced by a Feature Flag, experiment, or another Saved Group, the API returns 422 with the affected references. Send `"ignoreWarnings": true` to acknowledge those references and continue. When approval is required, create and publish an archive revision instead, or use a caller with Bypass draft approvals access. A successful response lists any skipped gates in `bypassedGates`.',
+  confirmation: ["savedGroup.archive", ...PUBLISH_OVERRIDE_ACTIONS] as const,
+  confirmationInHandler: true,
   operationId: "archiveSavedGroup",
   tags: ["saved-groups"],
   method: "post" as const,
@@ -320,6 +466,8 @@ export const unarchiveSavedGroupValidator = {
   summary: "Unarchive a single saved group",
   description:
     "Unarchives a Saved Group. When approval is required, create and publish an unarchive revision instead, or use a caller with Bypass draft approvals access. A successful response lists any skipped gates in `bypassedGates`.",
+  confirmation: ["savedGroup.archive", ...PUBLISH_OVERRIDE_ACTIONS] as const,
+  confirmationInHandler: true,
   operationId: "unarchiveSavedGroup",
   tags: ["saved-groups"],
   method: "post" as const,
@@ -337,6 +485,7 @@ export const deleteSavedGroupValidator = {
     })
     .strict(),
   summary: "Deletes a single saved group",
+  confirmation: ["savedGroup.delete"] as const,
   operationId: "deleteSavedGroup",
   tags: ["saved-groups"],
   method: "delete" as const,
@@ -344,19 +493,24 @@ export const deleteSavedGroupValidator = {
   exampleRequest: { params: { id: "abc123" } },
 };
 
+// Features, contextual bandits and interleavings share this shape; named so the
+// generated spec does not label one after the other.
+const savedGroupReferenceResource = namedSchema(
+  "SavedGroupReferenceResource",
+  z
+    .object({
+      id: z.string(),
+      name: z.string().optional(),
+      project: z.string().optional(),
+    })
+    .strict(),
+);
+
 export const apiSavedGroupReferencesValidator = namedSchema(
   "SavedGroupReferences",
   z
     .object({
-      features: z.array(
-        z
-          .object({
-            id: z.string(),
-            name: z.string().optional(),
-            project: z.string().optional(),
-          })
-          .strict(),
-      ),
+      features: z.array(savedGroupReferenceResource),
       experiments: z.array(
         z
           .object({
@@ -367,6 +521,8 @@ export const apiSavedGroupReferencesValidator = namedSchema(
           })
           .strict(),
       ),
+      contextualBandits: z.array(savedGroupReferenceResource),
+      interleavings: z.array(savedGroupReferenceResource),
       savedGroups: z.array(
         z
           .object({

@@ -6,6 +6,7 @@ import type {
   ExperimentInterfaceExcludingHoldouts,
 } from "shared/validators";
 import { ignoreWarningsBodyField } from "shared/validators";
+import { ExperimentChangesetOwner } from "back-end/src/services/changesetOwner";
 import { createExperiment } from "back-end/src/models/ExperimentModel";
 import { SoftWarningError } from "back-end/src/util/errors";
 import {
@@ -16,6 +17,7 @@ import { toExperimentApiInterface } from "back-end/src/services/experiments";
 import { resolveOwnerEmail } from "back-end/src/services/owner";
 import { createApiRequestHandler } from "back-end/src/util/handler";
 import { logger } from "back-end/src/util/logger";
+import { assertAutoExperimentFeatureEnabled } from "back-end/src/services/autoExperiments";
 import { requireUserAuth } from "./requireUserAuth";
 
 const bodySchema = z
@@ -57,6 +59,7 @@ const validation = {
   responseSchema: z.any(),
   method: "post" as const,
   path: "/visual-editor/create-experiment",
+  confirmation: ["experiment.create"] as const,
   operationId: "postVisualEditorCreateExperiment",
   // Internal Visual Editor extension endpoint — not part of the
   // public OpenAPI spec.
@@ -161,6 +164,10 @@ export const postCreateExperiment = createApiRequestHandler(validation)(async (
       : {}),
   };
 
+  // Also checked when the changeset is written; here so a refusal doesn't
+  // leave an experiment behind.
+  assertAutoExperimentFeatureEnabled(context, "visualEditor");
+
   let experiment;
   try {
     experiment = await createExperiment({
@@ -191,7 +198,7 @@ export const postCreateExperiment = createApiRequestHandler(validation)(async (
   // Omitting `visualChanges` makes createVisualChangeset auto-generate
   // one empty entry per variation via getLatestPhaseVariations.
   const changeset = await createVisualChangeset({
-    experiment,
+    owner: new ExperimentChangesetOwner(context, experiment),
     context,
     urlPatterns,
     editorUrl: pageUrl,

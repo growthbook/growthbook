@@ -1,0 +1,209 @@
+// Framed like the form's inputs, so it sits among them in either theme.
+.frame {
+  position: relative;
+  border: 1px solid var(--gray-a7);
+  border-radius: var(--radius-2);
+
+  &:focus-within {
+    box-shadow: 0 0 0 1px var(--violet-8);
+  }
+
+  // Inside the border, so its corners don't show past the frame's.
+  :global(.ace_editor) {
+    border-radius: calc(var(--radius-2) - 1px);
+  }
+}
+
+// The editor fills what the header leaves of a frame with a set height.
+.withHeader {
+  display: flex;
+  flex-direction: column;
+
+  :global(.ace_editor) {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+}
+
+// A plain text area standing in for the editor takes the frame's border and
+// focus ring in place of its own.
+.withHeader textarea {
+  display: block;
+  border: 0;
+  border-radius: 0 0 calc(var(--radius-2) - 1px) calc(var(--radius-2) - 1px);
+
+  &,
+  &:focus {
+    box-shadow: none;
+  }
+}
+
+// CodeTextArea sets its height, border included.
+.header {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 0 var(--space-2);
+  border-bottom: 1px solid var(--gray-a3);
+  border-radius: calc(var(--radius-2) - 1px) calc(var(--radius-2) - 1px) 0 0;
+  background: var(--gray-1);
+}
+
+// Ace shades the text's left edge once it's scrolled sideways by even a pixel,
+// which a trackpad's page scroll nudges it into. Its scrollbar says as much.
+.editor :global(.ace_scroller.ace_scroll-left) {
+  box-shadow: none;
+}
+
+// The text sits in a well, the page's colour, which shows against the panel
+// an editor is usually on. Where that colour would read as a hole (a panel on
+// the page itself), an ancestor sets --code-editor-background.
+.editor :global(.ace_editor) {
+  background: var(--code-editor-background, var(--color-background));
+
+  :global(.ace_gutter) {
+    background: var(--color-panel-solid);
+  }
+}
+
+// Read-only: a faint fill, so it doesn't look like it takes typing.
+.editor.readOnly :global(.ace_editor) {
+  &,
+  :global(.ace_gutter) {
+    background: var(--gray-a1) !important;
+  }
+}
+
+// See CodeTextArea's matchValueDisplay.
+.valueEditor {
+  // The text and gutter share one surface.
+  --code-editor-background: var(--color-panel-solid);
+
+  :global(.ace_editor) {
+    &:global(.ace_focus) {
+      :global(.ace_marker-layer .ace_active-line) {
+        background: var(--gray-a2);
+      }
+
+      // Colour only: the shorthand would drop a marked line's gutter icon.
+      :global(.ace_gutter-active-line) {
+        background-color: var(--gray-a3);
+      }
+    }
+  }
+
+  // Only the focused editor marks its cursor's line.
+  :global(.ace_editor:not(.ace_focus)) {
+    :global(.ace_active-line),
+    :global(.ace_gutter-active-line) {
+      background-color: transparent;
+    }
+  }
+
+  // Scrollbars draw only while the editor is hovered, as slim as a
+  // ScrollArea's: a 4px thumb inset in an 8px track.
+  :global(.ace_scrollbar) {
+    &::-webkit-scrollbar {
+      width: var(--space-2);
+      height: var(--space-2);
+    }
+
+    &::-webkit-scrollbar-track,
+    &::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+
+    &::-webkit-scrollbar-thumb {
+      border: 2px solid transparent;
+      border-radius: var(--radius-full);
+      background: transparent padding-box;
+    }
+  }
+
+  &:hover :global(.ace_scrollbar)::-webkit-scrollbar-thumb {
+    background-color: var(--gray-a8);
+  }
+
+  // Chrome skips the styles above when these are set, so only without them.
+  @supports not selector(::-webkit-scrollbar) {
+    :global(.ace_scrollbar) {
+      scrollbar-width: thin;
+      scrollbar-color: transparent transparent;
+    }
+
+    &:hover :global(.ace_scrollbar) {
+      scrollbar-color: var(--gray-a8) transparent;
+    }
+  }
+}
+
+// A line that differs: between values shown side by side, or from what a
+// sparse value inherits.
+.highlightedLine {
+  position: absolute;
+  background: var(--amber-a3);
+}
+
+// Ace draws a guide on an inline span, only as tall as the font. Filling the
+// line joins each to the next.
+.editor :global(.ace_indent-guide) {
+  display: inline-block;
+  height: 100%;
+  vertical-align: top;
+}
+
+// A marked line carries HelperText's icon for its status, in place of Ace's
+// own bitmap. CodeTextArea renders the icons into the --code-mark-* masks.
+.editor :global(.ace_gutter-cell) {
+  &:global(.ace_error),
+  &:global(.ace_warning),
+  &:global(.ace_info) {
+    // Ace's rule is as specific as this one and loads later.
+    background-image: none !important;
+
+    &::before {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 2px;
+      width: 13px;
+      height: 13px;
+      transform: translateY(-50%);
+      background-color: var(--mark-color);
+      mask: var(--mark-icon) center / contain no-repeat;
+    }
+  }
+
+  &:global(.ace_error) {
+    --mark-color: var(--red-11);
+    --mark-icon: var(--code-mark-error);
+  }
+
+  &:global(.ace_warning) {
+    --mark-color: var(--amber-11);
+    --mark-icon: var(--code-mark-warning);
+  }
+
+  &:global(.ace_info) {
+    --mark-color: var(--violet-11);
+    --mark-icon: var(--code-mark-info);
+  }
+}
+
+// The gutter's hover text for a marked line, on a popover's surface.
+.editor :global(.ace_tooltip) {
+  max-width: 360px;
+  margin-top: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--gray-a6);
+  border-radius: var(--radius-2);
+  background: var(--color-panel-solid);
+  box-shadow: var(--shadow-3);
+  color: var(--gray-12);
+  font-family: var(--default-font-family);
+  font-size: var(--font-size-2);
+  line-height: var(--line-height-2);
+  white-space: normal;
+}

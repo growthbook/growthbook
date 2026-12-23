@@ -1,13 +1,13 @@
 import mysql, { RowDataPacket } from "mysql2/promise";
 import { ConnectionOptions } from "mysql2";
-import { SqlDialect } from "shared/types/sql";
 import { QueryResponse } from "shared/types/integrations";
 import { MysqlConnectionParams } from "shared/types/integrations/mysql";
 import { decryptDataSourceParams } from "back-end/src/services/datasource";
 import { getFactTableTypeFromMysqlTypeCode } from "back-end/src/util/warehouseColumnTypes";
+import { createGuardedSocket } from "back-end/src/util/egressGuard";
 import { logger } from "back-end/src/util/logger";
+import { IS_CLOUD } from "back-end/src/util/secrets";
 import SqlIntegration from "./SqlIntegration";
-import { mysqlDialect } from "./dialects/mysql";
 
 export default class Mysql extends SqlIntegration {
   params!: MysqlConnectionParams;
@@ -17,9 +17,6 @@ export default class Mysql extends SqlIntegration {
     this.params =
       decryptDataSourceParams<MysqlConnectionParams>(encryptedParams);
   }
-  getSqlDialect(): SqlDialect {
-    return mysqlDialect;
-  }
   async runQuery(sql: string): Promise<QueryResponse> {
     const config: ConnectionOptions = {
       host: this.params.host,
@@ -27,6 +24,14 @@ export default class Mysql extends SqlIntegration {
       user: this.params.user,
       password: this.params.password,
       database: this.params.database,
+      // mysql2 skips its own socket setup when given a stream, so its defaults are applied here
+      ...(IS_CLOUD && {
+        stream: ({ config }: { config: ConnectionOptions }) =>
+          createGuardedSocket()
+            .connect({ port: config.port ?? 3306, host: config.host })
+            .setNoDelay()
+            .setKeepAlive(true, config.keepAliveInitialDelay),
+      }),
     };
     if (this.params.ssl) {
       config["ssl"] = {

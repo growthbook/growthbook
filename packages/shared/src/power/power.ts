@@ -607,6 +607,23 @@ export function findMdeFrequentist(
   return mdeResults;
 }
 
+/**
+ * Translate the one-sided chance-to-win threshold to the equivalent alpha for a
+ * two-tailed test.
+ */
+export function chanceToWinThresholdToAlpha(
+  chanceToWinThreshold: number,
+): number {
+  return 2 * (1 - chanceToWinThreshold);
+}
+
+/**
+ * Inverse of {@link chanceToWinThresholdToAlpha}.
+ */
+export function alphaToChanceToWinThreshold(alpha: number): number {
+  return 1 - alpha / 2;
+}
+
 export function powerMetricWeeks(
   powerSettings: PowerCalculationParams,
 ): PowerCalculationResults {

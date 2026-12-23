@@ -2,7 +2,6 @@
 title: CUPED + post-stratification
 description: Use CUPED regression adjustment and post-stratification to reduce metric variance in experiment results.
 sidebarTitle: CUPED + Post-stratification
-slug: cuped
 ---
 
 import { CommercialFeature } from "/snippets/CommercialFeature.jsx";
@@ -123,7 +122,7 @@ CUPEDps works for all metrics except for:
 - Ratio metrics that are the goal metric for a [Bandit](/bandits/overview)
 - Quantile metrics
 - Legacy (non-fact) ratio metrics
-- Legacy (non-fact)metrics with custom user value aggregations
+- Legacy (non-fact) metrics with custom user value aggregations
 - Metrics from a MixPanel data sources
 
 ## CUPEDps implementation
@@ -140,6 +139,6 @@ $$
 
 where $\bar{Y}$ is the post-exposure metric average, $\bar{X}$ is the pre-exposure metric average, and $\theta$ is essentially a regression coefficient from a regression of the post-experiment data on the pre-experiment data (pooled across both the control and treatment variation of interest), $\theta = \text{Cov}(Y, X) / \text{Var}(X)$. See [technical CUPED details](/statistics/cuped-technical) for ratio metrics and how we estimate uncertainty.
 
-As discussed above, we could use any correlated data instead of $X$. For example, we could use some model that includes all pre-exposure metrics added to your experiment, or auxiliary dimension information you have configured per user. However, one downside of these approaches is that your results for metric A will depend on whether or not you add a metric B to your experiment and our analysis pipeline would lose its modularity, where each metric can be processed in parallel. To resolve this, we have added post-stratification to CUPED, creating CUPEDps, which allows you to use key user dimensions to improve variance reduction beyond vanilla CUPED.
+As discussed above, we could use any correlated data instead of $X$. For example, we could use some model that includes all pre-exposure metrics added to your experiment, or auxiliary dimension information you have configured per user. However, one downside of these approaches is that your results for metric A will depend on whether or not you add a metric B to your experiment and our analysis pipeline would lose its modularity, where each metric can be processed in parallel. To resolve this, we have added post-stratification to CUPED, creating CUPEDps, which allows you to use key Exposure Dimensions to improve variance reduction beyond vanilla CUPED.
 
 See [technical post-stratification details](/statistics/post-stratification).

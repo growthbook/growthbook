@@ -203,6 +203,24 @@ describe("validateRulesReferences", () => {
     expect(getAllWithoutValues).toHaveBeenCalledTimes(1);
   });
 
+  it("rejects a prerequisite whose condition names an unknown group", async () => {
+    await expect(
+      validateRulesReferences(
+        [
+          {
+            prerequisites: [
+              {
+                id: "parent",
+                condition: '{"value": {"$inGroup": "grp_missing"}}',
+              },
+            ],
+          },
+        ],
+        ctx,
+      ),
+    ).rejects.toThrow(/prerequisite "parent".*grp_missing/);
+  });
+
   it("does not load saved groups for an empty rules list", async () => {
     await validateRulesReferences([], ctx);
     expect(getAllWithoutValues).not.toHaveBeenCalled();
@@ -344,6 +362,9 @@ describe("rule write composites", () => {
     await expect(assertValidRuleWrite(ctx, feature, maybe)).rejects.toThrow(
       /Must be "true" or "false"/,
     );
+    await expect(
+      assertValidRuleWrite(ctx, feature, { ...maybe, sparse: true }, maybe),
+    ).rejects.toThrow(/Must be "true" or "false"/);
   });
 });
 
@@ -368,7 +389,7 @@ describe("validateChangedPhaseReferences", () => {
   it("checks conditions and saved groups a stored phase does not already hold", async () => {
     await expect(
       validateChangedPhaseReferences([{ condition: '{"country": ' }], [], ctx),
-    ).rejects.toThrow(BadRequestError);
+    ).rejects.toThrow(/^Invalid targeting condition/);
     await expect(
       validateChangedPhaseReferences(
         [{ savedGroups: [{ match: "any", ids: ["grp_missing"] }] }],
@@ -384,7 +405,8 @@ describe("validateChangedPhaseReferences", () => {
         ctx,
       ),
     ).resolves.toBeUndefined();
-    expect(getAllWithoutValues).toHaveBeenCalledTimes(2);
+    // Only the phase naming a group loads groups.
+    expect(getAllWithoutValues).toHaveBeenCalledTimes(1);
     // History is exempt for what any stored phase holds; the served (last)
     // phase only for what the served stored phase holds.
     const served = { condition: '{"country": "US"}' };
@@ -408,6 +430,47 @@ describe("validateChangedPhaseReferences", () => {
         ctx,
       ),
     ).rejects.toThrow(/grp_missing/);
+  });
+
+  it("checks prerequisite conditions a stored phase does not already hold", async () => {
+    // Prerequisites see {"value": …}, so this one can never match.
+    const stored = {
+      prerequisites: [{ id: "flag_a", condition: '{"country": "US"}' }],
+    };
+    await expect(
+      validateChangedPhaseReferences([stored], [stored], ctx),
+    ).resolves.toBeUndefined();
+    await expect(
+      validateChangedPhaseReferences([stored], [], ctx),
+    ).rejects.toThrow(/field "country" will never match/);
+    await expect(
+      validateChangedPhaseReferences(
+        [
+          {
+            prerequisites: [
+              { id: "flag_a", condition: '{"value.plan": "pro"}' },
+            ],
+          },
+        ],
+        [],
+        ctx,
+      ),
+    ).resolves.toBeUndefined();
+    await expect(
+      validateChangedPhaseReferences(
+        [
+          {
+            prerequisites: [
+              { id: "flag_a", condition: '{"$savedGroups": ["grp_known"]}' },
+            ],
+          },
+        ],
+        [stored],
+        ctx,
+      ),
+    ).rejects.toThrow(
+      /\$savedGroups cannot be used in prerequisite conditions/,
+    );
   });
 });
 
@@ -987,15 +1050,115 @@ describe("Saved Group scope in ramp patches", () => {
 });
 
 describe("normalizeInlineRampSchedule", () => {
-  it("omits startActions and endActions when the input does not provide them", () => {
-    const action = normalizeInlineRampSchedule({ steps: [] }, "r1");
+  /** Only the monitoring cases read this, from the request's foreignRefs. */
+  const datasource = {
+    id: "ds_1",
+    settings: {
+      queries: {
+        exposure: [
+          {
+            id: "eq_multi",
+            name: "Multi",
+            userIdType: "anonymous_id",
+            userIdTypes: ["user_id", "anonymous_id"],
+            query: "SELECT 1",
+            dimensions: [],
+          },
+        ],
+      },
+    },
+  };
+  const context = {
+    foreignRefs: { datasource: new Map([["ds_1", datasource]]) },
+    dangerouslyGetDataSourceByIdBypassPermission: jest.fn(),
+  } as unknown as ApiReqContext;
+  const monitoring = {
+    datasourceId: "ds_1",
+    guardrailMetricIds: ["met_1"],
+  };
+
+  it("stores what a template resolves to, not the template", async () => {
+    const template = {
+      id: "rst_1",
+      steps: [
+        {
+          interval: 3600,
+          actions: [
+            {
+              targetType: "feature-rule",
+              targetId: "t",
+              patch: { coverage: 0.5 },
+            },
+          ],
+        },
+      ],
+      endPatch: { coverage: 1 },
+      lockdownConfig: { mode: "locked" },
+      monitoringConfig: {
+        datasourceId: "ds_1",
+        exposureQueryId: "eq_multi",
+        exposureQueryIdentifierType: "user_id",
+        guardrailMetricIds: ["met_1"],
+      },
+    };
+    const withTemplate = {
+      ...context,
+      models: {
+        rampScheduleTemplates: { getById: jest.fn(async () => template) },
+      },
+    } as unknown as ApiReqContext;
+    const feature = { valueType: "boolean", project: "" } as const;
+
+    const action = await normalizeInlineRampSchedule(
+      withTemplate,
+      { steps: [], templateId: "rst_1" },
+      "r1",
+      feature,
+    );
+    expect(action).not.toHaveProperty("templateId");
+    expect(action).toMatchObject({
+      steps: [
+        {
+          interval: 3600,
+          actions: [{ targetId: "", patch: { coverage: 0.5, ruleId: "r1" } }],
+        },
+      ],
+      endActions: [{ targetId: "", patch: { coverage: 1, ruleId: "r1" } }],
+      lockdownConfig: { mode: "locked" },
+      monitoringConfig: {
+        exposureQueryId: "eq_multi",
+        exposureQueryIdentifierType: "user_id",
+      },
+    });
+
+    // A live ramp keeps its own end action, monitoring and lockdown.
+    const update = await normalizeInlineRampSchedule(
+      withTemplate,
+      { steps: [], templateId: "rst_1" },
+      "r1",
+      feature,
+      { updatesLiveSchedule: true },
+    );
+    expect(update).not.toHaveProperty("monitoringConfig");
+    expect(update).not.toHaveProperty("lockdownConfig");
+    expect(update).not.toHaveProperty("endActions");
+    expect(update.steps).toHaveLength(1);
+  });
+
+  it("omits startActions and endActions when the input does not provide them", async () => {
+    const action = await normalizeInlineRampSchedule(
+      context,
+      { steps: [] },
+      "r1",
+    );
     expect("startActions" in action).toBe(false);
     expect("endActions" in action).toBe(false);
     expect(action).toMatchObject({ mode: "create", ruleId: "r1", steps: [] });
   });
 
-  it("normalizes provided startActions and endActions into feature-rule actions", () => {
-    const action = normalizeInlineRampSchedule(
+  it("normalizes provided startActions and endActions into feature-rule actions", async () => {
+    const action = await normalizeInlineRampSchedule(
+      context,
       {
         steps: [],
         startActions: [{ patch: { coverage: 0 } }],
@@ -1009,5 +1172,57 @@ describe("normalizeInlineRampSchedule", () => {
     expect(action.endActions).toEqual([
       { targetType: "feature-rule", targetId: "t1", patch: { coverage: 1 } },
     ]);
+  });
+
+  it("keeps the live ramp's identifier when re-sending its query without one", async () => {
+    const action = await normalizeInlineRampSchedule(
+      context,
+      {
+        steps: [],
+        monitoringConfig: { ...monitoring, exposureQuery: { id: "eq_multi" } },
+      },
+      "r1",
+      undefined,
+      {
+        previousMonitoringConfig: {
+          ...monitoring,
+          exposureQueryId: "eq_multi",
+          exposureQueryIdentifierType: "user_id",
+        },
+      },
+    );
+    expect(action.monitoringConfig).toMatchObject({
+      exposureQueryId: "eq_multi",
+      exposureQueryIdentifierType: "user_id",
+    });
+  });
+
+  it("rejects a new selection by flat id on an ambiguous query", async () => {
+    await expect(
+      normalizeInlineRampSchedule(
+        context,
+        {
+          steps: [],
+          monitoringConfig: { ...monitoring, exposureQueryId: "eq_multi" },
+        },
+        "r1",
+      ),
+    ).rejects.toThrow("Set exposureQuery.identifierType to choose one");
+  });
+
+  it("requires the grouped field to name an identifier on an ambiguous query", async () => {
+    await expect(
+      normalizeInlineRampSchedule(
+        context,
+        {
+          steps: [],
+          monitoringConfig: {
+            ...monitoring,
+            exposureQuery: { id: "eq_multi" },
+          },
+        },
+        "r1",
+      ),
+    ).rejects.toThrow("Set exposureQuery.identifierType to choose one");
   });
 });

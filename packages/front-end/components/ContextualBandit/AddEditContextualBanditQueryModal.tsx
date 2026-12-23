@@ -1,3 +1,4 @@
+import { contextualBanditQueryEndpoints } from "shared/api-endpoints";
 import React, { FC, useMemo, useState } from "react";
 import { MAX_DESCRIPTION_LENGTH } from "shared/constants";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
@@ -9,20 +10,19 @@ import {
   getMalformedTargetingAttributeColumnsForExposureQueries,
 } from "shared/validators";
 import { useForm } from "react-hook-form";
-import { PiArrowSquareOut } from "react-icons/pi";
 import { TestQueryRow } from "shared/types/integrations";
 import Code from "@/components/SyntaxHighlighting/Code";
 import MultiSelectField from "@/ui/MultiSelectField";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Callout from "@/ui/Callout";
-import Button from "@/ui/Button";
 import Field from "@/components/Forms/Field";
 import SelectField from "@/components/Forms/SelectField";
 import EditSqlModal from "@/components/SchemaBrowser/EditSqlModal";
 import Link from "@/ui/Link";
-import { useAuth } from "@/services/auth";
+import { useRestApiCall } from "@/services/restApi";
 import { useUser } from "@/services/UserContext";
 import { useAttributeSchema } from "@/services/features";
+import EditSqlButton from "@/components/SchemaBrowser/EditSqlButton";
 
 type CbQueryFormValues = {
   name: string;
@@ -53,7 +53,7 @@ export const AddEditContextualBanditQueryModal: FC<Props> = ({
   onSave,
   onCancel,
 }) => {
-  const { apiCall } = useAuth();
+  const restApiCall = useRestApiCall();
   const { settings } = useUser();
   const attributeSchema = settings?.attributeSchema ?? [];
   const accessibleAttributes = useAttributeSchema(false);
@@ -171,21 +171,14 @@ export const AddEditContextualBanditQueryModal: FC<Props> = ({
 
     const res =
       mode === "edit" && contextualBanditQuery
-        ? await apiCall<{
-            contextualBanditQuery: ApiContextualBanditQueryInterface;
-          }>(`/api/v1/contextual-bandit-queries/${contextualBanditQuery.id}`, {
-            method: "PUT",
-            body: JSON.stringify(sharedFields),
-          })
-        : await apiCall<{
-            contextualBanditQuery: ApiContextualBanditQueryInterface;
-          }>("/api/v1/contextual-bandit-queries", {
-            method: "POST",
-            body: JSON.stringify({
-              datasourceId: dataSource.id,
-              ...sharedFields,
-            }),
-          });
+        ? await restApiCall(
+            contextualBanditQueryEndpoints.updateContextualBanditQuery,
+            { params: { id: contextualBanditQuery.id }, body: sharedFields },
+          )
+        : await restApiCall(
+            contextualBanditQueryEndpoints.createContextualBanditQuery,
+            { body: { datasourceId: dataSource.id, ...sharedFields } },
+          );
 
     onSave(res.contextualBanditQuery);
   });
@@ -272,14 +265,7 @@ export const AddEditContextualBanditQueryModal: FC<Props> = ({
             <Code language="sql" code={userEnteredQuery} expandable={true} />
           )}
           <div>
-            <Button
-              mt="2"
-              onClick={() => setUiMode("sql")}
-              icon={<PiArrowSquareOut />}
-              iconPosition="right"
-            >
-              Customize SQL
-            </Button>
+            <EditSqlButton onClick={() => setUiMode("sql")} />
           </div>
         </div>
 

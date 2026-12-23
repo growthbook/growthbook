@@ -1,5 +1,6 @@
 import { format } from "shared/sql";
 import { FactTableColumnType } from "shared/types/fact-table";
+import { baseDialect } from "shared/dialects";
 import {
   getBaseIdTypeAndJoins,
   compileSqlTemplate,
@@ -11,7 +12,6 @@ import {
   mergeJsonFields,
   getHost,
 } from "back-end/src/util/sql";
-import { baseDialect } from "back-end/src/integrations/dialects/base";
 
 describe("backend", () => {
   describe("compileSqlTemplate", () => {
@@ -60,6 +60,27 @@ describe("backend", () => {
       ).toEqual("SELECT amount as value from db.purchase");
     });
 
+    it("filters on a phase custom field only when it is set", () => {
+      const sql = `SELECT * FROM e WHERE 1=1{{#if phase.customFields.releaseId}} AND release_id = {{sqlstring phase.customFields.releaseId}}{{/if}}`;
+      expect(
+        compileSqlTemplate(sql, {
+          startDate,
+          endDate,
+          phase: { index: "1", customFields: { releaseId: "r-482" } },
+        }),
+      ).toEqual("SELECT * FROM e WHERE 1=1 AND release_id = 'r-482'");
+      expect(
+        compileSqlTemplate(sql, {
+          startDate,
+          endDate,
+          phase: { index: "0" },
+        }),
+      ).toEqual("SELECT * FROM e WHERE 1=1");
+      expect(compileSqlTemplate(sql, { startDate, endDate })).toEqual(
+        "SELECT * FROM e WHERE 1=1",
+      );
+    });
+
     it("throws error when eventName is in sql but is not set", () => {
       expect(() => {
         compileSqlTemplate(`SELECT {{ snakecase eventName }}`, {
@@ -71,7 +92,7 @@ describe("backend", () => {
       );
     });
 
-    it("throws error if value colun is in sql but is not set.", () => {
+    it("throws error if value column is in sql but is not set.", () => {
       expect(() => {
         compileSqlTemplate(`SELECT {{ snakecase valueColumn }} as value`, {
           startDate,
@@ -620,6 +641,24 @@ from
             a: { datatype: "number" },
             b: { datatype: "string" },
             c: { datatype: "boolean" },
+          },
+        },
+      ]);
+    });
+
+    it("flattens nested JSON objects into dotted fields", () => {
+      expect(
+        determineColumnTypes(
+          [{ props: { address: { city: "Paris", zip: 75 } } }],
+          new Map(),
+        ),
+      ).toEqual([
+        {
+          column: "props",
+          datatype: "json",
+          jsonFields: {
+            "address.city": { datatype: "string" },
+            "address.zip": { datatype: "number" },
           },
         },
       ]);

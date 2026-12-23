@@ -14,14 +14,17 @@ import {
 } from "back-end/src/services/features";
 import { resolveOwnerEmails } from "back-end/src/services/owner";
 import { getFeatureDefinitionsWithCache } from "back-end/src/controllers/features";
-import { getReferenceIdsInFeatures } from "back-end/src/util/features";
+import {
+  getReferenceIdsInFeatures,
+  indexRevisions,
+} from "back-end/src/util/features";
 import {
   applyPagination,
   createApiRequestHandler,
   validatePagination,
 } from "back-end/src/util/handler";
 import { API_ALLOW_SKIP_PAGINATION } from "back-end/src/util/secrets";
-import { findSDKConnectionByKey } from "back-end/src/models/SdkConnectionModel";
+import { findSDKConnectionByKeyForOrg } from "back-end/src/models/SdkConnectionModel";
 
 export const emptyListResponse = (limit: number, offset: number) => ({
   features: [] as never[],
@@ -45,7 +48,6 @@ type DefinitionLookups = Awaited<
  */
 export async function loadFeaturesPage(
   context: ApiReqContext,
-  organizationId: string,
   query: {
     projectId?: string;
     clientKey?: string;
@@ -120,8 +122,11 @@ export async function loadFeaturesPage(
       projects: projectId ? [projectId] : undefined,
       includeArchived,
     });
-    const sdkConnection = await findSDKConnectionByKey(query.clientKey);
-    if (!sdkConnection || sdkConnection.organization !== organizationId) {
+    const sdkConnection = await findSDKConnectionByKeyForOrg(
+      context,
+      query.clientKey,
+    );
+    if (!sdkConnection) {
       throw new Error("Invalid SDK connection key");
     }
     const payload = await getFeatureDefinitionsWithCache({
@@ -241,18 +246,15 @@ export const listFeatures = createApiRequestHandler(listFeaturesValidator)(
   async (req) => {
     const r = await loadFeaturesPage(
       req.context,
-      req.organization.id,
       { ...req.query, archived: true }, // v1 always included archived features
     );
     if (r.empty) return r.response;
+    const revisionMap = indexRevisions(r.revisions);
     return {
       features: await resolveOwnerEmails(
         r.filtered.map((feature) => {
           const revision =
-            r.revisions?.find(
-              (x) =>
-                x.featureId === feature.id && x.version === feature.version,
-            ) || null;
+            revisionMap.get(`${feature.id}:${feature.version}`) ?? null;
           return getApiFeatureObj({
             feature,
             organization: req.organization,

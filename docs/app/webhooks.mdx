@@ -2,7 +2,6 @@
 title: Webhooks Overview
 description: Choose among event, SDK, and global SDK webhooks to push GrowthBook changes into your own systems.
 sidebarTitle: Overview
-slug: /app/webhooks
 ---
 
 GrowthBook provides a variety of different outbound webhooks, all of which enable push communication from the GrowthBook server to applications. We will briefly discuss the different types of webhooks that GrowthBook supports and when you might want to use them.
@@ -22,15 +21,15 @@ These trigger when GrowthBook's state changes. For example, sending a detailed m
 
 Event webhooks can be formatted for Slack and Discord out of the box. For integration details, see:
 
-- [Slack Integration](/integrations/slack)
+- [Slack webhooks](/integrations/slack/legacy-webhooks#send-alerts-with-an-event-webhook) (or use the [GrowthBook Slack app](/integrations/slack) instead)
 - [Discord Integration](/integrations/discord)
 
 ### SDK Webhooks
 
 **See: [SDK Webhooks](/app/webhooks/sdk-webhooks)**<br />
-Access via: **SDK Configuration → SDK Connections**, choose a connection, click **Add Webhook**
+Access via: **SDK Configuration → SDK Connections**, choose a connection, open the **Webhooks** tab, click **Add webhook**
 
-These are tightly coupled with your SDK Connections. They trigger whenever the connection's SDK payload (feature and experiment definitions) changes. They can optionally send the new SDK payload.
+These are tightly coupled with your SDK Connections. They trigger whenever the connection's SDK payload (feature and experiment definitions) changes. They can optionally send the new SDK payload. Webhooks are part of the connection's revisions, so changes to them can be drafted, reviewed, and reverted along with the connection's settings.
 
 ##### Common Use Cases:
 

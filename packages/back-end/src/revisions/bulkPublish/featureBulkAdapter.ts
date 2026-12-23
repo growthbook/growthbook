@@ -37,6 +37,7 @@ import {
   removeLinkedFeatureFromExperiment,
 } from "back-end/src/models/ExperimentModel";
 import { addTagsDiff } from "back-end/src/models/TagModel";
+import { settleFeatureRemovalsAfterPublish } from "back-end/src/util/featureExperimentSync";
 import { auditDetailsUpdate } from "back-end/src/services/audit";
 import {
   claimFeatureRevisionAsPublished,
@@ -110,6 +111,11 @@ import type {
 const detachKey = (d: RevisionRampDetachAction) =>
   `${d.rampScheduleId}:${d.ruleId}`;
 
+const publishRebase = (desired: FeatureDesiredState) => ({
+  result: desired.plan.mergeResult,
+  environmentIds: desired.plan.environmentIds,
+});
+
 type FeatureDesiredState = {
   mergeResult: MergeResultChanges;
   plan: FeatureMergePlan;
@@ -166,8 +172,6 @@ function rawRevision(ref: BulkRevisionRef): FeatureRevisionInterface {
 }
 
 export const featureBulkAdapter: BulkPublishableAdapter = {
-  staleBaseForceAllowsRestBypass: false,
-
   applyScanOverlay(overlayContext, proposedEntities) {
     overlayContext.featureScanOverlay = new Map(
       (proposedEntities as unknown as FeatureInterface[]).map((f) => [f.id, f]),
@@ -348,8 +352,9 @@ export const featureBulkAdapter: BulkPublishableAdapter = {
         makeBlockingGate({
           type: refusal.kind,
           messages: [refusal.message],
-          resolution:
-            refusal.kind === "ramp-running"
+          resolution: !refusal.scheduleId
+            ? null
+            : refusal.kind === "ramp-running"
               ? {
                   action: "pause",
                   method: "POST",
@@ -413,7 +418,13 @@ export const featureBulkAdapter: BulkPublishableAdapter = {
     return gates;
   },
 
-  async claim(context, revision, baseline, { comment, entityPreImage }) {
+  async claim(
+    context,
+    revision,
+    baseline,
+    { comment, entityPreImage, desiredState },
+  ) {
+    const desired = desiredState as unknown as FeatureDesiredState;
     const { claimed, claimStamp } = await claimFeatureRevisionAsPublished(
       entityPreImage as unknown as FeatureInterface,
       rawRevision(revision),
@@ -422,6 +433,7 @@ export const featureBulkAdapter: BulkPublishableAdapter = {
         status: baseline.revisionStatus,
         dateUpdated: baseline.revisionDateUpdated,
       },
+      publishRebase(desired),
       comment,
     );
     revision.claimStamp = claimStamp;
@@ -865,8 +877,10 @@ export const featureBulkAdapter: BulkPublishableAdapter = {
     // Run required published effects before the isolated best-effort tail.
     await emitFeatureRevisionPublishedSideEffects(
       context,
+      feature,
       raw,
       context.auditUser,
+      publishRebase(desired),
     );
     const finalRevision = await getPublishedRevisionForEvents(
       context,
@@ -910,6 +924,7 @@ export const featureBulkAdapter: BulkPublishableAdapter = {
         raw.rules,
       ),
     );
+    await settleFeatureRemovalsAfterPublish(context, updated);
 
     if (
       desired.mergeResult.metadata?.tags !== undefined &&

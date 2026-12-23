@@ -5,12 +5,10 @@ import {
   putSavedGroupBodyValidator,
   savedGroupValidator,
   savedGroupTypeValidator,
+  savedGroupEnvironmentOverridesValidator,
 } from "shared/validators";
 
-/**
- * Which kind of saved group this is. Today that is "list" or "condition". More
- * kinds could be added later.
- */
+/** Which kind of saved group this is. */
 export type SavedGroupType = z.infer<typeof savedGroupTypeValidator>;
 
 /**
@@ -18,6 +16,11 @@ export type SavedGroupType = z.infer<typeof savedGroupTypeValidator>;
  * send to SDKs.
  */
 export type SavedGroupInterface = z.infer<typeof savedGroupValidator>;
+
+/** Environment ID → what that environment uses instead of the group's defaults. */
+export type SavedGroupEnvironmentOverrides = z.infer<
+  typeof savedGroupEnvironmentOverridesValidator
+>;
 
 /** A stored saved group without its ID list values. */
 export type SavedGroupWithoutValues = Omit<SavedGroupInterface, "values">;
@@ -61,7 +64,13 @@ export type SavedGroupsValues = Record<string, (string | number)[]>;
  */
 export type SavedGroupPayloadEntry =
   | { type: "list"; attributeKey: string; values: (string | number)[] }
-  | { type: "condition"; condition: ConditionInterface };
+  | { type: "condition"; condition: ConditionInterface }
+  | {
+      type: "remote";
+      attributeKey: string;
+      // Derived groups: the remote group whose IDs this attribute is checked against
+      valuesFrom?: string;
+    };
 
 /** The `savedGroups` field of a savedGroupReferencesV2 payload: ID to entry. */
 export type SavedGroupPayloadMap = Record<string, SavedGroupPayloadEntry>;
@@ -87,6 +96,9 @@ export type SavedGroupForPayload = Pick<
  */
 export type SavedGroupMetadata = SavedGroupWithoutValues & {
   hasValues: boolean;
+  // The ID list is longer than SAVED_GROUP_CONFLICT_ANALYSIS_MAX_VALUES, so
+  // clients leave it opaque instead of loading its values.
+  largeValues: boolean;
 };
 
 /**

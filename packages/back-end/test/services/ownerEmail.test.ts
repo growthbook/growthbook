@@ -7,11 +7,17 @@ import {
   resolveOwnerForCreate,
 } from "back-end/src/services/owner";
 
-function makeContext(users: Partial<UserInterface>[]): ReqContext {
+function makeContext(
+  users: Partial<UserInterface>[],
+  memberIds: string[] = users.flatMap((u) => (u.id ? [u.id] : [])),
+): ReqContext {
   const getUsersByIds = jest.fn(async (ids: string[]) =>
     users.filter((u) => u.id && ids.includes(u.id)),
   );
-  return { getUsersByIds } as unknown as ReqContext;
+  return {
+    org: { members: memberIds.map((id) => ({ id })) },
+    getUsersByIds,
+  } as unknown as ReqContext;
 }
 
 function makeOwnerContext({
@@ -26,6 +32,7 @@ function makeOwnerContext({
   );
   return {
     userId,
+    actingUserId: userId,
     org: { members: members.map((m) => ({ id: m.id })) },
     getUserByEmail,
   } as unknown as ReqContext;
@@ -92,7 +99,7 @@ describe("resolveOwnerEmail", () => {
   });
 
   it("leaves ownerEmail absent when owner is a userId not found in DB", async () => {
-    const context = makeContext([]);
+    const context = makeContext([], ["u_missing"]);
     const result = await resolveOwnerEmail(
       { id: "x_1", owner: "u_missing" },
       context,
@@ -114,11 +121,34 @@ describe("resolveOwnerEmail", () => {
   });
 
   it("does not negatively cache unknown userIds", async () => {
-    const context = makeContext([]);
+    const context = makeContext([], ["u_missing"]);
 
     await resolveOwnerEmail({ owner: "u_missing" }, context);
     await resolveOwnerEmail({ owner: "u_missing" }, context);
     expect(context.getUsersByIds).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves ownerEmail absent when owner is not a member of the org", async () => {
+    const context = makeContext(
+      [{ id: "u_1", email: "alice@example.com" }],
+      [],
+    );
+    const result = await resolveOwnerEmail({ owner: "u_1" }, context);
+    expect(result).toEqual({ owner: "u_1" });
+    expect(context.getUsersByIds).not.toHaveBeenCalled();
+  });
+
+  it("does not serve a cached email to an org the owner is not a member of", async () => {
+    const users = [{ id: "u_1", email: "alice@example.com" }];
+    const memberOrg = makeContext(users);
+    const otherOrg = makeContext(users, []);
+
+    const first = await resolveOwnerEmail({ owner: "u_1" }, memberOrg);
+    expect(first).toEqual({ owner: "u_1", ownerEmail: "alice@example.com" });
+
+    const second = await resolveOwnerEmail({ owner: "u_1" }, otherOrg);
+    expect(second).toEqual({ owner: "u_1" });
+    expect(otherOrg.getUsersByIds).not.toHaveBeenCalled();
   });
 });
 
@@ -246,7 +276,7 @@ describe("resolveOwnerForCreate", () => {
   it("throws when no owner is provided and there is no userId (org API key)", async () => {
     const context = makeOwnerContext({ members: [], userId: "" });
     await expect(resolveOwnerForCreate(undefined, context)).rejects.toThrow(
-      /Personal Access Token/,
+      /personal access token/,
     );
   });
 

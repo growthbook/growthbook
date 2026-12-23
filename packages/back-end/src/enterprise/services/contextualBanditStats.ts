@@ -26,6 +26,7 @@ export type ContextualBanditStatsSettings = {
   contextualAttributes: string[];
   maxLeaves: number;
   minUsersPerLeaf: number;
+  priorSampleSize: number;
 };
 
 /** Mirrors gbstats `ContextualBanditResult` (per-context responses + optional tree leaf_map). */
@@ -117,6 +118,24 @@ export function buildContextualBanditObservations(
   return observations;
 }
 
+export function detectUnknownContextualVariations(
+  rows: ExperimentMetricQueryResponseRows,
+  variations: ContextualBanditVariationRef[],
+  ignoreIds: ReadonlySet<string> = new Set(["__multiple__"]),
+): string[] {
+  const keys = new Set(variations.map((v) => v.key));
+  const unknown = new Set<string>();
+  for (const row of prepareRowsForContextualStats(rows)) {
+    const value = String(row.variation ?? "");
+    if (ignoreIds.has(value) || keys.has(value)) {
+      continue;
+    }
+    unknown.add(value);
+  }
+  const MAX_UNKNOWN_VARIATIONS = 20;
+  return [...unknown].sort().slice(0, MAX_UNKNOWN_VARIATIONS);
+}
+
 export async function runContextualStatsEngine(
   settings: ContextualBanditStatsSettings,
   rows: ExperimentMetricQueryResponseRows,
@@ -176,6 +195,7 @@ function buildContextualBanditWeightsInput(
     reportVariations,
     coverage,
     phaseLengthDays,
+    !!snapshotSettings.isClusterExperiment,
   );
 
   return {
@@ -185,6 +205,8 @@ function buildContextualBanditWeightsInput(
     attributes: settings.contextualAttributes,
     maxLeaves: settings.maxLeaves,
     minUsersPerLeaf: settings.minUsersPerLeaf,
+    priorSampleSize: settings.priorSampleSize,
+    periodWeighting: !!snapshotSettings.banditSettings?.periodWeighting,
     metricSettings,
     analysisWeights: analysisForEngine.weights,
     observations,

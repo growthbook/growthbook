@@ -1,10 +1,13 @@
+import type { ExperimentInterface } from "shared/types/experiment";
 import type {
   FeatureRule,
   FeaturePrerequisite,
   FeatureRulePatch,
+  RampScheduleTemplateInterface,
 } from "shared/validators";
 import {
   apiRevisionRampCreateAction,
+  RampMonitoringConfig,
   RevisionRampCreateAction,
   ACTIVE_DRAFT_STATUSES,
   inlineRampScheduleInput,
@@ -15,8 +18,11 @@ import {
   rampPlanLacksHashAttribute,
   getRuleAttributeScopeProjectIds,
   findStoredRuleCounterpart,
+  getNewlyUnscopedRules,
+  FeatureRuleScope,
   stemRuleId,
   validateCondition,
+  validatePrerequisiteCondition,
 } from "shared/util";
 import type { FeatureInterface } from "shared/types/feature";
 import type { FeatureRevisionInterface } from "shared/types/feature-revision";
@@ -25,9 +31,13 @@ import { assertFeatureValuesValid } from "back-end/src/services/features";
 import {
   applyPatchToRule,
   normalizeRampPlanForceValues,
+  remapTemplateActions,
 } from "back-end/src/services/rampSchedule";
 import { assertFeatureSavedGroupScope } from "back-end/src/services/savedGroupProjectScope";
-import { assertRegisteredAttributes } from "back-end/src/services/attributes";
+import {
+  assertRegisteredAttributes,
+  ruleAttributeProjectMatch,
+} from "back-end/src/services/attributes";
 import { featureForSavedGroupValidation } from "back-end/src/util/savedGroupProjectScope.util";
 import { configCheckedRuleValues } from "back-end/src/services/configValidation";
 import {
@@ -41,11 +51,22 @@ import {
 } from "back-end/src/models/FeatureRevisionModel";
 import { validateCustomFieldsForSection } from "back-end/src/util/custom-fields";
 import type { ReqContext } from "back-end/types/request";
-import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
+import {
+  BadRequestError,
+  NotFoundError,
+  SoftWarningError,
+  UnscopedRuleError,
+} from "back-end/src/util/errors";
 import { logger } from "back-end/src/util/logger";
 import { getEnvironmentIdsFromOrg } from "back-end/src/util/organization.util";
 import { resolveRampTarget } from "back-end/src/util/flattenRules";
 import { ApiReqContext } from "back-end/types/api";
+import {
+  getTemplateMetricsWarning,
+  getTemplateMonitoringConfigForRule,
+  resolveApiMonitoringConfig,
+} from "back-end/src/services/assignmentQuerySelection";
+import { getSavedGroupsForValidation } from "back-end/src/services/savedGroups";
 import {
   assertValidChangedRuleExperimentIds,
   assertValidChangedRuleProjectIds,
@@ -56,17 +77,151 @@ export { inlineRampScheduleInput };
 
 type InlineRampScheduleInput = z.infer<typeof inlineRampScheduleInput>;
 
-type RampForceFeature = Pick<FeatureInterface, "valueType">;
+type RampForceFeature = Pick<FeatureInterface, "valueType" | "project">;
+
+type RampNormalizeOptions = {
+  validateStartActions?: boolean;
+  /** The rule's live ramp config, when the action will update that ramp. */
+  previousMonitoringConfig?: RampMonitoringConfig | null;
+  /** The rule the ramp targets, as the draft stages it. */
+  rule?: FeatureRule;
+  /** Whether the action will update the rule's live ramp. */
+  updatesLiveSchedule?: boolean;
+};
+
+// The draft stores what a template resolves to, never a reference to it, so a
+// later template edit can't change a plan already written. A live ramp keeps
+// its own monitoring and lockdown; the template supplies only its plan.
+async function resolveTemplate(
+  context: ReqContext | ApiReqContext,
+  input: z.infer<typeof apiRevisionRampCreateAction>,
+  feature: RampForceFeature | undefined,
+  opts: RampNormalizeOptions | undefined,
+): Promise<{
+  input: z.infer<typeof apiRevisionRampCreateAction>;
+  monitoringConfig?: RampMonitoringConfig;
+}> {
+  const { templateId, ...rest } = input;
+  if (!templateId) return { input };
+  const template =
+    await context.models.rampScheduleTemplates.getById(templateId);
+  if (!template) {
+    throw new NotFoundError(`Ramp schedule template "${templateId}" not found`);
+  }
+  const { ruleId } = input;
+  const resolved: typeof rest = {
+    ...rest,
+    steps: rest.steps?.length
+      ? rest.steps
+      : template.steps.map((step) => ({
+          interval: step.interval,
+          actions: remapTemplateActions(
+            step.actions,
+            "",
+            ruleId,
+            feature?.valueType ?? "string",
+          ),
+          approvalNotes: step.approvalNotes ?? undefined,
+          monitored: !!step.monitored,
+          holdConditions: step.holdConditions ?? undefined,
+        })),
+  };
+  if (opts?.updatesLiveSchedule) return { input: resolved };
+  if (
+    rest.endActions === undefined &&
+    template.endPatch &&
+    Object.keys(template.endPatch).length > 0
+  ) {
+    resolved.endActions = [
+      {
+        targetType: "feature-rule",
+        targetId: "",
+        patch: { ...template.endPatch, ruleId },
+      },
+    ];
+  }
+  resolved.lockdownConfig ??= template.lockdownConfig;
+  const forRule = await assertTemplateMetricsAcknowledged(
+    context,
+    template,
+    resolved,
+    feature,
+    opts,
+  );
+  if (!forRule) return { input: resolved };
+  return {
+    input: resolved,
+    monitoringConfig: await getTemplateMonitoringConfigForRule(
+      context,
+      template.monitoringConfig,
+      forRule,
+    ),
+  };
+}
+
+// Refuses a template whose metrics can't analyze the rule's identifier until
+// the caller acknowledges it. Null when the template's monitoring isn't used.
+async function assertTemplateMetricsAcknowledged(
+  context: ReqContext | ApiReqContext,
+  template: Pick<RampScheduleTemplateInterface, "monitoringConfig">,
+  plan: Pick<InlineRampScheduleInput, "monitoringConfig" | "startActions">,
+  feature: RampForceFeature | undefined,
+  opts: RampNormalizeOptions | undefined,
+) {
+  if (plan.monitoringConfig || !template.monitoringConfig) return null;
+  const forRule = {
+    project: feature?.project,
+    rule: opts?.rule,
+    startActions: plan.startActions?.map((a) => ({
+      targetType: "feature-rule" as const,
+      targetId: "",
+      patch: a.patch as FeatureRulePatch,
+    })),
+  };
+  const warning = await getTemplateMetricsWarning(
+    context,
+    template.monitoringConfig,
+    forRule,
+  );
+  if (warning && !context.ignoreWarnings) {
+    throw new SoftWarningError(warning, [warning]);
+  }
+  return forRule;
+}
+
+// For handlers that hold for confirmation: refuses before the hold, so a
+// person confirms an acknowledged write once.
+export async function assertInlineTemplateAcknowledged(
+  context: ReqContext | ApiReqContext,
+  input: InlineRampScheduleInput | undefined,
+  feature: RampForceFeature,
+  opts: RampNormalizeOptions,
+): Promise<void> {
+  if (!input?.templateId || opts.updatesLiveSchedule) return;
+  const template = await context.models.rampScheduleTemplates.getById(
+    input.templateId,
+  );
+  if (!template) return;
+  await assertTemplateMetricsAcknowledged(
+    context,
+    template,
+    input,
+    feature,
+    opts,
+  );
+}
 
 // targetId is a placeholder — real UUID is injected at publish time. `force`
 // values are brought to the string form rule values use (and validated against
 // the feature when given) so a draft plan reads back the way it will apply.
-function normalizeRevisionRampCreateAction(
+async function normalizeRevisionRampCreateAction(
+  context: ReqContext | ApiReqContext,
   input: z.infer<typeof apiRevisionRampCreateAction>,
   feature?: RampForceFeature,
-  opts?: { validateStartActions?: boolean },
-): RevisionRampCreateAction {
-  input = normalizeRampPlanForceValues(input, feature, opts);
+  opts?: RampNormalizeOptions,
+): Promise<RevisionRampCreateAction> {
+  const fromTemplate = await resolveTemplate(context, input, feature, opts);
+  input = normalizeRampPlanForceValues(fromTemplate.input, feature, opts);
   const normalizeAction = (a: {
     targetId?: string;
     patch: Record<string, unknown>;
@@ -77,9 +232,22 @@ function normalizeRevisionRampCreateAction(
   });
   // Omitted startActions/endActions stay omitted: an `undefined` value would be
   // persisted as `null` (rampActions is a Mixed array).
-  const { startActions, endActions, ...rest } = input;
+  const { startActions, endActions, monitoringConfig, ...rest } = input;
   return {
     ...rest,
+    // Stores the identifier a new or changed selection resolves to; re-sending
+    // the live ramp's query without one keeps its identifier.
+    ...(fromTemplate.monitoringConfig
+      ? { monitoringConfig: fromTemplate.monitoringConfig }
+      : monitoringConfig
+        ? {
+            monitoringConfig: await resolveApiMonitoringConfig(
+              context,
+              monitoringConfig,
+              opts?.previousMonitoringConfig,
+            ),
+          }
+        : {}),
     steps: (input.steps ?? []).map((s) => ({
       interval: s.interval,
       actions: (s.actions ?? []).map(normalizeAction),
@@ -103,12 +271,14 @@ export const DRAFT_STATUSES = ACTIVE_DRAFT_STATUSES;
 // `ruleId` alone.  Legacy stored actions may still carry an `environment`
 // field that the resolver handles, but new emissions must not set it.
 export function normalizeInlineRampSchedule(
+  context: ReqContext | ApiReqContext,
   input: InlineRampScheduleInput,
   ruleId: string,
   feature?: RampForceFeature,
-  opts?: { validateStartActions?: boolean },
-): RevisionRampCreateAction {
+  opts?: RampNormalizeOptions,
+): Promise<RevisionRampCreateAction> {
   return normalizeRevisionRampCreateAction(
+    context,
     {
       ...input,
       mode: "create" as const,
@@ -511,6 +681,7 @@ export async function validateRampPlanPatches(
         (feature &&
           getRuleAttributeScopeProjectIds(feature, undefined, rule ?? {})) ??
           undefined,
+        ruleAttributeProjectMatch(context),
       );
     }
     if (!checked.length) return;
@@ -710,14 +881,6 @@ export const validateCustomFields = async (
   });
 };
 
-// Reference checks read ids and conditions, never the ID lists.
-async function getSavedGroupsForValidation(
-  context: ReqContext | ApiReqContext,
-): Promise<GroupMap> {
-  const groups = await context.models.savedGroups.getAllWithoutValues();
-  return new Map(groups.map((group) => [group.id, group]));
-}
-
 // Verify the saved-group references in a rule exist. Call on the final rule —
 // saved groups are loaded once. Prerequisite parents are checked separately
 // by assertValidPrerequisiteParents.
@@ -727,7 +890,7 @@ export async function validateRuleReferences(
 ): Promise<void> {
   validateRuleReferencesWithGroups(
     rule,
-    await getSavedGroupsForValidation(context),
+    await getSavedGroupsForValidation(context, [rule]),
   );
 }
 
@@ -736,12 +899,15 @@ export async function validateRuleReferences(
 export async function validateRulesReferences(
   rules: Pick<FeatureRule, "condition" | "savedGroups" | "prerequisites">[],
   context: ReqContext | ApiReqContext,
+  conditionLabel: string = "rule condition",
 ): Promise<void> {
   if (!rules.length) return;
-  const groupMap = await getSavedGroupsForValidation(context);
+  const groupMap = await getSavedGroupsForValidation(context, rules);
+  const savedGroupIds = new Set(groupMap.keys());
   for (const rule of rules) {
     validatePrerequisiteConditions(rule.prerequisites ?? []);
-    validateRuleReferencesWithGroups(rule, groupMap);
+    assertPrerequisiteGroupIds(rule.prerequisites ?? [], savedGroupIds);
+    validateRuleReferencesWithGroups(rule, groupMap, conditionLabel);
   }
 }
 
@@ -749,9 +915,16 @@ export async function validateRulesReferences(
 // differ from the stored rule with the same id are checked, so resending a
 // stored rule unchanged never re-validates references the caller cannot read
 // (saved groups and features are read-filtered).
-export async function validateChangedRuleReferences(
-  inbound: FeatureRule[],
-  stored: FeatureRule[],
+type RuleReferenceFields = Pick<
+  FeatureRule,
+  "id" | "condition" | "savedGroups" | "prerequisites"
+> & { allEnvironments?: boolean; environments?: string[] };
+
+export async function validateChangedRuleReferences<
+  T extends RuleReferenceFields,
+>(
+  inbound: T[],
+  stored: T[],
   context: ReqContext | ApiReqContext,
 ): Promise<void> {
   await validateRulesReferences(
@@ -781,10 +954,11 @@ export async function validateChangedRuleReferences(
 type PhaseTargeting = {
   condition?: string | null;
   savedGroups?: FeatureRule["savedGroups"] | null;
+  prerequisites?: FeaturePrerequisite[] | null;
 };
 
-// Experiment phases carry a rule's condition and saved groups and reach the
-// payload the same way, so they get the rule reference checks. Only the last
+// Experiment phases carry a rule's condition, saved groups and prerequisites
+// and reach the payload the same way, so they get the rule reference checks. Only the last
 // phase is served: it is exempt only for what the last stored phase already
 // holds, while an earlier (historical) phase is exempt for what any stored
 // phase holds, so reordering history never re-validates it.
@@ -805,21 +979,36 @@ export async function validateChangedPhaseReferences(
       const groupsChanged =
         savedGroups.length > 0 &&
         !baseline(i).some((s) => isEqual(s.savedGroups ?? [], savedGroups));
-      if (!conditionChanged && !groupsChanged) return [];
+      const prerequisites = (phase.prerequisites ?? []).filter(
+        (p) =>
+          !baseline(i).some((s) =>
+            (s.prerequisites ?? []).some(
+              (q) =>
+                q.id === p.id &&
+                (q.condition || "{}") === (p.condition || "{}"),
+            ),
+          ),
+      );
+      if (!conditionChanged && !groupsChanged && !prerequisites.length) {
+        return [];
+      }
       return [
         {
           condition: conditionChanged ? condition : undefined,
           savedGroups: groupsChanged ? savedGroups : [],
+          prerequisites,
         },
       ];
     }),
     context,
+    "targeting condition",
   );
 }
 
 function validateRuleReferencesWithGroups(
   rule: Pick<FeatureRule, "condition" | "savedGroups">,
   groupMap: GroupMap,
+  conditionLabel: string = "rule condition",
 ): void {
   const savedGroupIds = new Set(groupMap.keys());
   for (const sg of rule.savedGroups ?? []) {
@@ -833,14 +1022,14 @@ function validateRuleReferencesWithGroups(
   if (rule.condition && rule.condition !== "{}") {
     const condRes = validateCondition(rule.condition, groupMap);
     if (!condRes.success) {
-      throw new BadRequestError(`Invalid rule condition: ${condRes.error}`);
+      throw new BadRequestError(`Invalid ${conditionLabel}: ${condRes.error}`);
     }
     const inGroupError = findInvalidInGroupId(
       JSON.parse(rule.condition),
       savedGroupIds,
     );
     if (inGroupError)
-      throw new BadRequestError(`Invalid rule condition: ${inGroupError}`);
+      throw new BadRequestError(`Invalid ${conditionLabel}: ${inGroupError}`);
   }
 }
 
@@ -850,9 +1039,18 @@ export async function validatePrerequisiteReferences(
   prerequisites: FeaturePrerequisite[],
   context: ReqContext | ApiReqContext,
 ): Promise<void> {
-  const savedGroupIds = new Set(
-    (await getSavedGroupsForValidation(context)).keys(),
+  assertPrerequisiteGroupIds(
+    prerequisites,
+    new Set(
+      (await getSavedGroupsForValidation(context, [{ prerequisites }])).keys(),
+    ),
   );
+}
+
+function assertPrerequisiteGroupIds(
+  prerequisites: FeaturePrerequisite[],
+  savedGroupIds: Set<string>,
+): void {
   for (const prereq of prerequisites) {
     if (prereq.condition && prereq.condition !== "{}") {
       const inGroupError = findInvalidInGroupId(
@@ -919,13 +1117,13 @@ type RuleAttributeParts = Partial<Pick<FeatureRule, "condition">> & {
   fallbackAttribute?: string;
 };
 
-// With `existing`, only attributes the write changes are checked, so a rule
-// that predates a stricter scope does not block unrelated edits.
+// With `existing`, only attributes the write changes or moves out of scope are
+// checked, so a rule that predates a stricter scope does not block unrelated edits.
 export function validateRuleAttributes(
   rule: RuleAttributeParts,
   context: ApiReqContext,
   project?: string | string[],
-  existing?: RuleAttributeParts,
+  existing?: { rule: RuleAttributeParts; scopeProjects: string[] | null },
 ): void {
   const parts = (r: RuleAttributeParts) => ({
     hashAttribute: r.hashAttribute,
@@ -936,8 +1134,12 @@ export function validateRuleAttributes(
     context,
     parts(rule),
     "rule",
-    existing ? parts(existing) : undefined,
+    existing && {
+      ...parts(existing.rule),
+      scopeProjects: existing.scopeProjects,
+    },
     project,
+    ruleAttributeProjectMatch(context),
   );
 }
 
@@ -946,7 +1148,7 @@ export function validatePrerequisiteConditions(
 ): void {
   for (const prereq of prerequisites) {
     if (prereq.condition) {
-      const res = validateCondition(prereq.condition);
+      const res = validatePrerequisiteCondition(prereq.condition);
       if (!res.success) {
         throw new BadRequestError(
           `Invalid condition on prerequisite "${prereq.id}": ${res.error}`,
@@ -984,14 +1186,39 @@ function checkPrerequisiteConditionKeys(
           if (err) return err;
         }
       }
-    } else if (key !== "value" && !key.startsWith("$")) {
+    } else if (
+      key !== "value" &&
+      !key.startsWith("value.") &&
+      !key.startsWith("$")
+    ) {
       return (
         `field "${key}" will never match — prerequisite conditions are ` +
-        `evaluated against {"value": <flag_value>}. Use "value" as the field key.`
+        `evaluated against {"value": <flag_value>}. Use "value" (or a ` +
+        `"value.<path>" into a JSON flag) as the field key.`
       );
     }
   }
   return null;
+}
+
+export function assertScopedRules(
+  context: ReqContext | ApiReqContext,
+  rules: (FeatureRuleScope & { id: string })[],
+  stored: (FeatureRuleScope & { id: string })[],
+) {
+  if (
+    !context.org.settings?.requireScopedFeatureRules ||
+    context.allowUnscopedRules
+  ) {
+    return;
+  }
+  const unscoped = getNewlyUnscopedRules(rules, stored);
+  if (unscoped.length) {
+    throw new UnscopedRuleError(
+      unscoped.length,
+      unscoped.map((rule) => rule.id).filter(Boolean),
+    );
+  }
 }
 
 // The rule-level checks every feature write runs, dashboard and REST alike.
@@ -1000,10 +1227,16 @@ export async function assertValidFeatureRules(
   context: ReqContext | ApiReqContext,
   rules: FeatureRule[],
   stored: FeatureRule[] = [],
+  {
+    // Experiments the same save changes, judged as they will be.
+    planned = [],
+    copiesRules = false,
+  }: { planned?: ExperimentInterface[]; copiesRules?: boolean } = {},
 ): Promise<void> {
+  if (!copiesRules) assertScopedRules(context, rules, stored);
   assertValidChangedRuleEnvironments(context, rules, stored);
   await assertValidChangedRuleProjectIds(rules, stored, context);
-  await assertValidChangedRuleExperimentIds(rules, stored, context);
+  await assertValidChangedRuleExperimentIds(rules, stored, context, planned);
   await validateChangedRuleReferences(rules, stored, context);
   validateRulesScheduleRules(rules, context, stored);
 }
@@ -1015,8 +1248,11 @@ export async function assertValidRuleWrite(
   feature: FeatureInterface,
   rule: FeatureRule,
   stored?: FeatureRule,
+  planned: ExperimentInterface[] = [],
 ): Promise<void> {
-  await assertValidFeatureRules(context, [rule], stored ? [stored] : []);
+  await assertValidFeatureRules(context, [rule], stored ? [stored] : [], {
+    planned,
+  });
   if (
     !stored ||
     !isEqual(configCheckedRuleValues(stored), configCheckedRuleValues(rule))
@@ -1025,12 +1261,21 @@ export async function assertValidRuleWrite(
   }
 }
 
-// The flag as the draft would publish it: a schema staged on the revision
-// replaces the live one when values are judged.
+// The flag as the draft would publish it: the schema and default value staged
+// on the revision replace the live ones when values are judged.
 export function withStagedSchema(
   feature: FeatureInterface,
-  revision: Pick<FeatureRevisionInterface, "metadata"> | null | undefined,
+  revision:
+    | Pick<FeatureRevisionInterface, "metadata" | "defaultValue">
+    | null
+    | undefined,
 ): FeatureInterface {
   const jsonSchema = revision?.metadata?.jsonSchema;
-  return jsonSchema ? { ...feature, jsonSchema } : feature;
+  const defaultValue = revision?.defaultValue;
+  if (!jsonSchema && defaultValue === undefined) return feature;
+  return {
+    ...feature,
+    ...(jsonSchema && { jsonSchema }),
+    ...(defaultValue !== undefined && { defaultValue }),
+  };
 }

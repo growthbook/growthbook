@@ -20,6 +20,7 @@ import {
   getCollection,
   projectFilterQuery,
   removeMongooseFields,
+  readableProjectsClause,
 } from "back-end/src/util/mongo.util";
 import { generateEmbeddings } from "back-end/src/enterprise/services/ai";
 import { createModelAuditLogger } from "back-end/src/services/audit";
@@ -83,8 +84,6 @@ const metricSchema = new mongoose.Schema({
     stddev: Number,
   },
   denominator: String,
-  winRisk: Number,
-  loseRisk: Number,
   maxPercentChange: Number,
   minPercentChange: Number,
   minSampleSize: Number,
@@ -167,6 +166,34 @@ const toInterface: ToInterface<MetricInterface> = (doc) => {
   return upgradeMetricDoc(removeMongooseFields(doc));
 };
 
+// The managedBy values a create or update request may set. A Metric's current
+// value is always accepted, so a form that resends it still saves and
+// config.yml Metrics keep "config".
+function assertManagedByChangeAllowed(
+  context: ReqContext | ApiReqContext,
+  managedBy: MetricInterface["managedBy"],
+  existing?: Pick<MetricInterface, "managedBy">,
+) {
+  if (managedBy === undefined || managedBy === (existing?.managedBy ?? "")) {
+    return;
+  }
+  if (managedBy === "api" && context.auditUser?.type !== "api_key") {
+    throw new Error(
+      "Cannot mark a metric as managed by the API outside of the API.",
+    );
+  }
+  if (managedBy === "config") {
+    throw new Error("Cannot mark a Metric as managed by config.yml.");
+  }
+  // Updates still accept it: the public API documents "admin" for existing
+  // Legacy Metrics
+  if (managedBy === "admin" && !existing) {
+    throw new Error(
+      "We have deprecated support for marking Legacy Metrics as Official via the UI. We suggest using Fact Metrics instead.",
+    );
+  }
+}
+
 export async function insertMetric(
   context: ReqContext | ApiReqContext,
   metric: Partial<MetricInterface>,
@@ -180,20 +207,7 @@ export async function insertMetric(
     throw new Error("Cannot add new metrics. Metrics managed by config.yml");
   }
 
-  if (
-    metricWithOrganization.managedBy === "api" &&
-    context.auditUser?.type !== "api_key"
-  ) {
-    throw new Error(
-      "Cannot mark a metric as managed by the API outside of the API.",
-    );
-  }
-
-  if (metricWithOrganization.managedBy === "admin") {
-    throw new Error(
-      "We have deprecated support for marking Legacy Metrics as Official via the UI. We suggest using Fact Metrics instead.",
-    );
-  }
+  assertManagedByChangeAllowed(context, metricWithOrganization.managedBy);
 
   if (!context.permissions.canCreateMetric(metricWithOrganization)) {
     context.permissions.throwPermissionError();
@@ -223,16 +237,7 @@ export async function insertMetrics(
   }));
 
   for (const metric of metricsWithOrganization) {
-    if (metric.managedBy === "api" && context.auditUser?.type !== "api_key") {
-      throw new Error(
-        "Cannot mark a metric as managed by the API outside of the API.",
-      );
-    }
-    if (metric.managedBy === "admin") {
-      throw new Error(
-        "We have deprecated support for marking Legacy Metrics as Official via the UI. We suggest using Fact Metrics instead.",
-      );
-    }
+    assertManagedByChangeAllowed(context, metric.managedBy);
     if (!context.permissions.canCreateMetric(metric)) {
       context.permissions.throwPermissionError();
     }
@@ -402,6 +407,46 @@ async function findMetrics(
   );
 }
 
+/**
+ * Names for prompts: official first, then most recently updated; archived
+ * excluded. Mongo only — config.yml metrics aren't included.
+ */
+export async function getRecentMetricNames(
+  context: ReqContext | ApiReqContext,
+  {
+    limit,
+    datasourceId,
+    readableProjects,
+  }: {
+    limit: number;
+    datasourceId?: string;
+    /** From `getProjectsWithPermission`; null means every project. */
+    readableProjects: string[] | null;
+  },
+): Promise<string[]> {
+  const docs = await getCollection(COLLECTION)
+    .find(
+      {
+        organization: context.org.id,
+        status: { $ne: "archived" },
+        ...(datasourceId ? { datasource: datasourceId } : {}),
+        // Pre-filter in Mongo so the limit runs on the cursor.
+        ...readableProjectsClause(readableProjects),
+      },
+      {
+        projection: { _id: 0, name: 1, projects: 1 },
+        // managedBy is "" when not official, so descending puts "admin"/"api" first.
+        sort: { managedBy: -1, dateUpdated: -1 },
+        limit,
+      },
+    )
+    .toArray();
+  // The permission check stays the authority.
+  return docs
+    .filter((m) => context.permissions.canReadMultiProjectResource(m.projects))
+    .map((m) => m.name);
+}
+
 export async function getMetricsByOrganization(
   context: ReqContext | ApiReqContext,
   options?: {
@@ -452,6 +497,23 @@ export async function getMetricsByDatasource(
   return findMetrics(context, { datasource });
 }
 
+// Ignores read permissions, so a dependency check can't miss a hidden metric
+export async function datasourceHasMetrics(
+  context: ReqContext | ApiReqContext,
+  datasource: string,
+): Promise<boolean> {
+  if (
+    usingFileConfig() &&
+    getConfigMetrics(context).some((m) => m.datasource === datasource)
+  ) {
+    return true;
+  }
+  return !!(await getCollection(COLLECTION).findOne(
+    { organization: context.org.id, datasource },
+    { projection: { id: 1 } },
+  ));
+}
+
 export async function getSampleMetrics(context: ReqContext | ApiReqContext) {
   const docs = await getCollection(COLLECTION)
     .find({
@@ -469,6 +531,7 @@ export async function getMetricById(
   id: string,
   includeAnalysis: boolean = false,
 ) {
+  if (id && typeof id !== "string") return null;
   // If using config.yml, immediately return the from there if found
   if (usingFileConfig()) {
     const doc = getConfigMetrics(context).filter((m) => m.id === id)[0] || null;
@@ -645,6 +708,8 @@ export async function updateMetric(
   metric: MetricInterface,
   updates: Partial<MetricInterface>,
 ) {
+  assertManagedByChangeAllowed(context, updates.managedBy, metric);
+
   const safeUpdates = (Object.keys(updates) as (keyof MetricInterface)[]).every(
     (k) => FILE_CONFIG_UPDATEABLE_FIELDS.includes(k),
   );

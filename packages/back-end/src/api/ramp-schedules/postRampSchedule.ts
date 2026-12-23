@@ -11,8 +11,11 @@ import {
   RampStepAction,
   stepHoldConditions,
   isAwaitingStartApproval,
+  apiAssignmentQueryInputFields,
+  HUMAN_OVERRIDE_NOTE,
+  ignoreWarningsBodyField,
 } from "shared/validators";
-import type { FeatureInterface } from "shared/types/feature";
+import type { FeatureInterface, FeatureRule } from "shared/types/feature";
 import {
   assertCanControlRampSchedule,
   dispatchRampEvent,
@@ -32,8 +35,21 @@ import {
   validateRampPlanPatches,
 } from "back-end/src/api/features/validations";
 import { rampScheduleToApiInterface } from "back-end/src/models/RampScheduleModel";
+import {
+  getTemplateMetricsWarning,
+  getTemplateMonitoringConfigForRule,
+  resolveApiMonitoringConfig,
+} from "back-end/src/services/assignmentQuerySelection";
 import { resolveRampTargets } from "back-end/src/util/flattenRules";
-import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
+import {
+  BadRequestError,
+  NotFoundError,
+  SoftWarningError,
+} from "back-end/src/util/errors";
+import {
+  confirmationLink,
+  requireConfirmation,
+} from "back-end/src/services/confirmations";
 
 // Strict: a rule field placed on the step or action instead of inside `patch`
 // would otherwise be dropped and the step stored with nothing to apply.
@@ -77,9 +93,11 @@ export const postBodyStep = z
   })
   .strict();
 
-const postRampScheduleValidator = {
+export const postRampScheduleValidator = {
   method: "post" as const,
   path: "/ramp-schedules",
+  confirmation: ["rampSchedule.create", "rampSchedule.start"] as const,
+  confirmationInHandler: true,
   operationId: "postRampSchedule",
   summary: "Create a ramp schedule",
   description:
@@ -106,7 +124,7 @@ const postRampScheduleValidator = {
       monitoringConfig: z
         .object({
           datasourceId: z.string(),
-          exposureQueryId: z.string(),
+          ...apiAssignmentQueryInputFields("exposureQuery"),
           guardrailMetricIds: z.array(z.string()).min(1),
           signalMetricIds: z.array(z.string()).optional(),
           monitoringMode: z.enum(["auto", "manual"]).optional(),
@@ -123,6 +141,9 @@ const postRampScheduleValidator = {
       lockdownConfig: z.object({ mode: z.enum(["none", "locked"]) }).optional(),
       experimentHealthAction: experimentHealthAction.optional(),
       templateId: z.string().optional(),
+      ignoreWarnings: ignoreWarningsBodyField.describe(
+        `Set to true to create the schedule even though some of the template's guardrail or signal metrics can't be analyzed by the identifier the rule's hash attribute links to. Those metrics won't trigger a rollback or pause. ${HUMAN_OVERRIDE_NOTE}`,
+      ),
     })
     .superRefine((data, ctx) => {
       if (data.ruleId && !data.featureId) {
@@ -199,6 +220,7 @@ export const postRampSchedule = createApiRequestHandler(
 
   let targetId: string | undefined;
   let feature: FeatureInterface | null = null;
+  let targetRule: FeatureRule | undefined;
 
   if (body.featureId) {
     feature = await getFeature(req.context, body.featureId);
@@ -229,6 +251,7 @@ export const postRampSchedule = createApiRequestHandler(
           `The rule must be published before attaching a ramp schedule.`,
       );
     }
+    targetRule = rule;
     if (matches.length > 1 && !body.environment) {
       const siblingEnvs = Array.from(
         new Set(
@@ -428,6 +451,50 @@ export const postRampSchedule = createApiRequestHandler(
     } as unknown as RampScheduleInterface);
   }
 
+  const templateOptions = {
+    project: feature?.project,
+    rule: targetRule,
+    startActions: normalizedPlan.startActions,
+  };
+  const templateWarning = body.monitoringConfig
+    ? null
+    : await getTemplateMetricsWarning(
+        req.context,
+        template?.monitoringConfig,
+        templateOptions,
+      );
+  if (templateWarning && !req.context.ignoreWarnings) {
+    throw new SoftWarningError(templateWarning, [templateWarning]);
+  }
+  const monitoringConfig = body.monitoringConfig
+    ? await resolveApiMonitoringConfig(req.context, body.monitoringConfig, null)
+    : await getTemplateMonitoringConfigForRule(
+        req.context,
+        template?.monitoringConfig,
+        templateOptions,
+      );
+
+  // Attaching on creation controls a live rule without a revision publish.
+  await requireConfirmation(
+    req.context,
+    hasTarget
+      ? {
+          actions: ["rampSchedule.start"],
+          project: feature!.project,
+          summary: `Attach a ramp schedule to ${feature!.id}`,
+          links: [confirmationLink("feature", feature!.id)],
+          pin: feature!.dateUpdated,
+        }
+      : {
+          actions: ["rampSchedule.create"],
+          summary: body.name
+            ? `Create ramp schedule ${body.name}`
+            : "Create a ramp schedule",
+          links: [],
+          pin: null,
+        },
+  );
+
   const schedule = await req.context.models.rampSchedules.create({
     name: body.name ?? defaultName,
     entityType: "feature",
@@ -453,9 +520,7 @@ export const postRampSchedule = createApiRequestHandler(
     endActions: normalizedPlan.endActions,
     startDate,
     cutoffDate: body.cutoffDate ? new Date(body.cutoffDate) : null,
-    monitoringConfig: normalizeMonitoringConfig(
-      body.monitoringConfig ?? template?.monitoringConfig ?? null,
-    ),
+    monitoringConfig: normalizeMonitoringConfig(monitoringConfig ?? null),
     lockdownConfig: body.lockdownConfig ?? template?.lockdownConfig,
     ...(body.experimentHealthAction
       ? { experimentHealthAction: body.experimentHealthAction }
@@ -489,5 +554,5 @@ export const postRampSchedule = createApiRequestHandler(
     await dispatchAwaitingStartApproval(req.context, schedule);
   }
 
-  return { rampSchedule: rampScheduleToApiInterface(schedule) };
+  return { rampSchedule: rampScheduleToApiInterface(req.context, schedule) };
 });

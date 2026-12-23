@@ -4,38 +4,41 @@ import {
   ExperimentPhaseStringDates,
   ExperimentTargetingData,
 } from "shared/types/experiment";
-import React from "react";
+import React, { useState } from "react";
+import { changedTargeting } from "shared/experiments";
 import {
-  coverageToHoldoutSize,
-  holdoutSizeToCoverage,
-  MAX_HOLDOUT_SIZE,
+  getHoldoutSizes,
+  getHoldoutSizesError,
+  HoldoutSizes,
   validateAndFixCondition,
 } from "shared/util";
-import { Text, Separator } from "@radix-ui/themes";
+import { Separator } from "@radix-ui/themes";
 import { useIncrementer } from "@/hooks/useIncrementer";
 import { useAuth } from "@/services/auth";
-import { useAttributeSchema } from "@/services/features";
 import ConditionInput from "@/components//Features/ConditionInput";
 import SelectField from "@/components//Forms/SelectField";
-import {
-  type AttributeOptionForTooltip,
-  formatAttributeOptionLabel,
-  toAttributeOption,
-} from "@/components/Features/AttributeOptionTooltip";
+import { formatAttributeOptionLabel } from "@/components/Features/AttributeOptionTooltip";
+import useHashAttributeOptions from "@/components/Experiment/useHashAttributeOptions";
 import SavedGroupTargetingField, {
   validateSavedGroupTargeting,
 } from "@/components/Features/SavedGroupTargetingField";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
-import Field from "@/components/Forms/Field";
+import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
+import { experimentFieldChanges } from "@/components/Experiment/TabbedPage/ExperimentEdits";
 import track from "@/services/track";
-import variationInputStyles from "@/components/Features/VariationsInput.module.scss";
-import { decimalToPercent, percentToDecimal } from "@/services/utils";
+import HoldoutSizeFields from "@/components/Holdout/HoldoutSizeFields";
 
 export interface Props {
   close: () => void;
   experiment: ExperimentInterfaceStringDates;
   mutate: () => void;
 }
+
+type HoldoutTargeting = Pick<
+  ExperimentTargetingData,
+  "condition" | "savedGroups" | "hashAttribute"
+> &
+  HoldoutSizes;
 
 export default function EditHoldoutTargetingModal({
   close,
@@ -45,21 +48,26 @@ export default function EditHoldoutTargetingModal({
   const { apiCall } = useAuth();
   const [conditionKey, forceConditionRender] = useIncrementer();
 
-  const mainPhase: ExperimentPhaseStringDates | undefined =
-    experiment.phases[0];
+  // As the modal opened, so a change saved since conflicts instead of being
+  // overwritten.
+  const [opened] = useState(experiment);
+  const mainPhase: ExperimentPhaseStringDates | undefined = opened.phases[0];
 
-  const defaultValues = {
+  const defaultValues: HoldoutTargeting = {
     condition: mainPhase?.condition ?? "",
     savedGroups: mainPhase?.savedGroups ?? [],
-    coverage: mainPhase?.coverage ?? 1,
-    hashAttribute: experiment.hashAttribute || "id",
+    ...getHoldoutSizes(mainPhase),
+    hashAttribute: opened.hashAttribute || "id",
   };
 
-  const form = useForm<ExperimentTargetingData>({
+  const form = useForm<HoldoutTargeting>({
     defaultValues,
   });
 
-  const onSubmit = form.handleSubmit(async (value) => {
+  const onSubmit = validatedSubmit(form, async (value) => {
+    const sizesError = opened.status === "draft" && getHoldoutSizesError(value);
+    if (sizesError) throw new Error(sizesError.message);
+
     validateSavedGroupTargeting(value.savedGroups);
 
     validateAndFixCondition(value.condition, (condition) => {
@@ -67,9 +75,16 @@ export default function EditHoldoutTargetingModal({
       forceConditionRender();
     });
 
-    await apiCall(`/experiment/${experiment.id}/targeting`, {
+    await apiCall(`/experiment/${experiment.id}/changes`, {
       method: "POST",
-      body: JSON.stringify(value),
+      body: JSON.stringify({
+        ...experimentFieldChanges(
+          opened,
+          changedTargeting(value, defaultValues),
+        ),
+        // A running holdout's targeting changes as it's saved.
+        release: { newPhase: false, reseed: false },
+      }),
     });
     mutate();
     track("edit-holdout-targeting");
@@ -100,28 +115,13 @@ function TargetingForm({
   conditionKey,
 }: {
   experiment: ExperimentInterfaceStringDates;
-  form: UseFormReturn<ExperimentTargetingData>;
+  form: UseFormReturn<HoldoutTargeting>;
   conditionKey: number;
 }) {
-  const attributeSchema = useAttributeSchema(false, experiment.project);
-  const hasHashAttributes =
-    attributeSchema.filter((x) => x.hashAttribute).length > 0;
-
-  const hashAttributeOptions: AttributeOptionForTooltip[] = attributeSchema
-    .filter((s) => !hasHashAttributes || s.hashAttribute)
-    .map(toAttributeOption);
-
-  // If the current hashAttribute isn't in the list, add it for backwards compatibility
-  // this could happen if the hashAttribute has been archived, or removed from the experiment's project after the experiment was creaetd
-  if (
-    form.watch("hashAttribute") &&
-    !hashAttributeOptions.find((o) => o.value === form.watch("hashAttribute"))
-  ) {
-    hashAttributeOptions.push({
-      label: form.watch("hashAttribute"),
-      value: form.watch("hashAttribute"),
-    });
-  }
+  const hashAttributeOptions = useHashAttributeOptions(
+    experiment.project,
+    form.watch("hashAttribute"),
+  );
 
   return (
     <div className="pt-2">
@@ -140,43 +140,17 @@ function TargetingForm({
           helpText={"The globally unique tracking key for the experiment"}
         />
 
-        <div>
-          <Text as="label" size="2" weight="medium">
-            Holdout Size
-            <Text size="1" as="div" weight="regular" color="gray">
-              Enter the percent of traffic that you would like to be in the
-              holdout. The same amount of traffic will be in the control.
-            </Text>
-          </Text>
-          <div
-            className={`position-relative ${variationInputStyles.percentInputWrap}`}
-            style={{ width: 110 }}
-          >
-            <Field
-              size="legacy"
-              style={{ width: 105 }}
-              value={
-                isNaN(form.watch("coverage") ?? 0)
-                  ? "5"
-                  : decimalToPercent(
-                      coverageToHoldoutSize(form.watch("coverage") ?? 0),
-                    )
-              }
-              onChange={(e) => {
-                let holdoutSize = percentToDecimal(e.target.value);
-                if (holdoutSize > MAX_HOLDOUT_SIZE)
-                  holdoutSize = MAX_HOLDOUT_SIZE;
-                if (holdoutSize < 0) holdoutSize = 0;
-                form.setValue("coverage", holdoutSizeToCoverage(holdoutSize));
-              }}
-              type="number"
-              min={0}
-              max={decimalToPercent(MAX_HOLDOUT_SIZE)}
-              step="1"
-            />
-            <span>%</span>
-          </div>
-        </div>
+        <HoldoutSizeFields
+          sizes={{
+            holdoutSize: form.watch("holdoutSize"),
+            measurementSize: form.watch("measurementSize"),
+          }}
+          onChange={({ holdoutSize, measurementSize }) => {
+            form.setValue("holdoutSize", holdoutSize);
+            form.setValue("measurementSize", measurementSize);
+          }}
+          locked={experiment.status !== "draft"}
+        />
       </div>
 
       <SavedGroupTargetingField

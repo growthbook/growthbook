@@ -13,6 +13,7 @@ import DatePicker from "@/components/DatePicker";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
 import SelectField from "@/components/Forms/SelectField";
 import NoticeBanner from "@/components/Reviews/NoticeBanner";
+import MarkdownLinks from "@/components/Markdown/MarkdownLinks";
 
 type Mode = "approve" | "date";
 
@@ -496,7 +497,7 @@ export default function ScheduledPublishControl({
         />
         {error && (
           <Callout status="error" size="sm" mt="2">
-            {error}
+            <MarkdownLinks text={error} />
           </Callout>
         )}
       </Box>
@@ -563,6 +564,8 @@ export default function ScheduledPublishControl({
         />
         {canArmWhenApproved ? (
           <SelectField
+            // Outside the phone zoom, which would offset a fixed menu.
+            portalMenu
             containerClassName="select-dropdown-underline mb-0"
             value={effectiveMode}
             disabled={saving}
@@ -591,6 +594,7 @@ export default function ScheduledPublishControl({
                 date={date || undefined}
                 setDate={(d) => onDateChange(d ? d.toISOString() : "")}
                 precision="datetime"
+                timeZone="local"
                 disableBefore={new Date().toISOString()}
               />
               <Flex align="center" gap="1" mt="2">
@@ -601,6 +605,8 @@ export default function ScheduledPublishControl({
                   setValue={(v) => onLockToggle(!!v)}
                 />
                 <SelectField
+                  // Outside the phone zoom, which would offset a fixed menu.
+                  portalMenu
                   containerClassName="select-dropdown-underline mb-0"
                   value={lockScope}
                   disabled={saving}
@@ -642,7 +648,7 @@ export default function ScheduledPublishControl({
           )}
           {error && (
             <Callout status="error" mt="2">
-              {error}
+              <MarkdownLinks text={error} />
             </Callout>
           )}
         </Box>

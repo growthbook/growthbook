@@ -20,8 +20,10 @@ import {
   RampStepAction,
   RevisionRampDetachAction,
   SafeRolloutInterface,
+  getRampRetry,
   isAwaitingStartApproval,
   startApprovalPending,
+  EventRelatedEntity,
 } from "shared/validators";
 import { ResourceEvents } from "shared/types/events/base-types";
 import {
@@ -37,11 +39,15 @@ import {
   detachedRampTargets,
   rampTargetRuleIds,
   stemRuleId,
+  toMonitoringSelection,
   stringifyFeatureValue,
   unanchoredRampTargets,
   validateFeatureValue,
+  isSameAssignmentQuerySelection,
+  resolveAnalysisIdentifierType,
 } from "shared/util";
 import uniqid from "uniqid";
+import { runWithRelatedEntities } from "back-end/src/events/relatedEntities";
 import {
   getEnvironmentIdsFromOrg,
   getEnvironments,
@@ -65,6 +71,11 @@ import {
 } from "back-end/src/models/FeatureRevisionModel";
 import { createEvent, CreateEventData } from "back-end/src/models/EventModel";
 import {
+  assertValidAssignmentQuerySelectionChange,
+  getExposureQueriesForDatasource,
+  RecordAssignmentQueryScope,
+} from "back-end/src/services/assignmentQuerySelection";
+import {
   resolveRampTargets,
   ruleFootprint,
 } from "back-end/src/util/flattenRules";
@@ -72,19 +83,23 @@ import { logger } from "back-end/src/util/logger";
 import {
   BadRequestError,
   ConflictError,
+  getErrorMessage,
   NotFoundError,
   RampAdvanceLockBusyError,
 } from "back-end/src/util/errors";
+import { getNextRetryAt } from "back-end/src/util/retryBackoff";
 
 const LOCKDOWN_ACTIVE_STATUSES = ["running"] as const;
 
 // A failed acquire means either contention or a deleted document — check so
 // callers don't burn retries and report "in progress" for a missing doc.
+// Unfiltered: publish reconciliation may lock a schedule the caller can't read.
 async function assertScheduleExistsAfterFailedAcquire(
   ctx: ReqContext | ApiReqContext,
   scheduleId: string,
 ): Promise<void> {
-  const exists = await ctx.models.rampSchedules.getById(scheduleId);
+  const exists =
+    await ctx.models.rampSchedules.dangerousGetByIdBypassPermission(scheduleId);
   if (!exists) {
     throw new NotFoundError("Ramp schedule no longer exists");
   }
@@ -128,6 +143,25 @@ async function runWithAcquiredAdvanceLock<T>(
       );
     }
   }
+}
+
+// The in-lock read for anything that may move a schedule. Time spent retrying a
+// failed step is credited to the step timers first, so no action or pass that
+// follows can drop it.
+export async function readRampScheduleInLock(
+  ctx: ReqContext | ApiReqContext,
+  scheduleId: string,
+  { dangerouslyBypassPermission = false } = {},
+): Promise<RampScheduleInterface | null> {
+  const model = ctx.models.rampSchedules;
+  const schedule = dangerouslyBypassPermission
+    ? await model.dangerousGetByIdBypassPermission(scheduleId)
+    : await model.getById(scheduleId);
+  const held = schedule && shiftRampTimersForHold(schedule, new Date());
+  if (!held) return schedule;
+  return dangerouslyBypassPermission
+    ? model.dangerousUpdateBypassPermission(schedule, held)
+    : model.updateById(scheduleId, held);
 }
 
 // Non-reentrant; throws RampAdvanceLockBusyError when held. Callers must
@@ -181,18 +215,44 @@ export async function runLockedRampScheduleAction<T>(
     fresh: RampScheduleInterface,
     heartbeat: () => Promise<void>,
   ) => Promise<T>,
+  options: { dangerouslyBypassPermission?: boolean } = {},
 ): Promise<T> {
   return withRampScheduleAdvanceLockRetry(
     ctx,
     scheduleId,
     async (heartbeat) => {
-      const fresh = await ctx.models.rampSchedules.getById(scheduleId);
+      const fresh = await readRampScheduleInLock(ctx, scheduleId, options);
       if (!fresh) {
         throw new NotFoundError("Ramp schedule no longer exists");
       }
       return fn(fresh, heartbeat);
     },
   );
+}
+
+// Publish reconciliation of the publishing flag's own targets: the landing gate
+// authorized it, so the anchor's project need not be readable or writable.
+export async function runPublishRampScheduleAction<T>(
+  ctx: ReqContext | ApiReqContext,
+  scheduleId: string,
+  fn: (fresh: RampScheduleInterface) => Promise<T>,
+): Promise<T> {
+  try {
+    return await runLockedRampScheduleAction(ctx, scheduleId, fn, {
+      dangerouslyBypassPermission: true,
+    });
+  } catch (e) {
+    if (!(e instanceof ConflictError || e instanceof RampAdvanceLockBusyError))
+      throw e;
+    // Busy or stale errors name the schedule; keep a hidden one unnamed.
+    const reader = (ctx.warningReaderContext ?? ctx).models.rampSchedules;
+    const doc = await reader.dangerousGetByIdBypassPermission(scheduleId);
+    if (doc && (await reader.unreadableIds([doc])).size) {
+      e.message =
+        "A ramp schedule on this flag was busy or changed while publishing; retry the publish.";
+    }
+    throw e;
+  }
 }
 
 /**
@@ -424,6 +484,7 @@ interface EntityHandler {
     actions: RampStepAction[],
     opts: {
       stepLabel: string;
+      comment: string;
       user: EventUser;
       environment?: string | null;
       judgeTargeting?: boolean;
@@ -671,7 +732,13 @@ export function applyPatchToRule(
 ): FeatureRule {
   const updated = { ...existing };
   if ("coverage" in patch) {
-    (updated as { coverage?: number }).coverage = patch.coverage ?? undefined;
+    // Delete rather than assign undefined, which Mongo would store as null.
+    const nextCoverage = patch.coverage ?? null;
+    if (nextCoverage === null) {
+      delete (updated as { coverage?: number }).coverage;
+    } else {
+      (updated as { coverage?: number }).coverage = nextCoverage;
+    }
   }
   if ("condition" in patch) {
     updated.condition = patch.condition ?? undefined;
@@ -853,7 +920,7 @@ export function resolveRampStartState({
       return {
         warning:
           `Ramp start state was inferred from rule "${ruleId}"'s current coverage ` +
-          `(${Math.round(coverage * 100)}%); a rollback will return the rule there, ` +
+          `(${parseFloat((coverage * 100).toFixed(4))}%); a rollback will return the rule there, ` +
           `not to 0%. Pass startState: { "coverage": 0 } to anchor rollbacks at 0%.`,
       };
     }
@@ -926,7 +993,8 @@ export type RampBaseStateUpdate = {
 };
 export type RampBaseStateRefusal = {
   kind: "ramp-running" | "ramp-controlled-field" | "ramp-shared-base-state";
-  scheduleId: string;
+  // Null for a schedule the caller can't read.
+  scheduleId: string | null;
   message: string;
 };
 export type RampBaseStateSyncPlan = {
@@ -956,6 +1024,7 @@ export function planRampBaseStateSync({
   liveRules,
   nextRules,
   apiRequest = false,
+  hiddenScheduleIds = new Set(),
 }: {
   featureId: string;
   schedules: RampScheduleInterface[];
@@ -963,8 +1032,25 @@ export function planRampBaseStateSync({
   nextRules: FeatureRule[];
   // API callers get field names and routes; the dashboard gets plain wording.
   apiRequest?: boolean;
+  // Still refused, but named by rule only.
+  hiddenScheduleIds?: Set<string>;
 }): RampBaseStateSyncPlan {
   const refusals: RampBaseStateRefusal[] = [];
+  const refuse = (
+    kind: RampBaseStateRefusal["kind"],
+    schedule: RampScheduleInterface,
+    ruleId: string,
+    message: string,
+  ) =>
+    refusals.push(
+      hiddenScheduleIds.has(schedule.id)
+        ? {
+            kind,
+            scheduleId: null,
+            message: `Rule "${ruleId}" is part of a ramp schedule you don't have access to. Ask someone who does to pause it or change its plan.`,
+          }
+        : { kind, scheduleId: schedule.id, message },
+    );
   const updates: RampBaseStateUpdate[] = [];
   const label = (f: string) => (apiRequest ? f : (RAMP_FIELD_LABELS[f] ?? f));
   for (const schedule of schedules) {
@@ -1004,29 +1090,31 @@ export function planRampBaseStateSync({
         // A schedule with no steps only replays its anchor at the cutoff, so
         // there is nothing to pause for.
         if (schedule.status === "running" && schedule.steps.length > 0) {
-          refusals.push({
-            kind: "ramp-running",
-            scheduleId: schedule.id,
-            message: apiRequest
+          refuse(
+            "ramp-running",
+            schedule,
+            liveRule.id,
+            apiRequest
               ? `Rule "${liveRule.id}" is part of the running ramp schedule "${schedule.name}" (${schedule.id}). ` +
-                `Pause it before publishing changes to this rule: POST /api/v1/ramp-schedules/${schedule.id}/actions/pause.`
+                  `Pause it before publishing changes to this rule: POST /api/v1/ramp-schedules/${schedule.id}/actions/pause.`
               : `Rule "${liveRule.id}" has a running ramp-up. Pause it before publishing changes to the rule.`,
-          });
+          );
           continue;
         }
         const owned = changed
           .filter((f) => setBy(f))
           .map((f) => `${label(f)} is set by ${setBy(f)}`);
         if (owned.length) {
-          refusals.push({
-            kind: "ramp-controlled-field",
-            scheduleId: schedule.id,
-            message: apiRequest
+          refuse(
+            "ramp-controlled-field",
+            schedule,
+            liveRule.id,
+            apiRequest
               ? `Rule "${liveRule.id}": ${owned.join(", ")} of ramp schedule "${schedule.name}" (${schedule.id}). ` +
-                `Change it in the plan: PUT /api/v1/ramp-schedules/${schedule.id}, or on a draft with ` +
-                `PUT /api/v2/features/${featureId}/revisions/{version}/rules/${liveRule.id}/ramp-schedule.`
+                  `Change it in the plan: PUT /api/v1/ramp-schedules/${schedule.id}, or on a draft with ` +
+                  `PUT /api/v2/features/${featureId}/revisions/{version}/rules/${liveRule.id}/ramp-schedule.`
               : `Rule "${liveRule.id}": the ${owned.join(", ")} of its ramp-up. Change it in the ramp-up plan.`,
-          });
+          );
           continue;
         }
         const anchor = anchorFor(liveRule.id);
@@ -1050,14 +1138,15 @@ export function planRampBaseStateSync({
           refusedAnchors.add(anchor);
           const others = diverging.map((r) => `"${r.id}"`).join(", ");
           const rules = `${diverging.length === 1 ? "Rule" : "Rules"} ${others}`;
-          refusals.push({
-            kind: "ramp-shared-base-state",
-            scheduleId: schedule.id,
-            message: apiRequest
+          refuse(
+            "ramp-shared-base-state",
+            schedule,
+            liveRule.id,
+            apiRequest
               ? `Rule "${liveRule.id}" shares one base state with ${rules} in the legacy ramp schedule "${schedule.name}" (${schedule.id}), so this change would also apply there. ` +
-                `Remove the ramp from the rule (DELETE /api/v2/features/${featureId}/revisions/{version}/rules/${liveRule.id}/ramp-schedule), publish the change, then attach a new ramp schedule.`
+                  `Remove the ramp from the rule (DELETE /api/v2/features/${featureId}/revisions/{version}/rules/${liveRule.id}/ramp-schedule), publish the change, then attach a new ramp schedule.`
               : `Rule "${liveRule.id}" shares its ramp-up with ${rules}, so this change would also apply there. Remove the ramp-up, publish the change, then add a new ramp-up.`,
-          });
+          );
           continue;
         }
         const key = `${anchor.targetId}:${anchor.patch.ruleId}`;
@@ -1134,11 +1223,15 @@ export async function planRampBaseStateSyncForPublish(
   );
   return planRampBaseStateSync({
     featureId: feature.id,
+    // Bulk planning scans as admin; visibility is the caller's.
+    hiddenScheduleIds: await (
+      ctx.warningReaderContext ?? ctx
+    ).models.rampSchedules.unreadableIds(schedules),
     schedules: schedules.map((schedule) => {
       if (schedule.status === "running" && schedule.steps.length > 0) {
         return schedule;
       }
-      const detached = detachedRampTargets(schedule, detaching);
+      const detached = detachedRampTargets(feature.id, schedule, detaching);
       return detached.length
         ? {
             ...schedule,
@@ -1171,7 +1264,7 @@ export async function applyRampBaseStateSync(
   written: RampBaseStatePreImage[],
 ): Promise<void> {
   for (const { schedule, patches } of updates) {
-    await runLockedRampScheduleAction(ctx, schedule.id, async (fresh) => {
+    await runPublishRampScheduleAction(ctx, schedule.id, async (fresh) => {
       const actions = fresh.startActions ?? [];
       const anchors = patches.map((p) => actions.find((a) => sameAction(a, p)));
       // The gates ran on a pre-lock snapshot; a resume or re-plan since then
@@ -1194,7 +1287,7 @@ export async function applyRampBaseStateSync(
       }
       const eventHistory = appendRampEvent(fresh, "config-edited", {
         reason: baseStateSyncReason(revisionVersion, patches),
-        userId: ctx.userId,
+        userId: ctx.actorId,
       });
       written.push({
         id: fresh.id,
@@ -1204,7 +1297,7 @@ export async function applyRampBaseStateSync(
         })),
         event: eventHistory[eventHistory.length - 1],
       });
-      await ctx.models.rampSchedules.updateById(fresh.id, {
+      await ctx.models.rampSchedules.dangerousUpdateBypassPermission(fresh, {
         startActions: patchStartActions(actions, patches),
         eventHistory,
       });
@@ -1219,7 +1312,7 @@ export async function restoreRampBaseStates(
   preImages: RampBaseStatePreImage[],
 ): Promise<void> {
   for (const { id, patches, event } of preImages) {
-    await runLockedRampScheduleAction(ctx, id, async (fresh) => {
+    await runPublishRampScheduleAction(ctx, id, async (fresh) => {
       // History is append-only, so position orders writes that share a
       // millisecond. An event already truncated away counts everything as later.
       const history = fresh.eventHistory ?? [];
@@ -1256,7 +1349,7 @@ export async function restoreRampBaseStates(
         }
         return { ...a, patch: patch as RampStartPatch };
       });
-      await ctx.models.rampSchedules.updateById(id, {
+      await ctx.models.rampSchedules.dangerousUpdateBypassPermission(fresh, {
         startActions,
         eventHistory: mine < 0 ? history : history.filter((_, i) => i !== mine),
       });
@@ -1266,7 +1359,8 @@ export async function restoreRampBaseStates(
 
 export const featureEntityHandler: EntityHandler = {
   async applyActions(ctx, entityId, actions, opts) {
-    const { stepLabel, user, environment, judgeTargeting, notes } = opts;
+    const { stepLabel, comment, user, environment, judgeTargeting, notes } =
+      opts;
 
     const feature = await getFeature(ctx, entityId);
     if (!feature) throw new Error(`Feature not found: ${entityId}`);
@@ -1322,7 +1416,7 @@ export const featureEntityHandler: EntityHandler = {
         const ref =
           `id "${ruleId}"` +
           (environment ? ` in environment "${environment}"` : "");
-        throw new Error(
+        throw new NotFoundError(
           `Ramp target rule ${ref} not found — it may have been deleted`,
         );
       }
@@ -1361,10 +1455,11 @@ export const featureEntityHandler: EntityHandler = {
       context: ctx,
       feature,
       user,
+      baseVersion: feature.version,
       environments: ctx.environments,
       changes: { rules: updatedRules },
       publish: false,
-      comment: stepLabel,
+      comment,
       title: stepLabel,
       org: ctx.org,
       // Start/rollback replay a persisted anchor or earlier step. As with the
@@ -1380,7 +1475,7 @@ export const featureEntityHandler: EntityHandler = {
       feature,
       revision,
       result: forceResult,
-      comment: stepLabel,
+      comment,
       bypassLockdown: true,
       rampEnginePublish: true,
     });
@@ -1536,18 +1631,69 @@ function sameStringArray(
   return left.length === right.length && left.every((v, i) => v === right[i]);
 }
 
-function monitoringConfigRequiresSafeRolloutResync(
+/**
+ * Every monitoring writer (REST, internal, revision publish) saves through the
+ * ramp models, whose customValidation calls this.
+ */
+export async function assertValidMonitoringConfigChange(
+  ctx: ReqContext | ApiReqContext,
+  previous: RampMonitoringConfig | null | undefined,
+  next: RampMonitoringConfig | null | undefined,
+  scope?: RecordAssignmentQueryScope,
+): Promise<void> {
+  if (!next) return;
+  await assertValidAssignmentQuerySelectionChange(
+    ctx,
+    previous ? toMonitoringSelection(previous) : null,
+    toMonitoringSelection(next),
+    scope,
+  );
+}
+
+/** The monitoring data source is nested, so BaseModel wouldn't cache it. */
+export function withMonitoringDatasourceKey<K extends { datasource?: string }>(
+  keys: K,
+  mc: Pick<RampMonitoringConfig, "datasourceId"> | null | undefined,
+): K {
+  return mc?.datasourceId ? { ...keys, datasource: mc.datasourceId } : keys;
+}
+
+async function monitoringSelectionChanged(
+  ctx: ReqContext | ApiReqContext,
+  current: RampMonitoringConfig,
+  next: RampMonitoringConfig,
+): Promise<boolean> {
+  const previous = toMonitoringSelection(current);
+  const selection = toMonitoringSelection(next);
+  // Only a changed identifier on the same query needs the queries to compare.
+  if (isSameAssignmentQuerySelection(previous, selection, [])) return false;
+  if (
+    previous.datasource !== selection.datasource ||
+    previous.exposureQueryId !== selection.exposureQueryId
+  ) {
+    return true;
+  }
+  return !isSameAssignmentQuerySelection(
+    previous,
+    selection,
+    await getExposureQueriesForDatasource(ctx, next.datasourceId),
+  );
+}
+
+async function monitoringConfigRequiresSafeRolloutResync(
+  ctx: ReqContext | ApiReqContext,
   current: RampScheduleInterface["monitoringConfig"],
   next: RampScheduleInterface["monitoringConfig"],
-): boolean {
+): Promise<boolean> {
   if (!current || !next) return current !== next;
-  return (
-    current.datasourceId !== next.datasourceId ||
-    current.exposureQueryId !== next.exposureQueryId ||
+  if (
     current.updateScheduleMinutes !== next.updateScheduleMinutes ||
     !sameStringArray(current.guardrailMetricIds, next.guardrailMetricIds) ||
     !sameStringArray(current.signalMetricIds, next.signalMetricIds)
-  );
+  ) {
+    return true;
+  }
+  return monitoringSelectionChanged(ctx, current, next);
 }
 
 export async function assertCanUpdateLinkedSafeRolloutMonitoringConfig(
@@ -1557,10 +1703,11 @@ export async function assertCanUpdateLinkedSafeRolloutMonitoringConfig(
 ): Promise<void> {
   if (
     !schedule.safeRolloutId ||
-    !monitoringConfigRequiresSafeRolloutResync(
+    !(await monitoringConfigRequiresSafeRolloutResync(
+      ctx,
       schedule.monitoringConfig,
       nextMonitoringConfig,
-    )
+    ))
   ) {
     return;
   }
@@ -1570,7 +1717,7 @@ export async function assertCanUpdateLinkedSafeRolloutMonitoringConfig(
   );
   if (safeRollout?.startedAt) {
     throw new Error(
-      "Cannot change SafeRollout-backed monitoring data source, exposure query, metrics, or update cadence after monitoring has started.",
+      "Cannot change SafeRollout-backed monitoring data source, exposure query, identifier type, metrics, or update cadence after monitoring has started.",
     );
   }
 }
@@ -1615,7 +1762,12 @@ async function executeStepActions(
   // revision's label shows the folded range instead of a normal single advance.
   // judgeTargeting: stored step or end patches are checked before they land.
   // Rollbacks are not: refusing a retreat is worse than replaying a stale step.
-  opts: { fromStepIndex?: number; judgeTargeting?: boolean } = {},
+  // rollback: titles the revision as a return to `stepIndex`, the reason in its comment.
+  opts: {
+    fromStepIndex?: number;
+    judgeTargeting?: boolean;
+    rollback?: { reason?: string };
+  } = {},
 ): Promise<string[]> {
   const notes: string[] = [];
   const ruleActions = actions.filter((a) => a.targetType === "feature-rule");
@@ -1680,17 +1832,45 @@ async function executeStepActions(
   } else {
     stepLabel = `Ramp step ${stepIndex + 1} of ${schedule.steps.length}`;
   }
+  let comment = stepLabel;
+  if (opts.rollback) {
+    stepLabel = `Rolled back to "${stepLabel}"`;
+    comment = opts.rollback.reason
+      ? `${stepLabel}. ${opts.rollback.reason}`
+      : stepLabel;
+  }
+
+  const rampEntity: EventRelatedEntity = {
+    type: "rampSchedule",
+    id: schedule.id,
+    name: schedule.name,
+    action: opts.rollback
+      ? "rollback"
+      : isStartAction
+        ? "start"
+        : isCompleteAction
+          ? "complete"
+          : "step",
+    step:
+      isStartAction || isSimpleSchedule
+        ? null
+        : Math.min(stepIndex, schedule.steps.length - 1) + 1,
+    steps: schedule.steps.length,
+  };
 
   for (const [, group] of byEntity) {
     const handler = getEntityHandler(group.entityType);
     try {
-      await handler.applyActions(ctx, group.entityId, group.actions, {
-        stepLabel,
-        user,
-        environment: group.environment,
-        judgeTargeting: opts.judgeTargeting,
-        notes,
-      });
+      await runWithRelatedEntities([rampEntity], () =>
+        handler.applyActions(ctx, group.entityId, group.actions, {
+          stepLabel,
+          comment,
+          user,
+          environment: group.environment,
+          judgeTargeting: opts.judgeTargeting,
+          notes,
+        }),
+      );
     } catch (e) {
       if ((e as Error).message?.startsWith("Feature not found:")) {
         // The linked feature was deleted while the ramp was running. Skip this
@@ -1795,10 +1975,20 @@ export async function ensureSafeRolloutForMonitoredRamp(
 
   const trackingKey = `ramp_${schedule.id}`;
 
+  /**
+   * Stored explicitly, so a legacy monitoring config doesn't make it implicit.
+   */
+  const exposureQueryIdentifierType = resolveAnalysisIdentifierType(
+    (await getExposureQueriesForDatasource(ctx, mc.datasourceId)).find(
+      (q) => q.id === mc.exposureQueryId,
+    ),
+    mc.exposureQueryIdentifierType,
+  );
   const sr = await ctx.models.safeRollout.create({
     featureId: schedule.entityId,
     datasourceId: mc.datasourceId,
     exposureQueryId: mc.exposureQueryId,
+    exposureQueryIdentifierType,
     guardrailMetricIds: allMetricIds,
     maxDuration: { amount: 90, unit: "days" },
     autoRollback: false,
@@ -1957,6 +2147,7 @@ export async function advanceStep(
     currentStepEnteredAt: now,
     stepApproval: null,
     healthHold: null,
+    stepFailure: null,
     ...(shouldResetMonitoringStart ? { monitoringStartDate: now } : {}),
     nextStepAt,
     nextSnapshotAt,
@@ -2111,7 +2302,9 @@ export async function rollbackToStep(
 
   const now = new Date();
   if (rollbackActions.length > 0) {
-    await executeStepActions(ctx, schedule, targetStepIndex, rollbackActions);
+    await executeStepActions(ctx, schedule, targetStepIndex, rollbackActions, {
+      rollback: { reason },
+    });
   }
 
   const emitEvent = options.emitEvent ?? true;
@@ -2147,6 +2340,7 @@ export async function rollbackToStep(
     nextSnapshotAt: null,
     stepApproval: null,
     healthHold: null,
+    stepFailure: null,
     pausedAt: newStatus === "paused" ? now : null,
     nextProcessAt: null,
     // Re-arm the approval gate: clear the marker so the -1 → 0 crossing
@@ -2223,6 +2417,7 @@ export async function pauseSchedule(
     status: "paused",
     pausedAt: now,
     nextSnapshotAt: null,
+    stepFailure: null,
     nextProcessAt: computeNextProcessAt({
       status: "paused",
       cutoffDate: schedule.cutoffDate,
@@ -2277,6 +2472,7 @@ export async function resumeSchedule(
   const resumeUpdates: Record<string, unknown> = {
     status: "running",
     pausedAt: null,
+    stepFailure: null,
     startedAt: newStartedAt,
     phaseStartedAt: newPhaseStartedAt,
     nextStepAt: pausedAtNoIntervalGate ? null : schedule.nextStepAt,
@@ -2367,11 +2563,9 @@ export async function resumeSchedule(
     },
   });
 
-  // Chain through any time-due steps (nextStepAt <= now). Steps with no
-  // interval (approval gates, instant steps) have nextStepAt=null and are not
-  // traversed here — the agenda re-picks them via nextProcessAt.
-  await heartbeat?.();
-  await advanceUntilBlocked(ctx, updated, now);
+  // Replays the start, which may be what failed before the pause, then chains
+  // through time-due steps; the agenda picks up steps without an interval.
+  await startOrRecordFailure(ctx, updated, now, heartbeat);
   updated = (await ctx.models.rampSchedules.getById(schedule.id)) ?? updated;
 
   await syncLinkedSafeRolloutForRampState(ctx, updated);
@@ -2400,6 +2594,7 @@ export async function restartSchedule(
     phaseStartedAt: null,
     pausedAt: null,
     healthHold: null,
+    stepFailure: null,
     nextStepAt: null,
     nextSnapshotAt: null,
     nextProcessAt: null,
@@ -2512,6 +2707,7 @@ export async function jumpSchedule(
         nextProcessAt: null,
         stepApproval: null,
         healthHold: null,
+        stepFailure: null,
       });
     }
   } else if (targetStepIndex > schedule.currentStepIndex) {
@@ -2526,6 +2722,7 @@ export async function jumpSchedule(
       nextProcessAt: null,
       stepApproval: null,
       healthHold: null,
+      stepFailure: null,
       ...(shouldResetMonitoringStartDate(schedule, targetStepIndex)
         ? { monitoringStartDate: now }
         : {}),
@@ -2668,27 +2865,121 @@ export async function advanceScheduleManually(
   }
 }
 
-// Transient errors are retried on the next scheduler tick; structural ones
-// pause the schedule so they surface in the UI.
-export function isTransientRampError(e: unknown): boolean {
-  if (e instanceof RampAdvanceLockBusyError) return true;
-  // Mongo network / topology errors surface as generic Errors whose name or
-  // message contains well-known driver strings.
-  if (e instanceof Error) {
-    const name = e.name ?? "";
-    const msg = e.message ?? "";
-    if (
-      name.includes("MongoNetwork") ||
-      name.includes("MongoTopology") ||
-      name.includes("MongoServerSelection") ||
-      msg.includes("ECONNRESET") ||
-      msg.includes("ETIMEDOUT") ||
-      msg.includes("connection timed out")
-    ) {
-      return true;
+// Failed attempts a schedule retries before it pauses: about an hour.
+const RAMP_STEP_MAX_ATTEMPTS = 10;
+
+// A refusal no retry gets past: an invalid step, a missing rule, a permission.
+// Conflicts, rate limits and errors without a status can clear on their own.
+export function isTerminalRampError(e: unknown): boolean {
+  const status =
+    e !== null && typeof e === "object" && "status" in e ? e.status : null;
+  return (
+    typeof status === "number" &&
+    status >= 400 &&
+    status < 500 &&
+    status !== 409 &&
+    status !== 429
+  );
+}
+
+// Time spent failing counts like a pause: the step timers move back by it, so a
+// recovered schedule doesn't fold the steps that came due meanwhile into one
+// publish. Returns the update to write before the next attempt, or null.
+export function shiftRampTimersForHold(
+  schedule: Pick<
+    RampScheduleInterface,
+    "stepFailure" | "phaseStartedAt" | "nextStepAt"
+  >,
+  now: Date,
+): Partial<
+  Pick<RampScheduleInterface, "phaseStartedAt" | "nextStepAt" | "stepFailure">
+> | null {
+  const failure = schedule.stepFailure;
+  if (!failure) return null;
+  const heldMs = now.getTime() - failure.heldSince.getTime();
+  if (heldMs <= 0) return null;
+  const shift = (d: Date) => new Date(d.getTime() + heldMs);
+  return {
+    ...(schedule.phaseStartedAt
+      ? { phaseStartedAt: shift(schedule.phaseStartedAt) }
+      : {}),
+    ...(schedule.nextStepAt ? { nextStepAt: shift(schedule.nextStepAt) } : {}),
+    stepFailure: { ...failure, heldSince: now },
+  };
+}
+
+// Failures already counted, so an error rethrown through an outer catch is
+// recorded once.
+const recordedRampFailures = new WeakSet<object>();
+
+// Holds the schedule at its current step and retries after the shared backoff;
+// a refusal, or the last allowed attempt, pauses it with the reason. Returns
+// when the next attempt is due, or null once paused.
+export async function recordRampStepFailure(
+  ctx: ReqContext | ApiReqContext,
+  scheduleId: string,
+  error: unknown,
+): Promise<Date | null> {
+  const now = new Date();
+  const schedule = await ctx.models.rampSchedules.getById(scheduleId);
+  if (!schedule) return null;
+  if (typeof error === "object" && error !== null) {
+    if (recordedRampFailures.has(error)) {
+      return getRampRetry(schedule)?.retryAt ?? null;
     }
+    recordedRampFailures.add(error);
   }
-  return false;
+  const message = getErrorMessage(error);
+  const attempts = (schedule.stepFailure?.attempts ?? 0) + 1;
+  const backoffAt = isTerminalRampError(error)
+    ? null
+    : getNextRetryAt(attempts, RAMP_STEP_MAX_ATTEMPTS, now);
+  // A retry never waits past a cutoff that is still ahead.
+  const cutoff = schedule.cutoffDate;
+  const retryAt =
+    backoffAt && cutoff && cutoff > now && cutoff < backoffAt
+      ? cutoff
+      : backoffAt;
+  if (!retryAt) {
+    logger.error(
+      error,
+      `Ramp schedule ${scheduleId} paused after a failed step`,
+    );
+    await errorPauseRampSchedule(
+      ctx,
+      scheduleId,
+      attempts > 1 ? `${message} (after ${attempts} attempts)` : message,
+    );
+    return null;
+  }
+  const updated = await ctx.models.rampSchedules.updateById(scheduleId, {
+    stepFailure: {
+      attempts,
+      lastError: message,
+      retryAt,
+      heldSince: schedule.stepFailure?.heldSince ?? now,
+    },
+  });
+  if (attempts === 1) {
+    await dispatchRampEvent(ctx, updated, "rampSchedule.actions.stepRetrying", {
+      object: {
+        rampScheduleId: updated.id,
+        rampName: updated.name,
+        orgId: ctx.org.id,
+        currentStepIndex: updated.currentStepIndex,
+        status: updated.status,
+        reason: message,
+        attempts,
+        maxAttempts: RAMP_STEP_MAX_ATTEMPTS,
+        nextAttemptAt: retryAt.toISOString(),
+      },
+    });
+  }
+  logger.warn(
+    error,
+    `Ramp schedule ${scheduleId} step failed (attempt ${attempts}); retrying at ${retryAt.toISOString()}`,
+  );
+  return retryAt;
 }
 
 // Pause a schedule the engine cannot advance and record why, so the next tick
@@ -2700,11 +2991,18 @@ export async function errorPauseRampSchedule(
 ): Promise<void> {
   const schedule = await ctx.models.rampSchedules.getById(scheduleId);
   if (!schedule) return;
+  const now = new Date();
   const updated = await ctx.models.rampSchedules.updateById(scheduleId, {
     status: "paused",
-    pausedAt: new Date(),
+    pausedAt: now,
     nextSnapshotAt: null,
-    nextProcessAt: null,
+    // A paused schedule still ends at its cutoff; one already past is what
+    // failed, so it waits for a human.
+    nextProcessAt:
+      schedule.cutoffDate && schedule.cutoffDate > now
+        ? schedule.cutoffDate
+        : null,
+    stepFailure: null,
     eventHistory: appendRampEvent(schedule, "error-paused", {
       stepIndex: schedule.currentStepIndex,
       status: "paused",
@@ -2732,22 +3030,27 @@ export async function errorPauseRampSchedule(
   });
 }
 
-// A refused first step must not leave the schedule running for the poller to
-// retry: pause it with the reason, then rethrow.
-async function advanceOrErrorPause(
+// Applies a started or resumed schedule's start actions and due steps. A
+// failure is left to the scheduler's retries, or paused on a refusal; the
+// caller still sees the error.
+async function startOrRecordFailure(
   ctx: ReqContext | ApiReqContext,
   schedule: RampScheduleInterface,
   now: Date,
+  heartbeat?: () => Promise<void>,
 ): Promise<void> {
   try {
-    await advanceUntilBlocked(ctx, schedule, now);
+    // A schedule past its end date must not be enabled on the way to its
+    // completion.
+    if (!(schedule.cutoffDate && schedule.cutoffDate <= now)) {
+      await applyRampStartActions(ctx, schedule);
+    }
+    const current = await ensureSafeRolloutForMonitoredRamp(ctx, schedule);
+    await heartbeat?.();
+    await advanceUntilBlocked(ctx, current, now);
   } catch (e) {
-    if (!isTransientRampError(e)) {
-      await errorPauseRampSchedule(
-        ctx,
-        schedule.id,
-        e instanceof Error ? e.message : String(e),
-      );
+    if (!(e instanceof RampAdvanceLockBusyError)) {
+      await recordRampStepFailure(ctx, schedule.id, e);
     }
     throw e;
   }
@@ -2779,10 +3082,7 @@ export async function startSchedule(
     }),
   });
 
-  await applyRampStartActions(ctx, current);
-  current = await ensureSafeRolloutForMonitoredRamp(ctx, current);
-  await heartbeat?.();
-  await advanceOrErrorPause(ctx, current, now);
+  await startOrRecordFailure(ctx, current, now, heartbeat);
   current = (await ctx.models.rampSchedules.getById(schedule.id)) ?? current;
   await syncLinkedSafeRolloutForRampState(ctx, current);
 
@@ -2850,6 +3150,7 @@ export async function jumpAheadToStep(
     pausedAt: now,
     nextProcessAt: null,
     healthHold: null,
+    stepFailure: null,
     stepApproval: null,
     ...(shouldResetMonitoringStart ? { monitoringStartDate: now } : {}),
     eventHistory: appendRampEvent(schedule, "step-jumped", {
@@ -2931,6 +3232,7 @@ async function applyEndActionsAndAwaitCutoff(
     currentStepEnteredAt: now,
     nextStepAt: null,
     nextSnapshotAt: null,
+    stepFailure: null,
     nextProcessAt: computeNextProcessAt({
       status: "running",
       cutoffDate: schedule.cutoffDate,
@@ -3057,6 +3359,7 @@ export async function completeRollout(
     nextStepAt: null,
     nextSnapshotAt: null,
     nextProcessAt: null,
+    stepFailure: null,
     eventHistory: appendRampEvent(schedule, "completed", {
       stepIndex: finalStepIndex,
       previousStepIndex: schedule.currentStepIndex,
@@ -3116,12 +3419,9 @@ export async function onActivatingRevisionPublished(
       }),
     });
 
-    await applyRampStartActions(ctx, current);
-    current = await ensureSafeRolloutForMonitoredRamp(ctx, current);
-
     // Always advance — for 0-step schedules this is the entry point to the
     // auto-complete check; for multi-step ramps it fires due steps.
-    await advanceOrErrorPause(ctx, current, now);
+    await startOrRecordFailure(ctx, current, now);
     current = (await ctx.models.rampSchedules.getById(current.id)) ?? current;
     await syncLinkedSafeRolloutForRampState(ctx, current);
 
@@ -3264,9 +3564,7 @@ async function startReadyScheduleNowLocked(
     }),
   });
 
-  await applyRampStartActions(ctx, current);
-  current = await ensureSafeRolloutForMonitoredRamp(ctx, current);
-  await advanceOrErrorPause(ctx, current, now);
+  await startOrRecordFailure(ctx, current, now);
   current = (await ctx.models.rampSchedules.getById(current.id)) ?? current;
   await syncLinkedSafeRolloutForRampState(ctx, current);
 
@@ -3579,10 +3877,12 @@ export async function approveAndPublishStep(
     stepApproval: {
       stepIndex,
       approvedAt: now,
-      approvedBy: ctx.userId,
+      approvedBy: ctx.actorId,
+      ...(ctx.auditUser ? { approvedByUser: ctx.auditUser } : {}),
       context,
     },
     phaseStartedAt: rebasedPhaseStart,
+    stepFailure: null,
     // Approval was the last remaining gate, so re-evaluate immediately.
     nextProcessAt: now,
     eventHistory: appendRampEvent(schedule, "approval-granted", {
@@ -3676,7 +3976,7 @@ export async function approveScheduleStart(
         stepIndex: -1,
         status: schedule.status,
         previousStatus: schedule.status,
-        userId: ctx.userId,
+        userId: ctx.actorId,
       }),
     });
     await dispatchRampEvent(
@@ -3708,7 +4008,7 @@ export async function approveScheduleStart(
       stepIndex: -1,
       status: schedule.status,
       previousStatus: schedule.status,
-      userId: ctx.userId,
+      userId: ctx.actorId,
     }),
   });
   await startReadyScheduleNowLocked(ctx, approved);
@@ -3748,12 +4048,9 @@ export async function updateRampMonitoringConfig(
   // drift between the schedule config and what the SafeRollout actually queries.
   if (schedule.safeRolloutId && schedule.monitoringConfig) {
     const existing = schedule.monitoringConfig;
-    if (
-      newConfig.datasourceId !== existing.datasourceId ||
-      newConfig.exposureQueryId !== existing.exposureQueryId
-    ) {
+    if (await monitoringSelectionChanged(ctx, existing, newConfig)) {
       throw new Error(
-        "Cannot change datasourceId or exposureQueryId while a SafeRollout is active. " +
+        "Cannot change datasourceId, exposureQuery, or its identifier type while a SafeRollout is active. " +
           "Stop the schedule and create a new one to change the data source.",
       );
     }

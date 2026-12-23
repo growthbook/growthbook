@@ -2,7 +2,6 @@
 title: Dimensions
 description: Break experiment results down by browser, country, or other dimensions from assignment queries or a dimension table.
 sidebarTitle: Dimensions
-slug: /app/dimensions
 ---
 
 Dimensions let you drill down into experiment results. For example, if you define a `browser` dimension, you can
@@ -27,21 +26,21 @@ Pick a datetime (in UTC) within the experiment phase. Units are split into two s
 
 ### Combination of dimensions
 
-Pick two different dimensions (Experiment Dimensions or User Dimensions) and GrowthBook breaks results down by their intersection, with one slice per pair of values such as `country: US & plan: premium`. As with any dimension, only the top 20 slices are kept and the rest are grouped into `(other)`. Because two dimensions multiply the number of slices, keep the number of values in each small to avoid the false positive issues discussed above.
+Pick two different dimensions (Exposure Dimensions or SQL Dimensions) and GrowthBook breaks results down by their intersection, with one slice per pair of values such as `country: US & plan: premium`. As with any dimension, only the top 20 slices are kept and the rest are grouped into `(other)`. Because two dimensions multiply the number of slices, keep the number of values in each small to avoid the false positive issues discussed above.
 
 Both are also available in the REST API when creating a snapshot: use `cutoff:<ISO datetime>` (e.g. `cutoff:2026-01-15T00:12:00.000Z`) or `combo:<dimA>::<dimB>` (e.g. `combo:exp:country::dim_abc123`) as the `dimension`.
 
-## SQL
+## SQL data sources
 
-There are two types of dimensions for SQL data sources: Experiment Dimensions and User Dimensions. Experiment dimensions are more reliable for producing unbiased experiment analyses because we can always know the dimension that is associated with the first experiment exposure for a unit. Using dimension data that could be affected by the experiment (e.g. that is collected _after_ the first experiment exposure) could bias dimension drill-downs. Therefore, use user dimensions with caution, and we suggest using immutable dimensions as your user dimensions (e.g. the first client the user ever used, or the first country the user ever logged in from).
+SQL data sources have two types of dimensions, named for where they are defined: Exposure Dimensions are extra columns in your experiment assignment query, and SQL Dimensions are separate queries that look up a value by identifier. Exposure Dimensions are more reliable for producing unbiased experiment analyses because we can always know the dimension that is associated with the first experiment exposure for a unit. Using dimension data that could be affected by the experiment (e.g. that is collected _after_ the first experiment exposure) could bias dimension drill-downs. Therefore, use SQL Dimensions with caution, and we suggest using immutable attributes for your SQL Dimensions (e.g. the first client the user ever used, or the first country the user ever logged in from), or making them [time-aware](#time-aware-dimensions).
 
-For all experiment analyses, we only ever choose one dimension per user, to avoid the aforementioned issues with potential bias. For Experiment Dimensions, we select the dimension associated with the user's first exposure event for the experiment. For User Dimensions, we strongly suggest only having one dimension value per user, as we cannot discern what dimension a user had before the experiment. Instead, we simply choose the `MAX(value)` for the user dimension.
+For all experiment analyses, we only ever choose one dimension per user, to avoid the aforementioned issues with potential bias. For Exposure Dimensions, we select the dimension associated with the user's first exposure event for the experiment. For SQL Dimensions, we strongly suggest only having one dimension value per user unless the dimension is [time-aware](#time-aware-dimensions). Otherwise we cannot discern what value a user had before the experiment, so we simply choose the `MAX(value)` for the SQL Dimension.
 
-### Experiment Dimensions
+### Exposure Dimensions
 
 These are attributes that are specific to the point-in-time that a user was put into an experiment. For example, `browser` or `referrer`.
 
-Instead of a standalone SQL query, experiment dimensions are simply extra columns you return from the Experiment assignment query defined for your data source.
+Instead of a separate SQL query, Exposure Dimensions are simply extra columns you return from the experiment assignment query defined for your data source.
 
 As an example, if you set the following as your experiment assignment query:
 
@@ -56,17 +55,17 @@ FROM
   experiment_viewed
 ```
 
-The first 4 columns are standard, but `browser` is a custom one that can be used as an Experiment Dimension.
+The first 4 columns are standard, but `browser` is a custom one that can be used as an Exposure Dimension.
 
-#### Configuring Experiment Dimensions
+#### Configuring Exposure Dimensions
 
-To power the health tab and pre-computed dimension results, you need to configure your Experiment Dimensions. You can do this by clicking the "Configure Dimensions" button in the kebab menu next to the exposure query where the Experiment Dimensions are defined:
+To power the health tab and pre-computed dimension results, you need to configure your Exposure Dimensions. You can do this by clicking the "Configure Dimensions" button in the kebab menu next to the exposure query where the Exposure Dimensions are defined:
 
 <Frame>
   <img src="/static/images/configure-dimensions.png" alt="Configure Dimensions Option" width="800" />
 </Frame>
 
-In the modal that pops up, you can run a query to find the top 20 dimension slices for your Experiment Dimensions and save them for use on the health tab.
+In the modal that pops up, you can run a query to find the top 20 dimension slices for your Exposure Dimensions and save them for use on the health tab.
 
 If you want to have more control over the pre-defined slices, the best way to do so is to modify the Exposure Query SQL to include a `CASE` statement that defines the dimension slices. For example, if you wanted to have a `browser` dimension with slices for `Chrome`, `Safari`, and `Other`, you could do something like this:
 
@@ -85,11 +84,11 @@ FROM
   experiment_viewed
 ```
 
-### User Dimensions
+### SQL Dimensions
 
 These are attributes of your users that are relatively stable over time, and ideally, do not change over the course of an experiment. For example, `cohort`, `initial age group`, or `first client used`.
 
-A user dimension is defined by a simple SQL query that returns two columns: an identifier and `value`. The name of the identifier column depends on which identifier type the dimension is using. Remember, when using these for analysis, we will pick the `MAX(value)` for each user, and therefore it is best to only have one value per user.
+A SQL Dimension is defined by its own SQL query that returns two columns: an identifier and `value`. The name of the identifier column depends on which identifier type the dimension is using. Remember, when using these for analysis, we will pick the `MAX(value)` for each user, and therefore it is best to only have one value per user.
 
 Here's an example SQL using an immutable attribute (the user's first country):
 
@@ -116,7 +115,21 @@ FROM
   users
 ```
 
-If you need to use a dimension that can change over time, you should use the `{{ startDate }}` template variable to pin it to the value the user had before the experiment started:
+#### Time-aware dimensions
+
+Some attributes change over time, such as a subscription plan. By default, GrowthBook ignores time and picks the `MAX(value)` per user, which can leak values a user only acquired after they were exposed to the experiment unless you follow our advice to filter to rows before the experiment start or use immutable dimensions.
+
+For dimensions which do change over time, there is a **Query returns** setting on a dimension that tells GrowthBook how to resolve the value each user had at the moment of their first exposure:
+
+| Setting                          | Query returns                                               | Value used per user                                                                                                                     |
+| -------------------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| **One value per unit** (default) | `<identifier>`, `value`                                     | `MAX(value)`                                                                                                                            |
+| **Timestamped rows**             | `<identifier>`, `value`, `timestamp`                        | The row with the latest `timestamp` at or before first exposure                                                                         |
+| **Validity ranges**              | `<identifier>`, `value`, `start_timestamp`, `end_timestamp` | The latest row by `start_timestamp` where `start_timestamp <= first exposure < end_timestamp`; `NULL` `end_timestamp` means still valid |
+
+When you save a dimension, GrowthBook runs the query against your warehouse to confirm it returns the columns the selected setting requires. Time-aware settings are only available on SQL Data Sources.
+
+**One value per unit** fits attributes that never change (`first_country`, `signup_cohort`), or attributes you pin to the experiment start yourself. Filtering to rows before `{{ startDate }}` keeps post-exposure changes out, at the cost of missing users who only got a value during the experiment:
 
 ```sql
 SELECT
@@ -127,6 +140,43 @@ FROM
 WHERE
   timestamp < '{{ startDate }}'
 ```
+
+**Timestamped rows** fits a daily snapshot table partitioned by date, where every partition holds every user's current value. Filter to the experiment window for performance; GrowthBook still picks the safe row, the latest one at or before each user's first exposure. The lower bound is safe only because each partition contains every user, and it must include the snapshot taken before the experiment started: `{{ startDate }}` carries a time of day, so a filter starting exactly there would drop the snapshot that covers users exposed later that same day.
+
+```sql
+SELECT
+  user_id,
+  plan_type as value,
+  snapshot_date as timestamp
+FROM
+  user_daily_snapshot
+WHERE
+  snapshot_date >= DATE('{{ startDate }}') - INTERVAL '1 day'
+  AND snapshot_date <= '{{ endDate }}'
+```
+
+A `DATE` column is compared as midnight at the start of that day. If each partition holds values as of the **end** of its date, shift it forward a day (`snapshot_date + INTERVAL '1 day' as timestamp`); otherwise a user exposed mid-day picks up changes made later that day. The filter above covers the right partitions either way.
+
+**Validity ranges** fits a Type 2 slowly changing dimension (SCD2) table, where each row carries the period it was valid for and the current row has a `NULL` end:
+
+```sql
+SELECT
+  user_id,
+  plan as value,
+  valid_from as start_timestamp,
+  valid_to as end_timestamp
+FROM
+  dim_user_plan_history
+```
+
+Edge cases worth knowing for validity ranges:
+
+- **Sentinel end dates** such as `9999-12-31` on the current row work as-is; there is no need to convert them to `NULL`.
+- **Inclusive end dates** (a `DATE` column holding the last day a row applies) need shifting by one day, for example `valid_to + INTERVAL '1 day' as end_timestamp`, since the end boundary is exclusive.
+- **Churned users** whose last range closed before their first exposure get no value and land in the null bucket. The same happens for users exposed before their first row. Rename that bucket with the dimension's **Missing/NULL value label** setting, which applies to every setting and also covers rows whose `value` is `NULL`.
+- **Do not filter to the current row** (`WHERE is_current = true`); that drops the history needed to look up the value at exposure.
+
+Timestamps are compared directly against the exposure timestamp, so they must be in the same timezone as your experiment assignment table. Rows whose `timestamp` or `start_timestamp` is `NULL` are ignored, and if two rows both qualify, the later one wins. Resolution always uses the first exposure, even when an activation metric is configured.
 
 <Tip>
 **SQL template variables**

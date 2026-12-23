@@ -1,15 +1,24 @@
 import {
+  BuiltInChecklistItemKey,
   ChecklistTask,
   ExperimentLaunchChecklistInterface,
 } from "shared/types/experimentLaunchChecklist";
+import {
+  BUILT_IN_CHECKLIST_ITEM_LABELS,
+  builtInChecklistItemKeyValidator,
+} from "shared/validators";
 import { useEffect, useState } from "react";
-import { FaPlusCircle } from "react-icons/fa";
-import { Box, Heading, Text } from "@radix-ui/themes";
+import { PiPlusBold } from "react-icons/pi";
+import { Box, Flex } from "@radix-ui/themes";
 import { useAuth } from "@/services/auth";
 import useApi from "@/hooks/useApi";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import Heading from "@/ui/Heading";
 import LoadingSpinner from "@/components/LoadingSpinner";
-import Link from "@/ui/Link";
+import Button from "@/ui/Button";
+import Text from "@/ui/Text";
+import HelperText from "@/ui/HelperText";
+import Checkbox from "@/ui/Checkbox";
 import SortableExperimentChecklist from "./SortableExperimentChecklist";
 import NewExperimentChecklistItem from "./NewExperimentChecklistItem";
 
@@ -38,6 +47,9 @@ export default function ExperimentCheckListModal({
   const [experimentLaunchChecklist, setExperimentLaunchChecklist] = useState<
     ChecklistTask[]
   >([]);
+  const [hiddenBuiltInItems, setHiddenBuiltInItems] = useState<
+    BuiltInChecklistItemKey[]
+  >([]);
   const [newTaskInput, setNewTaskInput] = useState<ChecklistTask | undefined>(
     undefined,
   );
@@ -50,12 +62,16 @@ export default function ExperimentCheckListModal({
     if (checklist?.id) {
       await apiCall(`/experiments/launch-checklist/${checklist.id}`, {
         method: "PUT",
-        body: JSON.stringify({ tasks }),
+        body: JSON.stringify({ tasks, hiddenBuiltInItems }),
       });
     } else {
       await apiCall(`/experiments/launch-checklist`, {
         method: "POST",
-        body: JSON.stringify({ tasks, projectId: projectParams?.projectId }),
+        body: JSON.stringify({
+          tasks,
+          projectId: projectParams?.projectId,
+          hiddenBuiltInItems,
+        }),
       });
     }
     mutate();
@@ -67,59 +83,77 @@ export default function ExperimentCheckListModal({
 
       if (data.checklist) {
         setExperimentLaunchChecklist(data.checklist.tasks);
+        setHiddenBuiltInItems(data.checklist.hiddenBuiltInItems ?? []);
       }
     }
   }, [data]);
 
   return (
-    <Modal
+    <ModalStandard
       trackingEventModalType=""
       open={true}
       close={close}
-      size="max"
-      showHeaderCloseButton={false}
-      header={null}
+      size="lg"
+      header={`${checklist?.id ? "Edit" : "Add"} Experiment Pre-Launch Checklist${
+        projectParams?.projectName ? ` for ${projectParams.projectName}` : ""
+      }`}
       cta="Confirm"
       submit={() => handleSubmit()}
     >
       {loading ? (
         <LoadingSpinner />
       ) : (
-        <Box mx="2">
-          <Heading as="h4" size="4">
-            {checklist?.id ? "Edit" : "Add"} Experiment Pre-Launch Checklist
-            {projectParams?.projectName
-              ? ` for ${projectParams.projectName}`
-              : ""}
-          </Heading>
+        <Flex direction="column" gap="6">
           <Text as="p">
-            {`Customize the tasks required to complete prior to running an experiment. Checklist items will ${projectParams?.projectName ? "only apply to experiments in this project." : "apply across all experiments in your organization, unless overridden by a Project-specific checklist."}`}
+            Experiments must complete these tasks before they can start
+            {projectParams?.projectName
+              ? ", in this Project only"
+              : ", unless their Project has its own checklist"}
           </Text>
-          <Box m="4" mt="6" mb="6">
-            <div className="d-flex align-items-center justify-content-between pb-1">
-              <h4>Pre-Launch Requirements</h4>
-            </div>
-            <Box mb="2">
-              {!experimentLaunchChecklist?.length ? (
-                <Text as="span" className="text-muted font-italic">
-                  No tasks have been added yet.
-                </Text>
-              ) : (
-                <SortableExperimentChecklist
-                  experimentLaunchChecklist={experimentLaunchChecklist}
-                  setExperimentLaunchChecklist={setExperimentLaunchChecklist}
-                />
-              )}
+          <Flex direction="column" gap="3">
+            <Box>
+              <Heading as="h4" size="sm" mb="1">
+                Built-in Items
+              </Heading>
+              <Text as="p" color="text-mid">
+                Uncheck any your experiments don&apos;t need
+              </Text>
             </Box>
-            <Link
-              href="#"
-              onClick={() =>
-                setNewTaskInput({ task: "", completionType: "manual" })
-              }
-            >
-              <FaPlusCircle className="mr-2" />
-              <Text weight="medium">Add Task</Text>
-            </Link>
+            <Flex direction="column" gap="3">
+              {builtInChecklistItemKeyValidator.options.map((key) => (
+                <Checkbox
+                  key={key}
+                  label={BUILT_IN_CHECKLIST_ITEM_LABELS[key]}
+                  description={
+                    key === "sdkConnection"
+                      ? "Always required for Visual Editor and URL Redirect experiments"
+                      : undefined
+                  }
+                  value={!hiddenBuiltInItems.includes(key)}
+                  setValue={(shown) =>
+                    setHiddenBuiltInItems((prev) =>
+                      shown ? prev.filter((k) => k !== key) : [...prev, key],
+                    )
+                  }
+                />
+              ))}
+            </Flex>
+            <HelperText status="info">
+              Bandits always require every built-in item
+            </HelperText>
+          </Flex>
+          <Flex direction="column" gap="3">
+            <Heading as="h4" size="sm" mb="0">
+              Custom Tasks
+            </Heading>
+            {experimentLaunchChecklist.length ? (
+              <SortableExperimentChecklist
+                experimentLaunchChecklist={experimentLaunchChecklist}
+                setExperimentLaunchChecklist={setExperimentLaunchChecklist}
+              />
+            ) : (
+              <Text color="text-low">No custom tasks yet</Text>
+            )}
             {newTaskInput ? (
               <NewExperimentChecklistItem
                 experimentLaunchChecklist={experimentLaunchChecklist}
@@ -127,10 +161,22 @@ export default function ExperimentCheckListModal({
                 newTaskInput={newTaskInput}
                 setNewTaskInput={setNewTaskInput}
               />
-            ) : null}
-          </Box>
-        </Box>
+            ) : (
+              <Box>
+                <Button
+                  variant="ghost"
+                  icon={<PiPlusBold />}
+                  onClick={() =>
+                    setNewTaskInput({ task: "", completionType: "manual" })
+                  }
+                >
+                  Add task
+                </Button>
+              </Box>
+            )}
+          </Flex>
+        </Flex>
       )}
-    </Modal>
+    </ModalStandard>
   );
 }

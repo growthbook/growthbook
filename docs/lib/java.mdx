@@ -2,7 +2,6 @@
 title: Java SDK
 description: Install the GrowthBook Java SDK to evaluate feature flags and run A/B tests in JVM applications, including targeting attributes and tracking callbacks.
 sidebarTitle: Java
-slug: java
 toc_max_heading_level: 5
 ---
 
@@ -19,12 +18,50 @@ import CodeTabsExperimentResultCallbackPartial from "/snippets/partials/java/_co
 import CodeTabsExperimentResultSubscribeMultipleCallbackPartial from "/snippets/partials/java/_code-tabs-subscribe-multiple.mdx";
 import CodeTabsFeaturesRepository from "/snippets/partials/java/_code-tabs-gbfeatures-repository.mdx";
 import CodeTabsFeatureUsageCallback from "/snippets/partials/java/_code-tabs-feature-usage-callback.mdx";
+import JavaEventTracking from "/snippets/partials/sdk-event-tracking/_java.mdx";
 import { SdkResources } from "/snippets/SdkResources.jsx";
 import { SdkSupportedFeatures } from "/snippets/SdkSupportedFeatures.jsx";
 
 This supports Java applications using Java version 1.8 and higher.
 
 <SdkResources sdk="java" />
+
+<Warning>
+**Upgrading from 0.10.x**
+
+0.11.0 upgrades OkHttp from 4.11.0 to 5.4.0 ([#218](https://github.com/growthbook/growthbook-sdk-java/pull/218)). The `lib` module publishes these runtime dependencies:
+
+- `com.squareup.okhttp3:okhttp:5.4.0`
+- `com.squareup.okhttp3:okhttp-sse:5.4.0`
+
+OkHttp 5 also brings in `kotlin-stdlib` 2.x and `okio` 3.x transitively. If your application or another library declares OkHttp 4.x, move it to 5.4.0 as well:
+
+- **Gradle** reads the OkHttp Gradle module metadata, so `com.squareup.okhttp3:okhttp` keeps resolving to a single version. A forced or BOM-managed 4.x version wins over the 5.4.0 this SDK requests.
+- **Maven** does not read that metadata. At 5.x, the `com.squareup.okhttp3:okhttp` jar contains no classes. The JVM classes are in `com.squareup.okhttp3:okhttp-jvm`, which the SDK gets through `okhttp-sse`. Do not keep a direct `okhttp:4.x` dependency next to the SDK, because both versions end up on the classpath. If you depend on OkHttp directly, use `com.squareup.okhttp3:okhttp-jvm:5.4.0`.
+- **Spring Boot 3.3 and earlier** (including 2.7) manage `okhttp.version` as 4.x in their dependency BOM, which downgrades the SDK's OkHttp. Override it, for example with `ext['okhttp.version'] = '5.4.0'` in Gradle or `<okhttp.version>5.4.0</okhttp.version>` in Maven. Spring Boot 3.4 and later no longer manage OkHttp.
+
+The published coordinates changed in the same release. 0.10.x installed `com.github.growthbook:growthbook-sdk-java`. At 0.11.0 that coordinate is a JitPack aggregator POM: it depends on `com.github.growthbook.growthbook-sdk-java:lib`, plus the Caffeine and JCache adapter modules, which also pull in `com.github.ben-manes.caffeine:caffeine:2.9.3` and `javax.cache:cache-api:1.1.1`. Depend on `lib` for the SDK itself, and add an adapter module only when you want that cache.
+
+Other changes to check when upgrading:
+
+- `GrowthBookClient.initialize()` validates `Options` and returns `false` for settings 0.10.x accepted. See [Configuration validation](#configuration-validation).
+- Feature fetches retry by default. A failing synchronous `initialize()` or `refreshFeatures()` can block for about 15 seconds before it fails. See [Customizing refresh timing and retries](#customizing-refresh-timing-and-retries).
+- Server-Sent Events reconnects stop after `retryPolicy` max attempts consecutive failures (default: 5). 0.10.x reconnected indefinitely.
+- Each `GrowthBookClient` has its own features repository. In 0.10.x, all clients in a JVM shared the repository of the first client that was initialized.
+- `TrackData.getResult()` returns `ExperimentResult<T>` instead of `FeatureResult<T>`. Custom implementations of `IGrowthBook` must implement the new `FeatureKey` methods.
+
+</Warning>
+
+<Info>
+**Upgrading to 0.13.0**
+
+0.13.0 adds [async evaluation](#async-evaluation) and [non-blocking sticky bucket services](#sticky-bucketing). Three `GrowthBookClient` behaviors change:
+
+- **Sticky bucket reads are narrower.** The client used to ask the sticky bucket service for every primitive user attribute. It now asks only for the attributes your experiments hash on, plus `stickyBucketIdentifierAttributes`. See [Which attributes are read](#which-attributes-are-read).
+- **A failed sticky bucket read no longer saves.** The evaluation still buckets the user by hash, but nothing is written, so a variation chosen without the stored assignment cannot replace it. Before 0.13.0, that evaluation's assignment was saved.
+- **A tracking callback that throws no longer fails the evaluation.** The error is logged and the exposure is reported again on that user's next evaluation. Before 0.13.0, the exception propagated out of the evaluating call, for example `run()`. The per-request `GrowthBook` class is unchanged: its exception still propagates.
+
+</Info>
 
 ## Installation
 
@@ -53,9 +90,9 @@ Next, add the dependency with the latest version to your project's dependencies:
 
 ```xml
 <dependency>
-    <groupId>com.github.growthbook</groupId>
-    <artifactId>growthbook-sdk-java</artifactId>
-    <version>0.5.0</version>
+    <groupId>com.github.growthbook.growthbook-sdk-java</groupId>
+    <artifactId>lib</artifactId>
+    <version>0.13.0</version>
 </dependency>
 ```
 
@@ -93,6 +130,84 @@ gb.initialize();
 gb.isOn("featureKey", UserContext.builder()
     .attributesJson("{\"id\" : \"123\"}").build()
 );
+
+// When the client is no longer needed, release networking and background refresh.
+gb.shutdown();
+```
+
+#### Configuring the client with Options
+
+The `Options` builder configures the `GrowthBookClient`. `apiHost` and `clientKey` are required. `apiHost` must use `http` or `https`; a host without a scheme is treated as `https`.
+
+| Field name                         | Type                           | Description                                                                                                                                                   |
+| ---------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apiHost`                          | `String`                       | GrowthBook API host. Required by `GrowthBookClient`. Use `https://cdn.growthbook.io` for GrowthBook Cloud.                                                    |
+| `clientKey`                        | `String`                       | Your SDK Connection client key, for example `sdk-abc123`.                                                                                                     |
+| `decryptionKey`                    | `String`                       | Decryption key for encrypted SDK payloads. See [Working with Encrypted features](#working-with-encrypted-features).                                           |
+| `enabled`                          | `Boolean`                      | Whether the SDK is enabled (default: `true`).                                                                                                                 |
+| `isQaMode`                         | `Boolean`                      | QA mode. When `true`, random assignment is disabled and only forced variations are used (default: `false`).                                                   |
+| `allowUrlOverrides`                | `Boolean`                      | Allow forcing feature and experiment values via the URL (default: `false`). See [Overriding Feature Values](#overriding-feature-values).                      |
+| `url`                              | `String`                       | URL used for URL overrides and sent as `url` in remote evaluation requests.                                                                                   |
+| `refreshStrategy`                  | `FeatureRefreshStrategy`       | `STALE_WHILE_REVALIDATE` (default), `SERVER_SENT_EVENTS`, or `REMOTE_EVAL_STRATEGY`. See [Caching and refreshing behavior](#caching-and-refreshing-behavior). |
+| `swrTtlSeconds`                    | `Integer`                      | How often features are considered stale when using `STALE_WHILE_REVALIDATE` (default: `60`).                                                                  |
+| `backgroundFetchInterval`          | `Duration`                     | Optional minimum interval between non-forced background refreshes.                                                                                            |
+| `retryPolicy`                      | `FeatureFetchRetryPolicy`      | Optional bounded exponential-backoff policy for feature fetches.                                                                                              |
+| `cacheMode`                        | `CacheMode`                    | `AUTO` (default), `NONE`, `MEMORY`, `FILE`, or `CUSTOM`. See [Caching feature payloads](#caching-feature-payloads).                                           |
+| `cacheDirectory`                   | `String`                       | Directory used when `cacheMode` is `FILE`.                                                                                                                    |
+| `cacheManager`                     | `GbCacheManager`               | A custom cache implementation, used when `cacheMode` is `CUSTOM`.                                                                                             |
+| `isCacheDisabled`                  | `Boolean`                      | Disables cache persistence entirely (default: `false`).                                                                                                       |
+| `stickyBucketService`              | `StickyBucketService`          | Enables [Sticky Bucketing](#sticky-bucketing) with a blocking service.                                                                                        |
+| `asyncStickyBucketService`         | `AsyncStickyBucketService`     | Enables [Sticky Bucketing](#sticky-bucketing) with a non-blocking service. Set this or `stickyBucketService`, not both.                                       |
+| `stickyBucketIdentifierAttributes` | `List<String>`                 | Extra attributes to read sticky bucket documents for. See [Which attributes are read](#which-attributes-are-read).                                            |
+| `stickyBucketTimeout`              | `Duration`                     | How long the client waits for one sticky bucket read or save (default: 5 seconds). See [Sticky Bucketing options](#options).                                  |
+| `asyncExecutor`                    | `Executor`                     | Executor for the [async methods](#async-evaluation). See [The executor](#the-executor).                                                                       |
+| `trackingCallBackWithUser`         | `TrackingCallbackWithUser`     | Invoked when a user is included in an experiment. The builder method name is `trackingCallBackWithUser`. See [Tracking Callback](#tracking-callback).         |
+| `featureUsageCallbackWithUser`     | `FeatureUsageCallbackWithUser` | Invoked every time a feature is evaluated. See [Feature Usage Callback](#feature-usage-callback).                                                             |
+| `featureRefreshCallback`           | `FeatureRefreshCallback`       | Invoked when features are refreshed in the background.                                                                                                        |
+| `remoteEval`                       | `Boolean`                      | Enables [Remote Evaluation](#remote-evaluation) (default: `false`).                                                                                           |
+| `globalAttributes`                 | `JsonObject`                   | Default attributes applied to every evaluation, merged with the per-request `UserContext`.                                                                    |
+| `globalForcedFeatureValues`        | `Map<String, Object>`          | Globally force feature values (used for QA).                                                                                                                  |
+| `globalForcedVariationsMap`        | `Map<String, Integer>`         | Globally force experiment variations (used for QA).                                                                                                           |
+| `cacheKeyAttributes`               | `List<String>`                 | Attribute names included in the remote evaluation cache key.                                                                                                  |
+| `remoteEvalCacheSize`              | `Integer`                      | Maximum number of remote evaluation responses kept in memory.                                                                                                 |
+| `remoteEvalCacheTtlSeconds`        | `Integer`                      | Hard expiry in seconds for cached remote evaluation responses. `null` disables time-based expiry.                                                             |
+| `plugins`                          | `List<GrowthBookPlugin>`       | Plugins registered with this client.                                                                                                                          |
+
+#### Configuration validation
+
+`GrowthBookClient.initialize()` validates `Options` before it fetches features. `OptionsValidator.validate(options)` throws `InvalidOptionsException` (an `IllegalArgumentException`) and lists every problem on `getViolations()`. `initialize()` catches that exception, logs it, and returns `false`.
+
+Checks include:
+
+- `apiHost` is present and uses `http` or `https` (a host without a scheme is treated as `https`)
+- `clientKey` is present
+- `swrTtlSeconds` is greater than `0` when set
+- `backgroundFetchInterval` is not negative when set
+- `remoteEvalCacheTtlSeconds` is greater than `0` when set
+- Cache settings do not conflict (`CacheMode.CUSTOM` without a `cacheManager`, or a `cacheManager` while caching is disabled)
+- Remote evaluation constraints, listed under [Remote Evaluation](#remote-evaluation)
+
+```java
+import growthbook.sdk.java.exception.InvalidOptionsException;
+import growthbook.sdk.java.multiusermode.configurations.OptionsValidator;
+
+Options options = Options.builder()
+        .apiHost("https://cdn.growthbook.io")
+        .clientKey("sdk-abc123")
+        .build();
+
+try {
+    OptionsValidator.validate(options);
+} catch (InvalidOptionsException e) {
+    for (String problem : e.getViolations()) {
+        logger.error(problem);
+    }
+}
+
+GrowthBookClient gb = new GrowthBookClient(options);
+if (!gb.initialize()) {
+    // Invalid options, or the initial feature fetch failed.
+}
 ```
 
 #### Using the Enhanced Client with Different User Contexts
@@ -117,7 +232,7 @@ UserContext user1Context = UserContext.builder()
     .build();
 
 boolean showNewFeature = gb.isOn("new-homepage", user1Context);
-String buttonColor = gb.getFeatureValue("button-color", "blue", user1Context);
+String buttonColor = gb.getFeatureValue("button-color", "blue", String.class, user1Context);
 
 // User 2 context - same client, different context
 UserContext user2Context = UserContext.builder()
@@ -125,7 +240,7 @@ UserContext user2Context = UserContext.builder()
     .build();
 
 boolean showFeatureForUser2 = gb.isOn("new-homepage", user2Context);
-String colorForUser2 = gb.getFeatureValue("button-color", "blue", user2Context);
+String colorForUser2 = gb.getFeatureValue("button-color", "blue", String.class, user2Context);
 ```
 
 #### Thread Safety Note
@@ -135,6 +250,89 @@ While the enhanced client is designed for concurrent use, full concurrency suppo
 - Using connection pooling for database-backed sticky bucket services
 - Implementing proper synchronization for custom tracking callbacks
 - Testing thoroughly under expected load conditions
+
+### Async evaluation
+
+**Available starting in version 0.13.0**
+
+Each evaluation method on `GrowthBookClient` has an `...Async` twin that returns a `CompletableFuture`. Use them when evaluation waits on a [sticky bucket](#sticky-bucketing) read from Redis or a database and you do not want to hold the request thread while it waits, for example on Netty, WebFlux, Vert.x, or async servlets.
+
+Without a sticky bucket service, evaluation is in-memory work and the async methods return a future that is already complete. The synchronous methods are simpler in that case.
+
+| Synchronous                                  | Asynchronous                                      | Completes with        |
+| -------------------------------------------- | ------------------------------------------------- | --------------------- |
+| `initialize()`                               | `initializeAsync()`                               | `Boolean`             |
+| `isOn(key, user)`                            | `isOnAsync(key, user)`                            | `Boolean`             |
+| `isOff(key, user)`                           | `isOffAsync(key, user)`                           | `Boolean`             |
+| `evalFeature(key, type, user)`               | `evalFeatureAsync(key, type, user)`               | `FeatureResult<T>`    |
+| `getFeature(featureKey, user)`               | `getFeatureAsync(featureKey, user)`               | `FeatureResult<T>`    |
+| `getFeatureValue(key, default, type, user)`  | `getFeatureValueAsync(key, default, type, user)`  | `T`                   |
+| `getFeatureValue(featureKey, default, user)` | `getFeatureValueAsync(featureKey, default, user)` | `T`                   |
+| `run(experiment, user)`                      | `runAsync(experiment, user)`                      | `ExperimentResult<T>` |
+
+`evalFeatures` and the typed getters such as `getStringFeature` have no async twin.
+
+```java
+import growthbook.sdk.java.model.FeatureResult;
+import growthbook.sdk.java.multiusermode.GrowthBookClient;
+import growthbook.sdk.java.multiusermode.configurations.Options;
+import growthbook.sdk.java.multiusermode.configurations.UserContext;
+import java.util.concurrent.CompletableFuture;
+
+GrowthBookClient gb = new GrowthBookClient(Options.builder()
+        .apiHost("https://cdn.growthbook.io")
+        .clientKey("sdk-abc123")
+        .asyncStickyBucketService(stickyBucketService) // see Sticky Bucketing
+        .build());
+
+// Completes with false if features could not be loaded. It never completes exceptionally.
+CompletableFuture<Boolean> ready = gb.initializeAsync();
+
+UserContext user = UserContext.builder()
+        .attributesJson("{\"id\":\"user_123\"}")
+        .build();
+
+CompletableFuture<Boolean> enabled = gb.isOnAsync("new-homepage", user);
+CompletableFuture<String> color = gb.getFeatureValueAsync("button-color", "blue", String.class, user);
+CompletableFuture<FeatureResult<String>> result = gb.evalFeatureAsync("button-color", String.class, user);
+
+enabled.thenCombine(color, (isOn, value) -> isOn ? value : "blue")
+        .thenAccept(value -> render(value));
+```
+
+#### Rules for every async method
+
+- **Nothing is thrown on the calling thread.** Every failure arrives through the returned future, including a `null` `FeatureKey`.
+- **A sticky bucket read that fails or times out does not fail the future.** The evaluation buckets the user by hash and saves nothing. See [When the store fails](#when-the-store-fails).
+- **The future fails** when the executor rejects the work (`RejectedExecutionException`) or the client has been shut down (`IllegalStateException`). After `shutdown()`, no async method evaluates: an evaluation still waiting on its store read fails too.
+- **Two methods never fail.** `getFeatureValueAsync` completes with the default value where the others would fail, except for a `null` `FeatureKey`. `initializeAsync` completes with `false`.
+- **Your continuations and tracking callbacks run on the client's executor or on the calling thread**, not on the store's I/O thread such as a Lettuce event loop. One exception: if the executor rejects the hand-off, the future fails on the thread that completed the read.
+- **Do not modify the `UserContext` or its attributes until the future completes.**
+
+#### What holds a thread
+
+Only an [`AsyncStickyBucketService`](#implementing-a-custom-asyncstickybucketservice) keeps the wait free of threads. The other cases move the blocking call onto the client's executor.
+
+| Waiting on                              | Thread held while it waits                 |
+| --------------------------------------- | ------------------------------------------ |
+| An `AsyncStickyBucketService`           | None                                       |
+| A blocking `StickyBucketService`        | One executor thread per store call         |
+| `initializeAsync()`                     | One executor thread for the features fetch |
+| [Remote Evaluation](#remote-evaluation) | One executor thread per evaluation         |
+
+#### The executor
+
+The client creates its own pool of daemon threads (the larger of 8 and twice the CPU count, with a queue of 1,024 tasks) and shuts it down in `shutdown()`. When the pool and its queue are full, the future fails with `RejectedExecutionException`.
+
+Pass your own with `asyncExecutor`. The SDK never shuts down an executor you supply. On JDK 21 and later, `Executors.newVirtualThreadPerTaskExecutor()` lets blocking store calls scale without a fixed pool.
+
+```java
+Options options = Options.builder()
+        .apiHost("https://cdn.growthbook.io")
+        .clientKey("sdk-abc123")
+        .asyncExecutor(Executors.newFixedThreadPool(16))
+        .build();
+```
 
 ### Traditional Usage
 
@@ -149,16 +347,28 @@ There are 2 steps to initializing the traditional GrowthBook SDK:
 
 The GrowthBook context `GBContext` can be created either by implementing the builder class, available at `GBContext.builder()`, or by using the `GBContext` constructor.
 
-| Field name             | Type                   | Description                                                                                                                                                                                                                                                                                                              |
-| ---------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `attributesJson`       | `String`               | The user attributes JSON. See [Attributes](#attributes).                                                                                                                                                                                                                                                                 |
-| `featuresJson`         | `String`               | The features JSON served by the GrowthBook API (or equivalent). See [Features](#features).                                                                                                                                                                                                                               |
-| `enabled`              | `Boolean`              | Whether to enable the functionality of the SDK (default: `true`)                                                                                                                                                                                                                                                         |
-| `isQaMode`             | `Boolean`              | Whether the SDK is in QA mode. Not for production use. If true, random assignment is disabled and only explicitly forced variations are used (default: `false`)                                                                                                                                                          |
-| `url`                  | `String`               | The URL of the current page. Useful when evaluating features and experiments based on the page URL.                                                                                                                                                                                                                      |
-| `forcedVariationsMap`  | `Map<String, Integer>` | Force specific experiments to always assign a specific variation (used for QA)                                                                                                                                                                                                                                           |
-| `trackingCallback`     | `TrackingCallback`     | A callback that will be invoked with every experiment evaluation where the user **is** included in the experiment. See [TrackingCallback](#tracking-callback). To subscribe to all evaluated events regardless of whether the user is in the experiment, see [Subscribing to experiment runs](#experiment-run-callback). |
-| `featureUsageCallback` | `FeatureUsageCallback` | A callback that will be invoked every time a feature is viewed. See [FeatureUsageCallback](#feature-usage-callback)                                                                                                                                                                                                      |
+| Field name                         | Type                     | Description                                                                                                                                                                                                                                                                                                              |
+| ---------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `attributesJson`                   | `String`                 | The user attributes JSON. See [Attributes](#attributes).                                                                                                                                                                                                                                                                 |
+| `featuresJson`                     | `String`                 | The features JSON served by the GrowthBook API (or equivalent). See [Features](#features).                                                                                                                                                                                                                               |
+| `enabled`                          | `Boolean`                | Whether to enable the functionality of the SDK (default: `true`)                                                                                                                                                                                                                                                         |
+| `isQaMode`                         | `Boolean`                | Whether the SDK is in QA mode. Not for production use. If true, random assignment is disabled and only explicitly forced variations are used (default: `false`)                                                                                                                                                          |
+| `url`                              | `String`                 | The URL of the current page. Useful when evaluating features and experiments based on the page URL.                                                                                                                                                                                                                      |
+| `forcedVariationsMap`              | `Map<String, Integer>`   | Force specific experiments to always assign a specific variation (used for QA)                                                                                                                                                                                                                                           |
+| `trackingCallback`                 | `TrackingCallback`       | A callback that will be invoked with every experiment evaluation where the user **is** included in the experiment. See [TrackingCallback](#tracking-callback). To subscribe to all evaluated events regardless of whether the user is in the experiment, see [Subscribing to experiment runs](#experiment-run-callback). |
+| `featureUsageCallback`             | `FeatureUsageCallback`   | A callback that will be invoked every time a feature is viewed. See [FeatureUsageCallback](#feature-usage-callback)                                                                                                                                                                                                      |
+| `encryptionKey`                    | `String`                 | Decryption key for encrypted SDK payloads. See [Working with Encrypted features](#working-with-encrypted-features).                                                                                                                                                                                                      |
+| `allowUrlOverrides`                | `Boolean`                | Allow forcing feature and experiment values via the URL (default: `false`). See [Overriding Feature Values](#overriding-feature-values).                                                                                                                                                                                 |
+| `stickyBucketService`              | `StickyBucketService`    | Enables [Sticky Bucketing](#sticky-bucketing).                                                                                                                                                                                                                                                                           |
+| `stickyBucketIdentifierAttributes` | `List<String>`           | Accepted, but not used for sticky bucket lookups in 0.11.0. `GrowthBook` derives lookup attributes from each experiment's `hashAttribute` and `fallbackAttribute`.                                                                                                                                                       |
+| `savedGroups`                      | `JsonObject`             | Saved Groups data, when not embedded in the features payload.                                                                                                                                                                                                                                                            |
+| `apiHost`                          | `String`                 | API host used for [Remote Evaluation](#remote-evaluation).                                                                                                                                                                                                                                                               |
+| `clientKey`                        | `String`                 | SDK client key used for remote evaluation.                                                                                                                                                                                                                                                                               |
+| `remoteEval`                       | `Boolean`                | Enables remote evaluation (default: `false`).                                                                                                                                                                                                                                                                            |
+| `cacheKeyAttributes`               | `List<String>`           | Attribute names included in the remote evaluation cache key.                                                                                                                                                                                                                                                             |
+| `remoteEvalCacheSize`              | `Integer`                | Maximum number of remote evaluation responses kept in memory.                                                                                                                                                                                                                                                            |
+| `remoteEvalCacheTtlSeconds`        | `Integer`                | Hard expiry in seconds for cached remote evaluation responses. `null` disables time-based expiry.                                                                                                                                                                                                                        |
+| `plugins`                          | `List<GrowthBookPlugin>` | Plugins registered with this context.                                                                                                                                                                                                                                                                                    |
 
 #### Using the GBContext builder
 
@@ -256,7 +466,7 @@ UserContext userContext = UserContext.builder()
 
 // Use the enhanced client with hashed attributes
 boolean hasFeature = gb.isOn("premium-feature", userContext);
-String theme = gb.getFeatureValue("theme", "light", userContext);
+String theme = gb.getFeatureValue("theme", "light", String.class, userContext);
 ```
 
 ```java Traditional Client
@@ -320,12 +530,14 @@ Every feature has a "value" which is assigned to a user. This value can be any J
 
 There are 4 main methods for evaluating features.
 
-| Method                        | Return type            | Description                                                                                                               |
-| ----------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| **`isOn(String)`**            | `Boolean`              | Returns true if the value is a truthy value                                                                               |
-| **`isOff(String)`**           | `Boolean`              | Returns true if the value is a falsy value                                                                                |
-| **`getFeatureValue(String)`** | generic `T` (nullable) | Returns the value cast to the generic type. Type is inferred based on the `defaultValue` argument provided.               |
-| **`evalFeature(String)`**     | `FeatureResult<T>`     | Returns a feature result with a value of generic type `T`. The value type needs to be specified in the generic parameter. |
+| Method                                        | Return type            | Description                                                                                                 |
+| --------------------------------------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------- |
+| **`isOn(String)`**                            | `Boolean`              | Returns true if the value is a truthy value                                                                 |
+| **`isOff(String)`**                           | `Boolean`              | Returns true if the value is a falsy value                                                                  |
+| **`getFeatureValue(String, T defaultValue)`** | generic `T` (nullable) | Returns the value cast to the generic type. Type is inferred based on the `defaultValue` argument provided. |
+| **`evalFeature(String, Class<T>)`**           | `FeatureResult<T>`     | Returns a feature result with more info about why the value was assigned.                                   |
+
+`GrowthBookClient` methods take a `UserContext`. On that client, `getFeatureValue` and `evalFeature` also take a `Class<T>`, such as `String.class`. `GrowthBook.evalFeature` takes a `Class<T>` as well. The primitive `GrowthBook.getFeatureValue` overloads still infer the type from `defaultValue`.
 
 <CodeGroup>
 
@@ -354,14 +566,14 @@ if (gb.isOff("dark_mode", userContext)) {
 }
 
 // Get feature values with defaults
-Float donutPrice = gb.getFeatureValue("donut_price", 5.0f, userContext);
-String theme = gb.getFeatureValue("theme", "light", userContext);
-Integer maxItems = gb.getFeatureValue("max_items", 10, userContext);
+Float donutPrice = gb.getFeatureValue("donut_price", 5.0f, Float.class, userContext);
+String theme = gb.getFeatureValue("theme", "light", String.class, userContext);
+Integer maxItems = gb.getFeatureValue("max_items", 10, Integer.class, userContext);
 
 // Get detailed feature result
-FeatureResult<Float> priceResult = gb.evalFeature("donut_price", userContext);
-Float price = priceResult.getValue();
-String source = priceResult.getSource().toString();
+FeatureResult<Float> priceResult = gb.evalFeature("donut_price", Float.class, userContext);
+Object price = priceResult.getValue();
+FeatureResultSource source = priceResult.getSource();
 ```
 
 ```java Traditional Client
@@ -389,9 +601,9 @@ String theme = growthBook.getFeatureValue("theme", "light");
 Integer maxItems = growthBook.getFeatureValue("max_items", 10);
 
 // Get detailed feature result
-FeatureResult<Float> priceResult = growthBook.<Float>evalFeature("donut_price");
-Float price = priceResult.getValue();
-String source = priceResult.getSource().toString();
+FeatureResult<Float> priceResult = growthBook.evalFeature("donut_price", Float.class);
+Object price = priceResult.getValue();
+FeatureResultSource source = priceResult.getSource();
 ```
 
 </CodeGroup>
@@ -435,11 +647,11 @@ In short, the type of the `defaultValue` argument will determine the return type
 
 The `evalFeature` method returns a `FeatureResult<T>` object with more info about why the feature was assigned to the user. The `T` type corresponds to the value type of the feature. In the above example, `T` is `Float`.
 
-`FeatureResult<T>` It has the following getters.
+`FeatureResult<T>` has the following getters. `getValue()` returns the raw evaluated value as `Object`, so cast it yourself, or use `getFeatureValue` when you only need the typed value.
 
 | Method                      | Return type                           | Description                                                                                  |
 | --------------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------- |
-| **`getValue()`**            | generic `T` (nullable)                | The evaluated value of the feature                                                           |
+| **`getValue()`**            | `Object` (nullable)                   | The evaluated value of the feature                                                           |
 | **`getSource()`**           | `enum FeatureResultSource` (nullable) | The reason/source for the evaluated feature value.                                           |
 | **`getRuleId()`**           | `String` (nullable)                   | ID of the rule that was used to assign the value to the user.                                |
 | **`getExperiment()`**       | `Experiment<T>` (nullable)            | The experiment details, available only if the feature evaluates due to an experiment.        |
@@ -447,9 +659,51 @@ The `evalFeature` method returns a `FeatureResult<T>` object with more info abou
 
 As expected in Kotlin, you can access these getters using property accessors.
 
+#### Typed feature access
+
+**Available starting in version 0.11.0**
+
+`FeatureKey` carries both the feature identifier and its value type. Declare keys once with `TypedKey`, then pass them to `GrowthBookClient` or `GrowthBook` instead of raw strings.
+
+```java
+import growthbook.sdk.java.model.FeatureKey;
+import growthbook.sdk.java.model.TypedKey;
+
+public final class Features {
+    public static final FeatureKey<Boolean> NEW_HOME = TypedKey.ofBoolean("new-home");
+    public static final FeatureKey<String> THEME = TypedKey.ofString("theme");
+    public static final FeatureKey<Integer> MAX_ITEMS = TypedKey.ofInteger("max-items");
+    public static final FeatureKey<MyConfig> CONFIG = TypedKey.of("my-config", MyConfig.class);
+
+    private Features() {}
+}
+```
+
+<CodeGroup>
+
+```java Enhanced Client
+boolean newHome = gb.getBooleanFeature(Features.NEW_HOME, userContext);
+String theme = gb.getStringFeature(Features.THEME, "light", userContext);
+Integer maxItems = gb.getIntegerFeature(Features.MAX_ITEMS, 10, userContext);
+FeatureResult<Boolean> result = gb.getFeature(Features.NEW_HOME, userContext);
+```
+
+```java Traditional Client
+boolean newHome = growthBook.getBooleanFeature(Features.NEW_HOME);
+String theme = growthBook.getStringFeature(Features.THEME, "light");
+Integer maxItems = growthBook.getIntegerFeature(Features.MAX_ITEMS, 10);
+FeatureResult<Boolean> result = growthBook.getFeature(Features.NEW_HOME);
+```
+
+</CodeGroup>
+
+`getFeature` returns the raw evaluated value. It does not deserialize that value into the key's type. Use `getFeatureValue(FeatureKey, defaultValue, UserContext)` on `GrowthBookClient`, or `getFeatureValue(FeatureKey, defaultValue)` on `GrowthBook`, when you need a deserialized object. `TypedKey` also provides `ofDouble` and `ofFloat`. The matching client methods are `getDoubleFeature` and `getFloatFeature`.
+
 ### Inline Experiments
 
 Instead of declaring all features up-front in the context and referencing them by IDs in your code, you can also just run an experiment directly. This is done with the `growthbook.run(Experiment<T>)` method.
+
+The `Experiment` builder takes `ArrayList` values for `variations` and `weights`, and a Gson `JsonObject` for `conditionJson`.
 
 <CodeGroup>
 
@@ -472,9 +726,9 @@ UserContext userContext = UserContext.builder()
 Experiment<Float> donutPriceExperiment = Experiment
     .<Float>builder()
     .key("donut-price-test")
-    .variations(Arrays.asList(2.50f, 3.00f, 3.50f))
-    .weights(Arrays.asList(0.33f, 0.33f, 0.34f))
-    .conditionJson("{\"employee\": true}")
+    .variations(new ArrayList<>(Arrays.asList(2.50f, 3.00f, 3.50f)))
+    .weights(new ArrayList<>(Arrays.asList(0.33f, 0.33f, 0.34f)))
+    .conditionJson(JsonParser.parseString("{\"employee\": true}").getAsJsonObject())
     .build();
 
 ExperimentResult<Float> result = gb.run(donutPriceExperiment, userContext);
@@ -492,7 +746,7 @@ if (result.getInExperiment()) {
 Experiment<String> buttonColorExperiment = Experiment
     .<String>builder()
     .key("button-color")
-    .variations(Arrays.asList("blue", "red", "green"))
+    .variations(new ArrayList<>(Arrays.asList("blue", "red", "green")))
     .build();
 
 ExperimentResult<String> colorResult = gb.run(buttonColorExperiment, userContext);
@@ -513,9 +767,9 @@ GrowthBook growthBook = new GrowthBook(context);
 Experiment<Float> donutPriceExperiment = Experiment
     .<Float>builder()
     .key("donut-price-test")
-    .variations(Arrays.asList(2.50f, 3.00f, 3.50f))
-    .weights(Arrays.asList(0.33f, 0.33f, 0.34f))
-    .conditionJson("{\"employee\": true}")
+    .variations(new ArrayList<>(Arrays.asList(2.50f, 3.00f, 3.50f)))
+    .weights(new ArrayList<>(Arrays.asList(0.33f, 0.33f, 0.34f)))
+    .conditionJson(JsonParser.parseString("{\"employee\": true}").getAsJsonObject())
     .build();
 
 ExperimentResult<Float> result = growthBook.run(donutPriceExperiment);
@@ -533,7 +787,7 @@ if (result.getInExperiment()) {
 Experiment<String> buttonColorExperiment = Experiment
     .<String>builder()
     .key("button-color")
-    .variations(Arrays.asList("blue", "red", "green"))
+    .variations(new ArrayList<>(Arrays.asList("blue", "red", "green")))
     .build();
 
 ExperimentResult<String> colorResult = growthBook.run(buttonColorExperiment);
@@ -560,13 +814,19 @@ There's also a number of methods available.
 
 As expected in Kotlin, you can access these getters using property accessors.
 
+### GrowthBook Event Tracking
+
+Sends experiment view and feature usage events to GrowthBook's [Managed Warehouse](/app/managed-warehouse) or [Event Forwarder](/app/event-forwarder).
+
+<JavaEventTracking />
+
 ### Tracking feature usage and experiment impressions
 
 This section covers how to track and monitor feature usage and experiment impressions in your application. There are several types of callbacks and events you can subscribe to:
 
 1. **Tracking Callback** - Called when a user is included in an experiment
 2. **Feature Usage Callback** - Called every time a feature is evaluated
-3. **Experiment Run Callback** - Called for every experiment evaluation (regardless of inclusion)
+3. **Experiment Run Callback** - Called when an inline experiment is run with `run()` (regardless of inclusion)
 
 #### Tracking Callback
 
@@ -574,30 +834,36 @@ Any time an experiment is run to determine the value of a feature, we may call t
 
 **The tracking callback is only called when the user is in the experiment**. If they are not in the experiment, this will not be called.
 
+On `GrowthBookClient`, starting in version 0.13.0, a tracking callback that throws does not fail the evaluation. The error is logged and the exposure is reported again on that user's next evaluation. On the per-request `GrowthBook` class the exception propagates to the caller.
+
 <CodeGroup>
 
 ```java Enhanced Client
-// Create tracking callback
-TrackingCallback trackingCallback = new TrackingCallback() {
+// Create tracking callback. Options uses TrackingCallbackWithUser,
+// including the UserContext for this evaluation.
+TrackingCallbackWithUser trackingCallback = new TrackingCallbackWithUser() {
     @Override
     public <ValueType> void onTrack(
         Experiment<ValueType> experiment,
-        ExperimentResult<ValueType> experimentResult
+        ExperimentResult<ValueType> experimentResult,
+        UserContext userContext
     ) {
         // Send to your analytics system
-        analytics.track("experiment_viewed", Map.of(
-            "experiment_id", experiment.getKey(),
-            "variation_id", experimentResult.getVariationId(),
-            "user_id", experimentResult.getHashAttribute()
-        ));
+        Map<String, Object> properties = new HashMap<>();
+        properties.put("experiment_id", experiment.getKey());
+        properties.put("variation_id", experimentResult.getVariationId());
+        properties.put("hash_attribute", experimentResult.getHashAttribute()); // e.g. "id"
+        properties.put("hash_value", experimentResult.getHashValue()); // e.g. the user's id
+        analytics.track("experiment_viewed", properties);
     }
 };
 
-// Create enhanced client with tracking
+// Create enhanced client with tracking.
+// The builder method is trackingCallBackWithUser.
 Options options = Options.builder()
         .apiHost("https://cdn.growthbook.io")
         .clientKey("sdk-abc123")
-        .trackingCallback(trackingCallback)
+        .trackingCallBackWithUser(trackingCallback)
         .build();
 
 GrowthBookClient gb = new GrowthBookClient(options);
@@ -648,23 +914,24 @@ Any time a feature is evaluated (regardless of experiment participation), this c
 <CodeGroup>
 
 ```java Enhanced Client
-// Create feature usage callback
-FeatureUsageCallback featureUsageCallback = new FeatureUsageCallback() {
+// Create feature usage callback. Options uses FeatureUsageCallbackWithUser.
+FeatureUsageCallbackWithUser featureUsageCallback = new FeatureUsageCallbackWithUser() {
     @Override
     public <ValueType> void onFeatureUsage(
         String featureKey,
-        FeatureResult<ValueType> featureResult
+        FeatureResult<ValueType> featureResult,
+        UserContext userContext
     ) {
         // Log feature usage
         logger.info("Feature '{}' evaluated with value: {}",
                    featureKey, featureResult.getValue());
 
         // Send to analytics
-        analytics.track("feature_used", Map.of(
-            "feature_key", featureKey,
-            "feature_value", featureResult.getValue(),
-            "source", featureResult.getSource().toString()
-        ));
+        Map<String, Object> properties = new HashMap<>();
+        properties.put("feature_key", featureKey);
+        properties.put("feature_value", featureResult.getValue());
+        properties.put("source", String.valueOf(featureResult.getSource()));
+        analytics.track("feature_used", properties);
     }
 };
 
@@ -672,7 +939,7 @@ FeatureUsageCallback featureUsageCallback = new FeatureUsageCallback() {
 Options options = Options.builder()
         .apiHost("https://cdn.growthbook.io")
         .clientKey("sdk-abc123")
-        .featureUsageCallback(featureUsageCallback)
+        .featureUsageCallbackWithUser(featureUsageCallback)
         .build();
 
 GrowthBookClient gb = new GrowthBookClient(options);
@@ -683,7 +950,7 @@ UserContext userContext = UserContext.builder()
     .attributesJson("{\"id\":\"user_123\"}")
     .build();
 
-String theme = gb.getFeatureValue("theme", "light", userContext);
+String theme = gb.getFeatureValue("theme", "light", String.class, userContext);
 boolean darkMode = gb.isOn("dark_mode", userContext);
 ```
 
@@ -720,7 +987,9 @@ boolean darkMode = growthBook.isOn("dark_mode");
 
 #### Experiment Run Callback
 
-You can subscribe to experiment run evaluations using the `ExperimentRunCallback`. **This callback is called for every experiment evaluation, regardless of whether the user is included in the experiment**.
+You can subscribe to inline experiment runs using the `ExperimentRunCallback`. **This callback is called regardless of whether the user is included in the experiment**.
+
+Subscriptions fire from `run()` only, not from feature evaluation such as `isOn()` or `evalFeature()`. They fire the first time an experiment key is run, and again only when `inExperiment` or the variation changes for that key on the same instance. On a shared `GrowthBookClient`, that state is kept per experiment key across all users, not per user.
 
 <CodeGroup>
 
@@ -728,22 +997,20 @@ You can subscribe to experiment run evaluations using the `ExperimentRunCallback
 // Create experiment run callback
 ExperimentRunCallback experimentRunCallback = new ExperimentRunCallback() {
     @Override
-    public <ValueType> void onExperimentRun(
+    public <ValueType> void onRun(
         Experiment<ValueType> experiment,
         ExperimentResult<ValueType> experimentResult
     ) {
-        // Track all experiment evaluations (included and excluded users)
-        analytics.track("experiment_evaluated", Map.of(
-            "experiment_id", experiment.getKey(),
-            "user_in_experiment", experimentResult.getInExperiment(),
-            "variation_id", experimentResult.getVariationId(),
-            "hash_used", experimentResult.getHashUsed()
-        ));
+        // Track inline experiment runs (included and excluded users)
+        Map<String, Object> properties = new HashMap<>();
+        properties.put("experiment_id", experiment.getKey());
+        properties.put("user_in_experiment", experimentResult.getInExperiment());
+        properties.put("variation_id", experimentResult.getVariationId());
+        properties.put("hash_used", experimentResult.getHashUsed());
+        analytics.track("experiment_evaluated", properties);
     }
 };
 
-// Enhanced client doesn't directly support ExperimentRunCallback
-// Use inline experiments with the callback
 Options options = Options.builder()
         .apiHost("https://cdn.growthbook.io")
         .clientKey("sdk-abc123")
@@ -763,7 +1030,7 @@ UserContext userContext = UserContext.builder()
 Experiment<String> buttonColorExperiment = Experiment
     .<String>builder()
     .key("button-color")
-    .variations(Arrays.asList("blue", "red", "green"))
+    .variations(new ArrayList<>(Arrays.asList("blue", "red", "green")))
     .build();
 
 ExperimentResult<String> result = gb.run(buttonColorExperiment, userContext);
@@ -773,7 +1040,7 @@ ExperimentResult<String> result = gb.run(buttonColorExperiment, userContext);
 // Create experiment run callback
 ExperimentRunCallback experimentRunCallback = new ExperimentRunCallback() {
     @Override
-    public <ValueType> void onExperimentRun(
+    public <ValueType> void onRun(
         Experiment<ValueType> experiment,
         ExperimentResult<ValueType> experimentResult
     ) {
@@ -799,7 +1066,7 @@ growthBook.subscribe(experimentRunCallback);
 Experiment<String> buttonColorExperiment = Experiment
     .<String>builder()
     .key("button-color")
-    .variations(Arrays.asList("blue", "red", "green"))
+    .variations(new ArrayList<>(Arrays.asList("blue", "red", "green")))
     .build();
 
 ExperimentResult<String> result = growthBook.run(buttonColorExperiment);
@@ -809,24 +1076,30 @@ ExperimentResult<String> result = growthBook.run(buttonColorExperiment);
 
 #### Multiple Callback Subscriptions
 
-You can subscribe to multiple experiment run callbacks:
+You can subscribe to multiple experiment run callbacks. `onRun` is a generic method, so implement the callback with a class or an anonymous class. A Java lambda cannot implement it.
 
 <CodeGroup>
 
 ```java Enhanced Client
 // Multiple callbacks for different purposes
-ExperimentRunCallback analyticsCallback = (experiment, result) -> {
-    // Send to analytics
-    analytics.track("experiment_run", Map.of(
-        "experiment", experiment.getKey(),
-        "included", result.getInExperiment()
-    ));
+ExperimentRunCallback analyticsCallback = new ExperimentRunCallback() {
+    @Override
+    public <ValueType> void onRun(Experiment<ValueType> experiment, ExperimentResult<ValueType> result) {
+        // Send to analytics
+        Map<String, Object> properties = new HashMap<>();
+        properties.put("experiment", experiment.getKey());
+        properties.put("included", result.getInExperiment());
+        analytics.track("experiment_run", properties);
+    }
 };
 
-ExperimentRunCallback loggingCallback = (experiment, result) -> {
-    // Log for debugging
-    logger.debug("Experiment {} evaluated for user {}",
-                experiment.getKey(), result.getHashAttribute());
+ExperimentRunCallback loggingCallback = new ExperimentRunCallback() {
+    @Override
+    public <ValueType> void onRun(Experiment<ValueType> experiment, ExperimentResult<ValueType> result) {
+        // Log for debugging
+        logger.debug("Experiment {} evaluated for {} {}",
+                experiment.getKey(), result.getHashAttribute(), result.getHashValue());
+    }
 };
 
 // Subscribe multiple callbacks
@@ -836,14 +1109,20 @@ gb.subscribe(loggingCallback);
 
 ```java Traditional Client
 // Multiple callbacks for different purposes
-ExperimentRunCallback analyticsCallback = (experiment, result) -> {
-    // Send to analytics
-    System.out.println("Analytics: " + experiment.getKey());
+ExperimentRunCallback analyticsCallback = new ExperimentRunCallback() {
+    @Override
+    public <ValueType> void onRun(Experiment<ValueType> experiment, ExperimentResult<ValueType> result) {
+        // Send to analytics
+        System.out.println("Analytics: " + experiment.getKey());
+    }
 };
 
-ExperimentRunCallback loggingCallback = (experiment, result) -> {
-    // Log for debugging
-    System.out.println("Debug: " + experiment.getKey());
+ExperimentRunCallback loggingCallback = new ExperimentRunCallback() {
+    @Override
+    public <ValueType> void onRun(Experiment<ValueType> experiment, ExperimentResult<ValueType> result) {
+        // Log for debugging
+        System.out.println("Debug: " + experiment.getKey());
+    }
 };
 
 // Subscribe multiple callbacks
@@ -866,7 +1145,7 @@ The main difference is you create a `GBContext` by passing an encryption key (`.
 As of version 0.4.0, the Java SDK provides an optional `GBFeaturesRepository` class which will manage networking for you in the following ways:
 
 - Fetching features from the SDK endpoint when `initialize()` is called
-- Decrypting encrypted features when provided with the client key, e.g. `.builder().encryptionKey(clientKey)`
+- Decrypting encrypted features when provided with a decryption key, e.g. `.builder().decryptionKey(clientKey)` (`encryptionKey` on this builder is deprecated)
 - Caching features (in-memory)
 - Refreshing features
 
@@ -893,7 +1172,7 @@ For more references, see the [Examples](#code-examples) below.
 
 #### Caching and refreshing behavior
 
-As of version 0.9.0, there are 2 refresh strategies available.
+There are 3 refresh strategies available, selected with `FeatureRefreshStrategy` on the `Options` or `GBFeaturesRepository` builder.
 
 ##### Stale While Revalidate
 
@@ -902,6 +1181,8 @@ This is the default strategy but can be explicitly stated by passing `FeatureRef
 The `GBFeaturesRepository` will automatically refresh the features when the features become stale. Features are considered stale every 60 seconds. This amount is configurable with the `swrTtlSeconds` option, which also sets the interval of the background poll that drives the refresh.
 
 When you fetch features and they are considered stale, the stale features are returned from the `getFeaturesJson()` method and a network call to refresh the features is enqueued asynchronously. When that request succeeds, the features are updated with the newest features, and the next call to `getFeaturesJson()` will return the refreshed features.
+
+The repository sends `If-None-Match` and keeps the current payload when the server responds `304 Not Modified`.
 
 <CodeGroup>
 
@@ -943,6 +1224,534 @@ GBFeaturesRepository featuresRepository = GBFeaturesRepository
 This is a new strategy that can be enabled by passing `FeatureRefreshStrategy.SERVER_SENT_EVENTS` as the refresh strategy option to the `GBFeaturesRepository` builder or constructor.
 
 If you're using [GrowthBook Cloud <ExternalLink/>](https://app.growthbook.io), this is ready for you to use. If you are self-hosting, you will need to set up the [GrowthBook Proxy](/self-host/proxy) to enable it.
+
+##### Remote Eval strategy
+
+`FeatureRefreshStrategy.REMOTE_EVAL_STRATEGY` is a repository refresh mode. On `initialize()`, `GBFeaturesRepository` calls `fetchForRemoteEval` with the configured `RequestBodyForRemoteEval`.
+
+That strategy is separate from `Options.remoteEval(true)`, which is the client remote evaluation path described in [Remote Evaluation](#remote-evaluation). Setting only `REMOTE_EVAL_STRATEGY` does not set `remoteEval`. When `remoteEval(true)` is set, `GrowthBookClient.initialize()` does not create a features repository for evaluation, so this strategy does not apply.
+
+#### Caching feature payloads
+
+The SDK can persist the fetched feature payload so a restart does not require a fresh network call before features are available. Configure this with `cacheMode` (`CacheMode`):
+
+| Mode     | Behavior                                                                             |
+| -------- | ------------------------------------------------------------------------------------ |
+| `AUTO`   | Default. Uses `FILE` when a writable directory is available, otherwise `MEMORY`.     |
+| `FILE`   | Persists the payload to a directory on disk. Falls back to `MEMORY` if it can't.     |
+| `MEMORY` | In-process memory cache only. No filesystem writes.                                  |
+| `NONE`   | No cache persistence. The runtime still keeps the latest fetched features in memory. |
+| `CUSTOM` | Use a `GbCacheManager` supplied with `cacheManager`.                                 |
+
+```java
+Options options = Options.builder()
+        .apiHost("https://cdn.growthbook.io")
+        .clientKey("sdk-abc123")
+        .cacheMode(CacheMode.FILE)
+        .cacheDirectory("/var/cache/growthbook")
+        .build();
+```
+
+`AUTO` and `FILE` use `cacheDirectory` when it is set. Otherwise `AUTO` tries the `growthbook.cache.dir` system property, then the platform cache directory, then `java.io.tmpdir`, so it usually writes to disk.
+
+`isCacheDisabled(true)` turns persistence off. `CacheMode.CUSTOM` requires a `cacheManager`. Supplying a `cacheManager` while caching is disabled fails [configuration validation](#configuration-validation).
+
+##### Caffeine cache adapter
+
+The optional `growthbook-cache-caffeine` module is a Caffeine-backed `GbCacheManager`. It depends on `com.github.ben-manes.caffeine:caffeine:2.9.3`. Published on JitPack as `com.github.growthbook.growthbook-sdk-java:growthbook-cache-caffeine:0.13.0`. That module already depends on `lib`.
+
+```groovy
+dependencies {
+    implementation 'com.github.growthbook.growthbook-sdk-java:growthbook-cache-caffeine:0.13.0'
+}
+```
+
+```java
+import growthbook.sdk.java.cache.caffeine.CaffeineGbCacheManager;
+
+Options options = Options.builder()
+        .apiHost("https://cdn.growthbook.io")
+        .clientKey("sdk-abc123")
+        .cacheMode(CacheMode.CUSTOM)
+        .cacheManager(CaffeineGbCacheManager.builder()
+                .maximumSize(1000)
+                .expireAfterWrite(Duration.ofMinutes(30))
+                .buildManager())
+        .build();
+```
+
+`CaffeineGbCacheManager.builder()` returns `CaffeineCacheOptions.Builder`. `buildManager()` returns the cache manager. `maximumSize` defaults to `1000`. `maximumWeight(long)` bounds the cache by UTF-8 payload bytes and takes precedence over `maximumSize`. `recordStats(true)` turns on the counters reported by `stats()`; without it they stay at `0`.
+
+##### JCache adapter
+
+The optional `growthbook-cache-jcache` module wraps a JSR-107 cache. Published on JitPack as `com.github.growthbook.growthbook-sdk-java:growthbook-cache-jcache:0.13.0`. It depends on `javax.cache:cache-api:1.1.1` and on `lib`. It does not include a cache provider. Put a JSR-107 provider such as Ehcache or Hazelcast on the runtime classpath.
+
+```groovy
+dependencies {
+    implementation 'com.github.growthbook.growthbook-sdk-java:growthbook-cache-jcache:0.13.0'
+}
+```
+
+```java
+import growthbook.sdk.java.cache.jcache.JCacheGbCacheManager;
+import javax.cache.Caching;
+import javax.cache.CacheManager;
+
+CacheManager cacheManager = Caching.getCachingProvider().getCacheManager();
+
+Options options = Options.builder()
+        .apiHost("https://cdn.growthbook.io")
+        .clientKey("sdk-abc123")
+        .cacheMode(CacheMode.CUSTOM)
+        .cacheManager(JCacheGbCacheManager.builder()
+                .cacheManager(cacheManager)
+                .buildManager())
+        .build();
+```
+
+`JCacheGbCacheManager.builder()` returns `JCacheCacheOptions.Builder`. `cacheManager` is required. `cacheName` defaults to `growthbook-features`. Eviction and expiry are configured on the provider, not on this adapter.
+
+#### Customizing refresh timing and retries
+
+You can set a minimum interval between non-forced background refreshes and a bounded exponential retry policy for feature fetches. When `retryPolicy` is omitted, the repository uses `FeatureFetchRetryPolicy`'s default: 5 total attempts, with retry waits of 1s, 2s, 4s, and 8s. The default maximum delay is 16 seconds. Network errors, `408`, `429`, and `5xx` responses are retried. Retries run on the calling thread, so a failing `initialize()` can block for about 15 seconds with the default policy. The same `maxAttempts` limits consecutive Server-Sent Events reconnect attempts.
+
+```java
+Options options = Options.builder()
+        .apiHost("https://cdn.growthbook.io")
+        .clientKey("sdk-abc123")
+        .backgroundFetchInterval(Duration.ofHours(48))
+        .retryPolicy(new FeatureFetchRetryPolicy(
+            5,                       // max attempts, including the first
+            Duration.ofSeconds(1),   // delay before the first retry
+            Duration.ofSeconds(16)   // upper bound for any retry delay
+        ))
+        .build();
+```
+
+#### Forcing a refresh
+
+`GrowthBookClient.refreshFeatures()` honors the configured background fetch interval. `refreshFeatures(RefreshMode.FORCE)` always performs a network request and bypasses cache freshness checks. Current features stay available for evaluation while the refresh runs.
+
+```java
+gb.refreshFeatures();
+gb.refreshFeatures(RefreshMode.FORCE);
+```
+
+`refreshFeature()` is deprecated and calls `refreshFeatures()`, except when remote evaluation is enabled. In that case it clears the remote evaluation cache.
+
+## Sticky Bucketing
+
+By default, GrowthBook does not persist assigned experiment variations for a user. It relies on deterministic hashing so the same user attributes always map to the same experiment variation. That is not always enough. If you change targeting conditions in the middle of an experiment, users may stop being shown a variation even if they were previously bucketed into it.
+
+Sticky Bucketing keeps users on the same experiment variant when user attributes, login status, or experiment parameters change. See the [Sticky Bucketing docs](/app/sticky-bucketing).
+
+To enable it, give the SDK a service that stores each user's assignments.
+
+### Choosing a service
+
+| Service                                                                    | Option                     | Synchronous methods (`isOn`, `run`, ...)                         | Async methods (`isOnAsync`, `runAsync`, ...)                                 |
+| -------------------------------------------------------------------------- | -------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `InMemoryStickyBucketServiceImpl`                                          | `stickyBucketService`      | In memory. Assignments live in one JVM and are lost on restart.  | Same                                                                         |
+| A blocking `StickyBucketService`, such as Jedis, blocking Lettuce, or JDBC | `stickyBucketService`      | Reads and saves run on the calling thread.                       | Reads and saves run on the client's executor, one thread per call in flight. |
+| An `AsyncStickyBucketService`, such as async Lettuce                       | `asyncStickyBucketService` | The calling thread waits for the read. Saves are not waited for. | No thread is held. Saves are not waited for.                                 |
+
+Set `stickyBucketService` or `asyncStickyBucketService`, not both. `asyncStickyBucketService` is available starting in version 0.13.0 and only on `GrowthBookClient`.
+
+For a service on one instance, use the in-memory implementation. For more than one instance, use a shared store: the [Redis services](#redis-services) or [your own](#implementing-a-custom-stickybucketservice).
+
+<CodeGroup>
+
+```java Enhanced Client
+StickyBucketService stickyBucketService =
+    new InMemoryStickyBucketServiceImpl(new HashMap<>());
+
+Options options = Options.builder()
+        .apiHost("https://cdn.growthbook.io")
+        .clientKey("sdk-abc123")
+        .stickyBucketService(stickyBucketService)
+        .build();
+
+GrowthBookClient gb = new GrowthBookClient(options);
+gb.initialize();
+```
+
+```java Traditional Client
+StickyBucketService stickyBucketService =
+    new InMemoryStickyBucketServiceImpl(new HashMap<>());
+
+GBContext context = GBContext
+    .builder()
+    .featuresJson(featuresJson)
+    .attributesJson(userAttributesJson)
+    .stickyBucketService(stickyBucketService)
+    .build();
+
+GrowthBook growthBook = new GrowthBook(context);
+```
+
+</CodeGroup>
+
+### How assignments are stored
+
+A `StickyAssignmentsDocument` has three fields:
+
+- `attributeName`: the attribute used to identify the user, such as `id` or `cookie_id`
+- `attributeValue`: the value of that attribute, such as `123`
+- `assignments`: persisted experiment assignments, for example `{"exp1__0":"control"}`
+
+`attributeName` and `attributeValue` together are the primary key. Services key documents by `attributeName + "||" + attributeValue`, the same format the other GrowthBook SDKs use, so SDKs in different languages can share one store.
+
+### Which attributes are read
+
+The SDK reads one document per identifying attribute, not one per user attribute.
+
+- **`GrowthBookClient`** reads the `hashAttribute` and `fallbackAttribute` of every experiment in the loaded features, plus any attribute listed in `stickyBucketIdentifierAttributes`. `run()` and `runAsync()` also read the attributes of the inline experiment they are given.
+- **`GrowthBook`** reads each experiment's `hashAttribute` and `fallbackAttribute`.
+
+You need `stickyBucketIdentifierAttributes` only for attributes the client cannot work out from the features. The one case that matters is an inline experiment evaluated with a [prefetched](#prefetching-for-a-request) context: list that experiment's `hashAttribute` and `fallbackAttribute`, or its stored assignment is lost.
+
+Before 0.13.0, `GrowthBookClient` read a document for every primitive user attribute and ignored `stickyBucketIdentifierAttributes`.
+
+### Redis services
+
+**Available starting in version 0.12.0. The non-blocking Lettuce service is available starting in version 0.13.0.**
+
+The `growthbook-cache-redis` module stores assignments in Redis, so every instance gives a user the same variation and assignments survive restarts. Add the module and the Redis client you use. The module does not bring a Redis client with it.
+
+```groovy
+dependencies {
+    implementation 'com.github.growthbook.growthbook-sdk-java:lib:0.13.0'
+    implementation 'com.github.growthbook.growthbook-sdk-java:growthbook-cache-redis:0.13.0'
+    implementation 'io.lettuce:lettuce-core:6.2.6.RELEASE' // or 'redis.clients:jedis:4.4.6'
+}
+```
+
+The module is built against Lettuce 6.2.6 and Jedis 4.4.6.
+
+<CodeGroup>
+
+```java Lettuce (non-blocking)
+import growthbook.sdk.java.cache.redis.stickybucket.LettuceAsyncStickyBucketService;
+import io.lettuce.core.RedisClient;
+import io.lettuce.core.api.StatefulRedisConnection;
+
+StatefulRedisConnection<String, String> connection =
+        RedisClient.create("redis://localhost:6379").connect();
+
+GrowthBookClient gb = new GrowthBookClient(Options.builder()
+        .apiHost("https://cdn.growthbook.io")
+        .clientKey("sdk-abc123")
+        .asyncStickyBucketService(new LettuceAsyncStickyBucketService(connection))
+        .build());
+gb.initialize();
+
+gb.isOnAsync("new-homepage", user)
+        .thenAccept(enabled -> render(enabled));
+```
+
+```java Lettuce (blocking)
+import growthbook.sdk.java.cache.redis.stickybucket.LettuceStickyBucketService;
+import io.lettuce.core.RedisClient;
+import io.lettuce.core.api.StatefulRedisConnection;
+
+StatefulRedisConnection<String, String> connection =
+        RedisClient.create("redis://localhost:6379").connect();
+
+Options options = Options.builder()
+        .apiHost("https://cdn.growthbook.io")
+        .clientKey("sdk-abc123")
+        .stickyBucketService(new LettuceStickyBucketService(connection))
+        .build();
+```
+
+```java Jedis (blocking)
+import growthbook.sdk.java.cache.redis.stickybucket.JedisStickyBucketService;
+import redis.clients.jedis.JedisPool;
+
+JedisPool jedisPool = new JedisPool("localhost", 6379);
+
+Options options = Options.builder()
+        .apiHost("https://cdn.growthbook.io")
+        .clientKey("sdk-abc123")
+        .stickyBucketService(new JedisStickyBucketService(jedisPool))
+        .build();
+```
+
+</CodeGroup>
+
+Jedis has no asynchronous API, so only Lettuce has a non-blocking service.
+
+All three services share these properties:
+
+- **Same data.** They write the same bytes under the same keys, so blocking and non-blocking services, and the JavaScript SDK's `RedisStickyBucketService`, can share one Redis.
+- **Merging saves.** A save merges into the stored document with a compare-and-set, so two instances that assign the same user at the same time keep both assignments.
+- **Optional key prefix and expiry.** There is no expiry by default. The expiry is reset on each write, and the SDK writes only when a user's assignments change. It counts from the last assignment change, not from the user's last visit, so set it comfortably longer than your longest experiment.
+- **Errors.** A Redis failure or a malformed document surfaces as a `StickyBucketServiceException`. A missing key is a normal miss.
+
+```java
+// Key prefix
+new JedisStickyBucketService(jedisPool, "growthbook:sticky:");
+
+// Expiry, counted from the last time the user's assignments changed
+new JedisStickyBucketService(jedisPool, Duration.ofDays(90));
+new LettuceStickyBucketService(connection, "growthbook:sticky:", Duration.ofDays(90));
+new LettuceAsyncStickyBucketService(connection, "growthbook:sticky:", Duration.ofDays(90));
+```
+
+Lettuce does not time out asynchronous commands by default. The client stops waiting after [`stickyBucketTimeout`](#options), but the command itself is not cancelled. Enable `TimeoutOptions` on the `RedisClient` to time it out in Lettuce as well.
+
+### Implementing a custom StickyBucketService
+
+Implement `StickyBucketService` to persist assignments with a blocking client. `getAssignments`, `saveAssignments`, and `getAllAssignments` are the interface methods. The map returned by `getAllAssignments` must be keyed by `attributeName + "||" + attributeValue`, because the SDK looks documents up by that key. `InMemoryStickyBucketServiceImpl` uses the same format.
+
+```java
+public class MapStickyBucketService implements StickyBucketService {
+    private final Map<String, StickyAssignmentsDocument> store = new HashMap<>();
+
+    @Override
+    public StickyAssignmentsDocument getAssignments(String attributeName, String attributeValue) {
+        return store.get(attributeName + "||" + attributeValue);
+    }
+
+    @Override
+    public void saveAssignments(StickyAssignmentsDocument doc) {
+        store.put(doc.getAttributeName() + "||" + doc.getAttributeValue(), doc);
+    }
+
+    @Override
+    public Map<String, StickyAssignmentsDocument> getAllAssignments(Map<String, String> attributes) {
+        Map<String, StickyAssignmentsDocument> docs = new HashMap<>();
+        for (Map.Entry<String, String> entry : attributes.entrySet()) {
+            StickyAssignmentsDocument doc = getAssignments(entry.getKey(), entry.getValue());
+            if (doc != null) {
+                docs.put(doc.getAttributeName() + "||" + doc.getAttributeValue(), doc);
+            }
+        }
+        return docs;
+    }
+}
+```
+
+### Implementing a custom AsyncStickyBucketService
+
+**Available starting in version 0.13.0**
+
+Implement `AsyncStickyBucketService` when your store's client has an asynchronous API. Methods return a `CompletionStage`, so a Lettuce `RedisFuture` or a Reactor `Mono#toFuture()` can be returned directly.
+
+```java
+import growthbook.sdk.java.model.StickyAssignmentsDocument;
+import growthbook.sdk.java.stickyBucketing.AsyncStickyBucketService;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ConcurrentHashMap;
+
+public class MapAsyncStickyBucketService implements AsyncStickyBucketService {
+    // Stand-in for your store. Replace the map calls with your client's asynchronous calls.
+    private final Map<String, StickyAssignmentsDocument> store = new ConcurrentHashMap<>();
+
+    @Override
+    public CompletionStage<StickyAssignmentsDocument> getAssignments(String attributeName, String attributeValue) {
+        // Complete with null when there is no document for the key.
+        return CompletableFuture.completedFuture(store.get(getKey(attributeName, attributeValue)));
+    }
+
+    @Override
+    public CompletionStage<Void> saveAssignments(StickyAssignmentsDocument doc) {
+        // Merge into what is stored, so a save from one instance keeps assignments written by another.
+        store.merge(getKey(doc.getAttributeName(), doc.getAttributeValue()), doc, (stored, incoming) -> {
+            Map<String, String> merged = new HashMap<>(stored.getAssignments());
+            merged.putAll(incoming.getAssignments());
+            return new StickyAssignmentsDocument(incoming.getAttributeName(), incoming.getAttributeValue(), merged);
+        });
+        return CompletableFuture.completedFuture(null);
+    }
+}
+```
+
+The contract:
+
+- `getAssignments` completes with `null` when there is no document. `getKey` gives the store key, `attributeName + "||" + attributeValue`.
+- The service must be thread-safe. The SDK calls it from many threads at once.
+- A stage may complete on your client's own threads. Do not block inside its callbacks.
+- `getAllAssignments` has a default that calls `getAssignments` once per attribute. Override it to fetch all of a user's documents in one round trip, such as one Redis `MGET`.
+- **Merge on save when more than one instance writes to the store.** A save carries the assignments this instance knows for that user. A save that failed is sent again later with the same contents. A store that replaces the document can drop an assignment another instance wrote in between.
+
+A blocking `StickyBucketService` does not need to be ported. It works with the async methods too, at the cost of one executor thread per call. See [What holds a thread](#what-holds-a-thread).
+
+### Options
+
+| Option                             | Type                       | Description                                                                                                                                              |
+| ---------------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stickyBucketService`              | `StickyBucketService`      | A blocking service.                                                                                                                                      |
+| `asyncStickyBucketService`         | `AsyncStickyBucketService` | A non-blocking service. `GrowthBookClient` only.                                                                                                         |
+| `stickyBucketIdentifierAttributes` | `List<String>`             | Extra attributes to read documents for. See [Which attributes are read](#which-attributes-are-read).                                                     |
+| `stickyBucketTimeout`              | `Duration`                 | How long the client waits for one store read or save (default: 5 seconds). `Duration.ZERO` disables it. See the note below.                              |
+| `stickyBucketCacheTtlSeconds`      | `Long`                     | Caches each user's documents in memory for this many seconds. Off by default, so assignments written by other instances are seen on the next evaluation. |
+| `stickyBucketCacheSize`            | `Integer`                  | Maximum users in that cache (default: 1,000). Used only when `stickyBucketCacheTtlSeconds` is set.                                                       |
+| `asyncExecutor`                    | `Executor`                 | Runs blocking store calls for the async methods. See [The executor](#the-executor).                                                                      |
+
+`stickyBucketTimeout` covers an `AsyncStickyBucketService`, and a blocking service called through the async methods. It does not cover a blocking service called by the synchronous methods: that call runs on your thread and is bounded only by your store client's own timeout. A timeout stops the SDK from waiting. It does not cancel the store call.
+
+`asyncStickyBucketService`, `stickyBucketTimeout`, the two cache options, and `asyncExecutor` are available starting in version 0.13.0.
+
+### When the store fails
+
+A sticky bucket failure does not fail a synchronous evaluation. The SDK logs a warning and continues.
+
+| Situation                                              | What the evaluation returns                                                                               | Is the assignment saved?                                                                        |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| The read fails                                         | The variation from normal hashing                                                                         | No. A variation chosen without the stored assignment must not replace it.                       |
+| The read takes longer than `stickyBucketTimeout`       | Same as a failed read                                                                                     | No                                                                                              |
+| The save fails or times out                            | Unaffected. The evaluation already has its result.                                                        | It is tried again at that user's next save, at `flushStickyBucketSaves()`, and at `shutdown()`. |
+| The async executor rejects the work                    | The async future fails with `RejectedExecutionException`. `getFeatureValueAsync` gives the default value. | No                                                                                              |
+| `shutdown()` runs while an async evaluation is waiting | The async future fails with `IllegalStateException`. `getFeatureValueAsync` gives the default value.      | No                                                                                              |
+
+While the store is unreadable, a user can see a different variation than the one stored for them. Assignments this instance made itself are still applied from memory. The stored assignment is untouched, and the user gets it back when the store is readable again.
+
+### Prefetching for a request
+
+**Available starting in version 0.13.0**
+
+Each evaluation reads the user's documents once. A request that evaluates several features can read them once in total with `prefetchStickyBuckets`. It fills in the context you pass and completes with that same context.
+
+```java
+UserContext user = UserContext.builder()
+        .attributesJson("{\"id\":\"user_123\"}")
+        .build();
+
+gb.prefetchStickyBuckets(user).thenAccept(prefetched -> {
+    // No store read for these: the assignments are already on the context.
+    boolean showNewHomepage = gb.isOn("new-homepage", prefetched);
+    String color = gb.getFeatureValue("button-color", "blue", String.class, prefetched);
+    render(showNewHomepage + color);
+});
+```
+
+The future fails if the read fails. A prefetched context is safe to use from several threads.
+
+<Warning>
+**Prefetching and inline experiments**
+
+A prefetched context holds documents only for the attributes the client knew to read: those used by experiments in the loaded features, plus `stickyBucketIdentifierAttributes`. If you pass it to `run()` or `runAsync()` with an inline experiment whose `hashAttribute` is not one of those, the stored assignment is not read. The user is bucketed again and the new variation replaces the stored one.
+
+This applies even to `id` when no experiment in your features hashes on it. If you combine prefetching with inline experiments, list their hash attributes:
+
+```java
+Options options = Options.builder()
+        .apiHost("https://cdn.growthbook.io")
+        .clientKey("sdk-abc123")
+        .asyncStickyBucketService(stickyBucketService)
+        .stickyBucketIdentifierAttributes(Arrays.asList("id"))
+        .build();
+```
+
+</Warning>
+
+### Flushing saves
+
+**Available starting in version 0.13.0**
+
+With an `AsyncStickyBucketService`, and with any service on the async methods, saves happen in the background. `flushStickyBucketSaves()` completes when every pending save has been attempted. It does not guarantee that each one reached the store. `shutdown()` flushes too and waits up to 5 seconds, so call it before your process exits.
+
+```java
+// Wait until every pending save has been attempted, for example at the end of a batch job.
+gb.flushStickyBucketSaves().get();
+
+// shutdown() flushes too, and waits up to 5 seconds for it.
+gb.shutdown();
+```
+
+Do not set `stickyBucketService` or `asyncStickyBucketService` when `remoteEval` is enabled. Remote evaluation rejects that combination. See [Remote Evaluation](#remote-evaluation).
+
+## Remote Evaluation
+
+**The `remoteEval` option is available starting in version 0.11.0.** `refreshForRemoteEval` and `FeatureRefreshStrategy.REMOTE_EVAL_STRATEGY` were available earlier.
+
+Remote Evaluation evaluates feature flags on a private server. Targeting rules and unused variations stay off the client. On a trusted server it is usually unnecessary, because the SDK can evaluate the full payload locally. It is mainly useful for Android and other clients you don't control. Enable it in the SDK Connection settings. Cloud customers need a self-hosted [GrowthBook Proxy](/self-host/proxy) or another remote evaluation backend. Read the [remote evaluation guide](/self-host/remote-evaluation).
+
+On `GrowthBookClient`, set `remoteEval(true)`. `initialize()` prepares the remote evaluation client and returns `false` when setup fails. Later evaluations call the remote API for the current user attributes and cache the response. If that request fails, the SDK logs a warning and evaluates against an empty feature set, so features return their fallback values. `preloadRemoteEval(UserContext)` warms that cache and returns `false` when remote evaluation is off or the request fails.
+
+```java
+Options options = Options.builder()
+        .apiHost("https://gb-proxy.example.com")
+        .clientKey("sdk-abc123")
+        .remoteEval(true)
+        .build();
+
+GrowthBookClient gb = new GrowthBookClient(options);
+if (!gb.initialize()) {
+    // Invalid options, or remote evaluation setup failed.
+}
+
+UserContext userContext = UserContext.builder()
+        .attributesJson("{\"id\":\"user_123\"}")
+        .build();
+
+gb.preloadRemoteEval(userContext);
+boolean enabled = gb.isOn("new-homepage", userContext);
+```
+
+`apiHost` cannot be `growthbook.io` or a subdomain of it. `OptionsValidator` also rejects remote evaluation when:
+
+- `decryptionKey` is set
+- `stickyBucketService` or `asyncStickyBucketService` is set
+- `refreshStrategy` is explicitly `FeatureRefreshStrategy.STALE_WHILE_REVALIDATE`
+
+Leave `refreshStrategy` unset, as in the example above. `remoteEval(true)` does not change that field. The validator reads `getRefreshStrategy()`, which is `null` until you set it, and `null` is allowed. `getRefreshingStrategy()` still reports `STALE_WHILE_REVALIDATE` when the field is unset, but remote evaluation does not use that default. Setting the strategy explicitly to `STALE_WHILE_REVALIDATE` is what makes `initialize()` return `false`.
+
+Sticky bucketing for this mode belongs on the remote evaluation backend. The client must not be given a `StickyBucketService`.
+
+`refreshForRemoteEval(RequestBodyForRemoteEval)` sends an explicit payload. `RequestBodyForRemoteEval` accepts `attributes` (`JsonObject`), `forcedFeatures`, `forcedVariations`, and `url`.
+
+```java
+RequestBodyForRemoteEval body = new RequestBodyForRemoteEval();
+body.setAttributes(attributes);
+gb.refreshForRemoteEval(body);
+```
+
+With `refreshStrategy(FeatureRefreshStrategy.SERVER_SENT_EVENTS)`, the client listens for feature updates and clears the remote evaluation cache when they arrive.
+
+`GBContext.builder().remoteEval(true)` is the same flag for a traditional `GrowthBook` instance. It also requires `apiHost` and `clientKey`. With an invalid configuration, `new GrowthBook(context)` throws `InvalidOptionsException` instead of returning a failure value.
+
+## Custom Fields
+
+**Available starting in version 0.11.0**
+
+Experiments can carry custom metadata configured in GrowthBook. `Experiment` exposes:
+
+- `getCustomField(String fieldId)` returns the raw value (`Object`), or `null` if it is absent
+- `getCustomField(String fieldId, Class<FieldType> fieldType)` casts or deserializes the value with Gson
+- `hasCustomField(String fieldId)` returns whether the field is present
+
+```java
+FeatureResult<Float> result = gb.evalFeature("donut_price", Float.class, userContext);
+Experiment<Float> experiment = result.getExperiment();
+
+if (experiment != null && experiment.hasCustomField("team")) {
+    String owningTeam = experiment.getCustomField("team", String.class);
+}
+```
+
+`FeatureRule` stores the same metadata on `getCustomFields()`, which returns `Map<String, Object>`. It does not have the `getCustomField(String)` helpers that `Experiment` does.
+
+## Diagnostics
+
+**Available starting in version 0.11.0**
+
+`GrowthBookClient.getDiagnostics()` returns a `Diagnostics` snapshot. `toJson()` serializes it. `getHealth().getState()` is a `DiagnosticsHealthState`: `READY`, `NOT_READY`, `DEGRADED`, `ERROR`, or `SHUTDOWN`. `getHealth().getIssues()` lists `DiagnosticsIssue` values, each with `getCode()`, `getSeverity()`, and `getMessage()`.
+
+The snapshot also includes SDK, config, client, feature, refresh, cache, streaming, and remote evaluation sections through `getSdk()`, `getConfig()`, `getClient()`, `getFeatures()`, `getRefresh()`, `getCache()`, `getStreaming()`, and `getRemoteEval()`.
+
+```java
+import growthbook.sdk.java.diagnostics.model.Diagnostics;
+import growthbook.sdk.java.diagnostics.model.enums.DiagnosticsHealthState;
+
+Diagnostics diagnostics = gb.getDiagnostics();
+DiagnosticsHealthState state = diagnostics.getHealth().getState();
+String json = diagnostics.toJson();
+```
 
 ## Overriding Feature Values
 
@@ -1033,7 +1842,7 @@ public class FeatureController {
         // Evaluate features using shared client
         Map<String, Object> features = new HashMap<>();
         features.put("darkMode", growthBookClient.isOn("dark-mode", userContext));
-        features.put("maxItems", growthBookClient.getFeatureValue("max-items", 10, userContext));
+        features.put("maxItems", growthBookClient.getFeatureValue("max-items", 10, Integer.class, userContext));
         features.put("newLayout", growthBookClient.isOn("new-layout", userContext));
 
         return ResponseEntity.ok(features);
@@ -1049,7 +1858,7 @@ public class FeatureController {
         // Evaluate features for specific user
         Map<String, Object> features = new HashMap<>();
         features.put("premiumFeature", growthBookClient.isOn("premium-feature", userContext));
-        features.put("theme", growthBookClient.getFeatureValue("theme", "light", userContext));
+        features.put("theme", growthBookClient.getFeatureValue("theme", "light", String.class, userContext));
 
         return ResponseEntity.ok(features);
     }

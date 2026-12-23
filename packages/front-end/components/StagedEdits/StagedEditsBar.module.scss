@@ -1,0 +1,57 @@
+// Runs from the side nav to the details panel, or to the window's edge
+// without it. A full-width band like the page's header: its content keeps the
+// step padding, or 16px from the bar's edge when the panel is docked beside it.
+.bar {
+  padding: var(--space-2) var(--page-padding-step);
+  border-top: 1px solid var(--gray-a5);
+  background-color: var(--color-panel-solid);
+  box-shadow:
+    0 -1px 2px var(--lift-shadow-near),
+    0 -4px 4px var(--lift-shadow-far);
+  // Its own layer in a view transition (services/viewTransition), above the
+  // page content animating behind it.
+  view-transition-name: staged-edits-bar;
+}
+
+:global([data-panel-docked]) .bar {
+  padding: var(--space-2) var(--space-4);
+}
+
+// On Settings pages, from the side nav across the Settings nav: over it (999
+// too, but earlier in the DOM) and under the slide-out sidebar (1000). The
+// count lines up with the Settings nav's text, and Save ends on the page
+// content's right edge.
+.pinned {
+  --pinned-left: var(--sidebar-width);
+  position: fixed;
+  left: var(--pinned-left);
+  right: 0;
+  bottom: 0;
+  z-index: 999;
+  padding-left: calc(
+    var(--settings-nav-left) + var(--settings-nav-inset) - var(--pinned-left)
+  );
+  padding-right: max(
+    var(--page-padding) + var(--agent-rail-width, 0px),
+    100% - var(--settings-layout-left) - var(--page-padding) - var(
+        --settings-content-max-width
+      )
+  );
+  // Follows the new sidebar as it collapses (the new app shell:
+  // useNewAppShell).
+  &.followsSidebar {
+    transition: left 200ms ease;
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
+  }
+  // The side nav is a drawer from here down.
+  @media (max-width: 1180px) {
+    --pinned-left: 0px;
+  }
+}
+
+.pinnedSpacer {
+  height: var(--bottom-bar-clearance, 0px);
+}
