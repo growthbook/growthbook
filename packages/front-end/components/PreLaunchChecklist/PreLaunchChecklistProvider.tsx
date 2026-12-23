@@ -49,7 +49,6 @@ export function usePreLaunchChecklist(): PreLaunchChecklistContextValue {
   return ctx;
 }
 
-/** The org's custom checklist and SDK Connections. */
 export function useLaunchChecklistData(
   experiment: ExperimentInterfaceStringDates,
   enabled = true,
