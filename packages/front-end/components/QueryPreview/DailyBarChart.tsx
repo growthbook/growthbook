@@ -81,6 +81,7 @@ export default function DailyBarChart({
           splitLine: { show: false },
           axisLabel: {
             color: axisLabelColor,
+            interval: 0,
             formatter: (day: string) =>
               isUtcToday(day) ? "Today" : formatUtcWeekday(day, "short"),
           },
