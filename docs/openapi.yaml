@@ -25602,9 +25602,9 @@ paths:
       operationId: postDataSourceDimensionSettings
       summary: Change a Data Source's dimension settings
       description: >-
-        Sets pre-compute for Exposure and SQL Dimensions, and the values of
-        Exposure Dimensions per assignment query, in one call. Everything
-        merges: anything not listed keeps its current value.
+        Sets pre-compute for Exposure and SQL Dimensions, and the values and
+        post-stratification of Exposure Dimensions per assignment query, in one
+        call. Everything merges: anything not listed keeps its current value.
 
 
         Values are applied before pre-compute. An Exposure Dimension's first
@@ -25612,14 +25612,17 @@ paths:
         turned off, so an explicit `precompute: false` in the same request wins.
 
 
-        The first request that sets `precompute` on an Exposure Dimension saves
-        the Data Source's settings, even when the flag matches the current one.
-        After that, pre-compute flags are no longer derived from saved values.
+        The first request that sets `precompute`, `postStratified` or
+        `postStratificationOrder` saves the Data Source's settings, even when
+        nothing differs from the current ones. After that, pre-compute flags are
+        no longer derived from saved values.
 
 
-        Turning an Exposure Dimension's pre-compute on also post-stratifies by
-        it wherever it has values, and turning it off stops that everywhere.
-        Results of running experiments change at their next update.
+        Values are applied first, then pre-compute, then `postStratified`, then
+        `postStratificationOrder`. Turning an Exposure Dimension's pre-compute
+        on also post-stratifies by it wherever it has values, and turning it off
+        stops that everywhere, unless `postStratified` says otherwise. Results
+        of running experiments change at their next update.
 
 
         Every problem is checked before anything is saved. If any change can't
@@ -25660,57 +25663,102 @@ paths:
                             maxItems: 200
                             type: array
                             items:
-                              oneOf:
+                              anyOf:
+                                - oneOf:
+                                    - type: object
+                                      properties:
+                                        id:
+                                          type: string
+                                          description: The assignment query's id
+                                        postStratified:
+                                          type: boolean
+                                          description: >-
+                                            Whether experiments on this assignment
+                                            query post-stratify by the dimension.
+                                            Turning it on adds the dimension to the
+                                            end of the order, and needs values on
+                                            this assignment query and pre-compute,
+                                            which can both be set in the same
+                                            request. Turning it off removes the
+                                            dimension from the order
+                                        valuesSource:
+                                          type: string
+                                          const: topValues
+                                          description: >-
+                                            Use the dimension's most common values
+                                            from a refresh of this assignment query.
+                                            Saving a refresh updates every
+                                            `topValues` Exposure Dimension of the
+                                            query
+                                        runId:
+                                          type: string
+                                          description: >-
+                                            The finished refresh to save. Leave out
+                                            to save the assignment query's latest
+                                            finished refresh; if none has finished,
+                                            the saved values are kept
+                                      required:
+                                        - id
+                                        - valuesSource
+                                      additionalProperties: false
+                                    - type: object
+                                      properties:
+                                        id:
+                                          type: string
+                                          description: The assignment query's id
+                                        postStratified:
+                                          type: boolean
+                                          description: >-
+                                            Whether experiments on this assignment
+                                            query post-stratify by the dimension.
+                                            Turning it on adds the dimension to the
+                                            end of the order, and needs values on
+                                            this assignment query and pre-compute,
+                                            which can both be set in the same
+                                            request. Turning it off removes the
+                                            dimension from the order
+                                        valuesSource:
+                                          type: string
+                                          const: custom
+                                          description: Use the listed values
+                                        values:
+                                          minItems: 1
+                                          maxItems: 20
+                                          type: array
+                                          items:
+                                            type: string
+                                          description: 1 to 20 values
+                                      required:
+                                        - id
+                                        - valuesSource
+                                        - values
+                                      additionalProperties: false
                                 - type: object
                                   properties:
                                     id:
                                       type: string
                                       description: The assignment query's id
-                                    valuesSource:
-                                      type: string
-                                      const: topValues
+                                    postStratified:
+                                      type: boolean
                                       description: >-
-                                        Use the dimension's most common values
-                                        from a refresh of this assignment query.
-                                        Saving a refresh updates every
-                                        `topValues` Exposure Dimension of the
-                                        query
-                                    runId:
-                                      type: string
-                                      description: >-
-                                        The finished refresh to save. Leave out
-                                        to save the assignment query's latest
-                                        finished refresh; if none has finished,
-                                        the saved values are kept
+                                        Whether experiments on this assignment
+                                        query post-stratify by the dimension.
+                                        Turning it on adds the dimension to the
+                                        end of the order, and needs values on
+                                        this assignment query and pre-compute,
+                                        which can both be set in the same
+                                        request. Turning it off removes the
+                                        dimension from the order
                                   required:
                                     - id
-                                    - valuesSource
+                                    - postStratified
                                   additionalProperties: false
-                                - type: object
-                                  properties:
-                                    id:
-                                      type: string
-                                      description: The assignment query's id
-                                    valuesSource:
-                                      type: string
-                                      const: custom
-                                      description: Use the listed values
-                                    values:
-                                      minItems: 1
-                                      maxItems: 20
-                                      type: array
-                                      items:
-                                        type: string
-                                      description: 1 to 20 values
-                                  required:
-                                    - id
-                                    - valuesSource
-                                    - values
-                                  additionalProperties: false
+                                  description: Keeps the saved values
                             description: >-
-                              Replaces the dimension's values on each listed
-                              assignment query. Assignment queries not listed
-                              keep theirs
+                              Changes the dimension's values,
+                              post-stratification or both on each listed
+                              assignment query. Anything left out keeps its
+                              current value
                         required:
                           - type
                           - column
@@ -25733,13 +25781,36 @@ paths:
                   description: >-
                     Dimensions to change. Dimensions not listed keep their
                     settings
+                postStratificationOrder:
+                  maxItems: 200
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      assignmentQueryId:
+                        type: string
+                      columns:
+                        maxItems: 200
+                        type: array
+                        items:
+                          type: string
+                        description: >-
+                          Every Exposure Dimension that is `postStratified` on
+                          this assignment query after the request's other
+                          changes, in priority order
+                    required:
+                      - assignmentQueryId
+                      - columns
+                    additionalProperties: false
+                  description: >-
+                    Assignment queries whose post-stratification order to
+                    change. It only sets the order: use `postStratified` to turn
+                    a dimension on or off
                 dryRun:
                   type: boolean
                   description: >-
                     Run every check and return the response the write would
                     produce, without saving anything
-              required:
-                - dimensions
               additionalProperties: false
       responses:
         '200':
@@ -25764,8 +25835,11 @@ paths:
                     description: >-
                       Effects of this change worth checking, such as an Exposure
                       Dimension that won't be pre-computed or post-stratified on
-                      an assignment query because it has no values there. The
-                      change is still saved. Empty when there are none
+                      an assignment query because it has no values there or goes
+                      over the 1,000-cell limit. The limit is checked for
+                      experiments with 2 variations, so experiments with more
+                      can still drop a dimension without a warning. The change
+                      is still saved. Empty when there are none
                 required:
                   - dimensionSettings
                   - dryRun
@@ -25804,7 +25878,7 @@ paths:
             \
               -H 'Authorization: Bearer YOUR_API_KEY' \
               -H 'Content-Type: application/json' \
-              -d '{"dimensions":[{"type":"exposure","column":"country","precompute":true,"assignmentQueries":[{"id":"user_id","valuesSource":"custom","values":["US","CA","GB"]}]},{"type":"exposure","column":"browser","assignmentQueries":[{"id":"user_id","valuesSource":"topValues"}]},{"type":"sql","dimensionId":"dim_123","precompute":false}],"dryRun":true}'
+              -d '{"dimensions":[{"type":"exposure","column":"country","precompute":true,"assignmentQueries":[{"id":"user_id","postStratified":true,"valuesSource":"custom","values":["US","CA","GB"]}]},{"type":"exposure","column":"browser","assignmentQueries":[{"id":"user_id","valuesSource":"topValues"}]},{"type":"sql","dimensionId":"dim_123","precompute":false}],"postStratificationOrder":[{"assignmentQueryId":"user_id","columns":["country","browser"]}],"dryRun":true}'
   /v1/data-sources/{id}/dimension-settings/top-values/refresh:
     post:
       operationId: postTopValuesRefresh
@@ -81079,9 +81153,9 @@ components:
                         postStratified:
                           type: boolean
                           description: >-
-                            Read-only. Whether experiments on this assignment
-                            query post-stratify by the dimension. An experiment
-                            over its cell limit can still drop it
+                            Whether experiments on this assignment query
+                            post-stratify by the dimension. An experiment over
+                            its cell limit can still drop it
                         valuesSource:
                           type: string
                           enum:
@@ -81169,8 +81243,29 @@ components:
           description: >-
             Every Exposure Dimension of the Data Source's assignment queries,
             then every SQL Dimension on it
+        postStratificationOrder:
+          type: array
+          items:
+            type: object
+            properties:
+              assignmentQueryId:
+                type: string
+              columns:
+                type: array
+                items:
+                  type: string
+                description: >-
+                  The assignment query's `postStratified` Exposure Dimensions in
+                  priority order. They're used in this order until the
+                  1,000-cell limit is reached
+            required:
+              - assignmentQueryId
+              - columns
+            additionalProperties: false
+          description: Every assignment query's post-stratification order
       required:
         - dimensions
+        - postStratificationOrder
       additionalProperties: false
     TopValuesRun:
       type: object
@@ -104961,7 +105056,9 @@ components:
       properties:
         path:
           type: string
-          description: The request entry the warning is about, such as `dimensions[0]`
+          description: >-
+            The request entry the warning is about, such as `dimensions[0]` or
+            `postStratificationOrder[0].columns[1]`
         assignmentQueryId:
           type: string
           description: >-
