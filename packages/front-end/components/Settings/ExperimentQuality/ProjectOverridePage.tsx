@@ -3,7 +3,7 @@ import { PiArrowLeft } from "react-icons/pi";
 import { date } from "shared/dates";
 import Callout from "@/ui/Callout";
 import Link from "@/ui/Link";
-import Switch from "@/ui/Switch";
+import Checkbox from "@/ui/Checkbox";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import SettingsPage from "@/components/Layout/SettingsPage";
@@ -78,11 +78,12 @@ export default function ProjectOverridePage({
         </Box>
         <Flex align="center" gap="2">
           {form.enabled !== form.orgEnabled ? <ChangedDot /> : null}
-          <Switch
+          <Checkbox
+            mb="0"
             label="Scoring on"
             value={form.enabled}
             disabled={!canEdit}
-            onChange={form.setEnabled}
+            setValue={form.setEnabled}
           />
           {form.enabled !== form.orgEnabled ? (
             <DefaultHint value={form.orgEnabled ? "on" : "off"} />
