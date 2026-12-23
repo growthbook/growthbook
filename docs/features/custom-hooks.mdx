@@ -41,17 +41,22 @@ into that family, the hook runs during the same publish. A descendant Config's
 page lists both its own hooks and the hooks it inherits.
 
 Creating or changing a global, Project-scoped, Config-scoped, or SDK
-Connection-scoped hook requires the **Custom Hooks** permission. A hook for one
-Feature Flag requires **Edit** access to that flag instead.
+Connection-scoped hook requires the **Custom Hooks Full Access** permission. A
+hook for one Feature Flag or one experiment can also be managed with the
+narrower **Custom Hooks** permission under Feature Flags or Experiments, in that
+Feature Flag's or experiment's Project. Edit access alone is not enough, because
+a hook change takes effect immediately, without a draft or review. The Engineer,
+Experimenter, and Project Admin roles include the permission for Feature Flags;
+the Analyst, Experimenter, and Project Admin roles include it for experiments.
 
 Writing any hook that uses the
 [Feature Flag hook context](#feature-flag-hook-context) requires the **Custom
-Hooks** permission for all Projects. Without it, you can still rename such a
-hook or turn it on or off if you can manage it.
+Hooks Full Access** permission for all Projects. Without it, you can still
+rename such a hook or turn it on or off if you can manage it.
 
 <Note>
-The **Custom Hooks** permission for all Projects lets someone read more than
-their role allows. On a save, a Feature Flag hook can read [targeting details](#feature-flag-hook-context)
+The **Custom Hooks Full Access** permission for all Projects lets someone read
+more than their role allows. On a save, a Feature Flag hook can read [targeting details](#feature-flag-hook-context)
 from every Project, including Projects its author and the person saving can't
 see. This is intentional, so a check gives the same result for everyone.
 </Note>

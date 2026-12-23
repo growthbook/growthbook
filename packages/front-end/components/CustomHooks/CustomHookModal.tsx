@@ -997,7 +997,7 @@ export default function CustomHookModal({
       ? []
       : featureHookContextArgsUsed(code);
   const contextBlockedReason = blockedContextArgs.length
-    ? `Using ${blockedContextArgs.join(", ")} requires the Custom Hooks permission for all Projects`
+    ? `Using ${blockedContextArgs.join(", ")} requires the Custom Hooks Full Access permission for all Projects`
     : undefined;
 
   const runTest = async () => {

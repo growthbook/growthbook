@@ -145,7 +145,9 @@ describe("writing a hook that reads flag context", () => {
   it("blocks a flag editor from creating one", async () => {
     actAs("engineer");
     const res = await create(READS_CONTEXT);
-    expect(res.body.message).toMatch(/dependents.*Custom Hooks permission/);
+    expect(res.body.message).toMatch(
+      /dependents.*Custom Hooks Full Access permission/,
+    );
     expect(res.status).toBe(403);
     expect(
       await mongoose.connection.collection("customhooks").countDocuments(),
@@ -177,7 +179,7 @@ describe("writing a hook that reads flag context", () => {
     if (!hook) throw new Error("hook missing");
     await expect(
       editor.models.customHooks.revertUpdate(hook, { code: READS_CONTEXT }),
-    ).rejects.toThrow(/Custom Hooks permission/);
+    ).rejects.toThrow(/Custom Hooks Full Access permission/);
   });
 
   it("blocks someone whose Custom Hooks permission covers one Project, on a flag or Project hook", async () => {
@@ -186,7 +188,9 @@ describe("writing a hook that reads flag context", () => {
       await create(READS_CONTEXT),
       await createForProject(READS_CONTEXT),
     ]) {
-      expect(res.body.message).toMatch(/Custom Hooks permission for all/);
+      expect(res.body.message).toMatch(
+        /Custom Hooks Full Access permission for all/,
+      );
       expect(res.status).toBe(403);
     }
 

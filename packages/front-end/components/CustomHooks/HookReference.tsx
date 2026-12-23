@@ -151,7 +151,7 @@ export default function HookReference({
                 path={name}
                 description={
                   unavailableArgs.includes(name)
-                    ? "Requires the Custom Hooks permission for all Projects"
+                    ? "Requires Custom Hooks Full Access for all Projects"
                     : description
                 }
                 details={unavailableArgs.includes(name) ? undefined : details}

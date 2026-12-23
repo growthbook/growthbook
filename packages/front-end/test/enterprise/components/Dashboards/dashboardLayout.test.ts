@@ -35,22 +35,20 @@ describe("getBigNumberTilesHeightAfterEdit", () => {
   const config = (
     chartType: ExplorationConfig["chartType"],
     valueCount: number,
-    bigNumberStyle?: "cards" | "tiles",
   ) =>
     ({
       chartType,
-      ...(bigNumberStyle ? { chartSettings: { bigNumberStyle } } : {}),
       dataset: {
         type: "metric",
         values: Array.from({ length: valueCount }, () => ({})),
       },
     }) as unknown as ExplorationConfig;
 
-  it("sizes a Big Numbers block that switches from Cards to Tiles", () => {
+  it("sizes a block that switches to Big Numbers", () => {
     expect(
       getBigNumberTilesHeightAfterEdit(
+        config("bar", 3),
         config("bigNumber", 3),
-        config("bigNumber", 3, "tiles"),
         fullWidth(8),
       ),
     ).toBe(4);
@@ -59,8 +57,8 @@ describe("getBigNumberTilesHeightAfterEdit", () => {
   it("grows a Big Numbers tiles block when a metric adds a row of tiles", () => {
     expect(
       getBigNumberTilesHeightAfterEdit(
-        config("bigNumber", 4, "tiles"),
-        config("bigNumber", 5, "tiles"),
+        config("bigNumber", 4),
+        config("bigNumber", 5),
         fullWidth(4),
       ),
     ).toBe(6);
@@ -69,15 +67,15 @@ describe("getBigNumberTilesHeightAfterEdit", () => {
   it("keeps a taller tiles block's height when a metric is added or removed", () => {
     expect(
       getBigNumberTilesHeightAfterEdit(
-        config("bigNumber", 2, "tiles"),
-        config("bigNumber", 3, "tiles"),
+        config("bigNumber", 2),
+        config("bigNumber", 3),
         fullWidth(10),
       ),
     ).toBe(10);
     expect(
       getBigNumberTilesHeightAfterEdit(
-        config("bigNumber", 3, "tiles"),
-        config("bigNumber", 2, "tiles"),
+        config("bigNumber", 3),
+        config("bigNumber", 2),
         fullWidth(10),
       ),
     ).toBe(10);
@@ -86,28 +84,18 @@ describe("getBigNumberTilesHeightAfterEdit", () => {
   it("leaves the height alone when the tile count doesn't change", () => {
     expect(
       getBigNumberTilesHeightAfterEdit(
-        config("bigNumber", 5, "tiles"),
-        config("bigNumber", 5, "tiles"),
+        config("bigNumber", 5),
+        config("bigNumber", 5),
         fullWidth(10),
       ),
     ).toBeNull();
   });
 
-  it("leaves Big Numbers cards alone", () => {
-    expect(
-      getBigNumberTilesHeightAfterEdit(
-        config("bigNumber", 3, "cards"),
-        config("bigNumber", 5, "cards"),
-        fullWidth(8),
-      ),
-    ).toBeNull();
-  });
-
-  it("ignores a Tiles style on other chart types", () => {
+  it("leaves other chart types alone", () => {
     expect(
       getBigNumberTilesHeightAfterEdit(
         config("bar", 3),
-        config("bar", 5, "tiles"),
+        config("bar", 5),
         fullWidth(8),
       ),
     ).toBeNull();

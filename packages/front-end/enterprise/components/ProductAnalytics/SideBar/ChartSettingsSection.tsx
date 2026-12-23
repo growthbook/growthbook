@@ -1,7 +1,6 @@
 import { ReactNode, useEffect, useState } from "react";
 import { Flex } from "@radix-ui/themes";
 import { PiCaretDown, PiCaretUp } from "react-icons/pi";
-import { bigNumberStyleValidator } from "shared/validators";
 import { useFeatureIsOn } from "@growthbook/growthbook-react";
 import type { AppFeatures } from "shared/types/app-features";
 import { useExplorerContext } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
@@ -15,7 +14,6 @@ import {
 import { useDefinitions } from "@/services/DefinitionsContext";
 import Button from "@/ui/Button";
 import Collapse from "@/ui/Collapse";
-import { Select, SelectItem } from "@/ui/Select";
 import Switch from "@/ui/Switch";
 import Text from "@/ui/Text";
 import TextField from "@/ui/TextField";
@@ -33,17 +31,15 @@ export default function ChartSettingsSection({
   const { getFactMetricById } = useDefinitions();
   const builderOn = useFeatureIsOn<AppFeatures>("new-dashboard-builder");
   // Open if any visible setting is customized ("" = hidden label, still
-  // custom). anchorYAxisToZero and bigNumberStyle persist across chart types
-  // but only show for line charts and Big Numbers, so they only count there.
+  // custom). anchorYAxisToZero persists across chart types but only shows for
+  // line charts, so it only counts there.
   const [isCollapsed, setIsCollapsed] = useState(
     () =>
       draftExploreState.chartSettings?.categoryAxisLabel === undefined &&
       draftExploreState.chartSettings?.valueAxisLabel === undefined &&
       !draftExploreState.chartSettings?.separateValueCharts &&
       (draftExploreState.chartType !== "line" ||
-        draftExploreState.chartSettings?.anchorYAxisToZero === undefined) &&
-      (draftExploreState.chartType !== "bigNumber" ||
-        draftExploreState.chartSettings?.bigNumberStyle === undefined),
+        draftExploreState.chartSettings?.anchorYAxisToZero === undefined),
   );
   // Show the separate-charts switch when it turns on, e.g. on adding a second metric
   const separateValueCharts =
@@ -52,9 +48,8 @@ export default function ChartSettingsSection({
     if (separateValueCharts) setIsCollapsed(false);
   }, [separateValueCharts]);
 
-  const isBigNumber = draftExploreState.chartType === "bigNumber";
   const hasAxes = CHART_TYPES_WITH_AXES.has(draftExploreState.chartType);
-  if (!isBigNumber && !hasAxes && !leadingContent) return null;
+  if (!hasAxes && !leadingContent) return null;
 
   const isHorizontalBar =
     draftExploreState.chartType === "horizontalBar" ||
@@ -117,24 +112,6 @@ export default function ChartSettingsSection({
           mt="2"
           className={builderOn ? styles.builderFields : undefined}
         >
-          {isBigNumber && (
-            <Select
-              label="Style"
-              value={labels?.bigNumberStyle ?? "cards"}
-              setValue={(value) =>
-                setDraftExploreState((prev) => ({
-                  ...prev,
-                  chartSettings: {
-                    ...prev.chartSettings,
-                    bigNumberStyle: bigNumberStyleValidator.parse(value),
-                  },
-                }))
-              }
-            >
-              <SelectItem value="cards">Cards</SelectItem>
-              <SelectItem value="tiles">Tiles</SelectItem>
-            </Select>
-          )}
           {isLineChart && (
             <Switch
               label="Anchor y-axis to zero"
