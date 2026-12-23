@@ -3,6 +3,7 @@ import { Flex, Box } from "@radix-ui/themes";
 import { PiSparkle } from "react-icons/pi";
 import {
   ExplorationConfig,
+  isBigNumberTiles,
   ProductAnalyticsExploration,
 } from "shared/validators";
 import { z } from "zod";
@@ -60,6 +61,12 @@ interface ExplorationBubbleProps {
   animate?: boolean;
   compact?: boolean;
   showSaveAction?: boolean;
+  /**
+   * The title takes only the space beside the actions and truncates there,
+   * rather than the row wrapping them below it (the AI Assistant panel, at
+   * narrow widths).
+   */
+  truncateTitle?: boolean;
 }
 
 export default function ExplorationBubble({
@@ -68,6 +75,7 @@ export default function ExplorationBubble({
   animate = true,
   compact = false,
   showSaveAction = true,
+  truncateTitle = false,
 }: ExplorationBubbleProps) {
   const [showSaveModal, setShowSaveModal] = useState(false);
   const explorerPath = EXPLORER_PATHS[chartData.config.type];
@@ -86,7 +94,13 @@ export default function ExplorationBubble({
         />
       )}
       <Flex align="center" gap="2" mb="2" wrap="wrap" style={{ minWidth: 0 }}>
-        <Flex align="center" gap="2" style={{ minWidth: 0 }}>
+        <Flex
+          align="center"
+          gap="2"
+          style={
+            truncateTitle ? { minWidth: 0, flex: "1 1 0" } : { minWidth: 0 }
+          }
+        >
           <PiSparkle size={12} style={{ flexShrink: 0 }} />
           <Text size="sm" weight="medium" truncate>
             {isTable ? "Generated table" : "Generated chart"}
@@ -101,7 +115,7 @@ export default function ExplorationBubble({
                 color="violet"
                 onClick={() => setShowSaveModal(true)}
               >
-                Save to Dashboard
+                Save to dashboard
               </Button>
             )}
           {explorerUrl && (
@@ -130,7 +144,6 @@ export default function ExplorationBubble({
             exploration={chartData.exploration}
             error={chartData.exploration?.error ?? null}
             submittedExploreState={chartData.config}
-            loading={false}
           />
         </Flex>
       ) : isTable ? (
@@ -146,7 +159,7 @@ export default function ExplorationBubble({
             minHeight: compact ? 240 : 260,
             minWidth: 0,
             width: "100%",
-            overflow: "hidden",
+            overflow: isBigNumberTiles(chartData.config) ? "auto" : "hidden",
           }}
         >
           <ExplorerChart

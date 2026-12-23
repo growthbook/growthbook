@@ -6,6 +6,7 @@ import {
   ExperimentReportVariation,
 } from "shared/types/report";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
+import { restoreOpenAdjustedCI } from "shared/experiments";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { IconButton } from "@radix-ui/themes";
 import { Parser } from "json2csv";
@@ -99,6 +100,8 @@ export default function ResultMoreMenu({
   notebookUrl,
   notebookFilename,
   forceRefresh,
+  forceRefreshDisabledReason,
+  actionsDisabledReason,
   results,
   metrics,
   variations,
@@ -119,6 +122,11 @@ export default function ResultMoreMenu({
   notebookUrl: string;
   notebookFilename: string;
   forceRefresh?: () => Promise<void>;
+  // When set, the "Re-run all queries" item is shown but disabled with this tooltip
+  forceRefreshDisabledReason?: string;
+  // When set, every item except "View queries" is disabled with this reason —
+  // the Findings view acts on the All Results snapshot, not its own.
+  actionsDisabledReason?: string;
   results?: ExperimentReportResultDimension[];
   metrics?: string[];
   variations?: ExperimentReportVariation[];
@@ -221,8 +229,9 @@ export default function ResultMoreMenu({
     resultsCopy.forEach((result) => {
       metrics.forEach((metricId) => {
         result.variations.forEach((variation, index) => {
-          const stats = variation.metrics[metricId];
-          if (!stats) return;
+          const storedStats = variation.metrics[metricId];
+          if (!storedStats) return;
+          const stats = restoreOpenAdjustedCI(storedStats);
 
           const metricName = getResultMetricDisplayName(
             metricId,
@@ -387,6 +396,8 @@ export default function ResultMoreMenu({
           <DropdownMenuItem
             key="refresh"
             onClick={handleForceRefresh}
+            disabled={!!forceRefreshDisabledReason || !!actionsDisabledReason}
+            tooltip={forceRefreshDisabledReason ?? actionsDisabledReason}
             confirmation={
               runsIncrementalRefresh
                 ? {
@@ -426,6 +437,8 @@ export default function ResultMoreMenu({
           <DropdownMenuItem
             key="reenable-incremental-refresh"
             onClick={handleReenableIncrementalRefresh}
+            disabled={!!actionsDisabledReason}
+            tooltip={actionsDisabledReason}
           >
             Re-enable incremental refresh
           </DropdownMenuItem>
@@ -438,6 +451,8 @@ export default function ResultMoreMenu({
         canEdit && editMetrics && !isBandit ? (
           <DropdownMenuItem
             key="edit-metrics"
+            disabled={!!actionsDisabledReason}
+            tooltip={actionsDisabledReason}
             onClick={() => {
               editMetrics();
               setDropdownOpen(false);
@@ -457,6 +472,8 @@ export default function ResultMoreMenu({
         !isHoldout ? (
           <DropdownMenuItem
             key="add-to-dashboard"
+            disabled={!!actionsDisabledReason}
+            tooltip={actionsDisabledReason}
             onClick={() => {
               onAddToDashboard();
               setDropdownOpen(false);
@@ -469,12 +486,19 @@ export default function ResultMoreMenu({
           <DropdownMenuItem
             key="download-notebook"
             onClick={handleDownloadNotebook}
+            disabled={!!actionsDisabledReason}
+            tooltip={actionsDisabledReason}
           >
             Download notebook
           </DropdownMenuItem>
         ) : null,
         results ? (
-          <DropdownMenuItem key="export-csv" onClick={handleDownloadCSV}>
+          <DropdownMenuItem
+            key="export-csv"
+            onClick={handleDownloadCSV}
+            disabled={!!actionsDisabledReason}
+            tooltip={actionsDisabledReason}
+          >
             Export CSV
           </DropdownMenuItem>
         ) : null,

@@ -57,7 +57,8 @@ const TempMessage: FC<TempMessageProps> = ({
         ...style,
       }}
     >
-      <Callout status="success" size={size}>
+      {/* No Save button follows some of these, so announce the confirmation. */}
+      <Callout status="success" size={size} role="status">
         <Text as="div" align="center">
           {children}
         </Text>

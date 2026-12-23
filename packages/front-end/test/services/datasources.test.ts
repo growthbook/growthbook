@@ -4,23 +4,26 @@ import {
 } from "shared/types/datasource";
 import { describe, expect, it } from "vitest";
 import {
+  getExposureQueriesForProject,
+  getHashAttributeIdentifierTypeMap,
+  getSelectableIdentifierTypes,
+} from "shared/util";
+import {
   followAssignmentAttribute,
   getDefaultIdentifierType,
   getIdentifierTypeForHashAttribute,
   isIdentifierUndeclared,
   getCopiedAssignmentQueryNotice,
-  getExposureQueriesForProject,
   getExposureQueriesInScope,
   getCopySourceIdentifierType,
   getDefaultIdentifierTypeForQuery,
   getGroupedIdentifierTypeOptions,
-  getHashAttributeIdentifierTypeMap,
   getImportIdentifierTypes,
-  getGA4ExposureTemplate,
   getInitialExposureQuery,
   getInitialSettings,
+  getMetricJoinIdentifierType,
   getNewExperimentDatasourceDefaults,
-  getSelectableIdentifierTypes,
+  getHashAttributeLinks,
   resolveAssignmentIdentifier,
   validateSQL,
 } from "@/services/datasources";
@@ -112,6 +115,14 @@ describe("validateSQL", () => {
 
     it("does not throw when a semicolon appears mid-query", () => {
       expect(() => validateSQL("SELECT ';' AS delim FROM t", [])).not.toThrow();
+    });
+
+    it("runs in linear time on a semicolon followed by many newlines", () => {
+      // The old `/;(\s|\n)*$/` backtracked exponentially here
+      const sql = "SELECT x FROM y;" + "\n".repeat(50000) + "z";
+      const start = performance.now();
+      expect(() => validateSQL(sql, [])).not.toThrow();
+      expect(performance.now() - start).toBeLessThan(500);
     });
   });
 
@@ -205,6 +216,26 @@ describe("getDefaultIdentifierTypeForQuery", () => {
 
   it("returns the first declared identifier when no preference is given", () => {
     expect(getDefaultIdentifierTypeForQuery(query)).toBe("user_id");
+  });
+});
+
+describe("getMetricJoinIdentifierType", () => {
+  // Set up with session_id, which stays the query's legacy identifier.
+  const query = makeExposureQuery({
+    userIdType: "session_id",
+    userIdTypes: ["user_device_id"],
+  });
+
+  it("uses the identifier the experiment analyzes on over the legacy one", () => {
+    expect(
+      getMetricJoinIdentifierType(query, "user_device_id", undefined),
+    ).toBe("user_device_id");
+  });
+
+  it("uses the query's identifier when it isn't a data source assignment query", () => {
+    expect(getMetricJoinIdentifierType(null, undefined, "user_device_id")).toBe(
+      "user_device_id",
+    );
   });
 });
 
@@ -406,14 +437,35 @@ describe("getCopySourceIdentifierType", () => {
 
 describe("getHashAttributeIdentifierTypeMap", () => {
   it("maps each attribute to every identifier type linked to it", () => {
-    const map = getHashAttributeIdentifierTypeMap([
-      { userIdType: "user_id", attributes: ["id", "email"] },
-      { userIdType: "device_id", attributes: ["id"] },
-      { userIdType: "anonymous_id" },
-    ]);
+    const map = getHashAttributeIdentifierTypeMap({
+      type: "postgres",
+      settings: {
+        userIdTypes: [
+          { userIdType: "user_id", attributes: ["id", "email"] },
+          { userIdType: "device_id", attributes: ["id"] },
+          { userIdType: "anonymous_id" },
+        ],
+      },
+    } as unknown as DataSourceInterfaceWithParams);
     expect(map.get("id")).toEqual(["user_id", "device_id"]);
     expect(map.get("email")).toEqual(["user_id"]);
     expect(map.has("anonymous_id")).toBe(false);
+  });
+
+  it("links managed warehouse attributes by their identifier mapping", () => {
+    const map = getHashAttributeIdentifierTypeMap({
+      type: "growthbook_clickhouse",
+      settings: {
+        userIdTypes: [
+          { userIdType: "user_id" },
+          { userIdType: "device_id" },
+          { userIdType: "session_id" },
+        ],
+      },
+    } as unknown as DataSourceInterfaceWithParams);
+    expect(map.get("session_id")).toEqual(["session_id"]);
+    expect(map.get("anonymous_id")).toEqual(["device_id"]);
+    expect(map.get("id")).toEqual(["device_id"]);
   });
 });
 
@@ -514,16 +566,16 @@ describe("getDefaultIdentifierType", () => {
     ).toBe("anonymous_id");
   });
 
-  it("falls back to the first identifier when the hash attribute is ambiguous", () => {
+  it("prefers a linked identifier when the hash attribute links to several", () => {
     expect(
       getDefaultIdentifierType({
-        identifierTypes,
+        identifierTypes: ["user_id", "anonymous_id", "device_id"],
         hashAttributeIdentifierTypeMap: new Map([
-          ["id", ["user_id", "anonymous_id"]],
+          ["id", ["anonymous_id", "device_id"]],
         ]),
         hashAttribute: "id",
       }),
-    ).toBe("user_id");
+    ).toBe("anonymous_id");
   });
 
   it("ignores a stored identifier that is no longer selectable", () => {
@@ -1010,17 +1062,22 @@ describe("getInitialExposureQuery", () => {
   });
 });
 
-describe("getGA4ExposureTemplate", () => {
-  it("uses the Data Source's identifiers and the picked table", () => {
-    const template = getGA4ExposureTemplate(["device_id"]);
-    expect(template.columns.map((c) => c.column)).toContain("device_id");
-    const sql = template.getSql(
-      { path: "`proj.analytics_1.events_*`" } as Parameters<
-        typeof template.getSql
-      >[0],
-      "",
-    );
-    expect(sql).toContain("user_pseudo_id as device_id");
-    expect(sql).toContain("FROM\n  `proj.analytics_1.events_*`,");
+// GA4-specific helpers are covered in googleAnalytics4.test.ts.
+
+describe("getHashAttributeLinks", () => {
+  it("lists each attribute's selectable links and drops the rest", () => {
+    expect(
+      getHashAttributeLinks({
+        identifierTypes: ["user_id", "anonymous_id"],
+        hashAttributeIdentifierTypeMap: new Map([
+          ["id", ["anonymous_id"]],
+          ["company", ["org_id", "user_id"]],
+          ["device", ["device_id"]],
+        ]),
+      }),
+    ).toEqual([
+      { attribute: "id", identifierTypes: ["anonymous_id"] },
+      { attribute: "company", identifierTypes: ["user_id"] },
+    ]);
   });
 });

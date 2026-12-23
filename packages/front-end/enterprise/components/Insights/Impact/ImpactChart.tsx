@@ -6,7 +6,7 @@ import { useAppearanceUITheme } from "@/services/AppearanceUIThemeProvider";
 import {
   cssColorToHex,
   getChartThemeColors,
-} from "@/enterprise/components/ProductAnalytics/chart-theme";
+} from "@/components/DataViz/chart-theme";
 import Frame from "@/ui/Frame";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";

@@ -1,5 +1,4 @@
 @use "colors";
-@use "variables";
 @import "theme";
 
 // Bootstrap variable overrides must be loaded BEFORE Bootstrap
@@ -10,12 +9,141 @@
 // Bootstrap theme overrides must be loaded AFTER Bootstrap
 @import "_bootstrap-theme-overrides";
 
+// The app shell's sizes, read by the shell, the page frame
+// (components/Layout/PageFrame) and whatever pins under the header or fills
+// the window.
+:root {
+  // Keep in sync with HEADER_HEIGHT_PX in components/Layout/headerHeight.ts.
+  --header-height: 56px;
+  --sidebar-width: 240px;
+  // The header plus any bar pinned under it (--pinned-bar-height,
+  // pageTopOffset.ts): where sticky bars pin and what full-window pages
+  // leave room for.
+  --page-top-offset: calc(var(--header-height) + var(--pinned-bar-height, 0px));
+  // Keep in sync with AGENT_DOCK_MOTION_MS (AgentPanelContext.tsx).
+  --agent-dock-duration: 220ms;
+  --agent-dock-easing: cubic-bezier(0.22, 1, 0.36, 1);
+
+  // Sticky page tabs pin 1px under the header and any bar under it, to cover
+  // its edge. Keep in sync with components/Layout/pageTopOffset.ts.
+  --tabs-top: calc(var(--page-top-offset) - 1px);
+  // The experiment page's and the redesigned feature page's tab rows.
+  --tabs-bar-height: 45px;
+  --tabs-bottom: calc(var(--tabs-top) + var(--tabs-bar-height));
+
+  // The page's side padding steps with the window's width; past a 1680px page
+  // (beside the side nav) the content centers. Computed from the window, so
+  // classic scrollbars count toward the widths.
+  --page-nav-width: var(--sidebar-width);
+  --page-area-width: calc(
+    100vw - var(--page-nav-width) - var(--agent-rail-width, 0px)
+  );
+  // 16px, then 24px from a 768px and 32px from a 1180px window.
+  --page-padding-step: calc(
+    16px + clamp(0px, (100vw - 767px) * 1000, 8px) +
+      clamp(0px, (100vw - 1179px) * 1000, 8px)
+  );
+  // Content stops at 1616px, a 1680px page with its 32px sides, so a 1728px
+  // window (a 16" MacBook) never centers; past that the padding grows and
+  // centers it.
+  --page-max-width: 1616px;
+  --page-padding: max(
+    var(--page-padding-step),
+    (var(--page-area-width) - var(--page-max-width)) / 2
+  );
+  // From the header to a page's first item. Things that line up with that
+  // first item (the design system's and the config page's sidebars) read it
+  // too. 20px is the design's: Radix's scale has no step between 16px
+  // (--space-4) and 24px (--space-5), so it's a raw value.
+  --page-top-padding: 20px;
+  // Under a page's last item (Radix's --space-6, which :root can't read).
+  --page-bottom-padding: 32px;
+  // Page content looks odd when very wide. Components that frame page content
+  // read this too.
+  --page-content-max-width: 1340px;
+
+  --settings-nav-width: 256px;
+  --settings-nav-inset: 12px;
+  // The Settings nav's text on the page's left content edge, as every other
+  // page's, its items' fills hanging 8px outside it. The page starts past it.
+  --settings-nav-left: calc(
+    var(--page-nav-width) + var(--page-padding) - var(--settings-nav-inset)
+  );
+  --settings-layout-left: calc(
+    var(--settings-nav-left) + var(--settings-nav-width)
+  );
+  // Where General's section headings pin.
+  --settings-section-top: var(--page-top-offset);
+  // General's column of cards.
+  --settings-general-width: 920px;
+  // Settings pages' content, left-aligned on the page's padding.
+  --settings-content-max-width: 1240px;
+}
+// The new app shell (components/Layout/AppShell.tsx).
+html.app-shell-new {
+  --header-height: 44px;
+  // The page area, for `@container page` rules. Contained, a fixed overlay
+  // inside still positions against the viewport.
+  main.main {
+    container: page / inline-size;
+  }
+}
+html.app-sidebar-collapsed {
+  --sidebar-width: 48px;
+}
+// The side nav is a drawer from here down.
+@media (max-width: 1180px) {
+  :root {
+    --page-nav-width: 0px;
+  }
+  html.app-sidebar-collapsed {
+    --sidebar-width: 240px;
+  }
+}
+// The narrow Settings layout: the nav is a jump menu at the page's top
+// (SettingsPageTop), in a row pinned under the header, so the page starts at
+// the window's edge.
+@media (max-width: 1023px) {
+  :root {
+    --settings-jump-bar-height: 56px;
+    --settings-section-top: calc(
+      var(--page-top-offset) + var(--settings-jump-bar-height)
+    );
+    --settings-layout-left: 0px;
+  }
+}
+// The same layout when the docked AI panel leaves too little room
+// (SettingsNavContext), beside the side nav.
+:root.settings-narrow {
+  --settings-jump-bar-height: 56px;
+  --settings-section-top: calc(
+    var(--page-top-offset) + var(--settings-jump-bar-height)
+  );
+  --settings-layout-left: var(--page-nav-width);
+}
+
+// Set briefly by Sidebar.tsx when crossing 1180px or restoring a collapsed
+// sidebar, so the layout switches without animating.
+html.app-motion-off,
+html.app-motion-off *,
+html.app-motion-off *::before,
+html.app-motion-off *::after {
+  transition: none !important;
+}
+html.app-drawer-open,
+html.app-drawer-open body {
+  overflow: hidden;
+}
+
 main {
-  padding-top: 56px;
+  padding-top: var(--header-height);
 }
 
 body {
   -webkit-font-smoothing: antialiased;
+  // No browser box flashed over what's tapped, as Radix does for its own
+  // controls: a control shows its own pressed state.
+  -webkit-tap-highlight-color: transparent;
   background-color: var(--background-color);
   color: var(--text-color-main);
   &.no-scroll {
@@ -45,23 +173,31 @@ body {
   z-index: 990;
 }
 
-:root {
-  --settings-sidebar-width: 240px;
-  --settings-nav-width: 256px;
-  --settings-nav-inset: 12px;
-  --settings-layout-left: calc(
-    var(--settings-sidebar-width) + var(--settings-nav-width) +
-      var(--settings-nav-inset)
-  );
-}
-// Matches the sub nav's breakpoint: without it, content only clears the sidebar.
-@media (max-width: 1399px) {
-  :root {
-    --settings-layout-left: var(--settings-sidebar-width);
-  }
-}
 .main {
-  padding-left: 240px;
+  padding-left: var(--sidebar-width);
+  padding-right: var(--agent-rail-width, 0px);
+  // Only the new sidebar changes width.
+  html.app-shell-new & {
+    transition:
+      padding-left 200ms ease,
+      padding-right var(--agent-dock-duration) var(--agent-dock-easing);
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
+  }
+  html.agent-dock-motion & {
+    transition:
+      padding-left var(--agent-dock-duration) var(--agent-dock-easing),
+      padding-right var(--agent-dock-duration) var(--agent-dock-easing);
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
+  }
+  html.agent-dock-resizing & {
+    transition: none;
+  }
   &.settings-layout {
     padding-left: var(--settings-layout-left);
   }
@@ -87,13 +223,9 @@ body {
     padding: 15px;
   }
 }
+
 .contents {
   padding: 15px;
-}
-:root {
-  // Page content looks odd when very wide. Components that frame page content
-  // read this too.
-  --page-content-max-width: 1340px;
 }
 .pagecontents {
   max-width: var(--page-content-max-width);
@@ -143,10 +275,6 @@ pre {
   &.lg {
     font-size: 13px;
   }
-}
-
-.power-analysis-params {
-  background-color: var(--background-primary-light);
 }
 
 .power-analysis-row {
@@ -534,14 +662,84 @@ pre {
 // room is padding inside it, so this adds no scroll.
 .main.experiment,
 .main.bandit,
-.main.holdout {
+.main.holdout,
+// Pages built on the details panel's column.
+.main:has(.details-column) {
   min-height: 100vh;
   // Runs the window's full width: every page-width limit inside reads this.
   --page-content-max-width: none;
-  // Beside the details panel, the content caps and centers once there's room.
-  .experiment-column {
-    --page-content-max-width: 1600px;
+  .experiment-column,
+  .details-column {
+    // Select menus fit their options, at least as wide as their field, and
+    // past it by no more than 20rem, so they stay off the window's edge.
+    .gb-select__menu,
+    .gb-multi-select__menu {
+      max-width: max(100%, 20rem);
+    }
   }
+  // The column beside the details panel carries the tabs' gutter
+  // (DetailsPanel.module.scss), so a tab's own container adds none.
+  .details-column .contents {
+    padding-left: 0;
+    padding-right: 0;
+  }
+  // Nor under it, where the column's own bottom spacing starts.
+  .details-column > .contents:last-child {
+    padding-bottom: 0;
+  }
+}
+
+.radix-themes {
+  // A page title's line, a step shorter on a phone, where the title is a size
+  // smaller (EditableTitle). Here, not on :root, where Radix's heading tokens
+  // aren't defined.
+  --page-title-line-height: var(--heading-line-height-7);
+  @media (max-width: 767px) {
+    --page-title-line-height: var(--heading-line-height-6);
+  }
+  // The whole page's background, which the page and anything pinned over it
+  // read.
+  --page-bg: var(--color-background);
+  // The app header's alone. It follows the page's unless a rule below says
+  // otherwise.
+  --header-bg: var(--page-bg);
+  --agent-panel-bg: var(--color-panel-solid);
+  // The dashboard editor's canvas and top bar
+  // (DashboardWorkspace.module.scss), which cover the app.
+  --workspace-canvas-bg: var(--color-background);
+  --workspace-bar-bg: var(--surface-background-color);
+  // Experiment and metric pages are the panel color (white, dark in dark mode)
+  // from top to bottom, so the header is too.
+  &:has(> .main:is(.experiment, .bandit, .holdout, .fact-metrics, .metric)),
+  &:has(.public:is(.experiment, .bandit, .holdout)) {
+    --page-bg: var(--color-panel-solid);
+  }
+  // So is every page in the new app shell.
+  html.app-shell-new & {
+    --page-bg: var(--color-panel-solid);
+    --agent-panel-bg: var(--slate-2);
+    --workspace-canvas-bg: var(--slate-2);
+    --workspace-bar-bg: var(--color-panel-solid);
+  }
+  html.app-shell-new.dark-theme & {
+    --agent-panel-bg: var(--color-background);
+    --workspace-canvas-bg: var(--color-background);
+  }
+  // A page that keeps its own background but starts with a panel-colored bar
+  // running up under the header (DetailsPageHeader.tsx): only the header
+  // changes, to match that bar.
+  &:has([data-header-bg="panel"]) {
+    --header-bg: var(--color-panel-solid);
+  }
+}
+// The bar itself, painted by the same attribute that sets the header's color.
+[data-header-bg="panel"] {
+  background-color: var(--color-panel-solid);
+}
+
+// The root Radix theme already fills the viewport on short pages.
+html.app-shell-new .radix-themes[data-is-root-theme="true"] {
+  background-color: var(--page-bg);
 }
 
 // Same reason as above, but interleaving keeps the default content width: it
@@ -554,10 +752,12 @@ pre {
 .main.bandit,
 .main.holdout,
 .main.interleaving,
+.main.fact-metrics,
+.main.metric,
 .public.experiment,
 .public.bandit,
 .public.holdout {
-  background-color: var(--color-panel-solid);
+  background-color: var(--page-bg);
   .experiment-header {
     .border {
       border-bottom: 1px solid var(--border-color-200);
@@ -565,100 +765,192 @@ pre {
   }
   .experiment-tabs {
     // Sticky, so it has to match the page it scrolls over.
-    background-color: var(--color-panel-solid);
-    // NB: Keep top and height in sync with components/Layout/constants.ts
-    // also, make sure shared reports & shared experiments look good
-    top: 55px;
-    height: 40px;
-    transition: 150ms all;
+    background-color: var(--page-bg);
+    position: sticky;
+    // Over sticky table headers (900), under the demo datasource banner (940).
+    z-index: 930;
+    // NB: make sure shared reports & shared experiments look good
+    top: var(--tabs-top);
+    height: var(--tabs-bar-height);
     // The underline belongs to the whole row, so it runs the page's full
     // width, past the tab list and under anything beside it.
     box-shadow: inset 0 -1px 0 0 var(--gray-a5);
     .rt-BaseTabList {
       box-shadow: none;
     }
+    > .container-fluid {
+      height: 100%;
+    }
     .header-tabs {
       flex-wrap: nowrap;
-      .date-dropdown {
-        text-align: right;
-        .dropdown-toggle {
-          white-space: normal;
-        }
-        @media (max-width: 750px) {
-          font-size: 10px;
-          max-width: 140px;
-        }
+      height: 100%;
+      // Tabs as tall as the row, so their labels centre with what's beside
+      // them and the active underline lands on the row's.
+      .rt-BaseTabList {
+        --tab-height: var(--tabs-bar-height);
       }
-      .users {
-        text-align: right;
-        @media (max-width: 500px) {
-          margin-right: 0;
-          padding: 0 !important;
-        }
-      }
-      .experiment-date-range {
-        position: absolute;
-        right: 0;
-        height: 100%;
-        display: flex;
-        align-items: center;
-        text-align: right;
-        font-size: 12px;
-        @media (max-width: 750px) {
-          max-width: 100px;
-          font-size: 11px;
-          line-height: 1.25;
-          margin-right: 0 !important;
-          padding: 0 !important;
-        }
-        @media (max-width: 500px) {
-          display: none;
-        }
-      }
-    }
-    &.pinned {
-      position: sticky;
-      z-index: 930;
     }
   }
   .analysis-settings-top {
     background-color: var(--color-panel-translucent);
   }
 }
-.tabwrap.sticky {
+// The tab row of a page built on the details panel, which a revision status bar
+// may follow.
+.details-tabs {
+  // White, as the header above it is, over the page's violet.
+  background-color: var(--color-panel-solid);
   position: sticky;
-  z-index: 830;
-
-  &.pinned {
-    background-color: var(--color-surface-solid);
-    // ensure no shadow bleeds above component, otherwise noticeable when scrolling quickly
-    box-shadow:
-      0 1px 2px rgba(0, 0, 0, 0.1),
-      0 4px 4px rgba(0, 0, 0, 0.025);
-    .header-tabs .tab-wrapper {
-      overflow: hidden;
-    }
+  // Over sticky table headers (900), under the demo datasource banner (940).
+  z-index: 930;
+  top: var(--tabs-top);
+  .header-tabs {
+    height: var(--tabs-bar-height);
+    // Tabs as tall as the row, so their labels centre with what's beside
+    // them and the active underline lands on the row's.
     .rt-BaseTabList {
-      box-shadow: none !important;
+      --tab-height: var(--tabs-bar-height);
     }
   }
+  // The underline belongs to the whole row, so it meets the details panel's
+  // border, past the tab list and under anything beside it.
+  box-shadow: inset 0 -1px 0 0 var(--gray-a5);
+  .rt-BaseTabList {
+    box-shadow: none;
+  }
 }
-.feature-tabs {
-  background-color: var(--color-background);
-  // NB: Keep top and height in sync with components/Layout/constants.ts
-  top: 55px;
-  height: 40px;
-  transition: 150ms all;
-
-  &.pinned {
-    position: sticky;
-    z-index: 930;
-    // ensure no shadow bleeds above component, otherwise noticeable when scrolling quickly
-    box-shadow:
-      0 1px 2px rgba(0, 0, 0, 0.1),
-      0 4px 4px rgba(0, 0, 0, 0.025);
-    .rt-BaseTabList {
-      box-shadow: none !important;
+// The viewed revision's status bar pins under the tab row. On a phone it
+// scrolls with the page, leaving the screen to the content.
+.details-status-bar {
+  position: sticky;
+  top: var(--tabs-bottom);
+  z-index: 929;
+  @media (max-width: 767px) {
+    position: static;
+  }
+}
+// Narrow, the revision picker takes a row of its own under the tabs, so the
+// tabs keep the width their names need.
+@media (max-width: 767px) {
+  // A step shorter, with the tabs a step smaller.
+  :root {
+    --tabs-bar-height: 40px;
+  }
+  // Content pinned under the tabs clears the picker's row too.
+  :root:has(.details-tabs .header-tabs-picker) {
+    --tabs-bottom: calc(var(--tabs-top) + var(--tabs-bar-height) + 46px);
+  }
+  .details-tabs .header-tabs {
+    height: auto;
+    flex-wrap: wrap;
+  }
+  // A step smaller, as the title is: lg to md, and md to sm.
+  .header-tabs .rt-BaseTabList.rt-r-size-3 {
+    font-size: var(--font-size-2);
+    letter-spacing: var(--letter-spacing-2);
+    --tab-padding-x: var(--space-1);
+  }
+  .feature-rules-tabs.rt-BaseTabList {
+    font-size: var(--font-size-1);
+    line-height: var(--line-height-1);
+    letter-spacing: var(--letter-spacing-1);
+    --tab-height: var(--space-6);
+    --tab-padding-x: var(--space-1);
+    --tab-inner-padding-x: var(--space-1);
+    --tab-inner-padding-y: calc(var(--space-1) * 0.5);
+    --tab-inner-border-radius: var(--radius-1);
+  }
+  // The title's buttons wrap under the name once it and its badges don't
+  // fit beside them, which stacks the bar.
+  .details-title-row {
+    flex-wrap: wrap;
+    > .details-title {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    > :not(.details-title) {
+      margin-left: auto;
+    }
+  }
+  // Once the buttons don't fit beside the name (useStackedTitleBar), they
+  // take the full width under it; the menu stays at the top right.
+  .details-title-bar[data-stacked] {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--space-2) !important;
+    > .details-title-row {
+      display: contents;
+    }
+    .details-title {
+      grid-area: 1 / 1;
+    }
+    .details-title-row > :not(.details-title) {
+      grid-area: 2 / 1 / 3 / -1;
+      margin-left: 0;
+    }
+    // Hangs from the title's row without heightening it, so what's under the
+    // name sits close.
+    > .details-title-menu {
+      grid-area: 1 / 2;
+      align-items: flex-start !important;
+      height: 0 !important;
+    }
+  }
+  // Badges can render nothing; then their line takes no room, nor does the
+  // row under the name if nothing else is on it.
+  .details-badge-line:not(:has(.details-badges *)):not(:has(.details-aside)),
+  .details-title-side:not(:has(.details-badges *)):not(
+      :has(.details-title-buttons)
+    ):not(:has(.details-aside)) {
+    display: none !important;
+  }
+  // On a phone, buttons span their row, sharing it evenly; links, text-only
+  // ghost buttons and a split button's menu or icon segment keep their size.
+  // Each wrapper on the way to a button grows too. Wider, they keep their
+  // size, the title's beside the name.
+  @media (max-width: 479px) {
+    .details-title-buttons {
+      flex: 1 1 100%;
+      margin-right: 0 !important;
+      border-right: 0 !important;
+    }
+    .phone-full-width-buttons {
+      :has(.rt-BaseButton:not(.rt-variant-ghost)) {
+        display: flex;
+        flex: 1 1 0;
+        min-width: 0;
+        margin-left: 0;
+      }
+      .rt-BaseButton:not(.rt-variant-ghost) {
+        flex: 1 1 0;
+      }
+      .rt-SplitButton > .rt-SplitButtonMiddle,
+      .rt-SplitButton > .rt-SplitButtonRight {
+        flex: 0 0 auto;
+        .rt-BaseButton {
+          flex: 0 0 auto;
+          min-width: 44px;
+        }
+      }
+    }
+  }
+  // The buttons at either end put their icons on the content's edges, as the
+  // menu button does, their boxes reaching past them.
+  .details-page-menu,
+  .header-tabs-toggle {
+    margin-right: calc(-1 * var(--space-2)) !important;
+  }
+  .header-tabs-toggle-left {
+    margin-left: calc(-1 * var(--space-2)) !important;
+  }
+  // A hair wider than the row, so it never shares the tabs' line (they grow
+  // from zero, so they'd get none), then shrunk to fit its own.
+  .details-tabs .header-tabs-picker {
+    order: 1;
+    flex: 1 1 calc(100% + 1px);
+    margin: var(--space-2) 0 !important;
+    > * {
+      width: 100% !important;
     }
   }
 }
@@ -683,28 +975,6 @@ pre {
   }
   @media (max-width: 900px) {
     overflow-x: auto;
-  }
-}
-
-// Wide config tables (the field editor + the usage tables on the config page).
-// Same trade-off as .experiment-results-wrapper: an `overflow-x` ancestor breaks
-// a document-sticky header AND would clip the inline edit-field dropdowns, so we
-// only enable x-scroll once the viewport is too narrow to show the table without
-// squeezing/truncating, and drop the sticky header at that same breakpoint.
-// Above it there is no scroll container (header sticks, dropdowns aren't
-// clipped); below it we trade the sticky header for horizontal scroll. Viewport
-// (not container) query on purpose — a container-query ancestor would establish a
-// containing block that re-clips the `position: fixed` react-select menus.
-// Keep the breakpoint in the two rules in sync.
-.config-table-scroll {
-  @media (max-width: 1400px) {
-    overflow-x: auto;
-  }
-}
-.config-table-sticky-header {
-  position: sticky;
-  @media (max-width: 1400px) {
-    position: static;
   }
 }
 
@@ -781,7 +1051,7 @@ pre {
     &.axis-col {
       &:not(.noStickyHeader) {
         position: sticky;
-        top: 95px;
+        top: var(--tabs-bottom);
         // A scrolling wrapper would pin it to the wrapper, not the page.
         .overflowing & {
           position: static;
@@ -916,12 +1186,7 @@ pre {
 main.main {
   &.report {
     .experiment-results th.axis-col {
-      top: 55px;
-    }
-  }
-  &.public.experiment {
-    .experiment-results th.axis-col {
-      top: 95px;
+      top: calc(var(--page-top-offset) - 1px);
     }
   }
   .select-dropdown-underline {
@@ -1037,6 +1302,11 @@ main.main {
       transition: all 0.3s cubic-bezier(0.685, 0.0473, 0.346, 1);
     }
     opacity: 0;
+
+    // Touch screens have no hover, so it would never show.
+    @media (hover: none) {
+      opacity: 1;
+    }
   }
   &:hover {
     .show-target {
@@ -1125,20 +1395,6 @@ main.main {
     td,
     th {
       vertical-align: top;
-    }
-  }
-
-  .dark-theme &.decision-criteria-table {
-    tbody {
-      tr {
-        background-color: #1b2339;
-        td {
-          color: var(--text-color-main);
-        }
-      }
-    }
-    .hover-highlight:hover {
-      background-color: rgba(124, 69, 234, 0.06);
     }
   }
 }
@@ -1248,7 +1504,10 @@ main.main {
 
 .pagination-area {
   border-top: 1px solid var(--border-color-300);
-  padding: 10px;
+  // The space under the links is a margin, so a bar that ends the page
+  // collapses into the page's bottom spacing instead of adding to it.
+  padding: 10px 10px 0;
+  margin-bottom: 10px;
 
   .pagination {
     .page-item {
@@ -1359,63 +1618,6 @@ main.main {
   position: relative;
   top: 1px;
 }
-.paged-modal-default {
-  justify-content: space-between;
-  flex-wrap: wrap;
-  font-size: 14px;
-  font-weight: 600;
-  padding: 0;
-  a {
-    color: var(--text-color-main);
-  }
-  .step {
-    white-space: nowrap;
-    width: 100%;
-
-    .step-number {
-      display: inline-block;
-      text-align: center;
-      margin: 0 4px;
-      background-color: rgba(colors.$highlight-purple, 0.15);
-      width: 24px;
-      height: 24px;
-      line-height: 24px;
-    }
-    &.active {
-      .step-number {
-        background-color: var(--step-color);
-        color: var(--text-color-on-bright);
-      }
-    }
-    &.completed {
-      .step-number {
-        background-color: var(--step-completed-background);
-        color: var(--step-completed-color);
-      }
-    }
-  }
-}
-@media only screen and (min-width: 502px) {
-  .paged-modal-default {
-    padding: 0 0;
-    flex-wrap: inherit;
-    .step {
-      &:not(:last-of-type)::after {
-        content: "";
-        display: inline-block;
-        width: 100%;
-        border-bottom: 1px dashed var(--step-color);
-        height: 1px;
-      }
-      &.completed:not(:last-of-type)::after {
-        border-bottom: 1px solid var(--step-color);
-      }
-      &:last-of-type {
-        width: auto !important;
-      }
-    }
-  }
-}
 .modal {
   label:not(.rt-Text) {
     color: var(--text-color-main);
@@ -1423,19 +1625,6 @@ main.main {
     strong,
     b {
       font-weight: 800;
-    }
-  }
-}
-
-.app-sidebar-header {
-  .selected {
-    background-color: colors.$purple;
-  }
-  .divider {
-    margin-top: 9px;
-    border-top: 1px solid rgba(0, 0, 0, 0.5);
-    a {
-      border-top: 1px solid rgba(255, 255, 255, 0.1);
     }
   }
 }
@@ -2202,7 +2391,8 @@ main.main {
   }
 }
 
-@media (min-width: 992px) {
+// Only where something can hover; touch screens would never show them.
+@media (min-width: 992px) and (hover: hover) {
   .tr-hover {
     visibility: hidden;
   }
@@ -2976,49 +3166,6 @@ html {
   }
 }
 
-.new-share {
-  .scrolly {
-    max-height: 40vh;
-    overflow-y: auto;
-  }
-  .selected-area {
-    background-color: rgba(27, 103, 235, 0.036);
-  }
-  .shared-exp-div {
-    border: 1px solid var(--border-color-300);
-    background-color: var(--surface-background-color);
-
-    &:hover {
-      .delete-exp {
-        visibility: visible;
-      }
-    }
-  }
-  .drag-handle {
-    color: rgb(194, 194, 194);
-    svg path {
-      stroke: #bbb;
-    }
-  }
-  .checkmark {
-    color: #fff;
-    visibility: hidden;
-  }
-  .delete-exp {
-    visibility: hidden;
-  }
-  tr {
-    transition: all 0.5s cubic-bezier(0.685, 0.0473, 0.346, 1);
-  }
-  .selected {
-    background-color: rgba(30, 181, 98, 0.139);
-    .checkmark {
-      color: rgb(30, 181, 98);
-      visibility: visible;
-    }
-  }
-}
-
 .new-presentations {
   .metainfo {
     font-size: 0.8em;
@@ -3191,10 +3338,11 @@ html {
 }
 // Settings pages: card and table styling from the design.
 .main.settings-layout {
+  // The page frame pads Settings pages, so their container only caps them.
   .container-fluid.pagecontents {
     margin-left: 0;
-    max-width: 1240px;
-    padding: 28px 40px;
+    max-width: var(--settings-content-max-width);
+    padding: 0;
   }
   .appbox {
     border-radius: 8px;
@@ -3228,19 +3376,17 @@ html {
       font-size: 13px;
     }
     .rt-TableBody .rt-TableRow:hover {
-      background-color: var(--slate-a2);
+      // Also a variable: a pinned cell is opaque, so it paints the row's
+      // tint itself (ui/Table.module.scss).
+      --table-row-hover-tint: var(--slate-a2);
+      background-color: var(--table-row-hover-tint);
     }
   }
 }
 
 @media (max-width: 1180px) {
-  .main,
-  .main.settings-layout {
+  .main {
     padding-left: 0;
-    padding-top: 60px;
-  }
-  .sidebar.open {
-    left: 0;
   }
 }
 
@@ -3822,11 +3968,10 @@ input:disabled {
 }
 
 // Ace Editor theme overrides
-.ace_editor {
-  background-color: var(--color-background) !important;
-}
-.ace_editor .ace_gutter {
-  background: var(--color-panel-solid) !important;
+// Ace's "…" edit menu for touch screens, over the code beside the cursor.
+// Important over the display Ace sets inline.
+.ace_mobile-menu {
+  display: none !important;
 }
 .ace_editor.ace_autocomplete {
   width: 500px !important;
@@ -4003,20 +4148,6 @@ input:disabled {
   }
 }
 
-// For absolute or fixed containers that should position themselves after the sidebar
-.sidebarLeft {
-  left: variables.$sidebarwidth;
-}
-// Conditionally add these classes based on the SidebarOpenProvider
-@media (max-width: 1180px) {
-  .sidebarLeftOpen {
-    left: variables.$sidebarwidth !important;
-  }
-  .sidebarLeftClosed {
-    left: 0 !important;
-  }
-}
-
 .rr-player {
   float: none !important;
   box-shadow: none !important;
@@ -4134,11 +4265,48 @@ input:disabled {
   background: var(--accent-9) !important;
 }
 
-// Every help launcher rises above a bottom bar the same way (see
-// useBottomBarClearance): our own, and Pylon's bubble and chat window. A margin
-// lifts each one from where it already sits, so no launcher's offsets are restated.
-.help-launcher,
+// Pylon's bubble and chat window rise above a bottom bar (see
+// useBottomBarClearance). A margin lifts each from where it already sits, so
+// Pylon's offsets aren't restated.
 .PylonChat-bubbleFrameContainer,
 .PylonChat-chatWindowFrameContainer {
   margin-bottom: var(--bottom-bar-clearance, 0px) !important;
+}
+
+// Radix dialogs have no z-index, so Pylon's would put its bubble above them.
+:root:has(.rt-BaseDialogContent) {
+  [class^="PylonChat"] {
+    z-index: auto !important;
+  }
+}
+
+// View transitions (services/viewTransition) run briskly.
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: 150ms;
+}
+// A metric page section clips to its changing height, so its taller state
+// doesn't paint over the sections below while it grows.
+::view-transition-group(metric-section-details),
+::view-transition-group(metric-section-definition),
+::view-transition-group(metric-section-slices),
+::view-transition-group(metric-section-advanced) {
+  overflow: clip;
+}
+
+@import "../components/Layout/legacy/shell-globals";
+
+// The new-dashboard input glides between its Build and Ask places while the rest cross-fades.
+::view-transition-group(dashboard-composer),
+::view-transition-old(dashboard-composer),
+::view-transition-new(dashboard-composer) {
+  animation-duration: 450ms;
+  animation-timing-function: ease-in-out;
+}
+
+// A drag handle (dnd-kit's sortable attributes) keeps the touch for its drag;
+// otherwise a phone scrolls the page instead and cancels the drag.
+[aria-roledescription="sortable"] {
+  touch-action: none;
 }

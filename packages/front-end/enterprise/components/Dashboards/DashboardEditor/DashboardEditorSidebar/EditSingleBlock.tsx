@@ -87,7 +87,7 @@ import {
 import RadioGroup from "@/ui/RadioGroup";
 import Callout from "@/ui/Callout";
 import { useIncrementalRefresh } from "@/hooks/useIncrementalRefresh";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
 import {
@@ -189,6 +189,8 @@ function isBlockIncomplete(
 interface Props {
   projects: string[];
   dashboardId: string;
+  // Queries a published version uses: an edit saves a copy for the draft.
+  publishedSavedQueryIds?: string[];
   experiment: ExperimentInterfaceStringDates | null;
   dashboardGlobalControls?: DashboardInterface["globalControls"];
   cancel: () => void;
@@ -289,6 +291,7 @@ function toggleBlockConfigItem(
 
 export default function EditSingleBlock({
   dashboardId,
+  publishedSavedQueryIds,
   experiment,
   dashboardGlobalControls,
   cancel,
@@ -805,13 +808,13 @@ export default function EditSingleBlock({
   return (
     <>
       {savedQuery && showDeleteSavedQueryConfirmation && (
-        <Modal
+        <ModalStandard
           trackingEventModalType=""
-          header={"Delete Saved Query?"}
+          header="Delete Saved Query?"
           close={() => setShowDeleteSavedQueryConfirmation(false)}
           open={true}
           cta="Delete"
-          submitColor="danger"
+          ctaColor="red"
           submit={async () => {
             await apiCall(`/saved-queries/${savedQuery.id}`, {
               method: "DELETE",
@@ -821,10 +824,9 @@ export default function EditSingleBlock({
             }
             mutateQueries();
           }}
-          increasedElevation={true}
         >
-          Are you sure? This action cannot be undone.
-        </Modal>
+          <Text as="p">Are you sure? This action cannot be undone.</Text>
+        </ModalStandard>
       )}
       {sqlExplorerModalProps && (
         <SqlExplorerModal
@@ -835,6 +837,10 @@ export default function EditSingleBlock({
           initial={sqlExplorerModalProps.initial}
           projects={projects}
           id={sqlExplorerModalProps.savedQueryId}
+          saveAsCopy={
+            !!sqlExplorerModalProps.savedQueryId &&
+            publishedSavedQueryIds?.includes(sqlExplorerModalProps.savedQueryId)
+          }
           dashboardId={dashboardId}
           onSave={async ({
             savedQueryId,
@@ -1262,7 +1268,6 @@ export default function EditSingleBlock({
                               }
                               prompt="Type to search..."
                               closeMenuOnSelect={false}
-                              autoFocus={false}
                               creatable={false}
                               customClassName="multiselect-unfixed"
                               tagOptions={metricTagOptions.map((tag) => ({

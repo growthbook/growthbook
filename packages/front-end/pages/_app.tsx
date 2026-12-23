@@ -7,7 +7,7 @@ import "@/styles/global.scss";
 import { AppProps } from "next/app";
 import Head from "next/head";
 import clsx from "clsx";
-import React, { Fragment, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { GrowthBookProvider } from "@growthbook/growthbook-react";
 import { growthbookTrackingPlugin } from "@growthbook/growthbook/plugins";
 import { Inter } from "next/font/google";
@@ -31,26 +31,26 @@ import {
   isTelemetryEnabled,
 } from "@/services/env";
 import LoadingOverlay from "@/components/LoadingOverlay";
-import "diff2html/bundles/css/diff2html.min.css";
 import "react-grid-layout/css/styles.css";
-import Layout from "@/components/Layout/Layout";
+import { AppShellGate, AppShellLayout } from "@/components/Layout/AppShell";
 import { AppearanceUIThemeProvider } from "@/services/AppearanceUIThemeProvider";
 import TopNavLite from "@/components/Layout/TopNavLite";
 import GetStartedProvider from "@/services/GetStartedProvider";
 import GuidedGetStartedBar from "@/components/Layout/GuidedGetStartedBar";
-import LayoutLite from "@/components/Layout/LayoutLite";
 import { growthbook } from "@/services/utils";
 import { UserContextProvider, useUser } from "@/services/UserContext";
 import { SidebarOpenProvider } from "@/components/Layout/SidebarOpenProvider";
 import { SettingsNavProvider } from "@/components/Layout/SettingsNavContext";
 import { SettingsFormProvider } from "@/components/GeneralSettings/SettingsFormProvider";
 import { isSettingsRoute } from "@/components/Layout/sidebarNav";
+import PageFrame from "@/components/Layout/PageFrame";
 import { HoverTooltipProvider } from "@/hooks/useHoverTooltip";
 import { FeatureHealthStatesProvider } from "@/hooks/useFeatureHealthStates";
 import { CommandPaletteLauncher } from "@/components/CommandPalette/CommandPalette";
 import AgentLauncher from "@/components/Agent/AgentLauncher";
 import { AgentPanelProvider } from "@/components/Agent/AgentPanelContext";
 import Callout from "@/ui/Callout";
+import { TooltipProvider } from "@/ui/Tooltip";
 
 // Make useLayoutEffect isomorphic (for SSR)
 if (typeof window === "undefined") React.useLayoutEffect = React.useEffect;
@@ -75,6 +75,7 @@ type ModAppProps = AppProps & {
     progressiveAuthTopNav?: boolean;
     noLoadingOverlay?: boolean;
     mainClassName?: string;
+    noPageWrapper?: boolean;
   };
 };
 
@@ -133,8 +134,6 @@ function App({
   const liteLayout = Component.liteLayout || false;
   const noLoadingOverlay = Component.noLoadingOverlay || false;
   const inSettings = isSettingsRoute(router.route);
-  // The Settings draft only exists while inside Settings; leaving unmounts it.
-  const SettingsForm = inSettings ? SettingsFormProvider : Fragment;
 
   const { orgId } = useAuth();
 
@@ -158,7 +157,7 @@ function App({
       eventFilter: (event) => {
         // Wait for account plan to load before sending events
         // When the plan does load, the app will re-render, so no events will be lost
-        if (event.attributes.accountPlan === "loading") return false;
+        if (event.attributes.accountPlan === null) return false;
         return true;
       },
       dedupeKeyAttributes: ["id", "organizationId"],
@@ -166,8 +165,10 @@ function App({
   }, [ready]);
 
   useEffect(() => {
-    // Load feature definitions JSON from GrowthBook API
-    growthbook.init({ streaming: true }).catch(() => {
+    // Load feature definitions JSON from GrowthBook API. The timeout settles a
+    // fetch that hangs, so pages waiting on flags (the feature page's A/B
+    // test) stop waiting once rather than on every visit.
+    growthbook.init({ streaming: true, timeout: 3000 }).catch(() => {
       console.log("Failed to fetch GrowthBook feature definitions");
     });
   }, []);
@@ -212,98 +213,108 @@ function App({
     );
   };
 
+  const page = <Component {...{ ...pageProps, envReady: ready }} />;
+  const framedPage =
+    Component.noPageWrapper || liteLayout ? (
+      page
+    ) : (
+      <PageFrame settings={inSettings}>{page}</PageFrame>
+    );
+
   return (
     <>
       <GlobalFontStyles />
       <Head>
         <title>GrowthBook</title>
         <meta name="robots" content="noindex, nofollow" />
+        {/* At its own scale on a phone: iOS otherwise zooms out to fit
+            anything wider than the screen. */}
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
       </Head>
       <AppearanceUIThemeProvider>
         <RadixTheme>
-          {ready || noLoadingOverlay ? (
-            <HoverTooltipProvider>
-              <SidebarOpenProvider>
-                <GrowthBookProvider growthbook={growthbook}>
-                  <div id="portal-root" />
-                  {preAuth || progressiveAuth ? (
-                    renderPreAuth()
-                  ) : (
-                    <PageHeadProvider>
-                      <AuthProvider>
-                        <ProtectedPage
-                          organizationRequired={organizationRequired}
-                        >
-                          {organizationRequired ? (
-                            <GetStartedProvider>
-                              <DefinitionsProvider>
-                                <FeatureHealthStatesProvider>
-                                  <AgentPanelProvider>
-                                    <SettingsNavProvider>
-                                      <SettingsForm>
-                                        {liteLayout ? (
-                                          <LayoutLite />
-                                        ) : (
-                                          <Layout />
-                                        )}
-                                        <CommandPaletteLauncher />
-                                        <AgentLauncher />
-                                        <main
-                                          className={clsx("main", parts[0], {
-                                            "settings-layout": inSettings,
-                                          })}
-                                        >
-                                          <OrgSuspendedBannerContainer />
-                                          <OrganizationMessagesContainer />
-                                          <DemoDataSourceGlobalBannerContainer />
-                                          <NPSSurvey />
-                                          <OrgPageContent>
-                                            <GuidedGetStartedBar />
-                                            <DefinitionsGuard>
-                                              <Component
-                                                {...{
-                                                  ...pageProps,
-                                                  envReady: ready,
-                                                }}
-                                              />
-                                            </DefinitionsGuard>
-                                          </OrgPageContent>
-                                        </main>
-                                      </SettingsForm>
-                                    </SettingsNavProvider>
-                                  </AgentPanelProvider>
-                                </FeatureHealthStatesProvider>
-                              </DefinitionsProvider>
-                            </GetStartedProvider>
-                          ) : (
-                            <div>
-                              <TopNavLite />
-                              <main className="container">
-                                <Component
-                                  {...{ ...pageProps, envReady: ready }}
-                                />
-                              </main>
-                            </div>
-                          )}
-                        </ProtectedPage>
-                      </AuthProvider>
-                    </PageHeadProvider>
-                  )}
-                </GrowthBookProvider>
-              </SidebarOpenProvider>
-            </HoverTooltipProvider>
-          ) : error ? (
-            <Container mt="9">
-              <Callout status="error">
-                Error Initializing GrowthBook:
-                <br />
-                <br />
-                {error}
-              </Callout>
-            </Container>
-          ) : (
-            <LoadingOverlay />
-          )}
+          <TooltipProvider>
+            {ready || noLoadingOverlay ? (
+              <HoverTooltipProvider>
+                <SidebarOpenProvider>
+                  <GrowthBookProvider growthbook={growthbook}>
+                    <div id="portal-root" />
+                    {preAuth || progressiveAuth ? (
+                      renderPreAuth()
+                    ) : (
+                      <PageHeadProvider>
+                        <AuthProvider>
+                          <ProtectedPage
+                            organizationRequired={organizationRequired}
+                          >
+                            {organizationRequired ? (
+                              <GetStartedProvider>
+                                <DefinitionsProvider>
+                                  <FeatureHealthStatesProvider>
+                                    <AgentPanelProvider>
+                                      <SettingsNavProvider>
+                                        <AppShellGate inSettings={inSettings}>
+                                          <AppShellLayout lite={liteLayout} />
+                                          <CommandPaletteLauncher />
+                                          <AgentLauncher />
+                                          <main
+                                            className={clsx("main", parts[0], {
+                                              "settings-layout": inSettings,
+                                            })}
+                                          >
+                                            <OrgSuspendedBannerContainer />
+                                            <OrganizationMessagesContainer />
+                                            <DemoDataSourceGlobalBannerContainer />
+                                            <NPSSurvey />
+                                            <OrgPageContent>
+                                              <GuidedGetStartedBar />
+                                              <DefinitionsGuard>
+                                                {inSettings ? (
+                                                  <SettingsFormProvider>
+                                                    {framedPage}
+                                                  </SettingsFormProvider>
+                                                ) : (
+                                                  framedPage
+                                                )}
+                                              </DefinitionsGuard>
+                                            </OrgPageContent>
+                                          </main>
+                                        </AppShellGate>
+                                      </SettingsNavProvider>
+                                    </AgentPanelProvider>
+                                  </FeatureHealthStatesProvider>
+                                </DefinitionsProvider>
+                              </GetStartedProvider>
+                            ) : (
+                              <div>
+                                <TopNavLite />
+                                <main className="container">
+                                  <Component
+                                    {...{ ...pageProps, envReady: ready }}
+                                  />
+                                </main>
+                              </div>
+                            )}
+                          </ProtectedPage>
+                        </AuthProvider>
+                      </PageHeadProvider>
+                    )}
+                  </GrowthBookProvider>
+                </SidebarOpenProvider>
+              </HoverTooltipProvider>
+            ) : error ? (
+              <Container mt="9">
+                <Callout status="error">
+                  Error Initializing GrowthBook:
+                  <br />
+                  <br />
+                  {error}
+                </Callout>
+              </Container>
+            ) : (
+              <LoadingOverlay />
+            )}
+          </TooltipProvider>
         </RadixTheme>
       </AppearanceUIThemeProvider>
     </>

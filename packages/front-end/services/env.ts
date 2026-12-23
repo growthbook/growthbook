@@ -20,6 +20,7 @@ const env: EnvironmentInitValue = {
   usingSSO: false,
   storeSegmentsInMongo: false,
   allowCreateMetrics: true,
+  autoExperimentsMode: "existing-only",
   allowCreateDimensions: true,
   superadminDefaultRole: "readonly",
   ingestorOverride: "",
@@ -46,6 +47,10 @@ export async function initEnv() {
       sendDefaultPii: true,
       environment: env.environment,
       release: env.build?.sha,
+      ignoreErrors: [
+        // from a unknown Chrome extension that wraps window.fetch
+        /reading 'M_ID'/,
+      ],
       beforeSend: (event) => scrubSentryEvent(event),
     });
   }
@@ -90,6 +95,9 @@ export function inTelemetryDebugMode(): boolean {
 }
 export function hasFileConfig() {
   return env.config === "file";
+}
+export function getAutoExperimentsMode() {
+  return env.autoExperimentsMode;
 }
 export function envAllowsCreatingMetrics() {
   return env.allowCreateMetrics;

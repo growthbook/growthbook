@@ -1,7 +1,7 @@
 import { getLatestPhaseVariations } from "shared/experiments";
 import { DEFAULT_SRM_MINIMINUM_COUNT_PER_VARIATION } from "shared/constants";
 import { ExperimentHealthSettings } from "shared/types/experiment";
-import { computeSrmAndMultipleExposuresUnhealthyData } from "../decision-criteria/decisionCriteria";
+import { getSrmAndMultipleExposuresHealth } from "../decision-criteria/decisionCriteria";
 import { ExperimentQualityCheckKey } from "../../validators/experiment-quality-score";
 import {
   EXPERIMENT_QUALITY_CHECKS,
@@ -98,7 +98,7 @@ function getHealthFlags(
       lowPowered,
     };
   }
-  const unhealthy = computeSrmAndMultipleExposuresUnhealthyData({
+  const checks = getSrmAndMultipleExposuresHealth({
     srm: health.srm,
     multipleExposures: health.multipleExposures,
     totalUsers: health.totalUsers,
@@ -117,8 +117,8 @@ function getHealthFlags(
   });
   return {
     hasTraffic: true,
-    srm: !!unhealthy.srm,
-    multipleExposures: !!unhealthy.multipleExposures,
+    srm: checks.srm.status === "unhealthy",
+    multipleExposures: checks.multipleExposures?.status === "unhealthy",
     lowPowered,
   };
 }

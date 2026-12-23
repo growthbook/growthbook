@@ -1,15 +1,17 @@
 import { Box, Flex } from "@radix-ui/themes";
-import { PiInfo } from "react-icons/pi";
 import type {
   ExplorationConfig,
   ProductAnalyticsExploration,
 } from "shared/validators";
 import { ago, datetime } from "shared/dates";
-import { getEffectiveMetricValue } from "shared/enterprise";
+import {
+  getExplorationRenderOpts,
+  getEffectiveMetricValue,
+} from "shared/enterprise";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
-import Button from "@/ui/Button";
+import { InfoTip } from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import {
   getMetricPreviewPartLabels,
   getMetricPreviewSummary,
@@ -18,7 +20,11 @@ import { formatPreviewHeadline } from "@/components/QueryPreview/previewUtils";
 import { getDailyBuckets } from "@/components/QueryPreview/activityChart";
 import DailyBarChart from "@/components/QueryPreview/DailyBarChart";
 import PreviewHeadline from "@/components/QueryPreview/PreviewHeadline";
+import PreviewEmptyState from "@/components/QueryPreview/PreviewEmptyState";
 import FunnelChart from "./FunnelChart";
+
+// Fixed, so widening the preview panel doesn't push the footer off screen.
+const CHART_HEIGHT_PX = 240;
 
 // The metric editor's preview: a headline value over daily bars for one
 // metric.
@@ -45,11 +51,11 @@ export default function MetricPreviewChart({
   const rows = exploration.result?.rows ?? [];
   if (!rows.some((row) => row.values?.length)) {
     return (
-      <Flex p="4" align="center" justify="center">
-        <Text color="text-mid" weight="medium">
-          The query ran successfully, but no data was returned.
-        </Text>
-      </Flex>
+      <PreviewEmptyState
+        title="No data"
+        description="Nothing matched this metric in the last 7 complete days"
+        placeholder={false}
+      />
     );
   }
 
@@ -61,9 +67,10 @@ export default function MetricPreviewChart({
 
   const parts = getMetricPreviewPartLabels(metric.metricType);
   const summary = getMetricPreviewSummary(rows, metric);
-  const perUnit =
-    metric.metricType === "ratio" ||
-    submittedExploreState.showAs === "per_unit";
+  const renderOpts = getExplorationRenderOpts(
+    submittedExploreState,
+    getFactMetricById,
+  );
   const cellsByDay = new Map(
     rows.map((row) => [
       String(row.dimensions[0] ?? "").slice(0, 10),
@@ -73,11 +80,9 @@ export default function MetricPreviewChart({
   const days = getDailyBuckets(exploration);
   const dailyValue = (day: string) => {
     const cell = cellsByDay.get(day);
+    // Metric editor previews never have a Population.
     return cell
-      ? getEffectiveMetricValue(cell, {
-          showAs: perUnit ? "per_unit" : "total",
-          isRatio: perUnit,
-        })
+      ? (getEffectiveMetricValue(cell, renderOpts.values[0], undefined) ?? 0)
       : 0;
   };
 
@@ -103,7 +108,7 @@ export default function MetricPreviewChart({
           }
           title={summary?.value?.toLocaleString()}
         >
-          <Tooltip
+          <InfoTip
             content={
               <Box>
                 <Text as="div" size="sm">
@@ -123,16 +128,7 @@ export default function MetricPreviewChart({
                 )}
               </Box>
             }
-          >
-            <Button
-              variant="ghost"
-              color="gray"
-              size="sm"
-              aria-label="What this number means"
-            >
-              <PiInfo />
-            </Button>
-          </Tooltip>
+          />
         </PreviewHeadline>
         {parts && summary && summary.denominator !== null && (
           <Text as="div" color="text-mid">
@@ -148,6 +144,7 @@ export default function MetricPreviewChart({
         )}
       </Box>
       <DailyBarChart
+        height={CHART_HEIGHT_PX}
         dailyValues={days.map((day) => ({ day, value: dailyValue(day) }))}
         seriesName={metric.name}
         tooltipLines={(day, value) => {

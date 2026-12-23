@@ -1,6 +1,8 @@
+import type { SDKConnectionInterface } from "shared/types/sdk-connection";
 import {
   Permissions,
   getRolePermissions,
+  holdsFlagFamilyBypass,
   normalizeSuperAdmin,
   userHasPermission,
 } from "shared/permissions";
@@ -41,6 +43,7 @@ import {
 } from "back-end/src/util/errors";
 import { SdkConnectionCacheModel } from "back-end/src/models/SdkConnectionCacheModel";
 import { DashboardModel } from "back-end/src/enterprise/models/DashboardModel";
+import { DashboardVersionModel } from "back-end/src/enterprise/models/DashboardVersionModel";
 import { orgHasPremiumFeature } from "back-end/src/enterprise";
 import { getEffectiveOrgLimits } from "back-end/src/services/plan-limits";
 import { CustomFieldModel } from "back-end/src/models/CustomFieldModel";
@@ -58,6 +61,7 @@ import { insertAudit } from "back-end/src/models/AuditModel";
 import { logger } from "back-end/src/util/logger";
 import { encodeArmingApiKeyId } from "back-end/src/util/armingApiKeyId";
 import { UrlRedirectModel } from "back-end/src/models/UrlRedirectModel";
+import { ExperimentQaOverrideModel } from "back-end/src/models/ExperimentQaOverrideModel";
 import { getExperimentsByIds } from "back-end/src/models/ExperimentModel";
 import {
   dangerouslyGetDataSourceByIdBypassPermission,
@@ -71,6 +75,8 @@ import { ExperimentTemplatesModel } from "back-end/src/models/ExperimentTemplate
 import { SafeRolloutModel } from "back-end/src/models/SafeRolloutModel";
 import { SafeRolloutSnapshotModel } from "back-end/src/models/SafeRolloutSnapshotModel";
 import { IncrementalRefreshModel } from "back-end/src/models/IncrementalRefreshModel";
+import { DagModel } from "back-end/src/models/DagModel";
+import { DimensionFindingsModel } from "back-end/src/enterprise/models/DimensionFindingsModel";
 import { AggregatedFactTableModel } from "back-end/src/models/AggregatedFactTableModel";
 import { AggregatedFactTableRunModel } from "back-end/src/models/AggregatedFactTableRunModel";
 import { DecisionCriteriaModel } from "back-end/src/enterprise/models/DecisionCriteriaModel";
@@ -82,6 +88,7 @@ import { HoldoutModel } from "back-end/src/models/HoldoutModel";
 import { SavedQueryDataModel } from "back-end/src/models/SavedQueryDataModel";
 import { SavedGroupModel } from "back-end/src/models/SavedGroupModel";
 import { SavedGroupUploadModel } from "back-end/src/models/SavedGroupUploadModel";
+import { SavedGroupWarehouseImportModel } from "back-end/src/models/SavedGroupWarehouseImportModel";
 import { ConstantModel } from "back-end/src/models/ConstantModel";
 import { ConfigModel } from "back-end/src/models/ConfigModel";
 import { FeatureRevisionLogModel } from "back-end/src/models/FeatureRevisionLogModel";
@@ -143,6 +150,7 @@ export type ModelName =
   | "featureRevisionLogs"
   | "projects"
   | "urlRedirects"
+  | "experimentQaOverrides"
   | "metricAnalysis"
   | "populationData"
   | "populations"
@@ -160,8 +168,11 @@ export type ModelName =
   | "webhookSecrets"
   | "holdout"
   | "dashboards"
+  | "dashboardVersions"
   | "customHooks"
   | "incrementalRefresh"
+  | "dags"
+  | "dimensionFindings"
   | "aggregatedFactTables"
   | "aggregatedFactTableRuns"
   | "experimentSnapshotAnalysisChunks"
@@ -170,6 +181,7 @@ export type ModelName =
   | "sdkWebhooks"
   | "savedGroups"
   | "savedGroupUploads"
+  | "savedGroupWarehouseImports"
   | "constants"
   | "configs"
   | "teams"
@@ -213,6 +225,7 @@ export const modelClasses = {
   featureRevisionLogs: FeatureRevisionLogModel,
   projects: ProjectModel,
   urlRedirects: UrlRedirectModel,
+  experimentQaOverrides: ExperimentQaOverrideModel,
   metricAnalysis: MetricAnalysisModel,
   populationData: PopulationDataModel,
   populations: PopulationModel,
@@ -230,8 +243,11 @@ export const modelClasses = {
   webhookSecrets: WebhookSecretDataModel,
   holdout: HoldoutModel,
   dashboards: DashboardModel,
+  dashboardVersions: DashboardVersionModel,
   customHooks: CustomHookModel,
   incrementalRefresh: IncrementalRefreshModel,
+  dags: DagModel,
+  dimensionFindings: DimensionFindingsModel,
   aggregatedFactTables: AggregatedFactTableModel,
   aggregatedFactTableRuns: AggregatedFactTableRunModel,
   experimentSnapshotAnalysisChunks: ExperimentSnapshotAnalysisChunkModel,
@@ -240,6 +256,7 @@ export const modelClasses = {
   sdkWebhooks: SdkWebhookModel,
   savedGroups: SavedGroupModel,
   savedGroupUploads: SavedGroupUploadModel,
+  savedGroupWarehouseImports: SavedGroupWarehouseImportModel,
   constants: ConstantModel,
   configs: ConfigModel,
   teams: TeamModel,
@@ -291,6 +308,13 @@ type ModelInstances = {
  * skipHooks) are read from.
  */
 type OverrideSource = { body?: unknown; query?: Record<string, unknown> };
+// The families whose privileged skip flags answer to their own bypass authority.
+export type SkipFamily =
+  | "feature"
+  | "config"
+  | "constant"
+  | "saved-group"
+  | "sdk-connection";
 
 export class ReqContextClass {
   // When set, guard evaluators use this as their org-wide scan context instead
@@ -323,6 +347,9 @@ export class ReqContextClass {
   // would have. Cleared before the flush itself refreshes.
   public sdkPayloadRefreshBuffer?: {
     keys: SDKPayloadKey[];
+    // Connections refreshed by identity rather than by key (a connection's own
+    // settings changed), so they can't be folded into `keys`.
+    sdkConnections?: SDKConnectionInterface[];
     treatEmptyProjectAsGlobal: boolean;
     // Set when the flush drains the buffer. Fire-and-forget producers that
     // captured the buffer reference before the flush (e.g. a model
@@ -406,6 +433,7 @@ export class ReqContextClass {
       featureRevisionLogs: new FeatureRevisionLogModel(this),
       projects: new ProjectModel(this),
       urlRedirects: new UrlRedirectModel(this),
+      experimentQaOverrides: new ExperimentQaOverrideModel(this),
       metricAnalysis: new MetricAnalysisModel(this),
       populationData: new PopulationDataModel(this),
       populations: new PopulationModel(this),
@@ -425,8 +453,11 @@ export class ReqContextClass {
       webhookSecrets: new WebhookSecretDataModel(this),
       holdout: new HoldoutModel(this),
       dashboards: new DashboardModel(this),
+      dashboardVersions: new DashboardVersionModel(this),
       customHooks: new CustomHookModel(this),
       incrementalRefresh: new IncrementalRefreshModel(this),
+      dags: new DagModel(this),
+      dimensionFindings: new DimensionFindingsModel(this),
       aggregatedFactTables: new AggregatedFactTableModel(this),
       aggregatedFactTableRuns: new AggregatedFactTableRunModel(this),
       experimentSnapshotAnalysisChunks:
@@ -436,6 +467,7 @@ export class ReqContextClass {
       sdkWebhooks: new SdkWebhookModel(this),
       savedGroups: new SavedGroupModel(this),
       savedGroupUploads: new SavedGroupUploadModel(this),
+      savedGroupWarehouseImports: new SavedGroupWarehouseImportModel(this),
       constants: new ConstantModel(this),
       configs: new ConfigModel(this),
       teams: new TeamModel(this),
@@ -720,18 +752,13 @@ export class ReqContextClass {
   // an org-wide Constants bypass clear Config and Feature schema validation.
   // Bulk publish already resolves per item; these keep single-entity paths on
   // the same rule.
-  private hasFlagBypassAuthorityFor(
-    model: "feature" | "config" | "constant" | "saved-group",
-  ): boolean {
-    if (model === "saved-group") {
-      return this.permissions.canRevisionAction("saved-group", "bypass", {
+  private hasFlagBypassAuthorityFor(model: SkipFamily): boolean {
+    if (model === "saved-group" || model === "sdk-connection") {
+      return this.permissions.canRevisionAction(model, "bypass", {
         projects: [],
       });
     }
-    return this.permissions.canBypassFlagApprovalChecks(
-      { project: undefined },
-      model,
-    );
+    return holdsFlagFamilyBypass(this.permissions, model);
   }
 
   private skipRequested(flag: "skipSchemaValidation" | "skipHooks"): boolean {
@@ -744,9 +771,7 @@ export class ReqContextClass {
     );
   }
 
-  public canSkipSchemaValidationFor(
-    model: "feature" | "config" | "constant" | "saved-group",
-  ): boolean {
+  public canSkipSchemaValidationFor(model: SkipFamily): boolean {
     return (
       this.skipRequested("skipSchemaValidation") &&
       this.hasFlagBypassAuthorityFor(model)
@@ -756,9 +781,7 @@ export class ReqContextClass {
   // Force past a custom validation hook that rejected the change. Its own flag
   // (not skipSchemaValidation — a hook failure isn't a schema error), honored
   // only for callers with org-wide bypass authority on the entity's own family.
-  public canSkipHooksFor(
-    model: "feature" | "config" | "constant" | "saved-group",
-  ): boolean {
+  public canSkipHooksFor(model: SkipFamily): boolean {
     return (
       this.skipRequested("skipHooks") && this.hasFlagBypassAuthorityFor(model)
     );
