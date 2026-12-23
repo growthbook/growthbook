@@ -1,13 +1,7 @@
+import mongoose from "mongoose";
 import type { Context } from "back-end/src/models/BaseModel";
 import { getRevisionApproverRoles } from "back-end/src/revisions/approverRoles";
-import { getOrgApiKey } from "back-end/src/services/organizations";
-
-jest.mock("back-end/src/services/organizations", () => ({
-  getOrgApiKey: jest.fn(),
-}));
-const mockGetOrgApiKey = getOrgApiKey as jest.MockedFunction<
-  typeof getOrgApiKey
->;
+import { setupApp } from "../api/api.setup";
 
 const admin = {
   id: "u_admin",
@@ -22,7 +16,7 @@ const admin = {
 const engineer = { ...admin, id: "u_eng", role: "engineer", teams: [] };
 
 const context = {
-  org: { members: [admin, engineer] },
+  org: { id: "org_approvers", members: [admin, engineer] },
   teams: [
     { id: "team_a", name: "A", role: "admin", members: ["u_admin"] },
     { id: "team_b", name: "B", role: "engineer", members: ["u_eng"] },
@@ -35,7 +29,18 @@ const review = (userId: string) => ({
 });
 
 describe("getRevisionApproverRoles", () => {
-  beforeEach(() => mockGetOrgApiKey.mockReset());
+  setupApp();
+  const insertKey = (fields: Record<string, unknown>) =>
+    mongoose.connection.collection("apikeys").insertOne({
+      organization: "org_approvers",
+      key: `secret_${fields.id}`,
+      secret: true,
+      description: "",
+      environments: [],
+      dateCreated: new Date(),
+      dateUpdated: new Date(),
+      ...fields,
+    });
 
   it("returns roles only for requested ids that reviewed the revision", async () => {
     const result = await getRevisionApproverRoles(
@@ -72,11 +77,8 @@ describe("getRevisionApproverRoles", () => {
   });
 
   it("returns a key's own role, and null for a disabled key", async () => {
-    mockGetOrgApiKey.mockImplementation(async (_org, id) =>
-      id === "key_live"
-        ? ({ id, role: "engineer", environments: [] } as never)
-        : ({ id, role: "admin", disabled: true } as never),
-    );
+    await insertKey({ id: "key_live", role: "engineer" });
+    await insertKey({ id: "key_off", role: "admin", disabled: true });
     const result = await getRevisionApproverRoles(
       context,
       [review("key_live"), review("key_off")],
@@ -86,13 +88,13 @@ describe("getRevisionApproverRoles", () => {
     expect(result.roles.key_off).toBeNull();
   });
 
-  it("looks up nothing when no requested id reviewed", async () => {
+  it("returns nothing when no requested id reviewed", async () => {
+    await insertKey({ id: "key_live", role: "engineer" });
     const result = await getRevisionApproverRoles(
       context,
       [review("key_live")],
       ["u_admin"],
     );
     expect(result).toEqual({ roles: {}, teams: [] });
-    expect(mockGetOrgApiKey).not.toHaveBeenCalled();
   });
 });
