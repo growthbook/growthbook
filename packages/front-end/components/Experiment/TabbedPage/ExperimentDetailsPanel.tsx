@@ -31,6 +31,7 @@ import {
   todoTitle,
 } from "@/components/PreLaunchChecklist/PreLaunchChecklist";
 import Metadata from "@/ui/Metadata";
+import Text from "@/ui/Text";
 import QualityPanel from "@/components/Experiment/Quality/QualityPanel";
 import { QualityFixTargets } from "@/components/Experiment/Quality/qualityFixes";
 import { headerDates } from "./statusSchedule";
@@ -132,17 +133,9 @@ export default function ExperimentDetailsPanel({
                       Quality
                       {quality.result.score !== null &&
                       experiment.status !== "draft" ? (
-                        <span
-                          style={{
-                            marginLeft: "var(--space-1)",
-                            fontSize: 11,
-                            fontWeight: 500,
-                            color: "var(--gray-11)",
-                            fontVariantNumeric: "tabular-nums",
-                          }}
-                        >
+                        <Text size="sm" color="text-mid" ml="1">
                           {quality.result.score}
-                        </span>
+                        </Text>
                       ) : null}
                     </>
                   ),

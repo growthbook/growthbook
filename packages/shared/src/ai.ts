@@ -819,13 +819,20 @@ export const AI_PROMPT_DEFAULTS: Record<AIPromptType, string> = {
   "chat-compaction": "", // Always uses the default prompt set in conversation-compaction.ts
 };
 
+// Shipped prompts that nothing in the app lets admins edit
+const INTERNAL_PROMPT_TYPES: string[] = [
+  "experiment-quality",
+  "experiment-quality-summary",
+];
+
 // Prompt types that have default values and can be customized by users
 export const CUSTOMIZABLE_PROMPT_TYPES = Object.keys(AI_PROMPT_DEFAULTS).filter(
   (key) =>
-    AI_PROMPT_DEFAULTS[key as AIPromptType] !== "" ||
-    key === "generate-sql-query" ||
-    key === "product-analytics-chat" ||
-    key === "find-learnings-context",
+    !INTERNAL_PROMPT_TYPES.includes(key) &&
+    (AI_PROMPT_DEFAULTS[key as AIPromptType] !== "" ||
+      key === "generate-sql-query" ||
+      key === "product-analytics-chat" ||
+      key === "find-learnings-context"),
 ) as AIPromptType[];
 
 export interface AIUsageData {

@@ -36,9 +36,11 @@ type ScopeUpdates = Pick<ExperimentationHealthSettingsInterface, "quality">;
 // Project that customizes anything. Fields left unset on a Project record
 // inherit the organization default's value.
 export class ExperimentationHealthSettingsModel extends BaseClass {
-  protected canRead(): boolean {
-    // Needed client-side to resolve quality scoring for every experiment
-    return true;
+  protected canRead(doc: ExperimentationHealthSettingsInterface): boolean {
+    return (
+      doc.project === ORG_DEFAULT_SCOPE ||
+      this.context.permissions.canReadSingleProjectResource(doc.project)
+    );
   }
   protected canCreate(doc: ExperimentationHealthSettingsInterface): boolean {
     return this.canWriteScope(doc.project);

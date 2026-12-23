@@ -628,6 +628,11 @@ export interface ExperimentQualityScoreResult {
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
+// Bandits and holdouts have no hypothesis field in the app
+function takesHypothesis(experiment: ExperimentForQualityScore): boolean {
+  return (experiment.type ?? "standard") === "standard";
+}
+
 function evaluateDeterministicCheck(
   key: DeterministicExperimentQualityCheckKey,
   experiment: ExperimentForQualityScore,
@@ -635,6 +640,7 @@ function evaluateDeterministicCheck(
 ): CheckEvaluation {
   switch (key) {
     case "hypothesis":
+      if (!takesHypothesis(experiment)) return { applicable: false };
       return { applicable: true, score: experiment.hypothesis?.trim() ? 1 : 0 };
     case "description":
       return {
@@ -780,6 +786,7 @@ export function isAICheckApplicable(
   key: AIExperimentQualityCheckKey,
   experiment: ExperimentForQualityScore,
 ): boolean {
+  if (!takesHypothesis(experiment)) return false;
   const hasHypothesis = !!experiment.hypothesis?.trim();
   switch (key) {
     case "ai-hypothesis-quality":
@@ -862,6 +869,8 @@ export function getExperimentQualityScore({
       applicable = res.applicable;
       score = res.applicable ? (res.score ?? 0) : null;
       reason = res.reason;
+    } else if (!takesHypothesis(experiment)) {
+      applicable = false;
     } else if (!experiment.hypothesis?.trim()) {
       // The built-in AI checks judge the hypothesis, so without one they fail
       applicable = true;

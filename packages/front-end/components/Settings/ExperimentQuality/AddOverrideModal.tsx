@@ -47,29 +47,24 @@ export default function AddOverrideModal({
       }}
     >
       <Box mb="4">
-        <Text as="label" weight="semibold">
-          Project
-        </Text>
-        <Box mt="1">
-          {available.length ? (
-            <Select
-              aria-label="Project"
-              placeholder="Choose a Project"
-              value={project}
-              setValue={setProject}
-            >
-              {available.map((p) => (
-                <SelectItem key={p.id} value={p.id}>
-                  {p.name}
-                </SelectItem>
-              ))}
-            </Select>
-          ) : (
-            <Text color="text-mid">
-              Every Project you can edit already has an override.
-            </Text>
-          )}
-        </Box>
+        {available.length ? (
+          <Select
+            label="Project"
+            placeholder="Choose a Project"
+            value={project}
+            setValue={setProject}
+          >
+            {available.map((p) => (
+              <SelectItem key={p.id} value={p.id}>
+                {p.name}
+              </SelectItem>
+            ))}
+          </Select>
+        ) : (
+          <Text color="text-mid">
+            Every Project you can edit already has an override.
+          </Text>
+        )}
       </Box>
       <Text as="div" weight="semibold" mb="2">
         Start from

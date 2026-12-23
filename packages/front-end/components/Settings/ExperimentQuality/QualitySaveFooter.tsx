@@ -5,6 +5,8 @@ import Button from "@/ui/Button";
 import HelperText from "@/ui/HelperText";
 import Text from "@/ui/Text";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import ConfirmDialog from "@/ui/ConfirmDialog";
+import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import TempMessage from "@/components/TempMessage";
 import useBottomBarClearance from "@/hooks/useBottomBarClearance";
 import styles from "./ExperimentQuality.module.scss";
@@ -34,8 +36,10 @@ export default function QualitySaveFooter({
 }) {
   const [confirmRecheck, setConfirmRecheck] = useState(false);
   const [error, setError] = useState("");
+  const [modalError, setModalError] = useState("");
   const [saved, setSaved] = useState(false);
   const barRef = useBottomBarClearance<HTMLDivElement>();
+  const guard = useUnsavedChangesGuard(dirty, cancel);
 
   const submit = async (recheck = false) => {
     await save({ recheck });
@@ -50,12 +54,17 @@ export default function QualitySaveFooter({
           trackingEventModalType="experiment-quality-recheck"
           header="Re-check Existing Experiments?"
           cta="Save and re-check"
-          close={() => setConfirmRecheck(false)}
+          close={() => {
+            setModalError("");
+            setConfirmRecheck(false);
+          }}
           submit={() => submit(true)}
           secondaryAction={
             <Button
               variant="outline"
+              setError={(e) => setModalError(e ?? "")}
               onClick={async () => {
+                setModalError("");
                 await submit(false);
                 setConfirmRecheck(false);
               }}
@@ -72,7 +81,23 @@ export default function QualitySaveFooter({
           <Text as="p" mb="0" color="text-mid">
             {scopeImpact} · Each re-check uses AI.
           </Text>
+          {modalError ? (
+            <HelperText status="error" mt="3">
+              {modalError}
+            </HelperText>
+          ) : null}
         </ModalStandard>
+      ) : null}
+      {guard.pendingHref ? (
+        <ConfirmDialog
+          title="Leave without saving?"
+          content="You have unsaved changes to these settings. Leaving this page discards them."
+          yesText="Keep editing"
+          noText="Leave page"
+          onConfirm={guard.cancelNavigation}
+          onCancel={guard.confirmNavigation}
+          onDismiss={guard.cancelNavigation}
+        />
       ) : null}
       <Flex
         ref={barRef}

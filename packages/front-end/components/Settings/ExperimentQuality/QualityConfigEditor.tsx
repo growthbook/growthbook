@@ -1,4 +1,4 @@
-import React, { ReactNode } from "react";
+import React, { ReactNode, useId } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { PiInfo, PiPlus, PiTrash } from "react-icons/pi";
 import {
@@ -21,7 +21,6 @@ import Switch from "@/ui/Switch";
 import Tooltip from "@/ui/Tooltip";
 import Text from "@/ui/Text";
 import { TextField } from "@/ui/TextField";
-import Field from "@/components/Forms/Field";
 import Link from "@/ui/Link";
 import { Select, SelectItem } from "@/ui/Select";
 import SectionWeights from "./SectionWeights";
@@ -177,7 +176,9 @@ function CheckRow({
               {param.after ? <Text color="text-mid">{param.after}</Text> : null}
             </Flex>
           ) : null}
-          {def.note ? <span className={styles.chip}>{def.note}</span> : null}
+          {def.note ? (
+            <Badge label={def.note} color="gray" variant="soft" size="xs" />
+          ) : null}
           {enabledChanged && baseCheck ? (
             <DefaultHint value={baseCheck.enabled ? "on" : "off"} />
           ) : paramChanged && param ? (
@@ -205,19 +206,20 @@ function TextBelow({
   value: string;
   onChange: (v: string) => void;
 }) {
+  const id = useId();
   return (
-    <>
-      <Text as="p" size="sm" color="text-mid" mb="1">
-        {label}
-      </Text>
-      <Field
-        textarea
-        minRows={2}
-        placeholder={placeholder}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      />
-    </>
+    <TextField
+      multiline
+      id={id}
+      label={
+        <Text as="label" htmlFor={id} size="sm" color="text-mid" mb="1">
+          {label}
+        </Text>
+      }
+      placeholder={placeholder}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    />
   );
 }
 

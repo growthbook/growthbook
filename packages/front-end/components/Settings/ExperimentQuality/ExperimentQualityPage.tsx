@@ -126,7 +126,7 @@ export default function ExperimentQualityPage() {
                 <strong>{plural(rescored, "experiment")}</strong>.{keepNote}
               </>
             ) : (
-              "Saving changes which experiments count as good quality. Scores don't change."
+              "Saving updates the good quality cutoff. Scores stay the same."
             )
           }
           scopeImpact={<strong>{plural(rescored, "experiment")}</strong>}
