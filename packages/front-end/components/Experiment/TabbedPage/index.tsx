@@ -70,6 +70,7 @@ import {
 } from "./ExperimentEdits";
 import UnsavedEditsBar from "./UnsavedEditsBar";
 import SetupTabOverview from "./SetupTabOverview";
+import { openSetupEditor } from "./ExperimentTextField";
 import DraftReviewCallouts from "./DraftReviewCallouts";
 import ScheduledUpdateFailureCallout from "./ScheduledUpdateFailureCallout";
 import Implementation, {
@@ -778,7 +779,10 @@ function TabbedPageContents({
                   result: qualityScore,
                   implementationId: IMPLEMENTATION_ID,
                   targets: {
-                    openSetup: (id) => setTabAndScroll("overview", id),
+                    openSetup: (id) => {
+                      setTabAndScroll("overview", id);
+                      openSetupEditor(id);
+                    },
                     openDetails: () => details.setPanelTab("details"),
                     openHistory: () => setCompareModal(true),
                     editMetrics,
