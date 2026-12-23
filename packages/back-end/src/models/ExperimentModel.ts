@@ -107,6 +107,7 @@ import {
   getExperimentReach,
   NO_REACH,
 } from "back-end/src/events/relatedEntities";
+import { trackExperimentImplementation } from "back-end/src/events/experimentActivityTracking";
 import { CasConflictError } from "./BaseModel";
 import { IdeaDocument } from "./IdeasModel";
 import { addTags } from "./TagModel";
@@ -2163,7 +2164,7 @@ export async function addLinkedFeatureToExperiment(
 
   if (experiment.linkedFeatures?.includes(featureId)) return;
 
-  await ExperimentModel.updateOne(
+  const { modifiedCount } = await ExperimentModel.updateOne(
     {
       id: experimentId,
       organization: context.org.id,
@@ -2174,6 +2175,11 @@ export async function addLinkedFeatureToExperiment(
       },
     },
   );
+
+  // Saving a flag's rule can link it twice at once; only one write lands.
+  if (modifiedCount) {
+    trackExperimentImplementation(context, experiment, "feature");
+  }
 
   onExperimentUpdate({
     context,

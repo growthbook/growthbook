@@ -6,6 +6,7 @@ import {
   postDimensionValuesRefreshBodyValidator,
   putDimensionConfigBodyValidator,
   putDimensionValuesBodyValidator,
+  putPostStratificationBodyValidator,
 } from "shared/validators";
 import { DimensionSlicesInterface } from "shared/types/dimension";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
@@ -19,6 +20,7 @@ import {
   getEditableDataSource,
   saveDimensionConfig,
   saveDimensionValues,
+  savePostStratification,
   startDimensionValuesRun,
 } from "back-end/src/services/dimensions";
 import { getIntegrationFromDatasourceId } from "back-end/src/services/datasource";
@@ -41,11 +43,24 @@ export const putDimensionConfig = async (
 ) => {
   const context = getContextFromReq(req);
   const datasource = await getEditableDataSource(context, req.params.id);
-  await saveDimensionConfig(
+  await saveDimensionConfig(context, datasource, req.body.dimensionSettings);
+  res.status(200).json({ status: 200 });
+};
+
+export const putPostStratification = async (
+  req: AuthRequest<
+    z.infer<typeof putPostStratificationBodyValidator>,
+    { id: string }
+  >,
+  res: Response<{ status: 200 }>,
+) => {
+  const context = getContextFromReq(req);
+  const datasource = await getEditableDataSource(context, req.params.id);
+  await savePostStratification(
     context,
     datasource,
-    req.body.dimensionSettings,
-    req.body.postStratification,
+    req.body.queries,
+    req.body.precompute,
   );
   res.status(200).json({ status: 200 });
 };

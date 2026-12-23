@@ -183,7 +183,7 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
     values,
     postStratified,
     postStratificationOrder: orders.map((o) => ({
-      source: { type: "exposureQuery", id: o.assignmentQueryId },
+      id: o.assignmentQueryId,
       dimensions: o.columns.map(getExperimentDimensionKey),
     })),
   });

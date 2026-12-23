@@ -5,6 +5,7 @@ import {
   postDimensionValuesRefreshBodyValidator,
   putDimensionConfigBodyValidator,
   putDimensionValuesBodyValidator,
+  putPostStratificationBodyValidator,
 } from "shared/validators";
 import { wrapController } from "back-end/src/routers/wrapController";
 import { validateRequestMiddleware } from "back-end/src/routers/utils/validateRequestMiddleware";
@@ -23,6 +24,15 @@ router.put(
     body: putDimensionConfigBodyValidator,
   }),
   dimensionConfigController.putDimensionConfig,
+);
+
+router.put(
+  "/datasource/:id/post-stratification",
+  validateRequestMiddleware({
+    params,
+    body: putPostStratificationBodyValidator,
+  }),
+  dimensionConfigController.putPostStratification,
 );
 
 router.get(

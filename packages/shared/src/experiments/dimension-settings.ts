@@ -468,16 +468,9 @@ export type DimensionConfigChange = {
   postStratificationExposureQueryIds: string[];
 };
 
-export type PostStratificationList = {
-  exposureQueryId: string;
-  dimensions: string[];
-};
-
-// Lists given in `postStratification` replace what the flags would make of them
 export function applyDimensionConfigChanges(
   current: DataSourceSettings,
   columnSettings: ExposureDimensionSetting[],
-  postStratification: PostStratificationList[] = [],
 ): { settings: DataSourceSettings; changes: DimensionConfigChange[] } {
   const settings = cloneDeep(current);
   const exposureQueries = settings.queries?.exposure ?? [];
@@ -513,7 +506,6 @@ export function applyDimensionConfigChanges(
         q.postStratificationDimensions = list.filter((d) => d !== dimension);
         return [q.id];
       }
-      // Turning pre-compute on also post-stratifies, unless a list is given
       if (list.includes(dimension) || !getColumnsWithValues(q).has(column))
         return [];
       q.postStratificationDimensions = [...list, dimension];
@@ -526,17 +518,31 @@ export function applyDimensionConfigChanges(
     });
   }
 
-  postStratification.forEach(({ exposureQueryId, dimensions }) => {
-    exposureQueries
-      .filter((q) => q.id === exposureQueryId)
-      .forEach((q) => {
-        q.postStratificationDimensions = [...dimensions];
-      });
-  });
-
   settings.exposureDimensionSettings = stored;
   settings.exposureDimensionSettingsConfirmed = true;
   return { settings, changes };
+}
+
+export function applyPostStratificationLists(
+  current: DataSourceSettings,
+  lists: { id: string; dimensions: string[] }[],
+  precompute: string[],
+): DataSourceSettings {
+  const { settings } = applyDimensionConfigChanges(current, []);
+  settings.exposureDimensionSettings = [
+    ...(settings.exposureDimensionSettings ?? []).filter(
+      (s) => !precompute.includes(s.dimension),
+    ),
+    ...precompute.map((dimension) => ({ dimension, precompute: true })),
+  ];
+  lists.forEach(({ id, dimensions }) =>
+    (settings.queries?.exposure ?? [])
+      .filter((q) => q.id === id)
+      .forEach((q) => {
+        q.postStratificationDimensions = [...dimensions];
+      }),
+  );
+  return settings;
 }
 
 // Per identifier type, for the MAX_PRECOMPUTED_UNIT_DIMENSIONS cap

@@ -24,6 +24,10 @@ export type DimensionConfigSetting = z.infer<
   typeof dimensionConfigSettingValidator
 >;
 
+export const putDimensionConfigBodyValidator = z
+  .object({ dimensionSettings: z.array(dimensionConfigSettingValidator) })
+  .strict();
+
 // Lets another kind of dimension source reuse the values endpoints
 export const dimensionValuesSourceValidator = z
   .object({ type: z.literal("exposureQuery"), id: z.string() })
@@ -32,20 +36,19 @@ export type DimensionValuesSource = z.infer<
   typeof dimensionValuesSourceValidator
 >;
 
-export const postStratificationListValidator = z
-  .object({
-    source: dimensionValuesSourceValidator,
-    dimensions: z.array(z.string()),
-  })
+// Dimensions are `exp:<column>` keys in priority order
+const postStratificationListValidator = z
+  .object({ id: z.string(), dimensions: z.array(z.string()) })
   .strict();
-export type PostStratificationListUpdate = z.infer<
+export type PostStratificationList = z.infer<
   typeof postStratificationListValidator
 >;
 
-export const putDimensionConfigBodyValidator = z
+export const putPostStratificationBodyValidator = z
   .object({
-    dimensionSettings: z.array(dimensionConfigSettingValidator),
-    postStratification: z.array(postStratificationListValidator).optional(),
+    queries: z.array(postStratificationListValidator).min(1),
+    // What the user agreed to turn on, so an outdated page can't do it unasked
+    precompute: z.array(z.string()),
   })
   .strict();
 

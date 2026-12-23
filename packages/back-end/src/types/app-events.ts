@@ -40,6 +40,12 @@ export type AppEvents = {
     numPriorFlagged: number;
     numCappingFlagged: number;
   };
+  // A visual changeset counts once it has a change in it
+  "Experiment Implementation Added": {
+    type: "feature" | "visual" | "redirect";
+    experiment_status: string;
+    entity_id_hash: string;
+  };
   "Experiment Started": {
     source: string;
     hasDatasource: boolean;
@@ -87,6 +93,8 @@ export type AppEvents = {
     entity_id_hash?: string;
     revision_id_hash?: string;
     revision_version?: number;
+    // Only on a feature's "Revision Published"
+    sdk_connected?: boolean;
   };
 };
 

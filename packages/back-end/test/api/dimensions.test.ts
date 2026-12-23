@@ -56,6 +56,14 @@ const org = {
       environments: [],
       projectRoles: [projectRole("prj_a", "analyst")],
     },
+    // Edits data source settings everywhere except prj_b
+    {
+      id: "u_not_prj_b",
+      role: "analyst",
+      limitAccessByEnvironment: false,
+      environments: [],
+      projectRoles: [projectRole("prj_b", "readonly")],
+    },
   ],
   settings: {},
 } as unknown as OrganizationInterface;
@@ -495,6 +503,48 @@ describe("Data Source dimension settings REST endpoints", () => {
     expect(res.body.dimensionSettings.postStratificationOrder).toEqual(
       order("country"),
     );
+  });
+
+  it("turns pre-compute on without needing permission on a query it stays off for", async () => {
+    contextFor("u_admin");
+    await api.post(settingsPath, {
+      dimensions: [{ type: "exposure", column: "device", precompute: false }],
+    });
+    const [query] = (await storedSettings())?.queries?.exposure ?? [];
+    await mongoose.connection.db!.collection("datasources").updateOne(
+      { "settings.queries.exposure.id": "eq_users" },
+      {
+        $set: {
+          projects: [],
+          "settings.queries.exposure": [
+            query,
+            { ...query, id: "eq_b", projects: ["prj_b"] },
+          ],
+        },
+      },
+    );
+    contextFor("u_not_prj_b");
+    const turnOn = (...assignmentQueries: Record<string, unknown>[]) =>
+      api.post(settingsPath, {
+        dimensions: [
+          {
+            type: "exposure",
+            column: "device",
+            precompute: true,
+            assignmentQueries,
+          },
+        ],
+      });
+
+    expect((await turnOn()).status).toBe(403);
+    expect((await turnOn({ id: "eq_b", postStratified: false })).status).toBe(
+      200,
+    );
+    expect(
+      (await storedSettings())?.queries?.exposure?.map(
+        (q) => q.postStratificationDimensions,
+      ),
+    ).toEqual([["exp:country", "exp:device"], ["exp:country"]]);
   });
 
   it("refuses post-stratification changes that can't be made", async () => {
