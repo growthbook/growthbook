@@ -3,7 +3,7 @@
  *
  * This module is deliberately dependency-free and written in erasable-syntax-only
  * TypeScript (no enums, namespaces, parameter properties, or JSX) so that
- * `scripts/check-doclink-registry.mjs` can `import()` it directly under Node's
+ * `scripts/check-doc-links.mjs` can `import()` it directly under Node's
  * native type stripping, with no build step.
  */
 
