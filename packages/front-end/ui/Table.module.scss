@@ -383,24 +383,11 @@ $pinned-hover-tints:
   }
 
   // Widths are authoritative here, so content clips at the column edge rather
-  // than spilling into its neighbour. The last column keeps its edge.
+  // than spilling into its neighbour. The row-actions column isn't clipped.
   &[data-managed-columns="true"] {
     :global(.rt-TableRow > :not(:last-child)) {
       overflow: hidden !important;
       text-overflow: ellipsis;
-    }
-
-    // The row-actions column's own edge, drawn like a resize handle's line.
-    :global(.rt-TableHeader .rt-TableRow > *:last-child)::after {
-      content: "";
-      position: absolute;
-      top: 20%;
-      left: 0;
-      width: 2px;
-      height: 60%;
-      border-radius: 1px;
-      background-color: var(--gray-a5);
-      pointer-events: none;
     }
   }
 

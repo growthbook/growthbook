@@ -55,7 +55,7 @@ export type TableProps = Omit<
   minTableWidth?: number;
   /**
    * Set by `useTableColumns`: widths are authoritative, so cells clip at the
-   * column edge, and the trailing row-actions column draws its own edge.
+   * column edge, except the trailing row-actions column.
    */
   managedColumns?: boolean;
 };

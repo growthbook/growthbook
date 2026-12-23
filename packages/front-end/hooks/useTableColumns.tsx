@@ -272,7 +272,19 @@ export function useTableColumns<TRow>({
         width={displayedWidth(col)}
         minWidth={min}
         maxWidth={max}
-        onCommit={(w) => setWidth(col.id, w)}
+        onCommit={(w) => {
+          // Inside the room it fills, the column snaps back to fill anyway, and
+          // saving that width would overflow every narrower window.
+          const own = rendered.get(col.id);
+          const inFill =
+            col.id === fillId &&
+            fillExtra > 0 &&
+            w !== undefined &&
+            own !== undefined &&
+            w >= own &&
+            w <= own + fillExtra;
+          if (!inFill) setWidth(col.id, w);
+        }}
         setLiveWidth={(w) => previewWidth(col.id, w)}
       />
     );
