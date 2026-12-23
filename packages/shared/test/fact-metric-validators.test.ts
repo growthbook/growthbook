@@ -311,7 +311,7 @@ describe("Legacy names on Fact Metric input", () => {
       "behavior ignoreNulls",
       { behavior: { ignoreNulls: true } },
       ["behavior", "ignoreNulls"],
-      'ignoreNulls is not supported on Fact Metrics. For a close match, use metricType "ratio" with a denominator column of "$$distinctUsers" on the same fact table and a denominator row filter of "{numerator column} != 0".',
+      'ignoreNulls is not supported on Fact Metrics. For a close match, use metricType "ratio" with denominator { factTableId, column: "$$distinctUsers", rowFilters: [{ operator: "!=", column, values: ["0"] }] }, with the Fact Table and column from the numerator.',
     ],
     [
       "a metric ID denominator",
