@@ -10,17 +10,12 @@ import { useUser } from "@/services/UserContext";
 import { useAISettings } from "@/hooks/useOrgSettings";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import { useIsomorphicLayoutEffect } from "@/hooks/useIsomorphicLayoutEffect";
-import { useNewAppShell } from "@/components/Layout/newAppShellContext";
 import { AGENT_PANEL_OVERLAY_QUERY } from "@/components/Layout/constants";
 import { ROOT_CLASS, useRootClassLayout } from "@/components/Layout/rootState";
 import track from "@/services/track";
 
 /**
- * The new shell's panel. "opening": open, for the one commit before its DOM
- * mounts, so html.agent-dock-motion lands before the panel's forced read.
- * "closing": its slide out (AGENT_DOCK_MOTION_MS) after open goes false. The
- * panel has DOM in "open" and "closing", and none in "opening". The old
- * shell's panel only ever sees "closed" and "opening".
+ * "opening" gives html.agent-dock-motion a commit to land before the panel measures its DOM.
  */
 type AgentPanelPresence = "closed" | "opening" | "open" | "closing";
 
@@ -30,10 +25,6 @@ interface AgentPanelContextValue {
   open: boolean;
   expanded: boolean;
   presence: AgentPanelPresence;
-  /**
-   * The new shell, and the window is wide enough for the panel to sit beside
-   * the page rather than over it. Always false in the old shell.
-   */
   docked: boolean;
   openPanel: () => void;
   closePanel: () => void;
@@ -138,16 +129,10 @@ export function AgentPanelProvider({
     setExpanded((prev) => !prev);
   }, []);
 
-  // Everything below is the new shell's, and does nothing in the old one: no
-  // state change, no timer, no write to <html>.
-  const newShell = useNewAppShell() === true;
-  const overlay = useMediaQuery(
-    newShell ? AGENT_PANEL_OVERLAY_QUERY : "not all",
-  );
-  const docked = newShell && available && !overlay;
+  const overlay = useMediaQuery(AGENT_PANEL_OVERLAY_QUERY);
+  const docked = available && !overlay;
   const [rendered, setRendered] = useState(false);
   useIsomorphicLayoutEffect(() => {
-    if (!newShell) return;
     if (open) {
       setRendered(true);
       return;
@@ -157,7 +142,7 @@ export function AgentPanelProvider({
       AGENT_DOCK_MOTION_MS,
     );
     return () => window.clearTimeout(timer);
-  }, [newShell, open]);
+  }, [open]);
   const presence: AgentPanelPresence = rendered
     ? open
       ? "open"
@@ -196,7 +181,7 @@ export function AgentPanelProvider({
 /**
  * The panel (or a page's own assistant) is docked and shown beside the page, from the moment it starts
  * sliding in until it starts sliding out: what the page's own layout reads
- * to make room for it. Always false in the old shell.
+ * to make room for it.
  */
 export function useAgentPanelBesidePage(): boolean {
   const { docked, presence, pageAssistant } = useAgentPanel();
