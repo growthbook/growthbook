@@ -399,6 +399,10 @@ export function getColumnInfo(
       topValues: baseColumnMatch.jsonFields[jsonField].topValues ?? [],
     };
   }
+  // An undetected JSON field is queried as text
+  if (baseColumnMatch?.datatype === "json" && jsonField) {
+    return { datatype: "string" as const, topValues: [] as string[] };
+  }
 
   return { datatype: "" as const, topValues: [] as string[] };
 }
@@ -561,6 +565,8 @@ export function isRowFilterComplete(filter: RowFilter): boolean {
  */
 export interface FilterColumnSource {
   columns: SingleValue[];
+  /** JSON columns, whose fields can be typed when they aren't in `columns`. */
+  jsonColumns?: SingleValue[];
   savedFilters: { id: string; name: string }[];
   /** Heading for the saved filters in the picker, when nobody saved them. */
   savedFiltersLabel?: string;
@@ -572,9 +578,32 @@ export interface FilterColumnSource {
   timeColumn?: string;
 }
 
+// No quotes or backslashes: most dialects put the path in the SQL unescaped
+const JSON_FIELD_PATH = /^[^.'"`\\]+(\.[^.'"`\\]+)*$/;
+
+/** The option for typed text like `properties.foo`, or null if it isn't one. */
+export function getTypedJsonFieldOption(
+  text: string,
+  jsonColumns: SingleValue[] = [],
+): SingleValue | null {
+  const [base, ...rest] = text.trim().split(".");
+  const path = rest.join(".");
+  if (!JSON_FIELD_PATH.test(path)) return null;
+  const jsonColumn = jsonColumns.find((c) =>
+    [c.value, c.label].some((n) => n.toLowerCase() === base.toLowerCase()),
+  );
+  return jsonColumn
+    ? {
+        label: `${jsonColumn.label}.${path}`,
+        value: `${jsonColumn.value}.${path}`,
+      }
+    : null;
+}
+
 export function getRowFilterColumnOptions(
   columnSource: FilterColumnSource,
   filter: RowFilter,
+  typedText = "",
 ): SingleValue[] {
   const columnOptions = columnSource.columns.filter(
     (o) =>
@@ -589,10 +618,19 @@ export function getRowFilterColumnOptions(
     filter.column &&
     !columnOptions.find((o) => o.value === filter.column)
   ) {
-    columnOptions.push({
-      label: `${filter.column} (Invalid)`,
-      value: filter.column,
-    });
+    const jsonField = getTypedJsonFieldOption(
+      filter.column,
+      columnSource.jsonColumns,
+    );
+    columnOptions.push(
+      jsonField?.value === filter.column
+        ? jsonField
+        : { label: `${filter.column} (Invalid)`, value: filter.column },
+    );
+  }
+  const typed = getTypedJsonFieldOption(typedText, columnSource.jsonColumns);
+  if (typed && !columnOptions.some((o) => o.value === typed.value)) {
+    columnOptions.push(typed);
   }
   return columnOptions;
 }
@@ -624,6 +662,9 @@ export function factTableToColumnSource(
 
   return {
     columns,
+    jsonColumns: factTable.columns
+      .filter((c) => c.datatype === "json" && !c.deleted)
+      .map((c) => ({ label: c.name || c.column, value: c.column })),
     savedFilters: factTable.filters.map((f) => ({ id: f.id, name: f.name })),
     getColumnInfo: (column) => getColumnInfo(factTable, column),
     timeColumn: FACT_TABLE_TIMESTAMP_COLUMN,

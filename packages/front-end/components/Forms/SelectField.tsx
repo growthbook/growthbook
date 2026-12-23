@@ -82,6 +82,7 @@ export type SelectFieldProps = Omit<
   isSearchable?: boolean;
   isClearable?: boolean;
   onPaste?: (e: React.ClipboardEvent<HTMLInputElement>) => void;
+  onInputChange?: (value: string) => void;
   isOptionDisabled?: (_: Option) => boolean;
   noOptionsMessage?: () => ReactNode;
   forceUndefinedValueToNull?: boolean;
@@ -317,6 +318,7 @@ const SelectField: FC<SelectFieldProps> = ({
   isSearchable = true,
   isClearable = false,
   onPaste,
+  onInputChange,
   isOptionDisabled,
   noOptionsMessage,
   // An undefined react-select value leaves its previous selection uncontrolled.
@@ -525,6 +527,7 @@ const SelectField: FC<SelectFieldProps> = ({
                   }}
                   onInputChange={(val, meta) => {
                     setInputValue(val);
+                    onInputChange?.(val);
                     if (meta.action === "input-change") patternHint.typed(val);
                   }}
                   onKeyDown={(event) => {
@@ -590,6 +593,7 @@ const SelectField: FC<SelectFieldProps> = ({
                     onChange(selected?.value || "");
                   }}
                   onBlur={onBlur}
+                  onInputChange={(val) => onInputChange?.(val)}
                   autoFocus={autoFocus}
                   value={
                     forceUndefinedValueToNull ? (selected ?? null) : selected

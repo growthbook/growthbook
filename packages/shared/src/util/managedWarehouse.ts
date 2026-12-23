@@ -804,6 +804,24 @@ FROM ${MANAGED_WAREHOUSE_EVENTS_TABLE}
 WHERE timestamp BETWEEN '{{startDate}}' AND '{{endDate}}'`;
 }
 
+// The table is sorted by (event_name, timestamp), so a plain LIMIT reads rows of
+// a single event. This reads a few of the newest rows of each recent event.
+export function sampleManagedWarehouseEventsSql(sql: string): string {
+  return `SELECT * FROM (
+${sql}
+)
+WHERE (event_name, timestamp) IN (
+  SELECT event_name, max(timestamp)
+  FROM (
+${sql}
+  )
+  GROUP BY event_name
+  ORDER BY max(timestamp) DESC
+  LIMIT 200
+)
+LIMIT 5 BY event_name`;
+}
+
 // One exposure query per identifier, reading from `experiment_views`.
 export function buildManagedWarehouseExposureQueries(
   attributeSchema: SDKAttributeSchema | undefined,
@@ -908,10 +926,19 @@ export function withManagedWarehouseColumnPresets<
   factTableId: string | null,
   columns: T[],
 ): T[] {
-  return datasourceType === "growthbook_clickhouse" &&
-    factTableId === MANAGED_WAREHOUSE_EVENTS_FACT_TABLE_ID
+  return isManagedWarehouseEventsFactTable(datasourceType, factTableId)
     ? applyManagedWarehouseColumnPresets(columns)
     : columns;
+}
+
+export function isManagedWarehouseEventsFactTable(
+  datasourceType: string | undefined,
+  factTableId: string | null,
+): boolean {
+  return (
+    datasourceType === "growthbook_clickhouse" &&
+    factTableId === MANAGED_WAREHOUSE_EVENTS_FACT_TABLE_ID
+  );
 }
 
 // Base columns (with non-identifier attributes attached as `attributes` JSON fields)

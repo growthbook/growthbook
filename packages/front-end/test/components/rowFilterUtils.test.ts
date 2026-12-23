@@ -16,6 +16,7 @@ import {
   parseRowFilterDateValue,
   getAllowedOperators,
   getRowFilterColumnChange,
+  getRowFilterColumnOptions,
   getRowFilterOperatorChange,
   getRowFilterInputState,
   isRowFilterComplete,
@@ -697,5 +698,58 @@ describe("factTableToColumnSource", () => {
       "properties",
       "properties.plan",
     ]);
+  });
+});
+
+describe("typed JSON fields", () => {
+  const source = factTableToColumnSource({
+    filters: [],
+    userIdTypes: [],
+    columns: [
+      col("country"),
+      col("props", {
+        name: "Properties",
+        datatype: "json",
+        jsonFields: { plan: { datatype: "string" } },
+      }),
+      col("old_json", { datatype: "json", deleted: true }),
+    ],
+  });
+  const emptyFilter = { column: "", operator: "=" as const, values: [] };
+  const known = ["country", "props", "props.plan"];
+  const optionValues = (typedText: string) =>
+    getRowFilterColumnOptions(source, emptyFilter, typedText).map(
+      (o) => o.value,
+    );
+
+  it("offers an undetected field typed by column id or display name", () => {
+    expect(optionValues("props.newField")).toEqual([
+      ...known,
+      "props.newField",
+    ]);
+    expect(optionValues("properties.a.b")).toEqual([...known, "props.a.b"]);
+  });
+
+  it.each([
+    "new_field",
+    "props",
+    "props.",
+    "props.a..b",
+    "props.plan",
+    "props.it's",
+    "country.foo",
+    "old_json.foo",
+  ])("adds no option for %s", (typedText) => {
+    expect(optionValues(typedText)).toEqual(known);
+  });
+
+  it("keeps a chosen field valid, with the text operators", () => {
+    const labels = (column: string) =>
+      getRowFilterColumnOptions(source, { ...emptyFilter, column }).map(
+        (o) => o.label,
+      );
+    expect(labels("props.new_field")).toContain("Properties.new_field");
+    expect(labels("gone")).toContain("gone (Invalid)");
+    expect(source.getColumnInfo("props.new_field").datatype).toBe("string");
   });
 });

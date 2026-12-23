@@ -1,3 +1,5 @@
+import meanBy from "lodash/meanBy";
+import sumBy from "lodash/sumBy";
 import type {
   ApiPopulation,
   ExplorationConfig,
@@ -8,7 +10,10 @@ import type {
 import type { FactTableDefinition, RowFilter } from "shared/types/fact-table";
 import { hasPopulationSourceType } from "shared/populations";
 import { getRowFilterDescription } from "@/components/FactTables/rowFilterUtils";
-import { getDailyBuckets } from "@/components/QueryPreview/activityChart";
+import {
+  getDailyBuckets,
+  isUtcToday,
+} from "@/components/QueryPreview/activityChart";
 
 export type PopulationStepDescriptionSegment =
   | string
@@ -102,9 +107,11 @@ export function getPopulationMemberCounts(
     day,
     value: byDay.get(day) ?? 0,
   }));
+  const completeDays = dailyValues.filter(({ day }) => !isUtcToday(day));
   return {
     dailyValues,
-    total: dailyValues.reduce((sum, { value }) => sum + value, 0),
+    total: sumBy(dailyValues, "value"),
+    dailyAverage: completeDays.length ? meanBy(completeDays, "value") : null,
   };
 }
 

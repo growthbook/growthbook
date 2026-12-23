@@ -116,7 +116,7 @@ export default function EventActivityCard({
             )}
           />
         ) : (
-          <DisabledPreview description="Daily event counts for the last 7 complete days appear here">
+          <DisabledPreview description="Daily event counts for the last 7 days appear here">
             <PermissionBlocker>
               You don’t have permission to run queries on this Data Source.
             </PermissionBlocker>

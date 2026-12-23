@@ -9,7 +9,11 @@ import {
   DEFAULT_TOP_VALUES_LOOKBACK_VALUE,
   DEFAULT_TOP_VALUES_LOOKBACK_UNIT,
 } from "shared/constants";
-import { withManagedWarehouseColumnPresets } from "shared/util";
+import {
+  isManagedWarehouseEventsFactTable,
+  sampleManagedWarehouseEventsSql,
+  withManagedWarehouseColumnPresets,
+} from "shared/util";
 import { OrganizationSettings } from "shared/types/organization";
 import {
   ColumnInterface,
@@ -262,12 +266,14 @@ export async function runColumnDetectionQuery(
   const timestampColumn = getFactTableTimestampColumn(factTable);
 
   const sql = integration.getTestQuery({
-    query: factTable.sql,
+    query: isManagedWarehouseEventsFactTable(datasource.type, factTable.id)
+      ? sampleManagedWarehouseEventsSql(factTable.sql)
+      : factTable.sql,
     templateVariables: {
       eventName: factTable.eventName,
     },
     testDays: context.org.settings?.testQueryDays,
-    limit: 20,
+    limit: 200,
     timestampColumn,
   });
 

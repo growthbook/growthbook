@@ -15,6 +15,10 @@ export function getDailyBuckets(exploration: ExplorationRange): string[] {
   }).map((day) => day.slice(0, 10));
 }
 
+export function isUtcToday(day: string): boolean {
+  return day.slice(0, 10) === new Date().toISOString().slice(0, 10);
+}
+
 // Rows per UTC day across the whole range; days with no result row count 0
 export function getRowsPerDay(
   exploration: ExplorationRange & Pick<ProductAnalyticsExploration, "result">,

@@ -404,7 +404,17 @@ export function expandVirtualColumnsInSql(
   );
 }
 
-// Whether a SQL expression references a given column identifier. String
+function getJsonFieldRef(
+  column: string,
+  factTable: Pick<FactTableInterface, "columns">,
+): { jsonColumn: ColumnInterface; path: string } | null {
+  const [base, ...path] = column.split(".");
+  if (!path.length) return null;
+  const jsonColumn = factTable.columns.find((c) => c.column === base);
+  return jsonColumn?.datatype === "json"
+    ? { jsonColumn, path: path.join(".") }
+    : null;
+}
 
 export function getColumnExpression(
   column: string,
@@ -430,21 +440,14 @@ export function getColumnExpression(
     )})`;
   }
 
-  const parts = column.split(".");
-  if (parts.length > 1) {
-    const col = factTable.columns.find((c) => c.column === parts[0]);
-    if (col?.datatype === "json") {
-      const path = parts.slice(1).join(".");
-
-      const field = col.jsonFields?.[path];
-      const isNumeric = field?.datatype === "number";
-
-      return jsonExtract(
-        alias ? `${alias}.${parts[0]}` : parts[0],
-        path,
-        isNumeric,
-      );
-    }
+  const jsonField = getJsonFieldRef(column, factTable);
+  if (jsonField) {
+    const { jsonColumn, path } = jsonField;
+    return jsonExtract(
+      alias ? `${alias}.${jsonColumn.column}` : jsonColumn.column,
+      path,
+      jsonColumn.jsonFields?.[path]?.datatype === "number",
+    );
   }
 
   return alias ? `${alias}.${column}` : column;
@@ -745,11 +748,12 @@ export function getRowFilterSQL({
   if (operator === "not_null") {
     return `(${columnExpr} IS NOT NULL)`;
   }
-  if (operator === "is_true") {
-    return `(${evalBoolean(columnExpr, true)})`;
-  }
-  if (operator === "is_false") {
-    return `(${evalBoolean(columnExpr, false)})`;
+  if (operator === "is_true" || operator === "is_false") {
+    const value = operator === "is_true";
+    // Every dialect extracts JSON booleans as text
+    return getJsonFieldRef(rowFilter.column, factTable)
+      ? `(${columnExpr} = '${value}')`
+      : `(${evalBoolean(columnExpr, value)})`;
   }
 
   if (!rowFilter.values?.length) {

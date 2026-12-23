@@ -14,6 +14,7 @@ import {
   isFactFunnelMetric,
 } from "shared/experiments";
 import { funnelSettingsToFunnelDataset } from "shared/funnels";
+import { isUtcToday } from "@/components/QueryPreview/activityChart";
 
 export function getMetricPreviewUnits(
   metric: FactMetricInterface | null,
@@ -164,11 +165,12 @@ export function getMetricPreviewSummary(
   metric: Pick<FactMetricInterface, "metricType" | "numerator">,
 ) {
   const validRows = rows.filter(
-    (row) => (row.values?.[0]?.numerator ?? null) !== null,
+    (row) =>
+      (row.values?.[0]?.numerator ?? null) !== null &&
+      !isUtcToday(String(row.dimensions[0] ?? "")),
   );
   if (!validRows.length) return null;
   // Quantiles can't be summed across days, so they show the latest day.
-  // Everything else totals the week: the latest day is usually partial.
   const latestDaily = metric.metricType === "quantile";
   // Conversion rate previews show matching units, not a rate.
   const total = metric.metricType === "proportion";
