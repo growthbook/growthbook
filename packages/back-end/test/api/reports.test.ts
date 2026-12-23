@@ -317,6 +317,64 @@ describe("reports API phase selection", () => {
     });
   });
 
+  describe("PUT /reports/:id/settings", () => {
+    it("merges coverage and weights into the phase the report analyzes", async () => {
+      await seedReport({ experimentMetadata: metadata(0) });
+
+      const res = await request(app)
+        .put("/api/v1/reports/rep_1/settings")
+        .set("Authorization", "Bearer foo")
+        .send({ coverage: 0.25, variations: [{ id: "var_1", weight: 0.4 }] });
+
+      expect(res.status).toBe(200);
+
+      const saved = await storedReport();
+      expect(saved?.experimentMetadata.phases[0].coverage).toBe(0.25);
+      expect(saved?.experimentMetadata.phases[0].variationWeights).toEqual([
+        0.5, 0.4,
+      ]);
+      // The refresh reads only the analyzed phase, so the other must not move.
+      expect(saved?.experimentMetadata.phases[1].coverage).toBe(1);
+      expect(saved?.experimentMetadata.phases[1].variationWeights).toEqual(
+        PHASE_1_WEIGHTS,
+      );
+    });
+
+    it("falls back to the snapshot's phase when none is stored", async () => {
+      await seedSnapshot("snp_report", 0, "exploratory");
+      await seedReport({ experimentMetadata: metadata(undefined) });
+
+      const res = await request(app)
+        .put("/api/v1/reports/rep_1/settings")
+        .set("Authorization", "Bearer foo")
+        .send({ coverage: 0.25 });
+
+      expect(res.status).toBe(200);
+
+      const saved = await storedReport();
+      expect(saved?.experimentMetadata.phases[0].coverage).toBe(0.25);
+      expect(saved?.experimentMetadata.phases[1].coverage).toBe(1);
+    });
+
+    it("writes to the last phase when nothing names one", async () => {
+      await seedReport({
+        experimentMetadata: metadata(undefined),
+        snapshot: "",
+      });
+
+      const res = await request(app)
+        .put("/api/v1/reports/rep_1/settings")
+        .set("Authorization", "Bearer foo")
+        .send({ coverage: 0.25 });
+
+      expect(res.status).toBe(200);
+
+      const saved = await storedReport();
+      expect(saved?.experimentMetadata.phases[1].coverage).toBe(0.25);
+      expect(saved?.experimentMetadata.phases[0].coverage).toBe(1);
+    });
+  });
+
   describe("GET /reports", () => {
     it("returns the stored phase without loading a snapshot", async () => {
       await seedReport({ experimentMetadata: metadata(0) });
