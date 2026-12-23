@@ -1,13 +1,14 @@
 import { useState } from "react";
 import clsx from "clsx";
+import { cloneDeep } from "lodash";
 import { Flex } from "@radix-ui/themes";
 import { PiWarningFill } from "react-icons/pi";
 import { ago, datetime } from "shared/dates";
 import {
   getColumnsWithValues,
-  getExperimentDimensionColumn,
   getExperimentDimensionKey,
   MAX_PRECOMPUTED_DIMENSION_CELLS,
+  setDimensionValues,
 } from "shared/experiments";
 import {
   DimensionValuesQuery,
@@ -30,7 +31,7 @@ import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 import { CellUsageBar, CellUsageText } from "./CellUsage";
 import {
-  getListWithFirstValues,
+  getListAfterValuesSave,
   getPostStratificationBudget,
 } from "./dimensionConfigRows";
 import ValuesEditor, {
@@ -148,9 +149,6 @@ function ValuesModalContent({
   // Without permission to save the refresh, edits save without it
   const pendingRun = canSaveRun ? unsavedRun : null;
 
-  const listed = getPostStratificationBudget(query, list, nVariations).rows.map(
-    (row) => row.dimension,
-  );
   const withValues = getColumnsWithValues(query);
   // Saving a refresh also gives other dimensions their first values
   const added = (query.dimensions ?? [])
@@ -159,34 +157,81 @@ function ValuesModalContent({
     .filter(
       (key) => key === adding || pendingRun?.changedDimensions.includes(key),
     );
-  const getListWith = (dimensions: string[]) =>
-    getListWithFirstValues({
-      settings: datasource.settings,
-      exposureQuery: query,
-      list: listed,
-      listEdited,
-      added: dimensions,
-    });
-  const nextList = getListWith(added);
-
-  const items = [...new Set([...nextList, ...added])].flatMap((dimension) => {
-    const entry = valuesQuery.dimensions.find((d) => d.dimension === dimension);
-    if (!entry) return [];
+  const states = valuesQuery.dimensions.map((entry) => {
     const traffic = pendingRun ? entry.pendingTraffic : entry.traffic;
-    const draft = drafts[dimension] ?? null;
+    const draft = drafts[entry.dimension] ?? null;
+    return {
+      dimension: entry.dimension,
+      column: entry.column,
+      entry,
+      traffic,
+      draft,
+      ...getValuesState(entry, draft, traffic),
+    };
+  });
+  const edited = states.filter((s) => s.dirty);
+
+  const afterQuery = cloneDeep(query);
+  if (pendingRun) {
+    states
+      .filter((s) => s.entry.mode === "topValues" && s.topValues.length)
+      .forEach((s) =>
+        setDimensionValues(
+          afterQuery,
+          s.column,
+          s.topValues.map((v) => v.value),
+          false,
+        ),
+      );
+  }
+  edited.forEach((s) =>
+    setDimensionValues(
+      afterQuery,
+      s.column,
+      s.valuesToSave,
+      s.mode === "custom",
+    ),
+  );
+  const nextList = getListAfterValuesSave({
+    settings: datasource.settings,
+    previous: query,
+    updated: afterQuery,
+    editedList: listEdited ? list : null,
+  });
+  const after = getPostStratificationBudget(afterQuery, nextList, nVariations);
+  const fits = new Map(after.rows.map((r) => [r.dimension, r.fits]));
+  const overLimit = after.cells > MAX_PRECOMPUTED_DIMENSION_CELLS;
+
+  const { exposureDimensionSettings, exposureDimensionSettingsConfirmed } =
+    datasource.settings;
+  // Until settings are saved, dimensions over the limit drop off the list
+  const listFollowsLimit = !exposureDimensionSettingsConfirmed && !listEdited;
+  const items = [
+    ...new Set([
+      ...nextList,
+      ...list,
+      ...added,
+      ...edited.map((s) => s.dimension),
+    ]),
+  ].flatMap((dimension) => {
+    const state = states.find((s) => s.dimension === dimension);
+    if (!state) return [];
+    const used = nextList.includes(dimension);
     return [
       {
-        dimension,
-        column: entry.column,
-        used: nextList.includes(dimension),
-        entry,
-        traffic,
-        draft,
-        ...getValuesState(entry, draft, traffic),
+        ...state,
+        used,
+        overLimit:
+          fits.get(dimension) === false ||
+          (listFollowsLimit && !used && state.valuesToSave.length > 0),
+        turnedOff:
+          !used &&
+          !!exposureDimensionSettingsConfirmed &&
+          exposureDimensionSettings?.find((s) => s.dimension === dimension)
+            ?.precompute === false,
       },
     ];
   });
-  const edited = items.filter((i) => i.dirty);
   const invalid = edited.filter((i) => i.invalid);
   const { requestClose, markSaved, discardDialog } = useDiscardConfirm({
     // An empty custom list can't be saved, so it isn't worth keeping
@@ -197,28 +242,6 @@ function ValuesModalContent({
 
   const selected =
     items.find((i) => i.dimension === selectedKey) ?? items[0] ?? null;
-
-  const savedValues = new Map(
-    items.map((i) => [
-      i.column,
-      i.dirty || pendingRun ? i.valuesToSave : i.entry.values,
-    ]),
-  );
-  const afterQuery: ExposureQuery = {
-    ...query,
-    dimensionMetadata: [
-      ...(query.dimensionMetadata ?? []).filter(
-        (m) => !savedValues.has(m.dimension),
-      ),
-      ...[...savedValues].map(([dimension, specifiedSlices]) => ({
-        dimension,
-        specifiedSlices,
-      })),
-    ],
-  };
-  const after = getPostStratificationBudget(afterQuery, nextList, nVariations);
-  const fits = new Map(after.rows.map((r) => [r.dimension, r.fits]));
-  const overLimit = after.cells > MAX_PRECOMPUTED_DIMENSION_CELLS;
 
   const editedText = edited.length
     ? `${edited.length} ${edited.length === 1 ? "dimension" : "dimensions"} edited`
@@ -284,16 +307,7 @@ function ValuesModalContent({
           }),
         });
         await Promise.all([mutate(), mutateDefinitions()]);
-        if (listEdited) {
-          onListChange(
-            getListWith(
-              added.filter(
-                (key) =>
-                  savedValues.get(getExperimentDimensionColumn(key))?.length,
-              ),
-            ),
-          );
-        }
+        if (listEdited) onListChange(nextList);
         markSaved();
       }}
     >
@@ -347,7 +361,7 @@ function ValuesModalContent({
                   <Text weight="medium" truncate>
                     {item.column}
                   </Text>
-                  {fits.get(item.dimension) === false && (
+                  {item.overLimit && (
                     <Tooltip
                       content={getOverLimitText(item.column, nVariations)}
                     >
@@ -430,13 +444,13 @@ function ValuesModalContent({
                   </Link>
                 )}
               </Flex>
-              {!selected.used && (
+              {selected.turnedOff && (
                 <Text color="text-low">
                   Not used for post-stratification, because its pre-compute is
                   off. You can select it on the page once it has values.
                 </Text>
               )}
-              {fits.get(selected.dimension) === false && (
+              {selected.overLimit && (
                 <Callout status="warning" size="sm">
                   {getOverLimitText(selected.column, nVariations)}
                 </Callout>

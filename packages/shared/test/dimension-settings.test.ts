@@ -13,6 +13,7 @@ import {
   derivePostStratificationDimensions,
   getDimensionsWithSpecifiedSlices,
   getEffectivePrecomputedSqlDimensionIds,
+  getPostStratificationOrder,
   omitUnconfirmedExposureDimensionSettings,
   syncExposureDimensionSettingsWithSavedValues,
   trimPrecomputedDimensionsToMaxCells,
@@ -170,7 +171,7 @@ describe("deriving dimension settings", () => {
     ]);
   });
 
-  it("lists them in column order, as a save stores them", () => {
+  it("keeps the order experiments use, so the first save doesn't change it", () => {
     const reordered = makeQuery("reordered", [["a", 2]], {
       dimensions: ["b", "a"],
       dimensionMetadata: [
@@ -179,9 +180,39 @@ describe("deriving dimension settings", () => {
       ],
     });
     expect(derivePostStratificationDimensions(reordered)).toEqual([
-      "exp:b",
       "exp:a",
+      "exp:b",
     ]);
+    // A dimension being turned off keeps its place
+    expect(
+      derivePostStratificationDimensions(reordered, new Set(["exp:a"])),
+    ).toEqual(["exp:a", "exp:b"]);
+  });
+
+  it("follows the saved list once settings are confirmed, skipping what can't be used", () => {
+    const query = makeQuery(
+      "q",
+      [
+        ["a", 2],
+        ["b", 2],
+        ["empty", 0],
+      ],
+      {
+        postStratificationDimensions: [
+          "exp:gone",
+          "exp:b",
+          "exp:empty",
+          "exp:a",
+        ],
+      },
+    );
+    const order = (exposureDimensionSettingsConfirmed: boolean) =>
+      getPostStratificationOrder(
+        { exposureDimensionSettingsConfirmed },
+        query,
+      ).map((d) => d.id);
+    expect(order(false)).toEqual(["a", "b"]);
+    expect(order(true)).toEqual(["b", "a"]);
   });
 
   it("turns pre-compute on when a column fits in at least one query", () => {

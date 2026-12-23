@@ -1,6 +1,8 @@
 import { MAX_FUNNEL_STEPS } from "../src/funnels";
 import {
   postFactMetricValidator,
+  postMetricValidator,
+  putMetricValidator,
   updateFactMetricValidator,
 } from "../src/validators";
 import { normalizeLegacyFactMetricInput } from "../src/validators/fact-metric-legacy-input";
@@ -389,6 +391,24 @@ describe("Legacy names on Fact Metric input", () => {
       "Send goal either at the top level or in behavior, not both.",
     ],
     [
+      "windowSettings at the top level and in behavior",
+      {
+        windowSettings: { type: "conversion" },
+        behavior: { windowSettings: { type: "conversion" } },
+      },
+      ["behavior", "windowSettings"],
+      "Send either windowSettings or behavior.windowSettings, not both. behavior.windowSettings is a legacy name; use windowSettings.",
+    ],
+    [
+      "cappingSettings at the top level and in behavior",
+      {
+        cappingSettings: { type: "none" },
+        behavior: { cappingSettings: { type: "none" } },
+      },
+      ["behavior", "cappingSettings"],
+      "Send either cappingSettings or behavior.cappingSettings, not both. behavior.cappingSettings is a legacy name; use cappingSettings.",
+    ],
+    [
       "capping without capValue",
       { behavior: { capping: "percentile" } },
       ["behavior", "capValue"],
@@ -444,13 +464,13 @@ describe("Legacy names on Fact Metric input", () => {
       "a goal that is not increase or decrease",
       { goal: "lower" },
       ["goal"],
-      'goal must be "increase" or "decrease". Or use inverse.',
+      'goal must be "increase" or "decrease". goal is a legacy name; use inverse.',
     ],
     [
       "a behavior goal that is not increase or decrease",
       { behavior: { goal: true } },
       ["behavior", "goal"],
-      'behavior.goal must be "increase" or "decrease". Or use inverse.',
+      'behavior.goal must be "increase" or "decrease". behavior.goal is a legacy name; use inverse.',
     ],
   ])("rejects %s", (_, input, path, message) => {
     expect(normalizeLegacyFactMetricInput(input)).toEqual({
@@ -458,6 +478,28 @@ describe("Legacy names on Fact Metric input", () => {
       issues: [{ path, message }],
     });
   });
+
+  const legacyBehaviorKeys = [
+    ...new Set(
+      [postMetricValidator, putMetricValidator].flatMap((v) =>
+        Object.keys(v.bodySchema.shape.behavior.unwrap().shape),
+      ),
+    ),
+  ];
+
+  it.each(legacyBehaviorKeys)(
+    "recognizes behavior.%s from the legacy Metrics API",
+    (key) => {
+      expect(
+        normalizeLegacyFactMetricInput({ [key]: 1, behavior: { [key]: 1 } }),
+      ).toMatchObject({
+        ok: false,
+        issues: expect.arrayContaining([
+          expect.objectContaining({ path: ["behavior", key] }),
+        ]),
+      });
+    },
+  );
 
   it("returns a body without legacy names unchanged", () => {
     const body = { name: "Purchases", metricType: "proportion", numerator };

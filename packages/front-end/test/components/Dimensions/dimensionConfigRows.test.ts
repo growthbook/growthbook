@@ -2,7 +2,7 @@ import { DataSourceSettings, ExposureQuery } from "shared/types/datasource";
 import {
   addsSeparateQueries,
   getDimensionConfigRows,
-  getListWithFirstValues,
+  getListAfterValuesSave,
   getPostStratificationBudget,
   getPrecomputeCoverage,
 } from "@/components/Dimensions/DimensionConfig/dimensionConfigRows";
@@ -28,34 +28,72 @@ function makeQuery(
   };
 }
 
-describe("getListWithFirstValues", () => {
-  const exposureQuery = makeQuery("q1", [
-    ["new", 0],
-    ["off", 0],
-    ["listed", 1],
-  ]);
-  const add = (confirmed: boolean, listEdited: boolean) =>
-    getListWithFirstValues({
-      settings: {
-        exposureDimensionSettingsConfirmed: confirmed,
-        exposureDimensionSettings: [
-          { dimension: "exp:listed", precompute: true },
-          { dimension: "exp:off", precompute: false },
-        ],
-      },
-      exposureQuery,
-      list: ["exp:listed"],
-      listEdited,
-      added: ["exp:new", "exp:off"],
-    });
+describe("getListAfterValuesSave", () => {
+  it("adds a dimension that fits once another has fewer values, until settings are saved", () => {
+    const previous = makeQuery("q1", [
+      ["country", 20],
+      ["browser", 24],
+    ]);
+    const updated = makeQuery("q1", [
+      ["country", 3],
+      ["browser", 24],
+    ]);
+    const after = (editedList: string[] | null) =>
+      getListAfterValuesSave({ settings: {}, previous, updated, editedList });
 
-  it("adds dimensions to the end, except ones with pre-compute turned off", () => {
-    expect(add(true, false)).toEqual(["exp:listed", "exp:new"]);
+    expect(after(null)).toEqual(["exp:country", "exp:browser"]);
+    expect(after(["exp:country"])).toEqual(["exp:country"]);
   });
 
-  it("follows column order until settings are saved, unless the list was edited", () => {
-    expect(add(false, false)).toEqual(["exp:new", "exp:off", "exp:listed"]);
-    expect(add(false, true)).toEqual(["exp:listed", "exp:new", "exp:off"]);
+  it("keeps a listed dimension's place when it gets its first values", () => {
+    const list = {
+      postStratificationDimensions: ["exp:a", "exp:b", "exp:c"],
+    };
+    const [previous, updated] = [0, 10].map((n) =>
+      makeQuery(
+        "q1",
+        [
+          ["a", 10],
+          ["b", n],
+          ["c", 10],
+        ],
+        list,
+      ),
+    );
+    expect(
+      getListAfterValuesSave({
+        settings: { exposureDimensionSettingsConfirmed: true },
+        previous,
+        updated,
+        editedList: null,
+      }),
+    ).toEqual(["exp:a", "exp:b", "exp:c"]);
+  });
+
+  it("adds first values to the end of an edited list, unless pre-compute was turned off", () => {
+    const [previous, updated] = [0, 1].map((n) =>
+      makeQuery("q1", [
+        ["new", n],
+        ["off", n],
+        ["listed", 1],
+      ]),
+    );
+    const after = (confirmed: boolean) =>
+      getListAfterValuesSave({
+        settings: {
+          exposureDimensionSettingsConfirmed: confirmed,
+          exposureDimensionSettings: [
+            { dimension: "exp:listed", precompute: true },
+            { dimension: "exp:off", precompute: false },
+          ],
+        },
+        previous,
+        updated,
+        editedList: ["exp:listed"],
+      });
+
+    expect(after(true)).toEqual(["exp:listed", "exp:new"]);
+    expect(after(false)).toEqual(["exp:listed", "exp:new", "exp:off"]);
   });
 });
 

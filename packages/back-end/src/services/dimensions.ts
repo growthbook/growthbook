@@ -30,8 +30,10 @@ import {
   getColumnsWithValues,
   getOverBudgetColumns,
   getPrecomputedExposureDimensionKeys,
-  getUsablePostStratificationDimensions,
+  getPostStratificationList,
+  getPostStratificationOrder,
   needsPrecompute,
+  setDimensionValues,
   DEFAULT_DIMENSION_TIMING,
   DimensionConfigChange,
   getDimensionsWithSpecifiedSlices,
@@ -659,28 +661,21 @@ export function planExposureDimensionSettings({
   postStratification: ExperimentDimensionWithSpecifiedSlices[];
   precomputedOnly: ExperimentDimensionWithSpecifiedSlices[];
 } {
-  if (!settings.exposureDimensionSettingsConfirmed) {
-    return {
-      postStratification: trimPrecomputedDimensionsToMaxCells(
-        dimensionsWithSlices,
-        nVariations,
-      ),
-      precomputedOnly: [],
-    };
-  }
-  const byKey = new Map(
+  const available = new Map(
     dimensionsWithSlices.map((d) => [getExperimentDimensionKey(d.id), d]),
   );
-  const pick = (keys: string[]) =>
-    [...new Set(keys)].flatMap((key) => {
-      const dimension = byKey.get(key);
-      return dimension ? [dimension] : [];
-    });
+  const precomputed = settings.exposureDimensionSettingsConfirmed
+    ? uniq(getPrecomputedExposureDimensionKeys(settings))
+    : [];
   const { expanded, queued } = splitPrecomputedDimensions({
-    precomputedDimensions: pick(getPrecomputedExposureDimensionKeys(settings)),
-    postStratificationDimensions: pick(
-      exposureQuery?.postStratificationDimensions ?? [],
+    precomputedDimensions: precomputed.flatMap(
+      (key) => available.get(key) ?? [],
     ),
+    postStratificationDimensions: exposureQuery
+      ? getPostStratificationOrder(settings, exposureQuery).filter((d) =>
+          available.has(getExperimentDimensionKey(d.id)),
+        )
+      : [],
     nVariations,
   });
   return { postStratification: expanded, precomputedOnly: queued };
@@ -1514,34 +1509,6 @@ export async function getDimensionValuesRunStatuses(
   return statuses;
 }
 
-function setDimensionValues(
-  query: ExposureQuery,
-  column: string,
-  values: string[],
-  custom: boolean,
-): boolean {
-  const metadata = [...(query.dimensionMetadata ?? [])];
-  const index = metadata.findIndex((m) => m.dimension === column);
-  const existing = index === -1 ? null : metadata[index];
-  if (
-    existing &&
-    isEqual(existing.specifiedSlices ?? [], values) &&
-    !!existing.customSlices === custom
-  ) {
-    return false;
-  }
-  const entry = {
-    ...existing,
-    dimension: column,
-    specifiedSlices: values,
-    customSlices: custom,
-  };
-  if (index === -1) metadata.push(entry);
-  else metadata[index] = entry;
-  query.dimensionMetadata = metadata;
-  return true;
-}
-
 function getColumnFromKey(dimension: string): string {
   const parsed = parseDimensionId(dimension);
   if (parsed.kind !== "experiment" || parsed.precomputed) {
@@ -2032,7 +1999,7 @@ function getPostStratificationLists(
   const flagged = new Set(getPrecomputedExposureDimensionKeys(settings));
   const changed = new Map<string, string[]>();
   const listOf = (q: ExposureQuery) =>
-    changed.get(q.id) ?? getUsablePostStratificationDimensions(q);
+    changed.get(q.id) ?? getPostStratificationList(settings, q);
 
   postStratified.forEach((update, index) => {
     const { exposureQueryId, dimension } = update;
@@ -2291,8 +2258,9 @@ export function toDimensionSettingsApiInterface(
                 ?.dimensions.find((d) => d.column === column);
               return {
                 id: q.id,
-                postStratified:
-                  getUsablePostStratificationDimensions(q).includes(key),
+                postStratified: getPostStratificationList(settings, q).includes(
+                  key,
+                ),
                 valuesSource: entry?.mode ?? "topValues",
                 values: entry?.values ?? [],
                 traffic: entry?.traffic?.topValues ?? null,
@@ -2310,7 +2278,7 @@ export function toDimensionSettingsApiInterface(
     ],
     postStratificationOrder: queries.map((q) => ({
       assignmentQueryId: q.id,
-      columns: getUsablePostStratificationDimensions(q).map(
+      columns: getPostStratificationList(settings, q).map(
         getExperimentDimensionColumn,
       ),
     })),

@@ -584,7 +584,7 @@ const postLowerCappingSettings = z
     "Independent lower-tail capping settings. Configured separately from the upper tail, so the type can differ.",
   );
 
-const postCappingSettings = z
+export const postCappingSettings = z
   .object({
     type: z.enum(["none", "absolute", "percentile"]),
     value: z
@@ -603,7 +603,7 @@ const postCappingSettings = z
   .strict()
   .describe("Controls how outliers are handled");
 
-const postWindowSettings = z
+export const postWindowSettings = z
   .object({
     type: z.enum(["none", "conversion", "lookback"]),
     delayHours: z
