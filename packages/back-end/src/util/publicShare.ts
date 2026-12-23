@@ -1,12 +1,26 @@
 import { maxBy, pick } from "lodash";
-import { ExperimentMetricInterface, isFactMetric } from "shared/experiments";
-import { ExperimentInterface } from "shared/types/experiment";
+import {
+  ExperimentMetricInterface,
+  getColumnRefNumberFormat,
+  getFactTableIdColumns,
+  getMetricAutoSliceFactTableIds,
+  isFactMetric,
+} from "shared/experiments";
+import {
+  CustomMetricSlice,
+  ExperimentInterface,
+} from "shared/types/experiment";
 import {
   ExperimentSnapshotInterface,
   ExperimentSnapshotTraffic,
 } from "shared/types/experiment-snapshot";
 import { ExperimentSnapshotReportInterface } from "shared/types/report";
-import { ColumnRef, FactTableInterface } from "shared/types/fact-table";
+import {
+  ColumnRef,
+  FactMetricInterface,
+  FactTableInterface,
+  PublicColumnRef,
+} from "shared/types/fact-table";
 import { DimensionInterface } from "shared/types/dimension";
 import { MetricGroupInterface } from "shared/types/metric-groups";
 import { ProjectInterface } from "shared/types/project";
@@ -34,8 +48,6 @@ export function toPublicExperiment(experiment: ExperimentInterface) {
       "trackingKey",
       "dateCreated",
       "userIdType",
-      // Only whether one is set is read: without it the status reads "No data".
-      "datasource",
       "isClusterExperiment",
       "goalMetrics",
       "secondaryMetrics",
@@ -56,6 +68,8 @@ export function toPublicExperiment(experiment: ExperimentInterface) {
       "banditConversionWindowValue",
       "banditConversionWindowUnit",
     ]),
+    // Pages read only whether one is set: without it the status is "No data".
+    datasource: experiment.datasource ? "hidden" : "",
     nextScheduledStatusUpdate: experiment.nextScheduledStatusUpdate
       ? pick(experiment.nextScheduledStatusUpdate, ["type", "date"])
       : undefined,
@@ -226,18 +240,23 @@ export function toPublicReport(report: ExperimentSnapshotReportInterface) {
   };
 }
 
-// The column is kept because number formatting is looked up by it.
-const toPublicColumnRef = (ref: ColumnRef | null) =>
+const toPublicColumnRef = (
+  ref: ColumnRef | null,
+  getFactTable: (id: string) => FactTableInterface | undefined,
+): PublicColumnRef | null =>
   ref
-    ? pick(ref, [
-        "factTableId",
-        "column",
-        "aggregation",
-        "aggregateFilterColumn",
-      ])
+    ? {
+        ...pick(ref, ["factTableId", "aggregation"]),
+        // "$$count" and the like are ours; anything else names a real column.
+        column: ref.column.startsWith("$$") ? ref.column : "",
+        numberFormat: getColumnRefNumberFormat(ref, getFactTable),
+      }
     : null;
 
-export function toPublicMetric(metric: ExperimentMetricInterface) {
+export function toPublicMetric(
+  metric: ExperimentMetricInterface,
+  getFactTable: (id: string) => FactTableInterface | undefined,
+) {
   const common = pick(metric, [
     "id",
     "name",
@@ -269,8 +288,8 @@ export function toPublicMetric(metric: ExperimentMetricInterface) {
       "lowerCappingSettings",
       "quantileSettings",
     ]),
-    numerator: toPublicColumnRef(metric.numerator),
-    denominator: toPublicColumnRef(metric.denominator),
+    numerator: toPublicColumnRef(metric.numerator, getFactTable),
+    denominator: toPublicColumnRef(metric.denominator, getFactTable),
     // Row filters hold warehouse values; the pages need the lists to exist.
     funnelSettings: metric.funnelSettings
       ? {
@@ -291,25 +310,41 @@ export function toPublicMetric(metric: ExperimentMetricInterface) {
   };
 }
 
-// Slice levels are values sampled from the warehouse, so they are kept only for
-// the columns the shared metrics slice on.
+// Identifier columns are dropped here because the pages can't tell which they are.
 export function toPublicFactTable(
   factTable: FactTableInterface,
-  slicedColumns: string[],
+  factMetrics: FactMetricInterface[],
+  customMetricSlices: CustomMetricSlice[] = [],
 ) {
+  const slicingMetrics = factMetrics.filter((m) =>
+    getMetricAutoSliceFactTableIds(m).includes(factTable.id),
+  );
+  const autoSliceColumns = slicingMetrics.flatMap(
+    (m) => m.metricAutoSlices ?? [],
+  );
+  const customSliceColumns = slicingMetrics.length
+    ? customMetricSlices.flatMap((s) => s.slices.map(({ column }) => column))
+    : [];
+  const slicedColumns = new Set([...autoSliceColumns, ...customSliceColumns]);
+  const idColumns = getFactTableIdColumns(factTable);
+
   return {
-    ...pick(factTable, ["id", "userIdTypes", "userIdColumns"]),
-    columns: factTable.columns.map((c) => ({
-      ...pick(c, [
-        "column",
-        "name",
-        "datatype",
-        "numberFormat",
-        "deleted",
-        "isAutoSliceColumn",
-      ]),
-      ...(slicedColumns.includes(c.column) ? pick(c, ["autoSlices"]) : {}),
-    })),
+    ...pick(factTable, ["id", "userIdTypes"]),
+    columns: factTable.columns
+      .filter(
+        (c) => slicedColumns.has(c.column) && !idColumns.includes(c.column),
+      )
+      .map((c) => ({
+        ...pick(c, [
+          "column",
+          "name",
+          "datatype",
+          "deleted",
+          "isAutoSliceColumn",
+        ]),
+        // Slice levels are values sampled from the warehouse.
+        ...(autoSliceColumns.includes(c.column) ? pick(c, ["autoSlices"]) : {}),
+      })),
   };
 }
 

@@ -1,4 +1,8 @@
-import { FactMetricInterface, RowFilter } from "shared/types/fact-table";
+import {
+  FactMetricInterface,
+  PublicColumnRef,
+  RowFilter,
+} from "shared/types/fact-table";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import {
   duplicateFactMetric,
@@ -7,6 +11,7 @@ import {
   formatDurationSeconds,
   fromFactMetricFormValues,
   getDefaultFactMetricProps,
+  getColumnRefFormatter,
   getFactMetricTrackProps,
   validateFactMetricFormValues,
 } from "@/services/metrics";
@@ -485,4 +490,16 @@ describe("duplicateFactMetric", () => {
       expect(metric.managedBy).toBe(managedBy);
     },
   );
+});
+
+describe("getColumnRefFormatter", () => {
+  it("formats by the number format a public page is sent without a column", () => {
+    const publicRef: PublicColumnRef = {
+      factTableId: "ftb_1",
+      column: "",
+      numberFormat: "currency",
+    };
+    const format = getColumnRefFormatter(publicRef, () => null);
+    expect(format(7.5, { currency: "USD" })).toBe("$7.50");
+  });
 });
