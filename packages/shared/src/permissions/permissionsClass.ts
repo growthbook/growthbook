@@ -165,6 +165,10 @@ export class Permissions {
     return this.checkGlobalPermission("managePersonalAccessTokens");
   };
 
+  public canManageOAuthApps = (): boolean => {
+    return this.checkGlobalPermission("manageOAuthApps");
+  };
+
   public canManageTeam = (): boolean => {
     return this.checkGlobalPermission("manageTeam");
   };

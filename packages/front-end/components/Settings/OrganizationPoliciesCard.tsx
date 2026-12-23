@@ -126,7 +126,7 @@ const OrganizationPoliciesCard: FC<{
             <Box>
               <Checkbox
                 label="Disable personal access tokens"
-                description="Blocks new personal access tokens and stops existing ones working, including OAuth tokens and the Visual Editor."
+                description="Blocks new personal access tokens and stops existing ones working, including Visual Editor keys. OAuth apps are controlled separately under API Keys."
                 value={disable}
                 setValue={setDisable}
                 disabled={!canDisable}
@@ -134,9 +134,9 @@ const OrganizationPoliciesCard: FC<{
               />
               {disable && !wasDisabled && (
                 <Callout status="error" mt="3">
-                  Every token that acts as a user stops working as soon as you
-                  save: personal access tokens, OAuth access tokens, and the
-                  Visual Editor. Turning this back off restores them.
+                  Personal access tokens and Visual Editor keys stop working as
+                  soon as you save. OAuth apps follow the OAuth access setting
+                  under API Keys. Turning this back off restores the tokens.
                 </Callout>
               )}
             </Box>
@@ -168,7 +168,7 @@ const OrganizationPoliciesCard: FC<{
       {confirmDisable && (
         <ConfirmDialog
           title="Disable personal access tokens?"
-          content="Every token that acts as a user stops working: personal access tokens, OAuth access tokens, and the Visual Editor. Turning this back off restores them."
+          content="Personal access tokens and Visual Editor keys stop working. OAuth apps follow the OAuth access setting under API Keys. Turning this back off restores the tokens."
           yesText="Disable tokens"
           color="red"
           onConfirm={async () => {

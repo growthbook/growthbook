@@ -128,6 +128,7 @@ import { ApiKeyModel } from "back-end/src/models/ApiKeyModel";
 import { OAuthAuthCodeModel } from "back-end/src/models/OAuthAuthCodeModel";
 import { QueryLogModel } from "back-end/src/models/QueryLogModel";
 import { OAuthGrantModel } from "back-end/src/models/OAuthGrantModel";
+import { OrgOAuthClientModel } from "back-end/src/models/OrgOAuthClientModel";
 import { OAuthRefreshTokenModel } from "back-end/src/models/OAuthRefreshTokenModel";
 import { getUserByEmail, getUsersByIds } from "back-end/src/models/UserModel";
 import type { DeferredEventBuffer } from "back-end/src/events/bulkPublishCorrelation";
@@ -195,6 +196,7 @@ export type ModelName =
   | "oauthAuthCodes"
   | "oauthGrants"
   | "oauthRefreshTokens"
+  | "orgOAuthClients"
   | "rampSchedules"
   | "autoRuns"
   | "rampScheduleTemplates"
@@ -269,6 +271,7 @@ export const modelClasses = {
   queryLogs: QueryLogModel,
   oauthGrants: OAuthGrantModel,
   oauthRefreshTokens: OAuthRefreshTokenModel,
+  orgOAuthClients: OrgOAuthClientModel,
   rampSchedules: RampScheduleModel,
   autoRuns: AutoRunModel,
   rampScheduleTemplates: RampScheduleTemplateModel,
@@ -476,6 +479,7 @@ export class ReqContextClass {
       queryLogs: new QueryLogModel(this),
       oauthGrants: new OAuthGrantModel(this),
       oauthRefreshTokens: new OAuthRefreshTokenModel(this),
+      orgOAuthClients: new OrgOAuthClientModel(this),
       rampSchedules: new RampScheduleModel(this),
       autoRuns: new AutoRunModel(this),
       rampScheduleTemplates: new RampScheduleTemplateModel(this),

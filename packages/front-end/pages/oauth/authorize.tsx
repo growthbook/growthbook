@@ -33,7 +33,12 @@ import Text from "@/ui/Text";
 type AuthorizeInfoResponse = {
   status: number;
   message?: string;
-  client?: { clientId: string; clientName: string };
+  client?: {
+    clientId: string;
+    clientName: string;
+    // Set for org OAuth apps: registered inside that org, so the name is vouched for.
+    registeredBy?: { id: string; name: string };
+  };
   redirectUri?: string;
   organizations?: { id: string; name: string }[];
   user?: { id: string; email: string; name: string };
@@ -396,8 +401,9 @@ export default function OAuthAuthorizePage() {
             is requesting access to your GrowthBook account.
           </Text>
           <Text as="div" size="sm" color="text-low" align="center">
-            Name provided by the application. GrowthBook does not verify
-            application identity.
+            {info?.client?.registeredBy
+              ? `Registered by ${info.client.registeredBy.name}.`
+              : "Name provided by the application. GrowthBook does not verify application identity."}
           </Text>
         </Flex>
       ) : (

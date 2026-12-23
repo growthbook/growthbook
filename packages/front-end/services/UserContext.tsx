@@ -97,6 +97,7 @@ export const DEFAULT_PERMISSIONS: Record<GlobalPermission, boolean> = {
   editApiKeys: false,
   deleteApiKeys: false,
   managePersonalAccessTokens: false,
+  manageOAuthApps: false,
   manageBilling: false,
   manageNamespaces: false,
   manageNorthStarMetric: false,

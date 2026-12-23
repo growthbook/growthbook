@@ -65,6 +65,7 @@ export const POLICIES = [
   "APIKeysEdit",
   "APIKeysDelete",
   "APIKeysMemberTokens",
+  "OAuthAppsFullAccess",
   "IntegrationsFullAccess",
   "EventWebhooksFullAccess",
   "BillingFullAccess",
@@ -349,6 +350,7 @@ export const POLICY_PERMISSION_MAP: Record<Policy, Permission[]> = {
   APIKeysEdit: ["readData", "viewApiKeys", "editApiKeys"],
   APIKeysDelete: ["readData", "viewApiKeys", "deleteApiKeys"],
   APIKeysMemberTokens: ["readData", "managePersonalAccessTokens"],
+  OAuthAppsFullAccess: ["readData", "manageOAuthApps"],
   IntegrationsFullAccess: ["readData", "manageIntegrations"],
   EventWebhooksFullAccess: ["readData", "manageEventWebhooks", "viewAuditLog"],
   BillingFullAccess: ["readData", "manageBilling"],
@@ -482,6 +484,7 @@ export const POLICY_DISPLAY_GROUPS: { name: string; policies: Policy[] }[] = [
       "APIKeysEdit",
       "APIKeysDelete",
       "APIKeysMemberTokens",
+      "OAuthAppsFullAccess",
       "IntegrationsFullAccess",
       "EventWebhooksFullAccess",
       "BillingFullAccess",
@@ -794,6 +797,13 @@ export const POLICY_METADATA_MAP: Record<
     displayName: "Manage members' tokens",
     description:
       "View, disable, or re-enable any member's Personal Access Tokens, see their audit logs, and apply the expiration policy to existing tokens. Token values stay visible only to their owners.",
+  },
+  OAuthAppsFullAccess: {
+    displayName: "OAuth Apps Full Access",
+    description:
+      "Register OAuth apps that act as the members who authorize them, and view or revoke members' OAuth authorizations.",
+    warning:
+      "A registered app acts with the full permissions of every member who authorizes it.",
   },
   IntegrationsFullAccess: {
     displayName: "Integrations Full Access",
@@ -1170,6 +1180,7 @@ export const GLOBAL_PERMISSIONS = [
   "editApiKeys",
   "deleteApiKeys",
   "managePersonalAccessTokens",
+  "manageOAuthApps",
   "manageIntegrations",
   "manageBilling",
   "manageNorthStarMetric",

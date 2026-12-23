@@ -368,7 +368,10 @@ export const navlinks: NavGroup[] = [
         name: "API Keys",
         href: "/settings/keys",
         path: /^settings\/keys/,
-        filter: ({ permissionsUtils }) => permissionsUtils.canViewApiKeys(),
+        filter: ({ permissionsUtils }) =>
+          permissionsUtils.canViewApiKeys() ||
+          permissionsUtils.canManageOAuthApps() ||
+          permissionsUtils.canManageOrgSettings(),
       },
       {
         name: "Manage PATs",

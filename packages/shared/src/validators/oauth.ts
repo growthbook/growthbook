@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { createBaseSchemaWithPrimaryKey } from "./base-model";
+import { baseSchema, createBaseSchemaWithPrimaryKey } from "./base-model";
 import { projectMemberRole, roleRule } from "./organization";
 import { confirmRulesValidator } from "./confirmations";
 
@@ -22,6 +22,10 @@ export type OAuthTokenPermissions = z.infer<
   typeof oauthTokenPermissionsValidator
 >;
 
+// "org-apps" allows only OAuth apps registered by this organization's admins.
+export const oauthAccessPolicyValidator = z.enum(["any", "org-apps", "none"]);
+export type OAuthAccessPolicy = z.infer<typeof oauthAccessPolicyValidator>;
+
 /**
  * Public OAuth clients registered via DCR (RFC 7591). No org scoping.
  * DCR is unauthenticated, so `expiresAt` + TTL bound growth (idle window
@@ -43,6 +47,53 @@ export const oauthClientValidator = z
   .strict();
 
 export type OAuthClientInterface = z.infer<typeof oauthClientValidator>;
+
+const oauthAppRedirectUri = z
+  .string()
+  .url()
+  .refine((uri) => {
+    // Zod runs this even after .url() fails, so it must not throw.
+    try {
+      const { protocol, hostname } = new URL(uri);
+      // Plain http is only safe on loopback, where the code never leaves the machine.
+      return (
+        protocol === "https:" ||
+        (protocol === "http:" && LOOPBACK_HOSTS.includes(hostname))
+      );
+    } catch {
+      return false;
+    }
+  }, "Redirect URIs must use https (http is allowed only for localhost)");
+
+export const oauthAppPropsValidator = z
+  .object({
+    clientName: z.string().trim().min(1).max(100),
+    redirectUris: z.array(oauthAppRedirectUri).min(1).max(10),
+    clientUri: z.string().url().optional().or(z.literal("")),
+  })
+  .strict();
+
+export type OAuthAppProps = z.infer<typeof oauthAppPropsValidator>;
+
+/**
+ * Confidential OAuth clients registered by an org's admins ("OAuth apps" in
+ * the product). Own collection; the BaseModel `id` is the OAuth `client_id`.
+ */
+export const orgOAuthClientValidator = baseSchema.safeExtend({
+  clientName: z.string(),
+  redirectUris: z.array(z.string()).min(1),
+  clientUri: z.string(),
+  clientSecretHash: z.string(),
+  createdBy: z.string(),
+});
+
+export type OrgOAuthClientInterface = z.infer<typeof orgOAuthClientValidator>;
+
+/** Admin-facing shape of an org OAuth app; never includes the secret hash. */
+export type OAuthAppInterface = Omit<
+  OrgOAuthClientInterface,
+  "id" | "organization" | "clientSecretHash"
+> & { clientId: string };
 
 /**
  * Short-lived authorization codes. Primary key is the hashed code
@@ -194,7 +245,8 @@ export const oauthDcrRequestValidator = z.object({
     )
     .min(1)
     .max(OAUTH_DCR_MAX_LIST_ITEMS),
-  token_endpoint_auth_method: z.literal("none").optional(),
+  // Accepted but not honored: DCR clients are always registered as public (RFC 7591 §3.2.1).
+  token_endpoint_auth_method: z.string().max(MAX_TOKEN_LENGTH).optional(),
   grant_types: dcrTokenList,
   response_types: dcrTokenList,
   client_name: z.string().max(MAX_NAME_LENGTH).optional(),

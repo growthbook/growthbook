@@ -95,7 +95,7 @@ export const ORG_PAGE_KEYWORDS: Record<string, string> = {
   "/settings/team": "people users roles teams invite seats",
   "/settings/tags": "labels color",
   "/settings/customfields": "metadata",
-  "/settings/keys": "secret rest token",
+  "/settings/keys": "secret rest token oauth apps",
   "/settings/personal-access-tokens": "personal access tokens pats",
   "/settings/webhooks": "events secrets endpoints",
   "/events": "logs audit log events history changes",

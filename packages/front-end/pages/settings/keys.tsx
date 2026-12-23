@@ -7,7 +7,11 @@ import SettingsPage, {
 
 const ApiKeysPage: FC = () => {
   const permissionsUtils = usePermissionsUtil();
-  if (!permissionsUtils.canViewApiKeys()) {
+  if (
+    !permissionsUtils.canViewApiKeys() &&
+    !permissionsUtils.canManageOAuthApps() &&
+    !permissionsUtils.canManageOrgSettings()
+  ) {
     return <SettingsNoAccess title="API Keys" />;
   }
 

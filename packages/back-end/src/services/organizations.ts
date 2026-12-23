@@ -3,7 +3,11 @@ import { z } from "zod";
 import { freeEmailDomains } from "free-email-domains-typescript";
 import { cloneDeep, omitBy } from "lodash";
 import { Request } from "express";
-import { PermissionError, secretParamKeys } from "shared/util";
+import {
+  isOAuthClientAllowed,
+  PermissionError,
+  secretParamKeys,
+} from "shared/util";
 import {
   areAdditionalRolesValid,
   areProjectRolesValid,
@@ -168,6 +172,7 @@ import {
 import { getEffectiveOrgLimits } from "back-end/src/services/plan-limits";
 import { TeamModel } from "back-end/src/models/TeamModel";
 import { ProjectModel } from "back-end/src/models/ProjectModel";
+import { OrgOAuthClientModel } from "back-end/src/models/OrgOAuthClientModel";
 import { findVercelInstallationByInstallationId } from "back-end/src/models/VercelNativeIntegrationModel";
 import { findSDKConnectionsByOrganization } from "back-end/src/models/SdkConnectionModel";
 import { assertEventForwarderKeyStaysWithDestination } from "back-end/src/services/eventForwarder/config";
@@ -2089,10 +2094,10 @@ export async function getContextForApiKeyIdInOrg(
     return null;
   }
   const user = key.userId ? await getUserById(key.userId) : null;
-  if (
-    key.userId &&
-    (!user || user.suspended || org.settings?.disablePersonalAccessTokens)
-  ) {
+  const tokenBlocked = key.oauthClientId
+    ? !isOAuthClientAllowed(org, key.officialClientForOrg ?? null)
+    : !!org.settings?.disablePersonalAccessTokens;
+  if (key.userId && (!user || user.suspended || tokenBlocked)) {
     return null;
   }
   if (user && !org.members.some((m) => m.id === user.id)) {
@@ -2169,6 +2174,7 @@ async function oauthGrantKey(
   ) {
     return null;
   }
+  const orgApp = await OrgOAuthClientModel.dangerousFindById(clientId);
   return migrateApiKey({
     id: apiKeyId,
     key: "",
@@ -2176,6 +2182,7 @@ async function oauthGrantKey(
     organization: org.id,
     userId,
     oauthClientId: clientId,
+    officialClientForOrg: orgApp?.organization ?? null,
     description: `OAuth access token (${clientId})`,
     dateCreated: grant.dateCreated,
     ...oauthTokenScope(grant.permissions ?? null),

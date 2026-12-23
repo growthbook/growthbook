@@ -5,6 +5,7 @@ import {
   hasPermission,
   hasSuperAdminPermission,
 } from "shared/permissions";
+import { isOAuthClientAllowed } from "shared/util";
 import { SuperAdmin, SuperAdminPermission } from "shared/validators";
 import {
   EventUserLoggedIn,
@@ -46,6 +47,7 @@ import { ReqContextClass } from "back-end/src/services/context";
 import { TeamModel } from "back-end/src/models/TeamModel";
 import { ProjectModel } from "back-end/src/models/ProjectModel";
 import { ApiKeyModel } from "back-end/src/models/ApiKeyModel";
+import { OAuthGrantModel } from "back-end/src/models/OAuthGrantModel";
 import {
   _dangerousUseSuperAdminToken,
   SUPER_ADMIN_TOKEN_PREFIX,
@@ -369,9 +371,27 @@ function authenticateWithApiKey(
         res.set("Deprecation", "true");
       }
 
-      // Turning the org setting on revokes every user-attributed token
-      // immediately, without touching the stored docs.
-      if (userId && org.settings?.disablePersonalAccessTokens) {
+      // Both settings revoke matching tokens immediately, without touching the stored docs.
+      if (apiKeyDoc.oauthClientId) {
+        if (
+          !isOAuthClientAllowed(org, apiKeyDoc.officialClientForOrg ?? null)
+        ) {
+          throw new Error(
+            "This organization does not allow this OAuth application",
+          );
+        }
+        // Teardown marks the grant revoked before disabling tokens, so a token orphaned midway still fails here.
+        if (
+          !userId ||
+          !(await OAuthGrantModel.dangerousIsActive(
+            organization,
+            apiKeyDoc.oauthClientId,
+            userId,
+          ))
+        ) {
+          throw new Error("This OAuth authorization has been revoked");
+        }
+      } else if (userId && org.settings?.disablePersonalAccessTokens) {
         throw new Error(
           "Personal access tokens are disabled for this organization",
         );

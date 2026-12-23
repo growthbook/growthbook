@@ -4,8 +4,11 @@ import {
   OAuthTokenPermissions,
 } from "shared/validators";
 import { OAUTH_REFRESH_TOKEN_TTL_SECONDS } from "back-end/src/util/secrets";
-import { isDuplicateKeyError } from "back-end/src/util/mongo.util";
-import { MakeModelClass } from "./BaseModel";
+import {
+  getCollection,
+  isDuplicateKeyError,
+} from "back-end/src/util/mongo.util";
+import { CasConflictError, MakeModelClass } from "./BaseModel";
 
 export const COLLECTION_NAME = "oauthgrants";
 
@@ -45,8 +48,8 @@ const BaseClass = MakeModelClass({
 
 /**
  * Durable OAuth grants — the revocation target that outlives rotating tokens.
- * Org-scoped via ReqContext; no cross-org `dangerous*` path. See
- * {@link oauthGrantValidator} for why this exists and how TTL bounds growth.
+ * Org-scoped via ReqContext, except the middleware's {@link dangerousIsActive}.
+ * See {@link oauthGrantValidator} for why this exists and how TTL bounds growth.
  */
 export class OAuthGrantModel extends BaseClass {
   protected canCreate(): boolean {
@@ -62,6 +65,21 @@ export class OAuthGrantModel extends BaseClass {
     return true;
   }
 
+  /** Per-request check for OAuth access tokens; missing counts as revoked. */
+  public static async dangerousIsActive(
+    organization: string,
+    clientId: string,
+    userId: string,
+  ): Promise<boolean> {
+    const grant = await getCollection<OAuthGrantInterface>(
+      COLLECTION_NAME,
+    ).findOne(
+      { organization, clientId, userId },
+      { projection: { revoked: 1 } },
+    );
+    return !!grant && !grant.revoked;
+  }
+
   public async getGrant(
     clientId: string,
     userId: string,
@@ -75,6 +93,24 @@ export class OAuthGrantModel extends BaseClass {
   ): Promise<OAuthGrantInterface[]> {
     return this._find(
       { userId, revoked: { $ne: true } },
+      { bypassReadPermissionChecks: true },
+    );
+  }
+
+  /** Every active grant in the org — the admin authorizations view. */
+  public async dangerousGetAllActiveForOrg(): Promise<OAuthGrantInterface[]> {
+    return this._find(
+      { revoked: { $ne: true } },
+      { bypassReadPermissionChecks: true },
+    );
+  }
+
+  /** Active grants for one client across the org's members — for admin teardown and counts. */
+  public async dangerousGetAllActiveForClient(
+    clientId: string,
+  ): Promise<OAuthGrantInterface[]> {
+    return this._find(
+      { clientId, revoked: { $ne: true } },
       { bypassReadPermissionChecks: true },
     );
   }
@@ -105,14 +141,19 @@ export class OAuthGrantModel extends BaseClass {
     }
   }
 
-  /** Consent: create, or clear `revoked` and refresh scope and permissions on re-consent. */
+  /**
+   * Consent: create, or clear `revoked` and refresh scope and permissions on re-consent.
+   * Returns null when the grant was revoked after this consent was given, or
+   * during this call, so a code minted before an admin revoke can't undo it.
+   */
   public async startGrant(params: {
     clientId: string;
     userId: string;
     scope?: string;
     resource?: string;
     permissions: OAuthTokenPermissions | null;
-  }): Promise<OAuthGrantInterface> {
+    consentedAt: Date;
+  }): Promise<OAuthGrantInterface | null> {
     const { grant, created } = await this.getOrCreateGrant({
       clientId: params.clientId,
       userId: params.userId,
@@ -123,13 +164,32 @@ export class OAuthGrantModel extends BaseClass {
       expiresAt: grantExpiry(),
     });
     if (created) return grant;
-    return this.update(grant, {
-      revoked: false,
-      scope: params.scope,
-      resource: params.resource,
-      permissions: params.permissions,
-      expiresAt: grantExpiry(),
-    });
+    if (
+      grant.revoked &&
+      grant.revokedAt &&
+      grant.revokedAt > params.consentedAt
+    ) {
+      return null;
+    }
+    try {
+      return await this._updateOne(
+        grant,
+        {
+          revoked: false,
+          scope: params.scope,
+          resource: params.resource,
+          permissions: params.permissions,
+          expiresAt: grantExpiry(),
+        },
+        // A revoke that lands after the read above must win.
+        {
+          guard: { revoked: grant.revoked, revokedAt: grant.revokedAt ?? null },
+        },
+      );
+    } catch (e) {
+      if (e instanceof CasConflictError) return null;
+      throw e;
+    }
   }
 
   /**
@@ -166,13 +226,13 @@ export class OAuthGrantModel extends BaseClass {
       userId,
       revoked: true,
       revokedAt,
-      expiresAt: grantExpiry(),
+      expiresAt: grantExpiry(revokedAt),
     });
     if (created || grant.revoked) return;
     await this.update(grant, {
       revoked: true,
       revokedAt,
-      expiresAt: grantExpiry(),
+      expiresAt: grantExpiry(revokedAt),
     });
   }
 }

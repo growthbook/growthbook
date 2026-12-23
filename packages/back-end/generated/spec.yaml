@@ -60,6 +60,10 @@ info:
     `Settings -> API Keys`, where Admins can also require new Secret Keys to
     expire within a maximum lifetime.
 
+    - **OAuth access tokens**: Issued to an [OAuth app](/api/oauth-apps) that a
+    member has authorized. They act as that member, like a Personal Access
+    Token, but the member never has to create or share one.
+
 
     If using HTTP Basic auth, pass the Secret Key as the username and leave the
     password blank (when using curl, add `:` at the end of the secret to
@@ -72471,9 +72475,8 @@ components:
           - user
           - organization
           - apiKey
-          - oauthAuthCode
           - oauthGrant
-          - oauthRefreshToken
+          - oauthApp
           - installation
           - savedGroup
           - constant
