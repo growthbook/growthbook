@@ -1,6 +1,7 @@
 import {
   buildCustomCheckJudgeRequest,
   buildQualityDecisionRequest,
+  getSkippedHypothesisParts,
   interpretCustomCheckJudge,
   interpretQualityDecisions,
 } from "../../src/enterprise/experimentQualityDecisions";
@@ -29,6 +30,53 @@ describe("buildQualityDecisionRequest", () => {
           .questions,
       ),
     ).not.toContain("alignment");
+  });
+});
+
+describe("hypothesis parts turned off", () => {
+  it("asks and scores only the parts that are on", () => {
+    const hypothesisParts = ["namesChange", "predictsEffect"] as const;
+    expect(
+      Object.keys(
+        buildQualityDecisionRequest({
+          hypothesis: "h",
+          goalMetricNames: [],
+          hypothesisParts,
+        }).questions,
+      ),
+    ).toEqual(["namesChange", "predictsEffect"]);
+    expect(
+      interpretQualityDecisions(
+        { namesChange: noul(1), predictsEffect: noul(1) },
+        { hypothesisParts },
+      )["ai-hypothesis-quality"],
+    ).toEqual({
+      score: 1,
+      reason: "The hypothesis names the change and predicts an effect",
+    });
+  });
+
+  it("judges alignment without a prediction when that part is off", () => {
+    const verdicts = interpretQualityDecisions(
+      {
+        namesChange: noul(1),
+        alignment: {
+          type: "score",
+          score: 2,
+          probabilities: { "0": 0, "1": 0, "2": 1 },
+        },
+      },
+      { hypothesisParts: ["namesChange"] },
+    );
+    expect(verdicts["ai-hypothesis-metric-alignment"]?.score).toBe(1);
+  });
+
+  it("tells the chat model which parts not to mark down", () => {
+    expect(getSkippedHypothesisParts(["namesChange"])).toEqual([
+      "doesn't predict a specific effect",
+      "doesn't explain why",
+    ]);
+    expect(getSkippedHypothesisParts()).toEqual([]);
   });
 });
 
@@ -92,7 +140,8 @@ describe("interpretQualityDecisions", () => {
     });
     expect(verdicts["ai-hypothesis-quality"]).toEqual({
       score: 1,
-      reason: "Names the change, predicts an effect and explains why",
+      reason:
+        "The hypothesis names the change, predicts an effect and explains why",
     });
     expect(verdicts["ai-hypothesis-metric-alignment"]?.score).toBe(0.75);
   });
