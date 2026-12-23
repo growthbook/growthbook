@@ -37,6 +37,7 @@ import {
   createReport,
   dangerouslyGetReportByIdBypassPermission,
 } from "back-end/src/models/ReportModel";
+import { ExperimentIncrementalRefreshExploratoryQueryRunner } from "back-end/src/queryRunners/ExperimentIncrementalRefreshExploratoryQueryRunner";
 import { QUERY_CANCELLED_BY_USER_ERROR } from "back-end/src/queryRunners/QueryExecutor";
 import { getIntegrationFromDatasourceId } from "back-end/src/services/datasource";
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
@@ -404,6 +405,48 @@ describe("cancelExperimentSnapshot", () => {
       createExperimentSnapshotModel({ context, data: late }),
     ).rejects.toMatchObject({ code: 11000 });
     expect(await findSnapshotById(context, late.id)).toMatchObject({
+      status: "error",
+      error: SNAPSHOT_CANCELLED_ERROR,
+    });
+  });
+
+  it("keeps a cancelled retry cancelled when its runner is saving progress", async () => {
+    const retry = await createExperimentSnapshotModel({
+      context,
+      data: snapshotFactory.build({
+        organization,
+        status: "running",
+        retryOf: "snp_failed",
+        triggeredBy: "dag",
+        type: "exploratory",
+        dimension: "country",
+        runnerKind: "incremental-exploratory",
+        queries: [pointer(await insertQuery("running"), "running")],
+      }),
+    });
+    const runner = new ExperimentIncrementalRefreshExploratoryQueryRunner(
+      context,
+      retry,
+      { datasource: { id: "ds_1" } } as SourceIntegrationInterface,
+    );
+    const { collection } = mongoose.model("ExperimentSnapshot");
+    const updateOne = collection.updateOne.bind(collection);
+    const progressWrite = jest
+      .spyOn(collection, "updateOne")
+      .mockImplementationOnce(async (...args) => {
+        await cancelExperimentSnapshot(context, retry);
+        return updateOne(...args);
+      });
+
+    await runner.updateModel({
+      status: "running",
+      queries: retry.queries,
+      error: "",
+    });
+
+    expect(progressWrite).toHaveBeenCalled();
+    progressWrite.mockRestore();
+    expect(await findSnapshotById(context, retry.id)).toMatchObject({
       status: "error",
       error: SNAPSHOT_CANCELLED_ERROR,
     });

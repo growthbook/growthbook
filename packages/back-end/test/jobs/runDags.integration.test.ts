@@ -142,9 +142,13 @@ async function createBreakdownDag(status: "queued" | "success") {
 }
 
 it.each([
-  ["reuses a tick that is waiting", null, 1],
-  ["queues a tick while another is running", new Date(), 2],
-])("sweep %s", async (_label, lockedAt, expected) => {
+  { title: "reuses a tick that is waiting", lockedAt: null, expected: 1 },
+  {
+    title: "queues a tick while another is running",
+    lockedAt: new Date(),
+    expected: 2,
+  },
+])("sweep $title", async ({ lockedAt, expected }) => {
   const { dag } = await createBreakdownDag("queued");
   const ticks = { name: RUN_DAG_TICK, "data.dagId": dag.id };
   await queueDagTick(organization, dag.id);
