@@ -17,7 +17,10 @@ import type {
 import type { MetricGroupInterface } from "shared/types/metric-groups";
 import type { OrganizationSettings } from "shared/types/organization";
 import type { PValueCorrection, StatsEngine } from "shared/types/stats";
-import { resolveAnalysisIdentifierType } from "../util/exposure-queries";
+import {
+  getExperimentExposureQueryId,
+  resolveAnalysisIdentifierType,
+} from "../util/exposure-queries";
 import {
   expandMetricGroups,
   getAllMetricIdsFromExperiment,
@@ -26,6 +29,7 @@ import {
 import { getSnapshotDataAsOfDate } from "./new-metrics-update";
 import { isPValueCorrected } from "./results/enrich";
 import { getLatestPhaseVariations } from "./variations";
+import { precomputedDimensionsEnabled } from "./dimension-settings";
 
 export const EXPERIMENT_OUTDATED_REASON_LABELS = {
   activationMetric: "Activation metric changed",
@@ -40,7 +44,18 @@ export const EXPERIMENT_OUTDATED_REASON_LABELS = {
   clusterSubUnitIdentifier: "Cluster subunit identifier changed",
   startDate: "Analysis start date changed",
   regressionAdjustmentEnabled: "CUPED settings changed",
+  phaseCustomFields: "Phase custom fields changed",
 } as const;
+
+// Empty values are dropped because SQL templates treat them as unset.
+export function getPhaseCustomFieldsKey(
+  customFields: Record<string, unknown> | undefined,
+): string {
+  const entries = Object.entries(customFields ?? {})
+    .filter(([, value]) => (value ?? "") !== "")
+    .sort(([a], [b]) => a.localeCompare(b));
+  return entries.length > 0 ? JSON.stringify(entries) : "";
+}
 
 export type ExperimentOutdatedReasonField =
   keyof typeof EXPERIMENT_OUTDATED_REASON_LABELS;
@@ -132,6 +147,7 @@ const RESULTS_OUTDATED_REASON_LABELS = {
   post_stratification: "Post-stratification settings changed",
   sequential_testing: "Sequential testing settings changed",
   newer_overall_results: "Newer Overall Results are available",
+  phase_custom_fields: EXPERIMENT_OUTDATED_REASON_LABELS.phaseCustomFields,
 } as const;
 
 export type ResultsOutdatedReason = keyof typeof RESULTS_OUTDATED_REASON_LABELS;
@@ -155,6 +171,7 @@ export type ResultsOutdatedExperiment = Pick<
   | "skipPartialData"
   | "exposureQueryId"
   | "exposureQueryIdentifierType"
+  | "userIdType"
   | "isClusterExperiment"
   | "clusterSubUnitIdentifier"
   | "attributionModel"
@@ -163,7 +180,7 @@ export type ResultsOutdatedExperiment = Pick<
   | "sequentialTestingEnabled"
   | "sequentialTestingTuningParameter"
 > & {
-  phases: (Pick<ExperimentPhase, "variations"> & {
+  phases: (Pick<ExperimentPhase, "variations" | "customFields"> & {
     dateStarted?: string | Date;
     dateEnded?: string | Date;
   })[];
@@ -310,7 +327,14 @@ export function getResultsOutdatedReasons({
   if (isDifferent(exp.skipPartialData, snapshotSettings.skipPartialData)) {
     reasons.push("conversion_behavior");
   }
-  if (isDifferent(exp.exposureQueryId, snapshotSettings.exposureQueryId)) {
+  // Older snapshots of a legacy experiment stored no query id, and newer ones
+  // store the default query it ran on
+  const expQueryId = getExperimentExposureQueryId(exp);
+  const snapshotQueryId = getExperimentExposureQueryId({
+    exposureQueryId: snapshotSettings.exposureQueryId,
+    userIdType: exp.userIdType,
+  });
+  if (isDifferent(expQueryId, snapshotQueryId)) {
     reasons.push("assignment_query");
   }
   // Resolve both sides so a snapshot saved before identifiers were stored
@@ -318,11 +342,11 @@ export function getResultsOutdatedReasons({
   if (
     isDifferent(
       resolveAnalysisIdentifierType(
-        exposureQueries.find((e) => e.id === exp.exposureQueryId),
+        exposureQueries.find((e) => e.id === expQueryId),
         exp.exposureQueryIdentifierType,
       ),
       resolveAnalysisIdentifierType(
-        exposureQueries.find((e) => e.id === snapshotSettings.exposureQueryId),
+        exposureQueries.find((e) => e.id === snapshotQueryId),
         snapshotSettings.exposureQueryIdentifierType,
       ),
     )
@@ -393,6 +417,12 @@ export function getResultsOutdatedReasons({
     reasons.push("variations_changed");
   }
   if (
+    getPhaseCustomFieldsKey(exp.phases[phase]?.customFields) !==
+    getPhaseCustomFieldsKey(snapshotSettings.phase?.customFields)
+  ) {
+    reasons.push("phase_custom_fields");
+  }
+  if (
     isAnalysisDateRangeOutdated({
       phase: exp.phases[phase],
       snapshotSettings,
@@ -426,7 +456,7 @@ export function getResultsOutdatedReasons({
   // Mirrors the back-end, which stores it as off for cluster experiments.
   const experimentPostStratificationEnabled =
     !features.postStratification ||
-    org.disablePrecomputedDimensions ||
+    !precomputedDimensionsEnabled(org) ||
     getClusterSubUnit(exp)
       ? false
       : (exp.postStratificationEnabled ??

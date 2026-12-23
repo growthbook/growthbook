@@ -141,6 +141,7 @@ import {
 } from "./routers/config/config.router";
 import { segmentRouter } from "./routers/segment/segment.router";
 import { dimensionRouter } from "./routers/dimension/dimension.router";
+import { dimensionConfigRouter } from "./routers/dimension/dimensionConfig.router";
 import { sdkConnectionRouter } from "./routers/sdk-connection/sdk-connection.router";
 import { savedQueriesRouter } from "./routers/saved-queries/saved-queries.router";
 import { projectRouter } from "./routers/project/project.router";
@@ -157,7 +158,7 @@ import { experimentQaOverrideRouter } from "./routers/experiment-qa-overrides/ex
 import { metricAnalysisRouter } from "./routers/metric-analysis/metric-analysis.router";
 import { queryLogsRouter } from "./routers/query-logs/query-logs.router";
 import { metricGroupRouter } from "./routers/metric-group/metric-group.router";
-import { findOrCreateGeneratedHypothesis } from "./models/GeneratedHypothesis";
+import { metricUsageRouter } from "./routers/metric-usage/metric-usage.router";
 import {
   getAISettingsForOrg,
   getContextFromReq,
@@ -176,6 +177,7 @@ import { importingRouter } from "./routers/importing/importing.router";
 import { productAnalyticsRouter } from "./routers/product-analytics/product-analytics.router";
 import { sessionReplayRouter } from "./routers/session-replay/session-replay.router";
 import { experimentExposuresRouter } from "./routers/experiment-exposures/experiment-exposures.router";
+import { dimensionFindingsRouter } from "./routers/dimension-findings/dimension-findings.router";
 import { adminManagedWarehouseRouter } from "./routers/admin-managed-warehouse/admin-managed-warehouse.router";
 import { adminAutoExperimentsRouter } from "./routers/admin-auto-experiments/admin-auto-experiments.router";
 import { superAdminTokensRouter } from "./routers/super-admin-tokens/super-admin-tokens.router";
@@ -339,8 +341,12 @@ app.get("/js/:key.js", (req, res) => {
 app.use("/integrations/slack", slackActionsRouter);
 
 // 2mb default; 10mb for screenshot upload and the visual-editor AI routes
-// that accept base64-encoded images.
+// that accept base64-encoded images; 64kb for public OAuth client registration.
 app.use((req, res, next) => {
+  // Express routing ignores case and a trailing slash, so match the same way.
+  if (req.method === "POST" && /^\/oauth\/register\/?$/i.test(req.path)) {
+    return bodyParser.json({ limit: "64kb" })(req, res, next);
+  }
   const isScreenshotUpload =
     req.method === "POST" &&
     /^\/api\/v1\/experiments\/[^/]+\/variation\/[^/]+\/screenshot\/upload$/.test(
@@ -761,11 +767,15 @@ app.use(queryLogsRouter);
 // Metric Groups
 app.use(metricGroupRouter);
 
+// Metric usage
+app.use(metricUsageRouter);
+
 // Population Data for power
 app.use(populationDataRouter);
 
 // Experiments
 app.use(experimentExposuresRouter);
+app.use(dimensionFindingsRouter);
 app.get("/experiments", experimentsController.getExperiments);
 app.post("/experiments", experimentsController.postExperiments);
 app.get(
@@ -952,6 +962,7 @@ app.get("/reports", reportsController.getReports);
 app.use("/segments", segmentRouter);
 
 app.use("/dimensions", dimensionRouter);
+app.use(dimensionConfigRouter);
 
 app.use("/sdk-connections", sdkConnectionRouter);
 
@@ -1318,19 +1329,6 @@ app.post(
   licenseController.postResendEmailVerificationEmail,
 );
 app.post("/license/verify-email", licenseController.postVerifyEmail);
-
-app.get(
-  "/generated-hypothesis/:uuid",
-  asyncHandler(async (req, res) => {
-    const authReq = req as AuthRequest<null, { uuid: string }>;
-    const context = getContextFromReq(authReq);
-    const generatedHypothesis = await findOrCreateGeneratedHypothesis(
-      context,
-      authReq.params.uuid,
-    );
-    res.json({ generatedHypothesis });
-  }),
-);
 
 // Dashboards
 app.use("/dashboards", dashboardsRouter);

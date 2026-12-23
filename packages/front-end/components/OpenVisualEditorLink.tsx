@@ -7,7 +7,7 @@ import { appendQueryParamsToURL } from "@/services/utils";
 import { AuthContextValue, useAuth } from "@/services/auth";
 import RadixButton, { Size as ButtonSize } from "@/ui/Button";
 import Link from "@/ui/Link";
-import Modal from "./Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Button from "./Button";
 
 // The standalone GrowthBook Visual Editor extension (Chrome side panel).
@@ -273,7 +273,7 @@ const OpenVisualEditorLink: FC<{
       )}
 
       {showEditorUrlDialog && openSettings && (
-        <Modal
+        <ModalStandard
           trackingEventModalType=""
           open
           header="AI Visual Editor Target URL"
@@ -286,11 +286,11 @@ const OpenVisualEditorLink: FC<{
           <strong>AI Visual Editor Target URL</strong> in your experiment&apos;s
           settings first. This will configure which web page will be opened when
           you click on the &quot;Open AI Visual Editor&quot; button.
-        </Modal>
+        </ModalStandard>
       )}
 
       {showExtensionDialog && (
-        <Modal
+        <ModalStandard
           trackingEventModalType=""
           open
           header="GrowthBook AI Visual Editor Extension"
@@ -329,7 +329,7 @@ const OpenVisualEditorLink: FC<{
               We&apos;re working on bringing it to other browsers.
             </>
           )}
-        </Modal>
+        </ModalStandard>
       )}
     </>
   );

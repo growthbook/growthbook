@@ -25,7 +25,10 @@ import UpgradeMessage from "@/components/Marketing/UpgradeMessage";
 import UpgradeModal from "@/components/Settings/UpgradeModal";
 import MetricWorkspace from "@/components/FactTables/MetricEditor/MetricWorkspace";
 import { DetailsPanelLayout, useDetailsPanel } from "@/components/DetailsPanel";
-import { PREVIEW_RAIL_WIDTH } from "@/components/FactTables/MetricEditor/PreviewPanel";
+import {
+  PREVIEW_RAIL,
+  PREVIEW_RAIL_MIN_CONTENT_WIDTH_PX,
+} from "@/components/FactTables/MetricEditor/PreviewPanel";
 import {
   parseMetricTemplate,
   parseRowFiltersParam,
@@ -38,8 +41,7 @@ export default function NewFactMetricPage() {
   const [previewEl, setPreviewEl] = useState<HTMLDivElement | null>(null);
   const preview = useDetailsPanel({
     openKey: "factMetricPreviewOpen",
-    widthKey: "factMetricPreviewWidth",
-    defaultWidth: PREVIEW_RAIL_WIDTH,
+    ...PREVIEW_RAIL,
     tab: "overview",
     homeTab: "overview",
   });
@@ -192,11 +194,12 @@ export default function NewFactMetricPage() {
         onValueChange={() => {}}
         triggers={<TabsTrigger value="overview">Overview</TabsTrigger>}
         detailsOpen={preview.open}
-        setDetailsOpen={preview.toggle}
+        setDetailsOpen={preview.pinned ? null : preview.toggle}
         panelName="preview"
       />
       <DetailsPanelLayout
         details={preview}
+        minContentWidth={PREVIEW_RAIL_MIN_CONTENT_WIDTH_PX}
         footer={<div ref={setRibbonEl} />}
         panel={
           <Flex

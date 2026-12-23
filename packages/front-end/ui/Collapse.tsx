@@ -19,7 +19,8 @@ export default function Collapse({
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
-    setSettled(false);
+    // A 0ms transition never runs, so no transitionend will settle it.
+    setSettled(open && duration === 0);
     if (open) setOpened(true);
   }
   const onTransitionEnd = (e: TransitionEvent<HTMLDivElement>) => {
@@ -49,13 +50,17 @@ export function CollapseTrigger({
   onOpenChange,
   caret = "end",
   action,
+  flush = false,
   children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  caret?: "start" | "end";
+  /** Before the label, right after it, or at the row's end. */
+  caret?: "start" | "after" | "end";
   /** Follows the toggle without toggling, or ends the row if the caret doesn't. */
   action?: ReactNode;
+  /** Keeps the hover tint to the row's own height, for text right under it. */
+  flush?: boolean;
   children: ReactNode;
 }) {
   const icon = (
@@ -64,7 +69,7 @@ export function CollapseTrigger({
     </span>
   );
   return (
-    <div className={styles.trigger}>
+    <div className={clsx(styles.trigger, flush && styles.flush)}>
       <button
         type="button"
         className={styles.toggle}
@@ -73,11 +78,10 @@ export function CollapseTrigger({
       >
         {caret === "start" ? icon : null}
         {children}
+        {caret === "after" ? icon : null}
       </button>
       {action ? (
-        <span
-          className={clsx(styles.action, caret === "start" && styles.atEnd)}
-        >
+        <span className={clsx(styles.action, caret !== "end" && styles.atEnd)}>
           {action}
         </span>
       ) : null}

@@ -15,6 +15,7 @@ import {
   buildComboDimensionId,
   buildDateCutoffDimensionId,
   formatDateCutoffLabel,
+  getEffectivePrecomputedSqlDimensionIds,
   isCustomDimensionId,
   isDimensionOfferedForProject,
   parseDimensionId,
@@ -29,6 +30,7 @@ import SelectField, {
 import { SSRPolyfills } from "@/hooks/useSSRPolyfills";
 import { useIncrementalRefresh } from "@/hooks/useIncrementalRefresh";
 import { analysisUpdate } from "@/services/snapshots";
+import Tooltip from "@/ui/Tooltip";
 import { useAuth } from "@/services/auth";
 import track, { parseSnapshotDimension } from "@/services/track";
 import { useResultsRedesign } from "@/components/Experiment/ResultsRedesign";
@@ -80,6 +82,8 @@ export interface Props {
     settings: ExperimentSnapshotAnalysisSettings | null,
   ) => void;
   disabled?: boolean;
+  // Shown on hover when disabled, so the blocked control says why.
+  disabledReason?: string;
   ssrPolyfills?: SSRPolyfills;
   enableCustomDimensions?: boolean;
   // Valid range for the "First exposed after..." cutoff. Derived from the
@@ -349,6 +353,7 @@ export default function DimensionChooser({
   showHelp,
   newUi = true,
   buttonTrigger = false,
+  disabledReason,
   analysis,
   snapshot,
   mutate,
@@ -369,7 +374,7 @@ export default function DimensionChooser({
     null,
   );
   const { dimensions, getDatasourceById, getDimensionById } = useDefinitions();
-  const { hasCommercialFeature } = useUser();
+  const { hasCommercialFeature, settings: orgSettings } = useUser();
   const {
     dimensionless: standardSnapshot,
     experiment,
@@ -377,6 +382,18 @@ export default function DimensionChooser({
     precomputedUnitDimensionIds,
   } = useSnapshot();
   const datasource = datasourceId ? getDatasourceById(datasourceId) : null;
+  const experimentUnitDimensionIds = useMemo(
+    () =>
+      experiment
+        ? getEffectivePrecomputedSqlDimensionIds(
+            experiment,
+            datasource,
+            dimensions,
+            orgSettings,
+          )
+        : [],
+    [experiment, datasource, dimensions, orgSettings],
+  );
   const selectedDimensionIds = useMemo(() => {
     const parsed = parseDimensionId(value);
     return parsed.kind === "combo" ? parsed.constituentIds : [value];
@@ -386,13 +403,13 @@ export default function DimensionChooser({
       dimensions.filter((d) =>
         isDimensionOfferedForProject(d, experiment?.project, [
           ...selectedDimensionIds,
-          ...(experiment?.precomputedUnitDimensionIds ?? []),
+          ...experimentUnitDimensionIds,
         ]),
       ),
     [
       dimensions,
       experiment?.project,
-      experiment?.precomputedUnitDimensionIds,
+      experimentUnitDimensionIds,
       selectedDimensionIds,
     ],
   );
@@ -436,7 +453,7 @@ export default function DimensionChooser({
     // A snapshot only lists the ones it materialized itself, which is none
     // under the Incremental Pipeline, so the experiment's own list is used.
     precomputedUnitDimensionIds: incrementalRefresh
-      ? experiment?.precomputedUnitDimensionIds
+      ? experimentUnitDimensionIds
       : precomputedUnitDimensionIds,
     hasPipelineModeFeature,
     exposureQueryId,
@@ -579,12 +596,27 @@ export default function DimensionChooser({
   );
 
   if (disabled) {
-    const dimensionName = displayName(value);
+    if (buttonTrigger) {
+      return (
+        <Tooltip content={disabledReason} enabled={!!disabledReason}>
+          <Flex display="inline-flex" tabIndex={disabledReason ? 0 : undefined}>
+            <Button
+              variant="outline"
+              color="gray"
+              disabled
+              icon={<PiCaretDownFill style={{ fontSize: "12px" }} />}
+              iconPosition="right"
+            >
+              <Text>Dimension:</Text> <Text>{displayName(value)}</Text>
+            </Button>
+          </Flex>
+        </Tooltip>
+      );
+    }
     return (
-      <div>
-        <div className="uppercase-title text-muted">Dimension</div>
-        <div>{dimensionName}</div>
-      </div>
+      <Text size="sm" color="text-low" whiteSpace="nowrap">
+        Dimension <Text color="text-high">{displayName(value)}</Text>
+      </Text>
     );
   }
 
@@ -639,7 +671,7 @@ export default function DimensionChooser({
         <Flex direction="row" gap="2" align="center">
           <SelectField
             size="legacy"
-            label="Unit Dimension"
+            label="Dimension"
             labelClassName={labelClassName}
             options={selectOptions}
             initialOption="None"
@@ -749,7 +781,7 @@ export default function DimensionChooser({
     <>
       {buttonTrigger ? null : (
         <Text weight="semibold" color="text-high">
-          Unit Dimension:
+          Dimension:
         </Text>
       )}
       <DropdownMenu

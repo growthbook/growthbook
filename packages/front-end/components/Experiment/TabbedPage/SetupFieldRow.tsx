@@ -4,11 +4,25 @@ import { PiInfo } from "react-icons/pi";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 import UnsavedDot from "@/components/UnsavedDot";
+import styles from "./SetupFieldRow.module.scss";
 
 // Shared by every setup field so their controls line up.
 export const LABEL_WIDTH = "180px";
 
-const MIN_FIELD_WIDTH = "260px";
+// Below this, a row puts its label above its value.
+export const MIN_FIELD_WIDTH_PX = 260;
+
+/**
+ * Put on a layout whose rows should stack their labels all at once, below
+ * SETUP_ROWS_STACK_BELOW_PX wide, rather than each row as it runs out of room.
+ */
+export const stacksSetupRows = {
+  className: styles.stacksRows,
+  "data-stacks-setup-rows": "",
+};
+// SetupFieldRow.module.scss holds the same number, less one.
+export const SETUP_ROWS_STACK_BELOW_PX = 660;
+const MIN_FIELD_WIDTH = `${MIN_FIELD_WIDTH_PX}px`;
 
 // Nudges the label level with the text a taller control centres.
 const LABEL_OFFSET: Record<LabelSize, string> = { md: "10px", lg: "6px" };
@@ -25,6 +39,7 @@ export default function SetupFieldRow({
   id,
   label,
   labelSize = "md",
+  labelWeight = labelSize === "lg" ? "semibold" : "medium",
   tooltip,
   labelBadge,
   content = "control",
@@ -40,6 +55,7 @@ export default function SetupFieldRow({
   label: string;
   /** `lg` for a field whose label doubles as the section's title. */
   labelSize?: LabelSize;
+  labelWeight?: "medium" | "semibold";
   tooltip?: string;
   /** Beside the label, for what is true of the field whatever its value. */
   labelBadge?: ReactNode;
@@ -79,6 +95,7 @@ export default function SetupFieldRow({
     >
       <Box
         flexShrink="0"
+        className={styles.label}
         // Narrowed by `--setup-label-width` for rows nested in a card.
         width={stacked ? "100%" : `var(--setup-label-width, ${LABEL_WIDTH})`}
         style={{
@@ -99,7 +116,7 @@ export default function SetupFieldRow({
           <Text
             as="label"
             size={labelSize}
-            weight={labelSize === "lg" ? "semibold" : "medium"}
+            weight={labelWeight}
             color="text-high"
             mb="0"
             htmlFor={htmlFor}
@@ -138,7 +155,7 @@ export function InfoTip({ content }: { content: ReactNode }) {
       {/* Focusable, so the tip opens from the keyboard too. */}
       <span
         tabIndex={0}
-        role="button"
+        role="img"
         aria-label="More information"
         style={{
           display: "inline-flex",

@@ -7,17 +7,23 @@ import {
 } from "shared/types/datasource";
 import { OrganizationInterface } from "shared/types/organization";
 import {
+  createDataSource,
   updateDataSource,
   validateExposureQueriesAndAddMissingIds,
   hasActualChanges,
   toDataSourceApiInterface,
   removeProjectFromDatasources,
 } from "back-end/src/models/DataSourceModel";
-import { testQueryValidity } from "back-end/src/services/datasource";
+import {
+  encryptParams,
+  testDataSourceConnection,
+  testQueryValidity,
+} from "back-end/src/services/datasource";
 import { usingFileConfig } from "back-end/src/init/config";
 import { ReqContext } from "back-end/types/request";
 import { getCollection } from "back-end/src/util/mongo.util";
 import { upgradeDatasourceObject } from "back-end/src/util/migrations";
+import { planExposureDimensionSettings } from "back-end/src/services/dimensions";
 import {
   connectTestMongo,
   disconnectTestMongo,
@@ -94,6 +100,29 @@ describe("dataSourceModel", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  describe("createDataSource", () => {
+    it("drops connection settings the data source type does not have", async () => {
+      // Stops before the save; the params are encrypted before the test runs
+      jest
+        .mocked(testDataSourceConnection)
+        .mockRejectedValueOnce(new Error("stop"));
+      await createDataSource(
+        context,
+        "New",
+        "postgres",
+        {
+          host: "db.example.com",
+          connectionString: "postgres://10.0.0.5",
+        } as never,
+        {},
+      ).catch(() => undefined);
+
+      expect(jest.mocked(encryptParams)).toHaveBeenCalledWith({
+        host: "db.example.com",
+      });
+    });
   });
 
   describe("hasActualChanges", () => {
@@ -693,6 +722,9 @@ describe("storing dimension settings", () => {
     }),
     forgetDataSourceRefs: () => undefined,
     auditLog: jest.fn(),
+    models: {
+      populations: { assertDependencyProjectsChangeAllowed: jest.fn() },
+    },
   } as unknown as ReqContext;
   const query: ExposureQuery = {
     id: "eq_users",
@@ -766,5 +798,75 @@ describe("storing dimension settings", () => {
     expect(confirmed.queries.exposure[0].postStratificationDimensions).toEqual(
       [],
     );
+    // Stored settings are what mark it confirmed on the next read
+    expect(confirmed).not.toHaveProperty("exposureDimensionSettingsConfirmed");
+    const readBack = upgradeDatasourceObject(
+      stored(cloneDeep(confirmed)) as DataSourceInterface,
+    );
+    expect(readBack.settings.exposureDimensionSettingsConfirmed).toBe(true);
+    expect(readBack.settings.exposureDimensionSettings).toEqual([
+      { dimension: "exp:country", precompute: false },
+    ]);
+  });
+
+  it("post-stratifies by the query's column order", async () => {
+    const values = (column: string) => ({
+      dimension: column,
+      specifiedSlices: Array.from({ length: 30 }, (_, i) => `${column}_${i}`),
+    });
+    const settings: DataSourceSettings = {
+      exposureDimensionSettingsConfirmed: true,
+      exposureDimensionSettings: [
+        { dimension: "exp:country", precompute: true },
+        { dimension: "exp:device", precompute: true },
+      ],
+      queries: {
+        exposure: [
+          {
+            ...query,
+            dimensions: ["country", "device"],
+            dimensionMetadata: [values("country"), values("device")],
+            postStratificationDimensions: ["exp:country", "exp:device"],
+          },
+        ],
+      },
+    };
+    await datasources().insertOne(stored(cloneDeep(settings)));
+    const datasource = upgradeDatasourceObject(
+      stored(cloneDeep(settings)) as DataSourceInterface,
+    );
+    const [readQuery] = datasource.settings.queries?.exposure ?? [];
+    await updateDataSource(
+      context,
+      datasource,
+      {
+        settings: {
+          ...datasource.settings,
+          queries: {
+            exposure: [{ ...readQuery, dimensions: ["device", "country"] }],
+          },
+        },
+      },
+      { skipExposureQueryValidation: true },
+    );
+    const { settings: saved } = upgradeDatasourceObject(
+      (await datasources().findOne({
+        id: "ds_dims",
+      })) as unknown as DataSourceInterface,
+    );
+    const savedQuery: ExposureQuery = saved.queries!.exposure![0];
+
+    // 31 x 31 cells x 2 variations is over the budget, so only one fits
+    const { postStratification } = planExposureDimensionSettings({
+      settings: saved,
+      exposureQuery: savedQuery,
+      dimensionsWithSlices: savedQuery.dimensionMetadata!.map((m) => ({
+        type: "experiment",
+        id: m.dimension,
+        specifiedSlices: m.specifiedSlices,
+      })),
+      nVariations: 2,
+    });
+    expect(postStratification.map((d) => d.id)).toEqual(["device"]);
   });
 });

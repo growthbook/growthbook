@@ -1,12 +1,14 @@
 import normal from "@stdlib/stats/base/dists/normal";
 import {
   DEFAULT_DIMENSION_FINDINGS_SETTINGS,
+  DimensionFindingComputedRow,
   DimensionFindingsEntry,
   dimensionFindingComputedRow,
   dimensionFindingRow,
   dimensionFindingsEntry,
   getDimensionFindingRows,
   combineDimensionFindings,
+  rankDimensionFindingRows,
 } from "shared/enterprise";
 import { adjustPValuesBenjaminiHochberg } from "shared/experiments";
 import { SnapshotMetric } from "shared/types/experiment-snapshot";
@@ -83,8 +85,46 @@ const overallOf = (
   ...treatments: Record<string, SnapshotMetric>[]
 ): ExperimentReportResultDimension => slice("", 1, ...treatments);
 
-function rowsByValue<T extends { value: string }>(rows: T[]) {
-  return Object.fromEntries(rows.map((row) => [row.value, row]));
+function flatten<
+  T extends { value: string; sliceVsRest: object; slice: object },
+>(row: T) {
+  const { sliceVsRest, slice, ...rest } = row as T & {
+    sliceVsRest: Record<string, unknown>;
+    slice: Record<string, unknown> & {
+      variation?: Record<string, unknown>;
+      baseline?: Record<string, unknown>;
+    };
+  };
+  const { variation, baseline, ...sliceRest } = slice;
+  return {
+    ...rest,
+    ...sliceVsRest,
+    ...sliceRest,
+    ...(variation
+      ? {
+          metricValue: variation.value,
+          denominator: variation.denominator,
+          cr: variation.cr,
+          users: variation.users,
+          stats: variation.stats,
+        }
+      : {}),
+    ...(baseline
+      ? {
+          baselineMetricValue: baseline.value,
+          baselineDenominator: baseline.denominator,
+          baselineCr: baseline.cr,
+          baselineUsers: baseline.users,
+          baselineStats: baseline.stats,
+        }
+      : {}),
+  };
+}
+
+function rowsByValue<
+  T extends { value: string; sliceVsRest: object; slice: object },
+>(rows: T[]) {
+  return Object.fromEntries(rows.map((row) => [row.value, flatten(row)]));
 }
 
 const country = [
@@ -128,6 +168,71 @@ describe("getDimensionFindingRows", () => {
     expect(Germany.unitShare).toBeCloseTo(0.15, 10);
     expect(Germany.ciLower).toBeCloseTo(-9.06, 2);
     expect(Germany.ciUpper).toBeCloseTo(-0.94, 2);
+  });
+
+  it("stores an open corrected interval as null bounds", () => {
+    const { findings } = findingRows({
+      results: [
+        slice("US", 0.5, { goal: stat(9.8, 1.13) }),
+        slice("UK", 0.25, { goal: stat(4.6, 1.6) }),
+        slice("Germany", 0.15, {
+          goal: {
+            ...stat(-5, 2.07),
+            pValueAdjusted: 1,
+            ciAdjusted: [-Infinity, Infinity],
+          },
+        }),
+        slice("Brazil", 0.1, { goal: stat(13.5, 2.53) }),
+      ],
+      overall: countryOverall,
+      metricIds: ["goal"],
+    });
+
+    findings.forEach((row) => dimensionFindingRow.parse(row));
+    expect(rowsByValue(findings).Germany.ciAdjusted).toEqual([null, null]);
+  });
+
+  it("stores the totals of both arms that the read path's rules need", () => {
+    const withTotals = (
+      result: ExperimentReportResultDimension,
+    ): ExperimentReportResultDimension => ({
+      ...result,
+      variations: result.variations.map((variation, i) => ({
+        ...variation,
+        metrics: {
+          goal: {
+            ...variation.metrics.goal,
+            cr: i === 0 ? 2 : 3,
+            users: i === 0 ? 100 : 110,
+            stats: {
+              users: i === 0 ? 100 : 110,
+              count: i === 0 ? 40 : 44,
+              stddev: 1,
+              mean: i === 0 ? 2 : 3,
+            },
+          },
+        },
+      })),
+    });
+
+    const { findings } = findingRows({
+      results: country.map(withTotals),
+      overall: countryOverall,
+      metricIds: ["goal"],
+    });
+    findings.forEach((row) => dimensionFindingRow.parse(row));
+    const { US } = rowsByValue(findings);
+
+    // The table reads cr for the minimum- and suspicious-change checks, and
+    // stats.count as the sample size of a quantile metric.
+    expect(US).toMatchObject({
+      cr: 3,
+      baselineCr: 2,
+      users: 110,
+      baselineUsers: 100,
+      stats: { count: 44 },
+      baselineStats: { count: 40 },
+    });
   });
 
   it.each(["absolute", "scaled"] as const)(
@@ -229,7 +334,10 @@ describe("getDimensionFindingRows", () => {
     expect(testsByMetric).toEqual({});
     // Only Germany has a gap
     expect(findings).toHaveLength(1);
-    expect(findings[0]).toMatchObject({ value: "Germany", z: null });
+    expect(findings[0]).toMatchObject({
+      value: "Germany",
+      sliceVsRest: { z: null },
+    });
     expect(findings[0].gap).toBeCloseTo(6.02, 2);
   });
 
@@ -242,7 +350,10 @@ describe("getDimensionFindingRows", () => {
 
     expect(testsRun).toBe(0);
     expect(findings).toHaveLength(1);
-    expect(findings[0]).toMatchObject({ z: null, unitShare: 1 });
+    expect(findings[0]).toMatchObject({
+      sliceVsRest: { z: null },
+      unitShare: 1,
+    });
     expect(findings[0].gap).toBeCloseTo(6.02, 2);
   });
 
@@ -273,7 +384,10 @@ describe("getDimensionFindingRows", () => {
         metricIds: ["goal"],
         minSampleSizes: { goal: minSampleSize },
       });
-      return { testsRun, zs: findings.map((row) => [row.value, row.z]) };
+      return {
+        testsRun,
+        zs: findings.map((row) => [row.value, row.sliceVsRest.z]),
+      };
     };
     const ungated = withMinimum(0);
     expect(ungated.testsRun).toBe(3);
@@ -323,7 +437,7 @@ describe("getDimensionFindingRows", () => {
     const goal = rowsByValue(findings.filter((row) => row.metricId === "goal"));
 
     expect(testsByMetric).toEqual({ goal: 4 });
-    expect(quantile.map((row) => [row.value, row.z])).toEqual([
+    expect(quantile.map((row) => [row.value, row.sliceVsRest.z])).toEqual([
       ["Germany", null],
       ["Brazil", null],
     ]);
@@ -344,7 +458,7 @@ describe("getDimensionFindingRows", () => {
     });
 
     expect(testsRun).toBe(0);
-    expect(findings.map((row) => row.z)).toEqual([null, null]);
+    expect(findings.map((row) => row.sliceVsRest.z)).toEqual([null, null]);
   });
 
   it("returns no rows for a value with a sample ratio mismatch", () => {
@@ -360,7 +474,7 @@ describe("getDimensionFindingRows", () => {
 
     expect(findings.map((row) => row.value)).toEqual(["US", "UK", "Brazil"]);
     // Germany still counts in the rest of the others
-    expect(findings[0].z).toBeCloseTo(3.94, 2);
+    expect(findings[0].sliceVsRest.z).toBeCloseTo(3.94, 2);
   });
 
   it("does not count gated tests", () => {
@@ -397,7 +511,7 @@ describe("getDimensionFindingRows", () => {
 
     expect(testsRun).toBe(0);
     // The values with a gap
-    expect(findings.map((row) => [row.value, row.z])).toEqual([
+    expect(findings.map((row) => [row.value, row.sliceVsRest.z])).toEqual([
       ["Germany", null],
       ["Brazil", null],
     ]);
@@ -425,7 +539,7 @@ describe("getDimensionFindingRows", () => {
     expect(testsByMetric).toEqual({ goal: 4 });
     // US has a p-value under 0.001 but no gap
     expect(secondary.map((row) => row.value)).toEqual(["Germany", "Brazil"]);
-    expect(secondary[0].z).toBeCloseTo(-6.11, 2);
+    expect(secondary[0].sliceVsRest.z).toBeCloseTo(-6.11, 2);
   });
 
   it("counts tests per metric and names each variation", () => {
@@ -469,6 +583,76 @@ describe("getDimensionFindingRows", () => {
       testsRun: 6,
       testsByMetric: { goal: 4, guard: 2 },
     });
+  });
+
+  it("stores the value's own result against the baseline", () => {
+    const withStats = (
+      lift: number,
+      se: number,
+      extra: Partial<SnapshotMetric>,
+    ) => ({ goal: { ...stat(lift, se), ...extra } });
+
+    const { findings } = findingRows({
+      results: [
+        slice("US", 0.5, withStats(9.8, 1.13, { pValue: 0.004 })),
+        slice("UK", 0.25, withStats(4.6, 1.6, { chanceToWin: 0.87 })),
+        slice("Germany", 0.15, withStats(-5, 2.07, {})),
+        slice("Brazil", 0.1, withStats(13.5, 2.53, { pValue: 0.62 })),
+      ],
+      overall: countryOverall,
+      metricIds: ["goal"],
+    });
+    findings.forEach((row) => dimensionFindingRow.parse(row));
+    const { US, UK, Germany, Brazil } = rowsByValue(findings);
+
+    expect(US).toMatchObject({ pValue: 0.004 });
+    expect("chanceToWin" in US).toBe(false);
+    expect(UK).toMatchObject({ chanceToWin: 0.87 });
+    expect("pValue" in UK).toBe(false);
+    expect("pValue" in Germany).toBe(false);
+    expect("chanceToWin" in Germany).toBe(false);
+    // Stored as given, not re-derived from the slice-against-rest test.
+    expect(Brazil.pValue).toBe(0.62);
+  });
+
+  it("stores the metric totals a reader needs to size the row", () => {
+    const { findings } = findingRows({
+      results: country,
+      overall: countryOverall,
+      metricIds: ["goal"],
+    });
+    findings.forEach((row) => dimensionFindingRow.parse(row));
+    const { US, Germany } = rowsByValue(findings);
+
+    // `slice` gives both arms the value's own unit count.
+    expect(US.metricValue).toBe(0.5 * UNITS);
+    expect(US.baselineMetricValue).toBe(0.5 * UNITS);
+    expect(Germany.metricValue).toBe(0.15 * UNITS);
+    expect(Germany.baselineMetricValue).toBe(0.15 * UNITS);
+    // Only ratio and denominator-sized metrics carry one.
+    expect(US.denominator).toBeUndefined();
+    expect(US.baselineDenominator).toBeUndefined();
+  });
+
+  it("stores the denominator of a ratio metric", () => {
+    const ratio = (lift: number, se: number, denominator: number) => ({
+      goal: { ...stat(lift, se), denominator },
+    });
+    const { findings } = findingRows({
+      results: [
+        slice("US", 0.5, ratio(9.8, 1.13, 400)),
+        slice("UK", 0.25, ratio(4.6, 1.6, 200)),
+        slice("Germany", 0.15, ratio(-5, 2.07, 120)),
+        slice("Brazil", 0.1, ratio(13.5, 2.53, 80)),
+      ],
+      overall: countryOverall,
+      metricIds: ["goal"],
+    });
+    const { Germany } = rowsByValue(findings);
+
+    expect(Germany.denominator).toBe(120);
+    // The baseline arm of `slice` carries no denominator of its own.
+    expect(Germany.baselineDenominator).toBeUndefined();
   });
 });
 
@@ -579,10 +763,12 @@ describe("combineDimensionFindings", () => {
     // Every corrected test, stored with no row filter
     const allTests = Object.entries(run(1)).flatMap(([dimensionId, entry]) =>
       (entry.findings ?? [])
-        .filter((row) => row.z !== null && row.metricId !== "secondary")
+        .filter(
+          (row) => row.sliceVsRest.z !== null && row.metricId !== "secondary",
+        )
         .map((row) => ({
           key: key(dimensionId, row),
-          pValue: 2 * normal.cdf(-Math.abs(row.z ?? 0), 0, 1),
+          pValue: 2 * normal.cdf(-Math.abs(row.sliceVsRest.z ?? 0), 0, 1),
         })),
     );
     const expected = Object.fromEntries(
@@ -606,7 +792,7 @@ describe("combineDimensionFindings", () => {
     );
     tiered.forEach((row) => {
       const pValue = expected[key(row.dimensionId, row)];
-      expect(row.pValueAdjusted).toBeCloseTo(pValue, 12);
+      expect(row.sliceVsRest.pValueAdjusted).toBeCloseTo(pValue, 12);
       expect(row.tier).toBe(pValue <= settings.fdrHigh ? "high" : "some");
     });
 
@@ -614,7 +800,7 @@ describe("combineDimensionFindings", () => {
     // that lose their tier to the correction
     const storedTests = Object.values(stored).flatMap((entry) =>
       (entry.findings ?? []).filter(
-        (row) => row.z !== null && row.metricId !== "secondary",
+        (row) => row.sliceVsRest.z !== null && row.metricId !== "secondary",
       ),
     );
     expect(new Set(tiered.map((row) => row.tier))).toEqual(
@@ -674,11 +860,9 @@ describe("combineDimensionFindings", () => {
                 variationId: "treatment",
                 value: "free",
                 unitShare: 0.5,
-                z: 2.5,
                 gap: 1,
-                lift: 0,
-                ciLower: -1,
-                ciUpper: 1,
+                sliceVsRest: { z: 2.5 },
+                slice: { lift: 0, ciLower: -1, ciUpper: 1 },
               },
             ],
           }),
@@ -690,12 +874,12 @@ describe("combineDimensionFindings", () => {
 
     expect(tier(pValue, 1)).toMatchObject({
       tier: "high",
-      pValueAdjusted: pValue,
+      sliceVsRest: { pValueAdjusted: pValue },
     });
     expect(tier(pValue - 1e-6, pValue).tier).toBe("some");
     expect(tier(1e-6, pValue - 1e-6)).toMatchObject({
       tier: null,
-      pValueAdjusted: null,
+      sliceVsRest: { pValueAdjusted: null },
     });
   });
 
@@ -725,7 +909,7 @@ describe("combineDimensionFindings", () => {
     expect(testsByMetric).toEqual({});
     // Germany has a z of -6.11
     expect(
-      rows.map((row) => [row.value, row.pValueAdjusted, row.tier]),
+      rows.map((row) => [row.value, row.sliceVsRest.pValueAdjusted, row.tier]),
     ).toEqual([
       ["Germany", null, null],
       ["Brazil", null, null],
@@ -752,5 +936,109 @@ describe("combineDimensionFindings", () => {
 
     expect(familySize).toBe(18);
     expect(testsByMetric).toEqual({ goal: 10, guard: 8 });
+  });
+});
+
+describe("rankDimensionFindingRows", () => {
+  // Named flat, nested on the way in: ranking only reads a few of these.
+  const row = ({
+    z = 3,
+    pValueAdjusted = 0.001,
+    ...o
+  }: Partial<Omit<DimensionFindingComputedRow, "sliceVsRest" | "slice">> & {
+    z?: number | null;
+    pValueAdjusted?: number | null;
+  } = {}): DimensionFindingComputedRow => ({
+    metricId: "goal",
+    variationId: "1",
+    value: "v",
+    unitShare: 0.1,
+    gap: 0,
+    dimensionId: "dim",
+    tier: "high",
+    ...o,
+    sliceVsRest: { z, pValueAdjusted },
+    slice: { lift: 0.1, ciLower: 0, ciUpper: 0.2 },
+  });
+  const roles = { goalMetrics: ["goal"], guardrailMetrics: ["guard"] };
+  const ids = (rows: DimensionFindingComputedRow[]) => rows.map((r) => r.value);
+
+  it("puts goal metrics before guardrails, and both before the rest", () => {
+    const ranked = rankDimensionFindingRows(
+      [
+        row({ value: "other", metricId: "secondary" }),
+        row({ value: "guard", metricId: "guard" }),
+        row({ value: "goal", metricId: "goal" }),
+      ],
+      { metricRoles: roles },
+    );
+
+    expect(ids(ranked)).toEqual(["goal", "guard", "other"]);
+  });
+
+  it("keeps only the high tier", () => {
+    // Weaker tiers stay stored and still count towards the correction family;
+    // they are simply not surfaced for now.
+    const ranked = rankDimensionFindingRows(
+      [
+        row({ value: "gap", tier: null, pValueAdjusted: null, gap: 0.5 }),
+        row({ value: "some", tier: "some", pValueAdjusted: 0.03 }),
+        row({ value: "high", tier: "high", pValueAdjusted: 0.001 }),
+      ],
+      { metricRoles: roles },
+    );
+
+    expect(ids(ranked)).toEqual(["high"]);
+  });
+
+  it("breaks a tie on the adjusted p-value, then the gap, then unit share", () => {
+    const ranked = rankDimensionFindingRows(
+      [
+        row({ value: "wider", pValueAdjusted: 0.002, unitShare: 0.5 }),
+        row({ value: "smaller-p", pValueAdjusted: 0.001, unitShare: 0.1 }),
+        row({
+          value: "bigger-gap",
+          pValueAdjusted: 0.002,
+          unitShare: 0.5,
+          gap: 0.3,
+        }),
+      ],
+      { metricRoles: roles },
+    );
+
+    expect(ids(ranked)).toEqual(["smaller-p", "bigger-gap", "wider"]);
+  });
+
+  it("keeps the order without roles, ranking every metric equal", () => {
+    const ranked = rankDimensionFindingRows([
+      row({ value: "later", metricId: "goal", pValueAdjusted: 0.03 }),
+      row({ value: "first", metricId: "secondary", pValueAdjusted: 0.001 }),
+    ]);
+
+    expect(ids(ranked)).toEqual(["first", "later"]);
+  });
+
+  it("keeps the most important when a limit is given, and all of them without one", () => {
+    const rows = [
+      row({ value: "c", pValueAdjusted: 0.04 }),
+      row({ value: "a", pValueAdjusted: 0.0001 }),
+      row({ value: "b", pValueAdjusted: 0.002 }),
+    ];
+
+    expect(ids(rankDimensionFindingRows(rows, { limit: 2 }))).toEqual([
+      "a",
+      "b",
+    ]);
+    expect(rankDimensionFindingRows(rows)).toHaveLength(3);
+  });
+
+  it("does not reorder the caller's array", () => {
+    const rows = [
+      row({ value: "b", pValueAdjusted: 0.5 }),
+      row({ value: "a" }),
+    ];
+    rankDimensionFindingRows(rows, { limit: 1 });
+
+    expect(ids(rows)).toEqual(["b", "a"]);
   });
 });

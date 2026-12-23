@@ -4,6 +4,7 @@ import {
   DatasetType,
   FactTableValue,
   ExplorationConfig,
+  datasetHasValues,
 } from "shared/validators";
 import { PiArrowsClockwise } from "react-icons/pi";
 import {
@@ -58,6 +59,7 @@ interface Props {
   /** When true, only show explore chart controls (no SQL schema browser). */
   sqlExploreConfigOnly?: boolean;
   dashboardHeaderLeadingContent?: ReactNode;
+  chartSettingsLeadingContent?: ReactNode;
 }
 
 export default function ExplorerSideBar({
@@ -70,6 +72,7 @@ export default function ExplorerSideBar({
   hideDataSourceSelector = false,
   sqlExploreConfigOnly = false,
   dashboardHeaderLeadingContent,
+  chartSettingsLeadingContent,
 }: Props) {
   const {
     draftExploreState,
@@ -113,7 +116,7 @@ export default function ExplorerSideBar({
         ? hasJourneyInputs
         : isRawTable && dataset?.type === "sql"
           ? Object.keys(dataset.columnTypes).length > 0
-          : (dataset?.values?.length ?? 0) > 0;
+          : datasetHasValues(dataset) && dataset.values.length > 0;
   const dateRangeValue: DateRangeCompareValue = {
     dateRange: draftExploreState.dateRange,
     comparison: compareEnabled
@@ -346,6 +349,7 @@ export default function ExplorerSideBar({
           </Text>
           <SelectField
             size="legacy"
+            aria-label="Fact table"
             value={factTableDataset.factTableId ?? ""}
             disabled={
               !permissionsUtil.canRunFactQueries({ projects: [project] }) &&
@@ -426,7 +430,9 @@ export default function ExplorerSideBar({
       )}
       {showChartControls &&
         activeType !== "funnel" &&
-        activeType !== "journey" && <ChartSettingsSection />}
+        activeType !== "journey" && (
+          <ChartSettingsSection leadingContent={chartSettingsLeadingContent} />
+        )}
     </Flex>
   );
 }

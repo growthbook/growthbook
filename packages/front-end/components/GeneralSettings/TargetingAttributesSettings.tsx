@@ -27,8 +27,8 @@ export default function TargetingAttributesSettings() {
     <SettingsGroup
       id="sdk-attrs"
       title="Targeting Attributes"
-      description="Validation for attributes used in rules and experiments."
-      keywords="targeting attributes registered schema project match"
+      description="Which attributes rules and experiments can use."
+      keywords="targeting attributes registered schema project match every all any intersection union"
     >
       <UnsavedMark name="requireRegisteredAttributes.isOn">
         <Checkbox
@@ -45,7 +45,16 @@ export default function TargetingAttributesSettings() {
             <Checkbox
               id="toggle-requireProjectScoping"
               label="Require Project match"
-              description="Also block attributes that aren't scoped to the Projects the Feature Flag or experiment targets."
+              description={
+                <>
+                  Also block attributes that aren&apos;t scoped to the Projects
+                  the Feature Flag or experiment targets.
+                  <br />
+                  Note: With the intersection setting on, a Feature Flag
+                  rule&apos;s attributes must be available in every Project it
+                  reaches.
+                </>
+              }
               value={requireProjectScoping}
               setValue={(value) =>
                 update({ isOn, requireProjectScoping: !!value })
@@ -54,6 +63,26 @@ export default function TargetingAttributesSettings() {
           </UnsavedMark>
         </Box>
       )}
+      <UnsavedMark name="matchAttributesToAllProjects">
+        <Checkbox
+          id="toggle-matchAttributesToAllProjects"
+          label="Use the intersection of targeted Projects' attributes"
+          description={
+            <>
+              Offer only attributes available in every Project a rule or
+              experiment reaches, not in any one of them.
+              <br />
+              Note: All Projects targeting is offered every attribute.
+            </>
+          }
+          value={!!watch("matchAttributesToAllProjects")}
+          setValue={(value) =>
+            setValue("matchAttributesToAllProjects", !!value, {
+              shouldDirty: true,
+            })
+          }
+        />
+      </UnsavedMark>
     </SettingsGroup>
   );
 }

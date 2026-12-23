@@ -9,6 +9,7 @@ import Link from "@/ui/Link";
 import Callout from "@/ui/Callout";
 import Button from "@/ui/Button";
 import Badge from "@/ui/Badge";
+import Text from "@/ui/Text";
 import useApi from "@/hooks/useApi";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import LoadingOverlay from "@/components/LoadingOverlay";
@@ -25,7 +26,7 @@ import { TabsTrigger } from "@/ui/Tabs";
 import useSessionStagedState from "@/hooks/useSessionStagedState";
 import { withViewTransition } from "@/services/viewTransition";
 import HistoryTable from "@/components/HistoryTable";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import OpenInExplorerButton from "@/enterprise/components/ProductAnalytics/OpenInExplorerButton";
 import {
   DropdownMenuGroup,
@@ -33,7 +34,6 @@ import {
   DropdownMenuSeparator,
 } from "@/ui/DropdownMenu";
 import {
-  DetailsPageActions,
   DetailsPageMenu,
   DetailsPageTabs,
   DetailsPageTitleBar,
@@ -46,7 +46,10 @@ import {
   isMergeAggregationMetric,
   REST_API_ONLY_EDIT_MESSAGE,
 } from "@/services/factMetrics";
-import { PREVIEW_RAIL_WIDTH } from "@/components/FactTables/MetricEditor/PreviewPanel";
+import {
+  PREVIEW_RAIL,
+  PREVIEW_RAIL_MIN_CONTENT_WIDTH_PX,
+} from "@/components/FactTables/MetricEditor/PreviewPanel";
 import MetricDetailsRail from "@/components/FactTables/MetricEditor/MetricDetailsRail";
 import { ReplacedByCallout } from "@/components/Metrics/MetricReplacement";
 
@@ -104,8 +107,7 @@ export default function FactMetricPage() {
     tab === "experiments" || tab === "bandits" ? tab : "overview";
   const preview = useDetailsPanel({
     openKey: "factMetricPreviewOpen",
-    widthKey: "factMetricPreviewWidth",
-    defaultWidth: PREVIEW_RAIL_WIDTH,
+    ...PREVIEW_RAIL,
     tab: activeTab,
     homeTab: "overview",
   });
@@ -323,7 +325,7 @@ export default function FactMetricPage() {
     <>
       {metricModal}
       {auditModal && (
-        <Modal
+        <ModalStandard
           trackingEventModalType=""
           open={true}
           header="Audit Log"
@@ -332,7 +334,7 @@ export default function FactMetricPage() {
           closeCta="Close"
         >
           <HistoryTable type="metric" id={factMetric.id} />
-        </Modal>
+        </ModalStandard>
       )}
       {showConvertToOfficialModal && (
         <OfficialResourceModal
@@ -351,29 +353,27 @@ export default function FactMetricPage() {
         />
       )}
       {showDeleteModal && (
-        <Modal
+        <ModalStandard
           trackingEventModalType=""
-          header={`Delete Metric`}
+          header="Delete Fact Metric"
           close={() => setShowDeleteModal(false)}
           open={true}
           cta="Delete"
-          submitColor="danger"
+          ctaColor="red"
           submit={async () => {
             await apiCall(`/fact-metrics/${factMetric.id}`, {
               method: "DELETE",
             });
             mutateDefinitions();
-            setShowDeleteModal(false);
             router.push("/metrics");
           }}
           ctaEnabled={canDelete}
-          increasedElevation={true}
         >
-          <p>
+          <Text as="p" mb="0">
             Are you sure you want to delete this metric? This action cannot be
             undone.
-          </p>
-        </Modal>
+          </Text>
+        </ModalStandard>
       )}
       <PageHead
         breadcrumb={[
@@ -417,7 +417,8 @@ export default function FactMetricPage() {
         badges={
           factMetric.archived ? <Badge label="Archived" color="gray" /> : null
         }
-        actions={<DetailsPageActions newDraft={headerButtons} menu={menu} />}
+        actions={headerButtons}
+        menu={menu}
       >
         {factMetric.archived && (
           <Callout status="info" mt="3">
@@ -446,12 +447,15 @@ export default function FactMetricPage() {
           </>
         }
         detailsOpen={preview.open}
-        setDetailsOpen={activeTab === "overview" ? preview.toggle : null}
+        setDetailsOpen={
+          activeTab === "overview" && !preview.pinned ? preview.toggle : null
+        }
         panelName="preview"
       />
 
       <DetailsPanelLayout
         details={preview}
+        minContentWidth={PREVIEW_RAIL_MIN_CONTENT_WIDTH_PX}
         footer={<div ref={setRibbonEl} />}
         panel={
           activeTab === "overview" ? (

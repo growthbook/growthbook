@@ -5,13 +5,12 @@ import {
   ProductAnalyticsExploration,
   ExplorationCacheQuery,
   factMetricValidator,
-  PopulationInterface,
-  PopulationStep,
-  ResolvedExplorationPopulation,
+  PopulationQueryInput,
+  isSavedExplorationPopulation,
 } from "shared/validators";
 import {
-  getPopulationFactTableIds,
-  getPopulationRuleViolations,
+  getPopulationSourceExperimentIds,
+  hasPopulationSourceType,
 } from "shared/populations";
 import { pick } from "lodash";
 import {
@@ -19,14 +18,13 @@ import {
   EXPLORATION_METRIC_QUERY_FIELDS,
   encodeExplorationConfig,
   explorationConfigReferencesColumn,
+  getExplorationPopulationViolations,
   hasTimestampColumn,
   isFunnelSupportedDatasourceType,
   isJourneySupportedDatasourceType,
-  parseMetricExplorationPopulation,
-  resolveSavedPopulation,
+  getExperimentPreviewPopulation,
   withRequestedDisplayConfig,
 } from "shared/enterprise";
-import { isReadOnlySQL } from "shared/sql";
 import {
   journeyMinUnusedLookahead,
   validateJourneyDataset,
@@ -37,6 +35,7 @@ import {
   FactMetricInterface,
   FactTableInterface,
 } from "shared/types/fact-table";
+import { DataSourceInterface } from "shared/types/datasource";
 import {
   getFactTable,
   getFactTablesByIds,
@@ -50,14 +49,17 @@ import {
 import { logger } from "back-end/src/util/logger";
 import {
   getDatasourceIdentifierQuote,
+  getIntegrationSqlDialect,
   getSourceIntegrationObject,
 } from "back-end/src/services/datasource";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
+import { assertReadOnlySqlTemplate } from "back-end/src/util/sql";
 import { ProductAnalyticsExplorationQueryRunner } from "back-end/src/queryRunners/ProductAnalyticsExplorationQueryRunner";
 import { ApiReqContext } from "back-end/types/api";
 import { ReqContext } from "back-end/types/request";
 import { APP_ORIGIN } from "back-end/src/util/secrets";
 import { FactMetricModel } from "back-end/src/models/FactMetricModel";
+import { resolveExplorationPopulation } from "./product-analytics-populations";
 
 // Max time to wait synchronously for an exploration's queries before
 // returning the in-progress model and letting the frontend poll for the
@@ -66,19 +68,25 @@ import { FactMetricModel } from "back-end/src/models/FactMetricModel";
 const PRODUCT_ANALYTICS_SYNC_TIMEOUT_MS = 5000;
 
 type ExplorationCacheKeys = {
-  savedPopulation: PopulationInterface | null;
+  population: PopulationQueryInput | null;
+  populationExperimentIds: string[];
   savedFactMetrics: FactMetricInterface[];
   metricDefinitions: Map<string, object>;
 };
 
-// Loaded before any cache lookup, which is keyed on the saved Population's
+// Loaded before any cache lookup, which is keyed on the population's
 // definition and on each saved metric's query fields: edits to either don't
 // serve stale results, but a metric rename still hits.
 export async function loadExplorationCacheKeys(
   context: ReqContext | ApiReqContext,
   config: ExplorationConfig,
+  datasource: DataSourceInterface,
 ): Promise<ExplorationCacheKeys> {
-  const savedPopulation = await loadSavedPopulation(context, config);
+  const population = await resolveExplorationPopulation(
+    context,
+    config,
+    datasource,
+  );
   const dataset = config.dataset;
   const savedFactMetrics =
     dataset?.type === "metric"
@@ -94,35 +102,14 @@ export async function loadExplorationCacheKeys(
       pick(fm, EXPLORATION_METRIC_QUERY_FIELDS),
     ]),
   );
-  return { savedPopulation, savedFactMetrics, metricDefinitions };
-}
-
-// Checked before any cache lookup: a Population that was deleted, can't be
-// read, or no longer fits the request must not serve cached results.
-async function loadSavedPopulation(
-  context: ReqContext | ApiReqContext,
-  config: ExplorationConfig,
-): Promise<PopulationInterface | null> {
-  const dataset = config.dataset;
-  if (dataset?.type !== "metric" || !dataset.population) return null;
-  // Returns null when the Population doesn't exist or can't be read.
-  const savedPopulation = await context.models.populations.getById(
-    dataset.population.populationId,
-  );
-  if (!savedPopulation) {
-    throw new NotFoundError(
-      `Population ${dataset.population.populationId} not found.`,
-    );
-  }
-  const resolvedPopulation = resolveSavedPopulation({
-    population: dataset.population,
-    savedPopulation,
-    datasource: config.datasource,
-  });
-  if (!resolvedPopulation.ok) {
-    throw new BadRequestError(resolvedPopulation.violations.join(" "));
-  }
-  return savedPopulation;
+  return {
+    population: population?.queryInput ?? null,
+    populationExperimentIds: getPopulationSourceExperimentIds(
+      population?.sources ?? [],
+    ),
+    savedFactMetrics,
+    metricDefinitions,
+  };
 }
 
 // The latest successful result for a config, or null. Only reads: the model
@@ -131,13 +118,13 @@ export async function findCachedProductAnalyticsExploration(
   context: ReqContext | ApiReqContext,
   config: ExplorationConfig,
   {
-    savedPopulation,
+    population,
     metricDefinitions,
-  }: Pick<ExplorationCacheKeys, "savedPopulation" | "metricDefinitions">,
+  }: Pick<ExplorationCacheKeys, "population" | "metricDefinitions">,
 ): Promise<ProductAnalyticsExploration | null> {
   const existing =
     await context.models.analyticsExplorations.findLatestByConfig(config, {
-      savedPopulation,
+      population,
       metricDefinitions,
       // Every journey request needs one unused frontier level to project a
       // display payload. Prefix cache hits are reused; a miss runs SQL with
@@ -195,8 +182,26 @@ export async function runProductAnalyticsExploration(
     context.permissions.throwPermissionError();
   }
 
-  const cacheKeys = await loadExplorationCacheKeys(context, config);
-  const { savedPopulation, savedFactMetrics, metricDefinitions } = cacheKeys;
+  const cacheKeys = await loadExplorationCacheKeys(context, config, datasource);
+  const {
+    population,
+    populationExperimentIds,
+    savedFactMetrics,
+    metricDefinitions,
+  } = cacheKeys;
+  // An experiment's members can only join during its phase, which may have
+  // ended long before the requested dates.
+  const experimentPreview = getExperimentPreviewPopulation(config, population);
+  if (experimentPreview) {
+    config = {
+      ...config,
+      dateRange: {
+        predefined: "customDateRange",
+        startDate: experimentPreview.phase.startDate,
+        endDate: experimentPreview.phase.endDate ?? new Date().toISOString(),
+      },
+    };
+  }
 
   if (options.cache !== "never") {
     const existing = await findCachedProductAnalyticsExploration(
@@ -214,7 +219,6 @@ export async function runProductAnalyticsExploration(
   // If no existing exploration, create a new one
   const metricMap: Map<string, FactMetricInterface> = new Map();
   const factTableMap: Map<string, FactTableInterface> = new Map();
-  let population: ResolvedExplorationPopulation | null = null;
 
   if (dataset.type === "fact_table") {
     if (!dataset.factTableId) {
@@ -285,22 +289,23 @@ export async function runProductAnalyticsExploration(
     );
     factTables.forEach((ft) => factTableMap.set(ft.id, ft));
 
-    // savedPopulation is loaded (or the request rejected) above whenever the
-    // dataset has a population.
-    if (dataset.population && savedPopulation) {
-      const parsedPopulation = parseMetricExplorationPopulation({
-        population: dataset.population,
-        savedPopulation,
+    if (population) {
+      const violations = getExplorationPopulationViolations({
+        unit: population.unit,
+        factTableStep: hasPopulationSourceType(population, "factTable")
+          ? population
+          : null,
+        isSaved:
+          !!dataset.population &&
+          isSavedExplorationPopulation(dataset.population),
         values: dataset.values,
         dimensions: config.dimensions,
-        datasource: datasource.id,
         metricMap,
         factTableMap,
       });
-      if (!parsedPopulation.ok) {
-        throw new BadRequestError(parsedPopulation.violations.join(" "));
+      if (violations.length) {
+        throw new BadRequestError(violations.join(" "));
       }
-      population = parsedPopulation.population;
     }
 
     for (const value of dataset.values) {
@@ -343,8 +348,22 @@ export async function runProductAnalyticsExploration(
     if (!dataset.sql.trim()) {
       throw new BadRequestError("SQL query is required");
     }
-    if (!isReadOnlySQL(dataset.sql)) {
-      throw new BadRequestError("Only SELECT queries are allowed");
+    const dialect = getIntegrationSqlDialect(
+      getSourceIntegrationObject(context, datasource),
+    );
+    if (!dialect) {
+      throw new BadRequestError(
+        "This Data Source does not support SQL queries",
+      );
+    }
+    try {
+      assertReadOnlySqlTemplate(
+        dataset.sql,
+        calculateProductAnalyticsDateRange(config.dateRange),
+        dialect,
+      );
+    } catch (e) {
+      throw new BadRequestError(getErrorMessage(e));
     }
     if (hasTimestampColumn(dataset.timestampColumn)) {
       if (!dataset.columnTypes[dataset.timestampColumn]) {
@@ -463,44 +482,22 @@ export async function runProductAnalyticsExploration(
       );
     }
   } else if (dataset.type === "population") {
-    if (!dataset.values.length) {
-      throw new BadRequestError("No populations provided");
-    }
     if (config.dimensions.some((d) => d.dimensionType !== "date")) {
       throw new BadRequestError(
         "Population previews can only be grouped by date",
       );
     }
-    const steps: PopulationStep[] = dataset.values.map((value) => ({
-      source: value.source,
-      rowFilters: value.rowFilters,
-      aggregateFilter: value.aggregateFilter,
-      aggregateFilterColumn: value.aggregateFilterColumn,
-    }));
-    const factTables = await getFactTablesByIds(
-      context,
-      getPopulationFactTableIds(steps),
+    const { factTables } = await context.models.populations.loadDependencies(
+      dataset.steps,
     );
     factTables.forEach((ft) => factTableMap.set(ft.id, ft));
-    const violations = dataset.values.flatMap((value, i) => {
-      if (!value.unit) return [`${value.name}: Population unit is required.`];
-      return getPopulationRuleViolations({
-        datasource: datasource.id,
-        userIdTypes: [value.unit],
-        steps: [steps[i]],
-        factTables,
-      }).map((violation) => `${value.name}: ${violation}`);
-    });
-    if (violations.length) {
-      throw new BadRequestError(violations.join(" "));
-    }
   } else {
     throw new BadRequestError("Invalid dataset type");
   }
 
   const configHashes = context.models.analyticsExplorations.getConfigHashes(
     config,
-    savedPopulation,
+    population,
     metricDefinitions,
   );
   if (!configHashes) {
@@ -521,6 +518,7 @@ export async function runProductAnalyticsExploration(
     runStarted: null,
     status: "running",
     error: null,
+    populationExperimentIds,
   });
 
   // Start queries
@@ -530,7 +528,7 @@ export async function runProductAnalyticsExploration(
     options.cache !== "never",
   );
   if (!(integration instanceof SqlIntegration)) {
-    throw new BadRequestError("Datasource is not a SQL datasource");
+    throw new BadRequestError("This Data Source does not support SQL queries");
   }
 
   const queryRunner = new ProductAnalyticsExplorationQueryRunner(

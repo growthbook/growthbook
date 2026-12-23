@@ -2227,6 +2227,7 @@ describe("experiments API", () => {
           ...withSelection,
           segment: "seg_old",
           precomputedUnitDimensionIds: ["dim_old"],
+          overridePrecomputedUnitDimensions: true,
         });
         const running = await move({
           datasourceId: "ds_other",
@@ -2235,7 +2236,43 @@ describe("experiments API", () => {
         expect(running.status).toBe(200);
         expect(
           (updateExperiment as jest.Mock).mock.calls.at(-1)[0].changes,
-        ).toMatchObject({ segment: "", precomputedUnitDimensionIds: [] });
+        ).toMatchObject({
+          segment: "",
+          precomputedUnitDimensionIds: [],
+          // Back to the new source's pre-computed dimensions
+          overridePrecomputedUnitDimensions: false,
+        });
+      });
+
+      it("doesn't check a SQL dimension list kept while the override is off", async () => {
+        (getExperimentById as jest.Mock).mockResolvedValue({
+          ...withSelection,
+          precomputedUnitDimensionIds: ["dim_old"],
+          overridePrecomputedUnitDimensions: false,
+        });
+        const res = await request(app)
+          .post("/api/v1/experiments/exp_123")
+          .send({
+            assignmentQuery: { id: "eq_multi", identifierType: "user_id" },
+          })
+          .set("Authorization", "Bearer foo");
+
+        expect(res.status).toBe(200);
+      });
+
+      it("doesn't re-check an older experiment's list when the override it derives is sent", async () => {
+        (getExperimentById as jest.Mock).mockResolvedValue({
+          ...withSelection,
+          precomputedUnitDimensionIds: ["dim_old"],
+          // As read: the upgrade derives the override from the list
+          overridePrecomputedUnitDimensions: true,
+        });
+        const res = await request(app)
+          .post("/api/v1/experiments/exp_123")
+          .send({ overridePrecomputedUnitDimensions: true })
+          .set("Authorization", "Bearer foo");
+
+        expect(res.status).toBe(200);
       });
 
       it("accepts re-sending a selection whose query no longer declares it", async () => {

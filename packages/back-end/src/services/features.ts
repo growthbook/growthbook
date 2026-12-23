@@ -160,6 +160,7 @@ import {
   liveRevisionFromFeature,
   type ReviewAuthorityFootprint,
   getEnvsForRampTarget,
+  HOLDOUT_HASH_VERSION,
 } from "shared/util";
 import { measureSdkPayloadSize } from "shared/health";
 import { getAutoExperimentAccess } from "back-end/src/services/autoExperiments";
@@ -176,7 +177,10 @@ import {
   loadSavedGroupsWithNested,
 } from "back-end/src/util/featureDefinitionReferences.util";
 import { ApiReqContext } from "back-end/types/api";
-import { assertRegisteredAttributes } from "back-end/src/services/attributes";
+import {
+  assertRegisteredAttributes,
+  ruleAttributeProjectMatch,
+} from "back-end/src/services/attributes";
 import {
   buildCbVisualAutoExperiment,
   CB_PAYLOAD_WARN_BYTES,
@@ -193,6 +197,7 @@ import { getResolvableValues } from "back-end/src/services/resolvableValues";
 import {
   getAllFeatures,
   getAllFeaturesWithoutEditorFields,
+  loadLiveRevision,
 } from "back-end/src/models/FeatureModel";
 import {
   getAllExperimentsForStaleGraph,
@@ -464,9 +469,9 @@ export function generateHoldoutsPayload({
       coverage: mainPhase.coverage,
       hashAttribute: exp.hashAttribute,
       seed: mainPhase.seed,
-      hashVersion: 2,
+      hashVersion: HOLDOUT_HASH_VERSION,
       variations: ["holdoutcontrol", "holdouttreatment"],
-      weights: [0.5, 0.5],
+      weights: mainPhase.variationWeights,
       key: exp.trackingKey,
       phase: `${exp.phases.length - 1}`,
       meta: [{ key: "0" }, { key: "1" }],
@@ -4427,9 +4432,15 @@ export const fromApiEnvSettingsRulesToFeatureEnvSettingsRules = (
             fallbackAttribute: (existingRule as { fallbackAttribute?: string })
               .fallbackAttribute,
             condition: existingRule.condition,
+            scopeProjects: getRuleAttributeScopeProjectIds(
+              feature,
+              undefined,
+              existingRule,
+            ),
           }
         : undefined,
       attributeScope,
+      ruleAttributeProjectMatch(context),
     );
 
     // Preserve rule-level project scope on the round-trip (mirrors
@@ -4968,13 +4979,7 @@ export async function getLiveRevisionForFeature(
   context: ReqContext | ApiReqContext,
   feature: FeatureInterface,
 ): Promise<FeatureRevisionInterface> {
-  const live = await getRevision({
-    context,
-    organization: feature.organization,
-    featureId: feature.id,
-    feature,
-    version: feature.version,
-  });
+  const live = await loadLiveRevision(context, feature);
   if (!live) {
     throw new Error(`Could not find live revision for feature ${feature.id}`);
   }

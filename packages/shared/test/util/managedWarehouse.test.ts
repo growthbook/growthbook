@@ -7,6 +7,7 @@ import {
   buildManagedWarehouseAttributeAliasClause,
   buildManagedWarehouseEventsFactTableSql,
   buildManagedWarehouseExposureQueries,
+  getDataSourceUserIdTypesForAttribute,
   getManagedWarehouseAttributesJsonFields,
   getManagedWarehouseCustomIdentifiers,
   getManagedWarehouseEventsFactTableColumns,
@@ -18,12 +19,48 @@ import {
   getManagedWarehouseUserIdTypes,
   getManagedWarehouseUserIdTypeSettings,
   isManagedWarehouse,
+  withManagedWarehouseColumnPresets,
   isManagedWarehouseNoEventsGuidanceMessage,
   isManagedWarehousePendingQueryError,
   MANAGED_WAREHOUSE_NO_EVENTS_MESSAGE,
   MANAGED_WAREHOUSE_PENDING_ERROR_CODE,
   MANAGED_WAREHOUSE_SENDING_EVENTS_DOC_URL,
 } from "../../src/util/managedWarehouse";
+
+describe("withManagedWarehouseColumnPresets", () => {
+  const columns = [
+    { column: "ip" },
+    { column: "event_uuid", disableTopValues: false },
+    { column: "url_path" },
+  ];
+
+  it("turns top values off on preset columns of the managed events fact table that never saved the setting", () => {
+    expect(
+      withManagedWarehouseColumnPresets(
+        "growthbook_clickhouse",
+        "ch_events",
+        columns,
+      ),
+    ).toEqual([
+      { column: "ip", disableTopValues: true },
+      { column: "event_uuid", disableTopValues: false },
+      { column: "url_path" },
+    ]);
+  });
+
+  it("leaves other fact tables' columns alone", () => {
+    expect(
+      withManagedWarehouseColumnPresets("clickhouse", "ch_events", columns),
+    ).toEqual(columns);
+    expect(
+      withManagedWarehouseColumnPresets(
+        "growthbook_clickhouse",
+        "ftb_other",
+        columns,
+      ),
+    ).toEqual(columns);
+  });
+});
 
 describe("isManagedWarehouse", () => {
   it("is true only for the growthbook_clickhouse datasource type", () => {
@@ -494,6 +531,13 @@ describe("getManagedWarehouseEventsFactTableColumns", () => {
     expect(byName["company_id"]).toBeUndefined();
   });
 
+  it("turns top values off for the event id and the IP address", () => {
+    const columns = getManagedWarehouseEventsFactTableColumns(defaultSchema);
+    expect(
+      columns.filter((c) => c.disableTopValues).map((c) => c.column),
+    ).toEqual(["event_uuid", "ip"]);
+  });
+
   it("appends a string column per custom identifier", () => {
     const schema: SDKAttributeSchema = [
       { property: "company_id", datatype: "string", hashAttribute: true },
@@ -687,6 +731,43 @@ describe("getManagedWarehouseIdentifierForAttribute", () => {
         attribute: "company_id",
       }),
     ).toBe("company_id");
+  });
+});
+
+describe("getDataSourceUserIdTypesForAttribute", () => {
+  it("links a managed warehouse's attributes by its fixed mapping", () => {
+    const schema: SDKAttributeSchema = [
+      { property: "company_id", datatype: "string", hashAttribute: true },
+    ];
+    // Managed warehouses never store userIdType.attributes
+    const datasource = {
+      type: "growthbook_clickhouse" as const,
+      settings: { userIdTypes: getManagedWarehouseUserIdTypeSettings(schema) },
+    };
+    expect(getDataSourceUserIdTypesForAttribute(datasource, "user_id")).toEqual(
+      ["user_id"],
+    );
+    expect(
+      getDataSourceUserIdTypesForAttribute(datasource, "company_id"),
+    ).toEqual(["company_id"]);
+  });
+
+  it("uses the stored links on other Data Sources", () => {
+    const datasource = {
+      type: "postgres" as const,
+      settings: {
+        userIdTypes: [
+          { userIdType: "user_id", attributes: [] },
+          { userIdType: "account", attributes: ["company_id"] },
+        ],
+      },
+    };
+    expect(getDataSourceUserIdTypesForAttribute(datasource, "user_id")).toEqual(
+      [],
+    );
+    expect(
+      getDataSourceUserIdTypesForAttribute(datasource, "company_id"),
+    ).toEqual(["account"]);
   });
 });
 

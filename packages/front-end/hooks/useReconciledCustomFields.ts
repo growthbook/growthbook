@@ -15,6 +15,9 @@ export function useReconciledCustomFields({
   projects,
   value,
   setValue,
+  disabled = false,
+  keepUnavailableValues = false,
+  seedMissingValues = true,
 }: {
   section: CustomFieldSection;
   project?: string | undefined;
@@ -22,9 +25,15 @@ export function useReconciledCustomFields({
   projects?: string[] | undefined;
   value: Record<string, unknown> | string | null | undefined;
   setValue: (value: Record<string, string>) => void;
+  /** Leaves the value untouched and offers no fields. */
+  disabled?: boolean;
+  /** Keeps stored values for fields that aren't offered. */
+  keepUnavailableValues?: boolean;
+  /** Fills in defaults for fields with no stored value. */
+  seedMissingValues?: boolean;
 }): { availableFields: CustomField[]; value: Record<string, string> } {
   const { hasCommercialFeature } = useUser();
-  const enabled = hasCommercialFeature("custom-metadata");
+  const enabled = hasCommercialFeature("custom-metadata") && !disabled;
   const allCustomFields = useCustomFields();
 
   // Depend on the joined string, not the array: callers pass a fresh array
@@ -52,8 +61,19 @@ export function useReconciledCustomFields({
   );
 
   const reconciledValue = useMemo(
-    () => reconcileCustomFieldValues(availableFields, normalizedValue),
-    [availableFields, normalizedValue],
+    () =>
+      reconcileCustomFieldValues(
+        availableFields,
+        normalizedValue,
+        seedMissingValues,
+        keepUnavailableValues,
+      ),
+    [
+      availableFields,
+      normalizedValue,
+      seedMissingValues,
+      keepUnavailableValues,
+    ],
   );
 
   // `setValue` is an inline closure at every call site; depending on it would

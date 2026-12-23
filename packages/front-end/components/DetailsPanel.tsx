@@ -8,6 +8,8 @@ import DiscussionThread from "@/components/DiscussionThread";
 import CollapsiblePanelLayout, {
   PANEL_WIDTH_PX,
   Props as CollapsiblePanelLayoutProps,
+  SheetCloseButton,
+  useSheetClose,
 } from "@/components/CollapsiblePanelLayout";
 import { NARROW_LAYOUT_BREAKPOINT_PX } from "@/components/Layout/constants";
 import { revealsQuickEdit } from "@/components/Experiment/TabbedPage/QuickEditButton";
@@ -43,16 +45,26 @@ export function useDetailsPanel({
   tab,
   homeTab,
   defaultWidth = PANEL_WIDTH_PX,
+  minWidth,
+  maxWidth,
+  narrowBreakpointPx = NARROW_LAYOUT_BREAKPOINT_PX,
+  alwaysOpen = false,
 }: {
   openKey: string;
   widthKey: string;
   tab: string;
   homeTab: string | string[];
   defaultWidth?: number;
+  minWidth?: number;
+  maxWidth?: number;
+  // Except while it floats, where it would cover the content.
+  alwaysOpen?: boolean;
+  // The widest window where the panel only opens on request.
+  narrowBreakpointPx?: number;
 }) {
   const [storedOpen, setStoredOpen] = useLocalStorage(openKey, true);
   const [width, setWidth] = useLocalStorage(widthKey, defaultWidth);
-  const narrow = useMediaQuery(`(max-width: ${NARROW_LAYOUT_BREAKPOINT_PX}px)`);
+  const narrow = useMediaQuery(`(max-width: ${narrowBreakpointPx}px)`);
   // Reported by the layout, which knows the room beside the panel.
   const [floating, setFloating] = useState(false);
   const onRequest = narrow || floating;
@@ -60,10 +72,12 @@ export function useDetailsPanel({
   useEffect(() => setOpenOnRequest(false), [onRequest, tab]);
   const [openOffHome, setOpenOffHome] = useState(false);
   useEffect(() => setOpenOffHome(false), [tab]);
+  const onHomeTab = [homeTab].flat().includes(tab);
+  const pinned = alwaysOpen && onHomeTab && !onRequest;
   const [open, setOpen]: [boolean, (open: boolean) => void] = onRequest
     ? [openOnRequest, setOpenOnRequest]
-    : [homeTab].flat().includes(tab)
-      ? [storedOpen, setStoredOpen]
+    : onHomeTab
+      ? [pinned || storedOpen, setStoredOpen]
       : [openOffHome, setOpenOffHome];
   // Held here because the panel unmounts whenever it closes.
   const [panelTab, setPanelTab] = useState<DetailsPanelTab>("details");
@@ -71,14 +85,19 @@ export function useDetailsPanel({
   return {
     open,
     setOpen,
-    // The toggle is a fresh start: a width dragged out earlier is forgotten.
+    pinned,
+    // A fresh start, unless the toggle only shows while the panel floats.
     toggle: (next: boolean) => {
-      setWidth(defaultWidth);
+      if (!alwaysOpen) setWidth(defaultWidth);
       setOpen(next);
     },
     width,
     setWidth,
+    resetWidth: () => setWidth(defaultWidth),
+    minWidth,
+    maxWidth,
     setFloating,
+    narrowBreakpointPx,
     panelTab,
     setPanelTab,
   };
@@ -113,10 +132,15 @@ export function DetailsPanelLayout({
       open={!!panel && details.open}
       top={top}
       width={details.width}
+      minWidth={details.minWidth}
+      maxWidth={details.maxWidth}
       onWidthChange={details.setWidth}
+      onWidthReset={details.resetWidth}
+      collapsible={!details.pinned}
       onCollapse={() => details.setOpen(false)}
       onFloatChange={details.setFloating}
       minContentWidth={minContentWidth}
+      narrowBreakpointPx={details.narrowBreakpointPx}
       panel={panel}
       footer={footer}
       busy={busy}
@@ -134,6 +158,7 @@ export function DetailsPanelLayout({
           top={top}
           width={leftPanel.details.width}
           onWidthChange={leftPanel.details.setWidth}
+          onWidthReset={leftPanel.details.resetWidth}
           onCollapse={() => leftPanel.details.setOpen(false)}
           onFloatChange={leftPanel.details.setFloating}
           minContentWidth={minContentWidth}
@@ -159,6 +184,17 @@ function DetailsScroll({ children }: { children: ReactNode }) {
   );
 }
 
+// A sheet's top row, for a panel without tabs to carry its close button.
+export function SheetCloseRow() {
+  const close = useSheetClose();
+  if (!close) return null;
+  return (
+    <Flex justify="end" px="5" pt="3" flexShrink="0">
+      <SheetCloseButton />
+    </Flex>
+  );
+}
+
 type Discussion = {
   type: DiscussionParentType;
   id: string;
@@ -180,6 +216,7 @@ export default function DetailsPanel(
   if ("discussion" in props) return <DetailsWithDiscussion {...props} />;
   return (
     <Flex direction="column" flexGrow="1" minHeight="0">
+      <SheetCloseRow />
       <DetailsScroll>{props.children}</DetailsScroll>
     </Flex>
   );
@@ -247,6 +284,7 @@ function DetailsWithDiscussion({
             )}
           </TabsTrigger>
         </TabsList>
+        <SheetCloseButton />
       </Flex>
       {/* Each held to the rail's height. The comments scroll on their own,
           outside any scroll area, so their composer can stick to the window. */}
@@ -282,7 +320,12 @@ export function PanelSection({
   const [open, setOpen] = useState(true);
   return (
     <Box className={action ? revealsQuickEdit : undefined}>
-      <CollapseTrigger open={open} onOpenChange={setOpen} action={action}>
+      <CollapseTrigger
+        open={open}
+        onOpenChange={setOpen}
+        action={action}
+        caret="after"
+      >
         <Flex align="center" gap="2">
           <Text
             size="sm"

@@ -184,19 +184,17 @@ export class Permissions {
   public canViewSessionReplay = (
     session?: { projects?: string[] } | null,
   ): boolean => {
-    return this.checkProjectFilterPermission(
-      { projects: session?.projects },
-      "viewSessionReplay",
-    );
+    return this.checkSessionReplayPermission(session, "viewSessionReplay");
+  };
+
+  public canViewSomeSessionReplays = (): boolean => {
+    return this.holdsSomewhere("viewSessionReplay");
   };
 
   public canDeleteSessionReplay = (
     session?: { projects?: string[] } | null,
   ): boolean => {
-    return this.checkProjectFilterPermission(
-      { projects: session?.projects },
-      "deleteSessionReplay",
-    );
+    return this.checkSessionReplayPermission(session, "deleteSessionReplay");
   };
 
   public canManageOrgSettings = (): boolean => {
@@ -2043,20 +2041,31 @@ export class Permissions {
     return this.checkProjectFilterPermission(customHook, "manageCustomHooks");
   };
 
-  // A hook constrains which future writes are allowed and serves no value to any
-  // user, so it is not publish-class — and draft-class keeps whoever writes the
-  // rules distinct from whoever lands changes. Org/config hooks take
-  // `manageCustomHooks`.
+  // The context is read from every Project, so a Project role without the permission rules it out.
+  public canWriteHookReadingFlagContext = (): boolean => {
+    return ["", ...Object.keys(this.userPermissions.projects)].every(
+      (project) => this.hasPermission("manageCustomHooks", project),
+    );
+  };
+
+  // Apart from edit access: a hook change is live at once, with no draft or
+  // review, and it decides which later changes are allowed.
   public canManageFeatureCustomHooks = (
     feature: Pick<FeatureInterface, "project">,
   ): boolean => {
-    return this.canEditFeatureDrafts(feature);
+    return this.checkProjectFilterPermission(
+      { projects: feature.project ? [feature.project] : [] },
+      "manageFeatureCustomHooks",
+    );
   };
 
   public canManageExperimentCustomHooks = (
     experiment: Pick<ExperimentInterface, "project">,
   ): boolean => {
-    return this.canUpdateExperiment(experiment, {});
+    return this.checkProjectFilterPermission(
+      { projects: experiment.project ? [experiment.project] : [] },
+      "manageExperimentCustomHooks",
+    );
   };
 
   public canCreateEventForwarderConfig = (
@@ -2258,6 +2267,18 @@ export class Permissions {
       updatedObj.environment ? [updatedObj.environment] : [],
       permission,
     );
+  }
+
+  // An All Projects connection records traffic for every Project, so a
+  // Project role that withholds the permission must still refuse it.
+  private checkSessionReplayPermission(
+    session: { projects?: string[] } | null | undefined,
+    permission: "viewSessionReplay" | "deleteSessionReplay",
+  ): boolean {
+    const projects = session?.projects?.length
+      ? session.projects
+      : ["", ...Object.keys(this.userPermissions.projects)];
+    return projects.every((project) => this.hasPermission(permission, project));
   }
 
   // True if any Project grants the permission, in any environment.

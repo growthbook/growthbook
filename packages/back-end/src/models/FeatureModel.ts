@@ -150,6 +150,7 @@ import {
   getHoldoutAvailableForProject,
 } from "back-end/src/services/holdout-availability";
 import { applyPartialFeatureRuleUpdatesToRevision } from "back-end/src/util/featureRevision.util";
+import { getTemplateMonitoringConfigForRule } from "back-end/src/services/assignmentQuerySelection";
 import {
   BadRequestError,
   getErrorMessage,
@@ -208,6 +209,7 @@ import {
 } from "./ExperimentModel";
 import {
   createInitialRevision,
+  ensureLiveRevision,
   createRevisionFromLegacyDraft,
   deleteAllRevisionsForFeature,
   getLinkageSyncRevisionSummaries,
@@ -696,7 +698,14 @@ export async function getAllFeaturesForGraph(
 export async function getFeaturesWithPrerequisitesOn(
   context: ReqContext | ApiReqContext,
   ids: string[],
-  { includeArchived = false }: { includeArchived?: boolean } = {},
+  {
+    includeArchived = false,
+    includeNamed = true,
+  }: {
+    includeArchived?: boolean;
+    // False for a walk that already holds `ids`
+    includeNamed?: boolean;
+  } = {},
 ): Promise<FeatureInterface[]> {
   if (!ids.length) return [];
   const named = { $in: ids };
@@ -706,7 +715,7 @@ export async function getFeaturesWithPrerequisitesOn(
       includeArchived,
       filter: {
         $or: [
-          { id: named },
+          ...(includeNamed ? [{ id: named }] : []),
           { "prerequisites.id": named },
           { "rules.prerequisites.id": named },
           ...getEnvironmentIdsFromOrg(context.org).map((env) => ({
@@ -948,10 +957,53 @@ export async function getFeature(
     id,
   });
   if (!feature) return null;
+  if (!context.permissions.canReadTargetingScopedResource(feature)) return null;
 
-  return context.permissions.canReadTargetingScopedResource(feature)
-    ? toInterface(feature, context)
-    : null;
+  const migrated = toInterface(feature, context);
+  // No stored version: last published before revisions existed
+  if ((feature.version ?? null) === null) {
+    await upgradePreRevisionsFlag(context, migrated);
+  }
+  return migrated;
+}
+
+async function upgradePreRevisionsFlag(
+  context: ReqContext | ApiReqContext,
+  feature: FeatureInterface,
+): Promise<boolean> {
+  if (!(await ensureLiveRevision(context, feature))) return false;
+  // Only while still unset, so it can't land over a publish
+  await FeatureModel.updateOne(
+    { organization: feature.organization, id: feature.id, version: null },
+    { $set: { version: feature.version } },
+  );
+  return true;
+}
+
+export async function loadLiveRevision(
+  context: ReqContext | ApiReqContext,
+  feature: FeatureInterface,
+): Promise<FeatureRevisionInterface | null> {
+  const load = () =>
+    getRevision({
+      context,
+      organization: feature.organization,
+      featureId: feature.id,
+      feature,
+      version: feature.version,
+    });
+  const live = await load();
+  if (live) return live;
+  // A flag loaded in bulk skips the upgrade its own read would have made
+  const preRevisions = await FeatureModel.exists({
+    organization: feature.organization,
+    id: feature.id,
+    version: null,
+  });
+  if (!preRevisions || !(await upgradePreRevisionsFlag(context, feature))) {
+    return null;
+  }
+  return load();
 }
 
 export async function migrateDraft(
@@ -3535,6 +3587,11 @@ async function createRampSchedulesForRevision(
         continue;
       }
 
+      const [targetRule] = resolveRampTargets(
+        { ruleId: action.ruleId, environment: action.environment ?? null },
+        result.rules ?? feature.rules ?? [],
+      );
+
       const created = await context.models.rampSchedules.create({
         name: action.name ?? defaultName,
         entityType: "feature",
@@ -3563,7 +3620,13 @@ async function createRampSchedulesForRevision(
           : action.cutoffDate === null
             ? null
             : undefined,
-        monitoringConfig: action.monitoringConfig ?? template?.monitoringConfig,
+        monitoringConfig:
+          action.monitoringConfig ??
+          (await getTemplateMonitoringConfigForRule(
+            context,
+            template?.monitoringConfig,
+            { project: feature.project, rule: targetRule, startActions },
+          )),
         lockdownConfig: action.lockdownConfig ?? template?.lockdownConfig,
         // Per-launch decision — deliberately sourced only from the action, never
         // from the template (templates capture reusable shape, not start-gating).
@@ -4194,13 +4257,7 @@ export async function getLiveBaselineRevision(
   context: ReqContext | ApiReqContext,
   feature: FeatureInterface,
 ): Promise<FeatureRevisionInterface> {
-  const liveRevision = await getRevision({
-    context,
-    organization: feature.organization,
-    featureId: feature.id,
-    feature,
-    version: feature.version,
-  });
+  const liveRevision = await loadLiveRevision(context, feature);
   if (!liveRevision) throw new Error("Could not load live revision");
   return {
     ...liveRevision,

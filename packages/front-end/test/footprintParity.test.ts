@@ -411,6 +411,34 @@ describe("metric creation has no environment footprint", () => {
   });
 });
 
+describe("session replay view has no environment footprint", () => {
+  it("keeps the project grant for an environment-limited role", () => {
+    const envLimited = new Permissions({
+      global: {
+        permissions: {},
+        limitAccessByEnvironment: true,
+        environments: ["dev"],
+      },
+      projects: {
+        prj_web: {
+          permissions: { viewSessionReplay: true },
+          limitAccessByEnvironment: true,
+          environments: ["dev"],
+        },
+      },
+    });
+
+    expect(envLimited.canViewSessionReplay({ projects: ["prj_web"] })).toBe(
+      true,
+    );
+    expect(envLimited.canViewSomeSessionReplays()).toBe(true);
+    // Still project-scoped: an ungranted project is refused regardless of env.
+    expect(envLimited.canViewSessionReplay({ projects: ["prj_other"] })).toBe(
+      false,
+    );
+  });
+});
+
 describe("API key controls have no environment footprint", () => {
   it("keeps each grant for an environment-limited role", () => {
     const envLimited = (granted: string) =>

@@ -10,7 +10,7 @@ import {
   resolveGlobalControlsBlockEnrollment,
 } from "shared/enterprise";
 import { isDefined, isString, stringToBoolean } from "shared/util";
-import { groupBy } from "lodash";
+import { groupBy, omit } from "lodash";
 import { UpdateProps } from "shared/types/base-model";
 import { ProductAnalyticsExploration, SavedQuery } from "shared/validators";
 import { ExperimentSnapshotInterface } from "shared/types/experiment-snapshot";
@@ -38,14 +38,22 @@ import {
 import { migrateBlock } from "back-end/src/enterprise/models/DashboardModel";
 import { generateDashboardBlockIds } from "back-end/src/enterprise/services/dashboardBlocks";
 import { NotFoundError } from "back-end/src/util/errors";
+import { canReadExplorationPopulation } from "back-end/src/enterprise/services/product-analytics-populations";
 import { canReadSnapshot } from "back-end/src/services/reports";
 import * as dashboardVersions from "back-end/src/enterprise/services/dashboardVersions";
+import { runAIEnabledGates } from "back-end/src/enterprise/services/ai-access";
+import { secondsUntilAICanBeUsedAgainForPrompt } from "back-end/src/enterprise/services/ai";
 import {
   createDashboardBody,
   publishDashboardDraftBody,
+  revertDashboardDraftBody,
+  saveDashboardDraftBody,
   updateDashboardBody,
 } from "./dashboards.router";
-export { postDashboardBuilderChat } from "back-end/src/enterprise/services/dashboard-builder-agent";
+export {
+  listDashboardPlanningChats,
+  postDashboardBuilderChat,
+} from "back-end/src/enterprise/services/dashboard-builder-agent";
 
 interface SingleDashboardResponse {
   status: number;
@@ -329,7 +337,7 @@ export async function refreshDashboardData(
 }
 
 export async function getDashboardSnapshots(
-  req: AuthRequest<never, { id: string }, never>,
+  req: AuthRequest<never, { id: string }, { version?: string }>,
   res: ResponseWithStatusAndError<{
     snapshots: ExperimentSnapshotInterface[];
     savedQueries: SavedQuery[];
@@ -348,6 +356,16 @@ export async function getDashboardSnapshots(
         ...dashboard.blocks,
         ...(await dashboardVersions.getDashboardWorkingContent(context, id))
           .blocks,
+        // A version being previewed from the history.
+        ...(req.query.version
+          ? ((
+              await dashboardVersions.getDashboardVersion(
+                context,
+                id,
+                Number(req.query.version),
+              )
+            )?.content.blocks ?? [])
+          : []),
       ];
   let snapshots: ExperimentSnapshotInterface[] = [];
   if (dashboard.experimentId) {
@@ -421,7 +439,7 @@ export async function getDashboardSnapshots(
     ),
   ];
 
-  const explorations: ProductAnalyticsExploration[] =
+  const foundExplorations: ProductAnalyticsExploration[] =
     explorerAnalysisIds.length > 0
       ? (
           await context.models.analyticsExplorations.getByIds(
@@ -429,6 +447,12 @@ export async function getDashboardSnapshots(
           )
         ).filter((e): e is ProductAnalyticsExploration => e != null)
       : [];
+  const readableExplorations = await Promise.all(
+    foundExplorations.map((e) => canReadExplorationPopulation(context, e)),
+  );
+  const explorations = foundExplorations.filter(
+    (_, i) => readableExplorations[i],
+  );
 
   return res.status(200).json({
     status: 200,
@@ -439,10 +463,18 @@ export async function getDashboardSnapshots(
   });
 }
 
+type DraftForPage = Omit<DashboardVersionInterface, "undo"> & {
+  undoSteps: number;
+};
 interface DraftResponse {
   status: number;
-  draft: DashboardVersionInterface | null;
+  draft: DraftForPage | null;
 }
+// The page only needs to know whether undo is possible, not the earlier contents.
+const toDraftResponse = (
+  draft: DashboardVersionInterface | null,
+): DraftForPage | null =>
+  draft && { ...omit(draft, "undo"), undoSteps: draft.undo?.length ?? 0 };
 
 export async function getDashboardDraft(
   req: AuthRequest<never, { id: string }, never>,
@@ -452,7 +484,7 @@ export async function getDashboardDraft(
     getContextFromReq(req),
     req.params.id,
   );
-  return res.status(200).json({ status: 200, draft });
+  return res.status(200).json({ status: 200, draft: toDraftResponse(draft) });
 }
 
 export async function createDashboardDraft(
@@ -463,7 +495,7 @@ export async function createDashboardDraft(
     getContextFromReq(req),
     req.params.id,
   );
-  return res.status(200).json({ status: 200, draft });
+  return res.status(200).json({ status: 200, draft: toDraftResponse(draft) });
 }
 
 export async function editDashboardDraft(
@@ -484,7 +516,119 @@ export async function editDashboardDraft(
           req.params.id,
           req.body,
         );
-  return res.status(200).json({ status: 200, draft });
+  return res.status(200).json({ status: 200, draft: toDraftResponse(draft) });
+}
+
+export async function saveDashboardDraft(
+  req: AuthRequest<
+    z.infer<typeof saveDashboardDraftBody>,
+    { id: string },
+    never
+  >,
+  res: ResponseWithStatusAndError<DraftResponse>,
+) {
+  const context = getContextFromReq(req);
+  const { blocks, dateUpdated, ...settings } = req.body;
+  // A new date range, filter or comparison runs the charts again inside this save.
+  const draft = await dashboardVersions.saveDashboardDraftContent(
+    context,
+    req.params.id,
+    {
+      ...settings,
+      ...(blocks
+        ? {
+            blocks: blocks
+              .map(migrateBlock)
+              .map((block) =>
+                dashboardBlockHasIds(block)
+                  ? block
+                  : generateDashboardBlockIds(context.org.id, block),
+              ),
+          }
+        : {}),
+    },
+    dateUpdated === null
+      ? null
+      : dateUpdated
+        ? new Date(dateUpdated)
+        : undefined,
+  );
+  return res.status(200).json({ status: 200, draft: toDraftResponse(draft) });
+}
+
+export async function getDashboardVersions(
+  req: AuthRequest<never, { id: string }, never>,
+  res: ResponseWithStatusAndError<{
+    status: number;
+    versions: DashboardVersionInterface[];
+  }>,
+) {
+  const versions = await dashboardVersions.getDashboardVersions(
+    getContextFromReq(req),
+    req.params.id,
+  );
+  return res.status(200).json({ status: 200, versions });
+}
+
+export async function restoreDashboardVersion(
+  req: AuthRequest<{ version: number }, { id: string }, never>,
+  res: ResponseWithStatusAndError<DraftResponse>,
+) {
+  const draft = await dashboardVersions.restoreDashboardVersion(
+    getContextFromReq(req),
+    req.params.id,
+    req.body.version,
+  );
+  return res.status(200).json({ status: 200, draft: toDraftResponse(draft) });
+}
+
+export async function revertDashboardDraftChange(
+  req: AuthRequest<
+    z.infer<typeof revertDashboardDraftBody>,
+    { id: string },
+    never
+  >,
+  res: ResponseWithStatusAndError<DraftResponse>,
+) {
+  const draft = await dashboardVersions.revertDashboardDraftChange(
+    getContextFromReq(req),
+    req.params.id,
+    req.body,
+  );
+  return res.status(200).json({ status: 200, draft: toDraftResponse(draft) });
+}
+
+export async function undoDashboardDraft(
+  req: AuthRequest<never, { id: string }, never>,
+  res: ResponseWithStatusAndError<DraftResponse>,
+) {
+  const draft = await dashboardVersions.undoDashboardDraft(
+    getContextFromReq(req),
+    req.params.id,
+  );
+  return res.status(200).json({ status: 200, draft: toDraftResponse(draft) });
+}
+
+export async function summarizeDashboardDraft(
+  req: AuthRequest<never, { id: string }, never>,
+  res: ResponseWithStatusAndError<{ status: number; summary: string }>,
+) {
+  const context = getContextFromReq(req);
+  if (!(await runAIEnabledGates(context, res))) return;
+  const retryAfter = await secondsUntilAICanBeUsedAgainForPrompt(
+    context,
+    "product-analytics-chat",
+  );
+  if (retryAfter > 0) {
+    return res
+      .status(429)
+      .json({ status: 429, message: "Over AI usage limits", retryAfter });
+  }
+  const summary = await dashboardVersions.summarizeDashboardDraft(
+    context,
+    req.params.id,
+  );
+  return res.status(200).json({ status: 200, summary });
 }
 
 export async function publishDashboardDraft(

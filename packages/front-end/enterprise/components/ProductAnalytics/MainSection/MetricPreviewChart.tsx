@@ -1,5 +1,4 @@
 import { Box, Flex } from "@radix-ui/themes";
-import { PiInfo } from "react-icons/pi";
 import type {
   ExplorationConfig,
   ProductAnalyticsExploration,
@@ -12,7 +11,7 @@ import {
 import { useDefinitions } from "@/services/DefinitionsContext";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
-import Button from "@/ui/Button";
+import { InfoTip } from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import {
   getMetricPreviewPartLabels,
   getMetricPreviewSummary,
@@ -23,6 +22,9 @@ import DailyBarChart from "@/components/QueryPreview/DailyBarChart";
 import PreviewHeadline from "@/components/QueryPreview/PreviewHeadline";
 import PreviewEmptyState from "@/components/QueryPreview/PreviewEmptyState";
 import FunnelChart from "./FunnelChart";
+
+// Fixed, so widening the preview panel doesn't push the footer off screen.
+const CHART_HEIGHT_PX = 240;
 
 // The metric editor's preview: a headline value over daily bars for one
 // metric.
@@ -106,7 +108,7 @@ export default function MetricPreviewChart({
           }
           title={summary?.value?.toLocaleString()}
         >
-          <Tooltip
+          <InfoTip
             content={
               <Box>
                 <Text as="div" size="sm">
@@ -126,16 +128,7 @@ export default function MetricPreviewChart({
                 )}
               </Box>
             }
-          >
-            <Button
-              variant="ghost"
-              color="gray"
-              size="sm"
-              aria-label="What this number means"
-            >
-              <PiInfo />
-            </Button>
-          </Tooltip>
+          />
         </PreviewHeadline>
         {parts && summary && summary.denominator !== null && (
           <Text as="div" color="text-mid">
@@ -151,6 +144,7 @@ export default function MetricPreviewChart({
         )}
       </Box>
       <DailyBarChart
+        height={CHART_HEIGHT_PX}
         dailyValues={days.map((day) => ({ day, value: dailyValue(day) }))}
         seriesName={metric.name}
         tooltipLines={(day, value) => {

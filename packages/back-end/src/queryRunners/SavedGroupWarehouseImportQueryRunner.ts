@@ -1,7 +1,8 @@
 import type { DateRange } from "shared/enterprise";
+import { getWarehouseImportMemberLimit } from "shared/saved-group-warehouse-imports";
 import type {
+  FactTableStepForUnit,
   SavedGroupWarehouseImportInterface,
-  ResolvedExplorationPopulation,
 } from "shared/validators";
 import type { FactTableMap } from "shared/types/fact-table";
 import type {
@@ -15,22 +16,24 @@ import type {
   QueryResponse,
 } from "shared/types/integrations";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
+import { WAREHOUSE_IMPORT_TIME_LIMIT_MS } from "back-end/src/models/SavedGroupWarehouseImportModel";
 import { writeFileStream } from "back-end/src/services/files";
-import { createRemoteSavedGroupUpload } from "back-end/src/services/remoteSavedGroups";
+import {
+  createRemoteSavedGroupUpload,
+  deleteStagedFile,
+} from "back-end/src/services/remoteSavedGroups";
 import {
   endImport,
   importStatusForQuery,
   logUnrecordedImportVersion,
   MAX_STREAMED_IMPORT_BYTES,
-  MAX_STREAMED_IMPORT_MEMBERS,
-  MAX_IN_MEMORY_IMPORT_MEMBERS,
   streamMembersCsv,
 } from "back-end/src/services/savedGroupWarehouseImports.util";
 import { QueryRunner } from "./QueryRunner";
 import { QueryMap } from "./QueryExecutor";
 
 export interface SavedGroupWarehouseImportParams {
-  population: ResolvedExplorationPopulation;
+  population: FactTableStepForUnit;
   factTableMap: FactTableMap;
   dateRange: DateRange;
   attributeKey: string;
@@ -57,17 +60,56 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
   SavedGroupWarehouseImportParams,
   SavedGroupWarehouseImportResult
 > {
-  // Runs every 30 seconds from start until the import's final status is saved,
-  // so the hand-off after the query keeps the lock too.
+  // Turns the time limit off, so it can't fail an import partway through
+  // publishing, or one that published and is retrying the save.
+  private publishing = false;
+
+  // Every 30 seconds from start until the import's final status is saved, so
+  // the hand-off after the query keeps the heartbeat too.
   protected override onHeartbeat(): void {
-    this.context.models.savedGroupWarehouseImports
-      .touchHeartbeat(this.model.id)
-      .catch((e) =>
-        this.context.logger.warn(
-          e,
-          "Failed to renew the warehouse import heartbeat",
-        ),
+    (async () => {
+      await this.context.models.savedGroupWarehouseImports.renewHeartbeat(
+        this.model.id,
       );
+      if (this.isOverTimeLimit()) await this.stopForTimeLimit();
+    })().catch((e) =>
+      this.context.logger.warn(e, "Warehouse import heartbeat failed"),
+    );
+  }
+
+  private isOverTimeLimit(): boolean {
+    const { runStarted } = this.model;
+    return (
+      !this.publishing &&
+      runStarted !== null &&
+      Date.now() - runStarted.getTime() > WAREHOUSE_IMPORT_TIME_LIMIT_MS
+    );
+  }
+
+  private async stopForTimeLimit(): Promise<void> {
+    const error =
+      "The warehouse import ran for over an hour, so it was stopped. Try a shorter date range, or try again when fewer queries are running.";
+    await endImport(
+      this.context,
+      this.model,
+      { status: "error", error },
+      { outcome: "timeLimit" },
+    );
+    await this.cancelQueries(error);
+  }
+
+  // Whatever failed the import may have cleaned up before this runner wrote
+  // its file, so the runner deletes the file too.
+  private async assertStillRunning(): Promise<void> {
+    if (
+      await this.context.models.savedGroupWarehouseImports.renewHeartbeat(
+        this.model.id,
+      )
+    ) {
+      return;
+    }
+    await deleteStagedFile(this.model.stagingKey);
+    throw new Error("The warehouse import stopped before it finished.");
   }
 
   // Stops this runner once another request has already failed the import.
@@ -91,11 +133,16 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     if (!(integration instanceof SqlIntegration)) {
       throw new Error("Populations only support SQL Data Sources");
     }
+    // The limit the UI tells people. One row past it makes the CSV writer fail
+    // the import, so the SQL asks for that extra row.
+    const memberCap = getWarehouseImportMemberLimit(
+      integration.getSourceProperties(),
+    );
     const sql = integration.getPopulationMembersQuery(
       params.population,
       params.factTableMap,
       params.dateRange,
-      this.memberCap(integration) + 1,
+      memberCap + 1,
     );
     return [
       await this.startQuery({
@@ -106,6 +153,7 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
           this.writeMembers(
             integration,
             params,
+            memberCap,
             query,
             setExternalId,
             queryMetadata,
@@ -115,23 +163,20 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     ];
   }
 
-  // One past this cap makes the CSV writer fail the import, so the SQL limit
-  // asks for that extra row. Streaming warehouses can hold the higher cap.
-  private memberCap(integration: SqlIntegration): number {
-    return integration.streamQuery
-      ? MAX_STREAMED_IMPORT_MEMBERS
-      : MAX_IN_MEMORY_IMPORT_MEMBERS;
-  }
-
   private async writeMembers(
     integration: SqlIntegration,
     params: SavedGroupWarehouseImportParams,
+    memberCap: number,
     query: string,
     setExternalId: ExternalIdCallback,
     queryMetadata: RunQueryMetadata,
   ): Promise<QueryResponse<WrittenMembers[]>> {
     let statistics: QueryResponse["statistics"];
-    const stream = integration.streamQuery?.(query, queryMetadata);
+    const stream = integration.streamQuery?.(
+      query,
+      setExternalId,
+      queryMetadata,
+    );
     const rowChunks = (async function* () {
       if (stream) {
         statistics = yield* stream;
@@ -150,13 +195,9 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     await writeFileStream(
       this.model.stagingKey,
       "text/csv",
-      streamMembersCsv(
-        rowChunks,
-        params.attributeKey,
-        written,
-        this.memberCap(integration),
-      ),
+      streamMembersCsv(rowChunks, params.attributeKey, written, memberCap),
     );
+    await this.assertStillRunning();
     return {
       rows: [{ memberCount: written.members, bytes: written.bytes }],
       ...(statistics ? { statistics } : {}),
@@ -172,15 +213,11 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     if (!rows?.length) {
       throw new Error("Warehouse import query result not found");
     }
-    // Moves the heartbeat forward before the copy. A rejected update means
-    // this import was already marked failed, so the copy must not start.
-    const stillRunning =
-      await this.context.models.savedGroupWarehouseImports.touchHeartbeat(
-        this.model.id,
-      );
-    if (!stillRunning) {
-      throw new Error("The warehouse import stopped before it finished.");
-    }
+    // No await between these, or a heartbeat could stop the import in between.
+    const overTimeLimit = this.isOverTimeLimit();
+    this.publishing = true;
+    if (overTimeLimit) await this.stopForTimeLimit();
+    await this.assertStillRunning();
     // Safe to repeat: the same staged file always returns the same upload.
     const upload = await createRemoteSavedGroupUpload(
       this.context,
@@ -234,10 +271,7 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
             this.context,
             this.model,
             { ...updates, status: importStatus },
-            {
-              datasourceType: this.integration.datasource.type,
-              bytes: result?.bytes,
-            },
+            { bytes: result?.bytes },
           );
     // A lost update is expected once the import is stale. Logging is for the
     // case that already created a version, which the import then can't name.
