@@ -20,6 +20,7 @@ from gbstats.frequentist.tests import (
 )
 from gbstats.models.statistics import (
     ProportionStatistic,
+    RatioStatistic,
     RegressionAdjustedStatistic,
     SampleMeanStatistic,
     RegressionAdjustedRatioStatistic,
@@ -44,6 +45,9 @@ def _round_result_dict(result_dict):
             v = {
                 kk: round_(vv) if isinstance(vv, float) else vv for kk, vv in v.items()
             }
+        elif k == "effectMoments":
+            # Expected results here set it to None; see TestEffectMoments
+            v = None
         elif isinstance(v, tuple) and len(v) == 2:
             v_low = round_(v[0]) if v[0] is not None else None
             v_high = round_(v[1]) if v[1] is not None else None
@@ -75,6 +79,7 @@ class TestTwoSidedTTest(TestCase):
                 pValue=0.06191,
                 pValueErrorMessage=None,
                 errorMessage=None,
+                effectMoments=None,
             )
         )
         if result_dict["pValue"]:
@@ -96,6 +101,7 @@ class TestTwoSidedTTest(TestCase):
                 pValue=0.02016,
                 pValueErrorMessage=None,
                 errorMessage=None,
+                effectMoments=None,
             )
         )
         self.assertDictEqual(_round_result_dict(result_dict), expected_rounded_dict)
@@ -116,6 +122,7 @@ class TestTwoSidedTTest(TestCase):
                 pValue=0.80707,
                 pValueErrorMessage=None,
                 errorMessage=None,
+                effectMoments=None,
             )
         )
         self.assertDictEqual(_round_result_dict(result_dict), expected_rounded_dict)
@@ -189,6 +196,7 @@ class TestTwoSidedTTest(TestCase):
                 errorMessage=None,
                 pValue=0.85771,
                 pValueErrorMessage=None,
+                effectMoments=None,
             )
         )
         self.assertDictEqual(_round_result_dict(result_dict), expected_dict)
@@ -210,6 +218,7 @@ class TestSequentialTTest(TestCase):
                 pValue=1,
                 errorMessage=None,
                 pValueErrorMessage=None,
+                effectMoments=None,
             )
         )
 
@@ -229,6 +238,7 @@ class TestSequentialTTest(TestCase):
                 pValue=0.0,
                 pValueErrorMessage=None,
                 errorMessage=None,
+                effectMoments=None,
             )
         )
         self.assertEqual(_round_result_dict(result_dict), expected_dict)
@@ -263,6 +273,7 @@ class TestSequentialTTest(TestCase):
                 pValue=1,
                 pValueErrorMessage=None,
                 errorMessage=None,
+                effectMoments=None,
             )
         )
 
@@ -324,6 +335,7 @@ class TestSequentialTTest(TestCase):
                 errorMessage=None,
                 pValue=1.0,
                 pValueErrorMessage=None,
+                effectMoments=None,
             )
         )
         self.assertEqual(_round_result_dict(result_dict), expected_dict)
@@ -381,6 +393,7 @@ class TestOneSidedGreaterTTest(TestCase):
                 errorMessage=None,
                 pValue=0.06558262868467746,
                 pValueErrorMessage=None,
+                effectMoments=None,
             )
         )
         self.assertDictEqual(
@@ -404,6 +417,7 @@ class TestOneSidedGreaterTTest(TestCase):
                 errorMessage=None,
                 pValue=0.03554272489873023,
                 pValueErrorMessage=None,
+                effectMoments=None,
             )
         )
         self.assertDictEqual(
@@ -430,6 +444,7 @@ class TestOneSidedLesserTTest(TestCase):
                 errorMessage=None,
                 pValue=0.9344173713153225,
                 pValueErrorMessage=None,
+                effectMoments=None,
             )
         )
         self.assertDictEqual(
@@ -453,6 +468,7 @@ class TestOneSidedLesserTTest(TestCase):
                 errorMessage=None,
                 pValue=0.9644572751012698,
                 pValueErrorMessage=None,
+                effectMoments=None,
             )
         )
         self.assertDictEqual(
@@ -481,6 +497,7 @@ class TestSequentialOneSidedGreaterTTest(TestCase):
                 errorMessage=None,
                 pValue=0.4999,
                 pValueErrorMessage=None,
+                effectMoments=None,
             )
         )
         self.assertDictEqual(
@@ -504,6 +521,7 @@ class TestSequentialOneSidedGreaterTTest(TestCase):
                 errorMessage=None,
                 pValue=0.46316491943359384,
                 pValueErrorMessage=None,
+                effectMoments=None,
             )
         )
         self.assertDictEqual(
@@ -532,6 +550,7 @@ class TestSequentialOneSidedLesserTTest(TestCase):
                 errorMessage=None,
                 pValue=0.4999,
                 pValueErrorMessage=None,
+                effectMoments=None,
             )
         )
         self.assertDictEqual(
@@ -555,11 +574,174 @@ class TestSequentialOneSidedLesserTTest(TestCase):
                 errorMessage=None,
                 pValue=0.4999,
                 pValueErrorMessage=None,
+                effectMoments=None,
             )
         )
         self.assertDictEqual(
             _round_result_dict(result_dict), _round_result_dict(expected_rounded_dict)
         )
+
+
+class TestScaledImpactSubUnitCluster(TestCase):
+    """Sub-unit cluster mean/proportion metrics are analyzed as ratios but are
+    still scalable, using the sub-unit count rather than the cluster count."""
+
+    def setUp(self):
+        # cluster = unit of analysis (n), sub-units carried in the denominator
+        # baseline mean = 200/500 = 0.4, variation mean = 260/520 = 0.5
+        self.stat_a = RatioStatistic(
+            n=100,
+            m_statistic=SampleMeanStatistic(n=100, sum=200, sum_squares=600),
+            d_statistic=SampleMeanStatistic(n=100, sum=500, sum_squares=3000),
+            m_d_sum_of_products=1200,
+        )
+        self.stat_b = RatioStatistic(
+            n=100,
+            m_statistic=SampleMeanStatistic(n=100, sum=260, sum_squares=900),
+            d_statistic=SampleMeanStatistic(n=100, sum=520, sum_squares=3200),
+            m_d_sum_of_products=1500,
+        )
+        self.total_users = 200  # clusters
+        self.total_sub_units = 1020  # sub-units (500 + 520)
+
+    def _result(self, difference_type, scale_by_sub_unit_count=True, **overrides):
+        config = FrequentistConfig(
+            difference_type=difference_type,
+            total_users=self.total_users,
+            traffic_percentage=1.0,
+            phase_length_days=1.0,
+            **overrides,
+        )
+        test = TwoSidedTTest([(self.stat_a, self.stat_b)], config)
+        test.total_sub_units = self.total_sub_units
+        test.scale_by_sub_unit_count = scale_by_sub_unit_count
+        return test.compute_result()
+
+    def test_scales_by_sub_unit_count(self):
+        absolute = self._result("absolute")
+        scaled = self._result("scaled")
+        self.assertIsNone(scaled.errorMessage)
+        self.assertAlmostEqual(absolute.expected, 0.1)
+        # Scaled by sub-units (1020), not clusters (200)
+        self.assertAlmostEqual(
+            scaled.expected, absolute.expected * self.total_sub_units
+        )
+        self.assertNotAlmostEqual(scaled.expected, absolute.expected * self.total_users)
+        assert scaled.ci is not None and absolute.ci is not None
+        scaled_lo, scaled_hi = scaled.ci
+        abs_lo, abs_hi = absolute.ci
+        assert (
+            scaled_lo is not None
+            and scaled_hi is not None
+            and abs_lo is not None
+            and abs_hi is not None
+        )
+        self.assertAlmostEqual(scaled_lo, abs_lo * self.total_sub_units)
+        self.assertAlmostEqual(scaled_hi, abs_hi * self.total_sub_units)
+        self.assertAlmostEqual(
+            scaled.uplift.stddev, absolute.uplift.stddev * self.total_sub_units
+        )
+
+    def test_ratio_ra_scales_by_sub_unit_count(self):
+        stat_a = RegressionAdjustedRatioStatistic(
+            n=100,
+            m_statistic_post=SampleMeanStatistic(
+                n=100, sum=485.112236689623, sum_squares=2715.484666118136
+            ),
+            d_statistic_post=SampleMeanStatistic(
+                n=100, sum=679.9093275844917, sum_squares=4939.424001640236
+            ),
+            m_statistic_pre=SampleMeanStatistic(
+                n=100, sum=192.59138069991536, sum_squares=460.076026390857
+            ),
+            d_statistic_pre=SampleMeanStatistic(
+                n=100, sum=290.1398399750233, sum_squares=920.9461385038898
+            ),
+            m_post_m_pre_sum_of_products=1113.6215759318352,
+            d_post_d_pre_sum_of_products=2130.9404074446747,
+            m_pre_d_pre_sum_of_products=634.239482353647,
+            m_post_d_post_sum_of_products=3602.146836776702,
+            m_post_d_pre_sum_of_products=1559.2878434944676,
+            m_pre_d_post_sum_of_products=1460.3181079276983,
+            theta=None,
+        )
+        stat_b = RegressionAdjustedRatioStatistic(
+            n=100,
+            m_statistic_post=SampleMeanStatistic(
+                n=100, sum=514.7757826608777, sum_squares=2994.897482705013
+            ),
+            d_statistic_post=SampleMeanStatistic(
+                n=100, sum=705.4090874383759, sum_squares=5291.36604146392
+            ),
+            m_statistic_pre=SampleMeanStatistic(
+                n=100, sum=206.94157227402536, sum_squares=514.2903702246757
+            ),
+            d_statistic_pre=SampleMeanStatistic(
+                n=100, sum=302.54389139107326, sum_squares=994.4506208125663
+            ),
+            m_post_m_pre_sum_of_products=1237.0953021125997,
+            d_post_d_pre_sum_of_products=2292.081739775257,
+            m_pre_d_pre_sum_of_products=698.4173425817908,
+            m_post_d_post_sum_of_products=3918.1561431600717,
+            m_post_d_pre_sum_of_products=1701.0287270040265,
+            m_pre_d_post_sum_of_products=1604.0759503266522,
+            theta=None,
+        )
+
+        def scaled_test(difference_type):
+            config = FrequentistConfig(difference_type=difference_type, total_users=200)
+            test = TwoSidedTTest([(stat_a, stat_b)], config)
+            test.total_sub_units = 1000
+            test.scale_by_sub_unit_count = True
+            return test.compute_result()
+
+        absolute = scaled_test("absolute")
+        scaled = scaled_test("scaled")
+        self.assertIsNone(scaled.errorMessage)
+        self.assertAlmostEqual(scaled.expected, absolute.expected * 1000)
+
+    def test_errors_when_flag_not_set(self):
+        result = self._result("scaled", scale_by_sub_unit_count=False)
+        self.assertIsNotNone(result.errorMessage)
+
+
+class TestEffectMoments(TestCase):
+    def setUp(self):
+        self.stat_a = SampleMeanStatistic(sum=1396.87, sum_squares=52377.9767, n=3000)
+        self.stat_b = SampleMeanStatistic(sum=2422.7, sum_squares=134698.29, n=3461)
+
+    def _result(self, difference_type, total_users=None):
+        config = FrequentistConfig(
+            difference_type=difference_type, total_users=total_users
+        )
+        return TwoSidedTTest([(self.stat_a, self.stat_b)], config).compute_result()
+
+    def test_matches_uplift(self):
+        for difference_type in ["relative", "absolute", "scaled"]:
+            result = self._result(difference_type, total_users=6461)
+            self.assertIsNone(result.errorMessage)
+            assert result.effectMoments is not None
+            self.assertEqual(result.effectMoments.pointEstimate, result.uplift.mean)
+            self.assertEqual(result.effectMoments.standardError, result.uplift.stddev)
+
+    def test_unchanged_by_sequential_testing(self):
+        fixed = self._result("relative")
+        sequential = SequentialTwoSidedTTest(
+            [(self.stat_a, self.stat_b)]
+        ).compute_result()
+        self.assertIsNotNone(fixed.effectMoments)
+        self.assertEqual(sequential.effectMoments, fixed.effectMoments)
+        self.assertNotEqual(sequential.ci, fixed.ci)
+
+    def test_absent_from_default_output(self):
+        stat_a = SampleMeanStatistic(sum=1396.87, sum_squares=52377.9767, n=2)
+        no_variance = TwoSidedTTest([(stat_a, self.stat_b)]).compute_result()
+        self.assertEqual(no_variance.errorMessage, ZERO_NEGATIVE_VARIANCE_MESSAGE)
+        self.assertIsNone(no_variance.effectMoments)
+
+        unscalable = self._result("scaled")
+        self.assertIsNotNone(unscalable.errorMessage)
+        self.assertIsNone(unscalable.effectMoments)
 
 
 if __name__ == "__main__":

@@ -34,7 +34,10 @@ interface RawAuditEntry<T> {
 
 function getAuthorKey(user: AuditInterface["user"]): string {
   if ("system" in user && (user as AuditUserSystem).system) return "system";
-  if ("apiKey" in user) return `apikey:${(user as AuditUserApiKey).apiKey}`;
+  if ("apiKey" in user) {
+    const key = user as AuditUserApiKey;
+    return `apikey:${key.apiKey}:${key.requestedBy?.id ?? ""}`;
+  }
   return `user:${(user as AuditUserLoggedIn).id}`;
 }
 
@@ -43,7 +46,16 @@ function toAuditUserInfo(user: AuditInterface["user"]): AuditUserInfo {
     return { type: "system" };
   }
   if ("apiKey" in user) {
-    return { type: "apikey", apiKey: (user as AuditUserApiKey).apiKey };
+    const key = user as AuditUserApiKey;
+    return {
+      type: "apikey",
+      apiKey: key.apiKey,
+      id: key.id,
+      name: key.name,
+      email: key.email,
+      requestedBy: key.requestedBy,
+      assumedRole: key.assumedRole,
+    };
   }
   const u = user as AuditUserLoggedIn;
   return { type: "user", id: u.id, email: u.email, name: u.name };
@@ -220,6 +232,8 @@ export interface UseAuditEntriesResult<T> {
   total: number;
   loadMore: () => void;
   loadAll: () => Promise<void>;
+  /** Fetches pages until at least `count` events are loaded, or none are left. */
+  loadUntil: (count: number) => Promise<void>;
   refresh: () => Promise<void>;
   refreshing: boolean;
   /**
@@ -403,34 +417,39 @@ export function useAuditEntries<T>(
     })();
   }, [cursor, loading, refreshing, fetchPage]);
 
-  const loadAll = useCallback(async () => {
-    if (!hasMore || loadingAll || refreshing) return;
-    setLoadingAll(true);
-    try {
-      let nextCursor = cursor;
-      const accumulated: RawAuditEntry<T>[] = [];
-      const accumulatedMarkers: AuditEventMarker[] = [];
-      const accumulatedRaw: AuditInterface[] = [];
-      while (nextCursor) {
-        const result = await fetchPage(nextCursor);
+  const loadedCount = allAuditEvents.length;
+  const loadUntil = useCallback(
+    async (count: number) => {
+      if (!hasMore || loadingAll || refreshing || loadedCount >= count) return;
+      setLoadingAll(true);
+      try {
+        let nextCursor = cursor;
+        const accumulated: RawAuditEntry<T>[] = [];
+        const accumulatedMarkers: AuditEventMarker[] = [];
+        const accumulatedRaw: AuditInterface[] = [];
+        while (nextCursor && loadedCount + accumulatedRaw.length < count) {
+          const result = await fetchPage(nextCursor);
+          if (!isMounted.current) return;
+          accumulated.push(...result.parsed);
+          accumulatedMarkers.push(...result.markers);
+          accumulatedRaw.push(...result.allEvents);
+          nextCursor = result.nextCursor;
+        }
         if (!isMounted.current) return;
-        accumulated.push(...result.parsed);
-        accumulatedMarkers.push(...result.markers);
-        accumulatedRaw.push(...result.allEvents);
-        nextCursor = result.nextCursor;
+        setRawEntries((prev) => [...prev, ...accumulated]);
+        setRawMarkers((prev) => [...prev, ...accumulatedMarkers]);
+        setAllAuditEvents((prev) => [...prev, ...accumulatedRaw]);
+        setCursor(nextCursor);
+        setHasMore(!!nextCursor);
+      } catch {
+        if (isMounted.current) setError("Failed to load more history.");
+      } finally {
+        if (isMounted.current) setLoadingAll(false);
       }
-      if (!isMounted.current) return;
-      setRawEntries((prev) => [...prev, ...accumulated]);
-      setRawMarkers((prev) => [...prev, ...accumulatedMarkers]);
-      setAllAuditEvents((prev) => [...prev, ...accumulatedRaw]);
-      setCursor(null);
-      setHasMore(false);
-    } catch {
-      if (isMounted.current) setError("Failed to load all history.");
-    } finally {
-      if (isMounted.current) setLoadingAll(false);
-    }
-  }, [cursor, hasMore, loadingAll, refreshing, fetchPage]);
+    },
+    [cursor, hasMore, loadingAll, refreshing, fetchPage, loadedCount],
+  );
+  const loadAll = useCallback(() => loadUntil(Infinity), [loadUntil]);
 
   // Re-fetch page 1 in the background and replace state when done (no flush).
   const refresh = useCallback(async () => {
@@ -482,6 +501,7 @@ export function useAuditEntries<T>(
     total,
     loadMore,
     loadAll,
+    loadUntil,
     refresh,
     expandEntry,
     groupBy,

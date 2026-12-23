@@ -10,9 +10,18 @@ import {
   isDashboardGlobalControlSupportedBlock,
   isDashboardExperimentBlock,
   experimentBlockOptedOutOfGlobalFilters,
+  getBlockSizeBoundsForBlock,
+  DASHBOARD_GRID_ROW_HEIGHT_DEFAULT,
+  BLOCK_CHROME_PX,
 } from "shared/enterprise";
 import { Flex, IconButton, Text } from "@radix-ui/themes";
-import { PiDotsSixVertical, PiPencilSimpleFill } from "react-icons/pi";
+import {
+  PiCheck,
+  PiDotsSixVertical,
+  PiPencilSimple,
+  PiPencilSimpleFill,
+  PiX,
+} from "react-icons/pi";
 import clsx from "clsx";
 import { isNumber, isString, isDefined } from "shared/util";
 import {
@@ -25,15 +34,18 @@ import {
   ExperimentMetricDefinition,
 } from "shared/experiments";
 import { ErrorBoundary } from "@sentry/nextjs";
-import { BsThreeDotsVertical } from "react-icons/bs";
 import { MetricAnalysisInterface } from "shared/types/metric-analysis";
 import { FactMetricInterface } from "shared/types/fact-table";
+import { useFeatureIsOn } from "@growthbook/growthbook-react";
+import type { AppFeatures } from "shared/types/app-features";
+import styles from "@/enterprise/components/Dashboards/DashboardBuilder.module.scss";
 import { SSRPolyfills } from "@/hooks/useSSRPolyfills";
 import {
   DropdownMenu,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownSubMenu,
+  MoreMenuTrigger,
 } from "@/ui/DropdownMenu";
 import { useExperiments } from "@/hooks/useExperiments";
 import {
@@ -45,9 +57,13 @@ import { useDefinitions } from "@/services/DefinitionsContext";
 import useApi from "@/hooks/useApi";
 import Field from "@/components/Forms/Field";
 import Badge from "@/ui/Badge";
+import TextField from "@/ui/TextField";
+import Tooltip from "@/ui/Tooltip";
+import ScrollArea from "@/ui/ScrollArea";
 import { isSubmittableConfig } from "@/enterprise/components/ProductAnalytics/util";
 import { DashboardBlockTypeMenuItems } from "@/enterprise/components/Dashboards/DashboardEditor/DashboardBlockTypeMenu";
 import { BLOCK_TYPE_INFO } from "@/enterprise/components/Dashboards/DashboardEditor/dashboardBlockTypes";
+import { gridRowsToPixels } from "@/enterprise/components/Dashboards/DashboardEditor/dashboardLayout";
 import MarkdownBlock from "./MarkdownBlock";
 import ExperimentMetadataBlock from "./ExperimentMetadataBlock";
 import ExperimentMetricBlock from "./ExperimentMetricBlock";
@@ -101,6 +117,10 @@ export type BlockProps<T extends DashboardBlockInterface> = {
   mutate: () => void;
   isEditing: boolean;
   ssrPolyfills?: SSRPolyfills;
+  // Set where no dashboard header runs the blocks, so a block runs itself
+  selfUpdate?: boolean;
+  // A spot in the block's title row for the block's own action
+  headerActionSlot?: HTMLElement | null;
 } & ObjectProps<T>;
 
 interface Props<DashboardBlock extends DashboardBlockInterface> {
@@ -128,6 +148,7 @@ interface Props<DashboardBlock extends DashboardBlockInterface> {
   canEdit?: boolean;
   setIsEditing?: (value: boolean) => void;
   enterEditModeForBlock?: (blockIndex: number) => void;
+  selfUpdate?: boolean;
 }
 
 const BLOCK_COMPONENTS: {
@@ -175,6 +196,7 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
   canEdit,
   setIsEditing,
   enterEditModeForBlock,
+  selfUpdate = false,
 }: Props<T>) {
   const { experimentsMap, loading: experimentsLoading } = useExperiments();
   const {
@@ -201,6 +223,21 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
   );
 
   const [editTitle, setEditTitle] = useState(false);
+  const [editDescription, setEditDescription] = useState(false);
+  const [descriptionDraft, setDescriptionDraft] = useState("");
+  const startDescription = () => {
+    setDescriptionDraft(block.description);
+    setEditDescription(true);
+  };
+  const saveDescription = () => {
+    setEditDescription(false);
+    const description = descriptionDraft.trim();
+    if (description !== block.description) {
+      setBlock?.({ ...block, description });
+    }
+  };
+  const [headerActionSlot, setHeaderActionSlot] =
+    useState<HTMLDivElement | null>(null);
   const shouldShowGlobalControlOptOutBadge =
     Boolean(dashboardGlobalControls?.dateRange) &&
     isDashboardGlobalControlSupportedBlock(block) &&
@@ -411,7 +448,9 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
     block.showTimeseries &&
     !snapshot?.health?.traffic;
 
+  const builderOn = useFeatureIsOn<AppFeatures>("new-dashboard-builder");
   const canEditTitle = isEditing && disableBlock === "none" && !isFocused;
+  const canEditDescription = builderOn && canEditTitle && !!setBlock;
 
   // Only experiment-result blocks require experiment snapshots/analysis.
   // Non-experiment blocks (e.g., markdown, experiment-metadata) should not show
@@ -432,44 +471,118 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
     return blockType === "markdown" ? "" : BLOCK_TYPE_INFO[blockType].name;
   }
 
+  // Clicked to edit; inside the content, so the wheel still scrolls the block.
+  const editOverlay = isEditing && !editingBlock && disableBlock === "none" && (
+    <div
+      style={{
+        position: "absolute",
+        inset: 0,
+        backgroundColor:
+          "color-mix(in srgb, var(--violet-a3) 30%, transparent)",
+        cursor: "pointer",
+        // This will make the underlying block non-interactive
+        // The user must click this overlay to enter editing mode and then they can interact
+        opacity: 0.01,
+        zIndex: 999,
+        borderRadius: 6,
+      }}
+      className="fade-hover"
+      onClick={(e) => {
+        e.stopPropagation();
+        editBlock();
+      }}
+    />
+  );
+  const fills = !!BLOCK_TYPE_INFO[block.type].fills;
+  const content = (
+    <Flex
+      direction="column"
+      flexGrow="1"
+      minHeight="0"
+      px="4"
+      pb="3"
+      position="relative"
+    >
+      {editOverlay}
+      {builderOn ? null : <Text>{block.description}</Text>}
+      <Flex
+        direction="column"
+        flexGrow="1"
+        minHeight="0"
+        mt={builderOn ? "2" : undefined}
+      >
+        {/* Check for possible error states to ensure block component has all necessary data */}
+        {!definitionsReady ||
+        experimentsLoading ||
+        dashboardSnapshotLoading ||
+        metricAnalysisLoading ||
+        dashboardContextLoading ||
+        (blockHasSavedQuery && savedQueryLoading) ||
+        (blockHasMetricAnalysis && metricAnalysisLoading) ? (
+          <BlockLoadingSnapshot />
+        ) : blockNeedsConfiguration ? (
+          <BlockNeedsConfiguration block={block} />
+        ) : requiresSnapshot &&
+          (!snapshot || !analysis || !analysis.results[0]) ? (
+          <BlockMissingData />
+        ) : blockMissingHealthCheck ? (
+          <BlockMissingHealthCheck />
+        ) : Object.keys(objectProps).some(
+            (key) =>
+              !isDefined(objectProps[key]) ||
+              (Array.isArray(objectProps[key]) &&
+                objectProps[key].some((el) => !isDefined(el))),
+          ) ? (
+          <BlockObjectMissing block={block} />
+        ) : (
+          <ErrorBoundary fallback={<BlockRenderError block={block} />}>
+            <BlockComponent
+              isTabActive={isTabActive}
+              block={block}
+              dashboardGlobalControls={dashboardGlobalControls}
+              dashboardComparison={dashboardComparison}
+              blockIndex={blockIndex}
+              setBlock={setBlock}
+              isEditing={isEditing}
+              snapshot={
+                requiresSnapshot
+                  ? (snapshot as ExperimentSnapshotInterface)
+                  : ({} as ExperimentSnapshotInterface)
+              }
+              analysis={
+                requiresSnapshot
+                  ? (analysis as ExperimentSnapshotAnalysis)
+                  : ({} as ExperimentSnapshotAnalysis)
+              }
+              mutate={mutate}
+              selfUpdate={selfUpdate}
+              headerActionSlot={headerActionSlot}
+              // objectProps should be validated above to actually contain all the keys and not be Partial
+              {...(objectProps as unknown as ObjectProps<T>)}
+            />
+          </ErrorBoundary>
+        )}
+      </Flex>
+    </Flex>
+  );
+
   return (
     <Flex
       ref={scrollRef}
-      className={clsx(
-        "appbox dashboard-block px-4 py-3 mb-0 position-relative",
-        {
-          "border-violet": editingBlock || isFocused,
-          "dashboard-disabled": disableBlock === "full",
-        },
-      )}
-      style={{ overflow: "auto", height: "100%", width: "100%" }}
+      className={clsx("appbox dashboard-block mb-0 position-relative", {
+        "border-violet": editingBlock || isFocused,
+        "dashboard-disabled": disableBlock === "full",
+      })}
+      style={{ overflow: "hidden", height: "100%", width: "100%" }}
       direction="column"
     >
-      {isEditing && !editingBlock && disableBlock === "none" && (
-        <div
-          style={{
-            position: "absolute",
-            top: 45,
-            left: 24,
-            right: 24,
-            bottom: 12,
-            backgroundColor:
-              "color-mix(in srgb, var(--violet-a3) 30%, transparent)",
-            cursor: "pointer",
-            // This will make the underlying block non-interactive
-            // The user must click this overlay to enter editing mode and then they can interact
-            opacity: 0.01,
-            zIndex: 999,
-            borderRadius: 6,
-          }}
-          className="fade-hover"
-          onClick={(e) => {
-            e.stopPropagation();
-            editBlock();
-          }}
-        ></div>
-      )}
-      <Flex align="center" mb="2">
+      <Flex
+        align="center"
+        mb={builderOn ? undefined : "2"}
+        px="4"
+        pt="3"
+        className={builderOn ? styles.hoverReveal : undefined}
+      >
         {isEditing && canMoveBlock && disableBlock !== "full" && (
           <IconButton
             className="dashboard-block-drag-handle"
@@ -538,7 +651,7 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
                   e.preventDefault();
                   setEditTitle(true);
                 }}
-                className="ml-2"
+                className={clsx("ml-2", builderOn && styles.revealOnHover)}
                 style={{ color: "var(--violet-9)" }}
                 title="Edit Title"
               >
@@ -568,6 +681,7 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
           </>
         )}
 
+        {selfUpdate && <Flex ref={setHeaderActionSlot} align="center" />}
         {isEditing ? (
           <div>
             {!editingBlock && (
@@ -577,14 +691,11 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
                 variant="soft"
                 menuPlacement="end"
                 trigger={
-                  <IconButton
-                    variant="ghost"
-                    radius="full"
-                    size="1"
+                  <MoreMenuTrigger
+                    size="sm"
+                    label={`More actions for ${block.title || BLOCK_TYPE_INFO[block.type].name}`}
                     onClick={(e) => e.stopPropagation()}
-                  >
-                    <BsThreeDotsVertical />
-                  </IconButton>
+                  />
                 }
               >
                 <DropdownMenuItem
@@ -649,14 +760,11 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
               variant="soft"
               menuPlacement="end"
               trigger={
-                <IconButton
-                  variant="ghost"
-                  radius="full"
-                  size="1"
+                <MoreMenuTrigger
+                  size="sm"
+                  label={`More actions for ${block.title || BLOCK_TYPE_INFO[block.type].name}`}
                   onClick={(e) => e.stopPropagation()}
-                >
-                  <BsThreeDotsVertical />
-                </IconButton>
+                />
               }
             >
               <DropdownMenuItem
@@ -676,55 +784,125 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
           </div>
         ) : null}
       </Flex>
-      <Text>{block.description}</Text>
-      {/* Check for possible error states to ensure block component has all necessary data */}
-      {!definitionsReady ||
-      experimentsLoading ||
-      dashboardSnapshotLoading ||
-      metricAnalysisLoading ||
-      dashboardContextLoading ||
-      (blockHasSavedQuery && savedQueryLoading) ||
-      (blockHasMetricAnalysis && metricAnalysisLoading) ? (
-        <BlockLoadingSnapshot />
-      ) : blockNeedsConfiguration ? (
-        <BlockNeedsConfiguration block={block} />
-      ) : requiresSnapshot &&
-        (!snapshot || !analysis || !analysis.results[0]) ? (
-        <BlockMissingData />
-      ) : blockMissingHealthCheck ? (
-        <BlockMissingHealthCheck />
-      ) : Object.keys(objectProps).some(
-          (key) =>
-            !isDefined(objectProps[key]) ||
-            (Array.isArray(objectProps[key]) &&
-              objectProps[key].some((el) => !isDefined(el))),
-        ) ? (
-        <BlockObjectMissing block={block} />
+      {/* Above the content, whose edit overlay would take the click. */}
+      {builderOn && (block.description || canEditDescription) ? (
+        // As tall as the field, so switching to it moves nothing.
+        <Flex
+          px="4"
+          pt="1"
+          align="center"
+          minHeight={
+            canEditDescription
+              ? "calc(var(--space-1) + var(--space-5))"
+              : undefined
+          }
+          className={styles.hoverReveal}
+        >
+          {canEditDescription && editDescription ? (
+            // Leaving the editor drops the change; tabbing to Save or Cancel stays inside it.
+            <Flex
+              align="center"
+              gap="3"
+              flexGrow="1"
+              minWidth="0"
+              mr="4"
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget)) {
+                  setEditDescription(false);
+                }
+              }}
+            >
+              <Flex direction="column" flexGrow="1" minWidth="0">
+                <TextField
+                  size="sm"
+                  autoFocus
+                  aria-label="Block description"
+                  placeholder="Add a description"
+                  value={descriptionDraft}
+                  onChange={(e) => setDescriptionDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") saveDescription();
+                    if (e.key === "Escape") setEditDescription(false);
+                  }}
+                />
+              </Flex>
+              <Tooltip content="Save">
+                <IconButton
+                  variant="ghost"
+                  size="1"
+                  aria-label="Save description"
+                  // Keeps the field focused, so the click lands before the blur resets it.
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={saveDescription}
+                >
+                  <PiCheck />
+                </IconButton>
+              </Tooltip>
+              <Tooltip content="Cancel">
+                <IconButton
+                  variant="ghost"
+                  color="gray"
+                  size="1"
+                  aria-label="Cancel description edit"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => setEditDescription(false)}
+                >
+                  <PiX />
+                </IconButton>
+              </Tooltip>
+            </Flex>
+          ) : canEditDescription ? (
+            <Flex align="center" gap="1" minWidth="0">
+              <Text size="1" color="gray">
+                {block.description || "Add a description"}
+              </Text>
+              <Tooltip content="Edit description">
+                <IconButton
+                  variant="ghost"
+                  color="gray"
+                  size="1"
+                  aria-label={`Edit description of ${block.title || getDefaultValueForTitle(block.type)}`}
+                  className={styles.revealOnHover}
+                  onClick={startDescription}
+                >
+                  <PiPencilSimple />
+                </IconButton>
+              </Tooltip>
+            </Flex>
+          ) : (
+            <Text size="1" color="gray">
+              {block.description}
+            </Text>
+          )}
+        </Flex>
+      ) : null}
+      {/* The title and its menu stay put while the content scrolls, unless
+          the block's own content does. */}
+      {fills ? (
+        // Sized to the block, down to what its type's minimum height leaves;
+        // a block drawn smaller scrolls.
+        <ScrollArea
+          fill
+          fillMinHeight={`${
+            gridRowsToPixels(
+              getBlockSizeBoundsForBlock(block).minH,
+              DASHBOARD_GRID_ROW_HEIGHT_DEFAULT,
+            ) - BLOCK_CHROME_PX
+          }px`}
+          edgeCue="fade"
+          style={{ flex: 1, minHeight: 0 }}
+        >
+          {content}
+        </ScrollArea>
       ) : (
-        <ErrorBoundary fallback={<BlockRenderError block={block} />}>
-          <BlockComponent
-            isTabActive={isTabActive}
-            block={block}
-            dashboardGlobalControls={dashboardGlobalControls}
-            dashboardComparison={dashboardComparison}
-            blockIndex={blockIndex}
-            setBlock={setBlock}
-            isEditing={isEditing}
-            snapshot={
-              requiresSnapshot
-                ? (snapshot as ExperimentSnapshotInterface)
-                : ({} as ExperimentSnapshotInterface)
-            }
-            analysis={
-              requiresSnapshot
-                ? (analysis as ExperimentSnapshotAnalysis)
-                : ({} as ExperimentSnapshotAnalysis)
-            }
-            mutate={mutate}
-            // objectProps should be validated above to actually contain all the keys and not be Partial
-            {...(objectProps as unknown as ObjectProps<T>)}
-          />
-        </ErrorBoundary>
+        <ScrollArea
+          fill
+          direction="both"
+          edgeCue="fade"
+          style={{ flex: 1, minHeight: 0 }}
+        >
+          {content}
+        </ScrollArea>
       )}
     </Flex>
   );

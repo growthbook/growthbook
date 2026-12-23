@@ -1,8 +1,8 @@
+import omit from "lodash/omit";
 import { putReportSettingsValidator } from "shared/validators";
 import { ExperimentSnapshotReportInterface } from "shared/types/report";
 import { getValidDate } from "shared/dates";
 import { getReportById, updateReport } from "back-end/src/models/ReportModel";
-import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import { findSnapshotById } from "back-end/src/models/ExperimentSnapshotModel";
 import {
   getMetricMapForExperiment,
@@ -10,6 +10,13 @@ import {
 } from "back-end/src/services/experiments";
 import { resolveOwnerEmail } from "back-end/src/services/owner";
 import { createApiRequestHandler } from "back-end/src/util/handler";
+import { getExposureQueriesForDatasource } from "back-end/src/services/assignmentQuerySelection";
+import { NotFoundError } from "back-end/src/util/errors";
+import { validateReportDimension } from "back-end/src/services/snapshotDimension";
+import {
+  assertCanUpdateReport,
+  assertValidReportClusterConfig,
+} from "back-end/src/services/reports";
 import { toReportApiInterface } from "./toReportApiInterface";
 
 export const putReportSettings = createApiRequestHandler(
@@ -17,26 +24,16 @@ export const putReportSettings = createApiRequestHandler(
 )(async (req) => {
   const { org } = req.context;
 
-  const report = await getReportById(org.id, req.params.id);
+  const report = await getReportById(req.context, req.params.id);
   if (!report) {
-    throw new Error("Could not find report with that id");
+    throw new NotFoundError("Could not find report with that id");
   }
 
   if (report.type !== "experiment-snapshot") {
     throw new Error("Only experiment-snapshot reports can be updated");
   }
 
-  const experiment = report.experimentId
-    ? await getExperimentById(req.context, report.experimentId)
-    : null;
-
-  if (report.experimentId && !experiment) {
-    throw new Error("Could not find report with that id");
-  }
-
-  if (!req.context.permissions.canUpdateReport(experiment || {})) {
-    req.context.permissions.throwPermissionError();
-  }
+  const experiment = await assertCanUpdateReport(req.context, report);
 
   const {
     statsEngine,
@@ -77,7 +74,9 @@ export const putReportSettings = createApiRequestHandler(
   if (activationMetric !== undefined)
     newSettings.activationMetric = activationMetric;
   if (metricOverrides !== undefined)
-    newSettings.metricOverrides = metricOverrides;
+    newSettings.metricOverrides = metricOverrides.map((o) =>
+      omit(o, ["winRisk", "loseRisk"]),
+    );
   if (customMetricSlices !== undefined)
     newSettings.customMetricSlices = customMetricSlices;
   if (dimension !== undefined) newSettings.dimension = dimension;
@@ -102,6 +101,12 @@ export const putReportSettings = createApiRequestHandler(
   if (skipPartialData !== undefined)
     newSettings.skipPartialData = skipPartialData;
 
+  await assertValidReportClusterConfig(
+    req.context,
+    newSettings,
+    currentSettings,
+  );
+  await validateReportDimension(req.context, newSettings, currentSettings);
   updates.experimentAnalysisSettings = newSettings;
 
   // Merge variation metadata — update only the variations provided by index match on id.
@@ -151,7 +156,7 @@ export const putReportSettings = createApiRequestHandler(
 
   await updateReport(org.id, report.id, updates);
 
-  const refreshed = await getReportById(org.id, report.id);
+  const refreshed = await getReportById(req.context, report.id);
   const updatedReport = (
     refreshed?.type === "experiment-snapshot"
       ? refreshed
@@ -162,7 +167,7 @@ export const putReportSettings = createApiRequestHandler(
     ? await findSnapshotById(req.context, updatedReport.snapshot)
     : null;
   const apiReport = await resolveOwnerEmail(
-    toReportApiInterface(updatedReport, snapshot),
+    await toReportApiInterface(req.context, updatedReport, snapshot),
     req.context,
   );
 
@@ -171,7 +176,12 @@ export const putReportSettings = createApiRequestHandler(
       req.context,
       experiment,
     );
-    const results = toSnapshotApiInterface(experiment, snapshot, metricsById);
+    const results = toSnapshotApiInterface(
+      experiment,
+      snapshot,
+      metricsById,
+      await getExposureQueriesForDatasource(req.context, experiment.datasource),
+    );
     return { report: { ...apiReport, results } };
   }
 

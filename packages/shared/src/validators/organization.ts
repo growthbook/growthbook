@@ -114,6 +114,12 @@ const postOrganizationBody = z
         "An optional identifier that you use within your company for the organization",
       )
       .optional(),
+    ownerEmail: z
+      .string()
+      .describe(
+        "Email of an existing user to make the organization's first admin. Required with a super admin token",
+      )
+      .optional(),
   })
   .strict();
 
@@ -164,7 +170,7 @@ export const listOrganizationsValidator = {
     }),
   ),
   summary:
-    "Get all organizations (only for super admins on multi-org Enterprise Plan only)",
+    "Get all organizations (requires a super admin token on a multi-org Enterprise Plan)",
   operationId: "listOrganizations",
   tags: ["organizations"],
   method: "get" as const,
@@ -181,7 +187,8 @@ export const postOrganizationValidator = {
     })
     .strict(),
   summary:
-    "Create a single organization (only for super admins on multi-org Enterprise Plan only)",
+    "Create a single organization (requires a super admin token on a multi-org Enterprise Plan)",
+  confirmation: ["settings.other"] as const,
   operationId: "postOrganization",
   tags: ["organizations"],
   method: "post" as const,
@@ -199,7 +206,8 @@ export const putOrganizationValidator = {
     })
     .strict(),
   summary:
-    "Edit a single organization (only for super admins on multi-org Enterprise Plan only)",
+    "Edit a single organization (requires a super admin token on a multi-org Enterprise Plan)",
+  confirmation: ["settings.other"] as const,
   operationId: "putOrganization",
   tags: ["organizations"],
   method: "put" as const,
@@ -217,11 +225,29 @@ export const dailyUsageValidator = z
     requests: z.number(),
     bandwidth: z.number(),
     managedClickhouseEvents: z.number(),
+    eventForwarderEvents: z.number().optional(),
   })
   .strict();
 
 export const dailyUsageForOrgResponseValidator = z
   .object({
     days: z.array(dailyUsageValidator),
+  })
+  .strict();
+
+/** Daily CDN usage by SDK key from license server managed-clickhouse/daily-usage-by-key-for-org */
+export const dailyUsageByKeyValidator = z
+  .object({
+    date: z.string(),
+    key: z.string(),
+    type: z.string(),
+    requests: z.number(),
+    bandwidth: z.number(),
+  })
+  .strict();
+
+export const dailyUsageByKeyForOrgResponseValidator = z
+  .object({
+    rows: z.array(dailyUsageByKeyValidator),
   })
   .strict();

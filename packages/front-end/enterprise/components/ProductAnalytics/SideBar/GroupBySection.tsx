@@ -1,13 +1,14 @@
 import { Flex } from "@radix-ui/themes";
 import { PiCaretDown, PiCaretRight, PiPlus, PiX } from "react-icons/pi";
 import { useEffect, useMemo, useRef, useState } from "react";
-import Collapsible from "react-collapsible";
 import type {
   ProductAnalyticsDimension,
   ProductAnalyticsDynamicDimension,
   ProductAnalyticsStaticDimension,
 } from "shared/validators";
+import { configHasPopulation } from "shared/enterprise";
 import Button from "@/ui/Button";
+import Collapse from "@/ui/Collapse";
 import {
   getMaxDimensions,
   getColumnTopValues,
@@ -57,11 +58,16 @@ function reindexAfterRemoval<T>(
 }
 
 export default function GroupBySection() {
-  const { draftExploreState, setDraftExploreState, commonColumns } =
-    useExplorerContext();
+  const {
+    draftExploreState,
+    setDraftExploreState,
+    commonColumns,
+    getFullFactTableById,
+  } = useExplorerContext();
+  const { getFactMetricById } = useDefinitions();
+  const hasPopulation = configHasPopulation(draftExploreState);
   const defaultMaxValues =
     draftExploreState.type === "journey" ? 3 : DEFAULT_MAX_VALUES;
-  const { getFactTableById, getFactMetricById } = useDefinitions();
   const [advancedSettingsOpen, setAdvancedSettingsOpen] = useState(
     Array(draftExploreState.dimensions.length).fill(false),
   );
@@ -246,6 +252,8 @@ export default function GroupBySection() {
     }));
   };
 
+  const isBigNumber = draftExploreState.chartType === "bigNumber";
+
   return (
     <Flex
       direction="column"
@@ -260,17 +268,24 @@ export default function GroupBySection() {
       <Flex justify="between" align="center">
         <Text weight="medium">Group By</Text>
         <Tooltip
-          enabled={commonColumns.length === 0}
-          content="No group by columns are available."
+          enabled={isBigNumber || hasPopulation || commonColumns.length === 0}
+          content={
+            isBigNumber
+              ? "Big Numbers can't be grouped."
+              : hasPopulation
+                ? "Charts with a Population can only be grouped by date."
+                : "No group by columns are available."
+          }
         >
           <Button
             size="sm"
             variant="ghost"
             disabled={
+              hasPopulation ||
               getMaxDimensions(draftExploreState.dataset) <=
                 draftExploreState.dimensions.length ||
               availableColumns.length === 0 ||
-              draftExploreState.chartType === "bigNumber"
+              isBigNumber
             }
             onClick={handleAddDimension}
           >
@@ -288,9 +303,16 @@ export default function GroupBySection() {
         const valueOptions = getColumnTopValues(
           draftExploreState.dataset,
           dim.column,
-          getFactTableById,
+          getFullFactTableById,
           getFactMetricById,
         ).map((v) => ({ label: v, value: v }));
+        const groupByName = dim.column
+          ? commonColumns.find((c) => c.column === dim.column)?.name ||
+            dim.column
+          : draftExploreState.dimensions
+              .slice(0, i + 1)
+              .filter(isGroupByDimension).length;
+        const removeLabel = `Remove group by ${groupByName}`;
 
         return (
           <Flex
@@ -306,7 +328,7 @@ export default function GroupBySection() {
           >
             <Flex direction="row" gap="2" align="center">
               <SelectField
-                size="small"
+                size="md"
                 containerStyle={{ flex: 1, minWidth: 0 }}
                 value={dim.column || ""}
                 onChange={(val) => handleColumnChange(i, val)}
@@ -315,13 +337,16 @@ export default function GroupBySection() {
                 sort={false}
                 forceUndefinedValueToNull
               />
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => handleRemoveDimension(i)}
-              >
-                <PiX size={14} />
-              </Button>
+              <Tooltip content={removeLabel}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => handleRemoveDimension(i)}
+                  aria-label={removeLabel}
+                >
+                  <PiX size={14} />
+                </Button>
+              </Tooltip>
             </Flex>
 
             <Flex direction="row" gap="2" mt="2">
@@ -348,18 +373,13 @@ export default function GroupBySection() {
                 </Flex>
               </Button>
             </Flex>
-            <Collapsible
-              transitionTime={100}
-              open={advancedSettingsOpen[i]}
-              trigger=""
-              triggerDisabled
-            >
+            <Collapse open={advancedSettingsOpen[i]} duration={100}>
               <Flex direction="column" gap="2" mt="1">
                 <Tooltip enabled={!dim.column} content="Select a column first.">
                   <Flex direction="column" gap="2">
                     <SelectField
                       label="Breakdown type"
-                      size="small"
+                      size="md"
                       disabled={!dim.column}
                       value={dim.dimensionType}
                       onChange={(val) =>
@@ -435,7 +455,7 @@ export default function GroupBySection() {
                   />
                 )}
               </Flex>
-            </Collapsible>
+            </Collapse>
           </Flex>
         );
       })}

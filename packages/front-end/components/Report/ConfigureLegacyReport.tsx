@@ -1,4 +1,6 @@
-import React, { useMemo } from "react";
+import { HoldoutInterfaceStringDates } from "shared/validators";
+import React, { useCallback, useMemo, useState } from "react";
+import { Flex } from "@radix-ui/themes";
 import { useFieldArray, useForm } from "react-hook-form";
 import {
   ExperimentReportInterface,
@@ -14,7 +16,7 @@ import {
   DEFAULT_REGRESSION_ADJUSTMENT_ENABLED,
   DEFAULT_SEQUENTIAL_TESTING_TUNING_PARAMETER,
 } from "shared/constants";
-import { datetime, getValidDate } from "shared/dates";
+import { getValidDate } from "shared/dates";
 import { getScopedSettings } from "shared/settings";
 import { MetricDefinitionInterface } from "shared/types/metric";
 import { DifferenceType } from "shared/types/stats";
@@ -22,7 +24,11 @@ import {
   getAllMetricIdsFromExperiment,
   getMetricSnapshotSettings,
 } from "shared/experiments";
-import { isDefined } from "shared/util";
+import {
+  getExposureQueryIdentifierTypes,
+  resolveAnalysisIdentifierType,
+  isDefined,
+} from "shared/util";
 import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { getExposureQuery } from "@/services/datasources";
@@ -36,15 +42,18 @@ import StatsEngineSelect from "@/components/Settings/forms/StatsEngineSelect";
 import { trackReport } from "@/services/track";
 import { MetricsSelectorTooltip } from "@/components/Experiment/MetricsSelector";
 import Field from "@/components/Forms/Field";
-import Modal from "@/components/Modal";
 import SelectField from "@/components/Forms/SelectField";
 import DimensionChooser from "@/components/Dimensions/DimensionChooser";
 import { AttributionModelTooltip } from "@/components/Experiment/AttributionModelTooltip";
 import MetricSelector from "@/components/Experiment/MetricSelector";
 import Switch from "@/ui/Switch";
-import Tooltip from "@/components/Tooltip/Tooltip";
+import AssignmentQueryFields, {
+  useAssignmentQuerySelection,
+} from "@/components/Experiment/AssignmentQueryFields";
 import ExperimentMetricsSelector from "@/components/Experiment/ExperimentMetricsSelector";
 import DatePicker from "@/components/DatePicker";
+import Button from "@/ui/Button";
+import Callout from "@/ui/Callout";
 
 export default function ConfigureLegacyReport({
   report,
@@ -57,6 +66,7 @@ export default function ConfigureLegacyReport({
 }) {
   const orgSettings = useOrgSettings();
   const { apiCall } = useAuth();
+  const [error, setError] = useState<string | null>(null);
   const { organization, hasCommercialFeature } = useUser();
   const {
     segments,
@@ -73,6 +83,12 @@ export default function ConfigureLegacyReport({
     experiment: ExperimentInterfaceStringDates;
   }>(`/experiment/${eid}`);
   const experiment = experimentData?.experiment;
+  const isHoldout = experiment?.type === "holdout";
+  const { data: holdoutData } = useApi<{
+    holdout: HoldoutInterfaceStringDates;
+  }>(`/holdout/${experiment?.holdoutId}`, {
+    shouldRun: () => isHoldout && !!experiment?.holdoutId,
+  });
   const pid = experiment?.project;
   const project = pid ? getProjectById(pid) : null;
 
@@ -122,11 +138,9 @@ export default function ConfigureLegacyReport({
         report.args.attributionModel ||
         orgSettings.attributionModel ||
         "firstExposure",
-      startDate: getValidDate(report.args.startDate)
-        .toISOString()
-        .substr(0, 16),
+      startDate: getValidDate(report.args.startDate).toISOString(),
       endDate: report.args.endDate
-        ? getValidDate(report.args.endDate).toISOString().substr(0, 16)
+        ? getValidDate(report.args.endDate).toISOString()
         : undefined,
       statsEngine: report.args.statsEngine || parentSettings.statsEngine.value,
       useLatestPriorSettings: report.args.useLatestPriorSettings || false,
@@ -181,45 +195,62 @@ export default function ConfigureLegacyReport({
   const exposureQueries = datasource?.settings?.queries?.exposure || [];
   const exposureQueryId = form.watch("exposureQueryId");
   const exposureQuery = exposureQueries.find((e) => e.id === exposureQueryId);
+  const storedIdentifierType = form.watch("exposureQueryIdentifierType");
+  const setExposureQueryId = useCallback(
+    (value: string) => form.setValue("exposureQueryId", value),
+    [form],
+  );
+  const setExposureQueryIdentifierType = useCallback(
+    (value: string | undefined) =>
+      form.setValue("exposureQueryIdentifierType", value),
+    [form],
+  );
+  const assignmentQuerySelection = useAssignmentQuerySelection({
+    datasource,
+    project: experiment?.project,
+    holdoutProjects: isHoldout ? holdoutData?.holdout.projects : undefined,
+    hashAttribute: experiment?.hashAttribute,
+    exposureQueryId,
+    identifierType: resolveAnalysisIdentifierType(
+      exposureQuery,
+      storedIdentifierType,
+    ),
+    setExposureQueryId,
+    setIdentifierType: setExposureQueryIdentifierType,
+    autoRepair: false,
+    keepCurrentSelection: true,
+  });
+
+  const save = form.handleSubmit(async (value) => {
+    const args = {
+      ...value,
+      skipPartialData: !!value.skipPartialData,
+    };
+
+    args.settingsForSnapshotMetrics = settingsForSnapshotMetrics;
+
+    const res = await apiCall<{ updatedReport: ExperimentReportInterface }>(
+      `/report/${report.id}`,
+      {
+        method: "PUT",
+        body: JSON.stringify({
+          args,
+        }),
+      },
+    );
+    trackReport(
+      "update",
+      "SaveAndRunButton",
+      datasource?.type || null,
+      res.updatedReport,
+    );
+    mutate();
+    viewResults();
+  });
 
   return (
-    <Modal
-      trackingEventModalType=""
-      inline={true}
-      header=""
-      size="fill"
-      open={true}
-      className="border-0 bg-transparent"
-      submit={form.handleSubmit(async (value) => {
-        const args = {
-          ...value,
-          skipPartialData: !!value.skipPartialData,
-        };
-
-        args.settingsForSnapshotMetrics = settingsForSnapshotMetrics;
-
-        const res = await apiCall<{ updatedReport: ExperimentReportInterface }>(
-          `/report/${report.id}`,
-          {
-            method: "PUT",
-            body: JSON.stringify({
-              args,
-            }),
-          },
-        );
-        trackReport(
-          "update",
-          "SaveAndRunButton",
-          datasource?.type || null,
-          res.updatedReport,
-        );
-        mutate();
-        viewResults();
-      })}
-      cta="Save and Run"
-    >
+    <form onSubmit={(e) => e.preventDefault()}>
       <Field
-        size="legacy"
         label="Tracking Key"
         labelClassName="font-weight-bold"
         {...form.register("trackingKey")}
@@ -237,7 +268,6 @@ export default function ConfigureLegacyReport({
               key={i}
             >
               <Field
-                size="legacy"
                 label={v.name}
                 labelClassName="mb-0"
                 containerClassName="mb-1"
@@ -263,7 +293,6 @@ export default function ConfigureLegacyReport({
               key={i}
             >
               <Field
-                size="legacy"
                 label={v.name}
                 labelClassName="mb-0"
                 containerClassName="mb-1"
@@ -280,52 +309,17 @@ export default function ConfigureLegacyReport({
         </small>
       </div>
       {datasource?.properties?.userIds && (
-        <SelectField
-          size="legacy"
-          label={
-            <>
-              Experiment Assignment Table{" "}
-              <Tooltip body="Should correspond to the Identifier Type used to randomize units for this experiment" />
-            </>
-          }
-          labelClassName="font-weight-bold"
-          value={form.watch("exposureQueryId") ?? ""}
-          onChange={(v) => form.setValue("exposureQueryId", v)}
-          required
-          options={exposureQueries?.map((q) => {
-            return {
-              label: q.name,
-              value: q.id,
-            };
-          })}
-          formatOptionLabel={({ label, value }) => {
-            const userIdType = exposureQueries?.find(
-              (e) => e.id === value,
-            )?.userIdType;
-            return (
-              <>
-                {label}
-                {userIdType ? (
-                  <span
-                    className="text-muted small float-right position-relative"
-                    style={{ top: 3 }}
-                  >
-                    Identifier Type: <code>{userIdType}</code>
-                  </span>
-                ) : null}
-              </>
-            );
-          }}
-        />
+        <AssignmentQueryFields selection={assignmentQuerySelection} />
       )}
 
       <div className="row">
         <div className="col">
           <DatePicker
-            label="Start Date (UTC)"
+            label="Start date"
+            timeZone="utc"
             date={form.watch("startDate")}
             setDate={(v) => {
-              form.setValue("startDate", v ? datetime(v) : "");
+              form.setValue("startDate", v ? v.toISOString() : "");
             }}
             scheduleEndDate={form.watch("endDate")}
             disableAfter={form.watch("endDate") || undefined}
@@ -333,10 +327,11 @@ export default function ConfigureLegacyReport({
         </div>
         <div className="col">
           <DatePicker
-            label="End Date (UTC)"
+            label="End date"
+            timeZone="utc"
             date={form.watch("endDate")}
             setDate={(v) => {
-              form.setValue("endDate", v ? datetime(v) : "");
+              form.setValue("endDate", v ? v.toISOString() : "");
             }}
             scheduleStartDate={form.watch("startDate")}
             disableBefore={form.watch("startDate") || undefined}
@@ -362,6 +357,7 @@ export default function ConfigureLegacyReport({
         experimentType={experiment?.type}
         datasource={report.args.datasource}
         exposureQueryId={exposureQueryId}
+        exposureQueryIdentifierType={assignmentQuerySelection.identifierType}
         project={project?.id}
         goalMetrics={form.watch("goalMetrics")}
         secondaryMetrics={form.watch("secondaryMetrics")}
@@ -390,7 +386,6 @@ export default function ConfigureLegacyReport({
         enableCustomDimensions={false}
       />
       <SelectField
-        size="legacy"
         label="Difference Type"
         labelClassName="font-weight-bold"
         value={form.watch("differenceType")}
@@ -415,6 +410,7 @@ export default function ConfigureLegacyReport({
       <MetricSelector
         datasource={form.watch("datasource")}
         exposureQueryId={exposureQueryId}
+        exposureQueryIdentifierType={assignmentQuerySelection.identifierType}
         includeFacts={true}
         label={
           <>
@@ -436,7 +432,6 @@ export default function ConfigureLegacyReport({
       />
       {datasourceProperties?.experimentSegments && (
         <SelectField
-          size="legacy"
           label="Segment"
           labelClassName="font-weight-bold"
           // @ts-expect-error TS(2322) If you come across this, please fix it!: Type 'string | undefined' is not assignable to typ... Remove this comment to see the full error message
@@ -454,7 +449,6 @@ export default function ConfigureLegacyReport({
       )}
       {datasourceProperties?.separateExperimentResultQueries && (
         <SelectField
-          size="legacy"
           label="Handling In-Progress Conversions"
           labelClassName="font-weight-bold"
           value={form.watch("skipPartialData") ? "strict" : "loose"}
@@ -476,7 +470,6 @@ export default function ConfigureLegacyReport({
       )}
       {datasourceProperties?.separateExperimentResultQueries && (
         <SelectField
-          size="legacy"
           label={
             <AttributionModelTooltip>
               <strong>Conversion Window Override</strong> <FaQuestionCircle />
@@ -513,7 +506,6 @@ export default function ConfigureLegacyReport({
         <div className="d-flex flex-row no-gutters align-items-top ml-1">
           <div className="col-3">
             <SelectField
-              size="legacy"
               label={
                 <PremiumTooltip commercialFeature="sequential-testing">
                   <GBSequential /> Use Sequential Testing
@@ -545,7 +537,6 @@ export default function ConfigureLegacyReport({
             }}
           >
             <Field
-              size="legacy"
               label="Tuning parameter"
               type="number"
               containerClassName="mb-0"
@@ -586,7 +577,6 @@ export default function ConfigureLegacyReport({
       <div className="d-flex flex-row no-gutters align-items-center mb-3 ml-1">
         <div className="col-3">
           <SelectField
-            size="legacy"
             label={
               <PremiumTooltip commercialFeature="regression-adjustment">
                 <GBCuped /> Use Regression Adjustment (CUPED)
@@ -616,7 +606,6 @@ export default function ConfigureLegacyReport({
         <div className="row">
           <div className="col">
             <Field
-              size="legacy"
               label="Custom SQL Filter"
               labelClassName="font-weight-bold"
               {...form.register("queryFilter")}
@@ -629,7 +618,11 @@ export default function ConfigureLegacyReport({
             Available columns:
             <div className="mb-2 d-flex flex-wrap">
               {["timestamp", "variation_id"]
-                .concat(exposureQuery ? [exposureQuery.userIdType] : [])
+                .concat(
+                  exposureQuery
+                    ? getExposureQueryIdentifierTypes(exposureQuery)
+                    : [],
+                )
                 .concat(exposureQuery?.dimensions || [])
                 .map((d) => {
                   return (
@@ -646,6 +639,24 @@ export default function ConfigureLegacyReport({
           </div>
         </div>
       )}
-    </Modal>
+
+      {error ? (
+        <Callout status="error" mb="3">
+          {error}
+        </Callout>
+      ) : null}
+      <Flex justify="end">
+        <Button
+          type="submit"
+          onClick={async (e) => {
+            if (e?.currentTarget.form?.reportValidity() === false) return;
+            await save();
+          }}
+          setError={setError}
+        >
+          Save and Run
+        </Button>
+      </Flex>
+    </form>
   );
 }

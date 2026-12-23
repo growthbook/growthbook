@@ -1,4 +1,6 @@
 import React, {
+  Fragment,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -6,7 +8,10 @@ import React, {
   type ReactNode,
 } from "react";
 import cloneDeep from "lodash/cloneDeep";
+import isEmpty from "lodash/isEmpty";
 import isEqual from "lodash/isEqual";
+import omit from "lodash/omit";
+import omitBy from "lodash/omitBy";
 import pick from "lodash/pick";
 import {
   AlertDialog,
@@ -25,7 +30,6 @@ import {
   PiCalendarBlank,
   PiArrowCounterClockwise,
   PiTrash,
-  PiXBold,
   PiCheck,
 } from "react-icons/pi";
 import type {
@@ -51,7 +55,15 @@ import {
   DEFAULT_NO_TRAFFIC_GRACE_PERIOD_HOURS,
 } from "shared/validators";
 import { date as formatDate } from "shared/dates";
-import { parsePlainJSONObject } from "shared/util";
+import { getUnjoinableMetricNames } from "shared/experiments";
+import {
+  resolveAnalysisIdentifierType,
+  parsePlainJSONObject,
+  getHashAttributeIdentifierTypeMap,
+  getLinkedIdentifierTypes,
+  resolveIdentifierFromHashAttribute,
+  resolveTemplateMonitoringConfig,
+} from "shared/util";
 import { BsThreeDotsVertical } from "react-icons/bs";
 import { HiBadgeCheck } from "react-icons/hi";
 import {
@@ -63,6 +75,12 @@ import {
 import Badge from "@/ui/Badge";
 import SelectField from "@/components/Forms/SelectField";
 import Field from "@/components/Forms/Field";
+import {
+  capTypedPercent,
+  COVERAGE_DECIMALS,
+  coverageToPercent,
+  percentToDecimalForNumber,
+} from "@/services/utils";
 import DatePicker from "@/components/DatePicker";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import Switch from "@/ui/Switch";
@@ -100,7 +118,17 @@ import { RolloutHashingOptions } from "@/components/Features/RolloutPercentInput
 import PaidFeatureBadge from "@/components/GetStarted/PaidFeatureBadge";
 import { formatRemainingDuration } from "@/components/Features/Rule";
 import { Popover } from "@/ui/Popover";
-import { getExposureQuery } from "@/services/datasources";
+import {
+  getExposureQueriesInScope,
+  getExposureQuery,
+  getHashAttributeLinks,
+} from "@/services/datasources";
+import {
+  AssignmentQueryDriftWarning,
+  getNoAssignmentQueriesMessage,
+  IdentifierCode,
+  useAssignmentQuerySelection,
+} from "@/components/Experiment/AssignmentQueryFields";
 import styles from "./RampScheduleSection.module.scss";
 
 export type IntervalUnit = "minutes" | "hours" | "days";
@@ -113,16 +141,6 @@ export type StepField =
   | "allEnvironments"
   | "environments"
   | "force";
-
-export const STEP_FIELD_LABELS: Record<StepField, string> = {
-  coverage: "Rollout %",
-  condition: "Attribute targeting",
-  savedGroups: "Saved groups",
-  prerequisites: "Prerequisites",
-  allEnvironments: "Environments",
-  environments: "Environment list",
-  force: "Feature value",
-};
 
 // coverage is 0–100 in the UI, converted to 0–1 in payloads.
 export type UIStepPatch = {
@@ -158,6 +176,7 @@ export type RampBuilderMode = "simple" | "advanced";
 export interface RampMonitoringState {
   datasourceId: string;
   exposureQueryId: string;
+  exposureQueryIdentifierType?: string;
   guardrailMetricIds: string[];
   signalMetricIds: string[];
   updateScheduleMinutes: number | null;
@@ -165,6 +184,8 @@ export interface RampMonitoringState {
   noTrafficAction?: "warn" | "hold" | "rollback";
   noTrafficGracePeriodHours: number | null;
   multipleExposureAction?: "warn" | "hold" | "rollback";
+  /** From a template: each rule follows its hash attribute's linked identifier. */
+  identifierFromHashAttribute?: boolean;
 }
 
 export interface RampSectionState {
@@ -408,13 +429,21 @@ function isEmptyConditionValue(value: string | null | undefined): boolean {
   return trimmed === "" || trimmed === "{}";
 }
 
+function parseTypedPercent(raw: string): number {
+  return parseFloat(capTypedPercent(raw, COVERAGE_DECIMALS)) || 0;
+}
+
 export function buildPatch(
   patch: UIStepPatch,
   ruleId: string,
 ): RampStepAction["patch"] {
   const out: RampStepAction["patch"] = { ruleId };
 
-  if (patch.coverage !== undefined) out.coverage = patch.coverage / 100;
+  if (patch.coverage !== undefined)
+    out.coverage = percentToDecimalForNumber(
+      patch.coverage,
+      COVERAGE_DECIMALS + 2,
+    );
   if (patch.condition !== undefined) {
     // `null` sentinel means "clear targeting" explicitly.
     if (patch.condition === null) {
@@ -487,6 +516,7 @@ export function buildMonitoringConfig(
   | {
       datasourceId: string;
       exposureQueryId: string;
+      exposureQueryIdentifierType?: string;
       guardrailMetricIds: string[];
       signalMetricIds?: string[];
       updateScheduleMinutes?: number | null;
@@ -508,6 +538,8 @@ export function buildMonitoringConfig(
   return {
     datasourceId: monitoring.datasourceId,
     exposureQueryId: monitoring.exposureQueryId,
+    exposureQueryIdentifierType:
+      monitoring.exposureQueryIdentifierType || undefined,
     guardrailMetricIds: monitoring.guardrailMetricIds,
     signalMetricIds:
       monitoring.signalMetricIds.length > 0
@@ -578,17 +610,46 @@ function normalizeActions(
   return actions.map((a) => ({ ...a, patch: normalizeActionPatch(a.patch) }));
 }
 
-function normalizeStructural(p: Record<string, unknown>) {
+// A null, absent or empty-object field means the same in a stored template.
+function omitEmpty(o: Record<string, unknown>) {
+  return omitBy(
+    o,
+    (v) =>
+      v === null ||
+      v === undefined ||
+      (typeof v === "object" && !Array.isArray(v) && isEmpty(v)),
+  );
+}
+
+function normalizeStructural(
+  p: Record<string, unknown>,
+  omitAnalysisPair: boolean,
+) {
   // Templates only compare intermediate steps, endPatch, and monitoring config.
   type StepShape = {
     actions: { patch: Record<string, unknown>; [k: string]: unknown }[];
   };
-  const steps = ((p.steps as StepShape[]) ?? []).map((s) => ({
-    ...s,
-    actions: normalizeActions(s.actions) ?? [],
-  }));
+  const steps = ((p.steps as StepShape[]) ?? []).map((s) =>
+    omitEmpty({
+      ...s,
+      actions: normalizeActions(s.actions) ?? [],
+    }),
+  );
   const endPatch = p.endPatch ?? null;
-  const monitoringConfig = p.monitoringConfig ?? null;
+  const rawMonitoringConfig = (p.monitoringConfig ?? null) as Record<
+    string,
+    unknown
+  > | null;
+  // Under "match each rule's hash attribute" a rule resolves the pair from
+  // its own hash attribute, so it can differ.
+  const monitoringConfig = rawMonitoringConfig
+    ? omit(omitEmpty(rawMonitoringConfig), [
+        "identifierFromHashAttribute",
+        ...(omitAnalysisPair
+          ? ["exposureQueryId", "exposureQueryIdentifierType"]
+          : []),
+      ])
+    : null;
   return JSON.stringify({
     steps,
     endPatch,
@@ -596,16 +657,52 @@ function normalizeStructural(p: Record<string, unknown>) {
   });
 }
 
+type ResolveTemplatePair = (template: RampScheduleTemplateInterface) => {
+  exposureQueryId?: string;
+  exposureQueryIdentifierType?: string;
+};
+
+/** Whether `payload` has `template`'s structure. */
+function matchesTemplateStructure(
+  payload: Record<string, unknown>,
+  template: RampScheduleTemplateInterface,
+  resolvePair?: ResolveTemplatePair,
+) {
+  const omitAnalysisPair =
+    !!template.monitoringConfig?.identifierFromHashAttribute;
+  if (omitAnalysisPair && resolvePair) {
+    // The rule must still use the pair the template resolves for it.
+    const expected = resolvePair(template);
+    const actual = (payload.monitoringConfig ?? {}) as Record<string, unknown>;
+    if (
+      (actual.exposureQueryId ?? null) !== (expected.exposureQueryId ?? null) ||
+      (actual.exposureQueryIdentifierType ?? null) !==
+        (expected.exposureQueryIdentifierType ?? null)
+    ) {
+      return false;
+    }
+  }
+  return (
+    normalizeStructural(
+      pick(template, TEMPLATE_STRUCTURAL_KEYS),
+      omitAnalysisPair,
+    ) ===
+    normalizeStructural(
+      pick(payload, TEMPLATE_STRUCTURAL_KEYS),
+      omitAnalysisPair,
+    )
+  );
+}
+
 export function findMatchingTemplate(
   state: RampSectionState,
   templates: RampScheduleTemplateInterface[],
+  resolvePair?: ResolveTemplatePair,
 ): string {
   const payload = buildTemplatePayload(state);
-  const current = normalizeStructural(pick(payload, TEMPLATE_STRUCTURAL_KEYS));
   return (
-    templates.find(
-      (t) => normalizeStructural(pick(t, TEMPLATE_STRUCTURAL_KEYS)) === current,
-    )?.id ?? ""
+    templates.find((t) => matchesTemplateStructure(payload, t, resolvePair))
+      ?.id ?? ""
   );
 }
 
@@ -892,6 +989,58 @@ interface Props {
   // Whether the parent rule is a sparse patch. The ramp's value edits inherit
   // this — sparse interpretation belongs to the rule, not the schedule.
   sparse?: boolean;
+  /**
+   * Whether monitoring is already saved, for records without a ruleRampSchedule
+   * to infer it from (e.g. an edited template).
+   */
+  hasSavedMonitoring?: boolean;
+  /** Editing a template, which has no rule or hash attribute of its own. */
+  templateEditor?: boolean;
+}
+
+type AnalysisSummary = "clean" | "ambiguous" | "broken" | null;
+
+/**
+ * Whether the identifier and assignment table can show as one line: the
+ * rule's hash attribute settles both ("clean"), links to several identifiers
+ * ("ambiguous"), or the saved choice no longer works ("broken"). Null keeps
+ * the dropdowns.
+ */
+function getAnalysisSummary({
+  templateEditor,
+  hashAttribute,
+  linkedIdentifierTypes,
+  selection,
+}: {
+  templateEditor: boolean;
+  hashAttribute: string | undefined;
+  linkedIdentifierTypes: string[];
+  selection: Pick<
+    ReturnType<typeof useAssignmentQuerySelection>,
+    | "identifierType"
+    | "identifierUndeclared"
+    | "outOfScope"
+    | "exposureQueryId"
+    | "exposureQueryOptions"
+  >;
+}): AnalysisSummary {
+  if (templateEditor || !hashAttribute || linkedIdentifierTypes.length === 0) {
+    return null;
+  }
+  if (selection.identifierUndeclared || !selection.identifierType) {
+    return "broken";
+  }
+  if (
+    selection.outOfScope ||
+    !linkedIdentifierTypes.includes(selection.identifierType)
+  ) {
+    return null;
+  }
+  if (linkedIdentifierTypes.length > 1) return "ambiguous";
+  return selection.exposureQueryOptions.length === 1 &&
+    selection.exposureQueryOptions[0].value === selection.exposureQueryId
+    ? "clean"
+    : null;
 }
 
 export default function RampScheduleSection({
@@ -920,6 +1069,8 @@ export default function RampScheduleSection({
   ruleId,
   featureId,
   sparse = false,
+  hasSavedMonitoring: hasSavedMonitoringProp = false,
+  templateEditor = false,
 }: Props) {
   const [open, setOpen] = useState(embedded || state.mode !== "off");
   const [seedOpen, setSeedOpen] = useState(
@@ -950,7 +1101,6 @@ export default function RampScheduleSection({
     number | null
   >(null);
   const [noTrafficGraceOpen, setNoTrafficGraceOpen] = useState(false);
-  const skipNextEnvSelectionUpdateRef = useRef(false);
 
   useEffect(() => {
     if (!ruleRampSchedule && state.mode === "off") {
@@ -963,8 +1113,13 @@ export default function RampScheduleSection({
   const { apiCall } = useAuth();
   const { hasCommercialFeature } = useUser();
   const hasRampSchedulesFeature = hasCommercialFeature("ramp-schedules");
-  const { datasources, getDatasourceById, getExperimentMetricById } =
-    useDefinitions();
+  const {
+    datasources,
+    getDatasourceById,
+    getExperimentMetricById,
+    getFactTableById,
+    metricGroups,
+  } = useDefinitions();
   const settings = useOrgSettings();
 
   const selectedDatasource = useMemo(
@@ -972,10 +1127,129 @@ export default function RampScheduleSection({
     [getDatasourceById, state.monitoring.datasourceId],
   );
 
-  const exposureQueries = useMemo(
-    () => selectedDatasource?.settings?.queries?.exposure ?? [],
+  /**
+   * The assignment selection can fire two updates in one event (identifier,
+   * then query), so merge onto the latest monitoring state, not this render's.
+   */
+  const latestMonitoringRef = useRef(state.monitoring);
+  latestMonitoringRef.current = state.monitoring;
+  const patchMonitoringRef = useRef(patchMonitoring);
+  patchMonitoringRef.current = patchMonitoring;
+  const setMonitoringExposureQueryId = useCallback(
+    (exposureQueryId: string) => {
+      if (latestMonitoringRef.current.exposureQueryId === exposureQueryId) {
+        return;
+      }
+      patchMonitoringRef.current({ exposureQueryId });
+    },
+    [],
+  );
+  const setMonitoringIdentifierType = useCallback(
+    (exposureQueryIdentifierType: string | undefined) => {
+      if (
+        latestMonitoringRef.current.exposureQueryIdentifierType ===
+        exposureQueryIdentifierType
+      ) {
+        return;
+      }
+      patchMonitoringRef.current({ exposureQueryIdentifierType });
+    },
+    [],
+  );
+  const selectedMonitoringExposureQuery =
+    selectedDatasource?.settings?.queries?.exposure?.find(
+      (q) => q.id === state.monitoring.exposureQueryId,
+    );
+  /** Saved monitoring must not be rewritten on load. */
+  const hasSavedMonitoring =
+    hasSavedMonitoringProp || !!ruleRampSchedule?.monitoringConfig;
+  const assignmentQuerySelection = useAssignmentQuerySelection({
+    datasource: selectedDatasource,
+    project: feature?.project,
+    hashAttribute,
+    exposureQueryId: state.monitoring.exposureQueryId,
+    /** Legacy configs store none; they analyze on the query's legacy one. */
+    identifierType: resolveAnalysisIdentifierType(
+      selectedMonitoringExposureQuery,
+      state.monitoring.exposureQueryIdentifierType,
+    ),
+    setExposureQueryId: setMonitoringExposureQueryId,
+    setIdentifierType: setMonitoringIdentifierType,
+    autoRepair: !hasSavedMonitoring && !readOnly,
+    keepCurrentSelection: hasSavedMonitoring,
+    useHashAttribute: !templateEditor,
+  });
+  const hashAttributeIdentifierTypeMap = useMemo(
+    () => getHashAttributeIdentifierTypeMap(selectedDatasource),
     [selectedDatasource],
   );
+  const scopedMonitoringQueries = useMemo(
+    () =>
+      selectedDatasource
+        ? getExposureQueriesInScope(selectedDatasource, feature?.project)
+        : [],
+    [selectedDatasource, feature?.project],
+  );
+  const linkedIdentifierTypes = getLinkedIdentifierTypes({
+    identifierTypes: assignmentQuerySelection.identifierTypes,
+    hashAttributeIdentifierTypeMap,
+    hashAttribute,
+  });
+  const hashAttributeLinks = getHashAttributeLinks({
+    identifierTypes: assignmentQuerySelection.identifierTypes,
+    hashAttributeIdentifierTypeMap,
+  });
+  const canMatchEachRule = hashAttributeLinks.some(
+    (link) => link.identifierTypes.length === 1,
+  );
+  const matchesEachRule =
+    templateEditor &&
+    !!state.monitoring.identifierFromHashAttribute &&
+    !!state.monitoring.exposureQueryId &&
+    canMatchEachRule;
+  const analysisSummary = getAnalysisSummary({
+    templateEditor,
+    hashAttribute,
+    linkedIdentifierTypes,
+    selection: assignmentQuerySelection,
+  });
+  const [showAnalysisPickers, setShowAnalysisPickers] = useState(false);
+  // Change swaps itself for the pickers: move focus there, not to the page
+  const analysisPickersRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (showAnalysisPickers) {
+      analysisPickersRef.current?.querySelector("button")?.focus();
+    }
+  }, [showAnalysisPickers]);
+  const analysisCollapsed =
+    !showAnalysisPickers && (matchesEachRule || analysisSummary !== null);
+  // A template whose links no longer resolve stops matching each rule and
+  // falls back to its stored identifier.
+  useEffect(() => {
+    if (
+      templateEditor &&
+      state.monitoring.identifierFromHashAttribute &&
+      selectedDatasource &&
+      !canMatchEachRule
+    ) {
+      patchMonitoringRef.current({ identifierFromHashAttribute: undefined });
+    }
+  }, [
+    templateEditor,
+    state.monitoring.identifierFromHashAttribute,
+    selectedDatasource,
+    canMatchEachRule,
+  ]);
+  const resolveTemplatePair: ResolveTemplatePair | undefined = templateEditor
+    ? undefined
+    : (tmpl) =>
+        tmpl.monitoringConfig
+          ? resolveTemplateMonitoringConfig(tmpl.monitoringConfig, {
+              datasource: getDatasourceById(tmpl.monitoringConfig.datasourceId),
+              project: feature?.project,
+              hashAttribute,
+            })
+          : {};
   const {
     data: templatesData,
     error: templatesError,
@@ -1014,9 +1288,13 @@ export default function RampScheduleSection({
     if (!hasAutoSelected.current) {
       hasAutoSelected.current = true;
       lastSyncedMonitored.current = stateMonitored;
-      const matchId = findMatchingTemplate(state, templates);
+      const matchId = findMatchingTemplate(
+        state,
+        templates,
+        resolveTemplatePair,
+      );
       // Only auto-APPLY a preset's steps when the ramp is still the pristine
-      // simple default. PagedModal unmounts inactive pages, so returning to the
+      // simple default. ModalPaged unmounts inactive pages, so returning to the
       // ramp page remounts this and re-runs auto-select against the persisted —
       // possibly customized — state; applying then would clobber those edits.
       // A non-pristine state just reflects the matching selection (if any).
@@ -1050,7 +1328,9 @@ export default function RampScheduleSection({
     // clobbered. In-editor edits/toggles are handled by `patchState`.
     if (lastSyncedMonitored.current !== stateMonitored) {
       lastSyncedMonitored.current = stateMonitored;
-      setSelectedTemplateId(findMatchingTemplate(state, templates));
+      setSelectedTemplateId(
+        findMatchingTemplate(state, templates, resolveTemplatePair),
+      );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [templatesLoaded, state.steps]);
@@ -1088,7 +1368,11 @@ export default function RampScheduleSection({
     // Any edit that ejects from the selected template re-syncs the selection to
     // an exact template match or none/custom — it never pulls in a default, so a
     // customized ramp (e.g. after toggling monitored) is preserved.
-    const match = findMatchingTemplate(newState, templates);
+    const match = findMatchingTemplate(
+      newState,
+      templates,
+      resolveTemplatePair,
+    );
     if (match !== selectedTemplateId) {
       setSelectedTemplateId(match);
       lastSyncedMonitored.current = newState.steps.some((s) => s.monitored);
@@ -1322,7 +1606,7 @@ export default function RampScheduleSection({
       { field: "savedGroups", label: "Saved group targeting" },
       { field: "condition", label: "Attribute targeting" },
       { field: "prerequisites", label: "Prerequisite targeting" },
-      { field: "force", label: "Default value" },
+      { field: "force", label: "Value" },
       { field: "allEnvironments", label: "Environments" },
     ];
     const hasRuleEffectField = (patch: UIStepPatch, field: StepField) => {
@@ -1403,6 +1687,7 @@ export default function RampScheduleSection({
               onRemoveEffect={() => removePatchFieldFn("savedGroups")}
               setModeLabel="Set saved group targeting"
               removeModeLabel="Remove saved group targeting"
+              hidePerformanceTip
               labelActions={removeEffectButton(() =>
                 removePatchFieldFn("savedGroups"),
               )}
@@ -1472,7 +1757,7 @@ export default function RampScheduleSection({
             <Flex align="center" justify="between" mb="1">
               <Flex align="center" gap="2">
                 <Text as="div" weight="semibold">
-                  Default value
+                  Value
                 </Text>
                 {sparse &&
                   feature.valueType === "json" &&
@@ -1488,8 +1773,6 @@ export default function RampScheduleSection({
               value={String(patch.force ?? "")}
               setValue={(v) => setPatchFn("force", v)}
               feature={feature}
-              useDropdown={feature.valueType === "boolean"}
-              hideCopyButton
               sparse={sparse}
               condensed
             />
@@ -1514,22 +1797,23 @@ export default function RampScheduleSection({
             <RuleEnvironmentScopeField
               environments={environments.map((id) => ({ id, description: "" }))}
               allEnvironments={patch.allEnvironments ?? false}
-              setAllEnvironments={(v) => {
-                if (v) skipNextEnvSelectionUpdateRef.current = true;
+              setAllEnvironments={(v) =>
                 setPatchObjectFn({
                   ...patch,
                   allEnvironments: v,
                   environments: v ? [] : (patch.environments ?? []),
-                });
-              }}
+                })
+              }
               selectedEnvironments={patch.environments ?? []}
-              setSelectedEnvironments={(v) => {
-                if (skipNextEnvSelectionUpdateRef.current) {
-                  skipNextEnvSelectionUpdateRef.current = false;
-                  return;
-                }
-                setPatchFn("environments", v);
-              }}
+              // Both values at once: it follows setAllEnvironments(false) in
+              // the same click, from the same patch.
+              setSelectedEnvironments={(v) =>
+                setPatchObjectFn({
+                  ...patch,
+                  allEnvironments: false,
+                  environments: v,
+                })
+              }
               label=""
             />
           </Box>,
@@ -1607,8 +1891,8 @@ export default function RampScheduleSection({
 
       if ("force" in patch && !hideTemplateSave) {
         rows.push(
-          <ReadOnlyEffectRow label="Default value">
-            <span style={{ fontFamily: "monospace" }}>
+          <ReadOnlyEffectRow label="Value">
+            <span style={{ fontFamily: "var(--code-font-family)" }}>
               {patch.force ?? "null"}
             </span>
           </ReadOnlyEffectRow>,
@@ -1736,23 +2020,22 @@ export default function RampScheduleSection({
                     {state.endPatch.coverage ?? 100}%
                   </Text>
                 ) : (
-                  <div
-                    className={`position-relative ${styles.percentInputWrap}`}
-                  >
+                  <div className={styles.percentInputWrap}>
                     <Field
                       style={{ width: COL.coverage }}
                       type="number"
                       min="0"
                       max="100"
+                      step="any"
                       onFocus={(e) => e.target.select()}
-                      value={String(state.endPatch.coverage ?? 100)}
+                      value={state.endPatch.coverage ?? 100}
                       onChange={(e) =>
                         patchState({
                           endPatch: {
                             ...state.endPatch,
                             coverage: Math.min(
                               100,
-                              Math.max(0, parseInt(e.target.value) || 0),
+                              Math.max(0, parseTypedPercent(e.target.value)),
                             ),
                           },
                         })
@@ -1853,8 +2136,27 @@ export default function RampScheduleSection({
       </Box>
     );
 
+    // At the end of a condition's row, centered under the step's ⋮ button,
+    // which is 4px wider and pulled 6px past its row's 12px inset.
+    const removeConditionButton = (onClick: () => void) => (
+      <Tooltip body="Remove condition" tipMinWidth="50px">
+        <IconButton
+          type="button"
+          variant="ghost"
+          color="red"
+          size="2"
+          radius="full"
+          style={{ marginRight: 8 }}
+          aria-label="Remove condition"
+          onClick={onClick}
+        >
+          <PiTrash />
+        </IconButton>
+      </Tooltip>
+    );
+
     return (
-      <Box>
+      <Box className={styles.steps}>
         <Flex
           align="center"
           gap="4"
@@ -1866,7 +2168,9 @@ export default function RampScheduleSection({
           {activeFields.has("coverage") && (
             <ColHeader width={COL.coverage}>Rollout %</ColHeader>
           )}
-          <ColHeader width={COL.trigger}>Action</ColHeader>
+          <Box className={styles.actionHeader}>
+            <ColHeader width={COL.trigger}>Action</ColHeader>
+          </Box>
           <Box flexGrow="1" />
         </Flex>
 
@@ -1897,7 +2201,7 @@ export default function RampScheduleSection({
                 }}
               />
               <Flex direction="column" pl="2">
-                <Flex align="center" gap="4">
+                <Flex align="center" gap="4" className={styles.stepRow}>
                   <Box
                     style={{
                       width: COL.num,
@@ -1942,7 +2246,11 @@ export default function RampScheduleSection({
                   {activeFields.has("coverage") &&
                     (() => {
                       const maxCov = step.monitored ? 50 : 100;
-                      const minCov = step.monitored ? 1 : 0;
+                      // A monitored step needs some traffic to watch.
+                      const clampCov = (cov: number) =>
+                        step.monitored && cov <= 0
+                          ? 1
+                          : Math.min(maxCov, Math.max(0, cov));
                       return (
                         <Box style={{ width: COL.coverage, flexShrink: 0 }}>
                           {isReadOnlyView ? (
@@ -1957,34 +2265,26 @@ export default function RampScheduleSection({
                               </Text>
                             </Box>
                           ) : (
-                            <div
-                              className={`position-relative ${styles.percentInputWrap}`}
-                            >
+                            <div className={styles.percentInputWrap}>
                               <Field
                                 style={{ width: COL.coverage }}
                                 type="number"
-                                min={minCov}
-                                max={maxCov}
+                                min={0}
+                                step="any"
                                 onFocus={(e) => e.target.select()}
-                                value={String(step.patch.coverage ?? 0)}
+                                value={step.patch.coverage ?? 0}
                                 onChange={(e) =>
                                   updateStepPatch(
                                     i,
                                     "coverage",
-                                    parseInt(e.target.value) || 0,
+                                    parseTypedPercent(e.target.value),
                                   )
                                 }
                                 onBlur={(e) =>
                                   updateStepPatch(
                                     i,
                                     "coverage",
-                                    Math.min(
-                                      maxCov,
-                                      Math.max(
-                                        minCov,
-                                        parseInt(e.target.value) || 0,
-                                      ),
-                                    ),
+                                    clampCov(parseTypedPercent(e.target.value)),
                                   )
                                 }
                               />
@@ -1998,6 +2298,7 @@ export default function RampScheduleSection({
                     align="center"
                     gap="2"
                     flexGrow="1"
+                    className={styles.stepAction}
                     style={
                       step.triggerType === "approval"
                         ? { flex: 1, minWidth: COL.trigger }
@@ -2013,7 +2314,10 @@ export default function RampScheduleSection({
                       </Text>
                     ) : (
                       <>
-                        <Box style={{ width: COL.trigger, flexShrink: 0 }}>
+                        <Box
+                          className={styles.triggerSelect}
+                          style={{ width: COL.trigger, flexShrink: 0 }}
+                        >
                           <SelectField
                             value={step.triggerType}
                             options={[
@@ -2207,7 +2511,13 @@ export default function RampScheduleSection({
                     )}
                   </Flex>
 
-                  <Flex align="center" gap="2" pr="3" style={{ flexShrink: 0 }}>
+                  <Flex
+                    align="center"
+                    gap="2"
+                    pr="3"
+                    className={styles.stepButtons}
+                    style={{ flexShrink: 0 }}
+                  >
                     {isReadOnlyView && (
                       <Tooltip
                         body={
@@ -2488,6 +2798,7 @@ export default function RampScheduleSection({
                       direction="column"
                       gap="1"
                       mt="2"
+                      className={styles.conditions}
                       style={{
                         paddingLeft: COL.num + 16 + COL.coverage + 16,
                       }}
@@ -2542,28 +2853,16 @@ export default function RampScheduleSection({
                                 </Box>
                               )}
                             </Flex>
-                            <Tooltip body="Remove condition" tipMinWidth="50px">
-                              <IconButton
-                                type="button"
-                                variant="ghost"
-                                color="red"
-                                size="2"
-                                radius="full"
-                                style={{ marginRight: 11, marginTop: -2 }}
-                                onClick={() =>
-                                  updateStep(i, {
-                                    holdConditions: {
-                                      ...step.holdConditions,
-                                      requiresApproval: false,
-                                    },
-                                    notesOpen: false,
-                                    approvalNotes: "",
-                                  })
-                                }
-                              >
-                                <PiTrash />
-                              </IconButton>
-                            </Tooltip>
+                            {removeConditionButton(() =>
+                              updateStep(i, {
+                                holdConditions: {
+                                  ...step.holdConditions,
+                                  requiresApproval: false,
+                                },
+                                notesOpen: false,
+                                approvalNotes: "",
+                              }),
+                            )}
                           </Flex>
                         )}
 
@@ -2587,26 +2886,14 @@ export default function RampScheduleSection({
                               {step.holdConditions!.minSampleSize!.toLocaleString()}
                             </Link>
                             <Box flexGrow="1" />
-                            <Tooltip body="Remove condition" tipMinWidth="50px">
-                              <IconButton
-                                type="button"
-                                variant="ghost"
-                                color="red"
-                                size="2"
-                                radius="full"
-                                style={{ marginRight: 4 }}
-                                onClick={() =>
-                                  updateStep(i, {
-                                    holdConditions: {
-                                      ...step.holdConditions,
-                                      minSampleSize: undefined,
-                                    },
-                                  })
-                                }
-                              >
-                                <PiTrash />
-                              </IconButton>
-                            </Tooltip>
+                            {removeConditionButton(() =>
+                              updateStep(i, {
+                                holdConditions: {
+                                  ...step.holdConditions,
+                                  minSampleSize: undefined,
+                                },
+                              }),
+                            )}
                           </Flex>
                         )}
                     </Flex>
@@ -2679,13 +2966,8 @@ export default function RampScheduleSection({
   }
 
   const currentPayload = buildTemplatePayload(state);
-  const currentStructural = normalizeStructural(
-    pick(currentPayload, TEMPLATE_STRUCTURAL_KEYS),
-  );
-  const isIdenticalToExistingTemplate = templates.some(
-    (t) =>
-      normalizeStructural(pick(t, TEMPLATE_STRUCTURAL_KEYS)) ===
-      currentStructural,
+  const isIdenticalToExistingTemplate = templates.some((t) =>
+    matchesTemplateStructure(currentPayload, t),
   );
 
   const selectedTemplate = templates.find((t) => t.id === selectedTemplateId);
@@ -2699,6 +2981,21 @@ export default function RampScheduleSection({
       tmpl,
       resolvedMode === "edit" ? "edit" : "create",
     );
+    if (!templateEditor && tmpl.monitoringConfig?.identifierFromHashAttribute) {
+      const { exposureQueryId, exposureQueryIdentifierType } =
+        resolveTemplateMonitoringConfig(tmpl.monitoringConfig, {
+          datasource: getDatasourceById(tmpl.monitoringConfig.datasourceId),
+          project: feature?.project,
+          hashAttribute,
+        });
+      // A rule has a fixed pair: Save as template mustn't carry the flag over
+      newState.monitoring = {
+        ...newState.monitoring,
+        exposureQueryId,
+        exposureQueryIdentifierType,
+        identifierFromHashAttribute: undefined,
+      };
+    }
     const mergeForce = (
       newPatch: UIStepPatch,
       oldPatch: UIStepPatch,
@@ -2745,7 +3042,7 @@ export default function RampScheduleSection({
       align="center"
       justify="between"
       gap="2"
-      style={{ width: 430, overflow: "hidden" }}
+      style={{ width: 430, maxWidth: "100%", overflow: "hidden" }}
     >
       <Flex align="center" gap="1" style={{ flex: 1, minWidth: 0 }}>
         {selectedTemplate?.official && (
@@ -2867,7 +3164,8 @@ export default function RampScheduleSection({
     ) : null;
 
   function patchMonitoring(update: Partial<RampMonitoringState>) {
-    const merged = { ...state.monitoring, ...update };
+    const merged = { ...latestMonitoringRef.current, ...update };
+    latestMonitoringRef.current = merged;
     patchState({ monitoring: merged });
   }
 
@@ -2995,9 +3293,30 @@ export default function RampScheduleSection({
   const dsName =
     selectedDatasource?.name ??
     (datasources.length === 0 ? "No data sources" : "Select data source");
+  const unjoinableMetricNames = getUnjoinableMetricNames({
+    metricIds: [
+      ...state.monitoring.guardrailMetricIds,
+      ...(state.monitoring.signalMetricIds ?? []),
+    ],
+    identifierType: assignmentQuerySelection.identifierType,
+    datasourceSettings: selectedDatasource?.settings,
+    metricGroups,
+    getMetricById: getExperimentMetricById,
+    getFactTableById,
+  });
   const eqName =
-    exposureQueries.find((q) => q.id === state.monitoring.exposureQueryId)
-      ?.name ?? (exposureQueries.length > 0 ? "Select" : "—");
+    assignmentQuerySelection.exposureQueryOptions.find(
+      (o) => o.value === state.monitoring.exposureQueryId,
+    )?.label ??
+    (assignmentQuerySelection.exposureQueryOptions.length > 0 ? "Select" : "—");
+  const identifierTypeName =
+    assignmentQuerySelection.identifierType ??
+    (assignmentQuerySelection.identifierTypes.length > 0 ? "Select" : "—");
+  const identifierTypeDisabled =
+    !state.monitoring.datasourceId ||
+    assignmentQuerySelection.identifierTypes.length === 0;
+  const exposureQueryDisabled =
+    assignmentQuerySelection.exposureQueryOptions.length === 0;
 
   const hasAdvancedOverrides =
     (state.monitoring.updateScheduleMinutes !== null &&
@@ -3007,6 +3326,60 @@ export default function RampScheduleSection({
     !!state.monitoring.multipleExposureAction;
   const [showAdvancedMonitoring, setShowAdvancedMonitoring] =
     useState(hasAdvancedOverrides);
+
+  const changeAnalysisLink = (
+    <Link type="button" onClick={() => setShowAnalysisPickers(true)}>
+      Change
+    </Link>
+  );
+  const clearMatchEachRule = () => {
+    if (state.monitoring.identifierFromHashAttribute) {
+      patchMonitoring({ identifierFromHashAttribute: undefined });
+    }
+  };
+  const pickIdentifierType = (identifierType: string) => {
+    clearMatchEachRule();
+    assignmentQuerySelection.changeIdentifierType(identifierType);
+  };
+  const resolveLink = (attribute: string) =>
+    resolveIdentifierFromHashAttribute({
+      exposureQueries: scopedMonitoringQueries,
+      hashAttributeIdentifierTypeMap,
+      hashAttribute: attribute,
+      storedExposureQueryId: state.monitoring.exposureQueryId,
+    });
+  const fallbackLink = hashAttributeLinks
+    .map((link) => resolveLink(link.attribute))
+    .find((resolved) => resolved !== null);
+  const fallbackAnalysisPair = fallbackLink
+    ? {
+        exposureQueryId: fallbackLink.exposureQueryId,
+        exposureQueryIdentifierType: fallbackLink.identifierType,
+      }
+    : {};
+  const matchOption = templateEditor
+    ? canMatchEachRule
+      ? {
+          label: "Match each rule's hash attribute",
+          onClick: () => {
+            patchMonitoring({
+              identifierFromHashAttribute: true,
+              // Rules whose link is missing or unclear fall back to this pair.
+              ...(state.monitoring.exposureQueryId ? {} : fallbackAnalysisPair),
+            });
+            setShowAnalysisPickers(false);
+          },
+        }
+      : null
+    : linkedIdentifierTypes.length === 1
+      ? {
+          label: "Match the hash attribute",
+          onClick: () => {
+            pickIdentifierType(linkedIdentifierTypes[0]);
+            setShowAnalysisPickers(false);
+          },
+        }
+      : null;
 
   const monitoringConfigUI = (
     <Box>
@@ -3029,13 +3402,14 @@ export default function RampScheduleSection({
               {datasources.map((d) => (
                 <DropdownMenuItem
                   key={d.id}
-                  onClick={() => {
-                    const eqs = d.settings?.queries?.exposure ?? [];
+                  onClick={() =>
                     patchMonitoring({
                       datasourceId: d.id,
-                      exposureQueryId: eqs[0]?.id ?? "",
-                    });
-                  }}
+                      exposureQueryId: "",
+                      exposureQueryIdentifierType: undefined,
+                      identifierFromHashAttribute: undefined,
+                    })
+                  }
                 >
                   {d.name}
                   {d.id === settings?.defaultDataSource ? " (default)" : ""}
@@ -3045,39 +3419,216 @@ export default function RampScheduleSection({
           </DropdownMenu>
         </Flex>
 
-        <Flex align="center" gap="1">
-          <Text as="label" weight="medium" mb="0">
-            Assignment table:
-          </Text>
-          <DropdownMenu
-            trigger={
-              <Link
-                type="button"
-                style={{
-                  color: state.monitoring.datasourceId
-                    ? "var(--color-text-high)"
-                    : "var(--color-text-disabled)",
-                }}
+        {analysisCollapsed ? (
+          <Flex direction="column" gap="1">
+            <Flex
+              align="baseline"
+              gap="2"
+              wrap="wrap"
+              mb={matchesEachRule ? "1" : "0"}
+            >
+              <Text as="label" weight="medium" mb="0">
+                Analyzed by:
+              </Text>
+              {matchesEachRule ? (
+                <Text>
+                  the identifier linked to each rule&apos;s hash attribute
+                </Text>
+              ) : analysisSummary === "broken" ? (
+                <Text color="text-low">Choose an identifier</Text>
+              ) : (
+                <Text>
+                  <IdentifierCode>
+                    {assignmentQuerySelection.identifierType}
+                  </IdentifierCode>{" "}
+                  in {eqName}
+                </Text>
+              )}
+              {matchesEachRule || analysisSummary === "clean"
+                ? changeAnalysisLink
+                : null}
+            </Flex>
+            {matchesEachRule
+              ? hashAttributeLinks.map((link) => {
+                  const resolved = resolveLink(link.attribute);
+                  return (
+                    <Text key={link.attribute} size="sm" color="text-mid">
+                      <IdentifierCode>{link.attribute}</IdentifierCode> →{" "}
+                      {resolved ? (
+                        <>
+                          <IdentifierCode>
+                            {resolved.identifierType}
+                          </IdentifierCode>{" "}
+                          in{" "}
+                          {scopedMonitoringQueries.find(
+                            (q) => q.id === resolved.exposureQueryId,
+                          )?.name ?? "—"}
+                        </>
+                      ) : (
+                        // Unclear links fall back to the template's own pair
+                        <>
+                          <IdentifierCode>{identifierTypeName}</IdentifierCode>{" "}
+                          in {eqName}, since it links to{" "}
+                          {link.identifierTypes.length > 1
+                            ? "more than one identifier"
+                            : "an identifier no assignment query declares"}
+                        </>
+                      )}
+                    </Text>
+                  );
+                })
+              : null}
+            {analysisSummary === "ambiguous" ? (
+              <HelperText status="warning" size="sm">
+                <span>
+                  <IdentifierCode>{hashAttribute}</IdentifierCode> links to more
+                  than one identifier, so check which one to analyze by
+                </span>
+              </HelperText>
+            ) : null}
+            {analysisSummary === "broken" ? (
+              <HelperText status="warning" size="sm">
+                {assignmentQuerySelection.identifierUndeclared ? (
+                  <span>
+                    {eqName} no longer declares{" "}
+                    <IdentifierCode>
+                      {assignmentQuerySelection.identifierType}
+                    </IdentifierCode>
+                    , so choose another identifier before saving
+                  </span>
+                ) : (
+                  "Choose an identifier before saving"
+                )}
+              </HelperText>
+            ) : null}
+            {analysisSummary === "ambiguous" || analysisSummary === "broken" ? (
+              <Box>{changeAnalysisLink}</Box>
+            ) : null}
+          </Flex>
+        ) : (
+          <>
+            <Flex align="center" gap="1" ref={analysisPickersRef}>
+              <Text as="label" weight="medium" mb="0">
+                Identifier type:
+              </Text>
+              <DropdownMenu
+                trigger={
+                  <Link
+                    type="button"
+                    style={{
+                      color: identifierTypeDisabled
+                        ? "var(--color-text-disabled)"
+                        : "var(--color-text-high)",
+                    }}
+                  >
+                    <Text mr="1">
+                      {matchesEachRule
+                        ? "Match each rule's hash attribute"
+                        : identifierTypeName}
+                    </Text>
+                    <PiCaretDownFill />
+                  </Link>
+                }
+                menuPlacement="start"
+                variant="soft"
+                disabled={identifierTypeDisabled}
               >
-                <Text mr="1">{eqName}</Text>
-                <PiCaretDownFill />
-              </Link>
-            }
-            menuPlacement="start"
-            variant="soft"
-          >
-            <DropdownMenuGroup>
-              {exposureQueries.map((q) => (
-                <DropdownMenuItem
-                  key={q.id}
-                  onClick={() => patchMonitoring({ exposureQueryId: q.id })}
-                >
-                  {q.name}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuGroup>
-          </DropdownMenu>
-        </Flex>
+                {matchOption && (
+                  <>
+                    <DropdownMenuItem onClick={matchOption.onClick}>
+                      {matchOption.label}
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                  </>
+                )}
+                {assignmentQuerySelection.groupedIdentifierTypes.map(
+                  (option) =>
+                    "options" in option ? (
+                      <DropdownMenuGroup
+                        key={option.label}
+                        label={option.label}
+                      >
+                        {option.options.map((o) => (
+                          <DropdownMenuItem
+                            key={o.value}
+                            onClick={() => pickIdentifierType(o.value)}
+                          >
+                            {o.label}
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuGroup>
+                    ) : (
+                      <DropdownMenuItem
+                        key={option.value}
+                        onClick={() => pickIdentifierType(option.value)}
+                      >
+                        {option.label}
+                      </DropdownMenuItem>
+                    ),
+                )}
+              </DropdownMenu>
+            </Flex>
+
+            <Flex align="center" gap="1">
+              <Text as="label" weight="medium" mb="0">
+                Assignment table:
+              </Text>
+              <DropdownMenu
+                trigger={
+                  <Link
+                    type="button"
+                    style={{
+                      color: exposureQueryDisabled
+                        ? "var(--color-text-disabled)"
+                        : "var(--color-text-high)",
+                    }}
+                  >
+                    <Text mr="1">{eqName}</Text>
+                    <PiCaretDownFill />
+                  </Link>
+                }
+                menuPlacement="start"
+                variant="soft"
+                disabled={exposureQueryDisabled}
+              >
+                <DropdownMenuGroup>
+                  {assignmentQuerySelection.exposureQueryOptions.map((o) => (
+                    <DropdownMenuItem
+                      key={o.value}
+                      onClick={() => {
+                        clearMatchEachRule();
+                        assignmentQuerySelection.setExposureQueryId(o.value);
+                      }}
+                    >
+                      {o.label}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuGroup>
+              </DropdownMenu>
+            </Flex>
+          </>
+        )}
+        {state.monitoring.datasourceId &&
+        assignmentQuerySelection.identifierTypes.length === 0 ? (
+          <HelperText status="warning" size="sm">
+            {getNoAssignmentQueriesMessage(assignmentQuerySelection)}
+          </HelperText>
+        ) : null}
+        {analysisCollapsed && !matchesEachRule ? null : (
+          <AssignmentQueryDriftWarning selection={assignmentQuerySelection} />
+        )}
+
+        {unjoinableMetricNames.length > 0 ? (
+          <Callout status="error" size="sm" mt="4">
+            {new Intl.ListFormat("en").format(unjoinableMetricNames)} can&apos;t
+            be analyzed by{" "}
+            <IdentifierCode>
+              {assignmentQuerySelection.identifierType}
+            </IdentifierCode>
+            , so {unjoinableMetricNames.length === 1 ? "it" : "they"} won&apos;t
+            trigger a rollback or pause
+          </Callout>
+        ) : null}
 
         <Box mt="4">
           <Text as="label" weight="medium" mb="1">
@@ -3090,6 +3641,9 @@ export default function RampScheduleSection({
           <MetricsSelector
             datasource={state.monitoring.datasourceId}
             exposureQueryId={state.monitoring.exposureQueryId}
+            exposureQueryIdentifierType={
+              assignmentQuerySelection.identifierType
+            }
             project={feature.project ?? ""}
             includeFacts
             includeGroups
@@ -3111,6 +3665,9 @@ export default function RampScheduleSection({
           <MetricsSelector
             datasource={state.monitoring.datasourceId}
             exposureQueryId={state.monitoring.exposureQueryId}
+            exposureQueryIdentifierType={
+              assignmentQuerySelection.identifierType
+            }
             project={feature.project ?? ""}
             includeFacts
             includeGroups
@@ -3393,10 +3950,10 @@ export default function RampScheduleSection({
       datasources.find((d) => d.id === settings?.defaultDataSource) ??
       datasources[0];
     if (!defaultDs) return;
-    const eqs = defaultDs.settings?.queries?.exposure ?? [];
     patchMonitoring({
       datasourceId: defaultDs.id,
-      exposureQueryId: eqs[0]?.id ?? "",
+      exposureQueryId: "",
+      exposureQueryIdentifierType: undefined,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoSelectDone, noneMonitored, state.monitoring.datasourceId]);
@@ -3410,8 +3967,12 @@ export default function RampScheduleSection({
   function handleMonitorToggle(checked: boolean) {
     const newSteps = state.steps.map((s) => {
       const updated = { ...s, monitored: checked };
-      if (checked && (s.patch.coverage ?? 0) === 0) {
-        updated.patch = { ...s.patch, coverage: 1 };
+      const cov = s.patch.coverage ?? 0;
+      if (checked && (cov === 0 || cov > 50)) {
+        updated.patch = {
+          ...s.patch,
+          coverage: Math.min(50, Math.max(1, cov)),
+        };
       }
       return updated;
     });
@@ -3458,15 +4019,15 @@ export default function RampScheduleSection({
   );
 
   const templateDropdown =
-    templates.length > 0 && hasRampSchedulesFeature && !hideTemplateSave ? (
-      <Box mb="4">
+    templates.length > 0 ? (
+      <Box style={{ minWidth: 0 }}>
         <DropdownMenu
           variant="soft"
           open={presetOpen}
           onOpenChange={setPresetOpen}
           trigger={presetTrigger}
           triggerClassName="dropdown-trigger-select-style dropdown-trigger-header"
-          triggerStyle={{ paddingTop: 4, paddingBottom: 4 }}
+          triggerStyle={{ paddingTop: 4, paddingBottom: 4, maxWidth: "100%" }}
           menuWidth="full"
           menuPlacement="end"
         >
@@ -3539,7 +4100,6 @@ export default function RampScheduleSection({
               </React.Fragment>
             ))}
         </DropdownMenu>
-        <Separator size="4" mt="5" />
       </Box>
     ) : null;
 
@@ -3671,17 +4231,10 @@ export default function RampScheduleSection({
         date={state.cutoffDate}
         setDate={(d) => patchState({ cutoffDate: d ? d.toISOString() : "" })}
         precision="datetime"
+        timeZone="local"
         disableBefore={new Date().toISOString()}
+        clearButton
       />
-      <IconButton
-        variant="ghost"
-        color="gray"
-        size="2"
-        radius="full"
-        onClick={() => patchState({ cutoffDate: "" })}
-      >
-        <PiXBold />
-      </IconButton>
     </Flex>
   );
 
@@ -3791,6 +4344,7 @@ export default function RampScheduleSection({
           date={state.startDate || undefined}
           setDate={(d) => patchState({ startDate: d ? d.toISOString() : "" })}
           precision="datetime"
+          timeZone="local"
         />
       )}
     </Flex>
@@ -3853,7 +4407,10 @@ export default function RampScheduleSection({
               )
             : null;
           const userUnitLabel = formatUserUnitLabel(
-            monitoringExposureQuery?.userIdType,
+            resolveAnalysisIdentifierType(
+              monitoringExposureQuery ?? undefined,
+              monitoringConfig?.exposureQueryIdentifierType,
+            ),
           );
           const formatMetricNames = (metricIds: string[] = []) => {
             if (!metricIds.length) return "None";
@@ -4011,27 +4568,21 @@ export default function RampScheduleSection({
   const createContent = (
     <>
       {hasRampSchedulesFeature && !hideTemplateSave && (
-        <>
+        <Box mb="4">
           <Text as="div" weight="semibold" mb="1">
             Template
           </Text>
-          {!isReadOnlyView && (
-            <div
-              style={{
-                float: "right",
-                position: "sticky",
-                top: 0,
-                zIndex: 1,
-                background: "var(--color-panel-solid)",
-                borderRadius: "var(--radius-3)",
-              }}
-            >
-              {saveTemplateButton}
-            </div>
-          )}
-        </>
+          <Flex align="center" gap="3">
+            {templateDropdown}
+            {!isReadOnlyView && (
+              <Box ml="auto" flexShrink="0">
+                {saveTemplateButton}
+              </Box>
+            )}
+          </Flex>
+          {templateDropdown && <Separator size="4" mt="5" />}
+        </Box>
       )}
-      {templateDropdown}
 
       <Flex direction="column" gap="1" mb="4">
         {startInput}
@@ -4219,7 +4770,7 @@ export function reconstructUIPatch(
   if (!patch) return {};
   const p: UIStepPatch = {};
   if ((patch.coverage ?? null) !== null)
-    p.coverage = Math.round(patch.coverage! * 100);
+    p.coverage = coverageToPercent(patch.coverage!);
   if ("condition" in patch) {
     const condition = patch.condition;
     p.condition =
@@ -4330,6 +4881,8 @@ export function rampScheduleToSectionState(
       ? {
           datasourceId: rs.monitoringConfig.datasourceId,
           exposureQueryId: rs.monitoringConfig.exposureQueryId,
+          exposureQueryIdentifierType:
+            rs.monitoringConfig.exposureQueryIdentifierType,
           guardrailMetricIds: [...rs.monitoringConfig.guardrailMetricIds],
           signalMetricIds: [...(rs.monitoringConfig.signalMetricIds ?? [])],
           updateScheduleMinutes:
@@ -4417,6 +4970,8 @@ export function createActionToSectionState(
       ? {
           datasourceId: action.monitoringConfig.datasourceId,
           exposureQueryId: action.monitoringConfig.exposureQueryId,
+          exposureQueryIdentifierType:
+            action.monitoringConfig.exposureQueryIdentifierType,
           guardrailMetricIds: [...action.monitoringConfig.guardrailMetricIds],
           signalMetricIds: [...(action.monitoringConfig.signalMetricIds ?? [])],
           updateScheduleMinutes:
@@ -4520,6 +5075,7 @@ export function templateToSectionState(
       ? {
           datasourceId: mc.datasourceId,
           exposureQueryId: mc.exposureQueryId,
+          exposureQueryIdentifierType: mc.exposureQueryIdentifierType,
           guardrailMetricIds: mc.guardrailMetricIds,
           signalMetricIds: mc.signalMetricIds ?? [],
           updateScheduleMinutes: mc.updateScheduleMinutes ?? null,
@@ -4527,6 +5083,7 @@ export function templateToSectionState(
           noTrafficAction: mc.noTrafficAction,
           noTrafficGracePeriodHours: mc.noTrafficGracePeriodHours ?? null,
           multipleExposureAction: mc.multipleExposureAction,
+          identifierFromHashAttribute: mc.identifierFromHashAttribute,
         }
       : { ...DEFAULT_MONITORING },
     simpleDurationDays: 5,
@@ -4569,7 +5126,14 @@ export function buildTemplatePayload(
       ? (endPatchFields as TemplateEndPatch)
       : undefined!;
 
-  const monitoringConfig = buildMonitoringConfig(state.monitoring, state.steps);
+  const ruleMonitoringConfig = buildMonitoringConfig(
+    state.monitoring,
+    state.steps,
+  );
+  const monitoringConfig =
+    ruleMonitoringConfig && state.monitoring.identifierFromHashAttribute
+      ? { ...ruleMonitoringConfig, identifierFromHashAttribute: true }
+      : ruleMonitoringConfig;
 
   return {
     name: state.name || "template",

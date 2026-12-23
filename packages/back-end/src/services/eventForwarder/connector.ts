@@ -16,7 +16,6 @@ import {
 } from "shared/validators";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import {
-  postPauseEventForwarderToLicenseServer,
   postProvisionEventForwarderToLicenseServer,
   postRestartEventForwarderToLicenseServer,
   postResumeEventForwarderToLicenseServer,
@@ -29,7 +28,7 @@ import {
 import {
   decryptEventForwarderConfigModel,
   getBigQueryEventForwarderProjectId,
-  isInHouseConsumerSink,
+  isInHouseConsumerTopic,
 } from "back-end/src/services/eventForwarder/config";
 import {
   ensureEventForwarderBigQueryTables,
@@ -44,6 +43,8 @@ import {
   assertEventForwarderWriteAccessResult,
   testEventForwarderWriteAccess,
 } from "back-end/src/services/eventForwarder/writeAccess";
+// After writeAccess: the Snowflake service loads SqlIntegration, which must already be initialised.
+import { ensureEventForwarderSnowflakeTables } from "back-end/src/services/eventForwarder/snowflake";
 import { logger } from "back-end/src/util/logger";
 import { ReqContext } from "back-end/types/request";
 
@@ -53,7 +54,7 @@ import { ReqContext } from "back-end/types/request";
 
 export function mapLicenseConnectorPhaseToEventForwarderStatus(
   phase: EventForwarderLicenseConnectorPhase,
-): EventForwarderStatus {
+): Exclude<EventForwarderStatus, "unconfigured"> {
   switch (phase) {
     case "ready":
       return "ready";
@@ -77,8 +78,11 @@ export function buildEventForwarderStatusResponse(
     status,
     phase: connectorStatus.phase as EventForwarderConnectorPhase,
     message: connectorStatus.message,
-    confluentState: connectorStatus.confluentState,
-    taskErrors: connectorStatus.taskErrors,
+    backlogCount: connectorStatus.backlogCount,
+    replaying: connectorStatus.replaying,
+    replayedCount: connectorStatus.replayedCount,
+    erroredAt: connectorStatus.erroredAt,
+    backlogCountedAt: connectorStatus.backlogCountedAt,
   };
 }
 
@@ -191,7 +195,7 @@ export async function syncEventForwarderStatusFromLicenseServer(
 // ---------------------------------------------------------------------------
 
 /**
- * Provisions Confluent resources for an event forwarder via the central license server.
+ * Provisions an event forwarder via the central license server.
  * Updates the Mongo document on success or error; throws after persisting error state.
  */
 export async function provisionEventForwarderThroughLicenseServer(
@@ -205,7 +209,6 @@ export async function provisionEventForwarderThroughLicenseServer(
   }
 
   try {
-    const attributeSchema = context.org.settings?.attributeSchema ?? [];
     const datasource = await getDataSourceById(
       context,
       eventForwarderConfig.datasourceId,
@@ -262,6 +265,7 @@ export async function provisionEventForwarderThroughLicenseServer(
           dataset: decrypted.dataset.trim(),
           tablePrefix,
           serviceAccountKey: decrypted.serviceAccountKey,
+          serviceAccountKeyEndpoint: decrypted.serviceAccountKeyEndpoint,
         });
 
         result = await postProvisionEventForwarderToLicenseServer({
@@ -269,11 +273,6 @@ export async function provisionEventForwarderThroughLicenseServer(
           datasourceId: eventForwarderConfig.datasourceId,
           topic: eventForwarderConfig.topic,
           sinkType: "bigquery",
-          bigqueryProjectId: projectId,
-          tablePrefix,
-          bigqueryDataset: decrypted.dataset.trim(),
-          serviceAccountKeyJson: (decrypted.serviceAccountKey ?? "").trim(),
-          attributeSchema,
           connectorName:
             eventForwarderConfig.connectorName?.trim() || undefined,
           connectorId: eventForwarderConfig.connectorId?.trim() || undefined,
@@ -295,13 +294,19 @@ export async function provisionEventForwarderThroughLicenseServer(
           }),
         );
 
+        // Connector configs own their tables (Snowpipe schematization); consumer configs get them from the app.
+        if (isInHouseConsumerTopic(eventForwarderConfig.topic, "snowflake")) {
+          await ensureEventForwarderSnowflakeTables(
+            datasourceParams as SnowflakeConnectionParams,
+            decrypted,
+          );
+        }
+
         result = await postProvisionEventForwarderToLicenseServer({
           organizationId: context.org.id,
           datasourceId: eventForwarderConfig.datasourceId,
           topic: eventForwarderConfig.topic,
           sinkType: "snowflake",
-          snowflake: decrypted,
-          attributeSchema,
           connectorName:
             eventForwarderConfig.connectorName?.trim() || undefined,
           connectorId: eventForwarderConfig.connectorId?.trim() || undefined,
@@ -330,7 +335,7 @@ export async function provisionEventForwarderThroughLicenseServer(
           decrypted,
         );
 
-        // No Confluent resources; the license server just acks and the consumer picks the config up.
+        // The license server just acks and the consumer picks the config up.
         result = await postProvisionEventForwarderToLicenseServer({
           sinkType: "databricks",
           organizationId: context.org.id,
@@ -347,7 +352,8 @@ export async function provisionEventForwarderThroughLicenseServer(
 
     // In-house consumer sinks have no connector to wait on: tables exist and
     // write access passed, so they are ready now.
-    const inHouseConsumer = isInHouseConsumerSink(
+    const inHouseConsumer = isInHouseConsumerTopic(
+      eventForwarderConfig.topic,
       eventForwarderConfig.sinkType,
     );
     const currentEventForwarderConfig =
@@ -448,8 +454,8 @@ export async function provisionEventForwarderThroughLicenseServer(
 }
 
 /**
- * Pushes updated connection credentials to the Confluent connector for an
- * existing event forwarder. Called from `putDataSource` when the datasource
+ * Tells the license server an existing event forwarder's credentials changed
+ * so the consumer retries. Called from `putDataSource` when the datasource
  * connection params change but no explicit `eventForwarderConfig` draft is
  * provided. Skips if no connector name is recorded (provisioning hasn't
  * completed).
@@ -461,7 +467,6 @@ export async function provisionEventForwarderThroughLicenseServer(
 export async function updateEventForwarderCredentialsThroughLicenseServer(
   context: ReqContext,
   eventForwarderConfig: EventForwarderConfigInterface | null,
-  datasourceParams?: EventForwarderDatasourceParams,
 ): Promise<void> {
   if (!eventForwarderConfig) {
     return;
@@ -474,62 +479,15 @@ export async function updateEventForwarderCredentialsThroughLicenseServer(
 
   try {
     switch (eventForwarderConfig.sinkType) {
-      case "bigquery": {
-        const bigqueryConnectionParams = datasourceParams as
-          | BigQueryConnectionParams
-          | undefined;
-        const decrypted =
-          decryptEventForwarderConfigModel<BigQueryEventForwarderStoredConfig>(
-            eventForwarderConfig,
-          );
-        const projectId = getBigQueryEventForwarderProjectId(
-          decrypted,
-          bigqueryConnectionParams,
-        );
-
-        if (!projectId) {
-          throw new Error(
-            "Missing BigQuery project id for event forwarder credential update",
-          );
-        }
-
-        const tablePrefix =
-          await resolveBigQueryEventForwarderTablePrefix(eventForwarderConfig);
-
-        await postUpdateEventForwarderCredentialsToLicenseServer({
-          organizationId: context.org.id,
-          datasourceId: eventForwarderConfig.datasourceId,
-          connectorName,
-          sinkType: "bigquery",
-          bigqueryProjectId: projectId,
-          tablePrefix,
-          bigqueryDataset: decrypted.dataset.trim(),
-          serviceAccountKeyJson: (decrypted.serviceAccountKey ?? "").trim(),
-        });
-        break;
-      }
-      case "snowflake": {
-        const decrypted =
-          decryptEventForwarderConfigModel<SnowflakeEventForwarderStoredConfig>(
-            eventForwarderConfig,
-          );
-
-        await postUpdateEventForwarderCredentialsToLicenseServer({
-          organizationId: context.org.id,
-          datasourceId: eventForwarderConfig.datasourceId,
-          connectorName,
-          sinkType: "snowflake",
-          snowflake: decrypted,
-        });
-        break;
-      }
+      case "bigquery":
+      case "snowflake":
       case "databricks":
         // Creds already re-encrypted into the config doc; the license server just acks.
         await postUpdateEventForwarderCredentialsToLicenseServer({
           organizationId: context.org.id,
           datasourceId: eventForwarderConfig.datasourceId,
           connectorName,
-          sinkType: "databricks",
+          sinkType: eventForwarderConfig.sinkType,
         });
         break;
       default:
@@ -566,11 +524,10 @@ export async function updateEventForwarderCredentialsThroughLicenseServer(
 }
 
 /**
- * Pauses a provisioned event forwarder connector through the central license server.
- * Only ready configs can be paused; failed or pending configs do not have a
- * reliably running Confluent connector to pause.
+ * Pauses a ready event forwarder. A paused forwarder isn't routed to the
+ * license server's consumer, so no remote call is needed.
  */
-export async function pauseEventForwarderThroughLicenseServer(
+export async function pauseEventForwarder(
   context: ReqContext,
   eventForwarderConfig: EventForwarderConfigInterface,
 ): Promise<void> {
@@ -578,40 +535,10 @@ export async function pauseEventForwarderThroughLicenseServer(
     throw new Error("Only ready event forwarders can be paused");
   }
 
-  const connectorName = eventForwarderConfig.connectorName?.trim();
-  if (!connectorName) {
-    throw new Error("Cannot pause event forwarder without a connector name");
-  }
-
-  try {
-    await postPauseEventForwarderToLicenseServer({
-      organizationId: context.org.id,
-      datasourceId: eventForwarderConfig.datasourceId,
-      connectorName,
-    });
-
-    await context.models.eventForwarderConfigs.update(eventForwarderConfig, {
-      status: "paused",
-      lastProvisioningError: "",
-    });
-  } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Unknown pause error";
-    logger.error(
-      {
-        eventForwarderConfigId: eventForwarderConfig.id,
-        organizationId: context.org.id,
-        error: message,
-      },
-      "Failed to pause event forwarder connector via license server",
-    );
-
-    await context.models.eventForwarderConfigs.update(eventForwarderConfig, {
-      lastProvisioningError: message,
-    });
-
-    throw new Error(message);
-  }
+  await context.models.eventForwarderConfigs.update(eventForwarderConfig, {
+    status: "paused",
+    lastProvisioningError: "",
+  });
 }
 
 /**
@@ -662,7 +589,39 @@ export async function resumeEventForwarderThroughLicenseServer(
 }
 
 /**
- * Tears down Confluent resources via the license server (after Mongo cleanup).
+ * Restarts an errored event forwarder after the user fixed the destination.
+ * - The consumer retries writes and replays parked events.
+ * - Back to pending so the status poll re-reads the outcome.
+ */
+export async function restartEventForwarderThroughLicenseServer(
+  context: ReqContext,
+  eventForwarderConfig: EventForwarderConfigInterface,
+): Promise<void> {
+  if (eventForwarderConfig.status !== "error") {
+    throw new Error("Only errored event forwarders can be restarted");
+  }
+
+  const connectorName = eventForwarderConfig.connectorName?.trim();
+  if (!connectorName) {
+    throw new Error(
+      "Cannot restart event forwarder without a connector name. Edit the Event Forwarder to retry setup.",
+    );
+  }
+
+  await postRestartEventForwarderToLicenseServer({
+    organizationId: context.org.id,
+    datasourceId: eventForwarderConfig.datasourceId,
+    connectorName,
+  });
+
+  await context.models.eventForwarderConfigs.update(eventForwarderConfig, {
+    status: "pending",
+    lastProvisioningError: "",
+  });
+}
+
+/**
+ * Tears down the forwarder's consumer state via the license server (after Mongo cleanup).
  */
 export async function teardownEventForwarderInfrastructureRemote(snapshot: {
   organizationId: string;

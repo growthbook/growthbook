@@ -7,10 +7,11 @@ export const customFieldSectionValues = [
   "feature",
   "experiment",
   "attribute",
+  "phase",
 ] as const;
 export const customFieldSectionTypes = z.enum(customFieldSectionValues);
-// All valid sections — use as the default when no section is specified.
-export const ALL_SECTIONS = [...customFieldSectionValues] as const;
+// Phase is left out so new fields only apply to phases when chosen.
+export const DEFAULT_SECTIONS = ["feature", "experiment", "attribute"] as const;
 
 export const customFieldTypes = z.enum([
   "text",
@@ -108,9 +109,17 @@ export const apiCustomFieldInterface = namedSchema(
 export type ApiCustomField = z.infer<typeof apiCustomFieldInterface>;
 
 export const apiCreateCustomFieldBody = z.strictObject({
-  id: z.string().min(1).describe("The unique key for the custom field"),
+  id: z
+    .string()
+    .min(1)
+    .describe(
+      "Unique, permanent key used in API payloads (e.g. `jira_ticket`). Lowercase letters, numbers, hyphens, and underscores. Put the label in `name`.",
+    ),
   name: z.string().describe("The display name of the custom field"),
-  description: z.string().optional(),
+  description: z
+    .string()
+    .describe("Help text shown under the field.")
+    .optional(),
   placeholder: z.string().optional(),
   defaultValue: apiDefaultValueTypes.optional(),
   type: customFieldTypes.describe(
@@ -128,7 +137,7 @@ export const apiCreateCustomFieldBody = z.strictObject({
   sections: z
     .array(customFieldSectionTypes)
     .describe(
-      "What types of objects this custom field is applicable to (feature, experiment, attribute)",
+      "What types of objects this custom field is applicable to (feature, experiment, attribute, phase). Phase fields can't be required.",
     ),
 });
 

@@ -3,6 +3,7 @@ import {
   createApiRequestHandler,
   validateIsSuperUserRequest,
 } from "back-end/src/util/handler";
+import { getUserByEmail } from "back-end/src/models/UserModel";
 import {
   createOrganization,
   toOrganizationApiInterface,
@@ -11,9 +12,19 @@ import {
 export const postOrganization = createApiRequestHandler(
   postOrganizationValidator,
 )(async (req) => {
-  const user = await validateIsSuperUserRequest(req);
+  const user = await validateIsSuperUserRequest(req, "create");
 
-  const { name, externalId } = req.body;
+  const { name, externalId, ownerEmail } = req.body;
+
+  // A super admin token has no user of its own to make the owner
+  const owner = ownerEmail ? await getUserByEmail(ownerEmail) : user;
+  if (!owner?.email) {
+    throw Error(
+      ownerEmail
+        ? `No user found with the email ${ownerEmail}`
+        : "ownerEmail is required when using a super admin token",
+    );
+  }
 
   if (name.length < 3) {
     throw Error("Name length must be at least 3 characters");
@@ -23,8 +34,8 @@ export const postOrganization = createApiRequestHandler(
   }
 
   const org = await createOrganization({
-    email: user.email,
-    userId: user.id,
+    email: owner.email,
+    userId: owner.id,
     externalId,
     name,
   });

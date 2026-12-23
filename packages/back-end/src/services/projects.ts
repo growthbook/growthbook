@@ -1,6 +1,7 @@
 import { ReqContext } from "back-end/types/request";
 import { removeProjectFromDatasources } from "back-end/src/models/DataSourceModel";
 import { removeProjectFromMetrics } from "back-end/src/models/MetricModel";
+import { removeProjectFromDimensions } from "back-end/src/models/DimensionModel";
 import { removeProjectFromFeatures } from "back-end/src/models/FeatureModel";
 import { removeProjectFromExperiments } from "back-end/src/models/ExperimentModel";
 import { removeProjectFromSlackIntegration } from "back-end/src/models/SlackIntegrationModel";
@@ -14,6 +15,8 @@ import { removeProjectFromSlackIntegration } from "back-end/src/models/SlackInte
  * the project's resources — then only org-level references (roles, saved
  * groups, etc.) need cleanup, and any resource that survived a failed delete
  * keeps its project scoping instead of being promoted to "All Projects".
+ * Populations are cleaned up even then, except one only in this project, which
+ * keeps it for the same reason.
  *
  * Returns labels of resource groups that failed to clean up so callers can
  * report partial failures.
@@ -33,6 +36,10 @@ export async function cleanupProjectReferences(
       () => removeProjectFromDatasources(projectId, context.org.id),
     ],
     ["metrics", () => removeProjectFromMetrics(projectId, context.org.id)],
+    [
+      "dimensions",
+      () => removeProjectFromDimensions(projectId, context.org.id),
+    ],
     ["features", () => removeProjectFromFeatures(context, projectId)],
     ["experiments", () => removeProjectFromExperiments(context, projectId)],
     [
@@ -55,6 +62,13 @@ export async function cleanupProjectReferences(
       () => context.models.constants.removeProjectIdFromAll(projectId),
     ],
     ["configs", () => context.models.configs.removeProjectIdFromAll(projectId)],
+    [
+      "populations",
+      () =>
+        context.models.populations.removeProjectIdFromAll(projectId, {
+          skipIfOnlyProject: !includeResourceReferences,
+        }),
+    ],
   ];
 
   const steps = [

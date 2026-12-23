@@ -1,0 +1,18 @@
+.sqlPreview {
+  pre {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  pre,
+  code {
+    white-space: pre-wrap !important;
+    overflow-wrap: anywhere !important;
+    word-break: normal !important;
+  }
+}
+
+.previewContent,
+.sqlPreview {
+  padding: var(--space-5);
+}

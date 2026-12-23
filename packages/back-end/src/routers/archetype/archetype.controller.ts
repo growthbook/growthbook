@@ -1,5 +1,6 @@
 import type { Response } from "express";
 import { filterEnvironmentsByFeature, namespacesToMap } from "shared/util";
+import { REMOTE_GROUP_IDS_ATTRIBUTE } from "shared/constants";
 import {
   ArchetypeAttributeValues,
   ArchetypeInterface,
@@ -26,12 +27,13 @@ import {
 } from "back-end/src/services/audit";
 import {
   evaluateFeature,
-  getSavedGroupMap,
+  getSavedGroupMapForFeatureRevision,
 } from "back-end/src/services/features";
 import { getResolvableValues } from "back-end/src/services/resolvableValues";
 import { getFeature } from "back-end/src/models/FeatureModel";
 import { getAllPayloadExperiments } from "back-end/src/models/ExperimentModel";
 import { getRevision } from "back-end/src/models/FeatureRevisionModel";
+import { NotFoundError } from "back-end/src/util/errors";
 
 type GetArchetypeResponse = {
   status: 200;
@@ -42,9 +44,12 @@ export const getArchetype = async (
   req: AuthRequest,
   res: Response<GetArchetypeResponse>,
 ) => {
-  const { org, userId } = getContextFromReq(req);
+  const context = getContextFromReq(req);
+  const { org, userId } = context;
 
-  const archetype = await getAllArchetypes(org.id, userId);
+  const archetype = (await getAllArchetypes(org.id, userId)).filter((arch) =>
+    context.permissions.canReadMultiProjectResource(arch.projects),
+  );
 
   return res.status(200).json({
     status: 200,
@@ -68,6 +73,7 @@ export const getArchetypeAndEval = async (
       scrubPrerequisites?: string;
       skipRulesWithPrerequisites?: string;
       project?: string;
+      remoteGroupIds?: string;
     }
   >,
   res: Response<GetArchetypeAndEvalResponse | PrivateApiErrorResponse>,
@@ -79,7 +85,13 @@ export const getArchetypeAndEval = async (
     scrubPrerequisites: scrubPrerequisitesStr,
     skipRulesWithPrerequisites: skipRulesWithPrerequisitesStr,
     project,
+    remoteGroupIds: remoteGroupIdsStr,
   } = req.query;
+  // The remote groups the archetypes are in, which can't be looked up here
+  const remoteGroupIds =
+    typeof remoteGroupIdsStr === "string"
+      ? remoteGroupIdsStr.split(",").filter(Boolean)
+      : null;
   const feature = await getFeature(context, id);
 
   const scrubPrerequisites =
@@ -99,7 +111,7 @@ export const getArchetypeAndEval = async (
   }
 
   if (!feature) {
-    throw new Error("Feature not found");
+    throw new NotFoundError("Feature not found");
   }
 
   const revision = await getRevision({
@@ -110,15 +122,22 @@ export const getArchetypeAndEval = async (
     version: parseInt(version),
   });
   if (!revision) {
-    throw new Error("Could not find feature revision");
+    throw new NotFoundError("Could not find feature revision");
   }
 
-  const archetype = await getAllArchetypes(org.id, userId, project);
+  const archetype = (await getAllArchetypes(org.id, userId, project)).filter(
+    (arch) => context.permissions.canReadMultiProjectResource(arch.projects),
+  );
   const featureResults: { [key: string]: FeatureTestResult[] } = {};
 
   if (archetype.length) {
-    const groupMap = await getSavedGroupMap(context);
     const experimentMap = await getAllPayloadExperiments(context);
+    const groupMap = await getSavedGroupMapForFeatureRevision(
+      context,
+      feature,
+      revision,
+      experimentMap,
+    );
     const allEnvironments = getEnvironments(org);
     const environments = filterEnvironmentsByFeature(allEnvironments, feature);
     const safeRolloutMap =
@@ -130,6 +149,9 @@ export const getArchetypeAndEval = async (
         const attributes = arch.attributes
           ? (JSON.parse(arch.attributes) as ArchetypeAttributeValues)
           : ({} as ArchetypeAttributeValues);
+        if (remoteGroupIds) {
+          attributes[REMOTE_GROUP_IDS_ATTRIBUTE] = remoteGroupIds;
+        }
         const archEnvironments =
           arch.environments && arch.environments.length
             ? environments.filter((e) => arch.environments?.includes(e.id))
@@ -310,7 +332,7 @@ export const putArchetype = async (
   const archetype = await getArchetypeById(id, org.id);
 
   if (!archetype) {
-    throw new Error("Could not find archetype");
+    throw new NotFoundError("Could not find archetype");
   }
   if (!context.permissions.canUpdateArchetype(archetype, updates)) {
     context.permissions.throwPermissionError();

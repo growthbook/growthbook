@@ -2,6 +2,7 @@ import {
   featurePublishFootprint,
   rampActionFootprint,
   holdoutEnvsForChange,
+  interleavingEnvsForChange,
   revertFootprint,
   servingEnvironments,
   HOLDOUT_ENVS_UNRESOLVED,
@@ -267,6 +268,53 @@ describe("holdoutEnvsForChange", () => {
   });
 });
 
+describe("interleavingEnvsForChange", () => {
+  const draft = { environmentSettings: { dev: { enabled: false } } };
+  const live = {
+    environmentSettings: {
+      dev: { enabled: true },
+      production: { enabled: false },
+    },
+  };
+
+  it("counts only the environments it serves", () => {
+    expect(
+      interleavingEnvsForChange({ existing: live, environmentIds: ENVS }),
+    ).toEqual(["dev"]);
+  });
+
+  it("unions before and after, so turning one off still needs authority there", () => {
+    const envs = interleavingEnvsForChange({
+      existing: live,
+      updated: {
+        environmentSettings: {
+          dev: { enabled: false },
+          production: { enabled: true },
+        },
+      },
+      environmentIds: ENVS,
+    });
+    expect(envs.sort()).toEqual(["dev", "production"]);
+  });
+
+  it("has no footprint when it serves nowhere", () => {
+    expect(
+      interleavingEnvsForChange({ existing: draft, environmentIds: ENVS }),
+    ).toEqual([]);
+  });
+
+  // A stale setting for a deleted environment must not demand authority over an
+  // environment the org no longer has.
+  it("restricts to the environments allowed", () => {
+    expect(
+      interleavingEnvsForChange({
+        existing: { environmentSettings: { retired: { enabled: true } } },
+        environmentIds: ENVS,
+      }),
+    ).toEqual([]);
+  });
+});
+
 describe("revertFootprint", () => {
   it("is the serving environments when the target enables nothing new", () => {
     expect(
@@ -351,6 +399,7 @@ describe("rampActionFootprint detach reach", () => {
   ];
   const reach = (schedules?: ReturnType<typeof withTarget>) =>
     rampActionFootprint({
+      featureId: "f1",
       rampActions: [detach],
       liveRules,
       environmentIds: ["dev", "production"],
@@ -366,5 +415,11 @@ describe("rampActionFootprint detach reach", () => {
   it("stays on the named rule for an exact target, or with no schedule known", () => {
     expect(reach(withTarget("r1__dev"))).toEqual(["dev"]);
     expect(reach()).toEqual(["dev"]);
+  });
+
+  it("ignores another flag's target that shares the rule id", () => {
+    const [s] = withTarget("r1");
+    const foreign = { ...s, targets: [{ ...s.targets[0], entityId: "f2" }] };
+    expect(reach([foreign])).toEqual(["dev"]);
   });
 });

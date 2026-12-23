@@ -14,26 +14,51 @@ export type SavedGroupGroupRef = {
   projects?: string[];
 };
 
+export type ContextualBanditRef = {
+  id: string;
+  name: string;
+  project?: string;
+};
+
+export type InterleavingRef = {
+  id: string;
+  name: string;
+  project?: string;
+};
+
 export type SavedGroupReferences = {
   features: SavedGroupRef[];
   experiments: ExperimentRef[];
+  contextualBandits: ContextualBanditRef[];
+  interleavings: InterleavingRef[];
   savedGroups: SavedGroupGroupRef[];
 };
 
-// Features, experiments, and saved groups that directly reference a given saved group
-// (plus one level of saved-group chaining). Cached for 5 minutes to avoid duplicate
-// fetches when the delete modal mounts shortly after the detail page.
+export function totalSavedGroupReferences(
+  refs: SavedGroupReferences | null | undefined,
+): number {
+  if (!refs) return 0;
+  return (
+    refs.features.length +
+    refs.experiments.length +
+    refs.contextualBandits.length +
+    refs.interleavings.length +
+    refs.savedGroups.length
+  );
+}
+
 export function useSavedGroupReferences(
   savedGroupId: string | null | undefined,
 ): {
   references: SavedGroupReferences | null;
   loading: boolean;
+  error: Error | null;
 } {
   const { apiCall, orgId } = useAuth();
   const path = savedGroupId ? `/saved-groups/${savedGroupId}/references` : null;
   const key = path && orgId ? `${orgId}::${path}` : null;
 
-  const { data, isLoading } = useSWR<
+  const { data, isLoading, error } = useSWR<
     SavedGroupReferences & { status: 200 },
     Error
   >(key, () => apiCall(path!, { method: "GET" }), {
@@ -45,5 +70,6 @@ export function useSavedGroupReferences(
   return {
     references: data ?? null,
     loading: isLoading,
+    error: error ?? null,
   };
 }

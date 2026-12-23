@@ -14,7 +14,7 @@ import { useDefinitions } from "@/services/DefinitionsContext";
 import { useExperiments } from "@/hooks/useExperiments";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import Markdown from "@/components/Markdown/Markdown";
-import ConfirmModal from "@/components/ConfirmModal";
+import ConfirmDialog from "@/ui/ConfirmDialog";
 import DiscussionThread from "@/components/DiscussionThread";
 import EditLearningModal from "@/components/Learnings/EditLearningModal";
 import RefreshLearningsModal from "@/components/Learnings/RefreshLearningsModal";
@@ -60,7 +60,7 @@ const LearningPage = (): React.ReactElement => {
 
   if (error) {
     return (
-      <div className="container-fluid pagecontents p-4">
+      <div className="container-fluid pagecontents">
         <Callout status="error">{error.message}</Callout>
       </div>
     );
@@ -83,7 +83,7 @@ const LearningPage = (): React.ReactElement => {
     .map((u) => getOwnerDisplay(u) || "Unknown");
 
   return (
-    <div className="container-fluid pagecontents p-4">
+    <div className="container-fluid pagecontents">
       <Box mb="3">
         <Link href="/learnings#saved">
           <Flex align="center" gap="1" display="inline-flex">
@@ -273,26 +273,27 @@ const LearningPage = (): React.ReactElement => {
           }}
         />
       )}
-      <ConfirmModal
-        title="Delete this learning?"
-        subtitle="This action cannot be undone."
-        yesText="Yes, delete it"
-        noText="Cancel"
-        modalState={confirmingDelete}
-        setModalState={setConfirmingDelete}
-        onConfirm={async () => {
-          setDeleteError(null);
-          try {
-            await apiCall(`/learnings/${learning.id}`, { method: "DELETE" });
-            router.push("/learnings#saved");
-          } catch (e) {
-            setDeleteError(
-              e instanceof Error ? e.message : "Could not delete learning",
-            );
-            setConfirmingDelete(false);
-          }
-        }}
-      />
+      {confirmingDelete && (
+        <ConfirmDialog
+          title="Delete this learning?"
+          content="This can't be undone"
+          yesText="Delete"
+          color="red"
+          onConfirm={async () => {
+            setDeleteError(null);
+            try {
+              await apiCall(`/learnings/${learning.id}`, { method: "DELETE" });
+              router.push("/learnings#saved");
+            } catch (e) {
+              setDeleteError(
+                e instanceof Error ? e.message : "Could not delete learning",
+              );
+              setConfirmingDelete(false);
+            }
+          }}
+          onCancel={() => setConfirmingDelete(false)}
+        />
+      )}
     </div>
   );
 };

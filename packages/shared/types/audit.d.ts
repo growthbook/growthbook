@@ -1,4 +1,10 @@
-import { entityEvents, entityTypes } from "shared/constants";
+import {
+  entityEvents,
+  entityTypes,
+  watchedExperimentEvents,
+  watchedFeatureEvents,
+} from "shared/constants";
+import type { EventUserRequestedBy } from "shared/validators";
 
 export type EntityEvents = typeof entityEvents;
 
@@ -9,6 +15,11 @@ export type EventTypes<K> = K extends EntityType
   : never;
 
 export type EventType = EventTypes<EntityType>;
+
+export type WatchedEvent =
+  | (typeof watchedExperimentEvents)[number]
+  | (typeof watchedFeatureEvents)[number];
+
 export interface AuditUserLoggedIn {
   id: string;
   email: string;
@@ -20,6 +31,8 @@ export interface AuditUserApiKey {
   id?: string;
   name?: string;
   email?: string;
+  requestedBy?: EventUserRequestedBy;
+  assumedRole?: boolean;
 }
 
 export interface AuditUserSystem {

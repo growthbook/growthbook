@@ -1,7 +1,9 @@
+import { resolveExposureQueryForAnalysis } from "shared/util";
 import type { QueryRunnerFailureCause } from "shared/types/query";
 import {
   ExperimentMetricInterface,
   getFactMetricFactTableIds,
+  isFactCompoundMetric,
   isFactFunnelMetric,
   isFactMetric,
   isRatioMetric,
@@ -22,7 +24,9 @@ import {
 import { ApiReqContext } from "back-end/types/api";
 import {
   errorSnapshotIfStillRunning,
+  finalizeSnapshotIfRunning,
   findSnapshotById,
+  getSnapshotStatusById,
   updateSnapshot,
 } from "back-end/src/models/ExperimentSnapshotModel";
 import { getIncrementalRefreshMetricSources } from "back-end/src/queryRunners/ExperimentIncrementalRefreshQueryRunner";
@@ -42,17 +46,26 @@ import { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import { FactTableMap } from "back-end/src/models/FactTableModel";
 import { updateReport } from "back-end/src/models/ReportModel";
 import { parseDimension } from "back-end/src/services/experiments";
+import {
+  markDimensionFindingsFailedForBreakdown,
+  promoteDimensionFindingsForBreakdown,
+  recordDimensionFindingsForBreakdown,
+} from "back-end/src/enterprise/services/dimensionFindings";
+import {
+  cancelExperimentSnapshot,
+  SNAPSHOT_INTERRUPTED_ERROR,
+} from "back-end/src/services/snapshotCancellation";
 import { analyzeExperimentResults } from "back-end/src/services/stats";
 import { assertIncrementalRefreshPrerequisites } from "back-end/src/enterprise/services/data-pipeline";
 import { ExperimentIncrementalPipelineRequiresFullRefreshError } from "back-end/src/util/errors";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
+import { QueryRunner } from "./QueryRunner";
 import {
-  QueryRunner,
   QueryMap,
   ProcessedRowsType,
   RowsType,
   StartQueryParams,
-} from "./QueryRunner";
+} from "./QueryExecutor";
 import { SnapshotResult } from "./ExperimentResultsQueryRunner";
 
 export type ExperimentIncrementalRefreshExploratoryQueryParams = {
@@ -94,10 +107,10 @@ export const startExperimentIncrementalRefreshExploratoryQueries = async (
     throw new Error("Exposure query not found");
   }
 
-  const resolvedExposureQuery = {
-    query: exposureQuery.query,
-    userIdType: exposureQuery.userIdType,
-  };
+  const resolvedExposureQuery = resolveExposureQueryForAnalysis(
+    exposureQuery,
+    snapshotSettings.exposureQueryIdentifierType,
+  );
 
   // Only include metrics tied to this experiment, which is governed by the snapshotSettings.metricSettings
   // after the introduction of metric slices
@@ -193,6 +206,7 @@ export const startExperimentIncrementalRefreshExploratoryQueries = async (
   const metricSourceGroups = getIncrementalRefreshMetricSources({
     metrics: factMetrics,
     existingMetricSources: existingSources ?? [],
+    extendExistingSources: false,
     integration,
     snapshotSettings,
   });
@@ -250,7 +264,7 @@ export const startExperimentIncrementalRefreshExploratoryQueries = async (
     // data is fully present in this FT. Cross-FT ratios and multifact
     // funnels are handled in dedicated passes below.
     const sameFtMetrics = group.metrics.filter((m) => {
-      if (isFactFunnelMetric(m)) {
+      if (isFactFunnelMetric(m) || isFactCompoundMetric(m)) {
         const ftIds = [...new Set(getFactMetricFactTableIds(m))];
         return ftIds.length === 1;
       }
@@ -313,6 +327,7 @@ export const startExperimentIncrementalRefreshExploratoryQueries = async (
             queryMetadata,
           ),
         ),
+        metadata: { factTableIds: [group.factTableId] },
         queryType: "experimentIncrementalRefreshStatistics",
       });
       queries.push(statisticsQuery);
@@ -382,6 +397,9 @@ export const startExperimentIncrementalRefreshExploratoryQueries = async (
           queryMetadata,
         ),
       ),
+      metadata: {
+        factTableIds: subGroup.pipelines.map((p) => p.group.factTableId),
+      },
       queryType: "experimentIncrementalRefreshStatistics",
     });
     queries.push(multiSourceStatsQuery);
@@ -406,7 +424,7 @@ export class ExperimentIncrementalRefreshExploratoryQueryRunner extends QueryRun
 
   protected override onHeartbeat(): void {
     this.context.models.incrementalRefresh
-      .touchLockHeartbeat(this.model.experiment, this.model.id)
+      .touchReaderHeartbeat(this.model.experiment, this.model.id)
       .catch((e) =>
         this.context.logger.warn(
           e,
@@ -463,11 +481,45 @@ export class ExperimentIncrementalRefreshExploratoryQueryRunner extends QueryRun
       this.context,
       {
         ...params,
-        asOf: this.model.sourceSnapshotDateCreated,
+        // Judge in-progress conversions against the same data end as the
+        // Overall Results; breakdowns older than the field fall back to its
+        // run time.
+        asOf:
+          this.model.sourceSnapshotEndDate ??
+          this.model.sourceSnapshotDateCreated,
       },
       this.integration,
       this.startQuery.bind(this),
     );
+  }
+
+  // A writer that cleared this run's reader entry while its queries were
+  // starting saw an empty query list and cancelled none of them, so finish
+  // that cancel here, before a refresh pass can conclude the run itself.
+  protected override async beforeFirstRefresh(): Promise<void> {
+    if (
+      this.model.status === "running" &&
+      !(await this.context.models.incrementalRefresh.isLockedBySnapshotId(
+        this.model.experiment,
+        this.model.id,
+      ))
+    ) {
+      await cancelExperimentSnapshot(this.context, this.model, {
+        interruptedByWriter: true,
+      });
+      // This cancel concludes the snapshot without going through updateModel,
+      // so the entry is recorded here rather than left pending.
+      await markDimensionFindingsFailedForBreakdown({
+        context: this.context,
+        snapshot: this.model,
+        error: SNAPSHOT_INTERRUPTED_ERROR,
+      }).catch((e) =>
+        this.context.logger.warn(
+          e,
+          "Failed to mark dimension findings failed on interrupted breakdown",
+        ),
+      );
+    }
   }
 
   // largely copied from ExperimentResultsQueryRunner
@@ -479,6 +531,7 @@ export class ExperimentIncrementalRefreshExploratoryQueryRunner extends QueryRun
         analysisSettings: this.model.analyses.map((a) => a.settings),
         variationNames: this.variationNames,
         metricMap: this.metricMap,
+        isStandaloneBreakdown: true,
       });
 
     const result: SnapshotResult = {
@@ -543,6 +596,16 @@ export class ExperimentIncrementalRefreshExploratoryQueryRunner extends QueryRun
             "Failed to release incremental refresh lock on shutdown error",
           ),
         );
+      await markDimensionFindingsFailedForBreakdown({
+        context: this.context,
+        snapshot: this.model,
+        error,
+      }).catch((e) =>
+        this.context.logger.warn(
+          e,
+          "Failed to mark dimension findings failed on shutdown error",
+        ),
+      );
     }
   }
 
@@ -573,26 +636,9 @@ export class ExperimentIncrementalRefreshExploratoryQueryRunner extends QueryRun
             ? "error"
             : "success",
     };
-    await updateSnapshot({
-      context: this.context,
-      id: this.model.id,
-      updates,
-      failureCause,
-      conclusion: { concludedBy: this.concludedBy },
-      experimentUpdateExecutionLogger: this.experimentUpdateExecutionLogger,
-    });
-    if (
-      this.model.report &&
-      ["failed", "partially-succeeded", "succeeded"].includes(status)
-    ) {
-      await updateReport(this.model.organization, this.model.report, {
-        snapshot: this.model.id,
-      });
-    }
+    // updates, not this.model, carries the results this run just produced.
+    const updated = { ...this.model, ...updates };
 
-    // Release the incremental refresh lock on any terminal status. This runner
-    // acquires the lock (see createSnapshotFromPlan) so that it does not read
-    // the shared pipeline tables while an incremental refresh is mutating them.
     if (updates.status !== "running") {
       await this.context.models.incrementalRefresh
         .releaseLock(this.model.experiment, this.model.id)
@@ -604,9 +650,73 @@ export class ExperimentIncrementalRefreshExploratoryQueryRunner extends QueryRun
         );
     }
 
-    return {
-      ...this.model,
-      ...updates,
+    if (
+      (await getSnapshotStatusById(this.context, this.model.id)) !== "running"
+    ) {
+      this.context.logger.warn(
+        { snapshotId: this.model.id, status: updates.status },
+        "Breakdown no longer owns its snapshot; discarding its results",
+      );
+      return updated;
+    }
+
+    // Findings straddle the claim below: the rows are stored first so they are
+    // durable before the update can look finished, and published afterwards so
+    // only a breakdown that owns its snapshot can surface them.
+    if (updates.status !== "running") {
+      await recordDimensionFindingsForBreakdown({
+        context: this.context,
+        snapshot: updated,
+        metricMap: this.metricMap,
+        status: updates.status,
+        error,
+        cancelled: failureCause === "cancelled",
+      }).catch((e) =>
+        this.context.logger.warn(e, "Failed to record dimension findings"),
+      );
+    }
+
+    const args = {
+      context: this.context,
+      id: this.model.id,
+      updates,
+      failureCause,
+      conclusion: { concludedBy: this.concludedBy },
+      experimentUpdateExecutionLogger: this.experimentUpdateExecutionLogger,
     };
+    let claimed = true;
+    if (updates.status === "running") {
+      await updateSnapshot(args);
+    } else {
+      claimed = await finalizeSnapshotIfRunning(args);
+    }
+
+    if (!claimed) {
+      this.context.logger.warn(
+        { snapshotId: this.model.id, status: updates.status },
+        "Breakdown was concluded elsewhere; leaving its stored status alone",
+      );
+      return updated;
+    }
+
+    if (updates.status === "success") {
+      await promoteDimensionFindingsForBreakdown({
+        context: this.context,
+        snapshot: updated,
+      }).catch((e) =>
+        this.context.logger.warn(e, "Failed to publish dimension findings"),
+      );
+    }
+
+    if (
+      this.model.report &&
+      ["failed", "partially-succeeded", "succeeded"].includes(status)
+    ) {
+      await updateReport(this.model.organization, this.model.report, {
+        snapshot: this.model.id,
+      });
+    }
+
+    return updated;
   }
 }

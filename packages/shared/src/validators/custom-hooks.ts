@@ -8,13 +8,36 @@ export const hooks = [
   "validateConfig",
   "validateConfigRevision",
   "validateExperiment",
+  "validateSdkConnection",
+  "validateSdkConnectionRevision",
 ] as const;
+
+// What a Feature Flag hook can read beyond the flag itself, by naming it.
+export const FEATURE_HOOK_CONTEXT_ARGS = [
+  "attributes",
+  "savedGroups",
+  "prerequisites",
+  "dependents",
+  "dependentExperiments",
+] as const;
+
+export type FeatureHookContextArg = (typeof FEATURE_HOOK_CONTEXT_ARGS)[number];
+
+// `feature.prerequisites` reads a property; `...prerequisites` names the argument.
+export function featureHookContextArgsUsed(
+  code: string,
+): FeatureHookContextArg[] {
+  return FEATURE_HOOK_CONTEXT_ARGS.filter((name) =>
+    new RegExp(`(?<![\\w$])(?<!(?<!\\.\\.)\\.)${name}\\b`).test(code),
+  );
+}
 
 // Resource types a hook can be scoped to via entityType/entityId.
 export const customHookEntityTypes = [
   "feature",
   "config",
   "experiment",
+  "sdkConnection",
 ] as const;
 
 export const customHookValidator = z
@@ -51,6 +74,15 @@ export const hookEntityType: Record<CustomHookType, CustomHookEntityType> = {
   validateConfig: "config",
   validateConfigRevision: "config",
   validateExperiment: "experiment",
+  validateSdkConnection: "sdkConnection",
+  validateSdkConnectionRevision: "sdkConnection",
+};
+
+export const customHookEntityNoun: Record<CustomHookEntityType, string> = {
+  feature: "Feature Flag",
+  config: "Config",
+  experiment: "experiment",
+  sdkConnection: "SDK Connection",
 };
 
 // External REST API. Validators carry the OpenAPI route metadata.
@@ -83,7 +115,7 @@ export const apiCustomHookValidator = namedSchema(
       entityId: z
         .string()
         .describe(
-          "The scoped resource: a feature id, or a config key. A config-scoped hook always runs for that config and every config that inherits from it (via parent/extends, transitively).",
+          "The scoped resource: a feature id, an experiment id, an SDK Connection id, or a config key. A config-scoped hook always runs for that config and every config that inherits from it (via parent/extends, transitively).",
         )
         .optional(),
       incrementalChangesOnly: z
@@ -136,7 +168,7 @@ const updateCustomHookApiBody = z
       .string()
       .nullable()
       .describe(
-        "The scoped resource: a feature id, or a config key. Pass null (with entityType: null) to clear the scope; omit to leave unchanged.",
+        "The scoped resource: a feature id, an experiment id, an SDK Connection id, or a config key. Pass null (with entityType: null) to clear the scope; omit to leave unchanged.",
       )
       .optional(),
     incrementalChangesOnly: z.boolean().optional(),
@@ -200,6 +232,7 @@ export const revertCustomHookValidator = {
   paramsSchema: customHookIdParams,
   responseSchema: apiCustomHookResponse,
   summary: "Revert a custom hook to a previous version",
+  confirmation: ["customHook.edit"] as const,
   operationId: "revertCustomHook",
   tags: ["custom-hooks"],
   method: "post" as const,
@@ -244,6 +277,7 @@ export const postCustomHookValidator = {
   paramsSchema: z.never(),
   responseSchema: apiCustomHookResponse,
   summary: "Create a single custom hook",
+  confirmation: ["customHook.create"] as const,
   operationId: "postCustomHook",
   tags: ["custom-hooks"],
   method: "post" as const,
@@ -263,6 +297,7 @@ export const updateCustomHookValidator = {
   paramsSchema: customHookIdParams,
   responseSchema: apiCustomHookResponse,
   summary: "Partially update a single custom hook",
+  confirmation: ["customHook.edit"] as const,
   operationId: "updateCustomHook",
   tags: ["custom-hooks"],
   method: "post" as const,
@@ -279,6 +314,7 @@ export const deleteCustomHookValidator = {
   paramsSchema: customHookIdParams,
   responseSchema: z.object({ deletedId: z.string() }).strict(),
   summary: "Delete a single custom hook",
+  confirmation: ["customHook.delete"] as const,
   operationId: "deleteCustomHook",
   tags: ["custom-hooks"],
   method: "delete" as const,
@@ -295,7 +331,7 @@ export const testCustomHookValidator = {
       functionArgs: z
         .record(z.string(), z.unknown())
         .describe(
-          "Arguments exposed to the function as named globals (e.g. `feature`, `config`, `revision`)",
+          "Arguments exposed to the function as named globals (e.g. `feature`, `config`, `revision`, `sdkConnection`, `sdkWebhooks`). A Feature Flag hook that reads `attributes`, `savedGroups`, `prerequisites`, `dependents` or `dependentExperiments` needs them here too.",
         )
         .optional(),
       originalFunctionArgs: z
@@ -304,8 +340,8 @@ export const testCustomHookValidator = {
           "State before the change. When supplied, the hook also runs against it and Incremental Changes Only suppression is applied to the result.",
         )
         .optional(),
-      // Authorization scope only — a feature-scoped test is authorized against
-      // that feature instead of the org-level manageCustomHooks permission.
+      // Authorization scope only — a feature- or experiment-scoped test is
+      // authorized against that entity instead of the org-level manageCustomHooks permission.
       entityType: z.enum(customHookEntityTypes).optional(),
       entityId: z.string().optional(),
     })
@@ -334,6 +370,7 @@ export const testCustomHookValidator = {
     })
     .strict(),
   summary: "Dry-run hook code in the sandbox",
+  confirmation: [],
   operationId: "testCustomHook",
   tags: ["custom-hooks"],
   method: "post" as const,
@@ -346,3 +383,14 @@ export const testCustomHookValidator = {
     },
   },
 };
+
+// What a revision hook is told about the revision itself. Named fields only: a
+// whole revision also carries the entity's snapshot, which can hold secrets.
+export const HOOK_REVISION_FIELDS = [
+  "version",
+  "status",
+  "title",
+  "comment",
+  "authorId",
+  "contributors",
+] as const;

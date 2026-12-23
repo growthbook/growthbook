@@ -12,7 +12,8 @@ import {
 import { snapToUtcDayStart } from "shared/dates";
 import { AggregatedFactTableKey } from "back-end/src/models/AggregatedFactTableModel";
 import { rawWatermark } from "back-end/src/integrations/sql/primitives/watermark";
-import { QueryRunner, QueryMap } from "./QueryRunner";
+import { QueryRunner } from "./QueryRunner";
+import { QueryMap } from "./QueryExecutor";
 
 export const AGGREGATED_FACT_TABLE_PREFIX = "gb_aggregated";
 
@@ -313,6 +314,7 @@ export class AggregatedFactTableQueryRunner extends QueryRunner<
             setExternalId,
             queryMetadata,
           ),
+        metadata: { factTableIds: [factTable.id] },
         queryType: "aggregatedFactTableDrop",
       });
       queries.push(dropQuery);
@@ -328,6 +330,7 @@ export class AggregatedFactTableQueryRunner extends QueryRunner<
             setExternalId,
             queryMetadata,
           ),
+        metadata: { factTableIds: [factTable.id] },
         queryType: "aggregatedFactTableCreate",
       });
       queries.push(createQuery);
@@ -432,6 +435,7 @@ export class AggregatedFactTableQueryRunner extends QueryRunner<
               ),
             );
         },
+        metadata: { factTableIds: [factTable.id] },
         queryType: "aggregatedFactTableInsertData",
       });
       queries.push(insertQuery);
@@ -485,6 +489,7 @@ export class AggregatedFactTableQueryRunner extends QueryRunner<
           );
         }
       },
+      metadata: { factTableIds: [factTable.id] },
       queryType: "aggregatedFactTableMaxTimestamp",
     });
     queries.push(maxTimestampQuery);

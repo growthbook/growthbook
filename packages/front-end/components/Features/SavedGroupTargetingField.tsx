@@ -5,7 +5,6 @@ import React, { useEffect } from "react";
 import { Box, Flex, IconButton, Separator } from "@radix-ui/themes";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
-import Badge from "@/ui/Badge";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import SelectField from "@/components/Forms/SelectField";
 import MultiSelectField from "@/ui/MultiSelectField";
@@ -15,7 +14,11 @@ import LargeSavedGroupPerformanceWarning, {
 import Link from "@/ui/Link";
 import { formatSavedGroupOptionLabel } from "@/components/Features/SavedGroupOptionTooltip";
 import RadioGroup from "@/ui/RadioGroup";
-import Callout from "@/ui/Callout";
+import RemoteGroupNotLoadedWarning from "@/components/SavedGroups/RemoteGroupNotLoadedWarning";
+import {
+  describeRowWarning,
+  getSavedGroupTargetingWarnings,
+} from "@/services/conditionWarnings";
 import {
   TargetingConditionsCard,
   ConditionRow,
@@ -40,6 +43,7 @@ export interface Props {
   onRemoveEffect?: () => void;
   setModeLabel?: string;
   removeModeLabel?: string;
+  hidePerformanceTip?: boolean;
 }
 
 export default function SavedGroupTargetingField({
@@ -58,6 +62,7 @@ export default function SavedGroupTargetingField({
   onRemoveEffect,
   setModeLabel,
   removeModeLabel,
+  hidePerformanceTip,
 }: Props) {
   const { savedGroups, getSavedGroupById } = useDefinitions();
 
@@ -129,7 +134,7 @@ export default function SavedGroupTargetingField({
     label: s.groupName,
   }));
 
-  const conflicts = getSavedGroupTargetingConflicts(value);
+  const warnings = getSavedGroupTargetingWarnings(value);
 
   if (showAddRemoveSelector && addRemoveValue === "remove") {
     return (
@@ -212,26 +217,14 @@ export default function SavedGroupTargetingField({
       {/* Outside the branch above: `label` has a default, so every call site
           takes the first one. The warning renders itself away when there is
           nothing to say. */}
-      <LargeSavedGroupPerformanceWarning
-        {...largeSavedGroupSupport}
-        type={targetsConditionGroup ? "condition" : "list"}
-      />
+      {!hidePerformanceTip && (
+        <LargeSavedGroupPerformanceWarning
+          {...largeSavedGroupSupport}
+          type={targetsConditionGroup ? "condition" : "list"}
+        />
+      )}
       {addRemoveSelector}
       <Box>
-        {conflicts.length > 0 && (
-          <Callout status="error" mb="3">
-            <Text weight="semibold">Error:</Text> You have a conflict in your
-            rules with the following groups:{" "}
-            {conflicts.map((c) => (
-              <Badge
-                key={c}
-                label={getSavedGroupById(c)?.groupName || c}
-                color="red"
-                mr="1"
-              />
-            ))}
-          </Callout>
-        )}
         <TargetingConditionsCard
           targetingType="group"
           total={value.length}
@@ -254,111 +247,124 @@ export default function SavedGroupTargetingField({
           }
         >
           <>
-            {value.map((v, i) => (
-              <React.Fragment key={i}>
-                {i > 0 && (
-                  <Separator
-                    style={{
-                      width: "100%",
-                      backgroundColor: "var(--slate-a3)",
-                    }}
-                  />
-                )}
-                <ConditionRow
-                  prefixSlot={
-                    slimMode ? undefined : (
-                      <ConditionRowLabel label={i === 0 ? "IF IN" : "AND"} />
-                    )
-                  }
-                  attributeSlot={
-                    <SelectField
-                      size="legacy"
-                      disabled={locked}
-                      value={v.match}
-                      onChange={(match) => {
-                        const newValue = [...value];
-                        newValue[i] = { ...v };
-                        newValue[i].match = match as "all" | "any" | "none";
-                        setValue(newValue);
+            {value.map((v, i) => {
+              const warning = warnings.get(i);
+              const isConflict = warning?.type === "conflict";
+              const warningText =
+                warning &&
+                describeRowWarning(
+                  warning,
+                  i,
+                  "condition",
+                  (ids) =>
+                    `members of ${ids
+                      .map((id) => getSavedGroupById(id)?.groupName || id)
+                      .join(", ")}`,
+                );
+              return (
+                <React.Fragment key={i}>
+                  {i > 0 && (
+                    <Separator
+                      style={{
+                        width: "100%",
+                        backgroundColor: "var(--slate-a3)",
                       }}
-                      sort={false}
-                      options={[
-                        { value: "any", label: "any of" },
-                        { value: "all", label: "all of" },
-                        { value: "none", label: "none of" },
-                      ]}
                     />
-                  }
-                  valueSlot={
-                    <MultiSelectField
-                      legacyHeight
-                      disabled={locked}
-                      value={v.ids}
-                      onChange={(ids) => {
-                        const newValue = [...value];
-                        newValue[i] = { ...v };
-                        newValue[i].ids = ids;
-                        setValue(newValue);
-                      }}
-                      options={options}
-                      formatOptionLabel={formatSavedGroupOptionLabel}
-                      valueTitles={false}
-                      required
-                      placeholder="Select groups..."
-                      closeMenuOnSelect={true}
-                    />
-                  }
-                  removeSlot={
-                    <Tooltip content="Remove group">
-                      <IconButton
-                        type="button"
-                        color="gray"
-                        variant="ghost"
-                        radius="full"
-                        size="1"
+                  )}
+                  <ConditionRow
+                    prefixSlot={
+                      slimMode ? undefined : (
+                        <ConditionRowLabel label={i === 0 ? "IF IN" : "AND"} />
+                      )
+                    }
+                    error={isConflict ? warningText : undefined}
+                    warning={isConflict ? undefined : warningText}
+                    attributeSlot={
+                      <SelectField
+                        size="legacy"
                         disabled={locked}
-                        onClick={() => {
-                          if (showAddRemoveSelector && value.length === 1) {
-                            if (onRemoveEffect) {
-                              onRemoveEffect();
-                            } else {
-                              onAddRemoveValueChange?.("remove");
-                            }
-                            return;
-                          }
-                          const newValue = value.filter((_, idx) => idx !== i);
+                        outlineStyle={
+                          isConflict ? "error" : warning ? "warning" : undefined
+                        }
+                        value={v.match}
+                        onChange={(match) => {
+                          const newValue = [...value];
+                          newValue[i] = { ...v };
+                          newValue[i].match = match as "all" | "any" | "none";
                           setValue(newValue);
                         }}
-                      >
-                        <PiXBold size={16} />
-                      </IconButton>
-                    </Tooltip>
-                  }
-                />
-              </React.Fragment>
-            ))}
+                        sort={false}
+                        options={[
+                          { value: "any", label: "any of" },
+                          { value: "all", label: "all of" },
+                          { value: "none", label: "none of" },
+                        ]}
+                      />
+                    }
+                    valueSlot={
+                      <Box style={{ flexBasis: "100%", minWidth: 0 }}>
+                        <MultiSelectField
+                          legacyHeight
+                          disabled={locked}
+                          value={v.ids}
+                          onChange={(ids) => {
+                            const newValue = [...value];
+                            newValue[i] = { ...v };
+                            newValue[i].ids = ids;
+                            setValue(newValue);
+                          }}
+                          options={options}
+                          formatOptionLabel={formatSavedGroupOptionLabel}
+                          required
+                          placeholder="Select groups..."
+                          closeMenuOnSelect={true}
+                        />
+                        {v.match === "none" &&
+                          v.ids.map((id) => (
+                            <RemoteGroupNotLoadedWarning
+                              key={id}
+                              groupId={id}
+                            />
+                          ))}
+                      </Box>
+                    }
+                    removeSlot={
+                      <Tooltip content="Remove group">
+                        <IconButton
+                          type="button"
+                          color="gray"
+                          variant="ghost"
+                          radius="full"
+                          size="1"
+                          disabled={locked}
+                          onClick={() => {
+                            if (showAddRemoveSelector && value.length === 1) {
+                              if (onRemoveEffect) {
+                                onRemoveEffect();
+                              } else {
+                                onAddRemoveValueChange?.("remove");
+                              }
+                              return;
+                            }
+                            const newValue = value.filter(
+                              (_, idx) => idx !== i,
+                            );
+                            setValue(newValue);
+                          }}
+                        >
+                          <PiXBold size={16} />
+                        </IconButton>
+                      </Tooltip>
+                    }
+                  />
+                </React.Fragment>
+              );
+            })}
           </>
         </TargetingConditionsCard>
       </Box>
     </Box>
   );
-}
-
-export function getSavedGroupTargetingConflicts(
-  savedGroups: SavedGroupTargeting[],
-): string[] {
-  const required = new Set<string>();
-  const excluded = new Set<string>();
-  savedGroups.forEach((rule) => {
-    if (rule.match === "all" || rule.match === "any") {
-      rule.ids.forEach((id) => required.add(id));
-    } else if (rule.match === "none") {
-      rule.ids.forEach((id) => excluded.add(id));
-    }
-  });
-
-  // If there's an overlap between required and excluded groups, there's a conflict
-  return Array.from(required).filter((id) => excluded.has(id));
 }
 
 export function validateSavedGroupTargeting(
@@ -370,7 +376,8 @@ export function validateSavedGroupTargeting(
     throw new Error("Cannot have empty Saved Group targeting rules.");
   }
 
-  if (getSavedGroupTargetingConflicts(savedGroups).length > 0) {
+  const warnings = [...getSavedGroupTargetingWarnings(savedGroups).values()];
+  if (warnings.some(({ type }) => type === "conflict")) {
     throw new Error(
       "Please fix conflicts in your Saved Group rules before saving",
     );

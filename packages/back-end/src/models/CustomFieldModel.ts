@@ -11,6 +11,10 @@ import {
 import { CustomFieldSection } from "shared/types/custom-fields";
 import { defineCustomApiHandler } from "back-end/src/api/apiModelHandlers";
 import { queueSDKPayloadRefresh } from "back-end/src/services/features";
+import {
+  arePhaseCustomFieldsEnabled,
+  getPhaseSectionError,
+} from "back-end/src/util/custom-fields";
 import { getEnvironmentIdsFromOrg } from "back-end/src/services/organizations";
 import {
   customFieldApiSpec,
@@ -188,6 +192,16 @@ export class CustomFieldModel extends BaseClass {
     });
   }
 
+  private assertValidPhaseSection(
+    field: Parameters<typeof getPhaseSectionError>[0],
+  ) {
+    const error = getPhaseSectionError(
+      field,
+      arePhaseCustomFieldsEnabled(this.context.org),
+    );
+    if (error) this.context.throwBadRequestError(error);
+  }
+
   public async addCustomField(
     customField: Omit<
       CustomField,
@@ -199,12 +213,17 @@ export class CustomFieldModel extends BaseClass {
         "Custom field keys can only include lowercase letters, numbers, hyphens, and underscores.",
       );
     }
+    this.assertValidPhaseSection({
+      sections: customField.sections,
+      previousSections: [],
+      required: customField.required,
+    });
 
     const newCustomField = {
       active: true,
       ...customField,
       projects: (customField.projects ?? []).filter((p) => p !== ""),
-      creator: this.context.userId,
+      creator: this.context.actingUserId,
       dateCreated: new Date(),
       dateUpdated: new Date(),
     };
@@ -252,6 +271,11 @@ export class CustomFieldModel extends BaseClass {
     const newName = customFieldUpdates.name ?? currentField.name;
     const newSections =
       customFieldUpdates.sections ?? currentField.sections ?? [];
+    this.assertValidPhaseSection({
+      sections: newSections,
+      previousSections: currentField.sections ?? [],
+      required: customFieldUpdates.required ?? currentField.required,
+    });
     const nameConflict = existing.fields.find(
       (f) =>
         f.id !== customFieldId &&

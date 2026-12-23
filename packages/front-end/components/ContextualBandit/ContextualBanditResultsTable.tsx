@@ -1,12 +1,12 @@
 // TODO(holdout-v1.5): attach holdout-vs-bandit comparison view and EDF recommendations here.
-import { ReactNode, useMemo, useState } from "react";
-import { Box, Flex, SegmentedControl } from "@radix-ui/themes";
-import { startCase } from "lodash";
+import { Fragment, ReactNode, useEffect, useMemo, useState } from "react";
+import { Box, Flex } from "@radix-ui/themes";
 import { getValidDate } from "shared/dates";
 import { ApiContextualBanditInterface } from "shared/validators";
 import {
   expandMetricGroups,
   conditionFromLeafClauses,
+  classifyUnknownVariations,
   getMetricLink,
   isActiveVariation,
   isDeactivatedVariation,
@@ -14,9 +14,12 @@ import {
 import type {
   ContextualBanditResultsLeaf,
   ContextualLeafClause,
+  UnknownVariationCause,
 } from "shared/experiments";
+import { getUnitDisplayName } from "@/services/experiments";
 import Text from "@/ui/Text";
 import Callout from "@/ui/Callout";
+import { DocLink } from "@/components/DocLink";
 import HelperText from "@/ui/HelperText";
 import Metadata from "@/ui/Metadata";
 import Heading from "@/ui/Heading";
@@ -24,11 +27,13 @@ import Heatmap, { HeatmapColumn, HeatmapRow } from "@/ui/Heatmap";
 import VariationNumber from "@/ui/VariationNumber";
 import OutdatedBadge from "@/components/OutdatedBadge";
 import Tooltip from "@/ui/Tooltip";
+import SegmentedControl from "@/ui/SegmentedControl";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { getExperimentMetricFormatter } from "@/services/metrics";
 import { useCurrency } from "@/hooks/useCurrency";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
-import { useContextualBanditResults } from "@/hooks/useContextualBandits";
+import { useContextualBanditSnapshot } from "@/components/ContextualBandit/ContextualBanditSnapshotProvider";
+import StatusErrorCallout from "@/components/ContextualBandit/StatusErrorCallout";
 import { useContextualBanditQueries } from "@/hooks/useContextualBanditQueries";
 import ConditionDisplay from "@/components/Features/ConditionDisplay";
 import ContextualBanditAttributeTable from "@/components/ContextualBandit/ContextualBanditAttributeTable";
@@ -126,6 +131,67 @@ function formatModeValue(value: number, mode: ComparisonMode): string {
   }).format(value);
 }
 
+function CommaCodeList({ vals }: { vals: string[] }) {
+  return (
+    <>
+      {vals.map((v, i) => (
+        <Fragment key={v}>
+          {i > 0 && ", "}
+          <code>{v}</code>
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
+function unknownVariationHint(cause: UnknownVariationCause): ReactNode {
+  switch (cause.kind) {
+    case "empty":
+      return (
+        <>
+          is <code>NULL</code> or blank; return a configured variation key
+          instead.
+        </>
+      );
+    case "caseOrWhitespace":
+      return (
+        <>
+          differs only in case or whitespace from the key{" "}
+          <code>{cause.expectedKey}</code> — the match is exact and
+          case-sensitive.
+        </>
+      );
+    case "growthbookId":
+      return cause.expectedKey ? (
+        <>
+          is a GrowthBook variation id; return the key{" "}
+          <code>{cause.expectedKey}</code> instead.
+        </>
+      ) : (
+        <>
+          is a GrowthBook variation id (<code>var_…</code>); return the
+          variation key instead.
+        </>
+      );
+    case "index":
+      return cause.expectedKey !== undefined ? (
+        <>
+          looks like a 0-based index; return the key{" "}
+          <code>{cause.expectedKey}</code> instead.
+        </>
+      ) : (
+        <>looks like a 0-based index; return the variation key instead.</>
+      );
+    case "unrecognized":
+      return (
+        <>
+          isn&apos;t one of the keys listed above; check for a typo or a removed
+          variation.
+        </>
+      );
+  }
+}
+
 function SectionHeading({
   title,
   description,
@@ -172,7 +238,18 @@ export default function ContextualBanditResultsTable({
     refresh,
     cancel,
     refreshError,
-  } = useContextualBanditResults(cb.id);
+    statusError,
+    mutate: refetchSnapshot,
+    refreshStatus,
+  } = useContextualBanditSnapshot();
+
+  // Radix unmounts inactive tabs, so this runs each time the Results tab opens.
+  // Refresh the cheap status to catch a run that completed while idle (the
+  // provider only polls while a run is in progress); a newer success then
+  // triggers the heavy results fetch automatically.
+  useEffect(() => {
+    void refreshStatus();
+  }, [refreshStatus]);
 
   const datasource = cb.datasource ? getDatasourceById(cb.datasource) : null;
   const { contextualBanditQueriesMap } = useContextualBanditQueries(
@@ -181,9 +258,7 @@ export default function ContextualBanditResultsTable({
   const userIdType = contextualBanditQueriesMap.get(
     cb.contextualBanditQueryId,
   )?.userIdType;
-  const unitDisplayName = userIdType
-    ? startCase(userIdType.split("_").join(" ")) + "s"
-    : "Units";
+  const unitDisplayName = getUnitDisplayName(userIdType);
 
   const goalMetric = cb.decisionMetric
     ? getExperimentMetricById(cb.decisionMetric)
@@ -316,6 +391,13 @@ export default function ContextualBanditResultsTable({
     !hasTableData && (loading || isValidating || isSnapshotRunning)
       ? null
       : getResultsNotice(hasTableData, isExploring);
+
+  const unknownVariations = results?.unknownVariations ?? [];
+  const configuredKeys = cb.variations.map((v) => v.key);
+  const unknownVariationCauses = classifyUnknownVariations(
+    unknownVariations,
+    cb.variations,
+  );
 
   const comparisonColumns: HeatmapColumn[] = useMemo(
     () =>
@@ -464,10 +546,51 @@ export default function ContextualBanditResultsTable({
         </Callout>
       ) : null}
 
+      {unknownVariationCauses.length > 0 ? (
+        <Callout status="warning" mb="3">
+          The assignment query returned {unknownVariationCauses.length}{" "}
+          <code>variation_id</code>{" "}
+          {unknownVariationCauses.length === 1
+            ? "value that matches"
+            : "values that match"}{" "}
+          no configured variation key (<CommaCodeList vals={configuredKeys} />
+          ). Rows with an unrecognized <code>variation_id</code> are dropped, so
+          affected variations show 0 {unitDisplayName.toLowerCase()}.
+          <Box asChild mt="2" mb="0">
+            <ul>
+              {unknownVariationCauses.map((cause) => (
+                <li key={cause.value}>
+                  {cause.kind === "empty" ? (
+                    <Text fontStyle="italic">(empty value)</Text>
+                  ) : (
+                    <code>{cause.value}</code>
+                  )}{" "}
+                  {unknownVariationHint(cause)}
+                </li>
+              ))}
+            </ul>
+          </Box>
+          <Text as="div" mt="2">
+            Map <code>variation_id</code> to your variation keys in the query.{" "}
+            <DocLink docSection="contextualBanditsAssignmentQuery">
+              Learn more
+            </DocLink>
+            .
+          </Text>
+        </Callout>
+      ) : null}
+
       {refreshError ? (
         <Callout status="error" mb="3">
           {refreshError}
         </Callout>
+      ) : null}
+
+      {statusError ? (
+        <StatusErrorCallout
+          error={statusError}
+          onRetry={() => refetchSnapshot()}
+        />
       ) : null}
 
       {hasTableData ? (
@@ -522,20 +645,17 @@ export default function ContextualBanditResultsTable({
                 sizes by bandit group.
               </Text>
             </Box>
-            <SegmentedControl.Root
-              size="1"
-              value={mode}
-              onValueChange={(value) => setMode(value as ComparisonMode)}
+            <SegmentedControl
+              size="normal"
               aria-label="Comparison value type"
-            >
-              <SegmentedControl.Item value="weights">
-                Weights
-              </SegmentedControl.Item>
-              <SegmentedControl.Item value="means">Means</SegmentedControl.Item>
-              <SegmentedControl.Item value="units">
-                {unitDisplayName}
-              </SegmentedControl.Item>
-            </SegmentedControl.Root>
+              value={mode}
+              setValue={setMode}
+              options={[
+                { value: "weights", label: "Weights" },
+                { value: "means", label: "Means" },
+                { value: "units", label: unitDisplayName },
+              ]}
+            />
           </Flex>
 
           <Heatmap

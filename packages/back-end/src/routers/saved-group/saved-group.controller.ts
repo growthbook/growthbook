@@ -1,6 +1,8 @@
 import { NO_ENVIRONMENT_BINDING } from "shared/permissions";
+import { z } from "zod";
+import { MAX_SAVED_GROUP_DESCRIPTION_LENGTH } from "shared/constants";
 import type { Response } from "express";
-import { isEqual } from "lodash";
+import { isEqual, omit } from "lodash";
 import {
   draftValuesEqual,
   formatByteSizeString,
@@ -13,6 +15,7 @@ import {
   SavedGroupWithoutValues,
   CreateSavedGroupProps,
   UpdateSavedGroupProps,
+  SavedGroupMetadata,
 } from "shared/types/saved-group";
 import {
   Revision,
@@ -21,6 +24,14 @@ import {
   normalizeProposedChanges,
 } from "shared/enterprise";
 import { DraftConflict } from "shared/types/draft-conflict";
+import {
+  paginationQueryFields,
+  type ApiSavedGroupUpload,
+  type SavedGroupWarehouseImportResponse,
+  type SavedGroupWarehouseImportSource,
+  type SavedGroupUploadDetails,
+} from "shared/validators";
+import { findAllReferencedSavedGroupIds } from "shared/sdk-versioning";
 import {
   canStageArchiveDraft,
   canWriteArchiveIntoDraft,
@@ -31,8 +42,25 @@ import {
 } from "back-end/src/revisions/landingSequence";
 import { holdsMoveDestination } from "back-end/src/revisions/moveAuthority";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
+import { validatePagination } from "back-end/src/util/handler";
 import { ApiErrorResponse } from "back-end/types/api";
 import { getContextFromReq } from "back-end/src/services/organizations";
+import {
+  getWarehouseImport,
+  startWarehouseImport,
+} from "back-end/src/services/savedGroupWarehouseImports";
+import { toSavedGroupWarehouseImportResponse } from "back-end/src/services/savedGroupWarehouseImports.util";
+import { parseIdsQuery } from "back-end/src/util/validation";
+import {
+  assertUsableUploadVersion,
+  assertValidEnvironmentOverride,
+  createRemoteSavedGroupUpload,
+  deleteRemoteSavedGroupUpload,
+  getRemoteSavedGroupUploadDetails,
+  getRemoteSavedGroupUploadDownloadUrl,
+  getRemoteSavedGroupUploadUrl,
+  listRemoteSavedGroupUploads,
+} from "back-end/src/services/remoteSavedGroups";
 import {
   isRevisionRequired,
   createOrUpdateRevision,
@@ -42,6 +70,10 @@ import {
 } from "back-end/src/revisions/util";
 import { getAdapter } from "back-end/src/revisions";
 import { isPureRevertPatch } from "back-end/src/revisions/revertPurity";
+import {
+  isValidRevertBypass,
+  revertRestoresTargetSnapshot,
+} from "back-end/src/services/configRevertBypass";
 import { canLandArchivedState } from "back-end/src/revisions/archiveTransition";
 import {
   dispatchSavedGroupRevisionEvent,
@@ -52,6 +84,7 @@ import {
   loadSavedGroupReferences,
 } from "back-end/src/services/savedGroups";
 import { assertSavedGroupArchiveDependentsGuard } from "back-end/src/services/archiveDependentsGuard";
+import { NotFoundError } from "back-end/src/util/errors";
 
 // region POST /saved-groups
 
@@ -101,8 +134,9 @@ export const postSavedGroup = async (
   let uniqValues: string[] | undefined = undefined;
   // If this is a condition group, make sure the condition is valid and not empty
   if (type === "condition") {
-    const allSavedGroups = await context.models.savedGroups.getAll();
-    const groupMap = new Map(allSavedGroups.map((sg) => [sg.id, sg]));
+    const referencedGroups =
+      await context.models.savedGroups.getReferencedWithoutValues(condition);
+    const groupMap = new Map(referencedGroups.map((sg) => [sg.id, sg]));
     const conditionRes = validateCondition(
       condition,
       groupMap,
@@ -139,8 +173,13 @@ export const postSavedGroup = async (
       context.permissions.canBypassSavedGroupSizeLimit(projects),
     );
   }
-  if (typeof description === "string" && description.length > 100) {
-    throw new Error("Description must be at most 100 characters");
+  if (
+    typeof description === "string" &&
+    description.length > MAX_SAVED_GROUP_DESCRIPTION_LENGTH
+  ) {
+    throw new Error(
+      `Description must be at most ${MAX_SAVED_GROUP_DESCRIPTION_LENGTH} characters`,
+    );
   }
 
   const savedGroup = await context.models.savedGroups.create({
@@ -224,7 +263,7 @@ export const getSavedGroup = async (
   const savedGroup = await context.models.savedGroups.getById(id);
 
   if (!savedGroup) {
-    throw new Error("Could not find Saved Group");
+    throw new NotFoundError("Could not find Saved Group");
   }
 
   return res.status(200).json({
@@ -275,7 +314,7 @@ const mutateSavedGroupItems =
     const savedGroup = await context.models.savedGroups.getById(id);
 
     if (!savedGroup) {
-      throw new Error("Could not find Saved Group");
+      throw new NotFoundError("Could not find Saved Group");
     }
 
     if (
@@ -537,6 +576,8 @@ export const putSavedGroup = async (
     owner,
     values,
     condition,
+    currentUploadVersion,
+    environmentOverrides,
     description,
     projects,
     archived,
@@ -552,7 +593,7 @@ export const putSavedGroup = async (
   const savedGroup = await context.models.savedGroups.getById(id);
 
   if (!savedGroup) {
-    throw new Error("Could not find Saved Group");
+    throw new NotFoundError("Could not find Saved Group");
   }
 
   // A request that touches nothing but `archived` is a pure archive/unarchive
@@ -645,10 +686,16 @@ export const putSavedGroup = async (
       owner,
       values,
       condition,
+      currentUploadVersion,
+      environmentOverrides,
       description,
       projects,
     };
-    const base = comparisonBase as unknown as Record<string, unknown>;
+    const base: Record<string, unknown> = {
+      ...comparisonBase,
+      // The form sends no overrides as `{}`; older groups have no field
+      environmentOverrides: comparisonBase.environmentOverrides ?? {},
+    };
     const contested = Object.keys(baseline).filter((k) => {
       const loaded = (baseline as Record<string, unknown>)[k];
       if (draftValuesEqual(loaded, base[k])) return false;
@@ -732,11 +779,12 @@ export const putSavedGroup = async (
     condition &&
     hasChanged(condition, comparisonBase.condition)
   ) {
-    // Validate condition to make sure it's valid. When skipCycleCheck=1 (used by
-    // importers), still validate general JSON/syntax but skip saved-group
-    // cyclic/invalid reference checks so users can fix them later.
-    const allSavedGroups = await context.models.savedGroups.getAll();
-    const groupMap = new Map(allSavedGroups.map((sg) => [sg.id, sg]));
+    // With skipCycleCheck=1 (importers, which create groups over several
+    // passes) only an unusable nested group is rejected; missing, cyclic and
+    // too-deep references are left for the user to fix later.
+    const referencedGroups =
+      await context.models.savedGroups.getReferencedWithoutValues(condition);
+    const groupMap = new Map(referencedGroups.map((sg) => [sg.id, sg]));
     // Include the updated condition in the savedGroupsObj for validation
     groupMap.set(savedGroup.id, {
       ...savedGroup,
@@ -745,9 +793,6 @@ export const putSavedGroup = async (
     const conditionRes = validateCondition(
       condition,
       groupMap,
-      // When skipCycleCheck=1, skip only saved-group *cycle* checks while still
-      // enforcing JSON validity and other saved-group errors (unknown group,
-      // invalid nested condition, max depth).
       skipCycleCheck === "1",
     );
     if (!conditionRes.success) {
@@ -759,9 +804,49 @@ export const putSavedGroup = async (
 
     fieldsToUpdate.condition = condition;
   }
+  if (
+    savedGroup.type === "remote" &&
+    currentUploadVersion !== undefined &&
+    hasChanged(currentUploadVersion, comparisonBase.currentUploadVersion)
+  ) {
+    // Checked now too, since a draft doesn't write the group until it's
+    // published
+    await assertUsableUploadVersion(
+      context,
+      savedGroup.id,
+      currentUploadVersion,
+    );
+    fieldsToUpdate.currentUploadVersion = currentUploadVersion;
+  }
+  if (
+    savedGroup.type === "remote" &&
+    environmentOverrides !== undefined &&
+    !isEqual(environmentOverrides, comparisonBase.environmentOverrides ?? {})
+  ) {
+    for (const [environment, override] of Object.entries(
+      environmentOverrides,
+    )) {
+      if (
+        !isEqual(override, comparisonBase.environmentOverrides?.[environment])
+      ) {
+        await assertValidEnvironmentOverride(
+          context,
+          savedGroup.id,
+          environment,
+          override,
+        );
+      }
+    }
+    fieldsToUpdate.environmentOverrides = environmentOverrides;
+  }
   if (hasChanged(description, comparisonBase.description)) {
-    if (typeof description === "string" && description.length > 100) {
-      throw new Error("Description must be at most 100 characters");
+    if (
+      typeof description === "string" &&
+      description.length > MAX_SAVED_GROUP_DESCRIPTION_LENGTH
+    ) {
+      throw new Error(
+        `Description must be at most ${MAX_SAVED_GROUP_DESCRIPTION_LENGTH} characters`,
+      );
     }
     fieldsToUpdate.description = description;
   }
@@ -940,6 +1025,67 @@ export const putSavedGroup = async (
     context.permissions.throwPermissionError();
   }
 
+  // autoPublish is the "metadata-only shortcut": it lets non-admins publish
+  // changes immediately when the org has disabled metadata review. It must
+  // NOT be usable to bypass full content review — otherwise any editor could
+  // append `?autoPublish=1` to skip the approval flow. Enforce server-side
+  // that autoPublish is only honoured when (a) the change is limited to
+  // metadata fields AND metadata review is disabled, (b) it is a genuine
+  // revert the org lets bypass approval, or (c) the caller has the admin
+  // bypass permission. Checked before the revision is written.
+  if (autoPublish && approvalRequired && !canBypass) {
+    // A revert counts only when `revertedFrom` names a published revision of
+    // this group and the changes restore its state. Mirrors config and constant.
+    const revertSource = revertedFrom
+      ? await context.models.revisions.getByIdReadable(revertedFrom)
+      : null;
+    let isRevertBypass = false;
+    if (
+      isValidRevertBypass({
+        revision: revertSource,
+        entityType: "saved-group",
+        entityId: savedGroup.id,
+        revertsBypassApproval: !!org.settings?.revertsBypassApproval,
+      }) &&
+      revertSource
+    ) {
+      const revertAdapter = getAdapter("saved-group");
+      const targetSnap = revertAdapter.buildSnapshot(
+        applyPatchToSnapshot(
+          revertSource.target.snapshot as Record<string, unknown>,
+          revertSource.target.proposedChanges,
+        ),
+      ) as Record<string, unknown>;
+      const proposedSnap = revertAdapter.buildSnapshot(
+        applyPatchToSnapshot(
+          savedGroup as unknown as Record<string, unknown>,
+          patchOps,
+        ),
+      ) as Record<string, unknown>;
+      isRevertBypass = revertRestoresTargetSnapshot({
+        changedFields: Object.keys(fieldsToUpdate),
+        proposedSnapshot: proposedSnap,
+        targetSnapshot: targetSnap,
+      });
+    }
+    if (!isRevertBypass) {
+      const isMetadataOnlyChange =
+        Object.keys(fieldsToUpdate).length > 0 &&
+        Object.keys(fieldsToUpdate).every((k) =>
+          SAVED_GROUP_METADATA_FIELDS.has(k),
+        );
+      const metadataReviewRequired =
+        getApprovalFlowSettings(
+          org.settings?.approvalFlows,
+          "saved-group",
+          savedGroup.projects ?? [],
+        )?.requireMetadataReview ?? true;
+      if (!isMetadataOnlyChange || metadataReviewRequired) {
+        context.permissions.throwPermissionError();
+      }
+    }
+  }
+
   // When updating a revision, merge changes (don't replace) to preserve other fields
   let revision = await createOrUpdateRevision(
     context,
@@ -959,37 +1105,6 @@ export const putSavedGroup = async (
   );
 
   if (wantsMerge) {
-    // autoPublish is the "metadata-only shortcut": it lets non-admins publish
-    // changes immediately when the org has disabled metadata review. It must
-    // NOT be usable to bypass full content review — otherwise any editor could
-    // append `?autoPublish=1` to skip the approval flow. Enforce server-side
-    // that autoPublish is only honoured when (a) the change is limited to
-    // metadata fields AND metadata review is disabled, or (b) the caller has
-    // the admin bypass permission.
-    if (autoPublish && approvalRequired && !canBypass) {
-      // Reverts restore an already-reviewed state. When the org enables
-      // "reverts bypass approval", any editor may publish a revert without
-      // approval (edit permission already enforced earlier in this handler).
-      const isRevertBypass =
-        !!revertedFrom && !!org.settings?.revertsBypassApproval;
-      if (!isRevertBypass) {
-        const isMetadataOnlyChange =
-          Object.keys(fieldsToUpdate).length > 0 &&
-          Object.keys(fieldsToUpdate).every((k) =>
-            SAVED_GROUP_METADATA_FIELDS.has(k),
-          );
-        const metadataReviewRequired =
-          getApprovalFlowSettings(
-            org.settings?.approvalFlows,
-            "saved-group",
-            savedGroup.projects ?? [],
-          )?.requireMetadataReview ?? true;
-        if (!isMetadataOnlyChange || metadataReviewRequired) {
-          context.permissions.throwPermissionError();
-        }
-      }
-    }
-
     const canImmediatelyMerge =
       !approvalRequired || bypassApproval || autoPublish;
 
@@ -1176,6 +1291,8 @@ type SavedGroupReferencesResponse =
         project?: string;
         projects?: string[];
       }[];
+      contextualBandits: { id: string; name: string; project?: string }[];
+      interleavings: { id: string; name: string; project?: string }[];
       savedGroups: { id: string; groupName: string; projects?: string[] }[];
     }
   | { message: string };
@@ -1235,9 +1352,7 @@ export const getSavedGroupDraftStates = async (
   res: Response,
 ) => {
   const context = getContextFromReq(req);
-  const groupIds = req.query.ids
-    ? req.query.ids.split(",").filter(Boolean)
-    : undefined;
+  const groupIds = parseIdsQuery(req.query.ids);
   const groups = await context.models.revisions.getActiveDraftStates(
     "saved-group",
     groupIds,
@@ -1246,3 +1361,164 @@ export const getSavedGroupDraftStates = async (
 };
 
 // endregion GET /saved-groups/draft-states
+
+// region GET /saved-groups/metadata
+
+export const getSavedGroupsMetadata = async (
+  req: AuthRequest<null, Record<string, never>, { ids: string }>,
+  res: Response<{
+    status: 200;
+    savedGroups: SavedGroupMetadata[];
+    // Groups the requested ones reach that no longer exist, so rules can say
+    // they're broken
+    missingIds: string[];
+  }>,
+) => {
+  const context = getContextFromReq(req);
+  const ids = [...new Set(parseIdsQuery(req.query.ids))];
+  const savedGroups =
+    await context.models.savedGroups.getMetadataWithNested(ids);
+  const missingIds = await context.models.savedGroups.getMissingIds([
+    ...findAllReferencedSavedGroupIds(
+      ids,
+      new Map(savedGroups.map((group) => [group.id, group])),
+    ),
+  ]);
+  return res.status(200).json({ status: 200, savedGroups, missingIds });
+};
+
+// endregion GET /saved-groups/metadata
+
+// region remote saved group uploads
+
+export const postSavedGroupWarehouseImport = async (
+  req: AuthRequest<{ source: SavedGroupWarehouseImportSource }, { id: string }>,
+  res: Response<{
+    status: 200;
+    warehouseImport: SavedGroupWarehouseImportResponse;
+  }>,
+) => {
+  const context = getContextFromReq(req);
+  const started = await startWarehouseImport(
+    context,
+    req.params.id,
+    req.body.source,
+  );
+  return res.status(200).json({
+    status: 200,
+    warehouseImport: toSavedGroupWarehouseImportResponse(started),
+  });
+};
+
+export const getSavedGroupWarehouseImport = async (
+  req: AuthRequest<never, { id: string; importId: string }>,
+  res: Response<{
+    status: 200;
+    warehouseImport: SavedGroupWarehouseImportResponse;
+  }>,
+) => {
+  const context = getContextFromReq(req);
+  const found = await getWarehouseImport(
+    context,
+    req.params.id,
+    req.params.importId,
+  );
+  return res.status(200).json({
+    status: 200,
+    warehouseImport: toSavedGroupWarehouseImportResponse(found),
+  });
+};
+
+export const getSavedGroupUploads = async (
+  req: AuthRequest<
+    never,
+    { id: string },
+    { limit?: string; offset?: string; versions?: string }
+  >,
+  res: Response<{ status: 200; uploads: ApiSavedGroupUpload[]; total: number }>,
+) => {
+  const context = getContextFromReq(req);
+  const { limit, offset } = validatePagination(
+    z.object(paginationQueryFields).parse(omit(req.query, "versions")),
+  );
+  // Checked by the router as comma-separated numbers
+  const versions = req.query.versions?.split(",").map(Number);
+  const { uploads, total } = await listRemoteSavedGroupUploads(
+    context,
+    req.params.id,
+    // Asking for specific versions returns all of them, not one page
+    versions
+      ? { limit: versions.length, offset: 0, versions }
+      : { limit, offset },
+  );
+  return res.status(200).json({ status: 200, uploads, total });
+};
+
+export const postSavedGroupUploadUrl = async (
+  req: AuthRequest<never, { id: string }>,
+  res: Response<
+    { status: 200 } & Awaited<ReturnType<typeof getRemoteSavedGroupUploadUrl>>
+  >,
+) => {
+  const context = getContextFromReq(req);
+  const upload = await getRemoteSavedGroupUploadUrl(context, req.params.id);
+  return res.status(200).json({ status: 200, ...upload });
+};
+
+export const postSavedGroupUpload = async (
+  req: AuthRequest<{ fileKey: string; fileName?: string }, { id: string }>,
+  res: Response<{ status: 200; upload: ApiSavedGroupUpload }>,
+) => {
+  const context = getContextFromReq(req);
+  const upload = await createRemoteSavedGroupUpload(
+    context,
+    req.params.id,
+    req.body.fileKey,
+    req.body.fileName,
+  );
+  return res.status(200).json({ status: 200, upload });
+};
+
+export const getSavedGroupUpload = async (
+  req: AuthRequest<never, { id: string; version: string }>,
+  res: Response<{ status: 200 } & SavedGroupUploadDetails>,
+) => {
+  const context = getContextFromReq(req);
+  const details = await getRemoteSavedGroupUploadDetails(
+    context,
+    req.params.id,
+    // Checked by the router as a positive integer
+    Number(req.params.version),
+  );
+  return res.status(200).json({ status: 200, ...details });
+};
+
+export const getSavedGroupUploadDownloadUrl = async (
+  req: AuthRequest<never, { id: string; version: string }>,
+  res: Response<{ status: 200; url: string }>,
+) => {
+  const context = getContextFromReq(req);
+  const url = await getRemoteSavedGroupUploadDownloadUrl(
+    context,
+    req.params.id,
+    // Checked by the router as a positive integer
+    Number(req.params.version),
+  );
+  return res.status(200).json({ status: 200, url });
+};
+
+export const deleteSavedGroupUpload = async (
+  req: AuthRequest<never, { id: string; version: string }>,
+  res: Response<{ status: 200 }>,
+) => {
+  const context = getContextFromReq(req);
+  await deleteRemoteSavedGroupUpload(
+    context,
+    req.params.id,
+    // Checked by the router as a positive integer
+    Number(req.params.version),
+  );
+  return res.status(200).json({ status: 200 });
+};
+
+// endregion remote saved group uploads

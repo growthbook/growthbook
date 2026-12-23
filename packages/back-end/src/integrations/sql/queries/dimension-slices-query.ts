@@ -3,6 +3,10 @@ import { format } from "shared/sql";
 import type { DimensionSlicesQueryParams } from "shared/types/integrations";
 import type { SqlDialect } from "shared/types/sql";
 import {
+  getExposureQueryIdentifierColumn,
+  getExposureQueryTimestampColumn,
+} from "shared/util";
+import {
   compileSqlTemplate,
   getBaseIdTypeAndJoins,
 } from "back-end/src/util/sql";
@@ -16,10 +20,12 @@ export function getDimensionSlicesQuery(
 ): string {
   const { exposureQuery } = params;
 
-  const { baseIdType } = getBaseIdTypeAndJoins([[exposureQuery.userIdType]]);
+  const { baseIdType } = getBaseIdTypeAndJoins([
+    [exposureQuery.identifierType],
+  ]);
 
   const startDate = subDays(new Date(), params.lookbackDays);
-  const timestampColumn = "e.timestamp";
+  const timestampColumn = `e.${getExposureQueryTimestampColumn(exposureQuery)}`;
   return format(
     `-- Dimension Traffic Query
     WITH
@@ -35,8 +41,11 @@ export function getDimensionSlicesQuery(
       __experimentExposures AS (
         -- Viewed Experiment
         SELECT
-          e.${baseIdType} as ${baseIdType}
-          , e.timestamp
+          e.${getExposureQueryIdentifierColumn(
+            exposureQuery,
+            baseIdType,
+          )} as ${baseIdType}
+          , ${timestampColumn} as timestamp
           ${params.dimensions
             .map((d) => `, e.${d.id} AS dim_${d.id}`)
             .join("\n")}
@@ -86,6 +95,7 @@ export function getDimensionSlicesQuery(
           , dimension_value
           , units
           , ROW_NUMBER() OVER (PARTITION BY dimension_name ORDER BY units DESC) as rn
+          , COUNT(*) OVER (PARTITION BY dimension_name) as total_values
         FROM
           dim_values
         WHERE
@@ -95,6 +105,7 @@ export function getDimensionSlicesQuery(
         dim_values_sorted.dimension_name AS dimension_name,
         dim_values_sorted.dimension_value AS dimension_value,
         dim_values_sorted.units AS units,
+        dim_values_sorted.total_values AS total_values,
         n.N AS total_units
       FROM
         dim_values_sorted

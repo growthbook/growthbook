@@ -2,7 +2,10 @@ import {
   EventWebHookInterface,
   EventWebHookMethod,
 } from "shared/types/event-webhook";
-import { cancellableFetch } from "back-end/src/util/http.util";
+import {
+  cancellableFetch,
+  getWebhookTimeoutMs,
+} from "back-end/src/util/http.util";
 import { logger } from "back-end/src/util/logger";
 import { SecretsReplacer } from "back-end/src/util/secrets";
 import {
@@ -21,7 +24,7 @@ export async function sendEventWebhook<DataType>({
   method: EventWebHookMethod;
   applySecrets: SecretsReplacer;
 }): Promise<EventWebHookResult> {
-  const requestTimeout = 30000;
+  const requestTimeout = getWebhookTimeoutMs(eventWebHook.timeoutSeconds);
   const maxContentSize = 1000;
 
   try {
@@ -50,14 +53,16 @@ export async function sendEventWebhook<DataType>({
       },
     );
 
-    const { stringBody, responseWithoutBody } = result;
+    const { responseWithoutBody } = result;
+    const stringBody = applySecrets.redact(result.stringBody);
 
     if (!responseWithoutBody.ok) {
       // Server error
       return {
         result: "error",
         statusCode: responseWithoutBody.status,
-        error: responseWithoutBody.statusText,
+        // The body says why the endpoint refused it, such as Datadog's errors.
+        error: stringBody || responseWithoutBody.statusText,
       };
     }
 
@@ -67,13 +72,14 @@ export async function sendEventWebhook<DataType>({
       responseBody: stringBody,
     };
   } catch (e) {
-    // Unknown error
-    logger.error(e, "Unknown Error");
+    // A failed request's message quotes the URL it sent
+    const error = applySecrets.redact(e.message);
+    logger.error({ error }, "Unknown Error");
 
     return {
       result: "error",
       statusCode: null,
-      error: e.message,
+      error,
     };
   }
 }

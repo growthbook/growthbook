@@ -1,20 +1,29 @@
 import { ExperimentSnapshotInterface } from "shared/types/experiment-snapshot";
 import { ExperimentSnapshotReportInterface } from "shared/types/report";
-import { getEffectiveLookbackOverride } from "shared/experiments";
-import { getSnapshotAnalysis } from "shared/util";
+import {
+  getEffectiveLookbackOverride,
+  getSnapshotDataAsOfDate,
+} from "shared/experiments";
+import {
+  resolveAnalysisIdentifierType,
+  getSnapshotAnalysis,
+} from "shared/util";
 import { ago, date, datetime } from "shared/dates";
 import React, { RefObject, useMemo, useState } from "react";
-import { PiEye } from "react-icons/pi";
-import { Box, Text } from "@radix-ui/themes";
-import { startCase } from "lodash";
+import { Box, Flex } from "@radix-ui/themes";
+import Text from "@/ui/Text";
+import {
+  getResultsSubUnitTotal,
+  getUnitDisplayName,
+} from "@/services/experiments";
 import { SSRPolyfills } from "@/hooks/useSSRPolyfills";
 import RunQueriesButton from "@/components/Queries/RunQueriesButton";
 import DimensionChooser from "@/components/Dimensions/DimensionChooser";
 import DifferenceTypeChooser from "@/components/Experiment/DifferenceTypeChooser";
 import { useAuth } from "@/services/auth";
 import Callout from "@/ui/Callout";
-import Button from "@/ui/Button";
 import Metadata from "@/ui/Metadata";
+import Tooltip from "@/ui/Tooltip";
 import Link from "@/ui/Link";
 import { Popover } from "@/ui/Popover";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -59,9 +68,15 @@ export default function ReportAnalysisSettingsBar({
     report.experimentAnalysisSettings.lookbackOverride,
   );
 
-  const userIdType = datasourceSettings?.queries?.exposure?.find(
-    (e) => e.id === report.experimentAnalysisSettings.exposureQueryId,
-  )?.userIdType;
+  /** The identifier the shown snapshot ran on, not the report's current one. */
+  const userIdType =
+    snapshot?.settings.exposureQueryIdentifierType ??
+    resolveAnalysisIdentifierType(
+      datasourceSettings?.queries?.exposure?.find(
+        (e) => e.id === report.experimentAnalysisSettings.exposureQueryId,
+      ),
+      report.experimentAnalysisSettings.exposureQueryIdentifierType,
+    );
 
   const totalUnits = useMemo(() => {
     let totalUsers = 0;
@@ -71,10 +86,21 @@ export default function ReportAnalysisSettingsBar({
     return totalUsers;
   }, [analysis?.results]);
 
-  // Convert userIdType to display name (e.g. "user_id" -> "User Ids")
-  const unitDisplayName = userIdType
-    ? startCase(userIdType.split("_").join(" ")) + "s"
-    : "Units";
+  const clusterSubUnitIdentifier = snapshot?.settings.isClusterExperiment
+    ? snapshot.settings.clusterSubUnitIdentifier
+    : undefined;
+  // Each subunit falls in one breakdown slice, so summing slices is exact.
+  const totalSubUnits = useMemo(
+    () =>
+      clusterSubUnitIdentifier
+        ? getResultsSubUnitTotal(
+            (analysis?.results ?? []).flatMap((r) => r.variations),
+          )
+        : null,
+    [analysis?.results, clusterSubUnitIdentifier],
+  );
+
+  const unitDisplayName = getUnitDisplayName(userIdType);
 
   const hasData = (analysis?.results?.[0]?.variations?.length ?? 0) > 0;
   const hasMetrics =
@@ -84,186 +110,194 @@ export default function ReportAnalysisSettingsBar({
 
   if (!snapshot) return null;
 
+  const detail = (label: string, value: React.ReactNode) => (
+    <Text size="sm" color="text-low" whiteSpace="nowrap">
+      {label} <Text color="text-high">{value}</Text>
+    </Text>
+  );
+
+  const unitCount = (label: string, count: number) => (
+    <Text size="sm" color="text-low" whiteSpace="nowrap">
+      <Text color="text-high">{numberFormatter.format(count)}</Text> {label}
+    </Text>
+  );
+
   return (
-    <>
-      <div className="mb-1 d-flex align-items-center justify-content-between">
-        <div className="h3 mb-1">Analysis</div>
-        <Popover
-          trigger={
-            <Link>
-              <PiEye className="mr-1" />
-              View details
-            </Link>
-          }
-          align="end"
-          content={
-            <div style={{ minWidth: 250 }}>
-              <h5>Results computed with:</h5>
-              <Metadata
-                label="Engine"
-                value={
-                  analysis?.settings?.statsEngine === "frequentist"
-                    ? "Frequentist"
-                    : "Bayesian"
-                }
-              />
-              <Metadata
-                label="CUPED"
-                value={
-                  analysis?.settings?.regressionAdjusted
-                    ? "Enabled"
-                    : "Disabled"
-                }
-              />
-              {analysis?.settings?.statsEngine === "frequentist" && (
+    <Box mb="3">
+      <Flex
+        align="center"
+        justify="between"
+        gapX="6"
+        gapY="2"
+        wrap="wrap-reverse"
+      >
+        <Flex
+          align="center"
+          justify="end"
+          wrap="wrap"
+          gapX="4"
+          gapY="2"
+          style={{ flex: "1 1 auto", minWidth: 0 }}
+        >
+          {/* A refreshing report points at a snapshot with no results yet. */}
+          {hasData ? (
+            <>
+              {/* A cluster's subunits can fall into several breakdown slices,
+                  and report snapshots have no overall result to count from. */}
+              {clusterSubUnitIdentifier && snapshot.dimension ? (
+                <Tooltip content="Cluster counts aren't available when results are broken down by a dimension.">
+                  <span tabIndex={0}>
+                    <Text size="sm" color="text-low" whiteSpace="nowrap">
+                      — {unitDisplayName}
+                    </Text>
+                  </span>
+                </Tooltip>
+              ) : (
+                unitCount(unitDisplayName, totalUnits ?? 0)
+              )}
+              {clusterSubUnitIdentifier && totalSubUnits !== null
+                ? unitCount(
+                    getUnitDisplayName(clusterSubUnitIdentifier),
+                    totalSubUnits,
+                  )
+                : null}
+              <Tooltip content={datetime(getSnapshotDataAsOfDate(snapshot))}>
+                <Text size="sm" color="text-low" whiteSpace="nowrap">
+                  Updated {ago(getSnapshotDataAsOfDate(snapshot))}
+                </Text>
+              </Tooltip>
+            </>
+          ) : null}
+          <Popover
+            trigger={<Link type="button">Analysis details</Link>}
+            align="end"
+            content={
+              <Flex direction="column" gap="2" style={{ minWidth: 220 }}>
                 <Metadata
-                  label="Sequential"
+                  label="Engine"
                   value={
-                    analysis?.settings?.sequentialTesting
+                    analysis?.settings?.statsEngine === "frequentist"
+                      ? "Frequentist"
+                      : "Bayesian"
+                  }
+                />
+                <Metadata
+                  label="CUPED"
+                  value={
+                    analysis?.settings?.regressionAdjusted
                       ? "Enabled"
                       : "Disabled"
                   }
                 />
-              )}
-              {snapshot.runStarted && (
-                <div className="text-right mt-3">
+                {analysis?.settings?.statsEngine === "frequentist" && (
                   <Metadata
-                    label="Run date"
-                    value={datetime(snapshot.runStarted)}
+                    label="Sequential"
+                    value={
+                      analysis?.settings?.sequentialTesting
+                        ? "Enabled"
+                        : "Disabled"
+                    }
                   />
-                </div>
-              )}
-            </div>
-          }
-        />
-      </div>
-      <div className="py-1 d-flex mb-2">
-        <div className="row align-items-center" style={{ gap: "0.5rem 1rem" }}>
-          <div className="col-auto d-flex align-items-end">
-            <DimensionChooser
-              value={snapshot.dimension ?? ""}
-              activationMetric={!!snapshot.settings.activationMetric}
-              datasourceId={snapshot.settings.datasourceId}
-              exposureQueryId={snapshot.settings.exposureQueryId}
-              userIdType={report?.experimentAnalysisSettings?.userIdType}
-              labelClassName="mr-2"
-              disabled={true}
-              ssrPolyfills={ssrPolyfills}
-            />
-          </div>
-          <div className="col-auto d-flex align-items-end">
-            <DifferenceTypeChooser
-              differenceType={
-                report?.experimentAnalysisSettings?.differenceType ?? "relative"
-              }
-              disabled={true}
-              phase={0}
-              setDifferenceType={() => {}}
-              setAnalysisSettings={() => {}}
-              mutate={() => {}}
-            />
-          </div>
-          <div className="col-auto d-flex align-items-end">
-            <div>
-              <div className="uppercase-title text-muted">Date range</div>
-              <div className="relative">
-                <span className="date-label">
-                  {date(snapshot.settings.startDate)} —{" "}
-                  {snapshot.settings.endDate
-                    ? date(snapshot.settings.endDate)
-                    : "now"}
-                </span>
-              </div>
-            </div>
-          </div>
-          {lookbackOverride ? (
-            <div className="col-auto d-flex align-items-end">
-              <div>
-                <div className="uppercase-title text-muted">
-                  Lookback Enforced
-                </div>
-                <div className="relative">
-                  {lookbackOverride.type === "date"
-                    ? `${date(lookbackOverride.value, "UTC")} - ${snapshot.settings.endDate ? date(snapshot.settings.endDate, "UTC") : "now"}`
-                    : `${lookbackOverride.value} ${lookbackOverride.valueUnit}`}
-                </div>
-              </div>
-            </div>
-          ) : null}
-        </div>
-        <div className="row flex-grow-1 flex-shrink-0 pt-1 px-2 justify-content-end align-items-center">
-          <div className="col-auto mr-2" style={{ fontSize: "12px" }}>
-            <Metadata
-              label={unitDisplayName}
-              value={numberFormatter.format(totalUnits ?? 0)}
-            />
-          </div>
-          <div className="col-auto px-0">
-            {hasData && snapshot.runStarted ? (
-              <Box style={{ lineHeight: 1.2, fontSize: "12px" }}>
-                <Text
-                  weight="medium"
-                  style={{ color: "var(--color-text-mid)" }}
-                >
-                  Updated {ago(snapshot.runStarted ?? "")}
-                </Text>
-              </Box>
-            ) : null}
-          </div>
+                )}
+                <Metadata
+                  label="Run date"
+                  value={datetime(getSnapshotDataAsOfDate(snapshot))}
+                />
+              </Flex>
+            }
+          />
           {canUpdateReport && mutateReport && mutateSnapshot ? (
-            <div className="col-auto pr-0">
-              <RunQueriesButton
-                ref={runQueriesButtonRef}
-                icon="refresh"
-                cta="Refresh"
-                mutate={async () => {
+            <RunQueriesButton
+              ref={runQueriesButtonRef}
+              icon="refresh"
+              cta="Refresh"
+              mutate={async () => {
+                await mutateReport();
+                await mutateSnapshot();
+              }}
+              model={snapshot}
+              cancelEndpoint={`/snapshot/${snapshot.id}/cancel`}
+              radixVariant="outline"
+              onSubmit={async () => {
+                try {
+                  await apiCall(`/report/${report.id}/refresh`, {
+                    method: "POST",
+                  });
+                  setRefreshError("");
                   await mutateReport();
                   await mutateSnapshot();
-                }}
-                model={snapshot}
-                cancelEndpoint={`/snapshot/${snapshot.id}/cancel`}
-                radixVariant="soft"
-                onSubmit={async () => {
-                  try {
-                    await apiCall(`/report/${report.id}/refresh`, {
-                      method: "POST",
-                    });
-                    setRefreshError("");
-                    await mutateReport();
-                    await mutateSnapshot();
-                  } catch (e) {
-                    setRefreshError(e.message);
-                  }
-                }}
-              />
-            </div>
+                } catch (e) {
+                  setRefreshError(e.message);
+                }
+              }}
+            />
           ) : null}
+        </Flex>
+
+        <Flex
+          align="center"
+          wrap="wrap"
+          gapX="4"
+          gapY="2"
+          style={{ flex: "1 1 auto", minWidth: 0, order: -1 }}
+        >
+          <DimensionChooser
+            value={snapshot.dimension ?? ""}
+            activationMetric={!!snapshot.settings.activationMetric}
+            datasourceId={snapshot.settings.datasourceId}
+            exposureQueryId={snapshot.settings.exposureQueryId}
+            userIdType={report?.experimentAnalysisSettings?.userIdType}
+            disabled={true}
+            ssrPolyfills={ssrPolyfills}
+          />
+          <DifferenceTypeChooser
+            differenceType={
+              report?.experimentAnalysisSettings?.differenceType ?? "relative"
+            }
+            disabled={true}
+            phase={0}
+            setDifferenceType={() => {}}
+            setAnalysisSettings={() => {}}
+            mutate={() => {}}
+          />
+          {detail(
+            "Dates",
+            `${date(snapshot.settings.startDate)} — ${
+              snapshot.settings.endDate
+                ? date(snapshot.settings.endDate)
+                : "now"
+            }`,
+          )}
+          {lookbackOverride
+            ? detail(
+                "Lookback",
+                lookbackOverride.type === "date"
+                  ? `${date(lookbackOverride.value, "UTC")} — ${snapshot.settings.endDate ? date(snapshot.settings.endDate, "UTC") : "now"}`
+                  : `${lookbackOverride.value} ${lookbackOverride.valueUnit}`,
+              )
+            : null}
           {canUpdateReport && setEditAnalysisOpen ? (
-            <div className="col-auto d-flex pr-0">
-              <Button
-                type="button"
-                variant="outline"
-                size="md"
-                ml="2"
-                onClick={() => setEditAnalysisOpen(true)}
-              >
-                Edit Analysis
-              </Button>
-            </div>
+            <Link
+              type="button"
+              onClick={() => setEditAnalysisOpen(true)}
+              aria-label="Edit analysis settings"
+            >
+              Edit
+            </Link>
           ) : null}
-        </div>
-      </div>
+        </Flex>
+      </Flex>
 
       {refreshError && (
-        <Callout status="error" size="sm" mb="4">
+        <Callout status="error" size="sm" mt="3">
           <strong>Error refreshing data:</strong> {refreshError}
         </Callout>
       )}
       {!hasMetrics && (
-        <Callout status="info" size="sm" mb="4">
-          Add at least 1 metric to view results.
+        <Callout status="info" size="sm" mt="3">
+          Add at least 1 metric to view results
         </Callout>
       )}
-    </>
+    </Box>
   );
 }

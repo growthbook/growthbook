@@ -1,6 +1,12 @@
-import { getFactTableTimestampColumn } from "shared/experiments";
+import {
+  getColumnExpression,
+  getFactTableTimestampColumn,
+} from "shared/experiments";
 import { format } from "shared/sql";
-import type { ColumnTopValuesParams } from "shared/types/integrations";
+import type {
+  ColumnTopValuesParams,
+  ColumnTopValuesResponseRow,
+} from "shared/types/integrations";
 import type { SqlDialect } from "shared/types/sql";
 import { ColumnInterface } from "shared/types/fact-table";
 import { compileSqlTemplate } from "back-end/src/util/sql";
@@ -50,6 +56,7 @@ __factTable AS (
 __topValues AS (
   ${getTopValuesCTEBody(dialect, {
     columns,
+    factTable,
     start,
     limit,
     maxValueLength,
@@ -57,7 +64,7 @@ __topValues AS (
     timestampColumn,
   })}
 )
-SELECT column_name, value FROM __topValues
+SELECT column_name, value, count FROM __topValues
 ORDER BY column_name, count DESC
   `,
     dialect.formatDialect,
@@ -66,6 +73,7 @@ ORDER BY column_name, count DESC
 
 type TopValuesCTEBodyParams = {
   columns: ColumnInterface[];
+  factTable: ColumnTopValuesParams["factTable"];
   start: Date;
   limit: number;
   maxValueLength?: number;
@@ -77,6 +85,7 @@ function getTopValuesCTEBody(
   dialect: SqlDialect,
   {
     columns,
+    factTable,
     start,
     limit,
     maxValueLength,
@@ -85,7 +94,17 @@ function getTopValuesCTEBody(
   }: TopValuesCTEBodyParams,
 ): string {
   const pairs = columns.map((c) => {
-    const valueSql = dialect.castToString(c.column);
+    // Resolves dotted JSON paths (e.g. `props.plan`) and virtual columns to
+    // their SQL expressions; plain columns pass through unchanged.
+    const valueSql = dialect.castToString(
+      getColumnExpression(
+        c.column,
+        factTable,
+        dialect.jsonExtract,
+        "",
+        dialect.identifierQuote,
+      ),
+    );
     return {
       keyLiteral: c.column.replace(/'/g, "''"),
       valueSql: searchTerm
@@ -146,4 +165,20 @@ function getTopValuesCTEBody(
     ) __topValuesAgg
   ) __topValuesRanked
   WHERE row_num <= ${limit}`;
+}
+
+// A count is kept only when the warehouse returned a real number: an
+// approximate query without frequencies leaves it NULL, and Number(null) is 0
+export function parseColumnTopValuesRows(
+  rows: Record<string, unknown>[],
+): ColumnTopValuesResponseRow[] {
+  return rows.map((r) => {
+    const count =
+      r.count === null || r.count === undefined ? NaN : Number(r.count);
+    return {
+      column: r.column_name + "",
+      value: r.value + "",
+      ...(Number.isFinite(count) && { count }),
+    };
+  });
 }

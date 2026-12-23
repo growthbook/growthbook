@@ -3,12 +3,16 @@ import { differenceInDays, subMonths, subWeeks } from "date-fns";
 import { jsonrepair } from "jsonrepair";
 import stringify from "json-stringify-pretty-compact";
 import cloneDeep from "lodash/cloneDeep";
+import difference from "lodash/difference";
 import isEqual from "lodash/isEqual";
+import isPlainObject from "lodash/isPlainObject";
+import uniq from "lodash/uniq";
 import { evalCondition } from "@growthbook/growthbook";
 import {
   ContextualBanditRefRule,
   ExperimentRefRule,
   RevisionMetadata,
+  RevisionChanges,
   ApiFeature,
 } from "shared/validators";
 import {
@@ -38,14 +42,11 @@ import { GroupMap } from "shared/types/saved-group";
 // import cycle: the barrel pulls safe-rollout-snapshot → enterprise → util.
 import { assertValidExtendsEntries } from "../validators/constant";
 import { RampScheduleInterface, RampTarget } from "../validators/ramp-schedule";
-import {
-  hasAttributeCondition,
-  hasTargetingConfigured,
-} from "../experiments/targeting";
+import { hasTargetingConfigured } from "../experiments/targeting";
 import { getValidDate } from "../dates";
 import {
-  conditionHasSavedGroupErrors,
   createV1SavedGroupsOperatorHandler,
+  describeSavedGroupError,
   EXTENDS_KEY,
 } from "../sdk-versioning";
 import {
@@ -255,6 +256,9 @@ export function validateJSONFeatureValue(
   feature: Pick<FeatureInterface, "jsonSchema">,
   // Non-json flags hold a raw scalar; coerce instead of JSON-parsing (default keeps json behavior).
   valueType?: FeatureValueType,
+  // For a sparse patch, the default value it's merged onto: what's checked is
+  // what the patch serves.
+  sparseBase?: string | null,
 ) {
   const { schemaString, validationEnabled } = getValidation(feature);
   if (!validationEnabled || !schemaString) {
@@ -284,6 +288,12 @@ export function validateJSONFeatureValue(
       }
     } else {
       parsedValue = value;
+    }
+
+    // As resolveSparseJSONValue serves it: merged where both are objects.
+    const baseObject = sparseBase ? parsePlainJSONObject(sparseBase) : null;
+    if (baseObject && isPlainObject(parsedValue)) {
+      parsedValue = { ...baseObject, ...parsedValue };
     }
 
     return {
@@ -327,6 +337,9 @@ export function validateFeatureValue(
   feature: Pick<FeatureInterface, "valueType" | "jsonSchema">,
   value: string,
   label?: string,
+  // For a sparse patch, the default value it's merged onto. The patch is
+  // returned; what it serves is what's checked against the schema.
+  sparseBase?: string | null,
 ): string {
   const type = feature.valueType;
   const prefix = label ? label + ": " : "";
@@ -356,6 +369,9 @@ export function validateFeatureValue(
       throw new Error(prefix + errors.join(", "));
     }
   } else if (type === "json") {
+    if (value.trim() === "") {
+      throw new Error(prefix + "A JSON value is required");
+    }
     let parsedValue;
     let validJSON = true;
     try {
@@ -370,7 +386,12 @@ export function validateFeatureValue(
       }
     }
     // validate with JSON schema if set and enabled
-    const { valid, errors } = validateJSONFeatureValue(parsedValue, feature);
+    const { valid, errors } = validateJSONFeatureValue(
+      parsedValue,
+      feature,
+      undefined,
+      sparseBase,
+    );
     if (!valid) {
       throw new Error(prefix + errors.join(", "));
     }
@@ -387,6 +408,11 @@ export function validateFeatureValue(
   }
 
   return value;
+}
+
+// Whether a rule's values are sparse patches on the default value.
+export function isSparseRule(rule: FeatureRule): boolean {
+  return "sparse" in rule && !!rule.sparse;
 }
 
 // Repairs and parses JSON a user hand-wrote (single quotes, unquoted keys,
@@ -495,6 +521,8 @@ function serializeExtendsObject(
 export function stripDefaultsForSparse(
   valueStr: string,
   defaultValueStr: string,
+  // Keys the patch already sets, kept even where they match the default.
+  pinned: string[] = [],
 ): string {
   const value = parsePlainJSONObject(valueStr);
   const defaultObj = parsePlainJSONObject(defaultValueStr);
@@ -503,7 +531,11 @@ export function stripDefaultsForSparse(
   const patch: Record<string, unknown> = {};
   for (const [key, v] of Object.entries(value)) {
     if (key === EXTENDS_KEY) continue;
-    if (!(key in defaultObj) || !isEqual(v, defaultObj[key])) {
+    if (
+      !(key in defaultObj) ||
+      !isEqual(v, defaultObj[key]) ||
+      pinned.includes(key)
+    ) {
       patch[key] = v;
     }
   }
@@ -645,7 +677,7 @@ export function getDefaultHashAttribute(
 // that will be live afterward. Returns one warning per value that no longer
 // parses/validates; callers surface these as a bypassable soft warning.
 export function getRevertValueValidationWarnings(
-  feature: Pick<FeatureInterface, "valueType" | "jsonSchema">,
+  feature: Pick<FeatureInterface, "valueType" | "jsonSchema" | "defaultValue">,
   changes: Pick<MergeResultChanges, "defaultValue" | "rules" | "metadata">,
 ): string[] {
   // When the revert also restores a different valueType, take the schema from
@@ -659,9 +691,10 @@ export function getRevertValueValidationWarnings(
   };
 
   const warnings: string[] = [];
-  const check = (value: string, label: string) => {
+  const sparseBase = changes.defaultValue ?? feature.defaultValue;
+  const check = (value: string, label: string, sparse = false) => {
     try {
-      validateFeatureValue(target, value, label);
+      validateFeatureValue(target, value, label, sparse ? sparseBase : null);
     } catch (e) {
       warnings.push(e instanceof Error ? e.message : String(e));
     }
@@ -676,7 +709,7 @@ export function getRevertValueValidationWarnings(
     switch (rule.type) {
       case "force":
       case "rollout":
-        check(rule.value, label);
+        check(rule.value, label, rule.sparse);
         break;
       case "experiment":
         rule.values.forEach((v, j) =>
@@ -684,6 +717,10 @@ export function getRevertValueValidationWarnings(
         );
         break;
       case "experiment-ref":
+        rule.variations.forEach((v, j) =>
+          check(v.value, `${label} variation #${j + 1}`, rule.sparse),
+        );
+        break;
       case "contextual-bandit-ref":
         rule.variations.forEach((v, j) =>
           check(v.value, `${label} variation #${j + 1}`),
@@ -904,7 +941,7 @@ const matchesEveryone = (rule: FeatureRule): boolean =>
 export const isUnconditionalCatcher = (rule: FeatureRule): boolean => {
   if (!matchesEveryone(rule)) return false;
   if (isForceRule(rule)) return true;
-  if (isRolloutRule(rule)) return rule.coverage >= 1;
+  if (isRolloutRule(rule)) return (rule.coverage ?? 1) >= 1;
   return false;
 };
 
@@ -923,24 +960,33 @@ const isUnconditionalTempRollout = (
   return true;
 };
 
-const hasNoCondition = (rule: FeatureRule): boolean =>
-  !hasAttributeCondition(rule.condition);
-
 const areRulesOneSided = (
   rules: FeatureRule[], // can assume all rules are enabled
 ) => {
+  // Bandits, safe rollouts and inline experiments split traffic. When unsure,
+  // a flag is not called stale.
+  if (
+    rules.some(
+      (r) =>
+        r.type === "contextual-bandit-ref" ||
+        r.type === "safe-rollout" ||
+        r.type === "experiment",
+    )
+  ) {
+    return false;
+  }
   const rolloutRules = rules.filter(isRolloutRule);
   const forceRules = rules.filter(isForceRule);
 
+  // Prerequisites target too: the rule serves only when the parent passes.
   const rolloutRulesOnesided =
     !rolloutRules.length ||
     rolloutRules.every(
-      (r) => r.coverage === 1 && hasNoCondition(r) && !r.savedGroups?.length,
+      (r) => (r.coverage ?? 1) === 1 && !hasTargetingConfigured(r),
     );
 
   const forceRulesOnesided =
-    !forceRules.length ||
-    forceRules.every((r) => hasNoCondition(r) && !r.savedGroups?.length);
+    !forceRules.length || forceRules.every((r) => !hasTargetingConfigured(r));
 
   return rolloutRulesOnesided && forceRulesOnesided;
 };
@@ -956,6 +1002,8 @@ interface IsFeatureStaleInterface {
   reverseDependencyIndex?: ReverseDependencyIndex;
   experimentDependencyIndex?: ExperimentDependencyIndex;
   mostRecentDraftDate?: Date | null;
+  // Most recent active draft per flag, for the dependents the walk visits
+  draftDates?: Map<string, Date>;
 }
 
 // Priority order for picking an overall reason when envs disagree.
@@ -1020,7 +1068,7 @@ function buildEnvResults(
       (r) => r.enabled !== false,
     );
 
-    const hasDependentsInEnv =
+    const hasDependentsInEnv = () =>
       hasActiveDependentExperiment ||
       dependentFeatureIds.some((id) => {
         const f = dependentFeatures.get(id);
@@ -1043,7 +1091,7 @@ function buildEnvResults(
       });
 
     if (rules.length === 0) {
-      envResults[envId] = hasDependentsInEnv
+      envResults[envId] = hasDependentsInEnv()
         ? {
             stale: false,
             reason: "has-dependents",
@@ -1135,7 +1183,7 @@ function buildEnvResults(
     if (oneSided) {
       const evaluatesTo = oneSidedValue();
       envResults[envId] = withTempRollout(
-        hasDependentsInEnv
+        hasDependentsInEnv()
           ? { stale: false, reason: "has-dependents", evaluatesTo }
           : {
               stale: true,
@@ -1155,6 +1203,31 @@ function buildEnvResults(
   return envResults;
 }
 
+// Overall verdict from the per-env results. A disabled env doesn't keep a
+// flag fresh or make it stale; a flag disabled everywhere serves nothing.
+function getOverallVerdict(
+  envResults: Record<string, EnvStaleResult>,
+  hasAbandonedDraft: boolean,
+): { stale: boolean; reason?: StaleFeatureReason } {
+  const envValues = Object.values(envResults);
+  const activeEnvValues = envValues.filter((e) => e.reason !== "toggled-off");
+  if (envValues.length && !activeEnvValues.length) {
+    return {
+      stale: true,
+      reason: hasAbandonedDraft ? "abandoned-draft" : "toggled-off",
+    };
+  }
+  const stale =
+    activeEnvValues.length > 0 && activeEnvValues.every((e) => e.stale);
+  if (!stale) return { stale };
+  return {
+    stale,
+    reason: hasAbandonedDraft
+      ? "abandoned-draft"
+      : pickOverallReason(activeEnvValues.map((e) => e.reason)),
+  };
+}
+
 export function isFeatureStale({
   feature,
   features,
@@ -1166,6 +1239,7 @@ export function isFeatureStale({
   reverseDependencyIndex,
   experimentDependencyIndex,
   mostRecentDraftDate,
+  draftDates,
 }: IsFeatureStaleInterface): IsFeatureStaleResult {
   const featuresMap =
     prebuiltFeaturesMap ??
@@ -1175,104 +1249,109 @@ export function isFeatureStale({
     new Map<string, ExperimentInterfaceStringDates>(
       experiments.map((e) => [e.id, e]),
     );
+  const twoWeeksAgo = subWeeks(new Date(), 2);
+  const oneMonthAgo = subMonths(new Date(), 1);
 
-  const visitedFeatures = new Set<string>();
+  const getDependents = (f: FeatureInterface) =>
+    features.length > 1
+      ? getDependentFeatures(
+          f,
+          features,
+          environments,
+          reverseDependencyIndex,
+          featuresMap,
+        )
+      : [];
+  const hasLiveExperiment = (exps: ExperimentInterfaceStringDates[]) =>
+    exps.some((e) => includeExperimentInPayload(e));
+  // Reasons a flag is not stale, whatever its environments serve. Abandoned
+  // drafts (>1 month) don't block stale; they only become its reason.
+  const getExemption = (
+    f: FeatureInterface,
+    draftDate: Date | null | undefined,
+  ): StaleFeatureReason | null => {
+    if (f.neverStale) return "never-stale";
+    if (getValidDate(f.dateUpdated) >= twoWeeksAgo) return "recently-updated";
+    if (draftDate && draftDate >= oneMonthAgo) return "active-draft";
+    return null;
+  };
 
-  const visit = (feature: FeatureInterface): IsFeatureStaleResult => {
-    if (visitedFeatures.has(feature.id)) {
-      return { stale: false, envResults: {} };
-    }
-    visitedFeatures.add(feature.id);
-
+  // Each dependent is walked once, however many paths reach it. `null` marks
+  // one still being walked, so a cycle reads as not stale.
+  const dependentVerdicts = new Map<string, boolean | null>([
+    [feature.id, null],
+  ]);
+  // A dependent needs only its verdict, so it stops at the first check that
+  // settles one.
+  const isDependentStale = (f: FeatureInterface): boolean => {
+    if (getExemption(f, draftDates?.get(f.id))) return false;
+    const exps = getDependentExperiments(
+      f,
+      experiments,
+      experimentDependencyIndex,
+    );
+    if (hasLiveExperiment(exps)) return false;
+    if (getDependents(f).some(isNonStaleDependent)) return false;
+    const envResults = buildEnvResults(
+      f,
+      environments,
+      experimentMap,
+      [],
+      featuresMap,
+      [],
+    );
+    return getOverallVerdict(envResults, false).stale;
+  };
+  function isNonStaleDependent(id: string): boolean {
+    const f = featuresMap.get(id);
+    if (!f) return true;
+    const known = dependentVerdicts.get(id);
+    if (known !== undefined) return !known;
+    dependentVerdicts.set(id, null);
+    let stale = false;
     try {
-      // Compute dependents before buildEnvResults so per-env results can use them.
-      const dependentFeatureIds =
-        features && features.length > 1
-          ? getDependentFeatures(
-              feature,
-              features,
-              environments,
-              reverseDependencyIndex,
-              featuresMap,
-            )
-          : [];
-      // Only non-stale dependents protect an env from being marked stale.
-      const nonStaleDependentFeatureIds = dependentFeatureIds.filter((id) => {
-        const f = featuresMap.get(id);
-        return !f || !visit(f).stale;
-      });
-      dependentExperiments =
-        dependentExperiments ??
-        getDependentExperiments(
-          feature,
-          experiments,
-          experimentDependencyIndex,
-        );
-
-      const envResults = buildEnvResults(
-        feature,
-        environments,
-        experimentMap,
-        nonStaleDependentFeatureIds,
-        featuresMap,
-        dependentExperiments,
-      );
-
-      if (feature.neverStale)
-        return { stale: false, reason: "never-stale", envResults };
-
-      const twoWeeksAgo = subWeeks(new Date(), 2);
-      const dateUpdated = getValidDate(feature.dateUpdated);
-      const oldEnough = dateUpdated < twoWeeksAgo;
-
-      if (!oldEnough)
-        return { stale: false, reason: "recently-updated", envResults };
-
-      // Active drafts block stale. Abandoned drafts (>1 month) don't force
-      // stale on their own — they surface as the reason only if envs are also stale.
-      let hasAbandonedDraft = false;
-      if (mostRecentDraftDate !== undefined && mostRecentDraftDate !== null) {
-        if (mostRecentDraftDate >= subMonths(new Date(), 1)) {
-          return { stale: false, reason: "active-draft", envResults };
-        }
-        hasAbandonedDraft = true;
-      }
-
-      if (nonStaleDependentFeatureIds.length) {
-        return { stale: false, reason: "has-dependents", envResults };
-      }
-      const hasNonStaleDependentExperiments = dependentExperiments.some((e) =>
-        includeExperimentInPayload(e),
-      );
-      if (dependentExperiments.length && hasNonStaleDependentExperiments) {
-        return { stale: false, reason: "has-dependents", envResults };
-      }
-
-      const envValues = Object.values(envResults);
-      // Exclude toggled-off environments from the stale determination — a
-      // disabled env isn't "stale", it's just off. Only enabled envs count.
-      const activeEnvValues = envValues.filter(
-        (e) => e.reason !== "toggled-off",
-      );
-      const stale =
-        activeEnvValues.length === 0
-          ? false
-          : activeEnvValues.every((e) => e.stale);
-      const reason = stale
-        ? hasAbandonedDraft
-          ? "abandoned-draft"
-          : pickOverallReason(activeEnvValues.map((e) => e.reason))
-        : undefined;
-
-      return { stale, reason, envResults };
+      stale = isDependentStale(f);
     } catch (e) {
       // eslint-disable-next-line no-console
       console.error("Error calculating stale feature", e);
-      return { stale: false, envResults: {} };
     }
-  };
+    dependentVerdicts.set(id, stale);
+    return !stale;
+  }
 
-  return visit(feature);
+  try {
+    // Every dependent is walked: the per-env results name the envs it protects.
+    const nonStaleDependentIds =
+      getDependents(feature).filter(isNonStaleDependent);
+    const rootDependentExperiments =
+      dependentExperiments ??
+      getDependentExperiments(feature, experiments, experimentDependencyIndex);
+    const envResults = buildEnvResults(
+      feature,
+      environments,
+      experimentMap,
+      nonStaleDependentIds,
+      featuresMap,
+      rootDependentExperiments,
+    );
+
+    const exemption = getExemption(feature, mostRecentDraftDate);
+    if (exemption) return { stale: false, reason: exemption, envResults };
+    if (
+      nonStaleDependentIds.length ||
+      hasLiveExperiment(rootDependentExperiments)
+    ) {
+      return { stale: false, reason: "has-dependents", envResults };
+    }
+    return {
+      ...getOverallVerdict(envResults, (mostRecentDraftDate ?? null) !== null),
+      envResults,
+    };
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.error("Error calculating stale feature", e);
+    return { stale: false, envResults: {} };
+  }
 }
 
 export interface MergeConflict {
@@ -1790,6 +1869,7 @@ export {
   isRevisionEditLockedBySchedule,
   findPublishLockingScheduledRevision,
 } from "../revisions/scheduledPublish";
+export { getFeaturePageDefaultVersion } from "../revisions/featurePageVersion";
 
 // True if publishing the draft would change anything outside the target
 // ref rule(s) matched by `isTargetRef`. Compares effective post-publish state
@@ -2146,6 +2226,84 @@ export function pruneOrphanedRampActions<T extends { ruleId?: string }>(
   return { kept, pruned };
 }
 
+// The record fields a rebase rewrites; a failed publish restores exactly these.
+export const REBASED_REVISION_FIELDS = [
+  "baseVersion",
+  "defaultValue",
+  "rules",
+  "environmentsEnabled",
+  "prerequisites",
+  "archived",
+  "metadata",
+  "holdout",
+] as const;
+
+export type RebasedRevisionChanges = Required<
+  Pick<RevisionChanges, (typeof REBASED_REVISION_FIELDS)[number]>
+> &
+  Pick<RevisionChanges, "rampActions">;
+
+// A draft re-expressed on top of live, the way a rebase records it. A draft
+// that goes on being edited also drops ramp actions whose rule the merge removed.
+export function rebasedRevisionChanges({
+  feature,
+  revision,
+  liveVersion,
+  result,
+  environmentIds,
+  pruneRampActions = true,
+}: {
+  feature: FeatureInterface;
+  revision: Pick<FeatureRevisionInterface, "rampActions">;
+  liveVersion: number;
+  result: MergeResultChanges;
+  environmentIds: string[];
+  pruneRampActions?: boolean;
+}): { changes: RebasedRevisionChanges; logValue: string } {
+  const rules = result.rules ?? feature.rules ?? [];
+  const environmentsEnabled: Record<string, boolean> = {};
+  environmentIds.forEach((env) => {
+    environmentsEnabled[env] =
+      result.environmentsEnabled?.[env] ??
+      feature.environmentSettings?.[env]?.enabled ??
+      false;
+  });
+  const liveMetadata = featureMetadataEnvelope(feature);
+  const { kept, pruned } = pruneRampActions
+    ? pruneOrphanedRampActions(revision.rampActions, rules)
+    : { kept: revision.rampActions, pruned: [] };
+  return {
+    changes: {
+      baseVersion: liveVersion,
+      defaultValue: result.defaultValue ?? feature.defaultValue,
+      rules,
+      environmentsEnabled,
+      prerequisites: result.prerequisites ?? feature.prerequisites ?? [],
+      archived: result.archived ?? feature.archived ?? false,
+      metadata: result.metadata
+        ? { ...liveMetadata, ...result.metadata }
+        : liveMetadata,
+      holdout:
+        "holdout" in result
+          ? (result.holdout ?? null)
+          : (feature.holdout ?? null),
+      ...(pruned.length > 0 ? { rampActions: kept } : {}),
+    },
+    logValue: JSON.stringify(
+      pruned.length > 0 ? { ...result, prunedRampActions: pruned } : result,
+    ),
+  };
+}
+
+// A missing entry means disabled; a missing map means the state is unknown.
+function recordedEnvEnabled(
+  revision: RevisionFields,
+  env: string,
+): boolean | undefined {
+  if (!revision.environmentsEnabled) return undefined;
+  return revision.environmentsEnabled[env] ?? false;
+}
+
 export function autoMerge(
   live: RevisionFields,
   base: RevisionFields,
@@ -2187,7 +2345,7 @@ export function autoMerge(
     if (revision.environmentsEnabled) {
       for (const env of Object.keys(revision.environmentsEnabled)) {
         const revVal = revision.environmentsEnabled[env];
-        if (revVal !== live.environmentsEnabled?.[env]) {
+        if (revVal !== recordedEnvEnabled(live, env)) {
           result.environmentsEnabled = result.environmentsEnabled || {};
           result.environmentsEnabled[env] = revVal;
         }
@@ -2307,8 +2465,8 @@ export function autoMerge(
   if (revision.environmentsEnabled) {
     for (const env of Object.keys(revision.environmentsEnabled)) {
       const revVal = revision.environmentsEnabled[env];
-      const baseVal = base.environmentsEnabled?.[env];
-      const liveVal = live.environmentsEnabled?.[env];
+      const baseVal = recordedEnvEnabled(base, env);
+      const liveVal = recordedEnvEnabled(live, env);
       if (revVal === baseVal || revVal === liveVal) continue;
 
       if (liveVal !== baseVal && !isEqual(liveVal, revVal)) {
@@ -2496,16 +2654,28 @@ export function validateCondition(
       return { success: false, empty: false, error: "Must be object" };
     }
 
+    const structureError = findMalformedConditionOperator(res);
+    if (structureError) {
+      return { success: false, empty: false, error: structureError };
+    }
+
     const scrubbed = cloneDeep(res);
     recursiveWalk(
       scrubbed,
       createV1SavedGroupsOperatorHandler(groupMap || new Map()),
     );
-    if (conditionHasSavedGroupErrors(scrubbed, skipSavedGroupCycleCheck)) {
+    const savedGroupError = describeSavedGroupError(
+      scrubbed,
+      skipSavedGroupCycleCheck,
+    );
+    if (savedGroupError) {
       return {
         success: false,
         empty: false,
-        error: "Condition includes invalid or cyclic saved group reference",
+        // Without the groups, every referenced group would read as missing
+        error: groupMap
+          ? savedGroupError
+          : "Saved Groups cannot be referenced inside this condition. Use Saved Group targeting instead.",
       };
     }
 
@@ -2526,6 +2696,92 @@ export function validateCondition(
       return { success: false, empty: false, error: errMsg };
     }
   }
+}
+
+// Prerequisite conditions run against {"value": <flag_value>}, never the
+// user's attributes, so a Saved Group's targeting has nothing to match there.
+export function validatePrerequisiteCondition(
+  condition?: string,
+): ValidateConditionReturn {
+  let usesSavedGroups = false;
+  try {
+    recursiveWalk(JSON.parse(condition || "{}"), ([key]) => {
+      if (key === "$savedGroups") usesSavedGroups = true;
+    });
+  } catch {
+    // validateCondition reports the syntax error
+  }
+  if (usesSavedGroups) {
+    return {
+      success: false,
+      empty: false,
+      error:
+        '$savedGroups cannot be used in prerequisite conditions, which are evaluated against {"value": <flag_value>} rather than attributes. Use $inGroup to match the value against a Saved Group\'s list.',
+    };
+  }
+  return validateCondition(condition);
+}
+
+const isNonNullObject = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === "object";
+
+// Shapes that make evalCondition throw rather than return false: a null
+// operand under a logical operator or $elemMatch.
+function findMalformedConditionOperator(condition: unknown): string | null {
+  if (!isNonNullObject(condition)) return null;
+  for (const [key, value] of Object.entries(condition)) {
+    if (key === "$and" || key === "$or" || key === "$nor") {
+      if ((value ?? null) === null) return `${key} cannot be null`;
+      if (!Array.isArray(value)) continue;
+      for (const item of value) {
+        if ((item ?? null) === null) return `${key} cannot contain null`;
+        const err = findMalformedConditionOperator(item);
+        if (err) return err;
+      }
+    } else if (key === "$not") {
+      if ((value ?? null) === null) return "$not cannot be null";
+      const err = findMalformedConditionOperator(value);
+      if (err) return err;
+    } else if (!key.startsWith("$")) {
+      const err = findMalformedOperatorValue(value);
+      if (err) return err;
+    }
+  }
+  return null;
+}
+
+const isOperatorObject = (v: unknown): v is Record<string, unknown> => {
+  if (!isNonNullObject(v) || Array.isArray(v)) return false;
+  const keys = Object.keys(v);
+  return keys.length > 0 && keys.every((k) => k.startsWith("$"));
+};
+
+function findMalformedOperatorValue(value: unknown): string | null {
+  if (!isOperatorObject(value)) return null;
+  for (const [op, operand] of Object.entries(value)) {
+    if (op === "$elemMatch") {
+      if ((operand ?? null) === null) return "$elemMatch cannot be null";
+      // As in the SDK, $or, $and, $nor, or $savedGroup make it a condition on
+      // each item's fields rather than operators on each item
+      const err =
+        isOperatorObject(operand) &&
+        !Object.keys(operand).some((k) =>
+          ["$or", "$and", "$nor", "$savedGroup"].includes(k),
+        )
+          ? findMalformedOperatorValue(operand)
+          : findMalformedConditionOperator(operand);
+      if (err) return err;
+    } else if (op === "$not" || op === "$size") {
+      const err = findMalformedOperatorValue(operand);
+      if (err) return err;
+    } else if ((op === "$all" || op === "$alli") && Array.isArray(operand)) {
+      for (const item of operand) {
+        const err = findMalformedOperatorValue(item);
+        if (err) return err;
+      }
+    }
+  }
+  return null;
 }
 
 export function validateAndFixCondition(
@@ -2622,6 +2878,28 @@ export function getRequireRegisteredAttributesSettings(
   };
 }
 
+// Whether a scoped attribute must be in any of the projects reached, or all.
+export type AttributeProjectMatch = "any" | "all";
+
+export function getAttributeProjectMatch(
+  settings: { matchAttributesToAllProjects?: boolean } | undefined | null,
+): AttributeProjectMatch {
+  return settings?.matchAttributesToAllProjects ? "all" : "any";
+}
+
+// No attribute projects means everywhere; an empty scope means nothing to check.
+export function isAttributeInProjectScope(
+  attributeProjects: string[] | undefined,
+  scopeProjects: string[],
+  match: AttributeProjectMatch,
+): boolean {
+  if (!scopeProjects.length || !attributeProjects?.length) return true;
+  const available = (p: string) => attributeProjects.includes(p);
+  return match === "all"
+    ? scopeProjects.every(available)
+    : scopeProjects.some(available);
+}
+
 // Splits `keys` into two buckets so callers can write a precise error:
 //   - `unknown`: not declared in the schema at all (or archived) — typical typo.
 //   - `outOfProject`: declared and active, but scoped to a different project
@@ -2634,6 +2912,7 @@ export function categorizeUnregisteredAttributes(
   keys: string[],
   attributeSchema: SDKAttributeSchema | undefined,
   project?: string | string[],
+  match: AttributeProjectMatch = "any",
 ): { unknown: string[]; outOfProject: string[] } {
   const projects = Array.isArray(project) ? project : project ? [project] : [];
   // root segment -> projects[] declared on the (active) attribute. Missing
@@ -2656,13 +2935,133 @@ export function categorizeUnregisteredAttributes(
       continue;
     }
     const attrProjects = declared.get(root);
-    // No project context, or the attribute is org-wide: registered.
-    if (!projects.length || !attrProjects?.length) continue;
-    if (!projects.some((p) => attrProjects.includes(p))) {
+    if (!isAttributeInProjectScope(attrProjects, projects, match)) {
       outOfProject.push(key);
     }
   }
   return { unknown, outOfProject };
+}
+
+export function formatUnregisteredAttributesError(
+  label: string,
+  buckets: { unknown: string[]; outOfProject: string[] },
+  match: AttributeProjectMatch = "any",
+): string {
+  const quote = (keys: string[]) => keys.map((k) => `"${k}"`).join(", ");
+  const parts: string[] = [];
+  if (buckets.unknown.length) {
+    parts.push(
+      `Unknown attribute key(s) on ${label}: ${quote(buckets.unknown)}.`,
+    );
+  }
+  if (buckets.outOfProject.length) {
+    parts.push(
+      match === "all"
+        ? `Attribute key(s) are not available in every Project this ${label} reaches: ${quote(buckets.outOfProject)}.`
+        : `Attribute key(s) are not part of this project's scope: ${quote(buckets.outOfProject)}.`,
+    );
+  }
+  return parts.join("\n");
+}
+
+export type AttributeParts = {
+  hashAttribute?: string | null;
+  fallbackAttribute?: string | null;
+  condition?: string | null;
+};
+
+const parseConditionJSON = (condition: string | null | undefined): unknown => {
+  try {
+    return JSON.parse(condition || "{}");
+  } catch {
+    // Condition validation reports the JSON error.
+    return condition;
+  }
+};
+
+// Splits the attributes a save uses by whether it sets the field naming them.
+export function getAttributeKeysByChange(
+  parts: AttributeParts,
+  existing?: AttributeParts,
+): { changed: string[]; kept: string[] } {
+  const changed: string[] = [];
+  const kept: string[] = [];
+  const bucket = (field: "hashAttribute" | "fallbackAttribute") =>
+    existing && parts[field] === existing[field] ? kept : changed;
+
+  if (parts.hashAttribute) bucket("hashAttribute").push(parts.hashAttribute);
+  if (parts.fallbackAttribute) {
+    bucket("fallbackAttribute").push(parts.fallbackAttribute);
+  }
+  const condition = parseConditionJSON(parts.condition);
+  // The app's condition builder reformats the JSON it loads.
+  const conditionKept =
+    !!existing && isEqual(condition, parseConditionJSON(existing.condition));
+  (conditionKept ? kept : changed).push(
+    ...extractConditionAttributeKeys(condition),
+  );
+  return { changed, kept };
+}
+
+// Null when the save may go ahead. An attribute the save keeps is refused only
+// when a change to the rule's Projects puts it out of scope, so a rule that
+// already breaks the setting stays editable.
+export function getUnregisteredAttributesError({
+  label,
+  parts,
+  existing,
+  attributeSchema,
+  requireRegisteredAttributes,
+  projects,
+  match = "any",
+}: {
+  label: string;
+  parts: AttributeParts;
+  // `scopeProjects` is the scope before the save (null = everywhere); omit it
+  // when the save cannot move the scope.
+  existing?: AttributeParts & { scopeProjects?: string[] | null };
+  attributeSchema: SDKAttributeSchema | undefined;
+  requireRegisteredAttributes:
+    | boolean
+    | RequireRegisteredAttributesSettings
+    | undefined
+    | null;
+  projects: string[] | null;
+  match?: AttributeProjectMatch;
+}): string | null {
+  const { isOn, requireProjectScoping } =
+    getRequireRegisteredAttributesSettings(requireRegisteredAttributes);
+  if (!isOn) return null;
+
+  const { changed, kept } = getAttributeKeysByChange(parts, existing);
+  const scope = (requireProjectScoping && projects) || [];
+  const { unknown, outOfProject } = categorizeUnregisteredAttributes(
+    changed,
+    attributeSchema,
+    scope,
+    match,
+  );
+
+  const previousScope = existing?.scopeProjects;
+  if (previousScope !== undefined) {
+    const outside = (projectIds: string[]) =>
+      categorizeUnregisteredAttributes(kept, attributeSchema, projectIds, match)
+        .outOfProject;
+    // Under "any", a gained Project can only bring attributes into scope.
+    const gained =
+      match === "all" && previousScope ? difference(scope, previousScope) : [];
+    outOfProject.push(
+      ...difference(outside(scope), outside(previousScope ?? [])),
+      ...outside(gained),
+    );
+  }
+
+  if (!unknown.length && !outOfProject.length) return null;
+  return formatUnregisteredAttributesError(
+    label,
+    { unknown, outOfProject: uniq(outOfProject) },
+    match,
+  );
 }
 
 // Returns the subset of `keys` that are NOT declared as active attributes in
@@ -2876,12 +3275,17 @@ export function evalDeterministicPrereqValue(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   value: any,
   condition: string,
+  onError?: (e: unknown) => void,
 ): "pass" | "fail" {
   const parsedCondition = getParsedPrereqCondition(condition);
   if (!parsedCondition) return "fail";
   const evalObj = { value: value };
-  const pass = evalCondition(evalObj, parsedCondition);
-  return pass ? "pass" : "fail";
+  try {
+    return evalCondition(evalObj, parsedCondition) ? "pass" : "fail";
+  } catch (e) {
+    onError?.(e);
+    return "fail";
+  }
 }
 
 /** Maps each feature ID to the set of features that depend on it as a prerequisite. */
@@ -2990,6 +3394,12 @@ export function getDependentExperiments(
     const phase = e.phases.slice(-1)?.[0] ?? null;
     return phase?.prerequisites?.some((p) => p.id === feature.id);
   });
+}
+
+export function getMalformedPrereqConditionError(
+  condition: string,
+): string | null {
+  return findMalformedConditionOperator(getParsedPrereqCondition(condition));
 }
 
 // Simplified version of mergeConditionAndSavedGroups() from: back-end/src/util/features.ts
@@ -4018,14 +4428,14 @@ export function getRevisionReviewRequirement({
     }
 
     // Kill switch changes only gate when featureRequireEnvironmentReview is enabled
+    const killSwitchGated = killSwitchReviewScope(reviewSetting);
     if (
-      envKillSwitchChanges.length > 0 &&
-      reviewSetting.featureRequireEnvironmentReview !== false
-    ) {
-      if (gatedEnvs.length === 0) return true;
-      if (envKillSwitchChanges.some((env) => gatedEnvs.includes(env)))
-        return true;
-    }
+      killSwitchGated !== "none" &&
+      envKillSwitchChanges.some(
+        (env) => killSwitchGated === "all" || killSwitchGated.has(env),
+      )
+    )
+      return true;
 
     // Ramp actions (create/update/detach) change how the feature is rolled out
     // across environments. They are treated like rule changes and always require
@@ -4090,6 +4500,17 @@ export function orgRequiresAnyReview(
 }
 
 // Boolean form, for callers that only ask whether review is needed.
+// The environments where turning a flag on or off needs review under this
+// setting: none when it doesn't gate kill switches, all when it names none.
+export function killSwitchReviewScope(
+  reviewSetting: RequireReview | null | undefined,
+): Set<string> | "all" | "none" {
+  if (!reviewSetting?.requireReviewOn) return "none";
+  if (reviewSetting.featureRequireEnvironmentReview === false) return "none";
+  const environments = reviewSetting.environments ?? [];
+  return environments.length === 0 ? "all" : new Set(environments);
+}
+
 export function checkIfRevisionNeedsReview(
   args: Parameters<typeof getRevisionReviewRequirement>[0],
 ): boolean {

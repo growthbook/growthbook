@@ -11,6 +11,7 @@ export const POLICIES = [
   "FlagsRevert",
   "FlagsDelete",
   "FlagsTarget",
+  "FlagsCustomHooks",
   "FlagsBypassApprovals",
   "ArchetypesFullAccess",
   // Deprecated — see DEPRECATED_POLICIES.
@@ -19,6 +20,8 @@ export const POLICIES = [
   "ConstantsFullAccess",
   "ConfigsFullAccess",
   "ExperimentsFullAccess",
+  "ExperimentsEdit",
+  "ExperimentsCustomHooks",
   "LearningsFullAccess",
   "VisualEditorFullAccess",
   "SuperDeleteReports",
@@ -30,6 +33,7 @@ export const POLICIES = [
   "FactMetricsFullAccess",
   "DimensionsFullAccess",
   "SegmentsFullAccess",
+  "PopulationsFullAccess",
   "IdeasFullAccess",
   "PresentationsFullAccess",
   "ExperimentsPublish",
@@ -46,6 +50,7 @@ export const POLICIES = [
   "SavedGroupsRevert",
   "SavedGroupsDelete",
   "SavedGroupsBypassApprovals",
+  "SDKConnectionsBypassApprovals",
   "SavedGroupsBypassSizeLimit",
   "BypassSavedGroupSizeLimit",
   "GeneralSettingsFullAccess",
@@ -55,6 +60,11 @@ export const POLICIES = [
   "ProjectAdminAccess",
   "TagsFullAccess",
   "APIKeysFullAccess",
+  "APIKeysView",
+  "APIKeysCreate",
+  "APIKeysEdit",
+  "APIKeysDelete",
+  "APIKeysMemberTokens",
   "IntegrationsFullAccess",
   "EventWebhooksFullAccess",
   "BillingFullAccess",
@@ -114,6 +124,7 @@ export const POLICY_PERMISSION_MAP: Record<Policy, Permission[]> = {
     "revertConfigs",
     "revertConstants",
     "targetFeatures",
+    "manageFeatureCustomHooks",
   ],
   // The lifecycle, one policy per action. Each bundles the three flag
   // entities, so an admin grants "may publish flags" without choosing between
@@ -151,6 +162,8 @@ export const POLICY_PERMISSION_MAP: Record<Policy, Permission[]> = {
   // Deliver other projects' Feature Flags into this one via Targeting Projects.
   // Features only: Configs and Constants have no targeting projects.
   FlagsTarget: ["readData", "targetFeatures"],
+  // Features only: Config hooks take `manageCustomHooks`.
+  FlagsCustomHooks: ["readData", "manageFeatureCustomHooks"],
   FlagsRevert: [
     "readData",
     "revertFeatures",
@@ -180,6 +193,7 @@ export const POLICY_PERMISSION_MAP: Record<Policy, Permission[]> = {
     "reviewFeatures",
     "manageArchetype",
     "targetFeatures",
+    "manageFeatureCustomHooks",
   ],
   // Grants EVERY entity's bypass atom: the pre-split `bypassApprovalChecks` was
   // org-wide — main's config/constant adapters consult it directly — so dropping
@@ -194,8 +208,17 @@ export const POLICY_PERMISSION_MAP: Record<Policy, Permission[]> = {
     "bypassApprovalConfigs",
     "bypassApprovalConstants",
     "bypassApprovalSavedGroups",
+    "bypassApprovalSDKConnections",
+    "manageFeatureCustomHooks",
   ],
-  ExperimentsFullAccess: ["readData", "createAnalyses", "runQueries"],
+  ExperimentsFullAccess: [
+    "readData",
+    "createAnalyses",
+    "runQueries",
+    "manageExperimentCustomHooks",
+  ],
+  ExperimentsEdit: ["readData", "createAnalyses", "runQueries"],
+  ExperimentsCustomHooks: ["readData", "manageExperimentCustomHooks"],
   VisualEditorFullAccess: ["readData", "manageVisualChanges"],
   SuperDeleteReports: ["readData", "superDeleteReport"],
   DataSourcesFullAccess: [
@@ -227,6 +250,7 @@ export const POLICY_PERMISSION_MAP: Record<Policy, Permission[]> = {
   ],
   DimensionsFullAccess: ["readData", "createDimensions", "runQueries"],
   SegmentsFullAccess: ["readData", "createSegments", "runQueries"],
+  PopulationsFullAccess: ["readData", "managePopulations", "runQueries"],
   IdeasFullAccess: ["readData", "createIdeas"],
   PresentationsFullAccess: ["readData", "createPresentations"],
   ExperimentsPublish: ["readData", "runExperiments"],
@@ -288,6 +312,7 @@ export const POLICY_PERMISSION_MAP: Record<Policy, Permission[]> = {
   SavedGroupsDelete: ["readData", "deleteSavedGroups"],
   // The saved-group half of the bypass add-on, mirroring FlagsBypassApprovals.
   SavedGroupsBypassApprovals: ["readData", "bypassApprovalSavedGroups"],
+  SDKConnectionsBypassApprovals: ["readData", "bypassApprovalSDKConnections"],
   BypassSavedGroupSizeLimit: ["readData", "bypassSavedGroupSizeLimit"],
   // Deprecated superset — see DEPRECATED_POLICIES.
   SavedGroupsBypassSizeLimit: [
@@ -311,7 +336,19 @@ export const POLICY_PERMISSION_MAP: Record<Policy, Permission[]> = {
   ],
   ProjectAdminAccess: ["readData", "manageProjects"],
   TagsFullAccess: ["readData", "manageTags"],
-  APIKeysFullAccess: ["readData", "manageApiKeys"],
+  APIKeysFullAccess: [
+    "readData",
+    "viewApiKeys",
+    "createApiKeys",
+    "editApiKeys",
+    "deleteApiKeys",
+    "managePersonalAccessTokens",
+  ],
+  APIKeysView: ["readData", "viewApiKeys"],
+  APIKeysCreate: ["readData", "viewApiKeys", "createApiKeys"],
+  APIKeysEdit: ["readData", "viewApiKeys", "editApiKeys"],
+  APIKeysDelete: ["readData", "viewApiKeys", "deleteApiKeys"],
+  APIKeysMemberTokens: ["readData", "managePersonalAccessTokens"],
   IntegrationsFullAccess: ["readData", "manageIntegrations"],
   EventWebhooksFullAccess: ["readData", "manageEventWebhooks", "viewAuditLog"],
   BillingFullAccess: ["readData", "manageBilling"],
@@ -322,7 +359,12 @@ export const POLICY_PERMISSION_MAP: Record<Policy, Permission[]> = {
   GeneralDashboardsFullAccess: ["readData", "manageGeneralDashboards"],
   SqlExplorerFullAccess: ["readData", "runSqlExplorerQueries"],
   HoldoutsFullAccess: ["readData", "createAnalyses", "runQueries"],
-  CustomHooksFullAccess: ["readData", "manageCustomHooks"],
+  CustomHooksFullAccess: [
+    "readData",
+    "manageCustomHooks",
+    "manageFeatureCustomHooks",
+    "manageExperimentCustomHooks",
+  ],
   ManageOfficialResources: [
     "readData",
     "manageOfficialResources",
@@ -352,6 +394,7 @@ export const POLICY_DISPLAY_GROUPS: { name: string; policies: Policy[] }[] = [
       "FlagsRevert",
       "FlagsDelete",
       "FlagsTarget",
+      "FlagsCustomHooks",
       "FlagsBypassApprovals",
       "ArchetypesFullAccess",
     ],
@@ -374,6 +417,8 @@ export const POLICY_DISPLAY_GROUPS: { name: string; policies: Policy[] }[] = [
     name: "Experiments",
     policies: [
       "ExperimentsFullAccess",
+      "ExperimentsEdit",
+      "ExperimentsCustomHooks",
       "ExperimentsPublish",
       "LearningsFullAccess",
       "VisualEditorFullAccess",
@@ -394,6 +439,7 @@ export const POLICY_DISPLAY_GROUPS: { name: string; policies: Policy[] }[] = [
       "FactMetricsFullAccess",
       "DimensionsFullAccess",
       "SegmentsFullAccess",
+      "PopulationsFullAccess",
       "ManageOfficialResources",
     ],
   },
@@ -413,6 +459,7 @@ export const POLICY_DISPLAY_GROUPS: { name: string; policies: Policy[] }[] = [
     name: "SDK Configuration",
     policies: [
       "SDKConnectionsFullAccess",
+      "SDKConnectionsBypassApprovals",
       "AttributesFullAccess",
       "EnvironmentsFullAccess",
       "NamespacesFullAccess",
@@ -430,6 +477,11 @@ export const POLICY_DISPLAY_GROUPS: { name: string; policies: Policy[] }[] = [
       "ProjectAdminAccess",
       "TagsFullAccess",
       "APIKeysFullAccess",
+      "APIKeysView",
+      "APIKeysCreate",
+      "APIKeysEdit",
+      "APIKeysDelete",
+      "APIKeysMemberTokens",
       "IntegrationsFullAccess",
       "EventWebhooksFullAccess",
       "BillingFullAccess",
@@ -460,7 +512,7 @@ export const POLICY_METADATA_MAP: Record<
   FlagsFullAccess: {
     displayName: "Full access",
     description:
-      "Create, edit, review, publish, revert, and delete Feature Flags, Constants, and Configs",
+      "Create, edit, review, publish, revert, and delete Feature Flags, Constants, and Configs, and manage a Feature Flag's Custom Hooks",
   },
   FlagsCreate: {
     displayName: "Create",
@@ -496,6 +548,11 @@ export const POLICY_METADATA_MAP: Record<
     description:
       'Allowed to include this role\'s project in any Feature Flag\'s "Targeting Projects". When the role is granted globally, also allowed to set "Targeting Projects" to All Projects.',
   },
+  FlagsCustomHooks: {
+    displayName: "Custom Hooks",
+    description:
+      "Create, edit, and delete Custom Hooks scoped to a single Feature Flag. Changes take effect immediately, without a draft or review.",
+  },
   FlagsBypassApprovals: {
     displayName: "Bypass draft approvals",
     description:
@@ -529,7 +586,16 @@ export const POLICY_METADATA_MAP: Record<
   ExperimentsFullAccess: {
     displayName: "Experiments Full Access",
     description:
-      "Create, edit, and delete experiments. Does not include Visual Editor access.",
+      "Create, edit, and delete experiments, and manage an experiment's Custom Hooks. Does not include Visual Editor access.",
+  },
+  ExperimentsEdit: {
+    displayName: "Create, edit & delete",
+    description: "Create, edit, and delete experiments",
+  },
+  ExperimentsCustomHooks: {
+    displayName: "Custom Hooks",
+    description:
+      "Create, edit, and delete Custom Hooks scoped to a single experiment, over the REST API. Changes take effect immediately.",
   },
   VisualEditorFullAccess: {
     displayName: "Visual Editor Full Access",
@@ -578,6 +644,10 @@ export const POLICY_METADATA_MAP: Record<
   SegmentsFullAccess: {
     displayName: "Segments Full Access",
     description: "Create, edit, and delete segments",
+  },
+  PopulationsFullAccess: {
+    displayName: "Populations Full Access",
+    description: "Create, edit, and delete populations",
   },
   IdeasFullAccess: {
     displayName: "Ideas Full Access",
@@ -649,6 +719,11 @@ export const POLICY_METADATA_MAP: Record<
     description:
       "Publish without the required draft review, and force-merge an out-of-date draft",
   },
+  SDKConnectionsBypassApprovals: {
+    displayName: "Bypass draft approvals",
+    description:
+      "Publish an SDK Connection without the required draft review, and force-merge an out-of-date draft",
+  },
   BypassSavedGroupSizeLimit: {
     displayName: "Bypass size limit",
     description: "Exceed the organization's size limits for a Saved Group",
@@ -692,8 +767,33 @@ export const POLICY_METADATA_MAP: Record<
   APIKeysFullAccess: {
     displayName: "API Keys Full Access",
     description:
-      "Create, edit, and delete API secret keys. Not required to create Personal Access Tokens.",
+      "View, create, edit, disable, and delete API secret keys, and manage members' Personal Access Tokens. Not required to create your own Personal Access Tokens.",
     warning: "Can be used to create an API Key with full admin permissions.",
+  },
+  APIKeysView: {
+    displayName: "View",
+    description:
+      "View API secret keys and their audit logs. Revealing a key's value requires Create.",
+  },
+  APIKeysCreate: {
+    displayName: "Create",
+    description:
+      "Create API secret keys, reveal their values, and change what a key can do: its role, scope, requester settings, or confirmations",
+  },
+  APIKeysEdit: {
+    displayName: "Edit",
+    description:
+      "Change an API secret key's description and expiration, and re-enable disabled keys. Changing what a key can do requires Create.",
+  },
+  APIKeysDelete: {
+    displayName: "Disable & delete",
+    description:
+      "Disable and delete API secret keys, and apply the expiration policy to existing keys",
+  },
+  APIKeysMemberTokens: {
+    displayName: "Manage members' tokens",
+    description:
+      "View, disable, or re-enable any member's Personal Access Tokens, see their audit logs, and apply the expiration policy to existing tokens. Token values stay visible only to their owners.",
   },
   IntegrationsFullAccess: {
     displayName: "Integrations Full Access",
@@ -736,7 +836,10 @@ export const POLICY_METADATA_MAP: Record<
   },
   CustomHooksFullAccess: {
     displayName: "Custom Hooks Full Access",
-    description: "Create, edit, and delete custom hooks",
+    description:
+      "Create, edit, and delete Custom Hooks of any scope, including Global and Project",
+    warning:
+      "When granted for all Projects, hooks can read targeting details from every Project",
   },
   ManageOfficialResources: {
     displayName: "Manage Official Resources",
@@ -775,7 +878,9 @@ export const POLICY_PARTS: Partial<Record<Policy, Policy[]>> = {
     "FlagsRevert",
     "FlagsDelete",
     "FlagsTarget",
+    "FlagsCustomHooks",
   ],
+  ExperimentsFullAccess: ["ExperimentsEdit", "ExperimentsCustomHooks"],
   SavedGroupsFullAccess: [
     "SavedGroupsCreate",
     "SavedGroupsEditDrafts",
@@ -783,6 +888,13 @@ export const POLICY_PARTS: Partial<Record<Policy, Policy[]>> = {
     "SavedGroupsPublish",
     "SavedGroupsRevert",
     "SavedGroupsDelete",
+  ],
+  APIKeysFullAccess: [
+    "APIKeysView",
+    "APIKeysCreate",
+    "APIKeysEdit",
+    "APIKeysDelete",
+    "APIKeysMemberTokens",
   ],
 };
 
@@ -836,6 +948,7 @@ export const DEFAULT_ROLES: Record<DefaultMemberRole, Role> = {
       "NamespacesFullAccess",
       "SavedGroupsFullAccess",
       "TagsFullAccess",
+      "SessionReplayViewAccess",
     ],
   },
   analyst: {
@@ -855,6 +968,7 @@ export const DEFAULT_ROLES: Record<DefaultMemberRole, Role> = {
       "FactMetricsFullAccess",
       "DimensionsFullAccess",
       "SegmentsFullAccess",
+      "PopulationsFullAccess",
       "IdeasFullAccess",
       "PresentationsFullAccess",
       "TagsFullAccess",
@@ -863,6 +977,7 @@ export const DEFAULT_ROLES: Record<DefaultMemberRole, Role> = {
       "DecisionCriteriaFullAccess",
       "HoldoutsFullAccess",
       "GeneralDashboardsFullAccess",
+      "SessionReplayViewAccess",
     ],
   },
   experimenter: {
@@ -884,6 +999,7 @@ export const DEFAULT_ROLES: Record<DefaultMemberRole, Role> = {
       "FactMetricsFullAccess",
       "DimensionsFullAccess",
       "SegmentsFullAccess",
+      "PopulationsFullAccess",
       "IdeasFullAccess",
       "PresentationsFullAccess",
       "ExperimentsPublish",
@@ -898,6 +1014,7 @@ export const DEFAULT_ROLES: Record<DefaultMemberRole, Role> = {
       "DecisionCriteriaFullAccess",
       "HoldoutsFullAccess",
       "GeneralDashboardsFullAccess",
+      "SessionReplayViewAccess",
     ],
   },
   gbDefault_projectAdmin: {
@@ -919,6 +1036,7 @@ export const DEFAULT_ROLES: Record<DefaultMemberRole, Role> = {
       "FactMetricsFullAccess",
       "DimensionsFullAccess",
       "SegmentsFullAccess",
+      "PopulationsFullAccess",
       "IdeasFullAccess",
       "PresentationsFullAccess",
       "ExperimentsPublish",
@@ -937,6 +1055,7 @@ export const DEFAULT_ROLES: Record<DefaultMemberRole, Role> = {
       // covered saved groups too, and a Project Admin relied on it.
       "FlagsBypassApprovals",
       "SavedGroupsBypassApprovals",
+      "SessionReplayViewAccess",
       "ProjectAdminAccess",
     ],
   },
@@ -977,6 +1096,7 @@ export const ENV_SCOPED_PERMISSIONS = [
   "manageEnvironments",
   "manageSDKConnections",
   "manageSDKWebhooks",
+  "manageEventWebhooks",
   "runExperiments",
   // Review is env-scoped exactly where publish is: you may not approve what you
   // could not publish. Saved groups are absent because none of their atoms are.
@@ -1001,6 +1121,8 @@ export const PROJECT_SCOPED_PERMISSIONS = [
   "deleteProjects",
   "createAnalyses",
   "createSegments",
+  "createDimensions",
+  "managePopulations",
   "createIdeas",
   "createMetrics",
   "manageFactTables",
@@ -1019,11 +1141,14 @@ export const PROJECT_SCOPED_PERMISSIONS = [
   "publishSavedGroups",
   "revertSavedGroups",
   "bypassApprovalSavedGroups",
+  "bypassApprovalSDKConnections",
   "manageLearnings",
   "manageCustomFields",
   "manageTemplates",
   "manageExecReports",
   "manageCustomHooks",
+  "manageFeatureCustomHooks",
+  "manageExperimentCustomHooks",
   "manageGeneralDashboards",
   "manageOfficialResources",
   "bypassSavedGroupSizeLimit",
@@ -1040,9 +1165,12 @@ export const GLOBAL_PERMISSIONS = [
   "superDeleteReport",
   "manageTeam",
   "manageTags",
-  "manageApiKeys",
+  "viewApiKeys",
+  "createApiKeys",
+  "editApiKeys",
+  "deleteApiKeys",
+  "managePersonalAccessTokens",
   "manageIntegrations",
-  "manageEventWebhooks",
   "manageBilling",
   "manageNorthStarMetric",
   "manageDecisionCriteria",

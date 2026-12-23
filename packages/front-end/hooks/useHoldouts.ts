@@ -1,7 +1,31 @@
 import { useMemo } from "react";
+import { startCase } from "lodash";
+import { getHoldoutStage, HoldoutSizes } from "shared/util";
 import { HoldoutInterface } from "shared/validators";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
+import { coveragePercentFormatter } from "@/services/utils";
 import useApi from "./useApi";
+
+// "Running", or "Running: Analysis Phase" once its analysis has started.
+export function holdoutStatusLabel(
+  holdout: Pick<HoldoutInterface, "analysisStartDate">,
+  experiment: Pick<ExperimentInterfaceStringDates, "status">,
+): string {
+  return (
+    startCase(experiment.status) +
+    (getHoldoutStage(holdout, experiment) === "analysis-period"
+      ? ": Analysis Phase"
+      : "")
+  );
+}
+
+export function holdoutSizeTip({
+  holdoutSize,
+  measurementSize,
+}: HoldoutSizes): string {
+  const pct = (n: number) => coveragePercentFormatter.format(n);
+  return `Of users the holdout targets, ${pct(holdoutSize)} are held out and never reach this experiment. Another ${pct(measurementSize)} reach it as the holdout's measurement group, and the other ${pct(1 - holdoutSize - measurementSize)} reach it but are not for measurement.`;
+}
 
 // True when a holdout is enabled in at least one env — i.e. when it actually
 // occupies the "Rule #1" slot in the rules list (see FeatureRules.tsx's
@@ -35,6 +59,8 @@ export function holdoutOccupiesRuleSlot(
 export function useHoldouts(
   project?: string,
   includeArchived: boolean = false,
+  /** Pass false where holdouts are only needed conditionally, to skip the fetch. */
+  { enabled = true }: { enabled?: boolean } = {},
 ) {
   const { data, error, mutate } = useApi<{
     holdouts: HoldoutInterface[];
@@ -44,6 +70,7 @@ export function useHoldouts(
     `/holdout?project=${project || ""}&includeArchived=${
       includeArchived ? "1" : ""
     }`,
+    { shouldRun: () => enabled },
   );
 
   const holdouts = useMemo(() => data?.holdouts || [], [data]);
@@ -65,7 +92,7 @@ export function useHoldouts(
   );
 
   return {
-    loading: !error && !data,
+    loading: enabled && !error && !data,
     holdouts: holdouts,
     holdoutsMap,
     experiments,

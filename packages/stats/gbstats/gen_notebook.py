@@ -32,6 +32,14 @@ def code_cell_plain(source="", text=""):
     )
 
 
+def sql_literal(sql: str) -> str:
+    # The SQL carries author-written text, so it must never be pasted between quotes
+    # by hand: repr() of each line is a literal the text cannot close. One literal per
+    # line (Python joins adjacent ones) keeps the query readable in the notebook.
+    lines = sql.splitlines(keepends=True) or [""]
+    return "(\n" + "".join(f"    {line!r}\n" for line in lines) + ")"
+
+
 @dataclass
 class NotebookParams:
     url: str
@@ -109,7 +117,7 @@ def create_notebook(data: DataForStatsEngine, params: NotebookParams):
                 df=df,
                 source=(
                     "# Get aggregate metric values per dimension/variation\n"
-                    f'{query_prefix}_sql = """{query.sql}"""\n\n'
+                    f"{query_prefix}_sql = {sql_literal(query.sql or '')}\n\n"
                     f"{query_prefix}_rows = runQuery({query_prefix}_sql)\n"
                     f"display({query_prefix}_rows)"
                 ),

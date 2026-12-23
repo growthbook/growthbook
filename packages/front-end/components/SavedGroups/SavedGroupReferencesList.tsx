@@ -11,21 +11,27 @@ type ExperimentRef = {
   projects?: string[];
 };
 type SavedGroupRef = { id: string; groupName?: string; projects?: string[] };
+type ContextualBanditRef = { id: string; name?: string; project?: string };
+type InterleavingRef = { id: string; name?: string; project?: string };
 
 interface SavedGroupReferencesListProps {
   features?: FeatureRef[];
   experiments?: ExperimentRef[];
+  contextualBandits?: ContextualBanditRef[];
+  interleavings?: InterleavingRef[];
   savedGroups?: SavedGroupRef[];
 }
 
-const SavedGroupReferencesList: FC<SavedGroupReferencesListProps> = ({
+export function savedGroupReferenceSections({
   features = [],
   experiments = [],
+  contextualBandits = [],
+  interleavings = [],
   savedGroups = [],
-}) => {
-  const sections: ReferenceSection[] = [
+}: SavedGroupReferencesListProps): ReferenceSection[] {
+  return [
     {
-      title: "Features",
+      title: "Feature Flags",
       resourceType: "feature",
       items: features.map((f) => ({
         id: f.id,
@@ -49,6 +55,26 @@ const SavedGroupReferencesList: FC<SavedGroupReferencesListProps> = ({
       })),
     },
     {
+      title: "Contextual Bandits",
+      resourceType: "contextual bandit",
+      items: contextualBandits.map((cb) => ({
+        id: cb.id,
+        label: cb.name ?? cb.id,
+        href: `/contextual-bandit/${cb.id}`,
+        projectIds: cb.project ? [cb.project] : undefined,
+      })),
+    },
+    {
+      title: "Interleaving Experiments",
+      resourceType: "interleaving",
+      items: interleavings.map((il) => ({
+        id: il.id,
+        label: il.name ?? il.id,
+        href: `/interleaving/${il.id}`,
+        projectIds: il.project ? [il.project] : undefined,
+      })),
+    },
+    {
       title: "Saved Groups",
       resourceType: "saved group",
       items: savedGroups.map((sg) => ({
@@ -59,8 +85,10 @@ const SavedGroupReferencesList: FC<SavedGroupReferencesListProps> = ({
       })),
     },
   ];
+}
 
-  return <ReferencesList sections={sections} />;
-};
+const SavedGroupReferencesList: FC<SavedGroupReferencesListProps> = (props) => (
+  <ReferencesList sections={savedGroupReferenceSections(props)} />
+);
 
 export default SavedGroupReferencesList;
