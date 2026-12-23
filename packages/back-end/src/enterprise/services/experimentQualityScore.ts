@@ -24,6 +24,7 @@ import {
   resolveExperimentQualitySettings,
 } from "shared/enterprise";
 import { expandMetricGroups } from "shared/experiments";
+import { AI_PROMPT_DEFAULTS } from "shared/ai";
 import { ReqContext } from "back-end/types/request";
 import { getAISettingsForOrg } from "back-end/src/services/organizations";
 import {
@@ -180,10 +181,11 @@ async function judgeWithDecisionModel({
   hypothesisPrompt: { prompt: string; isDefaultPrompt: boolean } | null;
 }): Promise<AIQualityCheckResult[]> {
   // The org's own guidance; the default definition is covered by the
-  // built-in questions
+  // built-in questions. Saving AI settings stores the default text too.
+  const definition = hypothesisPrompt?.prompt.trim() ?? "";
   const customDefinition =
-    hypothesisPrompt && !hypothesisPrompt.isDefaultPrompt
-      ? hypothesisPrompt.prompt.trim()
+    definition !== AI_PROMPT_DEFAULTS["experiment-hypothesis"].trim()
+      ? definition
       : "";
   const verdicts = await judgeQualityWithDecisionModel({
     hypothesis: experiment.hypothesis ?? "",
@@ -201,6 +203,13 @@ async function judgeWithDecisionModel({
       ? getExperimentDigestForCustomRules(experiment, goalMetricNames)
       : "",
   });
+  // Alignment is only asked about with goal metric names to judge
+  if (!goalMetricNames.length) {
+    verdicts["ai-hypothesis-metric-alignment"] = {
+      score: 0,
+      reason: "None of the goal metrics could be found",
+    };
+  }
   return [...checks, ...customChecks.map((c) => c.key)].flatMap((key) => {
     const verdict = verdicts[key];
     return verdict ? [{ key, ...verdict }] : [];

@@ -1,15 +1,7 @@
 import { FC } from "react";
 import { Box, Flex } from "@radix-ui/themes";
-import {
-  PiCheckCircleFill,
-  PiCircleDashed,
-  PiPencilSimpleFill,
-  PiXCircleFill,
-} from "react-icons/pi";
-import {
-  ExperimentQualityScoreResult,
-  QUALITY_CHECK_PASS_THRESHOLD,
-} from "shared/enterprise";
+import { PiPencilSimpleFill } from "react-icons/pi";
+import { ExperimentQualityScoreResult } from "shared/enterprise";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import Badge from "@/ui/Badge";
 import Text from "@/ui/Text";
@@ -19,6 +11,7 @@ import {
   getScoreTier,
   formatAIScore,
 } from "@/components/Experiment/Quality/qualityDisplay";
+import { CheckMark } from "@/components/Experiment/Quality/QualityPanel";
 
 const QualityScoreTooltipBody: FC<{ result: ExperimentQualityScoreResult }> = ({
   result,
@@ -31,10 +24,10 @@ const QualityScoreTooltipBody: FC<{ result: ExperimentQualityScoreResult }> = ({
       </Text>
       {result.override && (
         <Text size="sm" color="text-mid">
-          Manually set
+          Overridden
           {result.override.userName ? ` by ${result.override.userName}` : ""}
           {result.computedScore !== null
-            ? ` · computed score ${result.computedScore}`
+            ? ` · Calculated ${result.computedScore}`
             : ""}
         </Text>
       )}
@@ -53,13 +46,7 @@ const QualityScoreTooltipBody: FC<{ result: ExperimentQualityScoreResult }> = ({
               .map((check) => (
                 <Flex gap="2" align="start" key={check.key}>
                   <Box mt="1">
-                    {check.score === null ? (
-                      <PiCircleDashed color="var(--gray-9)" />
-                    ) : check.score >= QUALITY_CHECK_PASS_THRESHOLD ? (
-                      <PiCheckCircleFill color="var(--green-9)" />
-                    ) : (
-                      <PiXCircleFill color="var(--red-9)" />
-                    )}
+                    <CheckMark check={check} />
                   </Box>
                   <Box>
                     <Text size="sm">

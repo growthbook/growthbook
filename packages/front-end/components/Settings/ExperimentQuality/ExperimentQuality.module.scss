@@ -73,16 +73,6 @@
   border-top: 1px solid var(--gray-a4);
 }
 
-// Which experiments a check applies to
-.chip {
-  padding: 1px var(--space-2);
-  border-radius: var(--radius-2);
-  background: var(--gray-a3);
-  color: var(--color-text-mid);
-  font-size: var(--font-size-1);
-  white-space: nowrap;
-}
-
 .footer {
   position: sticky;
   bottom: 0;

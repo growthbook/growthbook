@@ -55,8 +55,12 @@ export async function getExperimentQualityScoreStatus(
   res: Response,
 ) {
   const context = getContextFromReq(req);
-  const experimentsByProject = await countUnarchivedExperimentsByProject(
-    context.org.id,
+  requireQualityScoreFeature(context);
+  const counts = await countUnarchivedExperimentsByProject(context.org.id);
+  const experimentsByProject = Object.fromEntries(
+    Object.entries(counts).filter(([project]) =>
+      context.permissions.canReadSingleProjectResource(project),
+    ),
   );
   return res.status(200).json({
     status: 200,

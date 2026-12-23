@@ -31,8 +31,6 @@ import {
   getExperimentById,
   updateExperiment,
 } from "back-end/src/models/ExperimentModel";
-import { queueExperimentProcessScoreUpdate } from "back-end/src/jobs/updateExperimentProcessScores";
-import { logger } from "back-end/src/util/logger";
 import { findServingSDKConnections } from "back-end/src/models/SdkConnectionModel";
 import { findVisualChangesetsByExperiment } from "back-end/src/models/VisualChangesetModel";
 import { ReqContext } from "back-end/types/request";
@@ -1039,17 +1037,6 @@ export async function stopExperiment({
       source: context.auditUser?.type ?? "agenda-job",
       result: updated.results,
     });
-  }
-
-  // How it was run is settled once it stops
-  if (isEnding && context.hasPremiumFeature("experiment-quality-score")) {
-    queueExperimentProcessScoreUpdate(updated.organization, updated.id).catch(
-      (e) =>
-        logger.error(
-          e,
-          `Failed to queue process score update for experiment ${updated.id}`,
-        ),
-    );
   }
 
   return { experiment, updated, isEnding };

@@ -233,7 +233,9 @@ const sectionPart = (
   })),
   custom:
     section === "ai"
-      ? draft.customAiChecks.map((c) => pick(c, ["name", "rule", "enabled"]))
+      ? draft.customAiChecks.map((c) =>
+          pick(c, ["name", "rule", "enabled", "judge"]),
+        )
       : [],
 });
 
