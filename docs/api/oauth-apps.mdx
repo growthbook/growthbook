@@ -22,11 +22,11 @@ Registering apps and managing member authorizations requires the `manageOAuthApp
 
 The same section controls which OAuth applications members may authorize:
 
-| Option                              | Effect                                                                                                               |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Any application                     | Members can authorize any OAuth client, including the hosted GrowthBook MCP server.                                  |
-| Only this organization's OAuth apps | Members can authorize only apps registered by your admins. Tokens held by any other client stop working immediately. |
-| No applications                     | Every OAuth token stops working and members can't authorize new applications.                                        |
+| Option                              | Effect                                                                                                                     |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Any application                     | Members can authorize any OAuth client, including the hosted GrowthBook MCP server.                                        |
+| Only this organization's OAuth apps | Members can authorize only apps registered in your organization. Tokens held by any other client stop working immediately. |
+| No applications                     | Every OAuth token stops working and members can't authorize new applications.                                              |
 
 This setting is independent of **Disable personal access tokens**, so you can turn off personal access tokens and still allow your registered apps. For example, to make sure writes from AI tools only go through your own MCP server, disable personal access tokens and choose **Only this organization's OAuth apps**.
 
@@ -52,7 +52,7 @@ https://app.growthbook.io/oauth/authorize
   &scope=offline_access
 ```
 
-The member signs in if needed, sees that your organization's admins registered the app, and approves. An app can only be authorized into the organization that registered it.
+The member signs in if needed, sees that your organization registered the app, and approves. An app can only be authorized into the organization that registered it.
 
 ### 2. Exchange the code
 
