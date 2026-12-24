@@ -277,7 +277,8 @@ describe("buildCounterfactual", () => {
     const result = buildCounterfactual(series, [winner, row("lost", 99)]);
     expect(result?.points[0].without).toBe(4);
     // 10 per day on a 100 per day total is a 10% lift once shipped
-    expect(result?.lift).toBeCloseTo(0.1);
+    expect(result?.points[0].lift).toBe(0);
+    expect(result?.points[1].lift).toBeCloseTo(0.1);
     expect(result?.points[1].without).toBeCloseTo(5 / 1.1);
   });
 

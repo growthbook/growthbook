@@ -315,6 +315,9 @@ export type CounterfactualPoint = {
   without: number;
   lower: number;
   upper: number;
+  // Share of `actual` from shipped experiments, and its 95% half-width
+  lift: number;
+  liftCI: number;
 };
 
 // Mean of rampShare over [from, to], so a bucket counts a ship partway through it
@@ -357,8 +360,6 @@ export function buildCounterfactual(
   rows: ExperimentImpactRow[],
 ): {
   points: CounterfactualPoint[];
-  lift: number;
-  liftCI: number;
   meanTotal: number;
   // False when the average total is zero or negative, so no share of it can be taken
   estimable: boolean;
@@ -387,8 +388,6 @@ export function buildCounterfactual(
       : [],
   );
 
-  let lift = 0;
-  let liftCI = 0;
   const points = series.map((p) => {
     let s = 0;
     let v = 0;
@@ -400,8 +399,6 @@ export function buildCounterfactual(
       v += Math.pow(ramp * c.se, 2);
     });
     const ci = 1.96 * Math.sqrt(v);
-    lift = s;
-    liftCI = ci;
     // Guard against a non-positive divisor from a large negative estimate
     const scale = (x: number) => p.value / Math.max(1 + x, 0.01);
     return {
@@ -412,7 +409,9 @@ export function buildCounterfactual(
       without: scale(s),
       lower: scale(s + ci),
       upper: scale(s - ci),
+      lift: s,
+      liftCI: ci,
     };
   });
-  return { points, lift, liftCI, meanTotal, estimable };
+  return { points, meanTotal, estimable };
 }

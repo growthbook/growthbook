@@ -591,8 +591,6 @@ export default function ImpactPage() {
                   <ImpactChart
                     title={metric.name}
                     points={counterfactual.points}
-                    lift={counterfactual.lift}
-                    liftCI={counterfactual.liftCI}
                     meanTotal={counterfactual.meanTotal}
                     estimable={counterfactual.estimable}
                     lanes={lanes}
