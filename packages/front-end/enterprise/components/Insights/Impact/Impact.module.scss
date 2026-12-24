@@ -1,0 +1,100 @@
+.lane {
+  position: relative;
+  height: 18px;
+  border-radius: var(--radius-1);
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-8);
+  }
+}
+
+.laneBar {
+  position: absolute;
+  top: 6px;
+  height: 6px;
+  border-radius: 3px;
+}
+
+.laneMarker {
+  position: absolute;
+  top: 5px;
+  width: 8px;
+  height: 8px;
+}
+
+.shipped {
+  border-radius: 50%;
+}
+
+.rolledBack {
+  border-radius: 1px;
+  transform: rotate(45deg);
+}
+
+.laneStart {
+  position: absolute;
+  top: 2px;
+  left: -16px;
+  display: flex;
+  color: var(--gray-10);
+}
+
+.laneLabel {
+  position: absolute;
+  top: 0;
+  line-height: 18px;
+}
+
+.ticks {
+  position: relative;
+  height: 20px;
+}
+
+.tick {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.swatchLine {
+  width: 14px;
+  height: 2px;
+}
+
+.swatchDashed {
+  width: 14px;
+  border-top: 1.5px dashed var(--gray-9);
+}
+
+.swatchArea {
+  width: 10px;
+  height: 10px;
+}
+
+.swatchRun {
+  width: 14px;
+  height: 6px;
+  border-radius: 3px;
+}
+
+.swatchMarker {
+  width: 8px;
+  height: 8px;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.projectTrack {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--gray-a3);
+}
+
+.projectBar {
+  height: 100%;
+  border-radius: 3px;
+}

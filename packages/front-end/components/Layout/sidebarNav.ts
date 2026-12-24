@@ -248,12 +248,17 @@ export const navlinks: NavGroup[] = [
     id: "insights",
     name: "Insights",
     href: "/dashboard",
-    path: /^(dashboard|learnings|timeline|metric-effect|correlations|presentation)/,
+    path: /^(dashboard|insights|learnings|timeline|metric-effect|correlations|presentation)/,
     subLinks: [
       {
         name: "Dashboard",
         href: "/dashboard",
         path: /^dashboard/,
+      },
+      {
+        name: "Impact",
+        href: "/insights/impact",
+        path: /^insights\/impact/,
       },
       {
         name: "Learnings",
