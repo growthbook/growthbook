@@ -57,6 +57,17 @@ describe("Project overrides", () => {
         ?.sections,
     ).toEqual({ process: { enabled: false } });
 
+    // A section whose checks are all off is off too, not a weight change
+    let noDocs = org;
+    for (const key of getChecksForSection("documentation")) {
+      noDocs = updateCheck(noDocs, key, { enabled: false });
+    }
+    expect(
+      Object.values(draftToOverrideConfig(noDocs, org)?.sections ?? {}).some(
+        (s) => s?.weight !== undefined,
+      ),
+    ).toBe(false);
+
     const moved = draftToOverrideConfig(
       setSectionWeight(org, "setup", 40),
       org,
