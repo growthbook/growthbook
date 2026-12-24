@@ -407,19 +407,22 @@ it("other API key roles can't use SCIM", async () => {
 });
 
 it.each([
-  ["role", rule("gbDefault_codeRefs")],
-  [
-    "additional role",
-    { ...rule("readonly"), additionalRoles: [rule("gbDefault_codeRefs")] },
-  ],
-  [
-    "Project role",
-    {
+  { slot: "role", roles: rule("gbDefault_codeRefs") },
+  {
+    slot: "additional role",
+    roles: {
+      ...rule("readonly"),
+      additionalRoles: [rule("gbDefault_codeRefs")],
+    },
+  },
+  {
+    slot: "Project role",
+    roles: {
       ...rule("readonly"),
       projectRoles: [{ project: "prj_a", ...rule("gbDefault_codeRefs") }],
     },
-  ],
-])("a team can't hold an API key role as its %s", async (_slot, roles) => {
+  },
+])("a team can't hold an API key role as its $slot", async ({ roles }) => {
   await expect(
     adminContext().models.teams.create({
       name: "Team",
@@ -454,7 +457,7 @@ it("a team holding a role that no longer exists can still be renamed", async () 
   ).rejects.toThrow("Invalid role");
 });
 
-it("rotating a key again needs consent to stop its previous secret", async () => {
+it("rotating a key again needs the current stop time of its previous secret", async () => {
   const { apiKeys } = adminContext().models;
   const {
     apiKey: { id, key: first },
@@ -473,7 +476,13 @@ it("rotating a key again needs consent to stop its previous secret", async () =>
     previousKey: first,
   });
 
-  const again = await apiKeys.rotateSecret(id as string, 0, true);
+  const seen = after.previousKeyExpiresAt?.toISOString();
+  const again = await apiKeys.rotateSecret(id as string, 24, seen);
   expect(again.after.previousKey).toBe(after.key);
+  await expect(apiKeys.rotateSecret(id as string, 24, seen)).rejects.toThrow(
+    "its previous secret still works",
+  );
+
+  await apiKeys.revokePreviousKey(id as string);
   await expect(apiKeys.rotateSecret(id as string, 24)).resolves.toBeTruthy();
 });

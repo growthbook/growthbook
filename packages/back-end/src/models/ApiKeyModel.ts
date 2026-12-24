@@ -569,7 +569,7 @@ export class ApiKeyModel extends BaseClass {
       const rotated = await this.rotateSecret(
         existing.id,
         VISUAL_EDITOR_GRACE_PERIOD_HOURS,
-        true,
+        existing.previousKeyExpiresAt,
       );
       return rotated.plaintextKey;
     }
@@ -882,7 +882,7 @@ export class ApiKeyModel extends BaseClass {
   public async rotateSecret(
     id: string,
     gracePeriodHours: number,
-    stopPrevious = false,
+    knownPreviousKeyExpiresAt?: ExpiresAt,
   ): Promise<{
     before: ApiKeyInterface;
     after: ApiKeyInterface;
@@ -895,7 +895,10 @@ export class ApiKeyModel extends BaseClass {
       );
     }
     // A retry after a lost response could cut off the secret still in use.
-    if (hasActivePreviousKey(doc) && !stopPrevious) {
+    if (
+      hasActivePreviousKey(doc) &&
+      toTime(knownPreviousKeyExpiresAt) !== toTime(doc.previousKeyExpiresAt)
+    ) {
       this.context.throwBadRequestError(
         "This key was already rotated and its previous secret still works. Rotate it again to stop that secret immediately.",
       );

@@ -60,9 +60,8 @@ type ApiKeysTableProps = {
   onShowAuditLog?: (key: ApiKeyInterface) => void;
   onCopy?: (key: ApiKeyInterface) => void;
   onRotate?: (
-    keyId: string,
+    key: ApiKeyInterface,
     gracePeriodHours: number,
-    stopPrevious: boolean,
   ) => Promise<IssuedApiKey>;
   onRevokePrevious?: (keyId: string) => Promise<void>;
 };
@@ -373,11 +372,7 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
           maxLifetimeDays={maxLifetimeDays(rotating)}
           onRotate={async (gracePeriodHours) =>
             setRotated({
-              issued: await onRotate(
-                rotating.id as string,
-                gracePeriodHours,
-                hasActivePreviousKey(rotating),
-              ),
+              issued: await onRotate(rotating, gracePeriodHours),
               isToken: !!rotating.userId,
             })
           }

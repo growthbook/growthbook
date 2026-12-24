@@ -2344,7 +2344,7 @@ export async function postApiKeyRotate(
     await context.models.apiKeys.rotateSecret(
       id,
       req.body.gracePeriodHours,
-      req.body.stopPrevious,
+      req.body.knownPreviousKeyExpiresAt,
     );
 
   await req.audit({
