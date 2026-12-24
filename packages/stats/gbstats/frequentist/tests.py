@@ -1,9 +1,11 @@
 from abc import abstractmethod
 from dataclasses import asdict
+from math import isfinite
 from typing import Optional, List, Tuple
 
 import numpy as np
 from pydantic.dataclasses import dataclass
+from scipy.special import stdtr, stdtrit
 from scipy.stats import t
 
 from gbstats.messages import (
@@ -198,16 +200,27 @@ def two_sided_confidence_interval(
     return (point_estimate - halfwidth, point_estimate + halfwidth)
 
 
+def _t_cdf(x: float, dof: float) -> float:
+    if isfinite(x) and 0 < dof < np.inf:
+        return float(stdtr(dof, x))
+    return float(t.cdf(x, dof))
+
+
+def _t_ppf(q: float, dof: float) -> float:
+    if 0 < q < 1 and 0 < dof < np.inf:
+        return float(stdtrit(dof, q))
+    return float(t.ppf(q, dof))
+
+
 class TwoSidedTTest(TTest):
     @property
     def p_value(self) -> float:
-        return 2 * (1 - float(t.cdf(abs(self.critical_value), self.dof)))
+        return 2 * (1 - _t_cdf(abs(self.critical_value), self.dof))
 
     @property
     def confidence_interval(self) -> Tuple[float, float]:
         halfwidth: float = (
-            float(t.ppf(1 - self.alpha / 2, self.dof))
-            * self.moments_result.standard_error
+            _t_ppf(1 - self.alpha / 2, self.dof) * self.moments_result.standard_error
         )
         return two_sided_confidence_interval(
             self.moments_result.point_estimate, halfwidth
@@ -217,12 +230,12 @@ class TwoSidedTTest(TTest):
 class OneSidedTreatmentGreaterTTest(TTest):
     @property
     def p_value(self) -> float:
-        return 1 - float(t.cdf(self.critical_value, self.dof))
+        return 1 - _t_cdf(self.critical_value, self.dof)
 
     @property
     def confidence_interval(self) -> ResponseCI:
         halfwidth: float = (
-            float(t.ppf(1 - self.alpha, self.dof)) * self.moments_result.standard_error
+            _t_ppf(1 - self.alpha, self.dof) * self.moments_result.standard_error
         )
         return one_sided_confidence_interval(
             self.moments_result.point_estimate, halfwidth, lesser=False
@@ -232,12 +245,12 @@ class OneSidedTreatmentGreaterTTest(TTest):
 class OneSidedTreatmentLesserTTest(TTest):
     @property
     def p_value(self) -> float:
-        return float(t.cdf(self.critical_value, self.dof))
+        return _t_cdf(self.critical_value, self.dof)
 
     @property
     def confidence_interval(self) -> ResponseCI:
         halfwidth: float = (
-            float(t.ppf(1 - self.alpha, self.dof)) * self.moments_result.standard_error
+            _t_ppf(1 - self.alpha, self.dof) * self.moments_result.standard_error
         )
         return one_sided_confidence_interval(
             self.moments_result.point_estimate, halfwidth, lesser=True
