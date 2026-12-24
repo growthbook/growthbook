@@ -1,6 +1,6 @@
 import React, { ReactNode, useId } from "react";
 import { Box, Flex } from "@radix-ui/themes";
-import { PiInfo, PiPlus, PiTrash } from "react-icons/pi";
+import { PiPlus, PiTrash } from "react-icons/pi";
 import {
   EXPERIMENT_QUALITY_CHECKS,
   EXPERIMENT_QUALITY_SECTIONS,
@@ -18,6 +18,7 @@ import isEqual from "lodash/isEqual";
 import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
 import Checkbox from "@/ui/Checkbox";
+import LabelWithHelp from "@/ui/LabelWithHelp";
 import Tooltip from "@/ui/Tooltip";
 import Text from "@/ui/Text";
 import { TextField } from "@/ui/TextField";
@@ -45,7 +46,7 @@ const AI_CONTEXT_PLACEHOLDER =
 // What the built-in AI checks look for, and what helps them judge well
 const AI_CHECK_HELP: Partial<Record<ExperimentQualityCheckKey, string>> = {
   "ai-hypothesis-quality":
-    "Checks that the hypothesis is clear, specific and testable: what will change, why, and which metric should move. Use Context to describe what a good hypothesis looks like at your organization.",
+    "Checks the hypothesis for the parts you turn on below. Use Context to describe what a good hypothesis looks like at your organization.",
   "ai-hypothesis-metric-alignment":
     "Checks that the goal metrics measure what the hypothesis predicts will change. The AI only sees each metric's name, so it works best when metrics are clearly named and well defined.",
 };
@@ -148,18 +149,14 @@ function CheckRow({
           {enabledChanged || paramChanged || contextChanged || partsChanged ? (
             <ChangedDot />
           ) : null}
-          <label htmlFor={id} style={{ margin: 0 }}>
-            <Text>{def.label}</Text>
-          </label>
-          {AI_CHECK_HELP[checkKey] ? (
-            <Tooltip content={AI_CHECK_HELP[checkKey]}>
-              <PiInfo
-                tabIndex={0}
-                aria-label={`About ${def.label}`}
-                color="var(--gray-10)"
-              />
-            </Tooltip>
-          ) : null}
+          <LabelWithHelp
+            label={
+              <label htmlFor={id} className={styles.checkLabel}>
+                <Text>{def.label}</Text>
+              </label>
+            }
+            help={AI_CHECK_HELP[checkKey]}
+          />
           {param && value !== null ? (
             <Flex align="center" gap="2">
               <Text color="text-mid">{param.before}</Text>
@@ -222,8 +219,8 @@ function HypothesisParts({
               label={HYPOTHESIS_PART_LABELS[part]}
               labelSize="sm"
               value={on}
-              // The check needs at least one part to judge
               disabled={on && parts.length === 1}
+              disabledMessage="Keep at least one part on. Turn on another part to turn this one off."
               setValue={(v) =>
                 setDraft(
                   updateCheck(draft, "ai-hypothesis-quality", {
@@ -395,6 +392,7 @@ function SectionCard({
                 <Flex align="center" gap="3">
                   <Checkbox
                     mb="0"
+                    aria-label={`Include ${custom.name.trim() || "custom check"}`}
                     value={custom.enabled}
                     disabled={rowsDisabled}
                     setValue={(enabled) =>
@@ -402,21 +400,22 @@ function SectionCard({
                     }
                   />
                   {customChanged ? <ChangedDot /> : null}
-                  <TextField
-                    size="sm"
-                    style={{ width: 240 }}
-                    placeholder="Name this check"
-                    value={custom.name}
-                    disabled={rowsDisabled}
-                    aria-label="Custom check name"
-                    onChange={(e) =>
-                      setDraft(
-                        updateCustomCheck(draft, custom.id, {
-                          name: e.target.value,
-                        }),
-                      )
-                    }
-                  />
+                  <Box width="240px">
+                    <TextField
+                      size="sm"
+                      placeholder="Name this check"
+                      value={custom.name}
+                      disabled={rowsDisabled}
+                      aria-label="Custom check name"
+                      onChange={(e) =>
+                        setDraft(
+                          updateCustomCheck(draft, custom.id, {
+                            name: e.target.value,
+                          }),
+                        )
+                      }
+                    />
+                  </Box>
                   <Badge
                     label="Custom"
                     color="violet"
@@ -428,7 +427,7 @@ function SectionCard({
                       <Button
                         variant="ghost"
                         size="sm"
-                        aria-label="Remove custom check"
+                        aria-label={`Remove ${custom.name.trim() || "custom check"}`}
                         onClick={() =>
                           setDraft(removeCustomCheck(draft, custom.id))
                         }
