@@ -138,6 +138,7 @@ export function getContextualBanditSrmQuery(
           ${settings.queryFilter ? `AND (\n${settings.queryFilter}\n)` : ""}
       )
       , __cbRankedExposures AS (
+        -- Dedupe to first exposure here for independence of SRM assumption.  
         SELECT
           uid
           , leaf_id
@@ -159,8 +160,8 @@ export function getContextualBanditSrmQuery(
           __cbExposures
       )
       , __cbUnits AS (
-        -- Keep each user's first exposure within the cell, but separate out
-        -- multiple-exposure users.
+        -- One SRM unit per (user, leaf, period): keep each user's first exposure
+        -- within the cell. 
         SELECT
           uid
           , leaf_id

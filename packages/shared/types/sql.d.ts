@@ -235,6 +235,12 @@ export interface SqlDialect {
     upperBound: string | null,
   ) => string;
   arrayConcatAgg: (col: string) => string;
+  // The value on the next row of the partition. It must be NULL on the last row.
+  leadNullable: (
+    valueCol: string,
+    partitionCols: string[],
+    orderCols: string[],
+  ) => string;
   getCurrentTimestamp: () => string;
   ifElse: (condition: string, ifTrue: string, ifFalse: string) => string;
   getDataType: (dataType: DataType) => string;

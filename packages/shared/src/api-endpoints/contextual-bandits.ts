@@ -11,6 +11,7 @@ import {
 import { queryPointerValidator } from "../validators/queries";
 import {
   contextualBanditEventResponseShape,
+  contextualBanditAnalysisUnitValidator,
   contextualBanditIdAndEventParam,
   contextualBanditIdAndFeatureParam,
   contextualBanditIdAndSnapshotParam,
@@ -267,6 +268,11 @@ export const getContextualBanditResults = {
           ),
           snapshotId: z.string(),
           dateCreated: z.string(),
+          analysisUnit: contextualBanditAnalysisUnitValidator
+            .optional()
+            .describe(
+              'The analysis unit this run used. When its type is "exposure", every `users` count in these results is a count of exposures. Omitted when the run did not record it.',
+            ),
           // Health computed by the same run that produced these results. Null
           // only for runs that predate health checks. A failed traffic query
           // is reported via `health.traffic.error`, not by nulling `health`.

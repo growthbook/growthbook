@@ -52,6 +52,17 @@ jest.mock("back-end/src/models/MetricModel", () => ({
           numerator: { factTableId: "ftb_1" },
         },
       ],
+      [
+        "fact__ratio",
+        {
+          id: "fact__ratio",
+          name: "Ratio",
+          datasource: "ds_1",
+          metricType: "ratio",
+          numerator: { factTableId: "ftb_1" },
+          denominator: { factTableId: "ftb_2" },
+        },
+      ],
     ]),
   ),
 }));
@@ -931,6 +942,23 @@ describe("ContextualBanditResultsQueryRunner", () => {
       expect(queries).toHaveLength(2);
       expect(queries[0].name).toBe(CONTEXTUAL_BANDIT_ROWS_QUERY_NAME);
       expect(queries[1].name).toBe(CONTEXTUAL_BANDIT_TRAFFIC_QUERY_NAME);
+    });
+
+    it("rejects a decision metric that is no longer a mean or proportion", async () => {
+      const runner = newRunner(
+        makeContext(makeCb()),
+        makeCbsModel(),
+        makeIntegration(),
+      );
+
+      await expect(
+        runner.startQueries({
+          snapshotSettings: makeSnapshotSettings({
+            decisionMetric: "fact__ratio",
+          }),
+          variationNames: ["Control", "Treatment"],
+        }),
+      ).rejects.toThrow("must be a mean or proportion metric");
     });
   });
 });

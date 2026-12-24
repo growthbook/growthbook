@@ -315,6 +315,18 @@ export function getExperimentFactMetricsQuery(
     ? "first_activation_timestamp"
     : "first_exposure_timestamp";
 
+  const perExposure =
+    !!params.unitsSettings.perExposure &&
+    params.unitsSource === "exposureQuery";
+  const boundToMostRecentExposure =
+    perExposure &&
+    (params.unitsSettings.exposureAttribution ?? "mostRecentPreceding") ===
+      "mostRecentPreceding";
+
+  const nextExposureTimestampColExpr = boundToMostRecentExposure
+    ? "d.next_unit_start"
+    : undefined;
+
   const distinctUsersWhere: string[] = [];
 
   // If activation metric, drop non-activated users unless doing
@@ -633,6 +645,7 @@ export function getExperimentFactMetricsQuery(
         , variation
         , ${timestampColumn} AS timestamp
         ${clusterDimensions.length ? ", first_exposure_timestamp" : ""}
+        ${boundToMostRecentExposure ? ", next_unit_start" : ""}
         , ${dialect.dateTrunc("first_exposure_timestamp", "day")} AS first_exposure_date
         ${
           banditDates?.length
@@ -790,11 +803,14 @@ export function getExperimentFactMetricsQuery(
                 : ""
             }
             ${
-              // Funnel resolution anchors exposure-relative windows on this;
-              // source 0 drives the per-unit table.
-              hasFunnelMetrics && f.index === 0
-                ? `, MIN(umj.timestamp) AS timestamp`
-                : ""
+              // Per-exposure analysis groups by the exposure timestamp.
+              // Otherwise funnel resolution anchors exposure-relative windows
+              // on this; source 0 drives the per-unit table.
+              perExposure
+                ? `, umj.timestamp AS timestamp`
+                : hasFunnelMetrics && f.index === 0
+                  ? `, MIN(umj.timestamp) AS timestamp`
+                  : ""
             }
             ${renderAggColumns(columnsForSource(f.index).agg)}
           FROM
@@ -818,6 +834,11 @@ export function getExperimentFactMetricsQuery(
             ${dimensionCols.map((c) => `, umj.${c.alias}`).join("")}
             ${useBanditPeriods ? `, umj.bandit_period` : ""}
             , umj.${baseIdType}
+            ${
+              // Keep the exposure timestamp through aggregation so two
+              // exposures for the same user stay separate observations.
+              perExposure ? `, umj.timestamp` : ""
+            }
             ${
               clusterIdColumn && f.index === 0 ? `, umj.${clusterIdColumn}` : ""
             }
@@ -958,6 +979,7 @@ export function getExperimentFactMetricsQuery(
                           : undefined,
                         metricTimestampColExpr: "m.timestamp",
                         exposureTimestampColExpr: "d.timestamp",
+                        nextExposureTimestampColExpr,
                       })} as ${data.alias}_value`
                     : ""
                 }
@@ -971,6 +993,7 @@ export function getExperimentFactMetricsQuery(
                         endDate: settings.endDate,
                         metricTimestampColExpr: "m.timestamp",
                         exposureTimestampColExpr: "d.timestamp",
+                        nextExposureTimestampColExpr,
                       })} as ${data.alias}_denominator`
                     : ""
                 }
@@ -990,6 +1013,7 @@ export function getExperimentFactMetricsQuery(
                         },
                         metricTimestampColExpr: "m.timestamp",
                         exposureTimestampColExpr: "d.timestamp",
+                        nextExposureTimestampColExpr,
                       })} as ${data.alias}_n_events`
                     : ""
                 }
@@ -1017,6 +1041,7 @@ export function getExperimentFactMetricsQuery(
                               endDate: settings.endDate,
                               metricTimestampColExpr: "m.timestamp",
                               exposureTimestampColExpr: "d.timestamp",
+                              nextExposureTimestampColExpr,
                             })} as ${col}`,
                           ];
                         })
@@ -1033,6 +1058,7 @@ export function getExperimentFactMetricsQuery(
                       endDate: settings.endDate,
                       metricTimestampColExpr: "m.timestamp",
                       exposureTimestampColExpr: "d.timestamp",
+                      nextExposureTimestampColExpr,
                     })} as ${col}`;
                   })
                   .join("\n")}

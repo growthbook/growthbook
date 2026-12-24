@@ -116,6 +116,7 @@ const BaseClass = MakeModelClass({
     currentLeafWeights: [],
     banditVersion: 0,
     periodWeightingEligible: true,
+    analysisUnit: { type: "distinctIdentifier" },
   },
   auditLog: {
     entity: "contextualBandit",
@@ -411,6 +412,7 @@ export function toApiContextualBandit(
     variationWeights: doc.variationWeights,
     currentLeafWeights: doc.currentLeafWeights ?? [],
     contextualAttributes: doc.contextualAttributes,
+    analysisUnit: doc.analysisUnit,
     decisionMetric: doc.decisionMetric,
     minUsersPerLeaf: doc.minUsersPerLeaf,
     maxLeaves: doc.maxLeaves,
@@ -439,6 +441,7 @@ export class ContextualBanditModel extends BaseClass<WriteOptions> {
     return {
       ...doc,
       priorSampleSize: doc.priorSampleSize ?? 0,
+      analysisUnit: doc.analysisUnit ?? { type: "distinctIdentifier" },
     };
   }
 
@@ -595,6 +598,7 @@ export class ContextualBanditModel extends BaseClass<WriteOptions> {
         screenshots: [],
       })),
       contextualAttributes: body.contextualAttributes,
+      analysisUnit: body.analysisUnit ?? { type: "distinctIdentifier" },
       status: "draft" as const,
       currentLeafWeights: [],
       banditVersion: 0,

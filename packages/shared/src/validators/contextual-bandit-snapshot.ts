@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { ExperimentSnapshotTraffic } from "shared/types/experiment-snapshot";
 import { baseSchema } from "./base-model";
+import { contextualBanditAnalysisUnitValidator } from "./contextual-bandit";
 import { queryPointerValidator } from "./queries";
 
 /**
@@ -18,6 +19,7 @@ export const contextualBanditSnapshotSettingsValidator = z
     query: z.string(),
     userIdType: z.string(),
     contextualAttributes: z.array(z.string()),
+    analysisUnit: contextualBanditAnalysisUnitValidator.optional(),
 
     decisionMetric: z.string(),
     metricSettings: z.record(z.string(), z.unknown()),
