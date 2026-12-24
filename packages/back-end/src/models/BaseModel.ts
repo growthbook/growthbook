@@ -1904,6 +1904,13 @@ export const MakeModelClass = <
         .collection(config.collectionName)
         .countDocuments({ organization });
     }
+    // Skips hooks and per-document audit logs, which would copy each deleted document
+    static async _dangerousDeleteByOrganization(organization: string) {
+      const { deletedCount } = await mongoose.connection.db
+        .collection(config.collectionName)
+        .deleteMany({ organization });
+      return deletedCount;
+    }
     getCreateValidator() {
       return createValidator;
     }
