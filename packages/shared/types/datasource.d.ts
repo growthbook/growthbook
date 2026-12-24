@@ -371,6 +371,9 @@ export interface GrowthbookClickhouseSettings extends DataSourceSettings {
   /** When false, the warehouse exists in GrowthBook but ClickHouse was not provisioned yet. */
   hasBeenProvisioned?: boolean;
   sessionReplayProvisioned?: boolean;
+  tracesProvisioned?: boolean;
+  tracesSchemaVersion?: number;
+  traceMapping?: import("shared/nativeTraces").TraceMapping;
   /** AWS region the managed warehouse is provisioned in. Absent means `us-east-1` (pre-EU warehouses). */
   region?: "us-east-1" | "eu-west-1";
   /**

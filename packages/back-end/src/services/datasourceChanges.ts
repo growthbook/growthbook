@@ -3,6 +3,7 @@ import pick from "lodash/pick";
 import pickBy from "lodash/pickBy";
 import uniqid from "uniqid";
 import { MANAGED_WAREHOUSE_EVENTS_FACT_TABLE_ID } from "shared/constants";
+import { MODEL_CALLS_TABLE_ID, SPANS_TABLE_ID } from "shared/nativeTraces";
 import {
   assignServerIdsToAddedExposureQueries,
   getDataSourceSaveChanges,
@@ -93,6 +94,8 @@ export async function deleteDataSourceWithChecks(
     await datasourceHasFactTables(context, datasource.id, [
       getEventForwarderEventsFactTableId(datasource.id),
       MANAGED_WAREHOUSE_EVENTS_FACT_TABLE_ID,
+      SPANS_TABLE_ID,
+      MODEL_CALLS_TABLE_ID,
     ])
   ) {
     throw new BadRequestError(

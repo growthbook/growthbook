@@ -642,7 +642,10 @@ function updateTimestamps(
 export async function dangerouslySyncManagedWarehouseFactTable(
   context: ReqContext | ApiReqContext,
   factTable: FactTableInterface,
-  changes: Pick<UpdateFactTableProps, "sql" | "columns" | "userIdTypes">,
+  changes: Pick<
+    UpdateFactTableProps,
+    "sql" | "columns" | "userIdTypes" | "projects"
+  >,
 ) {
   // No-op sync: skip the write entirely so we neither churn the definitions
   // version nor drift dateUpdated (which is part of the definitions payload).
@@ -661,7 +664,10 @@ export async function dangerouslySyncManagedWarehouseFactTable(
   });
   await touchDefinitionsVersion(
     factTable.organization,
-    definitionsScope(factTable.projects),
+    definitionsScope(
+      factTable.projects,
+      changes.projects ?? factTable.projects,
+    ),
   );
 
   if (changes.columns) {
