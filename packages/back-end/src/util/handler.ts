@@ -46,6 +46,7 @@ import {
   ForbiddenError,
 } from "./errors";
 import { IS_MULTI_ORG } from "./secrets";
+import { DUPLICATE_KEY_ERROR_MESSAGE, isDuplicateKeyError } from "./mongo.util";
 
 export type { ApiEndpointSpec, ExampleRequest, HttpVerb, RequestSchemas };
 
@@ -330,12 +331,26 @@ export async function runApiHandler(
       }
     }
     const status = e.status || 400;
+    // Keep the typed response; only the driver's text, which names internal details, goes.
+    const duplicateKey = isDuplicateKeyError(e);
+    if (duplicateKey) body.message = DUPLICATE_KEY_ERROR_MESSAGE;
     return {
       status,
       body,
       rejectionReason: e instanceof ApiError ? e.code : e.constructor.name,
       // Something missing isn't a check a later try could skip.
-      ...(status < 500 && status !== 404 && { refusal: refusalNotices(e) }),
+      ...(status < 500 &&
+        status !== 404 && {
+          refusal: duplicateKey
+            ? [
+                {
+                  severity: "error" as const,
+                  messages: [DUPLICATE_KEY_ERROR_MESSAGE],
+                  via: null,
+                },
+              ]
+            : refusalNotices(e),
+        }),
     };
   }
 }

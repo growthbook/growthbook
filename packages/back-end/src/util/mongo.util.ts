@@ -219,6 +219,11 @@ export function projectFilterQuery(projectId: string) {
 const DUPLICATE_KEY_ERROR_CODE = 11000;
 const MAX_VERSION_RETRY_ATTEMPTS = 5;
 
+// What callers see in place of a duplicate-key error; the driver's own message
+// names internal database details.
+export const DUPLICATE_KEY_ERROR_MESSAGE =
+  "Could not save because an item with the same key already exists.";
+
 /**
  * Detect MongoDB duplicate-key errors across the various shapes the driver and
  * mongoose can produce: top-level `code`, `writeErrors[].code`, and

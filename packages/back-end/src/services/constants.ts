@@ -641,6 +641,18 @@ async function resolveConfigFamily(
   };
 }
 
+// The family is built from the unfiltered set; only list the members the caller
+// can read.
+export function readableFamilyKeys(
+  context: ReqContext | ApiReqContext,
+  familyKeys: string[],
+  byKey: Map<string, ConfigInterface>,
+): string[] {
+  return familyKeys.filter((k) =>
+    context.permissions.canReadSingleProjectResource(byKey.get(k)?.project),
+  );
+}
+
 // Features that reference any config in the lineage family of `configId`. Each
 // result splits the default config from the (differing) rule configs so the UI
 // can render an inverted tree: feature → default config, then rules → rule configs.
@@ -653,7 +665,7 @@ export async function loadConfigFamilyFeatureReferences(
 } | null> {
   const resolved = await resolveConfigFamily(context, configId);
   if (!resolved) return null;
-  const { familyKeys } = resolved;
+  const { byKey, familyKeys } = resolved;
   const familySet = new Set(familyKeys);
 
   const allFeatures = await getAllFeaturesWithoutEditorFields(context, {});
@@ -680,7 +692,10 @@ export async function loadConfigFamilyFeatureReferences(
       ruleConfigKeys: [...ruleKeys],
     });
   }
-  return { familyKeys, features };
+  return {
+    familyKeys: readableFamilyKeys(context, familyKeys, byKey),
+    features,
+  };
 }
 
 // One place a config-backed value implements the config: a feature's default
@@ -979,7 +994,10 @@ export async function getConfigKeyImplementations(
     (ids) => context.models.contextualBandits.getByIds(ids),
   );
 
-  return { familyKeys, implementations };
+  return {
+    familyKeys: readableFamilyKeys(context, familyKeys, byKey),
+    implementations,
+  };
 }
 
 // Block archiving a still-referenced constant; unarchiving is always allowed.
@@ -1096,12 +1114,21 @@ export async function assertScopedOverridesValid(
 
   const all = await context.models.configs.getAllForReconcile();
   const byKey = new Map(all.map((c) => [c.key, c]));
+  const canRead = (c: ConfigInterface) =>
+    context.permissions.canReadSingleProjectResource(c.project);
+  const prevKeys = new Set(prevOverrides.map((o) => o.config));
+  // A newly-added Config the caller can't read is reported as unknown, like a
+  // missing one; entries already on the config keep validating as before.
+  const isKnown = (k: string) => {
+    const c = byKey.get(k);
+    return !!c && (prevKeys.has(k) || canRead(c));
+  };
   const dangling = [
     ...new Set(
       overrides
         .map((o) => o.config)
         // Self-references are reported by the structural check; don't double-count.
-        .filter((k) => k !== config.key && !byKey.has(k)),
+        .filter((k) => k !== config.key && !isKnown(k)),
     ),
   ];
   if (dangling.length) {
@@ -1112,12 +1139,11 @@ export async function assertScopedOverridesValid(
     );
   }
 
-  const prevKeys = new Set(prevOverrides.map((o) => o.config));
   const newKeys = [
     ...new Set(
       overrides
         .map((o) => o.config)
-        .filter((k) => !prevKeys.has(k) && k !== config.key && byKey.has(k)),
+        .filter((k) => !prevKeys.has(k) && k !== config.key && isKnown(k)),
     ),
   ];
   for (const key of newKeys) {
@@ -1146,8 +1172,9 @@ export async function assertScopedOverridesValid(
         (b.scopedOverrides ?? []).some((o) => o.config === key),
     );
     if (otherBase) {
+      const base = canRead(otherBase) ? `"${otherBase.key}"` : "another Config";
       errors.push(
-        `"${key}" is already an environment override of "${otherBase.key}" — a Config can only override one base.`,
+        `"${key}" is already an environment override of ${base} — a Config can only override one base.`,
       );
     }
   }

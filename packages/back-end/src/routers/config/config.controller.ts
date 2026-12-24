@@ -562,6 +562,11 @@ export const postConfig = async (
   // wins"): identical re-declarations are stripped up front (the editor
   // pre-blocks and previews these client-side); differing ones are rejected —
   // a strip can't preserve their intent.
+  // Before anything reads the bases' schemas.
+  await context.models.configs.assertBasesKnown(
+    { key: body.key, parent: parent || undefined, extends: extendsKeys },
+    [],
+  );
   const { schema: normalizedSchema, conflicting } =
     await context.models.configs.normalizeSchemaAgainstAncestors(
       {
