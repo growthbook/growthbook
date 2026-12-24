@@ -1,10 +1,67 @@
+import { ExperimentSnapshotInterface } from "shared/types/experiment-snapshot";
 import { ReportInterface } from "shared/types/report";
-import { getMetricForSnapshot } from "back-end/src/services/reports";
+import {
+  copySnapshotForReport,
+  getMetricForSnapshot,
+} from "back-end/src/services/reports";
 import {
   isReportSharedForEditing,
   isReportSharedWithUser,
 } from "back-end/src/models/ReportModel";
 import { factMetricFactory } from "back-end/test/factories/FactMetric.factory";
+
+describe("copySnapshotForReport", () => {
+  const snapshot = {
+    id: "snp_original",
+    experiment: "exp_1",
+    type: "standard",
+    triggeredBy: "schedule",
+    report: "rep_original",
+    dimension: "country",
+    health: { traffic: { overall: { variationUnits: [10, 12] } } },
+  } as unknown as ExperimentSnapshotInterface;
+
+  it("returns a manual report snapshot with a new id and the same results", () => {
+    const copy = copySnapshotForReport(snapshot);
+
+    expect(copy.id).toMatch(/^snp_/);
+    expect(copy.id).not.toBe("snp_original");
+    expect(copy).toMatchObject({
+      experiment: "exp_1",
+      type: "report",
+      triggeredBy: "manual",
+      dimension: "country",
+    });
+  });
+
+  it("fills in a missing traffic dimension map without touching the original", () => {
+    const copy = copySnapshotForReport(snapshot);
+
+    expect(copy.health?.traffic.dimension).toEqual({});
+    expect(snapshot.health?.traffic.dimension).toBeUndefined();
+    expect(snapshot.id).toBe("snp_original");
+  });
+
+  it("takes a new-metrics update's dates from the results it copies", () => {
+    const base = {
+      dateCreated: new Date("2026-11-01T00:00:00Z"),
+      runStarted: new Date("2026-11-01T00:05:00Z"),
+    };
+    const update = {
+      ...snapshot,
+      dateCreated: new Date("2026-11-20T00:00:00Z"),
+      runStarted: new Date("2026-11-20T00:05:00Z"),
+      updateScope: { kind: "new_metrics", base },
+    } as unknown as ExperimentSnapshotInterface;
+
+    const copy = copySnapshotForReport(update);
+
+    expect(copy.dateCreated).toEqual(base.dateCreated);
+    expect(copy.runStarted).toEqual(base.runStarted);
+    expect(copy.updateScope).toBeUndefined();
+    expect(update.updateScope).toBeDefined();
+  });
+});
 
 const metric = factMetricFactory.build({
   id: "fact_window",
