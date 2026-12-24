@@ -334,19 +334,20 @@ export default function DashboardBuilderView({
   };
 
   // Earlier contents of the draft as this page saw them, newest last; Undo saves the last one back.
-  // ponytail: gone on reload, and a cleared date range or filter is not put back; keep steps on the revision if that matters.
+  // ponytail: gone on reload; keep steps on the revision if that matters.
   const [undoSteps, setUndoSteps] = useState<DashboardVersionContent[]>([]);
-  // Starts from the dashboard itself, so the edit that opens the draft is a step too.
-  const lastContent = useRef<DashboardVersionContent>(content);
+  // Empty until the draft has loaded, so loading it is no step; the edit that opens a draft then is one.
+  const lastContent = useRef<DashboardVersionContent | null>(null);
   const undoing = useRef(false);
   useEffect(() => {
+    if (draftLoading) return;
     const before = lastContent.current;
     lastContent.current = content;
     // New results alone are no step, and neither is the undo's own save.
-    if (!diffDashboardContent(before, content).length) return;
+    if (!before || !diffDashboardContent(before, content).length) return;
     if (undoing.current) undoing.current = false;
     else setUndoSteps((steps) => [...steps.slice(-19), before]);
-  }, [content]);
+  }, [content, draftLoading]);
   const undo = async () => {
     const step = undoSteps[undoSteps.length - 1];
     if (!step) return;
@@ -354,9 +355,15 @@ export default function DashboardBuilderView({
     undoing.current = true;
     setUndoSteps((steps) => steps.slice(0, -1));
     try {
-      await saveContent(step);
+      // A setting the step lacks is cleared: left out, the save would keep the current one.
+      await saveContent({
+        ...step,
+        globalControls: step.globalControls ?? {},
+        comparison: step.comparison ?? { enabled: false },
+      });
     } catch (e) {
       undoing.current = false;
+      setUndoSteps((steps) => [...steps, step]);
       setActionError(e instanceof Error ? e.message : String(e));
     }
   };

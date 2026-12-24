@@ -269,6 +269,30 @@ const unordered = (content: DashboardVersionContent) => ({
   blocks: sortBy(content.blocks, "id"),
 });
 
+// Moves the draft's starting point to the live dashboard, holding `content`.
+const rebaseOnto = (
+  context: ReqContext,
+  dashboard: DashboardInterface,
+  row: Revision,
+  content: DashboardVersionContent,
+) => {
+  const live = contentOf(dashboard);
+  return context.models.revisions.rebase(
+    row.id,
+    dashboard,
+    DASHBOARD_REVISION_FIELDS.filter(
+      (key) => !isEqual(content[key] ?? null, live[key] ?? null),
+    ).map((key) => ({
+      op: "replace" as const,
+      path: `/${key}`,
+      value: content[key] ?? null,
+    })),
+    context.actorId,
+    advanceAuthorityOnRow(context),
+    row,
+  );
+};
+
 // Saves what `edit` makes of the draft. `edit` runs again on the latest draft when another save lands first,
 // and refuses the save by throwing.
 async function writeDraft(
@@ -293,22 +317,10 @@ async function writeDraft(
   try {
     // An edit the old starting point cannot hold, like removing a block published since: start again from live.
     if (!isEqual(unordered(shows), unordered(toContent(after)))) {
-      const live = contentOf(dashboard);
-      const rebased = await context.models.revisions.rebase(
-        row.id,
+      return toVersion(
+        await rebaseOnto(context, dashboard, row, after),
         dashboard,
-        DASHBOARD_REVISION_FIELDS.filter(
-          (key) => !isEqual(after[key] ?? null, live[key] ?? null),
-        ).map((key) => ({
-          op: "replace" as const,
-          path: `/${key}`,
-          value: after[key] ?? null,
-        })),
-        context.actorId,
-        advanceAuthorityOnRow(context),
-        row,
       );
-      return toVersion(rebased, dashboard);
     }
     // Nothing to save: the draft's date stays, which a pending publish compares.
     if (isEqual(ops, normalizeProposedChanges(row.target.proposedChanges))) {
@@ -523,6 +535,25 @@ export async function saveDashboardDraftContent(
   const EDITED =
     "This draft changed after you opened it. Reload the page to see the latest before editing.";
   if (edited(row)) throw new ConflictError(EDITED);
+  // A block published since the draft began may be one this copy never held: the draft moves onto live and the save is refused.
+  if (
+    typeof updates !== "function" &&
+    updates.blocks &&
+    expectedDateUpdated !== undefined
+  ) {
+    const shown = draftContent(row, dashboard);
+    const held = new Set(
+      [
+        ...(row.target.snapshot as DashboardInterface).blocks,
+        ...ownContent(row).blocks,
+        ...updates.blocks,
+      ].map((b) => b.id),
+    );
+    if (shown.blocks.some((b) => !held.has(b.id))) {
+      await rebaseOnto(context, dashboard, row, shown);
+      throw new ConflictError(EDITED);
+    }
+  }
   const apply = (current: DashboardVersionContent) => {
     const next = {
       ...current,

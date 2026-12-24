@@ -256,6 +256,47 @@ describe("dashboard drafts as revisions", () => {
       ),
     ).rejects.toThrow("changed after you opened it");
   });
+  it("refuses a whole-content save that drops a block published since the draft began", async () => {
+    await insertDashboard();
+    const alice = contextFor(ALICE);
+    const bob = contextFor(BOB);
+    const mine = [published, block("blk_alice")];
+    const opened = await saveDashboardDraftContent(alice, DASH_ID, {
+      blocks: mine,
+    });
+    await editDashboardDraft(bob, DASH_ID, {
+      op: "add-block",
+      block: block("blk_bob"),
+    });
+    await publishDashboardDraft(bob, DASH_ID);
+
+    await expect(
+      saveDashboardDraftContent(
+        alice,
+        DASH_ID,
+        { blocks: mine },
+        opened.dateUpdated,
+      ),
+    ).rejects.toThrow("changed after you opened it");
+    const reloaded = await getDashboardDraft(alice, DASH_ID);
+    expect(ids(reloaded?.content.blocks ?? []).sort()).toEqual([
+      "blk_alice",
+      "blk_bob",
+      "blk_published",
+    ]);
+    // Seen now, so leaving it out is the editor's choice.
+    const saved = await saveDashboardDraftContent(
+      alice,
+      DASH_ID,
+      { blocks: mine },
+      reloaded?.dateUpdated,
+    );
+    expect(ids(saved.content.blocks).sort()).toEqual([
+      "blk_alice",
+      "blk_published",
+    ]);
+  });
+
   it("shows a draft only to people who can edit the dashboard", async () => {
     await insertDashboard();
     const alice = contextFor(ALICE);

@@ -126,6 +126,10 @@ function SingleDashboardPage() {
         ? apiCall(`/dashboards/${dashboardId}/draft/publish`, {
             method: "POST",
             body: JSON.stringify({ dateUpdated: draftData.draft.dateUpdated }),
+          }).catch(async (e) => {
+            // A refused publish reloads the draft, so the next try is of what it holds now.
+            await mutateDraft();
+            throw e;
           })
         : apiCall(`/revision/${id}/merge`, { method: "POST" }),
   });
