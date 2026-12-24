@@ -13,8 +13,7 @@ import { clearBillingAddressStatus } from "back-end/src/services/billingAddressS
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { setupApp } from "./api.setup";
 
-// The license server, which reads and writes the address in Stripe, is
-// external, as is the license data it serves
+// The license server and the license data it serves are external
 jest.mock("back-end/src/enterprise", () => ({
   ...jest.requireActual("back-end/src/enterprise"),
   getLicense: jest.fn(),

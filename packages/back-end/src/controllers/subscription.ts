@@ -556,9 +556,7 @@ export async function getCustomerData(
   }
 }
 
-// Whether the org should be asked to add a billing address for tax. Open to
-// every member so the app can ask non-billing users to contact an admin, so
-// it returns only a yes or no, never the address itself.
+// Open to every member, so it returns a yes or no and never the address
 export async function getBillingAddressStatus(
   req: AuthRequest<null, null>,
   res: Response<

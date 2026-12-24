@@ -42,8 +42,7 @@ export default function UpdateOrbSubscriptionModal({
   const [customerDataError, setCustomerDataError] = useState<string | null>(
     null,
   );
-  // Stripe's AddressElement only reads defaultValues when it mounts, so it
-  // waits for the saved address to load
+  // Stripe's AddressElement reads defaultValues only when it mounts
   const [customerDataLoaded, setCustomerDataLoaded] = useState(false);
   const { clientSecret } = useStripeContext();
   const { organization, email } = useUser();
@@ -167,8 +166,7 @@ export default function UpdateOrbSubscriptionModal({
       }),
     });
 
-    // Hide the missing billing address banner without refetching: another
-    // server may still hold the old answer for a few minutes
+    // Not refetched: another server may hold the old answer for a few minutes
     await mutate(
       `${orgId}::${BILLING_ADDRESS_STATUS_PATH}`,
       { needsBillingAddress: false },

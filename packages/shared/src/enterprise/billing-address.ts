@@ -1,8 +1,6 @@
 import type { SubscriptionInfo } from "./license-consts";
 
-// Sales tax and VAT are worked out from a customer's billing address: the
-// country, plus the postal code in the US and Canada. The license server
-// applies the same rule to new subscriptions.
+// US and Canadian tax depends on the postal code; the license server agrees
 const POSTAL_CODE_REQUIRED_COUNTRIES = new Set(["US", "CA"]);
 
 export function hasUsableBillingAddress(
@@ -19,8 +17,7 @@ export function hasUsableBillingAddress(
   return true;
 }
 
-// Orgs that keep their billing address in "Update Invoice Details": a current
-// Orb subscription that isn't billed through Vercel.
+// Orgs that keep their billing address in "Update Invoice Details"
 export function canEditOrbInvoiceDetails(
   subscription: SubscriptionInfo | null | undefined,
 ): boolean {

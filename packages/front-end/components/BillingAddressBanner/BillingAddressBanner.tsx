@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useFeatureIsOn } from "@growthbook/growthbook-react";
 import { canEditOrbInvoiceDetails } from "shared/enterprise";
+import { Box } from "@radix-ui/themes";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import useApi from "@/hooks/useApi";
@@ -35,7 +36,7 @@ export function BillingAddressBannerContainer() {
   }
 
   return (
-    <div className="contents pagecontents container mb-3">
+    <Box className="contents pagecontents container" mb="4">
       <Callout
         status="warning"
         action={
@@ -62,6 +63,6 @@ export function BillingAddressBannerContainer() {
           />
         </StripeProvider>
       )}
-    </div>
+    </Box>
   );
 }
