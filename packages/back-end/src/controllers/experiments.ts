@@ -1012,6 +1012,7 @@ export async function getExperimentPublic(
       ...experiment.secondaryMetrics,
       ...experiment.guardrailMetrics,
     ],
+    customMetricSlices: experiment.customMetricSlices,
   });
 
   // Counts only: the changes themselves can hold drafts and URLs.

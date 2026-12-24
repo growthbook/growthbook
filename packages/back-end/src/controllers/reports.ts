@@ -377,6 +377,7 @@ export async function getReportPublic(
       ...report.experimentAnalysisSettings.secondaryMetrics,
       ...report.experimentAnalysisSettings.guardrailMetrics,
     ],
+    customMetricSlices: report.experimentAnalysisSettings.customMetricSlices,
   });
 
   res.status(200).json({

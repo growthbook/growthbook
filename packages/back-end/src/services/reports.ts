@@ -41,6 +41,7 @@ import {
   ReportInterface,
 } from "shared/types/report";
 import {
+  CustomMetricSlice,
   ExperimentDecisionFrameworkSettings,
   ExperimentInterface,
   MetricOverride,
@@ -804,6 +805,7 @@ export async function generateExperimentReportSSRData({
   project,
   snapshot,
   listedMetricIds,
+  customMetricSlices,
 }: {
   context: ReqContextClass;
   organization: string;
@@ -812,6 +814,7 @@ export async function generateExperimentReportSSRData({
   // The experiment's or report's goal, secondary and guardrail lists as saved,
   // which may name metric groups.
   listedMetricIds: string[];
+  customMetricSlices?: CustomMetricSlice[];
 }): Promise<ExperimentReportSSRData> {
   const metricGroups = await context.models.metricGroups.getAll();
 
@@ -853,24 +856,27 @@ export async function generateExperimentReportSSRData({
     denominatorMetricIds,
   );
 
-  const metricMap = [...metrics, ...factMetrics, ...denominatorMetrics].reduce(
-    (map, metric) =>
-      Object.assign(map, { [metric.id]: toPublicMetric(metric) }),
-    {},
-  );
-
   const factTableIds = uniq(
     factMetrics.flatMap((m) => getFactMetricFactTableIds(m)),
   );
 
   const factTables = await getFactTablesByIds(context, factTableIds);
-  const slicedColumns = uniq(
-    factMetrics.flatMap((m) => m.metricAutoSlices ?? []),
+  const factTablesById = new Map(factTables.map((f) => [f.id, f]));
+  const metricMap = [...metrics, ...factMetrics, ...denominatorMetrics].reduce(
+    (map, metric) =>
+      Object.assign(map, {
+        [metric.id]: toPublicMetric(metric, (id) => factTablesById.get(id)),
+      }),
+    {},
   );
   const factTableMap = factTables.reduce(
     (map, factTable) =>
       Object.assign(map, {
-        [factTable.id]: toPublicFactTable(factTable, slicedColumns),
+        [factTable.id]: toPublicFactTable(
+          factTable,
+          factMetrics,
+          customMetricSlices,
+        ),
       }),
     {},
   );

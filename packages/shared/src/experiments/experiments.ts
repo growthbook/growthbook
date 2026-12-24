@@ -29,6 +29,8 @@ import {
   CompoundFactMetricInterface,
   MetricQuantileSettings,
   MetricWindowSettings,
+  NumberFormat,
+  PublicColumnRef,
   RowFilter,
   StandardFactMetricInterface,
 } from "shared/types/fact-table";
@@ -1056,7 +1058,7 @@ export function getFactTableIdColumnExpression(
   );
 }
 
-function getFactTableIdColumns(
+export function getFactTableIdColumns(
   factTable: Pick<FactTableInterface, "userIdTypes" | "userIdColumns">,
 ): string[] {
   return [
@@ -1142,6 +1144,29 @@ export function getFactMetricFactTableIds(m: FactMetricInterface): string[] {
             : []),
         ];
   return Array.from(new Set(ids.filter((id) => !!id)));
+}
+
+/** A column ref's number format; "" (a plain number) for counts. */
+export function getColumnRefNumberFormat(
+  columnRef: PublicColumnRef | null,
+  getFactTableById: (
+    id: string,
+  ) => Pick<FactTableDefinition, "columns"> | null | undefined,
+): NumberFormat {
+  if (columnRef?.numberFormat !== undefined) return columnRef.numberFormat;
+  if (
+    !columnRef ||
+    columnRef.column === "$$count" ||
+    columnRef.column === "$$distinctUsers" ||
+    columnRef.column === "$$distinctDates" ||
+    columnRef.aggregation === "count distinct"
+  ) {
+    return "";
+  }
+  const column = getFactTableById(columnRef.factTableId)?.columns?.find(
+    (c) => c.column === columnRef.column,
+  );
+  return column?.numberFormat ?? "";
 }
 
 // Every fact table a group of fact metrics reads, e.g. for one combined query
