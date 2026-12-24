@@ -20,7 +20,24 @@ const npsResponseRateLimit = rateLimit({
   message: { message: "Too many NPS responses, please try again later" },
 });
 
+// Each one sends an email from our domain. Per replica, as above.
+const verificationEmailRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 3,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => (req as Request & AuthRequest).userId ?? req.ip ?? "",
+  message: {
+    message: "Too many verification emails. Try again later.",
+  },
+});
+
 router.get("/", usersController.getUser);
+router.post(
+  "/verification-email",
+  verificationEmailRateLimit,
+  usersController.postVerificationEmail,
+);
 router.put("/name", usersController.putUserName);
 router.post(
   "/nps-response",

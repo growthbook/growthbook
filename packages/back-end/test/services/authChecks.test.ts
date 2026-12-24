@@ -4,8 +4,11 @@ import {
   deriveAuthChecks,
   getAuthSubjectAction,
   getSignInMethodName,
+  isGatedApiCreate,
   isNonceExpired,
+  isTokenOlderThan,
   loginMethodOwnsOrg,
+  needsEmailVerification,
   nonceFromState,
 } from "back-end/src/services/auth/authChecks";
 
@@ -188,5 +191,86 @@ describe("canUseSuperAdmin", () => {
         requiredSubPrefix: "",
       }),
     ).toBe(true);
+  });
+});
+
+describe("needsEmailVerification", () => {
+  const unverifiedPassword = {
+    isCloud: true,
+    authSubject: "auth0|abc",
+    ssoConnectionId: undefined,
+    verified: false,
+  };
+
+  it("applies to an unverified Cloud email/password login", () => {
+    expect(needsEmailVerification(unverifiedPassword)).toBe(true);
+  });
+
+  it("does not apply once verified, off Cloud, or to other sign-in methods", () => {
+    const exempt = [
+      { verified: true },
+      { isCloud: false },
+      { ssoConnectionId: "sso_1" },
+      // Enterprise SSO and SCIM-provisioned users have no verified flag
+      { authSubject: "samlp|acme|abc" },
+      { authSubject: "google-oauth2|123" },
+      { authSubject: undefined },
+    ];
+    exempt.forEach((override) => {
+      expect(
+        needsEmailVerification({ ...unverifiedPassword, ...override }),
+      ).toBe(false);
+    });
+  });
+});
+
+describe("isTokenOlderThan", () => {
+  const date = new Date("2026-12-07T12:00:00.500Z");
+  const seconds = Math.floor(date.getTime() / 1000);
+
+  it("is true only for a token issued in an earlier second", () => {
+    expect(isTokenOlderThan(seconds - 1, date)).toBe(true);
+    // A token fetched right after the date was set must end the recheck
+    expect(isTokenOlderThan(seconds, date)).toBe(false);
+    expect(isTokenOlderThan(seconds + 60, date)).toBe(false);
+  });
+
+  it("is false when either side is missing", () => {
+    expect(isTokenOlderThan(undefined, date)).toBe(false);
+    expect(isTokenOlderThan(seconds - 1, undefined)).toBe(false);
+  });
+});
+
+describe("isGatedApiCreate", () => {
+  it("matches the creates the app gates", () => {
+    expect(isGatedApiCreate("POST", "/v1/data-sources")).toBe(true);
+    expect(isGatedApiCreate("POST", "/v1/event-webhooks/")).toBe(true);
+    expect(isGatedApiCreate("POST", "/v1/sdk-connections/sdk_1/webhooks")).toBe(
+      true,
+    );
+    expect(
+      isGatedApiCreate(
+        "POST",
+        "/v1/sdk-connections-revisions/sdk_1/3/webhooks",
+      ),
+    ).toBe(true);
+  });
+
+  it("ignores case, as the router does", () => {
+    expect(isGatedApiCreate("POST", "/v1/Data-Sources")).toBe(true);
+    expect(isGatedApiCreate("POST", "/V1/sdk-connections/sdk_1/WEBHOOKS")).toBe(
+      true,
+    );
+  });
+
+  it("leaves reads and other writes alone", () => {
+    expect(isGatedApiCreate("GET", "/v1/data-sources")).toBe(false);
+    expect(
+      isGatedApiCreate("POST", "/v1/data-sources/ds_1/sql/run-query"),
+    ).toBe(false);
+    expect(isGatedApiCreate("POST", "/v1/event-webhooks/ewh_1/test")).toBe(
+      false,
+    );
+    expect(isGatedApiCreate("POST", "/v1/features")).toBe(false);
   });
 });
