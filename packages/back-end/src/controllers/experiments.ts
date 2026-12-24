@@ -20,6 +20,7 @@ import {
   getAllMetricIdsFromExperiment,
   getAllVariations,
   canEditContextualBanditVisualChanges,
+  getPhaseMovesOnDelete,
 } from "shared/experiments";
 import {
   CLUSTER_BANDIT_NOT_SUPPORTED_MESSAGE,
@@ -2239,6 +2240,10 @@ export async function deleteExperimentPhase(
 
     await updateSnapshotsOnPhaseDelete(context, id, phaseIndex);
     await context.models.dimensionFindings.updateOnPhaseDelete(id, phaseIndex);
+    await context.models.populations.movePinnedPhases(
+      id,
+      getPhaseMovesOnDelete(phaseIndex, experiment.phases.length),
+    );
 
     await context.models.incrementalRefresh.deleteByExperimentIdAndPhase(
       id,
@@ -3432,22 +3437,8 @@ export async function findOrCreateVisualEditorToken(
 
   if (!req.userId) throw new Error("No user found");
 
-  let visualEditorKey = await context.models.apiKeys.getVisualEditorApiKey(
-    req.userId,
-  );
-
-  // if not exist, create one
-  if (!visualEditorKey) {
-    visualEditorKey = await context.models.apiKeys.createUserVisualEditorApiKey(
-      {
-        userId: req.userId,
-        description: `Created automatically for the Visual Editor`,
-      },
-    );
-  }
-
   res.status(200).json({
-    key: visualEditorKey.key,
+    key: await context.models.apiKeys.issueVisualEditorApiKey(req.userId),
   });
 }
 

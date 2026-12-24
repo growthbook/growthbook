@@ -440,9 +440,7 @@ export async function getDashboardSnapshots(
         ).filter((e): e is ProductAnalyticsExploration => e != null)
       : [];
   const readableExplorations = await Promise.all(
-    foundExplorations.map((e) =>
-      canReadExplorationPopulation(context, e.config),
-    ),
+    foundExplorations.map((e) => canReadExplorationPopulation(context, e)),
   );
   const explorations = foundExplorations.filter(
     (_, i) => readableExplorations[i],

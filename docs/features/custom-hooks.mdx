@@ -41,8 +41,25 @@ into that family, the hook runs during the same publish. A descendant Config's
 page lists both its own hooks and the hooks it inherits.
 
 Creating or changing a global, Project-scoped, Config-scoped, or SDK
-Connection-scoped hook requires the **Custom Hooks** permission. A hook for one
-Feature Flag requires **Edit** access to that flag instead.
+Connection-scoped hook requires the **Custom Hooks Full Access** permission. A
+hook for one Feature Flag or one experiment can also be managed with the
+narrower **Custom Hooks** permission under Feature Flags or Experiments, in that
+Feature Flag's or experiment's Project. Edit access alone is not enough, because
+a hook change takes effect immediately, without a draft or review. The Engineer,
+Experimenter, and Project Admin roles include the permission for Feature Flags;
+the Analyst, Experimenter, and Project Admin roles include it for experiments.
+
+Writing any hook that uses the
+[Feature Flag hook context](#feature-flag-hook-context) requires the **Custom
+Hooks Full Access** permission for all Projects. Without it, you can still
+rename such a hook or turn it on or off if you can manage it.
+
+<Note>
+The **Custom Hooks Full Access** permission for all Projects lets someone read
+more than their role allows. On a save, a Feature Flag hook can read [targeting details](#feature-flag-hook-context)
+from every Project, including Projects its author and the person saving can't
+see. This is intentional, so a check gives the same result for everyone.
+</Note>
 
 The REST API can change a hook's scope after creation. The caller must have
 permission to manage both the old and new scopes. To remove an entity scope,
@@ -135,7 +152,7 @@ GrowthBook supports several Custom Hook types. Each is triggered at a different 
 
 Called whenever the feature itself is written: on create, and on publish, including an edit that publishes immediately. Changes staged into a draft are covered by `validateFeatureRevision` instead.
 
-Receives one argument, `feature`: the feature as it will look once the change lands.
+Receives one argument, `feature`: the feature as it will look once the change lands. It can also read the [Feature Flag hook context](#feature-flag-hook-context).
 
 Example: Require a non-empty description before the feature is toggled ON in production.
 
@@ -178,6 +195,10 @@ Receives two arguments:
 - `feature`: the live feature, as it stands before this revision publishes.
 - `revision`: the revision being written, including `version`, `baseVersion`, `status`, `comment`, `title`, `defaultValue`, `rules`, `createdBy`, `contributors`, `reviews`, and `metadata`.
 
+It can also read the [Feature Flag hook context](#feature-flag-hook-context).
+
+`revision.rules` is one list for all environments. Each rule has `allEnvironments: true` or an `environments` list, and can be limited to Projects with `allProjects: false` and a `projects` list.
+
 `revision.metadata` holds the feature-level fields the revision carries (`tags`, `description`, `owner`, `project`, `customFields`, `jsonSchema`, and more), captured when the draft was created and updated as further changes are staged. Publishing applies only the difference between the revision and its base, so a value here is not necessarily one this revision will change. Older revisions may omit fields, so read them with optional chaining.
 
 Example: Block staging a reserved tag. Enable **Incremental Changes Only** so features that already carry it aren't blocked on unrelated edits.
@@ -201,13 +222,11 @@ if (revision.status === "published" && !revision.comment) {
 Example: Require all percentage rollouts to use `userId` as the hashing attribute.
 
 ```js
-for (const env in revision.rules) {
-  for (const rule of revision.rules[env]) {
-    if (rule.type === "rollout" && rule.hashAttribute !== "userId") {
-      throw new Error(
-        "All rollouts must use 'userId' as the hash attribute."
-      );
-    }
+for (const rule of revision.rules) {
+  if (rule.type === "rollout" && rule.hashAttribute !== "userId") {
+    throw new Error(
+      "All rollouts must use 'userId' as the hash attribute."
+    );
   }
 }
 ```
@@ -216,17 +235,15 @@ Example: Don't allow targeting by PII (e.g. email address)
 
 ```js
 const piiAttributes = ["email", "phone", "ssn"];
-for (const env in revision.rules) {
-    for (const rule of revision.rules[env]) {
-        if (rule.condition) {
-            for (const attr of piiAttributes) {
-                // `condition` is a stringified JSON object
-                // Look for the quoted attribute name anywhere in the string
-                if (rule.condition.includes(`"${attr}"`)) {
-                    throw new Error(
-                        `Targeting by PII (${attr}) is not allowed.`
-                    );
-                }
+for (const rule of revision.rules) {
+    if (rule.condition) {
+        for (const attr of piiAttributes) {
+            // `condition` is a stringified JSON object
+            // Look for the quoted attribute name anywhere in the string
+            if (rule.condition.includes(`"${attr}"`)) {
+                throw new Error(
+                    `Targeting by PII (${attr}) is not allowed.`
+                );
             }
         }
     }
@@ -369,6 +386,145 @@ if (revision.status === "published") {
       "Publishing needs approval from: " + missing.join(", ") + "."
     );
   }
+}
+```
+
+### Feature Flag hook context
+
+A `validateFeature` or `validateFeatureRevision` hook can read five more values. They let a hook check a flag against the attributes its Projects support, and against the flags it depends on or that depend on it, without calling the REST API.
+
+| Variable               | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `attributes`           | Your organization's targeting attributes: `{ property, datatype, projects, archived }`. An empty `projects` list means the attribute is available in every Project.                                                                                                                                                                                                                                                                                           |
+| `savedGroups`          | The Saved Groups used by this flag's rules and its prerequisites' rules, including the groups those groups reference: `{ id, groupName, type, attributeKey, condition, projects }`. ID lists are left out.                                                                                                                                                                                                                                                    |
+| `prerequisites`        | Every flag this one depends on, directly or through another prerequisite: `{ id, project, targetingProjects, targetingAllProjects, archived, prerequisites, rules }`. Each rule carries its targeting (`condition`, `savedGroups`, `prerequisites`, `hashAttribute`, `fallbackAttribute`, `experimentId`), its scope (`allEnvironments`, `environments`, `allProjects`, `projects`), and `id`, `type`, `description` and `enabled`. Rule values are left out. |
+| `dependents`           | Every flag that depends on this one, directly or through another flag: `{ id, project, targetingProjects, targetingAllProjects }`. Archived flags are left out.                                                                                                                                                                                                                                                                                               |
+| `dependentExperiments` | Every experiment that names this flag, or a flag that depends on it, as a prerequisite: `{ id, name, project, status, prerequisites }`. `prerequisites` lists the flag IDs the experiment names. Experiments of any status are listed; archived experiments and Holdouts are left out.                                                                                                                                                                        |
+
+GrowthBook loads a value only when a hook's code contains its name, in a comment or message too, and passes it only to the hooks that name it. `dependents` and `dependentExperiments` search every Feature Flag and experiment in your organization on each save, so name them only in hooks that need them. In a `validateFeatureRevision` hook, `prerequisites` and `savedGroups` follow what the revision proposes.
+
+On a save, these values cover every Project, including ones the hook's author or the person saving the flag cannot see, so keep what a message reveals in mind. A rule that points at an experiment carries only its `experimentId`: the experiment's own targeting is not included.
+
+The hook tester fills these values from the Feature Flag you are testing against. It reads with your own access, so it can list fewer items than a real save does.
+
+The examples below share these helpers. Paste them at the top of the hook.
+
+```js
+// Projects each attribute is available in. An empty list means every Project.
+const attributeProjects = new Map(
+  attributes.filter((a) => !a.archived).map((a) => [a.property, a.projects])
+);
+const groupsById = new Map(savedGroups.map((g) => [g.id, g]));
+
+// The attributes a rule's targeting uses, including through Saved Groups.
+function ruleAttributes(rule) {
+  const found = new Set();
+  const seen = new Set();
+  const group = (id) => {
+    const g = groupsById.get(id);
+    if (!g || seen.has(id)) return;
+    seen.add(id);
+    if (g.type === "list") found.add(g.attributeKey);
+    else walk(JSON.parse(g.condition || "{}"));
+  };
+  const walk = (node) => {
+    if (Array.isArray(node)) return node.forEach(walk);
+    if (!node || typeof node !== "object") return;
+    for (const [key, value] of Object.entries(node)) {
+      if (key === "$savedGroups") [].concat(value).forEach(group);
+      else if (["$and", "$or", "$nor", "$not"].includes(key)) walk(value);
+      else if (!key.startsWith("$")) {
+        found.add(key.split(".")[0]);
+        const id = value && (value.$inGroup || value.$notInGroup);
+        if (id) group(id);
+      }
+    }
+  };
+  walk(JSON.parse(rule.condition || "{}"));
+  (rule.savedGroups || []).forEach((s) => s.ids.forEach(group));
+  if (rule.hashAttribute) found.add(rule.hashAttribute);
+  if (rule.fallbackAttribute) found.add(rule.fallbackAttribute);
+  return [...found];
+}
+
+// The Projects a flag is delivered to, or null for All Projects.
+const reach = (flag) =>
+  flag.targetingAllProjects
+    ? null
+    : [flag.project, ...(flag.targetingProjects || [])].filter(Boolean);
+
+// The Projects in `projects` that a rule is served to.
+const servedIn = (rule, projects) =>
+  rule.allProjects !== true && Array.isArray(rule.projects)
+    ? rule.projects.filter((p) => !projects || projects.includes(p))
+    : projects;
+
+// The Projects in `projects` where an attribute is not available.
+const missingIn = (name, projects) => {
+  const available = attributeProjects.get(name);
+  if (!available) return ["any Project"];
+  if (!available.length) return [];
+  if (!projects) return ["All Projects"];
+  return projects.filter((p) => !available.includes(p));
+};
+
+// Blocks a rule that uses an attribute some Project it is served to lacks.
+function checkRules(flagId, rules, projects) {
+  for (const rule of rules) {
+    if (rule.enabled === false) continue;
+    for (const name of ruleAttributes(rule)) {
+      const missing = missingIn(name, servedIn(rule, projects));
+      if (missing.length) {
+        throw new Error(
+          `"${name}" on ${flagId} is not available in: ${missing.join(", ")}`
+        );
+      }
+    }
+  }
+}
+```
+
+Example: Block a rule that uses an attribute not available in every Project it reaches. This is a `validateFeatureRevision` hook.
+
+```js
+// The draft's own Project and Targeting Projects, where it changes them.
+const staged = { ...feature, ...(revision.metadata || {}) };
+checkRules(feature.id, revision.rules, reach(staged));
+```
+
+Example: Require a flag's prerequisites to be compatible with the Projects the flag is delivered to. A prerequisite travels into those Projects with the flag, so its rules run there too.
+
+```js
+const staged = { ...feature, ...(revision.metadata || {}) };
+for (const parent of prerequisites) {
+  checkRules(parent.id, parent.rules, reach(staged));
+}
+```
+
+Example: Check a flag against the Projects of the flags that depend on it. This catches a later change to a prerequisite that would break a flag nobody is editing.
+
+```js
+const staged = { ...feature, ...(revision.metadata || {}) };
+const own = reach(staged);
+const theirs = dependents.map(reach);
+const projects =
+  own && theirs.every(Boolean) ? [...new Set([...own, ...theirs.flat()])] : null;
+checkRules(feature.id, revision.rules, projects);
+```
+
+Example: Warn when other flags or experiments depend on the one being edited. Disable **Incremental Changes Only** for this hook. It is on by default, and it hides the warning on every edit where the dependents were already there before the save.
+
+```js
+const names = [
+  ...dependents.map((d) => d.id),
+  ...dependentExperiments.map((e) => e.name),
+];
+if (names.length) {
+  addWarning(
+    `${names.length} other Feature Flag(s) and experiment(s) depend on this one: ${names.join(
+      ", "
+    )}. Make sure this change stays compatible with the Projects they target.`
+  );
 }
 ```
 

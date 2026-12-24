@@ -34,6 +34,7 @@ import {
   validateVirtualColumnProps,
 } from "back-end/src/util/factTable";
 import { resolveOwnerToUserId } from "back-end/src/services/owner";
+import { assertSqlDataSource } from "back-end/src/services/datasource";
 import { BulkImportPartialFailureError } from "back-end/src/util/errors";
 import { requireConfirmation } from "back-end/src/services/confirmations";
 import { FactMetricModel } from "back-end/src/models/FactMetricModel";
@@ -363,6 +364,7 @@ export const postBulkImportFacts = createApiRequestHandler(
           if (!datasource) {
             throw new Error("Could not find datasource");
           }
+          assertSqlDataSource(req.context, datasource);
 
           if (factTable.userIdTypes) {
             validateUserIdTypes(factTable.datasource, factTable.userIdTypes);

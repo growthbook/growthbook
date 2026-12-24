@@ -32,6 +32,7 @@ const BaseClass = MakeModelClass({
   readonlyFields: [
     "savedGroupId",
     "createdBy",
+    "datasourceType",
     "source",
     "stagingKey",
     "fileName",

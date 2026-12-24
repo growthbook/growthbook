@@ -14,10 +14,12 @@ import SelectField from "@/components/Forms/SelectField";
 import HelperText from "@/ui/HelperText";
 import Text from "@/ui/Text";
 
-export type RotatedApiKey = {
+// A secret as the server returns it once, on creation or rotation.
+export type IssuedApiKey = {
   key: string;
   expiresAt: string | null;
-  previousKeyExpiresAt: string | null;
+  // Only from a rotation.
+  previousKeyExpiresAt?: string | null;
 };
 
 const GRACE_LABELS: Record<number, string> = {
@@ -96,33 +98,43 @@ export function RotateApiKeyModal({
   );
 }
 
-export function RotatedApiKeyModal({
-  rotated,
+export function IssuedApiKeyModal({
+  issued,
+  isToken,
   close,
 }: {
-  rotated: RotatedApiKey;
+  issued: IssuedApiKey;
+  isToken: boolean;
   close: () => void;
 }) {
+  const rotated = issued.previousKeyExpiresAt !== undefined;
+  const noun = isToken ? "Token" : "Key";
   return (
     <ModalStandard
       trackingEventModalType=""
       open
-      header="Key Rotated"
+      header={`${noun} ${rotated ? "Rotated" : "Created"}`}
       close={close}
       closeCta="Done"
+      dismissible={false}
+      size="lg"
     >
       <Text as="p" mb="2">
-        Update your clients to use the new secret.
+        {rotated && "Update your clients to use the new secret. "}
+        Save this {noun.toLowerCase()} somewhere safe. You won&apos;t be able to
+        see it again later.
       </Text>
-      <CopyableCode value={rotated.key} />
+      <CopyableCode value={issued.key} framed />
       <Flex direction="column" gap="4" mt="4">
-        <Detail label="Previous secret stops">
-          {rotated.previousKeyExpiresAt
-            ? datetimeWithZone(rotated.previousKeyExpiresAt)
-            : "Stopped"}
-        </Detail>
-        <Detail label="Key expires">
-          {rotated.expiresAt ? datetimeWithZone(rotated.expiresAt) : "Never"}
+        {rotated && (
+          <Detail label="Previous secret stops">
+            {issued.previousKeyExpiresAt
+              ? datetimeWithZone(issued.previousKeyExpiresAt)
+              : "Stopped"}
+          </Detail>
+        )}
+        <Detail label={`${noun} expires`}>
+          {issued.expiresAt ? datetimeWithZone(issued.expiresAt) : "Never"}
         </Detail>
       </Flex>
     </ModalStandard>

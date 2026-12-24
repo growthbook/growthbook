@@ -5,10 +5,8 @@ import type {
   SavedGroupWarehouseImportInterface,
   SavedGroupWarehouseImportSource,
 } from "shared/validators";
-import { getPopulationFactTableIds } from "shared/populations";
 import { ReqContext } from "back-end/types/request";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
-import { getFactTablesByIds } from "back-end/src/models/FactTableModel";
 import { getSourceIntegrationObject } from "back-end/src/services/datasource";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
 import { SavedGroupWarehouseImportQueryRunner } from "back-end/src/queryRunners/SavedGroupWarehouseImportQueryRunner";
@@ -57,7 +55,7 @@ export async function startWarehouseImport(
       "Only members of this organization can start a warehouse import.",
     );
   }
-  const { group, savedPopulation, datasource } = await loadImportInputs(
+  const { group, savedPopulation, step, datasource } = await loadImportInputs(
     context,
     savedGroupId,
     source.populationId,
@@ -85,11 +83,12 @@ export async function startWarehouseImport(
   const record = await imports.createIfNoneRunning({
     savedGroupId: group.id,
     createdBy: context.actorId,
+    datasourceType: datasource.type,
     source: {
       ...source,
       dateStart: dateRange.startDate.toISOString(),
       dateEnd: dateRange.endDate.toISOString(),
-      populationSnapshot: savedPopulation.steps,
+      populationSnapshot: [step],
     },
     stagingKey: newStagingKey(context, group.id),
     fileName: `${savedPopulation.name}.csv`,
@@ -111,12 +110,7 @@ export async function startWarehouseImport(
     await queueWarehouseImport(context.org.id, record.id);
   } catch (e) {
     // Don't leave the group blocked by an import that will never run.
-    await endImport(
-      context,
-      record,
-      { status: "error", error: e.message },
-      { datasourceType: datasource.type },
-    );
+    await endImport(context, record, { status: "error", error: e.message });
     throw e;
   }
   return record;
@@ -159,7 +153,6 @@ export async function runWarehouseImport(
     return;
   }
 
-  let datasourceType: string | undefined;
   try {
     const { group, population, integration, factTables } =
       await loadImportInputs(
@@ -169,7 +162,6 @@ export async function runWarehouseImport(
         record.source.unit,
         record.source.populationSnapshot,
       );
-    datasourceType = integration.datasource.type;
     // No cache: a cached query's staged file was already handed off and deleted.
     const runner = new SavedGroupWarehouseImportQueryRunner(
       context,
@@ -189,12 +181,7 @@ export async function runWarehouseImport(
     await runner.waitForResults();
   } catch (e) {
     // Does nothing when the runner already failed the import.
-    await endImport(
-      context,
-      record,
-      { status: "error", error: e.message },
-      { datasourceType },
-    );
+    await endImport(context, record, { status: "error", error: e.message });
   }
 }
 
@@ -238,9 +225,8 @@ async function loadImportInputs(
     context.permissions.throwPermissionError();
   }
   const integration = getSourceIntegrationObject(context, datasource, true);
-  const factTables = await getFactTablesByIds(
-    context,
-    getPopulationFactTableIds(savedPopulation.steps),
+  const { factTables } = await context.models.populations.loadDependencies(
+    savedPopulation.steps,
   );
   // Checked after query permission, so its message can't reveal the Data
   // Source's links to someone who can't query it.
@@ -263,7 +249,8 @@ async function loadImportInputs(
   return {
     group: { ...group, attributeKey },
     savedPopulation,
-    population: checked.step,
+    step: checked.step,
+    population: { ...checked.step, unit },
     datasource,
     integration,
     factTables,

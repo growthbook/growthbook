@@ -3578,6 +3578,7 @@ describe("cloneSnapshotAsQueued", () => {
     const retry = cloneSnapshotAsQueued(failed);
 
     expect(retry).toEqual({
+      retryOf: failed.id,
       id: expect.stringMatching(/^snp_/),
       organization: failed.organization,
       experiment: failed.experiment,

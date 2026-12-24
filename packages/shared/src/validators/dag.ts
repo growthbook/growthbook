@@ -12,6 +12,8 @@ export const dagNodeValidator = z
     type: z.enum(["experiment-snapshot", "dimension-findings-cleanup"]),
     // The current attempt
     targetId: z.string(),
+    // A missing target with a reservation can still be recovered.
+    retryPending: z.literal(true).optional(),
     // Earlier failed attempts
     previousTargetIds: z.array(z.string()),
     maxAttempts: z.number().int().min(1),

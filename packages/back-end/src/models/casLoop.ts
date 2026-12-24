@@ -1,3 +1,5 @@
+import { cloneDeep } from "lodash";
+
 /** Shared read/compute/guard/write retry loop for BaseModel and feature revisions. */
 
 /** Distinguishes compute aborts from missing reads. */
@@ -18,7 +20,7 @@ export function buildCasGuard(
       return [
         f,
         // beforeUpdate may mutate shared nested references; Mongo compares object field order.
-        value === undefined ? { $exists: false } : structuredClone(value),
+        value === undefined ? { $exists: false } : cloneDeep(value),
       ];
     }),
   );

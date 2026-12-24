@@ -198,6 +198,7 @@ import {
 import {
   assertRegisteredAttributes,
   assertRegisteredAttributesScoped,
+  ruleAttributeProjectMatch,
 } from "back-end/src/services/attributes";
 import { canLandArchivedState } from "back-end/src/revisions/archiveTransition";
 import {
@@ -222,6 +223,7 @@ import {
   getPublishedRevisionForEvents,
   recordRevisionUpdate,
 } from "back-end/src/services/featureRevisionEvents";
+import { trackRevisionActivity } from "back-end/src/events/revisionActivityTracking";
 import {
   deleteRevisionForFailedLanding,
   cleanUpPreviousRevisions,
@@ -3245,6 +3247,7 @@ export async function postFeatureRule(
     async () =>
       getRuleAttributeScopeProjectIds(feature, staged?.metadata, rule) ??
       undefined,
+    ruleAttributeProjectMatch(context),
   );
 
   // Pre-generate the safeRollout id so hooks see the rule's final shape; the doc is created after prevalidation
@@ -4428,8 +4431,8 @@ export async function putFeatureRule(
       ? environmentIds
       : (existingRule.environments ?? []);
 
-  // Opt-in attribute registration check — only validate fields that actually
-  // changed from the revision so pre-existing violations don't block unrelated edits.
+  // Opt-in attribute registration check — only validate what this save changes
+  // from the revision so pre-existing violations don't block unrelated edits.
   // v2 stores rules in a flat list keyed by id; `existingRule` (above) is the
   // pre-edit baseline for the same rule we're now patching.
   assertRegisteredAttributes(
@@ -4447,12 +4450,18 @@ export async function putFeatureRule(
       fallbackAttribute: (existingRule as { fallbackAttribute?: string })
         .fallbackAttribute,
       condition: existingRule.condition,
+      scopeProjects: getRuleAttributeScopeProjectIds(
+        feature,
+        revision.metadata,
+        existingRule,
+      ),
     },
     getRuleAttributeScopeProjectIds(
       feature,
       revision.metadata,
       effectiveRule,
     ) ?? undefined,
+    ruleAttributeProjectMatch(context),
   );
 
   let rampActionsUpdate:
@@ -4963,6 +4972,15 @@ export async function postFeatureToggle(
       entity: { object: "feature", id: feature.id },
       details: auditDetailsUpdate(prevStates, changes),
     });
+
+    // Logged directly: this route sends no `revision.published` webhook event.
+    await trackRevisionActivity(
+      context,
+      "feature",
+      "revision.published",
+      feature.id,
+      { object: { version: revision.version } },
+    );
 
     return res
       .status(200)

@@ -11,7 +11,7 @@ import {
 } from "./fact-table";
 import {
   experimentExposurePopulationStepValidator,
-  factTablePopulationStepValidator,
+  populationStepValidator,
   type ExperimentExposurePopulationStep,
   type FactTablePopulationStep,
 } from "./population";
@@ -322,19 +322,12 @@ const journeyDatasetValidator = z
   .strict();
 export type JourneyDataset = z.infer<typeof journeyDatasetValidator>;
 
-// Populations: one single-step population definition per value.
-const populationValueValidator = factTablePopulationStepValidator.extend({
-  name: z.string(),
-  type: z.literal("population"),
-  unit: z.string().nullable(),
-});
-export type PopulationValue = z.infer<typeof populationValueValidator>;
-
-// Internal only until the Explorer supports populations.
+// One population, previewed as its members.
 const populationDatasetValidator = z
   .object({
     type: z.literal("population"),
-    values: z.array(populationValueValidator),
+    unit: z.string(),
+    steps: z.array(populationStepValidator).min(1).max(MAX_POPULATION_STEPS),
   })
   .strict();
 export type PopulationDataset = z.infer<typeof populationDatasetValidator>;
@@ -372,7 +365,6 @@ const _valueValidator = z.discriminatedUnion("type", [
   factTableValueValidator,
   dataSourceValueValidator,
   sqlValueValidator,
-  populationValueValidator,
 ]);
 export type ProductAnalyticsValue = z.infer<typeof _valueValidator>;
 
@@ -477,8 +469,6 @@ export type ExplorationDateRange = z.infer<
   typeof explorationDateRangeValidator
 >;
 
-export const bigNumberStyleValidator = z.enum(["cards", "tiles"]);
-
 const chartSettingsValidator = z.object({
   categoryAxisLabel: z.string().optional(),
   valueAxisLabel: z.string().optional(),
@@ -494,12 +484,6 @@ const chartSettingsValidator = z.object({
     .optional()
     .describe(
       "Charts with axes and more than one value only: draw one chart per value, each with its own y-axis.",
-    ),
-  // Big Numbers only. Absent means "cards".
-  bigNumberStyle: bigNumberStyleValidator
-    .optional()
-    .describe(
-      "Big Numbers only: `cards` (default) shows separate cards; `tiles` shows joined tiles, up to 4 per row, each with its change from the comparison period.",
     ),
 });
 export type ProductAnalyticsChartSettings = z.infer<
@@ -704,6 +688,9 @@ export const productAnalyticsExplorationValidator = z.object({
   status: z.enum(["running", "success", "error"]),
   error: z.string().nullable().optional(),
   queries: z.array(queryPointerValidator),
+  // The experiments the population used when it ran. A saved Population can
+  // change later, so reads check these. Absent on runs before it was recorded.
+  populationExperimentIds: z.array(z.string()).optional(),
 });
 
 export const explorationCacheQuerySchema = z.object({
@@ -787,8 +774,7 @@ export type ValuesDataset =
   | MetricDataset
   | FactTableDataset
   | DataSourceDataset
-  | SqlDataset
-  | PopulationDataset;
+  | SqlDataset;
 
 export function datasetHasValues(
   dataset: ExplorationDataset,
@@ -803,12 +789,12 @@ export function datasetHasValues(
   switch (dataset.type) {
     case "funnel":
     case "journey":
+    case "population":
       return false;
     case "metric":
     case "fact_table":
     case "data_source":
     case "sql":
-    case "population":
       return true;
     default: {
       const exhaustive: never = dataset;
@@ -820,19 +806,13 @@ export function datasetHasValues(
 export function datasetTypeHasValues(
   type: DatasetType,
 ): type is ValuesDataset["type"] {
-  return type !== "funnel" && type !== "journey";
+  return type !== "funnel" && type !== "journey" && type !== "population";
 }
 
-/** Big Numbers drawn as joined tiles. A Tiles style on any other chart type is kept but ignored. */
 export function isBigNumberTiles(
-  config:
-    | Pick<Partial<BaseExplorationConfig>, "chartType" | "chartSettings">
-    | undefined,
+  config: Pick<Partial<BaseExplorationConfig>, "chartType"> | undefined,
 ): boolean {
-  return (
-    config?.chartType === "bigNumber" &&
-    config.chartSettings?.bigNumberStyle === "tiles"
-  );
+  return config?.chartType === "bigNumber";
 }
 
 /** Value fields that change only how results render, never the query. */
@@ -892,24 +872,12 @@ export type ProductAnalyticsRunRequestBody = z.infer<
   typeof productAnalyticsRunRequestBodyValidator
 >;
 
-const bigNumberComparisonTrendComputedValidator = z
-  .object({
-    currentValue: z.number(),
-    previousValue: z.number(),
-    /** Signed fractional change, e.g. -0.12 for −12%. */
-    pctChangeFraction: z.number(),
-    /** Same change as a percentage, rounded to 2 decimals. */
-    pctChangePercent: z.number(),
-  })
-  .nullable();
-
 export const productAnalyticsRunComparisonPayloadValidator = z.object({
   exploration: productAnalyticsExplorationValidator.nullable(),
   previousPeriod: z.object({
     startDate: z.string(),
     endDate: z.string(),
   }),
-  bigNumberTrends: z.array(bigNumberComparisonTrendComputedValidator),
   tableTrendsByRow: z.array(z.record(z.string(), z.number().nullable())),
 });
 

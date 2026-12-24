@@ -19,8 +19,8 @@ describe("normalizeLayouts auto placement", () => {
   it("stacks each block at its type's size outside drafts", () => {
     const stacked = normalizeLayouts([block("bigNumber"), block("bigNumber")]);
     expect(stacked.map((b) => b.layout)).toEqual([
-      { x: 0, y: 0, w: 24, h: 8 },
-      { x: 0, y: 8, w: 24, h: 8 },
+      { x: 0, y: 0, w: 24, h: 4 },
+      { x: 0, y: 4, w: 24, h: 4 },
     ]);
   });
 
@@ -37,15 +37,15 @@ describe("normalizeLayouts auto placement", () => {
         block(null),
       ]),
     ).toEqual([
-      // KPI tiles get a row above the grid's minimum, so a description fits without scrolling.
-      { x: 0, y: 0, w: 8, h: 7 },
-      { x: 8, y: 0, w: 8, h: 7 },
-      { x: 16, y: 0, w: 8, h: 7 },
-      { x: 0, y: 7, w: 12, h: 8 },
-      { x: 12, y: 7, w: 12, h: 8 },
-      { x: 0, y: 15, w: 24, h: 8 },
-      { x: 0, y: 23, w: 24, h: 8 },
-      { x: 0, y: 31, w: 24, h: 3 },
+      // Big Numbers are tiles: each block takes a full, compact row.
+      { x: 0, y: 0, w: 24, h: 4 },
+      { x: 0, y: 4, w: 24, h: 4 },
+      { x: 0, y: 8, w: 24, h: 4 },
+      { x: 0, y: 12, w: 12, h: 8 },
+      { x: 12, y: 12, w: 12, h: 8 },
+      { x: 0, y: 20, w: 24, h: 8 },
+      { x: 0, y: 28, w: 24, h: 8 },
+      { x: 0, y: 36, w: 24, h: 3 },
     ]);
   });
 

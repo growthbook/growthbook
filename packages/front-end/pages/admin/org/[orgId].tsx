@@ -22,6 +22,7 @@ import {
   ManagedWarehouseRecreatableTable,
 } from "shared/util";
 import { date } from "shared/dates";
+import { OrganizationAIDataCounts } from "shared/ai";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
@@ -87,9 +88,16 @@ type OrgDetailResponse = {
     sdkConnections: number;
     savedGroups: number;
   };
+  aiData: OrganizationAIDataCounts;
+  aiEnabledInConfig: boolean;
 };
 
-type DangerAction = "suspend" | "unsuspend" | "disable" | "enable";
+type DangerAction =
+  | "suspend"
+  | "unsuspend"
+  | "disable"
+  | "enable"
+  | "clearAIData";
 
 const BANNER_LEVELS: Record<
   OrganizationMessage["level"],
@@ -147,6 +155,8 @@ function OrganizationDetail({
   datasources,
   managedWarehouseMigration: migration,
   counts,
+  aiData,
+  aiEnabledInConfig,
   mutate,
 }: OrgDetailResponse & { mutate: () => Promise<unknown> }) {
   const router = useRouter();
@@ -238,6 +248,7 @@ function OrganizationDetail({
       ["Attributes", settings.attributeSchema?.length ?? 0],
     ] as const
   ).map(([label, value]) => ({ label, value: value.toLocaleString() }));
+  const aiDataSummary = `${plural(aiData.conversations, "AI conversation")} and ${plural(aiData.embeddings, "embedding")}, plus any audit records holding embeddings`;
 
   const logIn = () => {
     setOrgId?.(org.id);
@@ -258,6 +269,10 @@ function OrganizationDetail({
           orgId: org.id,
           suspended: action === "suspend",
         }),
+      });
+    } else if (action === "clearAIData") {
+      await apiCall(`/admin/organization/${org.id}/ai-data`, {
+        method: "DELETE",
       });
     } else {
       await apiCall(`/admin/organization/${action}`, {
@@ -318,6 +333,7 @@ function OrganizationDetail({
               unsuspend: "Unsuspend Organization",
               disable: "Archive Organization",
               enable: "Unarchive Organization",
+              clearAIData: "Clear AI Data",
             }[dangerAction]
           }
           content={
@@ -326,6 +342,9 @@ function OrganizationDetail({
               unsuspend: `Members of ${org.name} will regain access.`,
               disable: `${org.name} will be hidden from its members, who will lose access, and its SSO connections will be disabled. Use this for duplicate or abandoned organizations.`,
               enable: `Members of ${org.name} will regain access, and its SSO connections will be re-enabled.`,
+              clearAIData: settings.aiEnabled
+                ? `AI is still on for ${org.name}, and while it is, saving experiments and Learnings rebuilds embeddings. This turns AI off, then permanently deletes the ${aiDataSummary}. AI-generated content members saved, such as Learnings, is kept. AI can be turned back on in the organization's settings. The deletion can't be undone.`
+                : `Permanently deletes ${org.name}'s ${aiDataSummary}. AI-generated content members saved, such as Learnings, is kept. This can't be undone.`,
             }[dangerAction]
           }
           yesText={
@@ -334,12 +353,15 @@ function OrganizationDetail({
               unsuspend: "Unsuspend",
               disable: "Archive",
               enable: "Unarchive",
+              clearAIData: settings.aiEnabled
+                ? "Turn off AI and clear"
+                : "Clear",
             }[dangerAction]
           }
           color={
-            dangerAction === "suspend" || dangerAction === "disable"
-              ? "red"
-              : "violet"
+            dangerAction === "unsuspend" || dangerAction === "enable"
+              ? "violet"
+              : "red"
           }
           onConfirm={async () => {
             await runDangerAction(dangerAction);
@@ -1027,6 +1049,28 @@ function OrganizationDetail({
                     }
                   >
                     {org.disabled ? "Unarchive" : "Archive"}
+                  </Button>
+                </Flex>
+                <Flex align="center" justify="between" gap="3">
+                  <Flex direction="column">
+                    <Text>Clear AI data</Text>
+                    <Text size="sm" color="text-mid">
+                      {aiDataSummary}
+                    </Text>
+                    {aiEnabledInConfig && (
+                      <Text size="sm" color="text-mid">
+                        Turn AI off in config.yml first.
+                      </Text>
+                    )}
+                  </Flex>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    color="red"
+                    disabled={aiEnabledInConfig}
+                    onClick={() => setDangerAction("clearAIData")}
+                  >
+                    Clear
                   </Button>
                 </Flex>
               </Flex>
