@@ -102,7 +102,7 @@
     "generic-pool": "^3.9.0",
     "googleapis": "^59.0.0",
     "handlebars": "^4.7.10",
-    "isolated-vm": "^6.0.2",
+    "isolated-vm": "^7.0.3",
     "jose": "^4.15.5",
     "jq-wasm": "3.0.0-jq-1.8.2",
     "js-yaml": "^4.3.2",
