@@ -82,3 +82,16 @@
   background: var(--color-background);
   border-top: 1px solid var(--gray-a5);
 }
+
+.changedDot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--violet-9);
+}
+
+.checkLabel {
+  margin: 0;
+}

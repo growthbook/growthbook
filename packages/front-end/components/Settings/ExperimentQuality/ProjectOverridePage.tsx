@@ -2,6 +2,7 @@ import { Box, Flex } from "@radix-ui/themes";
 import { PiArrowLeft } from "react-icons/pi";
 import { date } from "shared/dates";
 import Callout from "@/ui/Callout";
+import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
 import Checkbox from "@/ui/Checkbox";
 import Heading from "@/ui/Heading";
@@ -27,7 +28,7 @@ export default function ProjectOverridePage({
   const permissionsUtil = usePermissionsUtil();
   const { aiEnabled } = useAISettings();
   const { getProjectById } = useDefinitions();
-  const { status, hypothesisDefinition } = useQualityStatus();
+  const { status, statusError, hypothesisDefinition } = useQualityStatus();
   const form = useQualityScopeForm(projectId, copyFrom);
   const project = getProjectById(projectId);
   const name = project?.name ?? projectId;
@@ -107,9 +108,13 @@ export default function ProjectOverridePage({
       {canEdit ? (
         <QualitySaveFooter
           impact={
-            <>
-              Saving re-scores <strong>{experiments}</strong> in {name}.
-            </>
+            statusError ? (
+              <HelperText status="error">{statusError}</HelperText>
+            ) : (
+              <>
+                Saving re-scores <strong>{experiments}</strong> in {name}.
+              </>
+            )
           }
           scopeImpact={
             <>

@@ -1,7 +1,8 @@
 import { Box, Flex } from "@radix-ui/themes";
-import { countHealthOverrides } from "shared/enterprise";
+import { countHealthOverrides, getQualityOverrides } from "shared/enterprise";
 import { ORG_DEFAULT_SCOPE } from "shared/validators";
 import Callout from "@/ui/Callout";
+import HelperText from "@/ui/HelperText";
 import Heading from "@/ui/Heading";
 import Checkbox from "@/ui/Checkbox";
 import Text from "@/ui/Text";
@@ -23,7 +24,7 @@ export default function ExperimentQualityPage() {
   const canManageOrg = permissionsUtil.canManageOrgSettings();
   const { aiEnabled } = useAISettings();
   const { experimentationHealthSettings, getProjectById } = useDefinitions();
-  const { status, hypothesisDefinition } = useQualityStatus();
+  const { status, statusError, hypothesisDefinition } = useQualityStatus();
   const form = useQualityScopeForm(ORG_DEFAULT_SCOPE);
 
   const overrides = experimentationHealthSettings.filter(
@@ -31,7 +32,16 @@ export default function ExperimentQualityPage() {
   );
   // Every Project follows the sections it doesn't override, so all are rescored
   const ownChecks = overrides.filter((r) => r.quality?.config);
+  const counts = status?.experimentsByProject ?? {};
   const rescored = status?.experiments ?? 0;
+  // A re-check from here skips Projects with their own AI checks
+  const rechecked =
+    rescored -
+    overrides
+      .filter((r) =>
+        getQualityOverrides(r.quality?.config).sections.includes("ai"),
+      )
+      .reduce((sum, r) => sum + (counts[r.project] ?? 0), 0);
   const ownNames = ownChecks.map(
     (r) => getProjectById(r.project)?.name ?? r.project,
   );
@@ -108,7 +118,7 @@ export default function ExperimentQualityPage() {
             <ProjectOverridesTab
               overrides={overrides}
               orgEnabled={form.orgEnabled}
-              experimentsByProject={status?.experimentsByProject ?? {}}
+              experimentsByProject={counts}
             />
           </TabsContent>
         </Box>
@@ -117,7 +127,9 @@ export default function ExperimentQualityPage() {
       {canManageOrg ? (
         <QualitySaveFooter
           impact={
-            form.rescores ? (
+            statusError && form.rescores ? (
+              <HelperText status="error">{statusError}</HelperText>
+            ) : form.rescores ? (
               <>
                 Saving re-scores{" "}
                 <strong>{plural(rescored, "experiment")}</strong>.{keepNote}
@@ -126,7 +138,7 @@ export default function ExperimentQualityPage() {
               "Saving updates the good quality cutoff. Scores stay the same."
             )
           }
-          scopeImpact={<strong>{plural(rescored, "experiment")}</strong>}
+          scopeImpact={<strong>{plural(rechecked, "experiment")}</strong>}
           dirty={form.dirty}
           blocked={form.blocked}
           aiChanged={form.aiChanged}

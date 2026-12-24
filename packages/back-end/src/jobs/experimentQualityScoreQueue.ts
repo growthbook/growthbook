@@ -14,6 +14,8 @@ type SingleData = {
   force?: boolean;
   // Re-queues so far, after failed AI calls or the AI usage limit
   attempt?: number;
+  // Re-run for inputs that changed while the previous run was calling the AI
+  followUp?: boolean;
 };
 export type UpdateSingleExperimentQualityJob = Job<SingleData>;
 
@@ -33,8 +35,8 @@ type RecheckData = {
 export type RecheckExperimentQualityJob = Job<RecheckData>;
 
 // Queuing the same experiment again before it runs replaces the pending
-// job, so a delay collects a burst of edits into one run. Retries get their
-// own job, since a job can't reschedule itself under its own key.
+// job, so a delay collects a burst of edits into one run. Retries and
+// follow-ups get their own key, since a running job swallows a reschedule.
 export async function queueExperimentQualityScoreUpdate({
   delayMs = 0,
   ...data
@@ -46,7 +48,12 @@ export async function queueExperimentQualityScoreUpdate({
   job.unique({
     experimentId: data.experimentId,
     organization: data.organization,
-    ...(data.attempt ? { qualityRetry: data.attempt } : {}),
+    // One field for every kind, so no kind's key matches another's job
+    qualityJob: data.attempt
+      ? `retry-${data.attempt}`
+      : data.followUp
+        ? "follow-up"
+        : "edit",
   });
   job.schedule(new Date(Date.now() + delayMs));
   await job.save();

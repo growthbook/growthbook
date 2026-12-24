@@ -1,12 +1,12 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
-import { PiInfo } from "react-icons/pi";
 import { ExperimentQualityScoreResult } from "shared/enterprise";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { TextField } from "@/ui/TextField";
 import Badge from "@/ui/Badge";
+import ConfirmDialog from "@/ui/ConfirmDialog";
+import LabelWithHelp from "@/ui/LabelWithHelp";
 import Text from "@/ui/Text";
-import Tooltip from "@/ui/Tooltip";
 import QualityDonut from "./QualityDonut";
 import { getBandDisplay } from "./qualityDisplay";
 import styles from "./Quality.module.scss";
@@ -21,10 +21,16 @@ export default function OverrideScoreModal({
   submit: (body: { score: number; reason: string }) => Promise<void>;
 }) {
   // Kept as typed, so clearing the field to retype works; checked on submit
-  const [score, setScore] = useState(
-    String(result.override?.score ?? result.computedScore ?? 50),
-  );
-  const [reason, setReason] = useState(result.override?.reason ?? "");
+  const [initial] = useState(() => ({
+    score: String(result.override?.score ?? result.computedScore ?? 50),
+    reason: result.override?.reason ?? "",
+  }));
+  const [score, setScore] = useState(initial.score);
+  const [reason, setReason] = useState(initial.reason);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  // The modal closes itself after a save, which mustn't ask to discard
+  const saved = useRef(false);
+  const dirty = score !== initial.score || reason !== initial.reason;
   const parsed = Number(score);
   const valid = score.trim() !== "" && Number.isInteger(parsed) && parsed >= 0;
   const newBand = valid && parsed <= 100 ? getBandDisplay(parsed) : null;
@@ -36,13 +42,27 @@ export default function OverrideScoreModal({
       trackingEventModalType="experiment-quality-override"
       header="Override Quality Score"
       cta="Override score"
-      close={close}
+      close={() =>
+        dirty && !saved.current ? setConfirmDiscard(true) : close()
+      }
       submit={async () => {
         if (!newBand) throw new Error("Enter a whole number from 0 to 100.");
         if (!reason.trim()) throw new Error("Add a reason for the override.");
         await submit({ score: parsed, reason: reason.trim() });
+        saved.current = true;
       }}
     >
+      {confirmDiscard ? (
+        <ConfirmDialog
+          title="Discard your changes?"
+          content="Closing discards the score and reason you entered."
+          yesText="Keep editing"
+          noText="Discard"
+          onConfirm={() => setConfirmDiscard(false)}
+          onCancel={close}
+          onDismiss={() => setConfirmDiscard(false)}
+        />
+      ) : null}
       <Flex direction="column" gap="4">
         {calculated !== null ? (
           <Flex align="center" gap="3" p="3" className={styles.panel}>
@@ -87,19 +107,21 @@ export default function OverrideScoreModal({
         <TextField
           multiline
           label={
-            <Flex align="center" gap="1" mb="1">
-              <Text
-                as="label"
-                weight="semibold"
-                htmlFor="quality-override-reason"
-                mb="0"
-              >
-                Reason
-              </Text>
-              <Tooltip content="Required. Everyone who can see this experiment will see the reason.">
-                <PiInfo tabIndex={0} aria-label="About the reason" />
-              </Tooltip>
-            </Flex>
+            <Box mb="1">
+              <LabelWithHelp
+                label={
+                  <Text
+                    as="label"
+                    weight="semibold"
+                    htmlFor="quality-override-reason"
+                    mb="0"
+                  >
+                    Reason
+                  </Text>
+                }
+                help="Required. Everyone who can see this experiment will see the reason."
+              />
+            </Box>
           }
           id="quality-override-reason"
           value={reason}
