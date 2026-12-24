@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "async_hooks";
 import cloneDeep from "lodash/cloneDeep";
 import findLastIndex from "lodash/findLastIndex";
 import isEqual from "lodash/isEqual";
@@ -24,12 +25,15 @@ import {
   DASHBOARD_GRID_COLS,
   globalFilterIsSet,
   resolveGlobalControlsBlockEnrollment,
+  DashboardVersionChange,
 } from "shared/enterprise";
 import { ReqContext } from "back-end/types/request";
 import {
   fromBlockApiInterface,
   generateDashboardBlockIds,
+  closeLayoutGap,
   normalizeLayouts,
+  reopenLayoutGap,
   toBlockApiInterface,
 } from "back-end/src/enterprise/services/dashboardBlocks";
 import {
@@ -112,13 +116,19 @@ async function getDashboardAndDraft(context: ReqContext, dashboardId: string) {
   return { dashboard, draft };
 }
 
-// The draft when the caller may edit, otherwise what is published.
+// The draft when the caller may edit, otherwise what is published; changes is the draft's log.
 export async function getDashboardWorkingContent(
   context: ReqContext,
   dashboardId: string,
-): Promise<DashboardVersionContent> {
+): Promise<{
+  content: DashboardVersionContent;
+  changes: DashboardVersionChange[];
+}> {
   const { dashboard, draft } = await getDashboardAndDraft(context, dashboardId);
-  return draft?.content ?? contentOf(dashboard);
+  return {
+    content: draft?.content ?? contentOf(dashboard),
+    changes: draft?.changes ?? [],
+  };
 }
 
 export async function getDashboardDraft(
@@ -209,6 +219,7 @@ function withDraftOp(
   op: DashboardDraftOp,
 ): DashboardVersionContent {
   const content = applyDashboardDraftOp(current, op);
+  const cols = content.grid?.cols ?? DASHBOARD_GRID_COLS;
   // Turning a dashboard-wide control on makes the existing blocks follow it.
   const blocks =
     op.op === "set-settings"
@@ -218,7 +229,11 @@ function withDraftOp(
           nextBlocks: content.blocks,
         }) ?? content.blocks)
       : op.op === "remove-block"
-        ? content.blocks
+        ? closeLayoutGap(
+            content.blocks,
+            current.blocks.find((b) => b.id === op.blockId)?.layout,
+            cols,
+          )
         : content.blocks.map((b) =>
             b.id === op.block.id
               ? followControls(content.globalControls, b)
@@ -226,7 +241,12 @@ function withDraftOp(
           );
   return {
     ...content,
-    blocks: normalizeLayouts(blocks, content.grid?.cols ?? DASHBOARD_GRID_COLS),
+    // Only here may a new block share the bottom row by resizing what is on it.
+    blocks: normalizeLayouts(
+      blocks,
+      cols,
+      op.op === "add-block" ? "join" : "pack",
+    ),
   };
 }
 
@@ -469,6 +489,7 @@ export async function saveDashboardDraftContent(
           nextBlocks: next.blocks,
         }) ?? next.blocks,
         next.grid?.cols ?? DASHBOARD_GRID_COLS,
+        "pack",
       ),
     };
   };
@@ -506,6 +527,7 @@ export async function saveDashboardDraftContent(
       const changes = diffDashboardContent(current.content, content).map(
         ({ type, blockId }) => ({
           type: type === "block-moved" ? ("block-edited" as const) : type,
+          moved: type === "block-moved" || undefined,
           blockId,
           userId: context.userId,
           date,
@@ -631,8 +653,24 @@ export async function revertDashboardDraftChange(
   // Applied to the draft as it is at write time: only this block changes.
   return saveDashboardDraftContent(context, dashboardId, (current) => {
     const at = current.blocks.findIndex((b) => b.id === target.blockId);
-    const blocks = current.blocks.filter((b) => b.id !== target.blockId);
-    if (original) {
+    let blocks = current.blocks.filter((b) => b.id !== target.blockId);
+    if (!original) {
+      // An added block goes like a removed one, so the row it joined widens again.
+      blocks = closeLayoutGap(
+        blocks,
+        current.blocks[at]?.layout,
+        current.grid?.cols ?? DASHBOARD_GRID_COLS,
+      );
+    } else {
+      // A removed block comes back to the room its removal closed up.
+      if (at === -1 && original.layout) {
+        blocks = reopenLayoutGap(
+          blocks,
+          original.layout,
+          (b) => published.blocks.find((p) => p.id === b.id)?.layout,
+          current.grid?.cols ?? DASHBOARD_GRID_COLS,
+        );
+      }
       // The block was run or kept for the controls it was read with; new ones would pair it with stale results.
       if (
         !isEqual(current.globalControls, draft.content.globalControls) ||
@@ -699,21 +737,45 @@ async function runDraftBlock(
   return generateDashboardBlockIds(context.org.id, fromBlockApiInterface(ran));
 }
 
+// The Stop of the assistant turn an add runs in; a call from elsewhere has none.
+export const buildStop = new AsyncLocalStorage<AbortSignal | undefined>();
+const stopIfBuildStopped = () => {
+  if (buildStop.getStore()?.aborted) {
+    throw new BadRequestError("The build was stopped.");
+  }
+};
+
+// ponytail: per process; adds served by different instances still land as their charts finish.
+const addTurns = new Map<string, Promise<unknown>>();
+
 export async function addDashboardDraftBlock(
   context: ReqContext,
   dashboardId: string,
   apiBlock: ApiCreateDashboardBlockInterface,
 ) {
-  const { draftId, content } = await peekDashboardDraft(context, dashboardId);
-  const block = await runDraftBlock(context, content, apiBlock);
-  // The chart can take a while; a draft discarded meanwhile must not come back. None yet: this makes it.
-  const draft = await editDashboardDraft(
-    context,
-    dashboardId,
-    { op: "add-block", block },
-    { draftId, ranWith: content },
-  );
-  return { draft, block };
+  // Charts run together, but blocks land in the order asked for, so a row reads as requested.
+  const earlier = addTurns.get(dashboardId);
+  const add = (async () => {
+    const { draftId, content } = await peekDashboardDraft(context, dashboardId);
+    const block = await runDraftBlock(context, content, apiBlock);
+    await earlier;
+    stopIfBuildStopped();
+    // The chart can take a while; a draft discarded meanwhile must not come back. None yet: this makes it.
+    const draft = await editDashboardDraft(
+      context,
+      dashboardId,
+      { op: "add-block", block },
+      { draftId, ranWith: content },
+    );
+    return { draft, block };
+  })();
+  // Settles after the adds before it, so one that fails early does not let the next jump ahead.
+  const turn = Promise.allSettled([earlier, add]);
+  addTurns.set(dashboardId, turn);
+  turn.then(() => {
+    if (addTurns.get(dashboardId) === turn) addTurns.delete(dashboardId);
+  });
+  return add;
 }
 
 export async function replaceDashboardDraftBlock(

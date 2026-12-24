@@ -355,7 +355,7 @@ export async function getDashboardSnapshots(
     : [
         ...dashboard.blocks,
         ...(await dashboardVersions.getDashboardWorkingContent(context, id))
-          .blocks,
+          .content.blocks,
         // A version being previewed from the history.
         ...(req.query.version
           ? ((

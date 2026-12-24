@@ -12,6 +12,12 @@ jest.mock("back-end/src/enterprise/services/agent-handler", () => ({
 jest.mock("back-end/src/enterprise/services/ai", () => ({
   aiTool: (definition: unknown) => definition,
 }));
+// Flag off: the prompt must stay exactly what it was before the dashboard builder.
+jest.mock("back-end/src/services/growthbook", () => ({
+  ...jest.requireActual("back-end/src/services/growthbook"),
+  getBackendFeatureValue: () => false,
+  getTrustedOrgAttributes: () => ({}),
+}));
 jest.mock("back-end/src/agent/skills", () => ({
   listDomainSkills: jest.fn(() => [
     { name: "feature-flags", description: "Manage Feature Flags." },

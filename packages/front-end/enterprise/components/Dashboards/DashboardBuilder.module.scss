@@ -197,3 +197,31 @@ $panel-width: 380px;
 .hoverReveal:focus-within .revealOnHover {
   opacity: 1;
 }
+
+// A block named in the assistant: above a message, or attached to the next one.
+.blockChip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--slate-a6);
+  border-radius: var(--radius-2);
+  background: var(--color-panel-solid);
+  color: var(--slate-12);
+  font-size: var(--font-size-1);
+  font-weight: 500;
+}
+
+// A long block title is cut, as in the composer's chip.
+.blockChipTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+a.blockChip:hover {
+  border-color: var(--violet-9);
+  color: var(--slate-12);
+  text-decoration: none;
+}

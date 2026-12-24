@@ -31,6 +31,8 @@ export const dashboardVersionChange = z
     blockId: z.string().optional(),
     userId: z.string(),
     byAI: z.boolean().optional(),
+    // Only the block's place or size on the grid changed.
+    moved: z.boolean().optional(),
     date: z.date(),
   })
   .strict();
@@ -142,6 +144,7 @@ export const apiUpdateDashboardDraftValidator = {
   bodySchema: z.strictObject({
     title: z.string().optional(),
     globalControls: dashboardVersionContent.shape.globalControls,
+    comparison: dashboardVersionContent.shape.comparison,
   }),
   querySchema: z.never(),
   paramsSchema: draftParams,
