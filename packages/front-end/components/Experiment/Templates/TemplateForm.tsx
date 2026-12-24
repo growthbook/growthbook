@@ -38,11 +38,6 @@ type Props = {
   isNewTemplate?: boolean;
 };
 
-interface TemplateForm
-  extends Omit<ExperimentTemplateInterface, "skipPartialData"> {
-  skipPartialData: string;
-}
-
 const TemplateForm: FC<Props> = ({
   initialValue = {
     type: "standard",
@@ -67,7 +62,11 @@ const TemplateForm: FC<Props> = ({
     useState(false);
   const canSubmit = !prerequisiteTargetingSdkIssues;
 
-  const { useStickyBucketing, statsEngine: orgStatsEngine } = useOrgSettings();
+  const {
+    useStickyBucketing,
+    statsEngine: orgStatsEngine,
+    excludeInProgressConversionsByDefault,
+  } = useOrgSettings();
   const permissionsUtils = usePermissionsUtil();
   const { mutateTemplates } = useTemplates();
 
@@ -83,7 +82,7 @@ const TemplateForm: FC<Props> = ({
 
   const orgStickyBucketing = !!useStickyBucketing;
 
-  const form = useForm<TemplateForm>({
+  const form = useForm<ExperimentTemplateInterface>({
     defaultValues: {
       project: initialValue?.project || project,
       templateMetadata: {
@@ -118,7 +117,8 @@ const TemplateForm: FC<Props> = ({
       secondaryMetrics: initialValue?.secondaryMetrics || [],
       guardrailMetrics: initialValue?.guardrailMetrics || [],
       statsEngine: initialValue?.statsEngine || orgStatsEngine,
-      skipPartialData: initialValue.skipPartialData ? "strict" : "loose",
+      skipPartialData:
+        initialValue.skipPartialData ?? !!excludeInProgressConversionsByDefault,
       segment: initialValue.segment || "",
       targeting: {
         coverage: initialValue.targeting?.coverage ?? 1,
@@ -159,7 +159,6 @@ const TemplateForm: FC<Props> = ({
         ...rawValue.templateMetadata,
         name: rawValue.templateMetadata.name?.trim(),
       },
-      skipPartialData: rawValue.skipPartialData === "strict",
     };
 
     // Make sure there's an experiment name
