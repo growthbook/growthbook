@@ -192,6 +192,7 @@ function ValuesModalContent({
       s.mode === "custom",
     ),
   );
+  const withValuesAfter = getColumnsWithValues(afterQuery);
   const nextList = getListAfterValuesSave({
     settings: datasource.settings,
     previous: query,
@@ -223,7 +224,7 @@ function ValuesModalContent({
         used,
         overLimit:
           fits.get(dimension) === false ||
-          (listFollowsLimit && !used && state.valuesToSave.length > 0),
+          (listFollowsLimit && !used && withValuesAfter.has(state.column)),
         turnedOff:
           !used &&
           !!exposureDimensionSettingsConfirmed &&
@@ -306,7 +307,9 @@ function ValuesModalContent({
             ),
           }),
         });
-        await Promise.all([mutate(), mutateDefinitions()]);
+        // The other way round, new values show before the query has them
+        await mutateDefinitions();
+        await mutate();
         if (listEdited) onListChange(nextList);
         markSaved();
       }}
