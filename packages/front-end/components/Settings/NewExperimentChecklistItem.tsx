@@ -4,6 +4,7 @@ import { useDefinitions } from "@/services/DefinitionsContext";
 import Field from "@/components/Forms/Field";
 import SelectField from "@/components/Forms/SelectField";
 import Button from "@/ui/Button";
+import Checkbox from "@/ui/Checkbox";
 import Tooltip from "@/ui/Tooltip";
 
 type AutoChecklistOption = {
@@ -37,11 +38,14 @@ export default function NewExperimentChecklistItem({
   setExperimentLaunchChecklist,
   newTaskInput,
   setNewTaskInput,
+  projectId,
 }: {
   experimentLaunchChecklist: ChecklistTask[];
   setExperimentLaunchChecklist: (checklist: ChecklistTask[]) => void;
   newTaskInput: ChecklistTask;
   setNewTaskInput: (task: ChecklistTask | undefined) => void;
+  // Set for a Project's checklist.
+  projectId?: string;
 }) {
   const { customFields } = useDefinitions();
   const autoChecklistOptions: AutoChecklistOption[] = [
@@ -87,14 +91,22 @@ export default function NewExperimentChecklistItem({
     setNewTaskInput(undefined);
   }
 
-  const customChecklistOptions: AutoChecklistOption[] = customFields.map(
-    (field) => ({
+  // Only fields an experiment here can hold a value for.
+  const customChecklistOptions: AutoChecklistOption[] = customFields
+    .filter(
+      (field) =>
+        field.active !== false &&
+        field.sections?.includes("experiment") &&
+        (!projectId ||
+          !field.projects?.length ||
+          field.projects.includes(projectId)),
+    )
+    .map((field) => ({
       value: `Add a value for "${field.name}"`,
       label: `Add a value for "${field.name}"`,
       customFieldId: field.id,
       propertyKey: "customField",
-    }),
-  );
+    }));
 
   const combinedChecklistOptions = [
     ...autoChecklistOptions,
@@ -124,8 +136,13 @@ export default function NewExperimentChecklistItem({
                   completionType: "auto",
                   customFieldId: option.customFieldId ?? "",
                   propertyKey: option.propertyKey,
+                  blockStart: newTaskInput.blockStart,
                 }
-              : { task: value, completionType: "manual" },
+              : {
+                  task: value,
+                  completionType: "manual",
+                  blockStart: newTaskInput.blockStart,
+                },
           );
         }}
         containerStyle={{ marginBottom: 0 }}
@@ -152,6 +169,15 @@ export default function NewExperimentChecklistItem({
           containerStyle={{ marginBottom: 0 }}
         />
       ) : null}
+      <Checkbox
+        label="Block the start until this task is done"
+        description="It can't be bypassed when starting an experiment."
+        weight="regular"
+        value={!!newTaskInput.blockStart}
+        setValue={(blockStart) =>
+          setNewTaskInput({ ...newTaskInput, blockStart })
+        }
+      />
       <Flex gap="3" align="center" justify="end">
         <Button
           variant="ghost"

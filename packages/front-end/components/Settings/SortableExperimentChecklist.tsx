@@ -17,6 +17,7 @@ import { Box, Flex } from "@radix-ui/themes";
 import { RiDraggable } from "react-icons/ri";
 import { PiCaretDown, PiCaretUp } from "react-icons/pi";
 import useSortableItem from "@/hooks/useSortableItem";
+import Checkbox from "@/ui/Checkbox";
 import {
   DropdownMenu,
   DropdownMenuItem,
@@ -72,6 +73,19 @@ function ChecklistTaskRow({
           <Text>{item.task}</Text>
         )}
       </Box>
+      <Checkbox
+        label="Block start"
+        size="sm"
+        labelSize="sm"
+        weight="regular"
+        checkboxTooltip="Can't be bypassed when starting an experiment"
+        value={!!item.blockStart}
+        setValue={(blockStart) =>
+          setTasks(
+            tasks.map((t, i) => (i === index ? { ...t, blockStart } : t)),
+          )
+        }
+      />
       <DropdownMenu
         trigger={<RowMenuTrigger label={`Actions for ${item.task}`} />}
         menuPlacement="end"
