@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { Flex } from "@radix-ui/themes";
 import ResultsIndicator from "@/components/Experiment/ResultsIndicator";
 import Frame from "@/ui/Frame";
@@ -27,6 +27,7 @@ export default function ImpactExperimentsTable({
   formatAnnual: (v: number) => string;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const tableId = useId();
   const items = useMemo<TableItem[]>(
     () =>
       rows.flatMap((r) =>
@@ -65,7 +66,7 @@ export default function ImpactExperimentsTable({
           No completed experiments with a won or lost result match.
         </Text>
       ) : (
-        <Table variant="ghost">
+        <Table variant="ghost" id={tableId}>
           <TableHeader>
             <TableRow>
               <SortableTableColumnHeader
@@ -125,10 +126,14 @@ export default function ImpactExperimentsTable({
       )}
       {items.length > ROWS_SHOWN && (
         <Flex mt="2">
-          <Link onClick={() => setExpanded(!expanded)}>
+          <Link
+            aria-expanded={expanded}
+            aria-controls={tableId}
+            onClick={() => setExpanded(!expanded)}
+          >
             {expanded
               ? "Show fewer"
-              : `View all ${items.length} matching experiments →`}
+              : `View all ${items.length} matching experiments`}
           </Link>
         </Flex>
       )}

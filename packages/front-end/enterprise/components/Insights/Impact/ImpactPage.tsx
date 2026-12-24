@@ -13,7 +13,7 @@ import {
   getAllMetricIdsFromExperiment,
   isFactMetric,
 } from "shared/experiments";
-import { ago } from "shared/dates";
+import { ago, datetime } from "shared/dates";
 import useApi from "@/hooks/useApi";
 import { useExperiments } from "@/hooks/useExperiments";
 import { useCurrency } from "@/hooks/useCurrency";
@@ -26,11 +26,13 @@ import MetricSelector from "@/components/Experiment/MetricSelector";
 import { isSingleValue } from "@/components/Forms/SelectField";
 import ExperimentSearchFilters from "@/components/Search/ExperimentSearchFilters";
 import LoadingSpinner from "@/components/LoadingSpinner";
+import { metricTypeLabel } from "@/components/Metrics/FactMetricTypeDisplayName";
 import DateRangeCompareDropdown from "@/enterprise/components/ProductAnalytics/DateRangeCompareDropdown";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Frame from "@/ui/Frame";
 import Heading from "@/ui/Heading";
+import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
 import PremiumCallout from "@/ui/PremiumCallout";
 import ShareUrlPopover from "@/ui/ShareUrlPopover";
@@ -76,6 +78,7 @@ export default function ImpactPage() {
     dateRange,
     setDateRange,
     project: urlProject,
+    clearProject,
     getShareUrl,
   } = useInsightsUrlState();
   const { hasCommercialFeature } = useUser();
@@ -91,8 +94,15 @@ export default function ImpactPage() {
   const displayCurrency = useCurrency();
   const { apiCall } = useAuth();
   const [calculating, setCalculating] = useState(false);
+  const [calculateError, setCalculateError] = useState<string | null>(null);
 
-  const resolvedProject = urlProject ?? project;
+  // A link's Project applies only if this organization has it
+  const pinnedProject =
+    urlProject !== null && (urlProject === "" || !!getProjectById(urlProject))
+      ? urlProject
+      : null;
+  const unknownProject = urlProject !== null && pinnedProject === null;
+  const resolvedProject = pinnedProject ?? project;
   const {
     experiments,
     loading: experimentsLoading,
@@ -156,7 +166,6 @@ export default function ImpactPage() {
   const contributing = completed.filter(usesMetric);
   const previousContributing = previousCompleted.filter(usesMetric);
 
-  // Metric options and suggestions come from what completed experiments used
   const metricCounts = useMemo(
     () =>
       countBy(completed.flatMap((e) => metricIdsByExperiment.get(e.id) ?? [])),
@@ -179,14 +188,12 @@ export default function ImpactPage() {
             {
               id,
               name: m.name,
-              typeLabel: isFactMetric(m)
-                ? `Fact Metric · ${m.metricType}`
-                : `Metric · ${m.type}`,
+              typeLabel: `${isFactMetric(m) ? "Fact Metric" : "Metric"} · ${metricTypeLabel(m, getFactTableById)}`,
               count,
             },
           ];
         }),
-    [completed, metricGroups, getExperimentMetricById],
+    [completed, metricGroups, getExperimentMetricById, getFactTableById],
   );
 
   const metricNote = (id: string): string | null => {
@@ -225,28 +232,30 @@ export default function ImpactPage() {
 
   const metric = getExperimentMetricById(metricId);
   const inverse = !!metric?.inverse;
-  // De-bias across all contributors so filtering doesn't move an estimate
-  const rows = computeExperimentImpacts({
-    experiments: contributing,
+  // One pool for both periods, so filtering and the comparison shrink alike
+  const currentIds = new Set(contributing.map((e) => e.id));
+  const { rows: pooledRows, debiased } = computeExperimentImpacts({
+    experiments: [
+      ...contributing,
+      ...previousContributing.filter((e) => !currentIds.has(e.id)),
+    ],
     snapshots,
     metricId,
     inverse,
     debias,
   });
+  const rows = pooledRows.filter((r) => currentIds.has(r.id));
   const filteredRows = rows.filter((r) => searchedIds.has(r.id));
-  const previousAll = computeExperimentImpacts({
-    experiments: previousContributing,
-    snapshots,
-    metricId,
-    inverse,
-    debias,
-  });
+  const previousAll = pooledRows.filter((r) => !currentIds.has(r.id));
   const previousRows = previousAll.filter((r) => searchedIds.has(r.id));
   const summary = summarizeImpact(filteredRows);
   const previousSummary = previousRows.some((r) => r.annualValue !== null)
     ? summarizeImpact(previousRows)
     : null;
-  const failedResults = filteredRows.filter((r) => r.failedResult).length;
+  // A failed variation that isn't the key one still counts
+  const excludedByFailure = filteredRows.filter(
+    (r) => r.failedResult && r.result !== "other" && r.annualValue === null,
+  );
   // Both periods, so the comparison can be calculated too
   const missingScaledImpact = [
     ...new Set(
@@ -329,6 +338,7 @@ export default function ImpactPage() {
     });
 
   const calculateScaledImpact = async () => {
+    setCalculateError(null);
     setCalculating(true);
     try {
       await apiCall("/experiments/snapshots/scaled", {
@@ -348,11 +358,11 @@ export default function ImpactPage() {
   const unknownMetric = !!metricId && !metric;
 
   return (
-    <Box className="container-fluid pagecontents" py="4">
+    <Box className="pagecontents" p="4">
       <Flex justify="between" align="start" mb="4" gap="4">
         <Box>
           <Heading as="h1" size="lg" mb="1">
-            Impact Analysis
+            Impact
           </Heading>
           <Text color="text-mid">
             What experimentation earned: scaled impact, annualized and
@@ -364,7 +374,16 @@ export default function ImpactPage() {
           url={getShareUrl(resolvedProject)}
           title="Share this view"
           description="Anyone with access to this organization sees the same metric, dates and filters."
-          trigger={<Button disabled={!hasMetric}>Share</Button>}
+          trigger={
+            <Tooltip
+              content="Pick a metric to share this view."
+              enabled={!hasMetric}
+            >
+              <span tabIndex={hasMetric ? undefined : 0}>
+                <Button disabled={!hasMetric}>Share</Button>
+              </span>
+            </Tooltip>
+          }
         />
       </Flex>
 
@@ -395,7 +414,7 @@ export default function ImpactPage() {
                     onChange={setMetricId}
                     includeFacts
                     placeholder="Select a metric"
-                    containerClassName="mb-0"
+                    containerStyle={{ marginBottom: 0 }}
                     optionNote={metricNote}
                     isOptionDisabled={(o) =>
                       isSingleValue(o) && !isSelectable(o.value)
@@ -426,9 +445,33 @@ export default function ImpactPage() {
             </Flex>
           </Frame>
 
-          <Flex gap="3" align="center" mb="1" wrap="wrap">
+          {pinnedProject !== null && pinnedProject !== project && (
+            <Callout
+              status="info"
+              mb="3"
+              action={
+                <Button color="inherit" onClick={clearProject}>
+                  Use my Project
+                </Button>
+              }
+            >
+              This link shows{" "}
+              {pinnedProject
+                ? (getProjectById(pinnedProject)?.name ?? pinnedProject)
+                : "All Projects"}
+              , not the Project selected in the sidebar.
+            </Callout>
+          )}
+          {unknownProject && (
+            <Callout status="warning" mb="3">
+              The Project in this link isn&apos;t in this organization, so this
+              shows the Project selected in the sidebar.
+            </Callout>
+          )}
+          <Flex gap="3" align="end" mb="1" wrap="wrap">
             <Box flexGrow="1" style={{ maxWidth: 520 }}>
               <TextField
+                label="Filter experiments"
                 placeholder="Filter which experiments count toward impact..."
                 type="search"
                 {...searchInputProps}
@@ -505,6 +548,7 @@ export default function ImpactPage() {
                       color="inherit"
                       loading={calculating}
                       onClick={calculateScaledImpact}
+                      setError={setCalculateError}
                     >
                       Calculate scaled impact
                     </Button>
@@ -513,14 +557,25 @@ export default function ImpactPage() {
                   {missingScaledImpact.length} experiment
                   {missingScaledImpact.length === 1 ? " is" : "s are"} missing
                   scaled impact results.
+                  {calculateError && (
+                    <HelperText status="error" mt="1">
+                      Couldn&apos;t calculate scaled impact: {calculateError}
+                    </HelperText>
+                  )}
                 </Callout>
               )}
-              {failedResults > 0 && (
+              {excludedByFailure.length > 0 && (
                 <Callout status="info" mb="4">
-                  {failedResults} experiment
-                  {failedResults === 1 ? "" : "s"} couldn&apos;t calculate this
-                  metric, so {failedResults === 1 ? "it's" : "they're"} left out
-                  of the totals. Check the results tab of each for the error.
+                  {excludedByFailure.length === 1
+                    ? "This experiment couldn't calculate this metric, so it's left out of the totals. Its results show the error: "
+                    : "These experiments couldn't calculate this metric, so they're left out of the totals. Their results show the error: "}
+                  {excludedByFailure.map((r, i) => (
+                    <span key={r.id}>
+                      {i > 0 && ", "}
+                      <Link href={`/experiment/${r.id}#results`}>{r.name}</Link>
+                    </span>
+                  ))}
+                  .
                 </Callout>
               )}
               <ImpactKpis
@@ -528,6 +583,7 @@ export default function ImpactPage() {
                 previous={previousSummary}
                 previousLabel={previousLabel}
                 debias={debias}
+                debiased={debiased}
                 format={formatAnnual}
               />
               {metricSeries.status === "success" && counterfactual ? (
@@ -538,9 +594,10 @@ export default function ImpactPage() {
                     lift={counterfactual.lift}
                     liftCI={counterfactual.liftCI}
                     meanTotal={counterfactual.meanTotal}
+                    estimable={counterfactual.estimable}
                     lanes={lanes}
                     window={window}
-                    debias={debias}
+                    debiased={debiased}
                     formatValue={formatValue}
                     formatAnnual={formatAnnual}
                   />
@@ -548,6 +605,7 @@ export default function ImpactPage() {
               ) : (
                 <SeriesState
                   metric={metric}
+                  getFactTableById={getFactTableById}
                   status={metricSeries.status}
                   error={metricSeries.error}
                   canRun={metricSeries.canRun}
@@ -557,9 +615,13 @@ export default function ImpactPage() {
               {metricSeries.status === "success" &&
                 metricSeries.lastUpdated && (
                   <Flex justify="end" gap="2" mt="-3" mb="4">
-                    <Text size="sm" color="text-low">
-                      Metric data updated {ago(metricSeries.lastUpdated)}
-                    </Text>
+                    <Tooltip content={datetime(metricSeries.lastUpdated)}>
+                      <span tabIndex={0}>
+                        <Text size="sm" color="text-low">
+                          Metric data updated {ago(metricSeries.lastUpdated)}
+                        </Text>
+                      </span>
+                    </Tooltip>
                     {metricSeries.canRun && (
                       <Link size="sm" onClick={metricSeries.run}>
                         Refresh
@@ -589,18 +651,16 @@ export default function ImpactPage() {
   );
 }
 
-const FACT_METRIC_TYPE_LABELS: Record<string, string> = {
-  dailyParticipation: "daily participation",
-};
-
 function SeriesState({
   metric,
+  getFactTableById,
   status,
   error,
   canRun,
   onRun,
 }: {
   metric: ExperimentMetricDefinition;
+  getFactTableById: Parameters<typeof metricTypeLabel>[1];
   status: ReturnType<typeof useMetricSeries>["status"];
   error: string | null;
   canRun: boolean;
@@ -611,9 +671,7 @@ function SeriesState({
       <Callout status="info" mb="4">
         <strong>{metric.name}</strong>{" "}
         {isFactMetric(metric)
-          ? `is a ${
-              FACT_METRIC_TYPE_LABELS[metric.metricType] ?? metric.metricType
-            } Fact Metric, and the impact chart only supports mean and proportion Fact Metrics.`
+          ? `is a ${metricTypeLabel(metric, getFactTableById).toLowerCase()} Fact Metric, and the impact chart only supports mean and proportion Fact Metrics.`
           : "is a legacy metric, and the impact chart only supports Fact Metrics."}{" "}
         The totals and experiments below still apply.
       </Callout>

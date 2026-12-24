@@ -1,8 +1,9 @@
 import { Box, Flex, Grid } from "@radix-ui/themes";
-import { PiCaretRight } from "react-icons/pi";
 import Frame from "@/ui/Frame";
 import Heading from "@/ui/Heading";
+import Link from "@/ui/Link";
 import Text from "@/ui/Text";
+import TruncatedText from "@/ui/TruncatedText";
 import styles from "./MetricPickerPanel.module.scss";
 
 export type SuggestedMetric = {
@@ -26,15 +27,7 @@ function Count({ value, label }: { value: number; label: string }) {
 }
 
 function Skeleton({ height }: { height: number }) {
-  return (
-    <Box
-      style={{
-        height,
-        borderRadius: "var(--radius-4)",
-        background: "var(--gray-a3)",
-      }}
-    />
-  );
+  return <Box className={styles.skeleton} height={`${height}px`} />;
 }
 
 export default function MetricPickerPanel({
@@ -70,11 +63,7 @@ export default function MetricPickerPanel({
             <Text as="p" color="text-mid" mb="4">
               Only experiments that used the metric count toward impact.
             </Text>
-            <Flex
-              gap="6"
-              pt="3"
-              style={{ borderTop: "1px solid var(--gray-a5)" }}
-            >
+            <Flex gap="6" pt="3" className={styles.counts}>
               <Count value={counts.completed} label="Completed experiments" />
               <Count value={counts.won} label="Won" />
               <Count value={counts.lost} label="Lost" />
@@ -104,34 +93,29 @@ export default function MetricPickerPanel({
                 </Box>
               ) : (
                 suggestions.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    className={styles.row}
-                    onClick={() => onSelect(m.id)}
-                  >
-                    <Box style={{ minWidth: 0 }}>
-                      <div className={styles.name}>{m.name}</div>
-                      <Text size="sm" color="text-low">
-                        {m.typeLabel} · Used in {m.count} experiment
-                        {m.count === 1 ? "" : "s"}
-                      </Text>
-                    </Box>
-                    <PiCaretRight />
-                  </button>
+                  <Box key={m.id} className={styles.row} minWidth="0">
+                    <Link onClick={() => onSelect(m.id)}>
+                      <TruncatedText
+                        text={m.name}
+                        weight="medium"
+                        focusable={false}
+                      />
+                    </Link>
+                    <Text as="div" size="sm" color="text-low">
+                      {m.typeLabel} · Used in {m.count} experiment
+                      {m.count === 1 ? "" : "s"}
+                    </Text>
+                  </Box>
                 ))
               )}
             </Box>
           </Box>
         </Grid>
       </Frame>
-      <Flex
-        direction="column"
-        gap="4"
-        mt="4"
-        style={{ opacity: 0.6 }}
-        aria-hidden
-      >
+      <Text as="p" size="sm" color="text-low" align="center" mt="4" mb="2">
+        Your impact report appears here once you pick a metric.
+      </Text>
+      <Flex direction="column" gap="4" className={styles.preview} aria-hidden>
         <Grid columns="4" gap="3">
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} height={92} />
@@ -139,10 +123,10 @@ export default function MetricPickerPanel({
         </Grid>
         <Skeleton height={360} />
         <Grid columns="5" gap="4">
-          <Box style={{ gridColumn: "span 3" }}>
+          <Box gridColumn="span 3">
             <Skeleton height={240} />
           </Box>
-          <Box style={{ gridColumn: "span 2" }}>
+          <Box gridColumn="span 2">
             <Skeleton height={240} />
           </Box>
         </Grid>

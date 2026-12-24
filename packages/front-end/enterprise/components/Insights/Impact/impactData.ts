@@ -1,13 +1,22 @@
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { ExperimentSnapshotInterface } from "shared/types/experiment-snapshot";
 import { getSnapshotAnalysis } from "shared/util";
-import { getExperimentResultDate } from "shared/enterprise";
+import {
+  getDateGranularity,
+  getEffectiveMetricValue,
+  getExperimentResultDate,
+} from "shared/enterprise";
+import {
+  ExplorationConfig,
+  ProductAnalyticsExploration,
+} from "shared/validators";
 import {
   getStandardErrorFromLargestSample,
   jamesSteinAdjustment,
 } from "@/components/HomePage/ExperimentImpact/JamesSteinAdjustment";
 
 export const DAYS_PER_YEAR = 365;
+const DAY_MS = 24 * 60 * 60 * 1000;
 // Below this many experiments, James-Stein shrinkage is too noisy to apply
 const MIN_EXPERIMENTS_TO_DEBIAS = 5;
 
@@ -43,7 +52,6 @@ function getStartDate(e: ExperimentInterfaceStringDates): Date | null {
   return started ? new Date(started) : null;
 }
 
-// `debias` shrinks every variation's impact toward zero (James-Stein) for winner's curse
 export function computeExperimentImpacts({
   experiments,
   snapshots,
@@ -56,7 +64,7 @@ export function computeExperimentImpacts({
   metricId: string;
   inverse: boolean;
   debias: boolean;
-}): ExperimentImpactRow[] {
+}): { rows: ExperimentImpactRow[]; debiased: boolean } {
   const snapshotsByExperiment = new Map(
     snapshots.map((s) => [s.experiment, s]),
   );
@@ -126,45 +134,48 @@ export function computeExperimentImpacts({
         (1 - adjustment.adjustment) * (impact - adjustment.mean)
       : impact;
 
-  return parsed.map(({ e, variations, missingScaledImpact, failedResult }) => {
-    const result = classifyResult(e);
-    let key: (typeof variations)[number] | undefined;
-    if (result === "won") {
-      key = variations[(e.winner ?? 0) - 1];
-    } else if (result === "lost") {
-      // The worst variation is the loss the rollback avoided
-      key = variations.reduce<(typeof variations)[number] | undefined>(
-        (worst, v) =>
-          v &&
-          (!worst ||
-            (inverse ? v.impact > worst.impact : v.impact < worst.impact))
-            ? v
-            : worst,
-        undefined,
-      );
-    }
-    const dailyImpact = key ? shrink(key.impact) : null;
-    // Positive is good, so lower-is-better metrics flip sign
-    const direction = inverse ? -1 : 1;
-    const value =
-      dailyImpact === null || result === "other"
-        ? null
-        : (result === "won" ? dailyImpact : -dailyImpact) * direction;
-    return {
-      id: e.id,
-      name: e.name,
-      project: e.project ?? "",
-      result,
-      startDate: getStartDate(e),
-      endDate: e.status === "stopped" ? getExperimentResultDate(e) : null,
-      dailyImpact,
-      dailyImpactSE: key?.se ?? null,
-      relativeLift: key?.lift ?? null,
-      annualValue: value === null ? null : value * DAYS_PER_YEAR,
-      missingScaledImpact,
-      failedResult,
-    };
-  });
+  const rows = parsed.map(
+    ({ e, variations, missingScaledImpact, failedResult }) => {
+      const result = classifyResult(e);
+      let key: (typeof variations)[number] | undefined;
+      if (result === "won") {
+        key = variations[(e.winner ?? 0) - 1];
+      } else if (result === "lost") {
+        // The worst variation is the loss the rollback avoided
+        key = variations.reduce<(typeof variations)[number] | undefined>(
+          (worst, v) =>
+            v &&
+            (!worst ||
+              (inverse ? v.impact > worst.impact : v.impact < worst.impact))
+              ? v
+              : worst,
+          undefined,
+        );
+      }
+      const dailyImpact = key ? shrink(key.impact) : null;
+      // Positive is good, so lower-is-better metrics flip sign
+      const direction = inverse ? -1 : 1;
+      const value =
+        dailyImpact === null || result === "other"
+          ? null
+          : (result === "won" ? dailyImpact : -dailyImpact) * direction;
+      return {
+        id: e.id,
+        name: e.name,
+        project: e.project ?? "",
+        result,
+        startDate: getStartDate(e),
+        endDate: e.status === "stopped" ? getExperimentResultDate(e) : null,
+        dailyImpact,
+        dailyImpactSE: key?.se ?? null,
+        relativeLift: key?.lift ?? null,
+        annualValue: value === null ? null : value * DAYS_PER_YEAR,
+        missingScaledImpact,
+        failedResult,
+      };
+    },
+  );
+  return { rows, debiased: applyDebias };
 }
 
 function median(values: number[]): number | null {
@@ -221,24 +232,94 @@ export function sumValueByProject(
 }
 
 export type MetricSeriesPoint = {
+  // Start of the time this point covers, clipped to the queried range
   date: Date;
-  // What the chart plots: the per-unit value, or the total for count metrics
+  // What the chart plots: the per-unit value, or the daily total for count metrics
   value: number;
   // The metric's daily total, in the same units as scaled impact
   total: number;
   // End of the bucket this point covers (monthly on long ranges); unset is an instant
   end?: Date;
+  // False when the range ends partway through the bucket, as today does
+  complete?: boolean;
 };
+
+function nextBucket(
+  date: Date,
+  granularity: ReturnType<typeof getDateGranularity>,
+): Date {
+  const y = date.getUTCFullYear();
+  const m = date.getUTCMonth();
+  if (granularity === "year") return new Date(Date.UTC(y + 1, 0, 1));
+  if (granularity === "month") return new Date(Date.UTC(y, m + 1, 1));
+  const step = { week: 7 * DAY_MS, day: DAY_MS, hour: DAY_MS / 24 }[
+    granularity
+  ];
+  return new Date(date.getTime() + step);
+}
+
+export function toSeries(
+  exploration: ProductAnalyticsExploration,
+  config: ExplorationConfig,
+): MetricSeriesPoint[] {
+  const valueConfig =
+    config.dataset.type === "metric" ? config.dataset.values[0] : undefined;
+  const perUnit = (valueConfig?.showAs ?? config.showAs) === "per_unit";
+  const start = new Date(exploration.dateStart);
+  const end = new Date(exploration.dateEnd);
+  // Ranges over ~3 months come back monthly even when daily is requested
+  const granularity = getDateGranularity("day", {
+    startDate: start,
+    endDate: end,
+  });
+  return exploration.result.rows
+    .flatMap((row) => {
+      const day = String(row.dimensions[0] ?? "").slice(0, 10);
+      const cell = row.values?.[0];
+      const bucketStart = new Date(`${day}T00:00:00Z`);
+      if (!cell || isNaN(bucketStart.getTime())) return [];
+      const date = new Date(Math.max(bucketStart.getTime(), start.getTime()));
+      const naturalEnd = nextBucket(bucketStart, granularity).getTime();
+      const bucketEnd = new Date(Math.min(naturalEnd, end.getTime()));
+      // Totals become daily rates so partial buckets compare with full ones
+      const days = Math.max(
+        (bucketEnd.getTime() - date.getTime()) / DAY_MS,
+        1 / 24,
+      );
+      const value = getEffectiveMetricValue(
+        cell,
+        {
+          showAs: perUnit ? "per_unit" : "total",
+          isRatio: false,
+          isQuantile: false,
+        },
+        undefined,
+      );
+      if (value === null) return [];
+      return [
+        {
+          date,
+          value: perUnit ? value : value / days,
+          total: (cell.numerator ?? 0) / days,
+          end: bucketEnd,
+          // A range ending at 23:59:59.999 still completes its last day
+          complete: naturalEnd - end.getTime() <= 1000,
+        },
+      ];
+    })
+    .sort((a, b) => a.date.getTime() - b.date.getTime());
+}
 
 export type CounterfactualPoint = {
   date: Date;
+  end?: Date;
+  complete?: boolean;
   actual: number;
   without: number;
   lower: number;
   upper: number;
 };
 
-// Share of a shipped effect present on `date`: linear over the run, then held
 // Mean of rampShare over [from, to], so a bucket counts a ship partway through it
 export function averageRampShare(
   from: Date,
@@ -261,11 +342,16 @@ export function averageRampShare(
   return (area(b) - area(a)) / (b - a);
 }
 
+// Share of a shipped effect present on `date`: linear over the run, then held
 export function rampShare(date: Date, start: Date, ship: Date): number {
   const t = date.getTime();
   if (t <= start.getTime()) return 0;
   if (t >= ship.getTime()) return 1;
   return (t - start.getTime()) / (ship.getTime() - start.getTime());
+}
+
+function coveredDays(p: MetricSeriesPoint): number {
+  return p.end ? Math.max((p.end.getTime() - p.date.getTime()) / DAY_MS, 0) : 1;
 }
 
 // actual ÷ (1 + Σ each winner's daily scaled impact ÷ the average daily total)
@@ -277,12 +363,18 @@ export function buildCounterfactual(
   lift: number;
   liftCI: number;
   meanTotal: number;
+  // False when the average total is zero or negative, so no share of it can be taken
+  estimable: boolean;
 } | null {
-  const meanTotal =
-    series.reduce((acc, p) => acc + p.total, 0) / (series.length || 1);
-  if (!series.length || meanTotal <= 0) return null;
+  if (!series.length) return null;
+  const days = series.reduce((acc, p) => acc + coveredDays(p), 0);
+  const meanTotal = days
+    ? series.reduce((acc, p) => acc + p.total * coveredDays(p), 0) / days
+    : series.reduce((acc, p) => acc + p.total, 0) / series.length;
+  const estimable = meanTotal > 0;
 
   const contributors = rows.flatMap((r) =>
+    estimable &&
     r.result === "won" &&
     r.dailyImpact !== null &&
     r.startDate !== null &&
@@ -317,11 +409,13 @@ export function buildCounterfactual(
     const scale = (x: number) => p.value / Math.max(1 + x, 0.01);
     return {
       date: p.date,
+      end: p.end,
+      complete: p.complete,
       actual: p.value,
       without: scale(s),
       lower: scale(s + ci),
       upper: scale(s - ci),
     };
   });
-  return { points, lift, liftCI, meanTotal };
+  return { points, lift, liftCI, meanTotal, estimable };
 }

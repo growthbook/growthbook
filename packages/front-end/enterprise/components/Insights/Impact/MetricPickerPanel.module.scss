@@ -6,29 +6,23 @@
 }
 
 .row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-  padding: 10px 12px;
-  border: none;
+  padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--gray-a4);
-  background: none;
-  text-align: left;
-  color: var(--gray-10);
-  cursor: pointer;
 
   &:last-child {
     border-bottom: none;
   }
-
-  &:hover {
-    background: var(--violet-a2);
-  }
 }
 
-.name {
-  color: var(--violet-11);
-  font-weight: 500;
+.counts {
+  border-top: 1px solid var(--gray-a5);
+}
+
+.preview {
+  opacity: 0.6;
+}
+
+.skeleton {
+  border-radius: var(--radius-4);
+  background: var(--gray-a3);
 }

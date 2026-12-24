@@ -2,6 +2,8 @@ import { Box, Flex } from "@radix-ui/themes";
 import Frame from "@/ui/Frame";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
+import TruncatedText from "@/ui/TruncatedText";
+import styles from "./Impact.module.scss";
 
 export type ProjectImpact = {
   id: string;
@@ -28,27 +30,28 @@ export default function ImpactByProject({
       ) : (
         <Flex direction="column" gap="3">
           {projects.map((p) => (
-            <Box key={p.id} style={{ opacity: p.filteredOut ? 0.4 : 1 }}>
-              <Flex justify="between" mb="1">
-                <Text size="sm" weight="medium">
-                  {p.name}
-                </Text>
-                <Text size="sm" weight="semibold">
-                  {p.filteredOut ? "filtered out" : formatAnnual(p.value)}
+            <Box key={p.id}>
+              <Flex justify="between" gap="3" mb="1">
+                <TruncatedText
+                  text={p.name}
+                  size="sm"
+                  weight="medium"
+                  color={p.filteredOut ? "text-low" : undefined}
+                />
+                <Text
+                  size="sm"
+                  weight={p.filteredOut ? "regular" : "semibold"}
+                  color={p.filteredOut ? "text-low" : undefined}
+                  whiteSpace="nowrap"
+                >
+                  {p.filteredOut ? "Filtered out" : formatAnnual(p.value)}
                 </Text>
               </Flex>
-              <Box
-                style={{
-                  height: 6,
-                  borderRadius: 3,
-                  background: "var(--gray-a3)",
-                }}
-              >
+              <Box className={styles.projectTrack}>
                 {!p.filteredOut && max > 0 && (
                   <Box
+                    className={styles.projectBar}
                     style={{
-                      height: "100%",
-                      borderRadius: 3,
                       width: `${(Math.abs(p.value) / max) * 100}%`,
                       background:
                         p.value >= 0 ? "var(--violet-9)" : "var(--red-9)",

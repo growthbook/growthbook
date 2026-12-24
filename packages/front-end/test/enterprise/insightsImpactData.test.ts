@@ -1,6 +1,10 @@
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { ExperimentSnapshotInterface } from "shared/types/experiment-snapshot";
 import {
+  ExplorationConfig,
+  ProductAnalyticsExploration,
+} from "shared/validators";
+import {
   DAYS_PER_YEAR,
   ExperimentImpactRow,
   buildCounterfactual,
@@ -8,7 +12,9 @@ import {
   averageRampShare,
   rampShare,
   summarizeImpact,
+  toSeries,
 } from "@/enterprise/components/Insights/Impact/impactData";
+import { readDateRange } from "@/components/Insights/useInsightsUrlState";
 
 const METRIC = "fact_revenue";
 const SETTINGS = { differenceType: "relative", dimensions: [] };
@@ -78,7 +84,7 @@ describe("computeExperimentImpacts", () => {
       metricId: METRIC,
       inverse: false,
       debias: false,
-    });
+    }).rows;
     const [won, lost, flat] = rows;
     expect(won.dailyImpact).toBe(20);
     expect(won.relativeLift).toBe(0.04);
@@ -95,7 +101,7 @@ describe("computeExperimentImpacts", () => {
       metricId: METRIC,
       inverse: true,
       debias: false,
-    });
+    }).rows;
     expect(lost.dailyImpact).toBe(8);
     // Rolling back an increase in a lower-is-better metric is a gain
     expect(lost.annualValue).toBe(-8 * -1 * DAYS_PER_YEAR);
@@ -108,7 +114,7 @@ describe("computeExperimentImpacts", () => {
       metricId: METRIC,
       inverse: false,
       debias: false,
-    });
+    }).rows;
     expect(row.missingScaledImpact).toBe(true);
     expect(row.dailyImpact).toBeNull();
   });
@@ -123,7 +129,7 @@ describe("computeExperimentImpacts", () => {
       metricId: METRIC,
       inverse: false,
       debias: false,
-    });
+    }).rows;
     expect(row.annualValue).toBeNull();
   });
 
@@ -137,7 +143,7 @@ describe("computeExperimentImpacts", () => {
       metricId: METRIC,
       inverse: false,
       debias: false,
-    });
+    }).rows;
     expect(row.dailyImpact).toBeNull();
     expect(row.failedResult).toBe(true);
   });
@@ -151,12 +157,26 @@ describe("computeExperimentImpacts", () => {
         metricId: METRIC,
         inverse: false,
         debias,
-      });
+      }).rows;
     expect(run(4, true)[0].dailyImpact).toBe(10);
     const shrunk = run(5, true)[0].dailyImpact ?? 0;
     expect(shrunk).toBeLessThan(10);
     expect(shrunk).toBeGreaterThanOrEqual(0);
     expect(run(5, false)[0].dailyImpact).toBe(10);
+  });
+
+  it("reports whether de-biasing ran", () => {
+    const ids = ["a", "b", "c", "d", "e"];
+    const run = (n: number) =>
+      computeExperimentImpacts({
+        experiments: ids.slice(0, n).map((id) => exp(id, "won")),
+        snapshots: ids.map((id, i) => snapshot(id, [10 + i])),
+        metricId: METRIC,
+        inverse: false,
+        debias: true,
+      }).debiased;
+    expect(run(4)).toBe(false);
+    expect(run(5)).toBe(true);
   });
 
   it("counts only experiments with usable results toward the minimum", () => {
@@ -167,7 +187,7 @@ describe("computeExperimentImpacts", () => {
       metricId: METRIC,
       inverse: false,
       debias: true,
-    });
+    }).rows;
     expect(first.dailyImpact).toBe(10);
   });
 });
@@ -261,8 +281,80 @@ describe("buildCounterfactual", () => {
     expect(result?.points[1].without).toBeCloseTo(5 / 1.1);
   });
 
-  it("returns null when the metric has no daily total", () => {
+  it("keeps the actual line when the metric has no daily total", () => {
     const series = [{ date: new Date(), value: 1, total: 0 }];
-    expect(buildCounterfactual(series, [winner])).toBeNull();
+    const result = buildCounterfactual(series, [winner]);
+    expect(result?.estimable).toBe(false);
+    expect(result?.points[0]).toMatchObject({ actual: 1, without: 1 });
+  });
+
+  it("weights each bucket's daily total by the days it covers", () => {
+    const day = (d: number) => new Date(Date.UTC(2026, 0, d));
+    const series = [
+      { date: day(1), end: day(2), value: 1, total: 1000 },
+      { date: day(2), end: day(32), value: 1, total: 100 },
+    ];
+    // 1 day at 1,000 and 30 days at 100
+    expect(buildCounterfactual(series, [])?.meanTotal).toBeCloseTo(4000 / 31);
+  });
+});
+
+describe("toSeries", () => {
+  const exploration = (
+    dateStart: string,
+    dateEnd: string,
+    rows: [string, number, number][],
+  ) =>
+    ({
+      dateStart,
+      dateEnd,
+      result: {
+        rows: rows.map(([day, numerator, denominator]) => ({
+          dimensions: [day],
+          values: [{ numerator, denominator }],
+        })),
+      },
+    }) as unknown as ProductAnalyticsExploration;
+  const config = (showAs?: "per_unit") =>
+    ({
+      dataset: { type: "metric", values: [{ type: "metric", showAs }] },
+    }) as unknown as ExplorationConfig;
+
+  it("charts mean metrics per unit, from the value's own setting", () => {
+    const [point] = toSeries(
+      exploration("2026-01-01T00:00:00Z", "2026-01-31T23:59:59.999Z", [
+        ["2026-01-01", 500, 100],
+      ]),
+      config("per_unit"),
+    );
+    expect(point.value).toBe(5);
+  });
+
+  it("turns monthly totals into daily rates over the days each covers", () => {
+    const points = toSeries(
+      exploration("2026-01-15T00:00:00Z", "2026-06-15T12:00:00Z", [
+        ["2026-01-01", 170, 1],
+        ["2026-02-01", 280, 1],
+        ["2026-06-01", 145, 1],
+      ]),
+      config(),
+    );
+    // January counts from the 15th, and June ends partway through the 15th
+    expect(points[0].date).toEqual(new Date("2026-01-15T00:00:00Z"));
+    expect(points.map((p) => p.value)).toEqual([10, 10, 10]);
+    expect(points.map((p) => p.total)).toEqual([10, 10, 10]);
+    expect(points.map((p) => p.complete)).toEqual([true, true, false]);
+  });
+});
+
+describe("readDateRange", () => {
+  it("falls back to the default range for an invalid custom date", () => {
+    const range = readDateRange({
+      range: "customDateRange",
+      start: "invalid",
+      end: "2026-12-24",
+    });
+    expect(range.predefined).toBe("last90Days");
+    expect(range.startDate).toBeNull();
   });
 });

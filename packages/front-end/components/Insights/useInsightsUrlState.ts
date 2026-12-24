@@ -1,3 +1,4 @@
+import { ParsedUrlQuery } from "querystring";
 import { useCallback, useMemo } from "react";
 import { useRouter } from "next/router";
 import {
@@ -19,10 +20,30 @@ function readString(value: string | string[] | undefined): string | null {
   return typeof value === "string" && value ? value : null;
 }
 
+function readDate(value: string | string[] | undefined): string | null {
+  const s = readString(value);
+  return s && !isNaN(new Date(s).getTime()) ? s : null;
+}
+
+export function readDateRange(query: ParsedUrlQuery): ExplorationDateRange {
+  const lookback = Number(readString(query.lookback));
+  const startDate = readDate(query.start);
+  const endDate = readDate(query.end);
+  const predefined = oneOf(dateRangePredefined, query.range) ?? DEFAULT_RANGE;
+  const incomplete =
+    predefined === "customDateRange" && (!startDate || !endDate);
+  return {
+    predefined: incomplete ? DEFAULT_RANGE : predefined,
+    startDate,
+    endDate,
+    lookbackValue: Number.isFinite(lookback) && lookback > 0 ? lookback : null,
+    lookbackUnit: oneOf(lookbackUnit, query.unit),
+  };
+}
+
 // Pins All Projects in a link, so the viewer's sidebar Project doesn't apply
 const ALL_PROJECTS_PARAM = "all";
 
-// Page state lives in the URL, so a copied link reproduces the view
 export function useInsightsUrlState() {
   const router = useRouter();
   const { query } = router;
@@ -32,17 +53,11 @@ export function useInsightsUrlState() {
   // Null follows the sidebar's Project
   const project = projectParam === ALL_PROJECTS_PARAM ? "" : projectParam;
   const debias = query.debias !== "0";
-  const dateRange = useMemo<ExplorationDateRange>(() => {
-    const lookback = Number(readString(query.lookback));
-    return {
-      predefined: oneOf(dateRangePredefined, query.range) ?? DEFAULT_RANGE,
-      startDate: readString(query.start),
-      endDate: readString(query.end),
-      lookbackValue:
-        Number.isFinite(lookback) && lookback > 0 ? lookback : null,
-      lookbackUnit: oneOf(lookbackUnit, query.unit),
-    };
-  }, [query.range, query.start, query.end, query.lookback, query.unit]);
+  const { range, start, end, lookback, unit } = query;
+  const dateRange = useMemo(
+    () => readDateRange({ range, start, end, lookback, unit }),
+    [range, start, end, lookback, unit],
+  );
 
   const update = useCallback(
     (changes: Record<string, string | number | null | undefined>) => {
@@ -77,14 +92,15 @@ export function useInsightsUrlState() {
     (on: boolean) => update({ debias: on ? null : "0" }),
     [update],
   );
+  const clearProject = useCallback(() => update({ project: null }), [update]);
   const setDateRange = useCallback(
-    (range: ExplorationDateRange) =>
+    (next: ExplorationDateRange) =>
       update({
-        range: range.predefined === DEFAULT_RANGE ? null : range.predefined,
-        start: range.startDate,
-        end: range.endDate,
-        lookback: range.lookbackValue,
-        unit: range.lookbackUnit,
+        range: next.predefined === DEFAULT_RANGE ? null : next.predefined,
+        start: next.startDate,
+        end: next.endDate,
+        lookback: next.lookbackValue,
+        unit: next.lookbackUnit,
       }),
     [update],
   );
@@ -99,6 +115,7 @@ export function useInsightsUrlState() {
   return {
     ready: router.isReady,
     project,
+    clearProject,
     getShareUrl,
     metricId,
     setMetricId,
