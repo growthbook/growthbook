@@ -199,6 +199,8 @@ function SingleDashboardPage() {
     [mutateRevisions, selectFlow, selectedId],
   );
   const [actionError, setActionError] = useState<string | null>(null);
+  // The block as the settings panel opened it; the panel's copy differs once something is changed.
+  const stagedFrom = useRef<typeof staged>(null);
   // The page tab is the URL hash, as on every revisioned page; the review tab reads what follows a comma.
   const review =
     versioned &&
@@ -297,6 +299,14 @@ function SingleDashboardPage() {
         // Edited in place, on the draft; a block the draft dropped has nothing to edit.
         const target = draft ? draft.content.blocks[inDraft] : block;
         if (!target) return;
+        // Another block's gear would replace the panel's copy, unsaved changes included.
+        if (staged && staged !== stagedFrom.current && staged !== target) {
+          setActionError(
+            "Save or cancel your changes to the open block first.",
+          );
+          return;
+        }
+        stagedFrom.current = target;
         // Its settings dock where the AI Assistant is.
         if (assistantCanDock) closeAssistant();
         void viewDraft(draft);
@@ -308,7 +318,15 @@ function SingleDashboardPage() {
       );
       setIsEditing(true);
     },
-    [blocks, draft, builderOn, viewDraft, assistantCanDock, closeAssistant],
+    [
+      blocks,
+      draft,
+      builderOn,
+      viewDraft,
+      assistantCanDock,
+      closeAssistant,
+      staged,
+    ],
   );
 
   const submitDashboard = useCallback(
@@ -939,6 +957,7 @@ function SingleDashboardPage() {
           )}
           {staged && blockPanelOpen ? (
             <DashboardBlockEditPanel
+              key={"id" in staged ? staged.id : undefined}
               dashboardId={dashboard.id}
               projects={dashboard.projects ?? []}
               globalControls={globalControls}

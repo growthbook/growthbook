@@ -5,6 +5,7 @@ import type { DashboardBlockInterface } from "shared/enterprise";
 import { ReqContextClass } from "back-end/src/services/context";
 import {
   addDashboardDraftBlock,
+  buildStop,
   editDashboardDraft,
   getDashboardDraft,
   getDashboardVersion,
@@ -423,5 +424,48 @@ describe("dashboard drafts as revisions", () => {
       "Slow",
       "Fast",
     ]);
+  });
+
+  it("keeps the order of the adds around one that fails, and drops an add once its turn is stopped", async () => {
+    await insertDashboard();
+    const alice = contextFor(ALICE);
+    await addDashboardDraftBlock(alice, DASH_ID, {
+      type: "markdown",
+      title: "Intro",
+      description: "",
+      content: "hi",
+    });
+    mockRunExploration
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) =>
+            setTimeout(() => resolve({ id: "expl_slow" }), 50),
+          ),
+      )
+      .mockResolvedValueOnce({ id: "expl_fast" });
+    const [, failed, fast] = await Promise.allSettled([
+      addDashboardDraftBlock(alice, DASH_ID, chart("Slow")),
+      // Someone who cannot edit: refused before its turn comes.
+      addDashboardDraftBlock(contextFor(READER), DASH_ID, chart("Fails")),
+      addDashboardDraftBlock(alice, DASH_ID, chart("Fast")),
+    ]);
+    expect(failed.status).toBe("rejected");
+    if (fast.status !== "fulfilled") throw fast.reason;
+    expect(
+      fast.value.draft.content.blocks.map((b) => b.title).slice(-2),
+    ).toEqual(["Slow", "Fast"]);
+
+    const stop = new AbortController();
+    mockRunExploration.mockImplementationOnce(async () => {
+      stop.abort();
+      return { id: "expl_late" };
+    });
+    await expect(
+      buildStop.run(stop.signal, () =>
+        addDashboardDraftBlock(alice, DASH_ID, chart("Late")),
+      ),
+    ).rejects.toThrow("The build was stopped.");
+    const draft = await getDashboardDraft(alice, DASH_ID);
+    expect(draft?.content.blocks.map((b) => b.title)).not.toContain("Late");
   });
 });

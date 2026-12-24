@@ -228,6 +228,8 @@ export default function DashboardBuilderView({
     useState<DashboardBlockInterfaceOrData<DashboardBlockInterface> | null>(
       null,
     );
+  // The block as the settings panel opened it; the panel's copy differs once something is changed.
+  const stagedFrom = useRef<typeof staged>(null);
   const railShown = assistantOn && railOpen;
   // The edit panel sits left of the assistant; without one it takes its own room.
   const docked = useDockedPanels(staged && !railShown ? DOCKED_PANEL_WIDTH : 0);
@@ -691,7 +693,24 @@ export default function DashboardBuilderView({
                       }
                 }
                 enterEditModeForBlock={
-                  loading ? undefined : (i) => setStaged(content.blocks[i])
+                  loading
+                    ? undefined
+                    : (i) => {
+                        const target = content.blocks[i];
+                        // Another block's gear would replace the panel's copy, unsaved changes included.
+                        if (
+                          staged &&
+                          staged !== stagedFrom.current &&
+                          staged !== target
+                        ) {
+                          setActionError(
+                            "Save or cancel your changes to the open block first.",
+                          );
+                          return;
+                        }
+                        stagedFrom.current = target;
+                        setStaged(target);
+                      }
                 }
                 removeBlock={
                   loading
@@ -730,6 +749,7 @@ export default function DashboardBuilderView({
               />
               {staged ? (
                 <DashboardBlockEditPanel
+                  key={"id" in staged ? staged.id : undefined}
                   dashboardId={dashboard.id}
                   projects={dashboard.projects ?? []}
                   globalControls={content.globalControls}
