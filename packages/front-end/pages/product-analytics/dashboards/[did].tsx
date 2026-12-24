@@ -414,6 +414,8 @@ function SingleDashboardPage() {
             { method: "PUT", body: JSON.stringify(access) },
           );
           await mutate({ dashboard: res.dashboard }, { revalidate: false });
+          // The draft's date follows the dashboard's, which this write just moved.
+          await mutateDraft();
         }
         return { dashboardId };
       }

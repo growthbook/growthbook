@@ -257,7 +257,7 @@ describe("dashboard drafts as revisions", () => {
       ),
     ).rejects.toThrow("changed after you opened it");
   });
-  it("refuses a whole-content save that drops a block published since the draft began", async () => {
+  it("refuses a whole-content save made from before someone else published", async () => {
     await insertDashboard();
     const alice = contextFor(ALICE);
     const bob = contextFor(BOB);
