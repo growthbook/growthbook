@@ -44,7 +44,7 @@ export function readDateRange(query: ParsedUrlQuery): ExplorationDateRange {
 // Pins All Projects in a link, so the viewer's sidebar Project doesn't apply
 const ALL_PROJECTS_PARAM = "all";
 
-export function useImpactUrlState() {
+export function useInsightsUrlState() {
   const router = useRouter();
   const { query } = router;
 
@@ -84,6 +84,10 @@ export function useImpactUrlState() {
     (id: string) => update({ metric: id }),
     [update],
   );
+  const setProject = useCallback(
+    (id: string) => update({ project: id || ALL_PROJECTS_PARAM }),
+    [update],
+  );
   const setDebias = useCallback(
     (on: boolean) => update({ debias: on ? null : "0" }),
     [update],
@@ -115,6 +119,7 @@ export function useImpactUrlState() {
     getShareUrl,
     metricId,
     setMetricId,
+    setProject,
     debias,
     setDebias,
     dateRange,

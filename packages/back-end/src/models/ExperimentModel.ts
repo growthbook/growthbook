@@ -769,6 +769,16 @@ export async function getAllExperimentListKeys(
   );
 }
 
+// Cross-org, for background jobs; uses the status index
+export async function getOrganizationsWithRunningExperiments(): Promise<
+  string[]
+> {
+  return getCollection(COLLECTION).distinct("organization", {
+    status: "running",
+    archived: { $ne: true },
+  });
+}
+
 // The stored metric fields, read without `upgradeExperimentDoc`, so the legacy
 // `metrics`/`guardrails` fields may still be set.
 export type ExperimentMetricRefs = Pick<

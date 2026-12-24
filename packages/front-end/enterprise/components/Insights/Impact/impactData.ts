@@ -1,7 +1,11 @@
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { ExperimentSnapshotInterface } from "shared/types/experiment-snapshot";
 import { getSnapshotAnalysis } from "shared/util";
-import { getDateGranularity, getEffectiveMetricValue } from "shared/enterprise";
+import {
+  getDateGranularity,
+  getEffectiveMetricValue,
+  getExperimentResultDate,
+} from "shared/enterprise";
 import {
   ExplorationConfig,
   ProductAnalyticsExploration,
@@ -10,7 +14,6 @@ import {
   getStandardErrorFromLargestSample,
   jamesSteinAdjustment,
 } from "@/components/HomePage/ExperimentImpact/JamesSteinAdjustment";
-import { getExperimentResultDate } from "@/enterprise/components/Dashboards/DashboardEditor/DashboardBlock/completedExperimentsData";
 
 export const DAYS_PER_YEAR = 365;
 const DAY_MS = 24 * 60 * 60 * 1000;

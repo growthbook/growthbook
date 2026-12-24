@@ -14,7 +14,7 @@ import {
   summarizeImpact,
   toSeries,
 } from "@/enterprise/components/Insights/Impact/impactData";
-import { readDateRange } from "@/enterprise/components/Insights/Impact/useImpactUrlState";
+import { readDateRange } from "@/components/Insights/useInsightsUrlState";
 
 const METRIC = "fact_revenue";
 const SETTINGS = { differenceType: "relative", dimensions: [] };

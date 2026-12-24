@@ -27,5 +27,6 @@ export * from "./validators/dashboard";
 export * from "./validators/dashboard-block";
 export * from "./validators/dashboard-template";
 export * from "./validators/dashboard-version";
-
+export * from "./insights/completedExperiments";
+export * from "./insights/programHealth";
 export * from "./product-analytics/populations";
