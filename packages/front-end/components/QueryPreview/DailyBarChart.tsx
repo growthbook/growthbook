@@ -1,7 +1,10 @@
 import EChartsReact from "echarts-for-react";
 import { date } from "shared/dates";
 import { useAppearanceUITheme } from "@/services/AppearanceUIThemeProvider";
-import { formatUtcWeekday } from "@/components/QueryPreview/activityChart";
+import {
+  formatUtcWeekday,
+  isUtcToday,
+} from "@/components/QueryPreview/activityChart";
 import {
   cssColorToHex,
   getChartThemeColors,
@@ -27,6 +30,12 @@ export default function DailyBarChart({
   const { theme } = useAppearanceUITheme();
   const { textColor, tooltipBackgroundColor } = getChartThemeColors(theme);
   const axisLabelColor = cssColorToHex("var(--gray-10)");
+  const barColor = cssColorToHex("var(--violet-9)");
+  const todayBarStyle = {
+    color: cssColorToHex("var(--violet-5)"),
+    borderColor: barColor,
+    borderWidth: 1,
+  };
 
   return (
     <EChartsReact
@@ -57,7 +66,9 @@ export default function DailyBarChart({
               `${seriesName}: ${value.toLocaleString()}`,
             ];
             return [
-              `<strong>${date(new Date(`${day}T00:00:00Z`), "UTC")}</strong>`,
+              `<strong>${date(new Date(`${day}T00:00:00Z`), "UTC")}${
+                isUtcToday(day) ? " (UTC), so far" : ""
+              }</strong>`,
               ...lines,
             ].join("<br/>");
           },
@@ -70,7 +81,9 @@ export default function DailyBarChart({
           splitLine: { show: false },
           axisLabel: {
             color: axisLabelColor,
-            formatter: (day: string) => formatUtcWeekday(day, "short"),
+            showMaxLabel: true,
+            formatter: (day: string) =>
+              isUtcToday(day) ? "Today" : formatUtcWeekday(day, "short"),
           },
         },
         yAxis: integerYAxis
@@ -88,9 +101,11 @@ export default function DailyBarChart({
             name: seriesName,
             type: "bar",
             barCategoryGap: "15%",
-            data: dailyValues.map(({ value }) => value),
+            data: dailyValues.map(({ day, value }) =>
+              isUtcToday(day) ? { value, itemStyle: todayBarStyle } : value,
+            ),
             itemStyle: {
-              color: cssColorToHex("var(--violet-9)"),
+              color: barColor,
               borderRadius: [2, 2, 0, 0],
             },
           },

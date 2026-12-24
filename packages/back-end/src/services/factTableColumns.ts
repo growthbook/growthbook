@@ -1,6 +1,7 @@
 import chunk from "lodash/chunk";
 import cloneDeep from "lodash/cloneDeep";
 import {
+  SAFE_JSON_FIELD_PATH,
   canInlineFilterColumn,
   getFactTableTimestampColumn,
 } from "shared/experiments";
@@ -9,7 +10,12 @@ import {
   DEFAULT_TOP_VALUES_LOOKBACK_VALUE,
   DEFAULT_TOP_VALUES_LOOKBACK_UNIT,
 } from "shared/constants";
-import { withManagedWarehouseColumnPresets } from "shared/util";
+import {
+  MANAGED_WAREHOUSE_EVENTS_SAMPLE_SIZE,
+  isManagedWarehouseEventsFactTable,
+  sampleManagedWarehouseEventsSql,
+  withManagedWarehouseColumnPresets,
+} from "shared/util";
 import { OrganizationSettings } from "shared/types/organization";
 import {
   ColumnInterface,
@@ -38,8 +44,6 @@ import { logger } from "back-end/src/util/logger";
 export const MAX_COLUMNS_WITH_TOP_VALUES = 50;
 export const MAX_TOP_VALUE_LENGTH = 100;
 export const MAX_PRIMARY_TOP_VALUES = 500;
-const SAFE_JSON_FIELD_PATH =
-  /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$/;
 export const TOP_VALUES_CHUNK_SIZE = 25;
 
 type TopValuesLookbackUnit = NonNullable<
@@ -261,13 +265,19 @@ export async function runColumnDetectionQuery(
 
   const timestampColumn = getFactTableTimestampColumn(factTable);
 
+  const samplesEvents = isManagedWarehouseEventsFactTable(
+    datasource.type,
+    factTable.id,
+  );
   const sql = integration.getTestQuery({
-    query: factTable.sql,
+    query: samplesEvents
+      ? sampleManagedWarehouseEventsSql(factTable.sql)
+      : factTable.sql,
     templateVariables: {
       eventName: factTable.eventName,
     },
     testDays: context.org.settings?.testQueryDays,
-    limit: 20,
+    limit: samplesEvents ? MANAGED_WAREHOUSE_EVENTS_SAMPLE_SIZE : 200,
     timestampColumn,
   });
 

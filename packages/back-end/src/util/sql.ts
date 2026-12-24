@@ -250,7 +250,7 @@ function getJSONFieldType(value: unknown): FactTableColumnType {
         : "other";
 }
 
-const MAX_JSON_FIELDS = 50;
+const MAX_JSON_FIELDS = 100;
 const MAX_JSON_FIELD_DEPTH = 3;
 
 function getJSONFields(testValues: unknown[]): JSONColumnFields {

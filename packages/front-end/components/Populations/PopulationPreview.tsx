@@ -67,9 +67,7 @@ function MembersChart({
   hasAggregateFilter: boolean;
 }) {
   const chart = getPopulationMemberCounts(exploration);
-  const average = chart.dailyValues.length
-    ? chart.total / chart.dailyValues.length
-    : null;
+  const { dailyAverage } = chart;
   return (
     <>
       <Box minWidth="0">
@@ -77,8 +75,10 @@ function MembersChart({
           Average members per day
         </Text>
         <PreviewHeadline
-          value={average === null ? "—" : formatPreviewHeadline(average)}
-          title={average?.toLocaleString()}
+          value={
+            dailyAverage === null ? "—" : formatPreviewHeadline(dailyAverage)
+          }
+          title={dailyAverage?.toLocaleString()}
         />
         <Text size="sm" color="text-mid">
           Distinct members per day. A member can appear on multiple days.
@@ -134,7 +134,7 @@ export default function PopulationPreview({
       {!datasource ? (
         <Callout status="error">The Data Source is unavailable.</Callout>
       ) : !permissions.canRunMetricQueries(datasource) ? (
-        <DisabledPreview description="Daily member counts for the last 7 complete days appear here">
+        <DisabledPreview description="Daily member counts for the last 7 days appear here">
           <PermissionBlocker>
             You don’t have permission to run queries on this Data Source.
           </PermissionBlocker>

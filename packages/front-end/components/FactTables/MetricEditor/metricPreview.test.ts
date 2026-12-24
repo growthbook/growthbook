@@ -114,6 +114,23 @@ it("totals daily unit counts instead of showing a misleading proportion", () => 
     date: null,
   });
 });
+describe("with rows for today", () => {
+  beforeEach(() => vi.useFakeTimers({ now: new Date("2026-09-21T02:00:00Z") }));
+  afterEach(() => vi.useRealTimers());
+  it("summarizes only the complete days", () => {
+    expect(
+      getMetricPreviewSummary(rows, { metricType: "mean", numerator }),
+    ).toMatchObject({ value: 10, numerator: 200, denominator: 20 });
+    expect(
+      getMetricPreviewSummary(rows, { metricType: "quantile", numerator }),
+    ).toMatchObject({ value: 200, date: "2026-09-20" });
+  });
+  it("has no summary when today is the only day with data", () => {
+    expect(
+      getMetricPreviewSummary(rows.slice(1), { metricType: "mean", numerator }),
+    ).toBeNull();
+  });
+});
 it("does not invent a value for absent data or a zero denominator", () => {
   expect(
     getMetricPreviewSummary([], { metricType: "ratio", numerator }),
