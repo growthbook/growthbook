@@ -23,8 +23,15 @@ import useMediaQuery from "@/hooks/useMediaQuery";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import styles from "./DetailsPanel.module.scss";
 
-const DETAILS_PANEL_TABS = ["details", "comments"] as const;
+const DETAILS_PANEL_TABS = ["details", "comments", "quality"] as const;
 export type DetailsPanelTab = (typeof DETAILS_PANEL_TABS)[number];
+
+// A tab a page adds after Comments, scrolling within the rail
+export type ExtraDetailsTab = {
+  value: Exclude<DetailsPanelTab, "details" | "comments">;
+  label: ReactNode;
+  content: ReactNode;
+};
 
 const TAB_FILLS_RAIL = {
   display: "flex",
@@ -210,6 +217,7 @@ export default function DetailsPanel(
         tab: DetailsPanelTab;
         setTab: (tab: DetailsPanelTab) => void;
         discussion: Discussion;
+        extraTabs?: ExtraDetailsTab[];
         children: ReactNode;
       },
 ) {
@@ -226,11 +234,13 @@ function DetailsWithDiscussion({
   tab,
   setTab,
   discussion,
+  extraTabs = [],
   children,
 }: {
   tab: DetailsPanelTab;
   setTab: (tab: DetailsPanelTab) => void;
   discussion: Discussion;
+  extraTabs?: ExtraDetailsTab[];
   children: ReactNode;
 }) {
   // The thread's own request, so a new comment updates the count too.
@@ -283,6 +293,11 @@ function DetailsWithDiscussion({
               />
             )}
           </TabsTrigger>
+          {extraTabs.map((t) => (
+            <TabsTrigger key={t.value} value={t.value}>
+              {t.label}
+            </TabsTrigger>
+          ))}
         </TabsList>
         <SheetCloseButton />
       </Flex>
@@ -301,6 +316,13 @@ function DetailsWithDiscussion({
           projects={discussion.projects}
         />
       </TabsContent>
+      {extraTabs.map((t) => (
+        <TabsContent key={t.value} value={t.value} style={TAB_FILLS_RAIL}>
+          <ScrollArea fill style={{ flex: 1, minHeight: 0 }}>
+            {t.content}
+          </ScrollArea>
+        </TabsContent>
+      ))}
     </Tabs>
   );
 }

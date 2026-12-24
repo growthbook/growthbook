@@ -41,6 +41,7 @@ export async function getDefinitionsData(context: ReqContext) {
     factTables,
     factMetrics,
     decisionCriteria,
+    experimentationHealthSettings,
     webhookSecrets,
     {
       eventIngestorRegion,
@@ -66,6 +67,7 @@ export async function getDefinitionsData(context: ReqContext) {
     getAllFactTablesForDefinitions(context),
     context.models.factMetrics.getAll(),
     context.models.decisionCriteria.getAll(),
+    context.models.experimentationHealthSettings.getAll(),
     context.models.webhookSecrets.getAllForFrontEnd(),
     getEventPipelineStatusForOrganization(context),
     // Unfiltered: a project the viewer cannot read still refuses targeting,
@@ -93,6 +95,7 @@ export async function getDefinitionsData(context: ReqContext) {
     factTables,
     factMetrics,
     decisionCriteria,
+    experimentationHealthSettings,
     webhookSecrets,
     eventIngestorRegion,
     hasManagedWarehouse,
