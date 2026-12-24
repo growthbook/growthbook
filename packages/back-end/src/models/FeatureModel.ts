@@ -617,18 +617,19 @@ export async function getAllFeatures(
   );
 }
 
-// Only the ids of the features the caller can read, selected the same way as
-// `getAllFeatures`. Loads the permission-bearing fields and nothing else.
+// `includeCodeRefsWritable` also returns ids of features the caller can't read.
 export async function getAllFeatureIds(
   context: ReqContext | ApiReqContext,
   {
     projects,
     projectsAreReadAllowlist = false,
     includeArchived = false,
+    includeCodeRefsWritable = false,
   }: {
     projects?: string[];
     projectsAreReadAllowlist?: boolean;
     includeArchived?: boolean;
+    includeCodeRefsWritable?: boolean;
   } = {},
 ): Promise<string[]> {
   const q: FilterQuery<FeatureDocument> = { organization: context.org.id };
@@ -655,7 +656,11 @@ export async function getAllFeatureIds(
     >[]
   >();
   return docs
-    .filter((doc) => context.permissions.canReadTargetingScopedResource(doc))
+    .filter(
+      (doc) =>
+        context.permissions.canReadTargetingScopedResource(doc) ||
+        (includeCodeRefsWritable && context.permissions.canManageCodeRefs(doc)),
+    )
     .map((doc) => doc.id);
 }
 

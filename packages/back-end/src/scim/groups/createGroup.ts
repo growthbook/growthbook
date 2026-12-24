@@ -26,13 +26,15 @@ export async function createGroup(
   }
 
   try {
-    const group = await req.context.models.teams.create({
-      ...roleInfo,
-      name: displayName,
-      createdBy: "SCIM",
-      description: "Created via SCIM.",
-      managedByIdp: true,
-    });
+    // scimMiddleware authorized this; a SCIM key can't manage teams elsewhere.
+    const group =
+      await req.context.models.teams.dangerousCreateBypassPermission({
+        ...roleInfo,
+        name: displayName,
+        createdBy: "SCIM",
+        description: "Created via SCIM.",
+        managedByIdp: true,
+      });
 
     await addMembersToTeam({
       organization: org,

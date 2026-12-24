@@ -39,7 +39,7 @@ export async function deleteGroup(
     });
 
     // Delete the team
-    await req.context.models.teams.delete(group);
+    await req.context.models.teams.dangerousDeleteBypassPermission(group);
   } catch (e) {
     return res.status(400).json({
       schemas: ["urn:ietf:params:scim:api:messages:2.0:Error"],

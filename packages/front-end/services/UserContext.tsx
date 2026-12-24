@@ -102,6 +102,7 @@ export const DEFAULT_PERMISSIONS: Record<GlobalPermission, boolean> = {
   manageNorthStarMetric: false,
   manageTags: false,
   manageTeam: false,
+  manageScim: false,
   manageIntegrations: false,
   organizationSettings: false,
   superDeleteReport: false,

@@ -324,6 +324,18 @@ describe("secret keys stored as hashes", () => {
       ).rejects.toThrow("Invalid API key");
     }
   });
+
+  it("issues a working visual editor secret however often it's opened", async () => {
+    const secrets: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      secrets.push(await apiKeys().issueVisualEditorApiKey("u_admin"));
+    }
+    const [current, previous] = await Promise.all(
+      [secrets[2], secrets[1]].map(dangerousLookupOrganizationByApiKey),
+    );
+    expect(current.id).toBeTruthy();
+    expect(previous.id).toEqual(current.id);
+  });
 });
 
 const org = {

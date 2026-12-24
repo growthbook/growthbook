@@ -8,7 +8,11 @@ import {
   canSetApiKeyDisabled,
 } from "shared/permissions";
 import { ago, datetime, datetimeWithZone } from "shared/dates";
-import { getExpirationStatus, isExpired } from "shared/api-key-expiration";
+import {
+  getExpirationStatus,
+  hasActivePreviousKey,
+  isExpired,
+} from "shared/api-key-expiration";
 import {
   IssuedApiKey,
   IssuedApiKeyModal,
@@ -55,15 +59,15 @@ type ApiKeysTableProps = {
   onEdit?: (key: ApiKeyInterface) => void;
   onShowAuditLog?: (key: ApiKeyInterface) => void;
   onCopy?: (key: ApiKeyInterface) => void;
-  onRotate?: (keyId: string, gracePeriodHours: number) => Promise<IssuedApiKey>;
+  onRotate?: (
+    key: ApiKeyInterface,
+    gracePeriodHours: number,
+  ) => Promise<IssuedApiKey>;
   onRevokePrevious?: (keyId: string) => Promise<void>;
 };
 
 const canRotate = (key: ApiKeyInterface) =>
   !!key.id && !!key.secret && !isExpired(key.expiresAt);
-
-const hasActivePreviousKey = (key: ApiKeyInterface) =>
-  !!key.previousKeyExpiresAt && !isExpired(key.previousKeyExpiresAt);
 
 export const ApiKeysTable: FC<ApiKeysTableProps> = ({
   keys = [],
@@ -82,7 +86,9 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
   const [pendingToggle, setPendingToggle] = useState<ApiKeyInterface | null>(
     null,
   );
-  const [rotating, setRotating] = useState<ApiKeyInterface | null>(null);
+  const [rotatingId, setRotatingId] = useState<string | null>(null);
+  // Read from the live list, so a retry sees a rotation whose response was lost.
+  const rotating = keys.find((key) => rotatingId && key.id === rotatingId);
   const [rotated, setRotated] = useState<{
     issued: IssuedApiKey;
     isToken: boolean;
@@ -323,7 +329,7 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
                     onCopy={onCopy}
                     onRotate={
                       onRotate && canRotate(key) && canManageSecret(key)
-                        ? setRotating
+                        ? () => setRotatingId(key.id as string)
                         : undefined
                     }
                     onRevokePrevious={
@@ -366,11 +372,11 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
           maxLifetimeDays={maxLifetimeDays(rotating)}
           onRotate={async (gracePeriodHours) =>
             setRotated({
-              issued: await onRotate(rotating.id as string, gracePeriodHours),
+              issued: await onRotate(rotating, gracePeriodHours),
               isToken: !!rotating.userId,
             })
           }
-          close={() => setRotating(null)}
+          close={() => setRotatingId(null)}
         />
       )}
       {rotated && (
