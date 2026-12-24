@@ -1,4 +1,4 @@
-import React, { ReactNode, useState, useMemo } from "react";
+import React, { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
 import { PiPlus, PiX, PiStackBold, PiArrowSquareOut } from "react-icons/pi";
 import { Box, Flex } from "@radix-ui/themes";
@@ -646,11 +646,38 @@ function EditingInterface({
   cancelEditing: () => void;
   metricsWithSlices: MetricWithStringColumns[];
 }) {
+  const canSave =
+    editingSliceLevels.length > 0 &&
+    editingSliceLevels.every((level) => !!level.levels[0]?.trim());
+
+  // An effect, so it sees the value a dropdown's own Enter has just set.
+  const [enterCount, setEnterCount] = useState(0);
+  const handledEnterCount = useRef(0);
+  useEffect(() => {
+    if (enterCount === handledEnterCount.current) return;
+    handledEnterCount.current = enterCount;
+    if (canSave) saveEditing();
+  }, [enterCount, canSave, saveEditing]);
+
   return (
     <Flex
       direction="column"
       gap="3"
       style={{ ...MULTI_SELECT_FRAME, padding: "8px" }}
+      onKeyDown={(e) => {
+        // Enter on a button presses it; an IME's Enter picks a candidate (229: Safari).
+        if (
+          e.key !== "Enter" ||
+          !(e.target instanceof HTMLInputElement) ||
+          e.nativeEvent.isComposing ||
+          e.keyCode === 229
+        ) {
+          return;
+        }
+        // The form around it would submit and drop the slice being edited.
+        e.preventDefault();
+        setEnterCount((count) => count + 1);
+      }}
     >
       <Flex align="center" gap="3" wrap="wrap">
         {editingSliceLevels.map((sliceLevel, levelIndex) => {
@@ -819,16 +846,7 @@ function EditingInterface({
         <Button size="sm" variant="ghost" onClick={cancelEditing}>
           Cancel
         </Button>
-        <Button
-          size="sm"
-          onClick={saveEditing}
-          disabled={
-            editingSliceLevels.length === 0 ||
-            editingSliceLevels.some(
-              (level) => !level.levels[0] || level.levels[0].trim() === "",
-            )
-          }
-        >
+        <Button size="sm" onClick={saveEditing} disabled={!canSave}>
           Done
         </Button>
       </Flex>
