@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   ColumnInterface,
   FactTableColumnType,
@@ -80,6 +80,7 @@ export default function EditColumnModal({
   const [lockedLevels, setLockedLevels] = useState(
     column.lockedAutoSlices || [],
   );
+  const originalLevels = useRef({ levels, locked: lockedLevels });
   const [mappings, setMappings] = useState(() =>
     Object.entries(column.conditionalInlineFilters ?? {}).map(
       ([value, column]) => ({ value, column }),
@@ -103,13 +104,17 @@ export default function EditColumnModal({
   // The mapping roles are set in the SQL, so they replace the other settings
   const role = getColumnRole(factTable, column.column);
   const eligibility = getColumnEligibility(factTable, { ...column, datatype });
-  const canFilter = eligibility.canFilter;
+  const canAlwaysInlineFilter = eligibility.canAlwaysInlineFilter;
   const canAutoSlice =
     eligibility.canAutoSlice && hasCommercialFeature("metric-slices");
   // Boolean levels are fixed to true and false
   const showLevels = canAutoSlice && autoSlice && datatype === "string";
-  const showMappings = canFilter && filter;
+  const showMappings = canAlwaysInlineFilter && filter;
   const canHaveTopValues = eligibility.canHaveTopValues;
+  const retyped = !!column.datatype && datatype !== column.datatype;
+  const retypeWarning = column.isAutoSliceColumn
+    ? "Changing the type removes this column's Auto Slices from Fact Metrics."
+    : "Fact Metrics, filters and identifier mappings that use this column may stop working.";
   // A new string Auto Slice fills its levels from top values
   const topValuesOff = canHaveTopValues && !topValuesOn;
   const levelsRequired = showLevels && topValuesOff && !levels.length;
@@ -166,10 +171,10 @@ export default function EditColumnModal({
           description,
           name: name.trim() || column.column,
         };
-        if (!column.datatype) data.datatype = datatype;
+        if (datatype !== column.datatype) data.datatype = datatype;
         if (datatype === "number") data.numberFormat = numberFormat;
         if (datatype === "json") data.jsonFields = jsonFields;
-        if (canFilter) {
+        if (canAlwaysInlineFilter) {
           data.alwaysInlineFilter = filter;
           if (filter) {
             data.conditionalInlineFilters =
@@ -205,16 +210,41 @@ export default function EditColumnModal({
           onChange={(e) => setDescription(e.target.value)}
         />
 
-        {!column.datatype && (
-          <SelectField
-            label="Data type"
-            value={datatype}
-            onChange={(v) => setDatatype(v as FactTableColumnType)}
-            initialOption="Unknown"
-            sort={false}
-            options={COLUMN_DATATYPE_OPTIONS}
-            containerClassName="mb-0"
-          />
+        {/* A role's type must stay one its mapping accepts */}
+        {(!role || !column.datatype) && (
+          <Box>
+            <SelectField
+              label="Data type"
+              value={datatype}
+              onChange={(v) => {
+                if (v === datatype) return;
+                if (datatype === column.datatype) {
+                  originalLevels.current = { levels, locked: lockedLevels };
+                }
+                const backToOriginal = v === column.datatype;
+                setDatatype(v as FactTableColumnType);
+                setLevels(backToOriginal ? originalLevels.current.levels : []);
+                setLockedLevels(
+                  backToOriginal ? originalLevels.current.locked : [],
+                );
+              }}
+              initialOption={column.datatype ? undefined : "Unknown"}
+              sort={false}
+              options={COLUMN_DATATYPE_OPTIONS}
+              containerClassName="mb-0"
+            />
+            {retyped && (
+              <HelperText status="warning" mt="1">
+                {retypeWarning}
+              </HelperText>
+            )}
+            {retyped && datatype !== "json" && (
+              <HelperText status="info" mt="1">
+                Cast the column in the SQL to match, or queries may fail on
+                strict warehouses like BigQuery.
+              </HelperText>
+            )}
+          </Box>
         )}
 
         {role ? (
@@ -233,7 +263,7 @@ export default function EditColumnModal({
           />
         ) : null}
 
-        {canFilter && (
+        {canAlwaysInlineFilter && (
           <Checkbox
             label="Filter: always ask for a value when creating metrics"
             weight="medium"
