@@ -5,7 +5,6 @@ import {
   ExplorationDateRange,
   ProductAnalyticsExploration,
 } from "shared/validators";
-import { getDateGranularity, getEffectiveMetricValue } from "shared/enterprise";
 import useApi from "@/hooks/useApi";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
@@ -17,10 +16,14 @@ import {
   getMetricPreviewConfig,
   getMetricPreviewUnits,
 } from "@/components/FactTables/MetricEditor/metricPreview";
-import { explorationPollDelayMs } from "@/enterprise/components/ProductAnalytics/util";
-import { MetricSeriesPoint } from "./impactData";
+import {
+  explorationPollDelayMs,
+  getQueryTimeoutErrorMessage,
+} from "@/enterprise/components/ProductAnalytics/util";
+import { useAuth } from "@/services/auth";
+import { toSeries } from "./impactData";
 
-// Back off while the exploration runs; stop once it's done or gone
+// 0 once it's done, gone, or past the polling limit
 function pollDelayForExploration(
   exploration: ProductAnalyticsExploration | undefined | null,
 ): number {
@@ -45,73 +48,6 @@ export type MetricSeriesStatus =
   | "error"
   | "success";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-function nextBucket(
-  date: Date,
-  granularity: ReturnType<typeof getDateGranularity>,
-): Date {
-  const y = date.getUTCFullYear();
-  const m = date.getUTCMonth();
-  if (granularity === "year") return new Date(Date.UTC(y + 1, 0, 1));
-  if (granularity === "month") return new Date(Date.UTC(y, m + 1, 1));
-  const step = { week: 7 * DAY_MS, day: DAY_MS, hour: DAY_MS / 24 }[
-    granularity
-  ];
-  return new Date(date.getTime() + step);
-}
-
-function toSeries(
-  exploration: ProductAnalyticsExploration,
-  config: ExplorationConfig,
-): MetricSeriesPoint[] {
-  const perUnit = config.showAs === "per_unit";
-  const start = new Date(exploration.dateStart);
-  const end = new Date(exploration.dateEnd);
-  // Ranges over ~3 months come back monthly even when daily is requested
-  const granularity = getDateGranularity("day", {
-    startDate: start,
-    endDate: end,
-  });
-  return exploration.result.rows
-    .flatMap((row) => {
-      const day = String(row.dimensions[0] ?? "").slice(0, 10);
-      const cell = row.values?.[0];
-      const date = new Date(`${day}T00:00:00Z`);
-      if (!cell || isNaN(date.getTime())) return [];
-      // Days of the window this bucket covers, to turn its total into a daily one
-      const bucketEnd = new Date(
-        Math.min(nextBucket(date, granularity).getTime(), end.getTime()),
-      );
-      const days = Math.max(
-        (bucketEnd.getTime() - Math.max(date.getTime(), start.getTime())) /
-          DAY_MS,
-        1 / 24,
-      );
-      // No population, so no population count
-      const value = getEffectiveMetricValue(
-        cell,
-        {
-          showAs: perUnit ? "per_unit" : "total",
-          isRatio: false,
-          isQuantile: false,
-        },
-        undefined,
-      );
-      if (value === null) return [];
-      return [
-        {
-          date,
-          value,
-          total: (cell.numerator ?? 0) / days,
-          end: bucketEnd,
-        },
-      ];
-    })
-    .sort((a, b) => a.date.getTime() - b.date.getTime());
-}
-
-// Reads the Metric Explorer's cache, querying the warehouse when it's empty
 export function useMetricSeries(
   metric: FactMetricInterface | null,
   dateRange: ExplorationDateRange,
@@ -119,6 +55,7 @@ export function useMetricSeries(
   const { getFactTableById, getDatasourceById } = useDefinitions();
   const permissions = usePermissionsUtil();
   const { fetchData } = useExploreData();
+  const { apiCall } = useAuth();
 
   const config = useMemo<ExplorationConfig | null>(() => {
     if (!metric || !CHARTABLE_TYPES.includes(metric.metricType)) return null;
@@ -151,17 +88,26 @@ export function useMetricSeries(
   const load = useCallback(
     async (cache: CacheOption): Promise<LoadState | null> => {
       if (!config) return null;
-      let { data, error } = await fetchData(config, { cache });
+      // `/run` checks query permission even for a cache read
+      let { data, error } =
+        cache === "required" && !canRun
+          ? await apiCall<{ exploration: ProductAnalyticsExploration | null }>(
+              "/product-analytics/cached",
+              { method: "POST", body: JSON.stringify({ config }) },
+            ).then(
+              ({ exploration }) => ({ data: exploration, error: null }),
+              (e: Error) => ({ data: null, error: e.message }),
+            )
+          : await fetchData(config, { cache });
       if (cache === "required" && !data && !error && canRun) {
         ({ data, error } = await fetchData(config, { cache: "preferred" }));
       }
       return { key: configKey, pending: false, exploration: data, error };
     },
-    [config, configKey, fetchData, canRun],
+    [config, configKey, fetchData, canRun, apiCall],
   );
 
   useEffect(() => {
-    // Drops the response once the config has changed
     let ignore = false;
     load("required").then((result) => {
       if (!ignore && result) setState(result);
@@ -182,22 +128,28 @@ export function useMetricSeries(
   const current = state?.key === configKey ? state : null;
   const runningId =
     current?.exploration?.status === "running" ? current.exploration.id : "";
-  const { data: polled } = useApi<{ exploration: ProductAnalyticsExploration }>(
-    `/product-analytics/exploration/${runningId}`,
-    {
-      shouldRun: () => !!runningId,
-      refreshInterval: (latest) => pollDelayForExploration(latest?.exploration),
-    },
-  );
+  const { data: polled, error: pollError } = useApi<{
+    exploration: ProductAnalyticsExploration;
+  }>(`/product-analytics/exploration/${runningId}`, {
+    shouldRun: () => !!runningId,
+    refreshInterval: (latest) => pollDelayForExploration(latest?.exploration),
+  });
   const exploration =
     runningId && polled?.exploration?.id === runningId
       ? polled.exploration
       : (current?.exploration ?? null);
+  const timedOut =
+    exploration?.status === "running" &&
+    pollDelayForExploration(exploration) === 0;
+  const failure =
+    current?.error ??
+    (runningId && pollError ? pollError.message : null) ??
+    (timedOut ? getQueryTimeoutErrorMessage("metric") : null);
 
   let status: MetricSeriesStatus;
   if (!config) status = "unsupported";
   else if (!current || current.pending) status = "loading";
-  else if (current.error || exploration?.status === "error") status = "error";
+  else if (failure || exploration?.status === "error") status = "error";
   else if (!exploration) status = "not-run";
   else if (exploration.status === "running") status = "running";
   else status = "success";
@@ -213,7 +165,7 @@ export function useMetricSeries(
   return {
     status,
     series,
-    error: current?.error ?? exploration?.error ?? null,
+    error: failure ?? exploration?.error ?? null,
     lastUpdated: exploration?.dateUpdated ?? null,
     canRun,
     run,

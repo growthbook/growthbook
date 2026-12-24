@@ -2,6 +2,7 @@ import { ReactNode, useMemo } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import EChartsReact from "echarts-for-react";
 import { format as formatDate } from "date-fns";
+import { PiArrowLeft } from "react-icons/pi";
 import { useAppearanceUITheme } from "@/services/AppearanceUIThemeProvider";
 import {
   cssColorToHex,
@@ -11,12 +12,21 @@ import Frame from "@/ui/Frame";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
+import TruncatedText from "@/ui/TruncatedText";
 import { CounterfactualPoint, ExperimentImpactRow } from "./impactData";
+import styles from "./Impact.module.scss";
 
 // Matches the grid padding so the React lanes line up with the plot
 const PLOT_LEFT = 64;
 const PLOT_RIGHT = 16;
 const MAX_LANES = 10;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function periodLabel(p: CounterfactualPoint): string {
+  const start = formatDate(p.date, "MMM d");
+  if (!p.end || p.end.getTime() - p.date.getTime() <= DAY_MS) return start;
+  return `${start} – ${formatDate(new Date(p.end.getTime() - 1), "MMM d")}`;
+}
 
 export type ImpactLane = {
   id: string;
@@ -80,9 +90,10 @@ export default function ImpactChart({
   lift,
   liftCI,
   meanTotal,
+  estimable,
   lanes,
   window,
-  debias,
+  debiased,
   formatValue,
   formatAnnual,
 }: {
@@ -91,9 +102,10 @@ export default function ImpactChart({
   lift: number;
   liftCI: number;
   meanTotal: number;
+  estimable: boolean;
   lanes: ImpactLane[];
   window: { startDate: Date; endDate: Date };
-  debias: boolean;
+  debiased: boolean;
   formatValue: (v: number) => string;
   formatAnnual: (v: number) => string;
 }) {
@@ -183,18 +195,19 @@ export default function ImpactChart({
           areaStyle: { color: colors.band },
           data: points.map((p, i) => [xs[i], p.upper - p.lower]),
         },
+        // Stacked from the lower line, since lower-is-better gains are negative
         {
           ...hidden,
           name: "base",
           stack: "gain",
-          data: points.map((p, i) => [xs[i], p.without]),
+          data: points.map((p, i) => [xs[i], Math.min(p.actual, p.without)]),
         },
         {
           ...hidden,
           name: "gain",
           stack: "gain",
           areaStyle: { color: withAlpha(colors.violet, 0.16) },
-          data: points.map((p, i) => [xs[i], p.actual - p.without]),
+          data: points.map((p, i) => [xs[i], Math.abs(p.actual - p.without)]),
         },
         {
           name: "Without experiments",
@@ -236,7 +249,9 @@ export default function ImpactChart({
       Math.max((d.getTime() - window.startDate.getTime()) / span, 0),
       1,
     ) * 100;
-  const last = points[points.length - 1];
+  const headline =
+    [...points].reverse().find((p) => p.complete !== false) ??
+    points[points.length - 1];
 
   return (
     <Frame mb="4" py="4" px="4">
@@ -244,22 +259,36 @@ export default function ImpactChart({
         {title} — Actual vs. Without Experiments
       </Heading>
       <Flex gap="6" mb="3" wrap="wrap">
-        <Stat value={formatValue(last.actual)} label="Actual today" />
         <Stat
-          value={formatValue(last.without)}
-          label="Without experiments (est.)"
-          color="var(--gray-11)"
+          value={formatValue(headline.actual)}
+          label={`Actual, ${periodLabel(headline)}`}
         />
-        <Stat
-          value={`${lift >= 0 ? "+" : ""}${(lift * 100).toFixed(1)}%`}
-          label={`From experiments · ±${(liftCI * 100).toFixed(1)}%`}
-          color="var(--violet-11)"
-        />
+        {estimable && (
+          <>
+            <Stat
+              value={formatValue(headline.without)}
+              label="Without experiments (est.)"
+              color="var(--gray-11)"
+            />
+            <Stat
+              value={`${lift >= 0 ? "+" : ""}${(lift * 100).toFixed(1)}%`}
+              label={`From experiments · ±${(liftCI * 100).toFixed(1)}%`}
+              color="var(--violet-11)"
+            />
+          </>
+        )}
       </Flex>
+      {!estimable && (
+        <Text as="p" size="sm" color="text-mid" mb="2">
+          This metric&apos;s average daily total is zero or less, so the effect
+          of experiments on it can&apos;t be estimated.
+        </Text>
+      )}
       <EChartsReact option={option} notMerge style={{ height: 260 }} />
       <Box
         mt="2"
         style={{ marginLeft: PLOT_LEFT, marginRight: PLOT_RIGHT }}
+        role="group"
         aria-label="Experiment runs"
       >
         {shownLanes.map((lane) => {
@@ -267,6 +296,13 @@ export default function ImpactChart({
           const right = pct(lane.end ?? window.endDate);
           const color = lane.kind === "rolledBack" ? colors.red : colors.violet;
           const row = lane.row;
+          const labelOnLeft = left > 100 - right;
+          const status =
+            lane.kind === "running"
+              ? "running"
+              : lane.kind === "shipped"
+                ? "shipped"
+                : "rolled back";
           return (
             <Tooltip
               key={lane.id}
@@ -298,22 +334,26 @@ export default function ImpactChart({
                   {row?.annualValue !== null &&
                     row?.annualValue !== undefined && (
                       <div>
-                        {formatAnnual(row.annualValue)}/yr
-                        {lane.kind === "rolledBack" ? " avoided" : ""}
+                        {lane.kind === "rolledBack"
+                          ? `${formatAnnual(Math.abs(row.annualValue))}/yr ${
+                              row.annualValue >= 0 ? "avoided" : "forgone"
+                            }`
+                          : `${formatAnnual(row.annualValue)}/yr`}
                       </div>
                     )}
                 </Box>
               }
             >
-              <Box style={{ position: "relative", height: 18 }}>
+              <Box
+                className={styles.lane}
+                tabIndex={0}
+                aria-label={`${lane.name}, ${status}`}
+              >
                 <div
+                  className={styles.laneBar}
                   style={{
-                    position: "absolute",
                     left: `${left}%`,
                     width: `${Math.max(right - left, 0.5)}%`,
-                    top: 6,
-                    height: 6,
-                    borderRadius: 3,
                     background:
                       lane.kind === "running"
                         ? withAlpha(colors.violet, 0.2)
@@ -321,66 +361,51 @@ export default function ImpactChart({
                   }}
                 />
                 {lane.start < window.startDate && (
-                  <span
-                    style={{
-                      position: "absolute",
-                      left: -14,
-                      top: 0,
-                      fontSize: 11,
-                      color: "var(--gray-10)",
-                    }}
-                  >
-                    ←
+                  <span className={styles.laneStart}>
+                    <PiArrowLeft size={12} aria-hidden />
                   </span>
                 )}
                 {lane.kind !== "running" && (
                   <span
-                    style={{
-                      position: "absolute",
-                      left: `calc(${right}% - 4px)`,
-                      top: 5,
-                      width: 8,
-                      height: 8,
-                      background: color,
-                      borderRadius: lane.kind === "shipped" ? "50%" : 1,
-                      transform:
-                        lane.kind === "rolledBack"
-                          ? "rotate(45deg)"
-                          : undefined,
-                    }}
+                    className={`${styles.laneMarker} ${styles[lane.kind]}`}
+                    style={{ left: `calc(${right}% - 4px)`, background: color }}
                   />
                 )}
                 <span
-                  style={{
-                    position: "absolute",
-                    ...(right > 70
-                      ? { right: `calc(${100 - left}% + 6px)` }
-                      : { left: `calc(${right}% + 8px)` }),
-                    top: 1,
-                    fontSize: 11,
-                    whiteSpace: "nowrap",
-                    color: "var(--gray-11)",
-                  }}
+                  className={styles.laneLabel}
+                  style={
+                    labelOnLeft
+                      ? {
+                          right: `calc(${100 - left}% + 6px)`,
+                          maxWidth: `calc(${left}% - 6px)`,
+                        }
+                      : {
+                          left: `calc(${right}% + 8px)`,
+                          maxWidth: `calc(${100 - right}% - 8px)`,
+                        }
+                  }
                 >
-                  {lane.name}
+                  <TruncatedText
+                    text={lane.name}
+                    size="sm"
+                    color="text-mid"
+                    focusable={false}
+                  />
                 </span>
               </Box>
             </Tooltip>
           );
         })}
-        <Box style={{ position: "relative", height: 20 }} mt="1">
+        <Box className={styles.ticks} mt="1">
           {monthTicks(window.startDate, window.endDate).map((d) => (
             <span
               key={d.getTime()}
-              style={{
-                position: "absolute",
-                left: `${pct(d)}%`,
-                transform: "translateX(-50%)",
-                fontSize: 11,
-                color: "var(--gray-10)",
-              }}
+              className={styles.tick}
+              style={{ left: `${pct(d)}%` }}
             >
-              {formatDate(d, "MMM d")}
+              <Text size="sm" color="text-low">
+                {formatDate(d, "MMM d")}
+              </Text>
             </span>
           ))}
         </Box>
@@ -393,26 +418,22 @@ export default function ImpactChart({
       <Flex gap="4" wrap="wrap" mt="3">
         <LegendItem
           swatch={
-            <span style={{ width: 14, height: 2, background: textColor }} />
+            <span
+              className={styles.swatchLine}
+              style={{ background: textColor }}
+            />
           }
           label="Actual"
         />
         <LegendItem
-          swatch={
-            <span
-              style={{ width: 14, borderTop: `1.5px dashed ${colors.gray}` }}
-            />
-          }
+          swatch={<span className={styles.swatchDashed} />}
           label="Without experiments"
         />
         <LegendItem
           swatch={
             <span
-              style={{
-                width: 10,
-                height: 10,
-                background: withAlpha(colors.violet, 0.3),
-              }}
+              className={styles.swatchArea}
+              style={{ background: withAlpha(colors.violet, 0.3) }}
             />
           }
           label="Gain from experiments"
@@ -420,12 +441,8 @@ export default function ImpactChart({
         <LegendItem
           swatch={
             <span
-              style={{
-                width: 14,
-                height: 6,
-                borderRadius: 3,
-                background: withAlpha(colors.violet, 0.2),
-              }}
+              className={styles.swatchRun}
+              style={{ background: withAlpha(colors.violet, 0.2) }}
             />
           }
           label="Running"
@@ -433,12 +450,8 @@ export default function ImpactChart({
         <LegendItem
           swatch={
             <span
-              style={{
-                width: 8,
-                height: 8,
-                borderRadius: "50%",
-                background: colors.violet,
-              }}
+              className={`${styles.swatchMarker} ${styles.shipped}`}
+              style={{ background: colors.violet }}
             />
           }
           label="Shipped"
@@ -446,12 +459,8 @@ export default function ImpactChart({
         <LegendItem
           swatch={
             <span
-              style={{
-                width: 8,
-                height: 8,
-                background: colors.red,
-                transform: "rotate(45deg)",
-              }}
+              className={`${styles.swatchMarker} ${styles.rolledBack}`}
+              style={{ background: colors.red }}
             />
           }
           label="Rolled back"
@@ -460,8 +469,8 @@ export default function ImpactChart({
       <Text as="p" size="sm" color="text-low" mt="3" mb="0">
         Each shipped experiment&apos;s effect ramps in from its start date to
         its ship date, then holds, which assumes the lift persists. Effects use
-        the {debias ? "de-biased" : "raw measured"} scaled impact, as a share of
-        the metric&apos;s average daily total. The shaded band is the 95%
+        the {debiased ? "de-biased" : "raw measured"} scaled impact, as a share
+        of the metric&apos;s average daily total. The shaded band is the 95%
         interval. Rolled-back experiments count as avoided loss and don&apos;t
         change the estimate.
       </Text>
