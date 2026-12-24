@@ -318,7 +318,7 @@ function SectionCard({
                 setDraft(setSectionEnabled(draft, sectionKey, v))
               }
             />
-            <Heading as="h3" size="sm" mb="0">
+            <Heading as="h3" size="sm" mb="0" textTransform="capitalize">
               <label
                 htmlFor={`quality-section-${sectionKey}`}
                 className={styles.checkLabel}
