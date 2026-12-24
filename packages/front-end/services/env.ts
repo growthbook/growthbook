@@ -34,6 +34,7 @@ const env: EnvironmentInitValue = {
   hasGoogleAIKey: false,
   uploadMethod: "local",
   interleavingEnabled: false,
+  forcedFeatures: [],
 };
 
 export async function initEnv() {
@@ -182,6 +183,10 @@ export function getAutoSliceUpdateFrequencyText() {
   return days >= 1
     ? `${days} ${days === 1 ? "day" : "days"}`
     : `${hours} ${hours === 1 ? "hour" : "hours"}`;
+}
+
+export function getForcedFeatures(): string[] {
+  return env.forcedFeatures;
 }
 
 export function getUploadMethod(): "local" | "s3" | "google-cloud" {
