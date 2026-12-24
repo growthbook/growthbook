@@ -56,71 +56,49 @@ const before = {
 const after = { ...before, description: "after" } as FeatureInterface;
 
 /**
- * `onFeatureUpdate` as a real straggler: fired fire-and-forget, suspended on the
- * project lookup, and resuming while the NEXT landing is open.
- *
- * The whole capture-at-write-time fix rests on one property that cannot be seen from
- * the helper boundary — that the capture sits above the first await in the only
- * producer that can suspend. Moving it below the await is invisible to every other
- * test here.
+ * `onFeatureUpdate` fired fire-and-forget and suspended on its project lookup: the
+ * landing must wait for it, so its event is judged by that landing, never a later one.
  *
  * No module mocks. The seam is the second `getAllProjectIds` call, which
  * `logFeatureUpdatedEvent` awaits as its first statement, so a throw there marks the
  * live-emit branch as taken without reaching mongoose.
- *
- * The fire-and-forget structure is load-bearing, not decoration: awaiting the producer
- * inside its own landing leaves buffer #1 open at the post-await capture point, and
- * the mutation passes.
- *
- * The producer resumes MID-landing-2 rather than after it, which is both the faithful
- * race (the first feature's hook resuming while the loop applies the second) and quiet
- * — resuming after landing #2 settles falls through to a live payload refresh.
  */
-describe("onFeatureUpdate as a straggler (resumes mid-next-landing)", () => {
-  it("emits for a landing that stood, while a later landing rolls the feature back", async () => {
+describe("onFeatureUpdate suspended inside a landing", () => {
+  it("holds the landing open and emits once it stands", async () => {
     const projectIds = gate<string[]>();
     const emitAttempted = jest.fn();
     const context = ctx(() => projectIds.promise, emitAttempted);
-    let producer!: Promise<void>;
+    let settled = false;
 
-    await withBufferedPayloadRefreshes(context, "landing-1", async () => {
-      producer = onFeatureUpdate(context, before, after);
-      await Promise.resolve();
-    });
+    const landing = withBufferedPayloadRefreshes(
+      context,
+      "landing",
+      async () => {
+        onFeatureUpdate(context, before, after).catch(() => undefined);
+      },
+    ).then(() => (settled = true));
 
-    await expect(
-      withBufferedPayloadRefreshes(context, "landing-2", async () => {
-        context.bulkPublishRestoredEntities?.add(FEATURE_KEY);
-        projectIds.resolve([]);
-        await expect(producer).rejects.toThrow(EMIT_PROBE);
-        expect(context.bulkPublishDeferredEvents?.entries).toEqual([]);
-        throw new Error("second landing failed");
-      }),
-    ).rejects.toThrow("second landing failed");
+    await new Promise((r) => setTimeout(r, 10));
+    expect(settled).toBe(false);
+    projectIds.resolve([]);
+    await landing;
 
     expect(emitAttempted).toHaveBeenCalledTimes(1);
   });
 
-  it("stays silent for a landing that rolled the feature back, while a later landing stands", async () => {
+  it("stays silent when the landing rolls the feature back", async () => {
     const projectIds = gate<string[]>();
     const emitAttempted = jest.fn();
     const context = ctx(() => projectIds.promise, emitAttempted);
-    let producer!: Promise<void>;
 
     await expect(
-      withBufferedPayloadRefreshes(context, "landing-1", async () => {
-        producer = onFeatureUpdate(context, before, after);
-        await Promise.resolve();
+      withBufferedPayloadRefreshes(context, "landing", async () => {
+        onFeatureUpdate(context, before, after).catch(() => undefined);
         context.bulkPublishRestoredEntities?.add(FEATURE_KEY);
-        throw new Error("first landing failed");
+        setTimeout(() => projectIds.resolve([]), 10);
+        throw new Error("landing failed");
       }),
-    ).rejects.toThrow("first landing failed");
-
-    await withBufferedPayloadRefreshes(context, "landing-2", async () => {
-      projectIds.resolve([]);
-      await expect(producer).resolves.toBeUndefined();
-      expect(context.bulkPublishDeferredEvents?.entries).toEqual([]);
-    });
+    ).rejects.toThrow("landing failed");
 
     expect(emitAttempted).not.toHaveBeenCalled();
   });
