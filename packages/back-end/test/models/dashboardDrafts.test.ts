@@ -7,6 +7,7 @@ import {
   addDashboardDraftBlock,
   editDashboardDraft,
   getDashboardDraft,
+  getDashboardVersion,
   publishDashboardDraft,
   saveDashboardDraftContent,
 } from "back-end/src/enterprise/services/dashboardVersions";
@@ -258,21 +259,41 @@ describe("dashboard drafts as revisions", () => {
   it("shows a draft only to people who can edit the dashboard", async () => {
     await insertDashboard();
     const alice = contextFor(ALICE);
-    const statuses = async (userId: string) =>
-      (
-        await contextFor(userId).models.revisions.getByTarget(
-          "dashboard",
-          DASH_ID,
-        )
-      ).map((r) => r.status);
+    // The paths the page and the revision routes read by.
+    const seenBy = async (userId: string) => {
+      const context = contextFor(userId);
+      const rows = await context.models.revisions.getByTargetReadable(
+        "dashboard",
+        DASH_ID,
+      );
+      const draft = rows.find((r) => r.status === "draft");
+      return {
+        statuses: rows.map((r) => r.status),
+        byId:
+          !!draft &&
+          !!(await context.models.revisions.getByIdReadable(draft.id)),
+        byVersion: (await getDashboardVersion(context, DASH_ID, 2))?.status,
+      };
+    };
     await editDashboardDraft(alice, DASH_ID, {
       op: "set-settings",
       settings: { title: "Unpublished" },
     });
-    expect(await statuses(BOB)).toEqual(["draft", "merged"]);
-    expect(await statuses(READER)).toEqual(["merged"]);
+    expect(await seenBy(BOB)).toEqual({
+      statuses: ["draft", "merged"],
+      byId: true,
+      byVersion: "draft",
+    });
+    expect(await seenBy(READER)).toEqual({
+      statuses: ["merged"],
+      byId: false,
+      byVersion: undefined,
+    });
     await publishDashboardDraft(alice, DASH_ID, {});
-    expect(await statuses(READER)).toEqual(["merged", "merged"]);
+    expect(await seenBy(READER)).toMatchObject({
+      statuses: ["merged", "merged"],
+      byVersion: "published",
+    });
   });
 
   it("removes a block someone else published after the draft began", async () => {

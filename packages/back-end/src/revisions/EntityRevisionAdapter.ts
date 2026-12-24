@@ -156,8 +156,8 @@ export interface EntityRevisionAdapter<
   // ---------- Permissions ----------
 
   canRead(context: Context, snapshot: TSnapshot): boolean;
-  // Narrows who reads one revision, such as a draft, among those who read the entity.
-  canReadRevision?(context: Context, revision: Revision): boolean;
+  // Who reads a revision that is not published, among those who read the entity; asked of the live entity.
+  canReadUnpublished?(context: Context, entity: TSnapshot): boolean;
   canCreate(context: Context, snapshot: TSnapshot): boolean;
   canUpdate(context: Context, snapshot: TSnapshot): boolean;
   canDelete(context: Context, snapshot: TSnapshot): boolean;

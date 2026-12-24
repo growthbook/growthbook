@@ -336,17 +336,17 @@ export default function DashboardBuilderView({
   // Earlier contents of the draft as this page saw them, newest last; Undo saves the last one back.
   // ponytail: gone on reload, and a cleared date range or filter is not put back; keep steps on the revision if that matters.
   const [undoSteps, setUndoSteps] = useState<DashboardVersionContent[]>([]);
-  const lastContent = useRef<DashboardVersionContent | null>(null);
+  // Starts from the dashboard itself, so the edit that opens the draft is a step too.
+  const lastContent = useRef<DashboardVersionContent>(content);
   const undoing = useRef(false);
   useEffect(() => {
-    if (!draft) return;
     const before = lastContent.current;
-    lastContent.current = draft.content;
+    lastContent.current = content;
     // New results alone are no step, and neither is the undo's own save.
-    if (!before || !diffDashboardContent(before, draft.content).length) return;
+    if (!diffDashboardContent(before, content).length) return;
     if (undoing.current) undoing.current = false;
     else setUndoSteps((steps) => [...steps.slice(-19), before]);
-  }, [draft]);
+  }, [content]);
   const undo = async () => {
     const step = undoSteps[undoSteps.length - 1];
     if (!step) return;

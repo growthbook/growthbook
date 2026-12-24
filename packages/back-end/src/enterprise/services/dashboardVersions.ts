@@ -101,7 +101,6 @@ const toContent = (state: Record<string, unknown>) =>
     (v) => (v ?? null) === null,
   ) as DashboardVersionContent;
 
-// What a revision holds by itself: the dashboard it started from, with its changes.
 const ownContent = (row: Revision) =>
   toContent(
     applyPatchToSnapshot(row.target.snapshot, row.target.proposedChanges),
@@ -233,7 +232,6 @@ export async function getOrCreateDashboardDraft(
   return toVersion(await getOrCreateDraftRow(context, dashboard), dashboard);
 }
 
-// The draft's changes as patch ops, after an edit took what it showed from `before` to `after`.
 // What the edit left alone stays as the draft held it, so the dashboard's later changes still show through.
 function toDraftOps(
   row: Revision,

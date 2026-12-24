@@ -254,6 +254,8 @@ function standingVerdicts(
   );
 }
 
+type BaseRevisionModel = InstanceType<typeof BaseClass>;
+
 export class RevisionModel extends BaseClass {
   // Revision creation must use this wrapper to retry concurrent version collisions.
   public createWithVersionRetry<R>(op: () => Promise<R>): Promise<R> {
@@ -359,14 +361,47 @@ export class RevisionModel extends BaseClass {
    * Delegate read permission to the underlying target entity's read check via adapter.
    */
   protected canRead(doc: Revision): boolean {
-    const adapter = getAdapter(doc.target.type);
-    return (
-      adapter.canRead(
-        this.context,
-        doc.target.snapshot as Record<string, unknown>,
-      ) &&
-      (adapter.canReadRevision?.(this.context, doc) ?? true)
+    return getAdapter(doc.target.type).canRead(
+      this.context,
+      doc.target.snapshot as Record<string, unknown>,
     );
+  }
+
+  // Every read ends here, including the live-basis ones that bypass canRead.
+  protected async _find(...args: Parameters<BaseRevisionModel["_find"]>) {
+    return this.withoutHiddenUnpublished(await super._find(...args));
+  }
+
+  protected async _findOne(...args: Parameters<BaseRevisionModel["_findOne"]>) {
+    const doc = await super._findOne(...args);
+    return doc && (await this.withoutHiddenUnpublished([doc])).length
+      ? doc
+      : null;
+  }
+
+  private async withoutHiddenUnpublished<R extends Revision>(
+    rows: R[],
+  ): Promise<R[]> {
+    const readable = new Map<string, boolean>();
+    const kept: R[] = [];
+    for (const row of rows) {
+      const adapter = getAdapter(row.target.type);
+      if (row.status !== "merged" && adapter.canReadUnpublished) {
+        const key = `${row.target.type}:${row.target.id}`;
+        if (!readable.has(key)) {
+          const live = await adapter
+            .getModel(this.context)
+            ?.getById(row.target.id);
+          readable.set(
+            key,
+            !!live && adapter.canReadUnpublished(this.context, live),
+          );
+        }
+        if (!readable.get(key)) continue;
+      }
+      kept.push(row);
+    }
+    return kept;
   }
 
   // Revision creation requires target authority and the version-retry wrapper.
@@ -2562,7 +2597,7 @@ export class RevisionModel extends BaseClass {
     return [...ids].filter((id) => readable.has(`${entityType}:${id}`));
   }
 
-  // Every open draft's changes for a type, unfiltered by read permission: for dependency scans, never for a caller.
+  // Unfiltered by read permission: for dependency scans, never for a caller.
   async dangerousGetOpenChangesByType(type: RevisionTargetType) {
     const docs = await this._dangerousGetCollection()
       .find(

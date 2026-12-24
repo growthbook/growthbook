@@ -120,6 +120,14 @@ function SingleDashboardPage() {
     entityId: versioned ? dashboardId : undefined,
     entityMutate: () => void Promise.all([mutate(), mutateDraft()]),
     entity: dashboard,
+    // The viewer's own draft is published as the page last read it; one changed since is refused.
+    publish: (id) =>
+      id === draftData?.draft?.id
+        ? apiCall(`/dashboards/${dashboardId}/draft/publish`, {
+            method: "POST",
+            body: JSON.stringify({ dateUpdated: draftData.draft.dateUpdated }),
+          })
+        : apiCall(`/revision/${id}/merge`, { method: "POST" }),
   });
   // The draft the page edits is cached apart from the revision list these two refresh.
   const discardRevision = async (id: string) => {
@@ -177,8 +185,10 @@ function SingleDashboardPage() {
     async (
       d: Pick<DashboardVersionInterface, "id" | "version"> | null | undefined,
     ) => {
-      if (!d || selectedId === d.id) return;
+      if (!d) return;
+      // Reloaded even when it is already selected: the review tab reads the list, and a save just changed it.
       const loaded = await mutateRevisions();
+      if (selectedId === d.id) return;
       const revision = loaded?.revisions.find((r) => r.id === d.id);
       if (revision) selectFlow(revision);
     },

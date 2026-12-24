@@ -79,9 +79,7 @@ export const dashboardAdapter: EntityRevisionAdapter<DashboardInterface> = {
     );
   },
   // Until it is published, a revision is for the people who can edit the dashboard.
-  canReadRevision: (context, revision) =>
-    revision.status === "merged" ||
-    canEdit(context, revision.target.snapshot as DashboardInterface),
+  canReadUnpublished: canEdit,
   canCreate: canEdit,
   canUpdate: canEdit,
   // Deleting a revision outright, not discarding a draft, which anyone who can edit may do.
