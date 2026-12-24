@@ -10,6 +10,7 @@ import { logger } from "back-end/src/util/logger";
 import { requireUserAuth } from "back-end/src/api/visual-editor-ai/requireUserAuth";
 import { loadChangesetWithOwner } from "back-end/src/api/visual-editor-ai/loadChangesetWithOwner";
 import type { ChangesetOwnerKind } from "back-end/src/services/changesetOwner";
+import { orgHasAutoExperimentFeature } from "back-end/src/services/autoExperiments";
 
 const pageHintsSchema = z.object({
   url: z.string().optional(),
@@ -107,6 +108,10 @@ Hard rules:
 - Do NOT propose suggestions that conflict with what the user already has in their current changeset (you don't have that data here, so just stay focused on the page and past learnings).
 - If you have no past-experiment data, still produce 3 to 4 sensible ideas based on common visual-experiment patterns (hero copy, CTA color/copy, social proof, urgency, pricing emphasis, form simplification, image relevance).
 - Don't suggest backend changes, traffic-splitting, sample size, or anything not directly visual.`;
+
+// New elements are saved as custom JS, which this organization can't save.
+const CUSTOM_JS_OFF_RULE =
+  "- Only suggest changes to elements already on the page (copy, styling, order, images). Never suggest adding new elements such as banners, badges, testimonials or countdowns, or new interactive behavior. This overrides the ideas above.";
 
 interface PastExperimentSummary {
   name: string;
@@ -245,7 +250,9 @@ export const postAISuggestions = createApiRequestHandler(validation)(async (
 
   const result = await parsePrompt({
     context,
-    instructions,
+    instructions: orgHasAutoExperimentFeature(context.org, "customJs")
+      ? instructions
+      : `${instructions}\n${CUSTOM_JS_OFF_RULE}`,
     prompt: buildPrompt({
       currentExperiment: {
         kind: promptContext.kind,
