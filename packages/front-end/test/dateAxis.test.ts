@@ -20,6 +20,16 @@ describe("dateAxisTicks", () => {
     const points = [0, 1, 2].map((d) => new Date(start + d * DAY));
     expect(dateAxisTicks(scale(2), 600, points).ticks).toBe(points);
   });
+
+  it("labels by time of day once ticks are under an hour apart", () => {
+    const minutes = (n: number) => scale(n / (24 * 60));
+    expect(dateAxisTicks(minutes(60), 600).format(new Date(start))).toMatch(
+      /^\d{1,2}:\d{2} [AP]M$/,
+    );
+    expect(dateAxisTicks(minutes(3), 600).format(new Date(start))).toMatch(
+      /^\d{1,2}:\d{2}:\d{2} [AP]M$/,
+    );
+  });
 });
 
 describe("spacedOut", () => {

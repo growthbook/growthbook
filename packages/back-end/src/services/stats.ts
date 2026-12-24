@@ -879,6 +879,14 @@ export async function analyzeExperimentResults({
   return { results, banditResult };
 }
 
+// Warehouses format an hourly bucket's timestamp differently, e.g.
+// "2026-01-01 15:00:00.000" or "2026-01-01T15:00:00.000Z"
+function getExposureDateBucketName(value: string): string {
+  return value.length > 10
+    ? `${value.substring(0, 10)}T${value.substring(11, 19)}Z`
+    : value;
+}
+
 export function analyzeExperimentTraffic({
   rows,
   error,
@@ -959,17 +967,21 @@ export function analyzeExperimentTraffic({
     if (variationIndex === undefined) return;
     const dimTraffic: Map<string, ExperimentSnapshotTrafficDimension> =
       dimTrafficResults.get(r.dimension_name) ?? new Map();
+    const dimValue =
+      r.dimension_name === EXPOSURE_DATE_DIMENSION_NAME
+        ? getExposureDateBucketName(r.dimension_value)
+        : r.dimension_value;
     const dimValueTraffic: ExperimentSnapshotTrafficDimension = dimTraffic.get(
-      r.dimension_value,
+      dimValue,
     ) || {
-      name: r.dimension_value,
+      name: dimValue,
       srm: 0,
       variationUnits: Array(variations.length).fill(0),
     };
     // assumes one row per dimension slice in the payload, use += if there will be multiple
     dimValueTraffic.variationUnits[variationIndex] = r.units;
 
-    dimTraffic.set(r.dimension_value, dimValueTraffic);
+    dimTraffic.set(dimValue, dimValueTraffic);
     dimTrafficResults.set(r.dimension_name, dimTraffic);
 
     // aggregate over date unit counts for overall unit counts
