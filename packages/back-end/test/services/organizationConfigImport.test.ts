@@ -1,8 +1,15 @@
 import { cloneDeep } from "lodash";
+import { getExposureQueryProjects } from "shared/util";
+import { DataSourceInterface, ExposureQuery } from "shared/types/datasource";
 import { OrganizationInterface } from "shared/types/organization";
 import { SDKConnectionInterface } from "shared/types/sdk-connection";
 import { ConfigFile } from "back-end/src/init/config";
 import { orgHasPremiumFeature } from "back-end/src/enterprise";
+import {
+  getDataSourceById,
+  updateDataSource,
+} from "back-end/src/models/DataSourceModel";
+import { withReadableExposureQueries } from "back-end/src/services/datasourceResponse";
 import {
   findOrganizationById,
   updateOrganization,
@@ -17,6 +24,13 @@ import {
 jest.mock("back-end/src/models/OrganizationModel", () => ({
   findOrganizationById: jest.fn(),
   updateOrganization: jest.fn(),
+}));
+// Not spread from requireActual: loading the real module cycles back into
+// services/organizations, which would then bind to a second copy of this mock
+jest.mock("back-end/src/models/DataSourceModel", () => ({
+  createDataSource: jest.fn(),
+  getDataSourceById: jest.fn(),
+  updateDataSource: jest.fn(),
 }));
 jest.mock("back-end/src/models/SdkConnectionModel", () => ({
   findSDKConnectionsByOrganization: jest.fn(),
@@ -460,5 +474,108 @@ describe("organization config import", () => {
     expect(storedOrganization.settings?.environments).toEqual([
       { id: "qa", description: "" },
     ]);
+  });
+});
+
+describe("data source config import with assignment queries the user can't read", () => {
+  const query = (
+    id: string,
+    projects: string[],
+    dimensions: string[],
+  ): ExposureQuery => ({
+    id,
+    name: id,
+    userIdType: "user_id",
+    userIdTypes: ["user_id"],
+    query: `SELECT '${id}'`,
+    dimensions,
+    projects,
+  });
+  const visible = query("exq_a", ["prj_a"], ["country"]);
+  const hidden = query("exq_b", ["prj_b"], ["country", "secret"]);
+  const datasource = {
+    id: "ds_1",
+    organization: "org-import",
+    name: "Warehouse",
+    description: "",
+    type: "postgres",
+    params: "",
+    projects: [],
+    dateCreated: new Date(),
+    dateUpdated: new Date(),
+    settings: {
+      exposureDimensionSettingsConfirmed: true,
+      exposureDimensionSettings: [
+        { dimension: "exp:secret", precompute: true },
+        { dimension: "exp:country", precompute: false },
+      ],
+      queries: { exposure: [visible, hidden] },
+    },
+  } as DataSourceInterface;
+
+  // Can edit the data source, but can't read prj_b
+  const getContext = () => {
+    const context = getContextForAgendaJobByOrgObject({
+      id: "org-import",
+      name: "Import test",
+      url: "import-test",
+      dateCreated: new Date(),
+      ownerEmail: "owner@example.com",
+      members: [],
+      invites: [],
+      settings: {},
+    });
+    Object.assign(context.permissions, {
+      canReadMultiProjectResource: (projects: string[]) =>
+        !projects.length || projects.includes("prj_a"),
+      canUpdateDataSourceSettings: () => true,
+      canUpdateExposureQuery: (
+        q: Pick<ExposureQuery, "projects">,
+        ds: Pick<DataSourceInterface, "projects">,
+      ) => getExposureQueryProjects(q, ds.projects).every((p) => p !== "prj_b"),
+    });
+    return context;
+  };
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    jest.mocked(getDataSourceById).mockResolvedValue(cloneDeep(datasource));
+  });
+
+  it("keeps them and their dimension settings when the user's own export is restored", async () => {
+    const context = getContext();
+    // What BackupConfigYamlButton exports from /organization/definitions
+    const exported = withReadableExposureQueries(context, datasource);
+    expect(exported?.queries?.exposure).toEqual([visible]);
+    expect(exported?.exposureDimensionSettings).toEqual([
+      { dimension: "exp:country", precompute: false },
+    ]);
+
+    await importConfig(context, {
+      datasources: { ds_1: { type: "postgres", settings: exported } },
+    } as unknown as ConfigFile);
+
+    expect(updateDataSource).toHaveBeenCalledTimes(1);
+    const [, , updates] = jest.mocked(updateDataSource).mock.calls[0];
+    expect(updates.settings).toEqual({ ...datasource.settings, events: {} });
+  });
+
+  it("refuses a file that reuses a hidden query's id", async () => {
+    await expect(
+      importConfig(getContext(), {
+        datasources: {
+          ds_1: {
+            type: "postgres",
+            settings: {
+              queries: {
+                exposure: [visible, { ...visible, id: "exq_b", name: "Taken" }],
+              },
+            },
+          },
+        },
+      } as unknown as ConfigFile),
+    ).rejects.toThrow("Permission denied");
+
+    expect(updateDataSource).not.toHaveBeenCalled();
   });
 });

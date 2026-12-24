@@ -122,6 +122,10 @@ import {
   updateDataSource,
 } from "back-end/src/models/DataSourceModel";
 import {
+  assertCanUpdateDataSource,
+  withSavedUnreadableExposureQueries,
+} from "back-end/src/services/datasourceChanges";
+import {
   ALLOWED_METRIC_TYPES,
   getMetricById,
   updateMetric,
@@ -1573,6 +1577,26 @@ export async function importConfig(
                 "Cannot change the type of an existing data source. Create a new one instead.",
               );
             }
+            // An export leaves out assignment queries the user can't read, so
+            // they're restored rather than deleted. A file that names one is
+            // refused, as any other data source save is.
+            const settings = withSavedUnreadableExposureQueries(
+              context,
+              existing,
+              {
+                ...existing.settings,
+                ...ds.settings,
+                queries: {
+                  ...existing.settings.queries,
+                  ...ds.settings?.queries,
+                },
+                events: {
+                  ...existing.settings?.events,
+                  ...ds.settings?.events,
+                },
+              },
+            );
+            assertCanUpdateDataSource(context, existing, { settings });
             let params = existing.params;
             // If params are changing, merge them with existing and test the connection
             if (ds.params) {
@@ -1597,18 +1621,7 @@ export async function importConfig(
               name: ds.name || existing.name,
               description: ds.description || existing.description,
               params,
-              settings: {
-                ...existing.settings,
-                ...ds.settings,
-                queries: {
-                  ...existing.settings.queries,
-                  ...ds.settings?.queries,
-                },
-                events: {
-                  ...existing.settings?.events,
-                  ...ds.settings?.events,
-                },
-              },
+              settings,
             };
             await updateDataSource(context, existing, updates);
           } else {

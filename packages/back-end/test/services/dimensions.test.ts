@@ -7,9 +7,11 @@ import {
 } from "shared/types/experiment-snapshot";
 import { ReqContext } from "back-end/types/request";
 import {
+  assertCanStartDimensionValuesRun,
   assertResultsRunnerPostStratification,
   planSnapshotDimensions,
   splitPrecomputedDimensions,
+  toDimensionSettingsApiInterface,
 } from "back-end/src/services/dimensions";
 
 describe("assertResultsRunnerPostStratification", () => {
@@ -557,5 +559,66 @@ describe("planSnapshotDimensions with saved dimension settings", () => {
     const planned = await plan({ datasource: unconfirmed, nVariations: 300 });
     expect(planned.exposureDimensions.postStratification).toEqual([country]);
     expect(planned.queuedExposureDimensions).toEqual([]);
+  });
+});
+
+describe("dimension settings for assignment queries the user can't read", () => {
+  // Can't read Project p_hidden
+  const context = {
+    permissions: {
+      canReadMultiProjectResource: (projects: string[]) =>
+        !projects.includes("p_hidden"),
+      canRunHealthQueries: () => true,
+    },
+  } as unknown as ReqContext;
+  const query = (id: string, projects: string[], dimensions: string[]) => ({
+    id,
+    name: id,
+    userIdType: "user_id",
+    query: "SELECT 1",
+    projects,
+    dimensions,
+  });
+  const datasource = {
+    id: "ds_1",
+    projects: [],
+    settings: {
+      exposureDimensionSettings: [
+        { dimension: "exp:country", precompute: true },
+        { dimension: "exp:secret", precompute: true },
+      ],
+      queries: {
+        exposure: [
+          query("visible", ["p_a"], ["country"]),
+          query("hidden", ["p_hidden"], ["country", "secret"]),
+        ],
+      },
+    },
+  } as unknown as DataSourceInterface;
+
+  it("lists only readable queries and the columns they declare", () => {
+    const { dimensions } = toDimensionSettingsApiInterface(
+      context,
+      datasource,
+      [],
+      [],
+    );
+    expect(dimensions).toEqual([
+      expect.objectContaining({
+        type: "exposure",
+        column: "country",
+        precompute: true,
+        assignmentQueries: [expect.objectContaining({ id: "visible" })],
+      }),
+    ]);
+  });
+
+  it("treats a hidden query as unknown when starting a refresh", () => {
+    expect(() =>
+      assertCanStartDimensionValuesRun(context, datasource, "hidden"),
+    ).toThrow("Unknown assignment query: hidden");
+    expect(
+      assertCanStartDimensionValuesRun(context, datasource, "visible").id,
+    ).toBe("visible");
   });
 });
