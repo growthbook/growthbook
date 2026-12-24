@@ -2,7 +2,6 @@ import isEqual from "lodash/isEqual";
 import omit from "lodash/omit";
 import {
   DashboardDraftOp,
-  DashboardVersionChange,
   DashboardVersionContent,
   DashboardVersionSetting,
 } from "../validators/dashboard-version";
@@ -27,21 +26,6 @@ export function applyDashboardDraftOp(
   if (op.op === "update-block") blocks[index] = op.block;
   else blocks.splice(index, 1);
   return { ...content, blocks };
-}
-
-export function dashboardDraftChangeFromOp(
-  op: DashboardDraftOp,
-): Pick<DashboardVersionChange, "type" | "blockId"> {
-  switch (op.op) {
-    case "add-block":
-      return { type: "block-added", blockId: op.block.id };
-    case "update-block":
-      return { type: "block-edited", blockId: op.block.id };
-    case "remove-block":
-      return { type: "block-removed", blockId: op.blockId };
-    case "set-settings":
-      return { type: "settings" };
-  }
 }
 
 export interface DashboardContentChange {

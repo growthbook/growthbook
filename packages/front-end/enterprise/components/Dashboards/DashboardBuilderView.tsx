@@ -24,6 +24,8 @@ import {
   DashboardBlockType,
   DashboardDraftOpInput,
   DashboardInterface,
+  DashboardVersionContent,
+  diffDashboardContent,
   DashboardVersionInterface,
 } from "shared/enterprise";
 import { usePageAssistant } from "@/components/Agent/AgentPanelContext";
@@ -209,7 +211,7 @@ export default function DashboardBuilderView({
     error: draftError,
     mutate: mutateDraft,
   } = useApi<{
-    draft: (DashboardVersionInterface & { undoSteps?: number }) | null;
+    draft: DashboardVersionInterface | null;
   }>(`/dashboards/${dashboard.id}/draft`);
   const draft = draftData?.draft ?? null;
   // The draft a whole-content save starts from; a save moves it on before the next.
@@ -331,6 +333,41 @@ export default function DashboardBuilderView({
     });
     saveQueue.current = save.catch(() => undefined);
     return save;
+  };
+
+  // Earlier contents of the draft as this page saw them, newest last; Undo saves the last one back.
+  // ponytail: gone on reload; keep steps on the revision if that matters.
+  const [undoSteps, setUndoSteps] = useState<DashboardVersionContent[]>([]);
+  // Empty until the draft request has answered, so neither loading it nor a failed try is a step.
+  const lastContent = useRef<DashboardVersionContent | null>(null);
+  const undoing = useRef(false);
+  useEffect(() => {
+    if (draftData === undefined) return;
+    const before = lastContent.current;
+    lastContent.current = content;
+    // New results alone are no step, and neither is the undo's own save.
+    if (!before || !diffDashboardContent(before, content).length) return;
+    if (undoing.current) undoing.current = false;
+    else setUndoSteps((steps) => [...steps.slice(-19), before]);
+  }, [content, draftData]);
+  const undo = async () => {
+    const step = undoSteps[undoSteps.length - 1];
+    if (!step) return;
+    setActionError(null);
+    undoing.current = true;
+    setUndoSteps((steps) => steps.slice(0, -1));
+    try {
+      // A setting the step lacks is cleared: left out, the save would keep the current one.
+      await saveContent({
+        ...step,
+        globalControls: step.globalControls ?? {},
+        comparison: step.comparison ?? { enabled: false },
+      });
+    } catch (e) {
+      undoing.current = false;
+      setUndoSteps((steps) => [...steps, step]);
+      setActionError(e instanceof Error ? e.message : String(e));
+    }
   };
 
   // Stable between saves: the editor resets its blocks whenever this changes.
@@ -540,8 +577,8 @@ export default function DashboardBuilderView({
           <Button
             variant="outline"
             icon={<PiArrowCounterClockwise />}
-            onClick={() => draftCall("/undo")}
-            disabled={loading || !draft?.undoSteps}
+            onClick={undo}
+            disabled={loading || !undoSteps.length}
           >
             Undo
           </Button>

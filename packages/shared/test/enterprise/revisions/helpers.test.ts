@@ -1648,6 +1648,39 @@ describe("SDK connection review rules", () => {
   });
 });
 
+describe("mergeNestedBranch on a dashboard's blocks", () => {
+  const block = (extra: Record<string, unknown> = {}) => ({
+    id: "b1",
+    title: "Signups",
+    snapshotId: "snp_1",
+    ...extra,
+  });
+  const merge = (live: unknown, proposed: unknown) =>
+    mergeNestedBranch("blocks", [block()], [live], [proposed], "proposed");
+
+  it("does not count a live results refresh against a draft's edit of the block", () => {
+    const edited = block({ title: "Sign-ups" });
+    expect(merge(block({ snapshotId: "snp_2" }), edited)).toEqual({
+      merged: [edited],
+      conflicts: [],
+    });
+  });
+
+  it("lets live's edit win over a draft that only holds newer results", () => {
+    const live = block({ title: "Sign-ups" });
+    expect(merge(live, block({ snapshotId: "snp_2" }))).toEqual({
+      merged: [live],
+      conflicts: [],
+    });
+  });
+
+  it("still conflicts when both edit the block", () => {
+    expect(
+      merge(block({ title: "Live" }), block({ title: "Draft" }))?.conflicts,
+    ).toEqual(["b1"]);
+  });
+});
+
 describe("landedOps", () => {
   const base = {
     name: "Prod",

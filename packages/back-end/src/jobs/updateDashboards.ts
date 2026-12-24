@@ -9,7 +9,6 @@ import { getUserById } from "back-end/src/models/UserModel";
 import { logger } from "back-end/src/util/logger";
 import { DashboardModel } from "back-end/src/enterprise/models/DashboardModel";
 import { updateNonExperimentDashboard } from "back-end/src/enterprise/services/dashboards";
-import { refreshDashboardDraft } from "back-end/src/enterprise/services/dashboardVersions";
 
 const QUEUE_DASHBOARD_UPDATES = "queueDashboardUpdates";
 
@@ -133,13 +132,6 @@ export async function refreshDashboardOnSchedule(
     logger.info("Start Refreshing Results for dashboard " + dashboardId);
     await updateNonExperimentDashboard(context, dashboard);
     logger.info("Successfully Refreshed Results for dashboard " + dashboardId);
-    // Publishing copies the draft's blocks live, so they get the new results too.
-    const draft = await context.models.dashboardVersions.getDraft(dashboardId);
-    if (draft) {
-      await refreshDashboardDraft(context, dashboard, draft).catch((e) =>
-        logger.error(e, "Failed to refresh dashboard draft: " + dashboardId),
-      );
-    }
   } catch (e) {
     logger.error(e, "Failed to update dashboard: " + dashboardId);
     // If we failed to update the dashboard, turn off auto-updating for the future

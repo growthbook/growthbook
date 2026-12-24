@@ -94,6 +94,8 @@ interface Props {
   aiEditsOnly?: boolean;
   // Shown under the title and owner rows, e.g. the draft bar.
   belowHeader?: React.ReactNode;
+  // Takes the place of the filters and blocks, e.g. a page tab other than the dashboard itself.
+  body?: React.ReactNode;
   switchToExperimentView?: () => void;
   isGeneralDashboard: boolean;
   setIsEditing?: (v: boolean) => void;
@@ -135,6 +137,7 @@ function DashboardEditor({
   headerActions,
   aiEditsOnly = false,
   belowHeader,
+  body,
   switchToExperimentView,
   isGeneralDashboard = false,
   setIsEditing,
@@ -520,7 +523,9 @@ function DashboardEditor({
         )}
         {belowHeader}
         {/* Shown read-only without a handler: the date range and filters define what the charts show. */}
-        {isGeneralDashboard && (onGlobalControlsChange || builderOn) ? (
+        {!body &&
+        isGeneralDashboard &&
+        (onGlobalControlsChange || builderOn) ? (
           <DashboardGlobalControlsBar
             blocks={globalControlBlocks ?? blocks}
             globalControls={globalControls}
@@ -539,28 +544,30 @@ function DashboardEditor({
           />
         ) : null}
       </Box>
-      <DashboardCanvas
-        blocks={blocks}
-        isTabActive={isTabActive}
-        isGeneralDashboard={isGeneralDashboard}
-        globalControls={globalControls}
-        dashboardComparison={dashboardComparison}
-        setBlock={setBlock}
-        mutate={mutate}
-        edit={
-          canEdit || isEditing
-            ? {
-                isEditing,
-                arrange,
-                canEdit,
-                setIsEditing: aiEditsOnly ? undefined : setIsEditing,
-                enterEditModeForBlock,
-                removeBlock,
-                editBlockProps,
-              }
-            : undefined
-        }
-      />
+      {body ?? (
+        <DashboardCanvas
+          blocks={blocks}
+          isTabActive={isTabActive}
+          isGeneralDashboard={isGeneralDashboard}
+          globalControls={globalControls}
+          dashboardComparison={dashboardComparison}
+          setBlock={setBlock}
+          mutate={mutate}
+          edit={
+            canEdit || isEditing
+              ? {
+                  isEditing,
+                  arrange,
+                  canEdit,
+                  setIsEditing: aiEditsOnly ? undefined : setIsEditing,
+                  enterEditModeForBlock,
+                  removeBlock,
+                  editBlockProps,
+                }
+              : undefined
+          }
+        />
+      )}
     </>
   );
 }

@@ -17,6 +17,7 @@ import {
   reviewCycleSupersededMessage,
   standingReviews,
   statusFromStandingVerdicts,
+  normalizeProposedChanges,
 } from "shared/enterprise";
 import uniqid from "uniqid";
 import { ACTIVE_DRAFT_STATUSES, ActiveDraftStatus } from "shared/validators";
@@ -253,6 +254,8 @@ function standingVerdicts(
   );
 }
 
+type BaseRevisionModel = InstanceType<typeof BaseClass>;
+
 export class RevisionModel extends BaseClass {
   // Revision creation must use this wrapper to retry concurrent version collisions.
   public createWithVersionRetry<R>(op: () => Promise<R>): Promise<R> {
@@ -362,6 +365,43 @@ export class RevisionModel extends BaseClass {
       this.context,
       doc.target.snapshot as Record<string, unknown>,
     );
+  }
+
+  // Every read ends here, including the live-basis ones that bypass canRead.
+  protected async _find(...args: Parameters<BaseRevisionModel["_find"]>) {
+    return this.withoutHiddenUnpublished(await super._find(...args));
+  }
+
+  protected async _findOne(...args: Parameters<BaseRevisionModel["_findOne"]>) {
+    const doc = await super._findOne(...args);
+    return doc && (await this.withoutHiddenUnpublished([doc])).length
+      ? doc
+      : null;
+  }
+
+  private async withoutHiddenUnpublished<R extends Revision>(
+    rows: R[],
+  ): Promise<R[]> {
+    const readable = new Map<string, boolean>();
+    const kept: R[] = [];
+    for (const row of rows) {
+      const adapter = getAdapter(row.target.type);
+      if (row.status !== "merged" && adapter.canReadUnpublished) {
+        const key = `${row.target.type}:${row.target.id}`;
+        if (!readable.has(key)) {
+          const live = await adapter
+            .getModel(this.context)
+            ?.getById(row.target.id);
+          readable.set(
+            key,
+            !!live && adapter.canReadUnpublished(this.context, live),
+          );
+        }
+        if (!readable.get(key)) continue;
+      }
+      kept.push(row);
+    }
+    return kept;
   }
 
   // Revision creation requires target authority and the version-retry wrapper.
@@ -840,7 +880,8 @@ export class RevisionModel extends BaseClass {
         authorId,
         status: { $nin: ["merged", "discarded"] },
       } as Record<string, unknown>,
-      { limit: 1, bypassReadPermissionChecks: true },
+      // The earliest, so every reader agrees which one it is.
+      { limit: 1, sort: { version: 1 }, bypassReadPermissionChecks: true },
     );
     return doc ?? null;
   }
@@ -1735,7 +1776,7 @@ export class RevisionModel extends BaseClass {
               }
             : {}),
           activityLog: [
-            ...this.cleanActivityLog(existing.activityLog),
+            ...this.withoutSupersededEdit(existing, entry),
             entry,
             ...(resetEntry ? [resetEntry] : []),
             ...(disarm
@@ -1757,6 +1798,23 @@ export class RevisionModel extends BaseClass {
     );
     if (!updated) throw new Error("Revision not found");
     return updated;
+  }
+
+  // An entity that saves as you type keeps one entry per run of one person's edits.
+  private withoutSupersededEdit(
+    existing: Revision,
+    entry: Revision["activityLog"][number],
+  ) {
+    const log = this.cleanActivityLog(existing.activityLog);
+    const last = log[log.length - 1];
+    return getAdapter(existing.target.type).coalesceEdits &&
+      last?.action === "updated" &&
+      last.userId === entry.userId &&
+      // A rebase entry holds the snapshot it moved to, so it stays.
+      !last.targetSnapshot &&
+      !entry.targetSnapshot
+      ? log.slice(0, -1)
+      : log;
   }
 
   // Re-checked inside the CAS compute as well as by the callers, which raise the
@@ -2537,6 +2595,24 @@ export class RevisionModel extends BaseClass {
       [...ids].map((id) => ({ type: entityType, id })),
     );
     return [...ids].filter((id) => readable.has(`${entityType}:${id}`));
+  }
+
+  // Unfiltered by read permission: for dependency scans, never for a caller.
+  async dangerousGetOpenChangesByType(type: RevisionTargetType) {
+    const docs = await this._dangerousGetCollection()
+      .find(
+        {
+          organization: this.context.org.id,
+          "target.type": type,
+          status: { $in: [...RevisionModel.OPEN_STATUSES] },
+        },
+        { projection: { "target.id": 1, "target.proposedChanges": 1, _id: 0 } },
+      )
+      .toArray();
+    return docs.map((d) => ({
+      id: d.target.id as string,
+      proposedChanges: normalizeProposedChanges(d.target.proposedChanges),
+    }));
   }
 
   // Create request (from saved-group controller)
