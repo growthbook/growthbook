@@ -3,7 +3,7 @@ import { SlackOAuthIntegrationInterface } from "shared/types/slack-integration";
 import {
   notificationEventOptions,
   matchesNotificationEvent,
-} from "shared/notifications";
+} from "shared/events";
 
 export function buildSlackAppManifest({
   appUrl,

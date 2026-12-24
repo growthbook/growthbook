@@ -1717,7 +1717,7 @@
       "count": 2
     },
     "react-hooks/set-state-in-effect": {
-      "count": 6
+      "count": 5
     }
   },
   "packages/front-end/components/Reviews/Feature/RevisionDiffUtils.tsx": {
@@ -1754,11 +1754,6 @@
     }
   },
   "packages/front-end/components/Revision/RevertModal.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "packages/front-end/components/Revision/ReviewAndPublishTab.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -2753,11 +2748,6 @@
       "count": 1
     }
   },
-  "packages/front-end/pages/experiments/templates.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
   "packages/front-end/pages/exposure-debugger.tsx": {
     "no-restricted-syntax": {
       "count": 4
@@ -2829,6 +2819,11 @@
       "count": 1
     }
   },
+  "packages/front-end/pages/integrations/slack/notifications.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
   "packages/front-end/pages/interactions.tsx": {
     "no-restricted-imports": {
       "count": 1
@@ -2889,7 +2884,7 @@
   },
   "packages/front-end/pages/saved-groups/index.tsx": {
     "no-restricted-imports": {
-      "count": 2
+      "count": 1
     }
   },
   "packages/front-end/pages/sdks/[sdkid].tsx": {
@@ -2917,14 +2912,6 @@
   },
   "packages/front-end/pages/sql-explorer/[id].tsx": {
     "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "packages/front-end/pages/timeline.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "no-restricted-syntax": {
       "count": 1
     }
   },

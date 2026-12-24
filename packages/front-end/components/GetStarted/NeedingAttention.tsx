@@ -486,7 +486,7 @@ const NeedingAttention = ({
         return (
           <Flex gap="1" align="center">
             <ExperimentDot color="amber" />
-            Pending Review
+            Ready for review
           </Flex>
         );
       case "draft":

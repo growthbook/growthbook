@@ -32,34 +32,6 @@
   height: 45vh;
 }
 
-.savedToastSlot {
-  position: sticky;
-  bottom: var(--space-4);
-  z-index: 30;
-  margin-top: var(--space-4);
-  pointer-events: none;
-}
-
-.savedToast {
-  padding: 12px 24px;
-  border-radius: 8px;
-  background: var(--indigo-12);
-  color: var(--indigo-1);
-  box-shadow: var(--shadow-4);
-  animation: savedToastIn 160ms ease-out;
-}
-
-.savedToastIcon {
-  color: var(--green-9);
-}
-
-@keyframes savedToastIn {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-
 .unsavedDot {
   width: 8px;
   height: 8px;

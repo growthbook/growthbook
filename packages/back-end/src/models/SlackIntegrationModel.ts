@@ -5,11 +5,11 @@ import pick from "lodash/pick";
 import intersection from "lodash/intersection";
 import { z } from "zod";
 import { SlackIntegrationInterface } from "shared/types/slack-integration";
-import { NotificationEventName } from "shared/types/events/base-types";
+import { EventName } from "shared/types/events/base-types";
 import {
-  zodNotificationEventNamesEnum,
+  zodEventNamesEnum,
   isEventWebhookWildcard,
-  NotificationEventNameOrWildcard,
+  EventNameOrWildcard,
   getWildcardPatternsForEvent,
 } from "shared/validators";
 import { OrganizationInterface } from "shared/types/organization";
@@ -59,7 +59,7 @@ const slackIntegrationSchema = new mongoose.Schema({
           .string()
           .refine(
             (val) =>
-              zodNotificationEventNamesEnum.includes(val as never) ||
+              zodEventNamesEnum.includes(val as never) ||
               isEventWebhookWildcard(val),
           );
         const result = z.array(eventNameOrWildcard).safeParse(value);
@@ -122,7 +122,7 @@ type CreateOptions = {
   description: string;
   projects: string[];
   environments: string[];
-  events: NotificationEventNameOrWildcard[];
+  events: EventNameOrWildcard[];
   tags: string[];
   slackAppId: string;
   slackIncomingWebHook: string;
@@ -206,7 +206,7 @@ export const getSlackIntegration = async ({
 
 type GetForEventOptions = {
   organizationId: string;
-  eventName: NotificationEventName;
+  eventName: EventName;
   tags: string[];
   projects: string[];
 };
@@ -280,7 +280,7 @@ type UpdateAttributes = {
   description: string;
   projects: string[];
   environments: string[];
-  events: NotificationEventNameOrWildcard[];
+  events: EventNameOrWildcard[];
   tags: string[];
   slackAppId: string;
   slackSigningKey: string;

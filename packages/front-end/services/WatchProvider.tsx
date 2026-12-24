@@ -1,15 +1,25 @@
-import { FC, createContext, useContext, ReactNode } from "react";
+import {
+  FC,
+  createContext,
+  useContext,
+  useMemo,
+  useCallback,
+  ReactNode,
+} from "react";
+import { WATCH_LISTS, type WatchedEntityType } from "shared/validators";
 import { useUser } from "./UserContext";
 
 type WatchContextValue = {
   watchedExperiments: string[];
   watchedFeatures: string[];
-  refreshWatching: () => void;
+  isWatching: (type: WatchedEntityType, id: string) => boolean;
+  refreshWatching: () => void | Promise<void>;
 };
 
 const WatchContext = createContext<WatchContextValue>({
   watchedExperiments: [],
   watchedFeatures: [],
+  isWatching: () => false,
   refreshWatching: () => {
     // nothing by default
   },
@@ -21,17 +31,23 @@ export const useWatching = (): WatchContextValue => {
 
 const WatchProvider: FC<{ children: ReactNode }> = ({ children }) => {
   const { refreshOrganization, watching } = useUser();
+  const isWatching = useCallback(
+    (type: WatchedEntityType, id: string) =>
+      watching[WATCH_LISTS[type]].includes(id),
+    [watching],
+  );
+  const value = useMemo(
+    () => ({
+      watchedExperiments: watching.experiments,
+      watchedFeatures: watching.features,
+      isWatching,
+      refreshWatching: refreshOrganization,
+    }),
+    [watching, isWatching, refreshOrganization],
+  );
 
   return (
-    <WatchContext.Provider
-      value={{
-        watchedExperiments: watching.experiments,
-        watchedFeatures: watching.features,
-        refreshWatching: refreshOrganization,
-      }}
-    >
-      {children}
-    </WatchContext.Provider>
+    <WatchContext.Provider value={value}>{children}</WatchContext.Provider>
   );
 };
 

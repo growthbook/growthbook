@@ -38,6 +38,9 @@ import {
 } from "shared/util";
 import { datetime } from "shared/dates";
 import { PiCaretDownBold, PiGitMergeBold, PiLockSimple } from "react-icons/pi";
+import NoReviewNote, {
+  NoReviewStatus,
+} from "@/components/Reviews/NoReviewNote";
 import { useUser } from "@/services/UserContext";
 import { useEnvironments } from "@/services/features";
 import { useAuth } from "@/services/auth";
@@ -48,7 +51,6 @@ import Heading from "@/ui/Heading";
 import Callout from "@/ui/Callout";
 import ErrorDisplay from "@/ui/ErrorDisplay";
 import { ApiCallError, getErrorDetails } from "@/services/apiCallError";
-import Checkbox from "@/ui/Checkbox";
 import HelperText from "@/ui/HelperText";
 import PermissionBlocker from "@/ui/PermissionBlocker";
 import {
@@ -63,7 +65,11 @@ import EventUser from "@/components/Avatar/EventUser";
 import OverflowText from "@/components/Experiment/TabbedPage/OverflowText";
 import CommentComposer from "@/components/Comments/CommentComposer";
 import ReviewCommentPopover from "@/components/Reviews/ReviewCommentPopover";
-import ApprovalStatusBand from "@/components/Reviews/ApprovalStatusBand";
+import { useRefreshNotifications } from "@/components/Notifications/useRefreshNotifications";
+import { useResolveNotificationsAbout } from "@/components/Notifications/useResolveNotificationsAbout";
+import ApprovalStatusBand, {
+  type ReviewTodoSummary,
+} from "@/components/Reviews/ApprovalStatusBand";
 import DivergenceNotice from "@/components/Reviews/DivergenceNotice";
 import { useApprovalCoverage } from "@/components/Reviews/useApprovalCoverage";
 import {
@@ -89,7 +95,11 @@ import ScheduledPublishControl from "@/components/Reviews/ScheduledPublishContro
 import ReviewHeader from "@/components/Reviews/ReviewHeader";
 import { RevisionDiffContent } from "@/components/Reviews/RevisionDiffContent";
 import RevisionDescription from "@/components/Reviews/RevisionDescription";
-import phoneScale from "@/components/Layout/PhoneScale.module.scss";
+import { mergedNewestFirst } from "@/components/ReviewRequests/utils";
+import PublishControls, {
+  AdminCheckbox,
+} from "@/components/Reviews/PublishControls";
+import publishStyles from "@/components/Reviews/PublishCard.module.scss";
 import {
   useRevisionBehindLive,
   useRevisionDiff,
@@ -237,6 +247,13 @@ export interface ReviewAndPublishTabProps<T> {
   onRevert?: (revision: Revision) => void;
   onCompareRevisions?: () => void;
   mutate: () => void | Promise<void>;
+  // Only the publish actions, for hosts that render people, status and diff:
+  // the review and conflict notices as to-do rows, the review row worded from
+  // this summary.
+  reviewTodo?: ReviewTodoSummary | null;
+  // With reviewTodo: ends the list in a disabled Publish until it can
+  // publish.
+  publishPlaceholder?: boolean;
 }
 
 // The generic "Review & Publish" tab for RevisionModel-backed entities
@@ -248,6 +265,7 @@ export default function ReviewAndPublishTab<T>(
   props: ReviewAndPublishTabProps<T>,
 ) {
   if (!props.revision) {
+    if (props.reviewTodo) return null;
     return (
       <Box pt="4">
         <Callout status="info">
@@ -291,9 +309,25 @@ function ReviewAndPublishRevision<T>({
   onReopen,
   onRevert,
   onCompareRevisions,
-  mutate,
+  mutate: mutateRevision,
+  reviewTodo = null,
+  publishPlaceholder = true,
 }: ReviewAndPublishTabProps<T> & { revision: Revision }) {
+  const actionsOnly = !!reviewTodo;
   const { apiCall } = useAuth();
+  const refreshNotifications = useRefreshNotifications();
+  useResolveNotificationsAbout(
+    actionsOnly
+      ? null
+      : {
+          type: revision.target.type,
+          id: revision.target.id,
+          revisionId: revision.id,
+        },
+  );
+  const mutate = useCallback(async () => {
+    await Promise.all([mutateRevision(), refreshNotifications()]);
+  }, [mutateRevision, refreshNotifications]);
   const { users, userId, getUserDisplay, organization, hasCommercialFeature } =
     useUser();
   const nameFor = (id: string) => users.get(id)?.name;
@@ -321,21 +355,11 @@ function ReviewAndPublishRevision<T>({
   // revision is the most recently merged one (matching the page's
   // `displayRevision` derivation); `previousPublishedRevision` is the merged
   // revision just before it — the target a "Roll back" restores. ──
-  const mergedNewestFirst = useMemo(
-    () =>
-      allRevisions
-        .filter((r) => r.status === "merged")
-        .sort(
-          (a, b) =>
-            new Date(b.dateUpdated).getTime() -
-            new Date(a.dateUpdated).getTime(),
-        ),
-    [allRevisions],
-  );
-  const liveRevision = mergedNewestFirst[0];
+  const merged = useMemo(() => mergedNewestFirst(allRevisions), [allRevisions]);
+  const liveRevision = merged[0];
   const isLive =
     !isActiveDraft && !!liveRevision && liveRevision.id === revision.id;
-  const previousPublishedRevision = isLive ? mergedNewestFirst[1] : undefined;
+  const previousPublishedRevision = isLive ? merged[1] : undefined;
 
   const isAuthor = !!userId && revision.authorId === userId;
   const contributorIds = useMemo(() => {
@@ -370,7 +394,11 @@ function ReviewAndPublishRevision<T>({
   // transient dialog/dropdown toggles so a stale one from the previously viewed
   // revision can't carry over (the tab isn't remounted on switch). `submitting`
   // is intentionally left alone — it's owned by the in-flight async handlers.
+  // Only on a change, not on mount, where a bypass asked for must stand.
+  const choicesFor = useRef(revision.id);
   useEffect(() => {
+    if (choicesFor.current === revision.id) return;
+    choicesFor.current = revision.id;
     setSubmitError(null);
     setSchemaBlocked(false);
     setSkipSchemaValidation(false);
@@ -690,6 +718,9 @@ function ReviewAndPublishRevision<T>({
       (!!canLandArchive && draftIsPureArchive));
   // Whether the viewer holds any authority at all — for the overflow menu and
   // the no-permission notice. Each individual action gates on its own atom.
+  // The endpoint asks author-or-draft, NOT the widened advance rule — reopen
+  // has no narrow-atom exemption.
+  const canReopenDraft = canDraftOrEdit || isAuthor;
   const hasAnyAuthority =
     canDraftOrEdit || canReviewOrEdit || canRevertOrEdit || canPublishOrEdit;
   // The whole review cycle accepts verdicts, "approved" included (matching the
@@ -777,6 +808,7 @@ function ReviewAndPublishRevision<T>({
         revision.id,
         skipSchemaValidation ? { skipSchemaValidation: true } : undefined,
       );
+      void refreshNotifications();
     } catch (e) {
       failSubmit(e, "Failed to publish");
     } finally {
@@ -844,7 +876,7 @@ function ReviewAndPublishRevision<T>({
   };
 
   // Reviewer popover submission. Throws so the popover surfaces the error
-  // inline. "Submit and Publish" on an armed revision goes through
+  // inline. "Approve and publish" on an armed revision goes through
   // approve-and-publish; the backend auto-publish also fires on a plain
   // approve when armed.
   const submitReviewDecision = async (
@@ -898,7 +930,6 @@ function ReviewAndPublishRevision<T>({
       (!requiresApproval ||
         (approvalsCoverFootprint && requiredTeams.satisfied)),
   });
-
   // The publish controls (admin-bypass checkbox + Publish button) show only when
   // the revision is publishable or an admin can bypass — mirrors the feature's
   // showPublishSection, so a disabled Publish button isn't shown prematurely on a
@@ -923,13 +954,36 @@ function ReviewAndPublishRevision<T>({
     : null;
   const approvalGateUnmet =
     requiresApproval && (!requiredTeams.satisfied || hasUncoveredApproval);
+  // As a to-do list, what the bypass skips stays listed.
+  const reviewBypassed =
+    !!reviewTodo && adminPublish && revision.status !== "approved";
   // An approved revision warrants the band only while a gate is unmet —
   // otherwise "Publishing is blocked" would contradict an enabled CTA.
   const showApprovalBand =
     requiresApproval &&
-    state.submitAction !== "publish" &&
+    (state.submitAction !== "publish" || reviewBypassed) &&
     isActiveDraft &&
     (revision.status !== "approved" || approvalGateUnmet);
+
+  // The publish section's own post-approval gate (see below).
+  const publishGated =
+    requiresApproval &&
+    (!adminPublish || !!reviewTodo) &&
+    !showApprovalBand &&
+    state.submitAction === "publish" &&
+    (!requiredTeams.satisfied || hasUncoveredApproval);
+  // As a to-do list, an approval that clears every gate is a done row.
+  const showApprovedTodo =
+    !!reviewTodo &&
+    requiresApproval &&
+    isActiveDraft &&
+    revision.status === "approved" &&
+    !showApprovalBand &&
+    !publishGated;
+
+  // In the review, the bar above submits for review.
+  const showRequestReview =
+    !actionsOnly && state.hasSubmit && state.submitAction === "request-review";
 
   // Whether the publish section below has anything to show. Each term mirrors
   // one child's own condition; without this the divider rendered around an
@@ -1029,6 +1083,75 @@ function ReviewAndPublishRevision<T>({
       setSubTab={setSubTab}
       onCompareRevisions={onCompareRevisions}
     />
+  );
+
+  // The options beside Publish, joined by auto-publish where it's offered.
+  const publishControls = (autoPublishOption: ReactNode) => (
+    <PublishControls
+      options={
+        <>
+          {autoPublishOption}
+          {adminBypassAvailable && !publishBlockedReason && (
+            <AdminCheckbox
+              label="Admin: bypass approval and publish now"
+              value={adminPublish}
+              setValue={setAdminPublish}
+            />
+          )}
+
+          {canSkipSchemaValidation &&
+            schemaBlocked &&
+            !publishBlockedReason && (
+              <AdminCheckbox
+                label="Admin: bypass schema validation and publish now"
+                value={skipSchemaValidation}
+                setValue={setSkipSchemaValidation}
+              />
+            )}
+        </>
+      }
+    >
+      {/* As a to-do list, the list ends in Publish even before
+                  anything allows it. */}
+      {reviewTodo &&
+        publishPlaceholder &&
+        !publishBlockedReason &&
+        state.submitAction !== "publish" &&
+        !adminBypassAvailable && (
+          <Button disabled className={publishStyles.action}>
+            Publish
+          </Button>
+        )}
+
+      {!publishBlockedReason &&
+        (state.submitAction === "publish" || adminBypassAvailable) && (
+          <Button
+            onClick={
+              state.submitAction === "publish" &&
+              state.ctaEnabled &&
+              canPublishOrEdit
+                ? doSubmit
+                : undefined
+            }
+            loading={submitting && state.submitAction === "publish"}
+            disabled={
+              state.submitAction !== "publish" ||
+              !state.ctaEnabled ||
+              !canPublishOrEdit
+            }
+            icon={state.ctaLocked ? <PiLockSimple /> : undefined}
+            className={publishStyles.action}
+          >
+            {/* Until the bypass is checked this is the publish to
+                        come, not a second Ready for review. */}
+            {scheduledPending
+              ? "Publish immediately"
+              : state.submitAction === "publish"
+                ? state.ctaLabel
+                : "Publish"}
+          </Button>
+        )}
+    </PublishControls>
   );
 
   const leftColumn = (
@@ -1158,6 +1281,7 @@ function ReviewAndPublishRevision<T>({
               <CommentComposer
                 placeholder="Leave a comment…"
                 onSubmit={submitComment}
+                mentions
               />
             </Box>
           </Flex>
@@ -1260,7 +1384,7 @@ function ReviewAndPublishRevision<T>({
                       doRecallReview();
                     }}
                   >
-                    Return to draft state
+                    Revert to draft
                   </DropdownMenuItem>
                 )}
                 {state.canUndoReview && (
@@ -1312,7 +1436,7 @@ function ReviewAndPublishRevision<T>({
             {revision.status === "discarded" ? (
               <>
                 This revision was discarded. Reopen it as a draft to continue
-                editing, request review, and publish.
+                editing, mark it ready for review, and publish.
               </>
             ) : isLive ? (
               <>
@@ -1331,10 +1455,8 @@ function ReviewAndPublishRevision<T>({
         {revision.status === "discarded" ? (
           <Button
             onClick={() => setConfirmReopen(true)}
-            // The endpoint asks author-or-draft, NOT the widened advance rule —
-            // reopen has no narrow-atom exemption.
-            disabled={!canDraftOrEdit && !isAuthor}
-            style={{ width: "100%" }}
+            disabled={!canReopenDraft}
+            className={publishStyles.action}
           >
             Reopen as draft
           </Button>
@@ -1351,7 +1473,7 @@ function ReviewAndPublishRevision<T>({
                 !previousPublishedRevision ||
                 !!revertBlockedReason
               }
-              style={{ width: "100%" }}
+              className={publishStyles.action}
             >
               Roll back
             </Button>
@@ -1362,7 +1484,7 @@ function ReviewAndPublishRevision<T>({
             variant="outline"
             onClick={() => onRevert(revision)}
             disabled={!canRevertOrEdit || !!revertBlockedReason}
-            style={{ width: "100%" }}
+            className={publishStyles.action}
           >
             Revert to this revision
           </Button>
@@ -1371,7 +1493,7 @@ function ReviewAndPublishRevision<T>({
         {/* Each button above greys out on its own atom, so a viewer holding
             some other authority needs the reason spelled out — otherwise the
             disabled control reads as a bug. */}
-        {revision.status === "discarded" && !canDraftOrEdit && !isAuthor && (
+        {revision.status === "discarded" && !canReopenDraft && (
           <PermissionBlocker mt="2">
             You don&apos;t have permission to edit drafts for this {entityNoun}.
           </PermissionBlocker>
@@ -1407,23 +1529,39 @@ function ReviewAndPublishRevision<T>({
   // ── Active-draft actions column ──
   const draftActionsColumn = (
     <Box
-      className="appbox"
-      style={{
-        position: "sticky",
-        top: "calc(var(--page-top-offset) + var(--space-5))",
-        overflow: "hidden",
-      }}
+      className={actionsOnly ? undefined : "appbox"}
+      style={
+        actionsOnly
+          ? undefined
+          : {
+              position: "sticky",
+              top: "calc(var(--page-top-offset) + var(--space-5))",
+              overflow: "hidden",
+            }
+      }
     >
-      {actionsColumnHeader}
-      <Box p="4">
-        {peopleSection}
+      {!actionsOnly && actionsColumnHeader}
+      <Box p={actionsOnly ? "0" : "4"}>
+        {!actionsOnly && peopleSection}
 
         {/* Right under the Reviewers status. The waiting phase is suppressed
             when the publish section renders below — "waiting for a reviewer"
             next to a working Publish button reads as a contradiction. */}
+        {showApprovedTodo && (
+          <ApprovalStatusBand
+            phase="approved"
+            unmet={[]}
+            todo={reviewTodo}
+            teamRules={requiredTeams.rules}
+          />
+        )}
+        {reviewTodo && !requiresApproval && hasChanges && <NoReviewStatus />}
         {showApprovalBand && (
-          <Box mt="4">
+          <Box mt={reviewTodo ? "0" : "4"}>
             <ApprovalStatusBand
+              todo={reviewTodo}
+              bypassed={adminPublish}
+              teamRules={requiredTeams.rules}
               phase={
                 revision.status === "approved"
                   ? "gated"
@@ -1450,15 +1588,16 @@ function ReviewAndPublishRevision<T>({
 
         {/* Mirrors every child's render condition — an empty box still draws
             its margin. */}
-        {((canReview && requiresApproval && !adminPublish) ||
-          (state.hasSubmit && state.submitAction === "request-review") ||
+        {((canReview && requiresApproval && !adminPublish && !actionsOnly) ||
+          showRequestReview ||
           publishSectionHasContent) && (
-          <Box mt={showApprovalBand ? "0" : "6"}>
+          <Box mt={showApprovalBand || reviewTodo ? "0" : "6"}>
             {/* Submit review — reviewer action, opens the comment/decision
               popover */}
             {canReview &&
               requiresApproval &&
               !adminPublish &&
+              !actionsOnly &&
               reviewBlockedReason && (
                 <HelperText status="info" size="sm" mb="4">
                   {reviewBlockedReason}
@@ -1467,6 +1606,7 @@ function ReviewAndPublishRevision<T>({
             {canReview &&
               requiresApproval &&
               !adminPublish &&
+              !actionsOnly &&
               !reviewBlockedReason && (
                 <Flex direction="column" gap="3" mb="4">
                   <ReviewCommentPopover
@@ -1495,7 +1635,7 @@ function ReviewAndPublishRevision<T>({
                             ? "outline"
                             : undefined
                         }
-                        style={{ width: "100%" }}
+                        className={publishStyles.action}
                         icon={<PiCaretDownBold />}
                         iconPosition="right"
                       >
@@ -1509,7 +1649,7 @@ function ReviewAndPublishRevision<T>({
               )}
 
             {/* Step CTA: Request Review */}
-            {state.hasSubmit && state.submitAction === "request-review" && (
+            {showRequestReview && (
               <Box mt="4">
                 <Button
                   variant="soft"
@@ -1520,7 +1660,7 @@ function ReviewAndPublishRevision<T>({
                     !canAdvanceDraft ||
                     !!reviewBlockedReason
                   }
-                  style={{ width: "100%" }}
+                  className={publishStyles.action}
                 >
                   {state.ctaLabel}
                 </Button>
@@ -1533,8 +1673,8 @@ function ReviewAndPublishRevision<T>({
                   the Feature flow. */}
                 {!canAdvanceDraft && (
                   <PermissionBlocker mt="2">
-                    You don&apos;t have permission to request review for this
-                    draft.
+                    You don&apos;t have permission to mark this draft ready for
+                    review.
                   </PermissionBlocker>
                 )}
               </Box>
@@ -1545,36 +1685,40 @@ function ReviewAndPublishRevision<T>({
               nothing (e.g. a deleter on a pure-archive draft pending review). */}
             {publishSectionHasContent && (
               <Box
-                mt="4"
-                pt="4"
-                style={{ borderTop: "1px solid var(--gray-a5)" }}
+                // A checklist's last check is ruled off from it already.
+                mt={reviewTodo ? undefined : "4"}
+                pt={reviewTodo ? "0" : "4"}
+                style={
+                  reviewTodo
+                    ? undefined
+                    : { borderTop: "1px solid var(--gray-a5)" }
+                }
               >
                 {/* Post-approval gates — the band above covers pre-approval.
                   Shown regardless of publish authority: what gates the draft is
                   worth knowing even to someone who can't publish it. Hidden
                   while the admin bypass is checked — "blocked" next to an
                   enabled Publish button reads as a contradiction. */}
-                {requiresApproval &&
-                  !adminPublish &&
-                  state.submitAction === "publish" &&
-                  (!requiredTeams.satisfied || hasUncoveredApproval) && (
-                    <Box mb="4">
-                      <ApprovalStatusBand
-                        phase="gated"
-                        footprint={reviewFootprint}
-                        unmet={
-                          requiredTeams.satisfied ? [] : requiredTeams.unmet
-                        }
-                        coverageMessage={coverageBlockMessage}
-                      />
-                    </Box>
-                  )}
+                {publishGated && (
+                  <Box mb={reviewTodo ? undefined : "4"}>
+                    <ApprovalStatusBand
+                      todo={reviewTodo}
+                      bypassed={adminPublish}
+                      teamRules={requiredTeams.rules}
+                      phase="gated"
+                      footprint={reviewFootprint}
+                      unmet={requiredTeams.satisfied ? [] : requiredTeams.unmet}
+                      coverageMessage={coverageBlockMessage}
+                    />
+                  </Box>
+                )}
 
                 {/* Conflict / divergence / stale-approval banners — shared with the
                 feature flow so the revision tab reads identically. */}
                 {(governance.divergence !== "current" || staleApproval) && (
                   <Box mb="3">
                     <DivergenceNotice
+                      todo={!!reviewTodo}
                       governance={governance}
                       liveVersion={liveVersion}
                       baseVersion={liveVersion}
@@ -1593,105 +1737,65 @@ function ReviewAndPublishRevision<T>({
                 Hidden when publishing is blocked (e.g. a locked config) — a
                 schedule would just fail to fire. */}
                 {isActiveDraft &&
-                  // Anything ARMED keeps the control reachable so it can be called off,
-                  // not just a dated schedule: "publish when approved" carries no date, so
-                  // `isScheduledPublishPending` is false for it and blocking publish would
-                  // otherwise strand it with no way to disarm.
-                  (!publishBlockedReason ||
-                    isScheduledPublishPending(revision) ||
-                    !!revision.autoPublishOnApproval) && (
-                    <ScheduledPublishControl
-                      revision={revision}
-                      pending={isScheduledPublishPending(revision)}
-                      lockActive={isScheduledPublishLockActive(revision)}
-                      schedulePublishPath={`/revision/${revision.id}/schedule-publish`}
-                      toggleAutoPublishPath={`/revision/${revision.id}/toggle-auto-publish`}
-                      entityNoun={entityNoun}
-                      // Arming a schedule commits a future publish, and the
-                      // endpoint requires the publish atom itself — the
-                      // narrow-atom landing fallbacks in canPublishOrEdit do not
-                      // arm schedules.
-                      canEdit={canPublishEntity ?? canEditEntity}
-                      // A blocked publish (a locked Config) refuses NEW schedules
-                      // but still allows cancelling one already armed.
-                      canArm={!publishBlockedReason}
-                      // The cancel endpoint judges on coarse live-entity publish
-                      // authority, so a change-aware `canEdit` failing for THIS
-                      // revision must not hide the one action still permitted.
-                      canCancel={
-                        canPublishEntityCoarse ??
-                        canPublishEntity ??
-                        canEditEntity
-                      }
-                      canDraft={canDraftOrEdit}
-                      onStagedScheduleChange={(staged) => {
-                        stagedSchedule.current = staged;
-                      }}
-                      canBypassApproval={canBypassApproval}
-                      requiresApproval={requiresApproval}
-                      autopublishOnApproval={autopublishOnApproval}
-                      approvalsCoverChange={approvalsCoverFootprint}
-                      mutate={mutate}
-                    />
-                  )}
-
-                {adminBypassAvailable && !publishBlockedReason && (
-                  <Box mb="3">
-                    <Checkbox
-                      label={
-                        <span style={{ color: "var(--red-11)" }}>
-                          Admin: bypass approval and publish now
-                        </span>
-                      }
-                      weight="regular"
-                      value={adminPublish}
-                      setValue={(val) => setAdminPublish(!!val)}
-                    />
-                  </Box>
+                // Anything ARMED keeps the control reachable so it can be called off,
+                // not just a dated schedule: "publish when approved" carries no date, so
+                // `isScheduledPublishPending` is false for it and blocking publish would
+                // otherwise strand it with no way to disarm.
+                (!publishBlockedReason ||
+                  isScheduledPublishPending(revision) ||
+                  !!revision.autoPublishOnApproval) ? (
+                  <ScheduledPublishControl
+                    revision={revision}
+                    pending={isScheduledPublishPending(revision)}
+                    lockActive={isScheduledPublishLockActive(revision)}
+                    schedulePublishPath={`/revision/${revision.id}/schedule-publish`}
+                    toggleAutoPublishPath={`/revision/${revision.id}/toggle-auto-publish`}
+                    entityNoun={entityNoun}
+                    // Arming a schedule commits a future publish, and the
+                    // endpoint requires the publish atom itself — the
+                    // narrow-atom landing fallbacks in canPublishOrEdit do not
+                    // arm schedules.
+                    canEdit={canPublishEntity ?? canEditEntity}
+                    // A blocked publish (a locked Config) refuses NEW schedules
+                    // but still allows cancelling one already armed.
+                    canArm={!publishBlockedReason}
+                    // The cancel endpoint judges on coarse live-entity publish
+                    // authority, so a change-aware `canEdit` failing for THIS
+                    // revision must not hide the one action still permitted.
+                    canCancel={
+                      canPublishEntityCoarse ??
+                      canPublishEntity ??
+                      canEditEntity
+                    }
+                    // In the review every arm saves at once, so publish
+                    // authority is enough.
+                    canArmDraft={actionsOnly || canDraftOrEdit}
+                    onStagedScheduleChange={
+                      actionsOnly
+                        ? undefined
+                        : (staged) => {
+                            stagedSchedule.current = staged;
+                          }
+                    }
+                    canBypassApproval={canBypassApproval}
+                    requiresApproval={requiresApproval}
+                    autopublishOnApproval={autopublishOnApproval}
+                    approvalsCoverChange={approvalsCoverFootprint}
+                    layout={reviewTodo ? "line" : "framed"}
+                    mutate={mutate}
+                  >
+                    {publishControls}
+                  </ScheduledPublishControl>
+                ) : (
+                  publishControls(null)
                 )}
 
-                {canSkipSchemaValidation &&
-                  schemaBlocked &&
-                  !publishBlockedReason && (
-                    <Box mb="3">
-                      <Checkbox
-                        label={
-                          <span style={{ color: "var(--red-11)" }}>
-                            Admin: bypass schema validation and publish now
-                          </span>
-                        }
-                        weight="regular"
-                        value={skipSchemaValidation}
-                        setValue={(val) => setSkipSchemaValidation(!!val)}
-                      />
-                    </Box>
-                  )}
-
-                {!publishBlockedReason &&
-                  (state.submitAction === "publish" ||
-                    adminBypassAvailable) && (
-                    <Button
-                      onClick={
-                        state.submitAction === "publish" &&
-                        state.ctaEnabled &&
-                        canPublishOrEdit
-                          ? doSubmit
-                          : undefined
-                      }
-                      loading={submitting && state.submitAction === "publish"}
-                      disabled={
-                        state.submitAction !== "publish" ||
-                        !state.ctaEnabled ||
-                        !canPublishOrEdit
-                      }
-                      icon={state.ctaLocked ? <PiLockSimple /> : undefined}
-                      style={{ width: "100%" }}
-                    >
-                      {state.ctaLabel}
-                    </Button>
-                  )}
-
-                <Flex direction="column" gap="2" mt="3">
+                <Flex
+                  direction="column"
+                  gap="2"
+                  mt="3"
+                  className={publishStyles.notes}
+                >
                   {/* First in the stack: a disabled CTA with no reason reads as
                   a bug. */}
                   {!canPublishOrEdit && (
@@ -1731,11 +1835,8 @@ function ReviewAndPublishRevision<T>({
                     </Callout>
                   )}
 
-                  {!requiresApproval && hasChanges && (
-                    <Text size="sm" color="text-mid" as="p">
-                      No approval necessary — these changes can be published
-                      directly.
-                    </Text>
+                  {!reviewTodo && !requiresApproval && hasChanges && (
+                    <NoReviewNote />
                   )}
                 </Flex>
               </Box>
@@ -1747,7 +1848,7 @@ function ReviewAndPublishRevision<T>({
   );
 
   return (
-    <Box pt="4" className={phoneScale.phoneScale}>
+    <Box pt={actionsOnly ? "0" : "4"}>
       {showFixConflicts && mergeResult && !mergeResult.success && (
         <FixRevisionConflictsModal
           revision={revision}
@@ -1766,6 +1867,7 @@ function ReviewAndPublishRevision<T>({
           close={() => setConfirmDiscard(false)}
           discard={async () => {
             await onDiscard(revision.id);
+            void refreshNotifications();
           }}
         />
       )}
@@ -1781,31 +1883,37 @@ function ReviewAndPublishRevision<T>({
           }}
         >
           This will reopen the revision and allow you to make further changes or
-          request review again.
+          mark it ready for review again.
         </ModalStandard>
       )}
 
-      {reviewHeader}
-      <Flex
-        gap="5"
-        align="start"
-        direction={{ initial: "column-reverse", md: "row" }}
-      >
-        <Box
-          width={{ initial: "100%", md: "auto" }}
-          flexGrow={{ initial: "0", md: "1" }}
-          style={{ minWidth: 0 }}
-        >
-          {leftColumn}
-        </Box>
-        <Box
-          width={{ initial: "100%", md: "360px" }}
-          minWidth={{ initial: "0", md: "360px" }}
-          flexShrink="0"
-        >
-          {isActiveDraft ? draftActionsColumn : readonlyActionsColumn}
-        </Box>
-      </Flex>
+      {actionsOnly ? (
+        isActiveDraft && draftActionsColumn
+      ) : (
+        <>
+          {reviewHeader}
+          <Flex
+            gap="5"
+            align="start"
+            direction={{ initial: "column-reverse", md: "row" }}
+          >
+            <Box
+              width={{ initial: "100%", md: "auto" }}
+              flexGrow={{ initial: "0", md: "1" }}
+              style={{ minWidth: 0 }}
+            >
+              {leftColumn}
+            </Box>
+            <Box
+              width={{ initial: "100%", md: "360px" }}
+              minWidth={{ initial: "0", md: "360px" }}
+              flexShrink="0"
+            >
+              {isActiveDraft ? draftActionsColumn : readonlyActionsColumn}
+            </Box>
+          </Flex>
+        </>
+      )}
     </Box>
   );
 }

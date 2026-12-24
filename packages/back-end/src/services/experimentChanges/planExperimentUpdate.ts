@@ -32,6 +32,7 @@ import {
   ExperimentPhase,
 } from "shared/types/experiment";
 import type { AuditInterfaceInput } from "shared/types/audit";
+import { watchEditedExperiment } from "back-end/src/services/watching";
 import { getMetricMap } from "back-end/src/models/MetricModel";
 import {
   assertCanEnableClusterExperiment,
@@ -955,9 +956,5 @@ export async function finishExperimentUpdate({
 
   await addTagsDiff(context.org.id, experiment.tags || [], plan.tags);
 
-  await context.models.watch.upsertWatch({
-    userId: context.userId,
-    item: experiment.id,
-    type: "experiments",
-  });
+  await watchEditedExperiment(context, context.userId, experiment.id);
 }

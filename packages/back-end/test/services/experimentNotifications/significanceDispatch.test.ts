@@ -25,11 +25,28 @@ jest.mock("back-end/src/services/email", () => ({
   sendExperimentChangesEmail: jest.fn(),
 }));
 
+let mockCenterOn = false;
+jest.mock("back-end/src/services/growthbook", () => ({
+  ...jest.requireActual("back-end/src/services/growthbook"),
+  getBackendFeatureValue: (key: string, fallback: unknown) =>
+    key === "notification-center" ? mockCenterOn : fallback,
+}));
+
 const { isReady } = setupApp();
 
-it.each([false, true])(
-  "preserves history and email, and checks subscriptions once per batch: subscribed=%s",
-  async (subscribed) => {
+// Watchers hear of it as a notification, so the email stops for them.
+it.each([
+  { subscribed: false, center: false, watched: true, emails: 1, jobs: 0 },
+  { subscribed: true, center: false, watched: true, emails: 1, jobs: 3 },
+  { subscribed: false, center: true, watched: false, emails: 0, jobs: 0 },
+  { subscribed: false, center: true, watched: true, emails: 0, jobs: 3 },
+])(
+  "preserves history, and queues only what someone takes: $subscribed $center $watched",
+  async ({ subscribed, center, watched, emails, jobs }) => {
+    mockCenterOn = center;
+    jest.mocked(sendExperimentChangesEmail).mockClear();
+    jest.mocked(hasEventSubscribers).mockClear();
+    await EventModel.deleteMany({});
     await isReady;
     const queue = getAgendaInstance();
     await queue._collection.deleteMany({});
@@ -53,6 +70,13 @@ it.each([false, true])(
       goalMetrics: [metric.id],
       guardrails: [],
     });
+    if (watched) {
+      await context.models.watch.upsertWatch({
+        userId: "u_watcher",
+        type: "experiments",
+        item: experiment.id,
+      });
+    }
     if (subscribed) {
       await createEventWebHook({
         organizationId: org.id,
@@ -115,7 +139,7 @@ it.each([false, true])(
     await notifySignificance({ context, experiment, snapshot });
 
     expect(hasEventSubscribers).toHaveBeenCalledTimes(1);
-    expect(sendExperimentChangesEmail).toHaveBeenCalledTimes(1);
+    expect(sendExperimentChangesEmail).toHaveBeenCalledTimes(emails);
     const history = await EventModel.find({
       event: "experiment.info.significance",
     });
@@ -133,6 +157,6 @@ it.each([false, true])(
     );
     expect(
       await queue._collection.countDocuments({ name: "eventCreated" }),
-    ).toBe(subscribed ? 3 : 0);
+    ).toBe(jobs);
   },
 );

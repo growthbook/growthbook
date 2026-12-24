@@ -27,6 +27,7 @@ function reviewsToApi(reviews: Review[] | undefined) {
     stale: !!r.stale,
     ...(r.comment ? { comment: r.comment } : {}),
     ...(r.user ? { user: eventUserToApiEventUser(r.user) } : {}),
+    ...(r.deleted ? { deleted: true } : {}),
     dateCreated: toIsoString(r.dateCreated),
   }));
 }

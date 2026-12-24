@@ -32,6 +32,8 @@ import {
 } from "shared/types/report";
 import { HoldoutInterfaceStringDates } from "shared/validators";
 import { format } from "date-fns-tz";
+import WatchMenu from "@/components/Notifications/WatchMenu";
+import { useNotificationCenter } from "@/components/Notifications/useNotificationCenter";
 import Tooltip from "@/ui/Tooltip";
 import { Popover } from "@/ui/Popover";
 import { useAuth } from "@/services/auth";
@@ -217,6 +219,8 @@ export default function ExperimentHeader({
   const { hasCommercialFeature, commercialFeatureLowestPlan, settings } =
     useUser();
   const publicSharingDisabled = !!settings?.disablePublicSharing;
+  // Its bell replaces the watching items in the menu.
+  const notificationCenter = useNotificationCenter();
   const { watchedExperiments, refreshWatching } = useWatching();
   const router = useRouter();
   const permissionsUtil = usePermissionsUtil();
@@ -1138,283 +1142,288 @@ export default function ExperimentHeader({
           </Flex>
         }
         menu={
-          <DetailsPageMenu open={dropdownOpen} onOpenChange={setDropdownOpen}>
-            {hasEditItems ? (
-              <DropdownMenuGroup>
-                {showEditStatus && (
-                  <StoredActionItem
-                    onClick={() => {
-                      setStatusModal(true);
-                      setDropdownOpen(false);
-                    }}
-                  >
-                    Edit status
-                  </StoredActionItem>
-                )}
-                {showEditPhase && (
-                  <StoredActionItem
-                    onClick={() => {
-                      editPhases?.();
-                      setDropdownOpen(false);
-                    }}
-                  >
-                    Edit phase
-                  </StoredActionItem>
-                )}
-                {showMakeChanges && (
-                  <StoredActionItem
-                    onClick={() => {
-                      makeChanges?.();
-                      setDropdownOpen(false);
-                    }}
-                  >
-                    Make changes
-                  </StoredActionItem>
-                )}
-                {showScheduleItem && (
-                  <StoredActionItem
-                    onClick={() => {
-                      editSchedule?.();
-                      setDropdownOpen(false);
-                    }}
-                  >
-                    {hasAnySchedule ? "Edit schedule" : "Add schedule"}
-                  </StoredActionItem>
-                )}
-              </DropdownMenuGroup>
-            ) : null}
-            {showHoldoutActions ? (
-              <>
-                {hasEditItems ? <DropdownMenuSeparator /> : null}
+          <>
+            {!isHoldout && <WatchMenu type="experiment" id={experiment.id} />}
+            <DetailsPageMenu open={dropdownOpen} onOpenChange={setDropdownOpen}>
+              {hasEditItems ? (
                 <DropdownMenuGroup>
-                  {showHoldoutOverride &&
-                    (experiment.status === "running" && editResult ? (
-                      <DropdownMenuItem
-                        onClick={() => {
-                          editResult();
-                          setDropdownOpen(false);
-                        }}
-                        disabled={!!editsBlocked}
-                      >
-                        <Tooltip
-                          content={`Override Holdout schedule and manually ${holdoutStage === "running" ? "start next phase" : "stop Holdout"} now`}
-                          side="left"
-                        >
-                          <span>
-                            {holdoutStage === "running"
-                              ? "Start Analysis Phase"
-                              : "Stop Holdout"}
-                          </span>
-                        </Tooltip>
-                      </DropdownMenuItem>
-                    ) : (
-                      <DropdownMenuItem
-                        onClick={() => {
-                          setShowStartExperiment(true);
-                          setDropdownOpen(false);
-                        }}
-                        disabled={!!editsBlocked}
-                      >
-                        <Tooltip
-                          content="Override Holdout schedule and manually start Holdout now"
-                          side="left"
-                        >
-                          <span>Start holdout</span>
-                        </Tooltip>
-                      </DropdownMenuItem>
-                    ))}
-                  {showForceStatus && (
+                  {showEditStatus && (
                     <StoredActionItem
                       onClick={() => {
                         setStatusModal(true);
                         setDropdownOpen(false);
                       }}
                     >
-                      Force Status Change
+                      Edit status
+                    </StoredActionItem>
+                  )}
+                  {showEditPhase && (
+                    <StoredActionItem
+                      onClick={() => {
+                        editPhases?.();
+                        setDropdownOpen(false);
+                      }}
+                    >
+                      Edit phase
+                    </StoredActionItem>
+                  )}
+                  {showMakeChanges && (
+                    <StoredActionItem
+                      onClick={() => {
+                        makeChanges?.();
+                        setDropdownOpen(false);
+                      }}
+                    >
+                      Make changes
+                    </StoredActionItem>
+                  )}
+                  {showScheduleItem && (
+                    <StoredActionItem
+                      onClick={() => {
+                        editSchedule?.();
+                        setDropdownOpen(false);
+                      }}
+                    >
+                      {hasAnySchedule ? "Edit schedule" : "Add schedule"}
                     </StoredActionItem>
                   )}
                 </DropdownMenuGroup>
-              </>
-            ) : null}
-            {hasEditItems || showHoldoutActions ? (
-              <DropdownMenuSeparator />
-            ) : null}
-            <DropdownMenuGroup>
-              {!isHoldout ? (
+              ) : null}
+              {showHoldoutActions ? (
                 <>
-                  <DropdownSubMenu
-                    trigger={
-                      <Flex
-                        align="center"
-                        className={isWatching ? "font-weight-bold" : ""}
-                      >
-                        <PiEye style={{ marginRight: "5px" }} size={18} />
-                        <span className="pr-5">
-                          {isWatching ? "Watching" : "Not watching"}
-                        </span>
-                      </Flex>
-                    }
-                  >
-                    <DropdownMenuItem
-                      onClick={async () => {
-                        await handleWatchUpdates(!isWatching);
-                      }}
-                    >
-                      {isWatching ? "Stop watching" : "Start watching"}
-                    </DropdownMenuItem>
-                  </DropdownSubMenu>
-                  <DropdownMenuItem
-                    onClick={() => {
-                      setWatchersModal(true);
-                      setDropdownOpen(false);
-                    }}
-                    disabled={!usersWatching.length}
-                  >
-                    <Flex as="div" align="center">
-                      <IconButton
-                        style={{
-                          marginRight: "5px",
-                          backgroundColor:
-                            usersWatching.length > 0
-                              ? "var(--violet-9)"
-                              : "var(--slate-9)",
+                  {hasEditItems ? <DropdownMenuSeparator /> : null}
+                  <DropdownMenuGroup>
+                    {showHoldoutOverride &&
+                      (experiment.status === "running" && editResult ? (
+                        <DropdownMenuItem
+                          onClick={() => {
+                            editResult();
+                            setDropdownOpen(false);
+                          }}
+                          disabled={!!editsBlocked}
+                        >
+                          <Tooltip
+                            content={`Override Holdout schedule and manually ${holdoutStage === "running" ? "start next phase" : "stop Holdout"} now`}
+                            side="left"
+                          >
+                            <span>
+                              {holdoutStage === "running"
+                                ? "Start Analysis Phase"
+                                : "Stop Holdout"}
+                            </span>
+                          </Tooltip>
+                        </DropdownMenuItem>
+                      ) : (
+                        <DropdownMenuItem
+                          onClick={() => {
+                            setShowStartExperiment(true);
+                            setDropdownOpen(false);
+                          }}
+                          disabled={!!editsBlocked}
+                        >
+                          <Tooltip
+                            content="Override Holdout schedule and manually start Holdout now"
+                            side="left"
+                          >
+                            <span>Start holdout</span>
+                          </Tooltip>
+                        </DropdownMenuItem>
+                      ))}
+                    {showForceStatus && (
+                      <StoredActionItem
+                        onClick={() => {
+                          setStatusModal(true);
+                          setDropdownOpen(false);
                         }}
-                        radius="full"
-                        size="1"
                       >
-                        {usersWatching.length || 0}
-                      </IconButton>
-                      {usersWatching.length > 0
-                        ? "View watchers"
-                        : "No watchers"}
-                    </Flex>
-                  </DropdownMenuItem>
+                        Force Status Change
+                      </StoredActionItem>
+                    )}
+                  </DropdownMenuGroup>
                 </>
               ) : null}
-              <DropdownMenuItem
-                onClick={() => {
-                  setCompareModal(true);
-                  setDropdownOpen(false);
-                }}
-              >
-                Audit history
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-            {/* Only show the separator if one of the following cases is true to avoid double separators */}
-            {(showConvertButton ||
-              showShareableReportButton ||
-              showShareButton ||
-              showSaveAsTemplateButton) &&
-            !isHoldout ? (
-              <DropdownMenuSeparator />
-            ) : null}
-            {showSaveAsTemplateButton && !isHoldout && (
-              <StoredActionItem
-                onClick={() => {
-                  setShowTemplateForm(true);
-                  setDropdownOpen(false);
-                }}
-              >
-                Save as template...
-              </StoredActionItem>
-            )}
-            {showShareButton && !isHoldout && (
-              <StoredActionItem
-                onClick={() => {
-                  setShareModalOpen(true);
-                  setDropdownOpen(false);
-                }}
-              >
-                Share {isBandit ? "Bandit" : "Experiment"}
-              </StoredActionItem>
-            )}
-            {showShareableReportButton && !isHoldout && (
-              <StoredActionItem
-                onClick={async () => {
-                  const res = await apiCall<{ report: ReportInterface }>(
-                    `/experiments/report/${snapshot.id}`,
-                    {
-                      method: "POST",
-                      body: reportArgs ? JSON.stringify(reportArgs) : undefined,
-                    },
-                  );
-                  if (!res.report) {
-                    throw new Error("Failed to create report");
-                  }
-                  track("Experiment Report: Create", {
-                    source: "experiment more menu",
-                  });
-                  await router.push(`/report/${res.report.id}`);
-                }}
-              >
-                Create shareable report
-              </StoredActionItem>
-            )}
-            {showConvertButton && !isHoldout && (
-              <>
-                <DropdownMenuGroup>
+              {hasEditItems || showHoldoutActions ? (
+                <DropdownMenuSeparator />
+              ) : null}
+              <DropdownMenuGroup>
+                {!isHoldout && !notificationCenter ? (
+                  <>
+                    <DropdownSubMenu
+                      trigger={
+                        <Flex
+                          align="center"
+                          className={isWatching ? "font-weight-bold" : ""}
+                        >
+                          <PiEye style={{ marginRight: "5px" }} size={18} />
+                          <span className="pr-5">
+                            {isWatching ? "Watching" : "Not watching"}
+                          </span>
+                        </Flex>
+                      }
+                    >
+                      <DropdownMenuItem
+                        onClick={async () => {
+                          await handleWatchUpdates(!isWatching);
+                        }}
+                      >
+                        {isWatching ? "Stop watching" : "Start watching"}
+                      </DropdownMenuItem>
+                    </DropdownSubMenu>
+                    <DropdownMenuItem
+                      onClick={() => {
+                        setWatchersModal(true);
+                        setDropdownOpen(false);
+                      }}
+                      disabled={!usersWatching.length}
+                    >
+                      <Flex as="div" align="center">
+                        <IconButton
+                          style={{
+                            marginRight: "5px",
+                            backgroundColor:
+                              usersWatching.length > 0
+                                ? "var(--violet-9)"
+                                : "var(--slate-9)",
+                          }}
+                          radius="full"
+                          size="1"
+                        >
+                          {usersWatching.length || 0}
+                        </IconButton>
+                        {usersWatching.length > 0
+                          ? "View watchers"
+                          : "No watchers"}
+                      </Flex>
+                    </DropdownMenuItem>
+                  </>
+                ) : null}
+                <DropdownMenuItem
+                  onClick={() => {
+                    setCompareModal(true);
+                    setDropdownOpen(false);
+                  }}
+                >
+                  Audit history
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+              {/* Only show the separator if one of the following cases is true to avoid double separators */}
+              {(showConvertButton ||
+                showShareableReportButton ||
+                showShareButton ||
+                showSaveAsTemplateButton) &&
+              !isHoldout ? (
+                <DropdownMenuSeparator />
+              ) : null}
+              {showSaveAsTemplateButton && !isHoldout && (
+                <StoredActionItem
+                  onClick={() => {
+                    setShowTemplateForm(true);
+                    setDropdownOpen(false);
+                  }}
+                >
+                  Save as template...
+                </StoredActionItem>
+              )}
+              {showShareButton && !isHoldout && (
+                <StoredActionItem
+                  onClick={() => {
+                    setShareModalOpen(true);
+                    setDropdownOpen(false);
+                  }}
+                >
+                  Share {isBandit ? "Bandit" : "Experiment"}
+                </StoredActionItem>
+              )}
+              {showShareableReportButton && !isHoldout && (
+                <StoredActionItem
+                  onClick={async () => {
+                    const res = await apiCall<{ report: ReportInterface }>(
+                      `/experiments/report/${snapshot.id}`,
+                      {
+                        method: "POST",
+                        body: reportArgs
+                          ? JSON.stringify(reportArgs)
+                          : undefined,
+                      },
+                    );
+                    if (!res.report) {
+                      throw new Error("Failed to create report");
+                    }
+                    track("Experiment Report: Create", {
+                      source: "experiment more menu",
+                    });
+                    await router.push(`/report/${res.report.id}`);
+                  }}
+                >
+                  Create shareable report
+                </StoredActionItem>
+              )}
+              {showConvertButton && !isHoldout && (
+                <>
+                  <DropdownMenuGroup>
+                    <StoredActionItem
+                      onClick={() => {
+                        setShowBanditModal(true);
+                        setDropdownOpen(false);
+                      }}
+                    >
+                      Convert to {isBandit ? "Experiment" : "Bandit"}
+                    </StoredActionItem>
+                  </DropdownMenuGroup>
+                </>
+              )}
+              {/* Only show the separator if one of the following cases is true to avoid double separators */}
+              {duplicate ||
+              canRunExperiment ||
+              canDeleteExperiment ||
+              (hasUpdatePermissions && experiment.archived) ? (
+                <DropdownMenuSeparator />
+              ) : null}
+              <DropdownMenuGroup>
+                {duplicate && (
                   <StoredActionItem
                     onClick={() => {
-                      setShowBanditModal(true);
+                      setDropdownOpen(false);
+                      duplicate();
+                    }}
+                  >
+                    Duplicate
+                  </StoredActionItem>
+                )}
+                {canRunExperiment && (
+                  <StoredActionItem
+                    onClick={() => {
+                      setShowArchiveModal(true);
                       setDropdownOpen(false);
                     }}
                   >
-                    Convert to {isBandit ? "Experiment" : "Bandit"}
+                    Archive
                   </StoredActionItem>
-                </DropdownMenuGroup>
-              </>
-            )}
-            {/* Only show the separator if one of the following cases is true to avoid double separators */}
-            {duplicate ||
-            canRunExperiment ||
-            canDeleteExperiment ||
-            (hasUpdatePermissions && experiment.archived) ? (
-              <DropdownMenuSeparator />
-            ) : null}
-            <DropdownMenuGroup>
-              {duplicate && (
-                <StoredActionItem
-                  onClick={() => {
-                    setDropdownOpen(false);
-                    duplicate();
-                  }}
-                >
-                  Duplicate
-                </StoredActionItem>
-              )}
-              {canRunExperiment && (
-                <StoredActionItem
-                  onClick={() => {
-                    setShowArchiveModal(true);
-                    setDropdownOpen(false);
-                  }}
-                >
-                  Archive
-                </StoredActionItem>
-              )}
-              {hasUpdatePermissions && experiment.archived && (
-                <StoredActionItem
-                  onClick={() => {
-                    setShowArchiveModal(true);
-                    setDropdownOpen(false);
-                  }}
-                >
-                  Unarchive
-                </StoredActionItem>
-              )}
-              {canDeleteExperiment && (
-                <StoredActionItem
-                  color="red"
-                  onClick={() => {
-                    setShowDeleteModal(true);
-                    setDropdownOpen(false);
-                  }}
-                >
-                  Delete
-                </StoredActionItem>
-              )}
-            </DropdownMenuGroup>
-          </DetailsPageMenu>
+                )}
+                {hasUpdatePermissions && experiment.archived && (
+                  <StoredActionItem
+                    onClick={() => {
+                      setShowArchiveModal(true);
+                      setDropdownOpen(false);
+                    }}
+                  >
+                    Unarchive
+                  </StoredActionItem>
+                )}
+                {canDeleteExperiment && (
+                  <StoredActionItem
+                    color="red"
+                    onClick={() => {
+                      setShowDeleteModal(true);
+                      setDropdownOpen(false);
+                    }}
+                  >
+                    Delete
+                  </StoredActionItem>
+                )}
+              </DropdownMenuGroup>
+            </DetailsPageMenu>
+          </>
         }
       />
 

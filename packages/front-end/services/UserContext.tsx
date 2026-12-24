@@ -47,6 +47,7 @@ import {
   AgreementType,
   SdkPayloadSizeAlert,
   SuperAdmin,
+  type WatchList,
 } from "shared/validators";
 import { AIProvider, STTModel } from "shared/ai";
 import { NonJsonResponseError } from "shared/util";
@@ -158,10 +159,7 @@ export interface UserContextValue {
   hasCommercialFeature: (feature: CommercialFeature) => boolean;
   commercialFeatureLowestPlan?: Partial<Record<CommercialFeature, AccountPlan>>;
   permissionsUtil: Permissions;
-  watching: {
-    experiments: string[];
-    features: string[];
-  };
+  watching: Record<WatchList, string[]>;
   canSubscribe: boolean;
   freeSeats: number;
   usage?: OrganizationUsage;
@@ -184,6 +182,14 @@ interface UserResponse {
   organizations?: UserOrganizations;
   currentUserPermissions: UserPermissions;
 }
+
+const NOT_WATCHING: Record<WatchList, string[]> = {
+  experiments: [],
+  features: [],
+  configs: [],
+  constants: [],
+  savedGroups: [],
+};
 
 export const UserContext = createContext<UserContextValue>({
   permissions: { ...DEFAULT_PERMISSIONS, check: () => false },
@@ -217,10 +223,7 @@ export const UserContext = createContext<UserContextValue>({
     },
     projects: {},
   }),
-  watching: {
-    experiments: [],
-    features: [],
-  },
+  watching: NOT_WATCHING,
   canSubscribe: false,
   freeSeats: 3,
   sdkPayloadSizeAlerts: [],
@@ -583,10 +586,7 @@ export function UserContextProvider({ children }: { children: ReactNode }) {
   );
 
   const watching = useMemo(() => {
-    return {
-      experiments: currentOrg?.watching?.experiments || [],
-      features: currentOrg?.watching?.features || [],
-    };
+    return { ...NOT_WATCHING, ...currentOrg?.watching };
   }, [currentOrg]);
 
   const [ready, setReady] = useState(false);

@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/router";
 import { SavedGroupWithoutValues } from "shared/types/saved-group";
 import { PiArrowSquareOut } from "react-icons/pi";
-import { Flex, Heading, Text } from "@radix-ui/themes";
+import { Text } from "@radix-ui/themes";
+import ListPageTitle from "@/components/Layout/ListPageTitle";
 import IdLists from "@/components/SavedGroups/IdLists";
 import RemoteGroups from "@/components/SavedGroups/RemoteGroups";
 import ConditionGroups from "@/components/SavedGroups/ConditionGroups";
@@ -132,11 +133,9 @@ export default function SavedGroupsPage() {
 
   return (
     <div className="container-fluid pagecontents">
-      <Flex align="center" justify="between" mb="3">
-        <Heading size="7" as="h1">
-          Saved Groups
-        </Heading>
-      </Flex>
+      <ListPageTitle size="2xl" mb="3">
+        Saved Groups
+      </ListPageTitle>
       <Text as="p" mb="3" color="gray">
         Create reusable user groups as targets for Feature Flags or experiments.
       </Text>
@@ -180,7 +179,7 @@ export default function SavedGroupsPage() {
               );
             }}
           >
-            <TabsList>
+            <TabsList narrowSize="sm">
               <TabsTrigger value="conditionGroups">
                 Condition Groups
                 <span className="ml-2 round-text-background text-main">

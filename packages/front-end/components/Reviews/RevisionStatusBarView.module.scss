@@ -126,3 +126,16 @@
     justify-self: stretch;
   }
 }
+
+// On a phone the revision picker, on its own row just above, already shows
+// the badge, and the content starts where the title's does.
+@media (max-width: 767px) {
+  .badge {
+    display: none;
+  }
+
+  .row {
+    padding-inline: 0;
+    border-inline: none;
+  }
+}

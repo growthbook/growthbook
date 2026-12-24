@@ -18,6 +18,10 @@ const revisionPrerequisite = z.object({
 export const featureRevisionWebhookPayload = revisionWebhookReference
   .extend({
     feature: z.object({ id: z.string() }),
+    contributors: z
+      .array(z.string())
+      .describe("User IDs of everyone who edited the draft")
+      .optional(),
     featureId: deprecated(z.string(), "`feature.id`"),
     date: deprecated(z.string(), "`dateCreated`"),
     createdBy: deprecated(z.string().optional(), "`author`"),
@@ -34,6 +38,10 @@ export const featureRevisionWebhookPayload = revisionWebhookReference
     rampActions: z
       .array(z.unknown())
       .describe("Ramp schedule steps the draft attaches to its rules")
+      .optional(),
+    experimentActions: z
+      .array(z.unknown())
+      .describe("Draft experiments the draft starts when it publishes")
       .optional(),
   })
   .strict();

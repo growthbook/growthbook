@@ -1,4 +1,4 @@
-import type { NotificationEvent } from "shared/types/events/notification-events";
+import type { EventEnvelope } from "shared/types/events/notification-events";
 import type { KnownBlock } from "@slack/types";
 import { buildExperimentAlertMessageForEvent } from "back-end/src/events/handlers/slack/experimentAlerts";
 import { getSlackMessageForNotificationEvent } from "back-end/src/events/handlers/slack/slack-event-handler-utils";
@@ -18,20 +18,20 @@ const footerText = (blocks: KnownBlock[]): string => {
 const experimentEvent = (
   event: string,
   object: Record<string, unknown>,
-): NotificationEvent =>
+): EventEnvelope =>
   ({
     event,
     data: {
       object: { experimentId: "exp-1", experimentName: "Checkout", ...object },
     },
-  }) as NotificationEvent;
+  }) as EventEnvelope;
 
 describe("experiment alert messages", () => {
   it("escapes user text so names cannot inject Slack mentions or links", () => {
     const event = experimentEvent("experiment.status.started", {
       type: "started",
       experimentName: "<!channel> & <http://x|y>",
-    }) as Extract<NotificationEvent, { event: "experiment.status.started" }>;
+    }) as Extract<EventEnvelope, { event: "experiment.status.started" }>;
     const { blocks } = buildExperimentAlertMessageForEvent(event);
     expect(sectionText(blocks[0])).toBe(
       "*&lt;!channel&gt; &amp; &lt;http://x|y&gt;* - Experiment Started",

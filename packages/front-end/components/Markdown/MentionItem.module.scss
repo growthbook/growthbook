@@ -1,0 +1,32 @@
+.row {
+  height: 32px;
+  min-width: 0;
+  color: var(--gray-12);
+}
+
+.highlighted {
+  &,
+  :global(.rt-Text) {
+    color: var(--violet-12);
+  }
+
+  .hint :global(.rt-Text) {
+    color: var(--violet-11);
+  }
+
+  // Violet 3 behind it, so the avatar stays readable.
+  :global(.rt-AvatarRoot) {
+    box-shadow: 0 0 0 1.5px var(--color-panel-solid);
+  }
+}
+
+.hint {
+  flex: none;
+  margin-left: auto;
+  padding-left: 8px;
+
+  :global(.rt-Text) {
+    font-size: var(--font-size-1);
+    color: var(--gray-11);
+  }
+}

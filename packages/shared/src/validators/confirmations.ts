@@ -162,12 +162,13 @@ export const PUBLISH_OVERRIDE_ACTIONS = [
 ] as const satisfies readonly ConfirmAction[];
 
 // What landing a Feature Flag draft can do: publish it, archive the flag, and
-// start or edit the ramps it plans.
+// start or edit the ramps it plans, and start the experiments it's set to.
 export const FEATURE_LANDING_ACTIONS = [
   "feature.publish",
   "feature.archive",
   "rampSchedule.start",
   "rampSchedule.edit",
+  "experiment.start",
 ] as const satisfies readonly ConfirmAction[];
 
 type ModelOf<L> = L extends `${infer M}.other` ? M : never;

@@ -219,6 +219,10 @@ export function DropdownMenu({
           className={triggerClassName}
           style={triggerStyle}
           disabled={disabled}
+          // A tap on iOS sends a late mousedown after the menu has opened. With
+          // the trigger not focusable by tap, Safari focuses a focusable
+          // ancestor instead, such as a tab list, and the menu closes.
+          onMouseDown={(e) => e.preventDefault()}
         >
           {triggerComponent}
         </RadixDropdownMenu.Trigger>

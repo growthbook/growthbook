@@ -8707,6 +8707,15 @@ paths:
                     approval bypass. Otherwise, the revision must be approved
                     before it can be published.
                   type: boolean
+                skipChecklist:
+                  type: boolean
+                  description: >-
+                    Start the experiments this draft is set to start even if
+                    launch checklist items are unfinished. Without it, or
+                    `skipChecklist` on the start itself, the draft publishes
+                    without them. Only set this when a person has explicitly
+                    asked you to. If a check blocks you, stop and ask a person
+                    instead of working around it.
                 ignoreWarnings:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
@@ -8763,6 +8772,8 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/bypassedGates'
+                  experimentStarts:
+                    $ref: '#/components/schemas/experimentStarts'
                 required:
                   - revision
                 additionalProperties: false
@@ -14819,6 +14830,118 @@ paths:
             'https://api.growthbook.io/api/v2/features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule'
             \
               -H 'Authorization: Bearer YOUR_API_KEY'
+  /v2/features/{id}/revisions/{version}/experiments/{experimentId}/start-on-publish:
+    put:
+      operationId: putFeatureRevisionExperimentStartV2
+      summary: Start an experiment when the draft publishes
+      description: >-
+        Sets the draft to start this experiment when it publishes. The
+        experiment must be a draft that this revision's rules put live. Can be
+        changed at any stage of review without resetting it.
+
+
+        The publish starts it with the publisher's permissions, or, for a
+        publish on approval or on a date, those of whoever set that up. A start
+        that no longer applies, that the publisher can't make, or whose launch
+        checklist isn't finished is skipped: the draft publishes without it, and
+        the experiment's warning event explains why. Experiments with a start
+        date approve that scheduled start instead.
+      tags:
+        - feature-revisions-v2
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ''
+          schema:
+            type: string
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/experimentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                skipChecklist:
+                  type: boolean
+                  description: >-
+                    Start it even if launch checklist items are unfinished when
+                    the draft publishes. Items that can't be bypassed still stop
+                    it. Only set this when a person has explicitly asked you to.
+                    If a check blocks you, stop and ask a person instead of
+                    working around it.
+              additionalProperties: false
+      responses:
+        '200':
+          description: Resource updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  revision:
+                    $ref: '#/components/schemas/FeatureRevisionV2'
+                required:
+                  - revision
+                additionalProperties: false
+        '202':
+          $ref: '#/components/responses/ConfirmationHeld'
+      x-codeSamples:
+        - lang: cURL
+          source: >-
+            curl -X PUT
+            'https://api.growthbook.io/api/v2/features/{id}/revisions/{version}/experiments/{experimentId}/start-on-publish'
+            \
+              -H 'Authorization: Bearer YOUR_API_KEY'
+    delete:
+      operationId: deleteFeatureRevisionExperimentStartV2
+      summary: Don't start an experiment when the draft publishes
+      description: >-
+        Stops the draft from starting this experiment when it publishes. Its
+        rule still goes live, with the experiment left a draft.
+      tags:
+        - feature-revisions-v2
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ''
+          schema:
+            type: string
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/experimentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+              additionalProperties: false
+      responses:
+        '200':
+          description: Resource deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  revision:
+                    $ref: '#/components/schemas/FeatureRevisionV2'
+                required:
+                  - revision
+                additionalProperties: false
+        '202':
+          $ref: '#/components/responses/ConfirmationHeld'
+      x-codeSamples:
+        - lang: cURL
+          source: >-
+            curl -X DELETE
+            'https://api.growthbook.io/api/v2/features/{id}/revisions/{version}/experiments/{experimentId}/start-on-publish'
+            \
+              -H 'Authorization: Bearer YOUR_API_KEY'
   /v2/features/{id}/revisions/{version}/request-review:
     post:
       operationId: postFeatureRevisionRequestReviewV2
@@ -14878,6 +15001,45 @@ paths:
                   type: boolean
                 scheduledPublishLockOthers:
                   type: boolean
+                reviewers:
+                  maxItems: 50
+                  type: array
+                  items:
+                    oneOf:
+                      - type: object
+                        properties:
+                          type:
+                            type: string
+                            const: user
+                          userId:
+                            type: string
+                            minLength: 1
+                        required:
+                          - type
+                          - userId
+                        additionalProperties: false
+                      - type: object
+                        properties:
+                          type:
+                            type: string
+                            const: team
+                          teamId:
+                            type: string
+                            minLength: 1
+                        required:
+                          - type
+                          - teamId
+                        additionalProperties: false
+                  description: >-
+                    Members (`type: "user"`) or teams (`type: "team"`) to ask
+                    for a review. Required Approver teams from the review policy
+                    are added automatically. Asking someone does not give them
+                    approval rights.
+                allowNonApprovers:
+                  type: boolean
+                  description: >-
+                    Ask members who cannot approve this draft anyway. Without
+                    it, naming one responds with `400`.
               additionalProperties: false
       responses:
         '200':
@@ -15758,6 +15920,15 @@ paths:
                     approval bypass. Otherwise, the revision must be approved
                     before it can be published.
                   type: boolean
+                skipChecklist:
+                  type: boolean
+                  description: >-
+                    Start the experiments this draft is set to start even if
+                    launch checklist items are unfinished. Without it, or
+                    `skipChecklist` on the start itself, the draft publishes
+                    without them. Only set this when a person has explicitly
+                    asked you to. If a check blocks you, stop and ask a person
+                    instead of working around it.
                 ignoreWarnings:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
@@ -15814,6 +15985,8 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/bypassedGates'
+                  experimentStarts:
+                    $ref: '#/components/schemas/experimentStarts'
                 required:
                   - revision
                 additionalProperties: false
@@ -16225,7 +16398,22 @@ paths:
         - $ref: '#/components/parameters/projectId'
         - $ref: '#/components/parameters/datasourceId'
         - $ref: '#/components/parameters/trackingKey'
-        - $ref: '#/components/parameters/experimentId'
+        - name: experimentId
+          in: query
+          description: >-
+            Filter the returned list by the experiment tracking key (not the
+            internal experiment ID). Note, this was deprecated to help reduce
+            confusion, consider using `trackingKey` instead, which is
+            functionally identical. You cannot use both params at the same time.
+          schema:
+            deprecated: true
+            type: string
+            description: >-
+              Filter the returned list by the experiment tracking key (not the
+              internal experiment ID). Note, this was deprecated to help reduce
+              confusion, consider using `trackingKey` instead, which is
+              functionally identical. You cannot use both params at the same
+              time.
         - name: status
           in: query
           description: ''
@@ -58253,12 +58441,7 @@ paths:
       tags:
         - Dashboards
       parameters:
-        - name: experimentId
-          in: path
-          required: true
-          description: ''
-          schema:
-            type: string
+        - $ref: '#/components/parameters/experimentId'
       responses:
         '200':
           description: Successful response
@@ -71877,6 +72060,13 @@ components:
           - type: string
             const: live
           - type: integer
+    experimentId:
+      name: experimentId
+      in: path
+      required: true
+      description: ''
+      schema:
+        type: string
     logId:
       name: logId
       in: path
@@ -71898,22 +72088,6 @@ components:
       schema:
         type: string
         description: Filter by experiment tracking key
-    experimentId:
-      name: experimentId
-      in: query
-      description: >-
-        Filter the returned list by the experiment tracking key (not the
-        internal experiment ID). Note, this was deprecated to help reduce
-        confusion, consider using `trackingKey` instead, which is functionally
-        identical. You cannot use both params at the same time.
-      schema:
-        deprecated: true
-        type: string
-        description: >-
-          Filter the returned list by the experiment tracking key (not the
-          internal experiment ID). Note, this was deprecated to help reduce
-          confusion, consider using `trackingKey` instead, which is functionally
-          identical. You cannot use both params at the same time.
     q:
       name: q
       in: query
@@ -74841,6 +75015,27 @@ components:
           description: >-
             Pending ramp schedule actions that will be applied when this draft
             is published
+        experimentActions:
+          type: array
+          items:
+            oneOf:
+              - type: object
+                properties:
+                  mode:
+                    type: string
+                    const: start
+                  experimentId:
+                    type: string
+                  skipChecklist:
+                    description: Start it even with launch checklist items unfinished
+                    type: boolean
+                required:
+                  - mode
+                  - experimentId
+                additionalProperties: false
+          description: >-
+            Draft experiments this revision starts when it is published. A
+            publish skips any that no longer apply.
       required:
         - id
         - featureId
@@ -76454,6 +76649,27 @@ components:
           description: >-
             Pending ramp schedule actions that will be applied when this draft
             is published
+        experimentActions:
+          type: array
+          items:
+            oneOf:
+              - type: object
+                properties:
+                  mode:
+                    type: string
+                    const: start
+                  experimentId:
+                    type: string
+                  skipChecklist:
+                    description: Start it even with launch checklist items unfinished
+                    type: boolean
+                required:
+                  - mode
+                  - experimentId
+                additionalProperties: false
+          description: >-
+            Draft experiments this revision starts when it is published. A
+            publish skips any that no longer apply.
         autoPublishOnApproval:
           type: boolean
           description: >-
@@ -79828,6 +80044,76 @@ components:
             attribution but no longer count as an active approval or
             change-request.
           type: boolean
+        anchor:
+          oneOf:
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: comment
+                id:
+                  type: string
+                  minLength: 1
+                reaction:
+                  type: boolean
+                  const: true
+              required:
+                - type
+                - id
+              additionalProperties: false
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: rule
+                env:
+                  type: string
+                  minLength: 1
+                ruleId:
+                  type: string
+                  minLength: 1
+                field:
+                  type: string
+                  minLength: 1
+              required:
+                - type
+                - env
+                - ruleId
+              additionalProperties: false
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: field
+                field:
+                  type: string
+                  minLength: 1
+              required:
+                - type
+                - field
+              additionalProperties: false
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: path
+                path:
+                  type: string
+              required:
+                - type
+                - path
+              additionalProperties: false
+        resolved:
+          description: >-
+            True for a change request its reviewer marked resolved. It no longer
+            counts as a change request.
+          type: boolean
+        deleted:
+          description: >-
+            True for a comment deleted while it had replies. Its text and author
+            are removed; it stays, with its anchor, so the replies keep their
+            thread.
+          type: boolean
         dateCreated:
           type: string
           format: date-time
@@ -81676,6 +81962,76 @@ components:
             attribution but no longer count as an active approval or
             change-request.
           type: boolean
+        anchor:
+          oneOf:
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: comment
+                id:
+                  type: string
+                  minLength: 1
+                reaction:
+                  type: boolean
+                  const: true
+              required:
+                - type
+                - id
+              additionalProperties: false
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: rule
+                env:
+                  type: string
+                  minLength: 1
+                ruleId:
+                  type: string
+                  minLength: 1
+                field:
+                  type: string
+                  minLength: 1
+              required:
+                - type
+                - env
+                - ruleId
+              additionalProperties: false
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: field
+                field:
+                  type: string
+                  minLength: 1
+              required:
+                - type
+                - field
+              additionalProperties: false
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: path
+                path:
+                  type: string
+              required:
+                - type
+                - path
+              additionalProperties: false
+        resolved:
+          description: >-
+            True for a change request its reviewer marked resolved. It no longer
+            counts as a change request.
+          type: boolean
+        deleted:
+          description: >-
+            True for a comment deleted while it had replies. Its text and author
+            are removed; it stays, with its anchor, so the replies keep their
+            thread.
+          type: boolean
         dateCreated:
           type: string
           format: date-time
@@ -82394,6 +82750,76 @@ components:
             reopen) superseded this verdict. Stale verdicts are kept for
             attribution but no longer count as an active approval or
             change-request.
+          type: boolean
+        anchor:
+          oneOf:
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: comment
+                id:
+                  type: string
+                  minLength: 1
+                reaction:
+                  type: boolean
+                  const: true
+              required:
+                - type
+                - id
+              additionalProperties: false
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: rule
+                env:
+                  type: string
+                  minLength: 1
+                ruleId:
+                  type: string
+                  minLength: 1
+                field:
+                  type: string
+                  minLength: 1
+              required:
+                - type
+                - env
+                - ruleId
+              additionalProperties: false
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: field
+                field:
+                  type: string
+                  minLength: 1
+              required:
+                - type
+                - field
+              additionalProperties: false
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: path
+                path:
+                  type: string
+              required:
+                - type
+                - path
+              additionalProperties: false
+        resolved:
+          description: >-
+            True for a change request its reviewer marked resolved. It no longer
+            counts as a change request.
+          type: boolean
+        deleted:
+          description: >-
+            True for a comment deleted while it had replies. Its text and author
+            are removed; it stays, with its anchor, so the replies keep their
+            thread.
           type: boolean
         dateCreated:
           type: string
@@ -83156,6 +83582,76 @@ components:
             reopen) superseded this verdict. Stale verdicts are kept for
             attribution but no longer count as an active approval or
             change-request.
+          type: boolean
+        anchor:
+          oneOf:
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: comment
+                id:
+                  type: string
+                  minLength: 1
+                reaction:
+                  type: boolean
+                  const: true
+              required:
+                - type
+                - id
+              additionalProperties: false
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: rule
+                env:
+                  type: string
+                  minLength: 1
+                ruleId:
+                  type: string
+                  minLength: 1
+                field:
+                  type: string
+                  minLength: 1
+              required:
+                - type
+                - env
+                - ruleId
+              additionalProperties: false
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: field
+                field:
+                  type: string
+                  minLength: 1
+              required:
+                - type
+                - field
+              additionalProperties: false
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: path
+                path:
+                  type: string
+              required:
+                - type
+                - path
+              additionalProperties: false
+        resolved:
+          description: >-
+            True for a change request its reviewer marked resolved. It no longer
+            counts as a change request.
+          type: boolean
+        deleted:
+          description: >-
+            True for a comment deleted while it had replies. Its text and author
+            are removed; it stays, with its anchor, so the replies keep their
+            thread.
           type: boolean
         dateCreated:
           type: string
@@ -104615,6 +105111,43 @@ components:
               additionalProperties: false
             - type: 'null'
       additionalProperties: false
+    experimentStarts:
+      description: >-
+        What happened to the experiments the draft was set to start. Present
+        only when it was set to start any.
+      type: object
+      properties:
+        started:
+          type: array
+          items:
+            type: string
+          description: Experiments the publish started
+        scheduled:
+          type: array
+          items:
+            type: string
+          description: Experiments whose scheduled start the publish approved
+        skipped:
+          type: array
+          items:
+            type: object
+            properties:
+              experimentId:
+                type: string
+              reason:
+                type: string
+            required:
+              - experimentId
+              - reason
+            additionalProperties: false
+          description: >-
+            Experiments the draft was set to start that the publish left out,
+            and why. The draft published without them.
+      required:
+        - started
+        - scheduled
+        - skipped
+      additionalProperties: false
     log:
       type: object
       properties:
@@ -104643,6 +105176,11 @@ components:
             - title: Event User
               $ref: '#/components/schemas/EventUser'
             - type: 'null'
+        deleted:
+          description: >-
+            True for a `Comment` deleted while it had replies. Its text and
+            author are removed; it stays so the replies keep their thread.
+          type: boolean
       required:
         - action
         - subject

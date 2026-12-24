@@ -436,6 +436,8 @@ export type RequiredApproverTeamsAssessment = {
   // The team sets actually enforced, after dropping implied rules. Callers that
   // judge whether one approval contributes must use these, not the raw rules.
   enforcedTeamIds: string[][];
+  // Every actionable enforced rule, met or not, for listing them one by one.
+  rules: { teams: { id: string; name: string }[]; met: boolean }[];
 };
 
 // ANY team within a rule satisfies it; EVERY rule must be satisfied.
@@ -480,24 +482,22 @@ export function assessRequiredApproverTeams({
       ),
   );
 
-  const unmet: { id: string; name: string }[][] = [];
-  for (const set of effective) {
-    const required = [...set];
-    if (required.some((teamId) => approverTeamIds.has(teamId))) continue;
-    unmet.push(
-      required
+  // A rule naming only deleted teams can be neither satisfied nor explained.
+  const listed = effective
+    .map((set) => ({
+      teams: [...set]
         .map((id) => byId.get(id))
         .filter((t): t is { id: string; name: string } => !!t)
         .map((t) => ({ id: t.id, name: t.name })),
-    );
-  }
-
-  // A rule naming only deleted teams can be neither satisfied nor explained.
-  const actionable = unmet.filter((teamList) => teamList.length > 0);
+      met: [...set].some((teamId) => approverTeamIds.has(teamId)),
+    }))
+    .filter((rule) => rule.teams.length > 0);
+  const unmet = listed.filter((r) => !r.met).map((r) => r.teams);
   return {
-    satisfied: actionable.length === 0,
-    unmet: actionable,
+    satisfied: unmet.length === 0,
+    unmet,
     enforcedTeamIds: effective.map((set) => [...set]),
+    rules: listed,
   };
 }
 
@@ -674,5 +674,6 @@ export function assessRequiredApproverTeamsByProject({
     satisfied: results.every((r) => r.satisfied),
     unmet: results.flatMap((r) => r.unmet),
     enforcedTeamIds: results.flatMap((r) => r.enforcedTeamIds),
+    rules: results.flatMap((r) => r.rules),
   };
 }
