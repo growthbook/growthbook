@@ -20,6 +20,7 @@ import Text from "@/ui/Text";
 import TagsInput from "@/components/Tags/TagsInput";
 import Field from "@/components/Forms/Field";
 import MultiSelectField from "@/ui/MultiSelectField";
+import { DocLink } from "@/components/DocLink";
 
 type SlackIntegrationAddEditModalProps = {
   projects: {
@@ -105,14 +106,7 @@ export const SlackIntegrationAddEditModal: FC<
         {error ? <Callout status="error">{error}</Callout> : null}
         <Text as="p" mb="0">
           Create an app in Slack and add the information here. For help, please{" "}
-          <a
-            target="_blank"
-            rel="noreferrer noopener"
-            href="https://docs.growthbook.io/integrations/slack"
-          >
-            see the documentation
-          </a>
-          .
+          <DocLink docSection="slack">see the documentation</DocLink>.
         </Text>
         <Field
           containerStyle={flush}

@@ -8,6 +8,7 @@ import { pValueFormatter } from "@/services/experiments";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
+import { DocLink } from "@/components/DocLink";
 import Link from "@/ui/Link";
 import { ExperimentTab } from "./TabbedPage";
 import { useSnapshot } from "./SnapshotProvider";
@@ -146,13 +147,9 @@ const SRMWarning: FC<{
                     </li>
                   </ul>
                   <p style={{ marginBottom: 0 }}>
-                    <a
-                      target="_blank"
-                      rel="noreferrer"
-                      href="https://docs.growthbook.io/kb/experiments/troubleshooting-experiments"
-                    >
+                    <DocLink docSection="troubleshootingExperiments">
                       Read about troubleshooting experiments in our docs
-                    </a>
+                    </DocLink>
                   </p>
                 </Box>
               </>
