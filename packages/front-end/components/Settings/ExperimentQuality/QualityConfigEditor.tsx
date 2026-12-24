@@ -1,5 +1,5 @@
 import React, { ReactNode, useId } from "react";
-import { Box, Flex } from "@radix-ui/themes";
+import { Box, Flex, IconButton } from "@radix-ui/themes";
 import { PiPlus, PiTrash } from "react-icons/pi";
 import {
   EXPERIMENT_QUALITY_CHECKS,
@@ -16,7 +16,6 @@ import {
 } from "shared/validators";
 import isEqual from "lodash/isEqual";
 import Badge from "@/ui/Badge";
-import Button from "@/ui/Button";
 import Checkbox from "@/ui/Checkbox";
 import LabelWithHelp from "@/ui/LabelWithHelp";
 import Tooltip from "@/ui/Tooltip";
@@ -424,16 +423,16 @@ function SectionCard({
                   />
                   {!readOnly ? (
                     <Tooltip content="Remove this custom check">
-                      <Button
+                      <IconButton
                         variant="ghost"
-                        size="sm"
+                        color="gray"
                         aria-label={`Remove ${custom.name.trim() || "custom check"}`}
                         onClick={() =>
                           setDraft(removeCustomCheck(draft, custom.id))
                         }
                       >
                         <PiTrash />
-                      </Button>
+                      </IconButton>
                     </Tooltip>
                   ) : null}
                 </Flex>
