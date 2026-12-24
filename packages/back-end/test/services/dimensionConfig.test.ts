@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import type { Request } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
+import { getPostStratificationOrder } from "shared/experiments";
 import { getRolePermissions } from "shared/permissions";
 import type { DimensionValuesUpdate } from "shared/validators";
 import { ReqContextClass } from "back-end/src/services/context";
@@ -8,7 +9,9 @@ import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { findDimensionsByDataSource } from "back-end/src/models/DimensionModel";
 import {
   getDimensionValues,
+  planExposureDimensionSettings,
   saveDimensionConfig,
+  savePostStratification,
   saveDimensionValues,
 } from "back-end/src/services/dimensions";
 import { setupApp } from "../api/api.setup";
@@ -127,6 +130,43 @@ async function save(
   const datasource = await getDataSourceById(context, DS_ID);
   if (!datasource) throw new Error("seed missing");
   return saveDimensionConfig(context, datasource, settings);
+}
+
+async function savePostStrat(
+  role: Role,
+  dimensions: string[],
+  {
+    projectRole,
+    expectedPrecompute = [],
+  }: { projectRole?: string; expectedPrecompute?: string[] } = {},
+) {
+  const context = makeContext(role, projectRole);
+  const datasource = await getDataSourceById(context, DS_ID);
+  if (!datasource) throw new Error("seed missing");
+  return savePostStratification(
+    context,
+    datasource,
+    [{ id: "q1", dimensions }],
+    expectedPrecompute,
+  );
+}
+
+async function storedList(index = 0) {
+  return (await stored()).read?.queries?.exposure?.[index]
+    .postStratificationDimensions;
+}
+
+async function giveBrowserValues() {
+  await datasources().updateOne(
+    { id: DS_ID },
+    {
+      $set: {
+        "settings.queries.exposure.0.dimensionMetadata.1.specifiedSlices": [
+          "Chrome",
+        ],
+      },
+    },
+  );
 }
 
 async function stored() {
@@ -393,6 +433,176 @@ describe("saveDimensionValues", () => {
   });
 });
 
+describe("savePostStratification", () => {
+  it("saves the order and confirms the settings", async () => {
+    await seed({ sqlPrecomputed: [] });
+    await giveBrowserValues();
+
+    await savePostStrat("admin", ["exp:browser", "exp:country"]);
+
+    expect((await stored()).read?.exposureDimensionSettingsConfirmed).toBe(
+      true,
+    );
+    expect(await storedList()).toEqual(["exp:browser", "exp:country"]);
+
+    await savePostStrat("admin", ["exp:country", "exp:browser"]);
+
+    expect(await storedList()).toEqual(["exp:country", "exp:browser"]);
+  });
+
+  it("keeps the order experiments run for assignment queries the first save doesn't list", async () => {
+    await seed({ sqlPrecomputed: [] });
+    await giveBrowserValues();
+    const [q1] =
+      (await datasources().findOne({ id: DS_ID }))?.settings.queries.exposure ??
+      [];
+    // Its values are in the opposite order to its columns
+    const dimensionMetadata = [...q1.dimensionMetadata].reverse();
+    await datasources().updateOne(
+      { id: DS_ID },
+      {
+        $set: {
+          "settings.queries.exposure": [
+            q1,
+            { ...q1, id: "q2", dimensionMetadata },
+          ],
+        },
+      },
+    );
+    const experimentOrder = async () => {
+      const settings = (await getDataSourceById(makeContext("admin"), DS_ID))
+        ?.settings;
+      const exposureQuery = settings?.queries?.exposure?.[1];
+      if (!settings || !exposureQuery) throw new Error("seed missing");
+      return planExposureDimensionSettings({
+        settings,
+        exposureQuery,
+        dimensionsWithSlices: getPostStratificationOrder({}, exposureQuery),
+        nVariations: 2,
+      }).postStratification.map((d) => d.id);
+    };
+    expect(await experimentOrder()).toEqual(["browser", "country"]);
+
+    await savePostStrat("admin", ["exp:browser", "exp:country"]);
+
+    expect(await experimentOrder()).toEqual(["browser", "country"]);
+  });
+
+  it("turns pre-compute on without changing assignment queries that aren't listed", async () => {
+    await seed({ sqlPrecomputed: [], projects: ["p1"] });
+    await giveBrowserValues();
+    const [q1] =
+      (await datasources().findOne({ id: DS_ID }))?.settings.queries.exposure ??
+      [];
+    const q2List = ["exp:removed", "exp:country"];
+    await datasources().updateOne(
+      { id: DS_ID },
+      {
+        $set: {
+          "settings.exposureDimensionSettingsConfirmed": true,
+          "settings.exposureDimensionSettings": [
+            { dimension: "exp:country", precompute: true },
+          ],
+          "settings.queries.exposure": [
+            {
+              ...q1,
+              projects: [],
+              postStratificationDimensions: ["exp:country"],
+            },
+            { ...q1, id: "q2", postStratificationDimensions: q2List },
+          ],
+        },
+      },
+    );
+
+    await savePostStrat("admin", ["exp:browser", "exp:country"], {
+      projectRole: "readonly",
+      expectedPrecompute: ["exp:browser"],
+    });
+
+    expect(await storedList()).toEqual(["exp:browser", "exp:country"]);
+    expect(await storedList(1)).toEqual(q2List);
+    expect((await stored()).read?.exposureDimensionSettings).toEqual([
+      { dimension: "exp:country", precompute: true },
+      { dimension: "exp:browser", precompute: true },
+    ]);
+  });
+
+  it("refuses dimensions that can't be used", async () => {
+    await seed({ sqlPrecomputed: [] });
+    await save("admin", [{ dimension: "exp:country", precompute: false }]);
+
+    await expect(savePostStrat("admin", ["exp:country"])).rejects.toThrow(
+      "country isn't pre-computed",
+    );
+    await expect(savePostStrat("admin", ["exp:browser"])).rejects.toThrow(
+      "browser has no values in the Users assignment query",
+    );
+    await expect(
+      savePostStrat("admin", ["exp:country", "exp:country"]),
+    ).rejects.toThrow("country is listed more than once");
+    expect(await storedList()).toEqual([]);
+  });
+
+  it("keeps a listed dimension that isn't flagged", async () => {
+    await seed({ sqlPrecomputed: [] });
+    await giveBrowserValues();
+    await savePostStrat("admin", ["exp:country", "exp:browser"]);
+    await datasources().updateOne(
+      { id: DS_ID },
+      {
+        $set: {
+          "settings.exposureDimensionSettings": [
+            { dimension: "exp:country", precompute: true },
+          ],
+        },
+      },
+    );
+
+    await savePostStrat("admin", ["exp:browser", "exp:country"]);
+
+    expect(await storedList()).toEqual(["exp:browser", "exp:country"]);
+  });
+
+  it("needs permission on the assignment query", async () => {
+    await seed({ sqlPrecomputed: [], projects: ["p1"] });
+    await giveBrowserValues();
+
+    await expect(
+      savePostStrat("admin", ["exp:browser", "exp:country"], {
+        projectRole: "readonly",
+      }),
+    ).rejects.toThrow("You do not have permission");
+  });
+
+  it("needs the Data Source's permission only to confirm the settings or turn pre-compute on", async () => {
+    await seed({ sqlPrecomputed: [], projects: ["p1"] });
+    await giveBrowserValues();
+    const asProjectAdmin = (
+      dimensions: string[],
+      expectedPrecompute?: string[],
+    ) =>
+      savePostStrat("engineer", dimensions, {
+        projectRole: "admin",
+        expectedPrecompute,
+      });
+
+    await expect(
+      asProjectAdmin(["exp:browser", "exp:country"]),
+    ).rejects.toThrow("You do not have permission");
+
+    await savePostStrat("admin", ["exp:country", "exp:browser"]);
+    await asProjectAdmin(["exp:browser", "exp:country"]);
+    expect(await storedList()).toEqual(["exp:browser", "exp:country"]);
+
+    await save("admin", [{ dimension: "exp:browser", precompute: false }]);
+    await expect(
+      asProjectAdmin(["exp:browser", "exp:country"], ["exp:browser"]),
+    ).rejects.toThrow("You do not have permission");
+    expect(await storedList()).toEqual(["exp:country"]);
+  });
+});
+
 describe("dimension values runs", () => {
   it("saves a finished refresh only with the values, to Top Values exposure dimensions", async () => {
     await seedValues();
@@ -489,6 +699,33 @@ describe("dimension values runs", () => {
     const [query] = await getDimensionValues(context, datasource, {});
 
     expect(query.latestRun).toMatchObject({ id: "run2", status: "failed" });
+  });
+
+  it("reports a finished refresh that found no traffic", async () => {
+    await seedValues();
+    await dimensionSlices().insertOne({
+      id: "run2",
+      organization: ORG_ID,
+      datasource: DS_ID,
+      exposureQueryId: "q1",
+      runStarted: new Date("2026-12-02"),
+      error: "",
+      queries: [
+        { query: "qry_2", status: "succeeded", name: "dimensionSlices" },
+      ],
+      results: [],
+    });
+    const context = makeContext("admin");
+    const datasource = await getDataSourceById(context, DS_ID);
+    if (!datasource) throw new Error("seed missing");
+
+    const [query] = await getDimensionValues(context, datasource, {});
+
+    expect(query.latestRun).toMatchObject({
+      id: "run2",
+      status: "succeeded",
+      noTraffic: true,
+    });
   });
 
   it("reads values with their traffic and the latest run", async () => {

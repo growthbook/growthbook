@@ -1,0 +1,16 @@
+.section {
+  font-variant-numeric: tabular-nums;
+}
+
+.cellUsage {
+  white-space: nowrap;
+}
+
+.overLimit {
+  color: var(--amber-11);
+  font-weight: 500;
+}
+
+.unavailableHandle {
+  cursor: not-allowed;
+}

@@ -79,7 +79,33 @@ export function usePrecomputeAccess(
   };
 }
 
-function getDimensionDetailPath(
+export function PrecomputeUnavailableCallout({
+  hasPrecomputeFeature,
+}: {
+  hasPrecomputeFeature: boolean;
+}) {
+  return hasPrecomputeFeature ? (
+    <Callout status="info">
+      Pre-computed dimensions are turned off for your organization.{" "}
+      <Link href="/settings">Change it in General Settings</Link>
+    </Callout>
+  ) : (
+    <PremiumCallout
+      commercialFeature="precomputed-dimensions"
+      id="dimension-detail-precompute"
+      docSection="dimensions"
+    >
+      Pre-compute dimensions so their results are ready on every experiment
+      update.
+    </PremiumCallout>
+  );
+}
+
+export function getPostStratificationPath(datasourceId: string): string {
+  return `/dimensions/${encodeURIComponent(datasourceId)}/post-stratification`;
+}
+
+export function getDimensionDetailPath(
   datasourceId: string,
   dimension: string,
 ): string {
@@ -92,7 +118,8 @@ const TYPE_LABELS: Record<DimensionConfigRow["type"], string> = {
 };
 
 const MAX_LISTED_QUERIES = 3;
-const SQL_PRECOMPUTE_PAUSED =
+const MAX_CALLOUT_NAMES = 2;
+export const SQL_PRECOMPUTE_PAUSED =
   "No longer pre-computed because Pipeline Mode is off. Turn it back on to pre-compute this dimension.";
 
 type ListRow = PrecomputeRow & { id: string };
@@ -296,8 +323,7 @@ export default function DimensionsList() {
             </Heading>
             <Text as="div" color="text-low">
               Experiment unit properties, like country or browser, that
-              experiment results can be broken down by. Pre-computed dimensions
-              are ready on every results update.{" "}
+              experiment results can be broken down by.{" "}
               {!isManagedWarehouse &&
                 "Add Exposure Dimensions as columns in your assignment queries. "}
               <DocLink docSection="dimensions">View docs</DocLink>
@@ -324,6 +350,15 @@ export default function DimensionsList() {
                 {canEditPrecompute && (
                   <DropdownMenuItem onClick={() => setEditingPrecompute(true)}>
                     Edit Pre-Compute
+                  </DropdownMenuItem>
+                )}
+                {canEditPrecompute && exposureQueries.length > 0 && (
+                  <DropdownMenuItem
+                    onClick={() => {
+                      router.push(getPostStratificationPath(datasource.id));
+                    }}
+                  >
+                    Edit Post-Stratification
                   </DropdownMenuItem>
                 )}
                 {canEditPipeline && (
@@ -355,7 +390,6 @@ export default function DimensionsList() {
                   datasource,
                 ) ? (
                 <LinkButton
-                  variant="outline"
                   href={`/datasources/${datasource.id}#${EAQ_ANCHOR_ID}`}
                 >
                   Edit assignment queries
@@ -363,9 +397,7 @@ export default function DimensionsList() {
               ) : (
                 <Tooltip content="You don't have permission to edit this Data Source's assignment queries.">
                   <Flex display="inline-flex" tabIndex={0}>
-                    <Button variant="outline" disabled>
-                      Edit assignment queries
-                    </Button>
+                    <Button disabled>Edit assignment queries</Button>
                   </Flex>
                 </Tooltip>
               )
@@ -413,15 +445,18 @@ export default function DimensionsList() {
             )}
             {!precomputeOffForOrg && overBudget.length > 0 && (
               <Callout status="warning">
-                <NameList names={overBudget.map((r) => r.name)} />
+                <NameList
+                  names={overBudget.map((r) => r.name)}
+                  max={MAX_CALLOUT_NAMES}
+                />
                 {overBudget.length === 1 ? " has" : " have"} too many values to
                 post-stratify alongside your other dimensions in some assignment
-                queries, so experiments using those queries don&apos;t
-                post-stratify by {overBudget.length === 1 ? "it" : "them"}. To
-                make room, turn off pre-compute for another dimension or reduce{" "}
-                {overBudget.length === 1 ? "its" : "their"} values.{" "}
+                queries.{" "}
+                <Link href={getPostStratificationPath(datasource.id)}>
+                  Reorder dimensions
+                </Link>{" "}
                 <Tooltip
-                  content={`Post-stratification is limited to ${MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()} cells: the number of values of each dimension (plus one for other values) multiplied together, times the number of variations. This assumes 2 variations, so experiments with more fit fewer dimensions. When dimensions don't all fit, the ones listed last in the assignment query are dropped first.`}
+                  content={`${overBudget.length > MAX_CALLOUT_NAMES ? `Too many values: ${overBudget.map((r) => r.name).join(", ")}. ` : ""}Post-stratification is limited to ${MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()} cells: the number of values of each dimension (plus one for other values) multiplied together, times the number of variations. This assumes 2 variations, so experiments with more fit fewer dimensions. When dimensions don't all fit, the ones last in the post-stratification order are dropped first.`}
                 >
                   <span
                     tabIndex={0}
@@ -481,18 +516,14 @@ export default function DimensionsList() {
                 {items.map((row) => (
                   <TableRow key={row.id}>
                     <TableCell>
-                      {row.type === "exposure" ? (
-                        <Link
-                          href={getDimensionDetailPath(
-                            datasource.id,
-                            row.dimension,
-                          )}
-                        >
-                          <TruncatedText text={row.name} maxWidth={320} />
-                        </Link>
-                      ) : (
+                      <Link
+                        href={getDimensionDetailPath(
+                          datasource.id,
+                          row.dimension,
+                        )}
+                      >
                         <TruncatedText text={row.name} maxWidth={320} />
-                      )}
+                      </Link>
                     </TableCell>
                     <TableCell>{row.typeLabel}</TableCell>
                     <TableCell>
@@ -651,15 +682,24 @@ function RowActions({
   );
 }
 
-function NameList({ names }: { names: string[] }) {
+function NameList({
+  names,
+  max = Infinity,
+}: {
+  names: string[];
+  max?: number;
+}) {
+  const shown = names.length > max ? names.slice(0, max) : names;
+  const more = names.length - shown.length;
   return (
     <>
-      {names.map((name, i) => (
+      {shown.map((name, i) => (
         <Fragment key={name}>
-          {i > 0 && (i === names.length - 1 ? " and " : ", ")}
+          {i > 0 && (i === shown.length - 1 && !more ? " and " : ", ")}
           <Text weight="semibold">{name}</Text>
         </Fragment>
       ))}
+      {more > 0 && ` and ${more} more`}
     </>
   );
 }

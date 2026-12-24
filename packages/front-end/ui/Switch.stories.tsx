@@ -78,6 +78,21 @@ export default function SwitchStories() {
           </Flex>
         </Flex>
         <Flex direction="column" gap="2">
+          &rarr; Disabled, with the reason on hover (disabledMessage)
+          <Flex direction="column" gap="4">
+            <Switch
+              disabled
+              disabledMessage="You don't have permission to change this setting."
+              label="Label"
+            />
+            <Switch
+              disabled
+              disabledMessage="You don't have permission to change this setting."
+              ariaLabel="Enable in production"
+            />
+          </Flex>
+        </Flex>
+        <Flex direction="column" gap="2">
           &rarr; No label, named for screen readers (ariaLabel)
           <Flex direction="column" gap="4">
             <Switch

@@ -31,11 +31,13 @@ import Table, {
   TableHeader,
   TableRow,
 } from "@/ui/Table";
+import DimensionNames from "./DimensionNames";
 import IdentifierTypeBadges from "./IdentifierTypeBadges";
+import useDiscardConfirm from "./useDiscardConfirm";
 import {
   DimensionConfigRow,
   getDimensionConfigRows,
-  getPrecomputeCoverage,
+  getSeparateExposureQueryIds,
 } from "./dimensionConfigRows";
 
 export type PrecomputeRow = DimensionConfigRow & {
@@ -101,6 +103,59 @@ export function getExposureDimensionPrecomputeDisabledReason({
   return "Turn on incremental refresh for this Data Source to pre-compute dimensions without values.";
 }
 
+export function getManagedDimensionReason({
+  managedBy,
+}: Pick<DimensionInterface, "managedBy">): string | null {
+  return managedBy
+    ? `This dimension is managed by ${managedBy === "config" ? "config.yml" : "the API"}.`
+    : null;
+}
+
+export function getSqlDimensionPrecomputeDisabledReason({
+  dimension,
+  checked,
+  datasource,
+  canUpdateDimension,
+  hasPipeline,
+  hasPipelineFeature,
+  precomputedOnType,
+  turnsOnAnotherOfType,
+}: {
+  dimension: DimensionInterface;
+  checked: boolean;
+  datasource: DataSourceInterfaceWithParams;
+  canUpdateDimension: boolean;
+  hasPipeline: boolean;
+  hasPipelineFeature: boolean;
+  precomputedOnType: number;
+  turnsOnAnotherOfType: boolean;
+}): string | null {
+  const managedReason = getManagedDimensionReason(dimension);
+  if (managedReason) return managedReason;
+  if (!canUpdateDimension) {
+    return "You don't have permission to edit this dimension.";
+  }
+  if (checked) return null;
+  // Restoring a saved dimension needs no pipeline
+  if (!dimension.precompute && !hasPipeline) {
+    if (!datasource.properties?.supportsWritingTables) {
+      return `${datasource.name} doesn't support Pipeline Mode, so its SQL Dimensions can't be pre-computed.`;
+    }
+    if (!hasPipelineFeature) {
+      return "Pre-computing SQL Dimensions needs Pipeline Mode, which your plan doesn't include.";
+    }
+    return "Turn on Pipeline Mode for this Data Source to pre-compute SQL Dimensions.";
+  }
+  // The server only counts the cap when a save turns a dimension on
+  if (
+    precomputedOnType >= MAX_PRECOMPUTED_UNIT_DIMENSIONS &&
+    (!dimension.precompute || turnsOnAnotherOfType)
+  ) {
+    return `Up to ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} SQL Dimensions on ${dimension.userIdType} can be pre-computed. Clear another one to pre-compute this one.`;
+  }
+  return null;
+}
+
 function getQueriesWithValues(
   row: Pick<DimensionConfigRow, "name" | "exposureQueryIds">,
   datasource: DataSourceInterfaceWithParams,
@@ -136,10 +191,7 @@ export default function EditPrecomputeModal({
   const { hasCommercialFeature } = useUser();
   const [draft, setDraft] = useState<Record<string, boolean>>({});
 
-  // Post-stratified dimensions are always pre-computed. Until
-  // post-stratification is managed on its own, the pre-compute flag also
-  // turns it on and off, so only columns post-stratified without the flag
-  // are locked here.
+  // Post-stratified dimensions are pre-computed even without the flag
   const isLocked = (r: PrecomputeRow) =>
     r.postStratifiedExposureQueryIds.length > 0 && !r.precompute;
   const postStratified = rows.filter(isLocked);
@@ -168,44 +220,35 @@ export default function EditPrecomputeModal({
     }
     const dimension = row.sqlDimension;
     if (!dimension) return null;
-    if (dimension.managedBy) {
-      return `This dimension is managed by ${dimension.managedBy === "config" ? "config.yml" : "the API"}.`;
-    }
-    if (!permissionsUtil.canUpdateDimension(dimension, dimension)) {
-      return "You don't have permission to edit this dimension.";
-    }
-    if (checked(row)) return null;
-    // Restoring a saved dimension needs no pipeline
-    if (!row.precompute && !hasPipeline) {
-      if (!datasource.properties?.supportsWritingTables) {
-        return `${datasource.name} doesn't support Pipeline Mode, so its SQL Dimensions can't be pre-computed.`;
-      }
-      if (!hasCommercialFeature("pipeline-mode")) {
-        return "Pre-computing SQL Dimensions needs Pipeline Mode, which your plan doesn't include.";
-      }
-      return "Turn on Pipeline Mode for this Data Source to pre-compute SQL Dimensions.";
-    }
-    // The server only counts the cap when a save turns a dimension on, so a
-    // saved one can be restored unless an unsaved one took its place.
-    const turnsOnAnother = rows.some(
-      (r) =>
-        r.sqlDimension?.userIdType === dimension.userIdType &&
-        !r.precompute &&
-        checked(r),
-    );
-    if (
-      (sqlCounts.get(dimension.userIdType) ?? 0) >=
-        MAX_PRECOMPUTED_UNIT_DIMENSIONS &&
-      (!row.precompute || turnsOnAnother)
-    ) {
-      return `Up to ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} SQL Dimensions on ${dimension.userIdType} can be pre-computed. Clear another one to pre-compute this one.`;
-    }
-    return null;
+    return getSqlDimensionPrecomputeDisabledReason({
+      dimension,
+      checked: checked(row),
+      datasource,
+      canUpdateDimension: permissionsUtil.canUpdateDimension(
+        dimension,
+        dimension,
+      ),
+      hasPipeline,
+      hasPipelineFeature: hasCommercialFeature("pipeline-mode"),
+      precomputedOnType: sqlCounts.get(dimension.userIdType) ?? 0,
+      turnsOnAnotherOfType: rows.some(
+        (r) =>
+          r.sqlDimension?.userIdType === dimension.userIdType &&
+          !r.precompute &&
+          checked(r),
+      ),
+    });
   };
 
   const changes = editable.filter(
     (r) => r.dimension in draft && draft[r.dimension] !== r.precompute,
   );
+  const { requestClose, markSaved, discardDialog } = useDiscardConfirm({
+    hasUnsavedChanges: changes.length > 0,
+    content: "Your pre-compute changes haven't been saved.",
+    close,
+  });
+
   const confirmed = editable.filter(
     (r) => gainsOnConfirm.includes(r.dimension) && checked(r),
   );
@@ -219,11 +262,16 @@ export default function EditPrecomputeModal({
       .filter((r) => !changes.includes(r))
       .map((r) => ({ dimension: r.dimension, precompute: true })),
   ];
+  const exposureSettings = dimensionSettings.filter((s) =>
+    rows.some((r) => r.dimension === s.dimension && r.type === "exposure"),
+  );
   const separateQueries = hasIncrementalRefresh
     ? getSeparateQueries({
-        settings: datasource.settings,
         rows,
-        dimensionSettings,
+        after: exposureSettings.length
+          ? applyDimensionConfigChanges(datasource.settings, exposureSettings)
+              .settings
+          : datasource.settings,
         checkedSql: rows.filter((r) => r.sqlDimension && checked(r)),
       })
     : [];
@@ -254,15 +302,17 @@ export default function EditPrecomputeModal({
       subheader="Pre-computed dimensions run with every experiment update, so their results load instantly."
       trackingEventModalType="edit-dimension-precompute"
       ctaEnabled={dimensionSettings.length > 0}
-      close={close}
+      close={requestClose}
       submit={async () => {
         await apiCall(`/datasource/${datasource.id}/dimension-config`, {
           method: "PUT",
           body: JSON.stringify({ dimensionSettings }),
         });
         await mutateDefinitions();
+        markSaved();
       }}
     >
+      {discardDialog}
       <Flex direction="column" gap="4">
         {postStratified.length > 0 && (
           <Frame px="3" py="3" mb="0">
@@ -290,7 +340,7 @@ export default function EditPrecomputeModal({
           <Table variant="list" stickyHeader={false} roundedCorners>
             <TableHeader>
               <TableRow>
-                <TableColumnHeader style={{ width: 44 }}>
+                <TableColumnHeader width="44px">
                   <VisuallyHidden>Pre-compute</VisuallyHidden>
                 </TableColumnHeader>
                 <TableColumnHeader>Dimension</TableColumnHeader>
@@ -352,13 +402,15 @@ export default function EditPrecomputeModal({
           />
         )}
         {stopsPostStratification.length > 0 && (
-          <Callout status="warning">
+          <Callout status="warning" size="sm">
             Turning off pre-compute for{" "}
             {stopsPostStratification.map((r, i) => (
               <Fragment key={r.dimension}>
                 {i > 0 &&
                   (i === stopsPostStratification.length - 1 ? " and " : ", ")}
-                <Text weight="semibold">{r.name}</Text>
+                <Text size="sm" weight="semibold">
+                  {r.name}
+                </Text>
                 {r.postStratifiedExposureQueryIds.length <
                   r.exposureQueryIds.length &&
                   ` (${r.postStratifiedExposureQueryIds.map(queryName).join(", ")})`}
@@ -370,13 +422,11 @@ export default function EditPrecomputeModal({
           </Callout>
         )}
         {partlyPrecomputed.length > 0 && (
-          <Callout status="warning">
-            {partlyPrecomputed.map((r, i) => (
-              <Fragment key={r.dimension}>
-                {i > 0 && (i === partlyPrecomputed.length - 1 ? " and " : ", ")}
-                <Text weight="semibold">{r.name}</Text>
-              </Fragment>
-            ))}{" "}
+          <Callout status="warning" size="sm">
+            <DimensionNames
+              names={partlyPrecomputed.map((r) => r.name)}
+              size="sm"
+            />{" "}
             will only be pre-computed in assignment queries that have values for{" "}
             {partlyPrecomputed.length === 1 ? "it" : "them"}.{" "}
             {!datasource.properties?.supportsWritingTables
@@ -391,35 +441,20 @@ export default function EditPrecomputeModal({
   );
 }
 
-// On incremental refresh, a pre-computed dimension that isn't post-stratified
-// runs as its own warehouse query on every experiment update.
 export function getSeparateQueries({
-  settings,
   rows,
-  dimensionSettings,
+  after,
   checkedSql,
 }: {
-  settings: DataSourceSettings;
   rows: DimensionConfigRow[];
-  dimensionSettings: { dimension: string; precompute: boolean }[];
+  after: DataSourceSettings;
   checkedSql: DimensionConfigRow[];
 }): DimensionConfigRow[] {
-  const exposureSettings = dimensionSettings.filter((s) =>
-    rows.some((r) => r.dimension === s.dimension && r.type === "exposure"),
-  );
-  const after = exposureSettings.length
-    ? applyDimensionConfigChanges(settings, exposureSettings).settings
-    : settings;
   const afterRows = getDimensionConfigRows({ settings: after, dimensions: [] });
   const exposure = rows.filter((row) => {
     const afterRow = afterRows.find((r) => r.dimension === row.dimension);
-    if (row.type !== "exposure" || !afterRow?.precompute) return false;
-    return getPrecomputeCoverage({
-      row: afterRow,
-      settings: after,
-      hasIncrementalRefresh: true,
-    }).precomputed.some(
-      (id) => !afterRow.postStratifiedExposureQueryIds.includes(id),
+    return (
+      !!afterRow && getSeparateExposureQueryIds(afterRow, after).length > 0
     );
   });
   return [...exposure, ...checkedSql];
@@ -433,20 +468,14 @@ export function SeparateQueriesWarning({
   savePrecomputesMore: boolean;
 }) {
   return (
-    <Callout status="warning">
+    <Callout status="warning" size="sm">
       {savePrecomputesMore &&
         "Saving will pre-compute more dimensions as GrowthBook moves to a consolidated dimension update model. "}
       {rows.length === 1
         ? "Pre-computing the following dimension will run a separate query"
         : "Pre-computing the following dimensions will run separate queries"}{" "}
       on every experiment update, which may add to your warehouse costs:{" "}
-      {rows.map((row, i) => (
-        <Fragment key={row.dimension}>
-          {i > 0 && (i === rows.length - 1 ? " and " : ", ")}
-          <Text weight="semibold">{row.name}</Text>
-        </Fragment>
-      ))}
-      .
+      <DimensionNames names={rows.map((r) => r.name)} size="sm" />.
     </Callout>
   );
 }
