@@ -30,22 +30,15 @@ import SortedTags from "@/components/Tags/SortedTags";
 import Markdown from "@/components/Markdown/Markdown";
 import Link from "@/ui/Link";
 import { TruncateMiddleWithTooltip } from "@/ui/TruncateMiddleWithTooltip";
-import Table, {
-  TableHeader,
-  TableBody,
-  TableRow,
-  TableColumnHeader,
-  TableCell,
-} from "@/ui/Table";
+import Table, { TableHeader, TableBody, TableRow, TableCell } from "@/ui/Table";
 import Heading from "@/ui/Heading";
 import ColumnSettingsButton from "@/ui/ColumnSettingsButton";
-import { useTableColumns } from "@/hooks/useTableColumns";
 import {
-  columnWidthBounds,
-  ResolvedTableColumn,
-  TableColumnDef,
-} from "@/services/tableColumns";
-import ColumnResizeHandle from "@/ui/ColumnResizeHandle";
+  TableColumnLayoutState,
+  useTableColumnLayout,
+  useTableColumns,
+} from "@/hooks/useTableColumns";
+import { isColumnVisible, TableColumnDef } from "@/services/tableColumns";
 import { useCustomFields } from "@/hooks/useCustomFields";
 import { useUser } from "@/services/UserContext";
 import {
@@ -70,6 +63,9 @@ const RESERVED_FILTER_KEYS = new Set([
 ]);
 
 const PAGE_SIZE = 10;
+
+// Shared with the fetch check, so both agree on the column's visibility.
+const USED_IN_COLUMN = { id: "usedIn" };
 
 // Rough char budget for a column of `width` px. Only settles after a resize
 // commits, which is why it takes the committed width rather than a live one.
@@ -341,17 +337,6 @@ function buildAttributeColumns<T extends SDKAttribute>({
     })),
     ...extraColumns,
     {
-      // The one column that absorbs leftover width, so a resize elsewhere
-      // only moves the columns to its right. Renders nothing.
-      id: "spacer",
-      label: "",
-      header: null,
-      locked: true,
-      resizable: false,
-      minWidth: 0,
-      render: () => null,
-    },
-    {
       id: "actions",
       label: "Row actions",
       header: null,
@@ -375,16 +360,16 @@ function buildAttributeColumns<T extends SDKAttribute>({
   ];
 }
 
-// Column order, visibility and width are saved per table under `storageKey`.
+// Column order, visibility and width are saved per table under its `layout`.
 function AttributeColumnsTable<T extends SDKAttribute>({
-  storageKey,
+  layout,
   columnDefs,
   rows,
   SortableHeader,
   emptyMessage,
   note,
 }: {
-  storageKey: string;
+  layout: TableColumnLayoutState;
   columnDefs: TableColumnDef<T>[];
   rows: T[];
   SortableHeader: SearchReturn<T>["SortableTableColumnHeader"];
@@ -392,114 +377,36 @@ function AttributeColumnsTable<T extends SDKAttribute>({
   note: string;
 }) {
   const {
-    columns,
     visibleColumns,
     colSpan,
-    hiddenCount,
-    isCustomized,
-    applySettings,
-    setWidth,
-    reset,
-    colRefs,
-    minTableWidth,
+    tableProps,
+    settingsProps,
+    renderHeaderCell,
+    renderCell,
     ColGroup,
-  } = useTableColumns({ storageKey, columns: columnDefs });
-
-  // Lives in the empty row-actions header rather than the filter toolbar, which
-  // is for data filters.
-  const columnSettings = (
-    <Flex justify="center">
-      <ColumnSettingsButton
-        columns={columns
-          // Locked columns can't be hidden or moved, so listing them is noise.
-          .filter((c) => !c.locked)
-          .map((c) => ({
-            id: c.id,
-            label: c.label,
-            visible: c.visible,
-            alwaysVisible: c.hideable === false,
-          }))}
-        hiddenCount={hiddenCount}
-        canReset={isCustomized}
-        onReset={reset}
-        onChange={applySettings}
-        note={note}
-      />
-    </Flex>
-  );
-
-  const renderHeader = (col: ResolvedTableColumn<T>) =>
-    col.id === "actions"
-      ? columnSettings
-      : col.header !== undefined
-        ? col.header
-        : col.label;
-
-  const renderResizeHandle = (col: ResolvedTableColumn<T>) => {
-    if (col.resizable === false) return null;
-    const { min, max } = columnWidthBounds(col);
-    return (
-      <ColumnResizeHandle
-        label={col.label}
-        width={col.width}
-        minWidth={min}
-        maxWidth={max}
-        onCommit={(w) => setWidth(col.id, w)}
-        setLiveWidth={(w) => {
-          const el = colRefs.current.get(col.id);
-          if (!el) return;
-          el.style.width = `${w}px`;
-          // Move the floor with the drag, or the auto column squeezes mid-drag
-          // and snaps back to its minimum on release.
-          const committed = col.width ?? columnWidthBounds(col).min;
-          el.closest<HTMLElement>("[data-table-list]")?.style.setProperty(
-            "--table-min-width",
-            `${minTableWidth - committed + w}px`,
-          );
-        }}
-      />
-    );
-  };
+  } = useTableColumns({ layout, columns: columnDefs, SortableHeader });
 
   return (
     <Table
       variant="list"
       stickyHeader
       roundedCorners
-      layout="fixed"
-      scrollX
       stickyLastColumn
-      minTableWidth={minTableWidth}
+      {...tableProps}
     >
       <ColGroup />
       <TableHeader>
         <TableRow>
           {visibleColumns.map((col) =>
-            col.sortField ? (
-              <SortableHeader
-                key={col.id}
-                field={col.sortField}
-                className={col.headerProps?.className}
-                style={{
-                  textAlign: col.align,
-                  ...col.headerProps?.style,
-                }}
-                endAdornment={renderResizeHandle(col)}
-              >
-                {renderHeader(col)}
-              </SortableHeader>
-            ) : (
-              <TableColumnHeader
-                key={col.id}
-                className={col.headerProps?.className}
-                style={{
-                  textAlign: col.align,
-                  ...col.headerProps?.style,
-                }}
-              >
-                {renderHeader(col)}
-                {renderResizeHandle(col)}
-              </TableColumnHeader>
+            renderHeaderCell(
+              col,
+              // Lives in the empty row-actions header rather than the filter
+              // toolbar, which is for data filters.
+              col.id === "actions" ? (
+                <Flex justify="center">
+                  <ColumnSettingsButton {...settingsProps} note={note} />
+                </Flex>
+              ) : undefined,
             ),
           )}
         </TableRow>
@@ -507,14 +414,7 @@ function AttributeColumnsTable<T extends SDKAttribute>({
       <TableBody>
         {rows.map((v) => (
           <TableRow key={v.property} align="start">
-            {visibleColumns.map((col) => {
-              const { className, style } = col.cellProps?.(v) ?? {};
-              return (
-                <TableCell key={col.id} className={className} style={style}>
-                  {col.render(v, col.width)}
-                </TableCell>
-              );
-            })}
+            {visibleColumns.map((col) => renderCell(col, v))}
           </TableRow>
         ))}
         {!rows.length && emptyMessage && (
@@ -682,8 +582,12 @@ const FeatureAttributesPage = (): React.ReactElement => {
     );
   }, [syntaxFilters]);
 
+  const attributeLayout = useTableColumnLayout("attributes");
+  const identifierLayout = useTableColumnLayout("identifiers");
+  // Used in is the table's one expensive fetch; skip it while the column is hidden.
+  const showUsedIn = isColumnVisible(identifierLayout.layout, USED_IN_COLUMN);
   const { references: identifierReferences } = useAttributeReferences(
-    identifiers.map((i) => i.property),
+    showUsedIn ? identifiers.map((i) => i.property) : [],
   );
   // Separate from the attributes search, which only filters that table.
   const [showArchivedIdentifiers, setShowArchivedIdentifiers] = useState(false);
@@ -777,7 +681,7 @@ const FeatureAttributesPage = (): React.ReactElement => {
         onEdit: (v) => setIdentifierModal({ existing: v }),
         extraColumns: [
           {
-            id: "usedIn",
+            ...USED_IN_COLUMN,
             label: "Used in",
             sortField: "usedIn",
             defaultWidth: 130,
@@ -855,7 +759,7 @@ const FeatureAttributesPage = (): React.ReactElement => {
                   />
                 </Flex>
                 <AttributeColumnsTable
-                  storageKey="identifiers"
+                  layout={identifierLayout}
                   columnDefs={identifierColumns}
                   rows={pagedIdentifiers}
                   SortableHeader={SortableIdentifierHeader}
@@ -932,7 +836,7 @@ const FeatureAttributesPage = (): React.ReactElement => {
                   </Flex>
                 </Box>
                 <AttributeColumnsTable
-                  storageKey="attributes"
+                  layout={attributeLayout}
                   columnDefs={attributeColumns}
                   rows={filteredAttributes}
                   SortableHeader={SortableTableColumnHeader}

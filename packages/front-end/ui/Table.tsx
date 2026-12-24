@@ -53,6 +53,8 @@ export type TableProps = Omit<
    * the specified widths fill the container. `useTableColumns` computes this.
    */
   minTableWidth?: number;
+  /** From `useTableColumns`: cells clip at the column edge, except row actions. */
+  managedColumns?: boolean;
 };
 
 // A `scrollX` list table scrolls in its own ScrollArea, so its scrollbars
@@ -146,6 +148,7 @@ export default function Table({
   pinScrollbar,
   maxHeight,
   minTableWidth,
+  managedColumns,
   className,
   m,
   mx,
@@ -431,6 +434,7 @@ export default function Table({
           isScrollBox && stickyFirstColumn ? "true" : undefined
         }
         data-auto-scroll={autoScroll ? "true" : undefined}
+        data-managed-columns={managedColumns ? "true" : undefined}
       >
         {tableElement}
       </Box>
