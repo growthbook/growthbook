@@ -22,10 +22,20 @@ const PLOT_RIGHT = 16;
 const MAX_LANES = 10;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+// Buckets are UTC days and months, so label them in UTC
+function utcDay(d: Date, year = false): string {
+  return d.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    ...(year ? { year: "numeric" } : {}),
+    timeZone: "UTC",
+  });
+}
+
 function periodLabel(p: CounterfactualPoint): string {
-  const start = formatDate(p.date, "MMM d");
+  const start = utcDay(p.date);
   if (!p.end || p.end.getTime() - p.date.getTime() <= DAY_MS) return start;
-  return `${start} – ${formatDate(new Date(p.end.getTime() - 1), "MMM d")}`;
+  return `${start} – ${utcDay(new Date(p.end.getTime() - 1))}`;
 }
 
 export type ImpactLane = {
@@ -158,7 +168,7 @@ export default function ImpactChart({
           const p = points[params?.[0]?.dataIndex ?? 0];
           if (!p) return "";
           return [
-            `<strong>${formatDate(p.date, "MMM d, yyyy")}</strong>`,
+            `<strong>${utcDay(p.date, true)}</strong>`,
             `Actual: ${formatValue(p.actual)}`,
             `Without experiments: ${formatValue(p.without)}`,
           ].join("<br/>");

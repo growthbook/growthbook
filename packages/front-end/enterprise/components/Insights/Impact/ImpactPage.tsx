@@ -375,14 +375,15 @@ export default function ImpactPage() {
           title="Share this view"
           description="Anyone with access to this organization sees the same metric, dates and filters."
           trigger={
-            <Tooltip
-              content="Pick a metric to share this view."
-              enabled={!hasMetric}
-            >
-              <span tabIndex={hasMetric ? undefined : 0}>
-                <Button disabled={!hasMetric}>Share</Button>
-              </span>
-            </Tooltip>
+            hasMetric ? (
+              <Button>Share</Button>
+            ) : (
+              <Tooltip content="Pick a metric to share this view.">
+                <span tabIndex={0}>
+                  <Button disabled>Share</Button>
+                </span>
+              </Tooltip>
+            )
           }
         />
       </Flex>
