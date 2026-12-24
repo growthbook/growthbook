@@ -2,16 +2,51 @@ import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import type { Job } from "agenda";
 import {
+  getExperimentById,
   getExperimentsToUpdate,
   getExperimentsToUpdateLegacy,
 } from "back-end/src/models/ExperimentModel";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { updateSingleExperiment } from "back-end/src/jobs/updateExperimentResults";
+import { startResultsUpdate } from "back-end/src/services/experiments";
+import { logger } from "back-end/src/util/logger";
+import { snapshotFactory } from "back-end/test/factories/Snapshot.factory";
 
 jest.mock("back-end/src/models/DataSourceModel", () => ({
   ...jest.requireActual("back-end/src/models/DataSourceModel"),
   getDataSourceById: jest.fn(async () => null),
 }));
+// Resolved lazily: the real module is part of an import cycle with the mocks here.
+jest.mock("back-end/src/models/ExperimentModel", () => {
+  const getExperimentById = jest.fn((...args: unknown[]) =>
+    jest
+      .requireActual("back-end/src/models/ExperimentModel")
+      .getExperimentById(...args),
+  );
+  return new Proxy(
+    { __esModule: true, getExperimentById },
+    {
+      get: (target, key) =>
+        key in target
+          ? target[key as keyof typeof target]
+          : jest.requireActual("back-end/src/models/ExperimentModel")[key],
+    },
+  );
+});
+jest.mock("back-end/src/services/experiments", () => {
+  const startResultsUpdate = jest.fn(async () => {
+    throw new Error("startResultsUpdate called without a per-test mock");
+  });
+  return new Proxy(
+    { __esModule: true, startResultsUpdate },
+    {
+      get: (target, key) =>
+        key in target
+          ? target[key as keyof typeof target]
+          : jest.requireActual("back-end/src/services/experiments")[key],
+    },
+  );
+});
 jest.mock("back-end/src/util/logger", () => ({
   logger: {
     debug: jest.fn(),
@@ -405,5 +440,148 @@ describe("failing scheduled updates", () => {
 
     const doc = await experiments().findOne({ id: "exp_flaky" });
     expect(doc?.autoSnapshots).toBe(true);
+  });
+});
+
+describe("bandit refresh racing with edits", () => {
+  const condition = JSON.stringify({ country: "CA" });
+  const banditSnapshot = snapshotFactory.build({
+    banditResult: {
+      currentWeights: [0.5, 0.5],
+      updatedWeights: [0.3, 0.7],
+      reweight: true,
+    },
+  });
+
+  async function insertBandit(id: string) {
+    await experiments().insertOne({
+      ...running,
+      type: "multi-armed-bandit",
+      banditStage: "exploit",
+      banditBurnInValue: 1,
+      banditBurnInUnit: "days",
+      banditScheduleValue: 1,
+      banditScheduleUnit: "days",
+      dateCreated: new Date(),
+      dateUpdated: new Date(),
+      variations: running.variations.map((v) => ({ ...v, screenshots: [] })),
+      id,
+      nextSnapshotAttempt: new Date(Date.now() - 1000),
+    });
+  }
+
+  // `edit` runs while the warehouse queries are in flight.
+  function runWithEdit(edit: () => Promise<unknown>) {
+    jest.mocked(getDataSourceById).mockResolvedValueOnce(
+      // Only needs to be truthy; the query runner is mocked below.
+      { id: "ds_1" } as NonNullable<
+        Awaited<ReturnType<typeof getDataSourceById>>
+      >,
+    );
+    jest.mocked(startResultsUpdate).mockImplementationOnce(
+      async () =>
+        ({
+          model: banditSnapshot,
+          waitForResults: edit,
+        }) as unknown as Awaited<ReturnType<typeof startResultsUpdate>>,
+    );
+  }
+
+  it("keeps a condition saved during the analysis and still applies the bandit result", async () => {
+    await insertBandit("exp_race_condition");
+    // The user edits the active phase while the warehouse queries run.
+    runWithEdit(() =>
+      experiments().updateOne(
+        { id: "exp_race_condition" },
+        { $set: { "phases.0.condition": condition } },
+      ),
+    );
+
+    await updateSingleExperiment(jobFor("exp_race_condition"));
+
+    const doc = await experiments().findOne({ id: "exp_race_condition" });
+    expect(doc?.phases[0].condition).toBe(condition);
+    expect(doc?.phases[0].variationWeights).toEqual([0.3, 0.7]);
+    expect(doc?.phases[0].seed).toEqual(expect.any(String));
+    expect(doc?.phases[0].banditEvents).toHaveLength(1);
+  });
+
+  it("keeps an end date saved during the analysis", async () => {
+    await insertBandit("exp_race_end");
+    const dateEnded = new Date(Date.now() + HOUR);
+    runWithEdit(() =>
+      experiments().updateOne(
+        { id: "exp_race_end" },
+        { $set: { "phases.0.dateEnded": dateEnded } },
+      ),
+    );
+
+    await updateSingleExperiment(jobFor("exp_race_end"));
+
+    const doc = await experiments().findOne({ id: "exp_race_end" });
+    expect(doc?.phases[0].dateEnded).toEqual(dateEnded);
+    expect(doc?.phases[0].banditEvents).toHaveLength(1);
+  });
+
+  it("writes nothing when a phase was added during the analysis", async () => {
+    await insertBandit("exp_race_phase");
+    runWithEdit(() =>
+      experiments().updateOne(
+        { id: "exp_race_phase" },
+        {
+          $push: {
+            phases: { dateStarted: new Date(), variationWeights: [0.5, 0.5] },
+          } as never,
+        },
+      ),
+    );
+
+    await updateSingleExperiment(jobFor("exp_race_phase"));
+
+    const doc = await experiments().findOne({ id: "exp_race_phase" });
+    expect(doc?.phases).toHaveLength(2);
+    for (const phase of doc?.phases ?? []) {
+      expect(phase.variationWeights).toEqual([0.5, 0.5]);
+      expect(phase.banditEvents).toBeUndefined();
+    }
+  });
+
+  it("skips the write when the experiment changes after it was re-read", async () => {
+    await insertBandit("exp_race_cas");
+    runWithEdit(async () => undefined);
+    const actualGetById = jest.requireActual(
+      "back-end/src/models/ExperimentModel",
+    ).getExperimentById;
+    // 1st call is the job's initial read; the 2nd is the re-read after the analysis.
+    jest
+      .mocked(getExperimentById)
+      .mockImplementationOnce(actualGetById)
+      .mockImplementationOnce(
+        async (...args: Parameters<typeof actualGetById>) => {
+          const fresh = await actualGetById(...args);
+          await experiments().updateOne(
+            { id: "exp_race_cas" },
+            {
+              $set: {
+                "phases.0.condition": condition,
+                dateUpdated: new Date(),
+              },
+            },
+          );
+          return fresh;
+        },
+      );
+
+    await updateSingleExperiment(jobFor("exp_race_cas"));
+
+    expect(getExperimentById).toHaveBeenCalledTimes(2);
+    const doc = await experiments().findOne({ id: "exp_race_cas" });
+    expect(doc?.phases[0].condition).toBe(condition);
+    expect(doc?.phases[0].banditEvents).toBeUndefined();
+    expect(logger.info).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "it was edited while the update was being applied",
+      ),
+    );
   });
 });
