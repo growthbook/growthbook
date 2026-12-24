@@ -259,6 +259,20 @@ export const MAX_WEBHOOK_TIMEOUT_SECONDS = parseEnvInt(
   { min: 1, name: "MAX_WEBHOOK_TIMEOUT_SECONDS" },
 );
 
+// How long shutdown waits for running jobs and queries; keep it under the orchestrator's kill timeout.
+// Capped under the image supervisor's kill timeout, which it passes as APP_KILL_TIMEOUT_MS.
+const APP_KILL_TIMEOUT_MS = parseEnvInt(process.env.APP_KILL_TIMEOUT_MS, 0, {
+  min: 0,
+  name: "APP_KILL_TIMEOUT_MS",
+});
+export const SHUTDOWN_DRAIN_TIMEOUT_MS = Math.min(
+  parseEnvInt(process.env.SHUTDOWN_DRAIN_TIMEOUT_MS, 5 * 1000, {
+    min: 0,
+    name: "SHUTDOWN_DRAIN_TIMEOUT_MS",
+  }),
+  APP_KILL_TIMEOUT_MS ? Math.max(0, APP_KILL_TIMEOUT_MS - 2000) : Infinity,
+);
+
 // Must exceed the idle timeout of any load balancer in front of us, or the LB
 // reuses connections we already closed and returns spurious 502s to clients.
 export const KEEP_ALIVE_TIMEOUT_MS = parseEnvInt(

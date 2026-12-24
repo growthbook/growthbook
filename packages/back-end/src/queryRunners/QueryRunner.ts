@@ -154,6 +154,15 @@ export function assertQueryMapComplete(
   }
 }
 
+const activeRunners = new Set<{ waitForResults(): Promise<void> }>();
+
+/** Resolves once no query runner in this process is running, including any started meanwhile. */
+export async function waitForActiveQueryRunners(): Promise<void> {
+  while (activeRunners.size) {
+    await Promise.allSettled([...activeRunners].map((r) => r.waitForResults()));
+  }
+}
+
 export abstract class QueryRunner<
   Model extends InterfaceWithQueries,
   Params,
@@ -607,11 +616,13 @@ export abstract class QueryRunner<
     if (this.isStopping()) this.executor.stop();
 
     if (this.status === "running") {
+      activeRunners.add(this);
       this.startHeartbeat();
       this.startRefreshWatchdog();
     }
 
     if (this.status === "finished") {
+      activeRunners.delete(this);
       this.stopHeartbeat();
       this.stopRefreshWatchdog();
       this.emitter.emit(FINISH_EVENT);
