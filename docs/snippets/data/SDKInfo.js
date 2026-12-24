@@ -390,7 +390,7 @@ export default {
   },
   ruby: {
     name: "Ruby SDK",
-    version: "2.1.1",
+    version: "2.1.2",
     github: "https://github.com/growthbook/growthbook-ruby",
     examples: [
       {
@@ -516,7 +516,7 @@ export default {
   },
   go: {
     name: "Go SDK",
-    version: "0.8.0",
+    version: "0.9.0",
     github: "https://github.com/growthbook/growthbook-golang",
     examples: [
       {
@@ -536,6 +536,9 @@ export default {
       },
       {
         experimentation: "All versions",
+      },
+      {
+        interleaving: "≥ v0.9.0",
       },
       {
         savedGroupReferencesRemote: "≥ v0.8.0",
@@ -644,7 +647,7 @@ export default {
   },
   java: {
     name: "Java SDK",
-    version: "0.13.1",
+    version: "0.13.2",
     github: "https://github.com/growthbook/growthbook-sdk-java",
     examples: [
       {
