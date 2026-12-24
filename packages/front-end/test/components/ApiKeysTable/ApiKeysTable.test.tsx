@@ -67,7 +67,6 @@ function Table({
         keys={[key]}
         canDeleteKeys
         onDelete={() => async () => {}}
-        onReveal={() => async () => ""}
         onRotate={async (...[, , stopPrevious]) => {
           onRotate?.(stopPrevious);
           setKey(afterRotate);

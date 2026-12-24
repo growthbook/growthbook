@@ -53,11 +53,12 @@ async function actAsKey(
   projectRoles?: ApiKeyInterface["projectRoles"],
   keyOrg = org,
 ) {
-  const key = await adminContext().models.apiKeys.createOrganizationApiKey({
-    description: roleId,
-    roleId,
-    projectRoles,
-  });
+  const { apiKey: key } =
+    await adminContext().models.apiKeys.createOrganizationApiKey({
+      description: roleId,
+      roleId,
+      projectRoles,
+    });
   setReqContext(
     new ReqContextClass({
       org: keyOrg,
@@ -455,7 +456,9 @@ it("a team holding a role that no longer exists can still be renamed", async () 
 
 it("rotating a key again needs consent to stop its previous secret", async () => {
   const { apiKeys } = adminContext().models;
-  const { id, key: first } = await apiKeys.createOrganizationApiKey({
+  const {
+    apiKey: { id, key: first },
+  } = await apiKeys.createOrganizationApiKey({
     description: "CI",
     roleId: "readonly",
   });

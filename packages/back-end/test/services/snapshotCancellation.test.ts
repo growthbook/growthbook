@@ -19,6 +19,8 @@ import {
   SnapshotCancelAction,
 } from "back-end/src/services/snapshotCancellation";
 import {
+  cloneSnapshotAsQueued,
+  startQueuedSnapshot,
   createExperimentSnapshotModel,
   findSnapshotById,
 } from "back-end/src/models/ExperimentSnapshotModel";
@@ -35,6 +37,7 @@ import {
   createReport,
   dangerouslyGetReportByIdBypassPermission,
 } from "back-end/src/models/ReportModel";
+import { ExperimentIncrementalRefreshExploratoryQueryRunner } from "back-end/src/queryRunners/ExperimentIncrementalRefreshExploratoryQueryRunner";
 import { QUERY_CANCELLED_BY_USER_ERROR } from "back-end/src/queryRunners/QueryExecutor";
 import { getIntegrationFromDatasourceId } from "back-end/src/services/datasource";
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
@@ -203,6 +206,7 @@ describe("cancelExperimentSnapshot", () => {
 
   beforeAll(async () => {
     await connectTestMongo();
+    await mongoose.model("ExperimentSnapshot").init();
   }, 60000);
 
   afterAll(async () => {
@@ -379,6 +383,74 @@ describe("cancelExperimentSnapshot", () => {
     );
     return report?.type === "experiment-snapshot" ? report.snapshot : null;
   }
+
+  it("prevents a late worker from inserting a recovered retry again after cancellation", async () => {
+    const failed = snapshotFactory.build({
+      organization,
+      status: "error",
+      triggeredBy: "dag",
+      type: "exploratory",
+      dimension: "country",
+      runnerKind: "incremental-exploratory",
+    });
+    // Two workers can both have a copy to insert under the same reserved ID.
+    const late = cloneSnapshotAsQueued(failed);
+    const recovered = { ...cloneSnapshotAsQueued(failed), id: late.id };
+    await createExperimentSnapshotModel({ context, data: recovered });
+    const running = await startQueuedSnapshot(context, late.id);
+    if (!running) throw new Error("Failed to claim the recovered retry");
+    await cancelExperimentSnapshot(context, running);
+
+    await expect(
+      createExperimentSnapshotModel({ context, data: late }),
+    ).rejects.toMatchObject({ code: 11000 });
+    expect(await findSnapshotById(context, late.id)).toMatchObject({
+      status: "error",
+      error: SNAPSHOT_CANCELLED_ERROR,
+    });
+  });
+
+  it("keeps a cancelled retry cancelled when its runner is saving progress", async () => {
+    const retry = await createExperimentSnapshotModel({
+      context,
+      data: snapshotFactory.build({
+        organization,
+        status: "running",
+        retryOf: "snp_failed",
+        triggeredBy: "dag",
+        type: "exploratory",
+        dimension: "country",
+        runnerKind: "incremental-exploratory",
+        queries: [pointer(await insertQuery("running"), "running")],
+      }),
+    });
+    const runner = new ExperimentIncrementalRefreshExploratoryQueryRunner(
+      context,
+      retry,
+      { datasource: { id: "ds_1" } } as SourceIntegrationInterface,
+    );
+    const { collection } = mongoose.model("ExperimentSnapshot");
+    const updateOne = collection.updateOne.bind(collection);
+    const progressWrite = jest
+      .spyOn(collection, "updateOne")
+      .mockImplementationOnce(async (...args) => {
+        await cancelExperimentSnapshot(context, retry);
+        return updateOne(...args);
+      });
+
+    await runner.updateModel({
+      status: "running",
+      queries: retry.queries,
+      error: "",
+    });
+
+    expect(progressWrite).toHaveBeenCalled();
+    progressWrite.mockRestore();
+    expect(await findSnapshotById(context, retry.id)).toMatchObject({
+      status: "error",
+      error: SNAPSHOT_CANCELLED_ERROR,
+    });
+  });
 
   it("deletes a running snapshot the report does not point at", async () => {
     const running = await insertQuery("running", "job_live");

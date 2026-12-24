@@ -13,11 +13,10 @@ import {
   hasActivePreviousKey,
   isExpired,
 } from "shared/api-key-expiration";
-import ClickToReveal from "@/components/Settings/ClickToReveal";
 import {
+  IssuedApiKey,
+  IssuedApiKeyModal,
   RotateApiKeyModal,
-  RotatedApiKey,
-  RotatedApiKeyModal,
 } from "@/components/ApiKeysTable/RotateApiKeyModal";
 import CopyableCode from "@/components/Settings/CopyableCode";
 import HumanInTheLoopIcon from "@/components/Confirmations/HumanInTheLoopIcon";
@@ -53,7 +52,6 @@ type ApiKeysTableProps = {
   onDelete: (keyId: string | undefined) => () => Promise<void>;
   keys: ApiKeyInterface[];
   canDeleteKeys: boolean;
-  onReveal: (keyId: string | undefined) => () => Promise<string>;
   onToggleDisabled?: (
     keyId: string | undefined,
     disabled: boolean,
@@ -65,7 +63,7 @@ type ApiKeysTableProps = {
     keyId: string,
     gracePeriodHours: number,
     stopPrevious: boolean,
-  ) => Promise<RotatedApiKey>;
+  ) => Promise<IssuedApiKey>;
   onRevokePrevious?: (keyId: string) => Promise<void>;
 };
 
@@ -76,7 +74,6 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
   keys = [],
   onDelete,
   canDeleteKeys,
-  onReveal,
   onToggleDisabled,
   onEdit,
   onShowAuditLog,
@@ -93,7 +90,10 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
   const [rotatingId, setRotatingId] = useState<string | null>(null);
   // Read from the live list, so a retry sees a rotation whose response was lost.
   const rotating = keys.find((key) => rotatingId && key.id === rotatingId);
-  const [rotated, setRotated] = useState<RotatedApiKey | null>(null);
+  const [rotated, setRotated] = useState<{
+    issued: IssuedApiKey;
+    isToken: boolean;
+  } | null>(null);
   const isDisabledByAdmin = (key: ApiKeyInterface) =>
     !!key.userId &&
     !!key.disabled &&
@@ -164,8 +164,7 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
         <TableHeader>
           <TableRow style={{ whiteSpace: "nowrap" }}>
             <TableColumnHeader>Name</TableColumnHeader>
-            <TableColumnHeader width="170px">Key</TableColumnHeader>
-            <TableColumnHeader width="110px">
+            <TableColumnHeader width="220px">
               Internal ID{" "}
               <Tooltip content="Identifies this key in logs and server settings. REST requests authenticate with the secret key, not this ID.">
                 <Box
@@ -196,7 +195,7 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
           {!visibleKeys.length && (
             <TableRow>
               <TableCell
-                colSpan={hasActions ? 8 : 7}
+                colSpan={hasActions ? 7 : 6}
                 style={{ textAlign: "center" }}
               >
                 <Text color="text-low">All of these keys have expired.</Text>
@@ -262,22 +261,6 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
                   >
                     Previous secret active
                   </KeyTrait>
-                )}
-              </TableCell>
-              <TableCell style={dimStyle(key)}>
-                {canManageSecret(key) ? (
-                  <ClickToReveal
-                    // Remounts on rotation so a revealed secret isn't the old one.
-                    key={String(key.keyIssuedAt)}
-                    valueWhenHidden="secret_abcdefghijkl"
-                    getValue={onReveal(key.id)}
-                  />
-                ) : (
-                  <Tooltip content="Revealing a key's value requires permission to create API keys.">
-                    <span>
-                      <Text color="text-low">Hidden</Text>
-                    </span>
-                  </Tooltip>
                 )}
               </TableCell>
               <TableCell style={dimStyle(key)}>
@@ -389,19 +372,24 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
           apiKey={rotating}
           maxLifetimeDays={maxLifetimeDays(rotating)}
           onRotate={async (gracePeriodHours) =>
-            setRotated(
-              await onRotate(
+            setRotated({
+              issued: await onRotate(
                 rotating.id as string,
                 gracePeriodHours,
                 hasActivePreviousKey(rotating),
               ),
-            )
+              isToken: !!rotating.userId,
+            })
           }
           close={() => setRotatingId(null)}
         />
       )}
       {rotated && (
-        <RotatedApiKeyModal rotated={rotated} close={() => setRotated(null)} />
+        <IssuedApiKeyModal
+          issued={rotated.issued}
+          isToken={rotated.isToken}
+          close={() => setRotated(null)}
+        />
       )}
     </>
   );

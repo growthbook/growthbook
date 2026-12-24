@@ -255,12 +255,15 @@ export default function ImportFromStatsig() {
   );
 
   const { datasources, getDatasourceById } = useDefinitions();
-  const dataSourceOptions = datasources.map((ds) => ({
+  const sqlDatasources = datasources.filter(
+    (d) => d.properties?.queryLanguage === "sql",
+  );
+  const dataSourceOptions = sqlDatasources.map((ds) => ({
     label: ds.name,
     value: ds.id,
   }));
   const [dataSource, setDataSource] = useState<string | undefined>(
-    datasources[0]?.id,
+    sqlDatasources[0]?.id,
   );
 
   // Force useBackendProxy to false for cloud users
