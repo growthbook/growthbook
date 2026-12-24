@@ -745,6 +745,11 @@ export interface AITokenUsageInterface {
   dailyLimit: number;
 }
 
+export type OrganizationAIDataCounts = {
+  conversations: number;
+  embeddings: number;
+};
+
 export const AI_PROMPT_TYPES = [
   "experiment-analysis",
   "metric-description",
