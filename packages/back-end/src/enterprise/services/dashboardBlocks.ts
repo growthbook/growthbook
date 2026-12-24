@@ -118,7 +118,7 @@ export function fromBlockApiInterface(
 const clamp = (value: number, min: number, max: number): number =>
   Math.max(min, Math.min(max, value));
 
-// The size a block gets when nothing placed it: KPI tiles go three to a row, charts two, the rest full width.
+// The size a block gets when nothing placed it: charts go two to a row, the rest full width.
 function autoSize(
   block: DashboardBlockInterface | CreateDashboardBlockInterface,
   cols: number,
@@ -129,14 +129,12 @@ function autoSize(
       : null;
   const chartType = config?.chartType;
   const bounds = getBlockSizeBoundsForBlock(block);
-  const { w, h } = isBigNumberTiles(config ?? undefined)
-    ? bounds
-    : chartType === "bigNumber"
-      ? // Tall enough for the value, its caption and a description line without scrolling.
-        { w: 8, h: 7 }
-      : chartType && !/table/i.test(chartType)
-        ? { w: 12, h: 8 }
-        : bounds;
+  const { w, h } =
+    chartType &&
+    !isBigNumberTiles(config ?? undefined) &&
+    !/table/i.test(chartType)
+      ? { w: 12, h: 8 }
+      : bounds;
   // Never below the height the grid draws, or the stored size and the one on screen differ.
   return { w: clamp(w, 1, cols), h: Math.max(1, h, bounds.minH ?? 0) };
 }
