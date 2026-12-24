@@ -16,6 +16,7 @@ import type {
   JSONColumnFields,
 } from "shared/types/fact-table";
 import { MANAGED_WAREHOUSE_EVENTS_FACT_TABLE_ID } from "../constants";
+import { getExperimentDimensionKey } from "../experiments/dimension-settings";
 
 /**
  * Managed Warehouse derived tables that can be recreated using the license
@@ -851,6 +852,46 @@ WHERE
     dimensions,
     query,
   }));
+}
+
+// Saved dimension choices turn on pre-compute, so they must survive identifier syncs
+export function keepSavedDimensionSettings(
+  stored: ExposureQuery[],
+  rebuilt: ExposureQuery[],
+): ExposureQuery[] {
+  const storedById = new Map(stored.map((q) => [q.id, q]));
+  return rebuilt.map((query) => {
+    const prev = storedById.get(query.id);
+    if (!prev) return query;
+
+    const generated = new Set(query.dimensions);
+    const generatedKeys = new Set(
+      query.dimensions.map(getExperimentDimensionKey),
+    );
+    const kept = (prev.dimensions ?? []).filter((d) => generated.has(d));
+    const keptSet = new Set(kept);
+    const {
+      dimensionSlicesId,
+      dimensionMetadata,
+      postStratificationDimensions,
+    } = prev;
+
+    return {
+      ...query,
+      dimensions: [...kept, ...query.dimensions.filter((d) => !keptSet.has(d))],
+      ...((dimensionSlicesId ?? null) !== null && { dimensionSlicesId }),
+      ...((dimensionMetadata ?? null) !== null && {
+        dimensionMetadata: dimensionMetadata?.filter((m) =>
+          generated.has(m.dimension),
+        ),
+      }),
+      ...((postStratificationDimensions ?? null) !== null && {
+        postStratificationDimensions: postStratificationDimensions?.filter(
+          (key) => generatedKeys.has(key),
+        ),
+      }),
+    };
+  });
 }
 
 export type ManagedWarehouseFactColumn = {
