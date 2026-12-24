@@ -2728,6 +2728,37 @@ export function generateFactTableMembersSQL(
   );
 }
 
+export function generateSinceQualifiedMembersSQL(
+  population: SinceQualifiedPopulationQueryInput,
+  dialect: SqlDialect,
+  dateRange: DateRange,
+  limit: number,
+): string {
+  const enteredAt = POPULATION_MEMBER_COLUMNS.enteredAt;
+  const membersCTE = {
+    name: "_members",
+    // As text, so drivers that return integers as JS numbers can't round ids
+    // above 2^53.
+    sql: `SELECT ${dialect.castToString(POPULATION_MEMBER_COLUMNS.unit)} AS unit_id
+  FROM ${POPULATION_MEMBERS_CTE}
+  WHERE ${enteredAt} >= ${dialect.toTimestamp(dateRange.startDate)}
+    AND ${enteredAt} <= ${dialect.toTimestamp(dateRange.endDate)}`,
+  };
+  const ctes = [
+    { name: POPULATION_EXPOSURES_CTE, sql: population.exposuresSql },
+    { name: POPULATION_MEMBERS_CTE, sql: population.membersSql },
+    membersCTE,
+  ];
+  return format(
+    `
+  WITH
+    ${ctes.map((c) => `${c.name} AS (\n${c.sql}\n)`).join(",\n  ")}
+  ${dialect.selectStarLimit(membersCTE.name, limit)}
+  `,
+    dialect.formatDialect,
+  );
+}
+
 function generateProductAnalyticsRawTableSQL(
   config: ExplorationConfig,
   dialect: SqlDialect,

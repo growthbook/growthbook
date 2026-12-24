@@ -20,6 +20,7 @@ import {
 import type {
   FactMetricInterface,
   FactMetricType,
+  FactTableInterface,
 } from "shared/types/fact-table";
 import {
   getCappingTailState,
@@ -156,18 +157,19 @@ type SavedPopulationForExploration = Pick<
  * Population that stopped fitting the request (another Data Source, or no
  * longer supporting the identifier type) would otherwise still be served.
  */
-export function checkSavedPopulation({
+export function checkSavedPopulation<Step>({
   savedPopulation,
   unit,
   datasource,
 }: {
   /** Callers handle a missing Population, each with its own message. */
-  savedPopulation: SavedPopulationForExploration;
+  savedPopulation: Pick<
+    SavedPopulationForExploration,
+    "datasource" | "userIdTypes"
+  > & { steps: Step[] };
   unit: string;
   datasource: string;
-}):
-  | { ok: true; step: SavedPopulationForExploration["steps"][number] }
-  | { ok: false; violations: string[] } {
+}): { ok: true; step: Step } | { ok: false; violations: string[] } {
   if (savedPopulation.datasource !== datasource) {
     return {
       ok: false,
@@ -195,6 +197,19 @@ export function checkSavedPopulation({
   }
   return { ok: true, step };
 }
+
+// A Fact Table Population is counted over its own Fact Table; a members query
+// that doesn't read one can't be handed one.
+export type PopulationMembersQuery =
+  | {
+      membership: "perBucket";
+      population: PerBucketPopulationQueryInput;
+      factTable: FactTableInterface;
+    }
+  | {
+      membership: "sinceQualified";
+      population: SinceQualifiedPopulationQueryInput;
+    };
 
 export function buildFactTableStepQueryInput(
   step: FactTablePopulationStep,
