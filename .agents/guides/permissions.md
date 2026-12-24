@@ -195,7 +195,9 @@ export async function updateFeature(req: AuthRequest, res: Response) {
   }
 
   // Proceed with update
-  const updated = await updateFeature(context, id, updates);
+  const updated = await updateFeature(context, feature, updates, {
+    casOnDateUpdated: feature.dateUpdated,
+  });
   res.json({ feature: updated });
 }
 ```
@@ -325,8 +327,6 @@ function MyComponent() {
 ### Backend - Check Feature Availability
 
 ```typescript
-import { orgHasPremiumFeature } from "back-end/src/enterprise/licenseUtil";
-
 export async function createArchetype(req: AuthRequest, res: Response) {
   const context = getContextFromReq(req);
 
@@ -336,7 +336,7 @@ export async function createArchetype(req: AuthRequest, res: Response) {
   }
 
   // Then check commercial feature
-  if (!orgHasPremiumFeature(context.org, "archetypes")) {
+  if (!context.hasPremiumFeature("archetypes")) {
     throw new PlanDoesNotAllowError("Archetypes require a Pro plan or higher");
   }
 
@@ -452,7 +452,7 @@ const canAccess =
 if (!context.permissions.canDoSomething()) {
   context.permissions.throwPermissionError();
 }
-if (!orgHasPremiumFeature(context.org, "feature-name")) {
+if (!context.hasPremiumFeature("feature-name")) {
   throw new PlanDoesNotAllowError("Feature not available");
 }
 ```
