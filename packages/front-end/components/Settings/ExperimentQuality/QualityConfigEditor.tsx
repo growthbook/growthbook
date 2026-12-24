@@ -19,6 +19,7 @@ import Badge from "@/ui/Badge";
 import Checkbox from "@/ui/Checkbox";
 import LabelWithHelp from "@/ui/LabelWithHelp";
 import Tooltip from "@/ui/Tooltip";
+import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import { TextField } from "@/ui/TextField";
 import Link from "@/ui/Link";
@@ -309,17 +310,22 @@ function SectionCard({
             ) : null}
             <Checkbox
               mb="0"
-              label={
-                <Text weight="semibold" size="lg">
-                  {section.label}
-                </Text>
-              }
+              id={`quality-section-${sectionKey}`}
+              aria-label={section.label}
               value={included && !aiOff}
               disabled={readOnly || aiOff}
               setValue={(v) =>
                 setDraft(setSectionEnabled(draft, sectionKey, v))
               }
             />
+            <Heading as="h3" size="sm" mb="0">
+              <label
+                htmlFor={`quality-section-${sectionKey}`}
+                className={styles.checkLabel}
+              >
+                {section.label}
+              </label>
+            </Heading>
           </Flex>
           <Text as="p" size="sm" color="text-mid" mt="1" mb="0">
             {aiOff ? (
