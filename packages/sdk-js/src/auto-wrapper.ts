@@ -141,6 +141,7 @@ const plugins: Plugin[] = [
     uuidCookieName: windowContext.uuidCookieName || dataContext.uuidCookieName,
     uuidCookieDomain,
     uuidKey: windowContext.uuidKey || dataContext.uuidKey,
+    // eslint-disable-next-line eqeqeq -- loose on purpose, so it also matches undefined
     uuidAutoPersist: !uuid && dataContext.noAutoCookies == null,
   }),
 ];
