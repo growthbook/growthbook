@@ -523,7 +523,7 @@ export default function ExperimentHeader({
   const now = new Date();
   const shownDates = headerDates(experiment, now);
   const everyDate = allDates(experiment, now);
-  const details = headerDetails(experiment, now);
+  const { dates: otherDates } = headerDetails(experiment, now);
   const dateList = (dates: LabeledDate[], lead?: string | null) => (
     <Flex direction="column" gap="1">
       {lead ? <span>{lead}</span> : null}
@@ -539,10 +539,7 @@ export default function ExperimentHeader({
   );
   const everyDateList = dateList(everyDate);
   // What the line doesn't already say; nothing, when it says it all.
-  const detailsList =
-    details.runtime || details.dates.length
-      ? dateList(details.dates, details.runtime)
-      : null;
+  const detailsList = otherDates.length ? dateList(otherDates) : null;
   // A phase's tooltip reads as it would were that phase the only one.
   const phaseDetails = (index: number) => {
     const phase = experiment.phases[index];
