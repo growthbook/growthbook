@@ -920,6 +920,23 @@ describe("src/license", () => {
               usingMongoCache: true,
             });
           });
+
+          it("should record why the connection failed, without the request URL", async () => {
+            mockedFetch.mockRejectedValue(
+              new Error(
+                "request to https://license.example.com/api/v1/license/license_19exntswvlosvp1d6/check failed, reason: getaddrinfo ENOTFOUND license.example.com",
+              ),
+            );
+
+            await expect(
+              licenseInit(org, getUserCodesForOrg, getLicenseMetaData),
+            ).rejects.toThrowError(
+              "Could not connect to license server: getaddrinfo ENOTFOUND license.example.com.",
+            );
+            expect(getLicense(licenseKey)?.lastServerErrorMessage).toBe(
+              "Could not connect to license server: getaddrinfo ENOTFOUND license.example.com.",
+            );
+          });
         });
 
         describe("and when there is cached data in LicenseModel", () => {
