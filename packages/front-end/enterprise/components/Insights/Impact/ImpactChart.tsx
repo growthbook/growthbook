@@ -97,8 +97,6 @@ function monthTicks(start: Date, end: Date): Date[] {
 export default function ImpactChart({
   title,
   points,
-  lift,
-  liftCI,
   meanTotal,
   estimable,
   lanes,
@@ -109,8 +107,6 @@ export default function ImpactChart({
 }: {
   title: string;
   points: CounterfactualPoint[];
-  lift: number;
-  liftCI: number;
   meanTotal: number;
   estimable: boolean;
   lanes: ImpactLane[];
@@ -281,8 +277,8 @@ export default function ImpactChart({
               color="var(--gray-11)"
             />
             <Stat
-              value={`${lift >= 0 ? "+" : ""}${(lift * 100).toFixed(1)}%`}
-              label={`From experiments · ±${(liftCI * 100).toFixed(1)}%`}
+              value={`${headline.lift >= 0 ? "+" : ""}${(headline.lift * 100).toFixed(1)}%`}
+              label={`From experiments · ±${(headline.liftCI * 100).toFixed(1)}%`}
               color="var(--violet-11)"
             />
           </>
