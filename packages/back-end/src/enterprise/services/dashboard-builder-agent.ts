@@ -18,6 +18,7 @@ import {
 } from "back-end/src/agent/general-agent";
 import {
   assertDashboardBuilderOn,
+  buildStop,
   editDashboardDraft,
   getDashboardWorkingContent,
   getEditableDashboard,
@@ -96,6 +97,30 @@ function buildPlanTool(ctx: ReqContext, dashboardId: string) {
   });
 }
 
+// Block adds sent together run together and land in the order sent (addDashboardDraftBlock).
+// Any other write runs alone, after the calls before it: its charts and an add's would refuse each other.
+export function callsInTurn() {
+  const running = new Set<Promise<unknown>>();
+  let alone: Promise<unknown> = Promise.resolve();
+  return (exclusive: boolean, call: () => unknown): Promise<unknown> => {
+    const before = alone;
+    const others = [...running];
+    const run = (async () => {
+      await before;
+      if (exclusive) await Promise.allSettled(others);
+      return call();
+    })();
+    const settled = run.catch(() => undefined);
+    running.add(settled);
+    void settled.then(() => running.delete(settled));
+    if (exclusive) alone = settled;
+    return run;
+  };
+}
+
+export const isDraftBlockAdd = (input: Pick<CallApiInput, "method" | "path">) =>
+  input.method === "POST" && /\/draft\/blocks\/?$/.test(input.path);
+
 type CoreTools = ReturnType<typeof buildCoreAgentTools>;
 type CallApiInput = Parameters<NonNullable<CoreTools["callApi"]["execute"]>>[0];
 type CallApiOptions = Parameters<
@@ -167,12 +192,16 @@ export const dashboardBuilderAgentConfig: AgentConfig<BuilderParams> = {
     const core = buildCoreAgentTools(ctx, buffer, emit, dashboardId);
     const callApi = core.callApi.execute;
     if (dashboardId) {
+      const inTurn = callsInTurn();
       return {
-        // Calls sent together run together; blocks still land in the order sent (addDashboardDraftBlock).
         ...withCallApi(core, (input, options) =>
-          options?.abortSignal?.aborted
-            ? { status: "error", message: "The build was stopped." }
-            : callApi?.(input, options),
+          inTurn(!isReadOnlyAgentCall(input) && !isDraftBlockAdd(input), () =>
+            options?.abortSignal?.aborted
+              ? { status: "error", message: "The build was stopped." }
+              : buildStop.run(options?.abortSignal, () =>
+                  callApi?.(input, options),
+                ),
+          ),
         ),
         planDashboard: buildPlanTool(ctx, dashboardId),
       };

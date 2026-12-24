@@ -129,6 +129,8 @@ function SingleDashboardPage() {
   const [draftChosen, setShowDraft] = useState<boolean | null>(null);
   const showDraft = draftChosen ?? router.query.view === "draft";
   const [actionError, setActionError] = useState<string | null>(null);
+  // The block as the settings panel opened it; the panel's copy differs once something is changed.
+  const stagedFrom = useRef<typeof staged>(null);
   const [draftModal, setDraftModal] = useState<"publish" | "discard" | null>(
     null,
   );
@@ -238,6 +240,14 @@ function SingleDashboardPage() {
         // Edited in place, on the draft; a block the draft dropped has nothing to edit.
         const target = draft ? draft.content.blocks[inDraft] : block;
         if (!target) return;
+        // Another block's gear would replace the panel's copy, unsaved changes included.
+        if (staged && staged !== stagedFrom.current && staged !== target) {
+          setActionError(
+            "Save or cancel your changes to the open block first.",
+          );
+          return;
+        }
+        stagedFrom.current = target;
         // Its settings dock where the AI Assistant is.
         if (assistantCanDock) closeAssistant();
         setShowDraft(true);
@@ -249,7 +259,7 @@ function SingleDashboardPage() {
       );
       setIsEditing(true);
     },
-    [blocks, draft, builderOn, assistantCanDock, closeAssistant],
+    [blocks, draft, builderOn, assistantCanDock, closeAssistant, staged],
   );
 
   const submitDashboard = useCallback(
@@ -1151,6 +1161,7 @@ function SingleDashboardPage() {
           )}
           {staged && blockPanelOpen ? (
             <DashboardBlockEditPanel
+              key={"id" in staged ? staged.id : undefined}
               dashboardId={dashboard.id}
               projects={dashboard.projects ?? []}
               globalControls={globalControls}

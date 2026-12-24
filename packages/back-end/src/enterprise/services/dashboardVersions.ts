@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "async_hooks";
 import cloneDeep from "lodash/cloneDeep";
 import findLastIndex from "lodash/findLastIndex";
 import isEqual from "lodash/isEqual";
@@ -736,6 +737,14 @@ async function runDraftBlock(
   return generateDashboardBlockIds(context.org.id, fromBlockApiInterface(ran));
 }
 
+// The Stop of the assistant turn an add runs in; a call from elsewhere has none.
+export const buildStop = new AsyncLocalStorage<AbortSignal | undefined>();
+const stopIfBuildStopped = () => {
+  if (buildStop.getStore()?.aborted) {
+    throw new BadRequestError("The build was stopped.");
+  }
+};
+
 // ponytail: per process; adds served by different instances still land as their charts finish.
 const addTurns = new Map<string, Promise<unknown>>();
 
@@ -750,6 +759,7 @@ export async function addDashboardDraftBlock(
     const { draftId, content } = await peekDashboardDraft(context, dashboardId);
     const block = await runDraftBlock(context, content, apiBlock);
     await earlier;
+    stopIfBuildStopped();
     // The chart can take a while; a draft discarded meanwhile must not come back. None yet: this makes it.
     const draft = await editDashboardDraft(
       context,
@@ -759,7 +769,8 @@ export async function addDashboardDraftBlock(
     );
     return { draft, block };
   })();
-  const turn = add.catch(() => undefined);
+  // Settles after the adds before it, so one that fails early does not let the next jump ahead.
+  const turn = Promise.allSettled([earlier, add]);
   addTurns.set(dashboardId, turn);
   turn.then(() => {
     if (addTurns.get(dashboardId) === turn) addTurns.delete(dashboardId);

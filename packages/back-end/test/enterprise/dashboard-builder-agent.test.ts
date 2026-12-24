@@ -1,8 +1,10 @@
 import type { ReqContext } from "back-end/types/request";
 import type { ConversationBuffer } from "back-end/src/enterprise/services/conversation-buffer";
 import {
+  callsInTurn,
   dashboardBuilderAgentConfig,
   editsOutsideAssistant,
+  isDraftBlockAdd,
 } from "back-end/src/enterprise/services/dashboard-builder-agent";
 import { isReadOnlyAgentCall } from "back-end/src/agent/general-agent";
 
@@ -28,6 +30,52 @@ describe("dashboard builder agent", () => {
       expect.arrayContaining(["callApi", "buildDashboard"]),
     );
     expect(tools()).not.toContain("planDashboard");
+  });
+});
+
+describe("callsInTurn", () => {
+  it("runs adds together and any other write alone, in the order sent", async () => {
+    const inTurn = callsInTurn();
+    const log: string[] = [];
+    const call = (name: string, ms: number) => async () => {
+      log.push(`${name} starts`);
+      await new Promise((resolve) => setTimeout(resolve, ms));
+      log.push(`${name} ends`);
+    };
+    await Promise.all([
+      inTurn(false, call("add 1", 30)),
+      inTurn(false, call("add 2", 10)),
+      inTurn(true, call("settings", 10)),
+      inTurn(false, call("add 3", 0)),
+    ]);
+    expect(log).toEqual([
+      "add 1 starts",
+      "add 2 starts",
+      "add 2 ends",
+      "add 1 ends",
+      "settings starts",
+      "settings ends",
+      "add 3 starts",
+      "add 3 ends",
+    ]);
+  });
+
+  it("tells a block add from the other draft writes", () => {
+    const add = {
+      method: "POST",
+      path: "/api/v2/dashboards/dash_1/draft/blocks",
+    } as const;
+    expect(isDraftBlockAdd(add)).toBe(true);
+    expect(isDraftBlockAdd({ ...add, method: "GET" })).toBe(false);
+    expect(
+      isDraftBlockAdd({ ...add, path: `${add.path}/blk_1`, method: "PUT" }),
+    ).toBe(false);
+    expect(
+      isDraftBlockAdd({
+        method: "PUT",
+        path: "/api/v2/dashboards/dash_1/draft",
+      }),
+    ).toBe(false);
   });
 });
 
