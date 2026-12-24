@@ -327,6 +327,8 @@ async function judgeWithChatModel({
 export type AIQualityOutcome =
   // Nothing to do: scoring or AI is off, no checks apply, or it's fresh
   | { status: "skipped" }
+  // The inputs changed during the AI call, so these answers are out of date
+  | { status: "superseded" }
   | { status: "updated"; experiment: ExperimentInterface }
   | { status: "rate-limited"; retryInSeconds: number }
   // The error is also stored on the experiment
@@ -470,8 +472,7 @@ export async function computeAndStoreAIQualityChecks({
     };
   }
 
-  // Inputs that changed during the call have already queued a fresh run,
-  // which must not be overwritten by these older answers
+  // Inputs that changed during the call must not get these older answers
   const latest = await getExperimentById(context, experiment.id);
   const latestWork =
     latest &&
@@ -479,9 +480,8 @@ export async function computeAndStoreAIQualityChecks({
       latest,
       await loadAIQualityInputs(context, latest.goalMetrics),
     );
-  if (!latest || latestWork?.inputsHash !== inputsHash) {
-    return { status: "skipped" };
-  }
+  if (!latest) return { status: "skipped" };
+  if (latestWork?.inputsHash !== inputsHash) return { status: "superseded" };
 
   await setExperimentQualityCache(context, latest.id, { aiQualityResults });
   return {
