@@ -51,8 +51,8 @@ export function BillingAddressBannerContainer() {
         }
       >
         {canManageBilling
-          ? "Add a billing address by January 1, 2027. We need it to calculate sales tax and VAT."
-          : "Your organization needs a billing address by January 1, 2027 to calculate sales tax and VAT. Ask an admin to add one."}
+          ? "Tax rules for software change on January 1, 2027. Add a billing address so we can charge the right sales tax or VAT."
+          : "Tax rules for software change on January 1, 2027. Ask someone who manages billing to add a billing address so we can charge the right sales tax or VAT."}
       </Callout>
       {updateInvoiceDetails && (
         <StripeProvider>
