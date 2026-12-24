@@ -1,0 +1,138 @@
+.trigger {
+  display: inline-grid;
+  place-items: center;
+  position: relative;
+  width: 32px;
+  height: 32px;
+  margin-right: 4px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--gray-11);
+  cursor: pointer;
+
+  &:hover,
+  &[data-state="open"] {
+    background: var(--gray-a3);
+    color: var(--gray-12);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--violet-9);
+    outline-offset: 2px;
+  }
+}
+
+.count {
+  position: absolute;
+  top: 2px;
+  right: 1px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--red-9);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--color-panel-solid);
+}
+
+.panel {
+  outline: none;
+  display: flex;
+  flex-direction: column;
+  max-height: min(560px, calc(100vh - 72px));
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px 8px;
+  border-bottom: 1px solid var(--gray-a4);
+}
+
+.list {
+  overflow: auto;
+  flex: 1;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto 8px;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  padding: 10px 16px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--violet-a2);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--violet-9);
+    outline-offset: -2px;
+  }
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--violet-3);
+  color: var(--violet-11);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.team {
+  border-radius: 6px;
+}
+
+.title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 18px;
+
+  b {
+    font-weight: 600;
+  }
+}
+
+.when {
+  font-size: 12px;
+  color: var(--gray-9);
+  white-space: nowrap;
+}
+
+.unread {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--violet-9);
+}
+
+.settled {
+  .title {
+    color: var(--gray-11);
+  }
+
+  .avatar {
+    opacity: 0.7;
+  }
+}

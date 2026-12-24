@@ -1,3 +1,6 @@
+import type { Revision } from "shared/enterprise";
+import type { FeatureInterface } from "shared/types/feature";
+import type { FeatureRevisionInterface } from "shared/types/feature-revision";
 import {
   canCommentOnRevisionEntity,
   canLandArchiveToggle,
@@ -9,10 +12,17 @@ import {
   holdsRevisionDestination,
   holdsSdkConnectionDraftDestination,
   Permissions,
+  revisionPanelAtoms,
   RevisionModel,
 } from "shared/permissions";
+import type { Context } from "back-end/src/models/BaseModel";
+import {
+  featureReviewRights,
+  genericReviewRights,
+} from "back-end/src/reviews/rights";
 import {
   buildOrg,
+  ENVS,
   OPERATION_ORACLE,
   PERSONA_IDS,
   Persona,
@@ -33,7 +43,15 @@ type PredictedOperation =
   | "submit a review verdict"
   | "comment on a draft"
   | "stage an archive in a new draft"
-  | "stage an unarchive in a new draft";
+  | "stage an unarchive in a new draft"
+  | "edit a draft opened by someone else"
+  | "request review on a draft"
+  | "discard a draft"
+  | "recall a review request"
+  | "reopen a discarded revision"
+  | "stage a revert as a draft"
+  | "rebase a draft whose base has moved"
+  | "schedule a deferred publish";
 
 const MODELS: RevisionModel[] = ["constant", "config", "saved-group"];
 
@@ -153,6 +171,146 @@ describe("control predictions match the endpoint oracle", () => {
           canStageArchiveDraft({ permissions, model, entity, archived: false }),
         ).toBe(expected("stage an unarchive in a new draft"));
       });
+
+      // The review page's publish panel, judged on the live entity, as the
+      // entity's own page judges it. Request review, recall and discard come
+      // from the server instead.
+      it("predicts the review page's publish panel the way the endpoints decide it", () => {
+        const atoms = revisionPanelAtoms(
+          permissionsFor(persona, false),
+          model,
+          entity,
+          ["production"],
+        );
+        expect({
+          rebase: atoms.draft,
+          stageRevert: atoms.draft || atoms.revert,
+          stageArchive: atoms.draft || atoms.delete,
+          cancelSchedule: atoms.cancelSchedule,
+        }).toEqual({
+          rebase: expected("rebase a draft whose base has moved"),
+          stageRevert: expected("stage a revert as a draft"),
+          stageArchive: expected("stage an archive in a new draft"),
+          cancelSchedule: expected("schedule a deferred publish"),
+        });
+      });
+    });
+  });
+});
+
+/**
+ * The review page asks the server what to offer. The view computes each right
+ * with the helper its endpoint calls, and the endpoints are held to this oracle
+ * by the permission matrix, so a change on either side fails here or there.
+ */
+describe("the review view's rights match the endpoint oracle", () => {
+  // Someone else's work, in review, changing a value in place.
+  const author = "u_admin";
+  const expectedRights = (persona: Persona) => {
+    const may = (op: PredictedOperation) =>
+      OPERATION_ORACLE[op].includes(persona);
+    return {
+      canApprove: may("submit a review verdict"),
+      canRequestChanges: may("submit a review verdict"),
+      canComment: may("comment on a draft"),
+      canRequestReview: may("request review on a draft"),
+      canRecall: may("recall a review request"),
+      canDiscard: may("discard a draft"),
+      canReopen: may("reopen a discarded revision"),
+      canEditTitle: may("edit a draft opened by someone else"),
+      canEditDescription: may("edit a draft opened by someone else"),
+    };
+  };
+  // The persona's own request, without the models a full context opens.
+  const contextFor = (persona: Persona) =>
+    ({
+      org,
+      userId: `u_${persona}`,
+      actorId: `u_${persona}`,
+      keyActingAsItself: null,
+      teams: [],
+      environments: [...ENVS],
+      permissions: permissionsFor(persona, false),
+      hasPremiumFeature: () => true,
+      authorRightsAllow: () => true,
+    }) as unknown as Context;
+
+  describe.each(MODELS)("%s", (model) => {
+    const revision = {
+      id: "rev_parity",
+      authorId: author,
+      contributors: [author],
+      status: "pending-review",
+      reviews: [],
+      activityLog: [],
+      target: {
+        type: model,
+        id: "ent_parity",
+        snapshot: { id: "ent_parity", ...entity },
+        proposedChanges: inPlaceRevision.target.proposedChanges,
+      },
+    } as unknown as Revision;
+
+    it.each(PERSONA_IDS)("%s", async (persona) => {
+      expect(await genericReviewRights(contextFor(persona), revision)).toEqual(
+        expectedRights(persona),
+      );
+    });
+  });
+
+  describe("feature", () => {
+    const feature = {
+      id: "flag_parity",
+      organization: org.id,
+      project: "",
+      version: 1,
+      archived: false,
+      defaultValue: "false",
+      valueType: "boolean",
+      owner: "",
+      rules: [],
+      environmentSettings: {
+        dev: { enabled: true, rules: [] },
+        production: { enabled: true, rules: [] },
+      },
+    } as unknown as FeatureInterface;
+    const live = {
+      organization: org.id,
+      featureId: feature.id,
+      version: 1,
+      baseVersion: 0,
+      status: "published",
+      defaultValue: "false",
+      rules: [],
+      environmentsEnabled: { dev: true, production: true },
+      createdBy: { type: "dashboard", id: author, name: "", email: "" },
+    } as unknown as FeatureRevisionInterface;
+    const draft = {
+      ...live,
+      version: 2,
+      baseVersion: 1,
+      status: "pending-review",
+      contributors: [author],
+      rules: [
+        {
+          id: "fr_parity",
+          type: "force",
+          value: "true",
+          description: "",
+          enabled: true,
+          condition: "",
+          environments: ["production"],
+        },
+      ],
+    } as unknown as FeatureRevisionInterface;
+
+    it.each(PERSONA_IDS)("%s", async (persona) => {
+      expect(
+        await featureReviewRights(contextFor(persona), feature, draft, {
+          live,
+          base: live,
+        }),
+      ).toEqual(expectedRights(persona));
     });
   });
 });

@@ -11,6 +11,7 @@ export default function NoticeBanner({
   body,
   footer,
   action,
+  todo = false,
 }: {
   icon: ReactNode;
   // Radix color scale name (e.g. "red", "amber", "violet").
@@ -20,7 +21,42 @@ export default function NoticeBanner({
   // Rendered below the body, unwrapped, for self-styled content (e.g. HelperText).
   footer?: ReactNode;
   action?: ReactNode;
+  todo?: boolean;
 }) {
+  if (todo) {
+    return (
+      <Flex gap="2" align="start" mb="3">
+        <Flex
+          align="center"
+          justify="center"
+          flexShrink="0"
+          mt="1px"
+          style={{
+            width: 18,
+            height: 18,
+            borderRadius: "50%",
+            background: `var(--${iconColor}-a3)`,
+            color: `var(--${iconColor}-11)`,
+            fontSize: 12,
+          }}
+        >
+          {icon}
+        </Flex>
+        <Box flexGrow="1" minWidth="0">
+          <Text as="div" size="sm" weight="medium" color="text-high">
+            {title}
+          </Text>
+          {body && (
+            <Text as="div" size="sm" color="text-low">
+              {body}
+            </Text>
+          )}
+          {footer}
+        </Box>
+        {action && <Box flexShrink="0">{action}</Box>}
+      </Flex>
+    );
+  }
   return (
     <Flex
       gap="3"

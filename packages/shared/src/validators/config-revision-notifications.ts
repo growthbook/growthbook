@@ -10,6 +10,7 @@ import {
 import {
   keyedEntityReference,
   revisionWebhookReference,
+  revisionReviewFields,
   revisionWebhookReview,
   webhookProposedChanges,
 } from "./revision-webhook-reference";
@@ -68,7 +69,7 @@ export type ConfigRevisionRecalledPayload = z.infer<
 >;
 
 export const configRevisionReviewRetractedPayload =
-  configRevisionWebhookPayload;
+  configRevisionWebhookPayload.extend(revisionReviewFields.retracted);
 export type ConfigRevisionReviewRetractedPayload = z.infer<
   typeof configRevisionReviewRetractedPayload
 >;
@@ -92,20 +93,26 @@ export type ConfigRevisionUpdatedPayload = z.infer<
 >;
 
 export const configRevisionApprovedPayload = configRevisionWebhookPayload
-  .extend(revisionWebhookReview)
+  .extend({ ...revisionWebhookReview, ...revisionReviewFields.verdict })
   .strict();
 export type ConfigRevisionApprovedPayload = z.infer<
   typeof configRevisionApprovedPayload
 >;
 
 export const configRevisionChangesRequestedPayload =
-  configRevisionWebhookPayload.extend(revisionWebhookReview).strict();
+  configRevisionWebhookPayload
+    .extend({ ...revisionWebhookReview, ...revisionReviewFields.verdict })
+    .strict();
 export type ConfigRevisionChangesRequestedPayload = z.infer<
   typeof configRevisionChangesRequestedPayload
 >;
 
 export const configRevisionCommentedPayload = configRevisionWebhookPayload
-  .extend({ ...revisionWebhookReview, reviewComment: z.string() })
+  .extend({
+    ...revisionWebhookReview,
+    reviewComment: z.string(),
+    ...revisionReviewFields.comment,
+  })
   .strict();
 export type ConfigRevisionCommentedPayload = z.infer<
   typeof configRevisionCommentedPayload
@@ -126,4 +133,27 @@ export const configRevisionPublishFailedPayload = configRevisionWebhookPayload
   .strict();
 export type ConfigRevisionPublishFailedPayload = z.infer<
   typeof configRevisionPublishFailedPayload
+>;
+
+// Notification-only: never delivered to webhooks or Slack.
+export const configRevisionReviewersChangedPayload =
+  configRevisionWebhookPayload
+    .extend(revisionReviewFields.reviewersChanged)
+    .strict();
+export type ConfigRevisionReviewersChangedPayload = z.infer<
+  typeof configRevisionReviewersChangedPayload
+>;
+
+export const configRevisionCommentEditedPayload = configRevisionWebhookPayload
+  .extend(revisionReviewFields.commentEdited)
+  .strict();
+export type ConfigRevisionCommentEditedPayload = z.infer<
+  typeof configRevisionCommentEditedPayload
+>;
+
+export const configRevisionCommentDeletedPayload = configRevisionWebhookPayload
+  .extend(revisionReviewFields.commentDeleted)
+  .strict();
+export type ConfigRevisionCommentDeletedPayload = z.infer<
+  typeof configRevisionCommentDeletedPayload
 >;

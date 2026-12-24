@@ -23,6 +23,8 @@ export interface DivergenceNoticeProps {
   // legacy approvals that predate the tracking.
   approvedAt?: string | Date | null;
   revisionsSinceApproval?: number | null;
+  // One row of a to-do list rather than a banner.
+  todo?: boolean;
 }
 
 // Surfaces governance signals in the publish/review flow. Three distinct
@@ -43,6 +45,7 @@ export default function DivergenceNotice({
   onResolveConflicts,
   approvedAt = null,
   revisionsSinceApproval = null,
+  todo = false,
 }: DivergenceNoticeProps) {
   const { divergence, staleApproval, rebaseRequired } = governance;
 
@@ -54,15 +57,21 @@ export default function DivergenceNotice({
   if (divergence === "conflict") {
     return (
       <NoticeBanner
+        todo={todo}
         icon={<PiWarningOctagonBold />}
         iconColor="red"
         title="Draft has conflicts with live"
-        body={`Fix conflicts to rebase onto v${liveVersion} before publishing.`}
+        body={
+          todo
+            ? `Rebase onto v${liveVersion} before publishing`
+            : `Fix conflicts to rebase onto v${liveVersion} before publishing.`
+        }
         action={
           canRebase && onResolveConflicts ? (
             <Button
               variant="outline"
               color="red"
+              size={todo ? "sm" : undefined}
               onClick={() => onResolveConflicts()}
             >
               Fix conflicts
@@ -106,6 +115,7 @@ export default function DivergenceNotice({
 
   return (
     <NoticeBanner
+      todo={todo}
       icon={<PiGitMergeBold />}
       iconColor={rebaseRequired || staleApproval ? "amber" : "gray"}
       title={title}
@@ -115,6 +125,7 @@ export default function DivergenceNotice({
           <Button
             variant="outline"
             color="violet"
+            size={todo ? "sm" : undefined}
             loading={updating}
             onClick={() => onUpdateFromLive()}
           >

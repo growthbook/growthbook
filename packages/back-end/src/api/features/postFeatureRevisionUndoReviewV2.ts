@@ -41,7 +41,7 @@ export const postFeatureRevisionUndoReviewV2 = createApiRequestHandler(
     );
   }
 
-  const newStatus = await undoReview(
+  const { status: newStatus, previousDecision } = await undoReview(
     req.context,
     revision,
     req.context.auditUser,
@@ -65,6 +65,7 @@ export const postFeatureRevisionUndoReviewV2 = createApiRequestHandler(
     updated,
     "revision.reviewRetracted",
     {},
+    { review: { verb: "reviewRetracted", previousDecision } },
   );
 
   // Undoing a "changes-requested" verdict can resolve the draft to "approved"

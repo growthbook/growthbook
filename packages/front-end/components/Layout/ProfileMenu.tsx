@@ -3,6 +3,7 @@ import { useRouter } from "next/router";
 import { IconButton, VisuallyHidden } from "@radix-ui/themes";
 import { IconType } from "react-icons";
 import {
+  PiBell,
   PiBuildingsBold,
   PiCircleHalf,
   PiFileText,
@@ -34,6 +35,7 @@ import { useOpenRevisionCount } from "@/hooks/useRevisions";
 import UserAvatar from "@/components/Avatar/UserAvatar";
 import ChangePasswordModal from "@/components/Auth/ChangePasswordModal";
 import { useIsOverflowingX } from "@/hooks/useIsOverflowing";
+import { useNotificationCenter } from "@/components/Notifications/useNotificationCenter";
 import EditProfileModal from "./EditProfileModal";
 import { withOpticalWeight } from "./opticalWeight";
 import { useMenuTriggerTooltip } from "./SidebarTooltip";
@@ -88,6 +90,7 @@ export default function ProfileMenu({
   const hasApprovalFlows = hasCommercialFeature("require-approvals");
   const { count: openRevisionCount } = useOpenRevisionCount();
   const pendingReviewCount = hasApprovalFlows ? openRevisionCount : 0;
+  const notificationCenter = useNotificationCenter();
 
   const canAddOrganization =
     !isCloud() &&
@@ -254,6 +257,15 @@ export default function ProfileMenu({
       <MenuItemContent Icon={PiSlackLogo} label="My Slack links" />,
       () => go("/account/slack"),
     ),
+    ...(notificationCenter
+      ? [
+          item(
+            "notifications",
+            <MenuItemContent Icon={PiBell} label="Notifications" />,
+            () => go("/account/notifications"),
+          ),
+        ]
+      : []),
     {
       type: "submenu",
       key: "theme",

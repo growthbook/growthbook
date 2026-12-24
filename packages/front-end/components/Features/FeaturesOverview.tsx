@@ -102,6 +102,7 @@ import SectionFrame from "@/components/SectionFrame";
 import { useHoldouts } from "@/hooks/useHoldouts";
 import { EnvironmentToggleChange } from "@/components/Features/FeatureDiffRenders";
 import EnvironmentStatusCards, {
+  EnvironmentState,
   PrerequisiteList,
   EnvironmentCard,
 } from "./EnvironmentStatusCards";
@@ -1090,9 +1091,7 @@ export default function FeaturesOverview({
                     </span>
                   </UITooltip>
                 ) : (
-                  <Text color={enabled ? "text-high" : "text-low"}>
-                    {enabled ? "On" : "Off"}
-                  </Text>
+                  <EnvironmentState enabled={enabled} />
                 );
               }}
             />

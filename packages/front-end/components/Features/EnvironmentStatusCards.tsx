@@ -731,6 +731,14 @@ function MoreCards({
   );
 }
 
+export function EnvironmentState({ enabled }: { enabled: boolean }) {
+  return (
+    <Text color={enabled ? "text-high" : "text-low"}>
+      {enabled ? "On" : "Off"}
+    </Text>
+  );
+}
+
 // Each environment as what it serves, and why. Its drilldown walks the
 // evaluation and holds the environment's controls.
 export default function EnvironmentStatusCards({

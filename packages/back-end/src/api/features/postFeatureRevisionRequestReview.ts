@@ -1,5 +1,9 @@
-import { postFeatureRevisionRequestReviewValidator } from "shared/validators";
+import {
+  postFeatureRevisionRequestReviewValidator,
+  ReviewerInput,
+} from "shared/validators";
 import { draftDiffersFromLive, filterEnvironmentsByFeature } from "shared/util";
+import { prepareFeatureReviewRequest } from "back-end/src/reviews/featureReviewRequest";
 import type { ApiRequestLocals } from "back-end/types/api";
 import {
   toApiRevision,
@@ -34,6 +38,8 @@ export async function requestReview(
       scheduledPublishAt?: string | null;
       scheduledPublishLockEdits?: boolean;
       scheduledPublishLockOthers?: boolean;
+      reviewers?: ReviewerInput[];
+      allowNonApprovers?: boolean;
     };
   },
   route: HeldRoute,
@@ -126,6 +132,14 @@ export async function requestReview(
     );
   }
 
+  const requestedReviewers = await prepareFeatureReviewRequest({
+    context: req.context,
+    feature,
+    revision,
+    reviewers: req.body.reviewers ?? [],
+    allowNonApprovers: !!req.body.allowNonApprovers,
+  });
+
   // Held only once the request is known to succeed, so nobody approves one
   // that fails.
   await holdRoute(req.context, route, req);
@@ -140,6 +154,7 @@ export async function requestReview(
       scheduledPublishAt: scheduledDate,
       scheduledPublishLockEdits: req.body.scheduledPublishLockEdits,
       scheduledPublishLockOthers: req.body.scheduledPublishLockOthers,
+      requestedReviewers,
     },
   );
 

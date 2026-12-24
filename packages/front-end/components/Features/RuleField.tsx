@@ -1,4 +1,5 @@
-import { ReactNode } from "react";
+import { createContext, ReactNode, useContext } from "react";
+import clsx from "clsx";
 import { Box, Flex } from "@radix-ui/themes";
 import { hasTargetingConfigured } from "shared/experiments";
 import { FeaturePrerequisite, SavedGroupTargeting } from "shared/types/feature";
@@ -9,6 +10,12 @@ import { AttributeBadge } from "./AttributeBadge";
 
 // Wide enough for the longest label, so values share a left edge.
 const LABEL_WIDTH = 104;
+
+// The rows a review marks as changed, by label, and the class that marks them.
+export const ChangedRuleFields = createContext<{
+  labels: ReadonlySet<string>;
+  className: string;
+} | null>(null);
 
 // A rule's detail as a label beside its value, as a details list reads.
 export default function RuleField({
@@ -24,6 +31,7 @@ export default function RuleField({
   // alignment can't find. A narrow rule card stacks its label above it.
   align?: "baseline" | "start";
 }) {
+  const changed = useContext(ChangedRuleFields);
   return (
     // As tall as a row of badges, so rows step evenly whatever they hold.
     <Flex
@@ -31,7 +39,10 @@ export default function RuleField({
       gap="3"
       mb={mb}
       minHeight="22px"
-      className={align === "start" ? styles.block : undefined}
+      className={clsx(
+        changed?.labels.has(label) && changed.className,
+        align === "start" && styles.block,
+      )}
     >
       {/* Centered in a row's height, where a top-aligned label sits too. */}
       <Flex

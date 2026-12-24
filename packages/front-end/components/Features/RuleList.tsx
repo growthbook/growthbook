@@ -1,10 +1,5 @@
-import { ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { ReactNode, useEffect, useMemo, useState } from "react";
 import { FeatureInterface } from "shared/types/feature";
-import { SavedGroupMetadata } from "shared/types/saved-group";
-import {
-  findAllReferencedSavedGroupIds,
-  savedGroupIdsInTargeting,
-} from "shared/sdk-versioning";
 import { Box, Flex } from "@radix-ui/themes";
 import {
   DndContext,
@@ -34,24 +29,15 @@ import {
   MinimalFeatureRevisionInterface,
 } from "shared/types/feature-revision";
 import { Environment } from "shared/types/organization";
-import { getTargetingProjectIds, ruleProjectScope } from "shared/util";
 import { buildRuleRampScheduleMap } from "@/services/rampScheduleHelpers";
 import { useAuth } from "@/services/auth";
-import useApi from "@/hooks/useApi";
 import { getRules, isRuleInactive } from "@/services/features";
-import {
-  buildConflictBanners,
-  ConflictBanner,
-  DEFAULT_VALUE_RULE,
-  getReachabilityCells,
-  OTHER_PROJECT_BUCKET,
-  SavedGroupForConflicts,
-} from "@/services/rule-conflicts";
+import { ConflictBanner, DEFAULT_VALUE_RULE } from "@/services/rule-conflicts";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
-import { useDefinitions } from "@/services/DefinitionsContext";
 import { Rule, SortableRule } from "./Rule";
 import { HoldoutRule } from "./HoldoutRule";
 import { RuleCardSideColor } from "./RuleCard";
+import { useRuleConflicts } from "./useRuleConflicts";
 import cornerStyles from "./CornerActions.module.scss";
 
 type CommonProps = {
@@ -138,105 +124,7 @@ export default function RuleList(props: RuleListProps) {
 
   const { apiCall } = useAuth();
   const permissionsUtil = usePermissionsUtil();
-  const { getProjectById } = useDefinitions();
   const [activeId, setActiveId] = useState<string | null>(null);
-
-  // Saved group ids this feature's rules name (any env), in targeting entries
-  // and inside conditions.
-  const referencedGroupIds = useMemo<string[]>(
-    () => [...new Set((feature.rules ?? []).flatMap(savedGroupIdsInTargeting))],
-    [feature.rules],
-  );
-
-  // Those groups plus the ones they reach through condition groups, without
-  // values. Missing entries keep conflict detection conservative.
-  const metadataPath = referencedGroupIds.length
-    ? `/saved-groups/metadata?ids=${encodeURIComponent(
-        referencedGroupIds.join(","),
-      )}`
-    : "";
-  const { data: referencedMetadata } = useApi<{
-    savedGroups: SavedGroupMetadata[];
-    missingIds: string[];
-  }>(metadataPath, { shouldRun: () => !!metadataPath });
-  const savedGroupDefs = useMemo<Map<string, SavedGroupForConflicts>>(() => {
-    const map = new Map<string, SavedGroupForConflicts>();
-    for (const g of referencedMetadata?.savedGroups ?? []) {
-      map.set(g.id, {
-        type: g.type,
-        attributeKey: g.attributeKey,
-        condition: g.condition,
-      });
-    }
-    return map;
-  }, [referencedMetadata]);
-  // Deleted groups a rule names or reaches through condition groups, which
-  // serve as empty
-  const missingSavedGroupIds = useMemo(
-    () => new Set(referencedMetadata?.missingIds ?? []),
-    [referencedMetadata],
-  );
-  const getMissingSavedGroupIds = useCallback(
-    (rule: FeatureRule) =>
-      missingSavedGroupIds.size
-        ? [
-            ...findAllReferencedSavedGroupIds(
-              savedGroupIdsInTargeting(rule),
-              savedGroupDefs,
-            ),
-          ].filter((id) => missingSavedGroupIds.has(id))
-        : [],
-    [missingSavedGroupIds, savedGroupDefs],
-  );
-
-  // Lists over the conflict-analysis cap stay opaque, so their values are
-  // never fetched; empty lists have nothing to fetch.
-  const listGroupIdsToLoad = useMemo<string[]>(
-    () =>
-      (referencedMetadata?.savedGroups ?? [])
-        .filter((g) => g.type === "list" && g.hasValues && !g.largeValues)
-        .map((g) => g.id),
-    [referencedMetadata],
-  );
-
-  // Lazily-fetched ID-list values, keyed by saved group id.
-  const [listGroupValues, setListGroupValues] = useState<Map<string, string[]>>(
-    new Map(),
-  );
-
-  useEffect(() => {
-    const toFetch = listGroupIdsToLoad.filter((id) => !listGroupValues.has(id));
-    if (!toFetch.length) return;
-    let cancelled = false;
-    Promise.all(
-      toFetch.map((id) =>
-        apiCall<{ savedGroup?: { values?: string[] } }>(`/saved-groups/${id}`)
-          .then((res) => ({ id, values: res.savedGroup?.values ?? [] }))
-          .catch(() => ({ id, values: [] as string[] })),
-      ),
-    ).then((results) => {
-      if (cancelled) return;
-      setListGroupValues((prev) => {
-        const next = new Map(prev);
-        for (const { id, values } of results) next.set(id, values);
-        return next;
-      });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [listGroupIdsToLoad, listGroupValues, apiCall]);
-
-  const savedGroupConflictMap = useMemo<
-    Map<string, SavedGroupForConflicts>
-  >(() => {
-    const map = new Map<string, SavedGroupForConflicts>();
-    for (const [id, def] of savedGroupDefs) {
-      const values = listGroupValues.get(id);
-      map.set(id, values ? { ...def, values } : def);
-    }
-    return map;
-  }, [savedGroupDefs, listGroupValues]);
 
   // allEnvsView: flat feature.rules narrowed by hiddenRuleIds.
   // single-env: project via getRules to honor env applicability + inheritance.
@@ -302,98 +190,15 @@ export default function RuleList(props: RuleListProps) {
         environment: undefined,
       });
 
-  // Reachability & targeting-conflict detection.
-  //   single-env: per-rule analysis of `items` in evaluation order.
-  //   all-envs: analyze each environment separately, then group a rule's
-  //     environments by the status they share into one banner each — so a rule
-  //     unreachable in production but only soft-conflicting in dev shows both,
-  //     each naming its environments. Rules with no env footprint never apply
-  //     anywhere and are surfaced via the "No environments" badge.
-  // Project buckets from the staged revision scope (falling back to the live feature).
-  const projectBuckets = useMemo<string[]>(() => {
-    const meta = draftRevision?.metadata;
-    const deliveryIds = getTargetingProjectIds({
-      project: meta?.project ?? feature.project,
-      targetingProjects: meta?.targetingProjects ?? feature.targetingProjects,
-      targetingAllProjects:
-        meta?.targetingAllProjects ?? feature.targetingAllProjects,
-    });
-    if (deliveryIds === null) {
-      // Delivers to all projects (can't enumerate): partition by rule-scoped projects + sentinel.
-      const scoped = new Set<string>();
-      for (const r of feature.rules ?? []) {
-        ruleProjectScope(r)?.forEach((p) => scoped.add(p));
-      }
-      return [...scoped, OTHER_PROJECT_BUCKET];
-    }
-    return deliveryIds.length ? deliveryIds : [""];
-  }, [
-    draftRevision,
-    feature.project,
-    feature.targetingProjects,
-    feature.targetingAllProjects,
-    feature.rules,
-  ]);
-
-  // A feature reaching >1 project gets project-nuanced conflict messaging.
-  const multiProject = projectBuckets.length > 1;
-
-  const cellsByRule = useMemo(() => {
-    const rulesByEnv = allEnvsView
-      ? props.environments.map((e) => ({
-          env: e.id,
-          rules: [...getRules(feature, e.id), DEFAULT_VALUE_RULE],
-        }))
-      : [{ env: props.environment, rules: [...items, DEFAULT_VALUE_RULE] }];
-    return getReachabilityCells(
-      rulesByEnv,
-      projectBuckets,
-      experimentsMap,
-      savedGroupConflictMap,
-    );
-  }, [
-    allEnvsView,
-    props.environments,
-    props.environment,
+  const { bannersByRule, getMissingSavedGroupIds } = useRuleConflicts({
     feature,
+    draftRevision,
     items,
-    projectBuckets,
     experimentsMap,
-    savedGroupConflictMap,
-  ]);
-
-  // Per-rule conflict banners. Multi-project features add "…for project X" when a
-  // status is confined to some projects. "rule number" = 1-based position (+1 for holdout).
-  const bannersByRule = useMemo<Map<string, ConflictBanner[]>>(() => {
-    const flat = feature.rules ?? [];
-    const offset = holdout || holdoutIsPendingAdd ? 2 : 1;
-    const ruleNumber = (id: string) => {
-      const idx = flat.findIndex((r) => r.id === id);
-      return idx === -1 ? undefined : idx + offset;
-    };
-    const projectLabel = (id: string) => getProjectById(id)?.name ?? id;
-    const out = new Map<string, ConflictBanner[]>();
-    for (const rule of [...items, DEFAULT_VALUE_RULE]) {
-      const cells = cellsByRule.get(rule.id) ?? [];
-      out.set(
-        rule.id,
-        buildConflictBanners(cells, ruleNumber, !!allEnvsView, {
-          multiProject,
-          projectLabel,
-        }),
-      );
-    }
-    return out;
-  }, [
-    items,
-    cellsByRule,
-    allEnvsView,
-    multiProject,
-    feature.rules,
-    holdout,
-    holdoutIsPendingAdd,
-    getProjectById,
-  ]);
+    holdoutAbove: !!holdout || holdoutIsPendingAdd,
+    environment: allEnvsView ? undefined : props.environment,
+    environments: allEnvsView ? props.environments : undefined,
+  });
 
   const inactiveRules = items.filter((r) => isRuleInactive(r, experimentsMap));
 

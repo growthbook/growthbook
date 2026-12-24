@@ -393,6 +393,7 @@ export function RevisionLogRow({
         cta="Save"
         placeholder="Add a comment…"
         initialValue={comment ?? ""}
+        mentions
         autofocus
         onCancel={() => setEditing(false)}
         onSubmit={async (next) => {

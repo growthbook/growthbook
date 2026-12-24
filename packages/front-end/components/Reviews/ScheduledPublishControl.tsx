@@ -63,6 +63,7 @@ export default function ScheduledPublishControl({
   canArm = true,
   canCancel,
   canDraft,
+  canArmDraft,
   canBypassApproval,
   requiresApproval,
   autopublishOnApproval,
@@ -98,6 +99,9 @@ export default function ScheduledPublishControl({
   // Draft authority, for the "when approved" arm; defaults to permitted for
   // callers whose canEdit already folds it in.
   canDraft?: boolean;
+  // Arming a draft, from a caller that knows each save path's rule. Defaults
+  // to `canDraft`.
+  canArmDraft?: boolean;
   // The viewer can bypass the approval requirement (admin).
   canBypassApproval: boolean;
   // Approval is required for this revision.
@@ -138,7 +142,9 @@ export default function ScheduledPublishControl({
   // ── Parity with the feature derivations ──
   // Arming on a draft rides request-review, so it needs draft authority too.
   const canArmSchedule =
-    canEdit && canArm && (status !== "draft" || (canDraft ?? true));
+    canEdit &&
+    canArm &&
+    (status !== "draft" || (canArmDraft ?? canDraft ?? true));
   // Only while an approval is still needed; once it can publish, Publish does that.
   const awaitingQualifyingApproval =
     status !== "approved" || approvalsCoverChange === false;

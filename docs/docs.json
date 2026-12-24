@@ -94,6 +94,7 @@
                     "group": "Governance & Lifecycle",
                     "pages": [
                       "features/publishing-and-approval-flows",
+                      "features/review-requests-and-notifications",
                       "features/saved-group-revisions-api",
                       "features/sdk-connection-revisions-api",
                       "features/json-schema-validation",

@@ -1,0 +1,40 @@
+.card {
+  overflow: hidden;
+}
+
+.toolbar {
+  border-bottom: 1px solid var(--gray-a4);
+}
+
+.table {
+  :global(.rt-TableBody .rt-TableRow:hover .rt-TableCell) {
+    background-color: var(--accent-a2);
+  }
+
+  :global(.rt-TableBody .rt-TableRow:last-child) {
+    --table-row-box-shadow: none;
+  }
+}
+
+.pager {
+  border-top: 1px solid var(--gray-a4);
+}
+
+// A row's title as a real link, for the keyboard, screen readers and "open in
+// new tab"; it looks like the plain title it replaces.
+.rowLink {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+
+  &:hover {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--violet-8);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+}

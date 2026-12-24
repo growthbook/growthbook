@@ -3,7 +3,7 @@ import {
   EventWebHookInterface,
   EventWebHookMethod,
 } from "shared/types/event-webhook";
-import { NotificationEventName } from "shared/types/events/event";
+import { EventName } from "shared/types/events/event";
 import { getAgendaInstance } from "back-end/src/services/queueing";
 import { getEvent } from "back-end/src/models/EventModel";
 import {
@@ -185,7 +185,7 @@ export class EventWebHookNotifier implements Notifier {
     job: Job<EventWebHookJobData>;
     webHookResult: EventWebHookSuccessResult;
     organizationId: string;
-    event: NotificationEventName;
+    event: EventName;
     url: string;
     method: EventWebHookMethod;
     payload: Record<string, unknown>;
@@ -227,7 +227,7 @@ export class EventWebHookNotifier implements Notifier {
     job: Job<EventWebHookJobData>;
     webHookResult: EventWebHookErrorResult;
     organizationId: string;
-    event: NotificationEventName;
+    event: EventName;
     url: string;
     method: EventWebHookMethod;
     payload: Record<string, unknown>;

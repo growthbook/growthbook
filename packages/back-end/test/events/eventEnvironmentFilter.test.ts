@@ -1,4 +1,4 @@
-import type { NotificationEvent } from "back-end/src/events/notification-events";
+import type { EventEnvelope } from "back-end/src/events/notification-events";
 import {
   filterEventForEnvironments,
   webhookEventEnvironments,
@@ -19,7 +19,7 @@ import {
  */
 
 const event = (environments: string[]) =>
-  ({ environments }) as unknown as NotificationEvent;
+  ({ environments }) as unknown as EventEnvelope;
 
 describe("filterEventForEnvironments", () => {
   it("delivers anything to a subscription with no filter", () => {

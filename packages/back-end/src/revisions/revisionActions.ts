@@ -64,6 +64,8 @@ import {
   getContextForArmedPublisherInOrg,
 } from "back-end/src/services/organizations";
 import { isPureRevertRevision } from "back-end/src/revisions/revertPurity";
+import { mergePinOf } from "back-end/src/revisions/mergePin";
+import { claimRecoveryLease } from "back-end/src/revisions/recoveryLease";
 import {
   isArchiveTransition,
   isPureArchiveRevision,
@@ -238,10 +240,6 @@ export function canTouchRevision(
   );
 }
 
-// How long a stranded-merge recovery claim is honoured. Applying takes seconds; a
-// marker older than this means the claiming process died before releasing it.
-const MERGE_RECOVERY_LEASE_MS = 10 * 60 * 1000;
-
 // Drop the recovery claim. The marker is a claim, not a record of success:
 // leaving it behind makes every later retry see it and return without applying
 // anything, stranding the revision permanently — worse than the double-dispatch
@@ -336,35 +334,29 @@ async function recoverStrandedMerge({
   // dispatch. The marker is a LEASE: a successful recovery needs no marker (live
   // then matches, so `hasChanges` keeps this path unentered), so one older than
   // the lease belongs to a process that died mid-flight and is reclaimable.
-  const leaseCutoff = new Date(Date.now() - MERGE_RECOVERY_LEASE_MS);
   // Minted OUTSIDE the compute so it survives a CAS retry and so the release path
   // can name the entry this attempt actually wrote.
   const claimId = uniqid("rvl_");
   const claimed = await context.models.revisions.updateWithCas(
     revision.id,
-    ["dateUpdated", "activityLog"],
-    (existing) =>
-      (existing.activityLog ?? []).some(
-        (e) =>
-          e.action === "merge-recovered" &&
-          new Date(e.dateCreated) > leaseCutoff,
-      )
-        ? null
-        : {
-            activityLog: [
-              ...(existing.activityLog ?? []).filter(
-                (e) => e.action !== "merge-recovered",
-              ),
-              {
-                id: claimId,
-                userId: context.actorId,
-                user: context.auditUser,
-                action: "merge-recovered" as const,
-                description: "Re-published a merge that never landed",
-                dateCreated: new Date(),
-              },
-            ],
-          },
+    // `status` too: the lease is refused on a revision a rollback reopened.
+    ["status", "dateUpdated", "activityLog"],
+    (existing) => {
+      const now = new Date();
+      const activityLog = claimRecoveryLease(
+        existing,
+        {
+          id: claimId,
+          userId: context.actorId,
+          user: context.auditUser,
+          action: "merge-recovered",
+          description: "Re-published a merge that never landed",
+          dateCreated: now,
+        },
+        now,
+      );
+      return activityLog ? { activityLog } : null;
+    },
     // The revision is merged, and canUpdate refuses merged revisions to keep
     // history immutable — but this claim IS the recovery of that merge, and
     // the caller's publish authority was checked above.
@@ -961,7 +953,7 @@ async function publishRevisionInner(
           merged.id,
           context.actorId,
           revision,
-          merged.dateUpdated,
+          mergePinOf(merged),
         )
         .catch(() => null);
       if (!reopened) {
@@ -1089,14 +1081,14 @@ async function publishRevisionInner(
     // Best-effort: surface the original error regardless.
     try {
       // Guarded on the merge we just wrote, so the read and the undo are one step:
-      // if anything touched the revision in between — a concurrent recovery
-      // landing it — this no-ops instead of reopening a revision that is now live.
-      // No unguarded fallback, for the same reason.
+      // if a concurrent recovery claimed it in between, this no-ops instead of
+      // reopening a revision that is now live. No unguarded fallback, for the
+      // same reason.
       const restored = await context.models.revisions.reopenAfterFailedApply(
         merged.id,
         context.actorId,
         revision,
-        merged.dateUpdated,
+        mergePinOf(merged),
       );
       if (!restored) {
         logger.warn(

@@ -1,0 +1,115 @@
+---
+title: Review Requests & Notifications
+description: Ask people and teams to review a draft, track reviews on the Reviews page, and choose how GrowthBook notifies you in the app, by email, and in Slack.
+sidebarTitle: Review Requests & Notifications
+---
+
+<Note>
+**Beta**
+
+Review requests and notifications are in beta and are turned on per organization. Ask GrowthBook support if you don't see the notification bell or the **Reviews** page.
+
+</Note>
+
+Review requests tell people that a draft is waiting for them. They work on drafts of Feature Flags, Saved Groups, Configs, and Constants. They build on [Approval Flows](/features/publishing-and-approval-flows#approval-flows), which decide whether a draft needs approval before it can publish.
+
+## Request reviewers
+
+Open a draft and add reviewers under **Reviewers**. You can ask a person or a team.
+
+- **People** are asked directly. The request is theirs to answer.
+- **Teams** are asked as a group. Every member sees the request. The first member to approve or request changes answers it for the whole team.
+
+Reviewers who review are listed under their own name, with their verdict. Requests nobody has answered yet are listed as **Awaiting review**.
+
+If an approval rule names **Required approver teams**, GrowthBook adds those teams for you when you request a review. While the rule applies to the draft, the team is marked **Required** and you can't remove it. A required team still needs an approval from one of its members before the draft can publish, even after a member requested changes.
+
+People who can edit the draft can add or remove reviewers while it is open. A new reviewer is notified when they are added. Removing a reviewer closes their request.
+
+## The Reviews page
+
+The **Reviews** page lists the drafts that involve you. It has two tabs.
+
+**Needs my review** shows drafts waiting on you:
+
+- **Needs your review**: you were asked, directly or through a team, and haven't reviewed yet. A team request that another member already answered isn't listed.
+- **Needs another look**: you reviewed an earlier version, and the draft has changed since.
+
+**My reviews** shows drafts you wrote:
+
+- **Changes requested**: a reviewer asked for changes, or the draft is not yet in review.
+- **Waiting on reviewers**: the draft is in review and waiting on the reviewers listed.
+- **Ready to publish**: the draft is approved.
+
+Each row shows who requested the review and the environments the draft affects.
+
+## Ask a reviewer again
+
+While a draft is in review, anyone who can edit it can ask a reviewer to review again. Click **Request review again** next to a reviewer who already approved or requested changes on this round. If their review answered a team request, the team is asked again.
+
+The reviewer is listed as **Awaiting review** again, with their earlier verdict under their name, such as **Previously approved**. Their request opens again, and the bell tells them the author asked them to review again.
+
+Their earlier approval still counts toward publishing until they review again.
+
+## The notification bell
+
+The bell in the top navigation shows your notifications. The number on it counts the open requests waiting on you: review requests and mentions.
+
+A request stops counting when it is answered:
+
+- You approve the draft or request changes.
+- For a team request, any member of the team approves or requests changes.
+- The draft is published, discarded, or taken out of review.
+- The reviewer is removed from the draft.
+
+If a reviewer withdraws their review, their request opens again. A team request opens again too, unless another member's review still answers it. The count can take up to 30 seconds to update.
+
+Other notifications, like comments and verdicts on your drafts, are for information only. Opening them marks them as read. Notifications about a comment or a verdict note show its text.
+
+Notifications follow the comment they came from. If someone edits a comment to mention you, you get a mention. If the comment is deleted, its notifications go away.
+
+## Webhooks and Slack channels
+
+Review events sent to [event webhooks](/app/webhooks/event-webhooks/events) and Slack channels carry a record of what happened: the draft's title, status and author, the reviewers involved, and the full comment with the people it mentions.
+
+Adding, removing, or asking a reviewer again, and editing or deleting a comment, only notify people. These events are never sent to webhooks or Slack channels, and they don't appear on the **Events** page.
+
+## Notification settings
+
+Go to **Account → Notifications** (`/account/notifications`) to choose how you hear about reviews. In-app notifications are always on.
+
+- **Channels**: turn email and Slack on or off for everything. Email is available only when your GrowthBook instance can send email. Slack is available once the GrowthBook Notifications app is installed and GrowthBook finds your Slack account.
+- **Reviews**: choose email and Slack for each type of notification. The types are review requests, approvals or changes requested on your drafts, comments, mentions, and drafts that are published or discarded.
+- **Team review requests**: requests sent to a team show up in the app for every member. Turn on email or Slack for each team you want to hear about outside the app. These are off by default.
+- **Muted features**: search for a Feature Flag and mute it. You won't get email or Slack messages about it. Its notifications still appear in the app.
+
+By default, Slack messages are on for review requests, verdicts on your drafts, and mentions. Email is off until you turn it on.
+
+## GrowthBook Notifications for Slack
+
+Slack messages come from the **GrowthBook Notifications** app. It is separate from GrowthBot, the [GrowthBook Slack app](/integrations/slack) that posts to channels. It only sends direct messages.
+
+An admin installs it once for the organization. GrowthBot doesn't need to be installed.
+
+1. Go to **Settings → Slack** (`/integrations/slack`). You need the `manageIntegrations` permission.
+2. In the **GrowthBook Notifications** section, click **Add to Slack** and approve the app in Slack.
+
+Slack sends you back to **Settings → Slack**, and the section shows the workspace, who installed it, and when. Click **Disconnect** to remove it. This stops Slack messages for everyone and leaves GrowthBot as it is.
+
+The app asks for these Slack scopes:
+
+- `chat:write`: send direct messages.
+- `im:write`: open a direct message with a person.
+- `users:read.email`: match Slack users to GrowthBook users by email.
+
+People don't link anything. GrowthBook looks up each person's Slack account by their GrowthBook email. Only verified emails are matched. If you already linked your Slack account through GrowthBot, that link is used first.
+
+**Account → Notifications** shows your Slack status:
+
+- **Slack switch**: GrowthBook found your Slack account. Turn it on to get direct messages.
+- **Not linked**: your GrowthBook email doesn't match a Slack account in the workspace. Use the same email in both, or ask your Slack admin. GrowthBook checks again within 15 minutes.
+- **Ask an admin**: the app isn't installed. Admins see an **Install** button that opens the install section.
+
+<Info>
+On self-hosted GrowthBook, create your own Slack app with the scopes above. Set `SLACK_NOTIFICATIONS_CLIENT_ID` and `SLACK_NOTIFICATIONS_CLIENT_SECRET` to its credentials, and add `<your app URL>/integrations/slack/notifications` as a redirect URL.
+</Info>

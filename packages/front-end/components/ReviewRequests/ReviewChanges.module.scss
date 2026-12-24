@@ -1,0 +1,96 @@
+// Live now beside After publishing.
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+// A section's column heads stay in view under the page's tabs while its rules
+// scroll past; the padding keeps scrolled content from showing around them.
+.pairHead {
+  position: sticky;
+  top: var(--review-sticky-top, var(--tabs-bottom, 0px));
+  z-index: 2;
+  margin-block: calc(-1 * var(--space-2));
+  padding-block: var(--space-2);
+  background: var(--color-panel-solid);
+}
+
+// Where a rule exists on one side only.
+.ghost {
+  height: 100%;
+  min-height: 48px;
+  padding: var(--space-3);
+  border: 1px dashed var(--gray-a6);
+  border-radius: var(--radius-3);
+}
+
+.change + .change {
+  border-top: 1px solid var(--gray-a5);
+  padding-top: var(--space-5);
+}
+
+// The live side of a rule pair, faded a little so the draft side reads first.
+.live {
+  opacity: 0.75;
+}
+
+// A row that changed: red on the live side, green on the draft side.
+.diffOld,
+.diffNew {
+  margin-inline: calc(-1 * var(--space-2));
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-2);
+}
+
+.diffOld {
+  background: var(--red-a3);
+}
+
+.diffNew {
+  background: var(--green-a3);
+}
+
+// What a comment link points at.
+.anchored {
+  outline: 2px solid var(--violet-a6);
+  outline-offset: 2px;
+  border-radius: var(--radius-3);
+}
+
+.commentBtn {
+  all: unset;
+  cursor: pointer;
+  height: 20px;
+  min-width: 20px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--slate-9);
+  border: 1px solid var(--slate-a5);
+  background: var(--color-panel-solid);
+  flex: none;
+}
+
+.commentBtn:hover {
+  color: var(--violet-11);
+  border-color: var(--violet-9);
+}
+
+// "all: unset" removes the browser's ring; this one shows for the keyboard only.
+.commentBtn:focus-visible {
+  outline: 2px solid var(--violet-8);
+  outline-offset: 2px;
+}
+
+.commentBtnHas {
+  background: var(--violet-a3);
+  color: var(--violet-11);
+  border-color: transparent;
+}

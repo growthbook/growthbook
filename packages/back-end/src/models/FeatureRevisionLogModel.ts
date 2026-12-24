@@ -8,6 +8,8 @@ import {
 } from "shared/permissions";
 import { eventUserIdentity } from "shared/validators";
 import { FeatureInterface } from "shared/types/feature";
+import type { ReviewAnchor } from "shared/validators";
+import { assertAnchorFor } from "back-end/src/notifications/anchors";
 import {
   FeatureRevisionLogInterface,
   featureRevisionLogValidator,
@@ -118,6 +120,11 @@ export class FeatureRevisionLogModel extends BaseClass {
     return this.isOwnedEntry(existing);
   }
 
+  // Minted ahead of a fire-and-forget create so callers can reference the entry.
+  public newId() {
+    return this._generateId();
+  }
+
   public async getAllByFeatureIdAndVersion({
     featureId,
     version,
@@ -126,6 +133,17 @@ export class FeatureRevisionLogModel extends BaseClass {
     version: number;
   }) {
     return await this._find({ featureId, version });
+  }
+
+  // Review-thread entries for many revisions in one query, for list counts.
+  public async getReviewEntriesForRevisions(
+    pairs: { featureId: string; version: number }[],
+  ) {
+    if (!pairs.length) return [];
+    return await this._find({
+      $or: pairs.map((p) => ({ featureId: p.featureId, version: p.version })),
+      action: { $in: ["Comment", "Approved", "Requested Changes"] },
+    } as Parameters<typeof this._find>[0]);
   }
 
   // The route addresses an entry as feature/version/logId, but the document
@@ -151,7 +169,9 @@ export class FeatureRevisionLogModel extends BaseClass {
     id: string,
     newComment: string,
     scope: { featureId: string; version: number },
+    anchor?: ReviewAnchor | null,
   ) {
+    assertAnchorFor(anchor, "feature");
     const existing = await this.getById(id);
     if (!existing) {
       throw new NotFoundError("Could not find revision log entry");
@@ -169,6 +189,7 @@ export class FeatureRevisionLogModel extends BaseClass {
     payload.comment = newComment;
     return await this.updateById(id, {
       value: JSON.stringify(payload),
+      ...(anchor !== undefined ? { anchor: anchor ?? undefined } : {}),
     });
   }
 
