@@ -723,21 +723,7 @@ export async function discardDashboardDraft(
   dashboardId: string,
 ): Promise<void> {
   const dashboard = await getEditableDashboard(context, dashboardId);
-  const draft = await context.models.dashboardVersions.getDraft(dashboard.id);
-  // A draft a publish claimed first is not deleted, and its threads are live.
-  if (
-    !draft ||
-    !(await context.models.dashboardVersions.deleteDraft(
-      dashboard.id,
-      draft.version,
-    ))
-  ) {
-    return;
-  }
-  await context.models.dashboardComments.deleteNewerThan(
-    dashboard.id,
-    draft.version - 1,
-  );
+  await context.models.dashboardVersions.deleteDraft(dashboard.id);
 }
 
 // Runs the chart so a block only reaches the draft with data behind it.

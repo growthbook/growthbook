@@ -46,15 +46,10 @@ export const ASK_AI_NAME = "Ask AI";
 export type BlockRef = { id: string; title: string };
 
 // A message about one block opens with a link to it; the rail shows that link as a chip.
-export function blockRefMessage(
-  block: BlockRef,
-  text: string,
-  fromComment = false,
-) {
-  return `[${block.title}](#block-${block.id})${fromComment ? " · from comment" : ""}\n\n${text}`;
+export function blockRefMessage(block: BlockRef, text: string) {
+  return `[${block.title}](#block-${block.id})\n\n${text}`;
 }
-const BLOCK_REF =
-  /^\[(.*)\]\(#block-([^)\s]+)\)( · from comment)?\n\n([\s\S]*)$/;
+const BLOCK_REF = /^\[(.*)\]\(#block-([^)\s]+)\)\n\n([\s\S]*)$/;
 
 // A message about a block: its chip above the bubble. Others get the plain bubble.
 function blockMessage(text: string) {
@@ -66,10 +61,9 @@ function blockMessage(text: string) {
       <a href={`#block-${ref[2]}`} className={styles.blockChip}>
         <PiChartBar color="var(--slate-10)" />
         <span className={styles.blockChipTitle}>{ref[1]}</span>
-        {ref[3] ? <Text color="text-low">· from comment</Text> : null}
       </a>
       <UserBubble>
-        <Text size="md">{ref[4]}</Text>
+        <Text size="md">{ref[3]}</Text>
       </UserBubble>
     </Flex>
   );

@@ -28,7 +28,6 @@ import {
 } from "shared/enterprise";
 import { usePageAssistant } from "@/components/Agent/AgentPanelContext";
 import useApi from "@/hooks/useApi";
-import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useAuth } from "@/services/auth";
 import PageHead from "@/components/Layout/PageHead";
 import LoadingOverlay from "@/components/LoadingOverlay";
@@ -53,7 +52,7 @@ import DashboardBlockEditPanel, {
 } from "./DashboardBlockEditPanel";
 import type { UpdateDashboardArgs } from "./DashboardsTab";
 import DashboardModal from "./DashboardModal";
-import { DashboardCommentsProvider } from "./DashboardComments";
+import { DashboardAssistantContext } from "./DashboardBlockAskAI";
 import DashboardDraftChanges from "./DashboardDraftChanges";
 import DashboardSnapshotProvider, {
   DashboardSnapshotContext,
@@ -173,7 +172,6 @@ export default function DashboardBuilderView({
   mutate: () => Promise<unknown> | void;
 }) {
   const { apiCall } = useAuth();
-  const permissionsUtil = usePermissionsUtil();
   // Off when the flag or AI was turned off after this draft was started.
   const assistantOn = useDashboardBuilderEnabled();
   const router = useRouter();
@@ -589,13 +587,8 @@ export default function DashboardBuilderView({
         ) : null}
 
         {blockCount > 0 ? (
-          <DashboardCommentsProvider
-            canComment={permissionsUtil.canAddComment(dashboard.projects ?? [])}
-            // Only people who can edit the dashboard reach the builder.
-            canEdit
-            dashboardId={dashboard.id}
-            version={draft?.version ?? 1}
-            assistant={
+          <DashboardAssistantContext.Provider
+            value={
               assistantOn
                 ? {
                     name: ASK_AI_NAME,
@@ -608,7 +601,7 @@ export default function DashboardBuilderView({
                           send(blockRefMessage(...message));
                         },
                   }
-                : undefined
+                : null
             }
           >
             <DashboardSnapshotProvider
@@ -717,7 +710,7 @@ export default function DashboardBuilderView({
                 />
               ) : null}
             </DashboardSnapshotProvider>
-          </DashboardCommentsProvider>
+          </DashboardAssistantContext.Provider>
         ) : buildingBlocks.length === 0 ? (
           <Flex
             direction="column"

@@ -57,7 +57,7 @@ import {
   DOCKED_PANEL_WIDTH,
   useDockedPanels,
 } from "@/enterprise/components/AIChat/AssistantRail";
-import { DashboardCommentsProvider } from "@/enterprise/components/Dashboards/DashboardComments";
+import { DashboardAssistantContext } from "@/enterprise/components/Dashboards/DashboardBlockAskAI";
 
 import { useAISettings } from "@/hooks/useOrgSettings";
 import DashboardBuilderView from "@/enterprise/components/Dashboards/DashboardBuilderView";
@@ -934,21 +934,8 @@ function SingleDashboardPage() {
           {actionError}
         </Callout>
       ) : null}
-      <DashboardCommentsProvider
-        enabled={builderOn}
-        // A version being previewed is read-only, comments included.
-        canEdit={canEdit}
-        canComment={
-          !preview && permissionsUtil.canAddComment(dashboard.projects ?? [])
-        }
-        dashboardId={dashboard.id}
-        version={
-          preview?.version ??
-          (viewingDraft && draft
-            ? draft.version
-            : (dashboard.publishedVersion ?? 1))
-        }
-        assistant={
+      <DashboardAssistantContext.Provider
+        value={
           assistantAvailable
             ? {
                 name: "the AI Assistant",
@@ -959,7 +946,7 @@ function SingleDashboardPage() {
                     `About the block "${block.title}" (${block.id}): ${text}`,
                   ),
               }
-            : undefined
+            : null
         }
       >
         <DashboardSnapshotProvider
@@ -1232,7 +1219,7 @@ function SingleDashboardPage() {
             ))}
           </Flex>
         ) : null}
-      </DashboardCommentsProvider>
+      </DashboardAssistantContext.Provider>
     </div>
   );
 }
