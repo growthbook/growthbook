@@ -226,10 +226,10 @@ export function draftToOverrideConfig(
   base: QualityConfigDraft,
 ): ExperimentQualityConfigBody | undefined {
   const full = draftToConfig(draft);
-  // The default's weights re-split over the sections this draft turns on
+  // The default's weights re-split over the sections this draft has on
   const baseWeights = normalizeSections({
-    ...base,
-    sectionEnabled: draft.sectionEnabled,
+    ...draft,
+    sections: base.sections,
   }).sections;
   const weightsChanged = getEnabledSectionKeys(draft).some(
     (k) => draft.sections[k].weight !== baseWeights[k].weight,

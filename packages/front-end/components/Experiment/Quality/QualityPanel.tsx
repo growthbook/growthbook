@@ -23,7 +23,7 @@ import {
 } from "shared/enterprise";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { date } from "shared/dates";
-import Collapse from "@/ui/Collapse";
+import Collapse, { CollapseTrigger } from "@/ui/Collapse";
 import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
@@ -38,7 +38,7 @@ import { useAuth } from "@/services/auth";
 import { useSheetClose } from "@/components/CollapsiblePanelLayout";
 import QualityDonut from "./QualityDonut";
 import OverrideScoreModal from "./OverrideScoreModal";
-import { BAND_DISPLAY, getBandDisplay } from "./qualityDisplay";
+import { getBandDisplay } from "./qualityDisplay";
 import {
   QualityFixTargets,
   describeQualityFix,
@@ -66,17 +66,11 @@ function Disclosure({
 }) {
   return (
     <Box className={styles.panel}>
-      <button
-        type="button"
-        className={styles.panelTrigger}
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
+      <CollapseTrigger open={open} onOpenChange={setOpen}>
         <Flex align="center" gap="2" flexGrow="1" minWidth="0">
           {header}
         </Flex>
-        {open ? <PiCaretUp /> : <PiCaretDown />}
-      </button>
+      </CollapseTrigger>
       <Collapse open={open}>
         <Box px="4" pb="3">
           {children}
@@ -141,7 +135,9 @@ function CheckDetail({
     <Box className={styles.checkDetail}>
       <Flex justify="between" gap="2">
         <Text size="sm" color="text-mid">
-          {rounded(check.earnedPoints)}/{rounded(check.possiblePoints)} pts
+          {check.score === null
+            ? "Not scored"
+            : `${rounded(check.earnedPoints)}/${rounded(check.possiblePoints)} pts`}
         </Text>
         {check.type === "ai" && aiDate ? (
           <Text size="sm" color="text-low">
@@ -167,6 +163,7 @@ function CheckDetail({
 function SectionRow({
   section,
   scored,
+  aiError,
   targets,
   implementationId,
   aiDate,
@@ -174,6 +171,8 @@ function SectionRow({
   section: ExperimentQualitySectionResult;
   // Before the start, points aren't shown
   scored: boolean;
+  // The last AI run failed, so unscored AI checks have an error to show
+  aiError: boolean;
   targets: QualityFixTargets;
   implementationId: string;
   aiDate: string | null;
@@ -181,8 +180,9 @@ function SectionRow({
   const [open, setOpen] = useState(false);
   const failing = (check: ExperimentQualityCheckResult) =>
     check.applicable &&
-    check.score !== null &&
-    check.score < QUALITY_CHECK_PASS_THRESHOLD;
+    (check.score === null
+      ? aiError
+      : check.score < QUALITY_CHECK_PASS_THRESHOLD);
   // Failing checks start open, so what's wrong reads without a click
   const [closedChecks, setClosedChecks] = useState<Set<string>>(new Set());
   const fill =
@@ -361,14 +361,23 @@ export default function QualityPanel({
     | null
   >(null);
   // Done once new verdicts arrive
+  const aiError = experiment.aiQualityResults?.error;
   const recheck =
     recheckState?.status === "running" && verdictsDate !== recheckState.since
-      ? { status: "done" as const, message: undefined }
+      ? aiError
+        ? { status: "error" as const, message: `AI scoring failed: ${aiError}` }
+        : { status: "done" as const, message: undefined }
       : recheckState;
-  // Verdicts are computed by a queued job, so poll until they land or it's been a while
-  const polling = recheck?.status === "running" || result.pending;
+  // Verdicts come from a queued job: each re-check, and pending verdicts on
+  // open, get a window of polling
+  const pollWindow =
+    recheck?.status === "running"
+      ? recheckState
+      : result.pending
+        ? "pending"
+        : null;
   useEffect(() => {
-    if (!polling) return;
+    if (!pollWindow) return;
     let ticks = 0;
     const timer = window.setInterval(() => {
       ticks += 1;
@@ -380,7 +389,7 @@ export default function QualityPanel({
       }
     }, RECHECK_TICK_MS);
     return () => window.clearInterval(timer);
-  }, [polling, mutate]);
+  }, [pollWindow, mutate]);
   const recheckAI = targets.recheckAI
     ? async () => {
         setRecheck({ status: "running", since: verdictsDate });
@@ -482,10 +491,7 @@ export default function QualityPanel({
                 <Text weight="semibold" size="sm">
                   <span style={{ color: band.text }}>{band.label}</span>
                   {override ? (
-                    <span style={{ color: "var(--color-text-mid)" }}>
-                      {" "}
-                      · Overridden
-                    </span>
+                    <Text color="text-mid"> · Overridden</Text>
                   ) : null}
                 </Text>
               </span>
@@ -593,14 +599,7 @@ export default function QualityPanel({
                         {fixes.length} {fixes.length === 1 ? "fix" : "fixes"}
                       </strong>{" "}
                       to reach{" "}
-                      <span
-                        style={{
-                          color: BAND_DISPLAY.strong.text,
-                          fontWeight: 600,
-                        }}
-                      >
-                        {reachable}
-                      </span>
+                      <span className={styles.reachable}>{reachable}</span>
                     </Text>
                   )}
                 </>
@@ -650,6 +649,7 @@ export default function QualityPanel({
             key={section.key}
             section={section}
             scored={!draft}
+            aiError={!!experiment.aiQualityResults?.error}
             targets={panelTargets}
             implementationId={implementationId}
             aiDate={aiDate}

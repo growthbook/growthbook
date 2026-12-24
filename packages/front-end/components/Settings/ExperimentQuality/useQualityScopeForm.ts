@@ -25,7 +25,9 @@ export type QualityStatus = {
 };
 
 export function useQualityStatus() {
-  const { data } = useApi<QualityStatus>("/experiment-quality-score/status");
+  const { data, error } = useApi<QualityStatus>(
+    "/experiment-quality-score/status",
+  );
   // The org's definition of a good hypothesis seeds the Hypothesis quality
   // check's context
   const { data: promptsData } = useApi<{ prompts: AIPromptInterface[] }>(
@@ -34,7 +36,13 @@ export function useQualityStatus() {
   const hypothesisDefinition =
     promptsData?.prompts?.find((p) => p.type === "experiment-hypothesis")
       ?.prompt || AI_PROMPT_DEFAULTS["experiment-hypothesis"];
-  return { status: data, hypothesisDefinition };
+  return {
+    status: data,
+    statusError: error
+      ? `Couldn't load experiment counts: ${error.message}`
+      : null,
+    hypothesisDefinition,
+  };
 }
 
 /**

@@ -1086,7 +1086,8 @@ export function getQualitySummaryKey(
           s.key,
           Math.round((s.earnedPoints / s.possiblePoints) * 10),
         ]),
-      getFailingChecks(result).map((c) => c.key),
+      // The reason too: a check can fail for a different reason
+      getFailingChecks(result).map((c) => [c.key, c.reason]),
     ]),
   );
 }

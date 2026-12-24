@@ -245,5 +245,11 @@ const updateSingleExperimentQuality = async (
     });
   } else if (outcome.status === "failed") {
     await retryFailedAICall(organization, experimentId, attempt);
+  } else if (outcome.status === "superseded") {
+    await queueExperimentQualityScoreUpdate({
+      experimentId,
+      organization,
+      followUp: true,
+    });
   }
 };
