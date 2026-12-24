@@ -14,7 +14,6 @@ import {
   isReadyForApproval,
   rampScheduleValidator,
 } from "shared/validators";
-import mongoose from "mongoose";
 import { UpdateProps } from "shared/types/base-model";
 import {
   rampSchedulePublishEnvironments,
@@ -24,6 +23,7 @@ import {
   unanchoredRampTargets,
   monitoringConfigToApi,
 } from "shared/util";
+import { getMongoDb } from "back-end/src/util/mongo.util";
 import { rampScheduleApiSpec } from "back-end/src/api/specs/ramp-schedule.spec";
 import {
   assertRampScheduleReplanAllowed,
@@ -1217,7 +1217,7 @@ export class RampScheduleModel extends BaseClass {
   public static async dangerouslyFindAllDueSchedules(
     now: Date,
   ): Promise<{ id: string; organization: string }[]> {
-    const collection = mongoose.connection.db.collection(COLLECTION_NAME);
+    const collection = getMongoDb().collection(COLLECTION_NAME);
     const docs = (await collection
       .find(
         {

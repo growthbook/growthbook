@@ -1,8 +1,10 @@
-import Agenda, { Job } from "agenda";
+import { Agenda, Job } from "agenda";
+import { MongoBackend } from "@agendajs/mongo-backend";
 import { Response } from "node-fetch";
 import { OrganizationInterface } from "shared/types/organization";
 import { WEBHOOK_CONSECUTIVE_FAILURES_THRESHOLD } from "shared/constants";
 import { SDKConnectionInterface } from "shared/types/sdk-connection";
+import { getMongoDb } from "back-end/src/util/mongo.util";
 import { ReqContextClass } from "back-end/src/services/context";
 import addProxyUpdateJob from "back-end/src/jobs/proxyUpdate";
 import {
@@ -193,7 +195,11 @@ beforeAll(async () => {
     auditUser: { type: "api_key", apiKey: "key_test" },
     role: "admin",
   });
-  agenda = new Agenda();
+  // The test runs processors directly, so agenda needs no index
+  agenda = new Agenda({
+    backend: new MongoBackend({ mongo: getMongoDb(), ensureIndex: false }),
+  });
+  await agenda.ready;
   const define = jest.spyOn(agenda, "define");
   const on = jest.spyOn(agenda, "on");
   addProxyUpdateJob(agenda);

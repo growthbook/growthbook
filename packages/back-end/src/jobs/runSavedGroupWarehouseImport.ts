@@ -1,4 +1,4 @@
-import Agenda, { Job } from "agenda";
+import { Agenda, Job } from "agenda";
 import { runWarehouseImport } from "back-end/src/services/savedGroupWarehouseImports";
 import { WAREHOUSE_IMPORT_TIME_LIMIT_MS } from "back-end/src/models/SavedGroupWarehouseImportModel";
 import { logger } from "back-end/src/util/logger";
@@ -30,11 +30,6 @@ export default function (ag: Agenda) {
   agenda = ag;
   agenda.define(
     JOB_NAME,
-    {
-      concurrency: MAX_IMPORTS_PER_PROCESS,
-      lockLimit: MAX_IMPORTS_PER_PROCESS,
-      lockLifetime: LOCK_LIFETIME_MS,
-    },
     async (job: RunSavedGroupWarehouseImportJob) => {
       const { organization, importId } = job.attrs.data;
       if (!organization || !importId) return;
@@ -48,6 +43,11 @@ export default function (ag: Agenda) {
           "Could not run a warehouse import",
         );
       }
+    },
+    {
+      concurrency: MAX_IMPORTS_PER_PROCESS,
+      lockLimit: MAX_IMPORTS_PER_PROCESS,
+      lockLifetime: LOCK_LIFETIME_MS,
     },
   );
 }

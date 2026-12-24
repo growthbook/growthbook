@@ -1,10 +1,27 @@
+import { readFileSync } from "fs";
 import mongoose, { ConnectOptions } from "mongoose";
-import bluebird from "bluebird";
 import { MONGODB_URI } from "back-end/src/util/secrets";
 import { logger } from "back-end/src/util/logger";
-import { getConnectionStringWithDeprecatedKeysMigratedForV3to4 } from "back-end/src/util/mongo.util";
+import {
+  getConnectionStringWithDeprecatedKeysMigrated,
+  setMongooseDefaults,
+} from "back-end/src/util/mongo.util";
 
-mongoose.Promise = bluebird;
+setMongooseDefaults();
+
+// The driver names the server's version and the minimum it supports
+function throwIfServerTooOld(e: unknown) {
+  if (
+    e instanceof Error &&
+    e.message.includes("reports maximum wire version")
+  ) {
+    logger.error(
+      e,
+      "GrowthBook requires MongoDB 4.4 or later. Upgrade your MongoDB server, then restart GrowthBook.",
+    );
+    throw new Error("MongoDB 4.4 or later is required.");
+  }
+}
 
 export default async (): Promise<void> => {
   let uri = MONGODB_URI;
@@ -23,9 +40,10 @@ export default async (): Promise<void> => {
     // in Mongoose 7.x, connect will no longer return a Mongoose client
     await mongoose.connect(uri, mongooseOpts);
   } catch (e) {
+    throwIfServerTooOld(e);
     logger.warn(
       e,
-      "Failed to connect to MongoDB. Retrying with field remapping for mongodb v3 to v4",
+      "Failed to connect to MongoDB. Retrying with deprecated connection string options migrated",
     );
 
     try {
@@ -33,8 +51,11 @@ export default async (): Promise<void> => {
         url: modifiedUri,
         success,
         remapped,
+        dropped,
+        tlsFiles,
+        awsCredentials,
         unsupported,
-      } = getConnectionStringWithDeprecatedKeysMigratedForV3to4(uri);
+      } = getConnectionStringWithDeprecatedKeysMigrated(uri);
       if (!success) {
         throw new Error("mongodb connection string invalid");
       }
@@ -48,9 +69,27 @@ export default async (): Promise<void> => {
           `mongodb deprecated fields remapped: ${remapped.join(", ")}`,
         );
       }
+      if (dropped.length) {
+        logger.warn(
+          `mongodb fields the driver no longer supports, removed: ${dropped.join(", ")}`,
+        );
+      }
 
-      await mongoose.connect(modifiedUri, mongooseOpts);
+      await mongoose.connect(modifiedUri, {
+        ...mongooseOpts,
+        ...(tlsFiles && {
+          cert: readFileSync(tlsFiles.cert),
+          key: readFileSync(tlsFiles.key),
+          passphrase: tlsFiles.passphrase,
+        }),
+        ...(awsCredentials && {
+          authMechanismProperties: {
+            AWS_CREDENTIAL_PROVIDER: async () => awsCredentials,
+          },
+        }),
+      });
     } catch (e) {
+      throwIfServerTooOld(e);
       logger.error(e, "Failed to connect to MongoDB after retrying");
       throw new Error("MongoDB connection error.");
     }

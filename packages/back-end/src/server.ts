@@ -4,7 +4,7 @@ import "./init/dotenv";
 import "./instrumentation";
 import app from "./app";
 import { logger } from "./util/logger";
-import { getAgendaInstance } from "./services/queueing";
+import { stopAgenda } from "./services/queueing";
 import { uploadsInit } from "./init/uploads";
 import {
   KEEP_ALIVE_TIMEOUT_MS,
@@ -74,8 +74,7 @@ function onClose() {
     destroyGrowthBookClient();
 
     // Gracefully close Agenda
-    const agenda = getAgendaInstance();
-    await agenda.stop();
+    await stopAgenda();
     logger.info("Agenda closed");
 
     await shutdownIngestorTraces();

@@ -1,6 +1,6 @@
-import mongoose, { FilterQuery } from "mongoose";
+import mongoose, { QueryFilter } from "mongoose";
 import omit from "lodash/omit";
-import { LicenseInterface } from "shared/enterprise";
+import { AccountPlan, LicenseInterface } from "shared/enterprise";
 import type { LicenseRefs } from "back-end/src/util/adminOrgQuery";
 
 const licenseSchema = new mongoose.Schema({
@@ -87,7 +87,7 @@ export async function getLicensesByKeys(
 }
 
 async function getLicenseRefs(
-  query: FilterQuery<LicenseDocument>,
+  query: QueryFilter<LicenseDocument>,
 ): Promise<LicenseRefs> {
   // Archived licenses still grant their plan, so they count like the row summary
   const docs = await LicenseModel.find(query, {
@@ -101,16 +101,18 @@ async function getLicenseRefs(
 }
 
 export async function _dangerousGetLicenseRefsByPlans(
-  plans: string[],
+  plans: AccountPlan[],
 ): Promise<LicenseRefs> {
   return getLicenseRefs({ plan: { $in: plans } });
 }
 
+type SubscriptionStatus = "trialing" | "past_due" | "canceled";
+
 export async function _dangerousGetLicenseRefsBySubscriptionStatus(
-  status: "trialing" | "past_due" | "canceled",
+  status: SubscriptionStatus,
 ): Promise<LicenseRefs> {
   // Same precedence as getSubscriptionFromLicense: Orb first, then Stripe
-  const subscriptionMatches = (statuses: string[]) => [
+  const subscriptionMatches = (statuses: SubscriptionStatus[]) => [
     {
       "orbSubscription.id": { $nin: [null, ""] },
       "orbSubscription.status": { $in: statuses },
@@ -124,7 +126,7 @@ export async function _dangerousGetLicenseRefsBySubscriptionStatus(
   // Same check as isOrbPaymentPastDue
   const orbPaymentPastDue = {
     "orbSubscription.id": { $nin: [null, ""] },
-    "orbSubscription.status": "active",
+    "orbSubscription.status": "active" as const,
     "paymentFailure.invoiceId": { $nin: [null, ""] },
   };
   if (status === "past_due") {

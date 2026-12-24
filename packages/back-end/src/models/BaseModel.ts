@@ -1,11 +1,11 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 
 import { v4 as uuidv4 } from "uuid";
-import mongoose, { FilterQuery } from "mongoose";
 import {
   AnyBulkWriteOperation,
   Collection,
   Document,
+  Filter,
   UpdateFilter,
 } from "mongodb";
 import omit from "lodash/omit";
@@ -36,7 +36,7 @@ import {
 } from "back-end/src/services/context";
 import { ApiRequest } from "back-end/src/util/handler";
 import { ApiModelConfig } from "back-end/src/api/apiModelHandlers";
-import { dbSafeBulkWrite } from "back-end/src/util/mongo.util";
+import { dbSafeBulkWrite, getMongoDb } from "back-end/src/util/mongo.util";
 import {
   DefinitionsVersionScope,
   definitionsScope,
@@ -58,10 +58,11 @@ type PKeyType<
 > = readonly [keyof z.infer<T>, ...(keyof z.infer<T>)[]];
 const DEFAULT_PKEY = ["id"] as const;
 
+// Sent to the native driver; as loose as mongoose 8's FilterQuery, which legacy-value and null matches rely on.
 export type ScopedFilterQuery<
   T extends BaseSchemaWithPrimaryKey<PKey>,
   PKey extends z.ZodRawShape,
-> = FilterQuery<Omit<z.infer<T>, "organization">>;
+> = Filter<Document>;
 
 export type CreateZodObject<
   T extends BaseSchemaWithPrimaryKey<PKey>,
@@ -1578,9 +1579,7 @@ export abstract class BaseModel<
   protected _dangerousGetCollection() {
     if (!this._collection) {
       // TODO: don't use Mongoose, use the native Mongo Driver instead
-      this._collection = mongoose.connection.db.collection(
-        this.config.collectionName,
-      );
+      this._collection = getMongoDb().collection(this.config.collectionName);
     }
     return this._collection;
   }
@@ -1788,8 +1787,8 @@ export abstract class BaseModel<
   private applyBaseQuery(
     filter: object,
     dangerousCrossOrganization: boolean = false,
-  ): FilterQuery<z.infer<T>> {
-    const fullQuery: FilterQuery<z.infer<T>> = {
+  ): Filter<Document> {
+    const fullQuery: Filter<Document> = {
       ...this.getBaseQuery(),
       ...filter,
     };
@@ -1900,7 +1899,7 @@ export const MakeModelClass = <
     }
     // For super admin views of another org, which have no ReqContext for it
     static _dangerousCountByOrganization(organization: string) {
-      return mongoose.connection.db
+      return getMongoDb()
         .collection(config.collectionName)
         .countDocuments({ organization });
     }

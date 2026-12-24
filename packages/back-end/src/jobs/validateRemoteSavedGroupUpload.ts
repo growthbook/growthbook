@@ -1,4 +1,4 @@
-import Agenda, { Job } from "agenda";
+import { Agenda, Job } from "agenda";
 import { getContextForAgendaJobByOrgId } from "back-end/src/services/organizations";
 import {
   failRemoteSavedGroupUploadValidation,
@@ -28,9 +28,6 @@ export default function (ag: Agenda) {
   agenda = ag;
   agenda.define(
     JOB_NAME,
-    // Streaming a large file takes minutes, so the lock outlasts the default;
-    // one at a time per process keeps it from competing with the API.
-    { concurrency: 1, lockLimit: 1, lockLifetime: 60 * 60 * 1000 },
     async (job: ValidateRemoteSavedGroupUploadJob) => {
       const { organization, uploadId, attempt = 1 } = job.attrs.data;
       if (!organization || !uploadId) return;
@@ -68,6 +65,9 @@ export default function (ag: Agenda) {
         }
       }
     },
+    // Streaming a large file takes minutes, so the lock outlasts the default;
+    // one at a time per process keeps it from competing with the API.
+    { concurrency: 1, lockLimit: 1, lockLifetime: 60 * 60 * 1000 },
   );
 }
 

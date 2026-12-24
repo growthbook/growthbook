@@ -66,10 +66,6 @@ export class OAuthAuthCodeModel extends BaseClass {
       { $set: { used: true, dateUpdated: now } },
       { returnDocument: "before" },
     );
-    // mongodb@4 returns ModifyResult `{ value }`; newer drivers may return the doc.
-    if (result && typeof result === "object" && "value" in result) {
-      return (result.value as OAuthAuthCodeInterface | null) ?? null;
-    }
-    return (result as OAuthAuthCodeInterface | null) ?? null;
+    return result as OAuthAuthCodeInterface | null;
   }
 }

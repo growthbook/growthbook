@@ -1,6 +1,10 @@
-import Agenda, { Job } from "agenda";
+import { Agenda, Job } from "agenda";
 import { z } from "zod";
-import { isDuplicateKeyError } from "back-end/src/util/mongo.util";
+import {
+  getCollection,
+  isDuplicateKeyError,
+} from "back-end/src/util/mongo.util";
+import { AGENDA_COLLECTION } from "back-end/src/services/queueing";
 import { logger } from "back-end/src/util/logger";
 import {
   handleSlackAppHomeOpened,
@@ -102,7 +106,7 @@ export default function addSlackAssistantJobs(ag: Agenda) {
   // before 5.0 has no partial indexes and Cosmos DB builds unique indexes only
   // on empty collections, so without it Slack still works, and two overlapping
   // deliveries of one event can each run a turn.
-  agenda._collection
+  getCollection(AGENDA_COLLECTION)
     .createIndex(
       { name: 1, "data.dedupeKey": 1 },
       {

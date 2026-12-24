@@ -1,6 +1,9 @@
 // Polyfill web streams for Node.js test environment
 import { TransformStream } from "node:stream/web";
 import { webcrypto } from "node:crypto";
+import { setMongooseDefaults } from "back-end/src/util/mongo.util";
+
+setMongooseDefaults();
 
 global.TransformStream = TransformStream as typeof globalThis.TransformStream;
 
