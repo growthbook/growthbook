@@ -359,9 +359,13 @@ export class RevisionModel extends BaseClass {
    * Delegate read permission to the underlying target entity's read check via adapter.
    */
   protected canRead(doc: Revision): boolean {
-    return getAdapter(doc.target.type).canRead(
-      this.context,
-      doc.target.snapshot as Record<string, unknown>,
+    const adapter = getAdapter(doc.target.type);
+    return (
+      adapter.canRead(
+        this.context,
+        doc.target.snapshot as Record<string, unknown>,
+      ) &&
+      (adapter.canReadRevision?.(this.context, doc) ?? true)
     );
   }
 

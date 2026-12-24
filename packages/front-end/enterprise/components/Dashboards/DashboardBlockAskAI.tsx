@@ -1,4 +1,4 @@
-import { Flex, IconButton } from "@radix-ui/themes";
+import { Box, Flex, IconButton } from "@radix-ui/themes";
 import {
   ComponentProps,
   createContext,
@@ -12,6 +12,7 @@ import Button from "@/ui/Button";
 import Tooltip from "@/ui/Tooltip";
 import { Popover } from "@/ui/Popover";
 import Text from "@/ui/Text";
+import TruncatedText from "@/ui/TruncatedText";
 import Heading from "@/ui/Heading";
 import type { BlockRef } from "./DashboardBuilderRail";
 
@@ -61,15 +62,18 @@ export function DashboardBlockAskAI({ blockId, blockTitle }: BlockProps) {
           >
             <Flex align="center" gap="2">
               <PiSparkle color="var(--violet-11)" />
-              <Heading as="h3" size="sm" mb="0">
-                <Text as="div" weight="semibold" truncate>
-                  Ask About {blockTitle}
-                </Text>
-              </Heading>
+              <Box minWidth="0">
+                <Heading as="h3" size="sm" mb="0">
+                  <TruncatedText
+                    text={`Ask About ${blockTitle}`}
+                    weight="semibold"
+                  />
+                </Heading>
+              </Box>
             </Flex>
             <TextField
               autoFocus
-              aria-label="Question"
+              label="Question"
               placeholder="e.g. Why did this drop last week?"
               value={question}
               onChange={(e) => setQuestion(e.target.value)}

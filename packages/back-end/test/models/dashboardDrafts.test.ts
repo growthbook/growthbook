@@ -32,6 +32,7 @@ const ORG_ID = "org_dashboard_draft_save";
 const DASH_ID = "dash_draft_save";
 const ALICE = "u_alice";
 const BOB = "u_bob";
+const READER = "u_reader";
 
 const org = {
   id: ORG_ID,
@@ -40,9 +41,9 @@ const org = {
   url: "",
   dateCreated: new Date(),
   settings: {},
-  members: [ALICE, BOB].map((id) => ({
+  members: [ALICE, BOB, READER].map((id) => ({
     id,
-    role: "admin",
+    role: id === READER ? "readonly" : "admin",
     limitAccessByEnvironment: false,
     environments: [],
   })),
@@ -254,6 +255,26 @@ describe("dashboard drafts as revisions", () => {
       ),
     ).rejects.toThrow("changed after you opened it");
   });
+  it("shows a draft only to people who can edit the dashboard", async () => {
+    await insertDashboard();
+    const alice = contextFor(ALICE);
+    const statuses = async (userId: string) =>
+      (
+        await contextFor(userId).models.revisions.getByTarget(
+          "dashboard",
+          DASH_ID,
+        )
+      ).map((r) => r.status);
+    await editDashboardDraft(alice, DASH_ID, {
+      op: "set-settings",
+      settings: { title: "Unpublished" },
+    });
+    expect(await statuses(BOB)).toEqual(["draft", "merged"]);
+    expect(await statuses(READER)).toEqual(["merged"]);
+    await publishDashboardDraft(alice, DASH_ID, {});
+    expect(await statuses(READER)).toEqual(["merged", "merged"]);
+  });
+
   it("removes a block someone else published after the draft began", async () => {
     await insertDashboard();
     const alice = contextFor(ALICE);

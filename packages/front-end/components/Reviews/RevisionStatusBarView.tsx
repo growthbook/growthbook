@@ -118,6 +118,7 @@ export default function RevisionStatusBarView({
             className={clsx(styles.actions, "phone-full-width-buttons")}
             align="center"
             gap="4"
+            wrap="wrap"
           >
             {actions}
           </Flex>

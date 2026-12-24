@@ -47,7 +47,7 @@ import CompareRevisionsModal from "@/components/Revision/CompareRevisionsModal";
 import ConfirmDialog from "@/ui/ConfirmDialog";
 import Button from "@/ui/Button";
 import Text from "@/ui/Text";
-import Checkbox from "@/ui/Checkbox";
+import Switch from "@/ui/Switch";
 import styles from "@/enterprise/components/Dashboards/DashboardBuilder.module.scss";
 import {
   DOCKED_PANEL_WIDTH,
@@ -627,14 +627,11 @@ function SingleDashboardPage() {
             serving={["Viewers still see", "Viewers see"]}
             extra={
               showDraft && !review && changes.length > 0 ? (
-                <Checkbox
+                <Switch
                   label="Show changes"
                   size="sm"
-                  labelSize="sm"
-                  weight="medium"
-                  align="center"
                   value={showChanges}
-                  setValue={setShowChanges}
+                  onChange={setShowChanges}
                 />
               ) : null
             }
