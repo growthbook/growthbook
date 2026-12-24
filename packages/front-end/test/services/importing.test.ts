@@ -1135,6 +1135,114 @@ describe("importing utils", () => {
       expect(result).toEqual(expected);
     });
 
+    it("resolves LaunchDarkly segment keys to GrowthBook saved group IDs when provided", () => {
+      const ldInput: LDListFeatureFlagsResponse = {
+        _links: {
+          self: { href: "/api/v2/flags/default?summary=true" },
+        },
+        items: [
+          {
+            key: "ff-segment-map",
+            name: "ff-segment-map",
+            description: "",
+            kind: "boolean",
+            variations: [
+              { _id: "var-0", value: true },
+              { _id: "var-1", value: false },
+            ],
+            tags: [],
+            environments: {
+              production: {
+                on: true,
+                archived: false,
+                targets: [],
+                rules: [
+                  {
+                    _id: "rule-seg-1",
+                    variation: 0,
+                    clauses: [
+                      {
+                        attribute: "segmentMatch",
+                        op: "segmentMatch",
+                        values: ["internal-users"],
+                        negate: false,
+                      },
+                    ],
+                  },
+                  {
+                    _id: "rule-seg-2",
+                    variation: 1,
+                    clauses: [
+                      {
+                        attribute: "segmentMatch",
+                        op: "segmentMatch",
+                        values: ["unmapped-segment"],
+                        negate: true,
+                      },
+                    ],
+                  },
+                  {
+                    _id: "rule-seg-3",
+                    variation: 0,
+                    clauses: [
+                      {
+                        attribute: "segmentMatch",
+                        op: "segmentMatch",
+                        values: ["duplicate-users"],
+                        negate: false,
+                      },
+                    ],
+                  },
+                ],
+                fallthrough: { variation: 1 },
+                offVariation: 1,
+                prerequisites: [],
+                _environmentName: "Production",
+                _summary: {
+                  variations: {
+                    "0": { rules: 2, nullRules: 0, targets: 0 },
+                    "1": {
+                      rules: 1,
+                      nullRules: 0,
+                      targets: 0,
+                      isFallthrough: true,
+                      isOff: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
+        ],
+      };
+
+      const savedGroupMap = new Map<string, string[]>([
+        ["internal-users", ["grp_2abc123"]],
+        ["duplicate-users", ["grp_dup1", "grp_dup2"]],
+      ]);
+      const errorSpy = jest
+        .spyOn(console, "error")
+        .mockImplementation(() => {});
+      try {
+        const [feature] = transformLDFeatureFlagToGBFeature(
+          ldInput,
+          "prj_xyz987",
+          savedGroupMap,
+        );
+
+        expect(feature.rules).toHaveLength(2);
+        expect(feature.rules?.[0].condition).toEqual(
+          JSON.stringify({ id: { $inGroup: "grp_2abc123" } }),
+        );
+        expect(feature.rules?.[1].condition).toEqual(
+          JSON.stringify({ $not: { id: { $inGroup: "unmapped-segment" } } }),
+        );
+        expect(errorSpy).toHaveBeenCalled();
+      } finally {
+        errorSpy.mockRestore();
+      }
+    });
+
     // -----------------------------------------------------------------
     // v2 unified-rules invariants
     //

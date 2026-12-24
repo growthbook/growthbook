@@ -75,7 +75,8 @@ export type LDOperator =
   | "after"
   | "semVerEqual"
   | "semVerLessThan"
-  | "semVerGreaterThan";
+  | "semVerGreaterThan"
+  | "segmentMatch";
 
 export type LDListFeatureFlagsResponse = {
   _links: {
@@ -164,11 +165,31 @@ export type LDListFeatureFlagsResponse = {
   }[];
 };
 
+function resolveSavedGroupId(
+  segmentKey: unknown,
+  savedGroupMap?: Map<string, string[]>,
+): unknown {
+  if (typeof segmentKey !== "string" || !savedGroupMap) {
+    return segmentKey;
+  }
+  const matches = savedGroupMap.get(segmentKey);
+  if (!matches || matches.length === 0) {
+    return segmentKey;
+  }
+  if (matches.length > 1) {
+    throw new Error(
+      `Ambiguous saved group name "${segmentKey}": multiple saved groups match`,
+    );
+  }
+  return matches[0];
+}
+
 function transformLDClause(
   key: string,
   op: LDOperator,
   values: unknown[],
   negate: boolean,
+  savedGroupMap?: Map<string, string[]>,
 ): null | ConditionInterface {
   if (!values.length) {
     throw new Error("No values in rule clause");
@@ -274,11 +295,12 @@ function transformLDClause(
         },
       });
     } else if (op === "segmentMatch") {
+      const groupId = resolveSavedGroupId(value, savedGroupMap);
       ors.push({
         // Attribute is also set to `segmentMatch`, which isn't very useful
         // Default to `id` instead
         id: {
-          $inGroup: value,
+          $inGroup: groupId,
         },
       });
     } else {
@@ -339,6 +361,7 @@ export const transformLDFeatureFlag = (
   data: LDListFeatureFlagsResponse["items"][0],
   project: string,
   featureVarMap: FeatureVariationsMap = new Map(),
+  savedGroupMap?: Map<string, string[]>,
 ): Omit<
   FeatureInterface,
   "dateCreated" | "dateUpdated" | "version" | "organization"
@@ -470,6 +493,7 @@ export const transformLDFeatureFlag = (
             clause.op,
             clause.values,
             clause.negate,
+            savedGroupMap,
           );
           if (cond) {
             ands.push(cond);
@@ -589,6 +613,7 @@ export type FeatureVariationsMap = Map<
 export const transformLDFeatureFlagToGBFeature = (
   data: LDListFeatureFlagsResponse,
   project: string,
+  savedGroupMap?: Map<string, string[]>,
 ): Omit<
   FeatureInterface,
   "organization" | "dateUpdated" | "dateCreated" | "version"
@@ -616,7 +641,12 @@ export const transformLDFeatureFlagToGBFeature = (
     }
     alreadyImported.add(item.key);
 
-    const feature = transformLDFeatureFlag(item, project, featureVarMap);
+    const feature = transformLDFeatureFlag(
+      item,
+      project,
+      featureVarMap,
+      savedGroupMap,
+    );
     features.push(feature);
   });
   return features;
