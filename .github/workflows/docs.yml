@@ -4,7 +4,7 @@ on:
     paths:
       - "docs/**"
       - "scripts/check-docs-frontmatter.mjs"
-      - "scripts/check-doclink-registry.mjs"
+      - "scripts/check-doc-links.mjs"
       - "packages/front-end/components/docSections.ts"
       - ".github/workflows/docs.yml"
   push:
@@ -13,7 +13,7 @@ on:
     paths:
       - "docs/**"
       - "scripts/check-docs-frontmatter.mjs"
-      - "scripts/check-doclink-registry.mjs"
+      - "scripts/check-doc-links.mjs"
       - "packages/front-end/components/docSections.ts"
       - ".github/workflows/docs.yml"
 # Read-only by default; a job that needs more asks for it.
@@ -51,4 +51,4 @@ jobs:
         run: mint broken-links --check-anchors --check-redirects
 
       - name: Check DocLink registry and OpenAPI docs link targets
-        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-doclink-registry.mjs
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-doc-links.mjs
