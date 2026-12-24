@@ -1,5 +1,8 @@
 import { ReportInterface } from "shared/types/report";
-import { getMetricForSnapshot } from "back-end/src/services/reports";
+import {
+  getMetricForSnapshot,
+  reportBaseSnapshotType,
+} from "back-end/src/services/reports";
 import {
   isReportSharedForEditing,
   isReportSharedWithUser,
@@ -130,5 +133,18 @@ describe("isReportSharedForEditing", () => {
         report({ type: "experiment-snapshot", editLevel: "private" }),
       ),
     ).toBe(false);
+  });
+});
+
+describe("reportBaseSnapshotType", () => {
+  // Non-latest phases are stored as "exploratory".
+  it("filters to standard only for the latest phase", () => {
+    expect(reportBaseSnapshotType(2, 3)).toBe("standard");
+    expect(reportBaseSnapshotType(0, 1)).toBe("standard");
+  });
+
+  it("accepts exploratory snapshots for an older phase", () => {
+    expect(reportBaseSnapshotType(0, 3)).toBeUndefined();
+    expect(reportBaseSnapshotType(1, 3)).toBeUndefined();
   });
 });

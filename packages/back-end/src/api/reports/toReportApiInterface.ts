@@ -2,10 +2,12 @@ import { ApiReport } from "shared/validators";
 import { ReportInterface } from "shared/types/report";
 import { ExperimentSnapshotInterface } from "shared/types/experiment-snapshot";
 import { toApiAssignmentQueryRef } from "shared/util";
+import { getPhaseWeightsByVariation } from "shared/experiments";
 import { APP_ORIGIN } from "back-end/src/util/secrets";
 import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
 import { getExposureQueriesForDatasource } from "back-end/src/services/assignmentQuerySelection";
+import { getReportPhaseIndex } from "back-end/src/services/reports";
 
 export async function toReportApiInterface(
   context: ReqContext | ApiReqContext,
@@ -93,15 +95,20 @@ export async function toReportApiInterface(
 
     const meta = report.experimentMetadata;
     if (meta) {
-      const latestPhase = meta.phases?.[meta.phases.length - 1];
-      const variationWeights = latestPhase?.variationWeights ?? [];
+      const phaseIndex = getReportPhaseIndex(report, snapshot);
+      const reportPhase = meta.phases?.[phaseIndex ?? meta.phases.length - 1];
+      const weights = getPhaseWeightsByVariation(
+        reportPhase,
+        meta.variations ?? [],
+      );
       base.experimentMetadata = {
         type: meta.type,
+        phaseIndex,
         variations: meta.variations?.map((v, i) => ({
           id: v.id,
           name: v.name,
           key: v.key,
-          weight: variationWeights[i] ?? 0,
+          weight: weights[i] ?? 0,
         })),
         phases: meta.phases?.map((p) => ({
           name: p.name,
