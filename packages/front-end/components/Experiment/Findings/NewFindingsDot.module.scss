@@ -1,0 +1,8 @@
+// Sits after the Findings count, small enough not to crowd it.
+.dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--violet-9);
+}

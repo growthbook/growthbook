@@ -10,13 +10,17 @@ import {
 } from "@/components/SavedGroups/populationImportOptions";
 
 /** The Populations that can fill a remote group by this attribute. */
-export function usePopulationImportOptions(attributeKey: string) {
+export function usePopulationImportOptions(
+  attributeKey: string,
+  groupProjects: string[],
+) {
   const { getDatasourceById, getFactTableById } = useDefinitions();
   const permissionsUtil = usePermissionsUtil();
   const { populations, loading, error } = usePopulations();
 
   const candidates = getPopulationImportCandidates({
     populations,
+    groupProjects,
     getDatasourceById,
     attributeKey,
     canQuery: (datasource: Pick<DataSourceInterface, "projects">) =>

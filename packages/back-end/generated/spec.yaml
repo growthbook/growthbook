@@ -16741,6 +16741,13 @@ paths:
                             - weight
                           additionalProperties: false
                         description: Per-variation weights. Mirrors the GET response.
+                      customFields:
+                        type: object
+                        propertyNames:
+                          type: string
+                        additionalProperties:
+                          type: string
+                        description: Values for custom fields that apply to phases.
                     required:
                       - name
                       - dateStarted
@@ -16907,17 +16914,17 @@ paths:
                   items:
                     type: string
                   description: >-
-                    SQL dimension IDs pre-computed on every update, with
+                    SQL Dimension IDs pre-computed on every update, with
                     timeseries data. Requires the datasource to have pipeline
                     mode enabled. Used instead of the Data Source's pre-computed
-                    SQL dimensions while `overridePrecomputedUnitDimensions` is
+                    SQL Dimensions while `overridePrecomputedUnitDimensions` is
                     true. If a request leaves
                     `overridePrecomputedUnitDimensions` out, a non-empty list
                     sets it to true.
                 overridePrecomputedUnitDimensions:
                   description: >-
                     Whether `precomputedUnitDimensionIds` replaces the SQL
-                    dimensions the Data Source pre-computes for every
+                    Dimensions the Data Source pre-computes for every
                     experiment. When false, the Data Source's are used.
                   type: boolean
                 statusUpdateSchedule:
@@ -17121,7 +17128,7 @@ paths:
                   type: string
                   description: >-
                     Changing it needs an `assignmentQueryId` from the new one,
-                    and drops the metrics, segment and unit dimensions that
+                    and drops the metrics, segment and SQL Dimensions that
                     aren't from it.
                 assignmentQuery:
                   type: object
@@ -17585,6 +17592,18 @@ paths:
                             - weight
                           additionalProperties: false
                         description: Per-variation weights. Mirrors the GET response.
+                      customFields:
+                        type: object
+                        propertyNames:
+                          type: string
+                        additionalProperties:
+                          type: string
+                        description: >-
+                          Values for custom fields that apply to phases. Omit to
+                          keep the existing values of the phase at the same
+                          position. Required for every phase when removing
+                          phases from an experiment whose phases have custom
+                          field values.
                     required:
                       - name
                       - dateStarted
@@ -17805,17 +17824,17 @@ paths:
                   items:
                     type: string
                   description: >-
-                    SQL dimension IDs pre-computed on every update, with
+                    SQL Dimension IDs pre-computed on every update, with
                     timeseries data. Requires the datasource to have pipeline
                     mode enabled. Used instead of the Data Source's pre-computed
-                    SQL dimensions while `overridePrecomputedUnitDimensions` is
+                    SQL Dimensions while `overridePrecomputedUnitDimensions` is
                     true. If a request leaves
                     `overridePrecomputedUnitDimensions` out, a non-empty list
                     sets it to true.
                 overridePrecomputedUnitDimensions:
                   description: >-
                     Whether `precomputedUnitDimensionIds` replaces the SQL
-                    dimensions the Data Source pre-computes for every
+                    Dimensions the Data Source pre-computes for every
                     experiment. When false, the Data Source's are used.
                   type: boolean
                 ignoreWarnings:
@@ -18762,18 +18781,18 @@ paths:
                 dimension:
                   type: string
                   description: >-
-                    Dimension to break results down by. For Unit Dimensions, use
-                    the dimension id (e.g. "dim_abc123"). For Experiment
+                    Dimension to break results down by. For SQL Dimensions, use
+                    the dimension id (e.g. "dim_abc123"). For Exposure
                     Dimensions, use "exp:<dimensionName>" (e.g. "exp:country").
-                    Built-in pre-exposure dimensions include "pre:date" and,
+                    Built-in pre-Exposure Dimensions include "pre:date" and,
                     when configured, "pre:activation". Use "cutoff:<ISO
                     datetime>" (e.g. "cutoff:2026-01-15T00:12:00.000Z") to split
                     units by whether they were first exposed before or after the
                     cutoff; it must fall within the phase dates. Use
                     "combo:<dimA>::<dimB>" (e.g.
                     "combo:exp:country::dim_abc123") to break down by the
-                    intersection of two dimensions, each an Experiment Dimension
-                    or Unit Dimension id; values beyond the top 20 combined
+                    intersection of two dimensions, each an Exposure Dimension
+                    or SQL Dimension id; values beyond the top 20 combined
                     slices are merged into "(other)". Omit this field to create
                     a standard snapshot.
                 phase:
@@ -19849,6 +19868,10 @@ paths:
                                   - multipleExposures
                                 additionalProperties: false
                               - type: 'null'
+                          unknownVariations:
+                            type: array
+                            items:
+                              type: string
                         required:
                           - attributes
                           - sseTrajectory
@@ -19857,6 +19880,7 @@ paths:
                           - snapshotId
                           - dateCreated
                           - health
+                          - unknownVariations
                         additionalProperties: false
                       - type: 'null'
                   latest:
@@ -20698,8 +20722,7 @@ paths:
                       description: >-
                         The start of a Conversion Window relative to the
                         exposure date, in hours. This is equivalent to the
-                        [Conversion
-                        Delay](/app/metrics/legacy/#conversion-delay). <br/>
+                        [Metric Delay](/app/metrics/legacy#metric-delay). <br/>
                         Must specify both `behavior.conversionWindowStart` and
                         `behavior.conversionWindowEnd` or neither.
                     conversionWindowEnd:
@@ -20707,13 +20730,12 @@ paths:
                       type: number
                       description: >-
                         The end of a [Conversion
-                        Window](/app/metrics/legacy/#conversion-window) relative
-                        to the exposure date, in hours. This is equivalent to
-                        the [Conversion
-                        Delay](/app/metrics/legacy/#conversion-delay) +
-                        Conversion Window Hours settings in the UI. In other
-                        words, if you want a 48 hour window starting after 24
-                        hours, you would set conversionWindowStart to 24 and
+                        Window](/app/metrics/legacy#metric-windows) relative to
+                        the exposure date, in hours. This is equivalent to the
+                        [Metric Delay](/app/metrics/legacy#metric-delay) +
+                        Conversion Window settings in the UI. In other words, if
+                        you want a 48 hour window starting after 24 hours, you
+                        would set conversionWindowStart to 24 and
                         conversionWindowEnd to 72 (24+48). <br/> Must specify
                         both `behavior.conversionWindowStart` and
                         `behavior.conversionWindowEnd` or neither.
@@ -20802,7 +20824,7 @@ paths:
                       description: >-
                         The metric ID for a [denominator metric for funnel and
                         ratio
-                        metrics](/app/metrics/legacy/#denominator-ratio--funnel-metrics)
+                        metrics](/app/metrics/legacy#denominator-ratio-funnel-metrics)
                   required:
                     - identifierTypes
                     - conversionSQL
@@ -21125,8 +21147,7 @@ paths:
                       description: >-
                         The start of a Conversion Window relative to the
                         exposure date, in hours. This is equivalent to the
-                        [Conversion
-                        Delay](/app/metrics/legacy/#conversion-delay). <br/>
+                        [Metric Delay](/app/metrics/legacy#metric-delay). <br/>
                         Must specify both `behavior.conversionWindowStart` and
                         `behavior.conversionWindowEnd` or neither.
                     conversionWindowEnd:
@@ -21134,13 +21155,12 @@ paths:
                       type: number
                       description: >-
                         The end of a [Conversion
-                        Window](/app/metrics/legacy/#conversion-window) relative
-                        to the exposure date, in hours. This is equivalent to
-                        the [Conversion
-                        Delay](/app/metrics/legacy/#conversion-delay) +
-                        Conversion Window Hours settings in the UI. In other
-                        words, if you want a 48 hour window starting after 24
-                        hours, you would set conversionWindowStart to 24 and
+                        Window](/app/metrics/legacy#metric-windows) relative to
+                        the exposure date, in hours. This is equivalent to the
+                        [Metric Delay](/app/metrics/legacy#metric-delay) +
+                        Conversion Window settings in the UI. In other words, if
+                        you want a 48 hour window starting after 24 hours, you
+                        would set conversionWindowStart to 24 and
                         conversionWindowEnd to 72 (24+48). <br/> Must specify
                         both `behavior.conversionWindowStart` and
                         `behavior.conversionWindowEnd` or neither.
@@ -21229,7 +21249,7 @@ paths:
                       description: >-
                         The metric ID for a [denominator metric for funnel and
                         ratio
-                        metrics](/app/metrics/legacy/#denominator-ratio--funnel-metrics)
+                        metrics](/app/metrics/legacy#denominator-ratio-funnel-metrics)
                   additionalProperties: false
                   description: >-
                     Preferred way to define SQL. Only one of `sql`, `sqlBuilder`
@@ -25541,11 +25561,11 @@ paths:
       operationId: getDataSourceDimensionSettings
       summary: Get a Data Source's dimension settings
       description: >-
-        Lists every exposure dimension and SQL dimension on the Data Source and
-        whether each is pre-computed. For exposure dimensions it also lists the
+        Lists every Exposure Dimension and SQL Dimension on the Data Source and
+        whether each is pre-computed. For Exposure Dimensions it also lists the
         values and post-stratification on each assignment query. Until the
         settings are first saved, they are derived from saved values: an
-        exposure dimension with values is pre-computed and post-stratified,
+        Exposure Dimension with values is pre-computed and post-stratified,
         unless the Data Source has too many dimension values to pre-compute them
         all.
       tags:
@@ -25582,23 +25602,23 @@ paths:
       operationId: postDataSourceDimensionSettings
       summary: Change a Data Source's dimension settings
       description: >-
-        Sets pre-compute for exposure and SQL dimensions, and the values of
-        exposure dimensions per assignment query, in one call. Everything
+        Sets pre-compute for Exposure and SQL Dimensions, and the values of
+        Exposure Dimensions per assignment query, in one call. Everything
         merges: anything not listed keeps its current value.
 
 
-        Values are applied before pre-compute. An exposure dimension's first
+        Values are applied before pre-compute. An Exposure Dimension's first
         values on an assignment query turn its pre-compute on, unless it was
         turned off, so an explicit `precompute: false` in the same request wins.
 
 
-        The first request that sets `precompute` on an exposure dimension saves
+        The first request that sets `precompute` on an Exposure Dimension saves
         the Data Source's settings, even when the flag matches the current one.
         After that, pre-compute flags are no longer derived from saved values.
 
 
-        For now, post-stratification follows pre-compute and values: an exposure
-        dimension is post-stratified on an assignment query when it's
+        For now, post-stratification follows pre-compute and values: an Exposure
+        Dimension is post-stratified on an assignment query when it's
         pre-computed and has values there. Results of running experiments change
         at their next update.
 
@@ -25654,7 +25674,7 @@ paths:
                                         Use the dimension's most common values
                                         from a refresh of this assignment query.
                                         Saving a refresh updates every
-                                        `topValues` exposure dimension of the
+                                        `topValues` Exposure Dimension of the
                                         query
                                     runId:
                                       type: string
@@ -25703,7 +25723,7 @@ paths:
                             const: sql
                           dimensionId:
                             type: string
-                            description: The SQL dimension's id
+                            description: The SQL Dimension's id
                           precompute:
                             type: boolean
                         required:
@@ -25743,8 +25763,8 @@ paths:
                     items:
                       $ref: '#/components/schemas/warnings'
                     description: >-
-                      Effects of this change worth checking, such as an exposure
-                      dimension that won't be pre-computed or post-stratified on
+                      Effects of this change worth checking, such as an Exposure
+                      Dimension that won't be pre-computed or post-stratified on
                       an assignment query because it has no values there. The
                       change is still saved. Empty when there are none
                 required:
@@ -25792,7 +25812,7 @@ paths:
       summary: Start Top Values refreshes
       description: >-
         Starts one warehouse query per assignment query. Each finds the most
-        common values of every exposure dimension on that assignment query over
+        common values of every Exposure Dimension on that assignment query over
         the last 14 days. Poll each returned refresh until it finishes.
 
 
@@ -25827,13 +25847,13 @@ paths:
                   type: array
                   items:
                     type: string
-                  description: The assignment queries whose exposure dimensions to refresh
+                  description: The assignment queries whose Exposure Dimensions to refresh
                 applyWhenFinished:
                   type: boolean
                   description: >-
-                    Save each refresh's values to the `topValues` exposure
-                    dimensions of its assignment query when it succeeds.
-                    Exposure dimensions with `custom` values are left alone.
+                    Save each refresh's values to the `topValues` Exposure
+                    Dimensions of its assignment query when it succeeds.
+                    Exposure Dimensions with `custom` values are left alone.
                     Defaults to false, which saves nothing
               required:
                 - assignmentQueryIds
@@ -25894,7 +25914,7 @@ paths:
       summary: Get a Top Values refresh
       description: >-
         Returns a refresh's status and, once it has succeeded, the most common
-        values it found for each exposure dimension. Poll until `status` is no
+        values it found for each Exposure Dimension. Poll until `status` is no
         longer `running`.
       tags:
         - dimensions
@@ -34423,7 +34443,9 @@ paths:
                   description: >-
                     Arguments exposed to the function as named globals (e.g.
                     `feature`, `config`, `revision`, `sdkConnection`,
-                    `sdkWebhooks`)
+                    `sdkWebhooks`). A Feature Flag hook that reads `attributes`,
+                    `savedGroups`, `prerequisites`, `dependents` or
+                    `dependentExperiments` needs them here too.
                 originalFunctionArgs:
                   type: object
                   propertyNames:
@@ -35905,6 +35927,9 @@ paths:
     post:
       operationId: postFactMetric
       summary: Create a single fact metric
+      description: >-
+        Accepts some legacy metric field names. See [Legacy Names on the Fact
+        Metrics API](/app/metrics/legacy#legacy-names-on-the-fact-metrics-api).
       tags:
         - fact-metrics
       requestBody:
@@ -36712,6 +36737,9 @@ paths:
     post:
       operationId: updateFactMetric
       summary: Update a single fact metric
+      description: >-
+        Accepts some legacy metric field names. See [Legacy Names on the Fact
+        Metrics API](/app/metrics/legacy#legacy-names-on-the-fact-metrics-api).
       tags:
         - fact-metrics
       parameters:
@@ -45125,16 +45153,6 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
-                                      bigNumberStyle:
-                                        description: >-
-                                          Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows
-                                          joined tiles, up to 4 per row, each with
-                                          its change from the comparison period.
-                                        type: string
-                                        enum:
-                                          - cards
-                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -45208,17 +45226,21 @@ paths:
                                               description: >-
                                                 How a metric renders: `total` sums the
                                                 numerator, `per_unit` divides it by the
-                                                unit count (mean metrics only),
+                                                unit count (mean metrics without a
+                                                population only),
                                                 `percent_of_population` divides it by
                                                 the population's member count as a
                                                 percentage (proportion metrics with a
                                                 population only), and
                                                 `per_population_member` divides it by
                                                 the population's member count (mean
-                                                metrics with a population only). Ignored
-                                                for other metric types. Omit to use the
-                                                default (`percent_of_population` for
-                                                proportion metrics and
+                                                metrics with a population only). On a
+                                                mean metric, `per_unit` and
+                                                `per_population_member` are read as each
+                                                other when a population is or isn't set.
+                                                Ignored for other metric types. Omit to
+                                                use the default (`percent_of_population`
+                                                for proportion metrics and
                                                 `per_population_member` for mean metrics
                                                 with a population, otherwise `per_unit`
                                                 for mean metrics with `max` and `count
@@ -45242,11 +45264,13 @@ paths:
                                         description: >-
                                           **Beta** — this field is new and may
                                           change in backwards-incompatible ways. A
-                                          saved Population applied to every metric
-                                          in the request. Only proportion and mean
-                                          metrics on the Population's Fact Table
-                                          are supported, and mean metrics can't
-                                          use percentile capping; the request is
+                                          saved Population, or an ad-hoc
+                                          population definition, applied to every
+                                          metric in the request. Only proportion
+                                          and mean metrics are supported, a saved
+                                          Population's metrics must be on its Fact
+                                          Table, and mean metrics can't use
+                                          percentile capping; the request is
                                           rejected if any metric is incompatible.
                                         $ref: >-
                                           #/components/schemas/ExplorationPopulation
@@ -45586,16 +45610,6 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
-                                      bigNumberStyle:
-                                        description: >-
-                                          Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows
-                                          joined tiles, up to 4 per row, each with
-                                          its change from the comparison period.
-                                        type: string
-                                        enum:
-                                          - cards
-                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -46018,16 +46032,6 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
-                                      bigNumberStyle:
-                                        description: >-
-                                          Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows
-                                          joined tiles, up to 4 per row, each with
-                                          its change from the comparison period.
-                                        type: string
-                                        enum:
-                                          - cards
-                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -46467,16 +46471,6 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
-                                      bigNumberStyle:
-                                        description: >-
-                                          Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows
-                                          joined tiles, up to 4 per row, each with
-                                          its change from the comparison period.
-                                        type: string
-                                        enum:
-                                          - cards
-                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -46916,16 +46910,6 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
-                                      bigNumberStyle:
-                                        description: >-
-                                          Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows
-                                          joined tiles, up to 4 per row, each with
-                                          its change from the comparison period.
-                                        type: string
-                                        enum:
-                                          - cards
-                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -48670,16 +48654,6 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
-                                      bigNumberStyle:
-                                        description: >-
-                                          Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows
-                                          joined tiles, up to 4 per row, each with
-                                          its change from the comparison period.
-                                        type: string
-                                        enum:
-                                          - cards
-                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -48753,17 +48727,21 @@ paths:
                                               description: >-
                                                 How a metric renders: `total` sums the
                                                 numerator, `per_unit` divides it by the
-                                                unit count (mean metrics only),
+                                                unit count (mean metrics without a
+                                                population only),
                                                 `percent_of_population` divides it by
                                                 the population's member count as a
                                                 percentage (proportion metrics with a
                                                 population only), and
                                                 `per_population_member` divides it by
                                                 the population's member count (mean
-                                                metrics with a population only). Ignored
-                                                for other metric types. Omit to use the
-                                                default (`percent_of_population` for
-                                                proportion metrics and
+                                                metrics with a population only). On a
+                                                mean metric, `per_unit` and
+                                                `per_population_member` are read as each
+                                                other when a population is or isn't set.
+                                                Ignored for other metric types. Omit to
+                                                use the default (`percent_of_population`
+                                                for proportion metrics and
                                                 `per_population_member` for mean metrics
                                                 with a population, otherwise `per_unit`
                                                 for mean metrics with `max` and `count
@@ -48787,11 +48765,13 @@ paths:
                                         description: >-
                                           **Beta** — this field is new and may
                                           change in backwards-incompatible ways. A
-                                          saved Population applied to every metric
-                                          in the request. Only proportion and mean
-                                          metrics on the Population's Fact Table
-                                          are supported, and mean metrics can't
-                                          use percentile capping; the request is
+                                          saved Population, or an ad-hoc
+                                          population definition, applied to every
+                                          metric in the request. Only proportion
+                                          and mean metrics are supported, a saved
+                                          Population's metrics must be on its Fact
+                                          Table, and mean metrics can't use
+                                          percentile capping; the request is
                                           rejected if any metric is incompatible.
                                         $ref: >-
                                           #/components/schemas/ExplorationPopulation
@@ -49123,16 +49103,6 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
-                                      bigNumberStyle:
-                                        description: >-
-                                          Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows
-                                          joined tiles, up to 4 per row, each with
-                                          its change from the comparison period.
-                                        type: string
-                                        enum:
-                                          - cards
-                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -49547,16 +49517,6 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
-                                      bigNumberStyle:
-                                        description: >-
-                                          Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows
-                                          joined tiles, up to 4 per row, each with
-                                          its change from the comparison period.
-                                        type: string
-                                        enum:
-                                          - cards
-                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -49988,16 +49948,6 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
-                                      bigNumberStyle:
-                                        description: >-
-                                          Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows
-                                          joined tiles, up to 4 per row, each with
-                                          its change from the comparison period.
-                                        type: string
-                                        enum:
-                                          - cards
-                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -50429,16 +50379,6 @@ paths:
                                           only: draw one chart per value, each
                                           with its own y-axis.
                                         type: boolean
-                                      bigNumberStyle:
-                                        description: >-
-                                          Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows
-                                          joined tiles, up to 4 per row, each with
-                                          its change from the comparison period.
-                                        type: string
-                                        enum:
-                                          - cards
-                                          - tiles
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -52410,16 +52350,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -52493,17 +52423,21 @@ paths:
                                           description: >-
                                             How a metric renders: `total` sums the
                                             numerator, `per_unit` divides it by the
-                                            unit count (mean metrics only),
+                                            unit count (mean metrics without a
+                                            population only),
                                             `percent_of_population` divides it by
                                             the population's member count as a
                                             percentage (proportion metrics with a
                                             population only), and
                                             `per_population_member` divides it by
                                             the population's member count (mean
-                                            metrics with a population only). Ignored
-                                            for other metric types. Omit to use the
-                                            default (`percent_of_population` for
-                                            proportion metrics and
+                                            metrics with a population only). On a
+                                            mean metric, `per_unit` and
+                                            `per_population_member` are read as each
+                                            other when a population is or isn't set.
+                                            Ignored for other metric types. Omit to
+                                            use the default (`percent_of_population`
+                                            for proportion metrics and
                                             `per_population_member` for mean metrics
                                             with a population, otherwise `per_unit`
                                             for mean metrics with `max` and `count
@@ -52527,12 +52461,14 @@ paths:
                                     description: >-
                                       **Beta** — this field is new and may
                                       change in backwards-incompatible ways. A
-                                      saved Population applied to every metric
-                                      in the request. Only proportion and mean
-                                      metrics on the Population's Fact Table are
-                                      supported, and mean metrics can't use
-                                      percentile capping; the request is
-                                      rejected if any metric is incompatible.
+                                      saved Population, or an ad-hoc population
+                                      definition, applied to every metric in the
+                                      request. Only proportion and mean metrics
+                                      are supported, a saved Population's
+                                      metrics must be on its Fact Table, and
+                                      mean metrics can't use percentile capping;
+                                      the request is rejected if any metric is
+                                      incompatible.
                                     $ref: '#/components/schemas/ExplorationPopulation'
                                 required:
                                   - type
@@ -52860,16 +52796,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -53282,16 +53208,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -53721,16 +53637,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -54160,16 +54066,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -56152,16 +56048,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -56235,17 +56121,21 @@ paths:
                                           description: >-
                                             How a metric renders: `total` sums the
                                             numerator, `per_unit` divides it by the
-                                            unit count (mean metrics only),
+                                            unit count (mean metrics without a
+                                            population only),
                                             `percent_of_population` divides it by
                                             the population's member count as a
                                             percentage (proportion metrics with a
                                             population only), and
                                             `per_population_member` divides it by
                                             the population's member count (mean
-                                            metrics with a population only). Ignored
-                                            for other metric types. Omit to use the
-                                            default (`percent_of_population` for
-                                            proportion metrics and
+                                            metrics with a population only). On a
+                                            mean metric, `per_unit` and
+                                            `per_population_member` are read as each
+                                            other when a population is or isn't set.
+                                            Ignored for other metric types. Omit to
+                                            use the default (`percent_of_population`
+                                            for proportion metrics and
                                             `per_population_member` for mean metrics
                                             with a population, otherwise `per_unit`
                                             for mean metrics with `max` and `count
@@ -56269,12 +56159,14 @@ paths:
                                     description: >-
                                       **Beta** — this field is new and may
                                       change in backwards-incompatible ways. A
-                                      saved Population applied to every metric
-                                      in the request. Only proportion and mean
-                                      metrics on the Population's Fact Table are
-                                      supported, and mean metrics can't use
-                                      percentile capping; the request is
-                                      rejected if any metric is incompatible.
+                                      saved Population, or an ad-hoc population
+                                      definition, applied to every metric in the
+                                      request. Only proportion and mean metrics
+                                      are supported, a saved Population's
+                                      metrics must be on its Fact Table, and
+                                      mean metrics can't use percentile capping;
+                                      the request is rejected if any metric is
+                                      incompatible.
                                     $ref: '#/components/schemas/ExplorationPopulation'
                                 required:
                                   - type
@@ -56602,16 +56494,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -57024,16 +56906,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -57463,16 +57335,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -57902,16 +57764,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -60804,9 +60656,11 @@ paths:
                       - feature
                       - experiment
                       - attribute
+                      - phase
                   description: >-
                     What types of objects this custom field is applicable to
-                    (feature, experiment, attribute)
+                    (feature, experiment, attribute, phase). Phase fields can't
+                    be required.
               required:
                 - id
                 - name
@@ -61002,9 +60856,11 @@ paths:
                       - feature
                       - experiment
                       - attribute
+                      - phase
                   description: >-
                     What types of objects this custom field is applicable to
-                    (feature, experiment, attribute)
+                    (feature, experiment, attribute, phase). Phase fields can't
+                    be required.
                 active:
                   type: boolean
               additionalProperties: false
@@ -62677,15 +62533,6 @@ paths:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -62759,17 +62606,21 @@ paths:
                             description: >-
                               How a metric renders: `total` sums the numerator,
                               `per_unit` divides it by the unit count (mean
-                              metrics only), `percent_of_population` divides it
-                              by the population's member count as a percentage
+                              metrics without a population only),
+                              `percent_of_population` divides it by the
+                              population's member count as a percentage
                               (proportion metrics with a population only), and
                               `per_population_member` divides it by the
                               population's member count (mean metrics with a
-                              population only). Ignored for other metric types.
-                              Omit to use the default (`percent_of_population`
-                              for proportion metrics and `per_population_member`
-                              for mean metrics with a population, otherwise
-                              `per_unit` for mean metrics with `max` and `count
-                              distinct` aggregations, otherwise `total`).
+                              population only). On a mean metric, `per_unit` and
+                              `per_population_member` are read as each other
+                              when a population is or isn't set. Ignored for
+                              other metric types. Omit to use the default
+                              (`percent_of_population` for proportion metrics
+                              and `per_population_member` for mean metrics with
+                              a population, otherwise `per_unit` for mean
+                              metrics with `max` and `count distinct`
+                              aggregations, otherwise `total`).
                             type: string
                             enum:
                               - total
@@ -62787,11 +62638,13 @@ paths:
                     population:
                       description: >-
                         **Beta** — this field is new and may change in
-                        backwards-incompatible ways. A saved Population applied
-                        to every metric in the request. Only proportion and mean
-                        metrics on the Population's Fact Table are supported,
-                        and mean metrics can't use percentile capping; the
-                        request is rejected if any metric is incompatible.
+                        backwards-incompatible ways. A saved Population, or an
+                        ad-hoc population definition, applied to every metric in
+                        the request. Only proportion and mean metrics are
+                        supported, a saved Population's metrics must be on its
+                        Fact Table, and mean metrics can't use percentile
+                        capping; the request is rejected if any metric is
+                        incompatible.
                       $ref: '#/components/schemas/ExplorationPopulation'
                   required:
                     - type
@@ -62867,6 +62720,21 @@ paths:
                                               - number
                                               - 'null'
                                           denominator:
+                                            type:
+                                              - number
+                                              - 'null'
+                                          populationNumerator:
+                                            description: >-
+                                              **Beta** — this field is new and may
+                                              change in backwards-incompatible ways.
+                                              The value to divide by the row's
+                                              `populationCount`, when that isn't
+                                              `numerator`. Present for an experiment
+                                              exposure population grouped by date,
+                                              where `populationCount` grows with each
+                                              date: the value's running total since
+                                              each member's first exposure, up to this
+                                              row's date.
                                             type:
                                               - number
                                               - 'null'
@@ -62965,6 +62833,35 @@ paths:
                                   additionalProperties: {}
                               truncated:
                                 type: boolean
+                              populationPhase:
+                                description: >-
+                                  **Beta** — this field is new and may change in
+                                  backwards-incompatible ways. The experiment
+                                  phase the population's members were exposed
+                                  in. Only present for an experiment exposure
+                                  population. Events after the phase's end date
+                                  aren't counted.
+                                type: object
+                                properties:
+                                  index:
+                                    type: integer
+                                  name:
+                                    type: string
+                                  startDate:
+                                    type: string
+                                    format: date-time
+                                  endDate:
+                                    anyOf:
+                                      - type: string
+                                        format: date-time
+                                      - type: 'null'
+                                    description: Null while the phase is still running
+                                required:
+                                  - index
+                                  - name
+                                  - startDate
+                                  - endDate
+                                additionalProperties: false
                             required:
                               - rows
                             additionalProperties: false
@@ -63171,16 +63068,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -63254,17 +63141,21 @@ paths:
                                           description: >-
                                             How a metric renders: `total` sums the
                                             numerator, `per_unit` divides it by the
-                                            unit count (mean metrics only),
+                                            unit count (mean metrics without a
+                                            population only),
                                             `percent_of_population` divides it by
                                             the population's member count as a
                                             percentage (proportion metrics with a
                                             population only), and
                                             `per_population_member` divides it by
                                             the population's member count (mean
-                                            metrics with a population only). Ignored
-                                            for other metric types. Omit to use the
-                                            default (`percent_of_population` for
-                                            proportion metrics and
+                                            metrics with a population only). On a
+                                            mean metric, `per_unit` and
+                                            `per_population_member` are read as each
+                                            other when a population is or isn't set.
+                                            Ignored for other metric types. Omit to
+                                            use the default (`percent_of_population`
+                                            for proportion metrics and
                                             `per_population_member` for mean metrics
                                             with a population, otherwise `per_unit`
                                             for mean metrics with `max` and `count
@@ -63288,12 +63179,14 @@ paths:
                                     description: >-
                                       **Beta** — this field is new and may
                                       change in backwards-incompatible ways. A
-                                      saved Population applied to every metric
-                                      in the request. Only proportion and mean
-                                      metrics on the Population's Fact Table are
-                                      supported, and mean metrics can't use
-                                      percentile capping; the request is
-                                      rejected if any metric is incompatible.
+                                      saved Population, or an ad-hoc population
+                                      definition, applied to every metric in the
+                                      request. Only proportion and mean metrics
+                                      are supported, a saved Population's
+                                      metrics must be on its Fact Table, and
+                                      mean metrics can't use percentile capping;
+                                      the request is rejected if any metric is
+                                      incompatible.
                                     $ref: '#/components/schemas/ExplorationPopulation'
                                 required:
                                   - type
@@ -63559,15 +63452,6 @@ paths:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -63731,6 +63615,21 @@ paths:
                                             type:
                                               - number
                                               - 'null'
+                                          populationNumerator:
+                                            description: >-
+                                              **Beta** — this field is new and may
+                                              change in backwards-incompatible ways.
+                                              The value to divide by the row's
+                                              `populationCount`, when that isn't
+                                              `numerator`. Present for an experiment
+                                              exposure population grouped by date,
+                                              where `populationCount` grows with each
+                                              date: the value's running total since
+                                              each member's first exposure, up to this
+                                              row's date.
+                                            type:
+                                              - number
+                                              - 'null'
                                         required:
                                           - metricId
                                           - numerator
@@ -63826,6 +63725,35 @@ paths:
                                   additionalProperties: {}
                               truncated:
                                 type: boolean
+                              populationPhase:
+                                description: >-
+                                  **Beta** — this field is new and may change in
+                                  backwards-incompatible ways. The experiment
+                                  phase the population's members were exposed
+                                  in. Only present for an experiment exposure
+                                  population. Events after the phase's end date
+                                  aren't counted.
+                                type: object
+                                properties:
+                                  index:
+                                    type: integer
+                                  name:
+                                    type: string
+                                  startDate:
+                                    type: string
+                                    format: date-time
+                                  endDate:
+                                    anyOf:
+                                      - type: string
+                                        format: date-time
+                                      - type: 'null'
+                                    description: Null while the phase is still running
+                                required:
+                                  - index
+                                  - name
+                                  - startDate
+                                  - endDate
+                                additionalProperties: false
                             required:
                               - rows
                             additionalProperties: false
@@ -64032,16 +63960,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -64392,15 +64310,6 @@ paths:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -64581,6 +64490,21 @@ paths:
                                             type:
                                               - number
                                               - 'null'
+                                          populationNumerator:
+                                            description: >-
+                                              **Beta** — this field is new and may
+                                              change in backwards-incompatible ways.
+                                              The value to divide by the row's
+                                              `populationCount`, when that isn't
+                                              `numerator`. Present for an experiment
+                                              exposure population grouped by date,
+                                              where `populationCount` grows with each
+                                              date: the value's running total since
+                                              each member's first exposure, up to this
+                                              row's date.
+                                            type:
+                                              - number
+                                              - 'null'
                                         required:
                                           - metricId
                                           - numerator
@@ -64676,6 +64600,35 @@ paths:
                                   additionalProperties: {}
                               truncated:
                                 type: boolean
+                              populationPhase:
+                                description: >-
+                                  **Beta** — this field is new and may change in
+                                  backwards-incompatible ways. The experiment
+                                  phase the population's members were exposed
+                                  in. Only present for an experiment exposure
+                                  population. Events after the phase's end date
+                                  aren't counted.
+                                type: object
+                                properties:
+                                  index:
+                                    type: integer
+                                  name:
+                                    type: string
+                                  startDate:
+                                    type: string
+                                    format: date-time
+                                  endDate:
+                                    anyOf:
+                                      - type: string
+                                        format: date-time
+                                      - type: 'null'
+                                    description: Null while the phase is still running
+                                required:
+                                  - index
+                                  - name
+                                  - startDate
+                                  - endDate
+                                additionalProperties: false
                             required:
                               - rows
                             additionalProperties: false
@@ -64882,16 +64835,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -65259,15 +65202,6 @@ paths:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -65451,6 +65385,21 @@ paths:
                                             type:
                                               - number
                                               - 'null'
+                                          populationNumerator:
+                                            description: >-
+                                              **Beta** — this field is new and may
+                                              change in backwards-incompatible ways.
+                                              The value to divide by the row's
+                                              `populationCount`, when that isn't
+                                              `numerator`. Present for an experiment
+                                              exposure population grouped by date,
+                                              where `populationCount` grows with each
+                                              date: the value's running total since
+                                              each member's first exposure, up to this
+                                              row's date.
+                                            type:
+                                              - number
+                                              - 'null'
                                         required:
                                           - metricId
                                           - numerator
@@ -65546,6 +65495,35 @@ paths:
                                   additionalProperties: {}
                               truncated:
                                 type: boolean
+                              populationPhase:
+                                description: >-
+                                  **Beta** — this field is new and may change in
+                                  backwards-incompatible ways. The experiment
+                                  phase the population's members were exposed
+                                  in. Only present for an experiment exposure
+                                  population. Events after the phase's end date
+                                  aren't counted.
+                                type: object
+                                properties:
+                                  index:
+                                    type: integer
+                                  name:
+                                    type: string
+                                  startDate:
+                                    type: string
+                                    format: date-time
+                                  endDate:
+                                    anyOf:
+                                      - type: string
+                                        format: date-time
+                                      - type: 'null'
+                                    description: Null while the phase is still running
+                                required:
+                                  - index
+                                  - name
+                                  - startDate
+                                  - endDate
+                                additionalProperties: false
                             required:
                               - rows
                             additionalProperties: false
@@ -65752,16 +65730,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -66132,15 +66100,6 @@ paths:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -66317,6 +66276,21 @@ paths:
                                             type:
                                               - number
                                               - 'null'
+                                          populationNumerator:
+                                            description: >-
+                                              **Beta** — this field is new and may
+                                              change in backwards-incompatible ways.
+                                              The value to divide by the row's
+                                              `populationCount`, when that isn't
+                                              `numerator`. Present for an experiment
+                                              exposure population grouped by date,
+                                              where `populationCount` grows with each
+                                              date: the value's running total since
+                                              each member's first exposure, up to this
+                                              row's date.
+                                            type:
+                                              - number
+                                              - 'null'
                                         required:
                                           - metricId
                                           - numerator
@@ -66412,6 +66386,35 @@ paths:
                                   additionalProperties: {}
                               truncated:
                                 type: boolean
+                              populationPhase:
+                                description: >-
+                                  **Beta** — this field is new and may change in
+                                  backwards-incompatible ways. The experiment
+                                  phase the population's members were exposed
+                                  in. Only present for an experiment exposure
+                                  population. Events after the phase's end date
+                                  aren't counted.
+                                type: object
+                                properties:
+                                  index:
+                                    type: integer
+                                  name:
+                                    type: string
+                                  startDate:
+                                    type: string
+                                    format: date-time
+                                  endDate:
+                                    anyOf:
+                                      - type: string
+                                        format: date-time
+                                      - type: 'null'
+                                    description: Null while the phase is still running
+                                required:
+                                  - index
+                                  - name
+                                  - startDate
+                                  - endDate
+                                additionalProperties: false
                             required:
                               - rows
                             additionalProperties: false
@@ -66618,16 +66621,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -66991,15 +66984,6 @@ paths:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -67198,6 +67182,21 @@ paths:
                                             type:
                                               - number
                                               - 'null'
+                                          populationNumerator:
+                                            description: >-
+                                              **Beta** — this field is new and may
+                                              change in backwards-incompatible ways.
+                                              The value to divide by the row's
+                                              `populationCount`, when that isn't
+                                              `numerator`. Present for an experiment
+                                              exposure population grouped by date,
+                                              where `populationCount` grows with each
+                                              date: the value's running total since
+                                              each member's first exposure, up to this
+                                              row's date.
+                                            type:
+                                              - number
+                                              - 'null'
                                         required:
                                           - metricId
                                           - numerator
@@ -67293,6 +67292,35 @@ paths:
                                   additionalProperties: {}
                               truncated:
                                 type: boolean
+                              populationPhase:
+                                description: >-
+                                  **Beta** — this field is new and may change in
+                                  backwards-incompatible ways. The experiment
+                                  phase the population's members were exposed
+                                  in. Only present for an experiment exposure
+                                  population. Events after the phase's end date
+                                  aren't counted.
+                                type: object
+                                properties:
+                                  index:
+                                    type: integer
+                                  name:
+                                    type: string
+                                  startDate:
+                                    type: string
+                                    format: date-time
+                                  endDate:
+                                    anyOf:
+                                      - type: string
+                                        format: date-time
+                                      - type: 'null'
+                                    description: Null while the phase is still running
+                                required:
+                                  - index
+                                  - name
+                                  - startDate
+                                  - endDate
+                                additionalProperties: false
                             required:
                               - rows
                             additionalProperties: false
@@ -67499,16 +67527,6 @@ paths:
                                       only: draw one chart per value, each with
                                       its own y-axis.
                                     type: boolean
-                                  bigNumberStyle:
-                                    description: >-
-                                      Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows joined
-                                      tiles, up to 4 per row, each with its
-                                      change from the comparison period.
-                                    type: string
-                                    enum:
-                                      - cards
-                                      - tiles
                                 additionalProperties: false
                               type:
                                 type: string
@@ -69800,10 +69818,17 @@ paths:
                   maximum: 0.5
                   description: >-
                     Proportion of traffic placed in the holdout group (e.g. 0.05
-                    for 5%). An equally sized comparison group is sampled from
-                    the remaining traffic for measurement, so 2× this value
-                    enters the holdout experiment in total. Must be greater than
-                    0 and at most 0.5.
+                    for 5%). Must be greater than 0 and at most 0.5. To change
+                    it, send it together with `measurementSize`.
+                measurementSize:
+                  type: number
+                  exclusiveMinimum: 0
+                  maximum: 1
+                  description: >-
+                    Proportion of traffic sampled from outside the holdout group
+                    to compare against it (e.g. 0.05 for 5%). Together with
+                    `holdoutSize`, at most 1. To change it, send it together
+                    with `holdoutSize`.
                 hashAttribute:
                   type: string
                 targetingCondition:
@@ -69999,8 +70024,16 @@ paths:
                   maximum: 0.5
                   description: >-
                     Proportion of traffic held out, expressed as a decimal (e.g.
-                    0.05 for 5%). An equally-sized control group is bucketed
-                    alongside it. Defaults to 0.05. Maximum 0.5.
+                    0.05 for 5%). Defaults to 0.05. Maximum 0.5.
+                measurementSize:
+                  type: number
+                  exclusiveMinimum: 0
+                  maximum: 1
+                  description: >-
+                    Proportion of traffic sampled from outside the holdout group
+                    to compare against it, expressed as a decimal (e.g. 0.05 for
+                    5%). Defaults to `holdoutSize`. Together with `holdoutSize`,
+                    at most 1.
                 hashAttribute:
                   type: string
                 targetingCondition:
@@ -70714,6 +70747,12 @@ paths:
                     it, or the request fails with a 400.
                   type: string
                 projects:
+                  description: >-
+                    Ids of the Projects the Population is in. An empty list
+                    means all Projects, which is the default for a new
+                    Population. The Data Source, every fact table and every
+                    experiment must be in each of these Projects, or in all
+                    Projects
                   type: array
                   items:
                     type: string
@@ -70727,17 +70766,18 @@ paths:
                     type: string
                   description: >-
                     Identifier types the Population can be joined on. Every
-                    step's fact table must support all of them
+                    step's fact table or experiment assignment query must
+                    support all of them
                 steps:
                   minItems: 1
                   maxItems: 1
                   type: array
                   items:
-                    type: object
-                    properties:
-                      source:
-                        oneOf:
-                          - type: object
+                    anyOf:
+                      - type: object
+                        properties:
+                          source:
+                            type: object
                             properties:
                               type:
                                 type: string
@@ -70748,63 +70788,96 @@ paths:
                               - type
                               - factTableId
                             additionalProperties: false
-                      rowFilters:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            operator:
-                              type: string
-                              enum:
-                                - '='
-                                - '!='
-                                - <
-                                - <=
-                                - '>'
-                                - '>='
-                                - between
-                                - not_between
-                                - in
-                                - not_in
-                                - contains
-                                - not_contains
-                                - matches_pattern
-                                - not_matches_pattern
-                                - starts_with
-                                - ends_with
-                                - is_null
-                                - not_null
-                                - is_true
-                                - is_false
-                                - sql_expr
-                                - saved_filter
-                            column:
-                              type: string
-                            values:
-                              type: array
-                              items:
+                          rowFilters:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                operator:
+                                  type: string
+                                  enum:
+                                    - '='
+                                    - '!='
+                                    - <
+                                    - <=
+                                    - '>'
+                                    - '>='
+                                    - between
+                                    - not_between
+                                    - in
+                                    - not_in
+                                    - contains
+                                    - not_contains
+                                    - matches_pattern
+                                    - not_matches_pattern
+                                    - starts_with
+                                    - ends_with
+                                    - is_null
+                                    - not_null
+                                    - is_true
+                                    - is_false
+                                    - sql_expr
+                                    - saved_filter
+                                column:
+                                  type: string
+                                values:
+                                  type: array
+                                  items:
+                                    type: string
+                              required:
+                                - operator
+                              additionalProperties: false
+                          aggregateFilter:
+                            description: >-
+                              Conditions on each unit's total within the queried
+                              date range, such as ">=3" or ">=3,<10". Requires
+                              aggregateFilterColumn
+                            type: string
+                          aggregateFilterColumn:
+                            description: >-
+                              Numeric column to total, or "$$count" to count
+                              rows. Requires aggregateFilter
+                            type: string
+                        required:
+                          - source
+                        additionalProperties: false
+                      - type: object
+                        properties:
+                          source:
+                            type: object
+                            properties:
+                              type:
                                 type: string
-                          required:
-                            - operator
-                          additionalProperties: false
-                      aggregateFilter:
-                        description: >-
-                          Conditions on each unit's total within the queried
-                          date range, such as ">=3" or ">=3,<10". Requires
-                          aggregateFilterColumn
-                        type: string
-                      aggregateFilterColumn:
-                        description: >-
-                          Numeric column to total, or "$$count" to count rows.
-                          Requires aggregateFilter
-                        type: string
-                    required:
-                      - source
-                    additionalProperties: false
+                                const: experimentExposure
+                              experimentId:
+                                type: string
+                            required:
+                              - type
+                              - experimentId
+                            additionalProperties: false
+                          phase:
+                            description: >-
+                              Index of the experiment phase. Omit to follow the
+                              latest phase
+                            type: integer
+                            minimum: 0
+                          variationIds:
+                            description: >-
+                              Limit members to these variations. Omit to include
+                              all
+                            type: array
+                            items:
+                              type: string
+                        required:
+                          - source
+                        additionalProperties: false
                   description: >-
-                    Steps a unit must complete, in order, to be included.
-                    Currently limited to 1 step with support for multiple steps
-                    coming soon.
+                    Steps a unit must complete, in order, to be included. A fact
+                    table step's members are the units with matching rows in
+                    each date bucket. An experiment exposure step's members are
+                    the units exposed to a standard experiment during one phase,
+                    from their first exposure on. Currently limited to 1 step
+                    with support for multiple steps coming soon.
               required:
                 - name
                 - datasource
@@ -70888,6 +70961,12 @@ paths:
                 description:
                   type: string
                 projects:
+                  description: >-
+                    Ids of the Projects the Population is in. An empty list
+                    means all Projects, which is the default for a new
+                    Population. The Data Source, every fact table and every
+                    experiment must be in each of these Projects, or in all
+                    Projects
                   type: array
                   items:
                     type: string
@@ -70898,17 +70977,18 @@ paths:
                     type: string
                   description: >-
                     Identifier types the Population can be joined on. Every
-                    step's fact table must support all of them
+                    step's fact table or experiment assignment query must
+                    support all of them
                 steps:
                   minItems: 1
                   maxItems: 1
                   type: array
                   items:
-                    type: object
-                    properties:
-                      source:
-                        oneOf:
-                          - type: object
+                    anyOf:
+                      - type: object
+                        properties:
+                          source:
+                            type: object
                             properties:
                               type:
                                 type: string
@@ -70919,63 +70999,96 @@ paths:
                               - type
                               - factTableId
                             additionalProperties: false
-                      rowFilters:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            operator:
-                              type: string
-                              enum:
-                                - '='
-                                - '!='
-                                - <
-                                - <=
-                                - '>'
-                                - '>='
-                                - between
-                                - not_between
-                                - in
-                                - not_in
-                                - contains
-                                - not_contains
-                                - matches_pattern
-                                - not_matches_pattern
-                                - starts_with
-                                - ends_with
-                                - is_null
-                                - not_null
-                                - is_true
-                                - is_false
-                                - sql_expr
-                                - saved_filter
-                            column:
-                              type: string
-                            values:
-                              type: array
-                              items:
+                          rowFilters:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                operator:
+                                  type: string
+                                  enum:
+                                    - '='
+                                    - '!='
+                                    - <
+                                    - <=
+                                    - '>'
+                                    - '>='
+                                    - between
+                                    - not_between
+                                    - in
+                                    - not_in
+                                    - contains
+                                    - not_contains
+                                    - matches_pattern
+                                    - not_matches_pattern
+                                    - starts_with
+                                    - ends_with
+                                    - is_null
+                                    - not_null
+                                    - is_true
+                                    - is_false
+                                    - sql_expr
+                                    - saved_filter
+                                column:
+                                  type: string
+                                values:
+                                  type: array
+                                  items:
+                                    type: string
+                              required:
+                                - operator
+                              additionalProperties: false
+                          aggregateFilter:
+                            description: >-
+                              Conditions on each unit's total within the queried
+                              date range, such as ">=3" or ">=3,<10". Requires
+                              aggregateFilterColumn
+                            type: string
+                          aggregateFilterColumn:
+                            description: >-
+                              Numeric column to total, or "$$count" to count
+                              rows. Requires aggregateFilter
+                            type: string
+                        required:
+                          - source
+                        additionalProperties: false
+                      - type: object
+                        properties:
+                          source:
+                            type: object
+                            properties:
+                              type:
                                 type: string
-                          required:
-                            - operator
-                          additionalProperties: false
-                      aggregateFilter:
-                        description: >-
-                          Conditions on each unit's total within the queried
-                          date range, such as ">=3" or ">=3,<10". Requires
-                          aggregateFilterColumn
-                        type: string
-                      aggregateFilterColumn:
-                        description: >-
-                          Numeric column to total, or "$$count" to count rows.
-                          Requires aggregateFilter
-                        type: string
-                    required:
-                      - source
-                    additionalProperties: false
+                                const: experimentExposure
+                              experimentId:
+                                type: string
+                            required:
+                              - type
+                              - experimentId
+                            additionalProperties: false
+                          phase:
+                            description: >-
+                              Index of the experiment phase. Omit to follow the
+                              latest phase
+                            type: integer
+                            minimum: 0
+                          variationIds:
+                            description: >-
+                              Limit members to these variations. Omit to include
+                              all
+                            type: array
+                            items:
+                              type: string
+                        required:
+                          - source
+                        additionalProperties: false
                   description: >-
-                    Steps a unit must complete, in order, to be included.
-                    Currently limited to 1 step with support for multiple steps
-                    coming soon.
+                    Steps a unit must complete, in order, to be included. A fact
+                    table step's members are the units with matching rows in
+                    each date bucket. An experiment exposure step's members are
+                    the units exposed to a standard experiment during one phase,
+                    from their first exposure on. Currently limited to 1 step
+                    with support for multiple steps coming soon.
                 owner:
                   type: string
                   description: >-
@@ -77049,6 +77162,11 @@ components:
                     - matchType
                     - savedGroups
                   additionalProperties: false
+              customFields:
+                type: object
+                propertyNames:
+                  type: string
+                additionalProperties: {}
             required:
               - name
               - dateStarted
@@ -77155,7 +77273,7 @@ components:
             type: string
         overridePrecomputedUnitDimensions:
           description: >-
-            Whether `precomputedUnitDimensionIds` replaces the SQL dimensions
+            Whether `precomputedUnitDimensionIds` replaces the SQL Dimensions
             the Data Source pre-computes for every experiment.
           type: boolean
         defaultDashboardId:
@@ -78215,6 +78333,11 @@ components:
                     - matchType
                     - savedGroups
                   additionalProperties: false
+              customFields:
+                type: object
+                propertyNames:
+                  type: string
+                additionalProperties: {}
             required:
               - name
               - dateStarted
@@ -78321,7 +78444,7 @@ components:
             type: string
         overridePrecomputedUnitDimensions:
           description: >-
-            Whether `precomputedUnitDimensionIds` replaces the SQL dimensions
+            Whether `precomputedUnitDimensionIds` replaces the SQL Dimensions
             the Data Source pre-computes for every experiment.
           type: boolean
         defaultDashboardId:
@@ -80935,7 +81058,7 @@ components:
                   type:
                     type: string
                     const: exposure
-                    description: 'An exposure dimension: a column of assignment queries'
+                    description: 'An Exposure Dimension: a column of assignment queries'
                   column:
                     type: string
                     description: The column name
@@ -81020,17 +81143,17 @@ components:
                   type:
                     type: string
                     const: sql
-                    description: A SQL dimension
+                    description: A SQL Dimension
                   dimensionId:
                     type: string
-                    description: The SQL dimension's id
+                    description: The SQL Dimension's id
                   name:
                     type: string
-                    description: The SQL dimension's name. Read-only
+                    description: The SQL Dimension's name. Read-only
                   identifierType:
                     type: string
                     description: >-
-                      The identifier type the SQL dimension is keyed on.
+                      The identifier type the SQL Dimension is keyed on.
                       Read-only
                   precompute:
                     type: boolean
@@ -81038,7 +81161,7 @@ components:
                       Whether every experiment on the Data Source gets this
                       dimension's breakdown with each results update. Requires a
                       Data Source with Pipeline Mode, and at most 3 SQL
-                      dimensions per identifier type can be pre-computed.
+                      Dimensions per identifier type can be pre-computed.
                 required:
                   - type
                   - dimensionId
@@ -81047,8 +81170,8 @@ components:
                   - precompute
                 additionalProperties: false
           description: >-
-            Every exposure dimension of the Data Source's assignment queries,
-            then every SQL dimension on it
+            Every Exposure Dimension of the Data Source's assignment queries,
+            then every SQL Dimension on it
       required:
         - dimensions
       additionalProperties: false
@@ -83931,6 +84054,15 @@ components:
             Value -> additional column to prompt for when a metric filters this
             column to that value, e.g. {"Page View": "path", "Modal Open":
             "properties.modalType"}. Requires alwaysInlineFilter.
+        disableTopValues:
+          default: false
+          type: boolean
+          description: >-
+            Never query or store top values for this column, for example for a
+            primary key or personal data. Turning it on deletes the stored top
+            values. When unset, the default applies: off for the event id and IP
+            columns of a managed warehouse, on otherwise. Set to false to keep
+            them on.
         deleted:
           default: false
           type: boolean
@@ -84067,6 +84199,15 @@ components:
             Value -> additional column to prompt for when a metric filters this
             column to that value, e.g. {"Page View": "path", "Modal Open":
             "properties.modalType"}. Requires alwaysInlineFilter.
+        disableTopValues:
+          default: false
+          type: boolean
+          description: >-
+            Never query or store top values for this column, for example for a
+            primary key or personal data. Turning it on deletes the stored top
+            values. When unset, the default applies: off for the event id and IP
+            columns of a managed warehouse, on otherwise. Set to false to keep
+            them on.
         deleted:
           default: false
           type: boolean
@@ -89351,16 +89492,6 @@ components:
                               draw one chart per value, each with its own
                               y-axis.
                             type: boolean
-                          bigNumberStyle:
-                            description: >-
-                              Big Numbers only: `cards` (default) shows separate
-                              cards; `tiles` shows joined tiles, up to 4 per
-                              row, each with its change from the comparison
-                              period.
-                            type: string
-                            enum:
-                              - cards
-                              - tiles
                         additionalProperties: false
                       type:
                         type: string
@@ -89434,14 +89565,18 @@ components:
                                   description: >-
                                     How a metric renders: `total` sums the
                                     numerator, `per_unit` divides it by the unit
-                                    count (mean metrics only),
-                                    `percent_of_population` divides it by the
-                                    population's member count as a percentage
-                                    (proportion metrics with a population only),
-                                    and `per_population_member` divides it by
-                                    the population's member count (mean metrics
-                                    with a population only). Ignored for other
-                                    metric types. Omit to use the default
+                                    count (mean metrics without a population
+                                    only), `percent_of_population` divides it by
+                                    the population's member count as a
+                                    percentage (proportion metrics with a
+                                    population only), and
+                                    `per_population_member` divides it by the
+                                    population's member count (mean metrics with
+                                    a population only). On a mean metric,
+                                    `per_unit` and `per_population_member` are
+                                    read as each other when a population is or
+                                    isn't set. Ignored for other metric types.
+                                    Omit to use the default
                                     (`percent_of_population` for proportion
                                     metrics and `per_population_member` for mean
                                     metrics with a population, otherwise
@@ -89465,12 +89600,13 @@ components:
                           population:
                             description: >-
                               **Beta** — this field is new and may change in
-                              backwards-incompatible ways. A saved Population
-                              applied to every metric in the request. Only
-                              proportion and mean metrics on the Population's
-                              Fact Table are supported, and mean metrics can't
-                              use percentile capping; the request is rejected if
-                              any metric is incompatible.
+                              backwards-incompatible ways. A saved Population,
+                              or an ad-hoc population definition, applied to
+                              every metric in the request. Only proportion and
+                              mean metrics are supported, a saved Population's
+                              metrics must be on its Fact Table, and mean
+                              metrics can't use percentile capping; the request
+                              is rejected if any metric is incompatible.
                             $ref: '#/components/schemas/ExplorationPopulation'
                         required:
                           - type
@@ -89804,16 +89940,6 @@ components:
                               draw one chart per value, each with its own
                               y-axis.
                             type: boolean
-                          bigNumberStyle:
-                            description: >-
-                              Big Numbers only: `cards` (default) shows separate
-                              cards; `tiles` shows joined tiles, up to 4 per
-                              row, each with its change from the comparison
-                              period.
-                            type: string
-                            enum:
-                              - cards
-                              - tiles
                         additionalProperties: false
                       type:
                         type: string
@@ -90232,16 +90358,6 @@ components:
                               draw one chart per value, each with its own
                               y-axis.
                             type: boolean
-                          bigNumberStyle:
-                            description: >-
-                              Big Numbers only: `cards` (default) shows separate
-                              cards; `tiles` shows joined tiles, up to 4 per
-                              row, each with its change from the comparison
-                              period.
-                            type: string
-                            enum:
-                              - cards
-                              - tiles
                         additionalProperties: false
                       type:
                         type: string
@@ -90677,16 +90793,6 @@ components:
                               draw one chart per value, each with its own
                               y-axis.
                             type: boolean
-                          bigNumberStyle:
-                            description: >-
-                              Big Numbers only: `cards` (default) shows separate
-                              cards; `tiles` shows joined tiles, up to 4 per
-                              row, each with its change from the comparison
-                              period.
-                            type: string
-                            enum:
-                              - cards
-                              - tiles
                         additionalProperties: false
                       type:
                         type: string
@@ -91125,16 +91231,6 @@ components:
                               draw one chart per value, each with its own
                               y-axis.
                             type: boolean
-                          bigNumberStyle:
-                            description: >-
-                              Big Numbers only: `cards` (default) shows separate
-                              cards; `tiles` shows joined tiles, up to 4 per
-                              row, each with its change from the comparison
-                              period.
-                            type: string
-                            enum:
-                              - cards
-                              - tiles
                         additionalProperties: false
                       type:
                         type: string
@@ -91288,20 +91384,68 @@ components:
         - owner
       additionalProperties: false
     ExplorationPopulation:
-      type: object
-      properties:
-        populationId:
-          type: string
-          description: ID of the saved Population
-        unit:
-          type: string
-          description: >-
-            Identifier type that defines population membership. Every metric's
-            unit must match it, and the Population must support it.
-      required:
-        - populationId
-        - unit
-      additionalProperties: false
+      anyOf:
+        - type: object
+          properties:
+            populationId:
+              type: string
+              description: ID of the saved Population
+            unit:
+              type: string
+              description: >-
+                Identifier type that defines population membership. Every
+                metric's unit must match it, and the population must support it.
+          required:
+            - populationId
+            - unit
+          additionalProperties: false
+        - type: object
+          properties:
+            steps:
+              minItems: 1
+              maxItems: 1
+              type: array
+              items:
+                type: object
+                properties:
+                  source:
+                    type: object
+                    properties:
+                      type:
+                        type: string
+                        const: experimentExposure
+                      experimentId:
+                        type: string
+                    required:
+                      - type
+                      - experimentId
+                    additionalProperties: false
+                  phase:
+                    description: >-
+                      Index of the experiment phase. Omit to follow the latest
+                      phase
+                    type: integer
+                    minimum: 0
+                  variationIds:
+                    description: Limit members to these variations. Omit to include all
+                    type: array
+                    items:
+                      type: string
+                required:
+                  - source
+                additionalProperties: false
+              description: >-
+                An ad-hoc population definition. Currently limited to one
+                experiment exposure step.
+            unit:
+              type: string
+              description: >-
+                Identifier type that defines population membership. Every
+                metric's unit must match it, and the population must support it.
+          required:
+            - steps
+            - unit
+          additionalProperties: false
     DashboardDraft:
       type: object
       properties:
@@ -93104,15 +93248,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -93186,17 +93321,21 @@ components:
                             description: >-
                               How a metric renders: `total` sums the numerator,
                               `per_unit` divides it by the unit count (mean
-                              metrics only), `percent_of_population` divides it
-                              by the population's member count as a percentage
+                              metrics without a population only),
+                              `percent_of_population` divides it by the
+                              population's member count as a percentage
                               (proportion metrics with a population only), and
                               `per_population_member` divides it by the
                               population's member count (mean metrics with a
-                              population only). Ignored for other metric types.
-                              Omit to use the default (`percent_of_population`
-                              for proportion metrics and `per_population_member`
-                              for mean metrics with a population, otherwise
-                              `per_unit` for mean metrics with `max` and `count
-                              distinct` aggregations, otherwise `total`).
+                              population only). On a mean metric, `per_unit` and
+                              `per_population_member` are read as each other
+                              when a population is or isn't set. Ignored for
+                              other metric types. Omit to use the default
+                              (`percent_of_population` for proportion metrics
+                              and `per_population_member` for mean metrics with
+                              a population, otherwise `per_unit` for mean
+                              metrics with `max` and `count distinct`
+                              aggregations, otherwise `total`).
                             type: string
                             enum:
                               - total
@@ -93214,11 +93353,13 @@ components:
                     population:
                       description: >-
                         **Beta** — this field is new and may change in
-                        backwards-incompatible ways. A saved Population applied
-                        to every metric in the request. Only proportion and mean
-                        metrics on the Population's Fact Table are supported,
-                        and mean metrics can't use percentile capping; the
-                        request is rejected if any metric is incompatible.
+                        backwards-incompatible ways. A saved Population, or an
+                        ad-hoc population definition, applied to every metric in
+                        the request. Only proportion and mean metrics are
+                        supported, a saved Population's metrics must be on its
+                        Fact Table, and mean metrics can't use percentile
+                        capping; the request is rejected if any metric is
+                        incompatible.
                       $ref: '#/components/schemas/ExplorationPopulation'
                   required:
                     - type
@@ -93551,15 +93692,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -93977,15 +94109,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -94420,15 +94543,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -94866,15 +94980,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -96604,15 +96709,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -96686,17 +96782,21 @@ components:
                             description: >-
                               How a metric renders: `total` sums the numerator,
                               `per_unit` divides it by the unit count (mean
-                              metrics only), `percent_of_population` divides it
-                              by the population's member count as a percentage
+                              metrics without a population only),
+                              `percent_of_population` divides it by the
+                              population's member count as a percentage
                               (proportion metrics with a population only), and
                               `per_population_member` divides it by the
                               population's member count (mean metrics with a
-                              population only). Ignored for other metric types.
-                              Omit to use the default (`percent_of_population`
-                              for proportion metrics and `per_population_member`
-                              for mean metrics with a population, otherwise
-                              `per_unit` for mean metrics with `max` and `count
-                              distinct` aggregations, otherwise `total`).
+                              population only). On a mean metric, `per_unit` and
+                              `per_population_member` are read as each other
+                              when a population is or isn't set. Ignored for
+                              other metric types. Omit to use the default
+                              (`percent_of_population` for proportion metrics
+                              and `per_population_member` for mean metrics with
+                              a population, otherwise `per_unit` for mean
+                              metrics with `max` and `count distinct`
+                              aggregations, otherwise `total`).
                             type: string
                             enum:
                               - total
@@ -96714,11 +96814,13 @@ components:
                     population:
                       description: >-
                         **Beta** — this field is new and may change in
-                        backwards-incompatible ways. A saved Population applied
-                        to every metric in the request. Only proportion and mean
-                        metrics on the Population's Fact Table are supported,
-                        and mean metrics can't use percentile capping; the
-                        request is rejected if any metric is incompatible.
+                        backwards-incompatible ways. A saved Population, or an
+                        ad-hoc population definition, applied to every metric in
+                        the request. Only proportion and mean metrics are
+                        supported, a saved Population's metrics must be on its
+                        Fact Table, and mean metrics can't use percentile
+                        capping; the request is rejected if any metric is
+                        incompatible.
                       $ref: '#/components/schemas/ExplorationPopulation'
                   required:
                     - type
@@ -97044,15 +97146,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -97463,15 +97556,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -97899,15 +97983,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -98335,15 +98410,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -99562,6 +99628,7 @@ components:
               - feature
               - experiment
               - attribute
+              - phase
         active:
           type: boolean
       required:
@@ -99984,6 +100051,19 @@ components:
                           type:
                             - number
                             - 'null'
+                        populationNumerator:
+                          description: >-
+                            **Beta** — this field is new and may change in
+                            backwards-incompatible ways. The value to divide by
+                            the row's `populationCount`, when that isn't
+                            `numerator`. Present for an experiment exposure
+                            population grouped by date, where `populationCount`
+                            grows with each date: the value's running total
+                            since each member's first exposure, up to this row's
+                            date.
+                          type:
+                            - number
+                            - 'null'
                       required:
                         - metricId
                         - numerator
@@ -100077,6 +100157,34 @@ components:
                 additionalProperties: {}
             truncated:
               type: boolean
+            populationPhase:
+              description: >-
+                **Beta** — this field is new and may change in
+                backwards-incompatible ways. The experiment phase the
+                population's members were exposed in. Only present for an
+                experiment exposure population. Events after the phase's end
+                date aren't counted.
+              type: object
+              properties:
+                index:
+                  type: integer
+                name:
+                  type: string
+                startDate:
+                  type: string
+                  format: date-time
+                endDate:
+                  anyOf:
+                    - type: string
+                      format: date-time
+                    - type: 'null'
+                  description: Null while the phase is still running
+              required:
+                - index
+                - name
+                - startDate
+                - endDate
+              additionalProperties: false
           required:
             - rows
           additionalProperties: false
@@ -100283,15 +100391,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -100365,17 +100464,21 @@ components:
                             description: >-
                               How a metric renders: `total` sums the numerator,
                               `per_unit` divides it by the unit count (mean
-                              metrics only), `percent_of_population` divides it
-                              by the population's member count as a percentage
+                              metrics without a population only),
+                              `percent_of_population` divides it by the
+                              population's member count as a percentage
                               (proportion metrics with a population only), and
                               `per_population_member` divides it by the
                               population's member count (mean metrics with a
-                              population only). Ignored for other metric types.
-                              Omit to use the default (`percent_of_population`
-                              for proportion metrics and `per_population_member`
-                              for mean metrics with a population, otherwise
-                              `per_unit` for mean metrics with `max` and `count
-                              distinct` aggregations, otherwise `total`).
+                              population only). On a mean metric, `per_unit` and
+                              `per_population_member` are read as each other
+                              when a population is or isn't set. Ignored for
+                              other metric types. Omit to use the default
+                              (`percent_of_population` for proportion metrics
+                              and `per_population_member` for mean metrics with
+                              a population, otherwise `per_unit` for mean
+                              metrics with `max` and `count distinct`
+                              aggregations, otherwise `total`).
                             type: string
                             enum:
                               - total
@@ -100393,11 +100496,13 @@ components:
                     population:
                       description: >-
                         **Beta** — this field is new and may change in
-                        backwards-incompatible ways. A saved Population applied
-                        to every metric in the request. Only proportion and mean
-                        metrics on the Population's Fact Table are supported,
-                        and mean metrics can't use percentile capping; the
-                        request is rejected if any metric is incompatible.
+                        backwards-incompatible ways. A saved Population, or an
+                        ad-hoc population definition, applied to every metric in
+                        the request. Only proportion and mean metrics are
+                        supported, a saved Population's metrics must be on its
+                        Fact Table, and mean metrics can't use percentile
+                        capping; the request is rejected if any metric is
+                        incompatible.
                       $ref: '#/components/schemas/ExplorationPopulation'
                   required:
                     - type
@@ -100612,15 +100717,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -100920,15 +101016,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -101245,15 +101332,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -101573,15 +101651,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -101894,15 +101963,6 @@ components:
                         Charts with axes and more than one value only: draw one
                         chart per value, each with its own y-axis.
                       type: boolean
-                    bigNumberStyle:
-                      description: >-
-                        Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows joined tiles, up to 4 per row, each
-                        with its change from the comparison period.
-                      type: string
-                      enum:
-                        - cards
-                        - tiles
                   additionalProperties: false
                 type:
                   type: string
@@ -102509,9 +102569,15 @@ components:
           maximum: 0.5
           description: >-
             Proportion of traffic placed in the holdout group (e.g. 0.05 for
-            5%). An equally sized comparison group is sampled from the remaining
-            traffic for measurement, so 2× this value enters the holdout
-            experiment in total. Must be greater than 0 and at most 0.5.
+            5%). Must be greater than 0 and at most 0.5.
+        measurementSize:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 1
+          description: >-
+            Proportion of traffic sampled from outside the holdout group to
+            compare against it (e.g. 0.05 for 5%). Together with `holdoutSize`,
+            at most 1.
         hashAttribute:
           type: string
           description: Attribute used to assign users to the Holdout.
@@ -102528,9 +102594,8 @@ components:
         coverage:
           type: number
           description: >-
-            Proportion of traffic included in the Holdout experiment: the
-            holdout group plus the equally sized comparison group, so 2×
-            `holdoutSize`.
+            Proportion of traffic included in the Holdout experiment:
+            `holdoutSize` plus `measurementSize`.
         trafficSplit:
           type: array
           items:
@@ -102754,6 +102819,7 @@ components:
         - experimentId
         - skipAsDefaultHoldout
         - holdoutSize
+        - measurementSize
         - hashAttribute
         - seed
         - hashVersion
@@ -102961,11 +103027,11 @@ components:
         steps:
           type: array
           items:
-            type: object
-            properties:
-              source:
-                oneOf:
-                  - type: object
+            anyOf:
+              - type: object
+                properties:
+                  source:
+                    type: object
                     properties:
                       type:
                         type: string
@@ -102976,59 +103042,91 @@ components:
                       - type
                       - factTableId
                     additionalProperties: false
-              rowFilters:
-                type: array
-                items:
-                  type: object
-                  properties:
-                    operator:
-                      type: string
-                      enum:
-                        - '='
-                        - '!='
-                        - <
-                        - <=
-                        - '>'
-                        - '>='
-                        - between
-                        - not_between
-                        - in
-                        - not_in
-                        - contains
-                        - not_contains
-                        - matches_pattern
-                        - not_matches_pattern
-                        - starts_with
-                        - ends_with
-                        - is_null
-                        - not_null
-                        - is_true
-                        - is_false
-                        - sql_expr
-                        - saved_filter
-                    column:
-                      type: string
-                    values:
-                      type: array
-                      items:
+                  rowFilters:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        operator:
+                          type: string
+                          enum:
+                            - '='
+                            - '!='
+                            - <
+                            - <=
+                            - '>'
+                            - '>='
+                            - between
+                            - not_between
+                            - in
+                            - not_in
+                            - contains
+                            - not_contains
+                            - matches_pattern
+                            - not_matches_pattern
+                            - starts_with
+                            - ends_with
+                            - is_null
+                            - not_null
+                            - is_true
+                            - is_false
+                            - sql_expr
+                            - saved_filter
+                        column:
+                          type: string
+                        values:
+                          type: array
+                          items:
+                            type: string
+                      required:
+                        - operator
+                      additionalProperties: false
+                  aggregateFilter:
+                    description: >-
+                      Conditions on each unit's total within the queried date
+                      range, such as ">=3" or ">=3,<10". Requires
+                      aggregateFilterColumn
+                    type: string
+                  aggregateFilterColumn:
+                    description: >-
+                      Numeric column to total, or "$$count" to count rows.
+                      Requires aggregateFilter
+                    type: string
+                required:
+                  - source
+                  - rowFilters
+                additionalProperties: false
+              - type: object
+                properties:
+                  source:
+                    type: object
+                    properties:
+                      type:
                         type: string
-                  required:
-                    - operator
-                  additionalProperties: false
-              aggregateFilter:
-                description: >-
-                  Conditions on each unit's total within the queried date range,
-                  such as ">=3" or ">=3,<10". Requires aggregateFilterColumn
-                type: string
-              aggregateFilterColumn:
-                description: >-
-                  Numeric column to total, or "$$count" to count rows. Requires
-                  aggregateFilter
-                type: string
-            required:
-              - source
-              - rowFilters
-            additionalProperties: false
+                        const: experimentExposure
+                      experimentId:
+                        type: string
+                    required:
+                      - type
+                      - experimentId
+                    additionalProperties: false
+                  phase:
+                    description: >-
+                      Index of the experiment phase, or "deleted" if that phase
+                      was deleted. Omit to follow the latest phase
+                    anyOf:
+                      - type: integer
+                        minimum: 0
+                      - type: string
+                        const: deleted
+                  variationIds:
+                    description: Limit members to these variations. Omit to include all
+                    type: array
+                    items:
+                      type: string
+                required:
+                  - source
+                additionalProperties: false
       required:
         - id
         - dateCreated

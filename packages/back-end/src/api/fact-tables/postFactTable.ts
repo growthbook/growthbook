@@ -9,6 +9,7 @@ import {
   toFactTableApiInterface,
 } from "back-end/src/models/FactTableModel";
 import { addTags } from "back-end/src/models/TagModel";
+import { assertSqlDataSource } from "back-end/src/services/datasource";
 import { createApiRequestHandler } from "back-end/src/util/handler";
 import {
   resolveOwnerToUserId,
@@ -72,6 +73,7 @@ export const postFactTable = createApiRequestHandler(postFactTableValidator)(
     if (!datasource) {
       throw new Error("Could not find datasource");
     }
+    assertSqlDataSource(req.context, datasource);
 
     // Validate projects
     if (req.body.projects?.length) {

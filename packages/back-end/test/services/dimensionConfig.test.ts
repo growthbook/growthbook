@@ -173,7 +173,7 @@ describe("saveDimensionConfig", () => {
         { dimension: "c", precompute: true },
         { dimension: "d", precompute: true },
       ]),
-    ).rejects.toThrow("A maximum of 3 SQL dimensions");
+    ).rejects.toThrow("A maximum of 3 SQL Dimensions");
 
     const { datasource, precomputed } = await stored();
     expect(datasource?.exposureDimensionSettings).toBeUndefined();
@@ -229,7 +229,7 @@ describe("saveDimensionConfig", () => {
 
     await expect(
       save("admin", [{ dimension: "a", precompute: false }], "noaccess"),
-    ).rejects.toThrow("Unknown SQL dimension: a");
+    ).rejects.toThrow("Unknown SQL Dimension: a");
   });
 
   it("pre-computes exposure dimensions without values only on incremental refresh", async () => {
@@ -410,10 +410,12 @@ describe("dimension values runs", () => {
         {
           dimension: "country",
           dimensionSlices: [{ name: "UK", percent: 90 }],
+          totalValues: 3,
         },
         {
           dimension: "browser",
           dimensionSlices: [{ name: "Firefox", percent: 90 }],
+          totalValues: 2,
         },
       ],
     });
@@ -429,6 +431,7 @@ describe("dimension values runs", () => {
     });
     expect(unsaved.dimensions[1].pendingTraffic).toEqual({
       topValues: [{ value: "Firefox", share: 0.9 }],
+      totalValues: 2,
     });
     expect((await storedQuery()).query?.dimensionSlicesId).toBe("run1");
 
@@ -533,6 +536,7 @@ describe("dimension values runs", () => {
             { value: "US", share: 0.6 },
             { value: "UK", share: 0.3 },
           ],
+          totalValues: null,
         },
         pendingTraffic: null,
       },

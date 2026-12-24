@@ -107,6 +107,7 @@ import {
   getExperimentReach,
   NO_REACH,
 } from "back-end/src/events/relatedEntities";
+import { trackExperimentImplementation } from "back-end/src/events/experimentActivityTracking";
 import { CasConflictError } from "./BaseModel";
 import { IdeaDocument } from "./IdeasModel";
 import { addTags } from "./TagModel";
@@ -367,6 +368,7 @@ const experimentSchema = new mongoose.Schema({
         },
       ],
       lookbackStartDate: Date,
+      customFields: {},
     },
   ],
   data: String,
@@ -707,6 +709,53 @@ export async function getAllExperimentListKeys(
         dateUpdated: 1,
       },
     })
+    .toArray();
+
+  return docs.filter((exp) =>
+    context.permissions.canReadSingleProjectResource(exp.project),
+  );
+}
+
+// The stored metric fields, read without `upgradeExperimentDoc`, so the legacy
+// `metrics`/`guardrails` fields may still be set.
+export type ExperimentMetricRefs = Pick<
+  LegacyExperimentInterface,
+  | "id"
+  | "goalMetrics"
+  | "secondaryMetrics"
+  | "guardrailMetrics"
+  | "metrics"
+  | "guardrails"
+  | "activationMetric"
+  | "lastSnapshotAttempt"
+>;
+
+// Metric references of every readable, non-archived experiment, for counting
+// metric usage. Skips `upgradeExperimentDoc`, so legacy `metrics`/`guardrails`
+// can still be set.
+export async function getExperimentMetricRefs(
+  context: ReqContext | ApiReqContext,
+): Promise<ExperimentMetricRefs[]> {
+  const docs = await getCollection<ExperimentMetricRefs & { project?: string }>(
+    COLLECTION,
+  )
+    .find(
+      { organization: context.org.id, archived: { $ne: true } },
+      {
+        projection: {
+          _id: 0,
+          id: 1,
+          project: 1,
+          goalMetrics: 1,
+          secondaryMetrics: 1,
+          guardrailMetrics: 1,
+          metrics: 1,
+          guardrails: 1,
+          activationMetric: 1,
+          lastSnapshotAttempt: 1,
+        },
+      },
+    )
     .toArray();
 
   return docs.filter((exp) =>
@@ -2115,7 +2164,7 @@ export async function addLinkedFeatureToExperiment(
 
   if (experiment.linkedFeatures?.includes(featureId)) return;
 
-  await ExperimentModel.updateOne(
+  const { modifiedCount } = await ExperimentModel.updateOne(
     {
       id: experimentId,
       organization: context.org.id,
@@ -2126,6 +2175,11 @@ export async function addLinkedFeatureToExperiment(
       },
     },
   );
+
+  // Saving a flag's rule can link it twice at once; only one write lands.
+  if (modifiedCount) {
+    trackExperimentImplementation(context, experiment, "feature");
+  }
 
   onExperimentUpdate({
     context,
