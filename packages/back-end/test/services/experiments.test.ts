@@ -26,6 +26,7 @@ import {
   assertValidBucketVersions,
   assertValidReleasedVariationId,
   createMetric,
+  getChangesToStartExperiment,
   getExperimentMetricById,
   normalizeStatusUpdateScheduleChanges,
   postExperimentApiPayloadToInterface,
@@ -2530,5 +2531,53 @@ describe("assertClusterExperimentMetricsSupported activation metric", () => {
     expect(() => run("ft_subunit")).toThrow(
       /Activation metrics aren't supported for cluster experiments/,
     );
+  });
+});
+
+describe("getChangesToStartExperiment phase start", () => {
+  const NOW = new Date("2026-12-16T10:24:53Z");
+  const PAST = new Date("2026-12-01T00:00:00Z");
+  const FUTURE = new Date("2026-12-16T11:20:34Z");
+  const context = { org: { id: "org_1", settings: {} } } as unknown as Context;
+
+  const draft = (dateStarted: Date | string, snapshotId?: string) =>
+    ({
+      id: "exp_1",
+      organization: "org_1",
+      type: "standard",
+      status: "draft",
+      phases: [{ name: "Main", dateStarted, variationWeights: [0.5, 0.5] }],
+      analysisSummary: snapshotId ? { snapshotId } : undefined,
+    }) as unknown as ExperimentInterface;
+
+  beforeEach(() => {
+    jest.useFakeTimers().setSystemTime(NOW);
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it("keeps a past start when results exist", async () => {
+    const changes = await getChangesToStartExperiment(
+      context,
+      draft(PAST, "snp_1"),
+    );
+    expect(changes.phases).toBeUndefined();
+  });
+
+  it("resets a future start to now even when results exist", async () => {
+    const changes = await getChangesToStartExperiment(
+      context,
+      draft(FUTURE, "snp_1"),
+    );
+    expect(changes.phases?.[0].dateStarted).toEqual(NOW);
+  });
+
+  it("resets a future start stored as a string", async () => {
+    const changes = await getChangesToStartExperiment(
+      context,
+      draft(FUTURE.toISOString(), "snp_1"),
+    );
+    expect(changes.phases?.[0].dateStarted).toEqual(NOW);
   });
 });
