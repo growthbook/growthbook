@@ -89,7 +89,6 @@ export async function getLicensesByKeys(
 async function getLicenseRefs(
   query: FilterQuery<LicenseDocument>,
 ): Promise<LicenseRefs> {
-  // Archived licenses still grant their plan, so they count like the row summary
   const docs = await LicenseModel.find(query, {
     id: 1,
     organizationId: 1,
@@ -103,7 +102,7 @@ async function getLicenseRefs(
 export async function _dangerousGetLicenseRefsByPlans(
   plans: string[],
 ): Promise<LicenseRefs> {
-  return getLicenseRefs({ plan: { $in: plans } });
+  return getLicenseRefs({ plan: { $in: plans }, archived: { $ne: true } });
 }
 
 export async function _dangerousGetLicenseRefsBySubscriptionStatus(
