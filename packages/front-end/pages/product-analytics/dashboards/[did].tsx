@@ -789,6 +789,7 @@ function SingleDashboardPage() {
                     entityName={dashboard.title}
                     entityNoun="dashboard"
                     requiresApproval={false}
+                    schedulable={false}
                     canEditEntity={canEdit}
                     canCommentOnEntity={permissionsUtil.canAddComment(
                       dashboard.projects ?? [],

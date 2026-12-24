@@ -101,6 +101,8 @@ export const dashboardAdapter: EntityRevisionAdapter<DashboardInterface> = {
 
   isApprovalRequired: () => false,
   canBypassApproval: canEdit,
+  // The schedule job runs without a user, and an unpublished revision is only for people who can edit.
+  canSchedulePublish: () => false,
 
   // Publishing a never-published dashboard with nothing changed still makes it one others can see.
   async beforeNoOpMerge(context: Context, entity: DashboardInterface) {

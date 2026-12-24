@@ -212,6 +212,8 @@ export interface ReviewAndPublishTabProps<T> {
   // side. Pages own environment footprints, so they answer it with
   // `holdsRevisionDestination`; defaults to permitted for entities that never move.
   holdsLandingDestination?: boolean;
+  // False for an entity whose revisions cannot be scheduled.
+  schedulable?: boolean;
   // The viewer can bypass the approval requirement (admin).
   canBypassApproval: boolean;
   // The viewer can publish values their schema rejects (admin).
@@ -282,6 +284,7 @@ function ReviewAndPublishRevision<T>({
   canBypassApproval,
   canSkipSchemaValidation = false,
   holdsLandingDestination,
+  schedulable = true,
   publishBlockedReason,
   reviewBlockedReason,
   revertBlockedReason,
@@ -1592,7 +1595,8 @@ function ReviewAndPublishRevision<T>({
                 divergence notice, above the admin-bypass + Publish button.
                 Hidden when publishing is blocked (e.g. a locked config) — a
                 schedule would just fail to fire. */}
-                {isActiveDraft &&
+                {schedulable &&
+                  isActiveDraft &&
                   // Anything ARMED keeps the control reachable so it can be called off,
                   // not just a dated schedule: "publish when approved" carries no date, so
                   // `isScheduledPublishPending` is false for it and blocking publish would
