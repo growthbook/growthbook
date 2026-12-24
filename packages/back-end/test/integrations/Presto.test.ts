@@ -3,7 +3,15 @@ import { AddressInfo } from "net";
 import { Client } from "presto-client";
 // The subpath escapes jest.config.js's stub for "proxy-agent": these tests need the real one.
 import { ProxyAgent } from "proxy-agent/dist/index";
-import { prestoStateToStatus } from "back-end/src/integrations/Presto";
+import { formatQueryExecutionErrorForApi } from "shared/util";
+import Presto, { prestoStateToStatus } from "back-end/src/integrations/Presto";
+import { waitForIndexes } from "back-end/src/models/BaseModel";
+import { ReqContextClass } from "back-end/src/services/context";
+import { encryptParams } from "back-end/src/services/datasource";
+import {
+  connectTestMongo,
+  disconnectTestMongo,
+} from "back-end/test/test-helpers";
 
 // These run the real presto-client with patches/presto-client@1.1.0.patch applied.
 // If the patch is regenerated or ported to a new version without the coordinator
@@ -229,4 +237,127 @@ describe("prestoStateToStatus (status-only mapping)", () => {
       });
     },
   );
+});
+
+describe("Presto.runQuery failures", () => {
+  const coordinator = http.createServer();
+  let context: ReqContextClass;
+  let integration: Presto;
+
+  beforeAll(async () => {
+    await connectTestMongo();
+    context = new ReqContextClass({
+      org: {
+        id: "org_presto",
+        name: "Presto",
+        ownerEmail: "test@example.com",
+        url: "",
+        dateCreated: new Date(),
+        members: [],
+        invites: [],
+      },
+      auditUser: { type: "api_key", apiKey: "key_test" },
+      role: "admin",
+    });
+    await waitForIndexes();
+    await new Promise<void>((r) => coordinator.listen(0, "127.0.0.1", r));
+  });
+  afterAll(async () => {
+    coordinator.close();
+    await disconnectTestMongo();
+  });
+  beforeEach(() => {
+    integration = new Presto(context, {
+      id: "ds_presto",
+      organization: context.org.id,
+      type: "presto",
+      name: "Trino",
+      description: "",
+      dateCreated: null,
+      dateUpdated: null,
+      settings: {},
+      params: encryptParams({
+        engine: "trino",
+        host: "127.0.0.1",
+        port: (coordinator.address() as AddressInfo).port,
+        authType: "none",
+        trinoUser: "u",
+        catalog: "tpch",
+        schema: "tiny",
+      }),
+    });
+  });
+  afterEach(() => {
+    coordinator.removeAllListeners("request");
+    jest.restoreAllMocks();
+  });
+
+  async function runFailedQuery() {
+    const create = jest.spyOn(context.models.queryLogs, "create");
+    const failure = await integration
+      .runQuery("SELECT 1", undefined, { queryType: "freeFormQuery" })
+      .then(
+        () => null,
+        (e: unknown) => e,
+      );
+    // The integration writes the query log without awaiting it.
+    expect(create).toHaveBeenCalledTimes(1);
+    const log = await create.mock.results[0].value;
+    return { message: formatQueryExecutionErrorForApi(failure), log };
+  }
+
+  it("rejects with Trino's message and error name in a form the API can show", async () => {
+    const trinoError = {
+      message:
+        "aggregation analysis not yet implemented for: io.trino.sql.tree.CurrentUser",
+      errorCode: 65536,
+      errorName: "GENERIC_INTERNAL_ERROR",
+      errorType: "INTERNAL_ERROR",
+      failureInfo: { type: "java.lang.UnsupportedOperationException" },
+    };
+    coordinator.on("request", (req, res) => {
+      const base = `http://127.0.0.1:${(coordinator.address() as AddressInfo).port}`;
+      res.setHeader("content-type", "application/json");
+      res.end(
+        JSON.stringify(
+          req.url === "/v1/statement"
+            ? {
+                id: "q1",
+                infoUri: `${base}/ui/query.html?q1`,
+                nextUri: `${base}/v1/statement/queued/q1/1`,
+                stats: { state: "QUEUED" },
+              }
+            : { id: "q1", stats: { state: "FAILED" }, error: trinoError },
+        ),
+      );
+    });
+
+    const { message, log } = await runFailedQuery();
+    expect(message).toBe(`${trinoError.message} (GENERIC_INTERNAL_ERROR)`);
+    expect(log).toMatchObject({
+      status: "failed",
+      errorCode: trinoError.errorName,
+    });
+  });
+
+  it("keeps the request error and network code when the first request fails", async () => {
+    coordinator.on("request", (req) => req.socket.destroy());
+    const { message, log } = await runFailedQuery();
+    expect(message).toMatch(/socket hang up|ECONNRESET/);
+    expect(log.errorCode).toBe("ECONNRESET");
+  });
+
+  it("reports a parse failure without returning the coordinator's HTML", async () => {
+    coordinator.on("request", (req, res) => res.end("<html>login</html>"));
+    const { message } = await runFailedQuery();
+    expect(message).toBe("execution error:could not parse response");
+  });
+
+  it("shows the client's synchronous validation error", async () => {
+    integration.params.catalog = "";
+    const { message } = await runFailedQuery();
+    expect(message).toBe(
+      "Catalog not specified; catalog is required if schema is specified",
+    );
+  });
 });
