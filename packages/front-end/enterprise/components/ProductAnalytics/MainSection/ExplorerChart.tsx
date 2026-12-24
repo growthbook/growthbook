@@ -856,45 +856,6 @@ function ExplorerChartPanel({
       ),
     });
 
-    const phaseSeries = phaseMarkers.length
-      ? [
-          ...seriesConfigs,
-          // Unnamed, so it stays out of the legends and the tooltip.
-          {
-            type: "line" as const,
-            data: [],
-            silent: true,
-            markLine: {
-              silent: true,
-              symbol: "none",
-              animation: false,
-              lineStyle: {
-                type: "dashed" as const,
-                color: textColor,
-                opacity: 0.6,
-                width: 1,
-              },
-              label: {
-                formatter: "{b}",
-                color: textColor,
-                fontSize: 11,
-              },
-              data: phaseMarkers.map((marker) => ({
-                name: marker.label,
-                xAxis: marker.time,
-                // Each label sits inside the phase, clear of the value axis.
-                label: {
-                  position:
-                    marker.kind === "start"
-                      ? ("insideEndBottom" as const)
-                      : ("insideEndTop" as const),
-                },
-              })),
-            },
-          },
-        ]
-      : seriesConfigs;
-
     return {
       // Buckets are parsed as UTC, so UTC ticks show the warehouse's dates and times unshifted.
       useUTC: true,
@@ -963,7 +924,44 @@ function ExplorerChartPanel({
       },
       xAxis,
       yAxis,
-      series: phaseSeries,
+      series: phaseMarkers.length
+        ? [
+            ...seriesConfigs,
+            // Unnamed, so it stays out of the legends and the tooltip.
+            {
+              type: "line" as const,
+              data: [],
+              silent: true,
+              markLine: {
+                silent: true,
+                symbol: "none",
+                animation: false,
+                lineStyle: {
+                  type: "dashed" as const,
+                  color: textColor,
+                  opacity: 0.6,
+                  width: 1,
+                },
+                label: {
+                  formatter: "{b}",
+                  color: textColor,
+                  fontSize: 11,
+                },
+                data: phaseMarkers.map((marker) => ({
+                  name: marker.label,
+                  xAxis: marker.time,
+                  // Each label sits inside the phase, clear of the value axis.
+                  label: {
+                    position:
+                      marker.kind === "start"
+                        ? ("insideEndBottom" as const)
+                        : ("insideEndTop" as const),
+                  },
+                })),
+              },
+            },
+          ]
+        : seriesConfigs,
     };
   }, [
     exploration,
