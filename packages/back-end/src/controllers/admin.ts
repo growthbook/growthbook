@@ -80,6 +80,8 @@ import { _dangerousCountFeaturesByOrganization } from "back-end/src/models/Featu
 import { _dangerousCountExperimentsByOrganization } from "back-end/src/models/ExperimentModel";
 import { _dangerousCountSDKConnectionsByOrganization } from "back-end/src/models/SdkConnectionModel";
 import { MANAGED_WAREHOUSE_MIGRATION_VERSION } from "back-end/src/jobs/migrateManagedWarehouse";
+import { countOrganizationAIData } from "back-end/src/services/organizationAIData";
+import { getConfigOrganizationSettings } from "back-end/src/init/config";
 import {
   getLicenseMetaData,
   getUserCodesForOrg,
@@ -194,16 +196,18 @@ export async function _dangerousAdminGetOrganization(
     });
   }
 
-  const [license, ssoConnections, datasources, ...counts] = await Promise.all([
-    org.licenseKey ? getLicenseByKey(org.licenseKey) : null,
-    _dangerousGetSSOConnectionsByOrganization(org.id),
-    _dangerourslyGetAllDatasourcesByOrganizations([org.id]),
-    ProjectModel._dangerousCountByOrganization(org.id),
-    _dangerousCountFeaturesByOrganization(org.id),
-    _dangerousCountExperimentsByOrganization(org.id),
-    _dangerousCountSDKConnectionsByOrganization(org.id),
-    SavedGroupModel._dangerousCountByOrganization(org.id),
-  ]);
+  const [license, ssoConnections, datasources, aiData, ...counts] =
+    await Promise.all([
+      org.licenseKey ? getLicenseByKey(org.licenseKey) : null,
+      _dangerousGetSSOConnectionsByOrganization(org.id),
+      _dangerourslyGetAllDatasourcesByOrganizations([org.id]),
+      countOrganizationAIData(org.id),
+      ProjectModel._dangerousCountByOrganization(org.id),
+      _dangerousCountFeaturesByOrganization(org.id),
+      _dangerousCountExperimentsByOrganization(org.id),
+      _dangerousCountSDKConnectionsByOrganization(org.id),
+      SavedGroupModel._dangerousCountByOrganization(org.id),
+    ]);
   const [projects, features, experiments, sdkConnections, savedGroups] = counts;
   const warehouse = datasources.find((d) => d.type === "growthbook_clickhouse");
 
@@ -227,6 +231,8 @@ export async function _dangerousAdminGetOrganization(
           }
         : null,
     counts: { projects, features, experiments, sdkConnections, savedGroups },
+    aiData,
+    aiEnabledInConfig: !!getConfigOrganizationSettings().aiEnabled,
   });
 }
 

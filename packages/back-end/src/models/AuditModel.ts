@@ -1,5 +1,6 @@
 import mongoose, { FilterQuery, QueryOptions } from "mongoose";
 import { omit, pick } from "lodash";
+import { historyEntityTypes } from "shared/constants";
 import { AuditInterface, EntityType } from "shared/types/audit";
 import {
   removeMongooseFields,
@@ -279,43 +280,49 @@ export async function insertAudit(
   return toInterface(auditDoc);
 }
 
+// Filter in memory: the user indexes lack entity.object, so a query filter reads past the scan cap.
+const HISTORY_TYPES = new Set<string>(historyEntityTypes);
+const HISTORY_ITEMS_MAX = 50;
+const HISTORY_SCAN_MAX = 1000;
+
 // The items a member acted on most recently, directly or through a key that
 // named them: each item once, at its latest action, so repeated edits to one
-// item don't crowd out the rest.
+// item don't crowd out the rest. Reads stop once enough items are found.
 export async function findRecentAuditByUserIdAndOrganization(
   userId: string,
   organization: string,
 ): Promise<Omit<AuditInterface, "details">[]> {
-  const latest = await AuditModel.aggregate<Omit<AuditInterface, "details">>([
-    {
-      // `organization` in each branch, so each can use its own index.
-      $match: {
-        $or: [
-          { organization, "user.id": userId },
-          {
-            organization,
-            "user.requestedBy.id": userId,
-            "user.assumedRole": true,
-          },
-        ],
+  const cursor = AuditModel.find({
+    // `organization` in each branch, so each can use its own index.
+    $or: [
+      { organization, "user.id": userId },
+      {
+        organization,
+        "user.requestedBy.id": userId,
+        "user.assumedRole": true,
       },
-    },
-    { $sort: { dateCreated: -1 } },
-    // shortcut: groups only the newest 1,000 actions, so an item last touched
-    // before them is left out; page by date if a caller needs older items.
-    { $limit: 1000 },
-    { $project: { details: 0 } },
-    {
-      $group: {
-        _id: { object: "$entity.object", id: "$entity.id" },
-        latest: { $first: "$$ROOT" },
-      },
-    },
-    { $replaceRoot: { newRoot: "$latest" } },
-    { $sort: { dateCreated: -1 } },
-    { $limit: 50 },
-  ]);
-  return latest.map((doc) => toInterface(doc));
+    ],
+  })
+    .select("-details")
+    .sort({ dateCreated: -1 })
+    // shortcut: an item last touched before the newest 1,000 actions
+    // is left out; page by date if a caller needs older items.
+    .limit(HISTORY_SCAN_MAX)
+    .batchSize(HISTORY_ITEMS_MAX)
+    .cursor();
+
+  const latest = new Map<string, Omit<AuditInterface, "details">>();
+  try {
+    for await (const doc of cursor) {
+      if (!HISTORY_TYPES.has(doc.entity.object)) continue;
+      const key = `${doc.entity.object}:${doc.entity.id}`;
+      if (!latest.has(key)) latest.set(key, toInterface(doc));
+      if (latest.size >= HISTORY_ITEMS_MAX) break;
+    }
+  } finally {
+    await cursor.close();
+  }
+  return [...latest.values()];
 }
 
 export async function findAuditByOrganization(
@@ -377,6 +384,17 @@ export async function countAuditByEntity(
   return await AuditModel.countDocuments(
     historyQuery(organization, "entity", type, id, filters),
   );
+}
+
+export async function dangerousDeleteAuditByEntityType(
+  organization: string,
+  type: EntityType,
+): Promise<number> {
+  const { deletedCount } = await AuditModel.deleteMany({
+    organization,
+    "entity.object": type,
+  });
+  return deletedCount;
 }
 
 // Which audited keys were personal access tokens and which org keys. Their

@@ -27,7 +27,6 @@ import {
   finalizeSnapshotIfRunning,
   findSnapshotById,
   getSnapshotStatusById,
-  updateSnapshot,
 } from "back-end/src/models/ExperimentSnapshotModel";
 import { getIncrementalRefreshMetricSources } from "back-end/src/queryRunners/ExperimentIncrementalRefreshQueryRunner";
 import {
@@ -676,20 +675,14 @@ export class ExperimentIncrementalRefreshExploratoryQueryRunner extends QueryRun
       );
     }
 
-    const args = {
+    const claimed = await finalizeSnapshotIfRunning({
       context: this.context,
       id: this.model.id,
       updates,
       failureCause,
       conclusion: { concludedBy: this.concludedBy },
       experimentUpdateExecutionLogger: this.experimentUpdateExecutionLogger,
-    };
-    let claimed = true;
-    if (updates.status === "running") {
-      await updateSnapshot(args);
-    } else {
-      claimed = await finalizeSnapshotIfRunning(args);
-    }
+    });
 
     if (!claimed) {
       this.context.logger.warn(
