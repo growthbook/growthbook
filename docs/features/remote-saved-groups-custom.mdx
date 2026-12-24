@@ -111,7 +111,7 @@ const resolver: SavedGroupResolver = async ({ attributes, groups }) => {
 
 Groups on another attribute also have a `valuesFrom` field: the ID of the group whose IDs to check that attribute's value against.
 
-Pass the resolver to `addRemoteSavedGroups` as above. Throw on errors, so the user is treated as being in no Remote Groups.
+Pass the resolver to `addRemoteSavedGroups` as above. Throw on errors, so the user context stays unchanged. If the saved groups payload changes during the lookup, the SDK retries once. If it changes again during the retry, the SDK leaves the context unchanged instead of using membership from the older payload.
 
 ### Your Own Remote Evaluation Endpoint
 
