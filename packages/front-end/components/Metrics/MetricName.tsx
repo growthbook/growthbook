@@ -47,7 +47,7 @@ export function OfficialBadge({
   ...marginProps
 }: {
   type: string;
-  managedBy?: "" | "config" | "api" | "admin" | "dbt";
+  managedBy?: "" | "config" | "api" | "admin" | "dbt" | "terraform";
   disableTooltip?: boolean;
   // Replaces the default "managed by the API" copy.
   tooltip?: React.ReactNode;
@@ -118,6 +118,11 @@ export function OfficialBadge({
               ) : managedBy === "dbt" ? (
                 <>
                   This {type} is managed in dbt and can&apos;t be changed here
+                </>
+              ) : managedBy === "terraform" ? (
+                <>
+                  This {type} is managed in Terraform and can&apos;t be changed
+                  here
                 </>
               ) : (
                 <>
