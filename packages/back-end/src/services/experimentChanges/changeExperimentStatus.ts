@@ -2,7 +2,6 @@ import isEqual from "lodash/isEqual";
 import {
   getAllVariations,
   getLaunchChecklistItems,
-  sdkConnectionServesProject,
   withScheduledBy,
 } from "shared/experiments";
 import { getValidDate, resolveScheduledStop } from "shared/dates";
@@ -226,9 +225,7 @@ export async function getExperimentStartChecklistStatus(
     linkedFeatures,
     visualChangesets,
     urlRedirects,
-    sdkConnections: sdkConnections.filter((c) =>
-      sdkConnectionServesProject(c, experiment.project),
-    ),
+    sdkConnections,
     checklist,
   }).map(({ key, required, status, manual, label, hardBlock, featureId }) => ({
     key,

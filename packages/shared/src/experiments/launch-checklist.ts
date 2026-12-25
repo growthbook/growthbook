@@ -7,6 +7,7 @@ import type { ChecklistTask } from "shared/types/experimentLaunchChecklist";
 import type { VisualChange } from "shared/types/visual-changeset";
 import {
   experimentHasLiveLinkedChanges,
+  getExperimentSdkConnections,
   hasPendingScheduledStart,
   hasVisualChanges,
   linkedDraftApproved,
@@ -173,8 +174,8 @@ export function getLaunchChecklistItems({
   linkedFeatures: LinkedFeatureInfo[];
   visualChangesets: { visualChanges: VisualChange[] }[];
   urlRedirects: unknown[];
-  // The ones that serve the experiment's Project.
   sdkConnections: {
+    projects: string[];
     includeVisualExperiments?: boolean;
     includeRedirectExperiments?: boolean;
   }[];
@@ -186,6 +187,15 @@ export function getLaunchChecklistItems({
   publishingFeatureId?: string;
 }): LaunchChecklistItem[] {
   const isBandit = experiment.type === "multi-armed-bandit";
+  const servingConnections = getExperimentSdkConnections(
+    sdkConnections,
+    experiment.project,
+    linkedFeatures,
+  );
+  // Visual Editor changes and URL redirects are served only to the experiment's Project.
+  const projectConnections = sdkConnections.filter((c) =>
+    sdkConnectionServesProject(c, experiment.project),
+  );
   const items: LaunchChecklistItem[] = [];
   const hidden = getHiddenBuiltInChecklistItems(checklist, experiment);
   const pushBuiltIn = (
@@ -335,7 +345,7 @@ export function getLaunchChecklistItems({
 
   pushBuiltIn("sdkConnection", {
     label: "Add an SDK Connection",
-    status: complete(sdkConnections.length > 0),
+    status: complete(servingConnections.length > 0),
     hardBlock: false,
   });
 
@@ -344,7 +354,9 @@ export function getLaunchChecklistItems({
       key: "visualEditorSdk",
       label:
         "Enable Visual Editor experiments on an SDK Connection for this Project",
-      status: complete(sdkConnections.some((c) => c.includeVisualExperiments)),
+      status: complete(
+        projectConnections.some((c) => c.includeVisualExperiments),
+      ),
       required: true,
       hardBlock: false,
       manual: false,
@@ -356,7 +368,7 @@ export function getLaunchChecklistItems({
       label:
         "Enable URL redirect experiments on an SDK Connection for this Project",
       status: complete(
-        sdkConnections.some((c) => c.includeRedirectExperiments),
+        projectConnections.some((c) => c.includeRedirectExperiments),
       ),
       required: true,
       hardBlock: false,
