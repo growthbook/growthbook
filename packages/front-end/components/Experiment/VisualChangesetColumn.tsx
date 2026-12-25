@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { v4 as uuidv4 } from "uuid";
 import {
   ExperimentInterfaceStringDates,
   LinkedChangeEnvStates,
@@ -594,10 +595,19 @@ export default function VisualChangesetColumn({
           variation={viewed}
           rows={rowsByVariation.get(viewed.id) ?? []}
           onEdit={
-            canChange && viewedChange
+            canChange
               ? () => {
                   setViewing(null);
-                  setEditingVisualChange(viewedChange);
+                  // Create an empty visual change if none exists yet (new variation)
+                  const changeToEdit: VisualChange = viewedChange ?? {
+                    id: uuidv4(),
+                    description: "",
+                    variation: viewed.id,
+                    domMutations: [],
+                    css: "",
+                    js: "",
+                  };
+                  setEditingVisualChange(changeToEdit);
                 }
               : null
           }
