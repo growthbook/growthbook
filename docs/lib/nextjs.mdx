@@ -78,12 +78,12 @@ GROWTHBOOK_EDGE_CONFIG_ITEM_KEY="gb_payload"
 
 ### Create a Custom Adapter
 
-You can provide custom configuration by using `createGrowthBookAdapter`:
+You can provide custom configuration by using `createGrowthbookAdapter`:
 
 ```ts
-import { createGrowthBookAdapter } from '@flags-sdk/growthbook';
+import { createGrowthbookAdapter } from '@flags-sdk/growthbook';
 
-const myGrowthBookAdapter = createGrowthBookAdapter({
+const myGrowthBookAdapter = createGrowthbookAdapter({
   clientKey: process.env.GROWTHBOOK_CLIENT_KEY!,
   apiHost: process.env.GROWTHBOOK_API_HOST, // optional
   appOrigin: process.env.GROWTHBOOK_APP_ORIGIN, // optional
