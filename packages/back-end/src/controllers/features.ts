@@ -246,7 +246,7 @@ import {
   markRevisionAsReviewRequested,
   prevalidateRevisionUpdate,
   ReviewSubmittedType,
-  reviewSubmittedTypes,
+  reviewSubmittedTypeSchema,
   submitReviewAndComments,
   updateRevision,
   RevisionContentChangedError,
@@ -1311,7 +1311,7 @@ export async function postFeatureReviewOrComment(
   const context = getContextFromReq(req);
   const { id, version } = req.params;
   const { comment, review = "Comment" } = req.body;
-  if (!reviewSubmittedTypes.includes(review)) {
+  if (!reviewSubmittedTypeSchema.safeParse(review).success) {
     throw new BadRequestError("Invalid review");
   }
   const feature = await getFeature(context, id);

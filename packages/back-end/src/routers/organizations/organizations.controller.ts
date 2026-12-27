@@ -282,20 +282,27 @@ export async function getActivityFeed(req: AuthRequest, res: Response) {
       getExperimentsForActivityFeed(context, watchedIds("experiment")),
       getFeatureMetaInfoByIds(context, watchedIds("feature")),
     ]);
-    const readable = {
-      experiment: new Set(experiments.map((e) => e.id)),
-      feature: new Set(features.map((f) => f.id)),
+    const experimentIds = new Set(experiments.map((e) => e.id));
+    const featureCreated = new Map(features.map((f) => [f.id, f.dateCreated]));
+    // A key can be reused, so a deleted Feature Flag is judged by the Projects it had.
+    const isReadable = ({
+      entity,
+      event,
+      details,
+      dateCreated,
+    }: AuditInterface) => {
+      if (entity.object === "experiment") return experimentIds.has(entity.id);
+      if (event === "feature.delete") {
+        return (
+          !!details &&
+          context.permissions.canReadTargetingScopedResource(
+            JSON.parse(details).pre,
+          )
+        );
+      }
+      const created = featureCreated.get(entity.id);
+      return !!created && dateCreated >= created;
     };
-    // A deleted Feature Flag is judged by the Projects it had.
-    const isReadable = ({ entity, event, details }: AuditInterface) =>
-      entity.object === "experiment"
-        ? readable.experiment.has(entity.id)
-        : readable.feature.has(entity.id) ||
-          (event === "feature.delete" &&
-            !!details &&
-            context.permissions.canReadTargetingScopedResource(
-              JSON.parse(details).pre,
-            ));
 
     res.status(200).json({
       status: 200,

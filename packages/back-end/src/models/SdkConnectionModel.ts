@@ -973,8 +973,7 @@ export async function testProxyConnection(
   }
 }
 
-// The GrowthBook Proxy polls for this key, usually with a read-only
-// organization key, so only people need edit access to see it.
+// Only people need edit access: the GrowthBook Proxy uses a read-only API key.
 export function withReadableSigningKey(
   context: ReqContext | ApiReqContext,
   connection: SDKConnectionInterface,

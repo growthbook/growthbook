@@ -213,10 +213,10 @@ export class SegmentModel extends BaseClass {
         segment.factTableId !== existing.factTableId
       ) {
         const factTable = await getFactTable(this.context, segment.factTableId);
-        if (!factTable) throw new BadRequestError("Invalid fact table");
+        if (!factTable) throw new BadRequestError("Fact Table not found");
         if (factTable.datasource !== segment.datasource) {
           throw new BadRequestError(
-            "Fact table does not belong to the same data source",
+            "The Fact Table must use the same Data Source as the segment",
           );
         }
       }

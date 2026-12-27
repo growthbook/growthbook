@@ -46,7 +46,9 @@ jest.mock("back-end/src/revisions/util", () => {
 
 jest.mock("back-end/src/models/SdkConnectionModel", () => ({
   toApiSDKConnectionInterface: jest.fn(),
-  withReadableSigningKey: (_context, connection) => connection,
+  withReadableSigningKey: jest.requireActual(
+    "back-end/src/models/SdkConnectionModel",
+  ).withReadableSigningKey,
   createSDKConnection: jest.fn(),
   editSDKConnection: jest.fn(),
   findSDKConnectionById: jest.fn(),

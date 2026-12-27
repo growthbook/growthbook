@@ -2065,6 +2065,14 @@ export async function getContextForAgendaJobByOrgId(
   return getContextForAgendaJobByOrgObject(organization);
 }
 
+export async function getOrgAccess(orgId: string) {
+  const [teams, restrictedProjects] = await Promise.all([
+    TeamModel.dangerousGetTeamsForOrganization(orgId),
+    ProjectModel.dangerousGetRestrictedProjectIds(orgId),
+  ]);
+  return { teams, restrictedProjects };
+}
+
 // An API key as a principal, built the way the request middleware builds it.
 // Null when the key is gone, disabled or expired. A PAT runs as its user, under
 // its cap when scoped.
@@ -2109,10 +2117,7 @@ export async function getContextForApiKeyIdInOrg(
   ) {
     return null;
   }
-  const [teams, restrictedProjects] = await Promise.all([
-    TeamModel.dangerousGetTeamsForOrganization(org.id),
-    ProjectModel.dangerousGetRestrictedProjectIds(org.id),
-  ]);
+  const { teams, restrictedProjects } = await getOrgAccess(org.id);
   return new ReqContextClass({
     org,
     auditUser: apiKeyEventUser({
@@ -2220,6 +2225,7 @@ export async function getContextForArmedPublisherInOrg(
 export async function getContextForUserIdInOrg(
   org: OrganizationInterface,
   userId: string,
+  access?: Awaited<ReturnType<typeof getOrgAccess>>,
 ): Promise<ApiReqContext | null> {
   const user = await getUserById(userId);
   if (!user || user.suspended) return null;
@@ -2227,10 +2233,7 @@ export async function getContextForUserIdInOrg(
   const isMember = org.members.some((m) => m.id === user.id);
   if (!isMember) return null;
 
-  const [teams, restrictedProjects] = await Promise.all([
-    TeamModel.dangerousGetTeamsForOrganization(org.id),
-    ProjectModel.dangerousGetRestrictedProjectIds(org.id),
-  ]);
+  const { teams, restrictedProjects } = access ?? (await getOrgAccess(org.id));
 
   return new ReqContextClass({
     org,

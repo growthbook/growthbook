@@ -6,7 +6,10 @@ import { getFeatureDraftStates } from "back-end/src/controllers/features";
 import { insertAudit } from "back-end/src/models/AuditModel";
 import { getActivityFeed } from "back-end/src/routers/organizations/organizations.controller";
 import { getSDKConnections } from "back-end/src/routers/sdk-connection/sdk-connection.controller";
-import { auditDetailsDelete } from "back-end/src/services/audit";
+import {
+  auditDetailsDelete,
+  auditDetailsUpdate,
+} from "back-end/src/services/audit";
 import { ReqContextClass } from "back-end/src/services/context";
 import { factTableFactory } from "back-end/test/factories/FactTable.factory";
 import { sdkConnectionFactory } from "back-end/test/factories/SdkConnection.factory";
@@ -146,6 +149,7 @@ describe("a member who can read only one project", () => {
   it("gets activity only for watched items they can still read", async () => {
     await seedFeature("open", OPEN);
     await seedFeature("hidden", HIDDEN);
+    await seedFeature("reused", OPEN);
     await collection("experiments").insertMany(
       [OPEN, HIDDEN].map((project) => ({
         id: `exp_${project}`,
@@ -157,7 +161,7 @@ describe("a member who can read only one project", () => {
     await collection("watches").insertOne({
       organization: ORG_ID,
       userId: "u_viewer",
-      features: ["open", "hidden", "deleted-open", "deleted-hidden"],
+      features: ["open", "hidden", "reused", "deleted-open", "deleted-hidden"],
       experiments: [`exp_${OPEN}`, `exp_${HIDDEN}`],
       dateCreated: new Date(),
       dateUpdated: new Date(),
@@ -167,13 +171,14 @@ describe("a member who can read only one project", () => {
       id: string,
       event: string,
       details?: string,
+      dateCreated = new Date(),
     ) =>
       insertAudit({
         organization: ORG_ID,
         user: { id: "u_admin", email: "", name: "" },
         event,
         entity: { object, id },
-        dateCreated: new Date(),
+        dateCreated,
         ...(details && { details }),
       } as Parameters<typeof insertAudit>[0]);
     for (const project of [OPEN, HIDDEN]) {
@@ -188,14 +193,23 @@ describe("a member who can read only one project", () => {
       );
     }
 
-    const { events } = await call<{ events: { entity: { id: string } }[] }>(
-      getActivityFeed as never,
-      "u_viewer",
-    );
-    expect(events.map((e) => e.entity.id).sort()).toEqual([
-      "deleted-open",
-      `exp_${OPEN}`,
-      "open",
+    // From an earlier Feature Flag with the same key, in the other Project.
+    const old = { id: "reused", project: HIDDEN };
+    const hourAgo = new Date(Date.now() - 3_600_000);
+    const change = auditDetailsUpdate(old, old);
+    await audit("feature", "reused", "feature.update", change, hourAgo);
+    const removal = auditDetailsDelete(old);
+    await audit("feature", "reused", "feature.delete", removal, hourAgo);
+    await audit("feature", "reused", "feature.create");
+
+    const { events } = await call<{
+      events: { event: string; entity: { id: string } }[];
+    }>(getActivityFeed as never, "u_viewer");
+    expect(events.map((e) => `${e.entity.id} ${e.event}`).sort()).toEqual([
+      "deleted-open feature.delete",
+      `exp_${OPEN} experiment.start`,
+      "open feature.update",
+      "reused feature.create",
     ]);
   });
 
@@ -233,15 +247,15 @@ describe("a member who can read only one project", () => {
 
     await expect(
       segments.create({ ...fact, factTableId: "ft_hidden" }),
-    ).rejects.toThrow("Invalid fact table");
+    ).rejects.toThrow("Fact Table not found");
     await expect(
       segments.create({ ...fact, factTableId: "ft_other_datasource" }),
-    ).rejects.toThrow("does not belong to the same data source");
+    ).rejects.toThrow("must use the same Data Source");
 
     const created = await segments.create({ ...fact, factTableId: "ft_open" });
     await expect(
       segments.updateById(created.id, { factTableId: "ft_hidden" }),
-    ).rejects.toThrow("Invalid fact table");
+    ).rejects.toThrow("Fact Table not found");
 
     const staged = await segments.create({
       ...segment,
@@ -251,7 +265,7 @@ describe("a member who can read only one project", () => {
     });
     await expect(
       segments.updateById(staged.id, { type: "FACT" }),
-    ).rejects.toThrow("Invalid fact table");
+    ).rejects.toThrow("Fact Table not found");
   });
 
   it("can still edit a Segment whose Fact Table they can't read", async () => {
