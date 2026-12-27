@@ -313,6 +313,7 @@ describe("_createSafeRolloutSnapshot", () => {
     const create = jest.fn();
     const context = {
       org: { id: "org_1", settings: {} },
+      permissions: { canCreateExperimentSnapshot: () => true },
       models: {
         metricGroups: { getAll: jest.fn().mockResolvedValue([]) },
         safeRollout: { update },
@@ -340,5 +341,44 @@ describe("_createSafeRolloutSnapshot", () => {
       expect.objectContaining({ id: "sr_1" }),
       expect.objectContaining({ nextSnapshotAttempt: expect.any(Date) }),
     );
+  });
+
+  it("leaves the schedule alone when the caller can't run queries", async () => {
+    (getFeature as jest.Mock).mockResolvedValue({
+      id: "feat_1",
+      environmentSettings: {},
+      rules: [],
+    });
+    (getDataSourceById as jest.Mock).mockResolvedValue(datasource);
+    const update = jest.fn();
+    const create = jest.fn();
+    const context = {
+      org: { id: "org_1", settings: {} },
+      permissions: {
+        canCreateExperimentSnapshot: () => false,
+        throwPermissionError: () => {
+          throw new Error("permission denied");
+        },
+      },
+      models: {
+        metricGroups: { getAll: jest.fn().mockResolvedValue([]) },
+        safeRollout: { update },
+        safeRolloutSnapshots: { create },
+      },
+    } as unknown as ReqContext;
+
+    await expect(
+      _createSafeRolloutSnapshot({
+        context,
+        safeRollout: makeSafeRollout({ trackingKey: "feat_1" }),
+        triggeredBy: "manual",
+        defaultAnalysisSettings,
+        settingsForSnapshotMetrics: [],
+        metricMap: new Map(),
+        factTableMap: new Map(),
+      }),
+    ).rejects.toThrow("permission denied");
+    expect(update).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
   });
 });
