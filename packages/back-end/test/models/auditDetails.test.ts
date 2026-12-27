@@ -92,8 +92,11 @@ describe("SDK connection audit details", () => {
 describe("organization audit details", () => {
   const invite = { email: "new@example.com", role: "admin", key: "join-me" };
   const details = JSON.stringify({
-    pre: { invites: [invite], licenseKey: "license_old" },
-    post: { invites: [{ ...invite, role: "analyst" }], name: "Acme" },
+    pre: { invites: [invite], licenseKey: "license_secret1111" },
+    post: {
+      invites: [{ ...invite, role: "analyst" }],
+      licenseKey: "license_secret2222",
+    },
     context: {},
   });
   const audits = () => mongoose.connection.db!.collection("audits");
@@ -117,11 +120,11 @@ describe("organization audit details", () => {
     expect(JSON.parse(stored?.details)).toEqual({
       pre: {
         invites: [{ email: "new@example.com", role: "admin" }],
-        licenseKey: "[redacted]",
+        licenseKey: "…1111",
       },
       post: {
         invites: [{ email: "new@example.com", role: "analyst" }],
-        name: "Acme",
+        licenseKey: "…2222",
       },
       context: {},
     });
@@ -145,7 +148,20 @@ describe("organization audit details", () => {
     expect(events).toHaveLength(1);
     expect(events[0].details).toContain("new@example.com");
     expect(events[0].details).not.toContain("join-me");
-    expect(events[0].details).not.toContain("license_old");
+    expect(events[0].details).not.toContain("license_secret");
+  });
+
+  it("keeps environment changes as lists", () => {
+    const stored = JSON.stringify({
+      pre: [{ id: "dev" }],
+      post: [{ id: "dev" }, { id: "production" }],
+    });
+    expect(scrubAuditDetails("organization", stored)).toBe(stored);
+  });
+
+  it("reads back an entry scrubbed on write unchanged", () => {
+    const once = scrubAuditDetails("organization", details);
+    expect(scrubAuditDetails("organization", once)).toBe(once);
   });
 });
 

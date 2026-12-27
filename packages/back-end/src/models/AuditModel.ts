@@ -116,14 +116,13 @@ export function savedQueryAuditDetails(doc: object): object {
   return omit(doc, "results");
 }
 
-// Without the secrets GET /organization hides from most members. An invite's
-// key is all it takes to join with the invited role.
+// An invite's key is enough to join with the invited role.
 function organizationAuditDetails(doc: object): object {
   const { invites, licenseKey } = doc as Partial<OrganizationInterface>;
   return {
     ...doc,
     ...(invites && { invites: invites.map((i) => omit(i, "key")) }),
-    ...(licenseKey && { licenseKey: "[redacted]" }),
+    ...(licenseKey && { licenseKey: `…${licenseKey.slice(-4)}` }),
   };
 }
 
@@ -154,7 +153,10 @@ export function scrubAuditDetails(entity: string, details: string): string {
     const parsed = JSON.parse(details) as Record<string, unknown>;
     for (const side of ["pre", "post"]) {
       const doc = parsed[side];
-      if (doc && typeof doc === "object") parsed[side] = project(doc);
+      // Environment changes are filed under the organization as plain lists
+      if (doc && typeof doc === "object" && !Array.isArray(doc)) {
+        parsed[side] = project(doc);
+      }
     }
     return JSON.stringify(parsed);
   } catch {
