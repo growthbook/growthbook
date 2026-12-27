@@ -889,6 +889,17 @@ export class HoldoutModel extends BaseClass {
     return this._findOne({ experimentId });
   }
 
+  // Bypasses read scope, so a Holdout the caller can't read isn't taken for a missing one.
+  public async getByExperimentIdForPermissionCheck(
+    experimentId: string,
+  ): Promise<HoldoutInterface | null> {
+    const [holdout] = await this._find(
+      { experimentId },
+      { bypassReadPermissionChecks: true },
+    );
+    return holdout ?? null;
+  }
+
   // Bypasses read scope: the Holdout reference is already committed on the
   // Feature Flag, so linkage must not depend on the publisher seeing its Projects.
   public async getByIdForLinkage(

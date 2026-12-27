@@ -2,7 +2,10 @@ import { v4 as uuidv4 } from "uuid";
 import isEqual from "lodash/isEqual";
 import pick from "lodash/pick";
 import { getValidDate } from "shared/dates";
-import { getActivePhase } from "shared/experiments";
+import {
+  getActivePhase,
+  scheduleWriteNeedsRunPermission,
+} from "shared/experiments";
 import { DEFAULT_SEQUENTIAL_TESTING_TUNING_PARAMETER } from "shared/constants";
 import {
   DEFAULT_HOLDOUT_SIZE,
@@ -221,8 +224,12 @@ export async function assertCanChangeHoldoutExperiment(
   experiment: ExperimentInterface,
   changes?: Changeset,
 ): Promise<void> {
-  const holdout = await context.models.holdout.getByExperimentId(experiment.id);
-  if (!holdout) return context.permissions.throwPermissionError();
+  const holdout =
+    await context.models.holdout.getByExperimentIdForPermissionCheck(
+      experiment.id,
+    );
+  // Left behind by a failed create: it serves nothing and must stay deletable.
+  if (!holdout) return;
 
   assertCanUpdateHoldout(context, {
     holdout,
@@ -233,7 +240,13 @@ export async function assertCanChangeHoldoutExperiment(
         getServedHoldoutFields({ ...experiment, ...changes }),
       ),
     isScheduleChange:
-      !!changes && ("status" in changes || "statusUpdateSchedule" in changes),
+      !!changes &&
+      (("status" in changes && changes.status !== experiment.status) ||
+        ("statusUpdateSchedule" in changes &&
+          scheduleWriteNeedsRunPermission(
+            experiment,
+            changes.statusUpdateSchedule,
+          ))),
     isArchiveChange: false,
     isRunning: experiment.status === "running",
   });
