@@ -1,8 +1,15 @@
+import mongoose from "mongoose";
 import {
+  getAuditHistory,
+  insertAudit,
   revisionAuditDetails,
   scrubAuditDetails,
   sdkConnectionAuditDetails,
 } from "back-end/src/models/AuditModel";
+import {
+  connectTestMongo,
+  disconnectTestMongo,
+} from "back-end/test/test-helpers";
 
 const revision = {
   id: "rev_1",
@@ -79,5 +86,106 @@ describe("SDK connection audit details", () => {
       proxy: { enabled: true, host: "https://p.example" },
     });
     expect(sdkConnectionAuditDetails({ id: "sdk_2" })).toEqual({ id: "sdk_2" });
+  });
+});
+
+describe("organization audit details", () => {
+  const invite = { email: "new@example.com", role: "admin", key: "join-me" };
+  const details = JSON.stringify({
+    pre: { invites: [invite], licenseKey: "license_old" },
+    post: { invites: [{ ...invite, role: "analyst" }], name: "Acme" },
+    context: {},
+  });
+  const audits = () => mongoose.connection.db!.collection("audits");
+
+  beforeAll(connectTestMongo);
+  afterAll(disconnectTestMongo);
+
+  it("never stores invite keys or the license key", async () => {
+    await insertAudit(
+      {
+        organization: "org_write",
+        user: { id: "u_1", email: "admin@example.com", name: "Admin" },
+        event: "organization.update",
+        entity: { object: "organization", id: "org_write" },
+        details,
+        dateCreated: new Date(),
+      },
+      "aud_write",
+    );
+    const stored = await audits().findOne({ id: "aud_write" });
+    expect(JSON.parse(stored?.details)).toEqual({
+      pre: {
+        invites: [{ email: "new@example.com", role: "admin" }],
+        licenseKey: "[redacted]",
+      },
+      post: {
+        invites: [{ email: "new@example.com", role: "analyst" }],
+        name: "Acme",
+      },
+      context: {},
+    });
+  });
+
+  it("hides them in history entries stored before they were left out", async () => {
+    await audits().insertOne({
+      id: "aud_legacy",
+      organization: "org_read",
+      event: "organization.update",
+      entity: { object: "organization", id: "org_read" },
+      details,
+      dateCreated: new Date(),
+    });
+    const { events } = await getAuditHistory(
+      "org_read",
+      "organization",
+      undefined,
+      50,
+    );
+    expect(events).toHaveLength(1);
+    expect(events[0].details).toContain("new@example.com");
+    expect(events[0].details).not.toContain("join-me");
+    expect(events[0].details).not.toContain("license_old");
+  });
+});
+
+describe("Vercel integration audit details", () => {
+  it("leaves out the installation's access token", () => {
+    const integration = {
+      id: "vni_1",
+      upsertData: {
+        payload: {
+          scopes: ["read"],
+          credentials: { access_token: "vercel-token", token_type: "Bearer" },
+        },
+        authentication: { installation_id: "icfg_1" },
+      },
+    };
+    const scrubbed = JSON.parse(
+      scrubAuditDetails(
+        "vercelNativeIntegration",
+        JSON.stringify({ post: integration }),
+      ),
+    );
+    expect(scrubbed.post).toEqual({
+      id: "vni_1",
+      upsertData: {
+        payload: { scopes: ["read"] },
+        authentication: { installation_id: "icfg_1" },
+      },
+    });
+  });
+});
+
+describe("SSO connection audit details", () => {
+  it("leaves out the client secret", () => {
+    const stored = JSON.stringify({
+      pre: { id: "sso_1", clientId: "client", clientSecret: "old" },
+      post: { clientId: "client", clientSecret: "new" },
+    });
+    expect(JSON.parse(scrubAuditDetails("ssoConnection", stored))).toEqual({
+      pre: { id: "sso_1", clientId: "client" },
+      post: { clientId: "client" },
+    });
   });
 });

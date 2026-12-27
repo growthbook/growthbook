@@ -2,6 +2,7 @@ import mongoose, { FilterQuery, QueryOptions } from "mongoose";
 import { omit, pick } from "lodash";
 import { historyEntityTypes } from "shared/constants";
 import { AuditInterface, EntityType } from "shared/types/audit";
+import { OrganizationInterface } from "shared/types/organization";
 import {
   removeMongooseFields,
   ToInterface,
@@ -115,12 +116,35 @@ export function savedQueryAuditDetails(doc: object): object {
   return omit(doc, "results");
 }
 
+// Without the secrets GET /organization hides from most members. An invite's
+// key is all it takes to join with the invited role.
+function organizationAuditDetails(doc: object): object {
+  const { invites, licenseKey } = doc as Partial<OrganizationInterface>;
+  return {
+    ...doc,
+    ...(invites && { invites: invites.map((i) => omit(i, "key")) }),
+    ...(licenseKey && { licenseKey: "[redacted]" }),
+  };
+}
+
+// `credentials` holds the installation's Vercel access token.
+function vercelIntegrationAuditDetails(doc: object): object {
+  return omit(doc, "upsertData.payload.credentials");
+}
+
+function ssoConnectionAuditDetails(doc: object): object {
+  return omit(doc, "clientSecret");
+}
+
 // What each entity's audit entries may hold. Applied as entries are written
 // and again as they're read, which covers the ones stored before it existed.
 const AUDIT_DETAILS: Record<string, (doc: object) => object> = {
   revision: revisionAuditDetails,
   "sdk-connection": sdkConnectionAuditDetails,
   savedQuery: savedQueryAuditDetails,
+  organization: organizationAuditDetails,
+  vercelNativeIntegration: vercelIntegrationAuditDetails,
+  ssoConnection: ssoConnectionAuditDetails,
 };
 
 export function scrubAuditDetails(entity: string, details: string): string {
@@ -275,6 +299,9 @@ export async function insertAudit(
 ): Promise<AuditInterface> {
   const auditDoc = await AuditModel.create({
     ...data,
+    ...(data.details && {
+      details: scrubAuditDetails(data.entity.object, data.details),
+    }),
     id,
   });
   return toInterface(auditDoc);
