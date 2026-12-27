@@ -3175,7 +3175,7 @@ export async function assertCanRunExperimentChanges(
   changes: Changeset,
 ): Promise<void> {
   if (experiment.type === "holdout") {
-    return assertCanChangeHoldoutExperiment(context, experiment, changes);
+    await assertCanChangeHoldoutExperiment(context, experiment, changes);
   }
 
   // A schedule that will start, stop or ship is a deferred status change;
@@ -3189,7 +3189,7 @@ export async function assertCanRunExperimentChanges(
       ));
   if (!needsRunExperimentsPermission) return;
 
-  await assertCanRunExperimentInAffectedEnvironments(
+  await assertCanRunInExperimentEnvs(
     context,
     experiment,
     "project" in changes ? [changes.project || undefined] : [],
@@ -3324,9 +3324,16 @@ export async function assertCanRunExperimentInAffectedEnvironments(
   additionalProjects: (string | undefined)[] = [],
 ): Promise<void> {
   if (experiment.type === "holdout") {
-    return assertCanChangeHoldoutExperiment(context, experiment);
+    await assertCanChangeHoldoutExperiment(context, experiment);
   }
+  await assertCanRunInExperimentEnvs(context, experiment, additionalProjects);
+}
 
+async function assertCanRunInExperimentEnvs(
+  context: ReqContext | ApiReqContext,
+  experiment: ExperimentInterface,
+  additionalProjects: (string | undefined)[],
+): Promise<void> {
   const envs = await getExperimentAffectedEnvs(context, experiment);
   if (envs.length > 0) {
     const projects = [experiment.project || undefined, ...additionalProjects];

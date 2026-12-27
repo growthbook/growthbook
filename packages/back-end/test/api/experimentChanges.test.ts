@@ -1359,6 +1359,26 @@ describe("applyExperimentChanges", () => {
         expect(await stored()).toBe(0);
       });
 
+      it("needs run permission everywhere once the holdout has visual changes", async () => {
+        await seed({ withDraft: false });
+        await seedHoldout();
+        await setExperiment({ status: "running", hasVisualChangesets: true });
+        const experiment = await storedExperiment();
+        const rebucket = () =>
+          planExperimentUpdate(context, experiment, { hashVersion: 1 });
+
+        limitedTo(["production"]);
+        await expect(rebucket()).rejects.toThrow("permission");
+        await expect(
+          assertCanRunExperimentInAffectedEnvironments(context, experiment),
+        ).rejects.toThrow("permission");
+
+        context = makeContext();
+        await expect(rebucket()).resolves.toMatchObject({
+          changes: { hashVersion: 1 },
+        });
+      });
+
       it("refuses to put a stopped holdout back to running", async () => {
         await seed({ withDraft: false });
         await seedHoldout();

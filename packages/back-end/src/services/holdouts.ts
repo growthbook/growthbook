@@ -215,11 +215,7 @@ function getServedHoldoutFields(experiment: ExperimentInterface) {
   };
 }
 
-/**
- * A holdout's experiment has no project or linked features, so its reach is
- * read from the holdout. Without `changes`, the write is taken to reach the
- * payload.
- */
+// The experiment carries no project or linked features, so the holdout decides.
 export async function assertCanChangeHoldoutExperiment(
   context: ReqContext | ApiReqContext,
   experiment: ExperimentInterface,

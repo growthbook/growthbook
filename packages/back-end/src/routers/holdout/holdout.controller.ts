@@ -24,7 +24,6 @@ import {
 import {
   setHoldoutStage,
   assertCanRunHoldoutEnvironments,
-  assertCanChangeHoldoutExperiment,
   assertCanUpdateHoldout,
   isHoldoutScheduleChange,
   assertHoldoutScopeCoversLinked,
@@ -37,7 +36,10 @@ import {
   removeHoldoutMissingLink,
 } from "back-end/src/services/holdouts";
 import { logger } from "back-end/src/util/logger";
-import { startExperimentResultsUpdate } from "back-end/src/services/experiments";
+import {
+  assertCanRunExperimentInAffectedEnvironments,
+  startExperimentResultsUpdate,
+} from "back-end/src/services/experiments";
 import { auditDetailsCreate } from "back-end/src/services/audit";
 import { SoftWarningError } from "back-end/src/util/errors";
 import { PrivateApiErrorResponse } from "back-end/types/api";
@@ -427,7 +429,7 @@ export const deleteHoldout = async (
   if (!context.permissions.canDeleteHoldout(holdout)) {
     context.permissions.throwPermissionError();
   }
-  await assertCanChangeHoldoutExperiment(context, experiment);
+  await assertCanRunExperimentInAffectedEnvironments(context, experiment);
 
   await deleteHoldoutAndExperiment(context, holdout, experiment);
 
