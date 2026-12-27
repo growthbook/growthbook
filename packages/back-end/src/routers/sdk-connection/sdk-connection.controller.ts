@@ -37,6 +37,7 @@ import {
   findSDKConnectionById,
   findSDKConnectionsByOrganization,
   testProxyConnection,
+  withReadableSigningKey,
 } from "back-end/src/models/SdkConnectionModel";
 import { queueSingleProxyUpdate } from "back-end/src/jobs/proxyUpdate";
 import {
@@ -92,7 +93,7 @@ export const getSDKConnections = async (
   );
   res.status(200).json({
     status: 200,
-    connections,
+    connections: connections.map((c) => withReadableSigningKey(context, c)),
   });
 };
 

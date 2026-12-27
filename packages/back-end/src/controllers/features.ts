@@ -246,6 +246,7 @@ import {
   markRevisionAsReviewRequested,
   prevalidateRevisionUpdate,
   ReviewSubmittedType,
+  reviewSubmittedTypes,
   submitReviewAndComments,
   updateRevision,
   RevisionContentChangedError,
@@ -311,7 +312,11 @@ import {
 } from "back-end/src/services/experiment-feature";
 import { validateSafeRolloutFields } from "back-end/src/validators/safe-rollout";
 import { getSafeRolloutRuleFromFeature } from "back-end/src/routers/safe-rollout/safe-rollout.helper";
-import { UnrecoverableApiError, NotFoundError } from "back-end/src/util/errors";
+import {
+  BadRequestError,
+  NotFoundError,
+  UnrecoverableApiError,
+} from "back-end/src/util/errors";
 import {
   MAX_IDS_QUERY_LENGTH,
   parseIdsQuery,
@@ -1306,6 +1311,9 @@ export async function postFeatureReviewOrComment(
   const context = getContextFromReq(req);
   const { id, version } = req.params;
   const { comment, review = "Comment" } = req.body;
+  if (!reviewSubmittedTypes.includes(review)) {
+    throw new BadRequestError("Invalid review");
+  }
   const feature = await getFeature(context, id);
   if (!feature) {
     throw new NotFoundError("Could not find feature");
@@ -7387,7 +7395,14 @@ export async function getFeatureDraftStates(
 ) {
   const context = getContextFromReq(req);
   const featureIds = parseIdsQuery(req.query.ids);
-  const features = await getActiveDraftStates(context.org.id, featureIds);
+  const draftStates = await getActiveDraftStates(context.org.id, featureIds);
+  const readable = await getFeatureMetaInfoByIds(
+    context,
+    Object.keys(draftStates),
+  );
+  const features = Object.fromEntries(
+    readable.map(({ id }) => [id, draftStates[id]]),
+  );
   res.status(200).json({ status: 200, features });
 }
 

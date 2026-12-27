@@ -46,6 +46,7 @@ import {
 import { getOwnerEmail } from "back-end/src/services/owner";
 import { hasEventSubscribers } from "back-end/src/events/hasEventSubscribers";
 import {
+  getContextForUserIdInOrg,
   getEnvironmentIdsFromOrg,
   getMetricDefaultsForOrg,
   getSignificanceSettingsForProject,
@@ -829,9 +830,17 @@ const sendSignificanceEmail = async (
     const watchers = await context.models.watch.getExperimentWatchers(
       experiment.id,
     );
+    const watcherContexts = await Promise.all(
+      watchers.map((id) => getContextForUserIdInOrg(context.org, id)),
+    );
+    const recipients = watcherContexts.flatMap((c) =>
+      c?.permissions.canReadSingleProjectResource(experiment.project)
+        ? [c.userId]
+        : [],
+    );
 
     await sendExperimentChangesEmail(
-      watchers,
+      recipients,
       experiment.id,
       experiment.name,
       messages,

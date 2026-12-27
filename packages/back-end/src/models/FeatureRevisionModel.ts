@@ -94,7 +94,12 @@ import {
   migrateRampStepTriggers,
 } from "./RampScheduleModel";
 
-export type ReviewSubmittedType = "Comment" | "Approved" | "Requested Changes";
+export const reviewSubmittedTypes = [
+  "Comment",
+  "Approved",
+  "Requested Changes",
+] as const;
+export type ReviewSubmittedType = (typeof reviewSubmittedTypes)[number];
 
 /** Shared prefix for every feature revision id (minted and legacy-tuple). */
 export const FEATURE_REVISION_ID_PREFIX = "frev_";

@@ -2,6 +2,7 @@ import { getSdkConnectionValidator } from "shared/validators";
 import {
   findSDKConnectionById,
   toApiSDKConnectionInterface,
+  withReadableSigningKey,
 } from "back-end/src/models/SdkConnectionModel";
 import { createApiRequestHandler } from "back-end/src/util/handler";
 import { NotFoundError } from "back-end/src/util/errors";
@@ -15,6 +16,8 @@ export const getSdkConnection = createApiRequestHandler(
   }
 
   return {
-    sdkConnection: toApiSDKConnectionInterface(sdkConnection),
+    sdkConnection: toApiSDKConnectionInterface(
+      withReadableSigningKey(req.context, sdkConnection),
+    ),
   };
 });

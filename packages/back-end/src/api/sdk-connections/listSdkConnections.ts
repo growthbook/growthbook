@@ -5,6 +5,7 @@ import {
   findAllSDKConnectionsAcrossAllOrgs,
   findSDKConnectionsByOrganization,
   toApiSDKConnectionInterface,
+  withReadableSigningKey,
 } from "back-end/src/models/SdkConnectionModel";
 import {
   applyFilter,
@@ -25,7 +26,9 @@ export const listSdkConnections = createApiRequestHandler(
     await validateIsSuperUserRequest(req, "impersonate");
     connections = await findAllSDKConnectionsAcrossAllOrgs();
   } else {
-    connections = await findSDKConnectionsByOrganization(req.context);
+    connections = (await findSDKConnectionsByOrganization(req.context)).map(
+      (c) => withReadableSigningKey(req.context, c),
+    );
   }
 
   const { filtered, returnFields } = applyPagination(

@@ -10,7 +10,9 @@ import {
   SdkPayloadSize,
   SdkPayloadSizeLevel,
   withNewSdkConnectionDefaults,
+  eventUserPerson,
 } from "shared/validators";
+import { hasSuperAdminPermission } from "shared/permissions";
 import {
   CreateSDKConnectionParams,
   EditSDKConnectionParams,
@@ -969,6 +971,22 @@ export async function testProxyConnection(
       url,
     };
   }
+}
+
+// The GrowthBook Proxy polls for this key, usually with a read-only
+// organization key, so only people need edit access to see it.
+export function withReadableSigningKey(
+  context: ReqContext | ApiReqContext,
+  connection: SDKConnectionInterface,
+): SDKConnectionInterface {
+  if (
+    eventUserPerson(context.auditUser) === null ||
+    hasSuperAdminPermission(context.superAdmin, "impersonate") ||
+    context.permissions.canUpdateSDKConnection(connection, {})
+  ) {
+    return connection;
+  }
+  return { ...connection, proxy: { ...connection.proxy, signingKey: "" } };
 }
 
 export function toApiSDKConnectionInterface(
