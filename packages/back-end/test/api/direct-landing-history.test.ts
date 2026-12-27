@@ -5,7 +5,10 @@ import type { ApiKeyInterface } from "shared/types/apikey";
 import type { OrganizationInterface } from "shared/types/organization";
 import { ReqContextClass } from "back-end/src/services/context";
 import { CasConflictError } from "back-end/src/models/BaseModel";
-import { putConfig } from "back-end/src/routers/config/config.controller";
+import {
+  putConfig,
+  setConfigScopedOverrides,
+} from "back-end/src/routers/config/config.controller";
 import { putConstant } from "back-end/src/routers/constant/constant.controller";
 import {
   postSavedGroupAddItems,
@@ -411,6 +414,55 @@ describe("direct REST landings without approval requirements", () => {
       expect((await send()).body.config.scopedOverrides).toEqual(
         update.scopedOverrides,
       );
+    });
+
+    it("refuses an overrides-only change that alters served values", async () => {
+      const { id } = await seedLocked(entities[1]);
+      for (const [key, value] of [
+        ["locked-config-empty", {}],
+        ["locked-config-prod", { timeout: 9 }],
+      ] as const) {
+        const created = await request(app)
+          .post("/api/v1/configs")
+          .send({ key, name: key, parent: "locked-config", value })
+          .set(auth);
+        expect(created.status).toBe(200);
+      }
+      const overrides = async () =>
+        (
+          await mongoose.connection
+            .collection("configs")
+            .findOne({ organization: ORG_ID, id })
+        )?.scopedOverrides ?? [];
+      const sendRest = (scopedOverrides: object[]) =>
+        request(app)
+          .post("/api/v1/configs/locked-config")
+          .send({ scopedOverrides })
+          .set(auth);
+      const empty = [
+        { config: "locked-config-empty", environments: ["production"] },
+      ];
+      const serving = [
+        { config: "locked-config-prod", environments: ["production"] },
+      ];
+
+      const admin = context;
+      actAs("engineer");
+      expect((await sendRest(serving)).body.message).toMatch(LOCKED);
+      await expect(
+        callApp(setConfigScopedOverrides as never, "engineer", id, {
+          scopedOverrides: serving,
+        }),
+      ).rejects.toThrow(LOCKED);
+      expect(await overrides()).toEqual([]);
+
+      // The app attaches an empty override before its value is drafted.
+      expect((await sendRest(empty)).status).toBe(200);
+      expect(await overrides()).toEqual(empty);
+
+      setReqContext(admin);
+      expect((await sendRest(serving)).status).toBe(200);
+      expect(await overrides()).toEqual(serving);
     });
 
     it("refuses a revert before asking to confirm it", async () => {
