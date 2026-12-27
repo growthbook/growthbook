@@ -18,7 +18,7 @@ export const postgresDialect: SqlDialect = {
     emitEscapeClause: false,
   }),
   dateDiff: (startCol: string, endCol: string) =>
-    `${endCol}::DATE - ${startCol}::DATE`,
+    `(${endCol})::DATE - (${startCol})::DATE`,
   dateDiffMs: (startCol: string, endCol: string) =>
     `(EXTRACT(EPOCH FROM (${endCol} - ${startCol})) * 1000)`,
   concatStrings: (parts: string[]) => parts.join(" || "),

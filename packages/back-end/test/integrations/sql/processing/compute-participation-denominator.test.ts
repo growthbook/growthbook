@@ -1,6 +1,6 @@
 import type { FactMetricInterface } from "shared/types/fact-table";
 import type { SqlDialect } from "shared/types/sql";
-import { mysqlDialect, postgresDialect } from "shared/dialects";
+import { mysqlDialect, postgresDialect, verticaDialect } from "shared/dialects";
 import { computeParticipationDenominator } from "back-end/src/integrations/sql/processing/compute-participation-denominator";
 
 type WindowSettings = FactMetricInterface["windowSettings"];
@@ -64,6 +64,28 @@ describe("computeParticipationDenominator", () => {
       const sql = run(postgresDialect, { type: "lookback", windowValue: 7 });
       expect(sql).toMatch(/AS TIMESTAMP/);
       expect(sql).not.toMatch(/AS DATETIME/);
+    });
+  });
+
+  // `::` binds tighter than `+`, so the sum needs its own brackets.
+  describe("casts the delayed exposure to a date, not the delay", () => {
+    const start =
+      "(CAST(first_exposure_timestamp AS TIMESTAMP) + INTERVAL '2 hours')";
+    const delay = { delayValue: 2, delayUnit: "hours" as const };
+
+    it.each([
+      ["postgres", postgresDialect],
+      ["vertica", verticaDialect],
+    ])("%s", (_label, dialect) => {
+      const delayOnly = run(dialect, { type: "", ...delay });
+      expect(delayOnly).toContain(`${start}::DATE`);
+
+      const delayAndConversion = run(dialect, {
+        type: "conversion",
+        windowValue: 3,
+        ...delay,
+      });
+      expect(delayAndConversion).toContain(`${start}::DATE`);
     });
   });
 

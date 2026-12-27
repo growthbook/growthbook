@@ -14,7 +14,7 @@ export const verticaDialect: SqlDialect = {
     emitEscapeClause: false,
   }),
   dateDiff: (startCol: string, endCol: string) =>
-    `${endCol}::DATE - ${startCol}::DATE`,
+    `(${endCol})::DATE - (${startCol})::DATE`,
   dateDiffMs: (startCol: string, endCol: string) =>
     `TIMESTAMPDIFF(millisecond, ${startCol}, ${endCol})`,
   addIntervalSeconds: (col: string, sign: "+" | "-", amount: number) =>
