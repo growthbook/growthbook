@@ -330,6 +330,7 @@ export const updateConfig = createApiRequestHandler(updateConfigValidator)(
         config,
         config.scopedOverrides ?? [],
         nextOverrides,
+        canUseRestApiBypassSetting(req),
       );
       await assertScopedOverridesExperimentGuard(
         req.context,

@@ -1166,6 +1166,7 @@ export async function assertScopedOverridesChangeAllowed(
   config: ConfigInterface,
   prevOverrides: ScopedOverrideEntry[],
   nextOverrides: ScopedOverrideEntry[],
+  canBypassLock = false,
 ): Promise<void> {
   const all = await context.models.configs.getAllForReconcile();
   const byKey = new Map(all.map((c) => [c.key, c]));
@@ -1189,10 +1190,12 @@ export async function assertScopedOverridesChangeAllowed(
   ) {
     return;
   }
-  await assertNoLockingScheduledDraft(context, {
-    type: "config",
-    id: config.id,
-  });
+  if (!canBypassLock) {
+    await assertNoLockingScheduledDraft(context, {
+      type: "config",
+      id: config.id,
+    });
+  }
 
   // Entries that differ carry the affected env scope; a pure reorder (empty
   // diff) can still change first-match selection, so it affects them all.

@@ -463,6 +463,15 @@ describe("direct REST landings without approval requirements", () => {
       setReqContext(admin);
       expect((await sendRest(serving)).status).toBe(200);
       expect(await overrides()).toEqual(serving);
+
+      actAs("engineer");
+      expect((await sendRest([])).body.message).toMatch(LOCKED);
+      context.org = {
+        ...org,
+        settings: { ...org.settings, restApiBypassesReviews: true },
+      };
+      expect((await sendRest([])).status).toBe(200);
+      expect(await overrides()).toEqual([]);
     });
 
     it("refuses a revert before asking to confirm it", async () => {
