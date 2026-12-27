@@ -64,6 +64,9 @@ export const databricksDialect: SqlDialect = {
   },
   addIntervalSeconds: (col: string, sign: "+" | "-", amount: number) =>
     `timestampadd(SECOND, ${sign === "-" ? "-" : ""}${amount}, ${col})`,
+  dateDiff: (startCol: string, endCol: string) =>
+    // On timestamps datediff(day, ...) counts elapsed 24-hour periods, not calendar days
+    `datediff(day, ${databricksDialect.castToDate(startCol)}, ${databricksDialect.castToDate(endCol)})`,
   dateDiffMs: (startCol: string, endCol: string) =>
     `(unix_millis(${endCol}) - unix_millis(${startCol}))`,
   getDataType: (dataType: DataType): string => {

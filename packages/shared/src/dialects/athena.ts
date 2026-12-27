@@ -21,7 +21,8 @@ export const athenaDialect: SqlDialect = {
   formatDate: (col: string) => `substr(to_iso8601(${col}),1,10)`,
   formatDateTimeString: (col: string) => `to_iso8601(${col})`,
   dateDiff: (startCol: string, endCol: string) =>
-    `date_diff('day', ${startCol}, ${endCol})`,
+    // On timestamps date_diff counts elapsed 24-hour periods, not calendar days
+    `date_diff('day', ${athenaDialect.castToDate(startCol)}, ${athenaDialect.castToDate(endCol)})`,
   castToFloat: (col: string) => `CAST(${col} AS double)`,
   jsonExtract: (jsonCol: string, path: string, isNumeric: boolean) => {
     const raw = `json_extract_scalar(${jsonCol}, '$.${path}')`;

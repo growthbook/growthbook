@@ -1,6 +1,13 @@
 import type { FactMetricInterface } from "shared/types/fact-table";
 import type { SqlDialect } from "shared/types/sql";
-import { mysqlDialect, postgresDialect, verticaDialect } from "shared/dialects";
+import {
+  athenaDialect,
+  databricksDialect,
+  mysqlDialect,
+  postgresDialect,
+  prestoDialect,
+  verticaDialect,
+} from "shared/dialects";
 import { computeParticipationDenominator } from "back-end/src/integrations/sql/processing/compute-participation-denominator";
 
 type WindowSettings = FactMetricInterface["windowSettings"];
@@ -86,6 +93,21 @@ describe("computeParticipationDenominator", () => {
         ...delay,
       });
       expect(delayAndConversion).toContain(`${start}::DATE`);
+    });
+  });
+
+  // The numerator counts distinct calendar dates, so the denominator must too.
+  describe("counts calendar days", () => {
+    it.each([
+      ["presto", prestoDialect, "date_diff('day', "],
+      ["athena", athenaDialect, "date_diff('day', "],
+      ["databricks", databricksDialect, "datediff(day, "],
+    ])("%s", (_label, dialect, dateDiff) => {
+      const start = dialect.castToTimestamp("first_exposure_timestamp");
+      const end = dialect.castToTimestamp(dialect.toTimestamp(analysisEndDate));
+      expect(run(dialect, { type: "" })).toContain(
+        `${dateDiff}CAST(${start} AS DATE), CAST(${end} AS DATE))`,
+      );
     });
   });
 
