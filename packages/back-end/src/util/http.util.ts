@@ -131,9 +131,10 @@ export const cancellableFetch = async (
 
   try {
     response = await fetch(url, {
+      ...fetchOptions,
+      // Last, so a custom hook's own options can't drop the limits or the proxy.
       signal: abortController.signal as RequestInit["signal"],
       ...getHttpOptions(),
-      ...fetchOptions,
     });
 
     stringBody = await readResponseBody(response);

@@ -60,6 +60,27 @@ describe("cancellableFetch with WEBHOOK_PROXY set", () => {
   });
 });
 
+describe("cancellableFetch caller options", () => {
+  it("cannot replace the proxy agent or the abort signal", async () => {
+    mockedFetch.mockReset();
+    mockedFetch.mockResolvedValueOnce({
+      status: 200,
+      body: (async function* () {})(),
+    });
+
+    await cancellableFetch(
+      "https://example.com/hook",
+      { method: "POST", agent: undefined, signal: null },
+      abortOptions,
+    );
+
+    const [, init] = mockedFetch.mock.calls[0];
+    expect(init.method).toBe("POST");
+    expect(init.agent).toBeDefined();
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+});
+
 describe("cancellableFetch truncation", () => {
   beforeEach(() => {
     mockedFetch.mockReset();

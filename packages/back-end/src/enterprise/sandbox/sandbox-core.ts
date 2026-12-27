@@ -52,6 +52,8 @@ export interface SandboxEvalResult {
   error?: string;
   // The hook threw on purpose; otherwise a failed run is a hook bug or sandbox fault.
   rejected?: boolean;
+  // The sandbox failed before the hook reached an outcome.
+  sandboxFailure?: boolean;
   stack?: string;
   returnVal?: unknown;
   log?: string;

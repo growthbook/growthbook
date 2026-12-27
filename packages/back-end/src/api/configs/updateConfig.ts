@@ -615,6 +615,13 @@ export const updateConfig = createApiRequestHandler(updateConfigValidator)(
     // A successful publish must name the gates it skipped; this route enforces
     // approval outside the gate pipeline, so it reports the outcome itself.
     const bypassedGates: BypassedGate[] = [];
+    const viaRestSetting = canUseRestApiBypassSetting(req);
+    const canBypass =
+      viaRestSetting ||
+      adapter.canBypassApproval(
+        req.context,
+        config as unknown as Record<string, unknown>,
+      );
     if (approvalRequired) {
       if (!bypassApproval) {
         throw new BadRequestError(
@@ -623,13 +630,6 @@ export const updateConfig = createApiRequestHandler(updateConfigValidator)(
             'or pass `{ "bypassApproval": true }` if you have the bypass permission.',
         );
       }
-      const viaRestSetting = canUseRestApiBypassSetting(req);
-      const canBypass =
-        viaRestSetting ||
-        adapter.canBypassApproval(
-          req.context,
-          config as unknown as Record<string, unknown>,
-        );
       if (!canBypass) {
         req.context.permissions.throwPermissionError();
       }
@@ -726,6 +726,7 @@ export const updateConfig = createApiRequestHandler(updateConfigValidator)(
         patchOps,
         // Marks a skipped approval requirement; an org without one skips nothing.
         bypass: approvalRequired,
+        canBypassLock: canBypass,
         // The root write and the descendant cascade are two steps, so a
         // failure in the second has a partial change to put back; the
         // adapter's afterRestorePreImage re-reconciles descendants.

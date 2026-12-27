@@ -178,6 +178,9 @@ export const updateConstant = createApiRequestHandler(updateConstantValidator)(
     // See updateConfig: this route enforces approval itself, so it reports its own
     // bypass rather than inheriting one from the gate pipeline.
     const bypassedGates: BypassedGate[] = [];
+    const viaRestSetting = canUseRestApiBypassSetting(req);
+    const canBypass =
+      viaRestSetting || adapter.canBypassApproval(req.context, constant);
     if (approvalRequired) {
       if (!bypassApproval) {
         throw new BadRequestError(
@@ -186,9 +189,6 @@ export const updateConstant = createApiRequestHandler(updateConstantValidator)(
             'or pass `{ "bypassApproval": true }` if you have the bypass permission.',
         );
       }
-      const viaRestSetting = canUseRestApiBypassSetting(req);
-      const canBypass =
-        viaRestSetting || adapter.canBypassApproval(req.context, constant);
       if (!canBypass) {
         req.context.permissions.throwPermissionError();
       }
@@ -220,6 +220,7 @@ export const updateConstant = createApiRequestHandler(updateConstantValidator)(
       patchOps,
       // Marks a skipped approval requirement; an org without one skips nothing.
       bypass: approvalRequired,
+      canBypassLock: canBypass,
       changes: fieldsToUpdate as Record<string, unknown>,
       // Reports from INSIDE the write. `persistedFrom` maps the RETURN VALUE, so it
       // never runs when the write throws after persisting — compensation then read

@@ -190,6 +190,7 @@ async function setArchivedState(
     entity: config as unknown as Record<string, unknown> & { id: string },
     patchOps,
     bypass: approvalRequired,
+    canBypassLock: canBypass,
     changes: { archived },
     // Reports what it persisted from inside the write, so compensation can
     // tell "never wrote" from "wrote, then a post-write hook threw".

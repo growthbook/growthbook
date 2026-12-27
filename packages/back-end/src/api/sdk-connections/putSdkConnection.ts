@@ -24,7 +24,6 @@ import { dispatchSdkConnectionRevisionEvent } from "back-end/src/services/sdkCon
 import type { BypassedGate } from "back-end/src/revisions/publishGates";
 import { canUseRestApiBypassSetting } from "back-end/src/api/features/reviewBypass";
 import {
-  assertNoLockingScheduledDraft,
   sdkConnectionReviewRules,
   sdkWriteFields,
 } from "back-end/src/services/sdkConnectionApprovals";
@@ -124,10 +123,6 @@ export const putSdkConnection = createApiRequestHandler(
     });
   }
 
-  if (!canBypass) {
-    await assertNoLockingScheduledDraft(req.context, sdkConnection.id);
-  }
-
   await runValidateSdkConnectionHooks({
     context: req.context,
     original: baseline,
@@ -149,6 +144,7 @@ export const putSdkConnection = createApiRequestHandler(
     },
     patchOps,
     bypass: approvalRequired,
+    canBypassLock: canBypass,
     // With these, a conflict found after the write keeps the revision as the
     // record of the change.
     changes: { sdkConnection: proposedSettings },
