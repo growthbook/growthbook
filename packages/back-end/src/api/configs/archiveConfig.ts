@@ -17,6 +17,7 @@ import {
   BypassedGate,
 } from "back-end/src/revisions/publishGates";
 import {
+  assertNoLockingScheduledDraft,
   buildPatchOps,
   ensureLiveRevisionExists,
 } from "back-end/src/revisions/util";
@@ -162,6 +163,13 @@ async function setArchivedState(
           archived ? "archive" : "unarchive"
         } it through a draft, or use a role/token with the bypass permission.`,
     );
+  }
+
+  if (!canBypass) {
+    await assertNoLockingScheduledDraft(context, {
+      type: "config",
+      id: config.id,
+    });
   }
 
   await requireConfirmation(context, {

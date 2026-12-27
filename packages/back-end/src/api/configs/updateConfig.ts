@@ -30,6 +30,7 @@ import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import { getAdapter } from "back-end/src/revisions";
 import { canUseRestApiBypassSetting } from "back-end/src/api/features/reviewBypass";
 import {
+  assertNoLockingScheduledDraft,
   buildPatchOps,
   ensureLiveRevisionExists,
 } from "back-end/src/revisions/util";
@@ -639,6 +640,13 @@ export const updateConfig = createApiRequestHandler(updateConfigValidator)(
         via: viaRestSetting
           ? "restApiBypassesReviews"
           : "bypassApprovalPermission",
+      });
+    }
+
+    if (!canBypass) {
+      await assertNoLockingScheduledDraft(req.context, {
+        type: "config",
+        id: config.id,
       });
     }
 

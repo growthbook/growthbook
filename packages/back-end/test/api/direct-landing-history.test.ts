@@ -1,6 +1,7 @@
 import request from "supertest";
 import mongoose from "mongoose";
 import type { Request, Response } from "express";
+import type { ApiKeyInterface } from "shared/types/apikey";
 import type { OrganizationInterface } from "shared/types/organization";
 import { ReqContextClass } from "back-end/src/services/context";
 import { CasConflictError } from "back-end/src/models/BaseModel";
@@ -266,11 +267,15 @@ describe("direct REST landings without approval requirements", () => {
       }
     });
 
-    const actAs = (role: string) => {
+    const actAs = (role: string, confirm: string[] = []) => {
       context = new ReqContextClass({
         org,
         auditUser: { type: "api_key", apiKey: "key_test" },
         role,
+        apiKeyData: {
+          role,
+          confirmRules: [{ actions: confirm }],
+        } as unknown as ApiKeyInterface,
         req: { query: {}, headers: {} } as unknown as Request,
       });
       context.hasPremiumFeature = () => true;
@@ -340,7 +345,12 @@ describe("direct REST landings without approval requirements", () => {
         const { id, pathId } = await seedLocked(entity);
         const { base, entityType, update, appSave } = entity;
         const before = await mergedRevisionsFor(entityType, id);
-        actAs("engineer");
+        // Held inside the archive handlers, so the lock has to come first.
+        actAs("engineer", [
+          "config.archive",
+          "constant.archive",
+          "savedGroup.archive",
+        ]);
 
         for (const [path, body] of [
           [`/api/v1/${base}/${pathId}`, update],
@@ -360,6 +370,71 @@ describe("direct REST landings without approval requirements", () => {
         );
       },
     );
+
+    it("refuses a Config update before writing its scoped overrides", async () => {
+      await seedLocked(entities[1]);
+      const override = await request(app)
+        .post("/api/v1/configs")
+        .send({
+          key: "locked-config-prod",
+          name: "Production",
+          parent: "locked-config",
+          value: {},
+        })
+        .set(auth);
+      expect(override.status).toBe(200);
+      const stored = () =>
+        mongoose.connection
+          .collection("configs")
+          .find({ organization: ORG_ID })
+          .sort({ key: 1 })
+          .toArray();
+      const before = await stored();
+
+      const update = {
+        value: { timeout: 2 },
+        scopedOverrides: [
+          { config: "locked-config-prod", environments: ["production"] },
+        ],
+      };
+      const send = () =>
+        request(app)
+          .post("/api/v1/configs/locked-config")
+          .send(update)
+          .set(auth);
+      const admin = context;
+      actAs("engineer");
+      expect((await send()).body.message).toMatch(LOCKED);
+      expect(await stored()).toEqual(before);
+
+      setReqContext(admin);
+      expect((await send()).body.config.scopedOverrides).toEqual(
+        update.scopedOverrides,
+      );
+    });
+
+    it("refuses a revert before asking to confirm it", async () => {
+      const { pathId } = await seedLocked(entities[0]);
+      const updated = await request(app)
+        .post(`/api/v1/constants/${pathId}`)
+        .send({ value: "v2" })
+        .set(auth);
+      expect(updated.status).toBe(200);
+
+      const versions = await mongoose.connection
+        .collection("revisions")
+        .find({ organization: ORG_ID, status: "merged" })
+        .sort({ version: 1 })
+        .toArray();
+      actAs("engineer", ["constant.publish"]);
+      const res = await request(app)
+        .post(
+          `/api/v1/constants-revisions/${pathId}/${versions[0].version}/revert`,
+        )
+        .send({ strategy: "publish" })
+        .set(auth);
+      expect(res.body.message).toMatch(LOCKED);
+    });
 
     it("refuses adding items to a Saved Group", async () => {
       const { id } = await seedLocked(entities[2]);

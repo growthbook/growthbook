@@ -16,6 +16,7 @@ import { getAdapter } from "back-end/src/revisions";
 import { constantPublishEnvironments } from "back-end/src/revisions/revisionPublishEnvironments";
 import { canUseRestApiBypassSetting } from "back-end/src/api/features/reviewBypass";
 import {
+  assertNoLockingScheduledDraft,
   buildPatchOps,
   ensureLiveRevisionExists,
 } from "back-end/src/revisions/util";
@@ -198,6 +199,13 @@ export const updateConstant = createApiRequestHandler(updateConstantValidator)(
         via: viaRestSetting
           ? "restApiBypassesReviews"
           : "bypassApprovalPermission",
+      });
+    }
+
+    if (!canBypass) {
+      await assertNoLockingScheduledDraft(req.context, {
+        type: "constant",
+        id: constant.id,
       });
     }
 

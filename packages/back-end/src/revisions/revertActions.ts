@@ -226,6 +226,7 @@ export async function landDirectChange<T>({
       // landing is a publish. Matches `assertCanRevertRevision`'s move check.
       revertedFrom ? "revert" : "publish",
     );
+    // Callers check this before their own side effects; a schedule can land since.
     if (!canBypassLock) {
       await assertNoLockingScheduledDraft(context, {
         type: entityType,
@@ -552,6 +553,12 @@ export async function revertRevision({
   }
 
   const approval = await resolveApproval?.();
+  if (!approval?.canBypass) {
+    await assertNoLockingScheduledDraft(context, {
+      type: entityType,
+      id: entity.id,
+    });
+  }
 
   await assertLandable?.();
 

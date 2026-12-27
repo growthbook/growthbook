@@ -17,7 +17,10 @@ import { createApiRequestHandler } from "back-end/src/util/handler";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import { getAdapter } from "back-end/src/revisions";
 import { canLandArchivedState } from "back-end/src/revisions/archiveTransition";
-import { ensureLiveRevisionExists } from "back-end/src/revisions/util";
+import {
+  assertNoLockingScheduledDraft,
+  ensureLiveRevisionExists,
+} from "back-end/src/revisions/util";
 import { landDirectChange } from "back-end/src/revisions/revertActions";
 import { runGuardedWrite } from "back-end/src/revisions/landingSequence";
 import { dispatchSdkConnectionRevisionEvent } from "back-end/src/services/sdkConnectionRevisionEvents";
@@ -120,6 +123,13 @@ export const putSdkConnection = createApiRequestHandler(
       type: "approval-required",
       outcome: "bypassed",
       via: restBypass ? "restApiBypassesReviews" : "bypassApprovalPermission",
+    });
+  }
+
+  if (!canBypass) {
+    await assertNoLockingScheduledDraft(req.context, {
+      type: "sdk-connection",
+      id: sdkConnection.id,
     });
   }
 

@@ -18,6 +18,7 @@ import { validateListSize } from "back-end/src/routers/saved-group/saved-group.c
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import { getAdapter } from "back-end/src/revisions";
 import {
+  assertNoLockingScheduledDraft,
   buildPatchOps,
   ensureLiveRevisionExists,
 } from "back-end/src/revisions/util";
@@ -260,6 +261,13 @@ export const updateSavedGroup = createApiRequestHandler(
       via: canUseRestApiBypassSetting(req)
         ? "restApiBypassesReviews"
         : "bypassApprovalPermission",
+    });
+  }
+
+  if (!canBypass) {
+    await assertNoLockingScheduledDraft(req.context, {
+      type: "saved-group",
+      id: savedGroup.id,
     });
   }
 

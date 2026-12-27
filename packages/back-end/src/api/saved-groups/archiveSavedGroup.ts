@@ -15,6 +15,7 @@ import { canUseRestApiBypassSetting } from "back-end/src/api/features/reviewBypa
 import { BadRequestError } from "back-end/src/util/errors";
 import { getAdapter } from "back-end/src/revisions";
 import {
+  assertNoLockingScheduledDraft,
   buildPatchOps,
   ensureLiveRevisionExists,
 } from "back-end/src/revisions/util";
@@ -129,6 +130,13 @@ async function setArchivedState(
           archived ? "archive" : "unarchive"
         } it through a draft, or use a role/token with the bypass permission.`,
     );
+  }
+
+  if (!canBypass) {
+    await assertNoLockingScheduledDraft(context, {
+      type: "saved-group",
+      id: savedGroup.id,
+    });
   }
 
   await requireConfirmation(context, {
