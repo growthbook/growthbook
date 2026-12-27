@@ -89,6 +89,9 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
   const [rotatingId, setRotatingId] = useState<string | null>(null);
   // Read from the live list, so a retry sees a rotation whose response was lost.
   const rotating = keys.find((key) => rotatingId && key.id === rotatingId);
+  const pendingName = pendingToggle?.description
+    ? `"${pendingToggle.description}"`
+    : "this key";
   const [rotated, setRotated] = useState<{
     issued: IssuedApiKey;
     isToken: boolean;
@@ -353,8 +356,8 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
           }
           content={
             !pendingToggle.disabled
-              ? `Any request using this key will be rejected until it is re-enabled.`
-              : `This key will immediately start accepting requests again.`
+              ? `Any request using ${pendingName} will be rejected until it is re-enabled.`
+              : `Requests using ${pendingName} will immediately be accepted again, unless it has expired or is blocked for another reason.`
           }
           yesText={!pendingToggle.disabled ? "Disable" : "Enable"}
           color={!pendingToggle.disabled ? "red" : "violet"}
