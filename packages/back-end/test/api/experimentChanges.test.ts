@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
-import type { Request } from "express";
+import request from "supertest";
+import type { Request, Response } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
 import type { ApiKeyInterface } from "shared/types/apikey";
 import type { AuditInterfaceInput } from "shared/types/audit";
@@ -14,6 +15,10 @@ import { ReqContextClass } from "back-end/src/services/context";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import { getFeature, publishRevision } from "back-end/src/models/FeatureModel";
 import { getRevision } from "back-end/src/models/FeatureRevisionModel";
+import {
+  deleteHoldout,
+  updateHoldout,
+} from "back-end/src/routers/holdout/holdout.controller";
 import { getLiveAndBaseRevisionsForFeature } from "back-end/src/services/features";
 import {
   assertCanRunExperimentInAffectedEnvironments,
@@ -200,7 +205,7 @@ async function refRules(status: string) {
 }
 
 describe("applyExperimentChanges", () => {
-  const { isReady } = setupApp();
+  const { app, isReady, setReqContext } = setupApp();
   let context: ReqContextClass;
 
   const storedExperiment = async () => {
@@ -1287,6 +1292,72 @@ describe("applyExperimentChanges", () => {
           });
         },
       );
+
+      const appRequest = (environment: string, body = {}) =>
+        ({
+          params: { id: "hld_changes" },
+          body,
+          organization: {
+            ...org,
+            members: [
+              {
+                id: "u_limited",
+                role: "experimenter",
+                limitAccessByEnvironment: true,
+                environments: [environment],
+              },
+            ],
+          },
+          userId: "u_limited",
+          email: "limited@example.test",
+          name: "Limited",
+          query: {},
+          headers: {},
+        }) as unknown as Parameters<typeof updateHoldout>[0] &
+          Parameters<typeof deleteHoldout>[0];
+      const appResponse = () => {
+        const res = { status: () => res, json: () => res };
+        return res as unknown as Response;
+      };
+
+      it("refuses to cancel a pending transition", async () => {
+        await seed({ withDraft: false });
+        await seedHoldout(pendingStart);
+        const clear = { statusUpdateSchedule: null };
+        const clearOverRest = async (environment: string) => {
+          limitedTo([environment]);
+          setReqContext(context);
+          return request(app)
+            .put("/api/v1/holdouts/hld_changes")
+            .send(clear)
+            .set("Authorization", "Bearer foo");
+        };
+
+        expect((await clearOverRest("staging")).status).toBe(403);
+        await expect(
+          updateHoldout(appRequest("staging", clear), appResponse()),
+        ).rejects.toThrow("permission");
+
+        expect((await clearOverRest("production")).status).toBe(200);
+        // Nothing is pending now, so clearing again changes nothing.
+        expect((await clearOverRest("staging")).status).toBe(200);
+      });
+
+      it("refuses to delete a running holdout", async () => {
+        await seed({ withDraft: false });
+        await seedHoldout();
+        await setExperiment({ status: "running" });
+        const stored = () =>
+          collection("holdouts").countDocuments({ id: "hld_changes" });
+
+        await expect(
+          deleteHoldout(appRequest("staging"), appResponse()),
+        ).rejects.toThrow("permission");
+        expect(await stored()).toBe(1);
+
+        await deleteHoldout(appRequest("production"), appResponse());
+        expect(await stored()).toBe(0);
+      });
 
       it("refuses to put a stopped holdout back to running", async () => {
         await seed({ withDraft: false });

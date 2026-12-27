@@ -120,6 +120,16 @@ export function assertValidHoldoutEnvironments(
   }
 }
 
+// Clearing a schedule cancels a transition only while one is pending.
+export function isHoldoutScheduleChange(
+  holdout: Pick<HoldoutInterface, "nextScheduledStatusUpdate">,
+  scheduleInput: unknown,
+): boolean {
+  return scheduleInput === null
+    ? !!holdout.nextScheduledStatusUpdate
+    : scheduleInput !== undefined;
+}
+
 /**
  * Shared by the REST and UI update paths so the two cannot drift. Update
  * permission is always required, on the destination scope when the Holdout is

@@ -59,6 +59,7 @@ import { ApiRequest } from "back-end/src/util/handler";
 import {
   assertCanRunHoldoutEnvironments,
   assertCanUpdateHoldout,
+  isHoldoutScheduleChange,
   assertValidHoldoutSchedule,
   createHoldoutWithExperiment,
   normalizeHoldoutScheduleUpdates,
@@ -569,7 +570,10 @@ export class HoldoutModel extends BaseClass {
       isTargetingChange: HOLDOUT_API_TARGETING_UPDATE_FIELDS.some(
         (field) => body[field] !== undefined,
       ),
-      isScheduleChange: (body.statusUpdateSchedule ?? null) !== null,
+      isScheduleChange: isHoldoutScheduleChange(
+        holdout,
+        body.statusUpdateSchedule,
+      ),
       isArchiveChange: body.archived !== undefined,
       isRunning: experiment.status === "running",
     });
