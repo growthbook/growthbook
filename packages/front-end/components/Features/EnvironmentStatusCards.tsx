@@ -571,7 +571,7 @@ function Result({
           {
             label: "Reason",
             value: (
-              <Text color="text-high">
+              <Text color="text-mid">
                 {reasonText(status.reason)}
                 {/* isOn() reads null as false, but getFeatureValue() returns
                     the caller's fallback. */}
