@@ -236,7 +236,9 @@ export default function EditExperimentInfoModal({
             <Callout status="warning">
               Moving to a different Project may prevent your linked Feature
               Flags, Visual Changes, and URL Redirects from being sent to users,
-              and could restrict use of some Data Sources and Metrics.
+              and could restrict use of some Data Sources and Metrics. You
+              can&apos;t move an experiment out of a Project that a Population
+              using it is in.
             </Callout>
           ) : null}
         </>

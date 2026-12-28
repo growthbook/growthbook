@@ -82,7 +82,6 @@ export function useExperimentStepSources(
   };
 }
 
-/** Experiments from an earlier request stay usable when a refresh fails. */
 export function getExperimentStepSourcesStatus({
   needed,
   hasLoaded,

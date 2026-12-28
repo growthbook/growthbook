@@ -28,6 +28,7 @@ import {
 import { getExperimentLaunchChecklist } from "back-end/src/models/ExperimentLaunchChecklistModel";
 import {
   assertAutoExperimentsCanStart,
+  assertExperimentProjectChangeAllowed,
   getExperimentById,
   updateExperiment,
 } from "back-end/src/models/ExperimentModel";
@@ -102,6 +103,7 @@ export async function validateExperimentChange({
   changes: Changeset;
 }): Promise<void> {
   assertScheduledStartAllowsChange(experiment, changes);
+  await assertExperimentProjectChangeAllowed(context, experiment, changes);
   if (!customHooksActive(context) || experiment.type === "holdout") return;
 
   const merged = { ...experiment, ...changes };

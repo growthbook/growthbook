@@ -770,7 +770,7 @@ describe("startWarehouseImport", () => {
       expect(
         (await getCollection("savedgroupwarehouseimports").findOne({}))?.error,
       ).toBe(
-        "The phase this Population uses in experiment exp_1 starts on a different date than when the import started. Start a new import.",
+        "The start date of the experiment phase this Population uses changed after the import started. Start a new import.",
       );
       expect(queried).not.toHaveBeenCalled();
     });

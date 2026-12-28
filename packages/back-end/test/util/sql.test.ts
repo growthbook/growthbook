@@ -353,15 +353,18 @@ describe("backend", () => {
       ).toEqual(`AND country = ''US''`);
     });
 
-    it("keeps its escaping helpers out of templates compileSqlTemplate compiles", () => {
-      expect(() =>
-        compileSqlTemplate(
-          `{{gbEscapeVariable experimentId "experimentId"}}`,
-          vars,
-          baseDialect,
-        ),
-      ).toThrow("Unknown helper: gbEscapeVariable.");
-    });
+    it.each(["gbEscapeVariable", "gbEscapeHelperResult"])(
+      "keeps its %s helper out of templates compileSqlTemplate compiles",
+      (helperName) => {
+        expect(() =>
+          compileSqlTemplate(
+            `{{${helperName} experimentId "experimentId"}}`,
+            vars,
+            baseDialect,
+          ),
+        ).toThrow(`Unknown helper: ${helperName}.`);
+      },
+    );
   });
 
   describe("getBaseIdTypeAndJoins", () => {

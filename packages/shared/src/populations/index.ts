@@ -401,5 +401,5 @@ function getPinnedPhaseStartChange(
 ): string | null {
   return resolved.period.startDate.toISOString() === snapshot.phaseStartDate
     ? null
-    : `The phase this Population uses in experiment ${snapshot.source.experimentId} starts on a different date than when the import started.`;
+    : "The start date of the experiment phase this Population uses changed after the import started.";
 }

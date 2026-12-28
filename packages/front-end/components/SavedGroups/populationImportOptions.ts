@@ -166,7 +166,6 @@ export function getPopulationImportOptions({
   return options;
 }
 
-/** `chosenDateRange` is what the user picked, or null if they haven't. */
 export function getImportDateRange(
   rule: ImportDateRangeRule,
   chosenDateRange: ExplorationDateRange | null,

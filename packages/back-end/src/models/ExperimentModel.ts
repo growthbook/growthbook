@@ -1186,6 +1186,19 @@ function toProjectsList(project: string | undefined): string[] {
   return project ? [project] : [];
 }
 
+export async function assertExperimentProjectChangeAllowed(
+  context: ReqContext | ApiReqContext,
+  experiment: ExperimentInterface,
+  changes: Changeset,
+): Promise<void> {
+  if (changes.project === undefined) return;
+  await context.models.populations.assertDependencyProjectsChangeAllowed(
+    "experiment",
+    { id: experiment.id, projects: toProjectsList(experiment.project) },
+    toProjectsList(changes.project),
+  );
+}
+
 export async function updateExperiment({
   context,
   experiment,
@@ -1208,13 +1221,7 @@ export async function updateExperiment({
     return experiment;
   }
 
-  if (changes.project !== undefined) {
-    await context.models.populations.assertDependencyProjectsChangeAllowed(
-      "experiment",
-      { id: experiment.id, projects: toProjectsList(experiment.project) },
-      toProjectsList(changes.project),
-    );
-  }
+  await assertExperimentProjectChangeAllowed(context, experiment, changes);
 
   const allChanges = {
     // The public share uid belongs to the server: a caller can never set it.

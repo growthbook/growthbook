@@ -23,6 +23,7 @@ import {
   getExperimentById,
   updateExperiment,
 } from "back-end/src/models/ExperimentModel";
+import { validateExperimentChange } from "back-end/src/services/experimentChanges/changeExperimentStatus";
 import { cleanupProjectReferences } from "back-end/src/services/projects";
 import { deleteProject } from "back-end/src/routers/project/project.controller";
 import { factTableFactory } from "back-end/test/factories/FactTable.factory";
@@ -602,6 +603,25 @@ describe("Experiment exposure Populations", () => {
       );
       expect((await getExperimentById(adminContext(), EXP_ID))?.project).toBe(
         "prj_a",
+      );
+    });
+
+    it("refuses the move in the check that runs before a save writes anything", async () => {
+      await insertExperiment({ project: "prj_a" });
+      await adminContext().models.populations.create(
+        experimentPopulation(["prj_a"]),
+      );
+      const context = adminContext();
+      const experiment = await getExperimentById(context, EXP_ID);
+
+      await expect(
+        validateExperimentChange({
+          context,
+          experiment: experiment!,
+          changes: { project: "prj_b" },
+        }),
+      ).rejects.toThrow(
+        "A Population that uses this experiment is in a Project the experiment would no longer be in.",
       );
     });
 
