@@ -1381,12 +1381,16 @@ describe("applyExperimentChanges", () => {
           expect((await put({ ...current, name: "Renamed" })).status).toBe(200);
           expect((await storedExperiment()).name).toBe("Renamed");
 
+          const floatError = { holdoutSize: current.holdoutSize - 1e-12 };
+          expect((await put({ ...current, ...floatError })).status).toBe(200);
+
           for (const change of [
             { environments: { production: { enabled: false } } },
             { environments: {} },
             { archived: true },
             { targetingCondition: US },
             { hashAttribute: "deviceId" },
+            { holdoutSize: 0.1, measurementSize: 0.1 },
           ]) {
             expect((await put({ ...current, ...change })).status).toBe(403);
           }

@@ -148,15 +148,25 @@ export function isHoldoutTargetingChange(
   body: Partial<HoldoutTargeting>,
 ): boolean {
   return experiment.phases.some((phase) => {
+    const sizes = getHoldoutSizes(phase);
+    const sentSizes = {
+      holdoutSize: body.holdoutSize ?? sizes.holdoutSize,
+      measurementSize: body.measurementSize ?? sizes.measurementSize,
+    };
+    const proposed = {
+      ...body,
+      ...(isSameHoldoutSizes(sizes, sentSizes) ? sizes : sentSizes),
+    };
     const stored: HoldoutTargeting = {
-      ...getHoldoutSizes(phase),
+      ...sizes,
       hashAttribute: experiment.hashAttribute,
       targetingCondition: phase.condition ?? "",
       savedGroupTargeting: phase.savedGroups ?? [],
     };
     return HOLDOUT_API_TARGETING_UPDATE_FIELDS.some(
       (field) =>
-        body[field] !== undefined && !isEqual(body[field], stored[field]),
+        proposed[field] !== undefined &&
+        !isEqual(proposed[field], stored[field]),
     );
   });
 }
