@@ -262,7 +262,6 @@ export default function KillSwitchModal({
         ) : null}
         <DraftSelectorForChanges
           feature={feature}
-          baseFeature={baseFeature}
           revisionList={revisionList}
           mode={mode}
           setMode={setMode}
