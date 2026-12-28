@@ -41,6 +41,7 @@ process.on("message", async (job: WorkerJob) => {
     result = {
       ok: false,
       error: `Custom hook: ${e instanceof Error ? e.message : String(e)}`,
+      sandboxFailure: true,
       warnings: [],
     };
   }

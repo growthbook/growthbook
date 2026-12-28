@@ -30,6 +30,15 @@ publish and receives revision details without the proposed content, and
 4. **Incremental Changes Only** needs the state before the write as `original`:
    the entity before the change for the first hook; the revision before this
    save for the second, which is live's state for a new draft and at publish.
+   Feature Flag hooks can also read `attributes`, `savedGroups`,
+   `prerequisites`, `dependents` and `dependentExperiments`
+   (`FEATURE_HOOK_CONTEXT_ARGS`). Each is
+   loaded only for a hook whose code names it, and a hook may declare a
+   variable of the same name. Add context this way, not as a new argument of
+   the hook function, which breaks hooks that already use the name. These
+   values cover every Project, so writing a hook that names one takes
+   `manageCustomHooks` for all Projects, whatever the hook's scope
+   (`canWriteHookReadingFlagContext`).
 5. **No secrets reach a hook.** A hook's error or log is shown to people who
    may not be allowed to see them. Leave out keys and signing secrets, and never
    pass a whole revision document: its snapshot carries the entity. Webhook
@@ -47,8 +56,11 @@ publish and receives revision details without the proposed content, and
    stops on errors.
 8. **Run once per change.** A handler that collected hook results as gates
    publishes with `skipHooks: true`, so the engine does not run them again.
-9. **Who manages them:** an entity-scoped hook takes `manageCustomHooks`. A
-   Feature Flag's takes Edit access to that flag instead.
+9. **Who manages them:** an entity-scoped hook takes `manageCustomHooks`.
+   Feature Flags and experiments have their own atom instead
+   (`manageFeatureCustomHooks`, `manageExperimentCustomHooks`), apart from edit
+   access: a hook change is live at once, with no draft or review. The
+   `CustomHooksFullAccess` policy carries all three.
 10. **UI:** the shared `CustomHooksSection` on the entity page's Validation
     tab, with no per-entity layout. Settings → Custom Hooks lists entity-scoped
     hooks and links to that tab.

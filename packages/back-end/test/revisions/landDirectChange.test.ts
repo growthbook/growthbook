@@ -111,6 +111,7 @@ describe("landDirectChange", () => {
       entity,
       patchOps: [],
       bypass: true,
+      canBypassLock: true,
       write: async () => {
         order.push("write");
         return "ok";
@@ -128,6 +129,7 @@ describe("landDirectChange", () => {
       entity,
       patchOps: [],
       bypass: true,
+      canBypassLock: true,
       write: async () => "ok",
     });
 
@@ -148,6 +150,7 @@ describe("landDirectChange", () => {
       entity,
       patchOps: [],
       bypass: true,
+      canBypassLock: true,
       write: async () => "ok",
     });
 
@@ -172,6 +175,7 @@ describe("landDirectChange", () => {
         entity,
         patchOps: [],
         bypass: true,
+        canBypassLock: true,
         write: async () => "ok",
       }),
     ).rejects.toThrow(/superseded/i);
@@ -191,6 +195,7 @@ describe("landDirectChange", () => {
         entity,
         patchOps: [],
         bypass: true,
+        canBypassLock: true,
         write,
       }),
     ).rejects.toBeInstanceOf(ConflictError);
@@ -213,6 +218,7 @@ describe("landDirectChange", () => {
         entity,
         patchOps: [],
         bypass: true,
+        canBypassLock: true,
         write,
       }),
     ).rejects.toBeInstanceOf(ConflictError);
@@ -242,6 +248,7 @@ describe("landDirectChange", () => {
         entity,
         patchOps: [],
         bypass: true,
+        canBypassLock: true,
         changes: { value: "after" },
         // Reports its entity write, then fails in a later step — the shape a
         // Config root-plus-cascade apply has, and the case compensation is for.
@@ -280,6 +287,7 @@ describe("landDirectChange", () => {
         entity,
         patchOps: [],
         bypass: true,
+        canBypassLock: true,
         changes: { value: "after" },
         // Reports its entity write, then fails in a later step — the shape a
         // Config root-plus-cascade apply has, and the case compensation is for.
@@ -306,6 +314,7 @@ describe("landDirectChange", () => {
         entity,
         patchOps: [],
         bypass: true,
+        canBypassLock: true,
         changes: { value: "after" },
         write: async (report) => {
           report({ id: "ent_1", value: "after" });
@@ -330,6 +339,7 @@ describe("landDirectChange", () => {
         entity,
         patchOps: [],
         bypass: true,
+        canBypassLock: true,
         write: async () => {
           throw new Error("write failed");
         },
@@ -360,6 +370,7 @@ describe("landDirectChange", () => {
         entity,
         patchOps: [],
         bypass: true,
+        canBypassLock: true,
         write: async () => {
           throw new Error("the real failure");
         },
@@ -380,6 +391,7 @@ describe("landDirectChange", () => {
         entity,
         patchOps: [],
         bypass: true,
+        canBypassLock: true,
         changes: { value: "after" },
         // Reports its entity write, then fails in a later step — the shape a
         // Config root-plus-cascade apply has, and the case compensation is for.
@@ -407,6 +419,7 @@ describe("landDirectChange", () => {
         entity,
         patchOps: [],
         bypass: true,
+        canBypassLock: true,
         changes: { value: "after" },
         // Never calls `report` — the un-instrumented shape.
         write: async () => {
@@ -443,6 +456,7 @@ describe("landDirectChange", () => {
         entity,
         patchOps: [],
         bypass: true,
+        canBypassLock: true,
         changes: { value: "after" },
         cascade: () => adapterCascade,
         write: async (report) => {
@@ -484,6 +498,7 @@ describe("landDirectChange", () => {
         entity,
         patchOps: [],
         bypass: true,
+        canBypassLock: true,
         changes: { value: "after" },
         cascade: () => [
           { before: { id: "desc_1" }, written: { schema: "after" } },
@@ -517,6 +532,7 @@ describe("landDirectChange", () => {
         entity,
         patchOps: [],
         bypass: true,
+        canBypassLock: true,
         changes: { value: "after" },
         write: async () => {
           throw new LandingConflictError("constant", entity.id);
@@ -547,6 +563,7 @@ describe("landDirectChange", () => {
         entity,
         patchOps: [],
         bypass: true,
+        canBypassLock: true,
         changes: { value: "after" },
         write: jest.fn(),
       }),
@@ -572,6 +589,7 @@ describe("landDirectChange", () => {
         entity,
         patchOps: [],
         bypass: true,
+        canBypassLock: true,
         revertedFrom: "rev_x",
         write: async () => "ok",
       });
@@ -592,6 +610,7 @@ describe("landDirectChange", () => {
         entity,
         patchOps: [],
         bypass: true,
+        canBypassLock: true,
         write: async () => "ok",
       });
       expect(assertCanPublishRevision).toHaveBeenLastCalledWith(

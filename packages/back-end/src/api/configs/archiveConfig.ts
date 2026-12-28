@@ -17,6 +17,7 @@ import {
   BypassedGate,
 } from "back-end/src/revisions/publishGates";
 import {
+  assertNoLockingScheduledDraft,
   buildPatchOps,
   ensureLiveRevisionExists,
 } from "back-end/src/revisions/util";
@@ -164,6 +165,13 @@ async function setArchivedState(
     );
   }
 
+  if (!canBypass) {
+    await assertNoLockingScheduledDraft(context, {
+      type: "config",
+      id: config.id,
+    });
+  }
+
   await requireConfirmation(context, {
     actions: ["config.archive"],
     bypassing: bypassed,
@@ -190,6 +198,7 @@ async function setArchivedState(
     entity: config as unknown as Record<string, unknown> & { id: string },
     patchOps,
     bypass: approvalRequired,
+    canBypassLock: canBypass,
     changes: { archived },
     // Reports what it persisted from inside the write, so compensation can
     // tell "never wrote" from "wrote, then a post-write hook threw".

@@ -280,6 +280,104 @@ describe("Fact Metric API payload normalization", () => {
     },
   );
 
+  describe("legacy metric names", () => {
+    const create = (input: Record<string, unknown>) =>
+      getCreateMetricPropsFromBody(
+        postFactMetricValidator.bodySchema.parse({ name: "Legacy", ...input }),
+        organization,
+        getFactTable,
+      );
+    const bare = { factTableId: factTable.id };
+
+    it("creates a proportion metric from type binomial", async () => {
+      const result = await create({ type: "binomial", numerator: bare });
+      expect(result.metricType).toBe("proportion");
+    });
+
+    it("creates a mean metric on $$count from type count", async () => {
+      const result = await create({ type: "count", numerator: bare });
+      expect(result.metricType).toBe("mean");
+      expect(result.numerator).toMatchObject({
+        column: "$$count",
+        aggregation: "sum",
+      });
+    });
+
+    it("keeps the column sent with type count", async () => {
+      const result = await create({ type: "count", numerator });
+      expect(result.numerator?.column).toBe("value");
+    });
+
+    it("creates a mean metric from type duration with a column", async () => {
+      const result = await create({ type: "duration", numerator });
+      expect(result.metricType).toBe("mean");
+      expect(result.numerator).toMatchObject({
+        column: "value",
+        aggregation: "sum",
+      });
+    });
+
+    it("stores a conversion window from legacy hours", async () => {
+      const result = await create({
+        metricType: "mean",
+        numerator,
+        conversionWindowHours: 72,
+        conversionDelayHours: 24,
+      });
+      expect(result.windowSettings).toEqual({
+        type: "conversion",
+        windowValue: 72,
+        windowUnit: "hours",
+        delayValue: 24,
+        delayUnit: "hours",
+      });
+    });
+
+    it("stores a conversion window from behavior start and end", async () => {
+      const result = await create({
+        metricType: "mean",
+        numerator,
+        behavior: { conversionWindowStart: 24, conversionWindowEnd: 72 },
+      });
+      expect(result.windowSettings).toEqual({
+        type: "conversion",
+        windowValue: 48,
+        windowUnit: "hours",
+        delayValue: 24,
+        delayUnit: "hours",
+      });
+    });
+
+    it("stores percentile capping and inverse from behavior", async () => {
+      const result = await create({
+        metricType: "mean",
+        numerator,
+        behavior: { capping: "percentile", capValue: 0.99, goal: "decrease" },
+      });
+      expect(result.cappingSettings).toMatchObject({
+        type: "percentile",
+        value: 0.99,
+      });
+      expect(result.inverse).toBe(true);
+    });
+
+    it("applies legacy names on update", async () => {
+      const result = await getUpdateFactMetricPropsFromBody(
+        updateFactMetricValidator.bodySchema.parse({
+          goal: "decrease",
+          behavior: { cap: 50 },
+        }),
+        metric,
+        getFactTable,
+      );
+      expect(result.inverse).toBe(true);
+      expect(result.cappingSettings).toMatchObject({
+        type: "absolute",
+        value: 50,
+      });
+    });
+  });
+
   it("rejects invalid bulk input through the conversion shared by dry runs and writes", async () => {
     const parsed = postBulkImportFactsValidator.bodySchema.parse({
       factMetrics: [

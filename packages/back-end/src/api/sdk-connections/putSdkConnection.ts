@@ -17,14 +17,16 @@ import { createApiRequestHandler } from "back-end/src/util/handler";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import { getAdapter } from "back-end/src/revisions";
 import { canLandArchivedState } from "back-end/src/revisions/archiveTransition";
-import { ensureLiveRevisionExists } from "back-end/src/revisions/util";
+import {
+  assertNoLockingScheduledDraft,
+  ensureLiveRevisionExists,
+} from "back-end/src/revisions/util";
 import { landDirectChange } from "back-end/src/revisions/revertActions";
 import { runGuardedWrite } from "back-end/src/revisions/landingSequence";
 import { dispatchSdkConnectionRevisionEvent } from "back-end/src/services/sdkConnectionRevisionEvents";
 import type { BypassedGate } from "back-end/src/revisions/publishGates";
 import { canUseRestApiBypassSetting } from "back-end/src/api/features/reviewBypass";
 import {
-  assertNoLockingScheduledDraft,
   sdkConnectionReviewRules,
   sdkWriteFields,
 } from "back-end/src/services/sdkConnectionApprovals";
@@ -125,7 +127,10 @@ export const putSdkConnection = createApiRequestHandler(
   }
 
   if (!canBypass) {
-    await assertNoLockingScheduledDraft(req.context, sdkConnection.id);
+    await assertNoLockingScheduledDraft(req.context, {
+      type: "sdk-connection",
+      id: sdkConnection.id,
+    });
   }
 
   await runValidateSdkConnectionHooks({
@@ -149,6 +154,7 @@ export const putSdkConnection = createApiRequestHandler(
     },
     patchOps,
     bypass: approvalRequired,
+    canBypassLock: canBypass,
     // With these, a conflict found after the write keeps the revision as the
     // record of the change.
     changes: { sdkConnection: proposedSettings },

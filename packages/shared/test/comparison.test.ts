@@ -2205,7 +2205,7 @@ describe("computeExplorationComparisonPayload", () => {
     endDate: "2023-01-07",
   };
 
-  it("computes big-number percent and table trend rounded to 2 decimals", () => {
+  it("computes the previous period and the table trend", () => {
     const primary = explorationOneRow(110, 10, "2024-01-01");
     const comparison = previous(explorationOneRow(100, 10, "2023-01-01"));
     const config = metricConfig("m1");
@@ -2220,20 +2220,12 @@ describe("computeExplorationComparisonPayload", () => {
     );
 
     expect(out.previousPeriod.startDate).toBe("2023-01-01");
-    expect(out.bigNumberTrends[0]).not.toBeNull();
-    const t = out.bigNumberTrends[0]!;
-    expect(t.currentValue).toBeCloseTo(11, 5);
-    expect(t.previousValue).toBeCloseTo(10, 5);
-    expect(t.pctChangeFraction).toBeCloseTo(0.1, 5);
-    expect(t.pctChangePercent).toBe(10);
-
     expect(out.tableTrendsByRow).toHaveLength(1);
     expect(out.tableTrendsByRow[0]["__metric_0____trend"]).toBe(10);
   });
 
-  it("gives a negative previous value the same trend sign in both places", () => {
-    // A signed denominator would report −50% in the table and +50% on the big
-    // number for the same pair.
+  it("shows a rise from a negative previous value as positive", () => {
+    // A signed denominator would report −50%.
     const primary = explorationOneRow(-50, 10, "2024-01-01");
     const comparison = previous(explorationOneRow(-100, 10, "2023-01-01"));
     const config = metricConfig("m1");
@@ -2247,7 +2239,6 @@ describe("computeExplorationComparisonPayload", () => {
       "calendarYearOverYear",
     );
 
-    expect(out.bigNumberTrends[0]!.pctChangePercent).toBe(50);
     expect(out.tableTrendsByRow[0]["__metric_0____trend"]).toBe(50);
   });
 
@@ -2349,7 +2340,6 @@ describe("computeExplorationComparisonPayload", () => {
       "calendarYearOverYear",
     );
 
-    expect(out.bigNumberTrends[0]).not.toBeNull();
     // 1/2 vs 1/4
     expect(out.tableTrendsByRow).toEqual([{ __metric_0_value____trend: 100 }]);
   });
@@ -2421,12 +2411,9 @@ describe("computeExplorationComparisonPayload", () => {
     expect(
       out.exploration?.result.rows.every((r) => r.values[0]?.numerator === 0),
     ).toBe(true);
-    // Previous period is all zeros, so the percent change is undefined
-    // (division by zero) and the trend must be null rather than "0% / no change".
-    expect(out.bigNumberTrends[0]).toBeNull();
   });
 
-  it("returns a null big-number trend when the previous value is zero", () => {
+  it("returns a null table trend when the previous value is zero", () => {
     const primary = explorationOneRow(50, 10, "2024-01-01");
     const comparison = previous(explorationOneRow(0, 10, "2023-01-01"));
     const config = metricConfig("m1");
@@ -2440,7 +2427,7 @@ describe("computeExplorationComparisonPayload", () => {
       "calendarYearOverYear",
     );
 
-    expect(out.bigNumberTrends[0]).toBeNull();
+    expect(out.tableTrendsByRow[0]["__metric_0____trend"]).toBeNull();
   });
 
   it("pairs categorical rows by dimension key, not sort position, for tableTrendsByRow", () => {

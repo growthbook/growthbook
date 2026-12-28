@@ -332,16 +332,16 @@ def reduce_dimensionality(
             dimension.rows["dimension"] = "(other)"
             current.total_units += dimension.total_units
             current.total_sub_units += dimension.total_sub_units
-            rows = list(dimension.iter_rows()) if combine_strata else None
-            for v in range(num_variations):
-                prefix = f"v{v}" if v > 0 else "baseline"
-                if rows is not None:
+            if combine_strata:
+                rows = list(dimension.iter_rows())
+                for v in range(num_variations):
+                    prefix = f"v{v}" if v > 0 else "baseline"
                     for row in rows:
                         for col in SUM_COLS:
                             key = f"{prefix}_{col}"
                             current.rows[key] += row[key]
-                else:
-                    current.rows = pd.concat([current.data, dimension.data])
+            else:
+                current.rows = pd.concat([current.data, dimension.data])
     # TODO: test that dimension with 21 values collapses correctly
     return new_metric_data
 

@@ -1,4 +1,8 @@
-import { RESERVED_ROLE_IDS, getRoleDisplayName } from "shared/permissions";
+import {
+  API_KEY_ROLE_IDS,
+  RESERVED_ROLE_IDS,
+  getRoleDisplayName,
+} from "shared/permissions";
 import { useUser } from "@/services/UserContext";
 import useOrgLimits from "@/hooks/useOrgLimits";
 import { GroupedValue, SingleValue } from "@/components/Forms/SelectField";
@@ -6,9 +10,11 @@ import { GroupedValue, SingleValue } from "@/components/Forms/SelectField";
 export default function useRoleOptions({
   includeAdminRole = false,
   includeProjectAdminRole = false,
+  includeApiKeyRoles = false,
 }: {
   includeAdminRole?: boolean;
   includeProjectAdminRole?: boolean;
+  includeApiKeyRoles?: boolean;
 } = {}): SingleValue[] | GroupedValue[] {
   const { roles, hasCommercialFeature, organization } = useUser();
   const { orgSupportsRoles } = useOrgLimits();
@@ -27,6 +33,13 @@ export default function useRoleOptions({
   if (!includeProjectAdminRole || !hasCommercialFeature("project-admin-role")) {
     roleOptions = roleOptions.filter((r) => r.id !== "gbDefault_projectAdmin");
   }
+  // Like admin, SCIM is organization-wide, so it does nothing on a Project.
+  if (!includeAdminRole || !hasCommercialFeature("scim")) {
+    roleOptions = roleOptions.filter((r) => r.id !== "gbDefault_scim");
+  }
+  if (!includeApiKeyRoles) {
+    roleOptions = roleOptions.filter((r) => !API_KEY_ROLE_IDS.includes(r.id));
+  }
   if (hasCustomRolesFeature && deactivatedRoles.length) {
     roleOptions = roleOptions.filter((r) => !deactivatedRoles.includes(r.id));
   }
@@ -35,6 +48,7 @@ export default function useRoleOptions({
   }
 
   const standard: SingleValue[] = [];
+  const apiKeyOnly: SingleValue[] = [];
   const custom: SingleValue[] = [];
 
   roleOptions.forEach((r) => {
@@ -42,17 +56,20 @@ export default function useRoleOptions({
       label: getRoleDisplayName(r.id, organization),
       value: r.id,
     };
-    if (RESERVED_ROLE_IDS.includes(r.id)) {
+    if (API_KEY_ROLE_IDS.includes(r.id)) {
+      apiKeyOnly.push(option);
+    } else if (RESERVED_ROLE_IDS.includes(r.id)) {
       standard.push(option);
     } else if (hasCustomRolesFeature) {
       custom.push(option);
     }
   });
 
-  return standard.length && custom.length
-    ? [
-        { label: "Standard", options: standard },
-        { label: "Custom", options: custom },
-      ]
-    : [...standard, ...custom];
+  const groups = [
+    { label: "API keys only", options: apiKeyOnly },
+    { label: "Standard", options: standard },
+    { label: "Custom", options: custom },
+  ].filter((group) => group.options.length);
+
+  return groups.length > 1 ? groups : groups.flatMap((group) => group.options);
 }

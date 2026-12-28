@@ -263,6 +263,18 @@ export async function _dangerousCountSDKConnectionsByOrganization(
   return SDKConnectionModel.countDocuments({ organization });
 }
 
+// Not filtered by the caller's project read access: it describes the whole org.
+export async function hasConnectedSDKConnection(
+  context: ReqContext | ApiReqContext,
+): Promise<boolean> {
+  const connected = await SDKConnectionModel.exists({
+    organization: context.org.id,
+    connected: true,
+    archived: { $ne: true },
+  });
+  return connected !== null;
+}
+
 // Not filtered by the caller's project read access: used as a referential
 // integrity check before an environment is removed.
 export async function countSDKConnectionsByEnvironment(
