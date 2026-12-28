@@ -303,6 +303,7 @@ export default function DashboardBuilderView({
     }
   };
   const editDraft = (op: DashboardDraftOpInput) => draftCall("/ops", op);
+  const refusedReload = useRef(false);
   // Whole-content saves, one at a time, each from the draft the last one left.
   // A function builds the save from the blocks the saves ahead of it left.
   const saveContent = (
@@ -311,6 +312,7 @@ export default function DashboardBuilderView({
       | ((blocks: typeof content.blocks) => UpdateDashboardArgs["data"]),
   ) => {
     const save = saveQueue.current.then(async () => {
+      refusedReload.current = false;
       const data =
         typeof next === "function" ? next(draftBlocks.current) : next;
       const res = await apiCall<{ draft: DashboardVersionInterface }>(
@@ -332,7 +334,12 @@ export default function DashboardBuilderView({
       await mutateDraft({ draft: res.draft }, { revalidate: false });
     });
     // A refused save reloads the draft, so the next try starts from what it holds now.
-    saveQueue.current = save.catch(() => mutateDraft()).catch(() => undefined);
+    saveQueue.current = save
+      .catch(() => {
+        refusedReload.current = true;
+        return mutateDraft();
+      })
+      .catch(() => undefined);
     return save;
   };
 
@@ -348,8 +355,11 @@ export default function DashboardBuilderView({
     lastContent.current = content;
     // New results alone are no step, and neither is the undo's own save.
     if (!before || !diffDashboardContent(before, content).length) return;
-    if (undoing.current) undoing.current = false;
-    else setUndoSteps((steps) => [...steps.slice(-19), before]);
+    // What a refused save's reload brings in is someone else's change, not one of this page's to undo.
+    if (undoing.current || refusedReload.current) {
+      undoing.current = false;
+      refusedReload.current = false;
+    } else setUndoSteps((steps) => [...steps.slice(-19), before]);
   }, [content, draftData]);
   const undo = async () => {
     const step = undoSteps[undoSteps.length - 1];

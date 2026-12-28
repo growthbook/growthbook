@@ -5,6 +5,7 @@ import {
   DashboardVersionContent,
   DashboardVersionSetting,
 } from "../validators/dashboard-version";
+import { DASHBOARD_BLOCK_RESULT_KEYS } from "../../revisions/helpers";
 
 export function applyDashboardDraftOp(
   content: DashboardVersionContent,
@@ -69,14 +70,7 @@ export function blockLabel(block: {
     : line;
 }
 
-const NOT_CONTENT = [
-  "layout",
-  "snapshotId",
-  "explorerAnalysisId",
-  "comparisonExplorerAnalysisId",
-  "metricAnalysisId",
-  "comparisonMetricAnalysisId",
-];
+const NOT_CONTENT = ["layout", ...DASHBOARD_BLOCK_RESULT_KEYS];
 
 // What a reader would notice between two versions, in display order.
 export function diffDashboardContent(

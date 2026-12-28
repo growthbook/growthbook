@@ -117,6 +117,7 @@ export const dashboardAdapter: EntityRevisionAdapter<DashboardInterface> = {
     changes: Record<string, unknown>,
     options?: {
       guarded?: boolean;
+      isCompensation?: boolean;
       onPersisted?: (result: ApplyChangesResult) => void;
     },
   ): Promise<ApplyChangesResult> {
@@ -135,6 +136,10 @@ export const dashboardAdapter: EntityRevisionAdapter<DashboardInterface> = {
       ),
       // The first publish is what makes a dashboard visible to others.
       ...(entity.isDraft ? { isDraft: false } : {}),
+      // A first publish that failed after this write is taken back with it.
+      ...(options?.isCompensation && changes.isDraft === true
+        ? { isDraft: true }
+        : {}),
     };
     const persistedKeys = Object.keys(updates);
     if (!persistedKeys.length) {

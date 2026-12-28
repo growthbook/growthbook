@@ -782,6 +782,18 @@ export default function DashboardWorkspace({
               submit={(blockOverride) => {
                 const blockToSubmit =
                   blockOverride ?? stagedInsert?.block ?? stagedEditBlock;
+                // The page reloads the draft after a save it refuses; the block goes back in the panel to save again.
+                const reopen = () => {
+                  if (!builderOn || !blockToSubmit) return;
+                  setBlocks(blocks);
+                  if (stagedInsert) {
+                    setStagedInsert({ ...stagedInsert, block: blockToSubmit });
+                  } else {
+                    setEditingBlockIndex(editingBlockIndex);
+                    setStagedEditBlock(blockToSubmit);
+                    setStagedLayouts(stagedLayouts);
+                  }
+                };
                 if (stagedInsert && isDefined(blockToSubmit)) {
                   setBlocksAndSubmit(
                     insertBlockAtIndex(
@@ -790,7 +802,7 @@ export default function DashboardWorkspace({
                       stagedInsert.index,
                       stagedInsert.placement,
                     ),
-                  );
+                  ).catch(reopen);
                 } else if (
                   isDefined(editingBlockIndex) &&
                   isDefined(blockToSubmit)
@@ -799,7 +811,7 @@ export default function DashboardWorkspace({
                     blocksWithStagedEdit.map((block, i) =>
                       i === editingBlockIndex ? blockToSubmit : block,
                     ),
-                  );
+                  ).catch(reopen);
                 }
                 clearEditingState();
               }}

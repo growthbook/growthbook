@@ -1666,6 +1666,21 @@ describe("mergeNestedBranch on a dashboard's blocks", () => {
     });
   });
 
+  it("does not count the date window a refresh moves on a metric block", () => {
+    const dated = (startDate: string, extra = {}) =>
+      block({ analysisSettings: { lookbackDays: 30, startDate }, ...extra });
+    const edited = dated("2026-01-01", { title: "Sign-ups" });
+    expect(
+      mergeNestedBranch(
+        "blocks",
+        [dated("2026-01-01")],
+        [dated("2026-02-01")],
+        [edited],
+        "proposed",
+      ),
+    ).toEqual({ merged: [edited], conflicts: [] });
+  });
+
   it("lets live's edit win over a draft that only holds newer results", () => {
     const live = block({ title: "Sign-ups" });
     expect(merge(live, block({ snapshotId: "snp_2" }))).toEqual({

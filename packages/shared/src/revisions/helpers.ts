@@ -719,13 +719,15 @@ export const DASHBOARD_REVISION_FIELDS = [
 ] as const;
 
 // Keys of a branch's items that live rewrites by itself, so they never count as a live change.
-// A dashboard block's result ids change on every refresh of the live dashboard.
+// A refresh of the live dashboard writes a block's result ids, and a metric block's date window.
 export const DASHBOARD_BLOCK_RESULT_KEYS = [
   "snapshotId",
   "explorerAnalysisId",
   "comparisonExplorerAnalysisId",
   "metricAnalysisId",
   "comparisonMetricAnalysisId",
+  "analysisSettings.startDate",
+  "analysisSettings.endDate",
 ];
 // A dashboard less the results a refresh writes into its blocks, which are no edit.
 export const withoutDashboardResults = <T extends { blocks?: object[] }>(

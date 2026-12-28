@@ -1,3 +1,4 @@
+import omit from "lodash/omit";
 import mongoose from "mongoose";
 import type { Request } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
@@ -13,6 +14,7 @@ import {
   saveDashboardDraftContent,
 } from "back-end/src/enterprise/services/dashboardVersions";
 import { reviewAuthorityOnRow } from "back-end/src/revisions/revisionAuthority";
+import { dashboardAdapter } from "back-end/src/revisions/adapters/dashboard.adapter";
 import { createOrUpdateRevision } from "back-end/src/revisions/util";
 import { setupApp } from "../api/api.setup";
 
@@ -219,6 +221,17 @@ describe("dashboard drafts as revisions", () => {
     expect(await getDashboardDraft(alice, DASH_ID)).toBeNull();
   });
 
+  it("takes a failed first publish's visibility back along with its content", async () => {
+    await insertDashboard({ title: "Published" });
+    await dashboardAdapter.applyChanges(
+      contextFor(ALICE),
+      await live(),
+      { title: "Dash", isDraft: true },
+      { isCompensation: true },
+    );
+    expect(await live()).toMatchObject({ title: "Dash", isDraft: true });
+  });
+
   it("logs a run of one person's edits once", async () => {
     await insertDashboard();
     const alice = contextFor(ALICE);
@@ -315,6 +328,50 @@ describe("dashboard drafts as revisions", () => {
       alice,
       DASH_ID,
       { blocks: [...mine, block("blk_more")] },
+      opened.dateUpdated,
+    );
+    expect(ids(saved.content.blocks)).toContain("blk_more");
+  });
+
+  it("accepts a save after a refresh moves a metric block's date window", async () => {
+    const window = (start: string) => ({
+      userIdType: "user_id",
+      lookbackDays: 30,
+      startDate: new Date(start),
+      endDate: new Date(),
+      populationType: "factTable",
+      populationId: null,
+    });
+    const metric = {
+      ...omit(published, "content"),
+      type: "metric-explorer",
+      factMetricId: "fact__rev",
+      visualizationType: "bigNumber",
+      valueType: "sum",
+      metricAnalysisId: "man_1",
+      analysisSettings: window("2026-01-01"),
+    };
+    await insertDashboard({ blocks: [metric] });
+    const alice = contextFor(ALICE);
+    const mine = [metric as unknown as DashboardBlockInterface];
+    const opened = await saveDashboardDraftContent(alice, DASH_ID, {
+      blocks: [...mine, block("blk_alice")],
+    });
+    await mongoose.connection.collection("dashboards").updateOne(
+      { id: DASH_ID },
+      {
+        $set: {
+          "blocks.0.metricAnalysisId": "man_2",
+          "blocks.0.analysisSettings": window("2026-02-01"),
+          dateUpdated: new Date(Date.now() + 1000),
+        },
+      },
+    );
+
+    const saved = await saveDashboardDraftContent(
+      alice,
+      DASH_ID,
+      { blocks: [...mine, block("blk_alice"), block("blk_more")] },
       opened.dateUpdated,
     );
     expect(ids(saved.content.blocks)).toContain("blk_more");
