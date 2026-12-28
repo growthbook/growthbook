@@ -30,6 +30,7 @@ import {
   ManagedWarehousePendingError,
 } from "shared/util";
 import { QueryType, RunQueryMetadata } from "shared/types/query";
+import { testQueryTypeValidator } from "shared/validators";
 import { decryptDataSourceParams } from "back-end/src/services/datasource";
 import { createGuardedAgent } from "back-end/src/util/egressGuard";
 import { getHost } from "back-end/src/util/sql";
@@ -53,7 +54,11 @@ const CLICKHOUSE_MEMORY_LIMIT_EXCEEDED_CODE = "241";
 
 // These run customer SQL only to inspect it, so one must not exhaust a replica other customers share.
 const MEMORY_CAPPED_QUERY_TYPES: QueryType[] = [
+  ...testQueryTypeValidator.options,
+  "dimensionValidation",
+  "exposureQueryValidation",
   "factTableValidation",
+  "featureUsageQueryValidation",
   "columnTopValues",
 ];
 const CAPPED_QUERY_MAX_MEMORY_BYTES = String(8 * 1024 ** 3);

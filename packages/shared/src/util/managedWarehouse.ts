@@ -15,7 +15,10 @@ import type {
   FactTableColumnType,
   JSONColumnFields,
 } from "shared/types/fact-table";
-import { MANAGED_WAREHOUSE_EVENTS_FACT_TABLE_ID } from "../constants";
+import {
+  MANAGED_WAREHOUSE_EVENTS_FACT_TABLE_ID,
+  MANAGED_WAREHOUSE_MAX_TOP_VALUES_LOOKBACK_DAYS,
+} from "../constants";
 
 /**
  * Managed Warehouse derived tables that can be recreated using the license
@@ -122,6 +125,15 @@ export function isManagedWarehouse(
   datasource: Pick<DataSourceInterface, "type">,
 ): boolean {
   return datasource.type === "growthbook_clickhouse";
+}
+
+export function limitTopValuesLookbackDays(
+  datasource: Pick<DataSourceInterface, "type">,
+  days: number,
+): number {
+  return isManagedWarehouse(datasource)
+    ? Math.min(days, MANAGED_WAREHOUSE_MAX_TOP_VALUES_LOOKBACK_DAYS)
+    : days;
 }
 
 /**

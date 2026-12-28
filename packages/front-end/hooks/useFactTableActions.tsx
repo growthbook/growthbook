@@ -3,14 +3,13 @@ import { useRouter } from "next/router";
 import { IconButton } from "@radix-ui/themes";
 import { PiDotsThreeVerticalBold } from "react-icons/pi";
 import { FactTableInterface } from "shared/types/fact-table";
-import { DEFAULT_TOP_VALUES_LOOKBACK_VALUE } from "shared/settings";
 import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
 import { getAutoSliceUpdateFrequencyText } from "@/services/env";
-import useOrgSettings from "@/hooks/useOrgSettings";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { FactTablePageData } from "@/hooks/useFactTableDetailsPage";
+import { useTopValuesLookbackDays } from "@/components/FactTables/ColumnValues";
 import NewFactTableModal from "@/components/FactTables/NewFactTableModal";
 import AggregatedFactTableSettingsModal from "@/components/FactTables/AggregatedFactTableSettingsModal";
 import OfficialResourceModal from "@/components/OfficialResourceModal";
@@ -34,9 +33,7 @@ export default function useFactTableActions(page: FactTablePageData) {
   const { mutateDefinitions } = useDefinitions();
   const { hasCommercialFeature } = useUser();
   const permissionsUtil = usePermissionsUtil();
-  const topValuesLookbackDays =
-    useOrgSettings().topValuesLookbackValue ??
-    DEFAULT_TOP_VALUES_LOOKBACK_VALUE;
+  const topValuesLookbackDays = useTopValuesLookbackDays(factTable.datasource);
 
   const [dialog, setDialog] = useState<Dialog>(null);
   const [duplicate, setDuplicate] = useState<FactTableInterface | null>(null);

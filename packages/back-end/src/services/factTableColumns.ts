@@ -12,6 +12,7 @@ import {
 } from "shared/constants";
 import {
   isManagedWarehouse,
+  limitTopValuesLookbackDays,
   withManagedWarehouseColumnPresets,
 } from "shared/util";
 import { OrganizationSettings } from "shared/types/organization";
@@ -206,11 +207,14 @@ export async function runColumnsTopValueCountsQuery(
     factTable,
     columns,
     limit: options?.limit ?? primaryLimit,
-    lookbackDays: getTopValuesLookbackDays(
-      context.org.settings?.topValuesLookbackValue ??
-        DEFAULT_TOP_VALUES_LOOKBACK_VALUE,
-      context.org.settings?.topValuesLookbackUnit ??
-        DEFAULT_TOP_VALUES_LOOKBACK_UNIT,
+    lookbackDays: limitTopValuesLookbackDays(
+      datasource,
+      getTopValuesLookbackDays(
+        context.org.settings?.topValuesLookbackValue ??
+          DEFAULT_TOP_VALUES_LOOKBACK_VALUE,
+        context.org.settings?.topValuesLookbackUnit ??
+          DEFAULT_TOP_VALUES_LOOKBACK_UNIT,
+      ),
     ),
     maxValueLength: MAX_TOP_VALUE_LENGTH,
     searchTerm: options?.searchTerm,

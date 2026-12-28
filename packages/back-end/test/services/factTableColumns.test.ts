@@ -294,6 +294,8 @@ describe("runColumnsTopValueCountsQuery", () => {
     getSourceIntegrationObjectMock.mockReturnValue(integration);
     return {
       runColumnsTopValuesQuery,
+      lookbackDays: () =>
+        getColumnsTopValuesQuery.mock.calls.map(([args]) => args.lookbackDays),
       queriedColumns: () =>
         getColumnsTopValuesQuery.mock.calls.map(([args]) =>
           args.columns.map((c: ColumnInterface) => c.column),
@@ -323,6 +325,29 @@ describe("runColumnsTopValueCountsQuery", () => {
     );
     expect(result).toEqual({ country: [{ value: "US", count: 3 }] });
   });
+  it.each([
+    { type: "growthbook_clickhouse", setting: undefined, expected: 7 },
+    { type: "growthbook_clickhouse", setting: 30, expected: 7 },
+    { type: "growthbook_clickhouse", setting: 3, expected: 3 },
+    { type: "clickhouse", setting: 30, expected: 30 },
+  ])(
+    "scans $expected days on $type when the setting is $setting",
+    async ({ type, setting, expected }) => {
+      const { lookbackDays } = stubWarehouse();
+
+      await runColumnsTopValueCountsQuery(
+        {
+          ...context,
+          org: { settings: { topValuesLookbackValue: setting } },
+        } as ReqContext,
+        { type } as DataSourceInterface,
+        factTable,
+        [makeCol("country")],
+      );
+
+      expect(lookbackDays()).toEqual([expected]);
+    },
+  );
   it("never queries a column that turns top values off", async () => {
     const { queriedColumns } = stubWarehouse();
     const ip = makeCol("ip", { disableTopValues: true });

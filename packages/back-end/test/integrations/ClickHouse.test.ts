@@ -476,6 +476,7 @@ describe("ClickHouse query memory cap", () => {
   it.each<[DataSourceType, QueryType, string | undefined]>([
     ["growthbook_clickhouse", "factTableValidation", "8589934592"],
     ["growthbook_clickhouse", "columnTopValues", "8589934592"],
+    ["growthbook_clickhouse", "factTableTest", "8589934592"],
     ["growthbook_clickhouse", "experimentResults", undefined],
     ["clickhouse", "factTableValidation", undefined],
   ])("on %s, sets %s's cap to %s", async (type, queryType, expected) => {
