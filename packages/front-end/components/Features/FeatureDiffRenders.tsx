@@ -1923,7 +1923,7 @@ function EnvEnabledIndicator({
 }) {
   // Teal, not green, beside approval verdicts: a green check reads as one.
   const onColor = besideApprovals ? "var(--teal-10)" : featureStatusColors.on;
-  const color = enabled ? onColor : featureStatusColors.off;
+  const color = enabled ? onColor : featureStatusColors.offMuted;
   const label = enabled ? "On" : "Off";
   const Icon = enabled ? PiCheckCircleFill : PiXCircleFill;
   return (
