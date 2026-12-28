@@ -763,6 +763,20 @@ describe("importing utils", () => {
           ],
         } as unknown as LDListFeatureFlagsResponse,
         "prj_xyz987",
+        [
+          {
+            id: "grp_first",
+            groupName: "seg-1",
+            type: "list",
+            attributeKey: "id",
+          },
+          {
+            id: "grp_second",
+            groupName: "seg-2",
+            type: "list",
+            attributeKey: "id",
+          },
+        ],
       );
 
       const ruleIds0 = result?.[0]?.rules
@@ -869,7 +883,7 @@ describe("importing utils", () => {
               type: "experiment",
               condition: JSON.stringify({
                 id: {
-                  $inGroup: "seg-1",
+                  $inGroup: "grp_first",
                 },
               }),
               hashAttribute: "id",
@@ -902,7 +916,7 @@ describe("importing utils", () => {
               condition: JSON.stringify({
                 $not: {
                   id: {
-                    $inGroup: "seg-2",
+                    $inGroup: "grp_second",
                   },
                 },
               }),
@@ -1239,6 +1253,56 @@ describe("importing utils", () => {
             },
           ],
         }) as unknown as LDListFeatureFlagsResponse;
+
+      const segmentPayload = () => {
+        const data = mkMultiEnvPayload();
+        data.items[0].environments.production.rules = [
+          {
+            variation: 0,
+            clauses: [
+              {
+                attribute: "segmentMatch",
+                op: "segmentMatch",
+                values: ["internal-users"],
+                negate: false,
+              },
+            ],
+          },
+        ];
+        return data;
+      };
+
+      it("targets the saved group ID for a LaunchDarkly segment", () => {
+        const [feature] = transformLDFeatureFlagToGBFeature(
+          segmentPayload(),
+          "prj_test",
+          [
+            {
+              id: "grp_internal",
+              groupName: "internal-users",
+              type: "list",
+              attributeKey: "id",
+            },
+          ],
+        );
+        expect(feature.rules).toContainEqual(
+          expect.objectContaining({
+            condition: JSON.stringify({ id: { $inGroup: "grp_internal" } }),
+          }),
+        );
+      });
+
+      it("rejects the feature when a segment only matches an incompatible group", () => {
+        expect(() =>
+          transformLDFeatureFlagToGBFeature(segmentPayload(), "prj_test", [
+            {
+              id: "grp_email",
+              groupName: "internal-users",
+              type: "condition",
+            },
+          ]),
+        ).toThrow(/internal-users/);
+      });
 
       it("emits no per-env rules key on environmentSettings", () => {
         const [result] = transformLDFeatureFlagToGBFeature(

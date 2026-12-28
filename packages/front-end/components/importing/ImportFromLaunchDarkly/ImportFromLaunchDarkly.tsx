@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { SavedGroupForDefinitions } from "shared/types/saved-group";
 import { ProjectInterface } from "shared/types/project";
 import PQueue from "p-queue";
 import { FeatureInterface } from "shared/types/feature";
@@ -139,6 +140,7 @@ async function buildImportedData(
   existingProjects: Map<string, ProjectInterface>,
   existingEnvs: Set<string>,
   features: FeatureInterface[],
+  savedGroups: SavedGroupForDefinitions[],
   callback: (data: ImportData) => void,
   useBackendProxy: boolean = false,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -215,6 +217,12 @@ async function buildImportedData(
   }
 
   projects.map((p) => {
+    const projectGroups = savedGroups.filter(
+      (group) =>
+        !group.projects?.length ||
+        (p.project?.id && group.projects.includes(p.project.id)),
+    );
+
     // Get environments for each project
     queue.add(async () => {
       try {
@@ -278,6 +286,7 @@ async function buildImportedData(
                   def,
                   p.key,
                   featureVarMap,
+                  projectGroups,
                 );
 
                 // Check if anything substantial has changed
@@ -681,7 +690,7 @@ export default function ImportFromLaunchDarkly() {
   const { features, mutate: mutateFeatures } = useFeaturesList({
     useCurrentProject: false,
   });
-  const { projects, mutateDefinitions } = useDefinitions();
+  const { projects, savedGroups, mutateDefinitions } = useDefinitions();
   const environments = useEnvironments();
   const { refreshOrganization } = useUser();
 
@@ -764,6 +773,7 @@ export default function ImportFromLaunchDarkly() {
                     existingProjects,
                     existingEnvironments,
                     features,
+                    savedGroups,
                     (d) => setData(d),
                     isCloud() ? false : useBackendProxy,
                     apiCall,
