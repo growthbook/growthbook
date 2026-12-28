@@ -313,6 +313,7 @@ describe("_createSafeRolloutSnapshot", () => {
     const create = jest.fn();
     const context = {
       org: { id: "org_1", settings: {} },
+      permissions: { canCreateExperimentSnapshot: () => true },
       models: {
         metricGroups: { getAll: jest.fn().mockResolvedValue([]) },
         safeRollout: { update },

@@ -11,6 +11,7 @@ import {
 import {
   getPopulationSourceExperimentIds,
   hasPopulationSourceType,
+  splitPopulationStepsByType,
 } from "shared/populations";
 import { pick } from "lodash";
 import {
@@ -487,8 +488,8 @@ export async function runProductAnalyticsExploration(
         "Population previews can only be grouped by date",
       );
     }
-    const { factTables } = await context.models.populations.loadDependencies(
-      dataset.steps,
+    const factTables = await context.models.populations.loadFactTables(
+      splitPopulationStepsByType(dataset.steps).factTable,
     );
     factTables.forEach((ft) => factTableMap.set(ft.id, ft));
   } else {

@@ -63,6 +63,7 @@ import {
   listRemoteSavedGroupUploads,
 } from "back-end/src/services/remoteSavedGroups";
 import {
+  assertNoLockingScheduledDraft,
   isRevisionRequired,
   createOrUpdateRevision,
   buildPatchOps,
@@ -369,6 +370,18 @@ const mutateSavedGroupItems =
       )
     ) {
       context.permissions.throwPermissionError();
+    }
+    if (
+      !approvalRequired &&
+      !getAdapter("saved-group").canBypassApproval(
+        context,
+        savedGroup as unknown as Record<string, unknown>,
+      )
+    ) {
+      await assertNoLockingScheduledDraft(context, {
+        type: "saved-group",
+        id: savedGroup.id,
+      });
     }
 
     await ensureLiveRevisionExists(
@@ -1024,6 +1037,12 @@ export const putSavedGroup = async (
   // revision is written, so a caller without the atom doesn't leave one behind.
   if (wantsMerge && bypassApproval && approvalRequired && !canBypass) {
     context.permissions.throwPermissionError();
+  }
+  if (willPublish && !canBypass) {
+    await assertNoLockingScheduledDraft(context, {
+      type: "saved-group",
+      id: savedGroup.id,
+    });
   }
 
   // autoPublish is the "metadata-only shortcut": it lets non-admins publish

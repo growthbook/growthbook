@@ -81,6 +81,8 @@ export const putApiKeyDisabledValidator = z.strictObject({
 export const postApiKeyRotateValidator = z.strictObject({
   // 0 revokes the old secret immediately.
   gracePeriodHours: z.number().int().min(0).max(MAX_ROTATION_GRACE_HOURS),
+  // Must match the stored value while that secret still works, since this ends it.
+  knownPreviousKeyExpiresAt: z.string().nullable().optional(),
 });
 
 // These three validators' fields go into database filters, where an object

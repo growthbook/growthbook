@@ -335,7 +335,14 @@ export const entityEvents = {
   comment: ["create", "update", "delete"],
   "sdk-connection": ["create", "update", "delete"],
   user: ["create", "update", "delete", "invite"],
-  organization: ["create", "update", "delete", "disable", "enable"],
+  organization: [
+    "create",
+    "update",
+    "delete",
+    "disable",
+    "enable",
+    "clearAIData",
+  ],
   apiKey: [
     "create",
     "update",

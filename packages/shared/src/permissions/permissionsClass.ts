@@ -169,6 +169,10 @@ export class Permissions {
     return this.checkGlobalPermission("manageTeam");
   };
 
+  public canUseScim = (): boolean => {
+    return this.checkGlobalPermission("manageScim");
+  };
+
   public canCreateMetricGroup = (): boolean => {
     return this.checkGlobalPermission("createMetricGroups");
   };
@@ -935,6 +939,15 @@ export class Permissions {
     return this.checkProjectFilterPermission(
       { projects: idea.project ? [idea.project] : [] },
       "createIdeas",
+    );
+  };
+
+  public canManageCodeRefs = (
+    feature: Pick<FeatureInterface, "project">,
+  ): boolean => {
+    return this.checkProjectFilterPermission(
+      { projects: feature.project ? [feature.project] : [] },
+      "manageCodeRefs",
     );
   };
 

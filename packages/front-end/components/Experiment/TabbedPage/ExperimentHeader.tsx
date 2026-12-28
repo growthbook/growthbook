@@ -64,6 +64,9 @@ import SelectField from "@/components/Forms/SelectField";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import HelperText from "@/ui/HelperText";
 import { useRunningExperimentStatus } from "@/hooks/useExperimentStatusIndicator";
+import useCanChangeHoldoutServing, {
+  HOLDOUT_SERVING_BLOCKED_REASON,
+} from "@/hooks/useCanChangeHoldoutServing";
 import StartHoldoutModal from "@/components/Experiment/TabbedPage/StartHoldoutModal";
 import PhaseSelector from "@/components/Experiment/PhaseSelector";
 import TemplateForm from "@/components/Experiment/Templates/TemplateForm";
@@ -163,13 +166,16 @@ const DisabledHealthTabTooltip = ({
 function StoredActionItem({
   onClick,
   color,
+  disabledReason = null,
   children,
 }: {
   onClick: () => void | Promise<void>;
   color?: "red";
+  disabledReason?: string | null;
   children: ReactNode;
 }) {
-  const blockedReason = useEditsBlockedReason();
+  const editsBlocked = useEditsBlockedReason();
+  const blockedReason = disabledReason ?? editsBlocked;
   return (
     <DropdownMenuItem
       onClick={onClick}
@@ -368,6 +374,13 @@ export default function ExperimentHeader({
   );
 
   const { hasUpdatePermissions, canRunExperiment } = start;
+  const canChangeHoldoutServing = useCanChangeHoldoutServing(
+    experiment,
+    holdout,
+  );
+  const holdoutBlockedReason = canChangeHoldoutServing()
+    ? null
+    : HOLDOUT_SERVING_BLOCKED_REASON;
   const canDeleteExperiment = !holdout
     ? permissionsUtil.canDeleteExperiment(experiment)
     : permissionsUtil.canDeleteHoldout(holdout);
@@ -1402,6 +1415,7 @@ export default function ExperimentHeader({
                 )}
                 {hasUpdatePermissions && experiment.archived && (
                   <StoredActionItem
+                    disabledReason={holdoutBlockedReason}
                     onClick={() => {
                       setShowArchiveModal(true);
                       setDropdownOpen(false);
@@ -1413,6 +1427,7 @@ export default function ExperimentHeader({
                 {canDeleteExperiment && (
                   <StoredActionItem
                     color="red"
+                    disabledReason={holdoutBlockedReason}
                     onClick={() => {
                       setShowDeleteModal(true);
                       setDropdownOpen(false);

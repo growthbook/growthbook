@@ -129,6 +129,8 @@ if (!feature.description) {
 
 Each Custom Hook has an **Incremental Changes Only** option that affects behavior during update operations. When enabled, the hook is skipped if the same error was already present before the update.
 
+This does not apply to a hook that times out or runs out of memory. It blocks the update even if the previous state failed the same way, so fix or turn off a hook that keeps doing this.
+
 A hook receives only the arguments listed for its type, and they always describe the proposed state. To act on what a change introduces, check that state and enable this option: GrowthBook re-runs the hook against the previous state and discards the error when both runs report the same message, so avoid interpolating changing values into a message you want suppressed.
 
 ```js

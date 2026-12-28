@@ -68,6 +68,11 @@ describe("assertMemberRoleInfoValid", () => {
   const defects: [string, Parameters<(typeof slots)[0][1]>[0], RegExp][] = [
     ["an unknown role", { role: "not_a_role" }, /not a valid role/],
     [
+      "a role only for API keys",
+      { role: "gbDefault_codeRefs" },
+      /not a valid role/,
+    ],
+    [
       "an unknown environment",
       {
         role: "qa_publisher",

@@ -20910,8 +20910,7 @@ paths:
                       description: >-
                         The start of a Conversion Window relative to the
                         exposure date, in hours. This is equivalent to the
-                        [Conversion
-                        Delay](/app/metrics/legacy/#conversion-delay). <br/>
+                        [Metric Delay](/app/metrics/legacy#metric-delay). <br/>
                         Must specify both `behavior.conversionWindowStart` and
                         `behavior.conversionWindowEnd` or neither.
                     conversionWindowEnd:
@@ -20919,13 +20918,12 @@ paths:
                       type: number
                       description: >-
                         The end of a [Conversion
-                        Window](/app/metrics/legacy/#conversion-window) relative
-                        to the exposure date, in hours. This is equivalent to
-                        the [Conversion
-                        Delay](/app/metrics/legacy/#conversion-delay) +
-                        Conversion Window Hours settings in the UI. In other
-                        words, if you want a 48 hour window starting after 24
-                        hours, you would set conversionWindowStart to 24 and
+                        Window](/app/metrics/legacy#metric-windows) relative to
+                        the exposure date, in hours. This is equivalent to the
+                        [Metric Delay](/app/metrics/legacy#metric-delay) +
+                        Conversion Window settings in the UI. In other words, if
+                        you want a 48 hour window starting after 24 hours, you
+                        would set conversionWindowStart to 24 and
                         conversionWindowEnd to 72 (24+48). <br/> Must specify
                         both `behavior.conversionWindowStart` and
                         `behavior.conversionWindowEnd` or neither.
@@ -21014,7 +21012,7 @@ paths:
                       description: >-
                         The metric ID for a [denominator metric for funnel and
                         ratio
-                        metrics](/app/metrics/legacy/#denominator-ratio--funnel-metrics)
+                        metrics](/app/metrics/legacy#denominator-ratio-funnel-metrics)
                   required:
                     - identifierTypes
                     - conversionSQL
@@ -21337,8 +21335,7 @@ paths:
                       description: >-
                         The start of a Conversion Window relative to the
                         exposure date, in hours. This is equivalent to the
-                        [Conversion
-                        Delay](/app/metrics/legacy/#conversion-delay). <br/>
+                        [Metric Delay](/app/metrics/legacy#metric-delay). <br/>
                         Must specify both `behavior.conversionWindowStart` and
                         `behavior.conversionWindowEnd` or neither.
                     conversionWindowEnd:
@@ -21346,13 +21343,12 @@ paths:
                       type: number
                       description: >-
                         The end of a [Conversion
-                        Window](/app/metrics/legacy/#conversion-window) relative
-                        to the exposure date, in hours. This is equivalent to
-                        the [Conversion
-                        Delay](/app/metrics/legacy/#conversion-delay) +
-                        Conversion Window Hours settings in the UI. In other
-                        words, if you want a 48 hour window starting after 24
-                        hours, you would set conversionWindowStart to 24 and
+                        Window](/app/metrics/legacy#metric-windows) relative to
+                        the exposure date, in hours. This is equivalent to the
+                        [Metric Delay](/app/metrics/legacy#metric-delay) +
+                        Conversion Window settings in the UI. In other words, if
+                        you want a 48 hour window starting after 24 hours, you
+                        would set conversionWindowStart to 24 and
                         conversionWindowEnd to 72 (24+48). <br/> Must specify
                         both `behavior.conversionWindowStart` and
                         `behavior.conversionWindowEnd` or neither.
@@ -21441,7 +21437,7 @@ paths:
                       description: >-
                         The metric ID for a [denominator metric for funnel and
                         ratio
-                        metrics](/app/metrics/legacy/#denominator-ratio--funnel-metrics)
+                        metrics](/app/metrics/legacy#denominator-ratio-funnel-metrics)
                   additionalProperties: false
                   description: >-
                     Preferred way to define SQL. Only one of `sql`, `sqlBuilder`
@@ -72487,11 +72483,13 @@ components:
       in: query
       description: >-
         Whether to delete code references that are no longer present in the
-        submitted data
+        submitted data. References for Feature Flags the API key can't manage
+        are kept.
       schema:
         description: >-
           Whether to delete code references that are no longer present in the
-          submitted data
+          submitted data. References for Feature Flags the API key can't manage
+          are kept.
         default: false
         type: boolean
     userName:

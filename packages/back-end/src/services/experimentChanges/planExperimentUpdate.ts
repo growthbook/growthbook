@@ -165,8 +165,6 @@ const UPDATABLE_KEYS: (keyof ExperimentInterface)[] = [
   "project",
   "regressionAdjustmentEnabled",
   "postStratificationEnabled",
-  "hasVisualChangesets",
-  "hasURLRedirects",
   "sequentialTestingEnabled",
   "sequentialTestingTuningParameter",
   "statsEngine",

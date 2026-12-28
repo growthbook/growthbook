@@ -67,6 +67,7 @@ import {
   ResponseWithStatusAndError,
 } from "back-end/src/types/AuthRequest";
 import {
+  assertCanRunExperimentChanges,
   assertCanRunExperimentInAffectedEnvironments,
   assertCanRunLinkedChanges,
   assertVisualChangesEditable,
@@ -2449,11 +2450,16 @@ export async function postExperimentPhase(
     const sizesError = getHoldoutSizesError(getHoldoutSizes(data));
     if (sizesError) throw new BadRequestError(sizesError.message);
   }
+  const isStarting = experiment.status === "draft";
+  if (isStarting) changes.status = "running";
   if (!context.permissions.canUpdateExperiment(experiment, changes)) {
     context.permissions.throwPermissionError();
   }
 
-  await assertCanRunExperimentInAffectedEnvironments(context, experiment);
+  await assertCanRunExperimentChanges(context, experiment, {
+    ...changes,
+    phases: [...experiment.phases, req.body],
+  });
   const linkedFeatures = await getFeaturesByIds(
     context,
     experiment.linkedFeatures || [],
@@ -2493,13 +2499,6 @@ export async function postExperimentPhase(
       dateEnded: date,
       reason,
     };
-  }
-
-  // Make sure experiment is running
-  let isStarting = false;
-  if (experiment.status === "draft") {
-    changes.status = "running";
-    isStarting = true;
   }
 
   phases.push({
@@ -3430,22 +3429,8 @@ export async function findOrCreateVisualEditorToken(
 
   if (!req.userId) throw new Error("No user found");
 
-  let visualEditorKey = await context.models.apiKeys.getVisualEditorApiKey(
-    req.userId,
-  );
-
-  // if not exist, create one
-  if (!visualEditorKey) {
-    visualEditorKey = await context.models.apiKeys.createUserVisualEditorApiKey(
-      {
-        userId: req.userId,
-        description: `Created automatically for the Visual Editor`,
-      },
-    );
-  }
-
   res.status(200).json({
-    key: visualEditorKey.key,
+    key: await context.models.apiKeys.issueVisualEditorApiKey(req.userId),
   });
 }
 
