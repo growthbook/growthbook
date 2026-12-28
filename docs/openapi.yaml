@@ -72490,6 +72490,7 @@ components:
           - experimentTemplate
           - safeRollout
           - decisionCriteria
+          - experimentationHealthSettings
           - execReport
           - holdout
           - savedQuery

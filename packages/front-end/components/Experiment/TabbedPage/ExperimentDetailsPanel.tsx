@@ -3,6 +3,10 @@ import { hasPendingScheduledStart } from "shared/util";
 import { Box, Separator } from "@radix-ui/themes";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { HoldoutInterfaceStringDates } from "shared/validators";
+import {
+  ExperimentQualityScoreResult,
+  getQualityImprovements,
+} from "shared/enterprise";
 import DetailsPanel, {
   DetailsPanelTab,
   PanelSection,
@@ -27,6 +31,9 @@ import {
   todoTitle,
 } from "@/components/PreLaunchChecklist/PreLaunchChecklist";
 import Metadata from "@/ui/Metadata";
+import Text from "@/ui/Text";
+import QualityPanel from "@/components/Experiment/Quality/QualityPanel";
+import { QualityFixTargets } from "@/components/Experiment/Quality/qualityFixes";
 import { headerDates } from "./statusSchedule";
 
 export interface Props {
@@ -38,6 +45,12 @@ export interface Props {
   disableEditing?: boolean;
   tab: DetailsPanelTab;
   setTab: (tab: DetailsPanelTab) => void;
+  // Null when quality scoring is off for the experiment
+  quality?: {
+    result: ExperimentQualityScoreResult;
+    targets: QualityFixTargets;
+    implementationId: string;
+  } | null;
 }
 
 export default function ExperimentDetailsPanel({
@@ -47,9 +60,15 @@ export default function ExperimentDetailsPanel({
   stagedHoldoutId = null,
   mutate,
   disableEditing,
-  tab,
+  tab: requestedTab,
   setTab,
+  quality = null,
 }: Props) {
+  const tab = requestedTab === "quality" && !quality ? "details" : requestedTab;
+  const qualityFixCount =
+    quality && experiment.status === "draft"
+      ? getQualityImprovements(quality.result).length
+      : 0;
   // Editors can't open over the page's unsaved edits; their buttons say why.
   const editsBlocked = useEditsBlockedReason();
   const { canEdit } = useExperimentEditing(experiment, disableEditing, holdout);
@@ -104,11 +123,55 @@ export default function ExperimentDetailsPanel({
           projects: experiment.project ? [experiment.project] : [],
           allowNewComments: !experiment.archived,
         }}
+        extraTabs={
+          quality
+            ? [
+                {
+                  value: "quality",
+                  label: (
+                    <>
+                      Quality
+                      {quality.result.score !== null &&
+                      experiment.status !== "draft" ? (
+                        <Text size="sm" color="text-mid" ml="1">
+                          {quality.result.score}
+                        </Text>
+                      ) : null}
+                    </>
+                  ),
+                  content: (
+                    <QualityPanel
+                      experiment={experiment}
+                      result={quality.result}
+                      mutate={mutate}
+                      targets={quality.targets}
+                      implementationId={quality.implementationId}
+                    />
+                  ),
+                },
+              ]
+            : []
+        }
       >
         {showTodo ? (
           <>
             <PanelSection title={todoTitle(checklistItemsRemaining)}>
-              <PreLaunchChecklistPanel />
+              <PreLaunchChecklistPanel
+                extraItems={
+                  qualityFixCount
+                    ? [
+                        {
+                          key: "improve-quality",
+                          display: `Improve quality (${qualityFixCount})`,
+                          action: { onClick: () => setTab("quality") },
+                          status: "incomplete",
+                          type: "manual",
+                          required: false,
+                        },
+                      ]
+                    : []
+                }
+              />
             </PanelSection>
             {/* Runs edge to edge, past the rail's padding. */}
             <Box mx="-5">

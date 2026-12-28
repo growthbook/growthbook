@@ -56,6 +56,7 @@ import { PreLaunchChecklistProvider } from "@/components/PreLaunchChecklist/PreL
 import { useRunningExperimentStatus } from "@/hooks/useExperimentStatusIndicator";
 import type { AnalysisFormFocus } from "@/components/Experiment/AnalysisForm";
 import ConfirmDialog from "@/ui/ConfirmDialog";
+import useExperimentQualityScore from "@/hooks/useExperimentQualityScore";
 import ExperimentHeader from "./ExperimentHeader";
 import useExperimentEditing from "./useExperimentEditing";
 import useStartExperiment from "./useStartExperiment";
@@ -69,6 +70,7 @@ import {
 } from "./ExperimentEdits";
 import UnsavedEditsBar from "./UnsavedEditsBar";
 import SetupTabOverview from "./SetupTabOverview";
+import { openSetupEditor } from "./ExperimentTextField";
 import DraftReviewCallouts from "./DraftReviewCallouts";
 import ScheduledUpdateFailureCallout from "./ScheduledUpdateFailureCallout";
 import Implementation, {
@@ -215,6 +217,13 @@ function TabbedPageContents({
     tab: tabName,
     homeTab: "overview",
   });
+  const qualityScore = useExperimentQualityScore(experiment);
+  const recheckQuality = async () => {
+    await apiCall(
+      `/experiment-quality-score/experiment/${experiment.id}/recheck`,
+      { method: "POST" },
+    );
+  };
   // The pre-launch checklist and the details panel point at analysis fields.
   const [analysisSettingsOpen, setAnalysisSettingsOpen] = useState(false);
   const [analysisSettingsFocus, setAnalysisSettingsFocus] =
@@ -765,6 +774,23 @@ function TabbedPageContents({
               stagedHoldoutId={stagedHoldout}
               tab={details.panelTab}
               setTab={details.setPanelTab}
+              quality={
+                qualityScore && {
+                  result: qualityScore,
+                  implementationId: IMPLEMENTATION_ID,
+                  targets: {
+                    openSetup: (id) => {
+                      setTabAndScroll("overview", id);
+                      openSetupEditor(id);
+                    },
+                    openDetails: () => details.setPanelTab("details"),
+                    openHistory: () => setCompareModal(true),
+                    editMetrics,
+                    editResult,
+                    recheckAI: canEditExperiment ? recheckQuality : null,
+                  },
+                }
+              }
             />
           ) : null
         }
