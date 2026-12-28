@@ -389,7 +389,7 @@ export const SdkSupportedFeatures = ({ sdk }) => {
     },
     ruby: {
       name: "Ruby SDK",
-      version: "2.1.1",
+      version: "2.1.2",
       github: "https://github.com/growthbook/growthbook-ruby",
       examples: [
         {
@@ -450,7 +450,7 @@ export const SdkSupportedFeatures = ({ sdk }) => {
     },
     python: {
       name: "Python SDK",
-      version: "4.1.1",
+      version: "4.1.2",
       github: "https://github.com/growthbook/growthbook-python",
       examples: [],
       packageRepos: [
@@ -515,7 +515,7 @@ export const SdkSupportedFeatures = ({ sdk }) => {
     },
     go: {
       name: "Go SDK",
-      version: "0.8.0",
+      version: "0.9.0",
       github: "https://github.com/growthbook/growthbook-golang",
       examples: [
         {
@@ -535,6 +535,9 @@ export const SdkSupportedFeatures = ({ sdk }) => {
         },
         {
           experimentation: "All versions",
+        },
+        {
+          interleaving: "≥ v0.9.0",
         },
         {
           savedGroupReferencesRemote: "≥ v0.8.0",
@@ -643,7 +646,7 @@ export const SdkSupportedFeatures = ({ sdk }) => {
     },
     java: {
       name: "Java SDK",
-      version: "0.13.0",
+      version: "0.13.2",
       github: "https://github.com/growthbook/growthbook-sdk-java",
       examples: [
         {
@@ -722,7 +725,7 @@ export const SdkSupportedFeatures = ({ sdk }) => {
     },
     csharp: {
       name: "C# SDK",
-      version: "2.2.0",
+      version: "2.2.1",
       github: "https://github.com/growthbook/growthbook-c-sharp",
       examples: [
         {
