@@ -22,6 +22,8 @@ After connecting, you will need to find the data source id. The easiest way to f
 
 Go to **Settings** → **API Keys** and click to create a new Secret Key. Under **Permissions**, choose **Customize** and select the **Metric Sync** role. On a plan with only the admin role, choose **Full access** instead.
 
+If your sync sets `aggregatedFactTableSettings`, the key also needs a role that can edit Data Source settings, such as **Analyst**.
+
 Keep note of this key (it will start with `secret_`), you will need it later.
 
 ## Setting up GitHub
