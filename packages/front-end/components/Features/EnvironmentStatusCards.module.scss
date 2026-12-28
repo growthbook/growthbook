@@ -134,7 +134,7 @@
 .fields {
   display: grid;
   align-items: baseline;
-  column-gap: var(--space-2);
+  column-gap: var(--space-4);
   row-gap: 2px;
   min-width: 0;
 }
@@ -217,6 +217,11 @@
   justify-content: center;
 }
 
+// On top of the column gap, so labels sit nearer their icon than their value.
+.label {
+  padding-right: var(--space-3);
+}
+
 .wide {
   grid-column: 2 / -1;
 }
@@ -277,11 +282,12 @@
   margin-bottom: var(--space-3);
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-3);
-  background: var(--gray-a3);
+  background: var(--gray-a2);
 }
 
-.servesSomething {
-  background: var(--green-a3);
+.outcome {
+  @extend .line;
+  gap: var(--space-4);
 }
 
 // Names and their statuses, each column lined up across the rows.

@@ -8,7 +8,6 @@ import {
   useState,
 } from "react";
 import { Box, Flex } from "@radix-ui/themes";
-import clsx from "clsx";
 import { FeatureValueType } from "shared/types/feature";
 import { PiArrowRight, PiCaretDown, PiCaretUp, PiMinus } from "react-icons/pi";
 import {
@@ -542,20 +541,16 @@ function Result({
 }) {
   const { value } = status;
   const reason = reasonText(status.reason);
-  const servesSomething =
-    value.kind === "value" && valueType === "boolean"
-      ? value.value === "true"
-      : value.kind !== "none" && servedDot(status, valueType) !== "empty";
   return (
-    <div
-      className={clsx(styles.result, servesSomething && styles.servesSomething)}
-    >
-      <span className={styles.line}>
+    <div className={styles.result}>
+      <span className={styles.outcome}>
         <Text weight="medium">Evaluates to</Text>
-        {valueType === "boolean" ? null : (
-          <BooleanDot fill={servedDot(status, valueType)} />
-        )}
-        <ValueText value={value} valueType={valueType} revealable />
+        <span className={styles.line}>
+          {valueType === "boolean" ? null : (
+            <BooleanDot fill={servedDot(status, valueType)} />
+          )}
+          <ValueText value={value} valueType={valueType} revealable />
+        </span>
       </span>
       {reason === null ? null : (
         <Text as="div" color="text-mid">
