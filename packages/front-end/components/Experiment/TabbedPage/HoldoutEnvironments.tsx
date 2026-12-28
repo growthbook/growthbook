@@ -12,7 +12,7 @@ export default function HoldoutEnvironments({
   blockedReason,
 }: {
   environments: Record<string, FeatureEnvironment>;
-  editEnvironments: (() => void) | null;
+  editEnvironments: () => void;
   blockedReason: string | null;
 }) {
   return (
@@ -22,15 +22,13 @@ export default function HoldoutEnvironments({
           Included Environments
         </Heading>
         <div className="flex-1" />
-        {editEnvironments ? (
-          <Tooltip content={blockedReason} enabled={!!blockedReason}>
-            <span tabIndex={blockedReason ? 0 : undefined}>
-              <Link onClick={editEnvironments} disabled={!!blockedReason}>
-                <Text weight="semibold">Edit</Text>
-              </Link>
-            </span>
-          </Tooltip>
-        ) : null}
+        <Tooltip content={blockedReason} enabled={!!blockedReason}>
+          <span tabIndex={blockedReason ? 0 : undefined}>
+            <Link onClick={editEnvironments} disabled={!!blockedReason}>
+              <Text weight="semibold">Edit</Text>
+            </Link>
+          </span>
+        </Tooltip>
       </div>
       <div>{getEnabledHoldoutEnvironments(environments).join(", ")}</div>
     </Frame>

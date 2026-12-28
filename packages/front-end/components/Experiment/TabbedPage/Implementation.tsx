@@ -621,15 +621,15 @@ export default function Implementation({
         ) : null}
         {isHoldout && holdout ? (
           <HoldoutEnvironments
-            editEnvironments={
-              permissionsUtil.canUpdateHoldout(holdout, {
+            editEnvironments={() => setShowEditEnvironmentsModal(true)}
+            blockedReason={
+              !permissionsUtil.canUpdateHoldout(holdout, {
                 projects: holdout.projects,
               })
-                ? () => setShowEditEnvironmentsModal(true)
-                : null
-            }
-            blockedReason={
-              canChangeHoldoutServing() ? null : HOLDOUT_SERVING_BLOCKED_REASON
+                ? "You don't have permission to edit this Holdout."
+                : canChangeHoldoutServing()
+                  ? null
+                  : HOLDOUT_SERVING_BLOCKED_REASON
             }
             environments={holdout.environmentSettings ?? {}}
           />
