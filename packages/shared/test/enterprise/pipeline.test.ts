@@ -632,6 +632,15 @@ describe("getIncrementalFullRefreshReasons", () => {
     ).toEqual(["Phase custom fields changed"]);
   });
 
+  it("returns a reason when the phase key changed", () => {
+    expect(
+      getIncrementalFullRefreshReasons(
+        makeComparable({ phaseKey: "ph_b" }),
+        makeComparable({ phaseKey: "ph_a" }),
+      ),
+    ).toEqual(["Phase key changed"]);
+  });
+
   it("treats a phase without custom field values like an older snapshot", () => {
     expect(
       getIncrementalFullRefreshReasons(

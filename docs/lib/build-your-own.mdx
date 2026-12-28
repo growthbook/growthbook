@@ -1353,7 +1353,7 @@ There are a bunch of ordered steps to run an experiment:
     ``
     13.5 If sticky bucketing is permitted, store the sticky bucket value
     ```
-14. Fire `context.trackingCallback` if set and the combination of hashAttribute, hashValue, experiment.key, and variationId has not been tracked before
+14. Fire `context.trackingCallback` if set and the combination of hashAttribute, hashValue, experiment.key, experiment.phaseKey, and variationId has not been tracked before
 15. Return `result`
 
 ### Feature helper methods
@@ -1690,4 +1690,5 @@ Open a [GitHub issue](https://github.com/growthbook/growthbook/issues) with a li
 - **v0.13.0** 2026-12-28
   - New `phaseKey` property of FeatureRules and Experiments: a stable, globally unique ID for the experiment phase. Copy it from the rule to the experiment, like `phase`
   - Send `phaseKey` with the Experiment Viewed event, and with the Feature Evaluated event when the value came from an experiment
+  - Include `phaseKey` when checking whether an experiment or feature value was already tracked, so a user is tracked again after a phase change
   - New `feature` test case for `phaseKey`

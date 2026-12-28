@@ -57,6 +57,7 @@ describe("REST updates to phase custom fields", () => {
       { name: "B", dateStarted: new Date(Date.now() - HOUR) },
     ]);
 
+    expect(res.body.message).toBeUndefined();
     expect(res.status).toBe(200);
     expect(await storedCustomFields()).toEqual([
       { release_id: "r-1" },
@@ -71,6 +72,7 @@ describe("REST updates to phase custom fields", () => {
       { name: "C", dateStarted: new Date() },
     ]);
 
+    expect(res.body.message).toBeUndefined();
     expect(res.status).toBe(200);
     expect(await storedCustomFields()).toEqual([
       { release_id: "r-1" },
@@ -155,6 +157,7 @@ describe("REST phase keys", () => {
       sent(undefined, "A", 3),
       sent(undefined, "B", 1),
     ]);
+    expect(res.body.message).toBeUndefined();
     expect(res.status).toBe(200);
     expect(await storedKeys()).toEqual(keys);
   });
@@ -248,13 +251,14 @@ describe("REST phase keys", () => {
     });
   });
 
-  it("rejects keys when creating an experiment", async () => {
+  it("gives a copied experiment's phases new keys", async () => {
     const res = await request(app)
       .post("/api/v1/experiments")
       .set("Authorization", "Bearer foo")
       .send({
         trackingKey: "new-exp",
         name: "New",
+        assignmentQueryId: "user_id",
         variations: [
           { key: "0", name: "Control" },
           { key: "1", name: "Variation" },
@@ -268,9 +272,12 @@ describe("REST phase keys", () => {
         ],
       });
 
-    expect(res.status).toBe(400);
-    expect(res.body.message).toContain("Phase keys are generated");
-    expect(await experiments().findOne({ trackingKey: "new-exp" })).toBeNull();
+    expect(res.body.message).toBeUndefined();
+    expect(res.status).toBe(200);
+    const key = (await experiments().findOne({ trackingKey: "new-exp" }))
+      ?.phases[0].key;
+    expect(key).toMatch(/^ph_/);
+    expect(key).not.toBe("ph_copied");
   });
 });
 
@@ -332,6 +339,22 @@ describe("dashboard phase keys", () => {
     });
     expect(await copy()).toBeNull();
   });
+
+  it("rejects clearing a phase key", async () => {
+    const { putExperimentPhase } = await loadController();
+    type PutReq = Parameters<typeof putExperimentPhase>[0];
+    const req = dashboardReq<PutReq>(
+      { ...phase("A", "r-1", 1), key: "" },
+      { params: { id: EXP_ID, phase: "0" } },
+    );
+
+    await expect(putExperimentPhase(req, resSpy().res)).rejects.toThrow(
+      "empty key",
+    );
+    expect((await experiments().findOne({ id: EXP_ID }))?.phases[0].key).toBe(
+      "ph_a",
+    );
+  });
 });
 
 describe("Holdout phase keys", () => {
@@ -371,6 +394,25 @@ describe("Holdout phase keys", () => {
     expect(keys[0]).toBe("ph_holdout");
     expect(keys[1]).toMatch(/^ph_/);
     expect(keys[1]).not.toBe("ph_holdout");
+
+    // Analysis queries still filter on the key the held-out people were tracked with.
+    const { getSnapshotSettings } = await import(
+      "back-end/src/services/experiments"
+    );
+    const analysis = await getExperimentById(context, EXP_ID);
+    if (!analysis) throw new Error("Experiment not found");
+    const settings = getSnapshotSettings({
+      experiment: analysis,
+      phaseIndex: 1,
+      dimension: null,
+      regressionAdjustmentEnabled: false,
+      orgPriorSettings: undefined,
+      settingsForSnapshotMetrics: [],
+      metricMap: new Map(),
+      factTableMap: new Map(),
+      metricGroups: [],
+    });
+    expect(settings.phase?.key).toBe("ph_holdout");
   });
 
   it("restores the analysis phase when the holdout write fails", async () => {

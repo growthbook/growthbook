@@ -1791,7 +1791,7 @@ const apiPhaseInput = z.object({
     .string()
     .min(1)
     .describe(
-      "Not accepted when creating an experiment: GrowthBook generates each phase's key.",
+      "Ignored when creating an experiment: GrowthBook generates each phase's key.",
     )
     .optional(),
   name: z.string().describe("Short phase label (e.g. `Main`)."),

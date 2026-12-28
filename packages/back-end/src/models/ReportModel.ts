@@ -8,7 +8,10 @@ import {
   ReportInterface,
 } from "shared/types/report";
 import { isDefined } from "shared/util";
-import { migrateExperimentReport } from "back-end/src/util/migrations";
+import {
+  getLegacyPhaseKey,
+  migrateExperimentReport,
+} from "back-end/src/util/migrations";
 import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
 import { logger } from "back-end/src/util/logger";
@@ -72,6 +75,13 @@ const toInterface = (doc: ReportDocument): ReportInterface => {
       healMetricOverrides(
         snapshotReport.experimentAnalysisSettings?.metricOverrides,
       );
+      // Reports saved before phase keys get the key their experiment computes
+      const { experimentId } = snapshotReport;
+      if (experimentId) {
+        snapshotReport.experimentMetadata?.phases?.forEach((phase, i) => {
+          phase.key = phase.key || getLegacyPhaseKey(experimentId, i, phase);
+        });
+      }
       return snapshotReport;
     }
     default:

@@ -836,6 +836,54 @@ describe("snapshot planning", () => {
     });
   });
 
+  it("report settings for a Holdout's analysis phase use the key SDKs send", () => {
+    const { datasource, factTableMap, metricMap, settingsForSnapshotMetrics } =
+      makeJoinabilityFixture();
+    const phase = (key: string) => ({
+      dateStarted: new Date("2026-01-01"),
+      name: "Main",
+      coverage: 1,
+      variationWeights: [0.5, 0.5],
+      key,
+    });
+    const report: Pick<
+      ExperimentSnapshotReportInterface,
+      "experimentMetadata"
+    > & {
+      experimentAnalysisSettings: Partial<ExperimentReportAnalysisSettings>;
+    } = {
+      experimentAnalysisSettings: {
+        exposureQueryId: "exposure_user",
+        goalMetrics: [],
+        secondaryMetrics: [],
+        guardrailMetrics: [],
+        metricOverrides: [],
+      },
+      experimentMetadata: {
+        type: "holdout",
+        phases: [phase("ph_holdout"), phase("ph_analysis")],
+        variations: [
+          { id: "0", key: "0", name: "Control" },
+          { id: "1", key: "1", name: "Variation" },
+        ],
+      },
+    };
+
+    const snapshotSettings = getReportSnapshotSettings({
+      report: report as ExperimentSnapshotReportInterface,
+      analysisSettings: makeAnalysisSettings(),
+      phaseIndex: 1,
+      orgPriorSettings: undefined,
+      settingsForSnapshotMetrics,
+      metricMap,
+      factTableMap,
+      metricGroups: [],
+      datasource,
+    });
+
+    expect(snapshotSettings.phase?.key).toBe("ph_holdout");
+  });
+
   it("report settings analyze cluster-level metrics at the cluster grain", () => {
     // Cluster experiment: randomize on region_id (the cluster), analyze the
     // nested user_id sub-unit. A metric on a user-grain fact table is analyzed

@@ -2,6 +2,7 @@ import uniqid from "uniqid";
 import cronParser from "cron-parser";
 import { z } from "zod";
 import { isEqual } from "lodash";
+import omit from "lodash/omit";
 import uniq from "lodash/uniq";
 import cloneDeep from "lodash/cloneDeep";
 import md5 from "md5";
@@ -105,6 +106,7 @@ import {
   getResultsDateEnd,
   overridesPrecomputedSqlDimensions,
   getPhaseCustomFieldsKey,
+  getPhaseTrackingKey,
 } from "shared/experiments";
 import { getValidDate, hoursBetween, resolveScheduledStop } from "shared/dates";
 import { buildAnalysisKey } from "shared/snapshot-analysis-chunks";
@@ -1014,7 +1016,9 @@ export function getSnapshotSettings({
     // Only when set, so settings stay comparable with older snapshots.
     phase: {
       index: phaseIndex + "",
-      ...(phase.key && { key: phase.key }),
+      ...(getPhaseTrackingKey(experiment, phaseIndex) && {
+        key: getPhaseTrackingKey(experiment, phaseIndex),
+      }),
       ...(getPhaseCustomFieldsKey(phase.customFields) && {
         customFields: phase.customFields,
       }),
@@ -3128,8 +3132,8 @@ const inUnitInterval = (n: number) => n >= 0 && n <= 1;
 
 // A write may keep an invalid value its phase already stores but not introduce
 // one, so legacy data never blocks stopping the experiment, ending a phase or
-// editing one. Phases have no id: an unchanged phase is its stored self
-// wherever a deletion moved it, an edited one is the stored phase at its index.
+// editing one. An unchanged phase is its stored self wherever a deletion moved
+// it; an edited one is the stored phase with its key, or else at its index.
 // A phase that starts serving gets no pass: an appended one, or the latest one
 // when the experiment starts or resumes. Every path that does either lets the
 // user fix the values.
@@ -3143,7 +3147,9 @@ export function assertValidExperimentPhases(
       i >= existing.length || (startsRunning && i === phases.length - 1);
     const stored = startsServing
       ? null
-      : (existing.find((p) => isEqual(p, phase)) ?? existing[i]);
+      : (existing.find((p) => isEqual(p, phase)) ??
+        (phase.key ? existing.find((p) => p.key === phase.key) : undefined) ??
+        existing[i]);
     if (
       !inUnitInterval(phase.coverage) &&
       stored?.coverage !== phase.coverage
@@ -3171,7 +3177,12 @@ export function assignPhaseKeys(
   const storedKeys = new Set(existing.map((p) => p.key).filter(Boolean));
   const seen = new Set<string>();
   return phases.map((phase, i) => {
-    if (!phase.key) return { ...phase, key: generateId("ph_") };
+    if (phase.key === undefined) return { ...phase, key: generateId("ph_") };
+    if (!phase.key) {
+      throw new BadRequestError(
+        `Phase ${i} has an empty key. Leave out the key on a new phase.`,
+      );
+    }
     if (!storedKeys.has(phase.key)) {
       throw new BadRequestError(
         `Phase ${i} has an unknown key "${phase.key}". Phase keys are read-only: leave out the key on a new phase.`,
@@ -5768,10 +5779,11 @@ export function postExperimentApiPayloadToInterface(
   const phases: ExperimentPhase[] = payload.phases?.map((p) => {
     // Accept the GET-response field names as aliases so a GET -> POST
     // round-trip is lossless. The POST-only fields take precedence when set.
+    // A GET phase's key is left out, since a new experiment gets its own keys.
     const condition = p.condition || p.targetingCondition || "{}";
 
     return {
-      ...p,
+      ...omit(p, "key"),
       dateStarted: new Date(p.dateStarted),
       dateEnded: p.dateEnded ? new Date(p.dateEnded) : undefined,
       reason: p.reason || p.reasonForStopping || "",
@@ -5969,7 +5981,7 @@ function resolvePhaseVariationsForPayloadPhase({
   return existingPhaseVariations || experimentLevelVariationsForPhase;
 }
 
-// No key: the same position (deprecated), unless another phase sends that key
+/** A phase without a key falls back to its position (deprecated), unless another phase sends that position's key. */
 export function findStoredPhase(
   payloadPhases: { key?: string }[],
   index: number,

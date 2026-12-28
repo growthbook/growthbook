@@ -137,6 +137,8 @@ WHERE
   {{#if phase.key}} AND phase_key = {{sqlstring phase.key}} {{/if}}
 ```
 
+During a Holdout's analysis period, SDKs and `phase.key` keep the Holdout's original phase key, so the analysis includes everyone who was held out.
+
 ## Custom Field Filters
 
 <CommercialFeature feature="custom-metadata" />

@@ -21,6 +21,7 @@ import {
   getExposureQueryVariationIdColumn,
 } from "shared/util";
 import { getDataSourceSqlDialect } from "shared/dialects";
+import { getPhaseKeyForQuery, getPhaseTrackingKey } from "shared/experiments";
 import {
   getPopulationExperimentIds,
   getSinglePopulationStep,
@@ -228,6 +229,7 @@ export function buildExperimentExposureStepQueryInput(
   const trackingKey = experiment.trackingKey || experiment.id;
   const customFields = experiment.customFields;
   const startDate = phase.dateStarted;
+  const phaseKey = getPhaseTrackingKey(experiment, phaseIndex);
   const endDate = phase.dateEnded ?? null;
   // The experiment's Custom SQL filter, which its results apply to exposures.
   const queryFilter = experiment.queryFilter || null;
@@ -242,7 +244,7 @@ export function buildExperimentExposureStepQueryInput(
       experimentId: trackingKey,
       phase: {
         index: String(phaseIndex),
-        ...(phase.key && { key: phase.key }),
+        ...(phaseKey && { key: phaseKey }),
       },
       customFields,
     },
@@ -306,6 +308,7 @@ export function buildExperimentExposureStepQueryInput(
         columnMapping: exposureQuery.columnMapping ?? null,
       },
       phaseIndex,
+      ...(getPhaseKeyForQuery(phaseKey, exposureQuery.query) && { phaseKey }),
       phaseName: phase.name,
       startDate: startDate.toISOString(),
       endDate: endDate?.toISOString() ?? null,

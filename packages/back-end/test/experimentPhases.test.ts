@@ -127,6 +127,16 @@ describe("assertValidExperimentPhases", () => {
       ).not.toThrow();
     });
 
+    it("allows editing it after deleting a phase before it", () => {
+      const kept = { ...stale, key: "ph_b" };
+      expect(() =>
+        assertValidExperimentPhases(
+          [{ ...kept, name: "Renamed" }],
+          [phase({ key: "ph_a" }), kept],
+        ),
+      ).not.toThrow();
+    });
+
     it("allows replacing them with valid values", () => {
       expect(() =>
         assertValidExperimentPhases(

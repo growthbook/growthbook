@@ -17,7 +17,6 @@ import {
 } from "back-end/src/models/ExperimentModel";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import {
-  assertNoPhaseKeys,
   assertValidClusterExperimentConfig,
   assertExperimentKeyFormat,
   getExperimentAttributeScopeProjects,
@@ -110,7 +109,6 @@ function templateToPostExperimentDefaults(
 export const postExperiment = createApiRequestHandler(postExperimentValidator)(
   async (req) => {
     const { owner: ownerEmail, templateId } = req.body;
-    assertNoPhaseKeys(req.body.phases ?? []);
 
     const assignmentQueryInput = parseAssignmentQueryInput(
       req.body.assignmentQuery,

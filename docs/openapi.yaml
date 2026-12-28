@@ -16602,7 +16602,7 @@ paths:
                         type: string
                         minLength: 1
                         description: >-
-                          Not accepted when creating an experiment: GrowthBook
+                          Ignored when creating an experiment: GrowthBook
                           generates each phase's key.
                       name:
                         type: string

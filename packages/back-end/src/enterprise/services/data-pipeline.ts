@@ -8,6 +8,7 @@ import {
   getFactMetricPrimaryFactTableId,
   getFactTableTimestampColumn,
   getPhaseCustomFieldsKey,
+  getPhaseKeyForQuery,
   isFactCompoundMetric,
   isFactFunnelMetric,
   isSliceMetric,
@@ -144,7 +145,7 @@ const hashObject = (obj: object) => md5(JSON.stringify(obj));
 
 type HashExposureQuery = Pick<
   ExposureQuery,
-  "id" | "userIdType" | "userIdTypes" | "columnMapping"
+  "id" | "userIdType" | "userIdTypes" | "columnMapping" | "query"
 >;
 
 // The assignment query columns an incremental units table is built from.
@@ -193,6 +194,15 @@ export function getExperimentSettingsHashForIncrementalRefresh(
   );
   if (phaseCustomFields) {
     settingsForHash.phaseCustomFields = phaseCustomFields;
+  }
+
+  const phaseKey = getPhaseKeyForQuery(
+    snapshotSettings.phase?.key,
+    exposureQueries.find((q) => q.id === snapshotSettings.exposureQueryId)
+      ?.query,
+  );
+  if (phaseKey) {
+    settingsForHash.phaseKey = phaseKey;
   }
 
   if (snapshotSettings.isClusterExperiment) {

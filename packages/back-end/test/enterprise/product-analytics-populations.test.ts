@@ -156,6 +156,50 @@ describe("buildExperimentExposureStepQueryInput", () => {
     expect(queryInput.cacheKey.queryFilter).toBe("e.is_bot = false");
   });
 
+  it("keys the cache on the phase key only when the assignment query uses it", () => {
+    const cacheKey = (query: string, key: string) => {
+      const [exposure] = datasource.settings.queries?.exposure ?? [];
+      if (!exposure) throw new Error("No assignment query");
+      const withQuery: DataSourceInterface = {
+        ...datasource,
+        settings: {
+          ...datasource.settings,
+          queries: { exposure: [{ ...exposure, query }] },
+        },
+      };
+      const resolved = resolvePopulationStep(
+        {
+          type: "experimentExposure",
+          step: {
+            source: {
+              type: "experimentExposure",
+              experimentId: "exp_filtered",
+            },
+          },
+          experiment: {
+            ...experiment,
+            phases: [{ ...experiment.phases[0], key }],
+          },
+        },
+        { userIdTypes: ["user_id"], datasource: withQuery },
+      );
+      if (!resolved.ok || resolved.resolved.type !== "experimentExposure") {
+        throw new Error(JSON.stringify(resolved));
+      }
+      return buildExperimentExposureStepQueryInput(
+        resolved.resolved,
+        "user_id",
+        withQuery,
+      ).cacheKey;
+    };
+    const plain =
+      "SELECT user_id, timestamp, experiment_id, variation_id FROM viewed";
+    const filtered = `${plain} WHERE phase_key = '{{ phase.key }}'`;
+
+    expect(cacheKey(plain, "ph_a")).toEqual(cacheKey(plain, "ph_b"));
+    expect(cacheKey(filtered, "ph_a")).not.toEqual(cacheKey(filtered, "ph_b"));
+  });
+
   it("keeps a quote in the tracking key inside the assignment query's string literal", () => {
     const templated = {
       ...datasource,

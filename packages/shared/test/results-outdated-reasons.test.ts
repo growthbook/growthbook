@@ -199,6 +199,68 @@ describe("getResultsOutdatedReasons", () => {
     expect(reasons(overrides)).toEqual([expected]);
   });
 
+  it("compares phase keys only when the assignment query uses them", () => {
+    const keyed = {
+      experiment: experiment({
+        phases: [
+          {
+            dateStarted: START.toISOString(),
+            dateEnded: END.toISOString(),
+            variations: [],
+            key: "ph_b",
+          },
+        ],
+      }),
+      snapshot: snapshot({ phase: { index: "0", key: "ph_a" } }),
+    };
+    const query = (sql: string) => [
+      {
+        id: "user_exposure",
+        userIdType: "user_id",
+        userIdTypes: [],
+        query: sql,
+      },
+    ];
+    expect(
+      reasons({ ...keyed, exposureQueries: query("SELECT * FROM viewed") }),
+    ).toEqual([]);
+    expect(
+      reasons({
+        ...keyed,
+        exposureQueries: query(
+          "SELECT * FROM viewed WHERE k = '{{phase.key}}'",
+        ),
+      }),
+    ).toEqual(["phase_key"]);
+  });
+
+  it("compares a Holdout's analysis phase with the key SDKs send", () => {
+    const phase = (key: string) => ({
+      dateStarted: START.toISOString(),
+      dateEnded: END.toISOString(),
+      variations: [],
+      key,
+    });
+    expect(
+      reasons({
+        experiment: experiment({
+          type: "holdout",
+          phases: [phase("ph_holdout"), phase("ph_analysis")],
+        }),
+        snapshot: snapshot({ phase: { index: "1", key: "ph_holdout" } }),
+        phase: 1,
+        exposureQueries: [
+          {
+            id: "user_exposure",
+            userIdType: "user_id",
+            userIdTypes: [],
+            query: "SELECT * FROM viewed WHERE k = '{{phase.key}}'",
+          },
+        ],
+      }),
+    ).not.toContain("phase_key");
+  });
+
   it("treats empty phase custom field values as unset", () => {
     expect(
       reasons({

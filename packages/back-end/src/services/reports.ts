@@ -22,6 +22,7 @@ import {
   getFactMetricFactTableIds,
   parseDimensionId,
   getPhaseCustomFieldsKey,
+  getPhaseTrackingKey,
 } from "shared/experiments";
 import {
   assertExposureQueryDeclaresIdentifierType,
@@ -773,7 +774,9 @@ export function getReportSnapshotSettings({
     experimentId: report.experimentAnalysisSettings.trackingKey,
     phase: {
       index: phaseIndex + "",
-      ...(phase?.key && { key: phase?.key }),
+      ...(getPhaseTrackingKey(report.experimentMetadata, phaseIndex) && {
+        key: getPhaseTrackingKey(report.experimentMetadata, phaseIndex),
+      }),
       ...(getPhaseCustomFieldsKey(phase?.customFields) && {
         customFields: phase?.customFields,
       }),

@@ -826,8 +826,14 @@ export const updateExperiment = createApiRequestHandler(
   if (updatedExperiment === null) {
     throw new Error("Error happened during updating experiment.");
   }
+  // A key the position fallback filled in may be another phase's, so only sent keys count
   const phaseMoves = changes.phases
-    ? getPhaseMovesOnReplace(experiment.phases, changes.phases)
+    ? getPhaseMovesOnReplace(
+        experiment.phases,
+        changes.phases.map((p, i) =>
+          payloadPhases[i]?.key ? p : omit(p, "key"),
+        ),
+      )
     : [];
   if (phaseMoves.length) {
     await req.context.models.populations.movePinnedPhases(

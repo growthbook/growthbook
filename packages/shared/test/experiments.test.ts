@@ -3590,6 +3590,20 @@ describe("moving pinned experiment phases", () => {
     expect(getPhaseMovesOnReplace([a, b, c], next)).toEqual(moves);
   });
 
+  it("follows a phase by its key when its start date also changes", () => {
+    const keyed = [a, b, c].map((p, i) => ({ ...p, key: `ph_${i}` }));
+    expect(
+      getPhaseMovesOnReplace(keyed, [
+        { ...keyed[1], dateStarted: new Date(b.dateStarted.getTime() + 1) },
+        keyed[2],
+      ]),
+    ).toEqual([
+      { from: 0, to: deleted },
+      { from: 1, to: 0 },
+      { from: 2, to: 1 },
+    ]);
+  });
+
   it("keeps pins when phases sharing a start date are sent back unchanged", () => {
     const twin = { dateStarted: new Date(a.dateStarted) };
     expect(getPhaseMovesOnReplace([a, twin], [a, twin])).toEqual([]);

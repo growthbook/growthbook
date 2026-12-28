@@ -474,7 +474,7 @@ export function generateHoldoutsPayload({
       weights: mainPhase.variationWeights,
       key: exp.trackingKey,
       phase: `${exp.phases.length - 1}`,
-      ...(exp.phases.at(-1)?.key ? { phaseKey: exp.phases.at(-1)?.key } : {}),
+      ...(mainPhase.key ? { phaseKey: mainPhase.key } : {}),
       meta: [{ key: "0" }, { key: "1" }],
     };
 
