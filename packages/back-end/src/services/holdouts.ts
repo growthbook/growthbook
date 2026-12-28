@@ -3,6 +3,7 @@ import isEqual from "lodash/isEqual";
 import pick from "lodash/pick";
 import xor from "lodash/xor";
 import { getValidDate } from "shared/dates";
+import { canRunHoldoutChange } from "shared/permissions";
 import {
   getActivePhase,
   scheduleWriteNeedsRunPermission,
@@ -197,12 +198,12 @@ export function assertCanUpdateHoldout(
     context.permissions.throwPermissionError();
   }
 
-  const currentEnvironments = getEnabledHoldoutEnvironments(
-    holdout.environmentSettings,
-  );
   const isEnvironmentChange =
     requestedEnabledEnvironments !== undefined &&
-    xor(requestedEnabledEnvironments, currentEnvironments).length > 0;
+    xor(
+      requestedEnabledEnvironments,
+      getEnabledHoldoutEnvironments(holdout.environmentSettings),
+    ).length > 0;
   const isProjectChange =
     updatedProjects !== undefined &&
     !isEqual(updatedProjects, holdout.projects);
@@ -215,12 +216,15 @@ export function assertCanUpdateHoldout(
         isArchiveChange));
   if (!requiresRunPermission) return;
 
-  const enabledEnvironments = Array.from(
-    new Set([...currentEnvironments, ...(requestedEnabledEnvironments ?? [])]),
-  );
-  for (const projects of [holdout.projects, updatedProjects]) {
-    if (!projects) continue;
-    assertCanRunHoldoutEnvironments(context, { enabledEnvironments, projects });
+  if (
+    !canRunHoldoutChange(context.permissions, {
+      holdout,
+      orgEnvironmentIds: getEnvironmentIdsFromOrg(context.org),
+      updatedProjects,
+      updatedEnvironments: requestedEnabledEnvironments,
+    })
+  ) {
+    context.permissions.throwPermissionError();
   }
 }
 

@@ -27,7 +27,9 @@ import {
   todoTitle,
 } from "@/components/PreLaunchChecklist/PreLaunchChecklist";
 import Metadata from "@/ui/Metadata";
-import useCanChangeHoldoutServing from "@/hooks/useCanChangeHoldoutServing";
+import useCanChangeHoldoutServing, {
+  HOLDOUT_SERVING_BLOCKED_REASON,
+} from "@/hooks/useCanChangeHoldoutServing";
 import { headerDates } from "./statusSchedule";
 
 export interface Props {
@@ -58,6 +60,9 @@ export default function ExperimentDetailsPanel({
     experiment,
     holdout,
   );
+  const holdoutBlockedReason = canChangeHoldoutServing()
+    ? null
+    : HOLDOUT_SERVING_BLOCKED_REASON;
   const [infoSection, setInfoSection] = useState<InfoSection | null>(null);
   const [customFieldId, setCustomFieldId] = useState<string | null>(null);
   const editSection = (section: InfoSection, fieldId: string | null = null) => {
@@ -65,12 +70,16 @@ export default function ExperimentDetailsPanel({
     setCustomFieldId(fieldId);
   };
 
-  const pencil = (label: string, onClick: () => void) =>
+  const pencil = (
+    label: string,
+    onClick: () => void,
+    disabledReason: string | null = null,
+  ) =>
     canEdit ? (
       <PanelEditButton
         label={label}
         onClick={onClick}
-        blockedReason={editsBlocked}
+        blockedReason={disabledReason ?? editsBlocked}
       />
     ) : null;
 
@@ -82,8 +91,11 @@ export default function ExperimentDetailsPanel({
     ) {
       return null;
     }
-    if (field === "project" && holdout && !canChangeHoldoutServing) return null;
-    return pencil(SECTION_HEADERS[field], () => editSection(field));
+    return pencil(
+      SECTION_HEADERS[field],
+      () => editSection(field),
+      field === "project" ? holdoutBlockedReason : null,
+    );
   };
   const { active: checklistActive, checklistItemsRemaining } =
     usePreLaunchChecklist();

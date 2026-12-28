@@ -1,29 +1,28 @@
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
-import { getEnabledHoldoutEnvironments, isHoldoutLive } from "shared/util";
+import { canChangeHoldoutServing } from "shared/permissions";
 import { HoldoutInterfaceStringDates } from "shared/validators";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useEnvironments } from "@/services/features";
 
+export const HOLDOUT_SERVING_BLOCKED_REASON =
+  "You need permission to run experiments in this Holdout's environments to change it while it is running or scheduled.";
+
 export default function useCanChangeHoldoutServing(
   experiment: Pick<ExperimentInterfaceStringDates, "status">,
   holdout?: HoldoutInterfaceStringDates,
-): boolean {
+) {
   const permissionsUtil = usePermissionsUtil();
   const environments = useEnvironments();
-  if (!holdout) return false;
-  if (
-    !permissionsUtil.canUpdateHoldout(holdout, { projects: holdout.projects })
-  ) {
-    return false;
-  }
-  if (!isHoldoutLive(holdout, experiment.status === "running")) return true;
 
-  const servedEnvironments = getEnabledHoldoutEnvironments(
-    holdout.environmentSettings,
-    environments.map((e) => e.id),
-  );
-  return (
-    servedEnvironments.length === 0 ||
-    permissionsUtil.canRunHoldout(holdout, servedEnvironments)
-  );
+  return (updates?: {
+    updatedProjects?: string[];
+    updatedEnvironments?: string[];
+  }): boolean =>
+    !holdout ||
+    canChangeHoldoutServing(permissionsUtil, {
+      holdout,
+      isRunning: experiment.status === "running",
+      orgEnvironmentIds: environments.map((e) => e.id),
+      ...updates,
+    });
 }

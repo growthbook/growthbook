@@ -72,7 +72,9 @@ import type { AnalysisFormFocus } from "@/components/Experiment/AnalysisForm";
 import QaOverridesSection from "@/components/Experiment/QaOverrides/QaOverridesSection";
 import QaExposureLogs from "@/components/Experiment/QaOverrides/QaExposureLogs";
 import { SCROLL_MARGIN_UNDER_TABS } from "@/components/Layout/constants";
-import useCanChangeHoldoutServing from "@/hooks/useCanChangeHoldoutServing";
+import useCanChangeHoldoutServing, {
+  HOLDOUT_SERVING_BLOCKED_REASON,
+} from "@/hooks/useCanChangeHoldoutServing";
 import HoldoutEnvironments from "./HoldoutEnvironments";
 import {
   FlagEnvironmentsDraft,
@@ -620,9 +622,14 @@ export default function Implementation({
         {isHoldout && holdout ? (
           <HoldoutEnvironments
             editEnvironments={
-              canChangeHoldoutServing
+              permissionsUtil.canUpdateHoldout(holdout, {
+                projects: holdout.projects,
+              })
                 ? () => setShowEditEnvironmentsModal(true)
                 : null
+            }
+            blockedReason={
+              canChangeHoldoutServing() ? null : HOLDOUT_SERVING_BLOCKED_REASON
             }
             environments={holdout.environmentSettings ?? {}}
           />
