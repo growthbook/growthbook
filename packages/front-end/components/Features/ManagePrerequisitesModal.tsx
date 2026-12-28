@@ -15,8 +15,7 @@ import {
   Separator,
   Tooltip as RadixTooltip,
 } from "@radix-ui/themes";
-import Collapsible from "react-collapsible";
-import { PiCaretRightFill, PiXBold } from "react-icons/pi";
+import { PiXBold } from "react-icons/pi";
 import { MinimalFeatureRevisionInterface } from "shared/types/feature-revision";
 import PrerequisiteStatesTable from "@/components/Features/PrerequisiteStatesTable";
 import { getPrerequisites, useEnvironments } from "@/services/features";
@@ -249,200 +248,184 @@ export default function ManagePrerequisitesModal({
         setVersion(res.draftVersion);
       }}
     >
-      <Flex direction="column" gap="6">
-        <Flex direction="column" gap="4">
-          <DraftSelectorForChanges
-            feature={feature}
-            revisionList={revisionList}
-            mode={mode}
-            setMode={(m) => {
-              setMode(m);
-              setConflict(null);
-            }}
-            selectedDraft={selectedDraft}
-            setSelectedDraft={(v) => {
-              setSelectedDraft(v);
-              setConflict(null);
-            }}
-            canAutoPublish={false}
-            gatedEnvSet={gatedEnvSet}
+      <DraftSelectorForChanges
+        feature={feature}
+        revisionList={revisionList}
+        mode={mode}
+        setMode={(m) => {
+          setMode(m);
+          setConflict(null);
+        }}
+        selectedDraft={selectedDraft}
+        setSelectedDraft={(v) => {
+          setSelectedDraft(v);
+          setConflict(null);
+        }}
+        canAutoPublish={false}
+        gatedEnvSet={gatedEnvSet}
+      />
+      {conflict && (
+        <Box mb="5">
+          <ConflictShell
+            resolved={false}
+            message={
+              <Text>
+                The draft you&apos;re saving to has different prerequisites than
+                the ones you started from. Loading them discards your edits
+                here.
+              </Text>
+            }
+            choices={
+              <Button
+                size="sm"
+                onClick={() => {
+                  setBaseline(conflict);
+                  setRows(startingRows(conflict));
+                  setConflict(null);
+                }}
+              >
+                Load its prerequisites
+              </Button>
+            }
           />
-          {conflict && (
-            <ConflictShell
-              resolved={false}
-              message={
-                <Text>
-                  The draft you&apos;re saving to has different prerequisites
-                  than the ones you started from. Loading them discards your
-                  edits here.
-                </Text>
-              }
-              choices={
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    setBaseline(conflict);
-                    setRows(startingRows(conflict));
-                    setConflict(null);
-                  }}
-                >
-                  Load its prerequisites
-                </Button>
-              }
-            />
-          )}
-        </Flex>
+        </Box>
+      )}
 
-        <Flex direction="column" gap="4">
-          <Text as="div">
-            Every prerequisite must evaluate to{" "}
-            <ValueDisplay value={"true"} type="boolean" /> for this feature to
-            be enabled.{" "}
-            <Tooltip
-              body={
-                <>
-                  Only <strong>boolean</strong> features may be used as
-                  top-level prerequisites. To implement prerequisites using
-                  non-boolean features or non-standard targeting rules, you may
-                  add prerequisite targeting to a feature rule.
-                </>
-              }
-            />
-          </Text>
+      <Flex direction="column" gap="4">
+        <Text as="div">
+          Every prerequisite must evaluate to{" "}
+          <ValueDisplay value={"true"} type="boolean" /> for this feature to be
+          enabled.{" "}
+          <Tooltip
+            body={
+              <>
+                Only <strong>boolean</strong> features may be used as top-level
+                prerequisites. To implement prerequisites using non-boolean
+                features or non-standard targeting rules, you may add
+                prerequisite targeting to a feature rule.
+              </>
+            }
+          />
+        </Text>
 
-          {details.map(
-            (
-              { row, meta, states, conditional, cyclic, malformed, blocked },
-              i,
-            ) => (
-              <Fragment key={`${i}-${row.id}`}>
-                {i > 0 ? <Separator size="4" /> : null}
-                <Flex direction="column" gap="3">
-                  <ConditionRow
-                    widthMode="stacked"
-                    attributeSlot={
-                      <PrerequisiteFeatureSelector
-                        value={row.id}
-                        onChange={(id) =>
-                          setRow(i, {
-                            id,
-                            condition: getDefaultPrerequisiteCondition({
-                              valueType: "boolean",
-                            }),
-                          })
-                        }
-                        featureOptions={featureOptions.filter(
-                          (o) =>
-                            o.value === row.id ||
-                            (!o.archived &&
-                              !rows.some((other) => other.id === o.value)),
-                        )}
-                        featureProject={featureProject}
-                        environments={envs}
-                        hasSDKWithPrerequisites={hasSDKWithPrerequisites}
-                      />
-                    }
-                    removeSlot={
-                      <RadixTooltip content="Remove prerequisite">
-                        <IconButton
-                          type="button"
-                          color="gray"
-                          variant="ghost"
-                          radius="full"
-                          size="1"
-                          aria-label="Remove prerequisite"
-                          onClick={() =>
-                            setRows(rows.filter((_, j) => j !== i))
-                          }
-                        >
-                          <PiXBold size={16} />
-                        </IconButton>
-                      </RadixTooltip>
-                    }
-                    error={
-                      row.id && !meta && !featuresLoading ? (
-                        <>
-                          <code>{row.id}</code> doesn&apos;t exist, or you
-                          can&apos;t view it
-                        </>
-                      ) : cyclic ? (
-                        <>
-                          <code>{row.id}</code> creates a circular dependency.
-                          {blocked ? " Select a different feature." : null}
-                        </>
-                      ) : undefined
-                    }
-                  />
-                  {malformed ? (
-                    <Callout status="error" size="sm">
-                      Invalid condition: {malformed}.{" "}
-                      <Link
-                        onClick={() =>
-                          setRow(i, {
-                            id: row.id,
-                            condition: getDefaultPrerequisiteCondition({
-                              valueType: "boolean",
-                            }),
-                          })
-                        }
-                      >
-                        Replace with the default
-                      </Link>
-                    </Callout>
-                  ) : null}
-                  {meta?.project &&
-                  !entityTargetsProject(meta, featureProject) ? (
-                    <Callout
-                      status="warning"
-                      size="sm"
-                      dismissible={true}
-                      id="prerequisite-project-mismatch--modal"
-                    >
-                      Project mismatch. Prerequisite evaluation may fail for SDK
-                      Connections with non-overlapping project scope.
-                    </Callout>
-                  ) : null}
-                  {meta && meta.defaultValue !== undefined ? (
-                    <Collapsible
-                      trigger={
-                        <Link>
-                          <Text color="text-low">
-                            <PiCaretRightFill className="chevron mr-1" />
-                            Details
-                          </Text>
-                        </Link>
+        {details.map(
+          (
+            { row, meta, states, conditional, cyclic, malformed, blocked },
+            i,
+          ) => (
+            <Fragment key={`${i}-${row.id}`}>
+              {i > 0 ? <Separator size="4" /> : null}
+              <Flex direction="column" gap="2">
+                <ConditionRow
+                  widthMode="stacked"
+                  attributeSlot={
+                    <PrerequisiteFeatureSelector
+                      value={row.id}
+                      onChange={(id) =>
+                        setRow(i, {
+                          id,
+                          condition: getDefaultPrerequisiteCondition({
+                            valueType: "boolean",
+                          }),
+                        })
                       }
-                      transitionTime={100}
-                    >
-                      <PrerequisiteStatesTable
-                        parentFeature={meta}
-                        prereqStates={states}
-                        environments={envs}
-                        loading={statesLoading}
-                      />
-                    </Collapsible>
-                  ) : null}
-                  {conditional ? (
-                    <PrerequisiteAlerts
-                      project={featureProject}
+                      featureOptions={featureOptions.filter(
+                        (o) =>
+                          o.value === row.id ||
+                          (!o.archived &&
+                            !rows.some((other) => other.id === o.value)),
+                      )}
+                      featureProject={featureProject}
                       environments={envs}
-                      size="small"
-                      mb="0"
+                      hasSDKWithPrerequisites={hasSDKWithPrerequisites}
                     />
-                  ) : null}
-                </Flex>
-              </Fragment>
-            ),
-          )}
+                  }
+                  removeSlot={
+                    <RadixTooltip content="Remove prerequisite">
+                      <IconButton
+                        type="button"
+                        color="gray"
+                        variant="ghost"
+                        radius="full"
+                        size="1"
+                        aria-label="Remove prerequisite"
+                        onClick={() => setRows(rows.filter((_, j) => j !== i))}
+                      >
+                        <PiXBold size={16} />
+                      </IconButton>
+                    </RadixTooltip>
+                  }
+                  error={
+                    row.id && !meta && !featuresLoading ? (
+                      <>
+                        <code>{row.id}</code> doesn&apos;t exist, or you
+                        can&apos;t view it
+                      </>
+                    ) : cyclic ? (
+                      <>
+                        <code>{row.id}</code> creates a circular dependency.
+                        {blocked ? " Select a different feature." : null}
+                      </>
+                    ) : undefined
+                  }
+                />
+                {malformed ? (
+                  <Callout status="error" size="sm">
+                    Invalid condition: {malformed}.{" "}
+                    <Link
+                      onClick={() =>
+                        setRow(i, {
+                          id: row.id,
+                          condition: getDefaultPrerequisiteCondition({
+                            valueType: "boolean",
+                          }),
+                        })
+                      }
+                    >
+                      Replace with the default
+                    </Link>
+                  </Callout>
+                ) : null}
+                {meta?.project &&
+                !entityTargetsProject(meta, featureProject) ? (
+                  <Callout
+                    status="warning"
+                    size="sm"
+                    dismissible={true}
+                    id="prerequisite-project-mismatch--modal"
+                  >
+                    Project mismatch. Prerequisite evaluation may fail for SDK
+                    Connections with non-overlapping project scope.
+                  </Callout>
+                ) : null}
+                {meta && meta.defaultValue !== undefined ? (
+                  <PrerequisiteStatesTable
+                    parentFeature={meta}
+                    prereqStates={states}
+                    environments={envs}
+                    loading={statesLoading}
+                  />
+                ) : null}
+                {conditional ? (
+                  <PrerequisiteAlerts
+                    project={featureProject}
+                    environments={envs}
+                    size="small"
+                    mb="0"
+                  />
+                ) : null}
+              </Flex>
+            </Fragment>
+          ),
+        )}
 
-          {hasCommercialFeature("prerequisites") ? (
-            <Box>
-              <AddConditionButton onClick={() => setRows([...rows, BLANK])}>
-                Add prerequisite
-              </AddConditionButton>
-            </Box>
-          ) : null}
-        </Flex>
+        {hasCommercialFeature("prerequisites") ? (
+          <Box>
+            <AddConditionButton onClick={() => setRows([...rows, BLANK])}>
+              Add prerequisite
+            </AddConditionButton>
+          </Box>
+        ) : null}
       </Flex>
     </ModalStandard>
   );

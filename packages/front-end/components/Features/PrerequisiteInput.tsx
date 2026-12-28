@@ -11,7 +11,7 @@ import {
   getDefaultPrerequisiteCondition,
 } from "shared/util";
 import { getConnectionsSDKCapabilities } from "shared/sdk-versioning";
-import { PiXBold, PiPlusCircleBold, PiCaretRightFill } from "react-icons/pi";
+import { PiXBold, PiPlusCircleBold } from "react-icons/pi";
 import { RxInfoCircled } from "react-icons/rx";
 import {
   Box,
@@ -20,7 +20,6 @@ import {
   Tooltip as RadixTooltip,
   Separator,
 } from "@radix-ui/themes";
-import Collapsible from "react-collapsible";
 import { useFeatureMetaInfo } from "@/hooks/useFeatureMetaInfo";
 import { useArrayIncrementer } from "@/hooks/useIncrementer";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -927,25 +926,13 @@ export default function PrerequisiteInput({
                   )}
 
                   {parentFeature && (
-                    <Box my="3">
-                      <Collapsible
-                        trigger={
-                          <Link>
-                            <Text color="text-low">
-                              <PiCaretRightFill className="chevron mr-1" />
-                              Details
-                            </Text>
-                          </Link>
-                        }
-                        transitionTime={100}
-                      >
-                        <PrerequisiteStatesTable
-                          parentFeature={parentFeature}
-                          prereqStates={prereqStates}
-                          environments={environments}
-                          loading={batchStatesLoading}
-                        />
-                      </Collapsible>
+                    <Box mt="2" mb="3">
+                      <PrerequisiteStatesTable
+                        parentFeature={parentFeature}
+                        prereqStates={prereqStates}
+                        environments={environments}
+                        loading={batchStatesLoading}
+                      />
                     </Box>
                   )}
 
