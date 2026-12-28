@@ -93,6 +93,15 @@ export const baseDialect: Omit<SqlDialect, "unpivotLabeledPairs"> = {
     );
   },
 
+  leadNullable: (
+    valueCol: string,
+    partitionCols: string[],
+    orderCols: string[],
+  ) =>
+    `LEAD(${valueCol}) OVER (PARTITION BY ${partitionCols.join(
+      ", ",
+    )} ORDER BY ${orderCols.join(", ")})`,
+
   getCurrentTimestamp: () => `CURRENT_TIMESTAMP`,
 
   ifElse: (condition: string, ifTrue: string, ifFalse: string) =>

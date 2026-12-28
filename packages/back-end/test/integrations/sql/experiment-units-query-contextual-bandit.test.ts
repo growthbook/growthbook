@@ -3,7 +3,7 @@ import type {
   ExperimentUnitsQueryParams,
   ExperimentUnitsQuerySettings,
 } from "shared/types/integrations";
-import { postgresDialect } from "shared/dialects";
+import { clickHouseDialect, postgresDialect } from "shared/dialects";
 import { getExperimentUnitsQuery } from "back-end/src/integrations/sql/queries/experiment-units-query";
 
 const datasource = {
@@ -13,7 +13,7 @@ const datasource = {
 const cbExposureQuery = {
   query:
     "SELECT user_id, timestamp, experiment_id, variation_id, leaf_id, bandit_version, variation_weights FROM cb_assignments",
-  userIdType: "user_id",
+  identifierType: "user_id",
 };
 
 function makeUnitsSettings(
@@ -101,7 +101,7 @@ describe("getExperimentUnitsQuery contextual bandit first-exposure attribution",
           exposureQuery: {
             query:
               "SELECT user_id, timestamp, experiment_id, variation_id FROM cb_assignments",
-            userIdType: "user_id",
+            identifierType: "user_id",
           },
           banditSettings: {
             contextualBandit: true,
@@ -127,7 +127,7 @@ describe("getExperimentUnitsQuery contextual bandit first-exposure attribution",
           exposureQuery: {
             query:
               "SELECT user_id, timestamp, experiment_id, variation_id, country, bandit_version FROM cb_assignments",
-            userIdType: "user_id",
+            identifierType: "user_id",
           },
           banditSettings: {
             contextualBandit: true,
@@ -154,7 +154,7 @@ describe("getExperimentUnitsQuery contextual bandit first-exposure attribution",
           exposureQuery: {
             query:
               "SELECT user_id, timestamp, experiment_id, variation_id, country, bandit_version FROM cb_assignments",
-            userIdType: "user_id",
+            identifierType: "user_id",
           },
           banditSettings: {
             contextualBandit: true,
@@ -166,5 +166,114 @@ describe("getExperimentUnitsQuery contextual bandit first-exposure attribution",
     const c = compact(sql);
 
     expect(c).not.toContain("__cb_bandit_version");
+  });
+});
+
+describe("getExperimentUnitsQuery contextual bandit per-exposure units", () => {
+  const perExposureSettings = (
+    exposureAttribution?: ExperimentUnitsQuerySettings["exposureAttribution"],
+  ) =>
+    makeParams(
+      makeUnitsSettings({
+        perExposure: true,
+        exposureAttribution,
+        exposureQuery: {
+          query:
+            "SELECT user_id, timestamp, experiment_id, variation_id, country, bandit_version FROM cb_assignments",
+          identifierType: "user_id",
+        },
+        banditSettings: {
+          contextualBandit: true,
+          targetingAttributeColumns: ["country"],
+          periodWeighting: true,
+        },
+      } as unknown as Partial<ExperimentUnitsQuerySettings>),
+    );
+
+  it("makes one unit per distinct exposure row", () => {
+    const c = compact(
+      getExperimentUnitsQuery(
+        postgresDialect,
+        datasource,
+        perExposureSettings(),
+      ),
+    );
+
+    // Identical rows merge. Rows that differ in variation, attribute or bandit
+    // version stay separate exposures.
+    expect(c).toContain(
+      "GROUPBYe.user_id,e.timestamp,e.variation,e.country,e.bandit_version)",
+    );
+  });
+
+  it("gives exposures that share a timestamp the same next start", () => {
+    const c = compact(
+      getExperimentUnitsQuery(
+        postgresDialect,
+        datasource,
+        perExposureSettings(),
+      ),
+    );
+
+    expect(c).toContain(
+      "LEAD(timestamp)OVER(PARTITIONBYuser_idORDERBYtimestamp)ASnext_unit_startFROM(SELECTDISTINCTuser_id,timestampFROM__experimentExposures)",
+    );
+    expect(c).toContain(
+      "JOIN__distinctExposureStartsesON(es.user_id=e.user_idANDes.timestamp=e.timestamp)",
+    );
+    expect(c).toContain("MIN(es.next_unit_start)ASnext_unit_start");
+  });
+
+  it("does not compute the next start when every exposure in the window is credited", () => {
+    const c = compact(
+      getExperimentUnitsQuery(
+        postgresDialect,
+        datasource,
+        perExposureSettings("allPreceding"),
+      ),
+    );
+
+    expect(c).not.toContain("next_unit_start");
+    expect(c).not.toContain("__distinctExposureStarts");
+    expect(c).toContain(
+      "GROUPBYe.user_id,e.timestamp,e.variation,e.country,e.bandit_version)",
+    );
+  });
+
+  it("makes next_unit_start NULL on the last exposure for ClickHouse (not epoch)", () => {
+    const c = compact(
+      getExperimentUnitsQuery(
+        clickHouseDialect,
+        datasource,
+        perExposureSettings(),
+      ),
+    );
+
+    // Plain LEAD over a non-Nullable DateTime returns epoch past the end of the
+    // partition on ClickHouse, which would strip all metric events from each
+    // user's last exposure.
+    expect(c).toContain(
+      "leadInFrame(toNullable(timestamp))OVER(PARTITIONBYuser_idORDERBYtimestampROWSBETWEENUNBOUNDEDPRECEDINGANDUNBOUNDEDFOLLOWING)ASnext_unit_start",
+    );
+    expect(c).not.toContain("LEAD(timestamp)OVER");
+  });
+
+  it("groups by identifier alone under first exposure (default)", () => {
+    const c = compact(
+      getExperimentUnitsQuery(
+        postgresDialect,
+        datasource,
+        makeParams(
+          makeUnitsSettings({
+            banditSettings: {
+              contextualBandit: true,
+            },
+          } as unknown as Partial<ExperimentUnitsQuerySettings>),
+        ),
+      ),
+    );
+
+    expect(c).not.toContain("next_unit_start");
+    expect(c).toContain("GROUPBYe.user_id)");
   });
 });

@@ -33,6 +33,7 @@ export interface TextProps {
   size?: TextSizes;
   weight?: TextWeights;
   as?: "span" | "div" | "label" | "p";
+  id?: string;
   htmlFor?: string;
 
   color?: TextColors;
@@ -66,6 +67,7 @@ export default forwardRef<
     size = "md",
     weight = "regular",
     as,
+    id,
     htmlFor,
     color,
     align = "left",
@@ -116,6 +118,7 @@ export default forwardRef<
       weight={radixWeightMap[weight]}
       align={align}
       as={as}
+      id={id}
       title={title}
       htmlFor={htmlFor}
       style={style}

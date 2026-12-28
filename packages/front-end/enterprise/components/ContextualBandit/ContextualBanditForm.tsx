@@ -9,6 +9,7 @@ import {
 } from "shared/types/experiment";
 import {
   ApiCreateContextualBanditBody,
+  ContextualBanditAnalysisUnit,
   getEligibleContextualAttributes,
 } from "shared/validators";
 import { useRouter } from "next/router";
@@ -70,6 +71,7 @@ type ContextualBanditFormValues = Partial<ExperimentInterfaceStringDates> &
   > & {
     decisionMetric?: string;
     contextualAttributes?: string[];
+    analysisUnit?: ContextualBanditAnalysisUnit;
   };
 
 export type ContextualBanditFormProps = {
@@ -155,6 +157,9 @@ const ContextualBanditForm: FC<ContextualBanditFormProps> = ({
       hashAttribute: initialHashAttribute,
       decisionMetric: initialValue?.decisionMetric ?? "",
       contextualAttributes: initialValue?.contextualAttributes ?? [],
+      analysisUnit: initialValue?.analysisUnit ?? {
+        type: "distinctIdentifier",
+      },
       tags: initialValue?.tags || [],
       targetURLRegex: initialValue?.targetURLRegex || "",
       description: initialValue?.description || "",
@@ -425,6 +430,8 @@ const ContextualBanditForm: FC<ContextualBanditFormProps> = ({
       conversionWindowUnit: banditConversionWindowUnit,
 
       contextualAttributes: submitContextualAttributes,
+
+      analysisUnit: data.analysisUnit,
     };
 
     const res = await restApiCall(

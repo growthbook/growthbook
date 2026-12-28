@@ -18,6 +18,7 @@ import {
   ContextualBanditSrmQueryResponseRows,
   ExperimentAggregateUnitsQueryResponseRows,
   ExperimentMetricQueryResponseRows,
+  ExperimentUnitsQuerySettings,
 } from "shared/types/integrations";
 import type {
   ExperimentSnapshotAnalysisSettings,
@@ -116,6 +117,11 @@ export class ContextualBanditResultsQueryRunner extends QueryRunner<
       identifierQuote,
     );
 
+    const healthUnitsSettings: ExperimentUnitsQuerySettings = {
+      ...cbUnitsSettings,
+      perExposure: false,
+    };
+
     if (!hasUsableContextualBanditTargeting(cbUnitsSettings)) {
       logger.warn(
         `Contextual bandit ${this.snapshotSettings.experimentId} (snapshot ${this.model.id}) has no usable targeting attribute columns ` +
@@ -143,6 +149,15 @@ export class ContextualBanditResultsQueryRunner extends QueryRunner<
     if (!isFactMetric(decisionMetric)) {
       throw new Error(
         `Contextual bandit decision metric ${decisionMetricId} must be a fact metric`,
+      );
+    }
+    // The metric's type can be edited after the bandit is saved.
+    if (
+      decisionMetric.metricType !== "mean" &&
+      decisionMetric.metricType !== "proportion"
+    ) {
+      throw new Error(
+        `Contextual bandit decision metric must be a mean or proportion metric: ${decisionMetricId} is a ${decisionMetric.metricType} metric`,
       );
     }
     if (
@@ -190,7 +205,7 @@ export class ContextualBanditResultsQueryRunner extends QueryRunner<
       dimensions: [],
       segment: null,
       settings: expSnapshotSettings,
-      unitsSettings: cbUnitsSettings,
+      unitsSettings: healthUnitsSettings,
       factTableMap,
       useUnitsTable: false,
     });
@@ -212,7 +227,7 @@ export class ContextualBanditResultsQueryRunner extends QueryRunner<
     );
 
     const canComputeSrm = queryHasContextualBanditSrmColumns(
-      cbUnitsSettings.exposureQuery.query,
+      healthUnitsSettings.exposureQuery.query,
       identifierQuote,
     );
     if (!canComputeSrm) {
@@ -228,7 +243,7 @@ export class ContextualBanditResultsQueryRunner extends QueryRunner<
       this.integration.runContextualBanditSrmQuery
     ) {
       const srmSql = this.integration.getContextualBanditSrmQuery({
-        settings: cbUnitsSettings,
+        settings: healthUnitsSettings,
         variationKeys: Object.fromEntries(
           cb.variations.map((v) => [v.id, v.key]),
         ),

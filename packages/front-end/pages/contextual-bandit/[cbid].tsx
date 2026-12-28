@@ -329,6 +329,7 @@ const ContextualBanditPage = (): ReactElement => {
             hashAttribute: cb.hashAttribute,
             datasource: cb.datasource,
             exposureQueryId: cb.contextualBanditQueryId,
+            analysisUnit: cb.analysisUnit,
             decisionMetric: cb.decisionMetric,
             coverage: cb.coverage,
             condition: cb.condition,
