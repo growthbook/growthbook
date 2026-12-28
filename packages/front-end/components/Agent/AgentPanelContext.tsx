@@ -37,6 +37,8 @@ interface AgentPanelContextValue {
   docked: boolean;
   openPanel: () => void;
   closePanel: () => void;
+  // Closes it to make room for the page's own panel; what the page queued goes out on the next open.
+  closeForPage: () => void;
   togglePanel: () => void;
   toggleExpanded: () => void;
   /** A page's own assistant, which the AI Assistant button drives instead. */
@@ -154,8 +156,14 @@ export function AgentPanelProvider({
     () => setPageMessages((queue) => queue.slice(1)),
     [],
   );
-  // A message still queued when the panel closes must not go out on a later open.
-  if (!open && pageMessages.length) setPageMessages([]);
+  // A message still queued when the panel is closed by hand must not go out on a later open.
+  const [queueKept, setQueueKept] = useState(false);
+  const closeForPage = useCallback(() => {
+    setQueueKept(true);
+    closePanel();
+  }, [closePanel]);
+  if (open && queueKept) setQueueKept(false);
+  if (!open && !queueKept && pageMessages.length) setPageMessages([]);
 
   const [dashboardWrites, setDashboardWrites] = useState(0);
   const noteDashboardWrite = useCallback(
@@ -210,6 +218,7 @@ export function AgentPanelProvider({
         docked,
         openPanel,
         closePanel,
+        closeForPage,
         togglePanel,
         toggleExpanded,
         pageAssistant,

@@ -19,8 +19,6 @@ import {
   PiSparkle,
 } from "react-icons/pi";
 import {
-  DashboardBlockInterface,
-  DashboardBlockInterfaceOrData,
   DashboardBlockType,
   DashboardDraftOpInput,
   DashboardInterface,
@@ -47,6 +45,7 @@ import DashboardEditor from "./DashboardEditor";
 import DashboardWorkspace from "./DashboardWorkspace";
 import { applyGridLayout } from "./DashboardEditor/DashboardCanvas";
 import DashboardBlockEditPanel, {
+  useStagedBlock,
   withSavedBlock,
   withStagedBlock,
 } from "./DashboardBlockEditPanel";
@@ -222,12 +221,13 @@ export default function DashboardBuilderView({
   }, [draft, dashboard.blocks]);
   const saveQueue = useRef<Promise<unknown>>(Promise.resolve());
   // The block open in the edit panel, with its unsaved changes.
-  const [staged, setStaged] =
-    useState<DashboardBlockInterfaceOrData<DashboardBlockInterface> | null>(
-      null,
-    );
-  // The block as the settings panel opened it; the panel's copy differs once something is changed.
-  const stagedFrom = useRef<typeof staged>(null);
+  const {
+    staged,
+    setStaged,
+    refused,
+    open: openSettings,
+    close: closeSettings,
+  } = useStagedBlock();
   const railShown = assistantOn && railOpen;
   // The edit panel sits left of the assistant; without one it takes its own room.
   const docked = useDockedPanels(staged && !railShown ? DOCKED_PANEL_WIDTH : 0);
@@ -549,7 +549,7 @@ export default function DashboardBuilderView({
             variant="outline"
             icon={<PiPencilSimpleFill />}
             onClick={() => {
-              setStaged(null);
+              closeSettings();
               setManual(true);
             }}
             disabled={loading}
@@ -656,24 +656,7 @@ export default function DashboardBuilderView({
                       }
                 }
                 enterEditModeForBlock={
-                  loading
-                    ? undefined
-                    : (i) => {
-                        const target = content.blocks[i];
-                        // Another block's gear would replace the panel's copy, unsaved changes included.
-                        if (
-                          staged &&
-                          staged !== stagedFrom.current &&
-                          staged !== target
-                        ) {
-                          setActionError(
-                            "Save or cancel your changes to the open block first.",
-                          );
-                          return;
-                        }
-                        stagedFrom.current = target;
-                        setStaged(target);
-                      }
+                  loading ? undefined : (i) => openSettings(content.blocks[i])
                 }
                 removeBlock={
                   loading
@@ -718,12 +701,13 @@ export default function DashboardBuilderView({
                   globalControls={content.globalControls}
                   block={staged}
                   setBlock={setStaged}
-                  close={() => setStaged(null)}
+                  close={closeSettings}
+                  refused={refused}
                   save={async (block) => {
                     await saveContent((blocks) => ({
                       blocks: withSavedBlock(blocks, block),
                     }));
-                    setStaged(null);
+                    closeSettings();
                   }}
                   docked={docked}
                   beside={railShown ? DOCKED_PANEL_WIDTH : 0}
