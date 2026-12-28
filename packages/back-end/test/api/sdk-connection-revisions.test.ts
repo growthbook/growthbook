@@ -901,4 +901,40 @@ describe("SDK Connection revision endpoints", () => {
       sdkConnection: { name: "Web app" },
     });
   });
+
+  it("refuses a locked update before running custom hooks", async () => {
+    useAdmin();
+    const id = await createConnection();
+    await collection("customhooks").insertOne({
+      id: "hook_locked",
+      organization: ORG_ID,
+      dateCreated: new Date(),
+      dateUpdated: new Date(),
+      enabled: true,
+      projects: [],
+      name: "Hook",
+      hook: "validateSdkConnection",
+      code: "",
+    });
+    await collection("revisions").insertOne({
+      id: "rev_lock",
+      organization: ORG_ID,
+      target: { type: "sdk-connection", id, snapshot: {}, proposedChanges: [] },
+      status: "draft",
+      authorId: "u_scheduler",
+      autoPublishOnApproval: true,
+      scheduledPublishAt: new Date(Date.now() + 86_400_000),
+      scheduledPublishLockOthers: true,
+    });
+    const rename = () =>
+      send("put", `/api/v1/sdk-connections/${id}`, { name: "Renamed" });
+
+    useAdmin({}, { canBypass: false });
+    expect((await rename()).body.message).toContain("locks other drafts");
+    expect(mockRunInSandbox).not.toHaveBeenCalled();
+
+    useAdmin();
+    expect((await rename()).status).toBe(200);
+    expect(mockRunInSandbox).toHaveBeenCalled();
+  });
 });
