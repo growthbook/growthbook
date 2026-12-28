@@ -44,13 +44,30 @@ import { useBatchPrerequisiteStates } from "@/hooks/usePrerequisiteStates";
 import DraftSelectorForChanges, {
   DraftMode,
 } from "@/components/Features/DraftSelectorForChanges";
+import { DraftChangeMark } from "@/components/Features/DraftChangesPopover";
 import { useDefaultDraft } from "@/hooks/useDefaultDraft";
 
 const BLANK: FeaturePrerequisite = { id: "", condition: "" };
 
-const startingRows = (list: FeaturePrerequisite[]) =>
-  list.length ? list : [BLANK];
+const removedFrom = (
+  live: FeaturePrerequisite[],
+  current: FeaturePrerequisite[],
+) => live.filter((p) => !current.some((row) => row.id === p.id));
 
+// Puts one back after whichever of the ones ahead of it are still there.
+function restore(
+  rows: FeaturePrerequisite[],
+  id: string,
+  source: FeaturePrerequisite[],
+): FeaturePrerequisite[] {
+  const from = source.findIndex((p) => p.id === id);
+  const kept = rows.filter((row) => row.id);
+  const ahead = source.slice(0, from).map((p) => p.id);
+  const at = kept.findLastIndex((row) => ahead.includes(row.id)) + 1;
+  return [...kept.slice(0, at), source[from], ...kept.slice(at)];
+}
+
+// Counts the ones a draft removes too, since they're still listed.
 export function prerequisitesActionLabel(count: number): string {
   if (!count) return "Add prerequisite";
   return count === 1 ? "Manage prerequisite" : "Manage prerequisites";
@@ -60,6 +77,7 @@ export function prerequisitesActionLabel(count: number): string {
 export default function ManagePrerequisitesModal({
   close,
   feature,
+  live,
   revisionList,
   gatedEnvSet,
   mutate,
@@ -67,6 +85,8 @@ export default function ManagePrerequisitesModal({
 }: {
   close: () => void;
   feature: FeatureInterface;
+  // The published ones, to show what's staged for removal.
+  live: FeaturePrerequisite[];
   revisionList: MinimalFeatureRevisionInterface[];
   gatedEnvSet: Set<string> | "all" | "none";
   mutate: () => Promise<unknown>;
@@ -87,7 +107,10 @@ export default function ManagePrerequisitesModal({
   // Pinned at open: the save replaces the whole list, so the server checks it
   // still starts from this one.
   const [baseline, setBaseline] = useState(() => getPrerequisites(feature));
+  const startingRows = (list: FeaturePrerequisite[]) =>
+    list.length || live.length ? list : [BLANK];
   const [rows, setRows] = useState(() => startingRows(baseline));
+  const removed = removedFrom(live, rows);
   // The target draft's own list, when it isn't the baseline.
   const [conflict, setConflict] = useState<FeaturePrerequisite[] | null>(null);
 
@@ -197,7 +220,9 @@ export default function ManagePrerequisitesModal({
       open={true}
       close={close}
       size="lg"
-      header={prerequisitesActionLabel(baseline.length)}
+      header={prerequisitesActionLabel(
+        baseline.length + removedFrom(live, baseline).length,
+      )}
       cta="Save"
       ctaEnabled={
         !conflict &&
@@ -423,6 +448,40 @@ export default function ManagePrerequisitesModal({
             </Fragment>
           ),
         )}
+
+        {removed.length ? (
+          <>
+            {rows.length ? <Separator size="4" /> : null}
+            <Flex direction="column" gap="2">
+              {removed.map(({ id }) => (
+                <Flex key={id} align="center" gap="2" minWidth="0">
+                  <Text color="text-low" truncate>
+                    {id}
+                  </Text>
+                  <DraftChangeMark change="removed" spelled />
+                  <Box ml="auto" flexShrink="0">
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      aria-label={`Undo removing ${id}`}
+                      onClick={() =>
+                        setRows(
+                          restore(
+                            rows,
+                            id,
+                            baseline.some((p) => p.id === id) ? baseline : live,
+                          ),
+                        )
+                      }
+                    >
+                      Undo
+                    </Button>
+                  </Box>
+                </Flex>
+              ))}
+            </Flex>
+          </>
+        ) : null}
 
         {hasCommercialFeature("prerequisites") ? (
           <Box>

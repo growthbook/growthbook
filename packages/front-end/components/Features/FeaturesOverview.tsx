@@ -811,17 +811,17 @@ export default function FeaturesOverview({
         .filter(liveEnabled)
         .map(envBlockedReason)
         .find((reason) => reason !== null) ?? null);
-  const showsPrerequisites =
-    prerequisites.length > 0 || removedPrerequisites.length > 0;
-  const offersFirstPrerequisite = canEditDrafts && !showsPrerequisites;
+  const listedPrerequisites =
+    prerequisites.length + removedPrerequisites.length;
+  const offersFirstPrerequisite = canEditDrafts && !listedPrerequisites;
   const prerequisitesItem = (
     <DropdownMenuItem
-      // Without the plan, existing ones can still be removed.
-      disabled={!hasPrerequisitesCommercialFeature && !prerequisites.length}
+      // Without the plan, existing ones can still be removed or put back.
+      disabled={!hasPrerequisitesCommercialFeature && !listedPrerequisites}
       onClick={openPrerequisites}
     >
       <PremiumTooltip commercialFeature="prerequisites">
-        {prerequisitesActionLabel(prerequisites.length)}
+        {prerequisitesActionLabel(listedPrerequisites)}
       </PremiumTooltip>
     </DropdownMenuItem>
   );
@@ -1094,7 +1094,7 @@ export default function FeaturesOverview({
           ) : null}
         </Box>
 
-        {showsPrerequisites ? (
+        {listedPrerequisites ? (
           <Box mb="4">
             <PrerequisiteList
               prerequisites={prerequisites.map((p, index) => ({
@@ -1204,6 +1204,7 @@ export default function FeaturesOverview({
         {managingPrerequisites && (
           <ManagePrerequisitesModal
             feature={feature}
+            live={livePrerequisites}
             revisionList={revisionList}
             gatedEnvSet={gatedEnvSet}
             close={() => setManagingPrerequisites(false)}
