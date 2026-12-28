@@ -26,14 +26,16 @@ import {
   stepTargets,
   TrafficStep,
 } from "@/services/environmentStatus";
-import Collapse, { CollapseTrigger } from "@/ui/Collapse";
 import { Popover } from "@/ui/Popover";
 import ScrollArea from "@/ui/ScrollArea";
 import Badge from "@/ui/Badge";
+import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 import { useIsOverflowingX } from "@/hooks/useIsOverflowing";
+import useMediaQuery from "@/hooks/useMediaQuery";
+import { PHONE_QUERY } from "@/components/Layout/constants";
 import { PanelSlidingContext } from "@/components/CollapsiblePanelLayout";
 import ValueDisplay, { BooleanDot } from "./ValueDisplay";
 import StateIcon from "./StateIcon";
@@ -79,6 +81,7 @@ function ValueText({
   muted = false,
   withPercent = true,
   revealable = false,
+  brief = false,
 }: {
   value: EnvironmentValue;
   valueType: FeatureValueType;
@@ -87,6 +90,8 @@ function ValueText({
   withPercent?: boolean;
   // Cut short, its whole value shows on hover or focus.
   revealable?: boolean;
+  // In the fewest words, for a card's one line.
+  brief?: boolean;
 }) {
   if (value.kind === "none") {
     return (
@@ -101,7 +106,7 @@ function ValueText({
         {/* Some get true and some false. */}
         {valueType === "boolean" ? <BooleanDot fill="split" /> : null}
         <Text color="text-mid" fontStyle="italic" whiteSpace="nowrap">
-          Varies by user
+          {brief ? "Varies" : "Varies by user"}
         </Text>
       </>
     );
@@ -110,7 +115,7 @@ function ValueText({
   const shown =
     valueType === "boolean" ? (
       <span
-        className={styles.value}
+        className={styles.boolean}
         style={muted ? { opacity: 0.6 } : undefined}
       >
         {/* Serving nothing, a boolean flag reads as false. */}
@@ -135,7 +140,7 @@ function ValueText({
   return (
     <>
       {shown}
-      {withPercent ? <Percent value={value} /> : null}
+      {withPercent ? <Percent value={value} brief={brief} /> : null}
     </>
   );
 }
@@ -215,27 +220,19 @@ function Attributes({ names }: { names: string[] }) {
   );
 }
 
-function ReasonText({ text }: { text: string }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const truncated = useIsOverflowingX(ref);
-  // The span triggers it: @/ui/Text drops the hover handlers a trigger needs.
-  return (
-    <Tooltip content={text} enabled={truncated}>
-      <span className={styles.reason}>
-        <Text ref={ref} size="sm" color="text-mid" truncate>
-          {text}
-        </Text>
-      </span>
-    </Tooltip>
-  );
-}
-
 // The share a partial value reaches, when it's known.
-function Percent({ value }: { value: EnvironmentValue }) {
+function Percent({
+  value,
+  brief,
+}: {
+  value: EnvironmentValue;
+  brief: boolean;
+}) {
   if (value.kind !== "partial" || value.percent === null) return null;
   return (
     <Text color="text-mid" whiteSpace="nowrap">
-      for {percentFormatter.format(value.percent)}
+      {brief ? null : "for "}
+      {percentFormatter.format(value.percent)}
     </Text>
   );
 }
@@ -399,29 +396,28 @@ function Drilldown({
   card,
   status,
   valueType,
-  toggle,
   prerequisiteState,
 }: {
   card: EnvironmentCard;
   status: EnvironmentStatus;
   valueType: FeatureValueType;
-  toggle: ReactNode;
   prerequisiteState: PrerequisiteStateRenderer;
 }) {
   const holdout = status.steps.find(({ step }) => step.kind === "holdout");
   const reached = reachedRules(status);
+  const reason = reasonText(status.reason);
   const prerequisitesMuted = status.prerequisites === "skipped";
   return (
     <div className={styles.rows}>
       <Row icon={<StepIcon status={status.environment} />} label="Environment">
-        {toggle}
-        {/* Not sent at all, whatever its switch says; the switch is what
-            serves once it's unarchived. */}
-        {status.reason.kind === "archived" ? (
-          <Text color="text-low" whiteSpace="nowrap">
-            Archived, not sent to SDKs
-          </Text>
-        ) : null}
+        {/* Archived, it isn't sent at all, whatever its switch says. */}
+        <Text color="text-mid" whiteSpace="nowrap">
+          {status.reason.kind === "archived"
+            ? "Archived, not sent to SDKs"
+            : status.environment === "on"
+              ? "On"
+              : "Off"}
+        </Text>
       </Row>
       {/* Ahead of the prerequisites, as the SDK evaluates it. */}
       {status.holdout !== "none" ? (
@@ -482,7 +478,18 @@ function Drilldown({
           <Row
             icon={<StepIcon status="applies" />}
             label={`${reached.count} ${reached.count === 1 ? "rule" : "rules"} reached`}
-          />
+          >
+            {reason === null ? null : (
+              <Fields
+                fields={[
+                  {
+                    label: "Reason",
+                    value: <Text color="text-mid">{reason}</Text>,
+                  },
+                ]}
+              />
+            )}
+          </Row>
         )
       ) : (
         <Row icon={<StepIcon status="skipped" />} muted label="Rules">
@@ -572,94 +579,100 @@ function Card({
   valueType,
   toggle,
   prerequisiteState,
-  side = "bottom",
+  listed = false,
 }: {
   card: EnvironmentCard;
   valueType: FeatureValueType;
   toggle: ReactNode;
   prerequisiteState: PrerequisiteStateRenderer;
-  side?: "bottom" | "right";
+  // A row of the More list, rather than a card of its own.
+  listed?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const isPhone = useMediaQuery(PHONE_QUERY);
   const { status } = card;
-  const reason = status ? reasonText(status.reason) : null;
   const Caret = open ? PiCaretUp : PiCaretDown;
   return (
-    <Popover
-      open={open}
-      onOpenChange={setOpen}
-      side={side}
-      align="start"
-      sideOffset={5}
-      showArrow={false}
-      trigger={
-        <button type="button" className={styles.card}>
-          <Flex align="center" justify="between" gap="2">
-            <Text weight="semibold" color="text-mid" truncate>
-              {card.environmentChanges ? (
-                <DraftChangesPopover sections={card.environmentChanges}>
-                  <span className={styles.changed}>{card.id}</span>
-                </DraftChangesPopover>
-              ) : (
-                card.id
-              )}
-            </Text>
-            <Caret size={14} color="var(--gray-9)" />
-          </Flex>
-          <span className={styles.fields}>
-            <Text size="sm" color="text-low">
-              Evals to:
-            </Text>
-            {!status ? (
-              <span className={styles.line}>
-                <Text color="text-low">…</Text>
-              </span>
-            ) : (
-              <span className={styles.line}>
-                {valueType === "boolean" ? null : (
-                  <BooleanDot fill={servedDot(status, valueType)} />
+    <div className={listed ? styles.listed : styles.card}>
+      <span className={styles.toggle}>{toggle}</span>
+      <Popover
+        open={open}
+        onOpenChange={setOpen}
+        side={listed && !isPhone ? "left" : "bottom"}
+        align="start"
+        sideOffset={5}
+        showArrow={false}
+        trigger={
+          <button type="button" className={styles.trigger}>
+            <span className={styles.summary}>
+              <span className={styles.name}>
+                {card.environmentChanges ? (
+                  <Text weight="semibold" color="text-mid" truncate>
+                    <DraftChangesPopover sections={card.environmentChanges}>
+                      <span className={styles.changed}>{card.id}</span>
+                    </DraftChangesPopover>
+                  </Text>
+                ) : (
+                  <Text weight="semibold" color="text-mid">
+                    <ClampedName name={card.id} className={styles.fullWidth} />
+                  </Text>
                 )}
-                <ValueText value={status.value} valueType={valueType} />
               </span>
-            )}
-            {reason !== null ? (
-              <>
-                <Text size="sm" color="text-low">
-                  Reason:
-                </Text>
-                <ReasonText text={reason} />
-              </>
-            ) : null}
-          </span>
-        </button>
-      }
-      content={
-        status ? (
-          <Drilldown
-            card={card}
-            status={status}
-            valueType={valueType}
-            toggle={toggle}
-            prerequisiteState={prerequisiteState}
-          />
-        ) : (
-          // The switch stays in reach while what it serves isn't known.
-          <div className={styles.rows}>
-            <Row icon={null} label="Environment">
-              {toggle}
-            </Row>
-            <span className={styles.subRow}>
-              <Text color="text-low">What it serves isn&apos;t known yet.</Text>
+              <CardValue
+                status={status}
+                valueType={valueType}
+                listed={listed}
+              />
+              {listed ? null : (
+                <Caret
+                  size={14}
+                  color="var(--gray-9)"
+                  className={styles.caret}
+                />
+              )}
             </span>
-          </div>
-        )
-      }
-    />
+          </button>
+        }
+        content={
+          status ? (
+            <Drilldown
+              card={card}
+              status={status}
+              valueType={valueType}
+              prerequisiteState={prerequisiteState}
+            />
+          ) : (
+            <Text color="text-low">What it serves isn&apos;t known yet.</Text>
+          )
+        }
+      />
+    </div>
   );
 }
 
-// The environments that don't fit, as the same cards in a list. What the
-// draft changes about any of them shows here too.
+// Off, an environment serves nothing, which its switch already says.
+function CardValue({
+  status,
+  valueType,
+  listed,
+}: {
+  status: EnvironmentStatus | null;
+  valueType: FeatureValueType;
+  listed: boolean;
+}) {
+  if (!status) return <Text color="text-low">…</Text>;
+  if (status.reason.kind === "disabled") return null;
+  return (
+    <span className={styles.served}>
+      {listed ? <Text color="text-low">serves</Text> : null}
+      {valueType === "boolean" ? null : (
+        <BooleanDot fill={servedDot(status, valueType)} />
+      )}
+      <ValueText value={status.value} valueType={valueType} brief={!listed} />
+    </span>
+  );
+}
+
 function MoreCards({
   cards,
   valueType,
@@ -680,59 +693,73 @@ function MoreCards({
       ? { ...section, title: "Environments" }
       : section,
   );
-  const label = `More environments (${cards.length})`;
   const Caret = open ? PiCaretUp : PiCaretDown;
   return (
-    <Popover
-      open={open}
-      onOpenChange={setOpen}
-      side="bottom"
-      align="start"
-      sideOffset={5}
-      showArrow={false}
-      trigger={
-        <button type="button" className={styles.card}>
-          <Flex align="center" justify="between" gap="2">
-            <Text weight="semibold" color="text-mid" truncate>
-              {changes.length ? (
-                <DraftChangesPopover sections={changes}>
-                  <span className={styles.changed}>{label}</span>
-                </DraftChangesPopover>
-              ) : (
-                label
-              )}
-            </Text>
-            <Caret size={14} color="var(--gray-9)" />
-          </Flex>
-          <Text size="sm" color="text-low" truncate>
-            {cards.map((card) => card.id).join(", ")}
-          </Text>
-        </button>
-      }
-      // The list holds the padding, so its scrollbar runs at the edge.
-      contentStyle={{ padding: 0 }}
-      content={
-        <ScrollArea style={{ maxHeight: "60vh" }}>
-          <div className={styles.moreList}>
-            {cards.map((card) => (
-              <Card
-                key={card.id}
-                card={card}
-                valueType={valueType}
-                toggle={renderToggle(card.id)}
-                prerequisiteState={prerequisiteState}
-                side="right"
+    <div className={styles.card}>
+      <Popover
+        open={open}
+        onOpenChange={setOpen}
+        side="bottom"
+        align="end"
+        sideOffset={5}
+        showArrow={false}
+        aria-label="More environments"
+        // Not its first switch, which a second Enter would flip.
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          if (e.currentTarget instanceof HTMLElement) e.currentTarget.focus();
+        }}
+        trigger={
+          <button type="button" className={styles.trigger}>
+            <span className={styles.summary}>
+              <Text weight="semibold" color="text-mid" whiteSpace="nowrap">
+                {changes.length ? (
+                  <DraftChangesPopover sections={changes}>
+                    <span className={styles.changed}>More</span>
+                  </DraftChangesPopover>
+                ) : (
+                  "More"
+                )}
+              </Text>
+              <Badge
+                label={String(cards.length)}
+                size="xs"
+                color="gray"
+                variant="soft"
+                radius="full"
               />
-            ))}
-          </div>
-        </ScrollArea>
-      }
-    />
+              <span className={styles.name}>
+                <Text size="sm" color="text-low" truncate>
+                  {cards.map((card) => card.id).join(", ")}
+                </Text>
+              </span>
+              <Caret size={14} color="var(--gray-9)" className={styles.caret} />
+            </span>
+          </button>
+        }
+        // The rows run edge to edge, and so does the scrollbar.
+        contentStyle={{ padding: 0, overflow: "hidden" }}
+        content={
+          <ScrollArea style={{ maxHeight: "60vh" }}>
+            <div className={styles.moreList}>
+              {cards.map((card) => (
+                <Card
+                  key={card.id}
+                  card={card}
+                  valueType={valueType}
+                  toggle={renderToggle(card.id)}
+                  prerequisiteState={prerequisiteState}
+                  listed
+                />
+              ))}
+            </div>
+          </ScrollArea>
+        }
+      />
+    </div>
   );
 }
 
-// Each environment as what it serves, and why. Its drilldown walks the
-// evaluation and holds the environment's controls.
 export default function EnvironmentStatusCards({
   cards,
   valueType,
@@ -798,13 +825,11 @@ export default function EnvironmentStatusCards({
   );
 }
 
-// The feature's prerequisites, where they're edited. Shut until asked for.
 export function PrerequisiteList({
   prerequisites,
   removed,
   changes,
   environments,
-  actions,
   prerequisiteState,
 }: {
   prerequisites: {
@@ -817,70 +842,54 @@ export function PrerequisiteList({
   // What the draft changes about them, if anything.
   changes: DraftChangeSection[] | null;
   environments: string[];
-  actions: (index: number) => ReactNode;
   prerequisiteState: PrerequisiteStateRenderer;
 }) {
-  const [open, setOpen] = useState(false);
   return (
-    <Box mt="5">
-      <CollapseTrigger open={open} onOpenChange={setOpen}>
-        <Flex align="center" gap="2">
-          <Text weight="medium" color="text-high">
-            {changes ? (
-              <DraftChangesPopover sections={changes}>
-                <span className={styles.changed}>Prerequisites</span>
-              </DraftChangesPopover>
-            ) : (
-              "Prerequisites"
-            )}
-          </Text>
-          <Badge
-            label={String(prerequisites.length)}
-            size="xs"
-            color="gray"
-            variant="soft"
-            radius="full"
-          />
-        </Flex>
-      </CollapseTrigger>
-      <Collapse open={open} duration={150}>
-        <Box mt="2">
-          <PrerequisiteTable
-            environments={environments}
-            rows={[
-              ...prerequisites.map((p) => ({
-                key: p.index,
-                name: (
-                  <>
-                    <ClampedName
-                      name={p.id}
-                      href={`/features/${p.id}`}
-                      className={styles.prerequisiteName}
-                    />
-                    {p.change ? (
-                      <DraftChangeMark change={p.change} spelled />
-                    ) : null}
-                    <span className={styles.actions}>{actions(p.index)}</span>
-                  </>
-                ),
-                state: (env: string) =>
-                  prerequisiteState(p.id, env, { inScrollArea: true }),
-              })),
-              ...removed.map((id) => ({
-                key: id,
-                name: (
-                  <>
-                    <Text color="text-low" truncate>
-                      {id}
-                    </Text>
-                    <DraftChangeMark change="removed" spelled />
-                  </>
-                ),
-              })),
-            ]}
-          />
-        </Box>
-      </Collapse>
+    <Box className={styles.prerequisites}>
+      <Flex align="center" minHeight="32px" mb="1">
+        <Heading as="h4" size="md" mb="0">
+          {changes ? (
+            <DraftChangesPopover sections={changes}>
+              <span className={styles.changed}>Prerequisites</span>
+            </DraftChangesPopover>
+          ) : (
+            "Prerequisites"
+          )}
+        </Heading>
+      </Flex>
+      <PrerequisiteTable
+        environments={environments}
+        rows={[
+          ...prerequisites.map((p) => ({
+            key: p.index,
+            name: (
+              <>
+                <ClampedName
+                  name={p.id}
+                  href={`/features/${p.id}`}
+                  className={styles.fullWidth}
+                />
+                {p.change ? (
+                  <DraftChangeMark change={p.change} spelled />
+                ) : null}
+              </>
+            ),
+            state: (env: string) =>
+              prerequisiteState(p.id, env, { inScrollArea: true }),
+          })),
+          ...removed.map((id) => ({
+            key: id,
+            name: (
+              <>
+                <Text color="text-low" truncate>
+                  {id}
+                </Text>
+                <DraftChangeMark change="removed" spelled />
+              </>
+            ),
+          })),
+        ]}
+      />
     </Box>
   );
 }

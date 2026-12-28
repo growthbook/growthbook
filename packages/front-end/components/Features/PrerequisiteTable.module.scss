@@ -20,7 +20,7 @@
 .pinned {
   position: sticky;
   z-index: 1;
-  background: var(--color-panel-solid);
+  background: var(--prerequisite-table-bg, var(--color-panel-solid));
 }
 
 .environmentColumnName {

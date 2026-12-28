@@ -19,7 +19,7 @@ import {
 import { isRevisionEditLockedBySchedule } from "shared/enterprise";
 import { canOfferEnvironmentToggle } from "shared/permissions";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
-import { Box, Flex } from "@radix-ui/themes";
+import { Box, Flex, VisuallyHidden } from "@radix-ui/themes";
 import {
   CONFIG_REF_PATTERN,
   CONSTANT_REF_PATTERN,
@@ -54,7 +54,6 @@ import {
   getFeatureDefaultValue,
   getKillSwitchGatedEnvs,
   useEnvironments,
-  getPrerequisites,
   getRules,
   isRuleInactive,
   useFeatureRulesEnv,
@@ -102,20 +101,18 @@ import SectionFrame from "@/components/SectionFrame";
 import { useHoldouts } from "@/hooks/useHoldouts";
 import { EnvironmentToggleChange } from "@/components/Features/FeatureDiffRenders";
 import EnvironmentStatusCards, {
-  PrerequisiteList,
   EnvironmentCard,
+  PrerequisiteList,
 } from "./EnvironmentStatusCards";
 import { DraftChangeMark } from "./DraftChangesPopover";
-import DeletePrerequisiteModal from "./DeletePrerequisiteModal";
 import { PrerequisiteStatesCols } from "./PrerequisiteStatesCols";
 import { isRuleSkipped } from "./Rule";
 import PrerequisiteAlerts from "./PrerequisiteAlerts";
-import PrerequisiteModal from "./PrerequisiteModal";
+import ManagePrerequisitesModal from "./ManagePrerequisitesModal";
 import FeatureRules from "./FeatureRules";
-import { featureStatusColors } from "./featureStatusColors";
+import StateIcon from "./StateIcon";
 import cornerStyles from "./CornerActions.module.scss";
 
-// A changeable environment's switch, its state named after it.
 function EnvironmentSwitch({
   environment,
   enabled,
@@ -131,35 +128,21 @@ function EnvironmentSwitch({
   changed?: boolean;
 }) {
   return (
-    <Flex align="center" gap="2">
-      <span
-        style={{
-          display: "inline-flex",
-          borderRadius: "var(--radius-thumb)",
-          boxShadow: changed ? "0 0 0 2px var(--amber-9)" : undefined,
-        }}
-      >
-        <Switch
-          color="green"
-          size="lg"
-          ariaLabel={environment}
-          value={enabled}
-          onChange={onToggle}
-          disabled={disabled}
-        />
-      </span>
-      <span
-        style={{
-          color: enabled
-            ? featureStatusColors.on
-            : featureStatusColors.offMuted,
-        }}
-      >
-        <Text size="sm" weight="medium">
-          {enabled ? "On" : "Off"}
-        </Text>
-      </span>
-    </Flex>
+    <span
+      style={{
+        display: "inline-flex",
+        borderRadius: "var(--radius-thumb)",
+        boxShadow: changed ? "0 0 0 2px var(--amber-9)" : undefined,
+      }}
+    >
+      <Switch
+        color="green"
+        ariaLabel={environment}
+        value={enabled}
+        onChange={onToggle}
+        disabled={disabled}
+      />
+    </span>
   );
 }
 
@@ -197,9 +180,7 @@ export default function FeaturesOverview({
   const namespaces = settings?.namespaces;
   const [edit, setEdit] = useState(false);
   const [showInvalidPrereqs, setShowInvalidPrereqs] = useState(false);
-  const [prerequisiteModal, setPrerequisiteModal] = useState<{
-    i: number;
-  } | null>(null);
+  const [managingPrerequisites, setManagingPrerequisites] = useState(false);
   const permissionsUtil = usePermissionsUtil();
 
   const [killSwitchTarget, setKillSwitchTarget] = useState<{
@@ -320,11 +301,6 @@ export default function FeaturesOverview({
     });
   // To leave out contextual bandit rules the SDK skips, as the rule list does.
   const { contextualBanditsMap } = useContextualBandits();
-  const [deletingPrerequisite, setDeletingPrerequisite] = useState<{
-    i: number;
-    baseline: FeaturePrerequisite[];
-  } | null>(null);
-
   const prerequisitesSignature = useMemo(
     () =>
       JSON.stringify(
@@ -815,35 +791,11 @@ export default function FeaturesOverview({
       environmentChanges: environmentChanges(en.id),
     };
   });
-  const canEditPrerequisites = canEditDrafts && showsControls && !isReadOnly;
-  const prerequisiteActions = (i: number) =>
-    !canEditPrerequisites ? null : lockReason ? (
-      <LockedRowMenu style={{ margin: 0 }} />
-    ) : (
-      <DropdownMenu
-        trigger={<MoreMenuTrigger label="Prerequisite actions" size="sm" />}
-        menuPlacement="end"
-        variant="soft"
-      >
-        <DropdownMenuItem onClick={() => setPrerequisiteModal({ i })}>
-          Edit
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          color="red"
-          onClick={() =>
-            setDeletingPrerequisite({ i, baseline: getPrerequisites(feature) })
-          }
-        >
-          Delete
-        </DropdownMenuItem>
-      </DropdownMenu>
-    );
-  const openAddPrerequisite = () => {
-    if (!hasPrerequisitesCommercialFeature) return;
-    setPrerequisiteModal({ i: getPrerequisites(feature).length });
+  const openPrerequisites = () => {
+    setManagingPrerequisites(true);
     track("Viewed prerequisite feature modal", {
       entity_id_hash: entityTrackingHash(feature.id),
-      source: "add-prerequisite",
+      source: "manage-prerequisites",
     });
   };
   const allEnvironmentsOff = envs.every(
@@ -869,11 +821,14 @@ export default function FeaturesOverview({
         >
           {canEditDrafts ? (
             <DropdownMenuItem
-              disabled={!hasPrerequisitesCommercialFeature}
-              onClick={openAddPrerequisite}
+              // Without the plan, existing ones can still be removed.
+              disabled={
+                !hasPrerequisitesCommercialFeature && !prerequisites.length
+              }
+              onClick={openPrerequisites}
             >
               <PremiumTooltip commercialFeature="prerequisites">
-                Add prerequisite
+                Manage prerequisites
               </PremiumTooltip>
             </DropdownMenuItem>
           ) : null}
@@ -1043,18 +998,25 @@ export default function FeaturesOverview({
 
         {/* Its box brings its own margin; without markdown it renders nothing. */}
         <CustomMarkdown page={"feature"} variables={variables} />
-        <SectionFrame
-          title="Environments"
-          mb="4"
-          actions={
+        <Box mb="4">
+          <Flex
+            align="center"
+            justify="between"
+            wrap="wrap"
+            gapX="4"
+            minHeight="32px"
+            mb="2"
+          >
+            <Heading as="h4" size="md" mb="0">
+              Environments
+            </Heading>
             <Flex align="center" gap="5">
               {showFeatureUsage ? (
                 <FeatureUsageSparkline valueType={feature.valueType} />
               ) : null}
               {environmentActions}
             </Flex>
-          }
-        >
+          </Flex>
           {parentStatesError ? (
             <Callout status="warning" mb="3">
               Couldn&apos;t load prerequisite states, so what each environment
@@ -1090,9 +1052,10 @@ export default function FeaturesOverview({
                     </span>
                   </UITooltip>
                 ) : (
-                  <Text color={enabled ? "text-high" : "text-low"}>
-                    {enabled ? "On" : "Off"}
-                  </Text>
+                  <>
+                    <StateIcon state={enabled ? "on" : "off"} />
+                    <VisuallyHidden>{enabled ? "On" : "Off"}</VisuallyHidden>
+                  </>
                 );
               }}
             />
@@ -1104,7 +1067,17 @@ export default function FeaturesOverview({
               <Link href="/environments">Manage environments</Link>
             </Callout>
           )}
-          {prerequisites.length || removedPrerequisites.length ? (
+          {envError ? (
+            <HelperText status="error" size="sm" mt="3">
+              Couldn&apos;t turn {envError.envId} {envError.on ? "on" : "off"}:{" "}
+              {/* Several validation hooks' messages arrive one per line. */}
+              <span style={{ whiteSpace: "pre-line" }}>{envError.message}</span>
+            </HelperText>
+          ) : null}
+        </Box>
+
+        {prerequisites.length || removedPrerequisites.length ? (
+          <Box mb="4">
             <PrerequisiteList
               prerequisites={prerequisites.map((p, index) => ({
                 id: p.id,
@@ -1119,27 +1092,18 @@ export default function FeaturesOverview({
               }
               environments={environments.map((en) => en.id)}
               prerequisiteState={prerequisiteState}
-              actions={prerequisiteActions}
             />
-          ) : null}
-
-          {envError ? (
-            <HelperText status="error" size="sm" mt="3">
-              Couldn&apos;t turn {envError.envId} {envError.on ? "on" : "off"}:{" "}
-              {/* Several validation hooks' messages arrive one per line. */}
-              <span style={{ whiteSpace: "pre-line" }}>{envError.message}</span>
-            </HelperText>
-          ) : null}
-          {hasConditionalState && (
-            <PrerequisiteAlerts
-              environments={envs}
-              type="feature"
-              project={projectId ?? ""}
-              mt="4"
-              mb="0"
-            />
-          )}
-        </SectionFrame>
+            {hasConditionalState && (
+              <PrerequisiteAlerts
+                environments={envs}
+                type="feature"
+                project={projectId ?? ""}
+                mt="2"
+                mb="0"
+              />
+            )}
+          </Box>
+        ) : null}
 
         <SectionFrame
           title="Default Value"
@@ -1218,24 +1182,12 @@ export default function FeaturesOverview({
             setVersion={setVersion}
           />
         )}
-        {deletingPrerequisite ? (
-          <DeletePrerequisiteModal
-            i={deletingPrerequisite.i}
+        {managingPrerequisites && (
+          <ManagePrerequisitesModal
             feature={feature}
-            baseline={deletingPrerequisite.baseline}
             revisionList={revisionList}
             gatedEnvSet={gatedEnvSet}
-            mutate={mutate}
-            setVersion={setVersion}
-            close={() => setDeletingPrerequisite(null)}
-          />
-        ) : null}
-        {prerequisiteModal !== null && (
-          <PrerequisiteModal
-            feature={feature}
-            revisionList={revisionList}
-            close={() => setPrerequisiteModal(null)}
-            i={prerequisiteModal.i}
+            close={() => setManagingPrerequisites(false)}
             mutate={mutate}
             setVersion={setVersion}
           />

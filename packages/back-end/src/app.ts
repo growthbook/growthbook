@@ -1065,9 +1065,7 @@ app.put(
   featuresController.putSafeRolloutStatus,
 );
 app.delete("/feature/:id/:version/rule", featuresController.deleteFeatureRule);
-app.post("/feature/:id/prerequisite", featuresController.postPrerequisite);
-app.put("/feature/:id/prerequisite", featuresController.putPrerequisite);
-app.delete("/feature/:id/prerequisite", featuresController.deletePrerequisite);
+app.put("/feature/:id/prerequisites", featuresController.putPrerequisites);
 app.get(
   "/feature/:id/prerequisite-states",
   featuresController.getPrerequisiteStates,

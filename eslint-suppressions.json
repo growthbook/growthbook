@@ -1053,11 +1053,6 @@
       "count": 1
     }
   },
-  "packages/front-end/components/Features/PrerequisiteModal.tsx": {
-    "react-hooks/incompatible-library": {
-      "count": 1
-    }
-  },
   "packages/front-end/components/Features/RolloutPercentInput.tsx": {
     "no-restricted-syntax": {
       "count": 1

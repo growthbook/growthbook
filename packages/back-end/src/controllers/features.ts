@@ -11,6 +11,7 @@ import {
 import { Request, Response } from "express";
 import { evaluateFeatures } from "@growthbook/proxy-eval";
 import { cloneDeep, isEqual, omit } from "lodash";
+import { z } from "zod";
 import { v4 as uuidv4 } from "uuid";
 import {
   SDKConnectionInterface,
@@ -78,6 +79,7 @@ import {
   RevisionRampUpdateAction,
   SafeRolloutInterface,
   SafeRolloutRule,
+  featurePrerequisite,
 } from "shared/validators";
 import { FeatureUsageLookback } from "shared/types/integrations";
 import {
@@ -6632,86 +6634,33 @@ async function resolvePrerequisiteBaseDraft(
   return await getActiveDraft(context, feature);
 }
 
-function assertPrerequisitesUnchanged({
-  baseline,
-  current,
-  feature,
-  draftVersion,
-  res,
-}: {
-  baseline: FeaturePrerequisite[] | undefined;
-  current: FeaturePrerequisite[];
-  feature: FeatureInterface;
-  draftVersion?: number;
-  res: Response<
-    | { status: 200; draftVersion?: number }
-    | {
-        status: 409;
-        message: string;
-        conflict: DraftConflict<{ prerequisites: FeaturePrerequisite[] }>;
-      },
-    EventUserForResponseLocals
-  >;
-}): boolean {
-  if (!baseline || isEqual(baseline, current)) return true;
-  // These operations address a prerequisite by index, so any change to the
-  // list retargets them. No field merge is possible.
-  res.status(409).json({
-    status: 409,
-    message:
-      "The prerequisites changed after you loaded them. Reload to see the current list.",
-    conflict: {
-      entityId: feature.id,
-      current: { prerequisites: current },
-      liveVersion: feature.version,
-      ...(draftVersion !== undefined ? { draftVersion } : {}),
-      merge: {
-        contested: [],
-        theirFields: [],
-        yourFields: [],
-        wholeEntity: true,
-      },
-    },
-  });
-  return false;
-}
-
-// The REST prerequisites endpoint's checks: the new condition parses and names
-// known groups; the parents exist, are live and boolean, and close no cycle.
-async function assertValidPrerequisiteWrite(
-  context: ReqContext,
-  feature: FeatureInterface,
-  draft: Pick<FeatureRevisionInterface, "rules" | "prerequisites"> | null,
-  changed: FeaturePrerequisite[],
-  prerequisites: FeaturePrerequisite[],
-): Promise<void> {
-  validatePrerequisiteConditions(changed);
-  await validatePrerequisiteReferences(changed, context);
-  const rules = draft?.rules ?? feature.rules;
-  await assertValidPrerequisiteParents(
-    context,
-    { ...feature, rules, prerequisites },
-    { rules, prerequisites: draft?.prerequisites ?? feature.prerequisites },
-  );
-}
-
-export async function postPrerequisite(
+export async function putPrerequisites(
   req: AuthRequest<
     {
-      prerequisite: FeaturePrerequisite;
+      prerequisites: FeaturePrerequisite[];
+      // The list the edits started from.
+      baseline: FeaturePrerequisite[];
       targetDraftVersion?: number;
       forceNewDraft?: boolean;
     },
     { id: string }
   >,
   res: Response<
-    { status: 200; draftVersion?: number },
+    | { status: 200; draftVersion: number }
+    | {
+        status: 409;
+        message: string;
+        conflict: DraftConflict<{ prerequisites: FeaturePrerequisite[] }>;
+      },
     EventUserForResponseLocals
   >,
 ) {
   const context = getContextFromReq(req);
   const { id } = req.params;
-  const { prerequisite, targetDraftVersion, forceNewDraft } = req.body;
+  const { baseline, targetDraftVersion, forceNewDraft } = req.body;
+  const prerequisites = z
+    .array(featurePrerequisite)
+    .parse(req.body.prerequisites);
 
   const feature = await getFeature(context, id);
   if (!feature) {
@@ -6728,190 +6677,55 @@ export async function postPrerequisite(
     targetDraftVersion,
     forceNewDraft,
   );
-  const basePrerequisites =
-    baseDraft?.prerequisites ?? feature.prerequisites ?? [];
-  const newPrerequisites = [...basePrerequisites, prerequisite];
-  await assertValidPrerequisiteWrite(
-    context,
-    feature,
-    baseDraft,
-    [prerequisite],
-    newPrerequisites,
+  const current = baseDraft?.prerequisites ?? feature.prerequisites ?? [];
+  if (!isEqual(baseline, current)) {
+    return res.status(409).json({
+      status: 409,
+      message:
+        "The draft's prerequisites aren't the ones you started from. Load the current list to continue.",
+      conflict: {
+        entityId: feature.id,
+        current: { prerequisites: current },
+        liveVersion: feature.version,
+        ...(baseDraft ? { draftVersion: baseDraft.version } : {}),
+        merge: {
+          contested: [],
+          theirFields: [],
+          yourFields: [],
+          wholeEntity: true,
+        },
+      },
+    });
+  }
+
+  // Entries the edit leaves alone still save, even ones that no longer pass.
+  const changed = prerequisites.filter(
+    (p) => !current.some((c) => isEqual(c, p)),
   );
+  validatePrerequisiteConditions(changed);
+  await validatePrerequisiteReferences(changed, context);
+  const rules = baseDraft?.rules ?? feature.rules;
+  await assertValidPrerequisiteParents(
+    context,
+    { ...feature, rules, prerequisites },
+    { rules, prerequisites: current },
+  );
+
   const draft = await createOrUpdateDraftWithChanges(
     context,
     feature,
-    { prerequisites: newPrerequisites },
+    { prerequisites },
     {
       user: context.auditUser,
       action: "update",
-      subject: "add prerequisite",
-      value: JSON.stringify({ prerequisite }),
+      subject: "prerequisites",
+      value: JSON.stringify({ prerequisites }),
     },
     baseDraft?.version,
     forceNewDraft,
   );
   await recordRevisionUpdate(context, feature, draft, "prerequisites");
   return res.status(200).json({ status: 200, draftVersion: draft.version });
-}
-
-export async function putPrerequisite(
-  req: AuthRequest<
-    {
-      prerequisite: FeaturePrerequisite;
-      i: number;
-      targetDraftVersion?: number;
-      forceNewDraft?: boolean;
-      baseline?: FeaturePrerequisite[];
-    },
-    { id: string }
-  >,
-  res: Response<
-    | { status: 200; draftVersion?: number }
-    | {
-        status: 409;
-        message: string;
-        conflict: DraftConflict<{ prerequisites: FeaturePrerequisite[] }>;
-      },
-    EventUserForResponseLocals
-  >,
-) {
-  const context = getContextFromReq(req);
-  const { id } = req.params;
-  const { prerequisite, i, targetDraftVersion, forceNewDraft, baseline } =
-    req.body;
-
-  const feature = await getFeature(context, id);
-  if (!feature) {
-    throw new NotFoundError("Could not find feature");
-  }
-
-  if (!context.permissions.canEditFeatureDrafts(feature)) {
-    context.permissions.throwPermissionError();
-  }
-
-  const baseDraftPut = await resolvePrerequisiteBaseDraft(
-    context,
-    feature,
-    targetDraftVersion,
-    forceNewDraft,
-  );
-  const basePrerequisites =
-    baseDraftPut?.prerequisites ?? feature.prerequisites ?? [];
-  if (
-    !assertPrerequisitesUnchanged({
-      baseline,
-      current: basePrerequisites,
-      feature,
-      draftVersion: baseDraftPut?.version,
-      res,
-    })
-  ) {
-    return;
-  }
-  const newPrerequisites = [...basePrerequisites];
-  if (!newPrerequisites[i]) {
-    throw new Error("Unknown prerequisite");
-  }
-  newPrerequisites[i] = prerequisite;
-  await assertValidPrerequisiteWrite(
-    context,
-    feature,
-    baseDraftPut,
-    [prerequisite],
-    newPrerequisites,
-  );
-  const putDraft = await createOrUpdateDraftWithChanges(
-    context,
-    feature,
-    { prerequisites: newPrerequisites },
-    {
-      user: context.auditUser,
-      action: "update",
-      subject: `update prerequisite ${i}`,
-      value: JSON.stringify({ prerequisite }),
-    },
-    baseDraftPut?.version,
-    forceNewDraft,
-  );
-  await recordRevisionUpdate(context, feature, putDraft, "prerequisites");
-  return res.status(200).json({ status: 200, draftVersion: putDraft.version });
-}
-
-export async function deletePrerequisite(
-  req: AuthRequest<
-    {
-      i: number;
-      targetDraftVersion?: number;
-      forceNewDraft?: boolean;
-      baseline?: FeaturePrerequisite[];
-    },
-    { id: string }
-  >,
-  res: Response<
-    | { status: 200; draftVersion?: number }
-    | {
-        status: 409;
-        message: string;
-        conflict: DraftConflict<{ prerequisites: FeaturePrerequisite[] }>;
-      },
-    EventUserForResponseLocals
-  >,
-) {
-  const context = getContextFromReq(req);
-  const { id } = req.params;
-  const { i, targetDraftVersion, forceNewDraft, baseline } = req.body;
-
-  const feature = await getFeature(context, id);
-  if (!feature) {
-    throw new NotFoundError("Could not find feature");
-  }
-
-  if (!context.permissions.canEditFeatureDrafts(feature)) {
-    context.permissions.throwPermissionError();
-  }
-
-  const baseDraftDel = await resolvePrerequisiteBaseDraft(
-    context,
-    feature,
-    targetDraftVersion,
-    forceNewDraft,
-  );
-  const basePrerequisites =
-    baseDraftDel?.prerequisites ?? feature.prerequisites ?? [];
-  if (
-    !assertPrerequisitesUnchanged({
-      baseline,
-      current: basePrerequisites,
-      feature,
-      draftVersion: baseDraftDel?.version,
-      res,
-    })
-  ) {
-    return;
-  }
-  const newPrerequisites = [...basePrerequisites];
-  if (!newPrerequisites[i]) {
-    throw new Error("Unknown prerequisite");
-  }
-  newPrerequisites.splice(i, 1);
-  const deleteDraft = await createOrUpdateDraftWithChanges(
-    context,
-    feature,
-    { prerequisites: newPrerequisites },
-    {
-      user: context.auditUser,
-      action: "update",
-      subject: `delete prerequisite ${i}`,
-      value: JSON.stringify({ index: i }),
-    },
-    baseDraftDel?.version,
-    forceNewDraft,
-  );
-  await recordRevisionUpdate(context, feature, deleteDraft, "prerequisites");
-  return res
-    .status(200)
-    .json({ status: 200, draftVersion: deleteDraft.version });
 }
 
 // Evaluate prerequisite states with JIT feature loading for cross-project prerequisites
