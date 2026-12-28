@@ -119,18 +119,24 @@ export class PopulationModel extends BaseClass {
     return getExperimentsByIds(this.context, getExperimentIds(steps));
   }
 
-  private async loadSources(steps: PopulationStep[]) {
+  private async loadSourcesWithSteps(steps: PopulationStep[]) {
     const byType = splitPopulationStepsByType(steps);
     const [factTables, experiments] = await Promise.all([
       this.loadFactTables(byType.factTable),
       this.loadExperiments(byType.experimentExposure),
     ]);
-    return { factTables, experiments };
+    const sources = findPopulationStepSourcesIn({ factTables, experiments });
+    return {
+      factTables,
+      experiments,
+      stepsWithSources: steps.map((step) =>
+        attachPopulationStepSource(step, sources),
+      ),
+    };
   }
 
   public async loadStepSources(steps: PopulationStep[]) {
-    const sources = findPopulationStepSourcesIn(await this.loadSources(steps));
-    return steps.map((step) => attachPopulationStepSource(step, sources));
+    return (await this.loadSourcesWithSteps(steps)).stepsWithSources;
   }
 
   // Phases are stored by position. Raw writes: a Population pinned to a
@@ -257,16 +263,11 @@ export class PopulationModel extends BaseClass {
       );
     }
 
-    const { factTables, experiments } = await this.loadSources(doc.steps);
-    const sources = findPopulationStepSourcesIn({ factTables, experiments });
+    const { factTables, experiments, stepsWithSources } =
+      await this.loadSourcesWithSteps(doc.steps);
     const violations = [
       ...getPopulationRuleViolations(
-        {
-          userIdTypes: doc.userIdTypes,
-          steps: doc.steps.map((step) =>
-            attachPopulationStepSource(step, sources),
-          ),
-        },
+        { userIdTypes: doc.userIdTypes, steps: stepsWithSources },
         datasource,
       ),
       ...getPopulationProjectViolations({
