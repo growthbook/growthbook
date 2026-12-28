@@ -10,8 +10,10 @@ import {
   getPopulationImportCandidates,
   getPopulationImportOptions,
 } from "@/components/SavedGroups/populationImportOptions";
-import { getExperimentStepSourcesStatus } from "@/hooks/usePopulationStepSources";
-import { getFactTableIdsToLoadInFull } from "@/hooks/usePopulationStepSources";
+import {
+  getExperimentStepSourcesStatus,
+  getFactTableIdsToLoadInFull,
+} from "@/hooks/usePopulationStepSources";
 
 const datasource = {
   id: "ds_1",
