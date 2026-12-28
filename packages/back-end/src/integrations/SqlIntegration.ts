@@ -154,7 +154,7 @@ import { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import {
   assertReadOnlySqlTemplate,
   compileSqlTemplate,
-  withCompiledSqlPlaceholders,
+  withCompiledPopulationSqlPlaceholders,
 } from "back-end/src/util/sql";
 import { formatInformationSchema } from "back-end/src/util/informationSchemas";
 import { FactTableMap } from "back-end/src/models/FactTableModel";
@@ -370,28 +370,6 @@ function parseFloatField(
 type QueryLogOutcome =
   | { rowsReturned: number; statistics?: QueryStatistics }
   | { error: string; errorCode?: string };
-
-// Only a `sinceQualified` population's SQL is compiled already.
-function withCompiledPopulationSqlPlaceholders(
-  population: PopulationQueryInput | null,
-  dialect: SqlDialect,
-): {
-  population: PopulationQueryInput | null;
-  restore: (sql: string) => string;
-} {
-  if (population?.membership !== "sinceQualified") {
-    return { population, restore: (sql) => sql };
-  }
-  const { placeholders, restore } = withCompiledSqlPlaceholders({
-    exposuresSql: population.exposuresSql,
-    membersSql: population.membersSql,
-  });
-  return {
-    population: { ...population, ...placeholders },
-    // The query was formatted around the placeholders, not the SQL.
-    restore: (sql) => format(restore(sql), dialect.formatDialect),
-  };
-}
 
 export default abstract class SqlIntegration
   implements SourceIntegrationInterface, PipelineIntegration

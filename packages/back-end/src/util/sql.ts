@@ -8,6 +8,7 @@ import {
   getSqlStringRules,
   MAX_USER_SQL_LENGTH,
 } from "shared/sql";
+import type { PopulationQueryInput } from "shared/validators";
 import { escapeSqlStringLiteral, helpers } from "./handlebarsHelpers";
 
 // Register all the helpers from handlebarsHelpers
@@ -317,7 +318,7 @@ function compileParsedSqlTemplate(
 }
 
 // Compiling compiled SQL again would run template syntax in its substituted values.
-export function withCompiledSqlPlaceholders<Part extends string>(
+function withCompiledSqlPlaceholders<Part extends string>(
   compiled: Record<Part, string>,
 ): { placeholders: Record<Part, string>; restore: (sql: string) => string } {
   // Random, so no text in the template around it can name a placeholder.
@@ -336,6 +337,28 @@ export function withCompiledSqlPlaceholders<Part extends string>(
         new RegExp(`${prefix}_\\d+`, "g"),
         (placeholder) => sqlByPlaceholder.get(placeholder) ?? placeholder,
       ),
+  };
+}
+
+// Only a `sinceQualified` population's SQL is compiled already.
+export function withCompiledPopulationSqlPlaceholders(
+  population: PopulationQueryInput | null,
+  dialect: SqlDialect,
+): {
+  population: PopulationQueryInput | null;
+  restore: (sql: string) => string;
+} {
+  if (population?.membership !== "sinceQualified") {
+    return { population, restore: (sql) => sql };
+  }
+  const { placeholders, restore } = withCompiledSqlPlaceholders({
+    exposuresSql: population.exposuresSql,
+    membersSql: population.membersSql,
+  });
+  return {
+    population: { ...population, ...placeholders },
+    // The query was formatted around the placeholders, not the SQL.
+    restore: (sql) => format(restore(sql), dialect.formatDialect),
   };
 }
 
