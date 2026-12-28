@@ -100,6 +100,7 @@ import {
   SCHEDULE_EDIT_LOCK_REASON,
 } from "@/components/Features/ScheduleLock";
 import { findOwnDraft, isAtDraftCap } from "@/hooks/useDefaultDraft";
+import EditableValueFrame from "@/components/Features/EditableValueFrame";
 import OverviewSection from "@/components/Features/OverviewSection";
 import SectionFrame from "@/components/SectionFrame";
 import { useHoldouts } from "@/hooks/useHoldouts";
@@ -1015,6 +1016,16 @@ export default function FeaturesOverview({
   const defaultValueEnv =
     rulesEnv !== null && envs.includes(rulesEnv) ? rulesEnv : undefined;
 
+  // Config-backed values are JSON too.
+  const isJson = feature.valueType === "json";
+  const defaultValueProps = {
+    label: null,
+    value: getFeatureDefaultValue(feature),
+    feature,
+    isDefault: true,
+    environment: defaultValueEnv,
+  };
+
   const renderDefaultValueCard = (sideColor: RuleCardSideColor) => (
     <RuleCard
       sideColor={sideColor}
@@ -1194,6 +1205,7 @@ export default function FeaturesOverview({
 
         <OverviewSection
           title="Default Value"
+          headingGap={isJson ? "2" : "1"}
           // Its copy and fullscreen buttons show while it's hovered, as a
           // rule's do.
           className={cornerStyles.hoverActions}
@@ -1212,14 +1224,19 @@ export default function FeaturesOverview({
             ) : null
           }
         >
-          <ForceSummary
-            // The section's title already says what it is.
-            label={null}
-            value={getFeatureDefaultValue(feature)}
-            feature={feature}
-            isDefault={true}
-            environment={defaultValueEnv}
-          />
+          {isJson ? (
+            <EditableValueFrame code tall framed flush>
+              {({ actionsOverlay }) => (
+                <ForceSummary
+                  {...defaultValueProps}
+                  actionsOverlay={actionsOverlay}
+                  fullWidth
+                />
+              )}
+            </EditableValueFrame>
+          ) : (
+            <ForceSummary {...defaultValueProps} />
+          )}
         </OverviewSection>
 
         {environments.length > 0 ? (
