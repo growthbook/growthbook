@@ -11,6 +11,9 @@
 
 @mixin body {
   min-width: 0;
+  // Contains Radix's hidden radio inputs, which would let focus scroll the
+  // clipped ScrollArea root and leave a gap above the footer.
+  position: relative;
   // Sticky table headers stick to the top of the body, not under the page's
   // app header.
   --page-top-offset: 0px;
