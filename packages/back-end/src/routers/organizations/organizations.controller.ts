@@ -1046,7 +1046,10 @@ export async function getOrganization(
     expiringPersonalAccessTokens,
     expiringApiKeys,
     outdatedMongoVersion:
-      !IS_CLOUD && context.permissions.canManageOrgSettings()
+      !IS_CLOUD &&
+      (IS_MULTI_ORG
+        ? hasSuperAdminPermission(req.superAdmin, "view")
+        : context.permissions.canManageOrgSettings())
         ? getOutdatedMongoVersion()
         : null,
   });

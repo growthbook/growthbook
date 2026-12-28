@@ -7,9 +7,13 @@ import {
   ensureIndexOnce,
   isDuplicateKeyError,
   createWithVersionRetry,
+  checkMongoVersion,
+  getOutdatedMongoVersion,
 } from "back-end/src/util/mongo.util";
 
 describe("mongo utils", () => {
+  setupApp();
+
   describe("getConnectionStringWithDeprecatedKeysMigratedForV3to4", () => {
     it("returns the original string when no replacements are required", () => {
       const input =
@@ -131,8 +135,33 @@ describe("mongo utils", () => {
     });
   });
 
+  describe("checkMongoVersion", () => {
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it("accepts a supported server", async () => {
+      await checkMongoVersion();
+      expect(getOutdatedMongoVersion()).toBeNull();
+    });
+
+    it("reports an old server even when it won't give its version", async () => {
+      const command = jest.spyOn(mongoose.connection.db, "command");
+      command
+        .mockResolvedValueOnce({ maxWireVersion: 8 })
+        .mockRejectedValueOnce(new Error("not authorized"));
+      await checkMongoVersion();
+      expect(getOutdatedMongoVersion()).toBe("unknown");
+
+      command
+        .mockResolvedValueOnce({ maxWireVersion: 8 })
+        .mockResolvedValueOnce({ version: "4.2.24" });
+      await checkMongoVersion();
+      expect(getOutdatedMongoVersion()).toBe("4.2.24");
+    });
+  });
+
   describe("dbSafeBulkWrite", () => {
-    setupApp();
     const collectionName = "bulkWriteTests";
     const _model = mongoose.model(
       collectionName,

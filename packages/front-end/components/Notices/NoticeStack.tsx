@@ -167,7 +167,9 @@ function NoticePill({
       {content}
     </Link>
   ) : (
-    <Box className={className}>{content}</Box>
+    <Box className={className} tabIndex={notice.details ? 0 : undefined}>
+      {content}
+    </Box>
   );
 }
 

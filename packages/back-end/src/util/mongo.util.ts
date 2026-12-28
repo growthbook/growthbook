@@ -191,10 +191,10 @@ export async function checkMongoVersion(): Promise<void> {
     // isMaster rather than hello, which servers this old may lack
     const { maxWireVersion } = await db.command({ isMaster: 1 });
     if (maxWireVersion >= NEXT_MIN_WIRE_VERSION) return;
-    const { version } = await db.command({ buildInfo: 1 });
-    outdatedMongoVersion = version;
+    const buildInfo = await db.command({ buildInfo: 1 }).catch(() => null);
+    outdatedMongoVersion = buildInfo?.version || "unknown";
     logger.warn(
-      `Your database reports MongoDB version ${version}. An upcoming GrowthBook release requires MongoDB 4.4 or later (AWS DocumentDB 5.0 or later) and won't start without it.`,
+      `Your MongoDB version (${outdatedMongoVersion}) won't work with an upcoming GrowthBook release, which requires MongoDB 4.4 or later (AWS DocumentDB 5.0 or later).`,
     );
   } catch (e) {
     logger.warn(e, "Failed to check the MongoDB version");
