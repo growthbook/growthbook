@@ -58,6 +58,7 @@ import { DashboardAssistantContext } from "@/enterprise/components/Dashboards/Da
 import { useAISettings } from "@/hooks/useOrgSettings";
 import DashboardBuilderView from "@/enterprise/components/Dashboards/DashboardBuilderView";
 import DashboardBlockEditPanel, {
+  useStagedBlock,
   withSavedBlock,
   withStagedBlock,
 } from "@/enterprise/components/Dashboards/DashboardBlockEditPanel";
@@ -76,11 +77,13 @@ function SingleDashboardPage() {
   const [initialEditBlockIndex, setInitialEditBlockIndex] = useState<
     number | null
   >(null);
-  // The block open in the edit panel, with its unsaved changes.
-  const [staged, setStaged] =
-    useState<DashboardBlockInterfaceOrData<DashboardBlockInterface> | null>(
-      null,
-    );
+  const {
+    staged,
+    setStaged,
+    refused,
+    open: openSettings,
+    close: closeSettings,
+  } = useStagedBlock();
   const { hasCommercialFeature, userId } = useUser();
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const { apiCall } = useAuth();
@@ -199,8 +202,6 @@ function SingleDashboardPage() {
     [mutateRevisions, selectFlow, selectedId],
   );
   const [actionError, setActionError] = useState<string | null>(null);
-  // The block as the settings panel opened it; the panel's copy differs once something is changed.
-  const stagedFrom = useRef<typeof staged>(null);
   // The page tab is the URL hash, as on every revisioned page; the review tab reads what follows a comma.
   const review =
     versioned &&
@@ -223,7 +224,7 @@ function SingleDashboardPage() {
   const globalAssistant = useAgentPanel();
   const {
     docked: assistantCanDock,
-    closePanel: closeAssistant,
+    closeForPage: closeAssistant,
     dashboardWrites,
   } = globalAssistant;
   // With the builder on and AI available, every edit goes through the assistant.
@@ -299,18 +300,10 @@ function SingleDashboardPage() {
         // Edited in place, on the draft; a block the draft dropped has nothing to edit.
         const target = draft ? draft.content.blocks[inDraft] : block;
         if (!target) return;
-        // Another block's gear would replace the panel's copy, unsaved changes included.
-        if (staged && staged !== stagedFrom.current && staged !== target) {
-          setActionError(
-            "Save or cancel your changes to the open block first.",
-          );
-          return;
-        }
-        stagedFrom.current = target;
         // Its settings dock where the AI Assistant is.
         if (assistantCanDock) closeAssistant();
         void viewDraft(draft);
-        setStaged(target);
+        openSettings(target);
         return;
       }
       setInitialEditBlockIndex(
@@ -325,7 +318,7 @@ function SingleDashboardPage() {
       viewDraft,
       assistantCanDock,
       closeAssistant,
-      staged,
+      openSettings,
     ],
   );
 
@@ -471,7 +464,13 @@ function SingleDashboardPage() {
       if (!dashboard) return;
       setActionError(null);
       // The block being edited keeps its changes in the panel until Save & Close.
-      if (staged && "id" in block && "id" in staged && block.id === staged.id) {
+      if (
+        blockPanelOpen &&
+        staged &&
+        "id" in block &&
+        "id" in staged &&
+        block.id === staged.id
+      ) {
         setStaged(block);
         return;
       }
@@ -515,6 +514,8 @@ function SingleDashboardPage() {
       apiCall,
       mutate,
       staged,
+      setStaged,
+      blockPanelOpen,
     ],
   );
 
@@ -849,7 +850,7 @@ function SingleDashboardPage() {
               isGeneralDashboard={true}
               isEditing={false}
               title={(shown ?? dashboard).title}
-              blocks={withStagedBlock(blocks, staged)}
+              blocks={withStagedBlock(blocks, blockPanelOpen ? staged : null)}
               // A filter change saves to the draft, so the bar reads the draft's blocks.
               globalControlBlocks={
                 draft && !preview ? draft.content.blocks : undefined
@@ -896,7 +897,7 @@ function SingleDashboardPage() {
                   ? undefined
                   : (editing) => {
                       // The full editor takes over: a block left open would save over its edits.
-                      setStaged(null);
+                      closeSettings();
                       setIsEditing(editing);
                     }
               }
@@ -966,7 +967,8 @@ function SingleDashboardPage() {
               publishedSavedQueryIds={publishedSavedQueryIds}
               block={staged}
               setBlock={setStaged}
-              close={() => setStaged(null)}
+              close={closeSettings}
+              refused={refused}
               save={async (block) => {
                 // After any save still queued, so a move made meanwhile is kept.
                 await saveQueue.current;
@@ -981,7 +983,7 @@ function SingleDashboardPage() {
                     ),
                   },
                 });
-                setStaged(null);
+                closeSettings();
               }}
               docked={docked}
               beside={0}

@@ -1,6 +1,6 @@
 import { Flex } from "@radix-ui/themes";
 import clsx from "clsx";
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   DashboardBlockInterface,
   DashboardBlockInterfaceOrData,
@@ -38,6 +38,32 @@ export function withSavedBlock(blocks: Block[], staged: Block): Block[] {
   return withStagedBlock(blocks, staged);
 }
 
+// The block open in the settings panel, with its unsaved changes.
+export function useStagedBlock() {
+  const [staged, setStaged] = useState<Block | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
+  const openedAs = useRef<Block | null>(null);
+  const show = useCallback((block: Block | null) => {
+    openedAs.current = block;
+    setRefused(null);
+    setStaged(block);
+  }, []);
+  const open = useCallback(
+    (block: Block) => {
+      if (!staged || staged === openedAs.current) return show(block);
+      // Another block's gear would replace the panel's copy; its own gear only brings the panel back.
+      setRefused(
+        blockId(block) === blockId(staged)
+          ? null
+          : "Save or cancel your changes to this block first.",
+      );
+    },
+    [staged, show],
+  );
+  const close = useCallback(() => show(null), [show]);
+  return { staged, setStaged, refused, open, close };
+}
+
 // One block's settings, docked beside the dashboard; nothing is saved until Save & Close.
 export default function DashboardBlockEditPanel({
   dashboardId,
@@ -48,6 +74,7 @@ export default function DashboardBlockEditPanel({
   setBlock,
   save,
   close,
+  refused,
   docked,
   beside,
 }: {
@@ -59,6 +86,7 @@ export default function DashboardBlockEditPanel({
   setBlock: (block: Block) => void;
   save: (block: Block) => Promise<void>;
   close: () => void;
+  refused: string | null;
   docked: boolean;
   // Width of the panels docked to its right.
   beside: number;
@@ -73,9 +101,9 @@ export default function DashboardBlockEditPanel({
       className={clsx(styles.historyPanel, docked && railStyles.docked)}
       style={docked && beside ? { right: beside } : undefined}
     >
-      {error ? (
+      {(error ?? refused) ? (
         <Callout status="error" m="3">
-          {error}
+          {error ?? refused}
         </Callout>
       ) : null}
       <EditSingleBlock
