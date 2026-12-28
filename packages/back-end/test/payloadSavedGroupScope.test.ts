@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import isEqual from "lodash/isEqual";
 import type { OrganizationInterface } from "shared/types/organization";
+import type { SavedGroupInterface } from "shared/types/saved-group";
 import type {
   SavedGroupFormat,
   SDKConnectionInterface,
@@ -18,12 +19,20 @@ import { waitForIndexes } from "back-end/src/models/BaseModel";
 import type { SavedGroupModel } from "back-end/src/models/SavedGroupModel";
 import { getContextForAgendaJobByOrgObject } from "back-end/src/services/organizations";
 import {
+  buildSDKPayloadForConnection,
   getFeatureDefinitions,
+  getSavedGroupMap,
   refreshSDKPayloadCache,
   isSDKConnectionAffectedByPayloadKey,
 } from "back-end/src/services/features";
 import { getSavedGroupPayloadKeys } from "back-end/src/services/savedGroups";
-import type { ReqContext } from "back-end/types/request";
+import { getResolvableValues } from "back-end/src/services/resolvableValues";
+import { getAllFeatures } from "back-end/src/models/FeatureModel";
+import {
+  getAllPayloadExperiments,
+  getAllURLRedirectExperiments,
+  getAllVisualExperiments,
+} from "back-end/src/models/ExperimentModel";
 import {
   connectTestMongo,
   disconnectTestMongo,
@@ -629,10 +638,7 @@ type Payload = Record<string, unknown>;
 // `rounds` is how many times the build asked the loader: one per nesting level.
 type Built = { payload: Payload; requested: Set<string>; rounds: number };
 
-// How the builder gets its saved groups: as production does now (scoped), as
-// it did before (every group in the org, up front), or as before minus one
-// group, to measure what that group contributes to the payload.
-type Loader = "scoped" | "all" | { allWithout: string };
+type Loader = "scoped" | "all";
 
 let context: ApiReqContext;
 
@@ -657,11 +663,10 @@ async function withLoader<T>(
   // and an empty baseline would make parity trivial.
   let served = loader === "scoped";
   if (loader !== "scoped") {
-    const dropped = loader === "all" ? null : loader.allWithout;
     spy.mockImplementation(async () => {
       if (served) return [];
       served = true;
-      return (await model.getAll()).filter((group) => group.id !== dropped);
+      return model.getAll();
     });
   }
   try {
@@ -677,6 +682,16 @@ async function withLoader<T>(
   }
 }
 
+const PAYLOAD_OPTIONS = {
+  capabilities,
+  environment: "production",
+  projects: [],
+  includeVisualExperiments: true,
+  includeRedirectExperiments: true,
+  includeExperimentNames: true,
+  includeRuleIds: true,
+};
+
 async function buildPayload(
   savedGroupFormat: SavedGroupFormat,
   loader: Loader,
@@ -684,14 +699,8 @@ async function buildPayload(
   const { result, requested, rounds } = await withLoader(loader, () =>
     getFeatureDefinitions({
       context,
-      capabilities,
-      environment: "production",
-      projects: [],
+      ...PAYLOAD_OPTIONS,
       savedGroupFormat,
-      includeVisualExperiments: true,
-      includeRedirectExperiments: true,
-      includeExperimentNames: true,
-      includeRuleIds: true,
     }),
   );
   return { payload: normalize(result), requested, rounds };
@@ -943,37 +952,6 @@ describe.each(FORMATS)("%s connection", (savedGroupFormat) => {
     expect(scoped.rounds).toBe(DEEP_CHAIN_DEPTH + 1);
   });
 
-  // Sensitivity: the parity assertion above only guards a group whose
-  // absence changes the payload. Drop each canary from the full set and
-  // require a difference. Measured against the full set, not the scoped one,
-  // so an inert canary cannot hide behind one the scoped build misses.
-  it("changes the payload when any one canary is not loaded", async () => {
-    const inert: string[] = [];
-    for (const id of Object.keys(CANARIES)) {
-      const degraded = await buildPayload(savedGroupFormat, { allWithout: id });
-      if (!payloadDiff(all.payload, degraded.payload).length) {
-        inert.push(`${id}: ${CANARIES[id]}`);
-      }
-    }
-    expect(inert).toEqual([]);
-  });
-
-  // Inline and referencesV1 stop reading a chain at the depth cap, so a group
-  // past it must leave their payload unchanged: that pins where the cap falls
-  // on each path. referencesV2 serves every member, so each must still matter.
-  it(`${savedGroupFormat === "referencesV2" ? "changes" : "does not change"} the payload when a group past the depth cap is not loaded`, async () => {
-    const readsPastCap = savedGroupFormat === "referencesV2";
-    const wrong: string[] = [];
-    for (const id of Object.keys(PAST_CAP_CANARIES)) {
-      const degraded = await buildPayload(savedGroupFormat, { allWithout: id });
-      const changed = payloadDiff(all.payload, degraded.payload).length > 0;
-      if (changed !== readsPastCap) {
-        wrong.push(`${id}: ${PAST_CAP_CANARIES[id]}`);
-      }
-    }
-    expect(wrong).toEqual([]);
-  });
-
   // Chains the walker follows to the end. `wholeCondition` chains are the
   // rule's entire condition; the others are one member of the rule's $and,
   // next to the targeting the holdout and the bandit already carried.
@@ -1151,68 +1129,142 @@ describe("refreshSDKPayloadCache", () => {
   );
 });
 
-// Saving a group rebuilds only the connections its reference scan selects. A
-// source the scan misses would leave a changed payload stale with no error,
-// so change each group in turn and require every connection whose payload
-// changed to be one the scan selects, and a group nothing reads to select none.
-describe("saved-group refresh scope", () => {
-  const probe = (group: (typeof savedGroups)[number]) =>
-    group.type === "list"
-      ? { values: [`probe-${group.id}`] }
-      : { condition: JSON.stringify({ probe_attr: group.id }) };
+// Loading all groups keeps the payload comparison independent of the refresh scan.
+describe("one saved group at a time", () => {
+  const UNUSED_IDS = new Set(["grp_huge", "grp_unused_condition"]);
 
-  it("selects every connection whose payload a saved-group change alters", async () => {
-    const collection = mongoose.connection.db!.collection("savedgroups");
-    const before = Object.fromEntries(
-      await Promise.all(
-        FORMATS.map(
-          async (f) => [f, (await buildPayload(f, "scoped")).payload] as const,
-        ),
+  async function loadPayloadCompiler() {
+    const experimentMap = await getAllPayloadExperiments(context);
+    const bandits = await context.models.contextualBandits.getAll();
+    const data = {
+      features: await getAllFeatures(context),
+      experimentMap,
+      safeRolloutMap:
+        await context.models.safeRollout.getAllPayloadSafeRollouts(),
+      holdoutsMap:
+        await context.models.holdout.getAllPayloadHoldouts("production"),
+      visualExperiments: await getAllVisualExperiments(context, experimentMap),
+      urlRedirectExperiments: await getAllURLRedirectExperiments(
+        context,
+        experimentMap,
       ),
-    );
-    const misses: string[] = [];
-    const overreach: string[] = [];
-    for (const group of savedGroups) {
-      await collection.updateOne({ id: group.id }, { $set: probe(group) });
-      try {
-        const keys = await getSavedGroupPayloadKeys(
-          context as unknown as ReqContext,
-          group.id,
-        );
-        const changed: SavedGroupFormat[] = [];
-        for (const format of FORMATS) {
-          const after = (await buildPayload(format, "scoped")).payload;
-          if (payloadDiff(before[format], after).length) changed.push(format);
-        }
-        const selects = (format: SavedGroupFormat) =>
-          keys === null ||
-          keys.some((key) =>
-            isSDKConnectionAffectedByPayloadKey(connectionFor(format), key),
-          );
-        const missed = changed.filter((format) => !selects(format));
-        if (missed.length) misses.push(`${group.id}: ${missed.join(", ")}`);
-        if (!changed.length && keys !== null && keys.length) {
-          overreach.push(group.id);
-        }
-      } finally {
-        await collection.updateOne(
-          { id: group.id },
-          {
-            $set:
-              group.type === "list"
-                ? { values: group.values }
-                : { condition: group.condition },
-          },
+      cbVisualExperiments: [],
+      rampMonitoredRuleMap:
+        await context.models.rampSchedules.getPayloadRampMonitoredRuleMap(),
+      cbMap: new Map(bandits.map((bandit) => [bandit.id, bandit])),
+      interleavings:
+        await context.models.interleavings.getAllPayloadInterleavings(),
+      constants: await getResolvableValues(context),
+    };
+    const groups = await context.models.savedGroups.getAll();
+
+    const compile = async (savedGroups: SavedGroupInterface[]) => {
+      const groupMap = await getSavedGroupMap(context, savedGroups);
+      const payloads = {} as Record<SavedGroupFormat, Payload>;
+      for (const savedGroupFormat of FORMATS) {
+        payloads[savedGroupFormat] = normalize(
+          await buildSDKPayloadForConnection({
+            context,
+            connection: { ...PAYLOAD_OPTIONS, savedGroupFormat },
+            data: { ...data, groupMap, savedGroups },
+          }),
         );
       }
+      return payloads;
+    };
+
+    const baseline = await compile(groups);
+    const getChangedFormats = async (savedGroups: SavedGroupInterface[]) => {
+      const payloads = await compile(savedGroups);
+      return FORMATS.filter(
+        (format) => !isEqual(payloads[format], baseline[format]),
+      );
+    };
+    return { groups, baseline, getChangedFormats };
+  }
+
+  it("compiles the baseline getFeatureDefinitions serves", async () => {
+    const { baseline } = await loadPayloadCompiler();
+    for (const format of FORMATS) {
+      const { payload } = await buildPayload(format, "all");
+      expect(payloadDiff(payload, baseline[format])).toEqual([]);
     }
-    expect(misses).toEqual([]);
-    // Over-selection only costs a rebuild, but a group nothing reads should
-    // not refresh anything.
-    expect(
-      overreach.filter((id) =>
-        ["grp_huge", "grp_unused_condition"].includes(id),
-      ),
-    ).toEqual([]);
+  });
+
+  it.each<[string, Record<string, string>, SavedGroupFormat[]]>([
+    ["every format", CANARIES, FORMATS],
+    ["only referencesV2", PAST_CAP_CANARIES, ["referencesV2"]],
+  ])(
+    "changes %s when a group it reads is missing",
+    async (_, canaries, expectedFormats) => {
+      const { groups, getChangedFormats } = await loadPayloadCompiler();
+      const mistakes: string[] = [];
+      for (const [id, path] of Object.entries(canaries)) {
+        const changed = await getChangedFormats(
+          groups.filter((group) => group.id !== id),
+        );
+        for (const format of FORMATS) {
+          const changes = changed.includes(format);
+          if (changes === expectedFormats.includes(format)) continue;
+          mistakes.push(
+            `${format} ${changes ? "changes" : "stays the same"} without ${id} (${path})`,
+          );
+        }
+      }
+      expect(mistakes).toEqual([]);
+    },
+  );
+
+  it("refreshes every connection whose payload a saved edit changes", async () => {
+    const { groups, getChangedFormats } = await loadPayloadCompiler();
+    const collection = mongoose.connection.db!.collection("savedgroups");
+    const notRefreshed: string[] = [];
+    const unchanged = new Set<string>();
+    const noRefresh = new Set<string>();
+
+    for (const [index, group] of savedGroups.entries()) {
+      const { id } = group;
+      const probe = String(987654321 + index);
+      const [original, edit] =
+        "values" in group
+          ? [{ values: group.values }, { values: [probe] }]
+          : [
+              { condition: group.condition },
+              { condition: JSON.stringify({ country: probe }) },
+            ];
+      const stored = { organization: ORG_ID, id };
+      try {
+        await collection.updateOne(stored, { $set: edit });
+        const [edited] = await context.models.savedGroups.getByIdsWithValues([
+          id,
+        ]);
+        expect(edited).toMatchObject(edit);
+
+        const changed = await getChangedFormats(
+          groups.map((g) => (g.id === id ? edited : g)),
+        );
+        const payloadKeys = await getSavedGroupPayloadKeys(context, id);
+        const isRefreshed = (format: SavedGroupFormat) =>
+          payloadKeys === null ||
+          payloadKeys.some((key) =>
+            isSDKConnectionAffectedByPayloadKey(connectionFor(format), key),
+          );
+
+        const path = CANARIES[id] ?? PAST_CAP_CANARIES[id] ?? "unused";
+        notRefreshed.push(
+          ...changed
+            .filter((format) => !isRefreshed(format))
+            .map((format) => `${format}: ${id} (${path})`),
+        );
+        if (!changed.length) unchanged.add(id);
+        if (payloadKeys?.length === 0) noRefresh.add(id);
+      } finally {
+        await collection.updateOne(stored, { $set: original });
+      }
+    }
+
+    expect(notRefreshed).toEqual([]);
+    expect(unchanged).toEqual(UNUSED_IDS);
+    expect(noRefresh).toEqual(UNUSED_IDS);
   });
 });

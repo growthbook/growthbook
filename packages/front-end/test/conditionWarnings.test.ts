@@ -157,6 +157,14 @@ const cases: [name: string, rows: Row[], expected: Expected][] = [
     { 1: ["partial", 0, ["1"]] },
   ],
   [
+    "a string range excludes 1 but allows 10 under numeric comparison",
+    [
+      ["id", "$gte", "5"],
+      ["id", "$in", "1, 5, 10"],
+    ],
+    { 1: ["partial", 0, ["1"]] },
+  ],
+  [
     "a list attribute with a listed value excluded",
     [
       ["tags", "$in", "a, b"],
@@ -675,141 +683,137 @@ const LIST_SAMPLES: unknown[] = [
   ...[[1], [5], [7], [9], [1, 5], [1, 7], [5, 7], [1, 5, 7]],
 ];
 
-function matching(conds: Condition[], attribute: AttributeData): string {
-  const condition = JSON.parse(
-    condToJson([conds], new Map([["x", attribute]])),
-  );
-  return JSON.stringify(
-    (attribute.array ? LIST_SAMPLES : PLAIN_SAMPLES).map((value) =>
-      evalCondition(value === undefined ? {} : { x: value }, condition, {
-        savedGroups: { g1: ["a", "b"], g2: ["b", "c"] },
-      }),
-    ),
-  );
-}
-const NO_MATCH = (attribute: AttributeData) =>
-  JSON.stringify(
-    (attribute.array ? LIST_SAMPLES : PLAIN_SAMPLES).map(() => false),
-  );
+describe("every combination of rows on one attribute", () => {
+  const SAVED_GROUPS = { g1: ["a", "b"], g2: ["b", "c"] };
+  const IGNORES_CASE = ["$ini", "$nini"];
 
-const isAnyOf = (cond: Condition) => ["$in", "$ini"].includes(cond.operator);
-const withoutValues = (cond: Condition, values: string[]): Condition => ({
-  ...cond,
-  value: cond.value
-    .split(", ")
-    .filter((v) => !values.includes(v) && !values.includes(v.toLowerCase()))
-    .join(", "),
-});
-const describeConds = (conds: Condition[]) =>
-  conds.map((c) => `${c.operator} ${c.value}`.trim()).join(" AND ");
+  const splitList = (value: string) => value.split(",").map((v) => v.trim());
+  const withoutRow = (rows: Condition[], index: number) =>
+    rows.filter((_, i) => i !== index);
 
-function wrongWarnings(conds: Condition[], attribute: AttributeData): string[] {
-  const all = matching(conds, attribute);
-  const warnings = getConditionWarnings(conds, new Map([["x", attribute]]));
-  return [...warnings].flatMap(([index, warning]) => {
-    const unmatchable = warning.type === "partial" ? warning.unmatchable : [];
-    const holds =
-      warning.type === "conflict"
-        ? all === NO_MATCH(attribute)
-        : all ===
-          matching(
-            warning.type === "redundant"
-              ? conds.filter((_, i) => i !== index)
-              : conds.map((cond, i) =>
-                  isAnyOf(cond) && [index, warning.otherIndex].includes(i)
-                    ? withoutValues(cond, unmatchable)
-                    : cond,
-                ),
-            attribute,
-          );
-    return holds ? [] : [`${warning.type}: ${describeConds(conds)}`];
-  });
-}
-
-function missedWarning(conds: Condition[], attribute: AttributeData) {
-  const all = matching(conds, attribute);
-  const flagged = new Set(
-    [...getConditionWarnings(conds, new Map([["x", attribute]])).values()].map(
-      (warning) => warning.type,
-    ),
-  );
-  const isDead = (changed: Condition[]) => matching(changed, attribute) === all;
-  const expected =
-    all === NO_MATCH(attribute)
-      ? "conflict"
-      : conds.some((_, i) =>
-            isDead(conds.filter((other) => other !== conds[i])),
-          )
-        ? "redundant"
-        : conds.some(
-              (cond, i) =>
-                isAnyOf(cond) &&
-                cond.value
-                  .split(", ")
-                  .some((value) =>
-                    isDead(
-                      conds.map((c, j) =>
-                        i === j ? withoutValues(c, [value]) : c,
-                      ),
-                    ),
-                  ),
-            )
-          ? "partial"
-          : null;
-  return !expected || flagged.has(expected)
-    ? []
-    : [`${expected}: ${describeConds(conds)}`];
-}
-
-describe.each(SWEEPS)(
-  "every pair of %s conditions",
-  (_, attribute, operations, complete) => {
-    const toSweepConds = (ops: Operation[]): Condition[] =>
-      ops.map(([operator, value = ""]) => ({ field: "x", operator, value }));
-
-    it("is only flagged when the SDK agrees", () => {
-      const wrong = operations.flatMap((a) =>
-        operations.flatMap((b) =>
-          wrongWarnings(toSweepConds([a, b]), attribute),
-        ),
-      );
-      expect(wrong).toEqual([]);
-    });
-
-    const triples = operations.flatMap((a) =>
-      operations.flatMap((b) => operations.map((c) => toSweepConds([a, b, c]))),
+  function withoutValues(row: Condition, dropped: string[]): Condition {
+    if (row.operator !== "$in" && row.operator !== "$ini") return row;
+    const kept = splitList(row.value).filter(
+      (v) => !dropped.includes(v) && !dropped.includes(v.toLowerCase()),
     );
+    return { ...row, value: kept.join(", ") };
+  }
 
-    it("is still right with a third row", () => {
-      const wrong = triples.flatMap((conds) => wrongWarnings(conds, attribute));
-      expect(wrong).toEqual([]);
-    });
-
-    it.runIf(complete)("is flagged whenever three rows match no one", () => {
-      const missed = triples.filter((conds) => {
-        const ignoresCase = conds.some((c) => c.operator.endsWith("ini"));
-        const types = [
-          ...getConditionWarnings(conds, new Map([["x", attribute]])).values(),
-        ].map((warning) => warning.type);
-        return (
-          !ignoresCase &&
-          matching(conds, attribute) === NO_MATCH(attribute) &&
-          !types.includes("conflict")
-        );
-      });
-      expect(missed.map(describeConds)).toEqual([]);
-    });
-
-    it.runIf(complete)("is flagged whenever part of it is dead", () => {
-      const missed = operations.flatMap((a) =>
-        operations.flatMap((b) =>
-          missedWarning(toSweepConds([a, b]), attribute),
-        ),
+  // Combined serialization matters when several rows use the same operator.
+  function createMatcher(attributeMap: Map<string, AttributeData>) {
+    const samples = (
+      attributeMap.get("x")?.array ? LIST_SAMPLES : PLAIN_SAMPLES
+    ).map((x) => (x === undefined ? {} : { x }));
+    const cache = new Map<string, bigint>();
+    return (rows: Condition[]): bigint => {
+      const json = condToJson([rows], attributeMap);
+      const cached = cache.get(json);
+      if (cached !== undefined) return cached;
+      const condition = JSON.parse(json);
+      const matched = samples.reduce(
+        (bits, sample, i) =>
+          evalCondition(sample, condition, { savedGroups: SAVED_GROUPS })
+            ? bits | (1n << BigInt(i))
+            : bits,
+        0n,
       );
-      expect(missed).toEqual([]);
-    });
-  },
-);
+      cache.set(json, matched);
+      return matched;
+    };
+  }
+
+  it.each(SWEEPS)(
+    "%s: warnings agree with the SDK",
+    (name, sweptAttribute, operations, complete) => {
+      const attributeMap = new Map([["x", sweptAttribute]]);
+      const matching = createMatcher(attributeMap);
+
+      function isSound(
+        rows: Condition[],
+        index: number,
+        warning: ConditionWarning,
+      ): boolean {
+        const all = matching(rows);
+        switch (warning.type) {
+          case "conflict":
+            return all === 0n;
+          case "redundant":
+            return all === matching(withoutRow(rows, index));
+          case "partial":
+            return (
+              all ===
+              matching(
+                rows.map((row, i) =>
+                  i === index || i === warning.otherIndex
+                    ? withoutValues(row, warning.unmatchable)
+                    : row,
+                ),
+              )
+            );
+        }
+      }
+
+      function getRequiredType(
+        rows: Condition[],
+      ): ConditionWarning["type"] | null {
+        const all = matching(rows);
+        if (rows.length > 2) {
+          return all === 0n &&
+            !rows.some(({ operator }) => IGNORES_CASE.includes(operator))
+            ? "conflict"
+            : null;
+        }
+        if (all === 0n) return "conflict";
+        if (rows.some((_, i) => matching(withoutRow(rows, i)) === all)) {
+          return "redundant";
+        }
+        const hasSpareValue = rows.some(
+          (row, i) =>
+            ["$in", "$ini"].includes(row.operator) &&
+            splitList(row.value).some(
+              (value) =>
+                matching(
+                  rows.map((r, j) => (j === i ? withoutValues(r, [value]) : r)),
+                ) === all,
+            ),
+        );
+        return hasSpareValue ? "partial" : null;
+      }
+
+      function findMistakes(rows: Condition[]): string[] {
+        const warnings = [...getConditionWarnings(rows, attributeMap)];
+        const mistakes = warnings
+          .filter(([index, warning]) => !isSound(rows, index, warning))
+          .map(([index, { type }]) => `wrong ${type} on row ${index}`);
+        const required = complete ? getRequiredType(rows) : null;
+        if (required && !warnings.some(([, { type }]) => type === required)) {
+          mistakes.push(`missing ${required}`);
+        }
+        return mistakes.map(
+          (mistake) =>
+            `${name}: ${mistake}: ${rows
+              .map(({ operator, value }) => `${operator} "${value}"`)
+              .join(" AND ")}`,
+        );
+      }
+
+      const allRows = operations.map(
+        ([operator, value = ""]): Condition => ({
+          field: "x",
+          operator,
+          value,
+        }),
+      );
+      const mistakes = allRows.flatMap((a) =>
+        allRows.flatMap((b) => [
+          ...findMistakes([a, b]),
+          ...allRows.flatMap((c) => findMistakes([a, b, c])),
+        ]),
+      );
+      expect(mistakes).toEqual([]);
+    },
+  );
+});
 
 describe("every combination of prerequisites on one feature", () => {
   const CONDITIONS = [
