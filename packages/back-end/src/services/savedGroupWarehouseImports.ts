@@ -3,7 +3,8 @@ import { checkWarehouseImportPopulation } from "shared/saved-group-warehouse-imp
 import { isResourceAvailableTo } from "shared/util";
 import {
   getSinglePopulationStep,
-  resolvePopulationStepSnapshot,
+  getPopulationSnapshotChange,
+  getPopulationStepInSnapshot,
   snapshotPopulationStep,
 } from "shared/populations";
 import type {
@@ -303,13 +304,14 @@ async function resolveImportSnapshot(
       "Only Populations with a single step can be imported.",
     );
   }
-  const result = await resolvePopulationStepSnapshot(snapshot, (step) =>
-    resolveImportStep(context, inputs, unit, [step]),
-  );
-  if (!result.ok) {
-    throw new BadRequestError(`${result.violation} Start a new import.`);
+  const resolved = await resolveImportStep(context, inputs, unit, [
+    getPopulationStepInSnapshot(snapshot),
+  ]);
+  const change = getPopulationSnapshotChange(snapshot, resolved);
+  if (change) {
+    throw new BadRequestError(`${change} Start a new import.`);
   }
-  return result.resolved;
+  return resolved;
 }
 
 /**
