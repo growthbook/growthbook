@@ -126,8 +126,25 @@ describe("rule-level attribute scope", () => {
     expect((res.body as { message: string }).message).toMatch(/only_a/);
   });
 
-  it("leaves an existing rule's unchanged out-of-scope attribute alone", async () => {
-    const stale = {
+  it("with the intersection setting, rejects an attribute one delivered-to project lacks", async () => {
+    const settings = org.settings;
+    org.settings = { ...settings, matchAttributesToAllProjects: true };
+    try {
+      const res = await add({});
+      expect(res.status).toBe(400);
+      expect((res.body as { message: string }).message).toMatch(
+        /not available in every Project this rule reaches: "only_a"/,
+      );
+      expect((await add({ allProjects: false, projects: [A] })).status).toBe(
+        200,
+      );
+    } finally {
+      org.settings = settings;
+    }
+  });
+
+  const seedRule = async (projects: string[]) => {
+    const rule = {
       id: "fr_stale",
       type: "force",
       value: "true",
@@ -135,15 +152,33 @@ describe("rule-level attribute scope", () => {
       description: "",
       allEnvironments: true,
       allProjects: false,
-      projects: [B],
+      projects,
       condition: '{"only_a": "x"}',
     };
     await mongoose.connection
       .collection("features")
       .updateOne(
         { organization: ORG_ID, id: FLAG },
-        { $set: { rules: [stale] } },
+        { $set: { rules: [rule] } },
       );
+    return rule;
+  };
+
+  it("rejects a kept attribute when the rule gains a project that lacks it", async () => {
+    const settings = org.settings;
+    org.settings = { ...settings, matchAttributesToAllProjects: true };
+    try {
+      const rule = await seedRule([A]);
+      const widened = await add({ ...rule, projects: [A, B] });
+      expect(widened.status).toBe(400);
+      expect((widened.body as { message: string }).message).toMatch(/only_a/);
+    } finally {
+      org.settings = settings;
+    }
+  });
+
+  it("leaves an existing rule's unchanged out-of-scope attribute alone", async () => {
+    const stale = await seedRule([B]);
     const renamed = await add({ ...stale, description: "renamed" });
     expect(renamed.status).toBe(200);
     const retargeted = await add({ ...stale, condition: '{"only_a": "y"}' });

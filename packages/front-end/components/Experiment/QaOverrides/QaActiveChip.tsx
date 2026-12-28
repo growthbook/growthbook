@@ -1,4 +1,5 @@
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
+import { Flex } from "@radix-ui/themes";
 import useExperimentQaOverrides from "@/hooks/useExperimentQaOverrides";
 import {
   groupQaOverrides,
@@ -31,14 +32,16 @@ export default function QaActiveChip({
     <Tooltip
       content={`${qaOverridesCountLabel(overrides.length)}: ${perEnvironment}`}
     >
-      <Link
-        color="inherit"
-        underline="none"
-        onClick={onClick}
-        aria-label="QA active. Go to QA Overrides"
-      >
-        <Badge label="QA active" color="gray" variant="soft" radius="full" />
-      </Link>
+      <Flex display="inline-flex" asChild>
+        <Link
+          color="inherit"
+          underline="none"
+          onClick={onClick}
+          aria-label="QA active. Go to QA Overrides"
+        >
+          <Badge label="QA active" color="gray" variant="soft" radius="full" />
+        </Link>
+      </Flex>
     </Tooltip>
   );
 }

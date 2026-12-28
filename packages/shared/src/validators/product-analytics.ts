@@ -469,8 +469,6 @@ export type ExplorationDateRange = z.infer<
   typeof explorationDateRangeValidator
 >;
 
-export const bigNumberStyleValidator = z.enum(["cards", "tiles"]);
-
 const chartSettingsValidator = z.object({
   categoryAxisLabel: z.string().optional(),
   valueAxisLabel: z.string().optional(),
@@ -486,12 +484,6 @@ const chartSettingsValidator = z.object({
     .optional()
     .describe(
       "Charts with axes and more than one value only: draw one chart per value, each with its own y-axis.",
-    ),
-  // Big Numbers only. Absent means "cards".
-  bigNumberStyle: bigNumberStyleValidator
-    .optional()
-    .describe(
-      "Big Numbers only: `cards` (default) shows separate cards; `tiles` shows joined tiles, up to 4 per row, each with its change from the comparison period.",
     ),
 });
 export type ProductAnalyticsChartSettings = z.infer<
@@ -817,16 +809,10 @@ export function datasetTypeHasValues(
   return type !== "funnel" && type !== "journey" && type !== "population";
 }
 
-/** Big Numbers drawn as joined tiles. A Tiles style on any other chart type is kept but ignored. */
 export function isBigNumberTiles(
-  config:
-    | Pick<Partial<BaseExplorationConfig>, "chartType" | "chartSettings">
-    | undefined,
+  config: Pick<Partial<BaseExplorationConfig>, "chartType"> | undefined,
 ): boolean {
-  return (
-    config?.chartType === "bigNumber" &&
-    config.chartSettings?.bigNumberStyle === "tiles"
-  );
+  return config?.chartType === "bigNumber";
 }
 
 /** Value fields that change only how results render, never the query. */
@@ -886,24 +872,12 @@ export type ProductAnalyticsRunRequestBody = z.infer<
   typeof productAnalyticsRunRequestBodyValidator
 >;
 
-const bigNumberComparisonTrendComputedValidator = z
-  .object({
-    currentValue: z.number(),
-    previousValue: z.number(),
-    /** Signed fractional change, e.g. -0.12 for −12%. */
-    pctChangeFraction: z.number(),
-    /** Same change as a percentage, rounded to 2 decimals. */
-    pctChangePercent: z.number(),
-  })
-  .nullable();
-
 export const productAnalyticsRunComparisonPayloadValidator = z.object({
   exploration: productAnalyticsExplorationValidator.nullable(),
   previousPeriod: z.object({
     startDate: z.string(),
     endDate: z.string(),
   }),
-  bigNumberTrends: z.array(bigNumberComparisonTrendComputedValidator),
   tableTrendsByRow: z.array(z.record(z.string(), z.number().nullable())),
 });
 

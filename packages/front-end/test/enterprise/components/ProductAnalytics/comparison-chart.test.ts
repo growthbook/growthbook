@@ -2,7 +2,6 @@ import type {
   ExplorationConfig,
   ProductAnalyticsExploration,
 } from "shared/validators";
-import { computeBigNumberTrend } from "shared/enterprise";
 import {
   alignComparisonOverlayToCategories,
   assignSecondaryValueAxis,
@@ -16,9 +15,7 @@ import {
   buildExplorerChartComparisonSeriesList,
   sortDateXValues,
   compareBarFramePx,
-  computeBigNumberComparisonTrendForMetricIndex,
   buildCompareChartLegendModel,
-  computeBigNumberComparisonTrends,
   formatCollapsedDateRange,
   formatComparisonMetricLabel,
   getAlignedComparisonDimensionKeyForTooltip,
@@ -741,81 +738,6 @@ const submittedExploreStateFixture = {
   },
 } as unknown as ExplorationConfig;
 
-describe("computeBigNumberComparisonTrendForMetricIndex", () => {
-  it("returns pctChange from current and previous aggregate cells", () => {
-    const current = explorationFromValues([cell(100), cell(50)]);
-    const previous = explorationFromValues([cell(80), cell(40)]);
-    expect(
-      computeBigNumberComparisonTrendForMetricIndex(
-        current,
-        previous,
-        submittedExploreStateFixture,
-        getFactMetricById,
-        0,
-      ),
-    ).toEqual({
-      currentValue: 100,
-      previousValue: 80,
-      pctChange: 0.25,
-    });
-    expect(
-      computeBigNumberComparisonTrendForMetricIndex(
-        current,
-        previous,
-        submittedExploreStateFixture,
-        getFactMetricById,
-        1,
-      ),
-    ).toEqual({
-      currentValue: 50,
-      previousValue: 40,
-      pctChange: 0.25,
-    });
-  });
-
-  it("returns null when the previous value is 0", () => {
-    const current = explorationFromValues([cell(10)]);
-    const previous = explorationFromValues([cell(0)]);
-    expect(
-      computeBigNumberComparisonTrendForMetricIndex(
-        current,
-        previous,
-        submittedExploreStateFixture,
-        getFactMetricById,
-        0,
-      ),
-    ).toBeNull();
-  });
-
-  it("returns null when comparison cell is missing", () => {
-    const current = explorationFromValues([cell(1), cell(2)]);
-    const previous = explorationFromValues([cell(1)]);
-    expect(
-      computeBigNumberComparisonTrendForMetricIndex(
-        current,
-        previous,
-        submittedExploreStateFixture,
-        getFactMetricById,
-        1,
-      ),
-    ).toBeNull();
-  });
-
-  it("returns null for negative metric index", () => {
-    const current = explorationFromValues([cell(1)]);
-    const previous = explorationFromValues([cell(1)]);
-    expect(
-      computeBigNumberComparisonTrendForMetricIndex(
-        current,
-        previous,
-        submittedExploreStateFixture,
-        getFactMetricById,
-        -1,
-      ),
-    ).toBeNull();
-  });
-});
-
 describe("getComparisonPeriodValue", () => {
   const renderOpts = getExplorationRenderOpts(
     submittedExploreStateFixture,
@@ -828,38 +750,11 @@ describe("getComparisonPeriodValue", () => {
     expect(getComparisonPeriodValue(previous, renderOpts, 1)).toBe(40);
   });
 
-  it("matches the previous value the Big Numbers trend reads", () => {
-    const current = explorationFromValues([cell(100), cell(50)]);
-    const previous = explorationFromValues([cell(80), cell(40)]);
-    for (const metricIndex of [0, 1]) {
-      expect(getComparisonPeriodValue(previous, renderOpts, metricIndex)).toBe(
-        computeBigNumberTrend(current, previous, renderOpts, metricIndex)
-          ?.previousValue,
-      );
-    }
-  });
-
   it("is null when the comparison period has no value", () => {
     expect(getComparisonPeriodValue(null, renderOpts, 0)).toBeNull();
     expect(
       getComparisonPeriodValue(explorationFromValues([]), renderOpts, 0),
     ).toBeNull();
-  });
-});
-
-describe("computeBigNumberComparisonTrends", () => {
-  it("returns one trend entry per dataset value", () => {
-    const current = explorationFromValues([cell(100), cell(50)]);
-    const previous = explorationFromValues([cell(80), cell(40)]);
-    const trends = computeBigNumberComparisonTrends(
-      current,
-      previous,
-      submittedExploreStateFixture,
-      getFactMetricById,
-    );
-    expect(trends).toHaveLength(2);
-    expect(trends[0]?.pctChange).toBe(0.25);
-    expect(trends[1]?.pctChange).toBe(0.25);
   });
 });
 
@@ -1531,7 +1426,6 @@ describe("buildBigNumberTiles", () => {
   const tilesConfig = (names: string[]) =>
     ({
       ...submittedExploreStateFixture,
-      chartSettings: { bigNumberStyle: "tiles" },
       dataset: {
         ...submittedExploreStateFixture.dataset,
         values: names.map((name, i) => ({ ...values[i % 2], name })),
@@ -1540,7 +1434,7 @@ describe("buildBigNumberTiles", () => {
   const build = (config: ExplorationConfig, labels: string[]) =>
     buildBigNumberTiles({
       config,
-      cards: labels.map((label) => ({ label, value: 1 })),
+      bigNumberValues: labels.map((label) => ({ label, value: 1 })),
       renderOpts: getExplorationRenderOpts(config, getFactMetricById),
       valueFormats: [],
       formatValue: String,
@@ -1559,7 +1453,12 @@ describe("buildBigNumberTiles", () => {
     ).toEqual(["Revenue (total)", "Revenue (per user)", "Orders"]);
   });
 
-  it("is null unless the chart is Big Numbers tiles", () => {
-    expect(build(submittedExploreStateFixture, ["M0", "M1"])).toBeNull();
+  it("is null unless the chart is Big Numbers", () => {
+    expect(
+      build({ ...submittedExploreStateFixture, chartType: "bar" }, [
+        "M0",
+        "M1",
+      ]),
+    ).toBeNull();
   });
 });

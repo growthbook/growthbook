@@ -1,16 +1,17 @@
 #!/usr/bin/env node
 /**
  * Fail if any URL in the front-end DocLink registry
- * (`packages/front-end/components/docSections.ts`) points at a docs route or
- * heading anchor that does not exist.
+ * (`packages/front-end/components/docSections.ts`), or any root-relative docs
+ * link in the OpenAPI descriptions (`docs/openapi.yaml`), points at a docs
+ * route or heading anchor that does not exist, or has a trailing slash.
  *
  * `mint broken-links` only checks links written in pages under `docs/`, so the
- * registry is written out as a temporary page there (one link per entry) and
+ * links are written out as a temporary page there (one link per line) and
  * checked with Mintlify's own route and anchor resolution. The page is deleted
  * afterwards and gitignored in case a run is killed before cleanup.
  *
  * Mintlify does not check the anchor of a link that lands on a `docs.json`
- * redirect source, so entries pointing at one are rejected here: link to the
+ * redirect source, so links pointing at one are rejected here: link to the
  * redirect destination instead.
  *
  * Requires the Mintlify CLI on PATH (`npm install -g mint`). The registry is
@@ -45,17 +46,34 @@ const redirectDestinations = new Map(
   redirects.map(({ source, destination }) => [routeOf(source), destination]),
 );
 
+const openApiText = await readFile(
+  path.join(DOCS_ROOT, "openapi.yaml"),
+  "utf8",
+);
+// Folded YAML scalars only break at spaces, so a markdown link stays on one line.
+const openApiDocsLinks = new Set(
+  [...openApiText.matchAll(/\]\((\/[^)\s]*)\)/g)].map((m) => m[1]),
+);
+const targets = [
+  ...Object.entries(docSections),
+  ...[...openApiDocsLinks].map((link) => [`openapi.yaml: ${link}`, link]),
+];
+
 const errors = [];
 const links = [];
-for (const [section, docsPath] of Object.entries(docSections)) {
+for (const [label, docsPath] of targets) {
+  if (/.\/(#|$)/.test(docsPath)) {
+    errors.push(`${label}: "${docsPath}" has a trailing slash`);
+    continue;
+  }
   const destination = redirectDestinations.get(routeOf(docsPath));
   if (destination !== undefined) {
     errors.push(
-      `${section}: "${docsPath}" is a redirect to "${destination}"; link to the destination instead`,
+      `${label}: "${docsPath}" is a redirect to "${destination}"; link to the destination instead`,
     );
     continue;
   }
-  links.push(`- [${section}](${docsPath || "/"})`);
+  links.push(`- [${label}](${docsPath || "/"})`);
 }
 
 const targetsPath = path.join(DOCS_ROOT, TARGETS_PAGE);
@@ -83,7 +101,7 @@ if (mint.error) {
   process.exit(1);
 }
 if (mint.status !== 0) {
-  errors.push("mint broken-links reported broken DocLink targets (see above)");
+  errors.push("mint broken-links reported broken link targets (see above)");
 }
 
 if (errors.length > 0) {
@@ -91,7 +109,8 @@ if (errors.length > 0) {
     process.stderr.write(`${error}\n`);
   }
   process.stderr.write(
-    "\nFix them in packages/front-end/components/docSections.ts (or docs/docs.json).\n",
+    "\nFix DocLink entries in packages/front-end/components/docSections.ts (or docs/docs.json).\n" +
+      "Fix openapi.yaml links in packages/shared/src/validators, then run `pnpm --filter back-end generate-openapi`.\n",
   );
   process.exit(1);
 }

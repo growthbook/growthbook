@@ -19,7 +19,6 @@ import {
   apiHoldoutActionReturn,
   apiHoldoutActionValidator,
   apiUpdateHoldoutBody,
-  HOLDOUT_API_TARGETING_UPDATE_FIELDS,
   HoldoutInterface,
   holdoutValidator,
 } from "shared/validators";
@@ -59,6 +58,8 @@ import { ApiRequest } from "back-end/src/util/handler";
 import {
   assertCanRunHoldoutEnvironments,
   assertCanUpdateHoldout,
+  isHoldoutScheduleChange,
+  isHoldoutTargetingChange,
   assertValidHoldoutSchedule,
   createHoldoutWithExperiment,
   normalizeHoldoutScheduleUpdates,
@@ -566,11 +567,13 @@ export class HoldoutModel extends BaseClass {
       requestedEnabledEnvironments: body.environments
         ? getEnabledHoldoutEnvironments(body.environments)
         : undefined,
-      isTargetingChange: HOLDOUT_API_TARGETING_UPDATE_FIELDS.some(
-        (field) => body[field] !== undefined,
+      isTargetingChange: isHoldoutTargetingChange(experiment, body),
+      isScheduleChange: isHoldoutScheduleChange(
+        holdout,
+        body.statusUpdateSchedule,
       ),
-      isScheduleChange: (body.statusUpdateSchedule ?? null) !== null,
-      isArchiveChange: body.archived !== undefined,
+      isArchiveChange:
+        body.archived !== undefined && body.archived !== !!experiment.archived,
       isRunning: experiment.status === "running",
     });
 
@@ -883,6 +886,17 @@ export class HoldoutModel extends BaseClass {
     experimentId: string,
   ): Promise<HoldoutInterface | null> {
     return this._findOne({ experimentId });
+  }
+
+  // Bypasses read scope, so a Holdout the caller can't read isn't taken for a missing one.
+  public async getByExperimentIdForPermissionCheck(
+    experimentId: string,
+  ): Promise<HoldoutInterface | null> {
+    const [holdout] = await this._find(
+      { experimentId },
+      { bypassReadPermissionChecks: true },
+    );
+    return holdout ?? null;
   }
 
   // Bypasses read scope: the Holdout reference is already committed on the

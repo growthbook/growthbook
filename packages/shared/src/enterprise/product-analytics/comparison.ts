@@ -18,7 +18,6 @@ import { calculateProductAnalyticsDateRange, getDateGranularity } from "./sql";
 import {
   buildExplorationColumns,
   isComparedMetricColumn,
-  getEffectiveMetricValue,
   hasNoValueWhenEmpty,
   getExplorationCellValue,
   getExplorationRenderOpts,
@@ -1040,47 +1039,6 @@ function dateRangeToPeriodStrings(dateRange: ExplorationDateRange): {
 }
 
 /**
- * The change in one value's aggregate (first) row between the two periods.
- * Null when either period has no data for it, or when the previous value is 0,
- * where a percentage change is undefined.
- */
-export function computeBigNumberTrend(
-  primary: ProductAnalyticsExploration | null,
-  comparison: ProductAnalyticsExploration | null,
-  renderOpts: ExplorationRenderOpts,
-  metricIndex: number,
-): ProductAnalyticsRunComparisonPayload["bigNumberTrends"][number] {
-  const currRow = primary?.result?.rows?.[0];
-  const prevRow = comparison?.result?.rows?.[0];
-  const currCell = currRow?.values?.[metricIndex];
-  const prevCell = prevRow?.values?.[metricIndex];
-  if (!currCell || !prevCell) return null;
-
-  const currentValue = getEffectiveMetricValue(
-    currCell,
-    renderOpts.values[metricIndex],
-    currRow.populationCount,
-  );
-  const previousValue = getEffectiveMetricValue(
-    prevCell,
-    renderOpts.values[metricIndex],
-    prevRow.populationCount,
-  );
-  if (currentValue === null || previousValue === null || previousValue === 0) {
-    return null;
-  }
-
-  const pctChangeFraction =
-    (currentValue - previousValue) / Math.abs(previousValue);
-  return {
-    currentValue,
-    previousValue,
-    pctChangeFraction,
-    pctChangePercent: round2(pctChangeFraction * 100),
-  };
-}
-
-/**
  * Builds the `comparison` payload for POST /product-analytics/run when two
  * explorations (current + previous window) have been executed.
  */
@@ -1103,7 +1061,6 @@ export function computeExplorationComparisonPayload(
     return {
       exploration: comparison,
       previousPeriod,
-      bigNumberTrends: [],
       tableTrendsByRow: [],
     };
   }
@@ -1111,13 +1068,11 @@ export function computeExplorationComparisonPayload(
   const n = datasetHasValues(submittedConfig.dataset)
     ? submittedConfig.dataset.values.length
     : 0;
-  const emptyTrends = Array.from({ length: n }, () => null);
 
   if (!primary?.result?.rows?.length || n === 0) {
     return {
       exploration: comparison,
       previousPeriod,
-      bigNumberTrends: emptyTrends,
       tableTrendsByRow: [],
     };
   }
@@ -1145,14 +1100,9 @@ export function computeExplorationComparisonPayload(
     return {
       exploration,
       previousPeriod,
-      bigNumberTrends: emptyTrends,
       tableTrendsByRow: [],
     };
   }
-
-  const bigNumberTrends = Array.from({ length: n }, (_, metricIndex) =>
-    computeBigNumberTrend(primary, exploration, renderOpts, metricIndex),
-  );
 
   const isTimeseries =
     submittedConfig.dimensions?.[0]?.dimensionType === "date";
@@ -1191,9 +1141,7 @@ export function computeExplorationComparisonPayload(
         typeof rawCurr === "number" &&
         rawPrev !== 0
       ) {
-        // Magnitude, matching `bigNumberTrends` above. A signed denominator
-        // flips the sign for negative metrics (net margin, revenue after
-        // refunds), so one pair of numbers reads +50% and −50% in two places.
+        // A signed denominator flips the sign for negative metrics.
         trend = round2(((rawCurr - rawPrev) / Math.abs(rawPrev)) * 100);
       }
       trendRecord[trendKey] = trend;
@@ -1204,7 +1152,6 @@ export function computeExplorationComparisonPayload(
   return {
     exploration,
     previousPeriod,
-    bigNumberTrends,
     tableTrendsByRow,
   };
 }

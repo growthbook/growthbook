@@ -1,7 +1,12 @@
 import { OrganizationInterface } from "shared/types/organization";
 import { ApiKeyWithRole } from "shared/types/apikey";
 import { TeamInterface } from "shared/types/team";
-import { Permissions, hasPermission } from "shared/permissions";
+import {
+  Permissions,
+  Policy,
+  POLICY_PERMISSION_MAP,
+  hasPermission,
+} from "shared/permissions";
 import {
   getKeyPermissionsForRequest,
   getUserPermissions,
@@ -16,6 +21,7 @@ const org = {
     { id: "u_team_engineer", role: "readonly", teams: ["t_eng"] },
     { id: "u_engineer", role: "engineer" },
   ],
+  customRoles: [{ id: "all_hooks", policies: ["CustomHooksFullAccess"] }],
 } as unknown as OrganizationInterface;
 
 const teams = [
@@ -70,6 +76,14 @@ describe("getKeyPermissionsForRequest", () => {
     ).toBeUndefined();
   });
 
+  it("keeps a Feature Flag's hooks when key and member hold them through different policies", () => {
+    const permissions = new Permissions(
+      forRequest(key(rule("all_hooks")), "u_engineer"),
+    );
+    expect(permissions.canManageFeatureCustomHooks({ project: "" })).toBe(true);
+    expect(permissions.canCreateCustomHook({ projects: [] })).toBe(false);
+  });
+
   it("keeps a System key's own role", () => {
     expect(
       getKeyPermissionsForRequest({
@@ -111,6 +125,28 @@ describe("getKeyPermissionsForRequest", () => {
     expect(canEdit(named, "p2")).toBe(true);
     expect(canEdit(named, "p1")).toBe(false);
     expect(hasPermission(named, "readData", "p1")).toBe(true);
+  });
+
+  it.each(
+    (Object.keys(POLICY_PERMISSION_MAP) as Policy[]).filter((policy) =>
+      POLICY_PERMISSION_MAP[policy].includes("manageTeam"),
+    ),
+  )("lets a SCIM key provision for a member with %s", (policy) => {
+    const permissions = new Permissions(
+      getKeyPermissionsForRequest({
+        apiKey: key(rule("gbDefault_scim")),
+        requesterId: "u_custom",
+        org: {
+          ...org,
+          customRoles: [{ id: "custom", description: "", policies: [policy] }],
+          members: [{ id: "u_custom", role: "custom" }],
+        } as unknown as OrganizationInterface,
+        teams,
+        restrictedProjects: [],
+      })!,
+    );
+    expect(permissions.canUseScim()).toBe(true);
+    expect(permissions.canManageTeam()).toBe(false);
   });
 
   it("keeps the member's access-restricted projects closed", () => {

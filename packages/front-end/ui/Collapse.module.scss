@@ -43,6 +43,11 @@
   display: flex;
   align-items: center;
   gap: var(--space-1);
+
+  &.flush {
+    margin-block: 0;
+    padding-block: 0;
+  }
 }
 
 .toggle {

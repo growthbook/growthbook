@@ -306,7 +306,14 @@ export const updateFeatureV2 = createApiRequestHandler(
           undefined,
           rule,
         ) ?? undefined,
-        existingRule,
+        existingRule && {
+          rule: existingRule,
+          scopeProjects: getRuleAttributeScopeProjectIds(
+            feature,
+            undefined,
+            existingRule,
+          ),
+        },
       );
     }
     inboundFlatRules = req.body.rules.map((rule) =>
