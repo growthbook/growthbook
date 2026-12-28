@@ -13,6 +13,7 @@ import {
 import {
   isManagedWarehouse,
   limitTopValuesLookbackDays,
+  ManagedWarehouseOutOfMemoryError,
   withManagedWarehouseColumnPresets,
 } from "shared/util";
 import { OrganizationSettings } from "shared/types/organization";
@@ -293,12 +294,20 @@ export async function runColumnDetectionQuery(
       timestampColumn,
     });
 
-    result = await integration.runTestQuery(
-      sql,
-      [timestampColumn],
-      "factTableValidation",
-      factTable.id,
-    );
+    try {
+      result = await integration.runTestQuery(
+        sql,
+        [timestampColumn],
+        "factTableValidation",
+        factTable.id,
+      );
+    } catch (e) {
+      // The shorter window already returned every column's name and type
+      if (e instanceof ManagedWarehouseOutOfMemoryError && result.columns) {
+        break;
+      }
+      throw e;
+    }
     if (result.results.length) break;
   }
 
