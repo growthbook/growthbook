@@ -109,9 +109,12 @@ export function getPopulationRequiredFactTableId(
 type ProjectScoped = { projects?: string[] };
 type PopulationScope = ProjectScoped & { steps: PopulationStep[] };
 
-export type PopulationDependencyType = "datasource" | "factTable";
+export type PopulationDependencyType =
+  | "datasource"
+  | "factTable"
+  | "experiment";
 export const POPULATION_DEPENDENCY_LABELS: Record<
-  PopulationDependencyType | "experiment",
+  PopulationDependencyType,
   string
 > = {
   datasource: "Data Source",

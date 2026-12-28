@@ -1181,6 +1181,11 @@ export async function assertAutoExperimentsCanStart(
   }
 }
 
+// An experiment in no Project is in all of them, like an empty Projects list.
+function toProjectsList(project: string | undefined): string[] {
+  return project ? [project] : [];
+}
+
 export async function updateExperiment({
   context,
   experiment,
@@ -1201,6 +1206,14 @@ export async function updateExperiment({
   // If no actual changes, return the experiment as-is
   if (!hasActualChanges(experiment, changes)) {
     return experiment;
+  }
+
+  if (changes.project !== undefined) {
+    await context.models.populations.assertDependencyProjectsChangeAllowed(
+      "experiment",
+      { id: experiment.id, projects: toProjectsList(experiment.project) },
+      toProjectsList(changes.project),
+    );
   }
 
   const allChanges = {
