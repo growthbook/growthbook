@@ -831,6 +831,7 @@ export function PrerequisiteList({
   changes,
   environments,
   prerequisiteState,
+  actions,
 }: {
   prerequisites: {
     id: string;
@@ -843,10 +844,11 @@ export function PrerequisiteList({
   changes: DraftChangeSection[] | null;
   environments: string[];
   prerequisiteState: PrerequisiteStateRenderer;
+  actions: ReactNode;
 }) {
   return (
     <Box className={styles.prerequisites}>
-      <Flex align="center" minHeight="32px" mb="1">
+      <Flex align="center" justify="between" gap="4" minHeight="32px" mb="1">
         <Heading as="h4" size="md" mb="0">
           {changes ? (
             <DraftChangesPopover sections={changes}>
@@ -856,6 +858,7 @@ export function PrerequisiteList({
             "Prerequisites"
           )}
         </Heading>
+        {actions}
       </Flex>
       <PrerequisiteTable
         environments={environments}

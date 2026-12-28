@@ -51,6 +51,11 @@ const BLANK: FeaturePrerequisite = { id: "", condition: "" };
 const startingRows = (list: FeaturePrerequisite[]) =>
   list.length ? list : [BLANK];
 
+export function prerequisitesActionLabel(count: number): string {
+  if (!count) return "Add prerequisite";
+  return count === 1 ? "Manage prerequisite" : "Manage prerequisites";
+}
+
 // Adds, swaps and removes a flag's own prerequisites, saved together.
 export default function ManagePrerequisitesModal({
   close,
@@ -192,7 +197,7 @@ export default function ManagePrerequisitesModal({
       open={true}
       close={close}
       size="lg"
-      header="Manage prerequisites"
+      header={prerequisitesActionLabel(baseline.length)}
       cta="Save"
       ctaEnabled={
         !conflict &&

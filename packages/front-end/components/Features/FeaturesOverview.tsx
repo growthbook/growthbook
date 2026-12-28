@@ -108,7 +108,9 @@ import { DraftChangeMark } from "./DraftChangesPopover";
 import { PrerequisiteStatesCols } from "./PrerequisiteStatesCols";
 import { isRuleSkipped } from "./Rule";
 import PrerequisiteAlerts from "./PrerequisiteAlerts";
-import ManagePrerequisitesModal from "./ManagePrerequisitesModal";
+import ManagePrerequisitesModal, {
+  prerequisitesActionLabel,
+} from "./ManagePrerequisitesModal";
 import FeatureRules from "./FeatureRules";
 import StateIcon from "./StateIcon";
 import cornerStyles from "./CornerActions.module.scss";
@@ -809,8 +811,36 @@ export default function FeaturesOverview({
         .filter(liveEnabled)
         .map(envBlockedReason)
         .find((reason) => reason !== null) ?? null);
+  const showsPrerequisites =
+    prerequisites.length > 0 || removedPrerequisites.length > 0;
+  const offersFirstPrerequisite = canEditDrafts && !showsPrerequisites;
+  const prerequisitesItem = (
+    <DropdownMenuItem
+      // Without the plan, existing ones can still be removed.
+      disabled={!hasPrerequisitesCommercialFeature && !prerequisites.length}
+      onClick={openPrerequisites}
+    >
+      <PremiumTooltip commercialFeature="prerequisites">
+        {prerequisitesActionLabel(prerequisites.length)}
+      </PremiumTooltip>
+    </DropdownMenuItem>
+  );
+  const prerequisiteActions =
+    showsControls && canEditDrafts ? (
+      lockReason ? (
+        <LockedRowMenu style={{ margin: 0 }} />
+      ) : (
+        <DropdownMenu
+          trigger={<MoreMenuTrigger label="Prerequisite actions" />}
+          menuPlacement="end"
+          variant="soft"
+        >
+          {prerequisitesItem}
+        </DropdownMenu>
+      )
+    ) : null;
   const environmentActions =
-    showsControls && (canEditDrafts || canChangeEnvironments) ? (
+    showsControls && (offersFirstPrerequisite || canChangeEnvironments) ? (
       lockReason ? (
         <LockedRowMenu style={{ margin: 0 }} />
       ) : (
@@ -819,20 +849,8 @@ export default function FeaturesOverview({
           menuPlacement="end"
           variant="soft"
         >
-          {canEditDrafts ? (
-            <DropdownMenuItem
-              // Without the plan, existing ones can still be removed.
-              disabled={
-                !hasPrerequisitesCommercialFeature && !prerequisites.length
-              }
-              onClick={openPrerequisites}
-            >
-              <PremiumTooltip commercialFeature="prerequisites">
-                Manage prerequisites
-              </PremiumTooltip>
-            </DropdownMenuItem>
-          ) : null}
-          {canEditDrafts && canChangeEnvironments ? (
+          {offersFirstPrerequisite ? prerequisitesItem : null}
+          {offersFirstPrerequisite && canChangeEnvironments ? (
             <DropdownMenuSeparator />
           ) : null}
           {canChangeEnvironments ? (
@@ -1076,7 +1094,7 @@ export default function FeaturesOverview({
           ) : null}
         </Box>
 
-        {prerequisites.length || removedPrerequisites.length ? (
+        {showsPrerequisites ? (
           <Box mb="4">
             <PrerequisiteList
               prerequisites={prerequisites.map((p, index) => ({
@@ -1092,6 +1110,7 @@ export default function FeaturesOverview({
               }
               environments={environments.map((en) => en.id)}
               prerequisiteState={prerequisiteState}
+              actions={prerequisiteActions}
             />
             {hasConditionalState && (
               <PrerequisiteAlerts
