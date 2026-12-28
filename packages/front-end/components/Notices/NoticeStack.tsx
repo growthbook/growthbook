@@ -101,7 +101,10 @@ export default function NoticeStack({
         content={<Box className={styles["notice-tooltip"]}>{top.details}</Box>}
         enabled={!!top.details}
       >
-        <Flex display="inline-flex">
+        <Flex
+          display="inline-flex"
+          tabIndex={top.details && !noticeLink(top, setUpgrade) ? 0 : undefined}
+        >
           <NoticePill notice={top} onUpgrade={setUpgrade} />
         </Flex>
       </Tooltip>
@@ -167,9 +170,7 @@ function NoticePill({
       {content}
     </Link>
   ) : (
-    <Box className={className} tabIndex={notice.details ? 0 : undefined}>
-      {content}
-    </Box>
+    <Box className={className}>{content}</Box>
   );
 }
 

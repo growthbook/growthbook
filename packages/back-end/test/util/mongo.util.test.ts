@@ -1,6 +1,7 @@
 import type { Collection } from "mongodb";
 import mongoose from "mongoose";
 import { setupApp } from "back-end/test/api/api.setup";
+import { logger } from "back-end/src/util/logger";
 import {
   getConnectionStringWithDeprecatedKeysMigratedForV3to4,
   dbSafeBulkWrite,
@@ -141,6 +142,16 @@ describe("mongo utils", () => {
     });
 
     it("accepts a supported server", async () => {
+      const warn = jest.spyOn(logger, "warn");
+      await checkMongoVersion();
+      expect(getOutdatedMongoVersion()).toBeNull();
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it("doesn't throw when the check fails", async () => {
+      jest
+        .spyOn(mongoose.connection.db, "command")
+        .mockRejectedValueOnce(new Error("not authorized"));
       await checkMongoVersion();
       expect(getOutdatedMongoVersion()).toBeNull();
     });
