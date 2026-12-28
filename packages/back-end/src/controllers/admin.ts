@@ -989,7 +989,10 @@ export async function _dangerousAdminUpsertSSOConnection(
         object: "ssoConnection",
         id: id || "",
       },
-      details: auditDetailsUpdate(existing, updates),
+      details: auditDetailsUpdate(existing, updates, {
+        clientSecretChanged:
+          !!clientSecret && clientSecret !== existing.clientSecret,
+      }),
     });
   } else {
     // Create new SSO Connection
