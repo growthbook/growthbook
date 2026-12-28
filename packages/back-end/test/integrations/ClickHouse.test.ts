@@ -6,6 +6,8 @@ import os from "os";
 import path from "path";
 import { createClient } from "@clickhouse/client";
 import { ClickHouseConnectionParams } from "shared/types/integrations/clickhouse";
+import { DataSourceType } from "shared/types/datasource";
+import { QueryType } from "shared/types/query";
 import ClickHouse, {
   getClickHouseTLSOptions,
   getClickHouseUrl,
@@ -463,6 +465,40 @@ describe("ClickHouse password with TLS", () => {
     await expect(
       agentFor("https://x.clickhouse.cloud@10.0.0.5"),
     ).rejects.toThrow("host resolves to 10.0.0.5");
+  });
+});
+
+describe("ClickHouse query memory cap", () => {
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it.each<[DataSourceType, QueryType, string | undefined]>([
+    ["growthbook_clickhouse", "factTableValidation", "8589934592"],
+    ["growthbook_clickhouse", "columnTopValues", "8589934592"],
+    ["growthbook_clickhouse", "experimentResults", undefined],
+    ["clickhouse", "factTableValidation", undefined],
+  ])("on %s, sets %s's cap to %s", async (type, queryType, expected) => {
+    mockCreateClient.mockReturnValue({
+      query: jest.fn().mockResolvedValue({ json: async () => ({ data: [] }) }),
+      close: jest.fn().mockResolvedValue(undefined),
+    } as unknown as ReturnType<typeof createClient>);
+    // @ts-expect-error -- only the datasource type is needed here
+    const integration = new ClickHouse("", { type });
+    integration.params = {
+      url: "https://clickhouse.local",
+      port: 8443,
+      username: "growthbook",
+      password: "secret",
+      database: "analytics",
+    };
+
+    await integration.runQuery("SELECT 1", undefined, { queryType });
+
+    expect(
+      mockCreateClient.mock.lastCall?.[0]?.clickhouse_settings
+        ?.max_memory_usage,
+    ).toBe(expected);
   });
 });
 

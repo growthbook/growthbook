@@ -627,4 +627,42 @@ describe("runColumnDetectionQuery", () => {
     expect(column.deleted).toBe(false);
     expect(column.dateUpdated).toBe(originalDateUpdated);
   });
+
+  it.each([
+    { type: "growthbook_clickhouse", rowsWithinDays: 3, expected: [3] },
+    { type: "growthbook_clickhouse", rowsWithinDays: 30, expected: [3, 30] },
+    { type: "bigquery", rowsWithinDays: 30, expected: [30] },
+  ])(
+    "looks back $expected days on $type when rows start within $rowsWithinDays days",
+    async ({ type, rowsWithinDays, expected }) => {
+      const getTestQuery = jest.fn(({ testDays }) => String(testDays));
+      // @ts-expect-error - this test only needs the query methods
+      const integration: SourceIntegrationInterface = {
+        getTestQuery,
+        runTestQuery: jest.fn(async (sql) => ({
+          columns: [{ name: "country", dataType: "string" as const }],
+          results: Number(sql) >= rowsWithinDays ? [{ country: "US" }] : [],
+          duration: 1,
+        })),
+      };
+      getSourceIntegrationObjectMock.mockReturnValue(integration);
+      // @ts-expect-error - this test only needs permissions and organization settings
+      const context: ReqContext = {
+        permissions: { canRunFactQueries: () => true },
+        org: {},
+      };
+
+      await runColumnDetectionQuery(context, { type } as DataSourceInterface, {
+        id: "ftb_1",
+        sql: "SELECT * FROM fact_table",
+        eventName: "",
+        columns: [],
+        userIdTypes: [],
+      });
+
+      expect(getTestQuery.mock.calls.map(([p]) => p.testDays)).toEqual(
+        expected,
+      );
+    },
+  );
 });
