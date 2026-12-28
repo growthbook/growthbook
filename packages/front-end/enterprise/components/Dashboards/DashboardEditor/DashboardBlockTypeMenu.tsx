@@ -1,5 +1,7 @@
 import { Fragment, ReactNode, useState } from "react";
 import { DashboardBlockType } from "shared/enterprise";
+import { useFeatureIsOn } from "@growthbook/growthbook-react";
+import type { AppFeatures } from "shared/types/app-features";
 import {
   DropdownMenu,
   DropdownMenuItem,
@@ -28,7 +30,9 @@ export function DashboardBlockTypeMenuItems({
     ),
   );
 
-  // Only the groups with a block left, so separators fall between them.
+  const builderOn = useFeatureIsOn<AppFeatures>("new-dashboard-builder");
+  const lastGroup = BLOCK_SUBGROUPS[BLOCK_SUBGROUPS.length - 1][0];
+  // Only the groups with a block left, so the builder's separators fall between them.
   const groups = BLOCK_SUBGROUPS.map(
     ([subgroup, blockTypes]) =>
       [
@@ -41,7 +45,7 @@ export function DashboardBlockTypeMenuItems({
     <>
       {groups.map(([subgroup, filteredBlockTypes], index) => (
         <Fragment key={subgroup}>
-          {index > 0 && <DropdownMenuSeparator />}
+          {builderOn && index > 0 && <DropdownMenuSeparator />}
           <DropdownMenuLabel>
             <Text color="text-high" weight="semibold">
               {subgroup}
@@ -55,6 +59,7 @@ export function DashboardBlockTypeMenuItems({
               {BLOCK_TYPE_INFO[blockType].name}
             </DropdownMenuItem>
           ))}
+          {!builderOn && subgroup !== lastGroup && <DropdownMenuSeparator />}
         </Fragment>
       ))}
     </>

@@ -121,7 +121,7 @@ function mapToolResult(part: {
  * Tool results remain intact because callApi bounds them before storage.
  */
 // Calls run in parallel can store a result after a later call; each call's result must directly follow it.
-function pairToolResults(messages: AIChatMessage[]): AIChatMessage[] {
+export function pairToolResults(messages: AIChatMessage[]): AIChatMessage[] {
   const callsOf = (m: AIChatMessage) =>
     m.role === "assistant" && Array.isArray(m.content)
       ? m.content.flatMap((p) => (p.type === "tool-call" ? [p.toolCallId] : []))
@@ -147,7 +147,7 @@ function pairToolResults(messages: AIChatMessage[]): AIChatMessage[] {
 }
 
 export function toModelMessages(messages: AIChatMessage[]): ModelMessage[] {
-  return pairToolResults(messages).map((msg): ModelMessage => {
+  return messages.map((msg): ModelMessage => {
     switch (msg.role) {
       case "system":
         return { role: "system", content: msg.content };
