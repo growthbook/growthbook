@@ -63,16 +63,17 @@ export function isManagedWarehousePendingQueryError(
   return message.includes(MANAGED_WAREHOUSE_PENDING_ERROR_CODE);
 }
 
-/** Returned in API `error` fields so the front-end can explain a warehouse OOM. */
 export const MANAGED_WAREHOUSE_OUT_OF_MEMORY_ERROR_CODE =
   "managed_warehouse_out_of_memory" as const;
+export const MANAGED_WAREHOUSE_OUT_OF_MEMORY_MESSAGE =
+  "The Managed Warehouse ran out of memory running this query. Filter to fewer rows or simplify joins, then run it again.";
 
 export class ManagedWarehouseOutOfMemoryError extends Error {
   readonly code: typeof MANAGED_WAREHOUSE_OUT_OF_MEMORY_ERROR_CODE =
     MANAGED_WAREHOUSE_OUT_OF_MEMORY_ERROR_CODE;
 
   constructor() {
-    super(MANAGED_WAREHOUSE_OUT_OF_MEMORY_ERROR_CODE);
+    super(MANAGED_WAREHOUSE_OUT_OF_MEMORY_MESSAGE);
     this.name = "ManagedWarehouseOutOfMemoryError";
     Object.setPrototypeOf(this, ManagedWarehouseOutOfMemoryError.prototype);
   }
@@ -82,7 +83,11 @@ export function isManagedWarehouseOutOfMemoryQueryError(
   message: string | null | undefined,
 ): boolean {
   if (message == null || message === "") return false;
-  return message.includes(MANAGED_WAREHOUSE_OUT_OF_MEMORY_ERROR_CODE);
+  return (
+    message.includes(MANAGED_WAREHOUSE_OUT_OF_MEMORY_MESSAGE) ||
+    // Saved query errors can still hold the bare code
+    message.includes(MANAGED_WAREHOUSE_OUT_OF_MEMORY_ERROR_CODE)
+  );
 }
 
 /**
@@ -109,9 +114,6 @@ export function formatQueryExecutionErrorForApi(e: unknown): string {
     e.message === MANAGED_WAREHOUSE_PENDING_ERROR_CODE
   ) {
     return MANAGED_WAREHOUSE_PENDING_ERROR_CODE;
-  }
-  if (e instanceof ManagedWarehouseOutOfMemoryError) {
-    return MANAGED_WAREHOUSE_OUT_OF_MEMORY_ERROR_CODE;
   }
   return e instanceof Error ? e.message : String(e);
 }

@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from "fs/promises";
 import https from "https";
 import os from "os";
 import path from "path";
-import { createClient } from "@clickhouse/client";
+import { ClickHouseError, createClient } from "@clickhouse/client";
 import { ClickHouseConnectionParams } from "shared/types/integrations/clickhouse";
 import { DataSourceType } from "shared/types/datasource";
 import { QueryType } from "shared/types/query";
@@ -500,6 +500,43 @@ describe("ClickHouse query memory cap", () => {
       mockCreateClient.mock.lastCall?.[0]?.clickhouse_settings
         ?.max_memory_usage,
     ).toBe(expected);
+  });
+});
+
+describe("ClickHouse out-of-memory error", () => {
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("tells the user what to do, without blaming the timestamp column", async () => {
+    mockCreateClient.mockReturnValue({
+      query: jest.fn().mockRejectedValue(
+        new ClickHouseError({
+          message: "memory limit exceeded",
+          code: "241",
+          type: "MEMORY_LIMIT_EXCEEDED",
+        }),
+      ),
+      close: jest.fn().mockResolvedValue(undefined),
+    } as unknown as ReturnType<typeof createClient>);
+    // @ts-expect-error -- only the datasource type is needed here
+    const integration = new ClickHouse("", { type: "growthbook_clickhouse" });
+    integration.params = {
+      url: "https://clickhouse.local",
+      port: 8443,
+      username: "growthbook",
+      password: "secret",
+      database: "analytics",
+    };
+
+    await expect(
+      integration.runTestQuery(
+        "SELECT 1",
+        ["timestamp", "ts", "time", "date"],
+        "factTableTest",
+        null,
+      ),
+    ).rejects.toThrow(/^The Managed Warehouse ran out of memory/);
   });
 });
 
