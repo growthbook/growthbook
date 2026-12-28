@@ -315,12 +315,18 @@ function Section({
 }
 
 // Labeled lines beside a row's label: what it serves, and to whom.
-function Fields({ fields }: { fields: { label: string; value: ReactNode }[] }) {
+function Fields({
+  fields,
+  labelColor = "text-low",
+}: {
+  fields: { label: string; value: ReactNode }[];
+  labelColor?: "text-low" | "text-mid";
+}) {
   return (
     <span className={`${styles.fields} ${styles.stepFields}`}>
       {fields.map(({ label, value }) => (
         <Fragment key={label}>
-          <Text color="text-low" whiteSpace="nowrap">
+          <Text color={labelColor} whiteSpace="nowrap">
             {label}:
           </Text>
           <span className={styles.line}>{value}</span>
@@ -544,6 +550,7 @@ function Result({
   return (
     <div className={styles.result}>
       <Fields
+        labelColor="text-mid"
         fields={[
           {
             label: "Evaluates to",
@@ -552,7 +559,13 @@ function Result({
                 {valueType === "boolean" ? null : (
                   <BooleanDot fill={servedDot(status, valueType)} />
                 )}
-                <ValueText value={value} valueType={valueType} revealable />
+                {valueType !== "boolean" &&
+                value.kind === "value" &&
+                value.value === null ? (
+                  <ValueCode text="null" muted={false} />
+                ) : (
+                  <ValueText value={value} valueType={valueType} revealable />
+                )}
               </>
             ),
           },
@@ -562,7 +575,7 @@ function Result({
                 {
                   label: "Reason",
                   value: (
-                    <Text color="text-mid">
+                    <Text color="text-high">
                       {reason}
                       {/* isOn() reads null as false, but getFeatureValue()
                           returns the caller's fallback. */}
