@@ -48,7 +48,10 @@ export default function AdminSetPasswordModal({ member, close }: Props) {
           content: (
             <Flex direction="column" gap="4">
               <Text as="p">
-                Sets a new password for <strong>{member.name}</strong>
+                Sets a new password for <strong>{member.name}</strong>. This
+                also signs them out everywhere and, unless they belong to
+                another organization, turns off their multi-factor
+                authentication (MFA).
               </Text>
               <Field
                 label="New password"

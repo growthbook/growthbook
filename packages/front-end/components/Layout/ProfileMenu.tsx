@@ -12,6 +12,7 @@ import {
   PiLock,
   PiMoon,
   PiPlus,
+  PiShieldCheck,
   PiSignOut,
   PiSlackLogo,
   PiSunDim,
@@ -33,6 +34,7 @@ import { useAppearanceUITheme } from "@/services/AppearanceUIThemeProvider";
 import { useOpenRevisionCount } from "@/hooks/useRevisions";
 import UserAvatar from "@/components/Avatar/UserAvatar";
 import ChangePasswordModal from "@/components/Auth/ChangePasswordModal";
+import MfaModal from "@/components/Auth/MfaModal";
 import { useIsOverflowingX } from "@/hooks/useIsOverflowing";
 import EditProfileModal from "./EditProfileModal";
 import { withOpticalWeight } from "./opticalWeight";
@@ -56,6 +58,7 @@ const SunDimIcon = withOpticalWeight(PiSunDim);
 const ActivityIcon = withOpticalWeight(PiListChecks);
 const TokenIcon = withOpticalWeight(PiKey);
 const LockIcon = withOpticalWeight(PiLock);
+const MfaIcon = withOpticalWeight(PiShieldCheck);
 const SignOutIcon = withOpticalWeight(PiSignOut);
 
 const THEME_LABELS = { system: "System", light: "Light", dark: "Dark" };
@@ -75,7 +78,8 @@ export default function ProfileMenu({
   inPlace?: SidebarMenuInPlace;
 } = {}) {
   const router = useRouter();
-  const { name, email, organization, hasCommercialFeature } = useUser();
+  const { name, email, organization, hasCommercialFeature, mfaManagedByIdp } =
+    useUser();
   const { logout } = useAuth();
   const { currentOrgId, switchOrg } = useSwitchOrganization();
   const { setTheme, preferredTheme } = useAppearanceUITheme();
@@ -84,6 +88,7 @@ export default function ProfileMenu({
   const [open, setOpen] = useState(false);
   const [editProfileOpen, setEditProfileOpen] = useState(false);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
+  const [mfaOpen, setMfaOpen] = useState(false);
 
   const hasApprovalFlows = hasCommercialFeature("require-approvals");
   const { count: openRevisionCount } = useOpenRevisionCount();
@@ -297,6 +302,21 @@ export default function ProfileMenu({
             },
           ),
         ]),
+    ...(mfaManagedByIdp === false
+      ? [
+          item(
+            "mfa",
+            <MenuItemContent
+              Icon={MfaIcon}
+              label="Multi-factor authentication"
+            />,
+            () => {
+              setOpen(false);
+              setMfaOpen(true);
+            },
+          ),
+        ]
+      : []),
     item(
       "sign-out",
       <MenuItemContent Icon={SignOutIcon} label="Sign out" />,
@@ -379,6 +399,7 @@ export default function ProfileMenu({
       {changePasswordOpen ? (
         <ChangePasswordModal close={() => setChangePasswordOpen(false)} />
       ) : null}
+      {mfaOpen ? <MfaModal close={() => setMfaOpen(false)} /> : null}
     </>
   );
 

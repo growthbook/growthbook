@@ -19,6 +19,7 @@ import {
   getKeyLast4,
 } from "back-end/src/services/aiCredentials";
 import { reencryptSlackBotToken } from "back-end/src/util/slackToken";
+import { reencryptMfaSecret } from "back-end/src/services/mfa";
 import { getCollection } from "back-end/src/util/mongo.util";
 import { getContextForAgendaJobByOrgId } from "back-end/src/services/organizations";
 
@@ -179,6 +180,32 @@ async function run() {
         `could not migrate the Slack token for workspace ${teamId} in organization ${organization}`,
         e,
       );
+    }
+  }
+
+  const users = getCollection("users");
+  for await (const { id, mfaSecret } of users.find(
+    { mfaSecret: { $exists: true } },
+    { projection: { id: 1, mfaSecret: 1 } },
+  )) {
+    try {
+      if (typeof mfaSecret !== "string" || !mfaSecret) {
+        throw new Error("Missing MFA secret ciphertext");
+      }
+      const rotated = reencryptMfaSecret(mfaSecret, oldEncryptionKey || "dev");
+      if (rotated === mfaSecret) continue;
+      // Preserve a re-enrollment that replaces the secret during migration.
+      const result = await users.updateOne(
+        { id, mfaSecret },
+        { $set: { mfaSecret: rotated } },
+      );
+      if (result.matchedCount !== 1) {
+        recordFailure(
+          `the MFA secret for user ${id} changed during migration; re-run to verify it`,
+        );
+      }
+    } catch (e) {
+      recordFailure(`could not migrate the MFA secret for user ${id}`, e);
     }
   }
 }

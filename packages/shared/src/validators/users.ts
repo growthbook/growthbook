@@ -72,6 +72,16 @@ export const userInterface = z
     superAdmin: superAdminValidator,
     suspended: z.boolean().optional(),
     minTokenDate: z.date().optional(),
+    // Encrypted TOTP secret; set during enrollment, before mfaEnabled flips on
+    mfaSecret: z.string().optional(),
+    mfaEnabled: z.boolean().optional(),
+    // Last accepted TOTP time step, so a code can't be replayed
+    mfaLastUsedStep: z.number().optional(),
+    // SHA-256 hashes of unused recovery codes
+    mfaRecoveryCodes: z.array(z.string()).optional(),
+    // Code attempts in the current window, shared by every replica
+    mfaAttempts: z.number().optional(),
+    mfaAttemptsResetAt: z.date().optional(),
     agreedToTerms: z.boolean().optional(),
     npsSurveyStatus: npsSurveyStatusValidator.optional(),
     npsSurveyAt: z.date().optional(),

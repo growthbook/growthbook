@@ -5,6 +5,7 @@ import {
 } from "shared/validators";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { findOrganizationsByMemberId } from "back-end/src/models/OrganizationModel";
+import { meetsOrgMfaRequirement } from "back-end/src/services/auth/authChecks";
 import {
   getContextFromReq,
   isValidLoginMethod,
@@ -141,9 +142,10 @@ export async function getAuthorizeInfoHandler(
     }
 
     const info = await getAuthorizeInfo({ clientId, redirectUri });
-    const orgs = (await findOrganizationsByMemberId(req.userId)).filter((o) =>
-      isValidLoginMethod(o, req),
+    const loginOrgs = (await findOrganizationsByMemberId(req.userId)).filter(
+      (o) => isValidLoginMethod(o, req),
     );
+    const orgs = loginOrgs.filter((o) => meetsOrgMfaRequirement(o, req.mfa));
 
     return res.status(200).json({
       status: 200,
@@ -153,6 +155,8 @@ export async function getAuthorizeInfoHandler(
       },
       redirectUri: info.redirectUri,
       organizations: orgs.map((o) => ({ id: o.id, name: o.name })),
+      // Some orgs were hidden because this session didn't use MFA
+      mfaRequired: orgs.length < loginOrgs.length,
       user: {
         id: req.userId,
         email: req.email,
@@ -220,8 +224,8 @@ export async function postAuthorize(
     // the whole grant lifecycle (issuance, refresh) requires membership —
     // refresh tears down grants for non-members, so a non-member grant would
     // die on first rotation anyway.
-    const orgs = (await findOrganizationsByMemberId(req.userId)).filter((o) =>
-      isValidLoginMethod(o, req),
+    const orgs = (await findOrganizationsByMemberId(req.userId)).filter(
+      (o) => isValidLoginMethod(o, req) && meetsOrgMfaRequirement(o, req.mfa),
     );
     if (!orgs.some((o) => o.id === organization)) {
       return res.status(403).json({
