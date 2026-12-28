@@ -48,6 +48,7 @@ import RuleCard, {
 import Heading from "@/ui/Heading";
 import track, { entityTrackingHash } from "@/services/track";
 import { useAuth } from "@/services/auth";
+import { useDefinitions } from "@/services/DefinitionsContext";
 import EditDefaultValueModal from "@/components/Features/EditDefaultValueModal";
 import KillSwitchModal from "@/components/Features/KillSwitchModal";
 import {
@@ -194,8 +195,12 @@ export default function FeaturesOverview({
   stickyTop: number;
 }) {
   const settings = useOrgSettings();
+  const { getProjectById } = useDefinitions();
   const namespaces = settings?.namespaces;
   const [edit, setEdit] = useState(false);
+  const [expandedFeatureId, setExpandedFeatureId] = useState<string | null>(
+    null,
+  );
   const [showInvalidPrereqs, setShowInvalidPrereqs] = useState(false);
   const [prerequisiteModal, setPrerequisiteModal] = useState<{
     i: number;
@@ -815,6 +820,20 @@ export default function FeaturesOverview({
       environmentChanges: environmentChanges(en.id),
     };
   });
+  const defaultVisibleEnvironments = feature.project
+    ? getProjectById(feature.project)?.defaultVisibleFeatureEnvironments
+    : undefined;
+  const defaultCards = environmentCards.filter((card) =>
+    defaultVisibleEnvironments?.includes(card.id),
+  );
+  const hasHiddenEnvironments =
+    defaultCards.length > 0 && defaultCards.length < environmentCards.length;
+  const showAllEnvironments = expandedFeatureId === feature.id;
+  const visibleEnvironmentCards =
+    hasHiddenEnvironments && !showAllEnvironments
+      ? defaultCards
+      : environmentCards;
+
   const canEditPrerequisites = canEditDrafts && showsControls && !isReadOnly;
   const prerequisiteActions = (i: number) =>
     !canEditPrerequisites ? null : lockReason ? (
@@ -1051,6 +1070,22 @@ export default function FeaturesOverview({
               {showFeatureUsage ? (
                 <FeatureUsageSparkline valueType={feature.valueType} />
               ) : null}
+              {hasHiddenEnvironments && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-expanded={showAllEnvironments}
+                  onClick={() =>
+                    setExpandedFeatureId(
+                      showAllEnvironments ? null : feature.id,
+                    )
+                  }
+                >
+                  {showAllEnvironments
+                    ? "Show default environments"
+                    : "Show all environments"}
+                </Button>
+              )}
               {environmentActions}
             </Flex>
           }
@@ -1064,7 +1099,7 @@ export default function FeaturesOverview({
           ) : null}
           {environments.length > 0 ? (
             <EnvironmentStatusCards
-              cards={environmentCards}
+              cards={visibleEnvironmentCards}
               valueType={feature.valueType}
               prerequisiteState={prerequisiteState}
               renderToggle={(envId) => {
