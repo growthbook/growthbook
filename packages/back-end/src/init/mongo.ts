@@ -23,6 +23,24 @@ function throwIfServerTooOld(e: unknown) {
   }
 }
 
+// Driver 4 fell back to SCRAM-SHA-1; driver 7 falls back to SCRAM-SHA-256, which DocumentDB 5.0 rejects
+async function connect(uri: string, options: ConnectOptions) {
+  try {
+    // in Mongoose 7.x, connect will no longer return a Mongoose client
+    await mongoose.connect(uri, options);
+  } catch (e) {
+    if (
+      !(e instanceof Error) ||
+      !e.message.includes("Unsupported mechanism") ||
+      /[?&]authMechanism=/i.test(uri)
+    ) {
+      throw e;
+    }
+    logger.warn(e, "Retrying MongoDB connection with SCRAM-SHA-1");
+    await mongoose.connect(uri, { ...options, authMechanism: "SCRAM-SHA-1" });
+  }
+}
+
 export default async (): Promise<void> => {
   let uri = MONGODB_URI;
   if (process.env.NODE_ENV === "test") {
@@ -37,8 +55,7 @@ export default async (): Promise<void> => {
 
   // Connect to MongoDB
   try {
-    // in Mongoose 7.x, connect will no longer return a Mongoose client
-    await mongoose.connect(uri, mongooseOpts);
+    await connect(uri, mongooseOpts);
   } catch (e) {
     throwIfServerTooOld(e);
     logger.warn(
@@ -75,7 +92,7 @@ export default async (): Promise<void> => {
         );
       }
 
-      await mongoose.connect(modifiedUri, {
+      await connect(modifiedUri, {
         ...mongooseOpts,
         ...(tlsFiles && {
           cert: readFileSync(tlsFiles.cert),
