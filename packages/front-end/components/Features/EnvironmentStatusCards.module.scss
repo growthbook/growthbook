@@ -282,7 +282,7 @@
   margin-bottom: var(--space-3);
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-3);
-  background: var(--gray-a2);
+  background: color-mix(in srgb, var(--gray-a2), var(--gray-a3));
 }
 
 .outcome {
