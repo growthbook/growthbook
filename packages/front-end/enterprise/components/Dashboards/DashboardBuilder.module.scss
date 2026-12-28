@@ -189,8 +189,6 @@ a.blockChip:hover {
 .annotationList {
   display: flex;
   flex-direction: column;
-  max-height: 200px;
-  overflow-y: auto;
   margin: 0 calc(-1 * var(--space-2));
   padding-bottom: var(--space-3);
   border-bottom: 1px solid var(--slate-a4);

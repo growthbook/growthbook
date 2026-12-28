@@ -21,6 +21,7 @@ import Button from "@/ui/Button";
 import Checkbox from "@/ui/Checkbox";
 import { Popover } from "@/ui/Popover";
 import Text from "@/ui/Text";
+import TruncatedText from "@/ui/TruncatedText";
 import Heading from "@/ui/Heading";
 import HelperText from "@/ui/HelperText";
 import type { ChartAnnotation } from "@/enterprise/components/ProductAnalytics/chartAnnotations";
@@ -147,6 +148,8 @@ export function DashboardBlockAnnotations({ blockId, blockTitle }: BlockProps) {
       triggerAsChild
       side="bottom"
       align="end"
+      aria-label={`Annotations for ${blockTitle}`}
+      maxHeight="80vh"
       trigger={
         <BlockActionButton
           tip="Annotate"
@@ -240,16 +243,14 @@ function AnnotationForm({
                     {days(a)}
                     {a.blockId ? "" : " · All charts"}
                   </Text>
-                  <Text weight="medium" truncate>
-                    {a.text}
-                  </Text>
+                  <TruncatedText text={a.text} weight="medium" />
                 </Flex>
                 <IconButton
                   type="button"
                   variant="ghost"
                   color="gray"
                   size="1"
-                  aria-label={`Edit annotation on ${days(a)}`}
+                  aria-label={`Edit annotation "${a.text}"`}
                   onClick={() => setEditing(a.id)}
                 >
                   <PiPencilSimple />
@@ -259,7 +260,7 @@ function AnnotationForm({
                   variant="ghost"
                   color="gray"
                   size="1"
-                  aria-label={`Delete annotation on ${days(a)}`}
+                  aria-label={`Delete annotation "${a.text}"`}
                   onClick={() => {
                     setError(null);
                     save((list) => list.filter((n) => n.id !== a.id)).catch(

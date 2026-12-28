@@ -170,7 +170,8 @@ const icon = (path: string, fill = "currentColor") =>
 function annotationTooltip(notes: ChartAnnotation[]) {
   const { encodeHTML } = echarts.format;
   const card = document.createElement("div");
-  card.style.cssText = "display:flex;flex-direction:column;gap:8px";
+  card.style.cssText =
+    "display:flex;flex-direction:column;gap:8px;max-width:240px;white-space:normal;overflow-wrap:anywhere";
   notes.forEach((a) => {
     const days = `${date(a.date, "UTC")}${a.endDate ? ` – ${date(a.endDate, "UTC")}` : ""}`;
     const note = document.createElement("div");
@@ -182,8 +183,8 @@ function annotationTooltip(notes: ChartAnnotation[]) {
         : "",
     ].join("");
     const actions: [string, string, (() => void) | undefined][] = [
-      ["Edit annotation", PENCIL_PATH, a.onEdit],
-      ["Delete annotation", TRASH_PATH, a.onDelete],
+      [`Edit annotation "${a.text}"`, PENCIL_PATH, a.onEdit],
+      [`Delete annotation "${a.text}"`, TRASH_PATH, a.onDelete],
     ];
     actions.forEach(([label, path, onClick]) => {
       if (!onClick) return;
@@ -258,7 +259,9 @@ function withAnnotations(
           ) => {
             const [width, height] = size.contentSize;
             return [
-              x + 4 + width > size.viewSize[0] ? x - 4 - width : x + 4,
+              x + 4 + width > size.viewSize[0]
+                ? Math.max(0, x - 4 - width)
+                : x + 4,
               Math.max(0, y - height - 4),
             ];
           },
