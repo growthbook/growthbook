@@ -52,7 +52,7 @@ export interface SandboxEvalResult {
   error?: string;
   // The hook threw on purpose; otherwise a failed run is a hook bug or sandbox fault.
   rejected?: boolean;
-  // The sandbox failed before the hook reached an outcome.
+  // The hook never reached an outcome: the sandbox failed, or stopped it at a limit.
   sandboxFailure?: boolean;
   stack?: string;
   returnVal?: unknown;
@@ -62,6 +62,11 @@ export interface SandboxEvalResult {
 
 const HOOK_FILENAME = "hook.js";
 const REJECTION_KEY = "__gbHookRejection";
+// The CPU and buffer memory limits, which throw without disposing the isolate.
+const LIMIT_ERRORS = [
+  "Script execution timed out.",
+  "Array buffer allocation failed",
+];
 
 // Keep only frames in the hook body; host frames would leak server paths.
 function hookFrames(stack: unknown): string | undefined {
@@ -327,6 +332,10 @@ globalThis.__user_func = async function(args) {
     return {
       ok: false,
       error: message ? String(message) : "Custom hook error",
+      // The wall timer and the heap limit both dispose the isolate.
+      ...(isolate.isDisposed || LIMIT_ERRORS.includes(message)
+        ? { sandboxFailure: true }
+        : {}),
       stack: hookFrames(err?.stack),
       log: logs.join("\n"),
       warnings,
