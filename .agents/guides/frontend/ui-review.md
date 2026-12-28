@@ -23,7 +23,7 @@ Check each item against the diff. Each one is a concrete rule: the change either
 - **Icons.** Each new icon comes from an allowed set. See [Icons](ui-components.md#icons).
 - **Checkbox or Switch.** Each boolean control uses the component that matches when its value takes effect. See [Choose the plainest control](design-principles.md#choose-the-plainest-control).
 - **Variations.** A variation name or number renders through the shared component. See the variation row in [Replace Legacy Patterns with `@/ui/`](ui-components.md#replace-legacy-patterns-with-ui).
-- **Accessibility.** Every control works from the keyboard and has an accessible name. See [Accessibility](ui-components.md#accessibility) and [Accessible by default](design-principles.md#8-accessible-by-default).
+- **Accessibility.** Every control a task depends on works from the keyboard, and every control has an accessible name. Do not report a missing keyboard equivalent for a control that only adjusts layout, such as a panel or column resize handle. See [Accessibility](ui-components.md#accessibility) and [Accessible by default](design-principles.md#8-accessible-by-default).
 - **States and feedback.** Loading, empty, error, disabled, and permission-denied states exist and explain themselves. See [States and Feedback](ui-components.md#states-and-feedback) and [Plan every state](design-principles.md#9-plan-every-state).
 - **Consequences.** A destructive or production-changing action shows what it affects and asks for confirmation. See [Make the consequence visible before the action](design-principles.md#2-make-the-consequence-visible-before-the-action).
 - **Copy.** Casing, named resources, and phrasing follow [ui-copy-style.md](../ui-copy-style.md).
