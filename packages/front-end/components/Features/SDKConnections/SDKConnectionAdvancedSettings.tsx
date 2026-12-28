@@ -310,7 +310,7 @@ export function TracesSettings({ value, onChange, disabled }: GroupProps) {
       value={value.tracesEnabled}
       setValue={(v) => onChange({ tracesEnabled: v })}
       label={TRACES_TITLE}
-      description="Lets anyone with this client key send OpenTelemetry traces to GrowthBook"
+      description="Lets anyone with this client key send OpenTelemetry traces to GrowthBook. Traces can include prompts and responses, so redact sensitive data before sending."
       descriptionSize="sm"
       descriptionColor="inherit"
     />

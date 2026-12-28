@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import uniqid from "uniqid";
 import { cloneDeep, isEqual, isNull, omitBy } from "lodash";
+import { MODEL_CALLS_TABLE_ID, SPANS_TABLE_ID } from "shared/nativeTraces";
 import { MANAGED_WAREHOUSE_EVENTS_FACT_TABLE_ID } from "shared/constants";
 import { getDataSourceSqlDialect } from "shared/dialects";
 import {
@@ -147,7 +148,16 @@ const DataSourceModel = mongoose.model<DataSourceInterface>(
 );
 
 function toInterface(doc: DataSourceDocument): DataSourceInterface {
-  return upgradeDatasourceObject(doc.toJSON());
+  // Operational samples are returned only by the permission-checked health endpoint.
+  const data = doc.toJSON<
+    DataSourceInterface & {
+      nativeTraceHealth?: unknown;
+      nativeTraceSync?: unknown;
+    }
+  >();
+  delete data.nativeTraceHealth;
+  delete data.nativeTraceSync;
+  return upgradeDatasourceObject(data);
 }
 
 export async function getInstallationDatasources(): Promise<
@@ -384,6 +394,16 @@ export async function deleteDatasource(
       await deleteClickhouseUser(context.org.id);
     }
 
+    for (const id of [SPANS_TABLE_ID, MODEL_CALLS_TABLE_ID]) {
+      const traceTable = await getFactTable(context, id);
+      if (
+        traceTable?.datasource === datasource.id &&
+        traceTable.managedBy === "api"
+      )
+        await deleteFactTable(context, traceTable, {
+          bypassManagedByCheck: true,
+        });
+    }
     // Also delete the main events fact table
     try {
       const ft = await getFactTable(
