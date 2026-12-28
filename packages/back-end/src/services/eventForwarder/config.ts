@@ -1149,6 +1149,20 @@ export function decryptEventForwarderConfigModel<T extends SinkConfig>(
   return decryptSinkConfig<T>(config.config);
 }
 
+// Null unless the forwarder writes to BigQuery and the Data Source has a key
+export function getDraftWithDatasourceBigQueryKey(
+  existing: EventForwarderConfigInterface,
+  datasourceParams: EventForwarderDatasourceParams,
+): EventForwarderConfigDraft | null {
+  const draft = toEventForwarderConfigDraft(existing);
+  if (draft?.sinkType !== "bigquery") return null;
+  const serviceAccountKey = getCurrentBigQueryServiceAccountKey(
+    datasourceParams as BigQueryConnectionParams,
+  );
+  if (!serviceAccountKey) return null;
+  return { ...draft, config: { ...draft.config, serviceAccountKey } };
+}
+
 /**
  * Re-derives and persists the encrypted sink credential blob for an existing
  * event forwarder config using the latest datasource connection params.
@@ -1166,21 +1180,16 @@ export async function refreshEventForwarderConfigCredentials(
     "id" | "organization" | "projects" | "type"
   >,
   datasourceParams: EventForwarderDatasourceParams,
+  newKeyDraft?: EventForwarderConfigDraft | null,
 ): Promise<EventForwarderConfigInterface | null> {
   const existing = await getEventForwarderForDatasource(context, datasource.id);
   if (!existing) {
     return null;
   }
 
-  const draft = toEventForwarderConfigDraft(existing);
+  const draft = newKeyDraft ?? toEventForwarderConfigDraft(existing);
   if (!draft) {
     return existing;
-  }
-  if (draft.sinkType === "bigquery") {
-    // A draft without a key would keep the stored one
-    draft.config.serviceAccountKey = getCurrentBigQueryServiceAccountKey(
-      datasourceParams as BigQueryConnectionParams,
-    );
   }
 
   const normalizedPayload = buildNormalizedSinkPayload(

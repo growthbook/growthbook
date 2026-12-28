@@ -882,13 +882,14 @@ export default function ConnectDataSourceLayout({
         if (!isEqual(datasource.settings, initial.settings)) {
           putBody.settings = datasource.settings;
         }
-        const res = await apiCall<{ status: number; message: string }>(
-          `/datasource/${id}`,
-          {
-            method: "PUT",
-            body: JSON.stringify(putBody),
-          },
-        );
+        const res = await apiCall<{
+          status: number;
+          message: string;
+          eventForwarderWarning?: string;
+        }>(`/datasource/${id}`, {
+          method: "PUT",
+          body: JSON.stringify(putBody),
+        });
         if (res.status > 200) {
           throw new Error(res.message);
         }
@@ -898,6 +899,13 @@ export default function ConnectDataSourceLayout({
           type: datasource.type,
           setup,
         });
+        // Still dirty, so saving again retries the Event Forwarder
+        if (res.eventForwarderWarning) {
+          await mutateDefinitions({});
+          throw new Error(
+            `The Data Source was saved, but its Event Forwarder was not updated. ${res.eventForwarderWarning}`,
+          );
+        }
       } else {
         // Identifier types and exposure queries stay empty until Finish
         // Setting Up writes them, unless GA4 is set up now. Keep settings the

@@ -4,9 +4,11 @@ import type { EventForwarderConfigDraft } from "shared/types/event-forwarder";
 import { syncEventForwarderAfterDatasourceUpdate } from "back-end/src/services/eventForwarder/datasourceLifecycle";
 import * as eventForwarderConfig from "back-end/src/services/eventForwarder/config";
 import * as eventForwarderProvisioning from "back-end/src/services/eventForwarder/connector";
+import { runEventForwarderAccessTest } from "back-end/src/services/eventForwarder/writeAccess";
 
 jest.mock("back-end/src/services/eventForwarder/config");
 jest.mock("back-end/src/services/eventForwarder/connector");
+jest.mock("back-end/src/services/eventForwarder/writeAccess");
 
 const mockedGetEventForwarderForDatasource =
   eventForwarderConfig.getEventForwarderForDatasource as jest.MockedFunction<
@@ -33,16 +35,13 @@ const mockedUpdateEventForwarderCredentialsThroughLicenseServer =
     typeof eventForwarderProvisioning.updateEventForwarderCredentialsThroughLicenseServer
   >;
 
-function datasource(): Pick<
-  DataSourceInterface,
-  "id" | "organization" | "projects" | "type"
-> {
+function datasource(): DataSourceInterface {
   return {
     id: "ds_1",
     organization: "org_1",
     projects: ["p1"],
     type: "bigquery",
-  };
+  } as DataSourceInterface;
 }
 
 function draft(): EventForwarderConfigDraft {
@@ -91,6 +90,7 @@ describe("syncEventForwarderAfterDatasourceUpdate", () => {
         eventForwarderConfig: null,
         datasourceParams,
         didUpdateDatasourceParams: false,
+        didSubmitPrivateKey: false,
       }),
     ).rejects.toThrow("Cannot remove an Event Forwarder via datasource update");
     expect(mockedGetEventForwarderForDatasource).not.toHaveBeenCalled();
@@ -107,6 +107,7 @@ describe("syncEventForwarderAfterDatasourceUpdate", () => {
       eventForwarderConfig: draft(),
       datasourceParams,
       didUpdateDatasourceParams: false,
+      didSubmitPrivateKey: false,
     });
 
     expect(mockedGetEventForwarderForDatasource).toHaveBeenCalledWith(
@@ -132,6 +133,7 @@ describe("syncEventForwarderAfterDatasourceUpdate", () => {
       eventForwarderConfig: draft(),
       datasourceParams,
       didUpdateDatasourceParams: false,
+      didSubmitPrivateKey: false,
     });
 
     expect(mockedSyncEventForwarderConfigFromDatasource).toHaveBeenCalledWith({
@@ -157,15 +159,48 @@ describe("syncEventForwarderAfterDatasourceUpdate", () => {
       eventForwarderConfig: undefined,
       datasourceParams,
       didUpdateDatasourceParams: true,
+      didSubmitPrivateKey: false,
     });
 
     expect(mockedRefreshEventForwarderConfigCredentials).toHaveBeenCalledWith(
       context,
       datasource(),
       datasourceParams,
+      null,
     );
+    expect(
+      eventForwarderConfig.getDraftWithDatasourceBigQueryKey,
+    ).not.toHaveBeenCalled();
     expect(
       mockedUpdateEventForwarderCredentialsThroughLicenseServer,
     ).toHaveBeenCalledWith(context, refreshed);
+  });
+
+  it("keeps the stored BigQuery key when the new one can't write", async () => {
+    mockedGetEventForwarderForDatasource.mockResolvedValue(existingConfig());
+    jest
+      .mocked(eventForwarderConfig.getDraftWithDatasourceBigQueryKey)
+      .mockReturnValueOnce(draft());
+    jest.mocked(runEventForwarderAccessTest).mockResolvedValue({
+      status: 200,
+      results: {
+        sinkWrite: { result: "failed", resultMessage: "Access Denied" },
+      },
+    });
+
+    await expect(
+      syncEventForwarderAfterDatasourceUpdate({
+        context,
+        datasource: datasource(),
+        eventForwarderConfig: undefined,
+        datasourceParams,
+        didUpdateDatasourceParams: true,
+        didSubmitPrivateKey: true,
+      }),
+    ).rejects.toThrow("Access Denied");
+    expect(mockedRefreshEventForwarderConfigCredentials).not.toHaveBeenCalled();
+    expect(
+      mockedUpdateEventForwarderCredentialsThroughLicenseServer,
+    ).not.toHaveBeenCalled();
   });
 });
