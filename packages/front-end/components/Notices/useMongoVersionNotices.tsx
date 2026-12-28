@@ -11,10 +11,13 @@ export default function useMongoVersionNotices(): AppNotice[] {
       title: "Database upgrade needed",
       details: (
         <>
-          Your MongoDB version ({outdatedMongoVersion}) won&apos;t work with an
-          upcoming GrowthBook release. Before you update GrowthBook, upgrade to
-          MongoDB 4.4 or later, or AWS DocumentDB 5.0 or later, then restart
-          GrowthBook.
+          Your MongoDB version
+          {outdatedMongoVersion === "unknown"
+            ? ""
+            : ` (${outdatedMongoVersion})`}{" "}
+          won&apos;t work with an upcoming GrowthBook release. Before you update
+          GrowthBook, upgrade to MongoDB 4.4 or later, or AWS DocumentDB 5.0 or
+          later, then restart GrowthBook.
         </>
       ),
     },
