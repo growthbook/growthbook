@@ -23,7 +23,10 @@ type PersonalAccessTokensProps = {
     disabled: boolean,
   ) => () => Promise<void>;
   onCreate: () => void;
-  onRotate: (keyId: string, gracePeriodHours: number) => Promise<IssuedApiKey>;
+  onRotate: (
+    key: ApiKeyInterface,
+    gracePeriodHours: number,
+  ) => Promise<IssuedApiKey>;
   onRevokePrevious: (keyId: string) => Promise<void>;
 };
 
@@ -174,13 +177,19 @@ export const PersonalAccessTokensContainer = () => {
   );
 
   const onRotate = useCallback(
-    async (keyId: string, gracePeriodHours: number) => {
-      const res = await apiCall<IssuedApiKey>(`/keys/${keyId}/rotate`, {
-        method: "POST",
-        body: JSON.stringify({ gracePeriodHours }),
-      });
-      mutate();
-      return res;
+    async (key: ApiKeyInterface, gracePeriodHours: number) => {
+      try {
+        return await apiCall<IssuedApiKey>(`/keys/${key.id}/rotate`, {
+          method: "POST",
+          body: JSON.stringify({
+            gracePeriodHours,
+            knownPreviousKeyExpiresAt: key.previousKeyExpiresAt,
+          }),
+        });
+      } finally {
+        // A failed request may still have rotated the key.
+        mutate();
+      }
     },
     [apiCall, mutate],
   );

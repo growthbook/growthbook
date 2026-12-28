@@ -72309,11 +72309,13 @@ components:
       in: query
       description: >-
         Whether to delete code references that are no longer present in the
-        submitted data
+        submitted data. References for Feature Flags the API key can't manage
+        are kept.
       schema:
         description: >-
           Whether to delete code references that are no longer present in the
-          submitted data
+          submitted data. References for Feature Flags the API key can't manage
+          are kept.
         default: false
         type: boolean
     userName:
