@@ -226,6 +226,11 @@ async function getOrCreateDraftRow(
   }
   const created = await createOrUpdateRevision(context, TYPE, dashboard, [], {
     forceCreate: true,
+  }).catch(async (e) => {
+    // Refused because another request of theirs started one meanwhile: that is the draft.
+    const started = await getDraftRow(context, dashboard.id);
+    if (!started) throw e;
+    return started;
   });
   // Two requests can each start one; the earlier stays and the other is dropped.
   const mine = (await revisions.getOpenByTarget(TYPE, dashboard.id))

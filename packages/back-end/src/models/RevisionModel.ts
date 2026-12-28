@@ -379,9 +379,12 @@ export class RevisionModel extends BaseClass {
       : null;
   }
 
-  private async withoutHiddenUnpublished<R extends Revision>(
-    rows: R[],
-  ): Promise<R[]> {
+  private async withoutHiddenUnpublished<
+    R extends {
+      status: string;
+      target: { type: RevisionTargetType; id: string };
+    },
+  >(rows: R[]): Promise<R[]> {
     const readable = new Map<string, boolean>();
     const kept: R[] = [];
     for (const row of rows) {
@@ -649,13 +652,20 @@ export class RevisionModel extends BaseClass {
       if (!readable.has(`${singleTarget.type}:${singleTarget.id}`)) {
         return { revisions: [], total: 0 };
       }
+      // Counted and paged as read: `_find` drops what is unpublished for this caller.
+      const [seesUnpublished] = await this.withoutHiddenUnpublished([
+        { status: "draft", target: singleTarget },
+      ]);
+      const shown = seesUnpublished
+        ? filter
+        : { $and: [filter, { status: "merged" }] };
       const total = await this._dangerousGetCollection().countDocuments({
         organization: this.context.org.id,
-        ...filter,
+        ...shown,
       });
       // Same reason as below: `_find`'s per-doc check reads the revision SNAPSHOT,
       // which would undo the live-basis decision just made.
-      const rows = await this._find(filter, {
+      const rows = await this._find(shown, {
         sort,
         limit,
         skip,
@@ -671,6 +681,7 @@ export class RevisionModel extends BaseClass {
           projection: {
             id: 1,
             dateCreated: 1,
+            status: 1,
             "target.type": 1,
             "target.id": 1,
             "target.snapshot.project": 1,
@@ -691,11 +702,19 @@ export class RevisionModel extends BaseClass {
         id: doc.target?.id as string,
       })),
     );
-    const readableIds = projected
-      .filter((doc) =>
-        readableTargets.has(`${doc.target?.type}:${doc.target?.id}`),
+    const readableIds = (
+      await this.withoutHiddenUnpublished(
+        projected
+          .filter((doc) =>
+            readableTargets.has(`${doc.target?.type}:${doc.target?.id}`),
+          )
+          .map((doc) => ({
+            id: doc.id as string,
+            status: doc.status as string,
+            target: doc.target as { type: RevisionTargetType; id: string },
+          })),
       )
-      .map((doc) => doc.id as string);
+    ).map((doc) => doc.id);
 
     const pageIds = readableIds.slice(
       skip ?? 0,
@@ -824,6 +843,7 @@ export class RevisionModel extends BaseClass {
         { organization: this.context.org.id, ...filter },
         {
           projection: {
+            status: 1,
             "target.type": 1,
             "target.id": 1,
             "target.snapshot.project": 1,
@@ -838,9 +858,15 @@ export class RevisionModel extends BaseClass {
         id: doc.target?.id as string,
       })),
     );
-    return projected.filter((doc) =>
-      readableTargets.has(`${doc.target?.type}:${doc.target?.id}`),
-    ).length;
+    const readable = projected
+      .filter((doc) =>
+        readableTargets.has(`${doc.target?.type}:${doc.target?.id}`),
+      )
+      .map((doc) => ({
+        status: doc.status as string,
+        target: doc.target as { type: RevisionTargetType; id: string },
+      }));
+    return (await this.withoutHiddenUnpublished(readable)).length;
   }
 
   async getByTarget(entityType: RevisionTargetType, entityId: string) {

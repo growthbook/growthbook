@@ -344,6 +344,7 @@ export default function DashboardBuilderView({
               draft: DashboardVersionInterface | null;
             }>(`/dashboards/${dashboard.id}/draft`);
             lastContent.current = fresh.draft?.content ?? null;
+            setUndoSteps([]);
             return fresh;
           },
           { revalidate: false },

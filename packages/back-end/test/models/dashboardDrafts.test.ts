@@ -10,6 +10,7 @@ import {
   editDashboardDraft,
   getDashboardDraft,
   getDashboardVersion,
+  getOrCreateDashboardDraft,
   publishDashboardDraft,
   saveDashboardDraftContent,
 } from "back-end/src/enterprise/services/dashboardVersions";
@@ -420,6 +421,23 @@ describe("dashboard drafts as revisions", () => {
       byId: false,
       byVersion: undefined,
     });
+    // Nor is it counted for them, in a listing's total or the open count.
+    const open = async (userId: string) => {
+      const { revisions } = contextFor(userId).models;
+      const all = await revisions.getAllPaginated({ status: "open" });
+      const one = await revisions.getByTargetTypePaginated("dashboard", {
+        entityId: DASH_ID,
+        status: "open",
+      });
+      return [
+        all.total,
+        all.revisions.length,
+        one.total,
+        await revisions.getOpenRevisionCount("dashboard"),
+      ];
+    };
+    expect(await open(BOB)).toEqual([1, 1, 1, 1]);
+    expect(await open(READER)).toEqual([0, 0, 0, 0]);
     await publishDashboardDraft(alice, DASH_ID, {});
     expect(await seenBy(READER)).toMatchObject({
       statuses: ["merged", "merged"],
@@ -502,6 +520,19 @@ describe("dashboard drafts as revisions", () => {
     await expect(start(contextFor(BOB))).resolves.toMatchObject({
       status: "draft",
     });
+  });
+
+  it("joins the draft another request of theirs started first", async () => {
+    await insertDashboard();
+    const alice = contextFor(ALICE);
+    const first = await getOrCreateDashboardDraft(alice, DASH_ID);
+    // The second request read no draft before the first one made it.
+    jest
+      .spyOn(alice.models.revisions, "getOpenByTargetAndAuthor")
+      .mockResolvedValueOnce(null);
+    await expect(
+      getOrCreateDashboardDraft(alice, DASH_ID),
+    ).resolves.toMatchObject({ id: first.id });
   });
 
   it("lands blocks added together in the order asked for, whichever chart finishes first", async () => {
