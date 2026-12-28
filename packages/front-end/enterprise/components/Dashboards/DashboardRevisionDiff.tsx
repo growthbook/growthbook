@@ -6,6 +6,7 @@ import {
 } from "shared/enterprise";
 import Text from "@/ui/Text";
 import { RevisionDiffConfig } from "@/components/Revision/useRevisionDiff";
+import { draftLandedState } from "@/components/Revision/revisionUtils";
 import { ChangeIcon } from "./DashboardDraftChanges";
 
 const EMPTY = { title: "", blocks: [] };
@@ -43,4 +44,5 @@ export const REVISION_DASHBOARD_DIFF_CONFIG: RevisionDiffConfig<DashboardInterfa
       { label: "Blocks", keys: ["blocks"], render },
     ],
     behindLiveView: withoutDashboardResults,
+    proposedStateFor: draftLandedState,
   };

@@ -331,7 +331,8 @@ export default function DashboardBuilderView({
       draftBlocks.current = res.draft.content.blocks;
       await mutateDraft({ draft: res.draft }, { revalidate: false });
     });
-    saveQueue.current = save.catch(() => undefined);
+    // A refused save reloads the draft, so the next try starts from what it holds now.
+    saveQueue.current = save.catch(() => mutateDraft()).catch(() => undefined);
     return save;
   };
 

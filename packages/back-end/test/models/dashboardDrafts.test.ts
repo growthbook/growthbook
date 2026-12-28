@@ -298,6 +298,28 @@ describe("dashboard drafts as revisions", () => {
     ]);
   });
 
+  it("accepts a save after the dashboard's results refresh", async () => {
+    await insertDashboard();
+    const alice = contextFor(ALICE);
+    const mine = [published, block("blk_alice")];
+    const opened = await saveDashboardDraftContent(alice, DASH_ID, {
+      blocks: mine,
+    });
+    const dashboard = await alice.models.dashboards.getById(DASH_ID);
+    if (!dashboard) throw new Error("no dashboard");
+    await alice.models.dashboards.update(dashboard, {
+      lastUpdated: new Date(),
+    });
+
+    const saved = await saveDashboardDraftContent(
+      alice,
+      DASH_ID,
+      { blocks: [...mine, block("blk_more")] },
+      opened.dateUpdated,
+    );
+    expect(ids(saved.content.blocks)).toContain("blk_more");
+  });
+
   it("shows a draft only to people who can edit the dashboard", async () => {
     await insertDashboard();
     const alice = contextFor(ALICE);

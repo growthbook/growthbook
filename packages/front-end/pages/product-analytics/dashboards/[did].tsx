@@ -396,7 +396,10 @@ function SingleDashboardPage() {
             draftBlocks.current = res.draft.content.blocks;
             return res;
           });
-          saveQueue.current = save.catch(() => undefined);
+          // A refused save reloads the draft, so the next try starts from what it holds now.
+          saveQueue.current = save
+            .catch(() => mutateDraft())
+            .catch(() => undefined);
           const res = await save;
           await mutateDraft({ draft: res.draft }, { revalidate: false });
           void viewDraft(res.draft);
@@ -407,7 +410,7 @@ function SingleDashboardPage() {
             { method: "PUT", body: JSON.stringify(access) },
           );
           await mutate({ dashboard: res.dashboard }, { revalidate: false });
-          // The draft's date follows the dashboard's, which this write just moved.
+          // A draft behind the dashboard is dated by it, and this write just moved that date.
           await mutateDraft();
         }
         return { dashboardId };

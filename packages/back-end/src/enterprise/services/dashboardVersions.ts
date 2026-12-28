@@ -25,6 +25,7 @@ import {
   DASHBOARD_GLOBAL_FILTER_KEYS,
   DASHBOARD_GRID_COLS,
   DASHBOARD_REVISION_FIELDS,
+  withoutDashboardResults,
   globalFilterIsSet,
   JsonPatchOperation,
   normalizeProposedChanges,
@@ -120,18 +121,20 @@ const draftContent = (row: Revision | null, dashboard: DashboardInterface) =>
       )
     : contentOf(dashboard);
 
-// When what the draft shows last changed: its own content or the dashboard under it. A comment or review moves neither.
-// ponytail: any write to the dashboard counts, a results refresh included; compare content if that refuses too much.
-const shownDate = (row: Revision, dashboard: DashboardInterface) =>
-  new Date(
-    Math.max(
-      (
-        findLast(row.activityLog, (e) => e.action === "updated")?.dateCreated ??
-        row.dateCreated
-      ).getTime(),
-      dashboard.dateUpdated.getTime(),
+// When what the draft shows last changed: its own content, or the dashboard once that differs from where the draft began.
+// ponytail: while it differs, a results refresh moves the date too; date the last publish if that refuses too much.
+const shownDate = (row: Revision, dashboard: DashboardInterface) => {
+  const own =
+    findLast(row.activityLog, (e) => e.action === "updated")?.dateCreated ??
+    row.dateCreated;
+  const liveMoved = !isEqual(
+    withoutDashboardResults(toContent(dashboard)),
+    withoutDashboardResults(
+      toContent(row.target.snapshot as Record<string, unknown>),
     ),
   );
+  return liveMoved && dashboard.dateUpdated > own ? dashboard.dateUpdated : own;
+};
 
 function toVersion(
   row: Revision,
@@ -533,7 +536,7 @@ export async function saveDashboardDraftContent(
       : !!expectedDateUpdated &&
         shownDate(r, dashboard).getTime() !== expectedDateUpdated.getTime();
   const EDITED =
-    "This draft changed after you opened it. Reload the page to see the latest before editing.";
+    "This draft changed after you opened it. Check the latest version, then save again.";
   if (edited(row)) throw new ConflictError(EDITED);
   const apply = (current: DashboardVersionContent) => {
     const next = {
