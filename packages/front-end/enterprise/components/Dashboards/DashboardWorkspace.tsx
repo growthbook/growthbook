@@ -346,6 +346,10 @@ export default function DashboardWorkspace({
   const [stagedLayouts, setStagedLayouts] = useState<
     (BlockLayout | undefined)[] | null
   >(null);
+  // They are held by position, so they cannot outlive a change to the blocks under an open edit.
+  useEffect(() => {
+    if (builderOn) setStagedLayouts(null);
+  }, [builderOn, dashboard]);
   // The assistant can add or remove blocks while one is open, so follow it by id.
   const editingId =
     stagedEditBlock && "id" in stagedEditBlock ? stagedEditBlock.id : null;

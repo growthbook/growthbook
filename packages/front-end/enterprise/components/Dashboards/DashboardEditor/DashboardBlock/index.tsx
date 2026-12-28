@@ -13,6 +13,7 @@ import {
   getBlockSizeBoundsForBlock,
   DASHBOARD_GRID_ROW_HEIGHT_DEFAULT,
   BLOCK_CHROME_PX,
+  blockLabel,
 } from "shared/enterprise";
 import { Box, Flex, IconButton, Text } from "@radix-ui/themes";
 import {
@@ -251,7 +252,9 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
   };
   const saveTitle = () => {
     setEditTitle(false);
-    if (titleDraft !== block.title) setBlock?.({ ...block, title: titleDraft });
+    if (titleDraft !== (block.title || getDefaultValueForTitle(block.type))) {
+      setBlock?.({ ...block, title: titleDraft });
+    }
   };
   const [headerActionSlot, setHeaderActionSlot] =
     useState<HTMLDivElement | null>(null);
@@ -472,7 +475,8 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
     disableBlock === "none" &&
     !isFocused;
   const canEditDescription = builderOn && canEditTitle && !!setBlock;
-  const blockTitle = block.title || getDefaultValueForTitle(block.type);
+  const blockTitle =
+    block.title || getDefaultValueForTitle(block.type) || blockLabel(block);
   const canDrag = canMoveBlock && disableBlock !== "full";
   const menuWrapStyle = builderOn
     ? { display: "flex", alignItems: "center" }
