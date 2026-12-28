@@ -543,27 +543,41 @@ function Result({
   const reason = reasonText(status.reason);
   return (
     <div className={styles.result}>
-      <span className={styles.outcome}>
-        <Text weight="medium">Evaluates to</Text>
-        <span className={styles.line}>
-          {valueType === "boolean" ? null : (
-            <BooleanDot fill={servedDot(status, valueType)} />
-          )}
-          <ValueText value={value} valueType={valueType} revealable />
-        </span>
-      </span>
-      {reason === null ? null : (
-        <Text as="div" color="text-mid">
-          {reason}
-          {/* isOn() reads null as false, but getFeatureValue() returns the
-              caller's fallback. */}
-          {valueType === "boolean" && servesNull(status) ? (
-            <>
-              , so the SDK gets <ValueCode text="null" muted={false} />
-            </>
-          ) : null}
-        </Text>
-      )}
+      <Fields
+        fields={[
+          {
+            label: "Evaluates to",
+            value: (
+              <>
+                {valueType === "boolean" ? null : (
+                  <BooleanDot fill={servedDot(status, valueType)} />
+                )}
+                <ValueText value={value} valueType={valueType} revealable />
+              </>
+            ),
+          },
+          ...(reason === null
+            ? []
+            : [
+                {
+                  label: "Reason",
+                  value: (
+                    <Text color="text-mid">
+                      {reason}
+                      {/* isOn() reads null as false, but getFeatureValue()
+                          returns the caller's fallback. */}
+                      {valueType === "boolean" && servesNull(status) ? (
+                        <>
+                          , so the SDK gets{" "}
+                          <ValueCode text="null" muted={false} />
+                        </>
+                      ) : null}
+                    </Text>
+                  ),
+                },
+              ]),
+        ]}
+      />
     </div>
   );
 }
