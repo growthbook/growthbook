@@ -372,18 +372,23 @@ export function useAgentConversation({
 
   // A page's message goes out once the conversation has loaded and no reply is in progress.
   const pageMessage = pageMessages[0];
+  // The panel re-renders as it opens, before a send's own state lands; one queue sends its head once.
+  const sentFrom = useRef<string[] | null>(null);
   useEffect(() => {
     if (
       !pageMessage ||
       !open ||
       loading ||
       isLoadingConversation ||
-      limitReached
+      limitReached ||
+      sentFrom.current === pageMessages
     )
       return;
+    sentFrom.current = pageMessages;
     handleSend({ text: pageMessage, mentions: [], skills: [] });
     pageMessageSent();
   }, [
+    pageMessages,
     pageMessage,
     open,
     loading,
