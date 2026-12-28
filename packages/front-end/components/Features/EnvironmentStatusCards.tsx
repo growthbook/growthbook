@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { Box, Flex } from "@radix-ui/themes";
+import clsx from "clsx";
 import { FeatureValueType } from "shared/types/feature";
 import { PiArrowRight, PiCaretDown, PiCaretUp, PiMinus } from "react-icons/pi";
 import {
@@ -539,41 +540,35 @@ function Result({
   status: EnvironmentStatus;
   valueType: FeatureValueType;
 }) {
+  const { value } = status;
   const reason = reasonText(status.reason);
+  const servesSomething =
+    value.kind === "value" && valueType === "boolean"
+      ? value.value === "true"
+      : value.kind !== "none" && servedDot(status, valueType) !== "empty";
   return (
-    <div className={styles.result}>
-      <Fields
-        fields={[
-          {
-            label: "Evaluates to",
-            value: (
-              <ValueText
-                value={status.value}
-                valueType={valueType}
-                revealable
-              />
-            ),
-          },
-          // isOn() reads null as false, but getFeatureValue() returns the
-          // caller's fallback.
-          ...(valueType === "boolean" && servesNull(status)
-            ? [
-                {
-                  label: "Serves",
-                  value: <ValueCode text="null" muted={false} />,
-                },
-              ]
-            : []),
-          ...(reason === null
-            ? []
-            : [
-                {
-                  label: "Reason",
-                  value: <Text color="text-mid">{reason}</Text>,
-                },
-              ]),
-        ]}
-      />
+    <div
+      className={clsx(styles.result, servesSomething && styles.servesSomething)}
+    >
+      <span className={styles.line}>
+        <Text weight="medium">Evaluates to</Text>
+        {valueType === "boolean" ? null : (
+          <BooleanDot fill={servedDot(status, valueType)} />
+        )}
+        <ValueText value={value} valueType={valueType} revealable />
+      </span>
+      {reason === null ? null : (
+        <Text as="div" color="text-mid">
+          {reason}
+          {/* isOn() reads null as false, but getFeatureValue() returns the
+              caller's fallback. */}
+          {valueType === "boolean" && servesNull(status) ? (
+            <>
+              , so the SDK gets <ValueCode text="null" muted={false} />
+            </>
+          ) : null}
+        </Text>
+      )}
     </div>
   );
 }
