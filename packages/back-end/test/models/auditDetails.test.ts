@@ -205,3 +205,26 @@ describe("SSO connection audit details", () => {
     });
   });
 });
+
+describe("Event Forwarder audit details", () => {
+  it("leaves out the encrypted warehouse credentials", () => {
+    const forwarder = {
+      id: "efc_1",
+      datasourceId: "ds_1",
+      sinkType: "bigquery",
+      config: "encrypted-credentials",
+      status: "pending",
+    };
+    const stored = JSON.stringify({
+      pre: forwarder,
+      post: { ...forwarder, status: "ready" },
+    });
+    const kept = { id: "efc_1", datasourceId: "ds_1", sinkType: "bigquery" };
+    expect(
+      JSON.parse(scrubAuditDetails("eventForwarderConfig", stored)),
+    ).toEqual({
+      pre: { ...kept, status: "pending" },
+      post: { ...kept, status: "ready" },
+    });
+  });
+});

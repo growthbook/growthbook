@@ -135,6 +135,11 @@ function ssoConnectionAuditDetails(doc: object): object {
   return omit(doc, "clientSecret");
 }
 
+// `config` holds the encrypted warehouse credentials.
+function eventForwarderConfigAuditDetails(doc: object): object {
+  return omit(doc, "config");
+}
+
 // What each entity's audit entries may hold. Applied as entries are written
 // and again as they're read, which covers the ones stored before it existed.
 const AUDIT_DETAILS: Record<string, (doc: object) => object> = {
@@ -144,6 +149,7 @@ const AUDIT_DETAILS: Record<string, (doc: object) => object> = {
   organization: organizationAuditDetails,
   vercelNativeIntegration: vercelIntegrationAuditDetails,
   ssoConnection: ssoConnectionAuditDetails,
+  eventForwarderConfig: eventForwarderConfigAuditDetails,
 };
 
 export function scrubAuditDetails(entity: string, details: string): string {
