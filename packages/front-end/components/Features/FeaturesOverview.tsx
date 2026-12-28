@@ -517,7 +517,7 @@ export default function FeaturesOverview({
   const prerequisiteState = (
     prerequisiteId: string,
     env: string,
-    { inScrollArea = false, inline = false } = {},
+    { named = false, inline = false } = {},
   ) => {
     // A parent the states don't include reaches the SDK as an unknown
     // feature, null, as prerequisiteResult counts it.
@@ -541,7 +541,7 @@ export default function FeaturesOverview({
         colWidth={inline ? 12 : 20}
         compact
         iconSize={inline ? 12 : undefined}
-        usePortal={inScrollArea}
+        named={named}
       />
     );
   };

@@ -39,7 +39,6 @@ import { PHONE_QUERY } from "@/components/Layout/constants";
 import { PanelSlidingContext } from "@/components/CollapsiblePanelLayout";
 import ValueDisplay, { BooleanDot } from "./ValueDisplay";
 import StateIcon from "./StateIcon";
-import PrerequisiteTable from "./PrerequisiteTable";
 import DraftChangesPopover, {
   DraftChangeMark,
   DraftChangeSection,
@@ -48,13 +47,12 @@ import DraftChangesPopover, {
 import { featureStatusColors } from "./featureStatusColors";
 import styles from "./EnvironmentStatusCards.module.scss";
 
-// A prerequisite's state in an environment, with why on hover; a scroll area's
-// clips its tooltip unless it renders at the page root. Inline, it's sized to
-// sit beside text.
+// A prerequisite's state in an environment, with why on hover. Named, it's
+// beside the environment's name; inline, it's sized to sit beside text.
 type PrerequisiteStateRenderer = (
   prerequisiteId: string,
   environment: string,
-  options?: { inScrollArea?: boolean; inline?: boolean },
+  options?: { named?: boolean; inline?: boolean },
 ) => ReactNode;
 
 export type EnvironmentCard = {
@@ -847,7 +845,7 @@ export function PrerequisiteList({
   actions: ReactNode;
 }) {
   return (
-    <Box className={styles.prerequisites}>
+    <Box>
       <Flex align="center" justify="between" gap="4" minHeight="32px" mb="1">
         <Heading as="h4" size="md" mb="0">
           {changes ? (
@@ -860,39 +858,35 @@ export function PrerequisiteList({
         </Heading>
         {actions}
       </Flex>
-      <PrerequisiteTable
-        environments={environments}
-        rows={[
-          ...prerequisites.map((p) => ({
-            key: p.index,
-            name: (
-              <>
-                <ClampedName
-                  name={p.id}
-                  href={`/features/${p.id}`}
-                  className={styles.fullWidth}
-                />
-                {p.change ? (
-                  <DraftChangeMark change={p.change} spelled />
-                ) : null}
-              </>
-            ),
-            state: (env: string) =>
-              prerequisiteState(p.id, env, { inScrollArea: true }),
-          })),
-          ...removed.map((id) => ({
-            key: id,
-            name: (
-              <>
-                <Text color="text-low" truncate>
-                  {id}
-                </Text>
-                <DraftChangeMark change="removed" spelled />
-              </>
-            ),
-          })),
-        ]}
-      />
+      <div className={styles.prerequisites}>
+        {prerequisites.map((p) => (
+          <Fragment key={p.index}>
+            <Flex align="center" gap="2" minWidth="0">
+              <ClampedName
+                name={p.id}
+                href={`/features/${p.id}`}
+                className={styles.fullWidth}
+              />
+              {p.change ? <DraftChangeMark change={p.change} spelled /> : null}
+            </Flex>
+            <Flex wrap="wrap" gapX="5" gapY="1" minWidth="0">
+              {environments.map((env) => (
+                <Fragment key={env}>
+                  {prerequisiteState(p.id, env, { named: true })}
+                </Fragment>
+              ))}
+            </Flex>
+          </Fragment>
+        ))}
+        {removed.map((id) => (
+          <Flex key={id} align="center" gap="2" minWidth="0" gridColumn="1">
+            <Text color="text-low" truncate>
+              {id}
+            </Text>
+            <DraftChangeMark change="removed" spelled />
+          </Flex>
+        ))}
+      </div>
     </Box>
   );
 }

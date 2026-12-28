@@ -41,8 +41,6 @@ export default function PrerequisiteStatesTable({
       <Collapse open={open} duration={150}>
         <Box mt="1">
           <PrerequisiteTable
-            showDetails
-            nameWidth={180}
             environments={environments}
             rows={[
               {

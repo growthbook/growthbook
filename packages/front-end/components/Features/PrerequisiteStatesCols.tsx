@@ -1,3 +1,4 @@
+import { ReactNode } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import ValueDisplay from "@/components/Features/ValueDisplay";
@@ -5,6 +6,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import Text from "@/ui/Text";
 import { PrerequisiteStateResult } from "@/hooks/usePrerequisiteStates";
 import { featureStatusColors } from "./featureStatusColors";
+import EnvironmentStateLabel from "./EnvironmentStateLabel";
 import StateIcon from "./StateIcon";
 
 export function PrerequisiteStatesCols({
@@ -16,6 +18,7 @@ export function PrerequisiteStatesCols({
   compact = false,
   iconSize = compact ? 14 : 20,
   usePortal = false,
+  named = false,
 }: {
   prereqStates?: Record<string, PrerequisiteStateResult>;
   defaultValues?: Record<string, string>;
@@ -26,10 +29,14 @@ export function PrerequisiteStatesCols({
   iconSize?: number;
   /** Renders tooltips at the document root, for columns inside a scroll area. */
   usePortal?: boolean;
+  /** Each beside its environment's name, at its own width. */
+  named?: boolean;
 }) {
   return (
     <>
       {envs.map((env) => {
+        const label = (icon: ReactNode) =>
+          named ? <EnvironmentStateLabel env={env} icon={icon} /> : icon;
         const content = (
           <>
             {loading && (
@@ -42,7 +49,7 @@ export function PrerequisiteStatesCols({
                   </Text>
                 }
               >
-                <LoadingSpinner />
+                {label(<LoadingSpinner />)}
               </Tooltip>
             )}
             {!loading &&
@@ -100,10 +107,12 @@ export function PrerequisiteStatesCols({
                     </Text>
                   }
                 >
-                  <StateIcon
-                    state={defaultValues?.[env] === "false" ? "off" : "on"}
-                    size={iconSize}
-                  />
+                  {label(
+                    <StateIcon
+                      state={defaultValues?.[env] === "false" ? "off" : "on"}
+                      size={iconSize}
+                    />,
+                  )}
                 </Tooltip>
               )}
             {!loading &&
@@ -123,7 +132,7 @@ export function PrerequisiteStatesCols({
                     </Text>
                   }
                 >
-                  <StateIcon state="off" size={iconSize} />
+                  {label(<StateIcon state="off" size={iconSize} />)}
                 </Tooltip>
               )}
             {!loading && prereqStates?.[env]?.state === "conditional" && (
@@ -142,7 +151,7 @@ export function PrerequisiteStatesCols({
                   </Text>
                 }
               >
-                <StateIcon state="varies" size={iconSize} />
+                {label(<StateIcon state="varies" size={iconSize} />)}
               </Tooltip>
             )}
             {!loading && prereqStates?.[env]?.state === "cyclic" && (
@@ -156,7 +165,7 @@ export function PrerequisiteStatesCols({
                   </Text>
                 }
               >
-                <StateIcon state="cycle" size={iconSize} />
+                {label(<StateIcon state="cycle" size={iconSize} />)}
               </Tooltip>
             )}
             {/* No state data is available */}
@@ -171,12 +180,19 @@ export function PrerequisiteStatesCols({
                   </Text>
                 }
               >
-                <StateIcon state="unknown" size={iconSize} />
+                {label(<StateIcon state="unknown" size={iconSize} />)}
               </Tooltip>
             )}
           </>
         );
 
+        if (named) {
+          return (
+            <Flex key={env} minWidth="0">
+              {content}
+            </Flex>
+          );
+        }
         return (
           <Box key={env} style={{ width: colWidth, flexShrink: 0 }}>
             <Flex justify="center" align="center" py={compact ? "0" : "2"}>

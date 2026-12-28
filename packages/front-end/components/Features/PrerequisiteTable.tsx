@@ -17,16 +17,15 @@ import styles from "./PrerequisiteTable.module.scss";
 
 // Wide enough for an environment's name and its status, before they truncate.
 const ENVIRONMENT_COLUMN_WIDTH = 96;
+const NAME_COLUMN_WIDTH = 180;
 const TYPE_COLUMN_WIDTH = 80;
 const DEFAULT_COLUMN_WIDTH = 160;
 
 type PrerequisiteTableRow = {
   key: string | number;
   name: ReactNode;
-  // Its type and default value, when the table shows them.
-  details?: { valueType: FeatureValueType; defaultValue: ReactNode };
-  // Its state in an environment; none leaves the cell empty.
-  state?: (environment: string) => ReactNode;
+  details: { valueType: FeatureValueType; defaultValue: ReactNode };
+  state: (environment: string) => ReactNode;
 };
 
 function EnvironmentColumnName({ env }: { env: string }) {
@@ -48,23 +47,15 @@ function EnvironmentColumnName({ env }: { env: string }) {
 export default function PrerequisiteTable({
   rows,
   environments,
-  showDetails = false,
-  nameWidth = 260,
 }: {
   rows: PrerequisiteTableRow[];
   environments: string[];
-  // Adds each one's type and default value.
-  showDetails?: boolean;
-  nameWidth?: number;
 }) {
   // The name stays put, shadowing what scrolls under it.
   const nameCell = {
     className: clsx(styles.pinned, pinnedTo.left),
-    style: { left: 0, width: nameWidth },
+    style: { left: 0, width: NAME_COLUMN_WIDTH },
   };
-  const detailsWidth = showDetails
-    ? TYPE_COLUMN_WIDTH + DEFAULT_COLUMN_WIDTH
-    : 0;
   return (
     <ScrollArea
       direction="horizontal"
@@ -78,8 +69,9 @@ export default function PrerequisiteTable({
       <div
         style={{
           width:
-            nameWidth +
-            detailsWidth +
+            NAME_COLUMN_WIDTH +
+            TYPE_COLUMN_WIDTH +
+            DEFAULT_COLUMN_WIDTH +
             environments.length * ENVIRONMENT_COLUMN_WIDTH,
         }}
       >
@@ -87,16 +79,12 @@ export default function PrerequisiteTable({
           <TableHeader>
             <TableRow>
               <TableColumnHeader {...nameCell}>Feature</TableColumnHeader>
-              {showDetails ? (
-                <>
-                  <TableColumnHeader style={{ width: TYPE_COLUMN_WIDTH }}>
-                    Type
-                  </TableColumnHeader>
-                  <TableColumnHeader style={{ width: DEFAULT_COLUMN_WIDTH }}>
-                    Default value
-                  </TableColumnHeader>
-                </>
-              ) : null}
+              <TableColumnHeader style={{ width: TYPE_COLUMN_WIDTH }}>
+                Type
+              </TableColumnHeader>
+              <TableColumnHeader style={{ width: DEFAULT_COLUMN_WIDTH }}>
+                Default value
+              </TableColumnHeader>
               {environments.map((env) => (
                 <TableColumnHeader
                   key={env}
@@ -116,23 +104,17 @@ export default function PrerequisiteTable({
                     {row.name}
                   </Flex>
                 </TableCell>
-                {showDetails ? (
-                  <>
-                    <TableCell>
-                      {row.details ? (
-                        <Text color="text-mid">
-                          {row.details.valueType === "json"
-                            ? "JSON"
-                            : row.details.valueType}
-                        </Text>
-                      ) : null}
-                    </TableCell>
-                    <TableCell>{row.details?.defaultValue}</TableCell>
-                  </>
-                ) : null}
+                <TableCell>
+                  <Text color="text-mid">
+                    {row.details.valueType === "json"
+                      ? "JSON"
+                      : row.details.valueType}
+                  </Text>
+                </TableCell>
+                <TableCell>{row.details.defaultValue}</TableCell>
                 {environments.map((env) => (
                   <TableCell key={env} justify="center">
-                    <Flex justify="center">{row.state?.(env)}</Flex>
+                    <Flex justify="center">{row.state(env)}</Flex>
                   </TableCell>
                 ))}
               </TableRow>
