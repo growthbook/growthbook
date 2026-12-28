@@ -98,6 +98,7 @@ import {
   LockedRowMenu,
   SCHEDULE_EDIT_LOCK_REASON,
 } from "@/components/Features/ScheduleLock";
+import OverviewSection from "@/components/Features/OverviewSection";
 import SectionFrame from "@/components/SectionFrame";
 import { useHoldouts } from "@/hooks/useHoldouts";
 import { EnvironmentToggleChange } from "@/components/Features/FeatureDiffRenders";
@@ -1020,25 +1021,18 @@ export default function FeaturesOverview({
 
         {/* Its box brings its own margin; without markdown it renders nothing. */}
         <CustomMarkdown page={"feature"} variables={variables} />
-        <Box mb="4">
-          <Flex
-            align="center"
-            justify="between"
-            wrap="wrap"
-            gapX="4"
-            minHeight="32px"
-            mb="2"
-          >
-            <Heading as="h4" size="md" mb="0">
-              Environments
-            </Heading>
+        <OverviewSection
+          title="Environments"
+          headingGap="2"
+          actions={
             <Flex align="center" gap="5">
               {showFeatureUsage ? (
                 <FeatureUsageSparkline valueType={feature.valueType} />
               ) : null}
               {environmentActions}
             </Flex>
-          </Flex>
+          }
+        >
           {parentStatesError ? (
             <Callout status="warning" mb="3">
               Couldn&apos;t load prerequisite states, so what each environment
@@ -1099,26 +1093,25 @@ export default function FeaturesOverview({
               <span style={{ whiteSpace: "pre-line" }}>{envError.message}</span>
             </HelperText>
           ) : null}
-        </Box>
+        </OverviewSection>
 
         {listedPrerequisites ? (
-          <Box mb="4">
-            <PrerequisiteList
-              prerequisites={prerequisites.map((p, index) => ({
-                id: p.id,
-                index,
-                change: prerequisiteChange(p),
-              }))}
-              removed={removedPrerequisites}
-              changes={
-                prerequisiteChangeRows.length
-                  ? [{ title: "Prerequisites", rows: prerequisiteChangeRows }]
-                  : null
-              }
-              environments={environments.map((en) => en.id)}
-              prerequisiteState={prerequisiteState}
-              actions={prerequisiteActions}
-            />
+          <PrerequisiteList
+            prerequisites={prerequisites.map((p, index) => ({
+              id: p.id,
+              index,
+              change: prerequisiteChange(p),
+            }))}
+            removed={removedPrerequisites}
+            changes={
+              prerequisiteChangeRows.length
+                ? [{ title: "Prerequisites", rows: prerequisiteChangeRows }]
+                : null
+            }
+            environments={environments.map((en) => en.id)}
+            prerequisiteState={prerequisiteState}
+            actions={prerequisiteActions}
+          >
             {hasConditionalState && (
               <PrerequisiteAlerts
                 environments={envs}
@@ -1128,12 +1121,11 @@ export default function FeaturesOverview({
                 mb="0"
               />
             )}
-          </Box>
+          </PrerequisiteList>
         ) : null}
 
-        <SectionFrame
+        <OverviewSection
           title="Default Value"
-          mt="4"
           // Its copy and fullscreen buttons show while it's hovered, as a
           // rule's do.
           className={cornerStyles.hoverActions}
@@ -1160,7 +1152,7 @@ export default function FeaturesOverview({
             isDefault={true}
             environment={defaultValueEnv}
           />
-        </SectionFrame>
+        </OverviewSection>
 
         {environments.length > 0 ? (
           <FeatureRules

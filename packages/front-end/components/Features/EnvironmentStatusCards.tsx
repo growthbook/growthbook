@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Box, Flex } from "@radix-ui/themes";
+import { Flex } from "@radix-ui/themes";
 import { FeatureValueType } from "shared/types/feature";
 import { PiArrowRight, PiCaretDown, PiCaretUp, PiMinus } from "react-icons/pi";
 import {
@@ -29,7 +29,6 @@ import {
 import { Popover } from "@/ui/Popover";
 import ScrollArea from "@/ui/ScrollArea";
 import Badge from "@/ui/Badge";
-import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
@@ -37,6 +36,7 @@ import { useIsOverflowingX } from "@/hooks/useIsOverflowing";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import { PHONE_QUERY } from "@/components/Layout/constants";
 import { PanelSlidingContext } from "@/components/CollapsiblePanelLayout";
+import OverviewSection from "@/components/Features/OverviewSection";
 import ValueDisplay, { BooleanDot } from "./ValueDisplay";
 import StateIcon from "./StateIcon";
 import DraftChangesPopover, {
@@ -850,6 +850,7 @@ export function PrerequisiteList({
   environments,
   prerequisiteState,
   actions,
+  children,
 }: {
   prerequisites: {
     id: string;
@@ -863,21 +864,22 @@ export function PrerequisiteList({
   environments: string[];
   prerequisiteState: PrerequisiteStateRenderer;
   actions: ReactNode;
+  // Follows the list.
+  children?: ReactNode;
 }) {
   return (
-    <Box>
-      <Flex align="center" justify="between" gap="4" minHeight="32px" mb="1">
-        <Heading as="h4" size="md" mb="0">
-          {changes ? (
-            <DraftChangesPopover sections={changes}>
-              <span className={styles.changed}>Prerequisites</span>
-            </DraftChangesPopover>
-          ) : (
-            "Prerequisites"
-          )}
-        </Heading>
-        {actions}
-      </Flex>
+    <OverviewSection
+      title={
+        changes ? (
+          <DraftChangesPopover sections={changes}>
+            <span className={styles.changed}>Prerequisites</span>
+          </DraftChangesPopover>
+        ) : (
+          "Prerequisites"
+        )
+      }
+      actions={actions}
+    >
       <div className={styles.prerequisites}>
         {prerequisites.map((p) => (
           <Fragment key={p.index}>
@@ -901,6 +903,7 @@ export function PrerequisiteList({
           </Flex>
         ))}
       </div>
-    </Box>
+      {children}
+    </OverviewSection>
   );
 }
