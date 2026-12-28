@@ -33,8 +33,20 @@ function render(
   );
 }
 
+// Neither a block's result ids nor the order of its keys is an edit, and the JSON diff would show both.
+const forDiff = (dashboard: DashboardInterface) => ({
+  ...dashboard,
+  blocks: withoutDashboardResults(dashboard).blocks?.map(
+    (block) =>
+      Object.fromEntries(
+        Object.entries(block).sort(([a], [b]) => a.localeCompare(b)),
+      ) as typeof block,
+  ),
+});
+
 export const REVISION_DASHBOARD_DIFF_CONFIG: RevisionDiffConfig<DashboardInterface> =
   {
+    normalizeSnapshot: forDiff,
     sections: [
       {
         label: "Settings",
