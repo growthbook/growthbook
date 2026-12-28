@@ -220,7 +220,6 @@ export default function DashboardBuilderView({
     draftBlocks.current = draft?.content.blocks ?? dashboard.blocks;
   }, [draft, dashboard.blocks]);
   const saveQueue = useRef<Promise<unknown>>(Promise.resolve());
-  // The block open in the edit panel, with its unsaved changes.
   const {
     staged,
     setStaged,

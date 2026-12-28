@@ -42,7 +42,6 @@ When a reply points at a block, link it as [Show <block title>](#block-<block id
 Do not publish the draft. The user publishes it with the Publish button, so never say the dashboard is saved or live.
 </dashboard_builder>`;
 
-// People's draft changes since the assistant's last one, once per block; moves left out.
 export function editsOutsideAssistant(changes: DashboardVersionChange[]) {
   const since = changes.slice(findLastIndex(changes, "byAI") + 1);
   return uniqBy(

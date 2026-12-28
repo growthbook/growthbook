@@ -116,7 +116,6 @@ async function getDashboardAndDraft(context: ReqContext, dashboardId: string) {
   return { dashboard, draft };
 }
 
-// The draft when the caller may edit, otherwise what is published; changes is the draft's log.
 export async function getDashboardWorkingContent(
   context: ReqContext,
   dashboardId: string,

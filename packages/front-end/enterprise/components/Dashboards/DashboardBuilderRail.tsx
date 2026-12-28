@@ -23,7 +23,6 @@ import {
 } from "./dashboardBuilderSteps";
 import styles from "./DashboardBuilder.module.scss";
 
-// Replies link to a block as #block-<id>; scroll to it and flash it.
 function showLinkedBlock(e: MouseEvent<HTMLElement>) {
   const id = (e.target as HTMLElement)
     .closest("a")
@@ -45,13 +44,11 @@ export const ASK_AI_NAME = "Ask AI";
 
 export type BlockRef = { id: string; title: string };
 
-// A message about one block opens with a link to it; the rail shows that link as a chip.
 export function blockRefMessage(block: BlockRef, text: string) {
   return `[${block.title}](#block-${block.id})\n\n${text}`;
 }
 const BLOCK_REF = /^\[(.*)\]\(#block-([^)\s]+)\)\n\n([\s\S]*)$/;
 
-// A message about a block: its chip above the bubble. Others get the plain bubble.
 function blockMessage(text: string) {
   const ref = text.match(BLOCK_REF);
   if (!ref) return null;

@@ -15,7 +15,6 @@ type Block = DashboardBlockInterfaceOrData<DashboardBlockInterface>;
 
 const blockId = (block: Block) => ("id" in block ? block.id : undefined);
 
-// The blocks with the one being edited swapped in, at the place it has in the grid now.
 export function withStagedBlock(
   blocks: Block[],
   staged: Block | null,
@@ -53,7 +52,6 @@ export function withSavedBlock(
   return withStagedBlock(blocks, staged, opened);
 }
 
-// The block open in the settings panel, with its unsaved changes.
 export function useStagedBlock() {
   const [staged, setStaged] = useState<Block | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
@@ -79,7 +77,6 @@ export function useStagedBlock() {
   return { staged, setStaged, opened, refused, open, close };
 }
 
-// One block's settings, docked beside the dashboard; nothing is saved until Save & Close.
 export default function DashboardBlockEditPanel({
   dashboardId,
   projects,

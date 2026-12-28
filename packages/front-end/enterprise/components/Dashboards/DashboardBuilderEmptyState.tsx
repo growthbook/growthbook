@@ -99,7 +99,6 @@ export default function DashboardBuilderEmptyState() {
   const buildTitle =
     typeof buildCall?.args?.title === "string" ? buildCall.args.title : "";
 
-  // A draft dashboard, unpublished until its owner publishes it.
   const createDraft = useCallback(
     async (title: string) => {
       const res = await apiCall<{ dashboard: DashboardInterface }>(
@@ -124,7 +123,6 @@ export default function DashboardBuilderEmptyState() {
     [apiCall, mutateDashboards, project],
   );
 
-  // Built by hand: the draft opens in its editor, adding a block of this type, with Ask AI beside it.
   const startBlank = async (blockType: DashboardBlockType) => {
     setError(null);
     setCreating(true);

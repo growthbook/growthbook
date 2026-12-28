@@ -60,7 +60,6 @@ export interface DashboardContentChange {
 // A block with no title is named, never shown by its type.
 const UNTITLED = "Untitled block";
 
-// A block's name in change lists: its title, else a Markdown block's first line of text.
 export function blockLabel(block: {
   title?: string;
   type: string;

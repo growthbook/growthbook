@@ -516,7 +516,6 @@ function SingleDashboardPage() {
     });
     await mutateDraft();
   };
-  // Takes a block out of the draft, which then lists it with Restore block.
   const removeBlock = async (blockIndex: number) => {
     const block = blocks[blockIndex];
     if (!block || !("id" in block)) return;
