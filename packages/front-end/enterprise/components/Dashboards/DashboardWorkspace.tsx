@@ -66,6 +66,8 @@ type StagedInsert = {
   block: DashboardBlockInterfaceOrData<DashboardBlockInterface>;
   index: number;
   placement?: AddBlockOptions["placement"];
+  // The block it goes in before, once the blocks under it may have been reloaded.
+  beforeId?: string;
 };
 
 interface Props {
@@ -353,6 +355,16 @@ export default function DashboardWorkspace({
     const at = blocks.findIndex((b) => "id" in b && b.id === editingId);
     if (at === -1) clearEditingState();
     else if (at !== editingBlockIndex) setEditingBlockIndex(at);
+  }
+  if (stagedInsert?.beforeId) {
+    const at = blocks.findIndex(
+      (b) => "id" in b && b.id === stagedInsert.beforeId,
+    );
+    if (at !== -1 && at !== stagedInsert.index) {
+      setStagedInsert({ ...stagedInsert, index: at });
+    }
+  } else if (stagedInsert && stagedInsert.index > blocks.length) {
+    setStagedInsert({ ...stagedInsert, index: blocks.length });
   }
 
   useEffect(() => {
@@ -786,12 +798,17 @@ export default function DashboardWorkspace({
                 const reopen = () => {
                   if (!builderOn || !blockToSubmit) return;
                   setBlocks(blocks);
+                  // By id from here on: the reload can bring blocks a colleague added, moved or removed.
                   if (stagedInsert) {
-                    setStagedInsert({ ...stagedInsert, block: blockToSubmit });
+                    const next = blocks[stagedInsert.index];
+                    setStagedInsert({
+                      ...stagedInsert,
+                      block: blockToSubmit,
+                      beforeId: next && "id" in next ? next.id : undefined,
+                    });
                   } else {
                     setEditingBlockIndex(editingBlockIndex);
                     setStagedEditBlock(blockToSubmit);
-                    setStagedLayouts(stagedLayouts);
                   }
                 };
                 if (stagedInsert && isDefined(blockToSubmit)) {

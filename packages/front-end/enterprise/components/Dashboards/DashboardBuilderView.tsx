@@ -304,7 +304,8 @@ export default function DashboardBuilderView({
     }
   };
   const editDraft = (op: DashboardDraftOpInput) => draftCall("/ops", op);
-  const refusedReload = useRef(false);
+  // Empty until the draft request has answered, so neither loading it nor a failed try is an Undo step.
+  const lastContent = useRef<DashboardVersionContent | null>(null);
   // Whole-content saves, one at a time, each from the draft the last one left.
   // A function builds the save from the blocks the saves ahead of it left.
   const saveContent = (
@@ -313,7 +314,6 @@ export default function DashboardBuilderView({
       | ((blocks: typeof content.blocks) => UpdateDashboardArgs["data"]),
   ) => {
     const save = saveQueue.current.then(async () => {
-      refusedReload.current = false;
       const data =
         typeof next === "function" ? next(draftBlocks.current) : next;
       const res = await apiCall<{ draft: DashboardVersionInterface }>(
@@ -335,11 +335,20 @@ export default function DashboardBuilderView({
       await mutateDraft({ draft: res.draft }, { revalidate: false });
     });
     // A refused save reloads the draft, so the next try starts from what it holds now.
+    // What the reload brings in is someone else's change, so Undo starts over from it.
     saveQueue.current = save
-      .catch(() => {
-        refusedReload.current = true;
-        return mutateDraft();
-      })
+      .catch(() =>
+        mutateDraft(
+          async () => {
+            const fresh = await apiCall<{
+              draft: DashboardVersionInterface | null;
+            }>(`/dashboards/${dashboard.id}/draft`);
+            lastContent.current = fresh.draft?.content ?? null;
+            return fresh;
+          },
+          { revalidate: false },
+        ),
+      )
       .catch(() => undefined);
     return save;
   };
@@ -347,8 +356,6 @@ export default function DashboardBuilderView({
   // Earlier contents of the draft as this page saw them, newest last; Undo saves the last one back.
   // ponytail: gone on reload; keep steps on the revision if that matters.
   const [undoSteps, setUndoSteps] = useState<DashboardVersionContent[]>([]);
-  // Empty until the draft request has answered, so neither loading it nor a failed try is a step.
-  const lastContent = useRef<DashboardVersionContent | null>(null);
   const undoing = useRef(false);
   useEffect(() => {
     if (draftData === undefined) return;
@@ -356,11 +363,8 @@ export default function DashboardBuilderView({
     lastContent.current = content;
     // New results alone are no step, and neither is the undo's own save.
     if (!before || !diffDashboardContent(before, content).length) return;
-    // What a refused save's reload brings in is someone else's change, not one of this page's to undo.
-    if (undoing.current || refusedReload.current) {
-      undoing.current = false;
-      refusedReload.current = false;
-    } else setUndoSteps((steps) => [...steps.slice(-19), before]);
+    if (undoing.current) undoing.current = false;
+    else setUndoSteps((steps) => [...steps.slice(-19), before]);
   }, [content, draftData]);
   const undo = async () => {
     const step = undoSteps[undoSteps.length - 1];

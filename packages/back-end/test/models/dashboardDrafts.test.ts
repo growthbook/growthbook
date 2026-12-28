@@ -14,7 +14,6 @@ import {
   saveDashboardDraftContent,
 } from "back-end/src/enterprise/services/dashboardVersions";
 import { reviewAuthorityOnRow } from "back-end/src/revisions/revisionAuthority";
-import { dashboardAdapter } from "back-end/src/revisions/adapters/dashboard.adapter";
 import { createOrUpdateRevision } from "back-end/src/revisions/util";
 import { setupApp } from "../api/api.setup";
 
@@ -221,15 +220,26 @@ describe("dashboard drafts as revisions", () => {
     expect(await getDashboardDraft(alice, DASH_ID)).toBeNull();
   });
 
-  it("takes a failed first publish's visibility back along with its content", async () => {
-    await insertDashboard({ title: "Published" });
-    await dashboardAdapter.applyChanges(
-      contextFor(ALICE),
-      await live(),
-      { title: "Dash", isDraft: true },
-      { isCompensation: true },
-    );
-    expect(await live()).toMatchObject({ title: "Dash", isDraft: true });
+  it("leaves a dashboard unpublished when its first publish fails after the write", async () => {
+    await insertDashboard({ isDraft: true, blocks: [] });
+    const alice = contextFor(ALICE);
+    await editDashboardDraft(alice, DASH_ID, {
+      op: "add-block",
+      block: block("blk_first"),
+    });
+    // The dashboard's own write succeeds; what follows it, such as linking a saved query, does not.
+    jest
+      .spyOn(
+        alice.models.dashboards as unknown as {
+          afterUpdate: () => Promise<void>;
+        },
+        "afterUpdate",
+      )
+      .mockRejectedValueOnce(new Error("link failed"));
+
+    await expect(publishDashboardDraft(alice, DASH_ID)).rejects.toThrow();
+    expect(await live()).toMatchObject({ isDraft: true, blocks: [] });
+    expect(await getDashboardDraft(alice, DASH_ID)).not.toBeNull();
   });
 
   it("logs a run of one person's edits once", async () => {
@@ -473,6 +483,25 @@ describe("dashboard drafts as revisions", () => {
         forceCreate: true,
       }),
     ).rejects.toThrow("Experiment dashboards do not support drafts.");
+  });
+
+  it("starts no second draft for an editor through the shared revision routes", async () => {
+    await insertDashboard();
+    const alice = contextFor(ALICE);
+    await editDashboardDraft(alice, DASH_ID, {
+      op: "set-settings",
+      settings: { title: "Mine" },
+    });
+    const start = (context: ReturnType<typeof contextFor>) =>
+      live().then((dashboard) =>
+        createOrUpdateRevision(context, "dashboard", dashboard, [], {
+          forceCreate: true,
+        }),
+      );
+    await expect(start(alice)).rejects.toThrow("You already have a draft");
+    await expect(start(contextFor(BOB))).resolves.toMatchObject({
+      status: "draft",
+    });
   });
 
   it("lands blocks added together in the order asked for, whichever chart finishes first", async () => {

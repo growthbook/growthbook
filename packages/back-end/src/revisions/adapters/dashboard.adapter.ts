@@ -91,12 +91,26 @@ export const dashboardAdapter: EntityRevisionAdapter<DashboardInterface> = {
   },
 
   // A new draft needs the builder on, whichever route makes it; one that exists stays editable.
-  async validateRevisionWrite(context, { live, revision }) {
+  async validateRevisionWrite(context, { live, revision, direct }) {
     if (revision) return;
     if (live.experimentId) {
       throw new BadRequestError("Experiment dashboards do not support drafts.");
     }
     assertDashboardBuilderOn(context);
+    // The page and the draft routes work on an editor's one draft; a second would never be the one shown.
+    // ponytail: two requests at once can still both pass; the draft routes drop the later one, the shared route does not.
+    if (
+      !direct &&
+      (await context.models.revisions.getOpenByTargetAndAuthor(
+        "dashboard",
+        live.id,
+        context.actorId,
+      ))
+    ) {
+      throw new BadRequestError(
+        "You already have a draft of this dashboard. Publish or discard it before starting another.",
+      );
+    }
   },
 
   isApprovalRequired: () => false,
