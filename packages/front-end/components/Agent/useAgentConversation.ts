@@ -476,6 +476,7 @@ export function useAgentConversation({
     setInput,
     askPrompt,
     confirmPrompt,
+    heldPageMessage: awaitingAnswer ? (pageMessage ?? null) : null,
     feedbackMap,
     handleFeedbackSubmit,
     toolDetailsOpenRef,

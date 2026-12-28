@@ -6,6 +6,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { useRouter } from "next/router";
 import { useUser } from "@/services/UserContext";
 import { useAISettings } from "@/hooks/useOrgSettings";
 import useMediaQuery from "@/hooks/useMediaQuery";
@@ -164,6 +165,13 @@ export function AgentPanelProvider({
   }, [closePanel]);
   if (open && queueKept) setQueueKept(false);
   if (!open && !queueKept && pageMessages.length) setPageMessages([]);
+  // A question about one page's block must not go out on another page.
+  const page = useRouter().asPath.split(/[?#]/)[0];
+  const [queuedOn, setQueuedOn] = useState(page);
+  if (queuedOn !== page) {
+    setQueuedOn(page);
+    if (pageMessages.length) setPageMessages([]);
+  }
 
   const [dashboardWrites, setDashboardWrites] = useState(0);
   const noteDashboardWrite = useCallback(
