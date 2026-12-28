@@ -45,6 +45,8 @@ const prestoErrorDetailsSchema = z.object({
   message: z.string().nullish(),
   errorName: z.string().nullish(),
   code: z.union([z.number(), z.string()]).nullish(),
+  // Node leaves message empty and fills errors when every address of a host fails to connect.
+  errors: z.array(z.object({ message: z.string() })).nullish(),
 });
 
 // presto-client wraps first-request and cancellation failures but passes polling errors directly.
@@ -65,12 +67,17 @@ class PrestoQueryError extends Error {
 }
 
 function toPrestoQueryError(error: unknown): Error {
-  if (error instanceof Error) return error;
+  if (error instanceof Error && error.message) return error;
   const parsed = prestoClientErrorSchema.safeParse(error);
   if (!parsed.success) return new Error("Query failed");
-  const { error: cause, message, errorName, code } = parsed.data;
+  const { error: cause, message, errorName, code, errors } = parsed.data;
   const name = cause?.errorName || errorName || undefined;
-  const text = cause?.message || message || "Query failed";
+  const text =
+    cause?.message ||
+    cause?.errors?.[0]?.message ||
+    message ||
+    errors?.[0]?.message ||
+    "Query failed";
   return new PrestoQueryError(
     name && !text.includes(name) ? `${text} (${name})` : text,
     name,

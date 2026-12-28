@@ -347,6 +347,36 @@ describe("Presto.runQuery failures", () => {
     expect(log.errorCode).toBe("ECONNRESET");
   });
 
+  // localhost resolves to both ::1 and 127.0.0.1, so Node reports an AggregateError.
+  it("shows the connection error when a dual-stack host refuses the first request", async () => {
+    integration.params.host = "localhost";
+    integration.params.port = 1;
+    const { message, log } = await runFailedQuery();
+    expect(message).toMatch(/^connect ECONNREFUSED/);
+    expect(log.errorCode).toBe("ECONNREFUSED");
+  });
+
+  it("shows the connection error when a dual-stack host goes away mid-query", async () => {
+    const shortLived = http.createServer((_req, res) => {
+      const uri = "http://localhost/v1/statement/queued/q1/1";
+      res.end(
+        JSON.stringify({
+          id: "q1",
+          infoUri: uri,
+          nextUri: uri,
+          stats: { state: "QUEUED" },
+        }),
+      );
+      shortLived.close();
+    });
+    await new Promise<void>((r) => shortLived.listen(0, "localhost", r));
+    integration.params.host = "localhost";
+    integration.params.port = (shortLived.address() as AddressInfo).port;
+    const { message, log } = await runFailedQuery();
+    expect(message).toMatch(/^connect ECONNREFUSED/);
+    expect(log.errorCode).toBe("ECONNREFUSED");
+  });
+
   it("reports a parse failure without returning the coordinator's HTML", async () => {
     coordinator.on("request", (req, res) => res.end("<html>login</html>"));
     const { message } = await runFailedQuery();
