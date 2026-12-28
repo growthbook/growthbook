@@ -118,7 +118,6 @@ export function fromBlockApiInterface(
 const clamp = (value: number, min: number, max: number): number =>
   Math.max(min, Math.min(max, value));
 
-// The size a block gets when nothing placed it: charts go two to a row, the rest full width.
 function autoSize(
   block: DashboardBlockInterface | CreateDashboardBlockInterface,
   cols: number,
@@ -238,7 +237,6 @@ export function normalizeLayouts<
   return out;
 }
 
-// Fills the space a removed block leaves: its row-mates stretch across a row that was full, and an emptied row closes up.
 export function closeLayoutGap<
   T extends DashboardBlockInterface | CreateDashboardBlockInterface,
 >(
@@ -288,7 +286,6 @@ export function closeLayoutGap<
 const overlaps = (a: BlockLayout, b: BlockLayout) =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
-// Undoes closeLayoutGap for a block put back at `back`: blocks still where the close left them return to `before`; any other block in the way moves down.
 // ponytail: replays one removal; after several, row-mates are moved clear rather than put back as published.
 export function reopenLayoutGap<
   T extends DashboardBlockInterface | CreateDashboardBlockInterface,

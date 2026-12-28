@@ -80,6 +80,7 @@ function SingleDashboardPage() {
   const {
     staged,
     setStaged,
+    opened,
     refused,
     open: openSettings,
     close: closeSettings,
@@ -853,7 +854,11 @@ function SingleDashboardPage() {
               isGeneralDashboard={true}
               isEditing={false}
               title={(shown ?? dashboard).title}
-              blocks={withStagedBlock(blocks, blockPanelOpen ? staged : null)}
+              blocks={withStagedBlock(
+                blocks,
+                blockPanelOpen ? staged : null,
+                opened,
+              )}
               // A filter change saves to the draft, so the bar reads the draft's blocks.
               globalControlBlocks={
                 draft && !preview ? draft.content.blocks : undefined
@@ -983,6 +988,7 @@ function SingleDashboardPage() {
                     blocks: withSavedBlock(
                       draftBlocks.current ?? dashboard.blocks,
                       block,
+                      opened,
                     ),
                   },
                 });

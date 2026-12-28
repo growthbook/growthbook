@@ -293,10 +293,12 @@ export function useAgentConversation({
   const { ref: activeTurnRef, minHeight: activeTurnMinHeight } =
     useRatchetedMinHeight(loading);
 
+  const awaitingAnswer =
+    (askPrompt !== null && !askPrompt.resolved) ||
+    (confirmPrompt !== null && !confirmPrompt.resolved);
   const contextTextId = interactionContextTextId(
     activeTurnItems,
-    (askPrompt !== null && !askPrompt.resolved) ||
-      (confirmPrompt !== null && !confirmPrompt.resolved),
+    awaitingAnswer,
   );
   const { collapsedItems, visibleItems, fadingTextIds } =
     useCollapsibleActiveTurnItems(activeTurnItems, displayedTextMap, {
@@ -371,6 +373,7 @@ export function useAgentConversation({
   );
 
   // A page's message goes out once the conversation has loaded and no reply is in progress.
+  // Sent over a card still waiting for an answer, it would decline what the card asks.
   const pageMessage = pageMessages[0];
   // The panel re-renders as it opens, before a send's own state lands; one queue sends its head once.
   const sentFrom = useRef<string[] | null>(null);
@@ -381,6 +384,7 @@ export function useAgentConversation({
       loading ||
       isLoadingConversation ||
       limitReached ||
+      awaitingAnswer ||
       sentFrom.current === pageMessages
     )
       return;
@@ -394,6 +398,7 @@ export function useAgentConversation({
     loading,
     isLoadingConversation,
     limitReached,
+    awaitingAnswer,
     handleSend,
     pageMessageSent,
   ]);

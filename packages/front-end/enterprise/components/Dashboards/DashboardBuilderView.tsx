@@ -226,6 +226,7 @@ export default function DashboardBuilderView({
   const {
     staged,
     setStaged,
+    opened,
     refused,
     open: openSettings,
     close: closeSettings,
@@ -670,7 +671,7 @@ export default function DashboardBuilderView({
                 isGeneralDashboard={true}
                 isEditing={false}
                 title={content.title}
-                blocks={withStagedBlock(content.blocks, staged)}
+                blocks={withStagedBlock(content.blocks, staged, opened)}
                 globalControls={content.globalControls}
                 enableAutoUpdates={dashboard.enableAutoUpdates}
                 // Not while the assistant is writing to the same draft.
@@ -753,7 +754,7 @@ export default function DashboardBuilderView({
                   refused={refused}
                   save={async (block) => {
                     await saveContent((blocks) => ({
-                      blocks: withSavedBlock(blocks, block),
+                      blocks: withSavedBlock(blocks, block, opened),
                     }));
                     closeSettings();
                   }}
