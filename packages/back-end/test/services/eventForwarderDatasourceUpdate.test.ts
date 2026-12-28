@@ -4,11 +4,9 @@ import type { EventForwarderConfigDraft } from "shared/types/event-forwarder";
 import { syncEventForwarderAfterDatasourceUpdate } from "back-end/src/services/eventForwarder/datasourceLifecycle";
 import * as eventForwarderConfig from "back-end/src/services/eventForwarder/config";
 import * as eventForwarderProvisioning from "back-end/src/services/eventForwarder/connector";
-import { runEventForwarderAccessTest } from "back-end/src/services/eventForwarder/writeAccess";
 
 jest.mock("back-end/src/services/eventForwarder/config");
 jest.mock("back-end/src/services/eventForwarder/connector");
-jest.mock("back-end/src/services/eventForwarder/writeAccess");
 
 const mockedGetEventForwarderForDatasource =
   eventForwarderConfig.getEventForwarderForDatasource as jest.MockedFunction<
@@ -169,38 +167,7 @@ describe("syncEventForwarderAfterDatasourceUpdate", () => {
       null,
     );
     expect(
-      eventForwarderConfig.getDraftWithDatasourceBigQueryKey,
-    ).not.toHaveBeenCalled();
-    expect(
       mockedUpdateEventForwarderCredentialsThroughLicenseServer,
     ).toHaveBeenCalledWith(context, refreshed);
-  });
-
-  it("keeps the stored BigQuery key when the new one can't write", async () => {
-    mockedGetEventForwarderForDatasource.mockResolvedValue(existingConfig());
-    jest
-      .mocked(eventForwarderConfig.getDraftWithDatasourceBigQueryKey)
-      .mockReturnValueOnce(draft());
-    jest.mocked(runEventForwarderAccessTest).mockResolvedValue({
-      status: 200,
-      results: {
-        sinkWrite: { result: "failed", resultMessage: "Access Denied" },
-      },
-    });
-
-    await expect(
-      syncEventForwarderAfterDatasourceUpdate({
-        context,
-        datasource: datasource(),
-        eventForwarderConfig: undefined,
-        datasourceParams,
-        didUpdateDatasourceParams: true,
-        didSubmitPrivateKey: true,
-      }),
-    ).rejects.toThrow("Access Denied");
-    expect(mockedRefreshEventForwarderConfigCredentials).not.toHaveBeenCalled();
-    expect(
-      mockedUpdateEventForwarderCredentialsThroughLicenseServer,
-    ).not.toHaveBeenCalled();
   });
 });

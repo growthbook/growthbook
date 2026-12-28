@@ -1149,7 +1149,6 @@ export function decryptEventForwarderConfigModel<T extends SinkConfig>(
   return decryptSinkConfig<T>(config.config);
 }
 
-// Null unless the forwarder writes to BigQuery and the Data Source has a key
 export function getDraftWithDatasourceBigQueryKey(
   existing: EventForwarderConfigInterface,
   datasourceParams: EventForwarderDatasourceParams,

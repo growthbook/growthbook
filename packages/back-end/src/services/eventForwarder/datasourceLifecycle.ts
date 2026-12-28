@@ -324,7 +324,7 @@ export async function syncEventForwarderAfterDatasourceUpdate({
     ).results;
     if (sinkWrite.result !== "success") {
       throw new Error(
-        `The Event Forwarder is still using its previous service account key because the new key failed the write access test: ${sinkWrite.resultMessage}`,
+        `The new service account key failed the write access test, so the Event Forwarder is still using its previous key. Grant the new key's service account write access to the Event Forwarder's dataset, then save the key again. Keep the previous key active until then. Error: ${sinkWrite.resultMessage}`,
       );
     }
   }

@@ -173,6 +173,7 @@ export default function ConnectDataSourceLayout({
   const [paramsDirty, setParamsDirty] = useState(false);
   const [hasError, setHasError] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [saveWarning, setSaveWarning] = useState<string | null>(null);
   const [readStatus, setReadStatus] = useState<TestStatus>("idle");
   const [writeStatus, setWriteStatus] = useState<TestStatus>("idle");
   const [readMessage, setReadMessage] = useState<string | null>(null);
@@ -213,7 +214,7 @@ export default function ConnectDataSourceLayout({
   // Incremented whenever the connection a test would cover changes, so an
   // earlier response cannot approve what it never saw.
   const testRunRef = useRef(0);
-  const saveErrorRef = useRef<HTMLDivElement>(null);
+  const saveMessageRef = useRef<HTMLDivElement>(null);
 
   const clearDetectedRegion = () => {
     setResolvedRegion(null);
@@ -335,9 +336,9 @@ export default function ConnectDataSourceLayout({
   }, [source, mode, initial.type, setup]);
 
   useEffect(() => {
-    if (!saveError) return;
-    saveErrorRef.current?.scrollIntoView({ block: "nearest" });
-  }, [saveError]);
+    if (!saveError && !saveWarning) return;
+    saveMessageRef.current?.scrollIntoView({ block: "nearest" });
+  }, [saveError, saveWarning]);
 
   useEffect(() => {
     if (existing || initial.type !== "snowflake") return;
@@ -857,6 +858,7 @@ export default function ConnectDataSourceLayout({
     if (!canSave || !datasource.type) return;
     setSaving(true);
     setSaveError(null);
+    setSaveWarning(null);
     setHasError(false);
 
     try {
@@ -902,9 +904,10 @@ export default function ConnectDataSourceLayout({
         // Still dirty, so saving again retries the Event Forwarder
         if (res.eventForwarderWarning) {
           await mutateDefinitions({});
-          throw new Error(
+          setSaveWarning(
             `The Data Source was saved, but its Event Forwarder was not updated. ${res.eventForwarderWarning}`,
           );
+          return;
         }
       } else {
         // Identifier types and exposure queries stay empty until Finish
@@ -1037,7 +1040,9 @@ export default function ConnectDataSourceLayout({
         <Text as="p" color="text-mid" mb="4">
           {checksWrite
             ? "GrowthBook reads your data to run analysis, and writes forwarded events to the destination below."
-            : "GrowthBook reads your data to run analysis. It only needs read access."}
+            : setup === "event_forwarder"
+              ? "GrowthBook reads your data to run analysis, and the Event Forwarder writes events with the same credentials. They need read and write access."
+              : "GrowthBook reads your data to run analysis. It only needs read access."}
         </Text>
 
         {isSampleData && (
@@ -1338,9 +1343,11 @@ export default function ConnectDataSourceLayout({
           </Frame>
         )}
 
-        {saveError ? (
-          <Box ref={saveErrorRef} mb="4">
-            <Callout status="error">{saveError}</Callout>
+        {saveError || saveWarning ? (
+          <Box ref={saveMessageRef} mb="4">
+            <Callout status={saveError ? "error" : "warning"}>
+              {saveError || saveWarning}
+            </Callout>
           </Box>
         ) : null}
       </Box>
@@ -1381,7 +1388,7 @@ export default function ConnectDataSourceLayout({
           </Text>
         ) : null}
         <Button variant="ghost" onClick={onCancel}>
-          {existing ? "Cancel" : "Back"}
+          {saveWarning ? "Close" : existing ? "Cancel" : "Back"}
         </Button>
         <Button disabled={!canSave} loading={saving} onClick={handleSave}>
           {existing ? "Save changes" : "Create Data Source"}
