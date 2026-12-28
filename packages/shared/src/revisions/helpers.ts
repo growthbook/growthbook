@@ -705,8 +705,9 @@ const NESTED_MERGE_BRANCHES: Record<string, "byKey" | "byId"> = {
   sdkWebhooks: "byId",
   // Saved groups: drafts changing different environments merge
   environmentOverrides: "byKey",
-  // Dashboards: drafts changing different blocks merge
+  // Dashboards: drafts changing different blocks, or different annotations, merge
   blocks: "byId",
+  annotations: "byId",
 };
 
 // What a draft of a dashboard can change; the rest is saved straight to the dashboard.
@@ -716,6 +717,7 @@ export const DASHBOARD_REVISION_FIELDS = [
   "globalControls",
   "comparison",
   "grid",
+  "annotations",
 ] as const;
 
 // Keys of a branch's items that live rewrites by itself, so they never count as a live change.

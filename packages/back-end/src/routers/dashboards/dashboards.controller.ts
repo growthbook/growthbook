@@ -1,4 +1,5 @@
 import { z } from "zod";
+import uniqid from "uniqid";
 import {
   blockHasFieldOfType,
   dashboardBlockHasIds,
@@ -512,25 +513,41 @@ export async function saveDashboardDraft(
   res: ResponseWithStatusAndError<DraftResponse>,
 ) {
   const context = getContextFromReq(req);
-  const { blocks, dateUpdated, ...settings } = req.body;
+  const { blocks, annotations, dateUpdated, ...settings } = req.body;
+  const content = {
+    ...settings,
+    ...(blocks
+      ? {
+          blocks: blocks
+            .map(migrateBlock)
+            .map((block) =>
+              dashboardBlockHasIds(block)
+                ? block
+                : generateDashboardBlockIds(context.org.id, block),
+            ),
+        }
+      : {}),
+  };
+  const notes = annotations?.map((a) => ({
+    ...a,
+    id: a.id ?? uniqid("dshann_"),
+  }));
   // A new date range, filter or comparison runs the charts again inside this save.
   const draft = await dashboardVersions.saveDashboardDraftContent(
     context,
     req.params.id,
-    {
-      ...settings,
-      ...(blocks
-        ? {
-            blocks: blocks
-              .map(migrateBlock)
-              .map((block) =>
-                dashboardBlockHasIds(block)
-                  ? block
-                  : generateDashboardBlockIds(context.org.id, block),
-              ),
-          }
-        : {}),
-    },
+    notes
+      ? (current) => ({
+          ...content,
+          // Who added a note is the server's to say: the draft's record of it, else the caller.
+          annotations: notes.map((a) => ({
+            ...a,
+            userId:
+              current.annotations?.find((c) => c.id === a.id)?.userId ??
+              context.userId,
+          })),
+        })
+      : content,
     dateUpdated === null
       ? null
       : dateUpdated

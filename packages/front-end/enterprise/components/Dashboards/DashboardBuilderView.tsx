@@ -19,6 +19,7 @@ import {
   PiSparkle,
 } from "react-icons/pi";
 import {
+  DashboardAnnotationInput,
   DashboardBlockType,
   DashboardDraftOpInput,
   DashboardInterface,
@@ -53,8 +54,11 @@ import DashboardBlockEditPanel, {
 } from "./DashboardBlockEditPanel";
 import type { UpdateDashboardArgs } from "./DashboardsTab";
 import DashboardModal from "./DashboardModal";
-import { DashboardAssistantContext } from "./DashboardBlockAskAI";
 import DashboardDraftChanges from "./DashboardDraftChanges";
+import {
+  DashboardBlockActionsProvider,
+  SaveDashboardAnnotations,
+} from "./DashboardAnnotations";
 import DashboardSnapshotProvider, {
   DashboardSnapshotContext,
 } from "./DashboardSnapshotProvider";
@@ -165,6 +169,10 @@ function Title({
   );
 }
 
+type DraftContent = UpdateDashboardArgs["data"] & {
+  annotations?: DashboardAnnotationInput[];
+};
+
 export default function DashboardBuilderView({
   dashboard,
   mutate,
@@ -217,9 +225,11 @@ export default function DashboardBuilderView({
   const draftSeen = useRef(draft?.dateUpdated);
   // The draft's blocks as the last save or fetch left them, for a save that waited in the queue.
   const draftBlocks = useRef(draft?.content.blocks ?? dashboard.blocks);
+  const draftAnnotations = useRef(draft?.content.annotations ?? []);
   useEffect(() => {
     draftSeen.current = draft?.dateUpdated;
     draftBlocks.current = draft?.content.blocks ?? dashboard.blocks;
+    draftAnnotations.current = draft?.content.annotations ?? [];
   }, [draft, dashboard.blocks]);
   const saveQueue = useRef<Promise<unknown>>(Promise.resolve());
   // The block open in the edit panel, with its unsaved changes.
@@ -309,9 +319,7 @@ export default function DashboardBuilderView({
   // Whole-content saves, one at a time, each from the draft the last one left.
   // A function builds the save from the blocks the saves ahead of it left.
   const saveContent = (
-    next:
-      | UpdateDashboardArgs["data"]
-      | ((blocks: typeof content.blocks) => UpdateDashboardArgs["data"]),
+    next: DraftContent | ((blocks: typeof content.blocks) => DraftContent),
   ) => {
     const save = saveQueue.current.then(async () => {
       const data =
@@ -321,17 +329,21 @@ export default function DashboardBuilderView({
         {
           method: "PUT",
           body: JSON.stringify({
-            ...pick(data, ["title", "blocks", "globalControls"]),
+            ...pick(data, ["title", "blocks", "globalControls", "annotations"]),
             // An absent comparison would be read as "leave it alone".
             ...("comparison" in data
               ? { comparison: data.comparison ?? { enabled: false } }
               : {}),
-            ...(data.blocks ? { dateUpdated: draftSeen.current } : {}),
+            // Whole lists say which draft they started from; one edited since is refused.
+            ...(data.blocks || data.annotations
+              ? { dateUpdated: draftSeen.current }
+              : {}),
           }),
         },
       );
       draftSeen.current = res.draft.dateUpdated;
       draftBlocks.current = res.draft.content.blocks;
+      draftAnnotations.current = res.draft.content.annotations ?? [];
       await mutateDraft({ draft: res.draft }, { revalidate: false });
     });
     // A refused save reloads the draft, so the next try starts from what it holds now.
@@ -379,6 +391,7 @@ export default function DashboardBuilderView({
         ...step,
         globalControls: step.globalControls ?? {},
         comparison: step.comparison ?? { enabled: false },
+        annotations: step.annotations ?? [],
       });
     } catch (e) {
       undoing.current = false;
@@ -386,6 +399,10 @@ export default function DashboardBuilderView({
       setActionError(e instanceof Error ? e.message : String(e));
     }
   };
+
+  // Onto the annotations the saves ahead left.
+  const saveAnnotations: SaveDashboardAnnotations = (edit) =>
+    saveContent(() => ({ annotations: edit(draftAnnotations.current) }));
 
   // Stable between saves: the editor resets its blocks whenever this changes.
   const manualDashboard = useMemo(
@@ -416,34 +433,39 @@ export default function DashboardBuilderView({
             { display: content.title },
           ]}
         />
-        <DashboardSnapshotProvider
-          dashboard={manualDashboard}
-          mutateDefinitions={mutateDraft}
+        <DashboardBlockActionsProvider
+          annotations={content.annotations}
+          saveAnnotations={saveAnnotations}
         >
-          <DashboardWorkspace
-            isTabActive
-            experiment={null}
+          <DashboardSnapshotProvider
             dashboard={manualDashboard}
-            submitDashboard={async ({ data }) => {
-              await saveContent(data);
-              return { dashboardId: dashboard.id };
-            }}
-            mutate={() => void mutateDraft()}
-            savedNote="Edits save to the draft"
-            close={() => {
-              setManual(false);
-              setAddBlock(undefined);
-            }}
-            initialBlockType={addBlock}
-            assistant={
-              assistantOn ? (
-                <DashboardBuilderRail {...rail} embedded />
-              ) : undefined
-            }
-            // Opens on the assistant when it was open before editing.
-            assistantFirst={railOpen}
-          />
-        </DashboardSnapshotProvider>
+            mutateDefinitions={mutateDraft}
+          >
+            <DashboardWorkspace
+              isTabActive
+              experiment={null}
+              dashboard={manualDashboard}
+              submitDashboard={async ({ data }) => {
+                await saveContent(data);
+                return { dashboardId: dashboard.id };
+              }}
+              mutate={() => void mutateDraft()}
+              savedNote="Edits save to the draft"
+              close={() => {
+                setManual(false);
+                setAddBlock(undefined);
+              }}
+              initialBlockType={addBlock}
+              assistant={
+                assistantOn ? (
+                  <DashboardBuilderRail {...rail} embedded />
+                ) : undefined
+              }
+              // Opens on the assistant when it was open before editing.
+              assistantFirst={railOpen}
+            />
+          </DashboardSnapshotProvider>
+        </DashboardBlockActionsProvider>
       </>
     );
   }
@@ -643,8 +665,11 @@ export default function DashboardBuilderView({
         ) : null}
 
         {blockCount > 0 ? (
-          <DashboardAssistantContext.Provider
-            value={
+          <DashboardBlockActionsProvider
+            annotations={content.annotations}
+            // Not while the assistant is writing to the same draft.
+            saveAnnotations={loading ? undefined : saveAnnotations}
+            assistant={
               assistantOn
                 ? {
                     name: ASK_AI_NAME,
@@ -768,7 +793,7 @@ export default function DashboardBuilderView({
                 />
               ) : null}
             </DashboardSnapshotProvider>
-          </DashboardAssistantContext.Provider>
+          </DashboardBlockActionsProvider>
         ) : buildingBlocks.length === 0 ? (
           <Flex
             direction="column"

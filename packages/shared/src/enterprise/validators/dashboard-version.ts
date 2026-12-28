@@ -14,6 +14,7 @@ export const dashboardVersionContent = dashboardInterface.pick({
   globalControls: true,
   comparison: true,
   grid: true,
+  annotations: true,
 });
 export type DashboardVersionContent = z.infer<typeof dashboardVersionContent>;
 
@@ -24,6 +25,7 @@ export const dashboardVersionSetting = z.enum([
   "title",
   "globalControls",
   "comparison",
+  "annotations",
 ]);
 export type DashboardVersionSetting = z.infer<typeof dashboardVersionSetting>;
 
@@ -65,7 +67,9 @@ const removeBlockOp = z.strictObject({
 });
 const setSettingsOp = z.strictObject({
   op: z.literal("set-settings"),
-  settings: dashboardVersionContent.omit({ blocks: true }).partial(),
+  settings: dashboardVersionContent
+    .omit({ blocks: true, annotations: true })
+    .partial(),
 });
 const blockIndex = z.number().int().min(0).optional();
 

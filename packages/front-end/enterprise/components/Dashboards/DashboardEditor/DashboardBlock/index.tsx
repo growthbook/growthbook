@@ -44,6 +44,7 @@ import {
   BlockActionButton,
   DashboardBlockAskAI,
 } from "@/enterprise/components/Dashboards/DashboardBlockAskAI";
+import { DashboardBlockAnnotations } from "@/enterprise/components/Dashboards/DashboardAnnotations";
 import { SSRPolyfills } from "@/hooks/useSSRPolyfills";
 import {
   DropdownMenu,
@@ -789,6 +790,14 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
             data-block-actions
           >
             <DashboardBlockAskAI blockId={block.id} blockTitle={blockTitle} />
+            {/* Only a chart over time has a day to mark. */}
+            {"config" in block &&
+            ["line", "area"].includes(block.config?.chartType ?? "") ? (
+              <DashboardBlockAnnotations
+                blockId={block.id}
+                blockTitle={blockTitle}
+              />
+            ) : null}
             {/* Where the menu below is hidden, this one edits or deletes the block. */}
             {!isEditing &&
             canEdit &&

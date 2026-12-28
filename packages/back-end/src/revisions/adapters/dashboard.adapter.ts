@@ -1,3 +1,4 @@
+import isEqual from "lodash/isEqual";
 import {
   withoutDashboardResults,
   DASHBOARD_REVISION_FIELDS,
@@ -140,6 +141,18 @@ export const dashboardAdapter: EntityRevisionAdapter<DashboardInterface> = {
       entity as Record<string, unknown>,
       UPDATABLE_FIELDS,
     );
+    // An annotation goes with its block; undoing a failed publish puts back exactly what was there.
+    if (!options?.isCompensation) {
+      const blocks = (filtered.blocks ?? entity.blocks) as { id: string }[];
+      const annotations = (
+        "annotations" in filtered ? filtered.annotations : entity.annotations
+      ) as DashboardInterface["annotations"] | null;
+      const kept = (annotations ?? []).filter(
+        (a) => !a.blockId || blocks.some((b) => b.id === a.blockId),
+      );
+      if (isEqual(kept, entity.annotations ?? [])) delete filtered.annotations;
+      else filtered.annotations = kept.length ? kept : null;
+    }
     const updates: Record<string, unknown> = {
       // A patch clears a field with null; the dashboard stores it as absent.
       ...Object.fromEntries(

@@ -54,6 +54,7 @@ export const REVISION_DASHBOARD_DIFF_CONFIG: RevisionDiffConfig<DashboardInterfa
         render,
       },
       { label: "Blocks", keys: ["blocks"], render },
+      { label: "Annotations", keys: ["annotations"], render },
     ],
     behindLiveView: withoutDashboardResults,
     proposedStateFor: draftLandedState,
