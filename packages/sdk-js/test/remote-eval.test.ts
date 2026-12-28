@@ -292,6 +292,135 @@ describe("remote-eval", () => {
     },
   );
 
+  it("requests again only when a cache key dependency changes", async () => {
+    useFrozenClock();
+    await clearCache();
+    const [f, cleanup] = mockApi(sdkPayload, false, 0);
+    const growthbook = new GrowthBook({
+      apiHost: "https://fakeapi.sample.io",
+      clientKey: "qwerty1234",
+      remoteEval: true,
+      cacheKeyAttributes: ["uid"],
+      attributes: { uid: "1" },
+    });
+    const lastRequest = () => JSON.parse(f.mock.lastCall?.[1].body);
+
+    try {
+      await growthbook.loadFeatures();
+      expect(f).toHaveBeenCalledTimes(1);
+
+      advanceClock(150);
+      const respond = f.getMockImplementation();
+      let release!: () => void;
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const uidRequested = new Promise<void>((resolve) => {
+        f.mockImplementationOnce(async (url, resp) => {
+          resolve();
+          await released;
+          return respond?.(url, resp);
+        });
+      });
+      const uidChange = growthbook.setAttributes({ uid: "5" });
+      await uidRequested;
+      const unrelatedChange = growthbook.setAttributes({
+        uid: "5",
+        unrelated: "changed",
+      });
+      release();
+      await Promise.all([uidChange, unrelatedChange]);
+      expect(f).toHaveBeenCalledTimes(2);
+      expect(lastRequest().attributes).toEqual({ uid: "5" });
+
+      advanceClock(150);
+      await growthbook.setForcedVariations({ exp1: 0 });
+      expect(f).toHaveBeenCalledTimes(3);
+      expect(lastRequest().forcedVariations).toEqual({ exp1: 0 });
+
+      advanceClock(150);
+      await growthbook.setURL("https://www.page.io/page2");
+      expect(f).toHaveBeenCalledTimes(4);
+      expect(lastRequest().url).toEqual("https://www.page.io/page2");
+
+      advanceClock(150);
+      growthbook.setForcedFeatures(new Map([["bar", "forced"]]));
+      await jest.advanceTimersByTimeAsync(0);
+      expect(f).toHaveBeenCalledTimes(4);
+    } finally {
+      growthbook.destroy();
+      cleanup();
+      await clearCache();
+    }
+  });
+
+  it("requests again for any attribute without cacheKeyAttributes", async () => {
+    useFrozenClock();
+    await clearCache();
+    const [f, cleanup] = mockApi(sdkPayload, false, 0);
+    const growthbook = new GrowthBook({
+      apiHost: "https://fakeapi.sample.io",
+      clientKey: "qwerty1234",
+      remoteEval: true,
+      attributes: { uid: "5" },
+    });
+
+    try {
+      await growthbook.loadFeatures();
+      expect(f).toHaveBeenCalledTimes(1);
+
+      await growthbook.setAttributes({ uid: "5", unrelated: "changed" });
+      expect(f).toHaveBeenCalledTimes(2);
+    } finally {
+      growthbook.destroy();
+      cleanup();
+      await clearCache();
+    }
+  });
+
+  it("returns remotely evaluated values and local overrides", async () => {
+    useFrozenClock();
+    await clearCache();
+    const [, cleanup] = mockApi(sdkPayload, false, 0);
+    const growthbook = new GrowthBook({
+      apiHost: "https://fakeapi.sample.io",
+      clientKey: "qwerty1234",
+      remoteEval: true,
+      cacheKeyAttributes: ["uid"],
+      attributes: { uid: "1" },
+    });
+    const value = (key: string) => growthbook.evalFeature(key).value;
+
+    try {
+      await growthbook.loadFeatures();
+      expect(value("foo")).toEqual("initial");
+      expect(value("bar")).toEqual("initial");
+
+      await growthbook.setAttributes({ uid: "5" });
+      expect(value("foo")).toEqual("ruleEvaluated");
+      expect(value("bar")).toEqual("initial");
+
+      growthbook.setForcedFeatures(new Map([["bar", "forced"]]));
+      expect(value("bar")).toEqual("forced");
+
+      expect(value("exp1")).toEqual({ v: "variationValue" });
+      await growthbook.setForcedVariations({ exp1: 0 });
+      expect(value("exp1")).toEqual({ v: "controlValue" });
+
+      // forceVariation returns nothing to await, but renders once evaluated.
+      const rendered = new Promise<void>((resolve) =>
+        growthbook.setRenderer(resolve),
+      );
+      growthbook.forceVariation("exp1", 1);
+      await rendered;
+      expect(value("exp1")).toEqual({ v: "variationValue" });
+    } finally {
+      growthbook.destroy();
+      cleanup();
+      await clearCache();
+    }
+  });
+
   it("doesn't fire network requests before loadFeatures is called", async () => {
     await clearCache();
     const [f, cleanup] = mockApi(sdkPayload);
@@ -326,118 +455,6 @@ describe("remote-eval", () => {
 
     growthbook.destroy();
     cleanup();
-  });
-
-  it("fires a network request when remote eval dependency changes and cache is stale", async () => {
-    await clearCache();
-    const [f, cleanup] = mockApi(sdkPayload);
-
-    const growthbook1 = new GrowthBook({
-      apiHost: "https://fakeapi.sample.io",
-      clientKey: "qwerty1234",
-      remoteEval: true,
-      cacheKeyAttributes: ["uid"],
-    });
-
-    // 1
-    await growthbook1.loadFeatures();
-    await sleep(200);
-
-    // 2
-    growthbook1.setAttributes({ uid: "5" });
-    await sleep(10);
-
-    // non-dependency change should NOT trigger a network request
-    growthbook1.setAttributes({ uid: "5", something: "foo" });
-    await sleep(200);
-
-    // setForcedFeatures should NOT trigger an API call
-    growthbook1.setForcedFeatures(new Map([["bar", "something else"]]));
-    await sleep(200);
-
-    // 3
-    growthbook1.setForcedVariations({ exp1: 0 });
-    await sleep(200);
-
-    // 4
-    growthbook1.setURL("https://www.page.io/page2");
-    await sleep(200);
-
-    expect(f.mock.calls.length).toEqual(4);
-
-    cleanup();
-    growthbook1.destroy();
-    await clearCache();
-
-    // Test that all attributes are dependencies when no cacheKeyAttributes are set
-    const growthbook2 = new GrowthBook({
-      apiHost: "https://fakeapi.sample.io",
-      clientKey: "blahblah",
-      remoteEval: true,
-    });
-
-    // 1
-    await growthbook2.loadFeatures();
-    await sleep(200);
-
-    // 2
-    growthbook2.setAttributes({ uid: "5" });
-    await sleep(200);
-
-    expect(f.mock.calls.length).toEqual(4);
-
-    cleanup();
-    growthbook2.destroy();
-    await clearCache();
-  });
-
-  it("updates features when remote eval dependencies change", async () => {
-    await clearCache();
-
-    const [f, cleanup] = mockApi(sdkPayload);
-
-    const growthbook = new GrowthBook({
-      apiHost: "https://fakeapi.sample.io",
-      clientKey: "qwerty1234",
-      remoteEval: true,
-      cacheKeyAttributes: ["uid"],
-    });
-
-    await growthbook.loadFeatures();
-
-    expect(f.mock.calls.length).toEqual(1);
-
-    expect(growthbook.evalFeature("foo").value).toEqual("initial");
-    expect(growthbook.evalFeature("bar").value).toEqual("initial");
-    await sleep(200);
-
-    growthbook.setAttributes({ uid: "5" });
-    await sleep(200);
-    expect(growthbook.evalFeature("foo").value).toEqual("ruleEvaluated");
-    expect(growthbook.evalFeature("bar").value).toEqual("initial");
-
-    await sleep(200);
-    // does not trigger a network call
-    growthbook.setForcedFeatures(new Map([["bar", "something else"]]));
-    expect(growthbook.evalFeature("bar").value).toEqual("something else");
-
-    await sleep(200);
-    // initial variation (1)
-    expect(growthbook.evalFeature("exp1").value.v).toEqual("variationValue");
-
-    // force variation 0
-    growthbook.setForcedVariations({ exp1: 0 });
-    await sleep(200);
-    expect(growthbook.evalFeature("exp1").value.v).toEqual("controlValue");
-
-    // force variation 1
-    growthbook.forceVariation("exp1", 1);
-    await sleep(200);
-    expect(growthbook.evalFeature("exp1").value.v).toEqual("variationValue");
-
-    growthbook.destroy();
-    cleanup();
-    await clearCache();
   });
 
   it("triggers remote evaluation based on SSE", async () => {

@@ -8,7 +8,7 @@ import {
 const PERMISSIONS: Permission[] = [
   "publishFeatures",
   "runExperiments",
-  "manageFeatures",
+  "editFeatureDrafts",
   "readData",
   "manageTeam",
 ];
@@ -80,29 +80,43 @@ function admin(): UserPermissions {
 }
 
 describe("intersectUserPermissions", () => {
-  it("allows exactly what both sides allow", () => {
+  it("grants exactly what both inputs grant", () => {
     const rand = mulberry32(42);
-    for (let i = 0; i < 200; i++) {
+    const mismatches: unknown[] = [];
+    let checks = 0;
+
+    for (let pair = 0; pair < 200; pair++) {
       const a = randomPermissions(rand);
       const b = randomPermissions(rand);
       const both = intersectUserPermissions(a, b);
       for (const permission of PERMISSIONS) {
         for (const project of projectCases) {
           for (const envs of envCases) {
-            const expected =
-              hasPermission(a, permission, project, envs) &&
-              hasPermission(b, permission, project, envs);
-            expect({
-              i,
-              permission,
-              project,
-              envs,
-              allowed: hasPermission(both, permission, project, envs),
-            }).toEqual({ i, permission, project, envs, allowed: expected });
+            checks++;
+            const grantedByA = hasPermission(a, permission, project, envs);
+            const grantedByB = hasPermission(b, permission, project, envs);
+            const granted = hasPermission(both, permission, project, envs);
+            if (
+              granted !== (grantedByA && grantedByB) &&
+              mismatches.length < 10
+            ) {
+              mismatches.push({
+                pair,
+                permission,
+                project,
+                envs,
+                grantedByA,
+                grantedByB,
+                granted,
+              });
+            }
           }
         }
       }
     }
+
+    expect(mismatches).toEqual([]);
+    expect(checks).toBe(36000);
   });
 
   it("caps an admin at a dev-only publisher key", () => {
@@ -148,7 +162,7 @@ describe("intersectUserPermissions", () => {
     };
     const both = intersectUserPermissions(user, key);
     expect(hasPermission(both, "readData", "prj_a")).toBe(true);
-    expect(hasPermission(both, "manageFeatures", "prj_a")).toBe(false);
+    expect(hasPermission(both, "editFeatureDrafts", "prj_a")).toBe(false);
     expect(hasPermission(both, "readData", "prj_b")).toBe(false);
   });
 });

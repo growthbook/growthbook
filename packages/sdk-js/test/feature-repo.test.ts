@@ -528,6 +528,39 @@ describe("feature-repo", () => {
     event.clear();
   });
 
+  it("hydrates from a payload, then refreshes once the cache expires", async () => {
+    useFrozenClock();
+    await seedLocalStorage();
+    const payload = (value: string) => ({
+      features: { foo: { defaultValue: value } },
+    });
+    const [f, cleanup] = mockApi(payload("api"), false, 0);
+    const growthbook = new GrowthBook({
+      apiHost: "https://fakeapi.sample.io",
+      clientKey: "qwerty1234",
+    });
+
+    try {
+      expect(growthbook.evalFeature("foo").value).toEqual(null);
+
+      await growthbook.init({ payload: payload("hydrated") });
+      expect(growthbook.evalFeature("foo").value).toEqual("hydrated");
+      expect(f).not.toHaveBeenCalled();
+
+      advanceClock(2100);
+      await growthbook.refreshFeatures();
+      expect(growthbook.evalFeature("foo").value).toEqual("api");
+      expect(f).toHaveBeenCalledTimes(1);
+
+      await growthbook.setPayload(payload("override"));
+      expect(growthbook.evalFeature("foo").value).toEqual("override");
+      expect(f).toHaveBeenCalledTimes(1);
+    } finally {
+      growthbook.destroy();
+      cleanup();
+    }
+  });
+
   it("Can use streaming with init({payload})", async () => {
     const apiPayload = {
       features: {
@@ -2036,53 +2069,6 @@ describe("feature-repo", () => {
         ],
       },
     });
-    growthbook.destroy();
-    cleanup();
-  });
-
-  it("loads features from a hydrated payload", async () => {
-    // Value from api is "initial"
-    const apiFeatures = {
-      foo: {
-        defaultValue: "api",
-      },
-    };
-    const hydratedFeatures = {
-      foo: {
-        defaultValue: "hydrated",
-      },
-    };
-    const [f, cleanup] = mockApi({ features: apiFeatures });
-
-    const growthbook = new GrowthBook({
-      apiHost: "https://fakeapi.sample.io",
-      clientKey: "qwerty1234",
-    });
-    // Initial value of feature should be null
-    expect(growthbook.evalFeature("foo").value).toEqual(null);
-    expect(f.mock.calls.length).toEqual(0);
-
-    // Calling init() moves the payload into the feature repo. It is available for use
-    await growthbook.init({
-      payload: {
-        features: hydratedFeatures,
-      },
-    });
-    expect(growthbook.evalFeature("foo").value).toEqual("hydrated");
-    expect(f.mock.calls.length).toEqual(0);
-
-    // Once cache expires, subsequent refreshFeatures() calls will pull from the API
-    await sleep(2100);
-    await growthbook.refreshFeatures();
-    expect(growthbook.evalFeature("foo").value).toEqual("api");
-    expect(f.mock.calls.length).toEqual(1);
-
-    // We can force the SDK to use a new payload that overwrites the one from the api
-    hydratedFeatures.foo.defaultValue = "new hydrated value";
-    await growthbook.setPayload({ features: hydratedFeatures });
-    expect(growthbook.evalFeature("foo").value).toEqual("new hydrated value");
-    expect(f.mock.calls.length).toEqual(1);
-
     growthbook.destroy();
     cleanup();
   });
