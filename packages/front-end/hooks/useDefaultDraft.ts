@@ -1,10 +1,38 @@
 import { useMemo } from "react";
 import { MinimalFeatureRevisionInterface } from "shared/types/feature-revision";
-import { isActiveDraftStatus } from "shared/validators";
+import { eventUserPersonId, isActiveDraftStatus } from "shared/validators";
 import { isRevisionEditLockedBySchedule } from "shared/enterprise";
 import { useFeatureRevisionsContext } from "@/contexts/FeatureRevisionsContext";
 import { isRampGenerated } from "@/components/Reviews/RevisionStatusBadge";
 import { DraftMode } from "@/components/DraftSelector";
+
+// The draft an edit made from live goes to without asking: only ever one the
+// user started. `revisionList` is newest first.
+export function findOwnDraft(
+  revisionList: MinimalFeatureRevisionInterface[],
+  userId: string | undefined,
+): number | null {
+  if (!userId) return null;
+  const own = revisionList.find(
+    (r) =>
+      isActiveDraftStatus(r.status) &&
+      eventUserPersonId(r.createdBy ?? null) === userId &&
+      !isRevisionEditLockedBySchedule(r),
+  );
+  return own?.version ?? null;
+}
+
+// Where the draft picker recommends an existing draft over a new one.
+export function isAtDraftCap(
+  revisionList: MinimalFeatureRevisionInterface[],
+  maxDrafts: number | undefined,
+): boolean {
+  if (!maxDrafts) return false;
+  const open = revisionList.filter(
+    (r) => isActiveDraftStatus(r.status) && !isRampGenerated(r),
+  );
+  return open.length >= maxDrafts;
+}
 
 // Returns the draft version to pre-select in a modal.
 // Prefers the revision currently viewed on the feature page (if it's an active draft),

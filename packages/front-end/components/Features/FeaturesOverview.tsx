@@ -6,6 +6,7 @@ import {
 import { FeatureRevisionInterface } from "shared/types/feature-revision";
 import { useCallback, useMemo, useState, useEffect, useRef } from "react";
 import omit from "lodash/omit";
+import omitBy from "lodash/omitBy";
 import { PiCaretRightBold, PiCaretDownBold } from "react-icons/pi";
 import {
   evalDeterministicPrereqValue,
@@ -98,6 +99,7 @@ import {
   LockedRowMenu,
   SCHEDULE_EDIT_LOCK_REASON,
 } from "@/components/Features/ScheduleLock";
+import { findOwnDraft, isAtDraftCap } from "@/hooks/useDefaultDraft";
 import OverviewSection from "@/components/Features/OverviewSection";
 import SectionFrame from "@/components/SectionFrame";
 import { useHoldouts } from "@/hooks/useHoldouts";
@@ -116,6 +118,10 @@ import ManagePrerequisitesModal, {
 import FeatureRules from "./FeatureRules";
 import StateIcon from "./StateIcon";
 import cornerStyles from "./CornerActions.module.scss";
+
+// `version` is null until the first save starts the draft.
+type FlipDraft = { version: number | null };
+type Flip = { on: boolean; from: number; draft: FlipDraft; saved?: boolean };
 
 function EnvironmentSwitch({
   environment,
@@ -191,10 +197,20 @@ export default function FeaturesOverview({
     desiredStates: Record<string, boolean>;
     header: string;
   } | null>(null);
-  // Switches flipped but not yet saved, and the draft each was flipped on.
-  const [unsavedFlips, setUnsavedFlips] = useState<
-    Record<string, { on: boolean; version: number }>
-  >({});
+  // Switches flipped but not yet saved, the version each was flipped on, and
+  // the draft it goes to. One flipped on live stays, once saved, until the
+  // page has moved to that draft.
+  const [unsavedFlips, setUnsavedFlips] = useState<Record<string, Flip>>({});
+  // The draft being started from live, which further flips there join.
+  const startingDraft = useRef<FlipDraft | null>(null);
+  // What's on screen by the time a save finishes.
+  const shown = useRef<{ featureId: string; version: number } | null>(null);
+  useEffect(() => {
+    shown.current = { featureId: feature.id, version: revision.version };
+    return () => {
+      shown.current = null;
+    };
+  }, [feature.id, revision.version]);
   // One at a time: each save writes the draft's whole environment map, so two
   // at once would drop one.
   const flipQueue = useRef<Promise<void>>(Promise.resolve());
@@ -206,10 +222,11 @@ export default function FeaturesOverview({
   } | null>(null);
   useEffect(() => {
     setEnvError(null);
+    setUnsavedFlips((flips) => omitBy(flips, "saved"));
   }, [revision.version]);
   const { apiCall } = useAuth();
 
-  const { hasCommercialFeature } = useUser();
+  const { hasCommercialFeature, userId } = useUser();
 
   const { showFeatureUsage } = useFeatureUsage();
 
@@ -451,35 +468,83 @@ export default function FeaturesOverview({
   const liveEnabled = (envId: string) =>
     baseFeature.environmentSettings?.[envId]?.enabled ?? false;
 
-  // On a draft, a switch saves to it; on live, it asks which draft to use.
+  const ownDraft = findOwnDraft(revisionList, userId);
+  // Without draft rights, or room for another draft, a modal offers what's left.
+  const asksWhereToSave =
+    !canEditDrafts ||
+    (!isDraft &&
+      ownDraft === null &&
+      isAtDraftCap(revisionList, settings?.maxConcurrentDrafts));
+  const liveSwitchNote =
+    isDraft || asksWhereToSave
+      ? null
+      : ownDraft !== null
+        ? `Changes your draft, Revision ${ownDraft}`
+        : "Starts a new draft";
+
+  // On a draft, a switch saves to it; on live, to the user's own draft, or a
+  // new one, which the page then shows.
   // A stale switch can't conflict: whoever flipped it first flipped it the
   // same way. Any refusal is shown on the card.
   const toggleEnvironment = (envId: string, on: boolean) => {
     setEnvError(null);
-    if (!isDraft || !canEditDrafts) {
+    if (asksWhereToSave) {
       setKillSwitchTarget({
         desiredStates: { [envId]: on },
         header: `${on ? "Enable" : "Disable"} ${envId}`,
       });
       return;
     }
-    const flip = { on, version: revision.version };
+    let draft: FlipDraft;
+    if (isDraft) {
+      draft = { version: revision.version };
+    } else if (startingDraft.current) {
+      draft = startingDraft.current;
+    } else {
+      draft = { version: ownDraft };
+      if (ownDraft === null) startingDraft.current = draft;
+      else setVersion(ownDraft);
+    }
+    const flip: Flip = { on, from: revision.version, draft };
     setUnsavedFlips((flips) => ({ ...flips, [envId]: flip }));
+    // Unless it's been flipped again since.
+    const settle = (saved: boolean) =>
+      setUnsavedFlips((flips) => {
+        if (flips[envId] !== flip) return flips;
+        return saved && !isDraft && shown.current?.version === flip.from
+          ? { ...flips, [envId]: { ...flip, saved } }
+          : omit(flips, envId);
+      });
     const save = async () => {
+      const startsDraft = draft.version === null;
       try {
-        await apiCall(`/feature/${feature.id}/toggle`, {
-          method: "POST",
-          body: JSON.stringify({
-            environments: { [envId]: on },
-            draftVersion: flip.version,
-          }),
-        });
+        const res = await apiCall<{ draftVersion?: number }>(
+          `/feature/${feature.id}/toggle`,
+          {
+            method: "POST",
+            body: JSON.stringify({
+              environments: { [envId]: on },
+              ...(startsDraft
+                ? { forceNewDraft: true }
+                : { draftVersion: draft.version }),
+            }),
+          },
+        );
         track("Feature Environment Toggle", {
           entity_id_hash: entityTrackingHash(feature.id),
           environments: { [envId]: on },
           autoPublish: false,
         });
+        if (startsDraft) draft.version = res.draftVersion ?? null;
         await mutate();
+        if (
+          startsDraft &&
+          draft.version !== null &&
+          shown.current?.featureId === feature.id
+        ) {
+          setVersion(draft.version);
+        }
+        settle(draft.version !== null);
       } catch (e) {
         setEnvError({
           envId,
@@ -488,11 +553,11 @@ export default function FeaturesOverview({
         });
         // The draft may have been published, discarded or locked meanwhile.
         await mutate();
+        settle(false);
       } finally {
-        // Unless it's been flipped again since.
-        setUnsavedFlips((flips) =>
-          flips[envId] === flip ? omit(flips, envId) : flips,
-        );
+        if (startsDraft && startingDraft.current === draft) {
+          startingDraft.current = null;
+        }
       }
     };
     flipQueue.current = flipQueue.current.then(save, save);
@@ -1048,12 +1113,15 @@ export default function FeaturesOverview({
               renderToggle={(envId) => {
                 const flip = unsavedFlips[envId];
                 const enabled =
-                  flip?.version === currentVersion
+                  flip &&
+                  (flip.from === currentVersion ||
+                    (!flip.saved && flip.draft.version === currentVersion))
                     ? flip.on
                     : (feature.environmentSettings?.[envId]?.enabled ?? false);
                 const blocked = envBlockedReason(envId);
+                const note = blocked ?? liveSwitchNote;
                 return showsControls && canChangeEnvironments ? (
-                  <UITooltip content={blocked} enabled={!!blocked}>
+                  <UITooltip content={note} enabled={!!note}>
                     {/* A DOM trigger, which the switch component isn't; and
                         focusable while the switch is disabled, so the reason
                         reaches the keyboard too. */}

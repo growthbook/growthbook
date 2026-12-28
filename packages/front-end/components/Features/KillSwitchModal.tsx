@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { FeatureInterface } from "shared/types/feature";
 import { MinimalFeatureRevisionInterface } from "shared/types/feature-revision";
-import { isActiveDraftStatus, eventUserPersonId } from "shared/validators";
 import {
   liveRevisionFromFeature,
   buildEffectiveDraft,
@@ -15,6 +14,11 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import { getKillSwitchGatedEnvs, useEnvironments } from "@/services/features";
 import track, { entityTrackingHash } from "@/services/track";
+import {
+  findOwnDraft,
+  isAtDraftCap,
+  useDefaultDraft,
+} from "@/hooks/useDefaultDraft";
 import { useFeatureRevisions } from "@/hooks/useFeatureRevisions";
 import DraftSelectorForChanges, {
   DraftMode,
@@ -60,29 +64,23 @@ export default function KillSwitchModal({
     "feature",
   );
 
-  const activeDrafts = useMemo(
-    () => revisionList.filter((r) => isActiveDraftStatus(r.status)),
-    [revisionList],
-  );
-
-  const viewingActiveDraft = activeDrafts.some(
-    (r) => r.version === currentVersion,
-  );
-
-  const defaultDraft = useMemo((): number | null => {
-    if (activeDrafts.find((r) => r.version === currentVersion))
-      return currentVersion;
-    const byMe = activeDrafts.find(
-      (r) => eventUserPersonId(r.createdBy ?? null) === userId,
-    );
-    if (byMe) return byMe.version;
-    return activeDrafts[0]?.version ?? null;
-  }, [activeDrafts, currentVersion, userId]);
+  // The draft on screen, else the user's own, else the latest anyone touched.
+  const latestDraft = useDefaultDraft(revisionList);
+  const ownDraft =
+    latestDraft === currentVersion
+      ? currentVersion
+      : findOwnDraft(revisionList, userId);
+  const defaultDraft = ownDraft ?? latestDraft;
 
   const canDraft = permissionsUtil.canEditFeatureDrafts(liveDoc);
   let defaultMode: DraftMode = "new";
   if (!canDraft) defaultMode = "publish";
-  else if (viewingActiveDraft) defaultMode = "existing";
+  else if (
+    ownDraft !== null ||
+    (latestDraft !== null &&
+      isAtDraftCap(revisionList, settings?.maxConcurrentDrafts))
+  )
+    defaultMode = "existing";
   const [mode, setMode] = useState<DraftMode>(defaultMode);
   const [selectedDraft, setSelectedDraft] = useState<number | null>(
     defaultDraft,
