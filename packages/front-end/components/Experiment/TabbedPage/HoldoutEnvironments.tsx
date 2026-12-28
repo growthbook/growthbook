@@ -10,7 +10,7 @@ export default function HoldoutEnvironments({
   editEnvironments,
 }: {
   environments: Record<string, FeatureEnvironment>;
-  editEnvironments: () => void;
+  editEnvironments: (() => void) | null;
 }) {
   return (
     <Frame>
@@ -19,9 +19,11 @@ export default function HoldoutEnvironments({
           Included Environments
         </Heading>
         <div className="flex-1" />
-        <Link onClick={editEnvironments}>
-          <Text weight="semibold">Edit</Text>
-        </Link>
+        {editEnvironments ? (
+          <Link onClick={editEnvironments}>
+            <Text weight="semibold">Edit</Text>
+          </Link>
+        ) : null}
       </div>
       <div>{getEnabledHoldoutEnvironments(environments).join(", ")}</div>
     </Frame>

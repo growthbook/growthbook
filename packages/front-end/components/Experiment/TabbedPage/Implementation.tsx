@@ -72,6 +72,7 @@ import type { AnalysisFormFocus } from "@/components/Experiment/AnalysisForm";
 import QaOverridesSection from "@/components/Experiment/QaOverrides/QaOverridesSection";
 import QaExposureLogs from "@/components/Experiment/QaOverrides/QaExposureLogs";
 import { SCROLL_MARGIN_UNDER_TABS } from "@/components/Layout/constants";
+import useCanChangeHoldoutServing from "@/hooks/useCanChangeHoldoutServing";
 import HoldoutEnvironments from "./HoldoutEnvironments";
 import {
   FlagEnvironmentsDraft,
@@ -301,6 +302,10 @@ export default function Implementation({
   };
   const { canEdit: canEditExperiment } = useExperimentEditing(experiment);
   const canEdit = canEditExperiment && !disableEditing;
+  const canChangeHoldoutServing = useCanChangeHoldoutServing(
+    experiment,
+    holdout,
+  );
   const { hasCommercialFeature } = useUser();
   const unscheduledDraft =
     experiment.status === "draft" && !experiment.nextScheduledStatusUpdate;
@@ -614,7 +619,11 @@ export default function Implementation({
         ) : null}
         {isHoldout && holdout ? (
           <HoldoutEnvironments
-            editEnvironments={() => setShowEditEnvironmentsModal(true)}
+            editEnvironments={
+              canChangeHoldoutServing
+                ? () => setShowEditEnvironmentsModal(true)
+                : null
+            }
             environments={holdout.environmentSettings ?? {}}
           />
         ) : null}

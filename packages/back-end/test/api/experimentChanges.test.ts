@@ -1,10 +1,14 @@
+import pick from "lodash/pick";
 import mongoose from "mongoose";
 import request from "supertest";
 import type { Request, Response } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
 import type { ApiKeyInterface } from "shared/types/apikey";
 import type { AuditInterfaceInput } from "shared/types/audit";
-import type { ExperimentChangesBody } from "shared/validators";
+import {
+  HOLDOUT_API_TARGETING_UPDATE_FIELDS,
+  type ExperimentChangesBody,
+} from "shared/validators";
 import {
   autoMerge,
   fillRevisionFromFeature,
@@ -1343,6 +1347,51 @@ describe("applyExperimentChanges", () => {
         // Nothing is pending now, so clearing again changes nothing.
         expect((await clearOverRest("staging")).status).toBe(200);
       });
+
+      it.each([
+        { state: "running", status: "running", holdout: {} },
+        { state: "scheduled", status: "draft", holdout: pendingStart },
+      ])(
+        "accepts a $state holdout's own values sent back, but not new ones",
+        async ({ status, holdout }) => {
+          await seed({ withDraft: false });
+          await seedHoldout(holdout);
+          await setExperiment({ status });
+          limitedTo(["staging"]);
+          setReqContext(context);
+          const url = "/api/v1/holdouts/hld_changes";
+          const put = (body: Record<string, unknown>) =>
+            request(app).put(url).send(body).set("Authorization", "Bearer foo");
+
+          const { body } = await request(app)
+            .get(url)
+            .set("Authorization", "Bearer foo");
+          const current = pick(body.holdout, [
+            "projects",
+            "environments",
+            "archived",
+            ...HOLDOUT_API_TARGETING_UPDATE_FIELDS,
+          ]);
+          expect(current).toMatchObject({
+            environments: { production: { enabled: true } },
+            archived: false,
+            targetingCondition: expect.any(String),
+            holdoutSize: expect.any(Number),
+          });
+          expect((await put({ ...current, name: "Renamed" })).status).toBe(200);
+          expect((await storedExperiment()).name).toBe("Renamed");
+
+          for (const change of [
+            { environments: { production: { enabled: false } } },
+            { environments: {} },
+            { archived: true },
+            { targetingCondition: US },
+            { hashAttribute: "deviceId" },
+          ]) {
+            expect((await put({ ...current, ...change })).status).toBe(403);
+          }
+        },
+      );
 
       it("refuses to delete a running holdout", async () => {
         await seed({ withDraft: false });

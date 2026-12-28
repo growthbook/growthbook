@@ -19,7 +19,6 @@ import {
   apiHoldoutActionReturn,
   apiHoldoutActionValidator,
   apiUpdateHoldoutBody,
-  HOLDOUT_API_TARGETING_UPDATE_FIELDS,
   HoldoutInterface,
   holdoutValidator,
 } from "shared/validators";
@@ -60,6 +59,7 @@ import {
   assertCanRunHoldoutEnvironments,
   assertCanUpdateHoldout,
   isHoldoutScheduleChange,
+  isHoldoutTargetingChange,
   assertValidHoldoutSchedule,
   createHoldoutWithExperiment,
   normalizeHoldoutScheduleUpdates,
@@ -567,14 +567,13 @@ export class HoldoutModel extends BaseClass {
       requestedEnabledEnvironments: body.environments
         ? getEnabledHoldoutEnvironments(body.environments)
         : undefined,
-      isTargetingChange: HOLDOUT_API_TARGETING_UPDATE_FIELDS.some(
-        (field) => body[field] !== undefined,
-      ),
+      isTargetingChange: isHoldoutTargetingChange(experiment, body),
       isScheduleChange: isHoldoutScheduleChange(
         holdout,
         body.statusUpdateSchedule,
       ),
-      isArchiveChange: body.archived !== undefined,
+      isArchiveChange:
+        body.archived !== undefined && body.archived !== !!experiment.archived,
       isRunning: experiment.status === "running",
     });
 

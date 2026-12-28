@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from "uuid";
 import isEqual from "lodash/isEqual";
 import pick from "lodash/pick";
+import xor from "lodash/xor";
 import { getValidDate } from "shared/dates";
 import {
   getActivePhase,
@@ -17,6 +18,7 @@ import {
   HoldoutSizes,
   holdoutSizesToPhase,
   HoldoutStage,
+  isHoldoutLive,
   isSameHoldoutSizes,
   validateCondition,
   getHoldoutLinkBlocker,
@@ -133,6 +135,31 @@ export function isHoldoutScheduleChange(
     : scheduleInput !== undefined;
 }
 
+type HoldoutTargeting = Required<
+  Pick<
+    ApiUpdateHoldoutBody,
+    (typeof HOLDOUT_API_TARGETING_UPDATE_FIELDS)[number]
+  >
+>;
+
+export function isHoldoutTargetingChange(
+  experiment: ExperimentInterface,
+  body: Partial<HoldoutTargeting>,
+): boolean {
+  return experiment.phases.some((phase) => {
+    const stored: HoldoutTargeting = {
+      ...getHoldoutSizes(phase),
+      hashAttribute: experiment.hashAttribute,
+      targetingCondition: phase.condition ?? "",
+      savedGroupTargeting: phase.savedGroups ?? [],
+    };
+    return HOLDOUT_API_TARGETING_UPDATE_FIELDS.some(
+      (field) =>
+        body[field] !== undefined && !isEqual(body[field], stored[field]),
+    );
+  });
+}
+
 /**
  * Shared by the REST and UI update paths so the two cannot drift. Update
  * permission is always required, on the destination scope when the Holdout is
@@ -170,14 +197,18 @@ export function assertCanUpdateHoldout(
     context.permissions.throwPermissionError();
   }
 
-  const isEnvironmentChange = requestedEnabledEnvironments !== undefined;
+  const currentEnvironments = getEnabledHoldoutEnvironments(
+    holdout.environmentSettings,
+  );
+  const isEnvironmentChange =
+    requestedEnabledEnvironments !== undefined &&
+    xor(requestedEnabledEnvironments, currentEnvironments).length > 0;
   const isProjectChange =
     updatedProjects !== undefined &&
     !isEqual(updatedProjects, holdout.projects);
-  const isLive = isRunning || !!holdout.nextScheduledStatusUpdate;
   const requiresRunPermission =
     isScheduleChange ||
-    (isLive &&
+    (isHoldoutLive(holdout, isRunning) &&
       (isTargetingChange ||
         isEnvironmentChange ||
         isProjectChange ||
@@ -185,10 +216,7 @@ export function assertCanUpdateHoldout(
   if (!requiresRunPermission) return;
 
   const enabledEnvironments = Array.from(
-    new Set([
-      ...getEnabledHoldoutEnvironments(holdout.environmentSettings),
-      ...(requestedEnabledEnvironments ?? []),
-    ]),
+    new Set([...currentEnvironments, ...(requestedEnabledEnvironments ?? [])]),
   );
   for (const projects of [holdout.projects, updatedProjects]) {
     if (!projects) continue;

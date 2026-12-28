@@ -62,6 +62,7 @@ import SelectField from "@/components/Forms/SelectField";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import HelperText from "@/ui/HelperText";
 import { useRunningExperimentStatus } from "@/hooks/useExperimentStatusIndicator";
+import useCanChangeHoldoutServing from "@/hooks/useCanChangeHoldoutServing";
 import StartHoldoutModal from "@/components/Experiment/TabbedPage/StartHoldoutModal";
 import PhaseSelector from "@/components/Experiment/PhaseSelector";
 import TemplateForm from "@/components/Experiment/Templates/TemplateForm";
@@ -364,9 +365,13 @@ export default function ExperimentHeader({
   );
 
   const { hasUpdatePermissions, canRunExperiment } = start;
+  const canChangeHoldoutServing = useCanChangeHoldoutServing(
+    experiment,
+    holdout,
+  );
   const canDeleteExperiment = !holdout
     ? permissionsUtil.canDeleteExperiment(experiment)
-    : permissionsUtil.canDeleteHoldout(holdout);
+    : permissionsUtil.canDeleteHoldout(holdout) && canChangeHoldoutServing;
   const canEditExperiment = !experiment.archived && hasUpdatePermissions;
   const renameExperiment = async (name: string) => {
     await apiCall(`/experiment/${experiment.id}`, {

@@ -27,6 +27,7 @@ import {
   todoTitle,
 } from "@/components/PreLaunchChecklist/PreLaunchChecklist";
 import Metadata from "@/ui/Metadata";
+import useCanChangeHoldoutServing from "@/hooks/useCanChangeHoldoutServing";
 import { headerDates } from "./statusSchedule";
 
 export interface Props {
@@ -53,6 +54,10 @@ export default function ExperimentDetailsPanel({
   // Editors can't open over the page's unsaved edits; their buttons say why.
   const editsBlocked = useEditsBlockedReason();
   const { canEdit } = useExperimentEditing(experiment, disableEditing, holdout);
+  const canChangeHoldoutServing = useCanChangeHoldoutServing(
+    experiment,
+    holdout,
+  );
   const [infoSection, setInfoSection] = useState<InfoSection | null>(null);
   const [customFieldId, setCustomFieldId] = useState<string | null>(null);
   const editSection = (section: InfoSection, fieldId: string | null = null) => {
@@ -77,6 +82,7 @@ export default function ExperimentDetailsPanel({
     ) {
       return null;
     }
+    if (field === "project" && holdout && !canChangeHoldoutServing) return null;
     return pencil(SECTION_HEADERS[field], () => editSection(field));
   };
   const { active: checklistActive, checklistItemsRemaining } =
