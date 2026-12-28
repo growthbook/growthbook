@@ -159,6 +159,29 @@ describe("dispatchInternal", () => {
     });
   });
 
+  it("keeps a query string written into the path, letting explicit query win", async () => {
+    let received: unknown;
+    _setRoutesForTests([
+      makeRoute("get", "/things", (req) => {
+        received = req.query;
+        return { ok: true };
+      }),
+    ]);
+
+    const result = await dispatchInternal(makeCtx(), {
+      method: "GET",
+      path: "/api/v1/things?q=create%20SDK%20connection&tag=a&tag=b&limit=5",
+      query: { limit: "8" },
+    });
+
+    expect(result.status).toBe(200);
+    expect(received).toEqual({
+      q: "create SDK connection",
+      tag: ["a", "b"],
+      limit: "8",
+    });
+  });
+
   it("translates a thrown handler error into a 400 (matching the REST wrapper)", async () => {
     _setRoutesForTests([
       makeRoute("get", "/boom", () => {
@@ -440,18 +463,21 @@ describe("dispatchInternal", () => {
     expect(seen).toEqual([false, false]);
   });
 
-  it("ignores a query string included in the path itself", async () => {
+  it("merges a query string included in the path with the explicit query", async () => {
     _setRoutesForTests([
       makeRoute("get", "/things", (req) => ({ q: req.query })),
     ]);
 
     const result = await dispatchInternal(makeCtx(), {
       method: "GET",
-      path: "/api/v1/things?ignored=true",
+      path: "/api/v1/things?fromPath=true",
       query: { sort: "name" },
     });
 
-    expect(result).toEqual({ status: 200, body: { q: { sort: "name" } } });
+    expect(result).toEqual({
+      status: 200,
+      body: { q: { fromPath: "true", sort: "name" } },
+    });
   });
 
   it("treats a disabled route as an unknown endpoint", async () => {
