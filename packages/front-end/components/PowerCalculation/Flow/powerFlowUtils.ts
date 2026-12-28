@@ -154,6 +154,8 @@ export function parseDraft(
   invalidEffectSizes: string[];
   coverageError: string | null;
   weightsError: string | null;
+  /** Indexes of the variation fields the weights error is about. */
+  invalidWeights: number[];
 } {
   const body: UpdatePowerCalculationBody = {};
 
@@ -191,10 +193,17 @@ export function parseDraft(
   let weightsError: string | null = null;
   const parsedWeights = draft.weights.map(parseNumberInput);
   const total = parsedWeights.reduce<number>((sum, w) => sum + (w ?? 0), 0);
-  if (parsedWeights.some((w) => w === null || w <= 0)) {
-    weightsError = "Every variation needs a share of traffic above 0%.";
+  let invalidWeights: number[] = [];
+  const outOfRange = parsedWeights.flatMap((w, i) =>
+    w === null || w <= 0 || w >= 100 ? [i] : [],
+  );
+  if (outOfRange.length) {
+    weightsError =
+      "Every variation needs a share of traffic above 0% and below 100%.";
+    invalidWeights = outOfRange;
   } else if (Math.abs(total - 100) > 0.1) {
     weightsError = `Variations add up to ${+total.toFixed(2)}%. They must add up to 100%.`;
+    invalidWeights = parsedWeights.map((_, i) => i);
   } else {
     const next = parsedWeights.map((w) => (w ?? 0) / 100);
     const changed =
@@ -212,6 +221,7 @@ export function parseDraft(
     invalidEffectSizes,
     coverageError,
     weightsError,
+    invalidWeights,
   };
 }
 
@@ -219,10 +229,12 @@ export type OutOfSyncRow = {
   setting: string;
   analysis: string;
   experiment: string;
-  resolve: "experiment" | "rerun";
+  // How it is brought back in line: by changing the experiment (or resetting
+  // to it), by running the queries again, or by choosing other inputs.
+  resolve: "experiment" | "rerun" | "inputs";
 };
 
-const formatSplit = (weights: number[]) =>
+export const formatSplit = (weights: number[]) =>
   weights.map((w) => Math.round(w * 100)).join(" / ");
 
 export function getOutOfSyncRows(
@@ -246,6 +258,14 @@ export function getOutOfSyncRows(
       analysis: String(metricCount),
       experiment: String(onExperiment),
       resolve: "rerun",
+    });
+  }
+  if (syncStatus.identifierMismatch) {
+    rows.push({
+      setting: "Identifier type",
+      analysis: syncStatus.identifierMismatch.analysis,
+      experiment: syncStatus.identifierMismatch.experiment,
+      resolve: "inputs",
     });
   }
   const phase = experiment.phases[experiment.phases.length - 1];
@@ -279,17 +299,29 @@ export function getOutOfSyncRows(
 export function describeOutOfSync(rows: OutOfSyncRow[]): {
   needsRerun: boolean;
   needsExperiment: boolean;
+  needsInputs: boolean;
   advice: string;
 } {
   const needsRerun = rows.some((r) => r.resolve === "rerun");
   const needsExperiment = rows.some((r) => r.resolve === "experiment");
-  const advice =
+  const needsInputs = rows.some((r) => r.resolve === "inputs");
+  const settingsAdvice =
     needsRerun && needsExperiment
       ? "Update the experiment to match, or re-run the analysis."
       : needsRerun
         ? "Re-run the analysis to include the new goal metrics."
-        : "Update the experiment to match, or reset these settings to the experiment's.";
-  return { needsRerun, needsExperiment, advice };
+        : needsExperiment
+          ? "Update the experiment to match, or reset these settings to the experiment's."
+          : "";
+  const inputsAdvice = needsInputs
+    ? "To measure the experiment's identifier type, open the analysis and select Edit inputs."
+    : "";
+  return {
+    needsRerun,
+    needsExperiment,
+    needsInputs,
+    advice: [settingsAdvice, inputsAdvice].filter(Boolean).join(" "),
+  };
 }
 
 export const hasOverrides = (

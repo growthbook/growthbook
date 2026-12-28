@@ -270,6 +270,9 @@ export type PowerSyncExperiment = {
   variationWeights: number[];
   coverage: number;
   targetMDEOverrides: { id: string; targetMDE?: number }[];
+  // The identifier type the experiment is analysed by. Unset when its
+  // assignment query cannot be found, which is then not compared.
+  identifierType?: string;
 };
 
 export type PowerSyncStatus = {
@@ -282,6 +285,9 @@ export type PowerSyncStatus = {
   variationCountDiffers: boolean;
   weightsDiffer: boolean;
   coverageDiffers: boolean;
+  // The population was measured per a different identifier type than the
+  // experiment is analysed by. Allowed, but the estimate counts other units.
+  identifierMismatch: { analysis: string; experiment: string } | null;
   // Target MDEs that Attach would write, for metrics still on the experiment.
   targetMDEChanges: { metricId: string; current?: number; next: number }[];
   // Every effect size already matches the experiment's target MDE.
@@ -291,7 +297,7 @@ export type PowerSyncStatus = {
 export function getPowerSyncStatus(
   calc: Pick<
     PowerCalculationInterface,
-    "metrics" | "variationWeights" | "coverage"
+    "metrics" | "variationWeights" | "coverage" | "population"
   >,
   experiment: PowerSyncExperiment,
 ): PowerSyncStatus {
@@ -310,6 +316,19 @@ export function getPowerSyncStatus(
     calc.variationWeights.some((w, i) =>
       numbersDiffer(w, experiment.variationWeights[i]),
     );
+
+  // Manual values were not measured per any identifier.
+  const analysisIdentifierType =
+    calc.population.type === "manual" ? undefined : calc.population.userIdType;
+  const identifierMismatch =
+    analysisIdentifierType &&
+    experiment.identifierType &&
+    analysisIdentifierType !== experiment.identifierType
+      ? {
+          analysis: analysisIdentifierType,
+          experiment: experiment.identifierType,
+        }
+      : null;
 
   const targetMDEChanges: PowerSyncStatus["targetMDEChanges"] = [];
   calcIds.forEach((metricId) => {
@@ -334,6 +353,7 @@ export function getPowerSyncStatus(
     variationCountDiffers,
     weightsDiffer,
     coverageDiffers: numbersDiffer(calc.coverage, experiment.coverage),
+    identifierMismatch,
     targetMDEChanges,
     attached: calcIds.length > 0 && targetMDEChanges.length === 0,
   };
@@ -416,7 +436,7 @@ export function resolvePowerPopulation(
   { datasource, userIdType }: { datasource: string; userIdType: string },
 ): ResolvedPowerPopulation {
   const resolved = resolveSavedPopulation({
-    population: { populationId: "", unit: userIdType },
+    population: { unit: userIdType },
     savedPopulation,
     datasource,
   });

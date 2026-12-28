@@ -46,6 +46,11 @@
   text-align: right;
 }
 
+// A result that does not reflect what is typed in the settings.
+.staleResult {
+  opacity: 0.5;
+}
+
 // Focusable wrapper that makes a badge a tooltip trigger.
 .badgeTrigger {
   display: inline-flex;

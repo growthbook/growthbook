@@ -4,8 +4,13 @@ import {
   expandMetricGroups,
 } from "shared/experiments";
 import { PowerSyncExperiment } from "shared/power";
+import {
+  findExperimentExposureQuery,
+  resolveAnalysisIdentifierType,
+} from "shared/util";
 import { ExperimentInterface } from "shared/types/experiment";
 import { ReqContext } from "back-end/types/request";
+import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import { isPowerCalculationMetric } from "back-end/src/services/power";
 import { InvalidStatusError } from "back-end/src/util/errors";
@@ -51,6 +56,18 @@ export async function getPowerCalculationExperimentContext(
     );
   });
 
+  // Undefined when the Data Source or the assignment query cannot be read.
+  const datasource = experiment.datasource
+    ? await getDataSourceById(context, experiment.datasource)
+    : null;
+  const exposureQuery = findExperimentExposureQuery(datasource, experiment);
+  const identifierType = exposureQuery
+    ? resolveAnalysisIdentifierType(
+        exposureQuery,
+        experiment.exposureQueryIdentifierType,
+      ) || undefined
+    : undefined;
+
   const phase = experiment.phases?.[experiment.phases.length - 1];
   const variationCount = Math.max(experiment.variations?.length ?? 0, 2);
   const targetMDEOverrides =
@@ -74,9 +91,27 @@ export async function getPowerCalculationExperimentContext(
         : Array(variationCount).fill(1 / variationCount),
       coverage: phase?.coverage ?? 1,
       targetMDEOverrides,
+      ...(identifierType ? { identifierType } : {}),
     },
     defaultEffectSizes,
   };
+}
+
+/**
+ * Power here assumes units are randomized one by one, which a cluster
+ * experiment's are not. Checked where an analysis is created, run or
+ * attached; one made before the experiment became a cluster experiment can
+ * still be read and removed.
+ */
+export function assertNotClusterExperiment(
+  context: ReqContext,
+  experiment: Pick<ExperimentInterface, "isClusterExperiment">,
+) {
+  if (experiment.isClusterExperiment) {
+    context.throwBadRequestError(
+      "Power Calculations are unavailable for cluster experiments",
+    );
+  }
 }
 
 /**

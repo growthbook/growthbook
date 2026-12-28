@@ -22,6 +22,8 @@ import PowerResultTable from "./PowerResultTable";
 import PowerSettingsRail, { RAIL_WIDTH } from "./PowerSettingsRail";
 import {
   describeOutOfSync,
+  formatPercent,
+  formatSplit,
   getOutOfSyncRows,
   weeksToDays,
 } from "./powerFlowUtils";
@@ -63,6 +65,7 @@ export default function PowerResult({
     invalidEffectSizes,
     coverageError,
     weightsError,
+    invalidWeights,
     pendingChanges,
     invalidEdits,
     results,
@@ -71,7 +74,14 @@ export default function PowerResult({
   } = useRailDraft(calc, update, setError);
 
   const outOfSync = getOutOfSyncRows(syncStatus, calc, experiment);
-  const { needsRerun, needsExperiment } = describeOutOfSync(outOfSync);
+  const { needsRerun, needsExperiment, needsInputs } =
+    describeOutOfSync(outOfSync);
+  // An invalid setting is never applied, so the result is still the one for
+  // the stored value. Named here, as the rail shows what was typed.
+  const storedSettings = [
+    weightsError ? `a ${formatSplit(calc.variationWeights)} split` : "",
+    coverageError ? `${formatPercent(calc.coverage)} of traffic` : "",
+  ].filter(Boolean);
   const changes = syncStatus?.targetMDEChanges ?? [];
   const nothingToAttach = changes.length === 0;
   const attachVerb = changes.every((c) => c.current === undefined)
@@ -145,6 +155,7 @@ export default function PowerResult({
             invalidEffectSizes={invalidEffectSizes}
             coverageError={coverageError}
             weightsError={weightsError}
+            invalidWeights={invalidWeights}
             resetAll={resetAll}
           />
         </Box>
@@ -231,11 +242,24 @@ export default function PowerResult({
               {needsExperiment
                 ? " Attaching does not change traffic or variations; edit the experiment to match, or reset them here."
                 : ""}
+              {needsInputs
+                ? " The analysis counts a different unit than the experiment assigns; select Edit inputs to change its identifier type."
+                : ""}
+            </Callout>
+          ) : null}
+
+          {invalidEdits && results?.type === "success" ? (
+            <Callout status="warning">
+              This result is for the last valid settings
+              {storedSettings.length ? `: ${storedSettings.join(", ")}` : ""}.
+              Fix the highlighted settings to update it.
             </Callout>
           ) : null}
 
           {results?.type === "success" ? (
-            <PowerResultTable metrics={calc.metrics} results={results} />
+            <Box className={invalidEdits ? styles.staleResult : undefined}>
+              <PowerResultTable metrics={calc.metrics} results={results} />
+            </Box>
           ) : results ? (
             <Callout status="warning">{results.description}</Callout>
           ) : null}
@@ -243,7 +267,7 @@ export default function PowerResult({
           {error ? <Callout status="error">{error}</Callout> : null}
         </Flex>
       </Flex>
-      <Drawer.Footer justify="between" align="center">
+      <Drawer.Footer justify="between">
         <Box>
           {!editable || nothingToAttach ? null : attachBlockedReason ? (
             <Text size="sm" color="text-mid">

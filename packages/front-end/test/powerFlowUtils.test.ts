@@ -113,6 +113,21 @@ describe("powerFlowUtils", () => {
     expect(off.body.variationWeights).toBeUndefined();
   });
 
+  it("names the variation fields a weights error is about", () => {
+    // One share out of range: that field alone, whatever the total.
+    const over = parseDraft(calc, { ...toDraft(calc), weights: ["209", "50"] });
+    expect(over.weightsError).toMatch(/below 100%/);
+    expect(over.invalidWeights).toEqual([0]);
+    expect(over.edits.variationWeights).toEqual([0.5, 0.5]);
+
+    // A total that is off is no one field's fault.
+    const short = parseDraft(calc, { ...toDraft(calc), weights: ["10", "50"] });
+    expect(short.weightsError).toMatch(/add up to 60%/);
+    expect(short.invalidWeights).toEqual([0, 1]);
+
+    expect(parseDraft(calc, toDraft(calc)).invalidWeights).toEqual([]);
+  });
+
   it("reports an effect size or coverage that cannot be saved, keeping the stored one", () => {
     const valid = parseDraft(calc, toDraft(calc));
     expect(valid.invalidEffectSizes).toEqual([]);
@@ -189,6 +204,7 @@ describe("powerFlowUtils", () => {
       variationCountDiffers: false,
       weightsDiffer: false,
       coverageDiffers: false,
+      identifierMismatch: null,
       targetMDEChanges: [],
       attached: true,
     };
@@ -240,6 +256,36 @@ describe("powerFlowUtils", () => {
         resolve: "experiment",
       },
     ]);
+  });
+
+  it("lists an identifier type that differs, resolved through the inputs", () => {
+    const status = {
+      missingMetricIds: [],
+      extraMetricIds: [],
+      stale: false,
+      variationCountDiffers: false,
+      weightsDiffer: false,
+      coverageDiffers: false,
+      identifierMismatch: { analysis: "region_id", experiment: "user_id" },
+      targetMDEChanges: [],
+      attached: true,
+    };
+    const rows = getOutOfSyncRows(status, calc, { phases: [] });
+    expect(rows).toEqual([
+      {
+        setting: "Identifier type",
+        analysis: "region_id",
+        experiment: "user_id",
+        resolve: "inputs",
+      },
+    ]);
+    // Neither a re-run nor a reset to the experiment changes it.
+    expect(describeOutOfSync(rows)).toMatchObject({
+      needsRerun: false,
+      needsExperiment: false,
+      needsInputs: true,
+    });
+    expect(describeOutOfSync(rows).advice).toMatch(/Edit inputs/);
   });
 
   it("says how to resolve what differs", () => {

@@ -39,6 +39,7 @@ function PercentField({
   onBlur,
   disabled,
   invalid = false,
+  max,
 }: {
   // Names the field for assistive tech; the visible name is the Row's.
   label: string;
@@ -47,6 +48,7 @@ function PercentField({
   onBlur: () => void;
   disabled: boolean;
   invalid?: boolean;
+  max?: number;
 }) {
   return (
     <Box width={FIELD_WIDTH}>
@@ -54,6 +56,7 @@ function PercentField({
         aria-label={label}
         type="number"
         min={0}
+        max={max}
         step="any"
         value={value}
         disabled={disabled}
@@ -76,6 +79,7 @@ export default function PowerSettingsRail({
   invalidEffectSizes,
   coverageError,
   weightsError,
+  invalidWeights,
   resetAll,
 }: {
   calc: PowerCalculationInterface;
@@ -86,6 +90,7 @@ export default function PowerSettingsRail({
   invalidEffectSizes: string[];
   coverageError: string | null;
   weightsError: string | null;
+  invalidWeights: number[];
   resetAll: (() => void) | null;
 }) {
   const setWeights = (weights: string[], save = false) => {
@@ -176,6 +181,7 @@ export default function PowerSettingsRail({
             value={draft.coverage}
             disabled={disabled}
             invalid={!!coverageError}
+            max={100}
             onChange={(value) => setDraft({ ...draft, coverage: value })}
             onBlur={() => commit()}
           />
@@ -222,6 +228,8 @@ export default function PowerSettingsRail({
                 label={`Traffic to ${name}`}
                 value={weight}
                 disabled={disabled}
+                invalid={invalidWeights.includes(i)}
+                max={100}
                 onChange={(value) =>
                   setWeights(draft.weights.map((w, j) => (j === i ? value : w)))
                 }
@@ -231,7 +239,7 @@ export default function PowerSettingsRail({
           );
         })}
         {weightsError ? (
-          <HelperText status="warning">{weightsError}</HelperText>
+          <HelperText status="error">{weightsError}</HelperText>
         ) : null}
       </FlowCard>
     </Flex>

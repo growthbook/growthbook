@@ -3,6 +3,9 @@ import { DEFAULT_PROPER_PRIOR_STDDEV } from "shared/constants";
 import {
   ExperimentMetricInterface,
   getRowFilterViolations,
+  isFactMetric,
+  isFactMetricJoinable,
+  isMetricJoinable,
 } from "shared/experiments";
 import {
   mergePowerCalculationOverrides,
@@ -465,6 +468,36 @@ export async function buildPowerCalculationSettings(
       !isEqual(existing.population, population) ||
       existing.datasourceId !== datasourceId ||
       metricIds.some((id) => !(id in (existing.measured?.metrics ?? {}))));
+
+  // The queries count each metric per unit of the population's identifier
+  // type, so every metric must have it or reach it through an identifier
+  // join. Checked before a run, to name the metrics in place of the query
+  // builder's error.
+  if (needsRun && datasourceId) {
+    const datasource = await getDataSourceById(context, datasourceId);
+    const unjoinable = metricIds
+      .map((id) => metricMap.get(id))
+      .filter((metric): metric is ExperimentMetricInterface => !!metric)
+      .filter((metric) =>
+        isFactMetric(metric)
+          ? !isFactMetricJoinable(
+              metric,
+              population.userIdType,
+              (id) => factTableMap.get(id),
+              datasource?.settings,
+            )
+          : !isMetricJoinable(
+              metric.userIdTypes ?? [],
+              population.userIdType,
+              datasource?.settings,
+            ),
+      );
+    if (datasource && unjoinable.length) {
+      return context.throwBadRequestError(
+        `${unjoinable.map((m) => `"${m.name}"`).join(", ")} cannot be measured per "${population.userIdType}". Choose another identifier type, or add an identifier join for it to the Data Source.`,
+      );
+    }
+  }
 
   return { settings, needsRun, metricMap, factTableMap };
 }

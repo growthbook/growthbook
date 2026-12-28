@@ -1,13 +1,20 @@
 import { useMemo, useState } from "react";
 import { Box, Flex, Grid } from "@radix-ui/themes";
 import { useGrowthBook } from "@growthbook/growthbook-react";
-import { expandMetricGroups, quantileMetricType } from "shared/experiments";
+import {
+  expandMetricGroups,
+  isFactMetric,
+  isFactMetricJoinable,
+  isMetricJoinable,
+  quantileMetricType,
+} from "shared/experiments";
 import {
   POWER_CALCULATION_LOOKBACK_WEEKS,
   resolvePowerPopulation,
 } from "shared/power";
 import {
   exposureQueryFiltersByExperiment,
+  findExperimentExposureQuery,
   getExposureQueryIdentifierTypes,
   isProjectListValidForProject,
   resolveAnalysisIdentifierType,
@@ -22,6 +29,7 @@ import { useDefinitions } from "@/services/DefinitionsContext";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Heading from "@/ui/Heading";
+import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
 import Drawer from "@/ui/Drawer";
 import RadioGroup from "@/ui/RadioGroup";
@@ -56,8 +64,12 @@ export default function PowerPopulationSetup({
   run: (population: PowerCalculationPopulation) => Promise<void>;
   close: () => void;
 }) {
-  const { metricGroups, getDatasourceById, getExperimentMetricById } =
-    useDefinitions();
+  const {
+    metricGroups,
+    getDatasourceById,
+    getExperimentMetricById,
+    getFactTableById,
+  } = useDefinitions();
   const permissionsUtil = usePermissionsUtil();
   const { experiments } = useExperiments(experiment.project, false, "standard");
 
@@ -175,9 +187,20 @@ export default function PowerPopulationSetup({
       ? initialPopulation.userIdType
       : "",
   );
+  // What the experiment itself is analysed by. The population may be
+  // measured per another identifier type, so this is only the default.
+  const experimentIdType =
+    resolveAnalysisIdentifierType(
+      findExperimentExposureQuery(datasource, experiment) ?? undefined,
+      experiment.exposureQueryIdentifierType,
+    ) || "";
   const userIdType = identifierTypes.includes(chosenIdType)
     ? chosenIdType
-    : (identifierTypes[0] ?? "");
+    : identifierTypes.includes(experimentIdType)
+      ? experimentIdType
+      : (identifierTypes[0] ?? "");
+  const identifierDiffers =
+    !!userIdType && !!experimentIdType && userIdType !== experimentIdType;
 
   const population: PowerCalculationPopulation | null = (() => {
     if (!userIdType) return null;
@@ -215,6 +238,27 @@ export default function PowerPopulationSetup({
         .filter((m) => !!m),
     [experiment.goalMetrics, metricGroups, getExperimentMetricById],
   );
+  // Each metric is counted per unit of the chosen identifier type, so it
+  // must have that type or reach it through an identifier join. The server
+  // makes the same check.
+  const unjoinableMetrics = userIdType
+    ? goalMetrics.filter(
+        (m) =>
+          quantileMetricType(m) === "" &&
+          !(isFactMetric(m)
+            ? isFactMetricJoinable(
+                m,
+                userIdType,
+                getFactTableById,
+                datasource?.settings,
+              )
+            : isMetricJoinable(
+                m.userIdTypes ?? [],
+                userIdType,
+                datasource?.settings,
+              )),
+      )
+    : [];
 
   return (
     <>
@@ -367,6 +411,19 @@ export default function PowerPopulationSetup({
                 </SelectItem>
               ))}
             </Select>
+            {unjoinableMetrics.length ? (
+              <HelperText status="error">
+                {unjoinableMetrics.map((m) => m.name).join(", ")} cannot be
+                measured per {userIdType}. Choose another identifier type, or
+                add an identifier join for it to the Data Source.
+              </HelperText>
+            ) : identifierDiffers ? (
+              <HelperText status="warning">
+                This experiment assigns by {experimentIdType}. Traffic and
+                metric values will be measured per {userIdType}, so the estimate
+                may not match the experiment.
+              </HelperText>
+            ) : null}
           </Flex>
 
           <Box px="4" py="4" className={styles.shadedPanel}>
@@ -427,7 +484,7 @@ export default function PowerPopulationSetup({
           </Callout>
         ) : null}
       </Drawer.Body>
-      <Drawer.Footer justify="between" align="center">
+      <Drawer.Footer justify="between">
         <Box>
           {unsavedCount ? (
             <Text size="sm" color="text-mid">
@@ -442,7 +499,9 @@ export default function PowerPopulationSetup({
             Cancel
           </Button>
           <Button
-            disabled={!population || !canRunQueries}
+            disabled={
+              !population || !canRunQueries || unjoinableMetrics.length > 0
+            }
             setError={setError}
             onClick={async () => {
               setError(null);

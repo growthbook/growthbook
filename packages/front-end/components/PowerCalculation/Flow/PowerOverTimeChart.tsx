@@ -144,6 +144,17 @@ export default function PowerOverTimeChart({
           type: "category",
           boundaryGap: false,
           data: days.map(String),
+          // The tooltip's heading: the day and the units exposed by then.
+          axisPointer: {
+            label: {
+              formatter: ({ value }: { value: string | number }) => {
+                const users = results.weeks[days.indexOf(Number(value))]?.users;
+                return users === undefined
+                  ? `Day ${value}`
+                  : `Day ${value}: ${Math.round(users).toLocaleString()} units`;
+              },
+            },
+          },
           name: "Days of runtime",
           nameLocation: "middle",
           nameGap: 28,

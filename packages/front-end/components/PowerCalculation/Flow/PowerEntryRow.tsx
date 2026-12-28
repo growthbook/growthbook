@@ -153,7 +153,7 @@ export default function PowerEntryRow({
               "Calculating power…"
             ) : calc.status === "error" ? (
               <Tooltip content={calc.error || "The queries failed."}>
-                <span tabIndex={0}>The power analysis failed</span>
+                <span tabIndex={0}>Power analysis failed</span>
               </Tooltip>
             ) : resultError ? (
               <Tooltip content={resultError}>

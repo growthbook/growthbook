@@ -73,7 +73,18 @@ export default function PowerResultTable({
       <Table variant="surface" size="sm">
         <TableHeader>
           <TableRow>
-            <TableColumnHeader>Metric</TableColumnHeader>
+            <TableColumnHeader>
+              <Flex align="end" justify="between" gap="3">
+                <Box>Metric</Box>
+                {/* Names the two lines of each column's header. */}
+                <Flex direction="column" align="end">
+                  <Box>Day</Box>
+                  <Text size="sm" color="text-low" weight="regular">
+                    Units
+                  </Text>
+                </Flex>
+              </Flex>
+            </TableColumnHeader>
             {results.weeks.map((week, i) => (
               <TableColumnHeader
                 key={i}

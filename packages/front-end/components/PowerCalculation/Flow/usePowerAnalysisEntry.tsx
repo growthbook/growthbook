@@ -116,11 +116,14 @@ export default function usePowerAnalysisEntry({
     const metric = getExperimentMetricById(id);
     return !!metric && quantileMetricType(metric) === "";
   });
-  const blockedReason = !experiment.datasource
-    ? "Select a Data Source to estimate how long this needs to run"
-    : !hasGoalMetrics
-      ? "Add goal metrics to estimate how long this needs to run"
-      : null;
+  // The estimate assumes units are randomized one by one.
+  const blockedReason = experiment.isClusterExperiment
+    ? "Power analysis unavailable for cluster experiments"
+    : !experiment.datasource
+      ? "Select a Data Source to estimate how long this needs to run"
+      : !hasGoalMetrics
+        ? "Add goal metrics to estimate how long this needs to run"
+        : null;
 
   const outOfSync = calc ? getOutOfSyncRows(syncStatus, calc, experiment) : [];
   const phase = experiment.phases[experiment.phases.length - 1];

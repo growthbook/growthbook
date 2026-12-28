@@ -23,6 +23,7 @@ import { getMetricMap } from "back-end/src/models/MetricModel";
 import { POWER_CALCULATION_EXPERIMENT_INDEX } from "back-end/src/models/PowerCalculationModel";
 import {
   assertCanEditLinkedCalculation,
+  assertNotClusterExperiment,
   getPowerCalculationExperimentContext,
   PowerCalculationExperimentContext,
 } from "back-end/src/services/powerCalculationExperiment";
@@ -278,6 +279,7 @@ export const postPowerCalculation = async (
   );
   if (experimentContext) {
     assertCanEditLinkedCalculation(context, experimentContext.experiment);
+    assertNotClusterExperiment(context, experimentContext.experiment);
   }
 
   // An experiment has at most one calculation: posting again replaces it.
@@ -434,6 +436,9 @@ export const postPowerCalculationRefresh = async (
     context,
     existing,
   );
+  if (experimentContext) {
+    assertNotClusterExperiment(context, experimentContext.experiment);
+  }
 
   // An empty update picks up the experiment's current goal metrics and the
   // current stats settings before the queries run again.
@@ -479,6 +484,7 @@ export const postPowerCalculationAttach = async (
     );
   }
 
+  assertNotClusterExperiment(context, experimentContext.experiment);
   const { experiment, sync } = experimentContext;
   await writeExperimentTargetMDEs(req, context, experiment, {
     decisionFrameworkSettings: {

@@ -381,6 +381,31 @@ describe("getPowerSyncStatus", () => {
     });
   });
 
+  it("reports a population measured per another identifier type", () => {
+    expect(
+      getPowerSyncStatus(settings(), {
+        ...experiment,
+        identifierType: "user_id",
+      }).identifierMismatch,
+    ).toBeNull();
+    expect(
+      getPowerSyncStatus(settings(), {
+        ...experiment,
+        identifierType: "region_id",
+      }).identifierMismatch,
+    ).toEqual({ analysis: "user_id", experiment: "region_id" });
+    // Nothing to compare: the experiment's is unknown, or values were typed in.
+    expect(
+      getPowerSyncStatus(settings(), experiment).identifierMismatch,
+    ).toBeNull();
+    expect(
+      getPowerSyncStatus(settings({ population: { type: "manual" } }), {
+        ...experiment,
+        identifierType: "region_id",
+      }).identifierMismatch,
+    ).toBeNull();
+  });
+
   it("merges effect sizes into the experiment's overrides", () => {
     expect(
       getAttachedTargetMDEOverrides(settings(), {

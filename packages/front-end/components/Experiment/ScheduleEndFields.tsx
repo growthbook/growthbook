@@ -8,12 +8,14 @@ import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 import { EndMode, isDataDrivenEnd, ScheduleEnd } from "./scheduleForm";
 
+// Manually is the default and stays last: the options that plan an end come
+// first.
 const END_OPTIONS: { value: EndMode; label: string }[] = [
-  { value: "manual", label: "Manually" },
   { value: "after", label: "After a number of days" },
   { value: "on-date", label: "On a specific date" },
   { value: "sample-size", label: "After a sample size" },
   { value: "powered", label: "When fully powered" },
+  { value: "manual", label: "Manually" },
 ];
 
 // Whole numbers from 1; anything else leaves the field empty.
