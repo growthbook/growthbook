@@ -229,6 +229,16 @@ def get_metric_dfs(
     dimension_column_name = (
         "" if not dimension else get_dimension_column_name(dimension)
     )
+    # Some warehouses (e.g. Snowflake, Postgres) return unquoted aliases in lowercase
+    if dimension_column_name not in rows.columns:
+        dimension_column_name = next(
+            (
+                col
+                for col in rows.columns
+                if col.lower() == dimension_column_name.lower()
+            ),
+            dimension_column_name,
+        )
 
     if post_stratify:
         precomputed_dimension_df = rows.filter(like="dim_exp_")
