@@ -451,7 +451,7 @@ export default {
   },
   python: {
     name: "Python SDK",
-    version: "4.1.1",
+    version: "4.1.2",
     github: "https://github.com/growthbook/growthbook-python",
     examples: [],
     packageRepos: [
@@ -726,7 +726,7 @@ export default {
   },
   csharp: {
     name: "C# SDK",
-    version: "2.2.0",
+    version: "2.2.1",
     github: "https://github.com/growthbook/growthbook-c-sharp",
     examples: [
       {
