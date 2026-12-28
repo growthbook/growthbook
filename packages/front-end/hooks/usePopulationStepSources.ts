@@ -67,24 +67,32 @@ export function useExperimentStepSources(
   steps: SavedExperimentExposurePopulationStep[],
 ) {
   const needed = getExperimentIds(steps).length > 0;
-  const { experiments, loading, error, mutateExperiments } = useExperiments(
-    undefined,
-    true,
-    "standard",
-    { enabled: needed },
-  );
-  const status: ExperimentStepSourcesStatus = !needed
-    ? "notNeeded"
-    : error
-      ? "failed"
-      : loading
-        ? "loading"
-        : "ready";
+  const { experimentsMap, hasLoaded, error, mutateExperiments } =
+    useExperiments(undefined, true, "standard", { enabled: needed });
 
   return {
     getExperiment: (id: string): PopulationRuleExperiment | null =>
-      experiments.find((experiment) => experiment.id === id) ?? null,
-    status,
+      experimentsMap.get(id) ?? null,
+    status: getExperimentStepSourcesStatus({
+      needed,
+      hasLoaded,
+      failed: Boolean(error),
+    }),
     retry: () => void mutateExperiments(),
   };
+}
+
+/** Experiments from an earlier request stay usable when a refresh fails. */
+export function getExperimentStepSourcesStatus({
+  needed,
+  hasLoaded,
+  failed,
+}: {
+  needed: boolean;
+  hasLoaded: boolean;
+  failed: boolean;
+}): ExperimentStepSourcesStatus {
+  if (!needed) return "notNeeded";
+  if (hasLoaded) return "ready";
+  return failed ? "failed" : "loading";
 }
