@@ -1,7 +1,7 @@
 import { ReactElement, ReactNode } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import Tooltip from "@/components/Tooltip/Tooltip";
-import ValueDisplay from "@/components/Features/ValueDisplay";
+import ValueDisplay, { BooleanDot } from "@/components/Features/ValueDisplay";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import Text from "@/ui/Text";
 import { PrerequisiteStateResult } from "@/hooks/usePrerequisiteStates";
@@ -14,9 +14,12 @@ function EvaluatedValue({ value }: { value: boolean | null }) {
     return <ValueDisplay value={String(value)} type="boolean" />;
   }
   return (
-    <Text mono weight="semibold">
-      null
-    </Text>
+    <Flex display="inline-flex" align="center" style={{ gap: 6 }}>
+      <BooleanDot fill="empty" />
+      <Text mono weight="semibold" color="text-low">
+        null
+      </Text>
+    </Flex>
   );
 }
 
