@@ -1,3 +1,4 @@
+import omit from "lodash/omit";
 import { v4 as uuidv4 } from "uuid";
 import isEqual from "lodash/isEqual";
 import pick from "lodash/pick";
@@ -656,6 +657,7 @@ async function rollbackExperimentAfterHoldoutFailure(
       context,
       experiment,
       changes: revertChanges,
+      restoredPhases: revertChanges.phases,
     });
     return true;
   } catch (revertError) {
@@ -1235,7 +1237,8 @@ export async function setHoldoutStage(
       }
       const analysisStartDate = phases[1]?.lookbackStartDate ?? new Date();
       phases[1] = {
-        ...phases[0],
+        ...omit(phases[0], "key"),
+        ...(phases[1]?.key && { key: phases[1].key }),
         lookbackStartDate: analysisStartDate,
         dateEnded: undefined,
         name: "Analysis",

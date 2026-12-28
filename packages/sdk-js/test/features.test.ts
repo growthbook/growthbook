@@ -963,3 +963,72 @@ describe("features", () => {
     expect(run(false)).toEqual([]);
   });
 });
+
+describe("phaseKey", () => {
+  it("is sent with Experiment Viewed and Feature Evaluated events", () => {
+    const eventLogger = jest.fn();
+    const gb = new GrowthBook({
+      attributes: { id: "1" },
+      eventLogger,
+      features: {
+        feature: {
+          defaultValue: 0,
+          rules: [
+            {
+              key: "exp",
+              variations: [0, 1],
+              phase: "1",
+              phaseKey: "ph_abc",
+            },
+          ],
+        },
+      },
+    });
+
+    gb.evalFeature("feature");
+
+    expect(eventLogger).toHaveBeenCalledWith(
+      "Experiment Viewed",
+      expect.objectContaining({ experimentId: "exp", phaseKey: "ph_abc" }),
+      expect.anything(),
+    );
+    expect(eventLogger).toHaveBeenCalledWith(
+      "Feature Evaluated",
+      expect.objectContaining({ feature: "feature", phaseKey: "ph_abc" }),
+      expect.anything(),
+    );
+    gb.destroy();
+  });
+});
+
+describe("phaseKey dedupe", () => {
+  it("sends both events again when the phase changes", async () => {
+    const eventLogger = jest.fn();
+    const payload = (phaseKey: string) => ({
+      feature: {
+        defaultValue: 0,
+        rules: [{ key: "exp", variations: [0, 1], phaseKey }],
+      },
+    });
+    const gb = new GrowthBook({
+      attributes: { id: "1" },
+      eventLogger,
+      features: payload("ph_1"),
+    });
+    const sent = (event: string, phaseKey: string) =>
+      eventLogger.mock.calls.filter(
+        ([name, props]) => name === event && props.phaseKey === phaseKey,
+      ).length;
+
+    gb.evalFeature("feature");
+    gb.evalFeature("feature");
+    await gb.setPayload({ features: payload("ph_2") });
+    gb.evalFeature("feature");
+
+    expect(sent("Experiment Viewed", "ph_1")).toBe(1);
+    expect(sent("Feature Evaluated", "ph_1")).toBe(1);
+    expect(sent("Experiment Viewed", "ph_2")).toBe(1);
+    expect(sent("Feature Evaluated", "ph_2")).toBe(1);
+    gb.destroy();
+  });
+});

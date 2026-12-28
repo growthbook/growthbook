@@ -30,6 +30,8 @@ import Metadata from "@/ui/Metadata";
 import useCanChangeHoldoutServing, {
   HOLDOUT_SERVING_BLOCKED_REASON,
 } from "@/hooks/useCanChangeHoldoutServing";
+import CopyableCode from "@/components/Settings/CopyableCode";
+import { usePhaseKeysEnabled } from "@/hooks/usePhaseKeysEnabled";
 import { headerDates } from "./statusSchedule";
 
 export interface Props {
@@ -55,6 +57,8 @@ export default function ExperimentDetailsPanel({
 }: Props) {
   // Editors can't open over the page's unsaved edits; their buttons say why.
   const editsBlocked = useEditsBlockedReason();
+  const phaseKeysEnabled = usePhaseKeysEnabled();
+  const latestPhaseKey = experiment.phases.at(-1)?.key;
   const { canEdit } = useExperimentEditing(experiment, disableEditing, holdout);
   const canChangeHoldoutServing = useCanChangeHoldoutServing(
     experiment,
@@ -151,6 +155,14 @@ export default function ExperimentDetailsPanel({
               value={value}
             />
           ))}
+          {phaseKeysEnabled && latestPhaseKey ? (
+            <Metadata
+              size="sm"
+              stacked
+              label="Phase key"
+              value={<CopyableCode value={latestPhaseKey} muted />}
+            />
+          ) : null}
           <CustomFieldRows
             section="experiment"
             target={experiment}

@@ -1961,6 +1961,7 @@ describe("Experiment Migration", () => {
     ],
     phases: [
       {
+        key: expect.stringMatching(/^ph_/),
         phase: "main",
         name: "Main",
         condition: "",
@@ -1978,6 +1979,7 @@ describe("Experiment Migration", () => {
         ],
       },
       {
+        key: expect.stringMatching(/^ph_/),
         phase: "main",
         name: "New Name",
         condition: "",
@@ -2256,6 +2258,27 @@ describe("Experiment Migration", () => {
       decisionCriteriaId: "dcr_1",
       decisionFrameworkMetricOverrides: [{ id: "met_c", targetMDE: 0.02 }],
     });
+  });
+
+  it("gives phases without a key a stable key, and keeps stored keys", () => {
+    const legacy = {
+      ...exp,
+      id: "exp_1",
+      phases: [
+        { ...exp.phases[0], dateStarted: new Date("2026-01-01T00:00:00Z") },
+        { ...exp.phases[1], key: "ph_stored" },
+      ],
+    };
+    const keys = () =>
+      upgradeExperimentDoc(legacy).phases.map((phase) => phase.key);
+
+    const first = keys();
+    expect(first[0]).toMatch(/^ph_/);
+    expect(first[1]).toBe("ph_stored");
+    expect(keys()).toEqual(first);
+    expect(
+      upgradeExperimentDoc({ ...legacy, id: "exp_2" }).phases[0].key,
+    ).not.toBe(first[0]);
   });
 });
 

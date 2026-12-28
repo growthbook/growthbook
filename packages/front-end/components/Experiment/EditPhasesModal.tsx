@@ -31,6 +31,7 @@ import CustomFieldInput from "@/components/CustomFields/CustomFieldInput";
 import { useReconciledCustomFields } from "@/hooks/useReconciledCustomFields";
 import { usePhaseCustomFieldsEnabled } from "@/hooks/usePhaseCustomFieldsEnabled";
 import NewPhaseForm from "./NewPhaseForm";
+import PhaseKey from "./PhaseKey";
 
 export interface Props {
   close: () => void;
@@ -119,7 +120,10 @@ export default function EditPhasesModal({
             {experiment.phases.map((phase, i) => (
               <TableRow key={i}>
                 <TableCell>{i + 1}</TableCell>
-                <TableCell>{phase.name}</TableCell>
+                <TableCell>
+                  {phase.name}
+                  <PhaseKey phaseKey={phase.key} />
+                </TableCell>
                 <TableCell style={{ whiteSpace: "nowrap" }}>
                   <strong
                     title={`${datetime(phase.dateStarted ?? "", "UTC")} UTC`}

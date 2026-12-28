@@ -4,7 +4,7 @@ description: Spec for library authors building a GrowthBook SDK in an unsupporte
 sidebarTitle: Build Your Own
 ---
 
-**Latest spec version: 0.12.0 [View Changelog](#changelog)**
+**Latest spec version: 0.13.0 [View Changelog](#changelog)**
 
 This guide is meant for library authors looking to build a GrowthBook SDK in a currently unsupported language.
 
@@ -121,6 +121,7 @@ Defines a single **Experiment**. Has a number of properties:
 - **seed** (`string`) - The hash seed to use
 - **name** (`string`) - Human-readable name for the experiment
 - **phase** (`string`) - Id of the current experiment phase
+- **phaseKey** (`string`) - A stable, globally unique ID for the current experiment phase. Unlike `phase`, it doesn't change when phases are added or removed
 - **disableStickyBucketing** (`boolean`) - If true, sticky bucketing will be disabled for this experiment. (Note: sticky bucketing is only available if a StickyBucketingService is provided in the Context)
 - **bucketVersion** (`integer`) - A sticky bucket version number that can be used to force a re-bucketing of users (default to `0`)
 - **minBucketVersion** (`integer`) - Any users with a sticky bucket version less than this will be excluded from the experiment
@@ -211,6 +212,7 @@ Overrides the defaultValue of a **Feature**. Has a number of optional properties
 - **seed** (`string`) - Seed to use for hashing
 - **name** (`string`) - Human-readable name for the experiment
 - **phase** (`string`) - The phase id of the experiment
+- **phaseKey** (`string`) - A stable, globally unique ID for the experiment phase
 - **tracks** (`TrackData[]`) - Array of tracking calls to fire
 
 ### Filter
@@ -260,6 +262,8 @@ function track(experiment, result) {
   analytics.track("Experiment Viewed", {
     experimentId: experiment.key,
     variationId: result.variationId,
+    // Ties the event to a phase; set only for experiments with a phase key
+    phaseKey: experiment.phaseKey,
   });
 }
 ```
@@ -1235,6 +1239,7 @@ There are a few ordered steps to evaluate a feature
       - `ranges`
       - `name`
       - `phase`
+      - `phaseKey`
       - `seed`
       - `hashVersion`
       - `filters`
@@ -1682,3 +1687,7 @@ Open a [GitHub issue](https://github.com/growthbook/growthbook/issues) with a li
   - `hash` uses UTF-16 code units, like JavaScript's `charCodeAt`, instead of UTF-8 bytes. This changes bucketing only for values and seeds with non-ASCII characters
   - Only strings and numbers can be hash values. `true`, arrays and objects count as missing, like `""`, `0`, `false` and `null`. Numbers are formatted like JavaScript, so `1.0` hashes as `"1"`
   - New `hash` and `run` test cases for these, plus `evalCondition` cases for missing attributes under `$nin`, `$eq null` and `$type`, a path through an array index and an empty `$nor`, and `feature` cases for the values `"off"` and `[]` and an experiment rule with neither its hash attribute nor its fallback attribute set
+- **v0.13.0** 2026-12-28
+  - New `phaseKey` property of FeatureRules and Experiments: a stable, globally unique ID for the experiment phase. Copy it from the rule to the experiment, like `phase`
+  - Send `phaseKey` with the Experiment Viewed event, and with the Feature Evaluated event when the value came from an experiment
+  - New `feature` test case for `phaseKey`

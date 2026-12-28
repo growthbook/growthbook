@@ -33,6 +33,7 @@ import {
   assertValidClusterExperimentConfig,
   assertCanRunExperimentInAffectedEnvironments,
   assertExperimentKeyFormat,
+  findStoredPhase,
   normalizeStatusUpdateScheduleChanges,
   syncVisualChangesetsAndUrlRedirectsForExperiment,
   toExperimentApiInterface,
@@ -540,12 +541,16 @@ export const updateExperiment = createApiRequestHandler(
     experiment.phases.some(
       (p) => getPhaseCustomFieldsKey(p.customFields) !== "",
     ) &&
-    payload.phases.some((p) => p.customFields === undefined)
+    payload.phases.some((p) => !p.key && p.customFields === undefined)
   ) {
     throw new BadRequestError(
-      "Send `customFields` for every phase when removing phases from an experiment whose phases have custom field values.",
+      "Send `key` or `customFields` for every phase when removing phases from an experiment whose phases have custom field values.",
     );
   }
+  const payloadPhases = payload.phases ?? [];
+  const usesPhasePositionFallback = [...payloadPhases.keys()].some(
+    (i) => findStoredPhase(payloadPhases, i, experiment.phases).byPosition,
+  );
 
   const resolvedOwner = await resolveOwnerToUserId(payload.owner, req.context);
   const changes = {
@@ -857,6 +862,8 @@ export const updateExperiment = createApiRequestHandler(
     ),
     req.context,
   );
+  // RFC 8594: matching phases by position instead of by key is deprecated.
+  if (usesPhasePositionFallback) req.res?.setHeader("Deprecation", "true");
   return {
     experiment: apiExperiment,
     ...started,

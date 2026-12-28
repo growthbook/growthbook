@@ -229,6 +229,7 @@ export async function postExposures(
     subUnitIdentifierType,
     phase: {
       index: String(phaseIndex),
+      ...(phase.key && { key: phase.key }),
       customFields: phase.customFields ?? {},
     },
     customFields: experiment.customFields,

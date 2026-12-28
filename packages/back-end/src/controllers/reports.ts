@@ -194,6 +194,7 @@ export async function postReportFromSnapshot(
           "banditEvents",
           "coverage",
           "customFields",
+          "key",
         ]),
       ),
       variations: getAllVariations(experiment).map((variation) =>

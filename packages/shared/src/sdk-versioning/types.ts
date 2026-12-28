@@ -20,7 +20,8 @@ export type SDKCapability =
   | "interleaving"
   | "trackingPlugin"
   | "savedGroupReferencesV2"
-  | "savedGroupReferencesRemote";
+  | "savedGroupReferencesRemote"
+  | "phaseKey";
 
 export type CapabilityStrategy =
   | "min-ver-intersection" // intersection of capabilities using default SDK versions

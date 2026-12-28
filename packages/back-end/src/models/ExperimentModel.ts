@@ -33,6 +33,7 @@ import {
   ExperimentInterface,
   ExperimentType,
   ExperimentNotification,
+  ExperimentPhase,
   LegacyExperimentInterface,
   Variation,
 } from "shared/types/experiment";
@@ -44,11 +45,14 @@ import {
   isAnalysisSettingUnset,
   SETTLED_ANALYSIS_SETTINGS,
 } from "shared/settings";
+import { generateId } from "back-end/src/util/uuid";
 import { getExperimentReminderResets } from "back-end/src/services/experimentReminderState";
 import { ReqContext } from "back-end/types/request";
 import {
   assertValidBucketVersions,
+  assertNoPhaseKeys,
   assertValidExperimentPhases,
+  assignPhaseKeys,
   assertValidReleasedVariationId,
   determineNextDate,
   toExperimentApiInterface,
@@ -329,6 +333,7 @@ const experimentSchema = new mongoose.Schema({
   phases: [
     {
       _id: false,
+      key: String,
       dateStarted: Date,
       dateEnded: Date,
       phase: String,
@@ -1058,6 +1063,7 @@ export async function createExperiment({
   );
 
   validateMetricOverrides(data.metricOverrides);
+  assertNoPhaseKeys(data.phases ?? []);
   assertValidExperimentPhases(data.phases ?? []);
   assertValidReleasedVariationId(data);
   assertValidBucketVersions(data);
@@ -1077,6 +1083,7 @@ export async function createExperiment({
       ? data.phases.map(({ ...phase }) => {
           return {
             ...phase,
+            key: generateId("ph_"),
             seed: phase.seed || uuidv4(),
           };
         })
@@ -1187,11 +1194,14 @@ export async function updateExperiment({
   changes,
   bypassWebhooks = false,
   guard,
+  restoredPhases = [],
 }: {
   context: ReqContext | ApiReqContext;
   experiment: ExperimentInterface;
   changes: Changeset;
   bypassWebhooks?: boolean;
+  /** Phases a rollback puts back, whose keys the experiment no longer has. */
+  restoredPhases?: ExperimentPhase[];
   // Compare-and-swap clause folded into the write filter, so the decision and the
   // write are one operation. `updateFeature`'s `ifUnchangedSince` is the same shape.
   // A non-match throws `CasConflictError`: the caller computed from a value that is
@@ -1232,6 +1242,14 @@ export async function updateExperiment({
     // clears it rather than keeping one that would come back unchecked
     ...(changes.overridePrecomputedUnitDimensions === false
       ? { precomputedUnitDimensionIds: [] }
+      : {}),
+    ...(changes.phases
+      ? {
+          phases: assignPhaseKeys(changes.phases, [
+            ...experiment.phases,
+            ...restoredPhases,
+          ]),
+        }
       : {}),
     dateUpdated: new Date(),
   };

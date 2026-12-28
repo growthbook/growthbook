@@ -240,7 +240,10 @@ export function buildExperimentExposureStepQueryInput(
       startDate,
       endDate: endDate ?? undefined,
       experimentId: trackingKey,
-      phase: { index: String(phaseIndex) },
+      phase: {
+        index: String(phaseIndex),
+        ...(phase.key && { key: phase.key }),
+      },
       customFields,
     },
     dialect,
