@@ -546,7 +546,6 @@ function Result({
   valueType: FeatureValueType;
 }) {
   const { value } = status;
-  const reason = reasonText(status.reason);
   return (
     <div className={styles.result}>
       <Fields
@@ -569,26 +568,21 @@ function Result({
               </>
             ),
           },
-          ...(reason === null
-            ? []
-            : [
-                {
-                  label: "Reason",
-                  value: (
-                    <Text color="text-high">
-                      {reason}
-                      {/* isOn() reads null as false, but getFeatureValue()
-                          returns the caller's fallback. */}
-                      {valueType === "boolean" && servesNull(status) ? (
-                        <>
-                          , so the SDK gets{" "}
-                          <ValueCode text="null" muted={false} />
-                        </>
-                      ) : null}
-                    </Text>
-                  ),
-                },
-              ]),
+          {
+            label: "Reason",
+            value: (
+              <Text color="text-high">
+                {reasonText(status.reason)}
+                {/* isOn() reads null as false, but getFeatureValue() returns
+                    the caller's fallback. */}
+                {valueType === "boolean" && servesNull(status) ? (
+                  <>
+                    , so the SDK gets <ValueCode text="null" muted={false} />
+                  </>
+                ) : null}
+              </Text>
+            ),
+          },
         ]}
       />
     </div>

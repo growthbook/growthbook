@@ -78,11 +78,10 @@ export type EnvironmentReason =
       // The holdout's control group is served ahead of them.
       holdout?: true;
     }
-  // The one thing that decides who gets what, behind any holdout: a rule or
-  // prerequisite targeting that varies it, else the rule serving everyone.
+  // What decides who gets what, in the SDK's order: any holdout, then the
+  // prerequisite targeting and rules that vary it, else the rule serving
+  // everyone. Several rules count as one entry.
   | { kind: "traffic"; labels: string[] }
-  // Several things vary it together, too many to name as one reason.
-  | { kind: "mixed" }
   | { kind: "default" };
 
 // How each part of the evaluation bears on the outcome. "skipped" parts are
@@ -648,8 +647,9 @@ export function getEnvironmentStatus({
             reachable &&
             step.kind === "rule" &&
             (step.traffic?.participation ?? 1) > EPSILON,
-        ).length
-    : 0;
+        )
+        .map(({ step }) => step)
+    : [];
   const sameValue = (a: EnvironmentValue, b: EnvironmentValue) =>
     JSON.stringify(a) === JSON.stringify(b);
   // A step whose users would get the same without it isn't a reason. Drop
@@ -679,25 +679,21 @@ export function getEnvironmentStatus({
       const rules = reasons.filter((step) => step.kind === "rule");
       // What makes the value vary; a rule serving one value to all the
       // traffic left over doesn't, any more than the default does.
+      const varyingRules = [
+        ...rules.filter((step) => {
+          const traffic = decided(step);
+          return (
+            !traffic ||
+            traffic.participation < 1 - EPSILON ||
+            new Set(traffic.shares.map((s) => s.value)).size > 1
+          );
+        }),
+        ...rulesAfter,
+      ].map((step) => step.label);
       const sources = [
         ...(varying ? ["Prerequisite targeting"] : []),
-        ...rules
-          .filter((step) => {
-            const traffic = decided(step);
-            return (
-              !traffic ||
-              traffic.participation < 1 - EPSILON ||
-              new Set(traffic.shares.map((s) => s.value)).size > 1
-            );
-          })
-          .map((step) => step.label),
+        ...(varyingRules.length > 1 ? ["Multiple rules"] : varyingRules),
       ];
-      // Several vary it, or one does and the rules after it take over for
-      // whoever it doesn't match: no single thing to name.
-      if (sources.length > 1 || rulesAfter > 0) {
-        return { kind: "mixed" as const };
-      }
-      // The holdout stacks in front, in the SDK's order.
       const chain = [
         ...reasons
           .filter((step) => step.kind === "holdout")
@@ -761,7 +757,7 @@ export function servedDot(
   return "on";
 }
 
-export function reasonText(reason: EnvironmentReason): string | null {
+export function reasonText(reason: EnvironmentReason): string {
   switch (reason.kind) {
     case "disabled":
       return "Environment OFF";
@@ -779,8 +775,6 @@ export function reasonText(reason: EnvironmentReason): string | null {
     }
     case "traffic":
       return reason.labels.join(" + ");
-    case "mixed":
-      return null;
     case "default":
       return "Default value";
   }
@@ -795,7 +789,6 @@ export function servesNull(status: EnvironmentStatus): boolean {
     case "prerequisite":
       return true;
     case "traffic":
-    case "mixed":
     case "default":
       return false;
   }
