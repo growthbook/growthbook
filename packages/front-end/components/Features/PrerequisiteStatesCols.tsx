@@ -9,23 +9,20 @@ import { featureStatusColors } from "./featureStatusColors";
 import EnvironmentStateLabel from "./EnvironmentStateLabel";
 import StateIcon from "./StateIcon";
 
-function ServedValue({ value }: { value: "true" | "false" }) {
+function EvaluatedValue({ value }: { value: boolean | null }) {
+  if (value !== null) {
+    return <ValueDisplay value={String(value)} type="boolean" />;
+  }
   return (
-    <span
-      style={{
-        borderRadius: "var(--radius-2)",
-        padding: "0 var(--space-1)",
-        backgroundColor: "var(--gray-a3)",
-      }}
-    >
-      <ValueDisplay value={value} type="boolean" />
-    </span>
+    <Text mono weight="semibold">
+      null
+    </Text>
   );
 }
 
-function describeState(
+export function describePrerequisiteState(
   result: PrerequisiteStateResult | undefined,
-  defaultValue: string | undefined,
+  environment = "this environment",
 ): { state: Parameters<typeof StateIcon>[0]["state"]; body: ReactNode } {
   if (!result) {
     return {
@@ -44,51 +41,27 @@ function describeState(
       state: "varies",
       body: (
         <>
-          This prerequisite is in a{" "}
+          Varies by user in {environment}, a{" "}
           <strong style={{ color: featureStatusColors.warning }}>
             Schrödinger state
-          </strong>{" "}
-          in this environment. We can&apos;t know its value until it is
-          evaluated at runtime in the SDK.
+          </strong>
+          . We can&apos;t know its value until the SDK evaluates it.
         </>
       ),
     };
   }
-  if (result.value === null) {
-    return {
-      state: "off",
-      body: (
-        <>
-          This prerequisite is{" "}
-          <strong style={{ color: featureStatusColors.off }}>not live</strong>{" "}
-          in this environment.
-        </>
-      ),
-    };
-  }
-  if (defaultValue === "false") {
-    return {
-      state: "off",
-      body: (
-        <>
-          This prerequisite is currently serving <ServedValue value="false" />{" "}
-          in this environment.
-        </>
-      ),
-    };
-  }
+  const { value } = result;
   return {
-    state: "on",
+    state: value === null || value === false ? "off" : "on",
     body: (
       <>
-        This prerequisite is{" "}
-        <strong style={{ color: featureStatusColors.on }}>live</strong>{" "}
-        {defaultValue === "true" ? (
-          <>
-            and currently serving <ServedValue value="true" />{" "}
-          </>
-        ) : null}
-        in this environment.
+        Evaluates to{" "}
+        {value === null || typeof value === "boolean" ? (
+          <EvaluatedValue value={value} />
+        ) : (
+          "its default value"
+        )}{" "}
+        in {environment}.
       </>
     ),
   };
@@ -96,7 +69,6 @@ function describeState(
 
 export function PrerequisiteStatesCols({
   prereqStates,
-  defaultValues, // "true" | "false" defaultValues will override the UI for the "live" state
   envs,
   loading = false,
   colWidth = 120,
@@ -106,7 +78,6 @@ export function PrerequisiteStatesCols({
   named = false,
 }: {
   prereqStates?: Record<string, PrerequisiteStateResult>;
-  defaultValues?: Record<string, string>;
   envs: string[];
   loading?: boolean;
   colWidth?: number;
@@ -135,10 +106,7 @@ export function PrerequisiteStatesCols({
   return (
     <>
       {envs.map((env) => {
-        const { state, body } = describeState(
-          prereqStates?.[env],
-          defaultValues?.[env],
-        );
+        const { state, body } = describePrerequisiteState(prereqStates?.[env]);
         const icon = loading ? (
           <LoadingSpinner />
         ) : (

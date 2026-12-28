@@ -325,19 +325,7 @@ export default function PrerequisiteInput({
         : false;
       const wouldBeCyclic = wouldBeCyclicStates[f.id] || false;
 
-      const states = targetEnv
-        ? [featureStates[targetEnv]].filter(Boolean)
-        : [];
-      const allDeterministic =
-        states.length > 0 && states.every((s) => s.state === "deterministic");
-
-      const deterministicLive =
-        allDeterministic &&
-        states.every((s) => s.value !== null && s.value !== "false");
-      const deterministicNotLive =
-        allDeterministic && states.every((s) => s.value === null);
-      const deterministicFalse =
-        allDeterministic && states.every((s) => s.value === "false");
+      const target = targetEnv ? featureStates[targetEnv] : undefined;
 
       const disabled =
         (!hasSDKWithPrerequisites && conditional) || cyclic || wouldBeCyclic;
@@ -354,9 +342,7 @@ export default function PrerequisiteInput({
           cyclic,
           wouldBeCyclic,
           disabled,
-          deterministicLive,
-          deterministicNotLive,
-          deterministicFalse,
+          evaluated: target?.state === "deterministic" ? target : undefined,
         } as FeatureOptionMeta,
         project: projectId,
         projectName,

@@ -144,14 +144,14 @@ function ValueText({
 }
 
 // A name cut short with its whole on hover; a link when it has somewhere to go.
-function ClampedName({
+export function ClampedName({
   name,
   href,
-  className,
+  className = styles.fullWidth,
 }: {
   name: string;
   href?: string;
-  className: string;
+  className?: string;
 }) {
   const ref = useRef<HTMLElement>(null);
   const truncated = useIsOverflowingX(ref);
@@ -882,11 +882,7 @@ export function PrerequisiteList({
         {prerequisites.map((p) => (
           <Fragment key={p.index}>
             <Flex align="center" gap="2" minWidth="0">
-              <ClampedName
-                name={p.id}
-                href={`/features/${p.id}`}
-                className={styles.fullWidth}
-              />
+              <ClampedName name={p.id} href={`/features/${p.id}`} />
               {p.change ? <DraftChangeMark change={p.change} spelled /> : null}
             </Flex>
             <Flex wrap="wrap" gapX="5" gapY="1" minWidth="0">

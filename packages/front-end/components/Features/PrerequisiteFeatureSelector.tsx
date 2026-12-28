@@ -19,15 +19,16 @@ import {
 import Text from "@/ui/Text";
 import { featureStatusColors } from "@/components/Features/featureStatusColors";
 import StateIcon from "@/components/Features/StateIcon";
+import { describePrerequisiteState } from "@/components/Features/PrerequisiteStatesCols";
+import { PrerequisiteStateResult } from "@/hooks/usePrerequisiteStates";
 
 export interface FeatureOptionMeta {
   conditional: boolean;
   cyclic: boolean;
   wouldBeCyclic: boolean;
   disabled: boolean;
-  deterministicLive: boolean;
-  deterministicNotLive: boolean;
-  deterministicFalse: boolean;
+  // The same for every user in the environment shown.
+  evaluated?: PrerequisiteStateResult;
 }
 
 interface FeatureOption extends FeatureOptionForTooltip {
@@ -36,6 +37,7 @@ interface FeatureOption extends FeatureOptionForTooltip {
 }
 
 interface Props {
+  label?: string;
   value: string;
   onChange: (featureId: string) => void;
   featureOptions: FeatureOption[];
@@ -47,6 +49,7 @@ interface Props {
 }
 
 export default function PrerequisiteFeatureSelector({
+  label,
   value,
   onChange,
   featureOptions,
@@ -100,6 +103,7 @@ export default function PrerequisiteFeatureSelector({
 
   return (
     <SelectField
+      label={label}
       disabled={disabled}
       outlineStyle={outlineStyle}
       placeholder="Select feature"
@@ -117,6 +121,12 @@ export default function PrerequisiteFeatureSelector({
         const label = option.label;
         const foundOption = featureOptions.find((o) => o.value === optionValue);
         const meta = foundOption?.meta;
+        const evaluated =
+          meta?.evaluated &&
+          describePrerequisiteState(
+            meta.evaluated,
+            environments.length === 1 ? "this environment" : "production",
+          );
         const projectName = foundOption?.projectName;
         const targetingProjectNames = foundOption?.targetingProjectNames ?? [];
         const targetingAllProjects = !!foundOption?.targetingAllProjects;
@@ -217,22 +227,12 @@ export default function PrerequisiteFeatureSelector({
                   <FaRecycle style={{ color: featureStatusColors.offMuted }} />
                 </Tooltip>
               )}
-              {meta?.deterministicLive && (
+              {evaluated && (
                 <Tooltip
                   flipTheme={false}
                   body={
                     <Text as="div" size="sm" color="text-high">
-                      This feature is{" "}
-                      <strong style={{ color: featureStatusColors.on }}>
-                        live
-                      </strong>{" "}
-                      {environments.length === 1
-                        ? "in this environment"
-                        : environments.includes("production") ||
-                            environments.includes("prod")
-                          ? "in production"
-                          : "in this environment"}
-                      .
+                      {evaluated.body}
                     </Text>
                   }
                   style={{
@@ -242,69 +242,7 @@ export default function PrerequisiteFeatureSelector({
                     alignItems: "center",
                   }}
                 >
-                  <StateIcon state="on" />
-                </Tooltip>
-              )}
-              {meta?.deterministicNotLive && (
-                <Tooltip
-                  flipTheme={false}
-                  body={
-                    <Text as="div" size="sm" color="text-high">
-                      This feature is{" "}
-                      <strong style={{ color: featureStatusColors.off }}>
-                        not live
-                      </strong>{" "}
-                      {environments.length === 1
-                        ? "in this environment"
-                        : environments.includes("production") ||
-                            environments.includes("prod")
-                          ? "in production"
-                          : "in this environment"}
-                      .
-                    </Text>
-                  }
-                  style={{
-                    position: "relative",
-                    zIndex: 1000,
-                    display: "inline-flex",
-                    alignItems: "center",
-                  }}
-                >
-                  <StateIcon state="off" />
-                </Tooltip>
-              )}
-              {meta?.deterministicFalse && (
-                <Tooltip
-                  flipTheme={false}
-                  body={
-                    <Text as="div" size="sm" color="text-high">
-                      This feature is currently serving{" "}
-                      <span
-                        style={{
-                          borderRadius: "var(--radius-2)",
-                          padding: "0 var(--space-1)",
-                          backgroundColor: "var(--gray-a3)",
-                        }}
-                      >
-                        false
-                      </span>{" "}
-                      {environments.length === 1
-                        ? "in this environment"
-                        : environments.includes("production") ||
-                            environments.includes("prod")
-                          ? "in production"
-                          : "in this environment"}
-                      .
-                    </Text>
-                  }
-                  style={{
-                    position: "relative",
-                    zIndex: 1000,
-                    display: "inline-flex",
-                    alignItems: "center",
-                  }}
-                >
-                  <StateIcon state="off" />
+                  <StateIcon state={evaluated.state} />
                 </Tooltip>
               )}
               {meta?.conditional && (
@@ -312,11 +250,12 @@ export default function PrerequisiteFeatureSelector({
                   flipTheme={false}
                   body={
                     <Text as="div" size="sm" color="text-high">
-                      This feature is in a{" "}
+                      Varies by user
+                      {environments.length > 1 && " in some environments"}, a{" "}
                       <strong style={{ color: featureStatusColors.warning }}>
                         Schrödinger state
                       </strong>
-                      {environments.length > 1 && " in some environments"}.
+                      .
                       {!hasSDKWithPrerequisites && (
                         <>
                           {" "}

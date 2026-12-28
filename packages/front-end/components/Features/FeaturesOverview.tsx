@@ -537,16 +537,9 @@ export default function FeaturesOverview({
           [env]: { state: "deterministic" as const, value: null },
         })
       : undefined;
-    // A boolean parent serving false reads as off, not merely live.
-    const served = states?.[env];
-    const defaultValues =
-      served?.state === "deterministic" && typeof served.value === "boolean"
-        ? { [env]: String(served.value) }
-        : undefined;
     return (
       <PrerequisiteStatesCols
         prereqStates={states}
-        defaultValues={defaultValues}
         envs={[env]}
         loading={parentStatesLoading}
         colWidth={inline ? 12 : 20}

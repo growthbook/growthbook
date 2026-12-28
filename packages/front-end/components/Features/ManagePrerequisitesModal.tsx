@@ -12,26 +12,29 @@ import {
   Box,
   Flex,
   IconButton,
-  Separator,
   Tooltip as RadixTooltip,
+  VisuallyHidden,
 } from "@radix-ui/themes";
-import { PiXBold } from "react-icons/pi";
+import { PiArrowCounterClockwise, PiX } from "react-icons/pi";
 import { MinimalFeatureRevisionInterface } from "shared/types/feature-revision";
-import PrerequisiteStatesTable from "@/components/Features/PrerequisiteStatesTable";
+import { PrerequisiteStatesCols } from "@/components/Features/PrerequisiteStatesCols";
+import { ClampedName } from "@/components/Features/EnvironmentStatusCards";
+import Table, {
+  TableBody,
+  TableCell,
+  TableColumnHeader,
+  TableHeader,
+  TableRow,
+} from "@/ui/Table";
 import { getPrerequisites, useEnvironments } from "@/services/features";
 import { useFeatureMetaInfo } from "@/hooks/useFeatureMetaInfo";
 import track, { entityTrackingHash } from "@/services/track";
-import ValueDisplay from "@/components/Features/ValueDisplay";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import useSDKConnections from "@/hooks/useSDKConnections";
 import PrerequisiteFeatureSelector from "@/components/Features/PrerequisiteFeatureSelector";
 import PrerequisiteAlerts from "@/components/Features/PrerequisiteAlerts";
-import {
-  AddConditionButton,
-  ConditionRow,
-} from "@/components/Features/TargetingConditionsCard";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { StopSubmit } from "@/ui/Modal/StopSubmit";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -47,24 +50,30 @@ import DraftSelectorForChanges, {
 import { DraftChangeMark } from "@/components/Features/DraftChangesPopover";
 import { useDefaultDraft } from "@/hooks/useDefaultDraft";
 
-const BLANK: FeaturePrerequisite = { id: "", condition: "" };
+const DEFAULT_CONDITION = getDefaultPrerequisiteCondition({
+  valueType: "boolean",
+});
 
-const removedFrom = (
-  live: FeaturePrerequisite[],
-  current: FeaturePrerequisite[],
-) => live.filter((p) => !current.some((row) => row.id === p.id));
+type Row = { prerequisite: FeaturePrerequisite; removed: boolean };
 
-// Puts one back after whichever of the ones ahead of it are still there.
-function restore(
-  rows: FeaturePrerequisite[],
-  id: string,
-  source: FeaturePrerequisite[],
-): FeaturePrerequisite[] {
-  const from = source.findIndex((p) => p.id === id);
-  const kept = rows.filter((row) => row.id);
-  const ahead = source.slice(0, from).map((p) => p.id);
-  const at = kept.findLastIndex((row) => ahead.includes(row.id)) + 1;
-  return [...kept.slice(0, at), source[from], ...kept.slice(at)];
+const kept = (rows: Row[]) =>
+  rows.filter((row) => !row.removed).map((row) => row.prerequisite);
+
+// The list being edited, with the published ones it removes in the places
+// they'd go back to.
+function rowsOf(list: FeaturePrerequisite[], live: FeaturePrerequisite[]) {
+  const rows: Row[] = list.map((prerequisite) => ({
+    prerequisite,
+    removed: false,
+  }));
+  live.forEach((prerequisite, i) => {
+    if (rows.some((row) => row.prerequisite.id === prerequisite.id)) return;
+    const ahead = live.slice(0, i).map((p) => p.id);
+    const at =
+      rows.findLastIndex((row) => ahead.includes(row.prerequisite.id)) + 1;
+    rows.splice(at, 0, { prerequisite, removed: true });
+  });
+  return rows;
 }
 
 // Counts the ones a draft removes too, since they're still listed.
@@ -85,7 +94,7 @@ export default function ManagePrerequisitesModal({
 }: {
   close: () => void;
   feature: FeatureInterface;
-  // The published ones, to show what's staged for removal.
+  // The published ones, to mark what's added, edited and removed against.
   live: FeaturePrerequisite[];
   revisionList: MinimalFeatureRevisionInterface[];
   gatedEnvSet: Set<string> | "all" | "none";
@@ -107,10 +116,8 @@ export default function ManagePrerequisitesModal({
   // Pinned at open: the save replaces the whole list, so the server checks it
   // still starts from this one.
   const [baseline, setBaseline] = useState(() => getPrerequisites(feature));
-  const startingRows = (list: FeaturePrerequisite[]) =>
-    list.length || live.length ? list : [BLANK];
-  const [rows, setRows] = useState(() => startingRows(baseline));
-  const removed = removedFrom(live, rows);
+  const [rows, setRows] = useState(() => rowsOf(baseline, live));
+  const prerequisites = kept(rows);
   // The target draft's own list, when it isn't the baseline.
   const [conflict, setConflict] = useState<FeaturePrerequisite[] | null>(null);
 
@@ -157,7 +164,6 @@ export default function ManagePrerequisitesModal({
         : Object.values(states).some((s) => s.state === "conditional");
       const cyclic = target?.state === "cyclic";
       const wouldBeCyclic = batchStates?.[f.id]?.wouldBeCyclic ?? false;
-      const deterministic = target?.state === "deterministic";
       return {
         label: f.id,
         value: f.id,
@@ -170,10 +176,7 @@ export default function ManagePrerequisitesModal({
             (!hasSDKWithPrerequisites && conditional) ||
             cyclic ||
             wouldBeCyclic,
-          deterministicLive:
-            deterministic && target.value !== null && target.value !== "false",
-          deterministicNotLive: deterministic && target.value === null,
-          deterministicFalse: deterministic && target.value === "false",
+          evaluated: target?.state === "deterministic" ? target : undefined,
         },
         project: f.project || "",
         projectName: f.project ? projectNames.get(f.project) : null,
@@ -188,7 +191,7 @@ export default function ManagePrerequisitesModal({
 
   const isUnchanged = (row: FeaturePrerequisite) =>
     baseline.some((p) => isEqual(p, row));
-  const details = rows.map((row) => {
+  const details = prerequisites.map((row) => {
     const meta = featureNames.find((f) => f.id === row.id);
     const states = batchStates?.[row.id]?.states ?? null;
     const conditional = Object.values(states ?? {}).some(
@@ -197,8 +200,7 @@ export default function ManagePrerequisitesModal({
     const cyclic = batchStates?.[row.id]?.wouldBeCyclic ?? false;
     return {
       row,
-      meta,
-      states,
+      missing: !meta && !featuresLoading,
       conditional,
       cyclic,
       // One that was already there doesn't hold up changes to the others.
@@ -206,13 +208,37 @@ export default function ManagePrerequisitesModal({
         !isUnchanged(row) &&
         (!meta || cyclic || (conditional && !hasSDKWithPrerequisites)),
       malformed: getMalformedPrereqConditionError(row.condition),
+      mismatched:
+        !!meta?.project && !entityTargetsProject(meta, featureProject),
     };
   });
+  const mismatched = details.filter((d) => d.mismatched).map((d) => d.row.id);
 
-  const setRow = (i: number, row: FeaturePrerequisite) =>
-    setRows(rows.map((r, j) => (j === i ? row : r)));
-
-  const missingFeature = rows.some((row) => !row.id);
+  const changeOf = ({ prerequisite, removed }: Row) => {
+    if (removed) return "removed";
+    const published = live.find((p) => p.id === prerequisite.id);
+    if (!published) return "added";
+    return isEqual(published, prerequisite) ? null : "edited";
+  };
+  const setRemoved = (id: string, removed: boolean) =>
+    setRows(
+      rows.flatMap((row) => {
+        if (row.prerequisite.id !== id) return [row];
+        // Added here and never saved, it has nothing to go back to.
+        const saved = [...baseline, ...live].some((p) => p.id === id);
+        return removed && !saved ? [] : [{ ...row, removed }];
+      }),
+    );
+  const add = (id: string) => {
+    if (rows.some((row) => row.prerequisite.id === id)) {
+      setRemoved(id, false);
+      return;
+    }
+    setRows([
+      ...rows,
+      { prerequisite: { id, condition: DEFAULT_CONDITION }, removed: false },
+    ]);
+  };
 
   return (
     <ModalStandard
@@ -220,22 +246,15 @@ export default function ManagePrerequisitesModal({
       open={true}
       close={close}
       size="lg"
-      header={prerequisitesActionLabel(
-        baseline.length + removedFrom(live, baseline).length,
-      )}
+      header={prerequisitesActionLabel(rowsOf(baseline, live).length)}
       cta="Save"
       ctaEnabled={
         !conflict &&
-        !missingFeature &&
-        !isEqual(rows, baseline) &&
+        !isEqual(prerequisites, baseline) &&
         !details.some((d) => d.blocked)
       }
       ctaDisabledReason={
-        conflict
-          ? "Load the draft's list to continue"
-          : missingFeature
-            ? "Select a feature for each prerequisite"
-            : undefined
+        conflict ? "Load the draft's list to continue" : undefined
       }
       submit={async () => {
         let stale = false;
@@ -244,7 +263,7 @@ export default function ManagePrerequisitesModal({
           {
             method: "PUT",
             body: JSON.stringify({
-              prerequisites: rows,
+              prerequisites,
               baseline,
               ...(mode === "existing"
                 ? { targetDraftVersion: selectedDraft }
@@ -262,7 +281,7 @@ export default function ManagePrerequisitesModal({
           throw stale ? new StopSubmit() : e;
         });
         const entity_id_hash = entityTrackingHash(feature.id);
-        rows.forEach((row, prerequisiteIndex) => {
+        prerequisites.forEach((row, prerequisiteIndex) => {
           if (isUnchanged(row)) return;
           track("Save Prerequisite", {
             entity_id_hash,
@@ -271,7 +290,7 @@ export default function ManagePrerequisitesModal({
           });
         });
         baseline.forEach((p, prerequisiteIndex) => {
-          if (rows.some((row) => row.id === p.id)) return;
+          if (prerequisites.some((row) => row.id === p.id)) return;
           track("Delete Prerequisite", { entity_id_hash, prerequisiteIndex });
         });
         await mutate();
@@ -310,7 +329,7 @@ export default function ManagePrerequisitesModal({
                 size="sm"
                 onClick={() => {
                   setBaseline(conflict);
-                  setRows(startingRows(conflict));
+                  setRows(rowsOf(conflict, live));
                   setConflict(null);
                 }}
               >
@@ -321,173 +340,177 @@ export default function ManagePrerequisitesModal({
         </Box>
       )}
 
-      <Flex direction="column" gap="4">
-        <Text as="div">
+      <Flex direction="column" gap="5">
+        <Text as="div" color="text-mid">
           Every prerequisite must evaluate to{" "}
-          <ValueDisplay value={"true"} type="boolean" /> for this feature to be
-          enabled.{" "}
+          <Text mono weight="semibold">
+            true
+          </Text>{" "}
+          for this feature to be enabled.{" "}
           <Tooltip
             body={
               <>
-                Only <strong>boolean</strong> features may be used as top-level
-                prerequisites. To implement prerequisites using non-boolean
-                features or non-standard targeting rules, you may add
-                prerequisite targeting to a feature rule.
+                Only <strong>boolean</strong> features work here. For other
+                types, add prerequisite targeting to a rule.
               </>
             }
           />
         </Text>
 
-        {details.map(
-          (
-            { row, meta, states, conditional, cyclic, malformed, blocked },
-            i,
-          ) => (
-            <Fragment key={`${i}-${row.id}`}>
-              {i > 0 ? <Separator size="4" /> : null}
-              <Flex direction="column" gap="2">
-                <ConditionRow
-                  widthMode="stacked"
-                  attributeSlot={
-                    <PrerequisiteFeatureSelector
-                      value={row.id}
-                      onChange={(id) =>
-                        setRow(i, {
-                          id,
-                          condition: getDefaultPrerequisiteCondition({
-                            valueType: "boolean",
-                          }),
-                        })
-                      }
-                      featureOptions={featureOptions.filter(
-                        (o) =>
-                          o.value === row.id ||
-                          (!o.archived &&
-                            !rows.some((other) => other.id === o.value)),
+        {rows.length ? (
+          <Table
+            variant="list"
+            stickyHeader={false}
+            roundedCorners
+            layout="fixed"
+          >
+            <TableHeader>
+              <TableRow>
+                <TableColumnHeader width="45%">Prerequisite</TableColumnHeader>
+                <TableColumnHeader>Current state</TableColumnHeader>
+                <TableColumnHeader width="44px">
+                  <VisuallyHidden>Remove or restore</VisuallyHidden>
+                </TableColumnHeader>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((row) => {
+                const { id } = row.prerequisite;
+                const change = changeOf(row);
+                const action = row.removed ? "Undo removal" : "Remove";
+                return (
+                  <TableRow key={id}>
+                    <TableCell>
+                      <Flex align="center" wrap="wrap" gapX="2" minWidth="0">
+                        <Box minWidth="0" maxWidth="100%">
+                          <Text
+                            as="div"
+                            weight="medium"
+                            color={row.removed ? "text-low" : "text-high"}
+                          >
+                            <ClampedName name={id} />
+                          </Text>
+                        </Box>
+                        {change ? (
+                          <DraftChangeMark change={change} spelled />
+                        ) : null}
+                      </Flex>
+                    </TableCell>
+                    <TableCell>
+                      {row.removed ? null : (
+                        <Flex wrap="wrap" gapX="4" gapY="1" minWidth="0">
+                          <PrerequisiteStatesCols
+                            prereqStates={batchStates?.[id]?.states}
+                            envs={envs}
+                            loading={statesLoading}
+                            compact
+                            usePortal
+                            named
+                          />
+                        </Flex>
                       )}
-                      featureProject={featureProject}
-                      environments={envs}
-                      hasSDKWithPrerequisites={hasSDKWithPrerequisites}
-                    />
-                  }
-                  removeSlot={
-                    <RadixTooltip content="Remove prerequisite">
-                      <IconButton
-                        type="button"
-                        color="gray"
-                        variant="ghost"
-                        radius="full"
-                        size="1"
-                        aria-label="Remove prerequisite"
-                        onClick={() => setRows(rows.filter((_, j) => j !== i))}
-                      >
-                        <PiXBold size={16} />
-                      </IconButton>
-                    </RadixTooltip>
-                  }
-                  error={
-                    row.id && !meta && !featuresLoading ? (
-                      <>
-                        <code>{row.id}</code> doesn&apos;t exist, or you
-                        can&apos;t view it
-                      </>
-                    ) : cyclic ? (
-                      <>
-                        <code>{row.id}</code> creates a circular dependency.
-                        {blocked ? " Select a different feature." : null}
-                      </>
-                    ) : undefined
-                  }
-                />
-                {malformed ? (
-                  <Callout status="error" size="sm">
-                    Invalid condition: {malformed}.{" "}
-                    <Link
-                      onClick={() =>
-                        setRow(i, {
-                          id: row.id,
-                          condition: getDefaultPrerequisiteCondition({
-                            valueType: "boolean",
-                          }),
-                        })
-                      }
-                    >
-                      Replace with the default
-                    </Link>
-                  </Callout>
-                ) : null}
-                {meta?.project &&
-                !entityTargetsProject(meta, featureProject) ? (
-                  <Callout
-                    status="warning"
-                    size="sm"
-                    dismissible={true}
-                    id="prerequisite-project-mismatch--modal"
-                  >
-                    Project mismatch. Prerequisite evaluation may fail for SDK
-                    Connections with non-overlapping project scope.
-                  </Callout>
-                ) : null}
-                {meta && meta.defaultValue !== undefined ? (
-                  <PrerequisiteStatesTable
-                    parentFeature={meta}
-                    prereqStates={states}
-                    environments={envs}
-                    loading={statesLoading}
-                  />
-                ) : null}
-                {conditional ? (
-                  <PrerequisiteAlerts
-                    project={featureProject}
-                    environments={envs}
-                    size="small"
-                    mb="0"
-                  />
-                ) : null}
-              </Flex>
-            </Fragment>
-          ),
-        )}
+                    </TableCell>
+                    <TableCell>
+                      <Flex align="center" justify="center" m="-1">
+                        <RadixTooltip content={action}>
+                          <IconButton
+                            type="button"
+                            variant="ghost"
+                            color="gray"
+                            size="2"
+                            // Ghost buttons pull in their padding, which
+                            // throws off the row's centering.
+                            m="0"
+                            aria-label={`${action}: ${id}`}
+                            onClick={() => setRemoved(id, !row.removed)}
+                          >
+                            {row.removed ? (
+                              <PiArrowCounterClockwise size={16} />
+                            ) : (
+                              <PiX size={16} />
+                            )}
+                          </IconButton>
+                        </RadixTooltip>
+                      </Flex>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        ) : null}
 
-        {removed.length ? (
-          <>
-            {rows.length ? <Separator size="4" /> : null}
-            <Flex direction="column" gap="2">
-              {removed.map(({ id }) => (
-                <Flex key={id} align="center" gap="2" minWidth="0">
-                  <Text color="text-low" truncate>
-                    {id}
-                  </Text>
-                  <DraftChangeMark change="removed" spelled />
-                  <Box ml="auto" flexShrink="0">
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      aria-label={`Undo removing ${id}`}
-                      onClick={() =>
-                        setRows(
-                          restore(
-                            rows,
-                            id,
-                            baseline.some((p) => p.id === id) ? baseline : live,
-                          ),
-                        )
-                      }
-                    >
-                      Undo
-                    </Button>
-                  </Box>
-                </Flex>
-              ))}
-            </Flex>
-          </>
+        {details.map(({ row, missing, cyclic, malformed }) => (
+          <Fragment key={row.id}>
+            {missing || cyclic ? (
+              <Callout status="error" size="sm">
+                <strong>{row.id}</strong>{" "}
+                {missing
+                  ? "doesn't exist, or you can't view it."
+                  : "creates a circular dependency."}
+              </Callout>
+            ) : null}
+            {malformed ? (
+              <Callout status="error" size="sm">
+                <strong>{row.id}</strong> has an invalid condition: {malformed}.{" "}
+                <Link
+                  onClick={() =>
+                    setRows(
+                      rows.map((r) =>
+                        r.prerequisite.id === row.id
+                          ? {
+                              ...r,
+                              prerequisite: {
+                                id: row.id,
+                                condition: DEFAULT_CONDITION,
+                              },
+                            }
+                          : r,
+                      ),
+                    )
+                  }
+                >
+                  Replace with the default
+                </Link>
+              </Callout>
+            ) : null}
+          </Fragment>
+        ))}
+        {mismatched.length ? (
+          <Callout
+            status="warning"
+            size="sm"
+            dismissible={true}
+            id="prerequisite-project-mismatch--modal"
+          >
+            Project mismatch: <strong>{mismatched.join(", ")}</strong>.
+            Prerequisite evaluation may fail for SDK Connections with
+            non-overlapping project scope.
+          </Callout>
+        ) : null}
+        {details.some((d) => d.conditional) ? (
+          <PrerequisiteAlerts
+            project={featureProject}
+            environments={envs}
+            size="small"
+            mb="0"
+          />
         ) : null}
 
         {hasCommercialFeature("prerequisites") ? (
           <Box>
-            <AddConditionButton onClick={() => setRows([...rows, BLANK])}>
-              Add prerequisite
-            </AddConditionButton>
+            <PrerequisiteFeatureSelector
+              label={rows.length ? "Add prerequisite" : "Feature"}
+              value=""
+              onChange={add}
+              featureOptions={featureOptions.filter(
+                (o) =>
+                  !o.archived && !prerequisites.some((p) => p.id === o.value),
+              )}
+              featureProject={featureProject}
+              environments={envs}
+              hasSDKWithPrerequisites={hasSDKWithPrerequisites}
+            />
           </Box>
         ) : null}
       </Flex>
