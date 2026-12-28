@@ -52,6 +52,7 @@ export interface ExperimentDateGraphProps {
   hasStats?: boolean;
   maxGapHours?: number;
   cumulative?: boolean;
+  formatTooltipDate?: (d: Date) => string;
 }
 
 const percentFormatter = new Intl.NumberFormat(undefined, {
@@ -78,6 +79,7 @@ const getTooltipContents = (
   formatter: (value: number, options?: Intl.NumberFormatOptions) => string,
   formatterOptions?: Intl.NumberFormatOptions,
   hasStats: boolean = true,
+  formatTooltipDate: (d: Date) => string = date,
 ) => {
   const { d, yaxis } = data;
   return (
@@ -175,7 +177,7 @@ const getTooltipContents = (
           })}
         </tbody>
       </table>
-      <div className="text-sm-right mt-1 mr-1">{date(d.d as Date)}</div>
+      <div className="text-sm-right mt-1 mr-1">{formatTooltipDate(d.d)}</div>
     </>
   );
 };
@@ -241,6 +243,7 @@ const ExperimentDateGraph: FC<ExperimentDateGraphProps> = ({
   hasStats = true,
   maxGapHours = 36,
   cumulative = false,
+  formatTooltipDate,
 }) => {
   // yaxis = "users";
   const { containerRef, containerBounds } = useTooltipInPortal({
@@ -425,6 +428,7 @@ const ExperimentDateGraph: FC<ExperimentDateGraphProps> = ({
                   formatter,
                   formatterOptions,
                   hasStats,
+                  formatTooltipDate,
                 )}
               </TooltipWithBounds>
             )}

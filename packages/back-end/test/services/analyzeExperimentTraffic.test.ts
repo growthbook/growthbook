@@ -77,4 +77,23 @@ describe("analyzeExperimentTraffic variation index resolution", () => {
     // SRM p-value comes from the bandit SRM summary row, not a recomputation.
     expect(traffic.overall.srm).toBeCloseTo(chi2pvalue(1.234, 1));
   });
+
+  it("names hourly buckets the same way whatever the warehouse's timestamp format", () => {
+    const hourRow = (dimension_value: string, variation: string) => ({
+      ...dateRow(variation, 10),
+      dimension_value,
+    });
+    const rows: ExperimentAggregateUnitsQueryResponseRows = [
+      hourRow("2026-05-14 15:00:00.000", "var_a"),
+      hourRow("2026-05-14 15:00:00.000", "var_b"),
+      hourRow("2026-05-14T16:00:00.000Z", "var_a"),
+    ];
+
+    const traffic = analyzeExperimentTraffic({ rows, variations });
+
+    expect(
+      traffic.dimension[EXPOSURE_DATE_DIMENSION_NAME].map((d) => d.name),
+    ).toEqual(["2026-05-14T15:00:00Z", "2026-05-14T16:00:00Z"]);
+    expect(traffic.overall.variationUnits).toEqual([20, 10]);
+  });
 });

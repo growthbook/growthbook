@@ -15,6 +15,7 @@ import {
   getBanditDates,
   getBanditVariationPeriodWeights,
 } from "back-end/src/integrations/sql/clauses/bandit-variation-period-weights";
+import { getExposureDateBucket } from "back-end/src/integrations/sql/clauses/exposure-date-bucket";
 import { getDimensionInStatement } from "back-end/src/integrations/sql/fact-metrics/dimension-in-statement";
 import { getExperimentUnitsQuery } from "back-end/src/integrations/sql/queries/experiment-units-query";
 import { getIdentitiesCTE } from "back-end/src/integrations/sql/ctes/identities-cte";
@@ -127,8 +128,10 @@ export function getExperimentAggregateUnitsQuery(
         SELECT
           ${baseIdType}
           , variation
-          , ${dialect.formatDate(
-            dialect.dateTrunc("first_exposure_timestamp", "day"),
+          , ${getExposureDateBucket(
+            dialect,
+            settings.startDate,
+            settings.endDate,
           )} AS dim_exposure_date
           ${banditDates ? `${getBanditCaseWhen(dialect, banditDates)}` : ""}
           ${experimentDimensions
