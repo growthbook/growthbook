@@ -82,12 +82,16 @@ export function featureUsageQueryReturnsColumn(
   return getFeatureUsageReturnedColumn(query, role) !== null;
 }
 
-/** The stored type of the column a role reads, when the columns were stored. */
+/**
+ * The warehouse's type for a column, for choosing SQL casts. JSON text in a
+ * string column is still a string there.
+ */
 export function getFeatureUsageColumnType(
   query: WithColumns,
   column: string,
 ): string | undefined {
-  return query.columns?.find((c) => c.column === column)?.datatype;
+  const stored = query.columns?.find((c) => c.column === column);
+  return stored?.warehouseType ?? stored?.datatype;
 }
 
 /** The column a mapped identifier reads from: the JSON column for a field. */

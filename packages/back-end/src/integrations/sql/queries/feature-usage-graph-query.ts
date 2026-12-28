@@ -112,7 +112,6 @@ function getCountsSql(
     GROUP BY t, e, value, is_other, s, r`;
 }
 
-/** Evaluations of one Feature Flag, counted by value per hour or day. */
 export function getFeatureUsageGraphQuery(
   dialect: SqlDialect,
   datasource: DataSourceInterface,

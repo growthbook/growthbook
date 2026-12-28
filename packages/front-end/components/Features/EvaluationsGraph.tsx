@@ -67,7 +67,6 @@ type LegendPosition = "below" | "side" | "hidden";
 // and border
 const NARROW_CARD_WIDTH = 3 * 240 + 2 * 12 + 2 * 24 + 2;
 
-/** Whether the element is narrower than minWidth, kept up to date as it resizes. */
 function useNarrowerThan(minWidth: number) {
   const [element, setElement] = useState<HTMLDivElement | null>(null);
   const [narrow, setNarrow] = useState(false);
@@ -146,11 +145,7 @@ function SetupPrompt({ setupHref }: { setupHref: string }) {
   );
 }
 
-/**
- * A legend item with a card: on hover or keyboard focus with a mouse, on a tap
- * on a touch screen. Anchored rather than a trigger, so a mouse click on an
- * item that does something else (Other) only does that.
- */
+// Anchored rather than a trigger, so clicking Other only expands it
 function LegendCardItem({
   label,
   ariaLabel,
@@ -276,10 +271,6 @@ function SegmentIcon({ tip, children }: { tip: string; children: ReactNode }) {
   );
 }
 
-/**
- * How often the Feature Flag is served, at the top of Overview, stacked by
- * value, value source or rule. Reads FeatureUsageGraphProvider.
- */
 export default function EvaluationsGraph() {
   const settings = useOrgSettings();
   const graph = useFeatureUsageGraph();

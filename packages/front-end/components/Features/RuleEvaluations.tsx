@@ -12,11 +12,6 @@ import {
 import { getSeries, RANGE_LABELS } from "./featureUsageGraphUtil";
 import styles from "./EvaluationsGraph.module.scss";
 
-/**
- * A small chart of the values one rule served, in a rule's header on
- * Overview. Clicking it lists each value's count and share. Shown when the
- * feature usage query returns a rule ID.
- */
 export default function RuleEvaluations({
   ruleId,
   name,

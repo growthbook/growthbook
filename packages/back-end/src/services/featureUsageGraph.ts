@@ -203,10 +203,6 @@ function toGraphResult(
   };
 }
 
-/**
- * A Feature Flag's evaluation counts: the saved result while its cache time
- * lasts, otherwise the query runs again.
- */
 export async function getFeatureUsageGraph(
   context: ReqContext,
   feature: Pick<FeatureInterface, "id" | "project">,

@@ -25,12 +25,6 @@ function filtersEnvironments(datasource: DataSourceInterfaceWithParams) {
   return !!query && featureUsageQueryReturnsColumn(query, "environment");
 }
 
-/**
- * The environments a Feature Flag's evaluations are read from, and the Data
- * Source that holds them. Only Data Sources with a feature usage query (or the
- * Managed Warehouse) count. One environment is read at a time, a production
- * one until someone picks.
- */
 export default function useFeatureUsageSource(
   feature: Pick<FeatureInterface, "project">,
 ) {

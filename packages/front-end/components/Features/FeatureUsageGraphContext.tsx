@@ -73,10 +73,7 @@ export function getSourceLabel(source: string) {
   return SOURCE_LABELS[source] ?? (source || "Unknown");
 }
 
-/**
- * Labels for the rules still on the flag, keyed by the rule ID the SDK sends
- * (the stem, without an environment suffix), like the old usage graph.
- */
+/** Keyed by the rule ID the SDK sends, without an environment suffix. */
 export function getRuleLabels(
   revision: Pick<FeatureRevisionInterface, "rules"> | undefined,
   hasHoldout: boolean,
@@ -394,11 +391,6 @@ const FeatureUsageGraphContext = createContext<FeatureUsageGraphState | null>(
   null,
 );
 
-/**
- * Loads a Feature Flag's evaluation counts once for the Overview tab, so the
- * Evaluations graph and each rule's chart share the same query and options.
- * Loads nothing when Feature Diagnostics is off for the org.
- */
 export function FeatureUsageGraphProvider({
   feature,
   revision,
@@ -441,7 +433,6 @@ function EnabledFeatureUsageGraphProvider({
   );
 }
 
-/** The shared graph state, or null outside the Overview tab. */
 export function useFeatureUsageGraph(): FeatureUsageGraphState | null {
   return useContext(FeatureUsageGraphContext);
 }

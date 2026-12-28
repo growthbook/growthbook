@@ -6,12 +6,6 @@ import ValueDisplay from "./ValueDisplay";
 import { compactNumber, percent, Series } from "./featureUsageGraphUtil";
 import styles from "./EvaluationsGraph.module.scss";
 
-/**
- * A legend item's details: where its value comes from, how often it was
- * served, and for JSON the full value with what it changes from the default
- * value highlighted. By rule or by source, the values it served. For Other,
- * what it groups.
- */
 export default function SeriesHoverCard({
   series,
   total,
@@ -61,7 +55,6 @@ export default function SeriesHoverCard({
   );
 }
 
-/** Labels with their counts and share of `total`, most evaluated first. */
 function CountList({
   items,
   total,

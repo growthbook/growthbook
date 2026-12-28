@@ -656,9 +656,10 @@ export const FeatureEvaluationQueryModal = ({
       userIdTypes: mappedUserIdTypes,
       ...(columnsDetected
         ? {
-            columns: columns.map(({ column, datatype }) => ({
+            columns: columns.map(({ column, datatype, warehouseType }) => ({
               column,
               datatype,
+              ...(warehouseType ? { warehouseType } : {}),
             })),
           }
         : {}),

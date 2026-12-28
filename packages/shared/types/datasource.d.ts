@@ -232,7 +232,7 @@ export interface FeatureUsageQuery {
    * Columns the query returned when it was last tested in the editor, so the
    * column mapping can be edited without re-running the query.
    */
-  columns?: Pick<DetectedColumn, "column" | "datatype">[];
+  columns?: Pick<DetectedColumn, "column" | "datatype" | "warehouseType">[];
   /**
    * Offers a past hour graph of the flag's evaluations that refreshes every
    * few seconds. Off by default, since each refresh queries the warehouse.

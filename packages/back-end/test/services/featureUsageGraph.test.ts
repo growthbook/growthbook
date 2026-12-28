@@ -276,6 +276,33 @@ describe("getFeatureUsageGraphQuery", () => {
     expect(jsonSql).toMatch(/TO_JSON_STRING\(val\) AS v\b/);
   });
 
+  it("leaves JSON text in a string column as it is", () => {
+    const textSql = getFeatureUsageGraphQuery(
+      bigQueryDialect,
+      bigQueryDatasource({
+        queries: {
+          featureUsage: [
+            {
+              id: "fuq",
+              query: "SELECT * FROM evals",
+              columnMapping: {
+                timestampColumn: "ts",
+                featureKeyColumn: "flag",
+                valueColumn: "val",
+              },
+              columns: [
+                { column: "val", datatype: "json", warehouseType: "string" },
+              ],
+            },
+          ],
+        },
+      }),
+      { feature: "f", ...range, bucket: "day" },
+    );
+    expect(textSql).not.toMatch(/TO_JSON_STRING/);
+    expect(textSql).toMatch(/\bval AS v\b/);
+  });
+
   it("fails without a feature usage query", () => {
     expect(() =>
       getFeatureUsageGraphQuery(bigQueryDialect, bigQueryDatasource({}), {

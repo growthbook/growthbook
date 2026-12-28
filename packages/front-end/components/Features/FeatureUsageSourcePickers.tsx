@@ -5,7 +5,6 @@ import Text from "@/ui/Text";
 import useFeatureUsageSource from "./useFeatureUsageSource";
 import FeatureUsageEnvironmentPicker from "./FeatureUsageEnvironmentPicker";
 
-/** The environments a flag's evaluations are read from, and their Data Source. */
 export default function FeatureUsageSourcePickers({
   source,
 }: {

@@ -3,11 +3,7 @@ import { FocusEvent, useEffect, useRef, useState } from "react";
 /** How long the pointer can be between the trigger and the card. */
 const CLOSE_DELAY_MS = 120;
 
-/**
- * Open state for a read-only card that opens on hover and on keyboard focus,
- * and stays open while the pointer is over the trigger or the card. For a
- * Popover with `open`/`onOpenChange`; its hover mode doesn't open on focus.
- */
+// The Popover's own hover mode doesn't open on keyboard focus
 export default function useHoverCard(
   openDelay: number,
   {

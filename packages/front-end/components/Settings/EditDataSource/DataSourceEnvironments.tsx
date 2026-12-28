@@ -71,10 +71,7 @@ export function EditDataSourceEnvironmentsModal({
   );
 }
 
-/**
- * The environments a Data Source holds, with an edit action. An Event
- * Forwarder Data Source shows its forwarder's environments, edited there.
- */
+// An Event Forwarder Data Source shows its forwarder's environments, edited there
 export default function DataSourceEnvironmentBadges({
   datasource,
   canEdit,
@@ -132,11 +129,6 @@ export default function DataSourceEnvironmentBadges({
   );
 }
 
-/**
- * A one-line summary of the Data Source's environments with an Edit popover,
- * for places that change the Data Source in passing, like the feature usage
- * query modal.
- */
 export function DataSourceEnvironmentsLine({
   datasource,
   canEdit,

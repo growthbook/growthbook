@@ -38,10 +38,7 @@ export const COLLAPSED_SERIES = 4;
 export const OTHER = FEATURE_USAGE_OTHER_VALUE;
 const OTHER_LABEL = "Other values";
 
-/**
- * A swatch's CSS background. Other is hatched, as in the chart, so the many
- * small values it groups don't read as one big one.
- */
+// Other is hatched so the many small values it groups don't read as one
 export function swatchBackground(s: { value: string; color: string }) {
   return s.value === OTHER
     ? `repeating-linear-gradient(135deg, ${s.color} 0 1.5px, color-mix(in srgb, ${s.color} 35%, transparent) 1.5px 3px)`
@@ -191,12 +188,7 @@ function changedFromDefault(value: string, defaultValue: string): string[][] {
   }
 }
 
-/**
- * One series per value, value source or rule, most evaluations first. Past
- * maxSeries, the least evaluated are grouped as Other; rules no longer on the flag are
- * left out, like the old usage graph. JSON values are labeled by what they
- * change from `defaultValue`, and carry the JSON for their hover card.
- */
+// Rules no longer on the flag are left out, like the old usage graph
 export function getSeries(
   rows: FeatureUsageResultRow[],
   bucket: Bucket,
