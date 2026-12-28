@@ -25,7 +25,7 @@ import {
 } from "shared/constants";
 import {
   generateProductAnalyticsSQL,
-  generatePopulationMembersSQL,
+  generateFactTableMembersSQL,
   calculateProductAnalyticsDateRange,
   PIPELINE_MODE_SUPPORTED_DATA_SOURCE_TYPES,
   type DateRange,
@@ -136,10 +136,10 @@ import {
 } from "shared/types/fact-table";
 import {
   ExplorationConfig,
+  FactTableStepForUnit,
   FEATURE_USAGE_OTHER_VALUE,
   FeatureUsageResultRow,
-  ResolvedExplorationPopulation,
-  ResolvedFactTablePopulation,
+  PopulationQueryInput,
 } from "shared/validators";
 import {
   AdditionalQueryMetadata,
@@ -1338,6 +1338,10 @@ export default abstract class SqlIntegration
           dimension_name: row.dimension_name ?? "",
           units: parseIntWithDefault(row.units, 0),
           total_units: parseIntWithDefault(row.total_units, 0),
+          // Missing from results cached before the column was added
+          ...((row.total_values ?? null) !== null
+            ? { total_values: parseIntWithDefault(row.total_values, 0) }
+            : {}),
         };
       }),
       statistics: statistics,
@@ -4156,7 +4160,7 @@ export default abstract class SqlIntegration
     }: {
       factTableMap: FactTableMap;
       metricMap: Map<string, FactMetricInterface>;
-      population: ResolvedExplorationPopulation | null;
+      population: PopulationQueryInput | null;
     },
   ): {
     sql: string;
@@ -4211,12 +4215,12 @@ export default abstract class SqlIntegration
 
   /** A Population's member ids over `dateRange`, in a `unit_id` column. */
   getPopulationMembersQuery(
-    population: ResolvedFactTablePopulation,
+    population: FactTableStepForUnit,
     factTableMap: FactTableMap,
     dateRange: DateRange,
     limit: number,
   ): string {
-    const sql = generatePopulationMembersSQL(
+    const sql = generateFactTableMembersSQL(
       population,
       this.compileFactTableTemplates(factTableMap, dateRange),
       this.getSqlDialect(),

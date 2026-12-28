@@ -39,6 +39,7 @@ export default function SetupFieldRow({
   id,
   label,
   labelSize = "md",
+  labelWeight = labelSize === "lg" ? "semibold" : "medium",
   tooltip,
   labelBadge,
   content = "control",
@@ -54,6 +55,7 @@ export default function SetupFieldRow({
   label: string;
   /** `lg` for a field whose label doubles as the section's title. */
   labelSize?: LabelSize;
+  labelWeight?: "medium" | "semibold";
   tooltip?: string;
   /** Beside the label, for what is true of the field whatever its value. */
   labelBadge?: ReactNode;
@@ -114,7 +116,7 @@ export default function SetupFieldRow({
           <Text
             as="label"
             size={labelSize}
-            weight={labelSize === "lg" ? "semibold" : "medium"}
+            weight={labelWeight}
             color="text-high"
             mb="0"
             htmlFor={htmlFor}

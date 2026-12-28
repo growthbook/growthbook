@@ -26,6 +26,13 @@ import {
 import type { QueryMap } from "back-end/src/queryRunners/QueryExecutor";
 import type { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import { logger } from "back-end/src/util/logger";
+import { trackEventForContext } from "back-end/src/services/growthbook";
+
+jest.mock("back-end/src/services/growthbook", () => ({
+  ...jest.requireActual("back-end/src/services/growthbook"),
+  trackEventForContext: jest.fn(),
+}));
+const trackedEvents = jest.mocked(trackEventForContext);
 
 jest.mock("back-end/src/services/files", () => ({
   deleteFile: jest.fn(async () => undefined),
@@ -129,6 +136,7 @@ describe("getWarehouseImport", () => {
       organization: "org_1",
       savedGroupId: "grp_1",
       createdBy: "u_1",
+      datasourceType: "snowflake",
       source: {
         type: "population",
         populationId: "pop_1",
@@ -190,6 +198,7 @@ const insertImport = (
     organization: "org_1",
     savedGroupId,
     createdBy: "u_1",
+    datasourceType: "snowflake",
     source: {
       type: "population",
       populationId: "pop_1",
@@ -233,8 +242,29 @@ describe("failDeadImportsAndCount", () => {
     // Still running
     await insertImport("sgwimp_3", "grp_3", now, 0);
     const context = makeContext();
+    trackedEvents.mockClear();
 
     expect(await failDeadImportsAndCount(context)).toBe(1);
+
+    // Killed imports can still be split by warehouse
+    expect(
+      trackedEvents.mock.calls.map(([, name, props]) => [name, props]),
+    ).toEqual([
+      [
+        "Saved Group Import Ended",
+        expect.objectContaining({
+          outcome: "expired",
+          datasourceType: "snowflake",
+        }),
+      ],
+      [
+        "Saved Group Import Ended",
+        expect.objectContaining({
+          outcome: "expired",
+          datasourceType: "snowflake",
+        }),
+      ],
+    ]);
 
     const statuses = await getCollection("savedgroupwarehouseimports")
       .find({}, { sort: { id: 1 } })
@@ -369,8 +399,21 @@ describe("SavedGroupWarehouseImportQueryRunner", () => {
     await insertImport("sgwimp_1", "grp_1", overTimeLimit(), 0);
     const runner = await makeRunner();
     const logInfo = jest.spyOn(logger, "info");
+    trackedEvents.mockClear();
 
     await expect(runner.runAnalysis(writtenMembers)).rejects.toThrow();
+
+    expect(trackedEvents).toHaveBeenCalledWith(
+      expect.anything(),
+      "Saved Group Import Ended",
+      {
+        outcome: "timeLimit",
+        datasourceType: "snowflake",
+        durationMs: expect.any(Number),
+        members: null,
+        bytes: null,
+      },
+    );
 
     expect(logInfo).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -577,6 +620,46 @@ describe("startWarehouseImport", () => {
       }),
     ).rejects.toThrow(
       'The identifier type "user_id" isn\'t linked to the "user_id" attribute on this Data Source.',
+    );
+    expect(
+      await getCollection("savedgroupwarehouseimports").countDocuments(),
+    ).toBe(0);
+  });
+  it("refuses an experiment Population", async () => {
+    const now = new Date();
+    await getCollection("datasources").insertOne({
+      id: "ds_1",
+      organization: "org_1",
+      name: "Warehouse",
+      type: "postgres",
+      params: encryptParams({}),
+      projects: [],
+      settings: {
+        userIdTypes: [{ userIdType: "user_id", attributes: ["user_id"] }],
+      },
+      dateCreated: now,
+      dateUpdated: now,
+    });
+    await getCollection("populations").updateOne(
+      { id: "pop_1" },
+      {
+        $set: {
+          steps: [
+            { source: { type: "experimentExposure", experimentId: "exp_1" } },
+          ],
+        },
+      },
+    );
+
+    await expect(
+      startWarehouseImport(makeContext(), "grp_1", {
+        type: "population",
+        populationId: "pop_1",
+        unit: "user_id",
+        dateRange: { predefined: "last30Days" },
+      }),
+    ).rejects.toThrow(
+      "Saved Groups can't be imported from experiment Populations yet.",
     );
     expect(
       await getCollection("savedgroupwarehouseimports").countDocuments(),

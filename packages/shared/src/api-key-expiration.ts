@@ -124,6 +124,12 @@ export function latestEditedExpiration(
 export const ROTATION_GRACE_PRESET_HOURS = [0, 1, 24, 168] as const;
 export const MAX_ROTATION_GRACE_HOURS = 168;
 
+export function hasActivePreviousKey(key: {
+  previousKeyExpiresAt?: ExpiresAt;
+}): boolean {
+  return !!key.previousKeyExpiresAt && !isExpired(key.previousKeyExpiresAt);
+}
+
 /** When a rotated key's replaced secret stops working: never after the expiry it was issued with. */
 export function previousKeyExpiration(
   current: ExpiresAt,

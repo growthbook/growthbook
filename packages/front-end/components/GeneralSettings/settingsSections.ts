@@ -207,6 +207,7 @@ const SECTION_FIELDS: Record<string, string[]> = {
     "savedGroupSizeLimit",
     "enforceSavedGroupProjectScope",
     "requireRegisteredAttributes",
+    "matchAttributesToAllProjects",
   ],
   ai: [
     "aiEnabled",

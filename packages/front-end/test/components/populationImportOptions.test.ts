@@ -101,6 +101,12 @@ describe("getPopulationImportOptions", () => {
         named("pop_private", "ds_private"),
         named("pop_broken", "ds_1", "flt_deleted"),
         named("pop_deleted_ds", "ds_deleted"),
+        {
+          ...named("pop_experiment", "ds_1"),
+          steps: [
+            { source: { type: "experimentExposure", experimentId: "exp_1" } },
+          ],
+        },
       ],
       groupProjects: [],
       getDatasourceById: (id) => datasources[id] ?? null,

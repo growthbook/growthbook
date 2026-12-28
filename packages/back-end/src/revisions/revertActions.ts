@@ -14,6 +14,7 @@ import { getAdapter } from "back-end/src/revisions";
 import { assertCanPublishRevision } from "back-end/src/revisions/revisionActions";
 import { getRevisionWebhookAdapter } from "back-end/src/events/revisionWebhookAdapters";
 import {
+  assertNoLockingScheduledDraft,
   ensureLiveRevisionExists,
   createOrUpdateRevision,
   applyPatchToSnapshot,
@@ -166,6 +167,7 @@ export async function landDirectChange<T>({
   patchOps,
   title,
   bypass,
+  canBypassLock,
   revertedFrom,
   changes,
   write,
@@ -178,6 +180,8 @@ export async function landDirectChange<T>({
   patchOps: ReturnType<typeof buildPatchOps>;
   title?: string;
   bypass: boolean;
+  // Whether the caller may land past another draft's "lock other drafts" schedule.
+  canBypassLock: boolean;
   // Set only when this change restores a historical revision.
   revertedFrom?: string;
   // The fields this landing writes. Enables compensation when a multi-step write
@@ -222,6 +226,13 @@ export async function landDirectChange<T>({
       // landing is a publish. Matches `assertCanRevertRevision`'s move check.
       revertedFrom ? "revert" : "publish",
     );
+    // Callers check this before their own side effects; a schedule can land since.
+    if (!canBypassLock) {
+      await assertNoLockingScheduledDraft(context, {
+        type: entityType,
+        id: entity.id,
+      });
+    }
 
     const baselineDateUpdated =
       (entity as { dateUpdated?: Date }).dateUpdated ?? null;
@@ -359,6 +370,7 @@ async function applyRevertDirectly({
   targetRevisionId,
   title,
   bypass,
+  canBypassLock,
 }: {
   context: Context;
   entityType: Parameters<typeof getAdapter>[0];
@@ -368,6 +380,7 @@ async function applyRevertDirectly({
   targetRevisionId: string;
   title?: string;
   bypass: boolean;
+  canBypassLock: boolean;
 }): Promise<Revision> {
   let cascadeRef:
     | {
@@ -382,6 +395,7 @@ async function applyRevertDirectly({
     patchOps,
     title,
     bypass,
+    canBypassLock,
     revertedFrom: targetRevisionId,
     changes: fields,
     cascade: () => cascadeRef ?? [],
@@ -539,6 +553,12 @@ export async function revertRevision({
   }
 
   const approval = await resolveApproval?.();
+  if (!approval?.canBypass) {
+    await assertNoLockingScheduledDraft(context, {
+      type: entityType,
+      id: entity.id,
+    });
+  }
 
   await assertLandable?.();
 
@@ -579,6 +599,7 @@ export async function revertRevision({
     targetRevisionId: targetRevision.id,
     title,
     bypass: !!approval?.approvalRequired && !!approval?.canBypass,
+    canBypassLock: !!approval?.canBypass,
   });
   // A revert that lands is ALSO a publish, so it owes both events: `reverted`
   // names what happened, `published` is the lifecycle event subscribers mirror

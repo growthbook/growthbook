@@ -1,8 +1,5 @@
 import { FC, ReactNode, useCallback, useMemo, useState } from "react";
-import {
-  resolveAnalysisIdentifierType,
-  isProjectListValidForProject,
-} from "shared/util";
+import { isProjectListValidForProject } from "shared/util";
 import { DecisionFrameworkMetricOverrides } from "shared/types/experiment";
 import {
   ExperimentMetricDefinition,
@@ -47,6 +44,7 @@ import {
 import { IdentifierCode } from "@/components/Experiment/AssignmentQueryFields";
 import { useUser } from "@/services/UserContext";
 import { compareMetricOptions } from "@/services/metrics";
+import { getMetricJoinIdentifierType } from "@/services/datasources";
 import { useMetricUsage } from "@/hooks/useMetricUsage";
 import MetricGroupInlineForm from "@/enterprise/components/MetricGroupInlineForm";
 import Link from "@/ui/Link";
@@ -169,6 +167,8 @@ const MetricsSelector: FC<{
   project?: string;
   exposureQueryId?: string;
   exposureQueryIdentifierType?: string;
+  /** For a query that isn't a data source assignment query: its identifier. */
+  unitIdentifierType?: string;
   isClusterExperiment?: boolean;
   clusterSubUnitIdentifier?: string;
   selected: string[];
@@ -208,6 +208,7 @@ const MetricsSelector: FC<{
   project,
   exposureQueryId,
   exposureQueryIdentifierType,
+  unitIdentifierType,
   isClusterExperiment = false,
   clusterSubUnitIdentifier,
   selected,
@@ -273,9 +274,11 @@ const MetricsSelector: FC<{
   const exposureQuery = datasourceSettings?.queries?.exposure?.find(
     (e) => e.id === exposureQueryId,
   );
-  const assignmentIdType = exposureQuery
-    ? resolveAnalysisIdentifierType(exposureQuery, exposureQueryIdentifierType)
-    : undefined;
+  const assignmentIdType = getMetricJoinIdentifierType(
+    exposureQuery,
+    exposureQueryIdentifierType,
+    unitIdentifierType,
+  );
   const clusterSubUnit = exposureQuery
     ? getClusterSubUnit({ isClusterExperiment, clusterSubUnitIdentifier })
     : null;

@@ -1,9 +1,19 @@
 import request from "supertest";
 import mongoose from "mongoose";
-import type { Request } from "express";
+import type { Request, Response } from "express";
+import type { ApiKeyInterface } from "shared/types/apikey";
 import type { OrganizationInterface } from "shared/types/organization";
 import { ReqContextClass } from "back-end/src/services/context";
 import { CasConflictError } from "back-end/src/models/BaseModel";
+import {
+  putConfig,
+  setConfigScopedOverrides,
+} from "back-end/src/routers/config/config.controller";
+import { putConstant } from "back-end/src/routers/constant/constant.controller";
+import {
+  postSavedGroupAddItems,
+  putSavedGroup,
+} from "back-end/src/routers/saved-group/saved-group.controller";
 import { setupApp } from "./api.setup";
 
 /**
@@ -219,6 +229,298 @@ describe("direct REST landings without approval requirements", () => {
     await context.models.constants.updateIfUnchanged(fresh, { value: "ours" });
     expect((await context.models.constants.getById("const_stale"))?.value).toBe(
       "ours",
+    );
+  });
+
+  describe("while another draft's schedule locks other drafts", () => {
+    const entities = [
+      {
+        entityType: "constant",
+        base: "constants",
+        create: {
+          key: "locked-const",
+          name: "Locked",
+          type: "string",
+          value: "v1",
+        },
+        update: { value: "v2" },
+        appSave: putConstant,
+      },
+      {
+        entityType: "config",
+        base: "configs",
+        create: { key: "locked-config", name: "Locked", value: { timeout: 1 } },
+        update: { value: { timeout: 2 } },
+        appSave: putConfig,
+      },
+      {
+        entityType: "saved-group",
+        base: "saved-groups",
+        create: { name: "locked-group", values: ["a"], attributeKey: "id" },
+        update: { values: ["a", "b"] },
+        appSave: putSavedGroup,
+      },
+    ];
+
+    beforeEach(async () => {
+      for (const c of ["revisions", "constants", "configs", "savedgroups"]) {
+        await mongoose.connection
+          .collection(c)
+          .deleteMany({ organization: ORG_ID });
+      }
+    });
+
+    const actAs = (role: string, confirm: string[] = []) => {
+      context = new ReqContextClass({
+        org,
+        auditUser: { type: "api_key", apiKey: "key_test" },
+        role,
+        apiKeyData: {
+          role,
+          confirmRules: [{ actions: confirm }],
+        } as unknown as ApiKeyInterface,
+        req: { query: {}, headers: {} } as unknown as Request,
+      });
+      context.hasPremiumFeature = () => true;
+      setReqContext(context);
+    };
+
+    async function seedLocked({ entityType, base, create }) {
+      const created = await request(app)
+        .post(`/api/v1/${base}`)
+        .send(create)
+        .set(auth);
+      expect(created.status).toBe(200);
+      const { id, key } = Object.values(created.body)[0] as {
+        id: string;
+        key?: string;
+      };
+      await mongoose.connection.collection("revisions").insertOne({
+        id: `rev_lock_${entityType}`,
+        organization: ORG_ID,
+        target: { type: entityType, id, snapshot: {}, proposedChanges: [] },
+        status: "draft",
+        authorId: "u_scheduler",
+        autoPublishOnApproval: true,
+        scheduledPublishAt: new Date(Date.now() + 86_400_000),
+        scheduledPublishLockOthers: true,
+      });
+      return { id, pathId: key ?? id };
+    }
+
+    async function callApp(
+      handler: (req: never, res: never) => Promise<unknown>,
+      role: string,
+      id: string,
+      body: Record<string, unknown>,
+    ) {
+      const res = { status: () => res, json: () => res } as unknown as Response;
+      await handler(
+        {
+          params: { id },
+          body,
+          query: {},
+          organization: {
+            ...org,
+            members: [
+              {
+                id: "u_member",
+                role,
+                limitAccessByEnvironment: false,
+                environments: [],
+              },
+            ],
+          },
+          userId: "u_member",
+          email: "member@test.com",
+          name: "Member",
+          headers: {},
+        } as never,
+        res as never,
+      );
+    }
+
+    const LOCKED = /scheduled publish that locks other drafts/;
+
+    it.each(entities)(
+      "refuses a direct $entityType write from a caller who can't bypass approval",
+      async (entity) => {
+        const { id, pathId } = await seedLocked(entity);
+        const { base, entityType, update, appSave } = entity;
+        const before = await mergedRevisionsFor(entityType, id);
+        // Held inside the archive handlers, so the lock has to come first.
+        actAs("engineer", [
+          "config.archive",
+          "constant.archive",
+          "savedGroup.archive",
+        ]);
+
+        for (const [path, body] of [
+          [`/api/v1/${base}/${pathId}`, update],
+          [`/api/v1/${base}/${pathId}/archive`, {}],
+        ] as const) {
+          const res = await request(app).post(path).send(body).set(auth);
+          expect(res.body.message).toMatch(LOCKED);
+        }
+        const appUpdate =
+          entityType === "config" ? { value: '{"timeout":2}' } : update;
+        await expect(
+          callApp(appSave as never, "engineer", id, appUpdate),
+        ).rejects.toThrow(LOCKED);
+
+        expect(await mergedRevisionsFor(entityType, id)).toHaveLength(
+          before.length,
+        );
+      },
+    );
+
+    it("refuses a Config update before writing its scoped overrides", async () => {
+      await seedLocked(entities[1]);
+      const override = await request(app)
+        .post("/api/v1/configs")
+        .send({
+          key: "locked-config-prod",
+          name: "Production",
+          parent: "locked-config",
+          value: {},
+        })
+        .set(auth);
+      expect(override.status).toBe(200);
+      const stored = () =>
+        mongoose.connection
+          .collection("configs")
+          .find({ organization: ORG_ID })
+          .sort({ key: 1 })
+          .toArray();
+      const before = await stored();
+
+      const update = {
+        value: { timeout: 2 },
+        scopedOverrides: [
+          { config: "locked-config-prod", environments: ["production"] },
+        ],
+      };
+      const send = () =>
+        request(app)
+          .post("/api/v1/configs/locked-config")
+          .send(update)
+          .set(auth);
+      const admin = context;
+      actAs("engineer");
+      expect((await send()).body.message).toMatch(LOCKED);
+      expect(await stored()).toEqual(before);
+
+      setReqContext(admin);
+      expect((await send()).body.config.scopedOverrides).toEqual(
+        update.scopedOverrides,
+      );
+    });
+
+    it("refuses an overrides-only change that alters served values", async () => {
+      const { id } = await seedLocked(entities[1]);
+      for (const [key, value] of [
+        ["locked-config-empty", {}],
+        ["locked-config-prod", { timeout: 9 }],
+      ] as const) {
+        const created = await request(app)
+          .post("/api/v1/configs")
+          .send({ key, name: key, parent: "locked-config", value })
+          .set(auth);
+        expect(created.status).toBe(200);
+      }
+      const overrides = async () =>
+        (
+          await mongoose.connection
+            .collection("configs")
+            .findOne({ organization: ORG_ID, id })
+        )?.scopedOverrides ?? [];
+      const sendRest = (scopedOverrides: object[]) =>
+        request(app)
+          .post("/api/v1/configs/locked-config")
+          .send({ scopedOverrides })
+          .set(auth);
+      const empty = [
+        { config: "locked-config-empty", environments: ["production"] },
+      ];
+      const serving = [
+        { config: "locked-config-prod", environments: ["production"] },
+      ];
+
+      const admin = context;
+      actAs("engineer");
+      expect((await sendRest(serving)).body.message).toMatch(LOCKED);
+      await expect(
+        callApp(setConfigScopedOverrides as never, "engineer", id, {
+          scopedOverrides: serving,
+        }),
+      ).rejects.toThrow(LOCKED);
+      expect(await overrides()).toEqual([]);
+
+      // The app attaches an empty override before its value is drafted.
+      expect((await sendRest(empty)).status).toBe(200);
+      expect(await overrides()).toEqual(empty);
+
+      setReqContext(admin);
+      expect((await sendRest(serving)).status).toBe(200);
+      expect(await overrides()).toEqual(serving);
+
+      actAs("engineer");
+      expect((await sendRest([])).body.message).toMatch(LOCKED);
+      context.org = {
+        ...org,
+        settings: { ...org.settings, restApiBypassesReviews: true },
+      };
+      expect((await sendRest([])).status).toBe(200);
+      expect(await overrides()).toEqual([]);
+    });
+
+    it("refuses a revert before asking to confirm it", async () => {
+      const { pathId } = await seedLocked(entities[0]);
+      const updated = await request(app)
+        .post(`/api/v1/constants/${pathId}`)
+        .send({ value: "v2" })
+        .set(auth);
+      expect(updated.status).toBe(200);
+
+      const versions = await mongoose.connection
+        .collection("revisions")
+        .find({ organization: ORG_ID, status: "merged" })
+        .sort({ version: 1 })
+        .toArray();
+      actAs("engineer", ["constant.publish"]);
+      const res = await request(app)
+        .post(
+          `/api/v1/constants-revisions/${pathId}/${versions[0].version}/revert`,
+        )
+        .send({ strategy: "publish" })
+        .set(auth);
+      expect(res.body.message).toMatch(LOCKED);
+    });
+
+    it("refuses adding items to a Saved Group", async () => {
+      const { id } = await seedLocked(entities[2]);
+      await expect(
+        callApp(postSavedGroupAddItems as never, "engineer", id, {
+          items: ["c"],
+        }),
+      ).rejects.toThrow(LOCKED);
+    });
+
+    it.each(entities)(
+      "lets a $entityType write through for a caller who can bypass approval",
+      async (entity) => {
+        const { id, pathId } = await seedLocked(entity);
+        const { base, entityType, update } = entity;
+        const before = await mergedRevisionsFor(entityType, id);
+        const res = await request(app)
+          .post(`/api/v1/${base}/${pathId}`)
+          .send(update)
+          .set(auth);
+        expect(res.status).toBe(200);
+        expect(await mergedRevisionsFor(entityType, id)).toHaveLength(
+          before.length + 1,
+        );
+      },
     );
   });
 });

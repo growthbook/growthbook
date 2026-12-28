@@ -335,7 +335,14 @@ export const entityEvents = {
   comment: ["create", "update", "delete"],
   "sdk-connection": ["create", "update", "delete"],
   user: ["create", "update", "delete", "invite"],
-  organization: ["create", "update", "delete", "disable", "enable"],
+  organization: [
+    "create",
+    "update",
+    "delete",
+    "disable",
+    "enable",
+    "clearAIData",
+  ],
   apiKey: [
     "create",
     "update",
@@ -395,6 +402,16 @@ export const entityEvents = {
 } as const;
 
 export const entityTypes = Object.keys(entityEvents) as [keyof EntityEvents];
+
+// The only entity types /user/history returns, so Home can't list one it never gets.
+export const historyEntityTypes = [
+  "experiment",
+  "feature",
+  "metric",
+  "savedGroup",
+  "datasource",
+] as const satisfies readonly (keyof EntityEvents)[];
+export type HistoryEntityType = (typeof historyEntityTypes)[number];
 
 // Audit events GET /activity returns for the experiments and features a user watches.
 export const watchedExperimentEvents = [

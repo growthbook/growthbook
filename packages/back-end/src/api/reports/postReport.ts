@@ -187,6 +187,7 @@ export const postReport = createApiRequestHandler(postReportValidator)(async (
           "variations",
           "banditEvents",
           "coverage",
+          "customFields",
         ]),
       ),
       variations: getAllVariations(experiment).map((variation) =>

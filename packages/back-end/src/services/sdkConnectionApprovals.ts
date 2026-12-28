@@ -75,24 +75,6 @@ export function assertSdkWebhookNotManaged(
   }
 }
 
-// Another draft's "lock other drafts" schedule holds back direct landings from
-// anyone who can't bypass approval.
-export async function assertNoLockingScheduledDraft(
-  context: Context,
-  connectionId: string,
-): Promise<void> {
-  if (
-    await context.models.revisions.hasPublishLockingScheduledSibling(
-      { type: "sdk-connection", id: connectionId },
-      "",
-    )
-  ) {
-    throw new BadRequestError(
-      "Another draft of this SDK connection has a scheduled publish that locks other drafts. Cancel that schedule to publish this change.",
-    );
-  }
-}
-
 // How a REST caller lands a direct write on a connection under approval: it
 // asks, and holds the bypass permission or the org's REST setting. The app has
 // no such path and makes the change in a draft.

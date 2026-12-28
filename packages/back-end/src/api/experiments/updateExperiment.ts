@@ -2,7 +2,9 @@ import { omit } from "lodash";
 import {
   datasourceChangeDrops,
   getAllMetricIdsFromExperiment,
+  getPhaseCustomFieldsKey,
   overridesPrecomputedSqlDimensions,
+  getPhaseMovesOnReplace,
 } from "shared/experiments";
 import { getScopedSettings } from "shared/settings";
 import {
@@ -74,7 +76,10 @@ import { createApiRequestHandler } from "back-end/src/util/handler";
 import { BadRequestError } from "back-end/src/util/errors";
 import { getHoldoutAvailableForProject } from "back-end/src/services/holdout-availability";
 import { assertExperimentPrecomputedUnitDimensionIdsAreValid } from "back-end/src/services/dimensions";
-import { shouldValidateCustomFieldsOnUpdate } from "back-end/src/util/custom-fields";
+import {
+  shouldValidateCustomFieldsOnUpdate,
+  validatePhaseCustomFields,
+} from "back-end/src/util/custom-fields";
 import { getMetricMap } from "back-end/src/models/MetricModel";
 import {
   experimentChangeActions,
@@ -528,6 +533,20 @@ export const updateExperiment = createApiRequestHandler(
     );
   }
 
+  // Omitted phase custom fields carry over by position, which a removal shifts.
+  if (
+    payload.phases &&
+    payload.phases.length < experiment.phases.length &&
+    experiment.phases.some(
+      (p) => getPhaseCustomFieldsKey(p.customFields) !== "",
+    ) &&
+    payload.phases.some((p) => p.customFields === undefined)
+  ) {
+    throw new BadRequestError(
+      "Send `customFields` for every phase when removing phases from an experiment whose phases have custom field values.",
+    );
+  }
+
   const resolvedOwner = await resolveOwnerToUserId(payload.owner, req.context);
   const changes = {
     ...datasourceDrops,
@@ -607,6 +626,12 @@ export const updateExperiment = createApiRequestHandler(
       experiment.phases,
       req.context,
     );
+    await validatePhaseCustomFields({
+      phases: changes.phases,
+      existingPhases: experiment.phases,
+      project: payload.project ?? experiment.project,
+      customFieldsModel: req.context.models.customFields,
+    });
     await assertValidExperimentPrerequisites(
       req.context,
       changes.phases[changes.phases.length - 1]?.prerequisites,
@@ -795,6 +820,15 @@ export const updateExperiment = createApiRequestHandler(
 
   if (updatedExperiment === null) {
     throw new Error("Error happened during updating experiment.");
+  }
+  const phaseMoves = changes.phases
+    ? getPhaseMovesOnReplace(experiment.phases, changes.phases)
+    : [];
+  if (phaseMoves.length) {
+    await req.context.models.populations.movePinnedPhases(
+      experiment.id,
+      phaseMoves,
+    );
   }
   if (changes.variations) {
     await syncVisualChangesetsAndUrlRedirectsForExperiment({

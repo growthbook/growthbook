@@ -10,6 +10,7 @@ import {
   postExperiment,
   postExperimentPhase,
   postExperimentStatus,
+  putExperimentPhase,
 } from "back-end/src/controllers/experiments";
 import {
   asKey,
@@ -493,6 +494,45 @@ describe("dashboard starts honor the starter's acknowledgment", () => {
       scheduledBy: "u_owner",
     });
     expect(auditContext(req)).toMatchObject({ skipChecklist: true });
+  });
+});
+
+describe("a holdout's phases", () => {
+  type PhaseReq = Parameters<typeof postExperimentPhase>[0];
+  type EditPhaseReq = Parameters<typeof putExperimentPhase>[0];
+  const split = { coverage: 1, variationWeights: [0.9, 0.1] };
+  const phases = async () =>
+    (await experiments().findOne({ id: EXP_ID }))?.phases;
+
+  it("can't take a traffic split through the experiment phase endpoints", async () => {
+    await seed("running");
+    await experiments().updateOne(
+      { id: EXP_ID },
+      { $set: { type: "holdout" } },
+    );
+    const stored = await phases();
+
+    await expect(
+      putExperimentPhase(
+        dashboardReq<EditPhaseReq>(split, {
+          params: { id: EXP_ID, phase: "0" },
+        }),
+        resSpy().res,
+      ),
+    ).rejects.toThrow("Cannot edit the phases of a holdout");
+    await expect(
+      postExperimentPhase(dashboardReq<PhaseReq>(split), resSpy().res),
+    ).rejects.toThrow("Cannot add a phase to a holdout");
+    expect(await phases()).toEqual(stored);
+
+    await experiments().updateOne(
+      { id: EXP_ID },
+      { $set: { status: "draft", phases: [] } },
+    );
+    await expect(
+      postExperimentPhase(dashboardReq<PhaseReq>(split), resSpy().res),
+    ).rejects.toThrow("holdout size cannot be more than 50%");
+    expect(await phases()).toEqual([]);
   });
 });
 

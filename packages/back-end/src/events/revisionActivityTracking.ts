@@ -2,7 +2,9 @@ import { createHash } from "crypto";
 import { z } from "zod";
 import { entityTrackingKey } from "shared/util";
 import { ReqContext } from "back-end/types/request";
+import { hasConnectedSDKConnection } from "back-end/src/models/SdkConnectionModel";
 import { trackEventForContext } from "back-end/src/services/growthbook";
+import { logger } from "back-end/src/util/logger";
 
 // "reviewRequested" -> "Revision Review Requested": an event per action, so a
 // metric on one is just its name.
@@ -19,16 +21,27 @@ const revisionEventData = z.object({
 
 const md5 = (value: string) => createHash("md5").update(value).digest("hex");
 
+async function sdkConnectedProperty(
+  context: ReqContext,
+): Promise<{ sdk_connected?: boolean }> {
+  try {
+    return { sdk_connected: await hasConnectedSDKConnection(context) };
+  } catch (e) {
+    logger.warn(e, "Failed to check SDK connections for a revision event");
+    return {};
+  }
+}
+
 // Revision and review activity on features, saved groups, configs and
 // constants, logged beside the app event that records it. The entity and
 // revision are hashed so a metric can count them distinctly.
-export function trackRevisionActivity(
+export async function trackRevisionActivity(
   context: ReqContext,
   resource: string,
   event: string,
   entityId: string | null,
   data: unknown,
-): void {
+): Promise<void> {
   if (!event.startsWith("revision.")) return;
   const action = event.slice("revision.".length);
   const parsed = revisionEventData.safeParse(data);
@@ -45,5 +58,8 @@ export function trackRevisionActivity(
         revision_version: version,
       }),
     }),
+    ...(resource === "feature" &&
+      action === "published" &&
+      (await sdkConnectedProperty(context))),
   });
 }

@@ -2,7 +2,10 @@ import { v4 as uuidv4 } from "uuid";
 import { getValidDate } from "shared/dates";
 import {
   experimentHasLinkedChanges,
+  getHoldoutSizes,
+  holdoutSizesToPhase,
   includeExperimentInPayload,
+  isSameHoldoutSizes,
 } from "shared/util";
 import {
   experimentFieldValue,
@@ -74,6 +77,7 @@ import {
 import { getLivePayloadChanges } from "back-end/src/services/experimentLivePayload";
 import { validateChangedPhaseReferences } from "back-end/src/api/features/validations";
 import { getHoldoutAvailableForProject } from "back-end/src/services/holdout-availability";
+import { getHoldoutSizesChangeError } from "back-end/src/services/holdouts";
 import { assertValidExperimentPrerequisites } from "back-end/src/services/prerequisiteParents";
 
 export type ExperimentUpdateInput = Partial<ExperimentInterfaceStringDates> &
@@ -82,6 +86,8 @@ export type ExperimentUpdateInput = Partial<ExperimentInterfaceStringDates> &
     ExperimentChangesFields,
     | "coverage"
     | "variationWeights"
+    | "holdoutSize"
+    | "measurementSize"
     | "condition"
     | "savedGroups"
     | "prerequisites"
@@ -754,17 +760,31 @@ export async function planExperimentUpdate(
   ) as Partial<ExperimentPhase>;
   if (experiment.type === "holdout") {
     // Kept the same in every phase, which a holdout's analysis reads.
-    const { coverage, condition, savedGroups, ...other } = phaseChanges;
-    delete other.variationWeights;
+    const { condition, savedGroups, ...other } = phaseChanges;
     if (release?.newPhase || Object.keys(other).length) {
       throw new BadRequestError(
         "A holdout's targeting is its condition, saved groups and size, the same in every phase.",
       );
     }
+    let sizeChanges: Partial<ReturnType<typeof holdoutSizesToPhase>> = {};
+    if (data.holdoutSize !== undefined || data.measurementSize !== undefined) {
+      const stored = getHoldoutSizes(experiment.phases[0]);
+      const sizes = {
+        holdoutSize: data.holdoutSize ?? stored.holdoutSize,
+        measurementSize: data.measurementSize ?? stored.measurementSize,
+      };
+      const sizesError = getHoldoutSizesChangeError(experiment, sizes);
+      if (sizesError) throw new BadRequestError(sizesError);
+      if (!isSameHoldoutSizes(stored, sizes)) {
+        sizeChanges = holdoutSizesToPhase(sizes);
+      }
+    }
     const holdoutTargeting = Object.fromEntries(
-      Object.entries({ coverage, condition, savedGroups }).filter(
-        ([, value]) => value !== undefined,
-      ),
+      Object.entries({
+        ...sizeChanges,
+        condition,
+        savedGroups,
+      }).filter(([, value]) => value !== undefined),
     );
     if (Object.keys(holdoutTargeting).length) {
       changes.phases = (changes.phases || [...experiment.phases]).map(
@@ -772,6 +792,11 @@ export async function planExperimentUpdate(
       );
     }
   } else {
+    if (data.holdoutSize !== undefined || data.measurementSize !== undefined) {
+      throw new BadRequestError(
+        "Only a holdout has a holdout size and measurement group size.",
+      );
+    }
     const phases = [...(changes.phases || experiment.phases)];
     const last = phases.length - 1;
     // The phase's variations follow the experiment's, in their order; a new

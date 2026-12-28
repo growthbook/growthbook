@@ -391,6 +391,8 @@ export async function updateDataSourceWithChecks(
         integration.params,
       ),
       didUpdateDatasourceParams: !!params,
+      didSubmitPrivateKey:
+        !!params && "privateKey" in params && !!params.privateKey,
     });
   } catch (e) {
     logger.error(e, "Data source updated, but Event Forwarder sync failed");

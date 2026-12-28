@@ -145,3 +145,29 @@ The `1=1` part is a common SQL trick to make appending additional `AND` conditio
 Because Custom Field values are user-supplied, use the `sqlstring` helper (e.g. `{{sqlstring customFields.region}}`) to safely quote string values. It wraps the value in single quotes and escapes any embedded single quotes, preventing SQL injection and query errors on values like `it's`. Do not manually wrap the value in quotes (e.g. `'{{customFields.region}}'`) as this is unsafe.
 
 </Note>
+
+### Phase Custom Fields
+
+Custom Fields can also apply to experiment phases, so each phase of an experiment can have its own value. This is useful when your data already has an identifier for each phase, such as a release or config version, and you want results for a phase to include only its own events.
+
+When GrowthBook analyzes a phase, it fills `phase.customFields` with that phase's values. The date range for the phase still applies, and the Custom Field narrows the data within it. Phase Custom Fields are always optional, so wrap them in a conditional block:
+
+```sql
+SELECT
+  user_id,
+  timestamp,
+  experiment_id,
+  variation_id
+FROM experiment_assignments
+WHERE
+  1=1
+  {{#if phase.customFields.release_id}} AND release_id = {{sqlstring phase.customFields.release_id}} {{/if}}
+```
+
+For a phase with `release_id` set to `r-482`, this adds `AND release_id = 'r-482'`. Phases without a value are not filtered.
+
+<Note>
+
+As with experiment Custom Fields, always use the `sqlstring` helper for phase values.
+
+</Note>

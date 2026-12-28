@@ -74,6 +74,7 @@ export type ExperimentReportPhase = Pick<
   | "variations"
   | "banditEvents"
   | "coverage"
+  | "customFields"
 >;
 
 /** @deprecated */

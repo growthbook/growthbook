@@ -18,7 +18,10 @@ import {
 import { ExperimentType } from "shared/validators";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { getIsExperimentIncludedInIncrementalRefresh } from "@/services/experiments";
-import { getExposureQuery } from "@/services/datasources";
+import {
+  getExposureQuery,
+  getMetricJoinIdentifierType,
+} from "@/services/datasources";
 import Callout from "@/ui/Callout";
 import MetricsSelector from "./MetricsSelector";
 import SetupFieldRow from "./TabbedPage/SetupFieldRow";
@@ -27,6 +30,8 @@ export interface Props {
   datasource?: string;
   exposureQueryId?: string;
   exposureQueryIdentifierType?: string;
+  /** For a query that isn't a data source assignment query: its identifier. */
+  unitIdentifierType?: string;
   project?: string;
   goalMetrics: string[];
   secondaryMetrics: string[];
@@ -256,6 +261,7 @@ export default function ExperimentMetricsSelector({
   datasource,
   exposureQueryId,
   exposureQueryIdentifierType,
+  unitIdentifierType,
   project,
   goalMetrics,
   secondaryMetrics,
@@ -320,12 +326,11 @@ export default function ExperimentMetricsSelector({
       datasourceObj?.settings,
       exposureQueryId,
     );
-    const randomizationUnitUserIdType = exposureQuery
-      ? resolveAnalysisIdentifierType(
-          exposureQuery,
-          exposureQueryIdentifierType,
-        )
-      : undefined;
+    const randomizationUnitUserIdType = getMetricJoinIdentifierType(
+      exposureQuery,
+      exposureQueryIdentifierType,
+      unitIdentifierType,
+    );
 
     if (!randomizationUnitUserIdType) {
       return false;
@@ -351,6 +356,7 @@ export default function ExperimentMetricsSelector({
     datasource,
     exposureQueryId,
     exposureQueryIdentifierType,
+    unitIdentifierType,
     getDatasourceById,
     getExperimentMetricById,
     factTables,
@@ -401,6 +407,7 @@ export default function ExperimentMetricsSelector({
               datasource={datasource}
               exposureQueryId={exposureQueryId}
               exposureQueryIdentifierType={exposureQueryIdentifierType}
+              unitIdentifierType={unitIdentifierType}
               isClusterExperiment={isClusterExperiment}
               clusterSubUnitIdentifier={clusterSubUnitIdentifier}
               project={project}
@@ -452,6 +459,7 @@ export default function ExperimentMetricsSelector({
               datasource={datasource}
               exposureQueryId={exposureQueryId}
               exposureQueryIdentifierType={exposureQueryIdentifierType}
+              unitIdentifierType={unitIdentifierType}
               isClusterExperiment={isClusterExperiment}
               clusterSubUnitIdentifier={clusterSubUnitIdentifier}
               project={project}
@@ -489,6 +497,7 @@ export default function ExperimentMetricsSelector({
               datasource={datasource}
               exposureQueryId={exposureQueryId}
               exposureQueryIdentifierType={exposureQueryIdentifierType}
+              unitIdentifierType={unitIdentifierType}
               isClusterExperiment={isClusterExperiment}
               clusterSubUnitIdentifier={clusterSubUnitIdentifier}
               project={project}

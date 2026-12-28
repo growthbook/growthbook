@@ -7,6 +7,7 @@ import {
 } from "shared/util";
 import { usingFileConfig } from "back-end/src/init/config";
 import {
+  getDraftWithDatasourceBigQueryKey,
   getEventForwarderForDatasource,
   isEventForwarderDraftUnchanged,
   refreshEventForwarderConfigCredentials,
@@ -17,6 +18,7 @@ import {
   teardownEventForwarderInfrastructureRemote,
   updateEventForwarderCredentialsThroughLicenseServer,
 } from "back-end/src/services/eventForwarder/connector";
+import { runEventForwarderAccessTest } from "back-end/src/services/eventForwarder/writeAccess";
 import { logger } from "back-end/src/util/logger";
 import { ApiReqContext } from "back-end/types/api";
 import { ReqContext } from "back-end/types/request";
@@ -245,15 +247,14 @@ export async function syncEventForwarderAfterDatasourceUpdate({
   eventForwarderConfig,
   datasourceParams,
   didUpdateDatasourceParams,
+  didSubmitPrivateKey,
 }: {
   context: ReqContext;
-  datasource: Pick<
-    DataSourceInterface,
-    "id" | "organization" | "projects" | "type"
-  >;
+  datasource: DataSourceInterface;
   eventForwarderConfig?: EventForwarderConfigDraft | null;
   datasourceParams: EventForwarderDatasourceParams;
   didUpdateDatasourceParams: boolean;
+  didSubmitPrivateKey: boolean;
 }): Promise<void> {
   if (eventForwarderConfig === null) {
     throw new Error(
@@ -308,10 +309,31 @@ export async function syncEventForwarderAfterDatasourceUpdate({
     return;
   }
 
+  // Other connection edits must not replace the forwarder's key or its endpoint
+  const newKeyDraft = didSubmitPrivateKey
+    ? getDraftWithDatasourceBigQueryKey(existing, datasourceParams)
+    : null;
+  if (newKeyDraft && datasourceParams) {
+    const { sinkWrite } = (
+      await runEventForwarderAccessTest(context, {
+        datasource,
+        params: datasourceParams,
+        draft: newKeyDraft,
+        existingModel: existing,
+      })
+    ).results;
+    if (sinkWrite.result !== "success") {
+      throw new Error(
+        `The new service account key failed the write access test, so the Event Forwarder is still using its previous key. Grant the new key's service account write access to the Event Forwarder's dataset, then save the key again. Keep the previous key active until then. Error: ${sinkWrite.resultMessage}`,
+      );
+    }
+  }
+
   const refreshedConfig = await refreshEventForwarderConfigCredentials(
     context,
     datasource,
     datasourceParams,
+    newKeyDraft,
   );
   await updateEventForwarderCredentialsThroughLicenseServer(
     context,

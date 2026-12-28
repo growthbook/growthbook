@@ -13,9 +13,9 @@ This document covers some of the security considerations for administrators when
 GrowthBook only stores account information for your users with GrowthBook accounts (email and name).
 For feature flagging, evaluations typically happen within the SDK, so none of your user’s information
 is sent to GrowthBook. For experiment reporting, we connect to your data warehouse to pull the
-assignment/exposure and metric information. This data remains in your data warehouse; GrowthBook only
-stores the aggregate results, such as the total number of users exposed to each variation and other
-statistical information. No PII is stored or transferred to GrowthBook with the experimentation reports.
+assignment/exposure and metric information. This data remains in your data warehouse. Experiment reports store only aggregate results in GrowthBook, such as the total number of users exposed to each variation and other statistical information, so no PII is stored or transferred to GrowthBook with them.
+
+The Managed Warehouse works differently. GrowthBook stores your events, with the properties and attributes you send and the IP address and user agent used for enrichment, in a ClickHouse database it runs for you on GrowthBook Cloud. See [Managed Warehouse privacy and data handling](/app/managed-warehouse-privacy).
 
 There are some ways where personal information may be stored or exposed with GrowthBook. If you are using
 GrowthBook on the client side of your application, the rules about how each feature will be exposed to your

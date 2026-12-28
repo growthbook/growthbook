@@ -56,6 +56,7 @@ import { ApiErrorResponse } from "back-end/types/api";
 import { getContextFromReq } from "back-end/src/services/organizations";
 import { parseIdsQuery } from "back-end/src/util/validation";
 import {
+  assertNoLockingScheduledDraft,
   createOrUpdateRevision,
   buildPatchOps,
   applyPatchToSnapshot,
@@ -1252,6 +1253,12 @@ const writeConfig = async (
   // revision is written, so a caller without the atom doesn't leave one behind.
   if (wantsMerge && bypassApproval && approvalRequired && !canBypass) {
     context.permissions.throwPermissionError();
+  }
+  if (willPublish && !canBypass) {
+    await assertNoLockingScheduledDraft(context, {
+      type: "config",
+      id: existing.id,
+    });
   }
 
   let revision = await createOrUpdateRevision(

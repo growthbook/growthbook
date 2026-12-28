@@ -20,6 +20,7 @@ const POOL_ENV_KEYS = [
   "CUSTOM_HOOK_RESPAWN_BACKOFF_MAX_MS",
   "CUSTOM_HOOK_CIRCUIT_COOLDOWN_MS",
   "CUSTOM_HOOK_MIN_HEALTHY_UPTIME_MS",
+  "CUSTOM_HOOK_MAX_QUEUE",
 ];
 
 async function loadPool(env: Record<string, string>): Promise<Pool> {
@@ -69,6 +70,24 @@ describe("sandbox pool runtime", () => {
     expect(results.map((r) => (r.ok ? r.returnVal : null))).toEqual([1, 2, 3]);
   });
 
+  it("marks a job refused by a full queue as a sandbox failure", async () => {
+    pool = await loadPool({
+      CUSTOM_HOOK_WORKER_PATH: HEALTHY_WORKER,
+      CUSTOM_HOOK_POOL_SIZE: "1",
+      CUSTOM_HOOK_MAX_QUEUE: "1",
+    });
+
+    const results = await Promise.all(
+      [1, 2, 3].map((n) => pool!.runInSandbox("unused", { n })),
+    );
+
+    expect(results.at(-1)).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("overloaded"),
+      sandboxFailure: true,
+    });
+  });
+
   it("opens the crash-loop breaker and fails fast after repeated boot failures", async () => {
     pool = await loadPool({
       CUSTOM_HOOK_WORKER_PATH: CRASH_WORKER,
@@ -88,7 +107,7 @@ describe("sandbox pool runtime", () => {
     let breakerError: string | undefined;
     while (Date.now() < deadline) {
       const r = await pool.runInSandbox("unused", {});
-      expect(r.ok).toBe(false);
+      expect(r).toMatchObject({ ok: false, sandboxFailure: true });
       if (!r.ok && r.error.includes("temporarily unavailable")) {
         breakerError = r.error;
         break;
@@ -101,5 +120,6 @@ describe("sandbox pool runtime", () => {
     const fast = await pool.runInSandbox("unused", {});
     expect(fast.ok).toBe(false);
     expect(fast.ok ? "" : fast.error).toContain("temporarily unavailable");
+    expect(fast.sandboxFailure).toBe(true);
   }, 15000);
 });
