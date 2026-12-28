@@ -14,6 +14,10 @@ import NewVersionModal, {
   NewVersionContext,
 } from "@/components/SavedGroups/NewVersionModal";
 import { usePopulationImportOptions } from "@/components/SavedGroups/usePopulationImportOptions";
+import {
+  getImportDateRange,
+  type PopulationImportOption,
+} from "@/components/SavedGroups/populationImportOptions";
 import { Select, SelectItem } from "@/ui/Select";
 import Text from "@/ui/Text";
 import Callout from "@/ui/Callout";
@@ -45,6 +49,51 @@ function formatUtcDate(date: Date) {
     year: "numeric",
     timeZone: "UTC",
   });
+}
+
+function ImportDateRangeField({
+  option,
+  chosenDateRange,
+  onChoose,
+  disabled,
+}: {
+  option: PopulationImportOption;
+  chosenDateRange: ExplorationDateRange | null;
+  onChoose: (dateRange: ExplorationDateRange) => void;
+  disabled: boolean;
+}) {
+  const rule = option.dateRangeRule;
+  const dateRange = getImportDateRange(rule, chosenDateRange);
+  const { startDate, endDate } = calculateProductAnalyticsDateRange(dateRange);
+  const dates = `${formatUtcDate(startDate)} – ${formatUtcDate(endDate)} (UTC)`;
+  const memberLimit = `Imports up to ${option.memberLimit.toLocaleString("en-US")} members.`;
+  switch (rule.type) {
+    case "userChosen":
+      return (
+        <Flex direction="column" gap="1">
+          <Text weight="semibold">Date range</Text>
+          <DateRangeCompareDropdown
+            fullWidth
+            fieldLabel="Date range"
+            value={{ dateRange, comparison: null }}
+            onChange={(next) => onChoose(next.dateRange)}
+            disabled={disabled}
+          />
+          <Text size="sm" color="text-low">
+            {dates}. {memberLimit}
+          </Text>
+        </Flex>
+      );
+    case "experimentPhase":
+      return (
+        <Flex direction="column" gap="1">
+          <Text weight="semibold">Date range</Text>
+          <Text size="sm" color="text-low">
+            {dates}, set by the experiment&apos;s phase. {memberLimit}
+          </Text>
+        </Flex>
+      );
+  }
 }
 
 export default function PopulationImportModal({
@@ -81,17 +130,8 @@ export default function PopulationImportModal({
     useState<ExplorationDateRange | null>(null);
   const selected =
     options.find((o) => o.population.id === populationId) ?? options[0];
-  const dateRangeRule = selected?.dateRangeRule ?? {
-    type: "userChosen",
-    defaultDateRange: { predefined: "last30Days" },
-  };
-  const dateRange: ExplorationDateRange =
-    dateRangeRule.type === "experimentPhase"
-      ? dateRangeRule.dateRange
-      : (chosenDateRange ?? dateRangeRule.defaultDateRange);
   const selectedUnit =
     unit !== null && selected?.units.includes(unit) ? unit : selected?.units[0];
-  const resolvedDates = calculateProductAnalyticsDateRange(dateRange);
 
   const waitForImport = (
     importId: string,
@@ -128,7 +168,10 @@ export default function PopulationImportModal({
           type: "population",
           populationId: selected.population.id,
           unit: selectedUnit,
-          dateRange,
+          dateRange: getImportDateRange(
+            selected.dateRangeRule,
+            chosenDateRange,
+          ),
         },
       }),
     });
@@ -241,26 +284,12 @@ export default function PopulationImportModal({
                   attribute on this Data Source.
                 </Text>
               </Flex>
-              <Flex direction="column" gap="1">
-                <Text weight="semibold">Date range</Text>
-                {dateRangeRule.type === "userChosen" && (
-                  <DateRangeCompareDropdown
-                    fullWidth
-                    fieldLabel="Date range"
-                    value={{ dateRange, comparison: null }}
-                    onChange={(next) => setChosenDateRange(next.dateRange)}
-                    disabled={disabled}
-                  />
-                )}
-                <Text size="sm" color="text-low">
-                  {formatUtcDate(resolvedDates.startDate)} –{" "}
-                  {formatUtcDate(resolvedDates.endDate)} (UTC)
-                  {dateRangeRule.type === "experimentPhase" &&
-                    ", set by the experiment\u2019s phase"}
-                  . Imports up to {selected.memberLimit.toLocaleString("en-US")}{" "}
-                  members.
-                </Text>
-              </Flex>
+              <ImportDateRangeField
+                option={selected}
+                chosenDateRange={chosenDateRange}
+                onChoose={setChosenDateRange}
+                disabled={disabled}
+              />
             </Flex>
           )}
         </>
