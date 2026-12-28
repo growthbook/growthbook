@@ -1,6 +1,6 @@
 import { Flex } from "@radix-ui/themes";
 import clsx from "clsx";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import {
   DashboardBlockInterface,
   DashboardBlockInterfaceOrData,
@@ -19,38 +19,53 @@ const blockId = (block: Block) => ("id" in block ? block.id : undefined);
 export function withStagedBlock(
   blocks: Block[],
   staged: Block | null,
+  // The block as the panel opened it: a height the settings changed since (Big Number tiles) is kept.
+  opened: Block | null = null,
 ): Block[] {
   const id = staged ? blockId(staged) : undefined;
   if (!staged || !id) return blocks;
+  const h =
+    opened && staged.layout && staged.layout.h !== opened.layout?.h
+      ? staged.layout.h
+      : null;
   return blocks.map((b) =>
-    blockId(b) === id ? { ...staged, layout: b.layout } : b,
+    blockId(b) === id
+      ? {
+          ...staged,
+          layout: h !== null && b.layout ? { ...b.layout, h } : b.layout,
+        }
+      : b,
   );
 }
 
 // For a save: a block someone removed meanwhile would otherwise save nothing and still close.
-export function withSavedBlock(blocks: Block[], staged: Block): Block[] {
+export function withSavedBlock(
+  blocks: Block[],
+  staged: Block,
+  opened: Block | null = null,
+): Block[] {
   const id = blockId(staged);
   if (id && !blocks.some((b) => blockId(b) === id)) {
     throw new Error(
       "This block was removed from the draft, so its settings were not saved.",
     );
   }
-  return withStagedBlock(blocks, staged);
+  return withStagedBlock(blocks, staged, opened);
 }
 
 // The block open in the settings panel, with its unsaved changes.
 export function useStagedBlock() {
   const [staged, setStaged] = useState<Block | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
-  const openedAs = useRef<Block | null>(null);
+  const [opened, setOpened] = useState<Block | null>(null);
   const show = useCallback((block: Block | null) => {
-    openedAs.current = block;
+    setOpened(block);
     setRefused(null);
     setStaged(block);
   }, []);
   const open = useCallback(
     (block: Block) => {
-      if (!staged || staged === openedAs.current) return show(block);
+      if (!staged || staged === opened) return show(block);
       // Another block's gear would replace the panel's copy; its own gear only brings the panel back.
       setRefused(
         blockId(block) === blockId(staged)
@@ -58,10 +73,10 @@ export function useStagedBlock() {
           : "Save or cancel your changes to this block first.",
       );
     },
-    [staged, show],
+    [staged, opened, show],
   );
   const close = useCallback(() => show(null), [show]);
-  return { staged, setStaged, refused, open, close };
+  return { staged, setStaged, opened, refused, open, close };
 }
 
 // One block's settings, docked beside the dashboard; nothing is saved until Save & Close.
