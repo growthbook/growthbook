@@ -157,12 +157,16 @@ export default function EnvironmentStatesGrid({ environmentStates }: Props) {
         >
           {environmentStates.map(({ env, isActive, tooltip }) => (
             <Box key={env} minWidth="0">
-              <Tooltip content={tooltip} side="top" maxWidth="300px">
-                <EnvironmentStateLabel
-                  env={env}
-                  icon={<EnvironmentStateIcon isActive={isActive} />}
-                />
-              </Tooltip>
+              <EnvironmentStateLabel
+                env={env}
+                icon={<EnvironmentStateIcon isActive={isActive} />}
+                tooltip={tooltip}
+                renderTooltip={(label, content) => (
+                  <Tooltip content={content} side="top" maxWidth="300px">
+                    {label}
+                  </Tooltip>
+                )}
+              />
             </Box>
           ))}
         </Grid>

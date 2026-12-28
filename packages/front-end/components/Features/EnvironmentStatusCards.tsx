@@ -880,9 +880,7 @@ export function PrerequisiteList({
         ))}
         {removed.map((id) => (
           <Flex key={id} align="center" gap="2" minWidth="0" gridColumn="1">
-            <Text color="text-low" truncate>
-              {id}
-            </Text>
+            <ClampedName name={id} className={styles.removedName} />
             <DraftChangeMark change="removed" spelled />
           </Flex>
         ))}

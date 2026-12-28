@@ -1,4 +1,4 @@
-import { ReactNode } from "react";
+import { ReactElement, ReactNode } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import ValueDisplay from "@/components/Features/ValueDisplay";
@@ -8,6 +8,91 @@ import { PrerequisiteStateResult } from "@/hooks/usePrerequisiteStates";
 import { featureStatusColors } from "./featureStatusColors";
 import EnvironmentStateLabel from "./EnvironmentStateLabel";
 import StateIcon from "./StateIcon";
+
+function ServedValue({ value }: { value: "true" | "false" }) {
+  return (
+    <span
+      style={{
+        borderRadius: "var(--radius-2)",
+        padding: "0 var(--space-1)",
+        backgroundColor: "var(--gray-a3)",
+      }}
+    >
+      <ValueDisplay value={value} type="boolean" />
+    </span>
+  );
+}
+
+function describeState(
+  result: PrerequisiteStateResult | undefined,
+  defaultValue: string | undefined,
+): { state: Parameters<typeof StateIcon>[0]["state"]; body: ReactNode } {
+  if (!result) {
+    return {
+      state: "unknown",
+      body: "Unable to determine prerequisite state.",
+    };
+  }
+  if (result.state === "cyclic") {
+    return {
+      state: "cycle",
+      body: "Circular dependency detected. Please fix.",
+    };
+  }
+  if (result.state === "conditional") {
+    return {
+      state: "varies",
+      body: (
+        <>
+          This prerequisite is in a{" "}
+          <strong style={{ color: featureStatusColors.warning }}>
+            Schrödinger state
+          </strong>{" "}
+          in this environment. We can&apos;t know its value until it is
+          evaluated at runtime in the SDK.
+        </>
+      ),
+    };
+  }
+  if (result.value === null) {
+    return {
+      state: "off",
+      body: (
+        <>
+          This prerequisite is{" "}
+          <strong style={{ color: featureStatusColors.off }}>not live</strong>{" "}
+          in this environment.
+        </>
+      ),
+    };
+  }
+  if (defaultValue === "false") {
+    return {
+      state: "off",
+      body: (
+        <>
+          This prerequisite is currently serving <ServedValue value="false" />{" "}
+          in this environment.
+        </>
+      ),
+    };
+  }
+  return {
+    state: "on",
+    body: (
+      <>
+        This prerequisite is{" "}
+        <strong style={{ color: featureStatusColors.on }}>live</strong>{" "}
+        {defaultValue === "true" ? (
+          <>
+            and currently serving <ServedValue value="true" />{" "}
+          </>
+        ) : null}
+        in this environment.
+      </>
+    ),
+  };
+}
 
 export function PrerequisiteStatesCols({
   prereqStates,
@@ -32,171 +117,51 @@ export function PrerequisiteStatesCols({
   /** Each beside its environment's name, at its own width. */
   named?: boolean;
 }) {
+  const renderTooltip = (trigger: ReactElement, content: ReactNode) => (
+    <Tooltip
+      usePortal={usePortal}
+      popperClassName="text-left"
+      flipTheme={false}
+      style={{ minWidth: 0 }}
+      body={
+        <Text as="div" color="text-high">
+          {content}
+        </Text>
+      }
+    >
+      {trigger}
+    </Tooltip>
+  );
   return (
     <>
       {envs.map((env) => {
-        const label = (icon: ReactNode) =>
-          named ? <EnvironmentStateLabel env={env} icon={icon} /> : icon;
-        const content = (
-          <>
-            {loading && (
-              <Tooltip
-                usePortal={usePortal}
-                flipTheme={false}
-                body={
-                  <Text size="sm" color="text-high">
-                    Loading prerequisite state...
-                  </Text>
-                }
-              >
-                {label(<LoadingSpinner />)}
-              </Tooltip>
-            )}
-            {!loading &&
-              prereqStates?.[env]?.state === "deterministic" &&
-              prereqStates?.[env]?.value !== null && (
-                <Tooltip
-                  usePortal={usePortal}
-                  popperClassName="text-left"
-                  flipTheme={false}
-                  body={
-                    <Text as="div" size="sm" color="text-high">
-                      {defaultValues?.[env] === undefined && (
-                        <>
-                          This prerequisite is{" "}
-                          <strong style={{ color: featureStatusColors.on }}>
-                            live
-                          </strong>{" "}
-                          in this environment.
-                        </>
-                      )}
-                      {defaultValues?.[env] === "true" && (
-                        <>
-                          This prerequisite is{" "}
-                          <strong style={{ color: featureStatusColors.on }}>
-                            live
-                          </strong>{" "}
-                          and currently serving{" "}
-                          <span
-                            style={{
-                              borderRadius: "var(--radius-2)",
-                              padding: "0 var(--space-1)",
-                              backgroundColor: "var(--gray-a3)",
-                            }}
-                          >
-                            <ValueDisplay value={"true"} type="boolean" />
-                          </span>{" "}
-                          in this environment.
-                        </>
-                      )}
-                      {defaultValues?.[env] === "false" && (
-                        <>
-                          This prerequisite is currently serving{" "}
-                          <span
-                            style={{
-                              borderRadius: "var(--radius-2)",
-                              padding: "0 var(--space-1)",
-                              backgroundColor: "var(--gray-a3)",
-                            }}
-                          >
-                            <ValueDisplay value={"false"} type="boolean" />
-                          </span>{" "}
-                          in this environment.
-                        </>
-                      )}
-                    </Text>
-                  }
-                >
-                  {label(
-                    <StateIcon
-                      state={defaultValues?.[env] === "false" ? "off" : "on"}
-                      size={iconSize}
-                    />,
-                  )}
-                </Tooltip>
-              )}
-            {!loading &&
-              prereqStates?.[env]?.state === "deterministic" &&
-              prereqStates?.[env]?.value === null && (
-                <Tooltip
-                  usePortal={usePortal}
-                  popperClassName="text-left"
-                  flipTheme={false}
-                  body={
-                    <Text as="div" size="sm" color="text-high">
-                      This prerequisite is{" "}
-                      <strong style={{ color: featureStatusColors.off }}>
-                        not live
-                      </strong>{" "}
-                      in this environment.
-                    </Text>
-                  }
-                >
-                  {label(<StateIcon state="off" size={iconSize} />)}
-                </Tooltip>
-              )}
-            {!loading && prereqStates?.[env]?.state === "conditional" && (
-              <Tooltip
-                usePortal={usePortal}
-                popperClassName="text-left"
-                flipTheme={false}
-                body={
-                  <Text as="div" size="sm" color="text-high">
-                    This prerequisite is in a{" "}
-                    <strong style={{ color: featureStatusColors.warning }}>
-                      Schrödinger state
-                    </strong>{" "}
-                    in this environment. We can&apos;t know its value until it
-                    is evaluated at runtime in the SDK.
-                  </Text>
-                }
-              >
-                {label(<StateIcon state="varies" size={iconSize} />)}
-              </Tooltip>
-            )}
-            {!loading && prereqStates?.[env]?.state === "cyclic" && (
-              <Tooltip
-                usePortal={usePortal}
-                popperClassName="text-left"
-                flipTheme={false}
-                body={
-                  <Text as="div" size="sm" color="text-high">
-                    Circular dependency detected. Please fix.
-                  </Text>
-                }
-              >
-                {label(<StateIcon state="cycle" size={iconSize} />)}
-              </Tooltip>
-            )}
-            {/* No state data is available */}
-            {!loading && !prereqStates?.[env] && (
-              <Tooltip
-                usePortal={usePortal}
-                popperClassName="text-left"
-                flipTheme={false}
-                body={
-                  <Text as="div" size="sm" color="text-high">
-                    Unable to determine prerequisite state.
-                  </Text>
-                }
-              >
-                {label(<StateIcon state="unknown" size={iconSize} />)}
-              </Tooltip>
-            )}
-          </>
+        const { state, body } = describeState(
+          prereqStates?.[env],
+          defaultValues?.[env],
         );
+        const icon = loading ? (
+          <LoadingSpinner />
+        ) : (
+          <StateIcon state={state} size={iconSize} />
+        );
+        const tooltip = loading ? "Loading prerequisite state..." : body;
 
         if (named) {
           return (
             <Flex key={env} minWidth="0">
-              {content}
+              <EnvironmentStateLabel
+                env={env}
+                icon={icon}
+                tooltip={tooltip}
+                renderTooltip={renderTooltip}
+              />
             </Flex>
           );
         }
         return (
           <Box key={env} style={{ width: colWidth, flexShrink: 0 }}>
             <Flex justify="center" align="center" py={compact ? "0" : "2"}>
-              {content}
+              {renderTooltip(icon, tooltip)}
             </Flex>
           </Box>
         );
