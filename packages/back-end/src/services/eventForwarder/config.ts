@@ -381,20 +381,6 @@ function parseBigQueryServiceAccountKey(raw: string): {
   return parsed;
 }
 
-// REST updates replace privateKey but not the uploaded JSON, which can be stale
-function getCurrentBigQueryServiceAccountKey(
-  params: BigQueryConnectionParams,
-): string | undefined {
-  const json = params.serviceAccountJson?.trim();
-  if (
-    json &&
-    parseBigQueryServiceAccountKey(json)?.private_key === params.privateKey
-  ) {
-    return json;
-  }
-  return buildBigQueryServiceAccountKey(params) ?? undefined;
-}
-
 // The forwarder's saved BigQuery key is sent to the Data Source's endpoint, so
 // like the Data Source's own secrets it can't follow that endpoint somewhere
 // new. Call before merging submitted params into a Data Source.
@@ -1155,11 +1141,15 @@ export function getDraftWithDatasourceBigQueryKey(
 ): EventForwarderConfigDraft | null {
   const draft = toEventForwarderConfigDraft(existing);
   if (draft?.sinkType !== "bigquery") return null;
-  const serviceAccountKey = getCurrentBigQueryServiceAccountKey(
-    datasourceParams as BigQueryConnectionParams,
-  );
-  if (!serviceAccountKey) return null;
-  return { ...draft, config: { ...draft.config, serviceAccountKey } };
+  const params = datasourceParams as BigQueryConnectionParams;
+  const json = params.serviceAccountJson ?? "";
+  // REST updates replace privateKey but not the uploaded JSON
+  const jsonIsCurrent =
+    parseBigQueryServiceAccountKey(json)?.private_key === params.privateKey;
+  draft.config.serviceAccountKey = jsonIsCurrent
+    ? json
+    : (buildBigQueryServiceAccountKey(params) ?? undefined);
+  return draft;
 }
 
 /**

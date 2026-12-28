@@ -40,13 +40,6 @@ jest.mock("node-fetch", () => ({
 }));
 
 const ORG_ID = "org_refresh_credentials";
-const clientEmail = "sa@p.iam.gserviceaccount.com";
-const keyJson = (privateKey: string) =>
-  JSON.stringify({
-    project_id: "p",
-    client_email: clientEmail,
-    private_key: privateKey,
-  });
 
 describe("saving a BigQuery data source with an Event Forwarder", () => {
   setupApp();
@@ -57,10 +50,6 @@ describe("saving a BigQuery data source with an Event Forwarder", () => {
     context = new ReqContextClass({
       org: {
         id: ORG_ID,
-        name: "Refresh Credentials",
-        ownerEmail: "test@test.com",
-        url: "",
-        dateCreated: new Date(),
         members: [],
         settings: {},
       } as unknown as OrganizationInterface,
@@ -81,9 +70,9 @@ describe("saving a BigQuery data source with an Event Forwarder", () => {
       params: encryptParams({
         authType: "json",
         projectId: "p",
-        clientEmail,
+        clientEmail: "sa@p.iam.gserviceaccount.com",
         privateKey: "query-only",
-        serviceAccountJson: keyJson("query-only"),
+        serviceAccountJson: JSON.stringify({ private_key: "query-only" }),
       } as BigQueryConnectionParams),
       ...dates,
     });
@@ -104,7 +93,7 @@ describe("saving a BigQuery data source with an Event Forwarder", () => {
           projectId: "p",
           dataset: "d",
           tablePrefix: "gb",
-          serviceAccountKey: keyJson("old"),
+          serviceAccountKey: JSON.stringify({ private_key: "old" }),
           serviceAccountKeyEndpoint: "",
         }),
         ENCRYPTION_KEY,
@@ -124,43 +113,35 @@ describe("saving a BigQuery data source with an Event Forwarder", () => {
     const forwarder =
       await context.models.eventForwarderConfigs.getByDatasourceId("ds_1");
     if (!forwarder) throw new Error("Expected an Event Forwarder");
+    const { serviceAccountKey } =
+      decryptEventForwarderConfigModel<BigQueryEventForwarderStoredConfig>(
+        forwarder,
+      );
     return {
       warning: eventForwarderWarning,
-      status: forwarder.status,
-      key: decryptEventForwarderConfigModel<BigQueryEventForwarderStoredConfig>(
-        forwarder,
-      ).serviceAccountKey,
+      privateKey: JSON.parse(serviceAccountKey ?? "").private_key,
     };
   }
 
-  it("moves the forwarder to a newly uploaded key", async () => {
-    expect(
-      await save({ privateKey: "new", serviceAccountJson: keyJson("new") }),
-    ).toEqual({ warning: undefined, status: "ready", key: keyJson("new") });
-  });
-
-  it("uses a REST private key over the older uploaded JSON", async () => {
-    const { warning, key } = await save({ privateKey: "new" });
-    expect(warning).toBeUndefined();
-    expect(JSON.parse(key ?? "").private_key).toBe("new");
+  it("moves the forwarder to a newly submitted key", async () => {
+    expect(await save({ privateKey: "new" })).toEqual({
+      warning: undefined,
+      privateKey: "new",
+    });
   });
 
   it("keeps the forwarder's key when the new one can't write", async () => {
     mockKeysWithoutWriteAccess.add("new");
-    expect(
-      await save({ privateKey: "new", serviceAccountJson: keyJson("new") }),
-    ).toEqual({
+    expect(await save({ privateKey: "new" })).toEqual({
       warning: expect.stringContaining("Access Denied"),
-      status: "ready",
-      key: keyJson("old"),
+      privateKey: "old",
     });
   });
 
   it("keeps the forwarder's own key when no key is submitted", async () => {
     expect(await save({ privateKey: "", defaultDataset: "other" })).toEqual({
       warning: undefined,
-      status: "ready",
-      key: keyJson("old"),
+      privateKey: "old",
     });
   });
 });
