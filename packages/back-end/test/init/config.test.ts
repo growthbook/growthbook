@@ -11,6 +11,14 @@ datasources:
     name: Strict
     verifyServerCert: true
     params: { host: db, ssl: true, caCert: CA }
+    settings:
+      queries:
+        exposure:
+          - id: users
+            name: Users
+            userIdType: user_id
+            query: SELECT 1
+            dimensions: [country]
   unset:
     type: postgres
     name: Unset
@@ -34,5 +42,12 @@ describe("getConfigDatasources", () => {
     );
     expect(byId.strict.verifyServerCert).toBe(true);
     expect(byId.unset.verifyServerCert).toBeUndefined();
+  });
+
+  it("derives dimension settings on every read without confirming them", () => {
+    const read = () =>
+      getConfigDatasources("org").find((d) => d.id === "strict")!.settings;
+    expect(read().exposureDimensionSettings).toBeDefined();
+    expect(read().exposureDimensionSettingsConfirmed).toBeUndefined();
   });
 });

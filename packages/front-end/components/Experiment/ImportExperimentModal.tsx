@@ -1,10 +1,12 @@
 import { FC, useEffect, useState } from "react";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { isProjectListValidForProject } from "shared/util";
+import { Flex } from "@radix-ui/themes";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useAuth } from "@/services/auth";
 import useOrgSettings from "@/hooks/useOrgSettings";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import Heading from "@/ui/Heading";
 import SelectField from "@/components/Forms/SelectField";
 import Callout from "@/ui/Callout";
 import ImportExperimentList from "./ImportExperimentList";
@@ -90,55 +92,59 @@ const ImportExperimentModal: FC<{
   }
 
   return (
-    <Modal
+    <ModalStandard
       trackingEventModalType="import-experiment"
       header="Import Experiment"
       open={true}
       size="max"
+      fitHeight
       close={() => onClose()}
+      closeCta="Close"
     >
-      <Callout status="info" mb="3">
-        Don&apos;t see your experiment listed below?{" "}
-        <a
-          role="button"
-          className="link"
-          onClick={(e) => {
-            e.preventDefault();
-            setImportModal(false);
-          }}
-        >
-          Create From Scratch
-        </a>
-      </Callout>
-      <h2>Import from Data source</h2>
-      {importId && (
-        <ImportExperimentList
-          key={importId}
-          onImport={(create) => {
-            setSelected(create);
-          }}
-          changeDatasource={setDatasourceId}
-          importId={importId}
-        />
-      )}
-      {error ? (
-        <>
-          <Callout status="error" mb="3">
-            {error}
-          </Callout>
-          <SelectField
-            size="legacy"
-            label="Choose a Data Source"
-            value={datasourceId}
-            onChange={(value) => setDatasourceId(value)}
-            options={validDatasources.map((d) => ({
-              label: d.name,
-              value: d.id,
-            }))}
+      <Flex direction="column" gap="4">
+        <Callout status="info">
+          Don&apos;t see your experiment listed below?{" "}
+          <a
+            role="button"
+            className="link"
+            onClick={(e) => {
+              e.preventDefault();
+              setImportModal(false);
+            }}
+          >
+            Create From Scratch
+          </a>
+        </Callout>
+        <Heading as="h2" size="lg">
+          Import from Data Source
+        </Heading>
+        {importId && (
+          <ImportExperimentList
+            key={importId}
+            onImport={(create) => {
+              setSelected(create);
+            }}
+            changeDatasource={setDatasourceId}
+            importId={importId}
           />
-        </>
-      ) : null}
-    </Modal>
+        )}
+        {error ? (
+          <>
+            <Callout status="error">{error}</Callout>
+            <SelectField
+              label="Choose a Data Source"
+              value={datasourceId}
+              onChange={(value) => setDatasourceId(value)}
+              options={validDatasources.map((d) => ({
+                label: d.name,
+                value: d.id,
+              }))}
+              containerStyle={{ marginBottom: 0 }}
+            />
+          </>
+        ) : null}
+      </Flex>
+    </ModalStandard>
   );
 };
 export default ImportExperimentModal;

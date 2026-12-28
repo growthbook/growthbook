@@ -52,6 +52,20 @@ export class CustomHookError extends ApiError<"custom_hook_error"> {
   }
 }
 
+export class InvalidDimensionChangesError extends ApiError<"invalid_dimension_changes"> {
+  constructor(
+    errors: ApiErrorDetails<"invalid_dimension_changes">["errors"],
+    intro = "These dimension changes can't be made, so nothing was saved:",
+  ) {
+    super(
+      "invalid_dimension_changes",
+      [intro, ...errors.map((e) => `- ${e.path}: ${e.message}`)].join("\n"),
+      { errors },
+    );
+    this.name = "InvalidDimensionChangesError";
+  }
+}
+
 // Message is supplied by the caller (typically via formatPendingDraftFailureMessage
 // in services/experiment-feature) to keep this module free of back-end imports
 // — errors.ts is loaded by licenseUtil and other low-level modules.
@@ -87,7 +101,7 @@ export class InvalidTrackingKeyError extends ApiError<"invalid_tracking_key"> {
 }
 
 // "A", "A and B", "A, B, and C", as Intl.ListFormat joins them.
-const joinList = (names: string[]) =>
+export const joinList = (names: string[]) =>
   names.length < 3
     ? names.join(" and ")
     : `${names.slice(0, -1).join(", ")}, and ${names[names.length - 1]}`;

@@ -142,7 +142,7 @@ const AttributeSearchFilters: FC<
       {availableDatatypes.length > 0 && (
         <FilterDropdown
           filter="datatype"
-          heading="data type"
+          heading="Data type"
           syntaxFilters={syntaxFilters}
           open={dropdownFilterOpen}
           setOpen={setDropdownFilterOpen}
@@ -183,7 +183,7 @@ const AttributeSearchFilters: FC<
       {/* Always offered: with nothing archived it is still the way to undo the filter. */}
       <DropdownMenu
         trigger={FilterHeading({
-          heading: "more",
+          heading: "More",
           open: dropdownFilterOpen === "more",
         })}
         open={dropdownFilterOpen === "more"}

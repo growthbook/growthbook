@@ -1,5 +1,6 @@
 import { DEFAULT_POST_STRATIFICATION_ENABLED } from "shared/constants";
 import { SettingsResolver } from "../types";
+import { precomputedDimensionsEnabled } from "../../experiments/dimension-settings";
 
 /**
  * Resolver for post-stratification enabled setting.
@@ -23,9 +24,7 @@ const postStratificationEnabledResolver = (): SettingsResolver<boolean> => {
       ctx.scopes?.experiment?.postStratificationEnabled;
 
     // Check if pre-computed dimensions are turned off
-    const precomputedDimensionsEnabled =
-      !ctx.scopes?.organization?.settings?.disablePrecomputedDimensions;
-    if (!precomputedDimensionsEnabled) {
+    if (!precomputedDimensionsEnabled(ctx.scopes?.organization?.settings)) {
       return {
         value: false,
         meta: {

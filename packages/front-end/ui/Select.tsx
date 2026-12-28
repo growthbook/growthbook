@@ -4,6 +4,7 @@ import { forwardRef, ReactNode, useId } from "react";
 import clsx from "clsx";
 import { radixSize, Size } from "@/ui/sizes";
 import HelperText from "./HelperText";
+import styles from "./Select.module.scss";
 import Text, { TextSizes, TextWeights } from "./Text";
 
 export type SelectSize = Size<"sm" | "md" | "lg">;
@@ -21,6 +22,11 @@ type SelectProps = {
   children: React.ReactNode;
   size?: SelectSize;
   placeholder?: string;
+  /**
+   * What the closed select shows for the chosen value, when that should
+   * differ from the option's content in the menu.
+   */
+  valueLabel?: ReactNode;
   variant?: "classic" | "surface" | "soft" | "ghost";
   autoFocus?: boolean;
   style?: React.CSSProperties;
@@ -48,6 +54,7 @@ export const Select = forwardRef<HTMLDivElement, SelectProps>(function Select(
     setValue,
     size = "md",
     placeholder,
+    valueLabel,
     variant = "surface",
     autoFocus,
     triggerClassName,
@@ -98,11 +105,15 @@ export const Select = forwardRef<HTMLDivElement, SelectProps>(function Select(
           className={clsx(triggerClassName, { error: error })}
           disabled={disabled}
           variant={variant}
-        />
+        >
+          {valueLabel}
+        </RadixSelect.Trigger>
         <RadixSelect.Content
           variant="soft"
           position="popper"
           align={align}
+          collisionPadding={8}
+          className={styles.content}
           container={container ?? undefined}
         >
           {children}

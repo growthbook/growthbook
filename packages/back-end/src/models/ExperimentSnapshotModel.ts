@@ -16,6 +16,7 @@ import {
 import {
   fillLegacyPValueCorrection,
   getNewMetricsUpdate,
+  getStoredDimensionIds,
 } from "shared/experiments";
 import {
   SnapshotType,
@@ -1365,7 +1366,7 @@ export async function findQueuedSnapshotId(
       organization: context.org.id,
       experiment,
       phase,
-      dimension,
+      dimension: { $in: getStoredDimensionIds(dimension) },
       status: "queued",
     },
     { id: 1 },
@@ -1668,7 +1669,7 @@ export async function getLatestSuccessfulSnapshot({
     organization: context.org.id,
     experiment,
     phase,
-    dimension: dimension || null,
+    dimension: dimension ? { $in: getStoredDimensionIds(dimension) } : null,
   };
   if (type) {
     query.type = type;
@@ -1778,7 +1779,7 @@ export async function getLatestSnapshotStatus({
     organization: context.org.id,
     experiment,
     phase,
-    dimension: dimension || null,
+    dimension: dimension ? { $in: getStoredDimensionIds(dimension) } : null,
   };
   if (type) {
     query.type = type;
@@ -1858,7 +1859,9 @@ export async function getLatestSnapshotMultipleExperiments(
             organization: context.org.id,
             experiment,
             phase,
-            dimension: dimension || null,
+            dimension: dimension
+              ? { $in: getStoredDimensionIds(dimension) }
+              : null,
           };
           if (!withResults) {
             return ExperimentSnapshotModel.findOne(query, null, { sort })

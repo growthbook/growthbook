@@ -3,6 +3,7 @@ import {
   decodeExplorationConfigJson,
   getPopulationCacheKey,
   parseMetricExplorationPopulation,
+  resolveSavedPopulation,
 } from "shared/enterprise";
 import {
   MetricExplorationConfig,
@@ -11,6 +12,7 @@ import {
   explorationConfigValidator,
   productAnalyticsExplorationValidator,
   populationExplorationConfigValidator,
+  PopulationStep,
   populationStepValidator,
 } from "shared/validators";
 import { FactMetricInterface } from "shared/types/fact-table";
@@ -611,6 +613,20 @@ describe("metric explorations without a population", () => {
 });
 
 describe("getPopulationCacheKey", () => {
+  const savedPopulationKey = (step: PopulationStep) => {
+    const resolved = resolveSavedPopulation({
+      population: { unit: "user_id" },
+      savedPopulation: {
+        datasource: "ds",
+        userIdTypes: ["user_id"],
+        steps: [step],
+      },
+      datasource: "ds",
+    });
+    if (!resolved.ok) throw new Error(resolved.violations.join(" "));
+    return getPopulationCacheKey(resolved.population);
+  };
+
   // Every step field changes the query, so the key takes the whole step.
   // Adding a field here means deciding whether it does; a render-only field
   // must be omitted in getPopulationCacheKey.
@@ -640,9 +656,9 @@ describe("getPopulationCacheKey", () => {
       aggregateFilterColumn: "revenue",
       unit: "user_id",
     };
-    expect(
-      JSON.stringify(getPopulationCacheKey({ steps: [step] }, "user_id")),
-    ).toBe(JSON.stringify(inline));
+    expect(JSON.stringify(savedPopulationKey(step))).toBe(
+      JSON.stringify(inline),
+    );
   });
 
   it("leaves absent aggregate fields out, as the inline definition did", () => {
@@ -650,9 +666,7 @@ describe("getPopulationCacheKey", () => {
       source: { type: "factTable", factTableId: "ft_1" },
       rowFilters: [],
     });
-    expect(
-      JSON.stringify(getPopulationCacheKey({ steps: [step] }, "user_id")),
-    ).toBe(
+    expect(JSON.stringify(savedPopulationKey(step))).toBe(
       JSON.stringify({
         source: { type: "factTable", factTableId: "ft_1" },
         rowFilters: [],

@@ -1,6 +1,5 @@
 import { getMalformedPrereqConditionError } from "shared/util";
 import { PiWarningCircleFill } from "react-icons/pi";
-import { IconButton } from "@radix-ui/themes";
 import Badge from "@/ui/Badge";
 import Tooltip from "@/ui/Tooltip";
 
@@ -17,15 +16,18 @@ export default function InvalidPrereqConditionBadge({
   return (
     <Tooltip content={message}>
       {iconOnly ? (
-        <IconButton
-          variant="ghost"
-          color="red"
-          size="1"
+        <span
+          tabIndex={0}
+          role="img"
           aria-label={message}
-          style={{ flexShrink: 0 }}
+          style={{
+            display: "inline-flex",
+            flexShrink: 0,
+            color: "var(--red-11)",
+          }}
         >
           <PiWarningCircleFill size={16} aria-hidden />
-        </IconButton>
+        </span>
       ) : (
         <Badge
           label="Invalid condition"

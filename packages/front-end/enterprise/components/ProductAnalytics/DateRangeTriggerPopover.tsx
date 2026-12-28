@@ -23,6 +23,7 @@ export default function DateRangeTriggerPopover({
   open,
   onOpenChange,
   label,
+  fieldLabel,
   tooltip,
   suffix,
   disabled,
@@ -35,6 +36,9 @@ export default function DateRangeTriggerPopover({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   label: string;
+  /** The field this sets, for a trigger under a visible field label. Screen
+   * readers announce it before the selected range. */
+  fieldLabel?: string;
   tooltip?: string;
   /** Omit to render no "vs" summary — e.g. when no comparison is active. */
   suffix?: TriggerSuffix | null;
@@ -90,6 +94,11 @@ export default function DateRangeTriggerPopover({
           color="gray"
           size="md"
           disabled={disabled}
+          aria-label={
+            fieldLabel
+              ? `${fieldLabel}: ${label}${suffix ? ` vs ${suffix.text}` : ""}`
+              : undefined
+          }
           icon={<PiCalendarBlank aria-hidden />}
           iconPosition="left"
           style={{

@@ -32,7 +32,6 @@ export interface RevisionDropdownProps {
   requiresApproval?: boolean;
   draftsOnly?: boolean;
   context?: "header";
-  width?: number;
   disabled?: boolean;
 }
 
@@ -49,7 +48,6 @@ export default function RevisionDropdown({
   requiresApproval = true,
   draftsOnly = false,
   context,
-  width,
   disabled,
 }: RevisionDropdownProps) {
   const { getUserDisplay } = useUser();
@@ -173,7 +171,6 @@ export default function RevisionDropdown({
       triggerPlaceholder="Select revision"
       triggerNumbered={false}
       context={context}
-      width={width}
       menuPlacement="end"
       disabled={disabled}
     />

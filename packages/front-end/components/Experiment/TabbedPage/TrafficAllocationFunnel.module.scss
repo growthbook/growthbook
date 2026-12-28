@@ -1,5 +1,16 @@
 @import "../../../styles/hover-highlight";
 
+// Narrow, it runs to the window's edges, so its cards line up with the page's.
+.funnel {
+  @media (max-width: 767px) {
+    margin-left: calc(-1 * var(--page-padding));
+    margin-right: calc(-1 * var(--page-padding));
+    padding-left: var(--page-padding) !important;
+    padding-right: var(--page-padding) !important;
+    border-radius: 0 !important;
+  }
+}
+
 .connectorLine {
   width: 1px;
   background-color: var(--slate-a6);
@@ -16,6 +27,11 @@
   .card:hover &,
   &:focus-within,
   &:has([data-state="open"]) {
+    opacity: 1;
+  }
+
+  // Touch screens have no hover, so they would never show.
+  @media (hover: none) {
     opacity: 1;
   }
 }

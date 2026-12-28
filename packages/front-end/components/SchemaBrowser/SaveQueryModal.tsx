@@ -1,8 +1,9 @@
-import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { TestQueryRow } from "shared/types/integrations";
+import { Flex } from "@radix-ui/themes";
 import { useAuth } from "@/services/auth";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 import Field from "@/components/Forms/Field";
 import Callout from "@/ui/Callout";
 
@@ -28,8 +29,6 @@ export default function SaveQueryModal({
   results,
   onSave,
 }: Props) {
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const { apiCall } = useAuth();
 
   const form = useForm<SaveQueryFormData>({
@@ -39,77 +38,57 @@ export default function SaveQueryModal({
     },
   });
 
-  const handleSubmit = async (data: SaveQueryFormData) => {
-    setLoading(true);
-    setError(null);
-    try {
-      await apiCall("/saved-queries", {
-        method: "POST",
-        body: JSON.stringify({
-          name: data.name,
-          description: data.description || undefined,
-          sql,
-          datasourceId,
-          dateLastRan,
-          results,
-        }),
-      });
-
-      onSave?.();
-      close();
-    } catch (error) {
-      console.error("Failed to save query:", error);
-      setError(error.message || "Failed to save query. Please try again.");
-    } finally {
-      setLoading(false);
-    }
-  };
+  const flush = { marginBottom: 0 };
 
   return (
-    <Modal
+    <ModalStandard
       trackingEventModalType="save-query"
       open
       header="Save Query"
-      submit={form.handleSubmit(handleSubmit)}
+      submit={validatedSubmit(form, async (data) => {
+        await apiCall("/saved-queries", {
+          method: "POST",
+          body: JSON.stringify({
+            name: data.name,
+            description: data.description || undefined,
+            sql,
+            datasourceId,
+            dateLastRan,
+            results,
+          }),
+        });
+        onSave?.();
+      })}
       close={close}
       size="lg"
       cta="Save Query"
       ctaEnabled={!!form.watch("name")}
-      loading={loading}
     >
-      <div className="p-4">
-        {error && (
-          <Callout status="error" mb="3">
-            {error}
-          </Callout>
-        )}
-
+      <Flex direction="column" gap="4">
         <Field
-          size="legacy"
           label="Query Name"
           placeholder="Enter a name for your query"
           required
           {...form.register("name", { required: "Query name is required" })}
+          containerStyle={flush}
         />
 
         <Field
-          size="legacy"
           label="Description"
           placeholder="Enter a description (optional)"
           textarea
           minRows={2}
           {...form.register("description")}
+          containerStyle={flush}
         />
 
         {results.length > 0 && (
-          <div className="mt-3 p-3 bg-light rounded">
-            <small className="text-muted">
-              <strong>Query Results:</strong> {results.length} row
-              {results.length !== 1 ? "s" : ""} will be saved with this query
-            </small>
-          </div>
+          <Callout status="info">
+            {results.length} row{results.length !== 1 ? "s" : ""} will be saved
+            with this query
+          </Callout>
         )}
-      </div>
-    </Modal>
+      </Flex>
+    </ModalStandard>
   );
 }

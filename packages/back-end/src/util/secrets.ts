@@ -296,6 +296,12 @@ export const AUTO_SLICE_UPDATE_FREQUENCY_HOURS = parseEnvInt(
   { min: 1, name: "AUTO_SLICE_UPDATE_FREQUENCY_HOURS" },
 ); // Default: 7 days
 
+export const FACT_TABLE_COLUMNS_REFRESH_FREQUENCY_HOURS = parseEnvInt(
+  process.env.FACT_TABLE_COLUMNS_REFRESH_FREQUENCY_HOURS,
+  168,
+  { min: 1, name: "FACT_TABLE_COLUMNS_REFRESH_FREQUENCY_HOURS" },
+); // Default: 7 days
+
 export const QUERY_CACHE_TTL_MINS = parseEnvInt(
   process.env.QUERY_CACHE_TTL_MINS,
   60,
@@ -514,6 +520,7 @@ try {
 }
 export const WEBHOOKS = webhooks;
 export const WEBHOOK_PROXY = process.env.WEBHOOK_PROXY || "";
+export const SNOWFLAKE_PROXY = process.env.SNOWFLAKE_PROXY || "";
 
 export const EPPO_API_BASE_URL =
   process.env.EPPO_API_BASE_URL || "https://eppo.cloud/api/v1/";

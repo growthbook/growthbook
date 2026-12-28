@@ -229,11 +229,11 @@ describe("getDimensionDisplayName", () => {
 
   it("formats combo dimensions with resolved constituent names", () => {
     expect(getDimensionDisplayName("combo:exp:country::dim_u1", resolve)).toBe(
-      "country & Plan Type",
+      "Plan Type & country",
     );
     // Unresolvable constituents fall back to the raw id
     expect(
       getDimensionDisplayName("combo:exp:country::dim_missing", resolve),
-    ).toBe("country & dim_missing");
+    ).toBe("dim_missing & country");
   });
 });

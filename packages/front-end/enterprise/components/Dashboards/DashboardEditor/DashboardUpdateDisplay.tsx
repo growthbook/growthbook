@@ -128,6 +128,25 @@ interface Props {
   onUpdated?: () => void;
 }
 
+// Whether this viewer gets the dashboard's Update button. SQL blocks use it
+// so their prompts only point at a button the viewer can see.
+export function useCanRefreshDashboard(): boolean {
+  const { datasources } = useDefinitions();
+  const { projects, savedQueriesMap } = useContext(DashboardSnapshotContext);
+  const { canRunSqlExplorerQueries, canCreateAnalyses } = usePermissionsUtil();
+  const datasourceIds = useMemo(
+    () => [...(savedQueriesMap?.values().map((sq) => sq.datasourceId) ?? [])],
+    [savedQueriesMap],
+  );
+  const datasourcesInUse = datasourceIds.map((id) =>
+    datasources.find((ds) => ds.id === id),
+  );
+  return (
+    canCreateAnalyses(projects) &&
+    !datasourcesInUse.some((ds) => ds && !canRunSqlExplorerQueries(ds))
+  );
+}
+
 export default function DashboardUpdateDisplay({
   dashboardId,
   enableAutoUpdates,
@@ -141,15 +160,14 @@ export default function DashboardUpdateDisplay({
 }: Props) {
   const [updatingTemporaryDashboard, setUpdatingTemporaryDashboard] =
     useState(false);
-  const { datasources } = useDefinitions();
   const {
-    projects,
     loading,
     refreshStatus,
     allQueries,
     savedQueriesMap,
     updateAllSnapshots,
     resultsUpdateDisabled,
+    hasMissingExplorations,
   } = useContext(DashboardSnapshotContext);
   const refreshing =
     updatingTemporaryDashboard || ["running", "queued"].includes(refreshStatus);
@@ -160,18 +178,7 @@ export default function DashboardUpdateDisplay({
     ).length;
     return { numQueries, numFinished };
   }, [allQueries]);
-  const datasourceIds = useMemo(
-    () => [...(savedQueriesMap?.values().map((sq) => sq.datasourceId) ?? [])],
-    [savedQueriesMap],
-  );
-  const datasourcesInUse = datasourceIds.map((id) =>
-    datasources.find((ds) => ds.id === id),
-  );
-  const { canRunSqlExplorerQueries, canCreateAnalyses } = usePermissionsUtil();
-
-  const canRefresh =
-    canCreateAnalyses(projects) &&
-    !datasourcesInUse.some((ds) => ds && !canRunSqlExplorerQueries(ds));
+  const canRefresh = useCanRefreshDashboard();
   if (loading)
     return (
       <Flex gap="1" align="center">
@@ -209,7 +216,8 @@ export default function DashboardUpdateDisplay({
                 (dashboardId === "new" && !updateTemporaryDashboardResults) ||
                 (!needsUpdate &&
                   !allQueries.length &&
-                  savedQueriesMap.size === 0)
+                  savedQueriesMap.size === 0 &&
+                  !hasMissingExplorations)
               }
               icon={refreshing ? <LoadingSpinner /> : <PiArrowClockwise />}
               iconPosition="left"

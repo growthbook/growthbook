@@ -30,6 +30,8 @@ export type Props = Omit<
   legacyHeight?: boolean;
   /** Under the field when entered text doesn't match `pattern`. */
   patternMessage?: string;
+  /** Names the control when its visible label isn't the `label` prop. */
+  "aria-label"?: string;
 };
 
 const DEFAULT_DELIMITERS = ["Enter", "Tab", " ", ","];
@@ -164,6 +166,7 @@ export default function StringArrayField({
   legacyHeight,
   helpText,
   patternMessage,
+  "aria-label": ariaLabel,
   ...otherProps
 }: Props) {
   const patternHint = usePatternHint(pattern, patternMessage);
@@ -357,6 +360,7 @@ export default function StringArrayField({
                 <div className="gb-select__value-container gb-select__raw-text-value-container">
                   <TextareaAutosize
                     id={id}
+                    aria-label={ariaLabel}
                     className="form-control gb-select__raw-text-input"
                     value={rawTextValue}
                     onChange={(e) => setRawText(e.target.value)}
@@ -399,6 +403,7 @@ export default function StringArrayField({
           >
             <CreatableSelect
               id={id}
+              aria-label={ariaLabel}
               ref={ref}
               isDisabled={disabled}
               components={components}

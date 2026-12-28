@@ -1,8 +1,10 @@
-import CreatableSelect from "react-select/creatable";
+import { Flex } from "@radix-ui/themes";
 import { ChecklistTask } from "shared/types/experimentLaunchChecklist";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import Field from "@/components/Forms/Field";
-import { ReactSelectProps } from "@/components/Forms/SelectField";
+import SelectField from "@/components/Forms/SelectField";
+import Button from "@/ui/Button";
+import Tooltip from "@/ui/Tooltip";
 
 type AutoChecklistOption = {
   value: string;
@@ -99,92 +101,79 @@ export default function NewExperimentChecklistItem({
     ...customChecklistOptions,
   ];
 
-  const newTaskValues: AutoChecklistOption | undefined = newTaskInput.task
-    ? {
-        label: newTaskInput.task,
-        value: newTaskInput.task,
-        customFieldId: newTaskInput?.customFieldId ?? "",
-        propertyKey: newTaskInput.propertyKey ?? undefined,
-      }
-    : undefined;
+  const pickable = combinedChecklistOptions.filter(
+    (option) => !experimentLaunchChecklist.some((t) => t.task === option.value),
+  );
 
   return (
-    <div className="pt-5 pb-2">
-      <h4>New Task</h4>
-      <div className="p-3 border rounded">
-        <label>Task</label>
-        <CreatableSelect
-          className="pb-3"
-          classNamePrefix="gb-select"
-          options={combinedChecklistOptions.filter((option) => {
-            return !experimentLaunchChecklist.some(
-              (index) => index.task === option.value,
-            );
-          })}
-          placeholder="Choose from pre-defined tasks or create your own custom task"
-          onChange={(option: AutoChecklistOption) => {
-            setNewTaskInput({
-              task: option.value,
-              completionType: "auto",
-              customFieldId: option?.customFieldId ?? "",
-              propertyKey: option.propertyKey,
-            });
-          }}
-          onCreateOption={(inputValue) => {
-            setNewTaskInput({
-              task: inputValue,
-              completionType: "manual",
-            });
-          }}
-          noOptionsMessage={() =>
-            "No more pre-defined tasks available. Start typing to create a new task"
-          }
-          value={newTaskValues}
-          {...ReactSelectProps}
-        />
-        {newTaskInput.task && newTaskInput.completionType === "manual" ? (
-          <Field
-            size="legacy"
-            label="Add URL (Optional)"
-            autoFocus
-            type="url"
-            helpText="Add a URL to this task to help your team complete this task."
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                addNewTask(newTaskInput);
-              }
-            }}
-            onChange={(e) => {
-              setNewTaskInput({
-                ...newTaskInput,
-                url: normalizeChecklistTaskUrl(e.target.value),
-              });
-            }}
-          />
-        ) : null}
-        <div>
-          <button
-            disabled={!newTaskInput.task}
-            className="btn btn-primary"
-            onClick={(e) => {
+    <Flex direction="column" gap="4">
+      <SelectField
+        label="Add custom task"
+        placeholder="Choose a predefined task or type your own"
+        value={newTaskInput.task}
+        options={pickable.map(({ value, label }) => ({ value, label }))}
+        createable
+        keepCreatableWhenEmpty
+        sort={false}
+        onChange={(value) => {
+          const option = pickable.find((o) => o.value === value);
+          setNewTaskInput(
+            option
+              ? {
+                  task: option.value,
+                  completionType: "auto",
+                  customFieldId: option.customFieldId ?? "",
+                  propertyKey: option.propertyKey,
+                }
+              : { task: value, completionType: "manual" },
+          );
+        }}
+        containerStyle={{ marginBottom: 0 }}
+      />
+      {newTaskInput.task && newTaskInput.completionType === "manual" ? (
+        <Field
+          label="URL"
+          type="url"
+          helpText="Optional: a page that helps your team complete this task"
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
               e.preventDefault();
               addNewTask(newTaskInput);
-            }}
+            }
+          }}
+          onChange={(e) => {
+            setNewTaskInput({
+              ...newTaskInput,
+              url: e.target.value
+                ? normalizeChecklistTaskUrl(e.target.value)
+                : undefined,
+            });
+          }}
+          containerStyle={{ marginBottom: 0 }}
+        />
+      ) : null}
+      <Flex gap="3" align="center" justify="end">
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => setNewTaskInput(undefined)}
+        >
+          Cancel
+        </Button>
+        <Tooltip
+          content="Choose or type a task first"
+          enabled={!newTaskInput.task}
+        >
+          <Button
+            variant="soft"
+            size="sm"
+            disabled={!newTaskInput.task}
+            onClick={() => addNewTask(newTaskInput)}
           >
-            Add To Checklist
-          </button>
-          <button
-            className="btn btn-link"
-            onClick={(e) => {
-              e.preventDefault();
-              setNewTaskInput(undefined);
-            }}
-          >
-            Cancel
-          </button>
-        </div>
-      </div>
-    </div>
+            Add task
+          </Button>
+        </Tooltip>
+      </Flex>
+    </Flex>
   );
 }

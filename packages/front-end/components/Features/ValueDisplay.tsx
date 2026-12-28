@@ -13,6 +13,7 @@ import React, {
   useState,
 } from "react";
 import { PiCheck, PiCopy } from "react-icons/pi";
+import { Box, Flex } from "@radix-ui/themes";
 import { parsePlainJSONObject } from "shared/util";
 import InlineCode, {
   LinkifyConfig,
@@ -23,9 +24,10 @@ import VirtualizedCode, {
 } from "@/components/SyntaxHighlighting/VirtualizedCode";
 import { useConstantLinkify } from "@/components/Constants/useConstantLinkify";
 import styles from "@/components/Archetype/ArchetypeResults.module.scss";
-import Tooltip from "@/components/Tooltip/Tooltip";
+import Link from "@/ui/Link";
+import { Popover } from "@/ui/Popover";
 import { parseFeatureResult } from "@/hooks/useArchetype";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import Button from "@/ui/Button";
 import ScrollArea from "@/ui/ScrollArea";
@@ -362,14 +364,13 @@ export default function ValueDisplay({
         </ScrollArea>
       </CornerActions>
       {modalOpen && (
-        <Modal
+        <ModalStandard
           header={fullscreenHeader}
           open={modalOpen}
           close={() => setModalOpen(false)}
           trackingEventModalType=""
-          size="max"
-          sizeY="max"
-          secondaryCTA={
+          size="fill"
+          secondaryAction={
             copySuccess ? (
               <Button style={{ width: 100 }} icon={<PiCheck />} color="gray">
                 Copied
@@ -401,7 +402,7 @@ export default function ValueDisplay({
             lineHeight={lineHeight}
             multiline={multiline}
           />
-        </Modal>
+        </ModalStandard>
       )}
     </>
   );
@@ -410,93 +411,95 @@ export default function ValueDisplay({
 export function ArchetypeValueDisplay({
   result,
   feature,
+  showDetails = false,
 }: {
   result: FeatureTestResult;
   feature: { valueType: FeatureInterface["valueType"] };
+  // Inline, instead of behind the cell's Details link.
+  showDetails?: boolean;
 }) {
   const { matchedRuleName, brief, debugLog } = parseFeatureResult(result);
+  // The default-value line ends the log; it isn't a numbered rule.
+  const endsWithDefault = result?.result?.source === "defaultValue";
+  const details = (
+    <Flex direction="column" gap="2">
+      {!result.enabled ? (
+        <Text size="sm" color="text-mid">
+          Feature disabled for this environment
+        </Text>
+      ) : (
+        <Box>
+          <Text as="div" size="sm" color="text-mid">
+            Matched rule
+          </Text>
+          <Text as="div" size="sm" weight="medium">
+            {matchedRuleName || "None"}
+          </Text>
+        </Box>
+      )}
+      {debugLog.length > 0 && (
+        <Flex direction="column" gap="1">
+          {debugLog.map((log, i) => {
+            const numbered = !(endsWithDefault && i === debugLog.length - 1);
+            return (
+              <Flex key={i} align="start" gap="2">
+                {numbered && <span className={styles.logStep}>{i + 1}</span>}
+                <Text size="sm">{log}</Text>
+              </Flex>
+            );
+          })}
+        </Flex>
+      )}
+    </Flex>
+  );
   return (
-    <Tooltip
-      className="d-inline-block text-left"
-      flipTheme={false}
-      body={
-        <div className="text-left">
-          {!result.enabled ? (
-            <div className="text-center p-2 text-muted">
-              Feature disabled for this environment
-            </div>
-          ) : (
-            <div className="">
-              <span className="text-muted">Matched rule:</span>{" "}
-              <strong>{matchedRuleName}</strong>
-            </div>
+    <div className="text-left">
+      {result.enabled ? (
+        <ValueDisplay
+          value={
+            typeof result.result?.value === "string"
+              ? result.result.value
+              : JSON.stringify(result.result?.value ?? null)
+          }
+          type={feature.valueType}
+          full={true}
+          showCopyButton={false}
+        />
+      ) : (
+        <Text color="text-low">disabled</Text>
+      )}
+      {showDetails ? (
+        <Box
+          mt="2"
+          p="2"
+          style={{
+            background: "var(--gray-a2)",
+            boxShadow: "inset 2px 0 0 var(--violet-a6)",
+            borderRadius: "var(--radius-2)",
+          }}
+        >
+          {details}
+        </Box>
+      ) : (
+        <Flex align="center" gapX="3" gapY="1" wrap="wrap">
+          {brief && (
+            <Text size="sm" color="text-mid">
+              {brief}
+            </Text>
           )}
-          {debugLog.length > 0 && (
-            <>
-              <h5
-                className="mt-3 position-relative text-muted"
-                style={{ top: "4px" }}
-              >
-                Debug Log
-              </h5>
-              <div className={`border bg-light border-light rounded px-3 py-1`}>
-                {debugLog.map((log: string, i) => (
-                  <div className="row align-items-center my-3" key={i}>
-                    <div
-                      className={` text-left ${
-                        result?.result?.source === "defaultValue" &&
-                        i === debugLog.length - 1
-                          ? ""
-                          : "col-2"
-                      }`}
-                    >
-                      {result?.result?.source === "defaultValue" &&
-                      i === debugLog.length - 1 ? (
-                        <></>
-                      ) : (
-                        <div
-                          key={i}
-                          className={`text-light border rounded-circle bg-purple ${styles.ruleCircle}`}
-                          style={{
-                            width: 28,
-                            height: 28,
-                            lineHeight: "26px",
-                            textAlign: "center",
-                            fontWeight: "bold",
-                          }}
-                        >
-                          {i + 1}
-                        </div>
-                      )}
-                    </div>
-                    <div className="col text-left">{log}</div>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-        </div>
-      }
-    >
-      <div className="text-left">
-        <div>
-          {result.enabled ? (
-            <ValueDisplay
-              value={
-                typeof result.result?.value === "string"
-                  ? result.result.value
-                  : JSON.stringify(result.result?.value ?? null)
+          <span className={styles.revealOnCellHover}>
+            <Popover
+              side="bottom"
+              align="start"
+              triggerAsChild
+              trigger={<Link size="sm">Details</Link>}
+              content={
+                <Box style={{ maxWidth: "min(92vw, 360px)" }}>{details}</Box>
               }
-              type={feature.valueType}
-              full={true}
-              showCopyButton={false}
             />
-          ) : (
-            <span className="text-muted">disabled</span>
-          )}
-        </div>
-        <span className="text-muted small">{brief}</span>
-      </div>
-    </Tooltip>
+          </span>
+        </Flex>
+      )}
+    </div>
   );
 }

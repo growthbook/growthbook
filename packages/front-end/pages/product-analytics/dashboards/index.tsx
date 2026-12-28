@@ -6,12 +6,11 @@ import {
   DashboardBlockInterfaceOrData,
   getBlockData,
 } from "shared/enterprise";
-import { Box, Flex, IconButton, Text } from "@radix-ui/themes";
-import { FaArrowRight } from "react-icons/fa";
-import { BsThreeDotsVertical } from "react-icons/bs";
+import { Box, Flex } from "@radix-ui/themes";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { isProjectListValidForProject } from "shared/util";
+import Text from "@/ui/Text";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import { useDashboards } from "@/hooks/useDashboards";
 import { useSearch } from "@/services/search";
@@ -19,6 +18,15 @@ import Field from "@/components/Forms/Field";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import Badge from "@/ui/Badge";
+import Heading from "@/ui/Heading";
+import Table, {
+  TableBody,
+  TableCell,
+  TableColumnHeader,
+  TableHeader,
+  TableRow,
+  TableViewportCell,
+} from "@/ui/Table";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import DashboardModal from "@/enterprise/components/Dashboards/DashboardModal";
@@ -39,6 +47,8 @@ import {
   DropdownMenu,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  ROW_MENU_COLUMN_WIDTH,
+  RowMenuTrigger,
 } from "@/ui/DropdownMenu";
 import PremiumEmptyState from "@/components/PremiumEmptyState";
 import Tooltip from "@/components/Tooltip/Tooltip";
@@ -81,13 +91,14 @@ export default function DashboardsPage() {
       )
     : dashboards;
 
-  const { items, searchInputProps, isFiltered, SortableTH } = useSearch({
-    items: filteredDashboards,
-    localStorageKey: "dashboards",
-    defaultSortField: "dateCreated",
-    defaultSortDir: -1,
-    searchFields: ["title"],
-  });
+  const { items, searchInputProps, isFiltered, SortableTableColumnHeader } =
+    useSearch({
+      items: filteredDashboards,
+      localStorageKey: "dashboards",
+      defaultSortField: "dateCreated",
+      defaultSortDir: -1,
+      searchFields: ["title"],
+    });
 
   // We prevent orgs without the feature from viewing dashboards
   const canViewDashboards = hasCommercialFeature(
@@ -254,17 +265,21 @@ export default function DashboardsPage() {
         />
       )}
       <div className="container-fluid pagecontents">
-        <Flex justify="between" align="center">
-          <Flex align="center">
-            <h1>Product Analytics Dashboards</h1>
-          </Flex>
+        <Flex align="center" justify="between" gap="3" mb="2">
+          <Box flexGrow="1">
+            <Heading as="h1" size="xl">
+              Product Analytics Dashboards
+            </Heading>
+          </Box>
           {filteredDashboards.length ? (
-            <LinkButton
-              href="/product-analytics/dashboards/new"
-              disabled={!canCreate}
-            >
-              Create Dashboard
-            </LinkButton>
+            <Box flexShrink="0">
+              <LinkButton
+                href="/product-analytics/dashboards/new"
+                disabled={!canCreate}
+              >
+                Create Dashboard
+              </LinkButton>
+            </Box>
           ) : null}
         </Flex>
         {!filteredDashboards.length ? (
@@ -295,13 +310,11 @@ export default function DashboardsPage() {
           </div>
         ) : (
           <>
-            <p>
+            <Text as="p" mb="4">
               Create curated dashboards to visualize key metrics and track
               performance.{" "}
-              <DocLink docSection="productAnalytics">
-                View Docs <FaArrowRight size={10} />
-              </DocLink>
-            </p>
+              <DocLink docSection="productAnalytics">View Docs</DocLink>
+            </Text>
 
             {error ? (
               <Callout status="error">
@@ -316,7 +329,7 @@ export default function DashboardsPage() {
                   mb="4"
                   wrap="wrap"
                 >
-                  <Box flexBasis="300px" flexShrink="0">
+                  <Box flexBasis="300px" flexShrink="1" minWidth="0">
                     <Field
                       size="legacy"
                       placeholder="Search..."
@@ -325,211 +338,201 @@ export default function DashboardsPage() {
                     />
                   </Box>
                 </Flex>
-                <div className="row mb-0">
-                  <div className="col-12">
-                    <table className="table gbtable">
-                      <thead>
-                        <tr>
-                          <SortableTH field={"title"}>
-                            Dashboard Name
-                          </SortableTH>
-                          <SortableTH field={"shareLevel"}>Status</SortableTH>
-                          <th>Projects</th>
-                          <SortableTH field={"userId"}>Owner</SortableTH>
-                          <SortableTH field={"dateUpdated"}>
-                            Last Updated
-                          </SortableTH>
-                          <th />
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {items.map((d) => {
-                          const isOwner = d.userId === userId;
-                          const isAdmin =
-                            permissionsUtil.canSuperDeleteReport();
-                          let canEdit =
-                            permissionsUtil.canUpdateGeneralDashboards(d, {});
-                          let canDelete =
-                            permissionsUtil.canDeleteGeneralDashboards(d) &&
-                            (isOwner || isAdmin);
-                          const canDuplicate =
-                            permissionsUtil.canCreateGeneralDashboards(d);
-                          const canManageSharingAndEditLevels =
-                            canEdit && (isOwner || isAdmin);
+                <Table variant="list" stickyHeader roundedCorners scrollX>
+                  <TableHeader>
+                    <TableRow>
+                      <SortableTableColumnHeader field={"title"}>
+                        Dashboard Name
+                      </SortableTableColumnHeader>
+                      <SortableTableColumnHeader field={"shareLevel"}>
+                        Status
+                      </SortableTableColumnHeader>
+                      <TableColumnHeader>Projects</TableColumnHeader>
+                      <SortableTableColumnHeader field={"userId"}>
+                        Owner
+                      </SortableTableColumnHeader>
+                      <SortableTableColumnHeader field={"dateUpdated"}>
+                        Last Updated
+                      </SortableTableColumnHeader>
+                      <TableColumnHeader
+                        style={{ width: ROW_MENU_COLUMN_WIDTH }}
+                      />
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {items.map((d) => {
+                      const isOwner = d.userId === userId;
+                      const isAdmin = permissionsUtil.canSuperDeleteReport();
+                      let canEdit = permissionsUtil.canUpdateGeneralDashboards(
+                        d,
+                        {},
+                      );
+                      let canDelete =
+                        permissionsUtil.canDeleteGeneralDashboards(d) &&
+                        (isOwner || isAdmin);
+                      const canDuplicate =
+                        permissionsUtil.canCreateGeneralDashboards(d);
+                      const canManageSharingAndEditLevels =
+                        canEdit && (isOwner || isAdmin);
 
-                          // If the dashboard is private, and the currentUser isn't the owner, they don't have edit/delete rights, regardless of their permissions
-                          if (
-                            d.editLevel === "private" &&
-                            !isOwner &&
-                            !isAdmin
-                          ) {
-                            canEdit = false;
-                            canDelete = false;
-                          }
+                      // If the dashboard is private, and the currentUser isn't the owner, they don't have edit/delete rights, regardless of their permissions
+                      if (d.editLevel === "private" && !isOwner && !isAdmin) {
+                        canEdit = false;
+                        canDelete = false;
+                      }
 
-                          return (
-                            <tr key={d.id}>
-                              <td>
-                                {canViewDashboards ? (
-                                  <Link
-                                    href={`/product-analytics/dashboards/${d.id}`}
-                                  >
-                                    <span
-                                      style={{
-                                        color: "var(--color-text-high)",
-                                      }}
-                                    >
-                                      {d.title}
-                                    </span>
-                                  </Link>
-                                ) : (
-                                  <Tooltip body="Your plan does not support viewing/editing Product Analytics Dashboards.">
-                                    <Text>{d.title}</Text>
-                                  </Tooltip>
-                                )}
-                              </td>
-                              <td>
-                                {d.isDraft ? (
-                                  <UITooltip content="Never published. Only you can see this dashboard.">
-                                    <Badge
-                                      variant="soft"
-                                      color="gray"
-                                      label="Draft"
-                                      radius="full"
-                                      tabIndex={0}
+                      return (
+                        <TableRow key={d.id}>
+                          <TableCell>
+                            {canViewDashboards ? (
+                              <Link
+                                href={`/product-analytics/dashboards/${d.id}`}
+                              >
+                                <span
+                                  style={{
+                                    color: "var(--color-text-high)",
+                                  }}
+                                >
+                                  {d.title}
+                                </span>
+                              </Link>
+                            ) : (
+                              <Tooltip body="Your plan does not support viewing/editing Product Analytics Dashboards.">
+                                <Text>{d.title}</Text>
+                              </Tooltip>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            {d.isDraft ? (
+                              <UITooltip content="Never published. Only you can see this dashboard.">
+                                <Badge
+                                  variant="soft"
+                                  color="gray"
+                                  label="Draft"
+                                  radius="full"
+                                  tabIndex={0}
+                                />
+                              </UITooltip>
+                            ) : (
+                              <ShareStatusBadge
+                                shareLevel={
+                                  d.shareLevel === "published"
+                                    ? "organization"
+                                    : "private"
+                                }
+                                editLevel={
+                                  d.editLevel === "private"
+                                    ? "private"
+                                    : "organization"
+                                }
+                                isOwner={d.userId === userId}
+                              />
+                            )}
+                            <DefaultDashboardBadge dashboard={d} />
+                          </TableCell>
+                          <TableCell>
+                            {d && (d.projects || []).length > 0 ? (
+                              <ProjectBadges
+                                resourceType="dashboard"
+                                projectIds={d.projects || []}
+                              />
+                            ) : (
+                              <ProjectBadges resourceType="dashboard" />
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            <Owner ownerId={d.userId} gap="1" />
+                          </TableCell>
+                          <TableCell>{ago(d.dateUpdated)}</TableCell>
+                          <TableCell
+                            justify="end"
+                            style={{ width: ROW_MENU_COLUMN_WIDTH }}
+                          >
+                            {canViewDashboards ? (
+                              <Flex align="center" justify="end">
+                                <DropdownMenu
+                                  trigger={
+                                    <RowMenuTrigger
+                                      label={`Actions for ${d.title}`}
                                     />
-                                  </UITooltip>
-                                ) : (
-                                  <ShareStatusBadge
-                                    shareLevel={
-                                      d.shareLevel === "published"
-                                        ? "organization"
-                                        : "private"
-                                    }
-                                    editLevel={
-                                      d.editLevel === "private"
-                                        ? "private"
-                                        : "organization"
-                                    }
-                                    isOwner={d.userId === userId}
-                                  />
-                                )}
-                                <DefaultDashboardBadge dashboard={d} />
-                              </td>
-                              <td>
-                                {d && (d.projects || []).length > 0 ? (
-                                  <ProjectBadges
-                                    resourceType="dashboard"
-                                    projectIds={d.projects || []}
-                                  />
-                                ) : (
-                                  <ProjectBadges resourceType="dashboard" />
-                                )}
-                              </td>
-                              <td>
-                                <Owner ownerId={d.userId} gap="1" />
-                              </td>
-                              <td>{ago(d.dateUpdated)}</td>
-                              <td style={{ width: 30 }}>
-                                {canViewDashboards ? (
-                                  <Flex align="center">
-                                    <DropdownMenu
-                                      trigger={
-                                        <IconButton
-                                          variant="ghost"
-                                          color="gray"
-                                          radius="full"
-                                          size="3"
-                                          highContrast
-                                        >
-                                          <BsThreeDotsVertical />
-                                        </IconButton>
-                                      }
-                                      menuPlacement="end"
-                                      variant="soft"
-                                      open={openDropdownId === d.id}
-                                      onOpenChange={(o) => {
-                                        setOpenDropdownId(o ? d.id : null);
+                                  }
+                                  menuPlacement="end"
+                                  variant="soft"
+                                  open={openDropdownId === d.id}
+                                  onOpenChange={(o) => {
+                                    setOpenDropdownId(o ? d.id : null);
+                                  }}
+                                >
+                                  {canEdit && (
+                                    <DropdownMenuItem
+                                      onClick={() => setShowEditModal(d)}
+                                    >
+                                      Edit Dashboard Settings
+                                    </DropdownMenuItem>
+                                  )}
+                                  {canDuplicate && (
+                                    <DropdownMenuItem
+                                      onClick={() => setShowDuplicateModal(d)}
+                                    >
+                                      Duplicate
+                                    </DropdownMenuItem>
+                                  )}
+                                  {!d.isDraft && (
+                                    <DropdownMenuItem
+                                      disabled={!canManageSharingAndEditLevels}
+                                      onClick={() => {
+                                        setSelectedDashboard(d);
+                                        setShareModalOpen(true);
                                       }}
                                     >
-                                      {canEdit && (
-                                        <DropdownMenuItem
-                                          onClick={() => setShowEditModal(d)}
-                                        >
-                                          Edit Dashboard Settings
-                                        </DropdownMenuItem>
-                                      )}
-                                      {canDuplicate && (
-                                        <DropdownMenuItem
-                                          onClick={() =>
-                                            setShowDuplicateModal(d)
-                                          }
-                                        >
-                                          Duplicate
-                                        </DropdownMenuItem>
-                                      )}
-                                      {!d.isDraft && (
-                                        <DropdownMenuItem
-                                          disabled={
-                                            !canManageSharingAndEditLevels
-                                          }
-                                          onClick={() => {
-                                            setSelectedDashboard(d);
-                                            setShareModalOpen(true);
-                                          }}
-                                        >
-                                          Share...
-                                        </DropdownMenuItem>
-                                      )}
+                                      Share...
+                                    </DropdownMenuItem>
+                                  )}
 
-                                      <DefaultDashboardMenuItems
-                                        dashboard={d}
-                                      />
+                                  <DefaultDashboardMenuItems dashboard={d} />
 
-                                      {canDelete && (
-                                        <>
-                                          <DropdownMenuSeparator />
-                                          <DropdownMenuItem
-                                            color="red"
-                                            confirmation={{
-                                              confirmationTitle: `Delete Dashboard "${d.title}"?`,
-                                              cta: "Delete",
-                                              submit: async () => {
-                                                await apiCall(
-                                                  `/dashboards/${d.id}`,
-                                                  {
-                                                    method: "DELETE",
-                                                  },
-                                                );
-                                                mutateDashboards();
+                                  {canDelete && (
+                                    <>
+                                      <DropdownMenuSeparator />
+                                      <DropdownMenuItem
+                                        color="red"
+                                        confirmation={{
+                                          confirmationTitle: `Delete Dashboard "${d.title}"?`,
+                                          cta: "Delete",
+                                          submit: async () => {
+                                            await apiCall(
+                                              `/dashboards/${d.id}`,
+                                              {
+                                                method: "DELETE",
                                               },
-                                              closeDropdown: () => {
-                                                setOpenDropdownId(null);
-                                              },
-                                            }}
-                                          >
-                                            Delete
-                                          </DropdownMenuItem>
-                                        </>
-                                      )}
-                                    </DropdownMenu>
-                                  </Flex>
-                                ) : null}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                        {!items.length && isFiltered && (
-                          <tr>
-                            <td colSpan={5} align={"center"}>
-                              No matching dashboards
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
+                                            );
+                                            mutateDashboards();
+                                          },
+                                          closeDropdown: () => {
+                                            setOpenDropdownId(null);
+                                          },
+                                        }}
+                                      >
+                                        Delete
+                                      </DropdownMenuItem>
+                                    </>
+                                  )}
+                                </DropdownMenu>
+                              </Flex>
+                            ) : null}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                    {!items.length && isFiltered && (
+                      <TableRow>
+                        <TableViewportCell colSpan={6}>
+                          <Text color="text-low">No matching dashboards</Text>
+                        </TableViewportCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                </Table>
               </>
             )}
           </>

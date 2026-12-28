@@ -31,7 +31,12 @@ const dimensionSlicesSchema = new mongoose.Schema({
     },
   ],
   error: String,
+  cancelledAt: Date,
+  applyWhenFinished: Boolean,
 });
+
+// Matches and sorts the latest-run-per-query lookup
+dimensionSlicesSchema.index({ organization: 1, datasource: 1, runStarted: -1 });
 
 type DimensionSlicesDocument = mongoose.Document & DimensionSlicesInterface;
 
@@ -74,14 +79,59 @@ export async function getDimensionSlicesById(
   return doc ? toInterface(doc) : null;
 }
 
+export async function getLatestDimensionSlicesByQuery(
+  organization: string,
+  datasource: string,
+): Promise<Map<string, DimensionSlicesInterface>> {
+  const docs = await DimensionSlicesModel.aggregate<DimensionSlicesInterface>([
+    { $match: { organization, datasource } },
+    { $sort: { runStarted: -1 } },
+    { $group: { _id: "$exposureQueryId", doc: { $first: "$$ROOT" } } },
+    { $replaceRoot: { newRoot: "$doc" } },
+    { $project: { _id: 0, __v: 0 } },
+  ]);
+  return new Map(docs.map((d) => [d.exposureQueryId, d]));
+}
+
+// Newest first
+export async function getRecentDimensionSlicesForQuery(
+  organization: string,
+  datasource: string,
+  exposureQueryId: string,
+  limit: number,
+): Promise<DimensionSlicesInterface[]> {
+  const docs = await DimensionSlicesModel.find({
+    organization,
+    datasource,
+    exposureQueryId,
+  })
+    .sort({ runStarted: -1 })
+    .limit(limit);
+  return docs.map(toInterface);
+}
+
+export async function getDimensionSlicesByIds(
+  organization: string,
+  ids: string[],
+): Promise<DimensionSlicesInterface[]> {
+  if (!ids.length) return [];
+  const docs = await DimensionSlicesModel.find({
+    organization,
+    id: { $in: ids },
+  });
+  return docs.map(toInterface);
+}
+
 export async function createDimensionSlices({
   organization,
   dataSourceId,
   queryId,
+  applyWhenFinished = false,
 }: {
   organization: string;
   dataSourceId: string;
   queryId: string;
+  applyWhenFinished?: boolean;
 }) {
   const now = new Date();
   const doc = await DimensionSlicesModel.create({
@@ -92,6 +142,7 @@ export async function createDimensionSlices({
     runStarted: now,
     error: "",
     queries: [],
+    applyWhenFinished,
   });
 
   return toInterface(doc);

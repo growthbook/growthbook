@@ -2,6 +2,9 @@ import {
   BigQueryDate,
   BigQueryDatetime,
   BigQueryTimestamp,
+  type Job,
+  type QueryResultsOptions,
+  type QueryRowsResponse,
   type TableField,
 } from "@google-cloud/bigquery";
 import { QueryResultsResponse } from "@google-cloud/bigquery/build/src/bigquery";
@@ -18,9 +21,10 @@ import {
   QueryResponseColumnData,
   MaxTimestampMetricSourceQueryParams,
   MaxTimestampIncrementalUnitsQueryParams,
+  QueryRowStream,
 } from "shared/types/integrations";
 import { BigQueryConnectionParams } from "shared/types/integrations/bigquery";
-import { RunQueryMetadata } from "shared/types/query";
+import { QueryStatistics, RunQueryMetadata } from "shared/types/query";
 import { decryptDataSourceParams } from "back-end/src/services/datasource";
 import { ExternalQueryStatus } from "back-end/src/types/Integration";
 import { formatInformationSchema } from "back-end/src/util/informationSchemas";
@@ -120,16 +124,13 @@ export default class BigQuery extends SqlIntegration {
     }
   }
 
-  async runQuery(
+  private async submitJob(
     sql: string,
     setExternalId: ExternalIdCallback | undefined,
     queryMetadata: RunQueryMetadata,
-  ): Promise<QueryResponse> {
-    const client = this.getClient();
-
+  ): Promise<Job> {
     const labels = sanitizeQueryMetadataForBigQueryLabels(queryMetadata);
-
-    const [job] = await client.createQueryJob({
+    const [job] = await this.getClient().createQueryJob({
       labels: {
         ...labels,
         integration: "growthbook",
@@ -140,7 +141,6 @@ export default class BigQuery extends SqlIntegration {
         ? { reservation: this.params.reservation }
         : {}),
     });
-
     if (setExternalId && job.id) {
       // Persist location so cancelQuery can target the right region.
       await setExternalId(
@@ -148,8 +148,10 @@ export default class BigQuery extends SqlIntegration {
         job.location ? { location: job.location } : undefined,
       );
     }
+    return job;
+  }
 
-    const [rows, _, queryResultsResponse] = await job.getQueryResults();
+  private async getJobStatistics(job: Job): Promise<QueryStatistics> {
     const [metadata] = await job.getMetadata();
 
     const rowsInserted =
@@ -159,7 +161,7 @@ export default class BigQuery extends SqlIntegration {
     const partitionsScanned = toOptionalNumber(
       metadata?.statistics?.query?.totalPartitionsProcessed,
     );
-    const statistics = {
+    return {
       executionDurationMs: toOptionalNumber(
         metadata?.statistics?.finalExecutionDurationMs,
       ),
@@ -176,6 +178,17 @@ export default class BigQuery extends SqlIntegration {
       partitionsScanned,
       ...(rowsInserted !== undefined && { rowsInserted }),
     };
+  }
+
+  async runQuery(
+    sql: string,
+    setExternalId: ExternalIdCallback | undefined,
+    queryMetadata: RunQueryMetadata,
+  ): Promise<QueryResponse> {
+    const job = await this.submitJob(sql, setExternalId, queryMetadata);
+
+    const [rows, _, queryResultsResponse] = await job.getQueryResults();
+    const statistics = await this.getJobStatistics(job);
 
     const columns = queryResultsResponse
       ? this.getQueryResultResponseColumns(queryResultsResponse)
@@ -203,6 +216,23 @@ export default class BigQuery extends SqlIntegration {
     };
   }
 
+  async *streamQuery(
+    sql: string,
+    setExternalId: ExternalIdCallback | undefined,
+    queryMetadata: RunQueryMetadata,
+  ): QueryRowStream {
+    const job = await this.submitJob(sql, setExternalId, queryMetadata);
+    // A caller stopping early only stops paging: the job is done by page one.
+    let next: QueryResultsOptions | null = { autoPaginate: false };
+    while (next) {
+      const [rows, nextQuery]: QueryRowsResponse =
+        await job.getQueryResults(next);
+      if (rows.length) yield rows;
+      next = nextQuery ?? null;
+    }
+    return this.getJobStatistics(job);
+  }
+
   createUnitsTableOptions() {
     if (!this.datasource.settings.pipelineSettings) {
       throw new Error("Pipeline settings are required to create a units table");
@@ -218,13 +248,7 @@ export default class BigQuery extends SqlIntegration {
   getDefaultDatabase() {
     return this.params.projectId || "";
   }
-  getInformationSchemaTable(schema?: string, database?: string): string {
-    return this.generateTablePath(
-      "INFORMATION_SCHEMA.COLUMNS",
-      schema,
-      database,
-    );
-  }
+  protected informationSchemaTablePath = "INFORMATION_SCHEMA.COLUMNS";
   getPartitionColumnCondition(): string {
     return "is_partitioning_column = 'YES'";
   }

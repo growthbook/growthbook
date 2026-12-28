@@ -83,6 +83,37 @@ export default function TableStories() {
         </Table>
       </Flex>
       <Flex direction="column" gap="2">
+        <span style={{ fontWeight: 600 }}>
+          List variant with scrollX and stickyFirstColumn
+        </span>
+        <span>
+          The first column stays pinned while the rest scrolls under it, fading
+          at its edge.
+        </span>
+        <Table variant="list" roundedCorners scrollX stickyFirstColumn>
+          <TableHeader>
+            <TableRow>
+              {wideColumns.map((c) => (
+                <TableColumnHeader key={c} style={{ minWidth: 180 }}>
+                  {c}
+                </TableColumnHeader>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {sampleRows.map((row, i) => (
+              <TableRow key={i}>
+                {wideColumns.map((c) => (
+                  <TableCell key={c} style={{ minWidth: 180 }}>
+                    {c === "Name" ? row.name : `${c} value ${i + 1}`}
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </Flex>
+      <Flex direction="column" gap="2">
         <span style={{ fontWeight: 600 }}>Surface variant (minimal)</span>
         <Table variant="surface">
           <TableHeader>

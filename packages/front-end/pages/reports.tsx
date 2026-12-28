@@ -1,12 +1,25 @@
 import React, { useCallback, useMemo, useState } from "react";
-import { useRouter } from "next/router";
-import Link from "next/link";
 import { ReportInterface } from "shared/types/report";
 import { ExperimentInterface } from "shared/types/experiment";
-import { datetime, ago } from "shared/dates";
+import { datetime, date } from "shared/dates";
+import { Box, Flex } from "@radix-ui/themes";
+import { PiInfo, PiWarningFill } from "react-icons/pi";
+import Link from "@/ui/Link";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import { useAddComputedFields, useSearch } from "@/services/search";
-import Tooltip from "@/components/Tooltip/Tooltip";
+import Tooltip from "@/ui/Tooltip";
+import Heading from "@/ui/Heading";
+import Text from "@/ui/Text";
+import LinkButton from "@/ui/LinkButton";
+import EmptyState from "@/components/EmptyState";
+import Table, {
+  TableBody,
+  TableCell,
+  TableColumnHeader,
+  TableHeader,
+  TableRow,
+  TableViewportCell,
+} from "@/ui/Table";
 import useApi from "@/hooks/useApi";
 import Switch from "@/ui/Switch";
 import { useUser } from "@/services/UserContext";
@@ -16,7 +29,6 @@ import { useDefinitions } from "@/services/DefinitionsContext";
 import Callout from "@/ui/Callout";
 
 const ReportsPage = (): React.ReactElement => {
-  const router = useRouter();
   const { project } = useDefinitions();
 
   const { data, error } = useApi<{
@@ -67,22 +79,27 @@ const ReportsPage = (): React.ReactElement => {
     },
     [onlyMyReports, userId],
   );
-  const { items, searchInputProps, isFiltered, SortableTH, pagination } =
-    useSearch({
-      items: reports,
-      localStorageKey: "reports",
-      defaultSortField: "dateUpdated",
-      defaultSortDir: -1,
-      searchFields: [
-        "title",
-        "description",
-        "experimentName",
-        "userName",
-        "dateUpdated",
-      ],
-      filterResults,
-      pageSize: 20,
-    });
+  const {
+    items,
+    searchInputProps,
+    isFiltered,
+    SortableTableColumnHeader,
+    pagination,
+  } = useSearch({
+    items: reports,
+    localStorageKey: "reports",
+    defaultSortField: "dateUpdated",
+    defaultSortDir: -1,
+    searchFields: [
+      "title",
+      "description",
+      "experimentName",
+      "userName",
+      "dateUpdated",
+    ],
+    filterResults,
+    pageSize: 20,
+  });
 
   if (error) {
     return <Callout status="error">An error occurred: {error.message}</Callout>;
@@ -93,103 +110,103 @@ const ReportsPage = (): React.ReactElement => {
 
   if (!reports.length) {
     return (
-      <div className="container">
-        <h1>Reports</h1>
-        <p>
-          A report is a standalone ad-hoc analysis of an experiment. Use them to
-          explore results in an isolated environment without affecting the main
-          experiment.
-        </p>
-
-        <p>To create your first report:</p>
-        <ol>
-          <li>Go to an experiment</li>
-          <li>Click on the Results tab</li>
-          <li>Open the more menu (3 dots next to the Update button)</li>
-          <li>Select &quot;New Custom Report&quot;</li>
-        </ol>
-
-        <Link href="/experiments" className="btn btn-primary mb-2">
-          Go to Experiments
-        </Link>
-
-        <p>
-          <em>Note:</em> you will not see the &quot;New Custom Report&quot;
-          option if your experiment does not have results yet or is not hooked
-          up to a valid data source.
-        </p>
-      </div>
+      <EmptyState
+        title="Reports"
+        description="A report is a standalone analysis of an experiment, separate from the experiment itself. To create one, open an experiment's Results tab and choose New Custom Report from its menu"
+        leftButton={
+          <LinkButton href="/experiments">Go to Experiments</LinkButton>
+        }
+        rightButton={null}
+      />
     );
   }
 
   return (
-    <div className="container-fluid pagecontents">
-      <div className="filters md-form row mb-3 align-items-center">
-        <div className="col-auto">
-          <h3>
-            Custom Reports{" "}
-            <small className="text-muted">
-              <Tooltip body="Reports are used by data teams to explore experiment results" />
-            </small>
-          </h3>
-        </div>
-        <div className="col-lg-3 col-md-4 col-6">
+    <Box className="container-fluid pagecontents">
+      <Flex align="center" gap="2" mt="3" mb="4">
+        <Heading as="h1" size="lg" mb="0">
+          Custom Reports
+        </Heading>
+        <Tooltip content="Reports are used by data teams to explore experiment results">
+          <Flex align="center" style={{ color: "var(--color-text-mid)" }}>
+            <PiInfo />
+          </Flex>
+        </Tooltip>
+      </Flex>
+      <Flex align="center" gapX="5" gapY="3" mb="4" wrap="wrap">
+        <Box flexBasis="300px" flexShrink="1" minWidth="0">
           <Field
             size="legacy"
             placeholder="Search..."
             type="search"
+            containerStyle={{ marginBottom: 0 }}
             {...searchInputProps}
           />
-        </div>
+        </Box>
         <Switch
-          id={"onlymine"}
+          id="onlymine"
           value={onlyMyReports}
           label="Show only my reports"
           onChange={setOnlyMyReports}
         />
-        <div style={{ flex: 1 }} />
-      </div>
-      <table className="table appbox gbtable table-hover">
-        <thead>
-          <tr>
-            <SortableTH field="title">Title</SortableTH>
-            <SortableTH field="description">Description</SortableTH>
-            <SortableTH field="status">Status</SortableTH>
-            <SortableTH field="experimentName">Experiment</SortableTH>
-            <SortableTH field="userName">Created By</SortableTH>
-            <SortableTH field="dateUpdated">Last Updated</SortableTH>
-          </tr>
-        </thead>
-        <tbody>
+      </Flex>
+      <Table
+        variant="list"
+        stickyHeader
+        roundedCorners
+        scrollX
+        minTableWidth={720}
+      >
+        <TableHeader>
+          <TableRow>
+            <SortableTableColumnHeader field="title">
+              Title
+            </SortableTableColumnHeader>
+            <TableColumnHeader>Description</TableColumnHeader>
+            <SortableTableColumnHeader field="status">
+              Status
+            </SortableTableColumnHeader>
+            <SortableTableColumnHeader field="experimentName">
+              Experiment
+            </SortableTableColumnHeader>
+            <SortableTableColumnHeader field="dateUpdated">
+              Last updated
+            </SortableTableColumnHeader>
+            <SortableTableColumnHeader field="userName">
+              By
+            </SortableTableColumnHeader>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {items.map((report) => (
-            <tr
-              key={report.id}
-              onClick={(e) => {
-                e.preventDefault();
-                router.push(`/report/${report.id}`);
-              }}
-              style={{ cursor: "pointer" }}
-            >
-              <td>
+            <TableRow key={report.id}>
+              <TableCell style={{ padding: "var(--space-0)" }}>
                 <Link
                   href={`/report/${report.id}`}
-                  className={`text-dark font-weight-bold`}
+                  style={{
+                    padding: "var(--space-3)",
+                    display: "block",
+                    color: "var(--color-text-high)",
+                  }}
                 >
-                  {report.title}
+                  <Flex align="center" gap="2">
+                    {report.type === "experiment" && report.error ? (
+                      <Tooltip content={report.error}>
+                        <Flex
+                          role="img"
+                          aria-label={`Failed: ${report.error}`}
+                          style={{ color: "var(--red-11)" }}
+                        >
+                          <PiWarningFill />
+                        </Flex>
+                      </Tooltip>
+                    ) : null}
+                    {report.title}
+                  </Flex>
                 </Link>
-              </td>
-              <td
-                className="text-muted"
-                style={{
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                  maxWidth: "260px",
-                  overflow: "hidden",
-                }}
-              >
-                {report.description}
-              </td>
-              <td>
+              </TableCell>
+              <TableCell>{report.description}</TableCell>
+              <TableCell>
                 <ShareStatusBadge
                   shareLevel={report.shareLevel}
                   editLevel={
@@ -198,33 +215,34 @@ const ReportsPage = (): React.ReactElement => {
                       : "organization"
                   }
                 />
-              </td>
-              <td>{report.experimentName}</td>
-              <td>{report.userName}</td>
-              <td
-                title={datetime(report.dateUpdated)}
-                className="d-none d-md-table-cell"
-              >
-                {ago(report.dateUpdated)}
-              </td>
-            </tr>
+              </TableCell>
+              <TableCell>{report.experimentName}</TableCell>
+              <TableCell>
+                <Tooltip content={datetime(report.dateUpdated)}>
+                  <span>{date(report.dateUpdated)}</span>
+                </Tooltip>
+              </TableCell>
+              <TableCell>{report.userName}</TableCell>
+            </TableRow>
           ))}
 
           {!items.length && (
-            <tr>
-              <td colSpan={6} align={"center"}>
-                {isFiltered
-                  ? "No matching reports"
-                  : onlyMyReports
-                    ? "You have no reports"
-                    : "No reports"}
-              </td>
-            </tr>
+            <TableRow>
+              <TableViewportCell colSpan={6}>
+                <Text color="text-mid">
+                  {isFiltered
+                    ? "No matching reports"
+                    : onlyMyReports
+                      ? "You have no reports"
+                      : "No reports"}
+                </Text>
+              </TableViewportCell>
+            </TableRow>
           )}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
       {pagination}
-    </div>
+    </Box>
   );
 };
 

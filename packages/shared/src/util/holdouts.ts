@@ -9,6 +9,11 @@ export const MAX_HOLDOUT_SIZE = 0.5;
 
 export const DEFAULT_HOLDOUT_SIZE = 0.05;
 
+// What the SDK payload's `$holdout:<id>` rule hashes with and splits by. The
+// REST API reports the same values, so both read them from here.
+export const HOLDOUT_HASH_VERSION = 2;
+export const HOLDOUT_TRAFFIC_WEIGHTS = [0.5, 0.5] as const;
+
 /**
  * Enabled environment ids from a holdout-style environment map. Accepts both the
  * internal `environmentSettings` shape and the REST `environments` shape since

@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { DEFAULT_STATS_ENGINE } from "shared/constants";
 import { getValidDate } from "shared/dates";
-import { getSnapshotAnalysis } from "shared/util";
+import { getExperimentExposureQueryId, getSnapshotAnalysis } from "shared/util";
 import { pick, omit } from "lodash";
 import { experimentAnalysisSettings } from "shared/validators";
 import {
@@ -154,8 +154,10 @@ export async function postReportFromSnapshot(
   // Legacy experiments store no identifier; keep the one the snapshot ran on.
   if (
     !_experimentAnalysisSettings.exposureQueryIdentifierType &&
-    snapshot.settings.exposureQueryId ===
-      _experimentAnalysisSettings.exposureQueryId
+    getExperimentExposureQueryId({
+      exposureQueryId: snapshot.settings.exposureQueryId,
+      userIdType: experiment.userIdType,
+    }) === getExperimentExposureQueryId(experiment)
   ) {
     _experimentAnalysisSettings.exposureQueryIdentifierType =
       snapshot.settings.exposureQueryIdentifierType;

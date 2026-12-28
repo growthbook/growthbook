@@ -261,7 +261,18 @@ function makePlan(
       fullRefreshReason: null,
     },
     queuedBreakdowns: [],
-    dag: null,
+    dag: {
+      nodes: [
+        {
+          id: "main",
+          dependsOn: [],
+          type: "experiment-snapshot",
+          targetId: snapshot.id,
+          previousTargetIds: [],
+          maxAttempts: 1,
+        },
+      ],
+    },
   };
 }
 

@@ -12,6 +12,20 @@
   visibility: visible;
 }
 
+// The name's end and its icons, spaced by the gap rather than margins.
+.metricLabelIcons {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  // An inline-flex box doesn't take its link's hover underline otherwise.
+  text-decoration: inherit;
+
+  .metricExternalLinkIcon {
+    margin-left: 0;
+    top: 0;
+  }
+}
+
 .metricLabelLastWord {
   white-space: nowrap;
 }

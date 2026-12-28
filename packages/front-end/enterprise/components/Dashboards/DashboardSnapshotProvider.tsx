@@ -52,6 +52,9 @@ export const DashboardSnapshotContext = React.createContext<{
   refreshError?: string; // Error from hitting the backend to start refreshing snapshots
   snapshotError?: string; // Error from the resulting snapshots after the refresh request succeeded
   allQueries: Queries;
+  // A block points at an exploration that is gone (past retention), so the
+  // dashboard needs Update even with no queries to show
+  hasMissingExplorations: boolean;
   mutateSnapshot: () => Promise<unknown>;
   mutateSnapshotsMap: () => Promise<unknown>;
   updateAllSnapshots: () => Promise<unknown>;
@@ -62,6 +65,7 @@ export const DashboardSnapshotContext = React.createContext<{
   savedQueriesMap: new Map(),
   metricAnalysesMap: new Map(),
   allQueries: [],
+  hasMissingExplorations: false,
   mutateSnapshot: async () => {},
   mutateSnapshotsMap: async () => {},
   updateAllSnapshots: async () => {},
@@ -71,10 +75,13 @@ export default function DashboardSnapshotProvider({
   experiment,
   dashboard,
   mutateDefinitions,
+  version,
   children,
 }: {
   experiment?: ExperimentInterfaceStringDates;
   dashboard?: DashboardInterface;
+  // An earlier version being previewed, so its blocks' data loads too.
+  version?: number;
   mutateDefinitions: () => Promise<unknown> | void;
   children: ReactNode;
 }) {
@@ -110,9 +117,12 @@ export default function DashboardSnapshotProvider({
     savedQueries: SavedQuery[];
     metricAnalyses: MetricAnalysisInterface[];
     explorations: ProductAnalyticsExploration[];
-  }>(`/dashboards/${dashboard?.id}/snapshots`, {
-    shouldRun: () => !!dashboard?.id && dashboard.id !== "new",
-  });
+  }>(
+    `/dashboards/${dashboard?.id}/snapshots${version ? `?version=${version}` : ""}`,
+    {
+      shouldRun: () => !!dashboard?.id && dashboard.id !== "new",
+    },
+  );
 
   const { mutate: mutateSavedQueries } = useApi(`/saved-queries/`);
 
@@ -124,6 +134,7 @@ export default function DashboardSnapshotProvider({
     snapshotsMap,
     allQueries,
     snapshotError,
+    hasMissingExplorations,
   } = useMemo(() => {
     const allSnapshots = allSnapshotsData?.snapshots || [];
     const allSavedQueries = allSnapshotsData?.savedQueries || [];
@@ -165,6 +176,15 @@ export default function DashboardSnapshotProvider({
         allSavedQueries.find((q) => q.results?.error)?.results?.error) ??
       undefined;
     const { status } = getQueryStatus(allQueries, snapshotError);
+    const explorationIds = new Set(allExplorations.map((e) => e.id));
+    const hasMissingExplorations =
+      !!allSnapshotsData &&
+      !!dashboard?.blocks.some(
+        (block) =>
+          blockHasFieldOfType(block, "explorerAnalysisId", isString) &&
+          !!block.explorerAnalysisId &&
+          !explorationIds.has(block.explorerAnalysisId),
+      );
 
     return {
       savedQueriesMap,
@@ -174,6 +194,7 @@ export default function DashboardSnapshotProvider({
       snapshotsMap,
       allQueries,
       snapshotError,
+      hasMissingExplorations,
     };
   }, [allSnapshotsData, dashboard]);
 
@@ -274,6 +295,7 @@ export default function DashboardSnapshotProvider({
         refreshError,
         snapshotError,
         allQueries,
+        hasMissingExplorations,
         mutateSnapshot: mutateDefaultSnapshot,
         mutateSnapshotsMap: mutateAllSnapshots,
         updateAllSnapshots,

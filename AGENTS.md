@@ -116,6 +116,9 @@ Three tiers: global (`manageTeam`, `manageBilling`), project-scoped (`manageFeat
 - **Logging** — back-end uses `import { logger } from "util/logger"`, not `console.log`.
 - **Zod as source of truth** — infer types from schemas (`z.infer<typeof mySchema>`); do not duplicate type definitions.
 - **ESLint suppression** — never suppress lint errors by prefixing variables, params, or imports with `_`; remove unused code.
+- **Comments** — code should read without them. Comment only what the code cannot say: why it must be this way, or a rule set outside our code (vendor, warehouse, browser, protocol). No narration, no function or component summaries, no change history (`previously`, `no longer`, `fix for`). Keep the ones that remain to one short line.
+- **A comment is not a fix** — when a comment would explain or justify confusing code of ours, rename, extract, type or refactor instead. If that is out of scope, say so in the PR and leave one line at most. A comment that keeps two places in sync or guards an invariant belongs in a shared constant, a type or a test.
+- **Stale comments** — when you change code, fix or delete the comments it makes wrong.
 - **Nullish comparisons** — use strict `===`/`!==`, never loose `==`/`!=`. When both `null` and `undefined` mean absent, normalize first: `(x ?? null) !== null`. Use `null`, not `undefined`, as the explicit “no value” sentinel in state and APIs when possible.
 
 ## Testing
@@ -140,6 +143,7 @@ The detailed reference material lives under `.agents/guides/`. Read the relevant
 - How revisions become live state (both engines, landing, recovery): `.agents/guides/revisions-architecture.md`
 - Custom hooks on an entity (contract, checklist for a new entity): `.agents/guides/custom-hooks.md`
 - Front-end UI components, styling, icons, accessibility, states: `.agents/guides/frontend/ui-components.md`
+- Phones and narrow windows (breakpoints, tables, modals, panels, touch): `.agents/guides/frontend/narrow-screens.md`
 - Design principles (designing or reviewing screens, flows, components): `.agents/guides/frontend/design-principles.md`
 - UI review checklist (reviewing a UI change): `.agents/guides/frontend/ui-review.md`
 - Design system authoring (changing `packages/front-end/ui/`): `.agents/guides/frontend/design-system-authoring.md`

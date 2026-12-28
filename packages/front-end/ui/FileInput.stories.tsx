@@ -11,6 +11,7 @@ export default function FileInputStories() {
         placeholder="Upload key file..."
         onChange={() => {}}
       />
+      <FileInput label="Labeled" name="labeled" onChange={() => {}} />
     </Flex>
   );
 }

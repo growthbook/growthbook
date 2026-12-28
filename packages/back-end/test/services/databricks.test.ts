@@ -3,6 +3,17 @@ import { buildDatabricksConnectionOptions } from "back-end/src/services/databric
 import { encryptParams } from "back-end/src/services/datasource";
 import Databricks from "back-end/src/integrations/Databricks";
 
+jest.mock("back-end/src/util/secrets", () => ({
+  ...jest.requireActual("back-end/src/util/secrets"),
+  IS_CLOUD: false,
+  WEBHOOK_PROXY: "",
+}));
+
+const mockSecrets = jest.requireMock<{
+  IS_CLOUD: boolean;
+  WEBHOOK_PROXY: string;
+}>("back-end/src/util/secrets");
+
 const sharedParams = {
   host: "dbc-12345.cloud.databricks.com",
   port: 443,
@@ -12,6 +23,57 @@ const sharedParams = {
 } as const;
 
 describe("buildDatabricksConnectionOptions", () => {
+  afterEach(() => {
+    mockSecrets.IS_CLOUD = false;
+    mockSecrets.WEBHOOK_PROXY = "";
+  });
+
+  describe("on GrowthBook Cloud", () => {
+    const proxyFor = (params: Record<string, unknown>) =>
+      buildDatabricksConnectionOptions({
+        ...sharedParams,
+        authType: "pat",
+        token: "dapi-secret-token",
+        ...params,
+      }).proxy;
+
+    beforeEach(() => {
+      mockSecrets.IS_CLOUD = true;
+      mockSecrets.WEBHOOK_PROXY = "http://user:pass@smokescreen.test";
+    });
+
+    it.each([
+      {},
+      { host: "adb-123.4.azuredatabricks.net", path: "sql/1.0/endpoints/a1" },
+      { host: "123.4.gcp.databricks.com", port: "443" },
+    ])("connects directly to a Databricks SQL warehouse: %j", (params) => {
+      expect(proxyFor(params)).toBeUndefined();
+    });
+
+    it.each([
+      { host: "databricks.example.com" },
+      { host: "10.0.0.5#.cloud.databricks.com" },
+      { host: "10.0.0.5/.cloud.databricks.com" },
+      { port: "443@10.0.0.5" },
+      { path: "/driver-proxy-api/o/0/cluster/8080" },
+      { path: "/sql/protocolv1/o/123/cluster" },
+    ])("routes anything else through the egress proxy: %j", (params) => {
+      expect(proxyFor(params)).toEqual({
+        protocol: "http",
+        host: "smokescreen.test",
+        port: 80,
+        auth: { username: "user", password: "pass" },
+      });
+    });
+
+    it("does not connect directly when the egress proxy is not configured", () => {
+      mockSecrets.WEBHOOK_PROXY = "";
+      expect(() => proxyFor({ host: "databricks.example.com" })).toThrow(
+        "requires WEBHOOK_PROXY",
+      );
+    });
+  });
+
   it("builds PAT options with a token and no authType (driver default access-token)", () => {
     const conn: DatabricksConnectionParams = {
       ...sharedParams,

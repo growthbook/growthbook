@@ -7,6 +7,7 @@ import {
 } from "shared/types/saved-group";
 import { isProjectListValidForProject, truncateString } from "shared/util";
 import { Box, Flex } from "@radix-ui/themes";
+import Heading from "@/ui/Heading";
 import { useAuth } from "@/services/auth";
 import { useAddComputedFields, useSearch } from "@/services/search";
 import LoadingOverlay from "@/components/LoadingOverlay";
@@ -16,7 +17,7 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
 import ProjectBadges from "@/components/ProjectBadges";
-import Tooltip from "@/components/Tooltip/Tooltip";
+import Tooltip from "@/ui/Tooltip";
 import Table, {
   TableHeader,
   TableBody,
@@ -160,15 +161,30 @@ export default function ConditionGroups({ groups, mutate }: Props) {
             mutate={mutate}
           />
         )}
-        <Flex align="center" justify="between" mb="1">
-          <h2 style={{ margin: 0 }}>Condition Groups</h2>
+        <Flex
+          align="center"
+          justify="between"
+          gapX="4"
+          gapY="2"
+          wrap="wrap"
+          mb="1"
+        >
+          <Heading as="h2" size="lg" mb="0">
+            Condition Groups
+          </Heading>
           <Tooltip
-            body="You do not have permission to create Saved Groups."
-            shouldDisplay={!canCreate}
+            content="You do not have permission to create Saved Groups."
+            enabled={!canCreate}
           >
-            <Button disabled={!canCreate} onClick={() => setSavedGroupForm({})}>
-              Add Condition Group
-            </Button>
+            {/* A disabled button gets no hover events, so the tooltip wraps a span */}
+            <span style={{ flexShrink: 0 }}>
+              <Button
+                disabled={!canCreate}
+                onClick={() => setSavedGroupForm({})}
+              >
+                Add Condition Group
+              </Button>
+            </span>
           </Tooltip>
         </Flex>
         <p className="text-gray mb-1">

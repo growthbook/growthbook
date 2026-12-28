@@ -8,7 +8,7 @@ import {
   getReviewSetting,
 } from "shared/util";
 import { getConnectionsSDKCapabilities } from "shared/sdk-versioning";
-import { Box } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import { MinimalFeatureRevisionInterface } from "shared/types/feature-revision";
 import PrerequisiteStatesTable, {
   MinimalFeatureInfo,
@@ -23,7 +23,8 @@ import Tooltip from "@/components/Tooltip/Tooltip";
 import useSDKConnections from "@/hooks/useSDKConnections";
 import PrerequisiteFeatureSelector from "@/components/Features/PrerequisiteFeatureSelector";
 import PrerequisiteAlerts from "@/components/Features/PrerequisiteAlerts";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import Text from "@/ui/Text";
 import Callout from "@/ui/Callout";
@@ -269,18 +270,18 @@ export default function PrerequisiteModal({
   const featureProject = feature?.project || "";
 
   return (
-    <Modal
+    <ModalStandard
       trackingEventModalType=""
       open={true}
       close={close}
       size="lg"
       cta="Save"
       ctaEnabled={canSubmit && !staleList}
-      disabledMessage={
+      ctaDisabledReason={
         staleList ? "Reload to edit against the current list." : undefined
       }
       header={prerequisite ? "Edit Prerequisite" : "New Prerequisite"}
-      submit={form.handleSubmit(async (values) => {
+      submit={validatedSubmit(form, async (values) => {
         if (staleList) return;
         if (!values.condition) {
           values.condition = getDefaultPrerequisiteCondition(parentFeature);
@@ -320,115 +321,123 @@ export default function PrerequisiteModal({
         if (resolvedVersion !== null) setVersion(resolvedVersion);
       })}
     >
-      <DraftSelectorForChanges
-        feature={feature}
-        revisionList={revisionList}
-        mode={mode}
-        setMode={setMode}
-        selectedDraft={selectedDraft}
-        setSelectedDraft={setSelectedDraft}
-        canAutoPublish={false}
-        gatedEnvSet={gatedEnvSet}
-        alert={
-          staleList ? (
-            <HelperText status="warning" icon={null}>
-              The prerequisites changed while you were editing, so this edit no
-              longer points at the same one.
-            </HelperText>
-          ) : undefined
-        }
-      />
-      {staleList && (
-        <ConflictShell
-          resolved={false}
-          message={<Text>Reload to edit against the current list.</Text>}
-          choices={
-            <Button
-              size="sm"
-              onClick={async () => {
-                await mutate();
-                close();
-              }}
-            >
-              Reload
-            </Button>
-          }
-        />
-      )}
-      {malformedConditionError && (
-        <Callout status="error" mb="3">
-          Invalid condition: {malformedConditionError}. Saving replaces it with
-          the default.
-        </Callout>
-      )}
-      <Text as="div" mt="2" mb="3">
-        Prerequisite features must evaluate to{" "}
-        <ValueDisplay value={"true"} type="boolean" /> for this feature to be
-        enabled.{" "}
-        <Tooltip
-          body={
-            <>
-              Only <strong>boolean</strong> features may be used as top-level
-              prerequisites. To implement prerequisites using non-boolean
-              features or non-standard targeting rules, you may add prerequisite
-              targeting to a feature rule.
-            </>
-          }
-        />
-      </Text>
-
-      <label className="mt-4 d-block">
-        Select prerequisite from boolean features
-      </label>
-
-      <PrerequisiteFeatureSelector
-        value={form.watch("id")}
-        onChange={(v) => {
-          form.setValue("id", v);
-          form.setValue("condition", "");
-        }}
-        featureOptions={allFeatureOptions}
-        featureProject={featureProject}
-        environments={envs}
-        hasSDKWithPrerequisites={hasSDKWithPrerequisites}
-      />
-
-      {parentFeature ? (
-        <Box mt="6">
-          {(parentFeature?.project || "") !== featureProject ? (
-            <Callout
-              status="warning"
-              mb="5"
-              dismissible={true}
-              id="prerequisite-project-mismatch--modal"
-            >
-              Project mismatch. Prerequisite evaluation may fail for SDK
-              Connections with non-overlapping project scope.
-            </Callout>
-          ) : null}
-
-          <PrerequisiteStatesTable
-            parentFeature={parentFeature}
-            prereqStates={prereqStates ?? null}
-            environments={envs}
-            loading={prereqStatesLoading}
+      <Flex direction="column" gap="6">
+        <Flex direction="column" gap="4">
+          <DraftSelectorForChanges
+            feature={feature}
+            revisionList={revisionList}
+            mode={mode}
+            setMode={setMode}
+            selectedDraft={selectedDraft}
+            setSelectedDraft={setSelectedDraft}
+            canAutoPublish={false}
+            gatedEnvSet={gatedEnvSet}
+            alert={
+              staleList ? (
+                <HelperText status="warning" icon={null}>
+                  The prerequisites changed while you were editing, so this edit
+                  no longer points at the same one.
+                </HelperText>
+              ) : undefined
+            }
           />
-        </Box>
-      ) : null}
+          {staleList && (
+            <ConflictShell
+              resolved={false}
+              message={<Text>Reload to edit against the current list.</Text>}
+              choices={
+                <Button
+                  size="sm"
+                  onClick={async () => {
+                    await mutate();
+                    close();
+                  }}
+                >
+                  Reload
+                </Button>
+              }
+            />
+          )}
+          {malformedConditionError && (
+            <Callout status="error">
+              Invalid condition: {malformedConditionError}. Saving replaces it
+              with the default.
+            </Callout>
+          )}
+        </Flex>
 
-      {isCyclic && (
-        <Callout status="error" mt="2">
-          <code>{cyclicFeatureId}</code> creates a circular dependency. Select a
-          different feature.
-        </Callout>
-      )}
+        <Flex direction="column" gap="4">
+          <Text as="div">
+            Prerequisite features must evaluate to{" "}
+            <ValueDisplay value={"true"} type="boolean" /> for this feature to
+            be enabled.{" "}
+            <Tooltip
+              body={
+                <>
+                  Only <strong>boolean</strong> features may be used as
+                  top-level prerequisites. To implement prerequisites using
+                  non-boolean features or non-standard targeting rules, you may
+                  add prerequisite targeting to a feature rule.
+                </>
+              }
+            />
+          </Text>
 
-      {hasConditionalState && (
-        <PrerequisiteAlerts
-          project={feature.project || ""}
-          environments={envs}
-        />
-      )}
-    </Modal>
+          <Box>
+            <label>Select prerequisite from boolean features</label>
+            <PrerequisiteFeatureSelector
+              value={form.watch("id")}
+              onChange={(v) => {
+                form.setValue("id", v);
+                form.setValue("condition", "");
+              }}
+              featureOptions={allFeatureOptions}
+              featureProject={featureProject}
+              environments={envs}
+              hasSDKWithPrerequisites={hasSDKWithPrerequisites}
+            />
+          </Box>
+        </Flex>
+
+        {parentFeature || isCyclic || hasConditionalState ? (
+          <Flex direction="column" gap="4">
+            {parentFeature &&
+            (parentFeature.project || "") !== featureProject ? (
+              <Callout
+                status="warning"
+                dismissible={true}
+                id="prerequisite-project-mismatch--modal"
+              >
+                Project mismatch. Prerequisite evaluation may fail for SDK
+                Connections with non-overlapping project scope.
+              </Callout>
+            ) : null}
+
+            {parentFeature ? (
+              <PrerequisiteStatesTable
+                parentFeature={parentFeature}
+                prereqStates={prereqStates ?? null}
+                environments={envs}
+                loading={prereqStatesLoading}
+              />
+            ) : null}
+
+            {isCyclic && (
+              <Callout status="error">
+                <code>{cyclicFeatureId}</code> creates a circular dependency.
+                Select a different feature.
+              </Callout>
+            )}
+
+            {hasConditionalState && (
+              <PrerequisiteAlerts
+                project={feature.project || ""}
+                environments={envs}
+              />
+            )}
+          </Flex>
+        ) : null}
+      </Flex>
+    </ModalStandard>
   );
 }

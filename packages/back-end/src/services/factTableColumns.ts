@@ -9,6 +9,7 @@ import {
   DEFAULT_TOP_VALUES_LOOKBACK_VALUE,
   DEFAULT_TOP_VALUES_LOOKBACK_UNIT,
 } from "shared/constants";
+import { withManagedWarehouseColumnPresets } from "shared/util";
 import { OrganizationSettings } from "shared/types/organization";
 import {
   ColumnInterface,
@@ -29,6 +30,7 @@ import {
 } from "back-end/src/util/factTable";
 import {
   canHaveTopValues,
+  topValuesDisabled,
   type TopValuesUpdate,
 } from "back-end/src/util/topValues";
 import { logger } from "back-end/src/util/logger";
@@ -92,7 +94,10 @@ export function selectColumnsForTopValues({
 
   // String JSON fields go after plain columns; unescaped keys or virtual bases would break the chunk's SQL
   const jsonFieldColumns: ColumnInterface[] = columns.flatMap((col) =>
-    col.datatype === "json" && !col.deleted && !col.isVirtual
+    col.datatype === "json" &&
+    !col.deleted &&
+    !col.isVirtual &&
+    !col.disableTopValues
       ? Object.entries(col.jsonFields ?? {})
           .filter(
             ([field, info]) =>
@@ -143,7 +148,7 @@ export async function runColumnsTopValueCountsQuery(
     // null only when the SQL isn't a saved fact table
     id: string | null;
   },
-  columns: ColumnInterface[],
+  requestedColumns: ColumnInterface[],
   options?: {
     limit?: number;
     searchTerm?: string;
@@ -162,6 +167,21 @@ export async function runColumnsTopValueCountsQuery(
     throw new Error("Top values not supported on this data source");
   }
 
+  // Saved settings count too, since callers may build their own columns
+  const savedColumns = withManagedWarehouseColumnPresets(
+    datasource.type,
+    factTable.id,
+    factTable.columns,
+  );
+  const columns = requestedColumns.filter(
+    (c) =>
+      !c.disableTopValues &&
+      !topValuesDisabled(
+        savedColumns,
+        c.column,
+        integration.columnNamesAreCaseSensitive,
+      ),
+  );
   if (columns.length === 0) {
     return {};
   }
@@ -353,7 +373,12 @@ export async function runColumnDetectionQuery(
     Object.assign(col, normalizePersistedColumn(col));
   }
 
-  return columns;
+  // Existing managed warehouses get new presets on their next refresh
+  return withManagedWarehouseColumnPresets(
+    datasource.type,
+    factTable.id,
+    columns,
+  );
 }
 
 /**

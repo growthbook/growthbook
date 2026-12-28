@@ -31,7 +31,7 @@ import {
   ResultsRedesignContext,
 } from "@/components/Experiment/ResultsRedesign";
 import FeatureFromExperimentModal from "@/components/Features/FeatureModal/FeatureFromExperimentModal";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import {
   getBrowserDevice,
   openVisualEditor,
@@ -637,19 +637,19 @@ function TabbedPageContents({
         />
       )}
       {watchersModal && (
-        <Modal
+        <ModalStandard
           trackingEventModalType=""
           open={true}
           header="Experiment Watchers"
           close={() => setWatchersModal(false)}
           closeCta="Close"
         >
-          <ul>
+          <ul style={{ marginBottom: 0 }}>
             {usersWatching.map((u, i) => (
               <li key={i}>{u}</li>
             ))}
           </ul>
-        </Modal>
+        </ModalStandard>
       )}
       {visualEditorModal && (
         <VisualChangesetModal

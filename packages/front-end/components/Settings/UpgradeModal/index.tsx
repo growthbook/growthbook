@@ -1,21 +1,23 @@
-import { useEffect, useState } from "react";
-import clsx from "clsx";
+import { ReactNode, useEffect, useState } from "react";
 import { date } from "shared/dates";
 import { Box, Flex, Text } from "@radix-ui/themes";
-import { FaCheckCircle } from "react-icons/fa";
-import { PiCaretRight, PiArrowSquareOut } from "react-icons/pi";
+import {
+  PiCaretRight,
+  PiArrowSquareOut,
+  PiCheckCircleFill,
+} from "react-icons/pi";
 import { CommercialFeature } from "shared/enterprise";
 import { useUser } from "@/services/UserContext";
 import { getGrowthBookBuild, isCloud } from "@/services/env";
 import track from "@/services/track";
 import { redirectWithTimeout, useAuth } from "@/services/auth";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import Tooltip from "@/components/Tooltip/Tooltip";
-import RadioCards from "@/ui/RadioCards";
 import CloudProUpgradeModal from "@/enterprise/components/Billing/CloudProUpgradeModal";
 import { StripeProvider } from "@/enterprise/components/Billing/StripeProvider";
 import Callout from "@/ui/Callout";
+import UIText from "@/ui/Text";
 import styles from "./index.module.scss";
 import CloudTrialConfirmationModal from "./CloudTrialConfirmationModal";
 import LicenseSuccessModal from "./LicenseSuccessModal";
@@ -36,9 +38,6 @@ export default function UpgradeModal({
   const [error, setError] = useState("");
   const { apiCall } = useAuth();
 
-  const [loading, setLoading] = useState(false);
-  const [trialAndUpgradePreference, setTrialAndUpgradePreference] =
-    useState<string>("upgrade");
   const [showSHProTrial, setShowSHProTrial] = useState(false);
   const [showSHProTrialSuccess, setShowSHProTrialSuccess] = useState(false);
   const [showSHEnterpriseTrial, setShowSHEnterpriseTrial] = useState(false);
@@ -126,7 +125,6 @@ export default function UpgradeModal({
 
   const startPro = async () => {
     setError("");
-    setLoading(true);
     try {
       if (subscription && subscription.status != "canceled") {
         const res = await apiCall<{ url: string }>(`/subscription/manage`, {
@@ -146,7 +144,6 @@ export default function UpgradeModal({
         // a Radar session, and fetch the SetupIntent client secret itself
         // so the Radar session ID is tied to the SetupIntent.
         setShowCloudProUpgrade(true);
-        setLoading(false);
       } else {
         // Otherwise, this creates a new checkout session and will redirect to the Stripe checkout page
         const resp = await apiCall<{
@@ -159,7 +156,6 @@ export default function UpgradeModal({
           }),
         });
 
-        setLoading(false);
         if (resp.session?.url) {
           track(
             "Start Stripe Checkout For Pro Without Existing Subscription",
@@ -171,7 +167,6 @@ export default function UpgradeModal({
         }
       }
     } catch (e) {
-      setLoading(false);
       setError(e.message);
     }
   };
@@ -346,31 +341,17 @@ export default function UpgradeModal({
     holdouts: "Measure aggregate impact with Holdouts",
   };
 
-  const upgradeHeader = (
-    <>
-      <h3
-        className="mb-1"
-        style={{ color: "var(--color-text-high)", fontSize: "20px" }}
-      >
-        {`Upgrade to ${showEnterpriseTreatment ? "Enterprise" : "Pro"}`}
-      </h3>
-      <p
-        className="mb-0"
-        style={{ color: "var(--color-text-mid)", fontSize: "16px" }}
-      >
-        {showEnterpriseTreatment
-          ? "Contact Sales to access advanced experimentation tools, custom roles, and additional security features."
-          : "Get instant access to advanced experimentation, permissioning and security features."}
-      </p>
-    </>
-  );
+  const upgradeTitle = `Upgrade to ${showEnterpriseTreatment ? "Enterprise" : "Pro"}`;
+  const upgradeDescription = showEnterpriseTreatment
+    ? "Contact Sales to access advanced experimentation tools, custom roles, and additional security features."
+    : "Get instant access to advanced experimentation, permissioning and security features.";
 
   const enterpriseCallout = (
-    <p className="mb-0" style={{ color: "var(--color-text-mid)" }}>
-      Interested in an Enterprise Plan?
+    <Text as="div" style={{ color: "var(--color-text-mid)" }}>
+      Interested in an Enterprise Plan?{" "}
       <a
         href="https://www.growthbook.io/demo"
-        className="text-decoration-none pl-1"
+        className="text-decoration-none"
         target="_blank"
         rel="noopener noreferrer"
         onClick={() => {
@@ -381,101 +362,36 @@ export default function UpgradeModal({
           Talk to Sales
         </strong>
       </a>
-    </p>
+    </Text>
   );
-
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  function trialAndUpgradeTreatment() {
-    return (
-      <div>
-        {upgradeHeader}
-        <div className="py-4">
-          <RadioCards
-            columns="2"
-            value={trialAndUpgradePreference}
-            setValue={(v) => setTrialAndUpgradePreference(v)}
-            options={[
-              {
-                value: "trial",
-                label: "Pro Trial",
-                description: "Free for 14 days - no credit card required.",
-              },
-              {
-                value: "upgrade",
-                label: "Pro",
-                description: "Get started now",
-              },
-            ]}
-          />
-        </div>
-        {enterpriseCallout}
-      </div>
-    );
-  }
 
   function enterpriseTreatment() {
     const dynamicBullet = commercialFeature ? bullets[commercialFeature] : null;
 
     return (
-      <div>
-        {upgradeHeader}
-        {notice && (
-          <Box mt="4">
-            <Callout status="error">{notice}</Callout>
-          </Box>
-        )}
-        <div className="py-4">
-          {dynamicBullet ? (
-            <Tooltip
-              body="* The 50% cost reduction figure is based on querying 30GB/day for an experiment with 10 metrics over a 14 day period, and is compared to the cost without pipeline mode enabled."
-              shouldDisplay={commercialFeature === "pipeline-mode"}
-            >
-              <Flex align="center" className="pb-2">
-                <FaCheckCircle className="mr-2" color="var(--indigo-9)" />
-                <Text
-                  size={"3"}
-                  style={{ color: "var(--color-text-high)", fontWeight: 500 }}
-                >
-                  {dynamicBullet}
-                </Text>
-              </Flex>
-            </Tooltip>
-          ) : null}
-          {!["custom-roles", "teams"].includes(commercialFeature || "") ? (
-            <Flex align="center" className="pb-2">
-              <FaCheckCircle className="mr-2" color="var(--indigo-9)" />
-              <Text
-                size={"3"}
-                style={{ color: "var(--color-text-high)", fontWeight: 500 }}
-              >
-                Add unlimited team members, create custom roles, and organize
-                members with Teams
-              </Text>
-            </Flex>
-          ) : null}
-          {commercialFeature !== "encrypt-features-endpoint" ? (
-            <Flex align="center" className="pb-2">
-              <FaCheckCircle className="mr-2" color="var(--indigo-9)" />
-              <Text
-                size={"3"}
-                style={{ color: "var(--color-text-high)", fontWeight: 500 }}
-              >
-                Encrypt SDK endpoint response
-              </Text>
-            </Flex>
-          ) : null}
-          <Flex align="center" className="pb-2">
-            <FaCheckCircle className="mr-2" color="var(--indigo-9)" />
-            <Text
-              size={"3"}
-              style={{ color: "var(--color-text-high)", fontWeight: 500 }}
-            >
-              All Pro features + custom SLAs, roadmap acceleration, volume price
-              discounts and more
-            </Text>
-          </Flex>
-        </div>
-      </div>
+      <Flex direction="column" gap="2">
+        {dynamicBullet ? (
+          <Tooltip
+            body="* The 50% cost reduction figure is based on querying 30GB/day for an experiment with 10 metrics over a 14 day period, and is compared to the cost without pipeline mode enabled."
+            shouldDisplay={commercialFeature === "pipeline-mode"}
+          >
+            <Bullet>{dynamicBullet}</Bullet>
+          </Tooltip>
+        ) : null}
+        {!["custom-roles", "teams"].includes(commercialFeature || "") ? (
+          <Bullet>
+            Add unlimited team members, create custom roles, and organize
+            members with Teams
+          </Bullet>
+        ) : null}
+        {commercialFeature !== "encrypt-features-endpoint" ? (
+          <Bullet>Encrypt SDK endpoint response</Bullet>
+        ) : null}
+        <Bullet>
+          All Pro features + custom SLAs, roadmap acceleration, volume price
+          discounts and more
+        </Bullet>
+      </Flex>
     );
   }
 
@@ -483,49 +399,22 @@ export default function UpgradeModal({
     const dynamicBullet = commercialFeature ? bullets[commercialFeature] : null;
 
     return (
-      <div>
-        {upgradeHeader}
-        {notice && (
-          <Box mt="4">
-            <Callout status="error">{notice}</Callout>
-          </Box>
-        )}
-        <div className="py-4">
-          <Flex align="center" className="pb-2">
-            <FaCheckCircle className="mr-2" color="var(--indigo-9)" />
-            <Text
-              size={"3"}
-              style={{ color: "var(--color-text-high)", fontWeight: 500 }}
-            >
-              {dynamicBullet || "Add up to 50 team members"}
-            </Text>
-          </Flex>
-          <Flex align="center" className="pb-2">
-            <FaCheckCircle className="mr-2" color="var(--indigo-9)" />
-            <Text
-              size={"3"}
-              style={{ color: "var(--color-text-high)", fontWeight: 500 }}
-            >
-              {dynamicBullet === "advanced-permissions"
-                ? "Add up to 50 team members"
-                : "Manage advanced user permissions"}
-            </Text>
-          </Flex>
-          <Flex align="center" className="pb-2">
-            <FaCheckCircle className="mr-2" color="var(--indigo-9)" />
-            <Text
-              size={"3"}
-              style={{ color: "var(--color-text-high)", fontWeight: 500 }}
-            >
-              Get access to advanced experimentation: CUPED, Sequential testing,
-              Bandits and more
-            </Text>
-          </Flex>
-        </div>
+      <>
+        <Flex direction="column" gap="2">
+          <Bullet>{dynamicBullet || "Add up to 50 team members"}</Bullet>
+          <Bullet>
+            {dynamicBullet === "advanced-permissions"
+              ? "Add up to 50 team members"
+              : "Manage advanced user permissions"}
+          </Bullet>
+          <Bullet>
+            Get access to advanced experimentation: CUPED, Sequential testing,
+            Bandits and more
+          </Bullet>
+        </Flex>
         {isCloud() && permissionsUtil.canManageBilling() && (
           <>
             <Box
-              className="mb-4"
               style={{
                 backgroundColor: "var(--color-background)",
                 padding: "20px 20px 24px 20px",
@@ -550,82 +439,86 @@ export default function UpgradeModal({
                   {numOfCurrentMembers > 1 ? "s" : ""}
                 </Text>
               </Box>
-
-              <table className="table table-sm border-bottom mb-3">
-                <thead>
-                  <tr>
-                    <th>Usage Breakdown</th>
-                    <th>
-                      Included <small>(per month)</small>
-                    </th>
-                    <th>Additional</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {commercialFeature ===
-                    "unlimited-managed-warehouse-usage" && (
-                    <tr>
-                      <td>
-                        Managed Warehouse{" "}
-                        <Tooltip
-                          body={
-                            <>
-                              <div className="mb-2">
-                                Use our fully-managed data warehouse and event
-                                pipeline.
-                              </div>
-                              <div>
-                                OR bring your own for free (no usage charges).
-                              </div>
-                            </>
-                          }
-                        />
-                      </td>
-                      <td>2 million tracked events</td>
-                      <td>$0.03 per thousand</td>
-                    </tr>
-                  )}
-                  <tr style={{ borderBottom: 0 }}>
-                    <td rowSpan={2}>
-                      Global CDN{" "}
-                      <Tooltip body="Stream feature flags to users with minimal latency. You also have the option to cache locally to reduce usage and costs." />
-                    </td>
-                    <td>2 million requests</td>
-                    <td>$10 per million</td>
-                  </tr>
-                  <tr>
-                    <td>20GB bandwidth</td>
-                    <td>$1 per GB</td>
-                  </tr>
-                </tbody>
-              </table>
-              <p className="mb-0">
-                <a
-                  href="/settings/usage"
-                  className="text-decoration-none pl-1"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => {
-                    track(
-                      "Clicked See Recent Usage From Upgrade Modal",
-                      trackContext,
-                    );
-                  }}
-                >
-                  <Text size="1" weight="bold" className="a link-purple">
-                    See your recent usage{" "}
-                    <PiArrowSquareOut
-                      style={{ position: "relative", top: "-2px" }}
-                    />
-                  </Text>
-                </a>
-              </p>
+              <Flex direction="column" gap="3">
+                <Box overflowX="auto">
+                  <table className="table table-sm border-bottom mb-0">
+                    <thead>
+                      <tr>
+                        <th>Usage Breakdown</th>
+                        <th>
+                          Included <small>(per month)</small>
+                        </th>
+                        <th>Additional</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {commercialFeature ===
+                        "unlimited-managed-warehouse-usage" && (
+                        <tr>
+                          <td>
+                            Managed Warehouse{" "}
+                            <Tooltip
+                              body={
+                                <Flex direction="column" gap="2">
+                                  <Box>
+                                    Use our fully-managed data warehouse and
+                                    event pipeline.
+                                  </Box>
+                                  <Box>
+                                    OR bring your own for free (no usage
+                                    charges).
+                                  </Box>
+                                </Flex>
+                              }
+                            />
+                          </td>
+                          <td>2 million tracked events</td>
+                          <td>$0.03 per thousand</td>
+                        </tr>
+                      )}
+                      <tr style={{ borderBottom: 0 }}>
+                        <td rowSpan={2}>
+                          Global CDN{" "}
+                          <Tooltip body="Stream feature flags to users with minimal latency. You also have the option to cache locally to reduce usage and costs." />
+                        </td>
+                        <td>2 million requests</td>
+                        <td>$10 per million</td>
+                      </tr>
+                      <tr>
+                        <td>20GB bandwidth</td>
+                        <td>$1 per GB</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </Box>
+                <Box>
+                  <a
+                    href="/settings/usage"
+                    className="text-decoration-none"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => {
+                      track(
+                        "Clicked See Recent Usage From Upgrade Modal",
+                        trackContext,
+                      );
+                    }}
+                  >
+                    <Text size="1" weight="bold" className="a link-purple">
+                      See your recent usage{" "}
+                      <PiArrowSquareOut
+                        style={{ position: "relative", top: "-2px" }}
+                      />
+                    </Text>
+                  </a>
+                </Box>
+              </Flex>
             </Box>
             <Callout status="info">
-              Interested in an Enterprise Plan with volume discounts?
+              Interested in an Enterprise Plan with volume discounts?{" "}
               <a
                 href="https://www.growthbook.io/demo"
-                className="text-decoration-none pl-1"
+                className="text-decoration-none"
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => {
@@ -641,33 +534,29 @@ export default function UpgradeModal({
               </a>
             </Callout>
           </>
-        )}{" "}
+        )}
         {!isCloud() && permissionsUtil.canManageBilling() && (
-          <div>
-            <div
-              className="p-3 mb-4"
-              style={{ backgroundColor: "var(--color-background)" }}
-            >
+          <>
+            <Box p="3" style={{ backgroundColor: "var(--color-background)" }}>
               <Flex align="center" justify="between">
                 <span>
-                  <label>Cost</label>
+                  <label>Cost</label>{" "}
                   <Tooltip
                     color="purple"
                     body="Based on your current seat count."
-                    className="pl-1"
                   />
                 </span>
                 <label>~${numOfCurrentMembers * 40} / month</label>
               </Flex>
-              <p className="mb-0 text-secondary">
+              <Text as="div" style={{ color: "var(--color-text-mid)" }}>
                 $40 per seat per month, {numOfCurrentMembers} current seat
                 {numOfCurrentMembers > 1 ? "s" : ""}
-              </p>
-            </div>
+              </Text>
+            </Box>
             {enterpriseCallout}
-          </div>
+          </>
         )}
-      </div>
+      </>
     );
   }
 
@@ -675,34 +564,26 @@ export default function UpgradeModal({
     if (showEnterpriseTreatment) {
       startEnterprise();
     } else {
-      if (trialAndUpgradePreference === "upgrade") {
-        await startPro();
-        //MKTODO: Clean up this else block and simplify logic to remove trial option
-      } else {
-        await startProTrial(name, email);
-      }
+      await startPro();
     }
   }
 
   // Safety check in case an Enterprise org found themselves here
   if (accountPlan === "enterprise") {
     return (
-      <Modal
+      <ModalStandard
         trackingEventModalType="upgrade-modal"
         allowlistedTrackingEventProps={trackContext}
         open={true}
-        includeCloseCta={true}
         closeCta="Close"
         close={close}
         size="lg"
-        header={null}
-        showHeaderCloseButton={false}
-        ctaEnabled={permissionsUtil.canManageBilling()}
+        header="Upgrade"
       >
-        <Callout status="info" mr="5" mb="2">
+        <Callout status="info">
           Your organization is already on GrowthBook&apos;s highest plan.
         </Callout>
-      </Modal>
+      </ModalStandard>
     );
   }
 
@@ -779,86 +660,82 @@ export default function UpgradeModal({
           />
         </StripeProvider>
       ) : orgIsManagedByVercel ? (
-        <Modal
+        <ModalStandard
           trackingEventModalType="upgrade-modal"
           allowlistedTrackingEventProps={trackContext}
           open={true}
-          includeCloseCta={true}
           closeCta="Close"
           close={close}
           size="md"
-          header={null}
-          showHeaderCloseButton={false}
+          header={upgradeTitle}
         >
-          <div>
-            <h3 className="pb-2">
-              Upgrade to {showEnterpriseTreatment ? "Enterprise" : "Pro"}
-            </h3>
-            <Callout status="info">
-              You organization is currently managed by Vercel.
-              {showEnterpriseTreatment ? (
-                <span className="pl-1">
-                  To upgrade to Enterprise, please email{" "}
-                  <b>
-                    <a
-                      href="mailto:sales@growthbook.io"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="link-purple"
-                    >
-                      sales@growthbook.io
-                    </a>
-                  </b>
-                  .
-                </span>
-              ) : (
-                <span className="pl-1">
-                  Please go to your Vercel Integration Dashboard and locate the
-                  GrowthBook integration. From there, you can upgrade your
-                  GrowthBook subscription via the <b>Settings </b>tab.
-                </span>
-              )}
-            </Callout>
-          </div>
-        </Modal>
+          <Callout status="info">
+            You organization is currently managed by Vercel.{" "}
+            {showEnterpriseTreatment ? (
+              <span>
+                To upgrade to Enterprise, please email{" "}
+                <b>
+                  <a
+                    href="mailto:sales@growthbook.io"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="link-purple"
+                  >
+                    sales@growthbook.io
+                  </a>
+                </b>
+                .
+              </span>
+            ) : (
+              <span>
+                Please go to your Vercel Integration Dashboard and locate the
+                GrowthBook integration. From there, you can upgrade your
+                GrowthBook subscription via the <b>Settings </b>tab.
+              </span>
+            )}
+          </Callout>
+        </ModalStandard>
       ) : (
-        <Modal
+        <ModalStandard
           trackingEventModalType="upgrade-modal"
           allowlistedTrackingEventProps={trackContext}
           open={true}
-          autoCloseOnSubmit={false}
-          includeCloseCta={true}
           close={close}
           size="lg"
-          header={null}
-          showHeaderCloseButton={false}
-          loading={loading}
-          cta={
-            <>
-              {showEnterpriseTreatment
-                ? "Schedule Call"
-                : trialAndUpgradePreference === "upgrade"
-                  ? "Continue"
-                  : "Start Trial"}
-              <PiCaretRight />
-            </>
-          }
-          disabledMessage="Contact your admin to upgrade."
+          header={upgradeTitle}
+          subheader={upgradeDescription}
+          cta={showEnterpriseTreatment ? "Schedule Call" : "Continue"}
+          ctaIcon={<PiCaretRight />}
+          ctaIconPosition="right"
+          ctaDisabledReason="Contact your admin to upgrade"
           ctaEnabled={permissionsUtil.canManageBilling()}
+          // Stays open on an error, or while a child modal takes over.
+          autoCloseOnSubmit={false}
           submit={onSubmit}
         >
-          <div
-            className={clsx(
-              "container-fluid dashboard p-3 ",
-              styles.upgradeModal,
-            )}
-          >
+          <Flex direction="column" gap="5" className={styles.upgradeModal}>
+            {error && <Callout status="error">{error}</Callout>}
+            {notice && <Callout status="error">{notice}</Callout>}
             {showEnterpriseTreatment ? enterpriseTreatment() : proTreatment()}
-          </div>
-
-          {error && <Callout status="error">{error}</Callout>}
-        </Modal>
+          </Flex>
+        </ModalStandard>
       )}
     </>
+  );
+}
+
+function Bullet({ children }: { children: ReactNode }) {
+  return (
+    <Flex align="start" gap="2">
+      <Flex
+        flexShrink="0"
+        align="center"
+        height="20px"
+        style={{ color: "var(--violet-11)" }}
+      >
+        <PiCheckCircleFill size={16} />
+      </Flex>
+      <UIText>{children}</UIText>
+    </Flex>
   );
 }

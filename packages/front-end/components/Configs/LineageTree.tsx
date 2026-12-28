@@ -60,7 +60,7 @@ function RowConnector(): React.ReactElement {
 
 function DraftNodeDot() {
   return (
-    <Tooltip content="Unpublished draft">
+    <Tooltip touchReveal={false} content="Unpublished draft">
       <StatusDot
         color={draftStatusDotColor("draft")}
         style={{ marginRight: 4 }}
@@ -142,6 +142,7 @@ export default function LineageTree({
   // from shrinking when a deeply-nested row gets tight in the narrow sidebar.
   const countBadge = (count: number) => (
     <Tooltip
+      touchReveal={false}
       content={`${count} field${count === 1 ? "" : "s"} defined in this Config`}
     >
       <Badge
@@ -511,6 +512,7 @@ export default function LineageTree({
             {isDraftNode && <DraftNodeDot />}
             {hasIncompatible && (
               <Tooltip
+                touchReveal={false}
                 content={
                   <>
                     Doesn&apos;t match the schema:{" "}
@@ -542,6 +544,7 @@ export default function LineageTree({
             )}
             {hasViolations && (
               <Tooltip
+                touchReveal={false}
                 content={n.invariantViolations
                   ?.map((v) => v.message)
                   .join("; ")}

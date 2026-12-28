@@ -89,17 +89,21 @@ export const InterleavingExposureQueries: FC<
 
   return (
     <Box>
-      <Flex align="center" gap="2" mb="3" justify="between">
+      <Flex align="start" gap="2" mb="3" justify="between">
         <Box>
-          <Flex align="center" gap="3" mb="0">
-            <Heading as="h3" size="md" mb="0">
-              Interleaving Exposure Queries
-            </Heading>
-            <Badge label="BETA" color="gray" variant="solid" />
-          </Flex>
+          <Heading as="h3" size="md" mb="0">
+            Interleaving Exposure Queries
+            <Badge
+              ml="2"
+              style={{ verticalAlign: "middle" }}
+              label="BETA"
+              color="gray"
+              variant="solid"
+            />
+          </Heading>
         </Box>
 
-        <Box>
+        <Box mt="-1">
           <Button onClick={handleAdd} disabled={!canEdit} icon={<PiPlus />}>
             Add
           </Button>

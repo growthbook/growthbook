@@ -7,10 +7,12 @@ import {
 import { getLatestPhaseVariations } from "shared/experiments";
 import React, { useEffect, useMemo } from "react";
 import clsx from "clsx";
+import { Box, Flex } from "@radix-ui/themes";
 import { FeaturePrerequisite, SavedGroupTargeting } from "shared/types/feature";
 import { BsCheckCircle, BsExclamationCircle } from "react-icons/bs";
 import { PiArrowSquareOut, PiLightbulb } from "react-icons/pi";
 import {
+  capitalizeFirstCharacter,
   getNamespaceRanges,
   hasNarrowedRanges,
   NamespaceValue,
@@ -22,7 +24,7 @@ import {
 } from "@/components/Experiment/MakeChangesFlow";
 import { TargetingChanges } from "@/components/Experiment/TabbedPage/TargetingInfo";
 import SelectField from "@/components/Forms/SelectField";
-import Tooltip from "@/components/Tooltip/Tooltip";
+import Tooltip from "@/ui/Tooltip";
 import { docUrl } from "@/components/DocLink";
 import { formatPercent } from "@/services/metrics";
 import Callout from "@/ui/Callout";
@@ -50,6 +52,9 @@ export default function ReleaseChangesForm({
     orgStickyBucketing && !experiment.disableStickyBucketing;
 
   const isBandit = experiment.type === "multi-armed-bandit";
+  const requiresStickyBucketing = (plan: string) =>
+    !isBandit &&
+    (plan === "same-phase-sticky" || plan === "new-phase-block-sticky");
 
   const lastPhase: ExperimentPhaseStringDates | undefined =
     experiment.phases[experiment.phases.length - 1];
@@ -135,53 +140,63 @@ export default function ReleaseChangesForm({
           recommendedRolloutData,
         })}
         onChange={(v) => {
-          const requiresStickyBucketing =
-            !isBandit &&
-            (v === "same-phase-sticky" || v === "new-phase-block-sticky");
-          const disabled = requiresStickyBucketing && !usingStickyBucketing;
-          if (disabled) return;
+          if (requiresStickyBucketing(v) && !usingStickyBucketing) return;
           setReleasePlan(v as ReleasePlan);
         }}
         sort={false}
         isSearchable={false}
-        formatOptionLabel={({ value, label }) => {
-          const requiresStickyBucketing =
-            !isBandit &&
-            (value === "same-phase-sticky" ||
-              value === "new-phase-block-sticky");
+        formatOptionLabel={({ value, label }, { context }) => {
+          const sticky = requiresStickyBucketing(value);
           const recommended = isBandit
             ? value === recommendedRolloutData.recommendedReleasePlan &&
               changeType !== "phase"
             : value === recommendedRolloutData.recommendedReleasePlan;
-          const disabled = requiresStickyBucketing && !usingStickyBucketing;
+          const disabled = sticky && !usingStickyBucketing;
+          // The phase, over what happens to its traffic. In the field, a line
+          // each, cut short; in the menu, in full.
+          const inField = context === "value";
+          const [phase, ...rest] = label.split(", ");
+          const traffic = rest.join(", ");
           return (
-            <div
-              className={clsx({
-                "cursor-disabled": disabled,
-              })}
+            <Box
+              py={inField ? "2" : undefined}
+              className={clsx({ "cursor-disabled": disabled })}
+              style={disabled ? { opacity: 0.5 } : undefined}
             >
-              <span style={{ opacity: disabled ? 0.5 : 1 }}>{label} </span>
-              {requiresStickyBucketing && (
-                <Tooltip
-                  body={`${
-                    usingStickyBucketing ? "Uses" : "Requires"
-                  } Sticky Bucketing`}
-                  className="mr-2"
-                >
-                  <span className="text-info small ml-2">
-                    (Sticky Bucketing)
-                  </span>
-                </Tooltip>
-              )}
-              {recommended && (
-                <span
-                  className="text-muted uppercase-title float-right position-relative"
-                  style={{ top: 3 }}
-                >
-                  recommended
-                </span>
-              )}
-            </div>
+              <Flex align="center" gapX="2" wrap="wrap">
+                <Text weight="semibold" truncate={inField}>
+                  {phase}
+                </Text>
+                {sticky && (
+                  <Tooltip
+                    content={`${
+                      usingStickyBucketing ? "Uses" : "Requires"
+                    } Sticky Bucketing`}
+                  >
+                    <Text size="sm" color="text-mid" whiteSpace="nowrap">
+                      Sticky Bucketing
+                    </Text>
+                  </Tooltip>
+                )}
+                {recommended && (
+                  <Box ml="auto">
+                    <Text
+                      size="sm"
+                      color="text-low"
+                      textTransform="uppercase"
+                      whiteSpace="nowrap"
+                    >
+                      Recommended
+                    </Text>
+                  </Box>
+                )}
+              </Flex>
+              {traffic ? (
+                <Text as="div" color="text-mid" truncate={inField}>
+                  {capitalizeFirstCharacter(traffic)}
+                </Text>
+              ) : null}
+            </Box>
           );
         }}
       />

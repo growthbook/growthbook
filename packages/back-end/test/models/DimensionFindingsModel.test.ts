@@ -219,6 +219,36 @@ describe("DimensionFindingsModel", () => {
       });
     });
 
+    it("publishes an entry in one write, with no prepared state in between", async () => {
+      await seed("dfnd_1");
+
+      expect(
+        await model.publishDimensionFindingsEntry(
+          "snp_main",
+          "dim_country",
+          preparedEntry,
+        ),
+      ).toBe(true);
+      expect(await readDimensions("dfnd_1")).toEqual({
+        dim_country: succeededEntry,
+      });
+    });
+
+    it("leaves a pending entry as it is when a one-write publish comes after completion", async () => {
+      await seed("dfnd_1", { completedAt: new Date() });
+
+      expect(
+        await model.publishDimensionFindingsEntry(
+          "snp_main",
+          "dim_country",
+          preparedEntry,
+        ),
+      ).toBe(false);
+      expect(await readDimensions("dfnd_1")).toEqual({
+        dim_country: getPendingDimensionFindingsEntry(),
+      });
+    });
+
     it("refuses to prepare a dimension that was not planned", async () => {
       await seed("dfnd_1");
 

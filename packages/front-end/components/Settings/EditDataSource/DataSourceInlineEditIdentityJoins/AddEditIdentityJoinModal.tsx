@@ -5,12 +5,14 @@ import {
 } from "shared/types/datasource";
 
 import { useForm } from "react-hook-form";
-import { FaExternalLinkAlt } from "react-icons/fa";
-import Modal from "@/components/Modal";
+import { Box, Flex, Grid } from "@radix-ui/themes";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 import MultiSelectField from "@/ui/MultiSelectField";
 import { validateSQL } from "@/services/datasources";
 import EditSqlModal from "@/components/SchemaBrowser/EditSqlModal";
 import Code from "@/components/SyntaxHighlighting/Code";
+import EditSqlButton from "@/components/SchemaBrowser/EditSqlButton";
 import { isDuplicateIdentityJoin } from "./utils";
 
 type AddEditIdentityJoinModalProps = {
@@ -59,7 +61,7 @@ export const AddEditIdentityJoinModal: FC<AddEditIdentityJoinModalProps> = ({
     },
   });
 
-  const handleSubmit = form.handleSubmit(async (value) => {
+  const handleSubmit = validatedSubmit(form, async (value) => {
     validateSQL(value.query, value.ids);
 
     await onSave(value);
@@ -116,42 +118,35 @@ export const AddEditIdentityJoinModal: FC<AddEditIdentityJoinModalProps> = ({
           sqlObjectInfo={{ objectType: "Identity Join" }}
         />
       )}
-      <Modal
+      <ModalStandard
         trackingEventModalType=""
         open={true}
         submit={handleSubmit}
         close={onCancel}
-        size="max"
+        size="lg"
         header={modalTitle}
+        subheader="Queries that return a mapping between different identifier types"
         cta="Save"
-        // @ts-expect-error TS(2322) If you come across this, please fix it!: Type 'boolean | ""' is not assignable to type 'boo... Remove this comment to see the full error message
-        ctaEnabled={saveEnabled}
-        autoFocusSelector="#id-modal-identify-joins-heading"
+        ctaEnabled={!!saveEnabled}
       >
-        <h4 id="id-modal-identify-joins-heading">Identifier Join</h4>
-        <p>Queries that return a mapping between different identifier types</p>
-
-        <div className="row">
-          <div className="col-xs-12 col-md-6">
-            <MultiSelectField
-              legacyHeight
-              label="Identifier Types"
-              value={userEnteredIdentityJoinIds}
-              onChange={(value) => {
-                form.setValue("ids", value);
-              }}
-              options={identityTypes.map((idType) => ({
-                value: idType.userIdType,
-                label: idType.userIdType,
-              }))}
-            />
-
-            <div>
+        <Flex direction="column" gap="4">
+          <Grid columns={{ initial: "1", sm: "2" }} gap="4">
+            <Box>
+              <MultiSelectField
+                legacyHeight
+                label="Identifier Types"
+                value={userEnteredIdentityJoinIds}
+                onChange={(value) => {
+                  form.setValue("ids", value);
+                }}
+                options={identityTypes.map((idType) => ({
+                  value: idType.userIdType,
+                  label: idType.userIdType,
+                }))}
+              />
               {userEnteredIdentityJoinIds.length ? (
                 <>
-                  <div className="pt-md-4">
-                    <strong>Required columns</strong>
-                  </div>
+                  <strong>Required columns</strong>
                   <ul>
                     {userEnteredIdentityJoinIds.map((id) => (
                       <li key={id}>
@@ -161,23 +156,20 @@ export const AddEditIdentityJoinModal: FC<AddEditIdentityJoinModalProps> = ({
                   </ul>
                 </>
               ) : null}
-            </div>
-          </div>
-          <div className="col-xs-12 col-md-6">
-            <Code language="sql" code={userEnteredQuery} expandable={true} />
-            <button
-              className="btn btn-outline-primary"
-              type="button"
-              onClick={(e) => {
-                e.preventDefault();
-                setSqlOpen(true);
-              }}
-            >
-              Edit SQL <FaExternalLinkAlt />{" "}
-            </button>
-          </div>
-        </div>
-      </Modal>
+            </Box>
+            <Flex direction="column" gap="3" align="start">
+              <Box width="100%">
+                <Code
+                  language="sql"
+                  code={userEnteredQuery}
+                  expandable={true}
+                />
+              </Box>
+              <EditSqlButton onClick={() => setSqlOpen(true)} />
+            </Flex>
+          </Grid>
+        </Flex>
+      </ModalStandard>
     </>
   );
 };

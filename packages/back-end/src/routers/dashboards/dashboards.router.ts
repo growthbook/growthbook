@@ -10,6 +10,7 @@ import {
   dashboardEditLevel,
   dashboardShareLevel,
   dashboardUpdateSchedule,
+  dashboardVersionSetting,
 } from "shared/enterprise";
 import { aiChatMentionValidator } from "shared/validators";
 import { aiModelValidator } from "back-end/src/routers/ai/ai.validators";
@@ -70,6 +71,26 @@ export const updateDashboardBody = z
       .optional(),
   })
   .strict();
+
+export const saveDashboardDraftBody = updateDashboardBody
+  .pick({
+    title: true,
+    blocks: true,
+    globalControls: true,
+    comparison: true,
+  })
+  // The draft the blocks were edited from, or null for none; one changed since is refused.
+  .extend({ dateUpdated: z.iso.datetime().nullable().optional() });
+
+export const revertDashboardDraftBody = z
+  .object({
+    blockId: z.string().optional(),
+    setting: dashboardVersionSetting.optional(),
+  })
+  .strict()
+  .refine((b) => !b.blockId !== !b.setting, {
+    message: "Send exactly one of blockId or setting",
+  });
 
 export const publishDashboardDraftBody = z
   .object({
@@ -182,6 +203,14 @@ router.get(
   validateRequestMiddleware({ params: dashboardParams }),
   dashboardsController.getDashboardDraft,
 );
+router.put(
+  "/:id/draft",
+  validateRequestMiddleware({
+    body: saveDashboardDraftBody,
+    params: dashboardParams,
+  }),
+  dashboardsController.saveDashboardDraft,
+);
 router.post(
   "/:id/draft",
   validateRequestMiddleware({ params: dashboardParams }),
@@ -194,6 +223,37 @@ router.post(
     params: dashboardParams,
   }),
   dashboardsController.editDashboardDraft,
+);
+router.post(
+  "/:id/draft/summary",
+  validateRequestMiddleware({ params: dashboardParams }),
+  dashboardsController.summarizeDashboardDraft,
+);
+router.get(
+  "/:id/versions",
+  validateRequestMiddleware({ params: dashboardParams }),
+  dashboardsController.getDashboardVersions,
+);
+router.post(
+  "/:id/draft/restore",
+  validateRequestMiddleware({
+    body: z.object({ version: z.number().int() }).strict(),
+    params: dashboardParams,
+  }),
+  dashboardsController.restoreDashboardVersion,
+);
+router.post(
+  "/:id/draft/revert",
+  validateRequestMiddleware({
+    body: revertDashboardDraftBody,
+    params: dashboardParams,
+  }),
+  dashboardsController.revertDashboardDraftChange,
+);
+router.post(
+  "/:id/draft/undo",
+  validateRequestMiddleware({ params: dashboardParams }),
+  dashboardsController.undoDashboardDraft,
 );
 router.post(
   "/:id/draft/publish",

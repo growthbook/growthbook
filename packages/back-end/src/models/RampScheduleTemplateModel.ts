@@ -1,7 +1,7 @@
 import { NO_ENVIRONMENT_BINDING } from "shared/permissions";
 import { CreateProps, UpdateProps } from "shared/types/base-model";
 import {
-  ApiRampMonitoringConfigInput,
+  ApiRampTemplateMonitoringConfigInput,
   ApiRampScheduleTemplateInterface,
   RampScheduleTemplateInterface,
   rampScheduleTemplateValidator,
@@ -24,20 +24,29 @@ import { migrateRampStepTriggers } from "./RampScheduleModel";
  * and absent configs pass through.
  */
 async function withInternalMonitoringConfig<
-  T extends { monitoringConfig?: ApiRampMonitoringConfigInput | null },
+  T extends { monitoringConfig?: ApiRampTemplateMonitoringConfigInput | null },
 >(
   context: ReqContext | ApiReqContext,
   body: T,
   previous: RampScheduleTemplateInterface["monitoringConfig"] | undefined,
 ) {
   if (!body.monitoringConfig) return body;
+  const monitoringConfig = await resolveApiMonitoringConfig(
+    context,
+    body.monitoringConfig,
+    previous,
+  );
+  // The config is replaced whole, so a client that predates the flag would
+  // otherwise turn it off.
+  const keepsFlag =
+    body.monitoringConfig.identifierFromHashAttribute === undefined &&
+    !!previous?.identifierFromHashAttribute &&
+    previous.datasourceId === body.monitoringConfig.datasourceId;
   return {
     ...body,
-    monitoringConfig: await resolveApiMonitoringConfig(
-      context,
-      body.monitoringConfig,
-      previous,
-    ),
+    monitoringConfig: keepsFlag
+      ? { ...monitoringConfig, identifierFromHashAttribute: true }
+      : monitoringConfig,
   };
 }
 
@@ -139,7 +148,7 @@ export class RampScheduleTemplateModel extends BaseClass {
         "monitoringConfig"
       > & {
         order?: number;
-        monitoringConfig?: ApiRampMonitoringConfigInput | null;
+        monitoringConfig?: ApiRampTemplateMonitoringConfigInput | null;
       },
       null,
     )) as CreateProps<RampScheduleTemplateInterface> & { order?: number };
@@ -161,7 +170,7 @@ export class RampScheduleTemplateModel extends BaseClass {
       req.body as Omit<
         UpdateProps<RampScheduleTemplateInterface>,
         "monitoringConfig"
-      > & { monitoringConfig?: ApiRampMonitoringConfigInput | null },
+      > & { monitoringConfig?: ApiRampTemplateMonitoringConfigInput | null },
       existing.monitoringConfig,
     )) as UpdateProps<RampScheduleTemplateInterface>;
     return resolveOwnerEmail(

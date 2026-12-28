@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Box, Flex } from "@radix-ui/themes";
 import {
   ExperimentMetricDefinition,
   getAllMetricIdsFromExperiment,
@@ -18,12 +19,12 @@ import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import MultiSelectField from "@/ui/MultiSelectField";
 import SelectField from "@/components/Forms/SelectField";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
-import Modal from "@/components/Modal";
 import {
   defaultValue,
   PowerCalculationForm,
 } from "@/components/PowerCalculation/PowerCalculationSettingsModal";
 import HelperText from "@/ui/HelperText";
+import Text from "@/ui/Text";
 import RadioGroup from "@/ui/RadioGroup";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import useOrgSettings from "@/hooks/useOrgSettings";
@@ -36,15 +37,24 @@ function resetMetricsUsersInForm({ form }: { form: PowerCalculationForm }) {
   form.setValue("usersPerWeek", undefined);
 }
 
+export function isSelectStepBlocked(
+  form: PowerCalculationForm,
+  hasHistoricalPower: boolean,
+) {
+  const metricValuesSource = form.watch("metricValuesData.source");
+  const metricValuesSourceId = form.watch("metricValuesData.sourceId");
+  return (
+    !Object.keys(form.watch("metrics")).length &&
+    (metricValuesSourceId !== "" || metricValuesSource === "manual") &&
+    (hasHistoricalPower || metricValuesSource === "manual")
+  );
+}
+
 export const SelectStep = ({
   form,
-  close,
-  onNext,
   experiments,
 }: {
   form: PowerCalculationForm;
-  close?: () => void;
-  onNext: () => void;
   experiments: ExperimentInterfaceStringDates[];
 }) => {
   const {
@@ -73,11 +83,6 @@ export const SelectStep = ({
     { label: string; value: string }[]
   >([]);
   const [identifiers, setIdentifiers] = useState<string[]>([]);
-
-  const isNextDisabled =
-    !selectedMetrics.length &&
-    (metricValuesSourceId !== "" || metricValuesSource === "manual") &&
-    (hasHistoricalPower || metricValuesSource === "manual");
 
   const availableExperiments = useMemo(
     () =>
@@ -321,118 +326,88 @@ export const SelectStep = ({
     }
   };
 
+  const flush = { marginBottom: 0 };
   return (
-    <Modal
-      trackingEventModalType="power-calculation-select"
-      open
-      size="lg"
-      header="New Power Calculation"
-      close={close}
-      includeCloseCta={false}
-      cta="Next >"
-      secondaryCTA={
-        <button
-          disabled={isNextDisabled}
-          onClick={onNext}
-          className="btn btn-primary"
-        >
-          Next &gt;
-        </button>
-      }
-    >
-      <>
-        <p>
-          Estimate the power of your future experiment based on user traffic and
-          selected key metrics. Use <strong>Fact Tables</strong>,{" "}
-          <strong>Segments</strong>, or <strong>Past Experiments</strong> to
-          automatically calculate expected traffic and metric values to more
-          reliably estimate power.
-        </p>
+    <Flex direction="column" gap="6">
+      <Text as="p" mb="0">
+        Estimate the power of your future experiment based on user traffic and
+        selected key metrics. Use <strong>Fact Tables</strong>,{" "}
+        <strong>Segments</strong>, or <strong>Past Experiments</strong> to
+        automatically calculate expected traffic and metric values to more
+        reliably estimate power.
+      </Text>
 
-        <div className="d-flex">
-          <label className="font-weight-bold">Population Type</label>
-          <PremiumTooltip
-            premiumText={
-              "Automated calculations based on Fact Tables, Segments, and Past Experiments are only available on the Pro or Enterprise plans."
-            }
-            commercialFeature="historical-power"
-          >
-            <></>
-          </PremiumTooltip>
-        </div>
-        <div className="mb-2">
-          Pick the population that best represents the users you are targeting
-          with your experiment.
-        </div>
-
-        <RadioGroup
-          value={metricValuesSource ?? "manual"}
-          options={[
-            {
-              value: "factTable",
-              label: "Fact table",
-              disabled: !hasHistoricalPower,
-            },
-            {
-              value: "segment",
-              label: "Segment",
-              disabled: !hasHistoricalPower,
-            },
-            {
-              value: "experiment",
-              label: "Past experiment",
-              disabled: !hasHistoricalPower,
-            },
-            { value: "manual", label: "Enter values manually" },
-          ]}
-          setValue={(value) => {
-            if (value !== metricValuesSource) {
-              form.setValue(
-                "metricValuesData.source",
-                value as FullModalPowerCalculationParams["metricValuesData"]["source"],
-              );
-              // reset form values
-              resetMetricsUsersInForm({ form });
-              form.setValue("metricValuesData.sourceId", undefined);
-              form.setValue("metricValuesData.sourceName", undefined);
-              form.setValue("metricValuesData.identifierType", undefined);
-              form.setValue("customizedMetrics", false);
-            }
-          }}
-          mb="2"
-        />
+      <Flex direction="column" gap="4">
+        <Box>
+          <Flex align="center">
+            <label>Population Type</label>
+            <PremiumTooltip
+              premiumText={
+                "Automated calculations based on Fact Tables, Segments, and Past Experiments are only available on the Pro or Enterprise plans."
+              }
+              commercialFeature="historical-power"
+            >
+              <></>
+            </PremiumTooltip>
+          </Flex>
+          <Box mb="2">
+            Pick the population that best represents the users you are targeting
+            with your experiment.
+          </Box>
+          <RadioGroup
+            value={metricValuesSource ?? "manual"}
+            options={[
+              {
+                value: "factTable",
+                label: "Fact table",
+                disabled: !hasHistoricalPower,
+              },
+              {
+                value: "segment",
+                label: "Segment",
+                disabled: !hasHistoricalPower,
+              },
+              {
+                value: "experiment",
+                label: "Past experiment",
+                disabled: !hasHistoricalPower,
+              },
+              { value: "manual", label: "Enter values manually" },
+            ]}
+            setValue={(value) => {
+              if (value !== metricValuesSource) {
+                form.setValue(
+                  "metricValuesData.source",
+                  value as FullModalPowerCalculationParams["metricValuesData"]["source"],
+                );
+                // reset form values
+                resetMetricsUsersInForm({ form });
+                form.setValue("metricValuesData.sourceId", undefined);
+                form.setValue("metricValuesData.sourceName", undefined);
+                form.setValue("metricValuesData.identifierType", undefined);
+                form.setValue("customizedMetrics", false);
+              }
+            }}
+          />
+        </Box>
 
         {metricValuesSource !== "manual" ? (
           <>
             <SelectField
-              size="legacy"
-              label={
-                <>
-                  <span className="mr-auto font-weight-bold">
-                    {populationName()}
-                  </span>
-                </>
-              }
+              label={populationName()}
               value={metricValuesSourceId ?? ""}
               options={availablePopulations}
               onChange={(value) => {
-                if (value != metricValuesSourceId) {
+                if (value !== metricValuesSourceId) {
                   resetMetricsUsersInForm({ form });
                 }
                 form.setValue("metricValuesData.sourceId", value);
               }}
-              className="mb-2"
               forceUndefinedValueToNull={true}
+              containerStyle={flush}
             />
             <SelectField
-              size="legacy"
-              label={
-                <>
-                  <span className="mr-auto font-weight-bold">
-                    Identifier Type
-                  </span>
-                </>
-              }
+              label="Identifier Type"
               disabled={identifiers.length <= 1}
               value={form.watch("metricValuesData.identifierType") ?? ""}
               options={identifiers.map((i) => ({ label: i, value: i }))}
@@ -440,14 +415,14 @@ export const SelectStep = ({
                 form.setValue("metricValuesData.identifierType", value)
               }
               forceUndefinedValueToNull={true}
+              containerStyle={flush}
             />
           </>
         ) : null}
+      </Flex>
 
-        <hr />
-
-        <label className="mr-auto font-weight-bold">
-          {" "}
+      <Box>
+        <label>
           Select Metrics{" "}
           <Tooltip
             body={
@@ -467,9 +442,9 @@ export const SelectStep = ({
             }
           />
         </label>
-        <div className="mb-2">
+        <Box mb="2">
           Pick the key metrics for which you want to estimate power.
-        </div>
+        </Box>
         <MultiSelectField
           legacyHeight
           sort={false}
@@ -480,6 +455,7 @@ export const SelectStep = ({
           }))}
           isOptionDisabled={() => 5 <= selectedMetrics.length}
           disabled={!metricValuesSourceId && metricValuesSource !== "manual"}
+          containerStyle={flush}
           onChange={(value: string[]) => {
             form.setValue(
               "metrics",
@@ -499,7 +475,10 @@ export const SelectStep = ({
                     name: metric.name,
                     ...field("effectSize", metric),
                     ...(isBinomialMetric(metric)
-                      ? { type: "binomial", ...field("conversionRate", metric) }
+                      ? {
+                          type: "binomial",
+                          ...field("conversionRate", metric),
+                        }
                       : {
                           type: "mean",
                           ...field("mean", metric),
@@ -519,13 +498,12 @@ export const SelectStep = ({
             );
           }}
         />
-
         {selectedMetrics.length === 5 && (
-          <HelperText status="info" mb="3">
+          <HelperText status="info" mt="2">
             Limit 5 metrics
           </HelperText>
         )}
-      </>
-    </Modal>
+      </Box>
+    </Flex>
   );
 };

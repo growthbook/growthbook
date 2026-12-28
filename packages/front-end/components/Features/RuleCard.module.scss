@@ -5,6 +5,7 @@ $handle-width: 14px;
 $side-bar-width: 4px;
 // The body's inset from either edge of the card.
 $body-inset: 28px;
+$index-width: 20px;
 
 // Doubled to outrank Radix's card padding.
 .card.card {
@@ -16,6 +17,15 @@ $body-inset: 28px;
   box-shadow:
     0 8px 4px -4px var(--card-shadow),
     0 3px 2px -2px var(--card-shadow);
+  container: rule-card / inline-size;
+  // Where the header's title starts, past the handle and the index.
+  --rule-title-inset: calc(
+    #{$handle-width} + var(--space-1) + #{$index-width} + var(--space-2)
+  );
+
+  &.noIndex {
+    --rule-title-inset: calc(#{$handle-width} + var(--space-2));
+  }
 }
 
 .sideBar {
@@ -67,7 +77,7 @@ $body-inset: 28px;
 }
 
 .index {
-  min-width: 20px;
+  min-width: $index-width;
 }
 
 // A header's title row and actions row, each a header's height, so a line
@@ -97,6 +107,15 @@ $body-inset: 28px;
   padding-inline: calc(#{$body-inset} - var(--space-2));
 }
 
+// Narrow, as on a phone, the body takes the card's width and its labels a
+// shorter column, starting under the title.
+@container rule-card (max-width: 480px) {
+  .body {
+    padding: 0 var(--space-1) 0 var(--rule-title-inset);
+    --rule-label-width: 88px;
+  }
+}
+
 // A rule's callouts run edge to edge under its header, as a modal's warning
 // strip does: square, the icon under the index badge.
 .ribbon {
@@ -114,5 +133,25 @@ $body-inset: 28px;
     box-shadow:
       inset 0 1px 0 var(--accent-a4),
       inset 0 -1px 0 var(--accent-a4);
+  }
+}
+
+// Touch screens don't drag rules, so a phone drops the handle's column, and
+// a callout's icon stays under the index.
+@media (max-width: 767px) {
+  .card.card {
+    --rule-title-inset: calc(#{$index-width} + var(--space-2));
+
+    &.noIndex {
+      --rule-title-inset: var(--space-2);
+    }
+  }
+
+  .handle {
+    display: none;
+  }
+
+  .ribbon :global(.rt-CalloutRoot) {
+    padding-left: calc(var(--space-2) - #{$side-bar-width}) !important;
   }
 }

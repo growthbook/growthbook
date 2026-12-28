@@ -172,6 +172,7 @@ export default function SqlTabContent() {
                       Value type
                     </Text>
                     <SelectField
+                      aria-label="Value type"
                       value={v.valueType}
                       onChange={(val) =>
                         updateValueInDataset(idx, {

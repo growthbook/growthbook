@@ -207,6 +207,9 @@ export async function getSignedPublicImageToken(
   req: Request<{ path: string }>,
   res: Response<SignedImageUrlResponse | { status: number; message: string }>,
 ) {
+  // Mounted outside uploadRouter, so it sets the router's no-store header itself.
+  res.setHeader("Cache-Control", "no-store");
+
   // Get the shareUid and shareType from query parameters
   const { shareUid } = req.query;
   const shareType = req.query.shareType as "experiment" | "report" | undefined;

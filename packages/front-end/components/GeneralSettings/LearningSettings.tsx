@@ -12,7 +12,7 @@ import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
 import Badge from "@/ui/Badge";
 import Text from "@/ui/Text";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
-import ConfirmModal from "@/components/ConfirmModal";
+import ConfirmDialog from "@/ui/ConfirmDialog";
 import Field from "@/components/Forms/Field";
 import SelectField from "@/components/Forms/SelectField";
 
@@ -264,23 +264,22 @@ const LearningSettings: React.FC = () => {
             </ModalStandard>
           )}
 
-          <ConfirmModal
-            title="Delete this status?"
-            subtitle={
-              deleteTarget
-                ? `Delete the "${deleteTarget.label}" status? Saved Learnings currently using it will fall back to showing the raw status id until they are updated.`
-                : ""
-            }
-            yesText="Delete"
-            noText="Cancel"
-            modalState={deleteIndex !== null}
-            setModalState={(open) => {
-              if (!open) setDeleteIndex(null);
-            }}
-            onConfirm={async () => {
-              if (deleteIndex !== null) handleDelete(deleteIndex);
-            }}
-          />
+          {deleteIndex !== null && (
+            <ConfirmDialog
+              title="Delete this status?"
+              content={
+                deleteTarget
+                  ? `Saved Learnings using "${deleteTarget.label}" will show its raw id until they're updated`
+                  : undefined
+              }
+              yesText="Delete"
+              color="red"
+              onConfirm={() => {
+                handleDelete(deleteIndex);
+              }}
+              onCancel={() => setDeleteIndex(null)}
+            />
+          )}
         </Box>
       </Flex>
     </Box>

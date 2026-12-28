@@ -2,10 +2,6 @@
   padding: var(--space-3);
 }
 
-.sidebarLeft {
-  border-right: 1px solid var(--gray-6);
-}
-
 .section {
   margin-bottom: var(--space-3);
 
@@ -36,6 +32,10 @@
 
   &:hover {
     background-color: var(--violet-a2);
+  }
+
+  &:hover,
+  &:focus-within {
     .previewButtonWrapper {
       opacity: 1;
     }
@@ -192,5 +192,12 @@
 
   &:hover {
     background-color: var(--violet-a4);
+  }
+}
+
+// Touch screens have no hover, so it would never show.
+@media (hover: none) {
+  .row .previewButtonWrapper {
+    opacity: 1;
   }
 }

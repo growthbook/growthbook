@@ -18,7 +18,8 @@ import {
   DropdownMenu,
   DropdownMenuGroup,
   DropdownMenuItem,
-  MoreMenuTrigger,
+  RowMenuTrigger,
+  ROW_MENU_COLUMN_WIDTH,
 } from "@/ui/DropdownMenu";
 import Table, {
   TableBody,
@@ -122,13 +123,15 @@ export default function ExperimentReportsList({
           {...searchInputProps}
         />
       </Box>
-      <Table variant="list" roundedCorners>
+      <Table variant="list" roundedCorners scrollX stickyLastColumn>
         <TableHeader>
           <TableRow>
-            <SortableTableColumnHeader field="title">
+            <SortableTableColumnHeader field="title" style={{ minWidth: 200 }}>
               Title
             </SortableTableColumnHeader>
-            <TableColumnHeader>Description</TableColumnHeader>
+            <TableColumnHeader style={{ minWidth: 200 }}>
+              Description
+            </TableColumnHeader>
             <SortableTableColumnHeader field="status">
               Status
             </SortableTableColumnHeader>
@@ -138,12 +141,12 @@ export default function ExperimentReportsList({
             <SortableTableColumnHeader field="owner">
               By
             </SortableTableColumnHeader>
-            <TableColumnHeader style={{ width: 50 }} />
+            <TableColumnHeader style={{ width: ROW_MENU_COLUMN_WIDTH }} />
           </TableRow>
         </TableHeader>
         <TableBody>
           {shown.map((row) => (
-            <TableRow key={row.id}>
+            <TableRow key={row.id} align="start">
               <TableCell style={{ padding: "var(--space-0)" }}>
                 <Link
                   href={`/report/${row.id}`}
@@ -181,7 +184,7 @@ export default function ExperimentReportsList({
                   isOwner={row.isOwner}
                 />
               </TableCell>
-              <TableCell>
+              <TableCell style={{ whiteSpace: "nowrap" }}>
                 <Tooltip content={datetime(row.dateUpdated)}>
                   <span>{date(row.dateUpdated)}</span>
                 </Tooltip>
@@ -190,6 +193,7 @@ export default function ExperimentReportsList({
               <TableCell>
                 {row.canDelete ? (
                   <ReportActions
+                    title={row.title}
                     onDelete={async () => {
                       await apiCall(`/report/${row.id}`, { method: "DELETE" });
                       mutate();
@@ -220,11 +224,17 @@ export default function ExperimentReportsList({
   );
 }
 
-function ReportActions({ onDelete }: { onDelete: () => Promise<void> }) {
+function ReportActions({
+  title,
+  onDelete,
+}: {
+  title: string;
+  onDelete: () => Promise<void>;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <DropdownMenu
-      trigger={<MoreMenuTrigger label="Custom Report actions" />}
+      trigger={<RowMenuTrigger label={`Actions for ${title}`} />}
       open={open}
       onOpenChange={setOpen}
       menuPlacement="end"

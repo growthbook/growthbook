@@ -1,36 +1,26 @@
 import { Flex } from "@radix-ui/themes";
-import { RefObject, useRef, useState } from "react";
-import Drawer, { Side, Size, useDrawerContext } from "@/ui/Drawer";
+import { useRef, useState } from "react";
+import Drawer, { Side, Size } from "@/ui/Drawer";
 import Button from "../Button";
 import Checkbox from "../Checkbox";
+import {
+  DropdownMenu,
+  DropdownMenuItem,
+  MoreMenuTrigger,
+} from "../DropdownMenu";
 import { Select, SelectItem } from "../Select";
+import Text from "../Text";
 import TextField from "../TextField";
 
 const SIDES: Side[] = ["right", "left", "top", "bottom"];
-const SIZES: Size[] = ["sm", "md", "lg", "xl", "full"];
-
-// Shows the error slot: Drawer.Body renders whatever setError is given.
-function FailingSave({
-  buttonRef,
-}: {
-  buttonRef: RefObject<HTMLButtonElement>;
-}) {
-  const { setError } = useDrawerContext();
-  return (
-    <Button
-      ref={buttonRef}
-      setError={setError}
-      onClick={async () => {
-        throw new Error("This is a test error");
-      }}
-    >
-      Save
-    </Button>
-  );
-}
+const SIZES: Size[] = ["sm", "md", "lg", "xl", "fill"];
+const FOOTER_JUSTIFY = ["start", "center", "end", "between"] as const;
+type FooterJustify = (typeof FOOTER_JUSTIFY)[number];
 
 export default function DrawerStories() {
-  const [side, setSide] = useState<Side | null>(null);
+  const [open, setOpen] = useState(false);
+  // Kept after closing so the drawer slides out the way it came in.
+  const [side, setSide] = useState<Side>("right");
   const [size, setSize] = useState<Size>("md");
   const [scrolling, setScrolling] = useState(false);
   const [dismissible, setDismissible] = useState(true);
@@ -38,21 +28,19 @@ export default function DrawerStories() {
   const [headerDescription, setHeaderDescription] = useState(true);
   const [standaloneDescription, setStandaloneDescription] = useState(false);
   const [focusSave, setFocusSave] = useState(false);
+  const [headerMenu, setHeaderMenu] = useState(false);
+  const [footerJustify, setFooterJustify] = useState<FooterJustify>("end");
+  const [manyActions, setManyActions] = useState(false);
   const saveRef = useRef<HTMLButtonElement>(null);
-  const close = () => setSide(null);
-  const hasDescription = headerDescription || standaloneDescription;
 
   return (
     <>
       <Drawer.Root
-        open={!!side}
-        onOpenChange={(open) => {
-          if (!open) close();
-        }}
-        side={side ?? "right"}
+        open={open}
+        onOpenChange={setOpen}
+        side={side}
         size={size}
         dismissible={dismissible}
-        hasDescription={hasDescription}
         onOpenAutoFocus={
           focusSave
             ? (e) => {
@@ -67,16 +55,20 @@ export default function DrawerStories() {
           showCloseButton={showCloseButton}
           description={
             headerDescription
-              ? `Slides in from the ${side ?? "right"} at size ${size}`
+              ? `Slides in from the ${side} at size ${size}`
               : undefined
           }
         >
           <Drawer.Title>GrowthBook Drawer</Drawer.Title>
+          {headerMenu ? (
+            <DropdownMenu trigger={<MoreMenuTrigger label="More actions" />}>
+              <DropdownMenuItem onClick={() => {}}>Duplicate</DropdownMenuItem>
+            </DropdownMenu>
+          ) : null}
         </Drawer.Header>
         {standaloneDescription ? (
           <Drawer.Description>
-            A description placed below the header, for drawers whose header has
-            none of its own.
+            A description below the header.
           </Drawer.Description>
         ) : null}
         <Drawer.Body>
@@ -100,17 +92,32 @@ export default function DrawerStories() {
               : null}
           </Flex>
         </Drawer.Body>
-        <Drawer.Footer>
-          <Drawer.Close>
-            <Button variant="ghost" onClick={close}>
-              Cancel
-            </Button>
-          </Drawer.Close>
-          <FailingSave buttonRef={saveRef} />
+        <Drawer.Footer justify={footerJustify}>
+          <Button variant="ghost" onClick={() => setOpen(false)}>
+            Cancel
+          </Button>
+          {manyActions ? (
+            <>
+              <Button variant="outline" onClick={() => setOpen(false)}>
+                Save as draft
+              </Button>
+              <Button variant="outline" onClick={() => setOpen(false)}>
+                Preview
+              </Button>
+            </>
+          ) : null}
+          <Button ref={saveRef} onClick={() => setOpen(false)}>
+            Save
+          </Button>
         </Drawer.Footer>
       </Drawer.Root>
 
       <Flex direction="column" gap="4">
+        <Text as="p" color="text-mid">
+          On a phone (767px and below) every drawer rises from the bottom,
+          whatever its side: sm and md as a sheet, lg and up over the whole
+          screen. The close button always shows there.
+        </Text>
         <Flex gap="4" align="end" wrap="wrap">
           <Select
             label="Size"
@@ -123,6 +130,27 @@ export default function DrawerStories() {
               </SelectItem>
             ))}
           </Select>
+          <Select
+            label="Footer justify"
+            value={footerJustify}
+            setValue={(v) => setFooterJustify(v as FooterJustify)}
+          >
+            {FOOTER_JUSTIFY.map((j) => (
+              <SelectItem key={j} value={j}>
+                {j}
+              </SelectItem>
+            ))}
+          </Select>
+          <Checkbox
+            label="Menu in the header"
+            value={headerMenu}
+            setValue={setHeaderMenu}
+          />
+          <Checkbox
+            label="More footer actions (to see them wrap)"
+            value={manyActions}
+            setValue={setManyActions}
+          />
           <Checkbox
             label="Scrolling content"
             value={scrolling}
@@ -156,7 +184,14 @@ export default function DrawerStories() {
         </Flex>
         <Flex gap="3" wrap="wrap">
           {SIDES.map((s) => (
-            <Button key={s} variant="outline" onClick={() => setSide(s)}>
+            <Button
+              key={s}
+              variant="outline"
+              onClick={() => {
+                setSide(s);
+                setOpen(true);
+              }}
+            >
               {`Open from the ${s}`}
             </Button>
           ))}

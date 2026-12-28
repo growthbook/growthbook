@@ -6,10 +6,12 @@ import {
   MouseEvent,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import {
+  PiArrowCounterClockwise,
   PiCloudArrowUp,
   PiDatabase,
   PiPencilSimple,
@@ -35,6 +37,7 @@ import Tooltip from "@/ui/Tooltip";
 import Text from "@/ui/Text";
 import DashboardEditor from "./DashboardEditor";
 import DashboardModal from "./DashboardModal";
+import DashboardDraftChanges from "./DashboardDraftChanges";
 import DashboardSnapshotProvider, {
   DashboardSnapshotContext,
 } from "./DashboardSnapshotProvider";
@@ -109,24 +112,32 @@ function Title({
       onKeyDown={onKeyDown}
     />
   ) : (
-    <Flex align="center" gap="2" minWidth="0">
+    <Flex
+      align="start"
+      gap="2"
+      minWidth="0"
+      className={clsx(styles.hoverReveal, styles.firstLine)}
+    >
       <Heading as="h1" size="lg" weight="semibold" overflowWrap="anywhere">
         {title}
       </Heading>
-      <IconButton
-        variant="ghost"
-        color="gray"
-        size="1"
-        aria-label="Rename dashboard"
-        title="Rename dashboard"
-        onClick={() => {
-          cancelled.current = false;
-          setValue(title);
-          setEditing(true);
-        }}
-      >
-        <PiPencilSimple />
-      </IconButton>
+      <Flex align="center" height="var(--space-6)" flexShrink="0">
+        <IconButton
+          variant="ghost"
+          color="gray"
+          size="1"
+          aria-label="Rename dashboard"
+          title="Rename dashboard"
+          className={styles.revealOnHover}
+          onClick={() => {
+            cancelled.current = false;
+            setValue(title);
+            setEditing(true);
+          }}
+        >
+          <PiPencilSimple />
+        </IconButton>
+      </Flex>
     </Flex>
   );
 }
@@ -145,6 +156,7 @@ export default function DashboardBuilderView({
   usePageAssistant(assistantOn, railOpen, setRailOpen, BUILDER_NAME);
   const [publishOpen, setPublishOpen] = useState(false);
   const published = useRef(false);
+  const [note, setNote] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
 
   const {
@@ -152,11 +164,24 @@ export default function DashboardBuilderView({
     isLoading: draftLoading,
     error: draftError,
     mutate: mutateDraft,
-  } = useApi<{ draft: DashboardVersionInterface | null }>(
-    `/dashboards/${dashboard.id}/draft`,
-  );
+  } = useApi<{
+    draft: (DashboardVersionInterface & { undoSteps?: number }) | null;
+  }>(`/dashboards/${dashboard.id}/draft`);
   const draft = draftData?.draft ?? null;
   const content = draft?.content ?? dashboard;
+  // Stable while the note is typed: the publish form resets whenever this changes.
+  const publishInitial = useMemo(
+    () => ({
+      title: content.title,
+      editLevel: dashboard.editLevel,
+      shareLevel: dashboard.shareLevel,
+      enableAutoUpdates: dashboard.enableAutoUpdates,
+      updateSchedule: dashboard.updateSchedule || undefined,
+      projects: dashboard.projects ?? [],
+      userId: dashboard.userId,
+    }),
+    [content.title, dashboard],
+  );
 
   const { datasourceName, loading, activeTurnItems, rail } =
     useDashboardBuilderChat(dashboard.id, () => void mutateDraft());
@@ -235,15 +260,7 @@ export default function DashboardBuilderView({
           type="general"
           dashboardFirstSave
           publish
-          initial={{
-            title: content.title,
-            editLevel: dashboard.editLevel,
-            shareLevel: dashboard.shareLevel,
-            enableAutoUpdates: dashboard.enableAutoUpdates,
-            updateSchedule: dashboard.updateSchedule || undefined,
-            projects: dashboard.projects ?? [],
-            userId: dashboard.userId,
-          }}
+          initial={publishInitial}
           close={() => {
             setPublishOpen(false);
             // Published but the settings failed: leave the builder all the same.
@@ -266,7 +283,10 @@ export default function DashboardBuilderView({
                 });
                 seen = renamed.draft?.dateUpdated ?? seen;
               }
-              await post("/draft/publish", "POST", { dateUpdated: seen });
+              await post("/draft/publish", "POST", {
+                ...(note.trim() ? { note } : {}),
+                dateUpdated: seen,
+              });
               published.current = true;
             }
             // After publishing: a draft is only readable by its owner, so a new owner would lock this out.
@@ -290,7 +310,16 @@ export default function DashboardBuilderView({
             }
             await mutate();
           }}
-        />
+        >
+          {draft ? (
+            <DashboardDraftChanges
+              dashboard={dashboard}
+              draft={draft}
+              note={note}
+              setNote={setNote}
+            />
+          ) : null}
+        </DashboardModal>
       ) : null}
       <Box
         flexGrow="1"
@@ -299,7 +328,7 @@ export default function DashboardBuilderView({
         pb="6"
         style={{ overflowY: "auto", paddingTop: "var(--page-top-padding)" }}
       >
-        <Flex align="center" gap="3" mb="3" wrap="wrap">
+        <Flex align="start" gap="3" mb="3" wrap="wrap">
           <Flex
             direction="column"
             gap="1"
@@ -307,7 +336,7 @@ export default function DashboardBuilderView({
             flexBasis="320px"
             minWidth="0"
           >
-            <Flex align="center" gap="2" minWidth="0">
+            <Flex align="start" gap="2" minWidth="0">
               <Box minWidth="0">
                 <Title
                   title={content.title}
@@ -318,7 +347,12 @@ export default function DashboardBuilderView({
               </Box>
               <Tooltip content="Not published. Only you can see this dashboard.">
                 {/* Focusable, so keyboard users can open the tooltip too. */}
-                <Flex flexShrink="0" tabIndex={0}>
+                <Flex
+                  flexShrink="0"
+                  align="center"
+                  height="var(--space-6)"
+                  tabIndex={0}
+                >
                   <Badge
                     variant="soft"
                     color="violet"
@@ -347,6 +381,14 @@ export default function DashboardBuilderView({
               </Text>
             </Flex>
           </Flex>
+          <Button
+            variant="outline"
+            icon={<PiArrowCounterClockwise />}
+            onClick={() => draftCall("/undo")}
+            disabled={loading || !draft?.undoSteps}
+          >
+            Undo
+          </Button>
           <Tooltip
             enabled={loading || blockCount === 0}
             content={

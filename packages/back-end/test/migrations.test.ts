@@ -2001,6 +2001,7 @@ describe("Experiment Migration", () => {
     uid: "1234",
     shareLevel: "organization",
     decisionFrameworkSettings: {},
+    overridePrecomputedUnitDimensions: false,
   };
 
   it("upgrades experiment objects", () => {
@@ -2221,6 +2222,23 @@ describe("Experiment Migration", () => {
     });
   });
 
+  it("overrides the Data Source's SQL dimensions for an experiment saved with its own", () => {
+    const upgrade = (fields: {
+      precomputedUnitDimensionIds: string[];
+      overridePrecomputedUnitDimensions?: boolean;
+    }) =>
+      upgradeExperimentDoc({ ...exp, ...fields })
+        .overridePrecomputedUnitDimensions;
+    expect(upgrade({ precomputedUnitDimensionIds: ["dim_1"] })).toBe(true);
+    expect(upgrade({ precomputedUnitDimensionIds: [] })).toBe(false);
+    expect(
+      upgrade({
+        precomputedUnitDimensionIds: ["dim_1"],
+        overridePrecomputedUnitDimensions: false,
+      }),
+    ).toBe(false);
+  });
+
   it("drops target MDE overrides saved without a value", () => {
     expect(
       upgradeExperimentDoc({
@@ -2298,6 +2316,7 @@ describe("Organization Migration", () => {
             isProduction: true,
           },
         ],
+        disablePrecomputedDimensions: false,
       },
     });
   });
@@ -2378,6 +2397,7 @@ describe("Organization Migration", () => {
         implementationTypes: ["visual"],
         requireReviews: true,
         postStratificationDisabled: true,
+        disablePrecomputedDimensions: true,
         namespaces: [{ name: "ns1", description: "", status: "active" }],
         metricDefaults: {
           priorSettings: {
@@ -2399,6 +2419,7 @@ describe("Organization Migration", () => {
     expect(result.settings.implementationTypes).toBeUndefined();
     expect(result.settings.postStratificationEnabled).toBe(false);
     expect(result.settings.postStratificationDisabled).toBeUndefined();
+    expect(result.settings.disablePrecomputedDimensions).toBe(true);
     expect(Array.isArray(result.settings.requireReviews)).toBe(true);
     expect(result.settings.namespaces?.[0]).toMatchObject({
       label: "ns1",

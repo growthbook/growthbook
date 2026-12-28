@@ -6,9 +6,7 @@ import { savedGroupFormatFromConnection } from "shared/sdk-versioning";
 import SectionFrame from "@/components/SectionFrame";
 import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import { HiddenProject } from "@/components/DetailsPanelFields";
-import SDKConnectionCredentialsCard, {
-  configSettingsTitle,
-} from "@/components/Features/SDKConnections/SDKConnectionCredentialsCard";
+import SDKConnectionCredentialsCard from "@/components/Features/SDKConnections/SDKConnectionCredentialsCard";
 import CodeSnippetModal from "@/components/Features/CodeSnippetModal";
 import { SdkConnectionStagedEdits } from "@/components/Features/SDKConnections/useSdkConnectionStagedEdits";
 import { connectionCapabilities } from "@/components/Features/SDKConnections/sdkConnectionRules";
@@ -142,7 +140,7 @@ export default function SDKConnectionOverview({
       ) : null}
 
       <SectionFrame
-        title={configSettingsTitle(connection)}
+        title="Connection details"
         mb="4"
         actions={
           <Button
@@ -161,7 +159,7 @@ export default function SDKConnectionOverview({
         />
       </SectionFrame>
 
-      <SectionFrame title="Connection" mt="4">
+      <SectionFrame title="SDK and environment" mt="4">
         <SettingRows>{rows(CONNECTION_ROWS)}</SettingRows>
       </SectionFrame>
 

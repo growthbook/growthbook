@@ -22,6 +22,10 @@ import {
 
 // The metric pages' preview rail opens this wide.
 export const PREVIEW_RAIL_WIDTH = 420;
+// It stays docked down to an 800px window, the metric's rows stacked beside it
+// (stacksSetupRows), as long as they keep this much room.
+export const PREVIEW_RAIL_NARROW_BREAKPOINT_PX = 799;
+export const PREVIEW_RAIL_MIN_CONTENT_WIDTH_PX = 400;
 
 const RAIL_FILL = {
   display: "flex",

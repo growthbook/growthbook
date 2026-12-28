@@ -17,6 +17,14 @@ export const dashboardVersionContent = dashboardInterface.pick({
 });
 export type DashboardVersionContent = z.infer<typeof dashboardVersionContent>;
 
+// The dashboard-wide settings a draft can change or revert one at a time.
+export const dashboardVersionSetting = z.enum([
+  "title",
+  "globalControls",
+  "comparison",
+]);
+export type DashboardVersionSetting = z.infer<typeof dashboardVersionSetting>;
+
 export const dashboardVersionChange = z
   .object({
     type: z.enum(["block-added", "block-edited", "block-removed", "settings"]),
@@ -37,6 +45,7 @@ export const dashboardVersionInterface = z
     status: z.enum(["draft", "published"]),
     content: dashboardVersionContent,
     changes: z.array(dashboardVersionChange),
+    undo: z.array(dashboardVersionContent).optional(), // Earlier contents, newest last
     note: z.string().optional(),
     publishedBy: z.string().optional(),
     datePublished: z.date().optional(),

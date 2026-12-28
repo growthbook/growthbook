@@ -21,6 +21,8 @@ We scan the experiment assignment queries for any experiment metadata that we ca
 
 Because we have to infer the variation splits and the start date from the data we query from the experiment assignment queries, please review the metadata carefully before finalizing the import.
 
+For experiments you haven't imported, a warning icon can appear next to the suggested split when an observed share differs from its suggested share by more than 5% of that share (for example, 1.2 / 98.8 suggested as 1 / 99). Unit counts in the import list are approximate, so confirm the planned split in your assignment system before you import. Results found before this check existed show no warning until you click **Full Refresh**.
+
 ## Missing Experiments
 
 If you don't see your experiment in the import list, there are a few potential explanations:

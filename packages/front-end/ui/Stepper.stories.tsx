@@ -21,6 +21,18 @@ export default function StepperStories() {
           { label: "Blocked", disabled: true },
         ]}
       />
+      {/* Short of room, only the current step is named. */}
+      <div style={{ maxWidth: 360 }}>
+        <Stepper
+          current={1}
+          onSelect={setCurrent}
+          steps={[
+            { label: "Type of Changes" },
+            { label: "Make Changes" },
+            { label: "Review & Deploy" },
+          ]}
+        />
+      </div>
     </Flex>
   );
 }

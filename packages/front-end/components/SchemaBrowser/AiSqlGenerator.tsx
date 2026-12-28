@@ -1,8 +1,7 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { useGrowthBook } from "@growthbook/growthbook-react";
 import { BsStars } from "react-icons/bs";
-import { PiCaretRight } from "react-icons/pi";
 import { formatAIRateLimitRetryMessage } from "shared/ai";
 import Field from "@/components/Forms/Field";
 import OptInModal from "@/components/License/OptInModal";
@@ -12,10 +11,12 @@ import { useAuth } from "@/services/auth";
 import track from "@/services/track";
 import { useUser } from "@/services/UserContext";
 import Button from "@/ui/Button";
+import useMediaQuery from "@/hooks/useMediaQuery";
+import { PHONE_QUERY } from "@/components/Layout/constants";
+import HelperText from "@/ui/HelperText";
+import { Popover } from "@/ui/Popover";
 
 type AiSqlGeneratorControls = {
-  isOpen: boolean;
-  prompt: ReactNode;
   trigger: ReactNode;
 };
 
@@ -25,7 +26,6 @@ export default function AiSqlGenerator({
   disabled = false,
   onAgreementModalOpenChange,
   onLoadingChange,
-  onOpenChange,
   onSqlGenerated,
 }: {
   children: (controls: AiSqlGeneratorControls) => ReactNode;
@@ -33,7 +33,6 @@ export default function AiSqlGenerator({
   disabled?: boolean;
   onAgreementModalOpenChange?: (open: boolean) => void;
   onLoadingChange?: (loading: boolean) => void;
-  onOpenChange?: (open: boolean) => void;
   onSqlGenerated: (sql: string) => void;
 }) {
   const { apiCall } = useAuth();
@@ -41,6 +40,7 @@ export default function AiSqlGenerator({
   const { aiEnabled, aiAgreedTo } = useAISettings();
   const gb = useGrowthBook();
   const [isOpen, setIsOpen] = useState(false);
+  const isPhone = useMediaQuery(PHONE_QUERY);
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -100,6 +100,8 @@ export default function AiSqlGenerator({
         onSqlGenerated(res.data.sql);
         if (res.data.errors?.length) {
           setError(res.data.errors.join(", "));
+        } else {
+          setIsOpen(false);
         }
       })
       .catch(() => {
@@ -126,78 +128,93 @@ export default function AiSqlGenerator({
       openAgreementModal();
     }
 
-    const nextIsOpen = !isOpen;
-    setIsOpen(nextIsOpen);
-    onOpenChange?.(nextIsOpen);
+    setIsOpen(!isOpen);
   };
 
-  const trigger = (
-    <Tooltip
-      body={
-        aiEnabled ? (
-          ""
-        ) : (
-          <>
-            Org admins can enable AI powered SQL generation in{" "}
-            <strong>General Settings</strong>.
-          </>
-        )
-      }
+  const anchorRef = useRef<HTMLDivElement>(null);
+  const button = (
+    <Button
+      size="sm"
+      variant="outline"
+      disabled={disabled}
+      onClick={handleTriggerClick}
+      icon={<BsStars />}
+      aria-expanded={isOpen}
+      style={{ whiteSpace: "nowrap" }}
     >
-      <Button
-        size="sm"
-        variant="ghost"
-        color="violet"
-        disabled={disabled}
-        onClick={handleTriggerClick}
-      >
-        <BsStars /> Generate Query
-        <PiCaretRight
-          className="ml-2"
-          style={{
-            transform: isOpen ? "rotate(90deg)" : "none",
-          }}
-        />
-      </Button>
-    </Tooltip>
+      {isPhone ? "Generate…" : "Generate Query…"}
+    </Button>
   );
 
-  const prompt = isOpen ? (
-    <Flex>
-      <Box width="100%" px="4" py="3" pb="4">
-        <Box pb="3">
-          <label>
-            Natural language to SQL{" "}
-            <Tooltip body="Use text to describe what you would like to generate. The AI is aware of your table structure, but may still hallucinate, particularly with dates." />
-          </label>
+  // A popover, so the prompt leaves the editor and its panes their height.
+  const trigger = (
+    <Popover
+      open={isOpen}
+      onOpenChange={setIsOpen}
+      anchorOnly
+      // The button toggles the prompt itself, so a press on it isn't "outside".
+      onInteractOutside={(e) => {
+        if (e.target instanceof Node && anchorRef.current?.contains(e.target)) {
+          e.preventDefault();
+        }
+      }}
+      trigger={
+        <Box display="inline-block" ref={anchorRef}>
+          <Tooltip
+            body={
+              aiEnabled ? (
+                ""
+              ) : (
+                <>
+                  Org admins can enable AI powered SQL generation in{" "}
+                  <strong>General Settings</strong>.
+                </>
+              )
+            }
+          >
+            {button}
+          </Tooltip>
+        </Box>
+      }
+      side="bottom"
+      align="end"
+      contentStyle={{ width: isPhone ? "calc(100vw - 32px)" : 420 }}
+      collisionPadding={16}
+      content={
+        <Flex direction="column" gap="3">
           <Field
+            label="Describe the data you want"
             textarea
+            autoFocus
             value={input}
-            placeholder="Make a request, e.g. 'Show me the top 10 users by revenue in the last month.'"
+            placeholder="e.g. Top 10 users by revenue last month"
             disabled={disabled}
             onChange={(event) => setInput(event.target.value)}
+            containerStyle={{ marginBottom: 0 }}
           />
-        </Box>
-        <Flex align="center" justify="start" gap="4">
-          <Button
-            onClick={generateSql}
-            disabled={disabled || loading || !input}
-          >
-            <BsStars /> {loading ? "Generating..." : "Generate SQL"}
-          </Button>
+          <HelperText status="info" size="sm">
+            Generated queries may occasionally contain mistakes, especially with
+            dates. Please double-check them before running.
+          </HelperText>
+          {error ? <HelperText status="error">{error}</HelperText> : null}
+          <Flex justify="end">
+            <Button
+              onClick={generateSql}
+              disabled={disabled || !input}
+              loading={loading}
+              icon={<BsStars />}
+            >
+              Generate SQL
+            </Button>
+          </Flex>
         </Flex>
-        {error && (
-          <Box className="text-danger" style={{ padding: "8px" }}>
-            {error}
-          </Box>
-        )}
-      </Box>
-    </Flex>
-  ) : null;
+      }
+    />
+  );
 
   return (
     <>
-      {children({ isOpen, prompt, trigger })}
+      {children({ trigger })}
       {agreementModalOpen && (
         <OptInModal
           agreement="ai"

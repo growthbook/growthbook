@@ -50,6 +50,8 @@ The glossary:
 | Constant                      | Constants            | A first-class resource with its own sidebar entry and page.                                                                            |
 | Config                        | Configs              | A first-class resource with its own sidebar entry and page. A configuration object, file, or another product's config stays lowercase. |
 | Population                    | Populations          | A first-class resource with its own sidebar entry and page. A general group of users that isn't a saved Population stays lowercase.    |
+| SQL Dimension                 | SQL Dimensions       | A dimension defined by its own SQL query. Never "unit dimension" or "user dimension". Bare "dimension" stays lowercase.                |
+| Exposure Dimension            | Exposure Dimensions  | A dimension defined as a column in an assignment query. Never "experiment dimension". Bare "dimension" stays lowercase.                |
 
 So a sentence-case label still reads "Require approval to modify Saved Groups", and body copy still reads "users will only be able to create Fact Metrics".
 

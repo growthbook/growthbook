@@ -6,6 +6,8 @@ import {
   isDimensionPrecomputed,
   getEffectiveLookbackOverride,
   getComputableNewMetricIds,
+  getEffectivePrecomputedSqlDimensionIds,
+  precomputedDimensionsEnabled,
 } from "shared/experiments";
 import React, { useState, useCallback, useEffect, useMemo } from "react";
 import { useGrowthBook } from "@growthbook/growthbook-react";
@@ -19,6 +21,8 @@ import { DEFAULT_STATS_ENGINE } from "shared/constants";
 import { Box, Flex, Text } from "@radix-ui/themes";
 import { date } from "shared/dates";
 import { getDemoDatasourceProjectIdForOrganization } from "shared/demo-datasource";
+import Heading from "@/ui/Heading";
+import UIText from "@/ui/Text";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
 import { useAuth } from "@/services/auth";
@@ -164,6 +168,7 @@ export default function ResultsTab({
     getSegmentById,
     getFactTableById,
     metricGroups,
+    dimensions,
   } = useDefinitions();
 
   const { apiCall } = useAuth();
@@ -210,12 +215,18 @@ export default function ResultsTab({
     !!experiment.project &&
     experiment.project ===
       getDemoDatasourceProjectIdForOrganization(organization.id);
+  const experimentDatasource = experiment.datasource
+    ? getDatasourceById(experiment.datasource)
+    : undefined;
   const honoredPrecomputedUnitDimensionIds =
     getHonoredPrecomputedUnitDimensionIds(
-      experiment.precomputedUnitDimensionIds,
-      experiment.datasource
-        ? getDatasourceById(experiment.datasource)
-        : undefined,
+      getEffectivePrecomputedSqlDimensionIds(
+        experiment,
+        experimentDatasource,
+        dimensions,
+        organization?.settings,
+      ),
+      experimentDatasource,
       hasCommercialFeature("pipeline-mode"),
     );
 
@@ -334,7 +345,7 @@ export default function ResultsTab({
   const postStratificationUsed =
     hasData &&
     !!analysis?.settings?.postStratificationEnabled &&
-    !organization?.settings?.disablePrecomputedDimensions;
+    precomputedDimensionsEnabled(organization?.settings);
 
   const toolbar = (
     <AnalysisSettingsSummary
@@ -451,7 +462,7 @@ export default function ResultsTab({
                   />
                 ) : null}
               </Flex>
-              {!organization?.settings?.disablePrecomputedDimensions ? (
+              {precomputedDimensionsEnabled(organization?.settings) ? (
                 <Flex align="center" gap="1">
                   <Metadata
                     label="Post-Stratification"
@@ -645,15 +656,24 @@ export default function ResultsTab({
       </div>
       {snapshot && !isDemoExperiment && (
         <Box className="appbox" mt="7">
-          <div className="row mx-2 py-3 d-flex align-items-center">
-            <div className="col ml-2">
-              <div className="h3">Custom Reports</div>
-              <div>
+          <Flex
+            align="center"
+            justify="between"
+            gapX="5"
+            gapY="3"
+            wrap="wrap"
+            p="4"
+          >
+            <Box flexGrow="1" flexBasis="280px">
+              <Heading as="h3" size="md" mb="1">
+                Custom Reports
+              </Heading>
+              <UIText as="p">
                 Create and share a stand-alone ad-hoc analysis without affecting
-                this {isBandit ? "Bandit" : "Experiment"}.
-              </div>
-            </div>
-            <div className="col-auto mr-2">
+                this {isBandit ? "Bandit" : "Experiment"}
+              </UIText>
+            </Box>
+            <Box flexShrink="0">
               {permissionsUtil.canCreateReport(experiment) ? (
                 <Button
                   onClick={async () => {
@@ -678,8 +698,8 @@ export default function ResultsTab({
                   New Custom Report
                 </Button>
               ) : null}
-            </div>
-          </div>
+            </Box>
+          </Flex>
           <ExperimentReportsList experiment={experiment} />
         </Box>
       )}

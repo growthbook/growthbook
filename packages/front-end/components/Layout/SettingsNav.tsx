@@ -20,6 +20,7 @@ import {
   tokenizeSettingsQuery,
 } from "@/components/GeneralSettings/settingsSections";
 import sectionStyles from "@/components/GeneralSettings/SettingsSection.module.scss";
+import { useShowDataRetentionSettings } from "@/components/GeneralSettings/DataRetentionSettings";
 import {
   buildSidebarLinkFilterProps,
   settingsNavLink,
@@ -94,8 +95,11 @@ export function SettingsNavBody({ onNavigate }: { onNavigate?: () => void }) {
   const tokens = tokenizeSettingsQuery(query);
   const hasQuery = tokens.length > 0;
 
+  const showDataRetentionSettings = useShowDataRetentionSettings();
   const sections = SETTINGS_SECTIONS.filter(
-    (s) => !hasQuery || (counts[s.id] ?? 0) > 0,
+    (s) =>
+      (s.id !== "data-retention" || showDataRetentionSettings) &&
+      (!hasQuery || (counts[s.id] ?? 0) > 0),
   );
   const pages = useSettingsPages().filter(
     (l) =>

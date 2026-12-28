@@ -4,7 +4,7 @@ import {
   hookEntityType,
 } from "shared/validators";
 import { ComponentProps, ReactNode, useState } from "react";
-import { Flex } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import { PiArrowSquareOut } from "react-icons/pi";
 import { useUser } from "@/services/UserContext";
 import useApi from "@/hooks/useApi";
@@ -91,7 +91,9 @@ export default function CustomHooksSection({
     <Flex
       align="center"
       justify="between"
-      gap="4"
+      wrap="wrap"
+      gapX="4"
+      gapY="2"
       mt={first ? "0" : "5"}
       mb="2"
       minHeight="32px"
@@ -99,12 +101,12 @@ export default function CustomHooksSection({
       <Heading as={first ? "h3" : "h4"} size={first ? "md" : "sm"} mb="0">
         {title}
       </Heading>
-      {action}
+      {action ? <Box flexShrink="0">{action}</Box> : null}
     </Flex>
   );
 
   return (
-    <Frame mb="4" px="6" py="4">
+    <Frame mb="4" px={{ initial: "4", sm: "6" }} py="4">
       {modalData && (
         <CustomHookModal
           current={modalData === true ? undefined : modalData}

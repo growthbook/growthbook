@@ -95,6 +95,7 @@ export default function DatasourceTabContent() {
                 </Text>
                 <SelectField
                   size="legacy"
+                  aria-label="Value type"
                   value={v.valueType}
                   onChange={(val) =>
                     updateValueInDataset(idx, {

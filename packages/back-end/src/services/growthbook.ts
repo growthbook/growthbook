@@ -523,6 +523,16 @@ export function trackEventForContext<K extends AppEventName>(
   });
 }
 
+// For background jobs, which have no org or user
+export function trackSystemEvent<K extends AppEventName>(
+  eventName: K,
+  properties: AppEvents[K],
+): void {
+  logAppEvent(eventName, properties, {
+    attributes: { requestSource: "system" },
+  });
+}
+
 function logAppEvent<K extends AppEventName>(
   eventName: K,
   properties: AppEvents[K],

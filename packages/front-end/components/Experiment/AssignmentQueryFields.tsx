@@ -9,6 +9,8 @@ import {
   getClusterSubUnitIdentifierTypes,
   getExposureQueryIdentifierTypes,
   isManagedWarehouse,
+  getHashAttributeIdentifierTypeMap,
+  getSelectableIdentifierTypes,
 } from "shared/util";
 import { PiInfo, PiWarningFill } from "react-icons/pi";
 import {
@@ -16,9 +18,7 @@ import {
   getDefaultIdentifierType,
   getExposureQueriesInScope,
   getGroupedIdentifierTypeOptions,
-  getHashAttributeIdentifierTypeMap,
   getIdentifierTypeForHashAttribute,
-  getSelectableIdentifierTypes,
   isIdentifierUndeclared,
 } from "@/services/datasources";
 import SelectField, {

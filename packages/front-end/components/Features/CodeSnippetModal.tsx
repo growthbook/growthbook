@@ -19,7 +19,11 @@ import LinkButton from "@/ui/LinkButton";
 import Text from "@/ui/Text";
 import Callout from "@/ui/Callout";
 import Collapse, { CollapseTrigger } from "@/ui/Collapse";
-import SelectField from "@/components/Forms/SelectField";
+import { Select, SelectItem } from "@/ui/Select";
+import {
+  SDKLanguageSelect,
+  connectionLanguageGroups,
+} from "@/components/SyntaxHighlighting/Snippets/CodeImplementation";
 import Table, {
   TableBody,
   TableCell,
@@ -47,7 +51,6 @@ import MultivariateFeatureCodeSnippet from "@/components/SyntaxHighlighting/Snip
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useAuth } from "@/services/auth";
 import track from "@/services/track";
-import SDKLanguageSelector from "./SDKConnections/SDKLanguageSelector";
 import {
   getPackageRepositoryName,
   languageMapping,
@@ -253,7 +256,7 @@ export default function CodeSnippetModal({
         connection={currentConnection}
         mutate={mutateConnections}
         goToNextStep={submit}
-        cta={"Finish"}
+        cta="Done"
         showModalClose={false}
       />
     );
@@ -263,37 +266,39 @@ export default function CodeSnippetModal({
   const hasLanguageChoice =
     currentConnection.languages.length > 1 || canPickConnection;
   const picker = (
-    <Flex gap="5" wrap="wrap" align="start">
+    <Flex gap="4" wrap="wrap" align="end">
       {canPickConnection ? (
-        <Box width="240px">
-          <SelectField
-            label="SDK Connection"
-            value={currentConnection.id}
-            onChange={setCurrentConnectionId}
-            options={connections.map((connection) => ({
-              label: connection.name,
-              value: connection.id,
-            }))}
-          />
-        </Box>
+        <Select
+          size="sm"
+          label="SDK Connection"
+          value={currentConnection.id}
+          setValue={setCurrentConnectionId}
+        >
+          {connections.map((connection) => (
+            <SelectItem key={connection.id} value={connection.id}>
+              {connection.name}
+            </SelectItem>
+          ))}
+        </Select>
       ) : null}
-      <Box flexGrow="1" minWidth="0">
-        <SDKLanguageSelector
-          value={[language]}
-          setValue={([language]) => {
-            const version =
-              (currentConnection?.languages?.length === 1 &&
-              currentConnection?.languages?.[0] === language
-                ? currentConnection?.sdkVersion
-                : undefined) ?? getLatestSDKVersion(language);
-            setLanguage(language);
-            setVersion(version);
-          }}
-          multiple={false}
-          includeOther={false}
-          limitLanguages={currentConnection.languages}
-        />
-      </Box>
+      <SDKLanguageSelect
+        label="Language"
+        value={language}
+        setValue={(language) => {
+          const version =
+            (currentConnection?.languages?.length === 1 &&
+            currentConnection?.languages?.[0] === language
+              ? currentConnection?.sdkVersion
+              : undefined) ?? getLatestSDKVersion(language);
+          setLanguage(language);
+          setVersion(version);
+        }}
+        groups={connectionLanguageGroups(
+          currentConnection.languages,
+          [],
+          "This SDK Connection",
+        )}
+      />
     </Flex>
   );
 

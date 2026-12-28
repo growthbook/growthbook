@@ -49,25 +49,41 @@ export default function StagedEditsBar({
         role="region"
         aria-label="Unsaved changes"
       >
-        <Flex align="center" gap="3">
-          {changes}
-          <Box flexGrow="1" />
-          {/* Set apart from the controls it sits beside, and read out when a save fails. */}
-          <Flex align="center" gap="3" mr="3" aria-live="polite">
-            {notes}
-          </Flex>
-          {target ? <Box mr="3">{target}</Box> : null}
-          <Button
-            variant="ghost"
-            color="gray"
-            disabled={saving}
-            onClick={onDiscard}
+        {/* The target and actions each take a row of their own once they'd squeeze the summary. */}
+        <Flex align="center" wrap="wrap" gapX="3" gapY="2">
+          <Flex
+            align="center"
+            wrap="wrap"
+            gapX="3"
+            gapY="1"
+            minWidth="0"
+            style={{ flex: "1 1 240px" }}
           >
-            Discard changes
-          </Button>
-          <Button disabled={saving || saveDisabled} onClick={onSave}>
-            {saving ? "Saving..." : "Save"}
-          </Button>
+            {changes}
+            <Box flexGrow="1" />
+            {/* Set apart from the controls it sits beside, and read out when a save fails. */}
+            <Flex align="center" gap="3" mr="3" aria-live="polite">
+              {notes}
+            </Flex>
+          </Flex>
+          {target ? (
+            <Box flexShrink="0" ml="auto" mr="3">
+              {target}
+            </Box>
+          ) : null}
+          <Flex align="center" gap="3" flexShrink="0" ml="auto">
+            <Button
+              variant="ghost"
+              color="gray"
+              disabled={saving}
+              onClick={onDiscard}
+            >
+              Discard changes
+            </Button>
+            <Button disabled={saving || saveDisabled} onClick={onSave}>
+              {saving ? "Saving..." : "Save"}
+            </Button>
+          </Flex>
         </Flex>
       </div>
     </>

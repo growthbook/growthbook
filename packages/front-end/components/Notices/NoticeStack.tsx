@@ -28,7 +28,7 @@ export default function NoticeStack({
 }) {
   const [upgrade, setUpgrade] = useState<Upgrade | null>(null);
   const [listOpen, setListOpen] = useState(false);
-  // Narrow headers share their first row with the menu and the AI Assistant
+  // Narrow headers share their row with the menu and the AI Assistant
   // button (TopNav.module.scss), so the notices collapse to one button.
   const narrow = useMediaQuery(`(max-width: ${NARROW_LAYOUT_BREAKPOINT_PX}px)`);
   const compact = compactWhenNarrow && narrow;

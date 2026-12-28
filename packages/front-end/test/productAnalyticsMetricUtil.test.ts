@@ -45,6 +45,18 @@ describe("toFetchKey", () => {
       toFetchKey(metricConfig(undefined, "user_id")),
     );
   });
+
+  it("treats auto as the granularity it resolves to for the range", () => {
+    const withGranularity = (dateGranularity: "auto" | "day") => ({
+      ...metricConfig(),
+      dimensions: [
+        { dimensionType: "date" as const, column: null, dateGranularity },
+      ],
+    });
+    expect(toFetchKey(withGranularity("auto"))).toEqual(
+      toFetchKey(withGranularity("day")),
+    );
+  });
 });
 
 function makeMetric(

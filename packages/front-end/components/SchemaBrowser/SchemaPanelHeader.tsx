@@ -1,6 +1,6 @@
 import { ReactNode } from "react";
 import { Box, Flex } from "@radix-ui/themes";
-import { PiArrowClockwise } from "react-icons/pi";
+import { PiArrowClockwise, PiArrowLeft } from "react-icons/pi";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import Text from "@/ui/Text";
 import TruncatedText from "@/ui/TruncatedText";
@@ -10,14 +10,28 @@ export default function SchemaPanelHeader({
   icon,
   title,
   actions,
+  onBack,
 }: {
   icon: ReactNode;
   title: string;
   actions?: ReactNode;
+  /** Shows a back button in place of the icon. */
+  onBack?: () => void;
 }) {
   return (
     <Flex align="center" gap="2" minHeight="var(--space-5)">
-      <Text color="text-low">{icon}</Text>
+      {onBack ? (
+        <SchemaIconButton
+          label="Back to tables"
+          tooltip="Back to tables"
+          color="gray"
+          onClick={onBack}
+        >
+          <PiArrowLeft />
+        </SchemaIconButton>
+      ) : (
+        <Text color="text-low">{icon}</Text>
+      )}
       <TruncatedText text={title} weight="semibold" />
       {actions ? (
         <Flex align="center" flexShrink="0" ml="auto">

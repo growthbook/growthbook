@@ -1,0 +1,32 @@
+.stickyHead {
+  background: var(--color-panel-solid);
+}
+
+// On a phone the card dissolves into the page, so what it holds (rule cards)
+// gets the page's width. Doubled to outrank .appbox and Radix's padding.
+@media (max-width: 767px) {
+  .bare.bare {
+    background: none;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+
+    .pad {
+      padding-inline: 0;
+    }
+
+    .stickyHead {
+      background: var(--page-bg);
+
+      // Its ground reaches the page's sides, so the rule cards' colored edges
+      // don't show beside it as they scroll under.
+      &::before {
+        content: "";
+        position: absolute;
+        inset: 0 calc(-1 * var(--page-padding));
+        z-index: -1;
+        background: var(--page-bg);
+      }
+    }
+  }
+}

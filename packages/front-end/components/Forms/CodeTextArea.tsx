@@ -324,6 +324,9 @@ export type Props = CodeTextAreaFieldProps & {
   // A value's editor: framed like the value's display, with quieter chrome (no
   // print margin, cursor line only while focused, scrollbars only on hover).
   matchValueDisplay?: boolean;
+  // Ace's print margin, the guide at the soft-wrap column. Off by default with
+  // matchValueDisplay.
+  printMargin?: boolean;
   // 1-based lines to highlight, marking what differs: from sibling values, or
   // from what a sparse value inherits.
   highlightLines?: number[];
@@ -431,6 +434,7 @@ export default function CodeTextArea({
   onRequestFullscreen,
   onEditorLoad,
   matchValueDisplay = false,
+  printMargin = !matchValueDisplay,
   highlightLines,
   lineMarks,
   actions,
@@ -828,7 +832,7 @@ export default function CodeTextArea({
                   {...heightProps}
                   setOptions={{
                     wrap: !hasLongLine(value),
-                    ...(matchValueDisplay ? { showPrintMargin: false } : {}),
+                    ...(printMargin ? {} : { showPrintMargin: false }),
                     ...(slimGutter ? { showFoldWidgets: false } : {}),
                     ...(language === "sql"
                       ? {

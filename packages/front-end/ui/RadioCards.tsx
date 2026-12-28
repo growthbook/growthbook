@@ -27,7 +27,8 @@ export type RadioOptions = {
 
 export type Props = {
   disabled?: boolean;
-  columns?: "1" | "2" | "3" | "4" | "5" | "6";
+  // Responsive, e.g. { initial: "2", sm: "3" }.
+  columns?: React.ComponentProps<typeof RadixRadioCards.Root>["columns"];
   width?: string;
   options: RadioOptions;
   align?: "start" | "center" | "end";

@@ -117,35 +117,31 @@ export function getBigNumberTilesHeight(tileCount: number): number {
   );
 }
 
-type BlockSizeConfig = Pick<
+export type BlockSizeConfig = Pick<
   Partial<ExplorationConfig>,
   "chartType" | "chartSettings" | "dataset"
 >;
 
-export function getBlockSizeBounds(
-  blockType: DashboardBlockType | string,
-  config?: BlockSizeConfig,
-): BlockSizeBounds {
-  const bounds =
-    DEFAULT_BLOCK_SIZE_BY_TYPE[blockType as DashboardBlockType] ??
-    DEFAULT_BLOCK_SIZE_BY_TYPE.markdown;
-  if (!isBigNumberTiles(config)) return bounds;
-  const tileCount = datasetHasValues(config?.dataset)
-    ? config.dataset.values.length
-    : 0;
-  return {
-    ...bounds,
-    h: getBigNumberTilesHeight(tileCount),
-    minH: BIG_NUMBER_TILES_MIN_H,
-  };
+/** How many Big Numbers tiles a config shows: one per dataset value. */
+export function getBigNumberTileCount(config?: BlockSizeConfig): number {
+  return datasetHasValues(config?.dataset) ? config.dataset.values.length : 0;
 }
 
 /** The size bounds for a block, including its chart type's and style's. */
 export function getBlockSizeBoundsForBlock(block: {
-  type: string;
+  type: DashboardBlockType | string;
   config?: BlockSizeConfig;
 }): BlockSizeBounds {
-  return getBlockSizeBounds(block.type, block.config);
+  const { type, config } = block;
+  const bounds =
+    DEFAULT_BLOCK_SIZE_BY_TYPE[type as DashboardBlockType] ??
+    DEFAULT_BLOCK_SIZE_BY_TYPE.markdown;
+  if (!isBigNumberTiles(config)) return bounds;
+  return {
+    ...bounds,
+    h: getBigNumberTilesHeight(getBigNumberTileCount(config)),
+    minH: BIG_NUMBER_TILES_MIN_H,
+  };
 }
 
 const baseBlockInterface = z

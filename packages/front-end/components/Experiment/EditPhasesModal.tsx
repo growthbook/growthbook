@@ -98,8 +98,8 @@ export default function EditPhasesModal({
       close={close}
       size="lg"
     >
-      <Box mb="2">
-        <Table className="table gbtable responsive-table" variant="ghost">
+      <Box mb="4">
+        <Table variant="list" roundedCorners scrollX stickyLastColumn>
           <TableHeader>
             <TableRow>
               <TableColumnHeader></TableColumnHeader>
@@ -117,7 +117,7 @@ export default function EditPhasesModal({
               <TableRow key={i}>
                 <TableCell>{i + 1}</TableCell>
                 <TableCell>{phase.name}</TableCell>
-                <TableCell>
+                <TableCell style={{ whiteSpace: "nowrap" }}>
                   <strong
                     title={`${datetime(phase.dateStarted ?? "", "UTC")} UTC`}
                   >
@@ -134,13 +134,17 @@ export default function EditPhasesModal({
                     {phase.dateEnded ? date(phase.dateEnded, "UTC") : "now"}
                   </strong>
                 </TableCell>
-                <TableCell>{phaseSummary(phase)}</TableCell>
+                <TableCell style={{ minWidth: 160 }}>
+                  {phaseSummary(phase)}
+                </TableCell>
                 {hasStoppedPhases ? (
                   <TableCell>
                     {phase.dateEnded ? (
                       phase.reason
                     ) : (
-                      <em className="text-muted">not applicable</em>
+                      <Text color="text-low" fontStyle="italic">
+                        not applicable
+                      </Text>
                     )}
                   </TableCell>
                 ) : null}

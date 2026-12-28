@@ -1,16 +1,13 @@
-// Each tile takes a quarter of the row; --tile-cols (the tile count, at most 4)
-// sets how many quarters the grid spans, so fewer tiles stay left-aligned.
-// Tiles are at least 12rem wide, so a narrow block fits fewer per row. The
-// 1px off the minimum keeps rounding from dropping a column.
+// The tiles share the full row: --tile-cols (the tile count, at most 4) sets
+// how many columns there are, so 2 tiles each take half. Tiles are at least
+// 12rem wide, so a narrow block fits fewer per row. The 1px off the minimum
+// keeps rounding from dropping a column.
 .grid {
   grid-template-columns: repeat(
     auto-fill,
     minmax(min(100%, max(12rem, calc(100% / var(--tile-cols) - 1px))), 1fr)
   );
-  width: max(
-    calc(var(--tile-cols) * 25%),
-    min(100%, calc(var(--tile-cols) * 12rem))
-  );
+  width: 100%;
   border: 1px solid var(--gray-a5);
   border-radius: var(--radius-3);
   overflow: hidden;

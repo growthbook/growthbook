@@ -331,6 +331,7 @@ export const postFeatureRevisionRuleAdd = createApiRequestHandler(
           inlineRampSchedule,
           rule.id,
           feature,
+          { rule },
         )
       : undefined;
     if (!resolvedRampAction && (schedule?.startDate || schedule?.endDate)) {

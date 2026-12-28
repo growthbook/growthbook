@@ -7,6 +7,12 @@ const router = express.Router();
 
 const uploadController = wrapController(uploadControllerRaw);
 
+// Paths end in an image extension, so CDNs would otherwise cache these authenticated responses.
+router.use((req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
+  next();
+});
+
 router.get("/signed-url/:path*", uploadController.getSignedImageToken);
 router.post(
   "/signed-url-for-upload",

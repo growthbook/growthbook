@@ -7,6 +7,7 @@ import {
   PRESET_DECISION_CRITERIA,
   PRESET_DECISION_CRITERIAS,
 } from "shared/enterprise";
+import Text from "@/ui/Text";
 import { useSettingsForm } from "@/components/GeneralSettings/SettingsFormProvider";
 import Checkbox from "@/ui/Checkbox";
 import Button from "@/ui/Button";
@@ -20,7 +21,7 @@ import DecisionCriteriaTable from "@/components/DecisionCriteria/DecisionCriteri
 import DecisionCriteriaModal from "@/components/DecisionCriteria/DecisionCriteriaModal";
 import useApi from "@/hooks/useApi";
 import { useUser } from "@/services/UserContext";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { useAuth } from "@/services/auth";
 
 const DecisionFrameworkSettings = () => {
@@ -68,13 +69,13 @@ const DecisionFrameworkSettings = () => {
       )}
 
       {criteriaToDelete && (
-        <Modal
+        <ModalStandard
           header="Delete Decision Criteria"
           trackingEventModalType="delete-decision-criteria"
           open={true}
           close={() => setCriteriaToDelete(undefined)}
           cta="Delete"
-          submitColor="danger"
+          ctaColor="red"
           submit={async () => {
             try {
               await apiCall<{ status: number; message?: string }>(
@@ -91,13 +92,11 @@ const DecisionFrameworkSettings = () => {
             }
           }}
         >
-          <div>
-            <p>
-              Are you sure you want to delete the <b>{criteriaToDelete.name}</b>{" "}
-              decision criteria?
-            </p>
-          </div>
-        </Modal>
+          <Text as="p" mb="0">
+            Are you sure you want to delete the <b>{criteriaToDelete.name}</b>{" "}
+            decision criteria?
+          </Text>
+        </ModalStandard>
       )}
       <Box>
         <DocLink useRadix={false} docSection={"experimentDecisionFramework"}>

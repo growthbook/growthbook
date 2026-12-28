@@ -198,6 +198,7 @@ describe("toSavedGroupWarehouseImportResponse", () => {
       "fileName",
       "id",
       "memberCount",
+      "runStarted",
       "savedGroupId",
       "source",
       "status",

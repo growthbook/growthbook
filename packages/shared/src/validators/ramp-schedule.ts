@@ -124,6 +124,28 @@ export type ApiRampMonitoringConfigInput = z.infer<
   typeof apiRampMonitoringConfigInput
 >;
 
+const identifierFromHashAttribute = z
+  .boolean()
+  .optional()
+  .describe(
+    "Analyze each rule by the identifier linked to its hash attribute. The stored assignment query and identifier are used when the link is missing or unclear.",
+  );
+
+export const rampTemplateMonitoringConfig = rampMonitoringConfig.extend({
+  identifierFromHashAttribute,
+});
+export type RampTemplateMonitoringConfig = z.infer<
+  typeof rampTemplateMonitoringConfig
+>;
+export const apiRampTemplateMonitoringConfig = apiRampMonitoringConfig.extend({
+  identifierFromHashAttribute,
+});
+export const apiRampTemplateMonitoringConfigInput =
+  apiRampMonitoringConfigInput.extend({ identifierFromHashAttribute });
+export type ApiRampTemplateMonitoringConfigInput = z.infer<
+  typeof apiRampTemplateMonitoringConfigInput
+>;
+
 export const rampStepAction = z.object({
   targetType: z.literal("feature-rule"),
   targetId: z.string(),
@@ -552,7 +574,7 @@ export const rampScheduleTemplateValidator = baseSchema.extend({
   endPatch: templateEndPatchValidator.optional(),
   official: z.boolean().optional(),
   lockdownConfig: lockdownConfigSchema.optional(),
-  monitoringConfig: rampMonitoringConfig.nullish(),
+  monitoringConfig: rampTemplateMonitoringConfig.nullish(),
   // Manual display/priority order within the org. Lower sorts first; the first
   // official template in this order is used as the editor default.
   order: z.number(),
@@ -622,7 +644,7 @@ export const apiRampScheduleTemplateValidator = namedSchema(
     steps: z.array(apiTemplateRampStep),
     endPatch: templateEndPatchValidator.optional(),
     official: z.boolean().optional(),
-    monitoringConfig: apiRampMonitoringConfig.nullish(),
+    monitoringConfig: apiRampTemplateMonitoringConfig.nullish(),
     lockdownConfig: lockdownConfigSchema.nullish(),
     order: z
       .number()

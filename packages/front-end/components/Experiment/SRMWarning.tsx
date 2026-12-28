@@ -1,10 +1,11 @@
 import { FC, useState } from "react";
 import { ExperimentReportVariation } from "shared/types/report";
 import { DEFAULT_SRM_THRESHOLD } from "shared/constants";
+import { Box, Flex } from "@radix-ui/themes";
 import { useUser } from "@/services/UserContext";
 import track from "@/services/track";
 import { pValueFormatter } from "@/services/experiments";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Link from "@/ui/Link";
@@ -80,23 +81,16 @@ const SRMWarning: FC<{
   return (
     <>
       {type === "with_modal" && (
-        <Modal
+        <ModalStandard
           trackingEventModalType="srm-warning"
           close={() => setOpen(false)}
           open={open}
-          header={
-            <div>
-              <h2>Sample Ratio Mismatch (SRM)</h2>
-              <p className="mb-0">
-                When actual traffic splits are significantly different from
-                expected, we raise an SRM issue.
-              </p>
-            </div>
-          }
+          header="Sample Ratio Mismatch (SRM)"
+          subheader="When actual traffic splits are significantly different from expected, we raise an SRM issue"
           closeCta="Close"
           size="lg"
         >
-          <div className="mx-2">
+          <Flex direction="column" gap="4">
             {srm >= srmThreshold ? (
               <>
                 <Callout status="info">{NOT_ENOUGH_EVIDENCE_MESSAGE}</Callout>
@@ -118,47 +112,53 @@ const SRMWarning: FC<{
                     srm={srm}
                   />
                 ) : null}
-                <p>Most common causes:</p>
-                <ul>
-                  <li>
-                    <b>Bucketing</b>
-                    <ul>
-                      <li>
-                        Broken event firing or conditional statements in SDK
-                        trackingCallback
-                      </li>
-                      <li>Mismatch between SDK attribute and data ID</li>
-                    </ul>
-                  </li>
-                  <li>
-                    <b>Analysis</b>
-                    <ul>
-                      <li>Activation Metric influenced by variations</li>
-                      <li>Broken filtering (e.g. bot removal)</li>
-                      <li>Missing data in data warehouse</li>
-                    </ul>
-                  </li>
-                  <li>
-                    <b>Experiment Changes</b>
-                    <ul>
-                      <li>New phase without re-randomizing (carryover bias)</li>
-                      <li>Certain targeting changes without re-randomizing </li>
-                    </ul>
-                  </li>
-                </ul>
-                <p>
-                  <a
-                    target="_blank"
-                    rel="noreferrer"
-                    href="https://docs.growthbook.io/kb/experiments/troubleshooting-experiments"
-                  >
-                    Read about troubleshooting experiments in our docs
-                  </a>
-                </p>
+                <Box>
+                  <p>Most common causes:</p>
+                  <ul>
+                    <li>
+                      <b>Bucketing</b>
+                      <ul>
+                        <li>
+                          Broken event firing or conditional statements in SDK
+                          trackingCallback
+                        </li>
+                        <li>Mismatch between SDK attribute and data ID</li>
+                      </ul>
+                    </li>
+                    <li>
+                      <b>Analysis</b>
+                      <ul>
+                        <li>Activation Metric influenced by variations</li>
+                        <li>Broken filtering (e.g. bot removal)</li>
+                        <li>Missing data in data warehouse</li>
+                      </ul>
+                    </li>
+                    <li>
+                      <b>Experiment Changes</b>
+                      <ul>
+                        <li>
+                          New phase without re-randomizing (carryover bias)
+                        </li>
+                        <li>
+                          Certain targeting changes without re-randomizing{" "}
+                        </li>
+                      </ul>
+                    </li>
+                  </ul>
+                  <p style={{ marginBottom: 0 }}>
+                    <a
+                      target="_blank"
+                      rel="noreferrer"
+                      href="https://docs.growthbook.io/kb/experiments/troubleshooting-experiments"
+                    >
+                      Read about troubleshooting experiments in our docs
+                    </a>
+                  </p>
+                </Box>
               </>
             )}
-          </div>
-        </Modal>
+          </Flex>
+        </ModalStandard>
       )}
 
       {healthy ? (

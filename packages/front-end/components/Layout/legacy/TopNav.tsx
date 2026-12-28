@@ -1,5 +1,4 @@
 import { FC, useMemo, useState } from "react";
-import { useForm } from "react-hook-form";
 import { FaBars } from "react-icons/fa";
 import {
   PiPlusBold,
@@ -33,13 +32,10 @@ import {
   showMultiOrgSelfSelector,
   usingSSO,
 } from "@/services/env";
-import { useCelebrationLocalStorage } from "@/hooks/useCelebration";
-import Modal from "@/components/Modal";
+import EditProfileModal from "@/components/Layout/EditProfileModal";
 import UserAvatar from "@/components/Avatar/UserAvatar";
 import ChangePasswordModal from "@/components/Auth/ChangePasswordModal";
-import Field from "@/components/Forms/Field";
 import OverflowText from "@/components/Experiment/TabbedPage/OverflowText";
-import Checkbox from "@/ui/Checkbox";
 import { useAppearanceUITheme } from "@/services/AppearanceUIThemeProvider";
 import NoticeStack from "@/components/Notices/NoticeStack";
 import useAccountPlanNotices from "@/components/Notices/useAccountPlanNotices";
@@ -66,8 +62,6 @@ const TopNav: FC<{
 }) => {
   const [editUserOpen, setEditUserOpen] = useState(false);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
-  const [enableCelebrations, setEnableCelebrations] =
-    useCelebrationLocalStorage();
   const [dropdownOpen, setDropdownOpen] = useState(false);
 
   const { breadcrumb } = usePageHead();
@@ -77,10 +71,9 @@ const TopNav: FC<{
     ...useKeyExpiryNotices(),
   ];
 
-  const { updateUser, name, email, organization, hasCommercialFeature } =
-    useUser();
+  const { name, email, organization, hasCommercialFeature } = useUser();
 
-  const { apiCall, logout, organizations, orgId, setOrgId } = useAuth();
+  const { logout, organizations, orgId, setOrgId } = useAuth();
 
   const hasApprovalFlows = hasCommercialFeature("require-approvals");
   // Lightweight count endpoint — avoids fetching every open revision document
@@ -109,24 +102,6 @@ const TopNav: FC<{
     togglePanel: toggleAgentPanel,
   } = useAgentPanel();
   const agentOpen = pageAssistant ? pageAssistant.open : panelOpen;
-
-  const form = useForm({
-    defaultValues: { name: name || "", enableCelebrations },
-  });
-
-  const onSubmitEditProfile = form.handleSubmit(async (value) => {
-    if (value.name !== name) {
-      await apiCall(`/user/name`, {
-        method: "PUT",
-        body: JSON.stringify({ name: value.name }),
-      });
-      updateUser();
-    }
-
-    if (value.enableCelebrations !== enableCelebrations) {
-      setEnableCelebrations(value.enableCelebrations);
-    }
-  });
 
   const activeIcon = useMemo(() => {
     switch (preferredTheme) {
@@ -442,22 +417,7 @@ const TopNav: FC<{
         <title>{pageTitle ? `${pageTitle} | GrowthBook` : "GrowthBook"}</title>
       </Head>
       {editUserOpen && (
-        <Modal
-          trackingEventModalType=""
-          close={() => setEditUserOpen(false)}
-          submit={onSubmitEditProfile}
-          header="Edit Profile"
-          open={true}
-        >
-          <Field size="legacy" label="Name" {...form.register("name")} />
-          <Checkbox
-            id="allowCelebration"
-            label="Allow celebration"
-            description="Show confetti celebrations randomly when you complete certain actions like launching an experiment."
-            value={form.watch("enableCelebrations")}
-            setValue={(v) => form.setValue("enableCelebrations", v)}
-          />
-        </Modal>
+        <EditProfileModal close={() => setEditUserOpen(false)} />
       )}
       {changePasswordOpen && (
         <ChangePasswordModal close={() => setChangePasswordOpen(false)} />

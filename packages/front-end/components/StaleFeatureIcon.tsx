@@ -8,7 +8,7 @@ import { Badge, Box, Flex } from "@radix-ui/themes";
 import Text from "@/ui/Text";
 import Button from "@/ui/Button";
 import { Popover } from "@/ui/Popover";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import ValueDisplay from "@/components/Features/ValueDisplay";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { FeatureHealthStateEntry } from "@/hooks/useFeatureHealthStates";
@@ -150,7 +150,7 @@ export default function StaleFeatureIcon({
           Stale detection off
         </Badge>
         {open && (
-          <Modal
+          <ModalStandard
             open={open}
             close={() => setOpen(false)}
             header="Stale Status"
@@ -158,7 +158,7 @@ export default function StaleFeatureIcon({
             closeCta="Close"
           >
             {neverStaleContent}
-          </Modal>
+          </ModalStandard>
         )}
       </>
     );
@@ -192,7 +192,7 @@ export default function StaleFeatureIcon({
           —
         </Badge>
         {open && (
-          <Modal
+          <ModalStandard
             open={open}
             close={() => setOpen(false)}
             header="Stale Status"
@@ -200,7 +200,7 @@ export default function StaleFeatureIcon({
             closeCta="Close"
           >
             {loadingContent}
-          </Modal>
+          </ModalStandard>
         )}
       </>
     );
@@ -444,7 +444,7 @@ export default function StaleFeatureIcon({
         {label}
       </Badge>
       {open && (
-        <Modal
+        <ModalStandard
           open={open}
           close={() => setOpen(false)}
           header="Stale Status"
@@ -453,7 +453,7 @@ export default function StaleFeatureIcon({
           size="lg"
         >
           {body}
-        </Modal>
+        </ModalStandard>
       )}
     </>
   );

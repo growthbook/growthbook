@@ -1,14 +1,7 @@
-import { IconButton } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import { PopulationDataInterface } from "shared/types/population-data";
 import { useEffect, useState } from "react";
-import { BsThreeDotsVertical } from "react-icons/bs";
-import {
-  ensureAndReturnPowerCalculationParams,
-  FullModalPowerCalculationParams,
-  isValidPowerCalculationParams,
-} from "shared/power";
 import Field from "@/components/Forms/Field";
-import Modal from "@/components/Modal";
 import {
   postPopulationData,
   setMetricDataFromPopulationData,
@@ -18,8 +11,13 @@ import { MetricParamsInput } from "@/components/PowerCalculation/PowerCalculatio
 import AsyncQueriesModal from "@/components/Queries/AsyncQueriesModal";
 import RunQueriesButton from "@/components/Queries/RunQueriesButton";
 import ViewAsyncQueriesButton from "@/components/Queries/ViewAsyncQueriesButton";
+import LabelWithHelp from "@/ui/LabelWithHelp";
 import Callout from "@/ui/Callout";
-import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
+import {
+  DropdownMenu,
+  DropdownMenuItem,
+  MoreMenuTrigger,
+} from "@/ui/DropdownMenu";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
@@ -42,36 +40,24 @@ const DataInput = ({
   const isUsersPerDayInvalid = usersPerWeek !== undefined && usersPerWeek <= 0;
 
   return (
-    <>
-      <div className="ml-2 mt-4">
-        <Field
-          size="legacy"
-          label={
-            <div>
-              <span className="font-weight-bold mr-1">
-                Estimated Users Per Week
-              </span>
-              <Tooltip
-                popperClassName="text-left"
-                body="Total users across all variations"
-                tipPosition="right"
-              />
-            </div>
-          }
-          type="number"
-          {...form.register("usersPerWeek", {
-            valueAsNumber: true,
-          })}
-          disabled={!metricsEditable}
-          className={isUsersPerDayInvalid ? "border border-danger" : undefined}
-          helpText={
-            isUsersPerDayInvalid ? (
-              <div className="text-danger">Must be greater than 0</div>
-            ) : undefined
-          }
-        />
-      </div>
-      <div className="ml-2">
+    <Flex direction="column" gap="4">
+      <Field
+        label={
+          <LabelWithHelp
+            label="Estimated Users Per Week"
+            help="Total users across all variations"
+          />
+        }
+        type="number"
+        {...form.register("usersPerWeek", {
+          // Empty is undefined, not NaN, which a remounted input would show.
+          setValueAs: (v: string) => (v === "" ? undefined : Number(v)),
+        })}
+        disabled={!metricsEditable}
+        containerStyle={{ marginBottom: 0 }}
+        error={isUsersPerDayInvalid ? "Must be greater than 0" : undefined}
+      />
+      <Flex direction="column" gap="3">
         {metricIds.map((metricId) => (
           <MetricParamsInput
             key={metricId}
@@ -81,8 +67,8 @@ const DataInput = ({
             disableValue={!metricsEditable}
           />
         ))}
-      </div>
-    </>
+      </Flex>
+    </Flex>
   );
 };
 
@@ -102,7 +88,6 @@ const ResetText = ({
       <Tooltip body="Reset to data values" usePortal={true} tipPosition="top">
         <a
           role="button"
-          className="ml-1 mb-0"
           onClick={() => {
             const savedData = form.getValues("savedData");
             let savedMetrics = {};
@@ -145,7 +130,6 @@ const ResetText = ({
   return (
     <a
       role="button"
-      className="ml-1 mb-0"
       onClick={() => {
         setMetricsEditable(true);
         form.setValue("customizedMetrics", true);
@@ -225,85 +209,75 @@ const PopulationDataQueryInput = ({
           close={() => setQueryModalOpen(false)}
         />
       ) : null}
-      <div className="ml-2 row align-items-center">
-        <div className="col-auto pl-0">
-          Compute metric values using last 8 weeks of data from{" "}
-          <strong>{form.watch("metricValuesData.sourceName")}</strong>.
-        </div>
-        <div style={{ flex: 1 }} />
-        <div className="col-auto">
-          {canRunPopulationQuery && (
-            <RunQueriesButton
-              icon="refresh"
-              cta={
-                populationData?.status === "success"
-                  ? "Refresh Data"
-                  : "Get Data"
-              }
-              mutate={mutate}
-              model={
-                populationData ?? {
-                  queries: [],
-                  runStarted: new Date(),
+      <Flex direction="column" gap="6">
+        <Flex direction="column" gap="2">
+          <Flex align="center" gap="3" wrap="wrap">
+            <Box flexGrow="1">
+              Compute metric values using last 8 weeks of data from{" "}
+              <strong>{form.watch("metricValuesData.sourceName")}</strong>.
+            </Box>
+            {canRunPopulationQuery && (
+              <RunQueriesButton
+                icon="refresh"
+                cta={
+                  populationData?.status === "success"
+                    ? "Refresh Data"
+                    : "Get Data"
                 }
-              }
-              cancelEndpoint={`/population-data/${populationData?.id}/cancel`}
-              onSubmit={async () => {
-                try {
-                  form.setValue("customizedMetrics", false);
-                  const res = await postPopulationData({
-                    form,
-                    apiCall,
-                    force: true,
-                  });
-                  form.setValue(
-                    "metricValuesData.populationId",
-                    res.populationData?.id,
-                  );
-                  setMetricsEditable(false);
-                  mutate();
-                } catch (e) {
-                  setError(e.message);
+                mutate={mutate}
+                model={
+                  populationData ?? {
+                    queries: [],
+                    runStarted: new Date(),
+                  }
                 }
+                cancelEndpoint={`/population-data/${populationData?.id}/cancel`}
+                onSubmit={async () => {
+                  try {
+                    form.setValue("customizedMetrics", false);
+                    const res = await postPopulationData({
+                      form,
+                      apiCall,
+                      force: true,
+                    });
+                    form.setValue(
+                      "metricValuesData.populationId",
+                      res.populationData?.id,
+                    );
+                    setMetricsEditable(false);
+                    mutate();
+                  } catch (e) {
+                    setError(e.message);
+                  }
+                }}
+              />
+            )}
+            <DropdownMenu
+              trigger={
+                <MoreMenuTrigger
+                  type="button"
+                  label="Population data actions"
+                />
+              }
+              open={dropdownOpen}
+              onOpenChange={(o) => {
+                setDropdownOpen(!!o);
               }}
-            />
-          )}
-        </div>
-        <div className="col-auto pl-0">
-          <DropdownMenu
-            trigger={
-              <IconButton
-                variant="ghost"
-                color="gray"
-                radius="full"
-                size="2"
-                highContrast
-              >
-                <BsThreeDotsVertical size={18} />
-              </IconButton>
-            }
-            open={dropdownOpen}
-            onOpenChange={(o) => {
-              setDropdownOpen(!!o);
-            }}
-            menuPlacement="end"
-          >
-            <DropdownMenuItem
-              onClick={() => {
-                setQueryModalOpen(true);
-                setDropdownOpen(false);
-              }}
-              disabled={!populationData?.queries?.length}
+              menuPlacement="end"
             >
-              View Queries
-            </DropdownMenuItem>
-          </DropdownMenu>
-        </div>
-      </div>
-      {populationData?.status === "error" || error ? (
-        <>
+              <DropdownMenuItem
+                onClick={() => {
+                  setQueryModalOpen(true);
+                  setDropdownOpen(false);
+                }}
+                disabled={!populationData?.queries?.length}
+              >
+                View Queries
+              </DropdownMenuItem>
+            </DropdownMenu>
+          </Flex>
           {populationData?.status === "error" ? (
-            <Callout status={"error"} mt={"2"}>
+            <Callout status="error">
               Queries failed. Investigate the issue, pick a different population
               and/or metric, or enter values manually.
               <br />
@@ -316,39 +290,39 @@ const PopulationDataQueryInput = ({
               />
             </Callout>
           ) : error ? (
-            <Callout status={"error"} mt={"2"}>
+            <Callout status="error">
               Error starting queries: Try a different population and/or metric
               or enter values manually.
               <br />
               {error}
             </Callout>
           ) : null}
-          <hr />
+        </Flex>
+        {populationData?.status === "error" || error ? (
           <DataInput
             form={form}
             engineType={engineType}
             metricsEditable={true}
           />
-        </>
-      ) : null}
-      {populationData?.status === "success" && (
-        <>
-          <hr />{" "}
-          <div className="ml-2 mb-2">
-            Metric values below pre-filled from query data.
-            <ResetText
+        ) : null}
+        {populationData?.status === "success" ? (
+          <Flex direction="column" gap="4">
+            <Box>
+              Metric values below pre-filled from query data.{" "}
+              <ResetText
+                form={form}
+                metricsEditable={metricsEditable}
+                setMetricsEditable={setMetricsEditable}
+              />
+            </Box>
+            <DataInput
               form={form}
+              engineType={engineType}
               metricsEditable={metricsEditable}
-              setMetricsEditable={setMetricsEditable}
             />
-          </div>
-          <DataInput
-            form={form}
-            engineType={engineType}
-            metricsEditable={metricsEditable}
-          />
-        </>
-      )}
+          </Flex>
+        ) : null}
+      </Flex>
     </>
   );
 };
@@ -365,18 +339,18 @@ const ExperimentDataInput = ({
   const [metricsEditable, setMetricsEditable] = useState<boolean>(!!error);
 
   return (
-    <>
-      <div className="ml-2 mb-2">
+    <Flex direction="column" gap="4">
+      <Box>
         Metric values below pre-filled from experiment:{" "}
-        <strong>{form.getValues("metricValuesData.sourceName")}.</strong>
+        <strong>{form.getValues("metricValuesData.sourceName")}.</strong>{" "}
         <ResetText
           form={form}
           metricsEditable={metricsEditable}
           setMetricsEditable={setMetricsEditable}
         />
-      </div>
+      </Box>
       {error ? (
-        <Callout status={"error"} mt={"2"}>
+        <Callout status="error">
           Error populating data: Try a different population and/or metric or
           enter values manually.
           <br />
@@ -388,21 +362,15 @@ const ExperimentDataInput = ({
         engineType={engineType}
         metricsEditable={metricsEditable}
       />
-    </>
+    </Flex>
   );
 };
 
 export const SetParamsStep = ({
   form,
-  close,
-  onBack,
-  onSubmit,
   engineType,
 }: {
   form: PowerCalculationForm;
-  close?: () => void;
-  onBack: () => void;
-  onSubmit: (_: FullModalPowerCalculationParams) => void;
   engineType: "bayesian" | "frequentist";
 }) => {
   const metricValuesSource = form.watch("metricValuesData.source");
@@ -426,43 +394,5 @@ export const SetParamsStep = ({
     case undefined:
       break;
   }
-  return (
-    <Modal
-      trackingEventModalType="power-calculation-set-params"
-      allowlistedTrackingEventProps={{
-        source: form.getValues("metricValuesData.source"),
-      }}
-      open
-      size="lg"
-      header="New Calculation"
-      close={close}
-      includeCloseCta={false}
-      cta="Submit"
-      secondaryCTA={
-        <button className="btn btn-link" onClick={onBack}>
-          &lt; Back
-        </button>
-      }
-      tertiaryCTA={
-        <button
-          disabled={
-            !isValidPowerCalculationParams(engineType, form.getValues())
-          }
-          className="btn btn-primary"
-          onClick={() =>
-            onSubmit(
-              ensureAndReturnPowerCalculationParams(
-                engineType,
-                form.getValues(),
-              ),
-            )
-          }
-        >
-          Submit
-        </button>
-      }
-    >
-      {inputModal}
-    </Modal>
-  );
+  return inputModal;
 };

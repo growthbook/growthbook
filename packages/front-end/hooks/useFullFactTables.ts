@@ -11,7 +11,7 @@ import { useDefinitions } from "@/services/DefinitionsContext";
 export default function useFullFactTables(ids: string[]) {
   const { getFactTableById } = useDefinitions();
   const unique = [...new Set(ids.filter(Boolean))].sort();
-  const { data } = useApi<{ factTables: FullFactTableColumns[] }>(
+  const { data, error } = useApi<{ factTables: FullFactTableColumns[] }>(
     `/fact-tables?ids=${unique.map(encodeURIComponent).join(",")}`,
     { shouldRun: () => unique.length > 0 },
   );
@@ -36,5 +36,10 @@ export default function useFullFactTables(ids: string[]) {
     [byId],
   );
 
-  return { getById, isLoadedFor };
+  // True once the request for the current ids has answered, even if it left
+  // some out or failed
+  const settled =
+    unique.length === 0 || data !== undefined || error !== undefined;
+
+  return { getById, isLoadedFor, settled };
 }

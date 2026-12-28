@@ -1,6 +1,10 @@
 import { AES, enc } from "crypto-js";
 import uniqid from "uniqid";
-import { isReadOnlySQL } from "shared/sql";
+import {
+  assertSafeReadOnlySQL,
+  getSqlStringRules,
+  MAX_USER_SQL_LENGTH,
+} from "shared/sql";
 import { getDimensionRequiredColumns } from "shared/experiments";
 import { DimensionInterface } from "shared/types/dimension";
 import {
@@ -334,19 +338,24 @@ export async function runFreeFormQuery(
     throw new Error("Permission denied");
   }
 
-  if (!isReadOnlySQL(query)) {
-    throw new Error("Only SELECT queries are allowed.");
-  }
-
   const integration = getSourceIntegrationObject(context, datasource);
+  const dialect = getIntegrationSqlDialect(integration);
 
   // The Mixpanel integration does not support test queries
-  if (!integration.getFreeFormQuery || !integration.runTestQuery) {
+  if (!dialect || !integration.getFreeFormQuery || !integration.runTestQuery) {
     throw new Error("Unable to test query.");
   }
 
   const sql = integration.getFreeFormQuery(query, limit);
   try {
+    // Check the query as written and as sent: limiting and formatting it
+    // rewrites the text
+    for (const text of [query, sql]) {
+      assertSafeReadOnlySQL(text, getSqlStringRules(dialect), {
+        allowMetadataStatements: true,
+        maxLength: MAX_USER_SQL_LENGTH,
+      });
+    }
     const { results, duration, columns } = await integration.runTestQuery(
       sql,
       ["timestamp"],

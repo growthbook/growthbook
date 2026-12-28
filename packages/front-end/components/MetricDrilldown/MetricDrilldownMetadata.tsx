@@ -45,7 +45,7 @@ export function MetricDrilldownMetadata({
   const lowerCappingSettings = getLowerCappingSettings(metric);
 
   return (
-    <Flex gap="4">
+    <Flex wrap="wrap" gapX="4" gapY="2">
       <Metadata
         label="Type"
         value={

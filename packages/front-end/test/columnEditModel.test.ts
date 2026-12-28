@@ -39,6 +39,7 @@ describe("getColumnEligibility", () => {
     expect(getColumnEligibility(factTable([uid]), uid)).toEqual({
       canFilter: false,
       canAutoSlice: false,
+      canHaveTopValues: false,
     });
   });
 
@@ -46,10 +47,19 @@ describe("getColumnEligibility", () => {
     expect(getColumnEligibility(factTable([]), column({}))).toEqual({
       canFilter: true,
       canAutoSlice: true,
+      canHaveTopValues: true,
     });
     expect(
       getColumnEligibility(factTable([]), column({ datatype: "number" })),
-    ).toEqual({ canFilter: false, canAutoSlice: false });
+    ).toEqual({
+      canFilter: false,
+      canAutoSlice: false,
+      canHaveTopValues: false,
+    });
+    expect(
+      getColumnEligibility(factTable([]), column({ datatype: "json" }))
+        .canHaveTopValues,
+    ).toBe(true);
   });
 });
 
@@ -112,6 +122,21 @@ describe("prepareColumnUpdate", () => {
     });
     expect(boolean.loadTopValues).toBe(false);
     expect(boolean.data.autoSlices).toEqual(["true", "false"]);
+  });
+
+  it("never loads top values for a column that turns them off", () => {
+    const country = column({});
+    const ip = column({ column: "ip", disableTopValues: true });
+    const table = factTable([country, ip]);
+    expect(
+      prepareColumnUpdate(table, country, {
+        isAutoSliceColumn: true,
+        disableTopValues: true,
+      }).loadTopValues,
+    ).toBe(false);
+    expect(
+      prepareColumnUpdate(table, ip, { isAutoSliceColumn: true }).loadTopValues,
+    ).toBe(false);
   });
 });
 

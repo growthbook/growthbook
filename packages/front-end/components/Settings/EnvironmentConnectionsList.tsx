@@ -1,63 +1,49 @@
 import { FC } from "react";
-import { Box, Flex } from "@radix-ui/themes";
-import { PiCaretRightFill } from "react-icons/pi";
-import Collapsible from "react-collapsible";
+import { Flex } from "@radix-ui/themes";
 import { SDKConnectionInterface } from "shared/types/sdk-connection";
-import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
-import Badge from "@/ui/Badge";
+import Table, {
+  TableBody,
+  TableCell,
+  TableColumnHeader,
+  TableHeader,
+  TableRow,
+} from "@/ui/Table";
+import SDKLanguageLogo from "@/components/Features/SDKConnections/SDKLanguageLogo";
 
-interface EnvironmentConnectionsListProps {
+const EnvironmentConnectionsList: FC<{
   connections: SDKConnectionInterface[];
-}
-
-const EnvironmentConnectionsList: FC<EnvironmentConnectionsListProps> = ({
-  connections = [],
-}) => {
-  if (connections.length === 0) return null;
-
-  return (
-    <Box>
-      <Flex
-        gap="2"
-        p="3"
-        mb="4"
-        align="start"
-        className="bg-highlight rounded"
-        direction="column"
-      >
-        <Collapsible
-          trigger={
-            <Flex align="center" gap="1">
-              <PiCaretRightFill className="chevron" />
-              <Heading as="h3" size="sm" mb="0">
-                SDK Connections
-              </Heading>
-              <Badge radius="full" label={connections.length.toString()} />
+}> = ({ connections }) => (
+  <Table variant="list" roundedCorners>
+    <TableHeader>
+      <TableRow>
+        <TableColumnHeader>Name</TableColumnHeader>
+        <TableColumnHeader>Language</TableColumnHeader>
+      </TableRow>
+    </TableHeader>
+    <TableBody>
+      {connections.map((c) => (
+        <TableRow key={c.id} align="start">
+          <TableCell>
+            <Link href={`/sdks/${c.id}`} target="_blank">
+              {c.name}
+            </Link>
+          </TableCell>
+          <TableCell>
+            <Flex wrap="wrap" gap="2">
+              {c.languages.map((language) => (
+                <SDKLanguageLogo
+                  key={language}
+                  language={language}
+                  hideExtra={true}
+                />
+              ))}
             </Flex>
-          }
-          open={true}
-          transitionTime={100}
-        >
-          <ul
-            style={{
-              margin: 0,
-              paddingLeft: "var(--space-4)",
-              marginTop: "var(--space-2)",
-            }}
-          >
-            {connections.map((c) => (
-              <li key={c.id}>
-                <Link href={`/sdks/${c.id}`} target="_blank">
-                  {c.name}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Collapsible>
-      </Flex>
-    </Box>
-  );
-};
+          </TableCell>
+        </TableRow>
+      ))}
+    </TableBody>
+  </Table>
+);
 
 export default EnvironmentConnectionsList;

@@ -123,7 +123,6 @@ export default function RevisionDropdown({
   triggerPlaceholder,
   triggerNumbered,
   context,
-  width,
   menuPlacement = "end",
   paginate = true,
   windowFromSelection = true,
@@ -144,8 +143,6 @@ export default function RevisionDropdown({
   // selected row has a title.
   triggerNumbered?: boolean;
   context?: "header";
-  // Overrides the header context's width.
-  width?: number;
   menuPlacement?: "start" | "center" | "end";
   // When false, all rows render with no "Show all" paging (the feature
   // drafts-only mode).
@@ -191,12 +188,10 @@ export default function RevisionDropdown({
     setOpen(false);
   };
 
-  const triggerWidth = width ?? (context === "header" ? 280 : "100%");
-
   // The menu's trigger renders as its child, taking the button's class and
   // handlers, so the hover details go inside it.
   const trigger = (
-    <Flex align="center" style={{ width: triggerWidth, overflow: "hidden" }}>
+    <Flex align="center" style={{ width: "100%", overflow: "hidden" }}>
       <DetailsOnHover
         // Open, the menu covers it; disabled, the lock's reason shows instead.
         details={open || disabled ? undefined : selectedRow?.details}

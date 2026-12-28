@@ -12,6 +12,12 @@
     opacity: 1;
     pointer-events: auto;
   }
+
+  // Touch screens have no hover, so it would never show.
+  @media (hover: none) {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
 // Radix's solid hover is one step (red-9 -> red-10), too subtle over a photo.
@@ -25,6 +31,7 @@
 
 .uploadTile {
   position: relative;
+  container-type: inline-size;
 }
 
 .uploadHint {
@@ -33,12 +40,21 @@
   left: 0;
   right: 0;
   text-align: center;
+  white-space: nowrap;
   color: var(--violet-11);
   opacity: 0;
   transition: opacity 100ms ease;
   pointer-events: none;
+
+  // A tile too narrow for it on one line keeps just the icon.
+  @container (max-width: 109px) {
+    display: none;
+  }
 }
 
-.uploadTile:hover .uploadHint {
-  opacity: 1;
+// A tap leaves a touch screen's hover stuck on.
+@media (hover: hover) {
+  .uploadTile:hover .uploadHint {
+    opacity: 1;
+  }
 }

@@ -9,6 +9,8 @@ import Table, {
 } from "@/ui/Table";
 import Text from "@/ui/Text";
 import { LABEL_WIDTH } from "@/components/Experiment/TabbedPage/SetupFieldRow";
+import useMediaQuery from "@/hooks/useMediaQuery";
+import { PHONE_QUERY } from "@/components/Layout/constants";
 
 // A diff's before and after halves, as the feature diff colours them.
 const DIFF_TINT = {
@@ -100,6 +102,9 @@ export default function ChangesTable({
   showDetails: boolean;
 }) {
   const shown = groups.filter((group) => group.rows.length || group.footer);
+  // Narrow, each label takes a line of its own over its two sides, so the
+  // sides get the full width.
+  const narrow = useMediaQuery(PHONE_QUERY);
   const side = (row: ChangesTableRow, which: keyof typeof DIFF_TINT) => (
     <DiffInset tint={row.changed ? DIFF_TINT[which] : undefined}>
       {row[which]}
@@ -118,17 +123,48 @@ export default function ChangesTable({
   // carries its rule.
   const row = (line: Line, ruledAbove: boolean, ruledBelow: boolean) => {
     const gap = rowGap(ruledAbove, ruledBelow);
+    const rule = ruledBelow
+      ? ({
+          "--table-row-box-shadow": "inset 0 -1px var(--gray-a5)",
+        } as CSSProperties)
+      : undefined;
+    if (narrow) {
+      const sides = line.before !== undefined || line.after !== undefined;
+      return [
+        <TableRow key={line.key} style={sides ? undefined : rule}>
+          <TableCell
+            colSpan={2}
+            style={{
+              paddingLeft: 0,
+              paddingTop: gap.paddingTop,
+              paddingBottom: sides ? "var(--space-1)" : gap.paddingBottom,
+            }}
+          >
+            {line.label}
+          </TableCell>
+        </TableRow>,
+        sides ? (
+          <TableRow key={`${line.key}.sides`} style={rule}>
+            <TableCell
+              style={{
+                paddingLeft: 0,
+                paddingTop: 0,
+                paddingBottom: gap.paddingBottom,
+              }}
+            >
+              {line.before}
+            </TableCell>
+            <TableCell
+              style={{ paddingTop: 0, paddingBottom: gap.paddingBottom }}
+            >
+              {line.after}
+            </TableCell>
+          </TableRow>
+        ) : null,
+      ];
+    }
     return (
-      <TableRow
-        key={line.key}
-        style={
-          ruledBelow
-            ? ({
-                "--table-row-box-shadow": "inset 0 -1px var(--gray-a5)",
-              } as CSSProperties)
-            : undefined
-        }
-      >
+      <TableRow key={line.key} style={rule}>
         {/* Flush, so the labels line up with the page's other rows. */}
         <TableCell style={{ width: LABEL_WIDTH, paddingLeft: 0, ...gap }}>
           {line.label}
@@ -143,13 +179,16 @@ export default function ChangesTable({
     <Table variant="ghost" layout="fixed">
       <TableHeader>
         <TableRow style={{ verticalAlign: "middle" }}>
-          <TableColumnHeader style={{ width: LABEL_WIDTH, paddingLeft: 0 }} />
-          <TableColumnHeader>
+          {narrow ? null : (
+            <TableColumnHeader style={{ width: LABEL_WIDTH, paddingLeft: 0 }} />
+          )}
+          <TableColumnHeader style={narrow ? { paddingLeft: 0 } : undefined}>
             <DiffInset>
               <ColumnLabel>{before}</ColumnLabel>
             </DiffInset>
           </TableColumnHeader>
-          <TableColumnHeader style={AFTER_COLUMN}>
+          {/* Narrow, the labels span both sides, so no rule divides them. */}
+          <TableColumnHeader style={narrow ? undefined : AFTER_COLUMN}>
             <DiffInset>
               <ColumnLabel>{after}</ColumnLabel>
             </DiffInset>

@@ -9,8 +9,8 @@ import SDKLanguageLogo, {
   LanguageFilter,
   getLanguagesByFilter,
   languageMapping,
+  LANGUAGE_FILTER_LABELS,
 } from "@/components/Features/SDKConnections/SDKLanguageLogo";
-import { LANGUAGE_FILTER_LABELS } from "@/components/Features/SDKConnections/SDKLanguageSelector";
 import {
   EnvironmentField,
   PrerequisitesField,

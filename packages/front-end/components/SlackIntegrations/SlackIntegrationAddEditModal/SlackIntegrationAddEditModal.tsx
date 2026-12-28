@@ -3,6 +3,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { TagInterface } from "shared/types/tag";
 import { isEventWebhookWildcard } from "shared/validators";
+import { Box, Flex } from "@radix-ui/themes";
 import {
   eventWebHookEventOptions,
   notificationEventNames,
@@ -11,7 +12,11 @@ import {
   SlackIntegrationEditParams,
   SlackIntegrationModalMode,
 } from "@/components/SlackIntegrations/slack-integrations-utils";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
+import { StopSubmit } from "@/ui/Modal/StopSubmit";
+import Callout from "@/ui/Callout";
+import Text from "@/ui/Text";
 import TagsInput from "@/components/Tags/TagsInput";
 import Field from "@/components/Forms/Field";
 import MultiSelectField from "@/ui/MultiSelectField";
@@ -48,9 +53,11 @@ export const SlackIntegrationAddEditModal: FC<
     defaultValues: mode.data,
   });
 
-  const handleSubmit = form.handleSubmit(async (values) => {
-    onUpdate(mode.id, values);
-  });
+  // The caller closes the modal once the update succeeds.
+  const handleSubmit = async () => {
+    await validatedSubmit(form, (values) => onUpdate(mode.id, values))();
+    throw new StopSubmit();
+  };
 
   const handleFormValidation = useCallback(() => {
     const formValues = form.getValues();
@@ -83,157 +90,161 @@ export const SlackIntegrationAddEditModal: FC<
 
   if (!isOpen) return null;
 
+  const flush = { marginBottom: 0 };
   return (
-    <Modal
+    <ModalStandard
       trackingEventModalType=""
       header="Edit Slack integration"
       cta="Save"
       close={onClose}
       open={isOpen}
-      autoCloseOnSubmit={false}
       submit={handleSubmit}
-      // @ts-expect-error TS(2322) If you come across this, please fix it!: Type 'string | null' is not assignable to type 'st... Remove this comment to see the full error message
-      error={error}
       ctaEnabled={ctaEnabled}
     >
-      <p>
-        Create an app in Slack and add the information here. For help, please{" "}
-        <a
-          target="_blank"
-          rel="noreferrer noopener"
-          href="https://docs.growthbook.io/integrations/slack"
-        >
-          see the documentation
-        </a>
-        .
-      </p>
-      <Field
-        size="legacy"
-        label="Name"
-        placeholder="My Slack integration"
-        autoComplete="off"
-        required
-        {...form.register("name")}
-        onChange={(evt) => {
-          form.setValue("name", evt.target.value);
-          handleFormValidation();
-        }}
-      />
+      <Flex direction="column" gap="4">
+        {error ? <Callout status="error">{error}</Callout> : null}
+        <Text as="p" mb="0">
+          Create an app in Slack and add the information here. For help, please{" "}
+          <a
+            target="_blank"
+            rel="noreferrer noopener"
+            href="https://docs.growthbook.io/integrations/slack"
+          >
+            see the documentation
+          </a>
+          .
+        </Text>
+        <Field
+          containerStyle={flush}
+          label="Name"
+          placeholder="My Slack integration"
+          autoComplete="off"
+          required
+          {...form.register("name")}
+          onChange={(evt) => {
+            form.setValue("name", evt.target.value);
+            handleFormValidation();
+          }}
+        />
 
-      <Field
-        size="legacy"
-        label="Description"
-        placeholder="(optional description)"
-        autoComplete="off"
-        {...form.register("description")}
-        onChange={(evt) => {
-          form.setValue("description", evt.target.value);
-          handleFormValidation();
-        }}
-      />
+        <Field
+          containerStyle={flush}
+          label="Description"
+          placeholder="(optional description)"
+          autoComplete="off"
+          {...form.register("description")}
+          onChange={(evt) => {
+            form.setValue("description", evt.target.value);
+            handleFormValidation();
+          }}
+        />
 
-      <MultiSelectField
-        legacyHeight
-        label="Event filters"
-        helpText="Only receive notifications for matching events."
-        value={form.watch("events")}
-        options={eventWebHookEventOptions.flatMap(({ options }) =>
-          options.map((opt) => ({ label: opt.label, value: opt.value })),
-        )}
-        onChange={(value: string[]) => {
-          form.setValue("events", value);
-          handleFormValidation();
-        }}
-      />
+        <MultiSelectField
+          containerStyle={flush}
+          legacyHeight
+          label="Event filters"
+          helpText="Only receive notifications for matching events."
+          value={form.watch("events")}
+          options={eventWebHookEventOptions.flatMap(({ options }) =>
+            options.map((opt) => ({ label: opt.label, value: opt.value })),
+          )}
+          onChange={(value: string[]) => {
+            form.setValue("events", value);
+            handleFormValidation();
+          }}
+        />
 
-      <Field
-        size="legacy"
-        label="Slack App ID"
-        autoComplete="off"
-        helpText="Copy the Slack App ID from the app's Basic Information page"
-        required
-        {...form.register("slackAppId")}
-        onChange={(evt) => {
-          form.setValue("slackAppId", evt.target.value);
-          handleFormValidation();
-        }}
-      />
+        <Field
+          containerStyle={flush}
+          label="Slack App ID"
+          autoComplete="off"
+          helpText="Copy the Slack App ID from the app's Basic Information page"
+          required
+          {...form.register("slackAppId")}
+          onChange={(evt) => {
+            form.setValue("slackAppId", evt.target.value);
+            handleFormValidation();
+          }}
+        />
 
-      <Field
-        size="legacy"
-        label="Slack App Incoming Webhook URL"
-        autoComplete="off"
-        helpText="Copy the Incoming Webhook URL for your Slack App. This can be found on the Incoming Webhooks page under Features for your Slack app configuration"
-        required
-        {...form.register("slackIncomingWebHook")}
-        onChange={(evt) => {
-          form.setValue("slackIncomingWebHook", evt.target.value);
-          handleFormValidation();
-        }}
-      />
+        <Field
+          containerStyle={flush}
+          label="Slack App Incoming Webhook URL"
+          autoComplete="off"
+          helpText="Copy the Incoming Webhook URL for your Slack App. This can be found on the Incoming Webhooks page under Features for your Slack app configuration"
+          required
+          {...form.register("slackIncomingWebHook")}
+          onChange={(evt) => {
+            form.setValue("slackIncomingWebHook", evt.target.value);
+            handleFormValidation();
+          }}
+        />
 
-      <Field
-        size="legacy"
-        label="Slack Signing Key"
-        autoComplete="off"
-        required
-        helpText="Copy the signing key from the app's Basic Information page"
-        {...form.register("slackSigningKey")}
-        onChange={(evt) => {
-          form.setValue("slackSigningKey", evt.target.value);
-          handleFormValidation();
-        }}
-      />
+        <Field
+          containerStyle={flush}
+          label="Slack Signing Key"
+          autoComplete="off"
+          required
+          helpText="Copy the signing key from the app's Basic Information page"
+          {...form.register("slackSigningKey")}
+          onChange={(evt) => {
+            form.setValue("slackSigningKey", evt.target.value);
+            handleFormValidation();
+          }}
+        />
 
-      <MultiSelectField
-        legacyHeight
-        label="Environment filters"
-        helpText="Only receive notifications for matching environments."
-        value={form.watch("environments")}
-        options={environments.map((env) => ({
-          label: env,
-          value: env,
-        }))}
-        onChange={(value: string[]) => {
-          form.setValue("environments", value);
-          handleFormValidation();
-        }}
-      />
+        <MultiSelectField
+          containerStyle={flush}
+          legacyHeight
+          label="Environment filters"
+          helpText="Only receive notifications for matching environments."
+          value={form.watch("environments")}
+          options={environments.map((env) => ({
+            label: env,
+            value: env,
+          }))}
+          onChange={(value: string[]) => {
+            form.setValue("environments", value);
+            handleFormValidation();
+          }}
+        />
 
-      <MultiSelectField
-        legacyHeight
-        label="Project filters"
-        helpText="Only receive notifications for matching projects."
-        value={form.watch("projects")}
-        options={projects.map(({ name, id }) => ({
-          label: name,
-          value: id,
-        }))}
-        onChange={(value: string[]) => {
-          form.setValue("projects", value);
-          handleFormValidation();
-        }}
-      />
+        <MultiSelectField
+          containerStyle={flush}
+          legacyHeight
+          label="Project filters"
+          helpText="Only receive notifications for matching projects."
+          value={form.watch("projects")}
+          options={projects.map(({ name, id }) => ({
+            label: name,
+            value: id,
+          }))}
+          onChange={(value: string[]) => {
+            form.setValue("projects", value);
+            handleFormValidation();
+          }}
+        />
 
-      <div className="form-group">
-        <label className="d-block">Tag filters</label>
-        <div className="mt-1">
-          <TagsInput
-            tagOptions={tagOptions}
-            value={form.watch("tags")}
-            onChange={(selected: string[]) => {
-              form.setValue(
-                "tags",
-                selected.map((item) => item),
-              );
-              handleFormValidation();
-            }}
-          />
-          <small className="text-muted">
-            Only receive notifications for matching tags.
-          </small>
-        </div>
-      </div>
-    </Modal>
+        <Box>
+          <label>Tag filters</label>
+          <div>
+            <TagsInput
+              tagOptions={tagOptions}
+              value={form.watch("tags")}
+              onChange={(selected: string[]) => {
+                form.setValue(
+                  "tags",
+                  selected.map((item) => item),
+                );
+                handleFormValidation();
+              }}
+            />
+            <small className="text-muted">
+              Only receive notifications for matching tags.
+            </small>
+          </div>
+        </Box>
+      </Flex>
+    </ModalStandard>
   );
 };

@@ -7,13 +7,9 @@ import type { UpdateProps } from "shared/types/base-model";
 import type { Context } from "back-end/src/models/BaseModel";
 import { deleteStagedFile } from "back-end/src/services/remoteSavedGroups";
 
-// Warehouses without streamQuery hold the whole result in memory, so their
-// imports are capped low.
-export const MAX_IN_MEMORY_IMPORT_MEMBERS = 10_000;
-
-// Imports streamed to storage stop at whichever limit comes first. The byte
-// limit is the export's own: CSV uploads keep REMOTE_SAVED_GROUP_MAX_UPLOAD_MB.
-export const MAX_STREAMED_IMPORT_MEMBERS = 10_000_000;
+// Imports streamed to storage stop at whichever limit comes first: this or
+// the member limit in shared/saved-group-warehouse-imports. The byte limit is
+// the export's own: CSV uploads keep REMOTE_SAVED_GROUP_MAX_UPLOAD_MB.
 export const MAX_STREAMED_IMPORT_BYTES = 500 * 1024 * 1024;
 
 // Ids are cast to text in SQL, and SQL Server's cast (varchar(256)) silently
@@ -97,6 +93,7 @@ export function toSavedGroupWarehouseImportResponse(
       dateEnd: source.dateEnd,
     },
     fileName: warehouseImport.fileName,
+    runStarted: warehouseImport.runStarted,
     status: warehouseImport.status,
     error: warehouseImport.error,
     memberCount: warehouseImport.memberCount,
@@ -141,6 +138,7 @@ export function logUnrecordedImportVersion(
 }
 
 type ImportEndDetails = {
+  outcome?: "timeLimit";
   datasourceType?: string;
   bytes?: number;
 };
@@ -165,7 +163,9 @@ export async function endImport(
   if (updates.status === "error") {
     await deleteStagedFile(warehouseImport.stagingKey);
   }
-  if (ended) logImportEnded(context, ended, updates.status, details);
+  if (ended) {
+    logImportEnded(context, ended, details.outcome ?? updates.status, details);
+  }
   return ended;
 }
 
@@ -189,12 +189,13 @@ export function logImportRefused(
 
 /**
  * One line per import when it ends, so we can see how often imports are
- * refused, killed (expired) or slow, and how much they move.
+ * refused, killed (expired), stopped at the time limit or slow, and how much
+ * they move.
  */
 export function logImportEnded(
   context: Context,
   warehouseImport: SavedGroupWarehouseImportInterface,
-  outcome: "success" | "error" | "expired",
+  outcome: "success" | "error" | "expired" | "timeLimit",
   details: ImportEndDetails = {},
 ): void {
   context.logger.info(

@@ -773,7 +773,11 @@
                   "api/dimensions/operation/postDimension",
                   "api/dimensions/operation/getDimension",
                   "api/dimensions/operation/updateDimension",
-                  "api/dimensions/operation/deleteDimension"
+                  "api/dimensions/operation/deleteDimension",
+                  "api/dimensions/operation/getDataSourceDimensionSettings",
+                  "api/dimensions/operation/postDataSourceDimensionSettings",
+                  "api/dimensions/operation/postTopValuesRefresh",
+                  "api/dimensions/operation/getTopValuesRun"
                 ]
               },
               {
@@ -1359,6 +1363,7 @@
               "api/DataSource_model",
               "api/DatabricksConnection_model",
               "api/Dimension_model",
+              "api/DimensionSettings_model",
               "api/Environment_model",
               "api/Event_model",
               "api/EventUser_model",
@@ -1458,6 +1463,7 @@
               "api/Targeting Rule_model",
               "api/TargetingReviewRule_model",
               "api/Team_model",
+              "api/TopValuesRun_model",
               "api/VerticaConnection_model",
               "api/VisualChange_model",
               "api/VisualChangeset_model",

@@ -90,6 +90,7 @@ export default function FactTableTabContent() {
             </Text>
             <SelectField
               size="legacy"
+              aria-label="Value type"
               value={v.valueType}
               onChange={(val) =>
                 updateValueInDataset(idx, {

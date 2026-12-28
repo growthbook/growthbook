@@ -12,8 +12,7 @@ import Text from "@/ui/Text";
 // converting units, so a mean's total is its own option.
 type OptionKey = ShowAs | "event_totals";
 
-// Each option's name, and how it calculates its value. "Per unit" and "Per
-// Population member" differ only in who counts, which their labels don't say.
+// Each option's name, and how it calculates its value.
 const getOptionText = (
   unit: string | null,
 ): Record<OptionKey, { label: string; description: string }> => ({

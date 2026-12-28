@@ -88,3 +88,11 @@
     pointer-events: auto;
   }
 }
+
+// Touch screens have no hover, so it would never show.
+@media (hover: none) {
+  .hide {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}

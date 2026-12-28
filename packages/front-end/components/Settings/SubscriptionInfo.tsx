@@ -11,7 +11,7 @@ import { useCanShowPaymentInfo } from "@/enterprise/components/Billing/PaymentIn
 import Callout from "@/ui/Callout";
 import Button from "@/ui/Button";
 import Link from "@/ui/Link";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import UpgradeModal from "./UpgradeModal";
 import UpdateOrbSubscriptionModal from "./UpdateOrbSubscriptionModal";
 import {
@@ -290,9 +290,9 @@ export default function SubscriptionInfo() {
         />
       )}
       {showCancellationSurveyModal && (
-        <Modal
+        <ModalStandard
           open={true}
-          header={null}
+          header="How can we improve?"
           trackingEventModalType="cancellation-survey"
           close={() => setShowCancellationSurveyModal(false)}
           submit={async () => {
@@ -303,52 +303,44 @@ export default function SubscriptionInfo() {
             }
 
             window.open(surveyUrl.toString(), "_blank");
-            setShowCancellationSurveyModal(false);
           }}
           cta="Share Feedback"
           closeCta="No thanks"
-          showHeaderCloseButton={false}
         >
-          <Box mr="5">
-            <Text as="p" size="3" weight="medium">
-              How can we improve?
-            </Text>
-            <Text as="span">
-              Can you spare 30 seconds to let us know what we can do better?
-            </Text>
-          </Box>
-        </Modal>
+          <Text as="div">
+            Can you spare 30 seconds to let us know what we can do better?
+          </Text>
+        </ModalStandard>
       )}
       {cancelSubscriptionModal && (
-        <Modal
+        <ModalStandard
           open={true}
           header="Are you sure you want to cancel?"
           trackingEventModalType="cancel-subscription"
           close={() => setCancelSubscriptionModal(false)}
           cta="Yes, Cancel Subscription"
           closeCta="Keep Subscription"
-          submitColor="danger"
+          ctaColor="red"
           submit={async () => {
             await apiCall("/subscription/cancel", { method: "POST" });
             await refreshOrganizationAfterCancellation();
-            setCancelSubscriptionModal(false);
             setShowCancellationSurveyModal(true);
           }}
         >
-          <>
-            <p>
+          <Flex direction="column" gap="4">
+            <Text as="div">
               If you cancel, you will continue to have access to your
               <strong> {planNameFromAccountPlan(accountPlan)} Plan </strong>
               features until your current billing period ends on{" "}
               {subscription?.nextBillDate}.
-            </p>
+            </Text>
             <Callout status="warning">
               You account can still accrue CDN usage charges. If you&apos;d like
               to prevent that, you can remove Growthbook SDK from your code
               base.
             </Callout>
-          </>
-        </Modal>
+          </Flex>
+        </ModalStandard>
       )}
       {updateOrbSubscriptionModal && (
         <StripeProvider>

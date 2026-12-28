@@ -3,14 +3,14 @@ import {
   SavedGroupWithoutValues,
 } from "shared/types/saved-group";
 import { isEmpty } from "lodash";
-import { Text } from "@radix-ui/themes";
+import { Flex, Text } from "@radix-ui/themes";
 import {
   totalSavedGroupReferences,
   useSavedGroupReferences,
 } from "@/hooks/useSavedGroupReferences";
 import Callout from "@/ui/Callout";
 import LoadingSpinner from "@/components/LoadingSpinner";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import OverflowText from "@/components/Experiment/TabbedPage/OverflowText";
 import SavedGroupReferencesList from "./SavedGroupReferencesList";
 
@@ -43,7 +43,7 @@ export default function SavedGroupDeleteModal({
   const canDelete = !loading && !hasReferences;
 
   return (
-    <Modal
+    <ModalStandard
       trackingEventModalType=""
       header={
         <OverflowText maxWidth={400}>
@@ -53,11 +53,8 @@ export default function SavedGroupDeleteModal({
       close={close}
       open={true}
       cta="Delete"
-      submitColor="danger"
-      submit={async () => {
-        await onDelete();
-        close();
-      }}
+      ctaColor="red"
+      submit={onDelete}
       ctaEnabled={canDelete}
     >
       {loading ? (
@@ -65,8 +62,8 @@ export default function SavedGroupDeleteModal({
           <LoadingSpinner /> Checking Saved Group references...
         </Text>
       ) : hasReferences ? (
-        <>
-          <Callout status="error" mb="4">
+        <Flex direction="column" gap="4">
+          <Callout status="error">
             <Text as="p" weight="bold" mb="2">
               Cannot delete Saved Group
             </Text>
@@ -83,10 +80,12 @@ export default function SavedGroupDeleteModal({
             interleavings={referencingInterleavings}
             savedGroups={referencingSavedGroups}
           />
-        </>
+        </Flex>
       ) : (
-        <p>Are you sure? This action cannot be undone.</p>
+        <Text as="p" mb="0">
+          Are you sure? This action cannot be undone.
+        </Text>
       )}
-    </Modal>
+    </ModalStandard>
   );
 }

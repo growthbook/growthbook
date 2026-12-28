@@ -7,12 +7,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { Box, Flex, Grid, IconButton, Separator } from "@radix-ui/themes";
+import { Box, Flex, Grid, Separator } from "@radix-ui/themes";
 import {
   PiArrowClockwise,
   PiCheck,
   PiCheckBold,
-  PiQuestion,
   PiXBold,
 } from "react-icons/pi";
 import isEqual from "lodash/isEqual";
@@ -59,6 +58,7 @@ import {
 import track from "@/services/track";
 import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
+import LabelWithHelp from "@/ui/LabelWithHelp";
 import Callout from "@/ui/Callout";
 import Checkbox from "@/ui/Checkbox";
 import Frame from "@/ui/Frame";
@@ -67,7 +67,6 @@ import { Select, SelectItem } from "@/ui/Select";
 import SelectField from "@/components/Forms/SelectField";
 import Text from "@/ui/Text";
 import TextField from "@/ui/TextField";
-import Tooltip from "@/ui/Tooltip";
 import { useEventForwarderAccessTest } from "@/components/Settings/useEventForwarderAccessTest";
 import { KeyPairGenerator } from "@/components/Settings/SnowflakeForm";
 import { buildEventForwarderConnectDraft } from "./buildEventForwarderConnectDraft";
@@ -823,9 +822,6 @@ export default function ConnectDataSourceLayout({
     if (needsEventForwarderEnvironment) {
       return "Select an environment to continue";
     }
-    if (existing && !dirty) {
-      return "No changes to save";
-    }
     return "";
   })();
 
@@ -1261,25 +1257,12 @@ export default function ConnectDataSourceLayout({
                 regionChoiceRequired &&
                 sinkType ? (
                   <Box>
-                    <Flex align="center" gap="1" mb="1">
-                      <Text as="div" weight="semibold">
-                        Warehouse region
-                      </Text>
-                      <Tooltip
-                        content={warehouseRegionHelp(sinkType)}
-                        maxWidth="280px"
-                      >
-                        <IconButton
-                          type="button"
-                          variant="ghost"
-                          color="gray"
-                          size="1"
-                          aria-label="How to find your warehouse region"
-                        >
-                          <PiQuestion />
-                        </IconButton>
-                      </Tooltip>
-                    </Flex>
+                    <Text as="div" weight="semibold" mb="1">
+                      <LabelWithHelp
+                        label="Warehouse region"
+                        help={warehouseRegionHelp(sinkType)}
+                      />
+                    </Text>
                     <Text as="p" size="sm" color="text-mid" mb="2">
                       {detectedWarehouseRegionId && manualWarehouseRegionId
                         ? "We detected your warehouse region. Confirm it below or choose a different region. "

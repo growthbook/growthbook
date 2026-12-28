@@ -3,6 +3,7 @@ import {
   ProductAnalyticsExploration,
   ProductAnalyticsResult,
   ResolvedExplorationPopulation,
+  isExperimentExposurePopulation,
 } from "shared/validators";
 import { FactMetricInterface, FactTableMap } from "shared/types/fact-table";
 import { Queries, QueryStatus } from "shared/types/query";
@@ -97,6 +98,9 @@ export class ProductAnalyticsExplorationQueryRunner extends QueryRunner<
     );
     return {
       rows: resp.rows,
+      ...(isExperimentExposurePopulation(this.population)
+        ? { populationPhase: this.population.phase }
+        : {}),
     };
   }
   async getLatestModel(): Promise<ProductAnalyticsExploration> {

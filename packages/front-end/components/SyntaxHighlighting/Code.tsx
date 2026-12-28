@@ -48,11 +48,31 @@ export type Language =
   | "protobuf"
   | "rust";
 
-const LanguageDisplay: Record<string, string> = {
-  sh: "Terminal",
-  bash: "Terminal",
-  tsx: "JSX",
+const LanguageDisplay: Record<Language, string> = {
   none: "Code",
+  bash: "Terminal",
+  sh: "Terminal",
+  sql: "SQL",
+  ruby: "Ruby",
+  json: "JSON",
+  javascript: "JavaScript",
+  typescript: "TypeScript",
+  tsx: "JSX",
+  html: "HTML",
+  css: "CSS",
+  php: "PHP",
+  python: "Python",
+  swift: "Swift",
+  go: "Go",
+  yml: "YAML",
+  kotlin: "Kotlin",
+  xml: "XML",
+  dart: "Dart",
+  csharp: "C#",
+  java: "Java",
+  elixir: "Elixir",
+  protobuf: "Protobuf",
+  rust: "Rust",
 };
 
 export default function Code({
@@ -142,11 +162,7 @@ export default function Code({
     highlightLine !== undefined ||
     startingLineNumber !== undefined;
 
-  const display =
-    filename ||
-    (language in LanguageDisplay
-      ? LanguageDisplay[language]
-      : language.toUpperCase());
+  const display = filename || LanguageDisplay[language] || language;
 
   const { performCopy, copySuccess, copySupported } = useCopyToClipboard({
     timeout: 1500,

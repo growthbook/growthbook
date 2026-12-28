@@ -23,7 +23,6 @@ export interface Props {
   version: number | null;
   setVersion: (version: number) => void;
   context?: "header";
-  width?: number;
   menuPlacement?: "start" | "center" | "end";
   draftsOnly?: boolean;
   // Show only previously-published revisions
@@ -40,7 +39,6 @@ export default function RevisionDropdown({
   version,
   setVersion,
   context,
-  width,
   menuPlacement = "end",
   draftsOnly = false,
   publishedOnly = false,
@@ -196,7 +194,6 @@ export default function RevisionDropdown({
       }
       triggerNumbered={!!selectedRevision?.title}
       context={context}
-      width={width}
       menuPlacement={menuPlacement}
       paginate={!draftsOnly}
       windowFromSelection={!publishedOnly}

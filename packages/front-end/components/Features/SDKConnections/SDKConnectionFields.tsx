@@ -21,14 +21,12 @@ import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import Field from "@/components/Forms/Field";
 import Tooltip from "@/ui/Tooltip";
-import SDKLanguageSelector from "@/components/Features/SDKConnections/SDKLanguageSelector";
 import {
   languagesPatch,
   versionedLanguage,
 } from "@/components/Features/SDKConnections/sdkConnectionRules";
-import {
+import SDKLanguageLogo, {
   getPackageRepositoryName,
-  LanguageFilter,
   languageMapping,
 } from "@/components/Features/SDKConnections/SDKLanguageLogo";
 import PayloadSecurityField, {
@@ -44,6 +42,10 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import useProjectOptions from "@/hooks/useProjectOptions";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useEnvironments } from "@/services/features";
+import {
+  SDKLanguageSelect,
+  typeLanguageGroups,
+} from "@/components/SyntaxHighlighting/Snippets/CodeImplementation";
 
 export type SDKConnectionFieldsValue = PayloadSecurityValue & {
   name: string;
@@ -325,16 +327,12 @@ export function PrerequisitesField({ value, onChange, disabled }: FieldsProps) {
 export default function SDKConnectionFields({
   value,
   onChange,
-  languageFilter,
-  setLanguageFilter,
   languageError,
   environmentError,
   requireProjectSelection = false,
 }: {
   value: SDKConnectionFieldsValue;
   onChange: (patch: Partial<SDKConnectionFieldsValue>) => void;
-  languageFilter: LanguageFilter;
-  setLanguageFilter: (f: LanguageFilter) => void;
   languageError?: string | null;
   environmentError?: string | null;
   requireProjectSelection?: boolean;
@@ -362,16 +360,42 @@ export default function SDKConnectionFields({
             {languageError}
           </HelperText>
         ) : null}
-        <SDKLanguageSelector
-          value={value.languages}
-          setValue={(langs) => onChange(languagesPatch(langs))}
-          multiple={value.languages.length > 1}
-          includeOther={true}
-          skipLabel={value.languages.length <= 1}
-          hideShowAllLanguages={true}
-          languageFilter={languageFilter}
-          setLanguageFilter={setLanguageFilter}
-        />
+        <Box maxWidth="360px">
+          {/* Older connections can have several languages: keep them editable */}
+          {value.languages.length > 1 ? (
+            <MultiSelectField
+              aria-label="SDK languages"
+              value={value.languages}
+              options={typeLanguageGroups({ includeOther: true }).map((g) => ({
+                label: g.label,
+                options: g.languages.map((l) => ({
+                  value: l,
+                  label: languageMapping[l].label,
+                })),
+              }))}
+              formatOptionLabel={({ value: l }) => (
+                <SDKLanguageLogo
+                  language={l as SDKLanguage}
+                  size={14}
+                  showLabel
+                  hideExtra
+                />
+              )}
+              onChange={(langs) =>
+                onChange(languagesPatch(langs as SDKLanguage[]))
+              }
+              containerStyle={{ marginBottom: 0 }}
+            />
+          ) : (
+            <SDKLanguageSelect
+              size="md"
+              value={value.languages[0]}
+              placeholder="Choose one"
+              setValue={(language) => onChange(languagesPatch([language]))}
+              groups={typeLanguageGroups({ includeOther: true })}
+            />
+          )}
+        </Box>
         <SDKPackageLink languages={value.languages} />
       </Box>
 

@@ -62,6 +62,22 @@ export default function SelectStories() {
       >
         {ITEMS}
       </Select>
+      <Select
+        label="Shorter text when closed"
+        value={selectValue}
+        setValue={setSelectValue}
+        valueLabel={selectValue === "carrot" ? "Carrot" : undefined}
+      >
+        <SelectItem value="apple">Apple</SelectItem>
+        <SelectItem value="carrot" textValue="Carrot, a root vegetable">
+          <Flex align="center" gap="2">
+            Carrot
+            <Text size="sm" color="text-low">
+              A root vegetable
+            </Text>
+          </Flex>
+        </SelectItem>
+      </Select>
       <Flex align="center" gap="3">
         <Text as="label" htmlFor="select-story-external" weight="semibold">
           External label

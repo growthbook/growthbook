@@ -73,6 +73,7 @@ function BlockTypePopoverContent({
 
 interface Props {
   dashboardId: string;
+  publishedSavedQueryIds?: string[];
   projects: string[];
   experiment: ExperimentInterfaceStringDates | null;
   isGeneralDashboard?: boolean;
@@ -102,6 +103,7 @@ interface Props {
 export default function DashboardEditorSidebar({
   projects,
   dashboardId,
+  publishedSavedQueryIds,
   experiment,
   isGeneralDashboard = false,
   dashboardGlobalControls,
@@ -269,6 +271,7 @@ export default function DashboardEditorSidebar({
           GENERAL_DASHBOARD_BLOCK_TYPES.includes(stagedBlock.type) ? (
             <EditSingleBlock
               dashboardId={dashboardId}
+              publishedSavedQueryIds={publishedSavedQueryIds}
               experiment={experiment}
               projects={projects}
               dashboardGlobalControls={dashboardGlobalControls}

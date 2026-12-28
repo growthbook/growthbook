@@ -11,7 +11,7 @@ import {
   getDimensionRequiredColumns,
   getDimensionTiming,
 } from "shared/experiments";
-import { PiArrowSquareOut, PiPlus } from "react-icons/pi";
+import { PiPlus } from "react-icons/pi";
 import { isProjectListValidForProject } from "shared/util";
 import { validateSQL } from "@/services/datasources";
 import { useAuth } from "@/services/auth";
@@ -19,7 +19,6 @@ import { useUser } from "@/services/UserContext";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
-import Button from "@/ui/Button";
 import Link from "@/ui/Link";
 import TextField from "@/ui/TextField";
 import Text from "@/ui/Text";
@@ -28,6 +27,7 @@ import EditSqlModal from "@/components/SchemaBrowser/EditSqlModal";
 import Code from "@/components/SyntaxHighlighting/Code";
 import SelectOwner from "@/components/Owner/SelectOwner";
 import MarkdownInput from "@/components/Markdown/MarkdownInput";
+import EditSqlButton from "@/components/SchemaBrowser/EditSqlButton";
 
 const TIMING_OPTIONS: { value: DimensionTiming; label: string }[] = [
   { value: "none", label: "One value per unit" },
@@ -93,27 +93,22 @@ const DimensionForm: FC<{
   }, [userIdType, timing]);
   const placeholder = `SELECT\n      ${Array.from(requiredColumns).join(", ")}\nFROM\n      mytable`;
 
-  // The SQL editor is a legacy modal, so it replaces this dialog while open
-  // (same pattern as the interleaving and contextual bandit query modals).
-  if (sqlOpen && dsObj) {
-    return (
-      <EditSqlModal
-        close={() => setSqlOpen(false)}
-        datasourceId={dsObj.id || ""}
-        placeholder={placeholder}
-        requiredColumns={requiredColumns}
-        value={sql}
-        save={async (sql) => form.setValue("sql", sql)}
-        sqlObjectInfo={{
-          objectType: "Dimension",
-          objectName: form.watch("name"),
-        }}
-      />
-    );
-  }
-
   return (
     <>
+      {sqlOpen && dsObj && (
+        <EditSqlModal
+          close={() => setSqlOpen(false)}
+          datasourceId={dsObj.id || ""}
+          placeholder={placeholder}
+          requiredColumns={requiredColumns}
+          value={sql}
+          save={async (sql) => form.setValue("sql", sql)}
+          sqlObjectInfo={{
+            objectType: "Dimension",
+            objectName: form.watch("name"),
+          }}
+        />
+      )}
       <ModalStandard
         open
         trackingEventModalType=""
@@ -243,14 +238,7 @@ const DimensionForm: FC<{
             </Text>
             {sql && <Code language="sql" code={sql} expandable={true} />}
             <Flex>
-              <Button
-                variant="outline"
-                onClick={() => setSqlOpen(true)}
-                icon={<PiArrowSquareOut />}
-                iconPosition="right"
-              >
-                {sql ? "Edit SQL" : "Add SQL"}
-              </Button>
+              <EditSqlButton hasSql={!!sql} onClick={() => setSqlOpen(true)} />
             </Flex>
           </Flex>
         ) : (

@@ -17,7 +17,10 @@ import type {
 import type { MetricGroupInterface } from "shared/types/metric-groups";
 import type { OrganizationSettings } from "shared/types/organization";
 import type { PValueCorrection, StatsEngine } from "shared/types/stats";
-import { resolveAnalysisIdentifierType } from "../util/exposure-queries";
+import {
+  getExperimentExposureQueryId,
+  resolveAnalysisIdentifierType,
+} from "../util/exposure-queries";
 import {
   expandMetricGroups,
   getAllMetricIdsFromExperiment,
@@ -26,6 +29,7 @@ import {
 import { getSnapshotDataAsOfDate } from "./new-metrics-update";
 import { isPValueCorrected } from "./results/enrich";
 import { getLatestPhaseVariations } from "./variations";
+import { precomputedDimensionsEnabled } from "./dimension-settings";
 
 export const EXPERIMENT_OUTDATED_REASON_LABELS = {
   activationMetric: "Activation metric changed",
@@ -155,6 +159,7 @@ export type ResultsOutdatedExperiment = Pick<
   | "skipPartialData"
   | "exposureQueryId"
   | "exposureQueryIdentifierType"
+  | "userIdType"
   | "isClusterExperiment"
   | "clusterSubUnitIdentifier"
   | "attributionModel"
@@ -310,7 +315,14 @@ export function getResultsOutdatedReasons({
   if (isDifferent(exp.skipPartialData, snapshotSettings.skipPartialData)) {
     reasons.push("conversion_behavior");
   }
-  if (isDifferent(exp.exposureQueryId, snapshotSettings.exposureQueryId)) {
+  // Older snapshots of a legacy experiment stored no query id, and newer ones
+  // store the default query it ran on
+  const expQueryId = getExperimentExposureQueryId(exp);
+  const snapshotQueryId = getExperimentExposureQueryId({
+    exposureQueryId: snapshotSettings.exposureQueryId,
+    userIdType: exp.userIdType,
+  });
+  if (isDifferent(expQueryId, snapshotQueryId)) {
     reasons.push("assignment_query");
   }
   // Resolve both sides so a snapshot saved before identifiers were stored
@@ -318,11 +330,11 @@ export function getResultsOutdatedReasons({
   if (
     isDifferent(
       resolveAnalysisIdentifierType(
-        exposureQueries.find((e) => e.id === exp.exposureQueryId),
+        exposureQueries.find((e) => e.id === expQueryId),
         exp.exposureQueryIdentifierType,
       ),
       resolveAnalysisIdentifierType(
-        exposureQueries.find((e) => e.id === snapshotSettings.exposureQueryId),
+        exposureQueries.find((e) => e.id === snapshotQueryId),
         snapshotSettings.exposureQueryIdentifierType,
       ),
     )
@@ -426,7 +438,7 @@ export function getResultsOutdatedReasons({
   // Mirrors the back-end, which stores it as off for cluster experiments.
   const experimentPostStratificationEnabled =
     !features.postStratification ||
-    org.disablePrecomputedDimensions ||
+    !precomputedDimensionsEnabled(org) ||
     getClusterSubUnit(exp)
       ? false
       : (exp.postStratificationEnabled ??

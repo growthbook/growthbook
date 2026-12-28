@@ -12,6 +12,7 @@ import {
   SavedGroupInterface,
   SavedGroupEnvironmentOverrides,
 } from "shared/types/saved-group";
+import { isResourceAvailableTo } from "./projects";
 
 function getTimestamp(date: Date | string): number {
   if (typeof date === "string") {
@@ -23,15 +24,15 @@ function getTimestamp(date: Date | string): number {
 export const SAVED_GROUP_SIZE_LIMIT_BYTES = 1024 * 1024;
 export const SMALL_GROUP_SIZE_LIMIT = 100;
 
-// An empty Saved Group scope is shared everywhere. A consumer targeting all
-// projects (null) can therefore only use an unscoped group.
+// `projects` is where a rule is delivered: null is every Project, and an empty
+// list is no Project, where any group is fine.
 export function isSavedGroupAvailableForProjects(
   group: Pick<SavedGroupInterface, "projects">,
   projects: readonly string[] | null,
 ): boolean {
   return (
-    !group.projects?.length ||
-    (projects !== null && projects.every((p) => group.projects!.includes(p)))
+    projects?.length === 0 ||
+    isResourceAvailableTo(group, { projects: projects ?? [] })
   );
 }
 

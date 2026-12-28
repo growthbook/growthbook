@@ -4,6 +4,7 @@ import {
 } from "shared/validators";
 import { pick, omit } from "lodash";
 import { getAllVariations } from "shared/experiments";
+import { getExperimentExposureQueryId } from "shared/util";
 import { ExperimentReportAnalysisSettings } from "shared/types/report";
 import { getValidDate } from "shared/dates";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
@@ -88,7 +89,10 @@ export const postReport = createApiRequestHandler(postReportValidator)(async (
   // Legacy experiments store no identifier; keep the one the snapshot ran on.
   if (
     !analysisSettings.exposureQueryIdentifierType &&
-    latestSnapshot.settings.exposureQueryId === analysisSettings.exposureQueryId
+    getExperimentExposureQueryId({
+      exposureQueryId: latestSnapshot.settings.exposureQueryId,
+      userIdType: experiment.userIdType,
+    }) === getExperimentExposureQueryId(experiment)
   ) {
     analysisSettings.exposureQueryIdentifierType =
       latestSnapshot.settings.exposureQueryIdentifierType;

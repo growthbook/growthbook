@@ -143,6 +143,11 @@
   &:has([data-state="open"]) {
     opacity: 1;
   }
+
+  // Touch screens have no hover, so it would never show.
+  @media (hover: none) {
+    opacity: 1;
+  }
 }
 
 .footerMessages:empty {

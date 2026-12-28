@@ -15,7 +15,9 @@ import {
   DEFAULT_SEQUENTIAL_TESTING_TUNING_PARAMETER,
   DEFAULT_STATS_ENGINE,
 } from "shared/constants";
+import { Box, Flex, Separator } from "@radix-ui/themes";
 import Button from "@/ui/Button";
+import Text from "@/ui/Text";
 import DatePicker from "@/components/DatePicker";
 import useApi from "@/hooks/useApi";
 import Field from "@/components/Forms/Field";
@@ -47,7 +49,8 @@ import useOrgSettings from "@/hooks/useOrgSettings";
 import { useUser } from "@/services/UserContext";
 import FeatureVariationsInput from "@/components/Features/FeatureVariationsInput";
 import { useAuth } from "@/services/auth";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 import { useIncrementer } from "@/hooks/useIncrementer";
 import UpgradeMessage from "@/components/Marketing/UpgradeMessage";
 import UpgradeModal from "@/components/Settings/UpgradeModal";
@@ -108,7 +111,7 @@ export default function ConfigureReport({
       },
     },
   });
-  const submit = form.handleSubmit(async (value) => {
+  const submit = validatedSubmit(form, async (value) => {
     if (!canEdit) return;
 
     if (useToday && value.experimentAnalysisSettings) {
@@ -139,7 +142,6 @@ export default function ConfigureReport({
       body: JSON.stringify(value),
     });
     await mutate();
-    close();
     setTimeout(() => {
       runQueriesButtonRef?.current?.click();
     }, 150);
@@ -286,131 +288,181 @@ export default function ConfigureReport({
     );
   }
   return (
-    <Modal
-      open={true}
-      trackingEventModalType="configure-report"
-      close={close}
-      header={`Edit Analysis`}
-      cta="Save and refresh"
-      submit={submit}
-      size="lg"
-      bodyClassName="px-0 pt-0"
-    >
-      <Tabs value={tab} onValueChange={(v) => setTab(v as TabOptions)}>
-        <div
-          className="position-sticky pt-1"
-          style={{
-            top: 0,
-            zIndex: 1,
-            boxShadow: "var(--shadow-3)",
-            backgroundColor: "var(--color-panel-solid)",
-          }}
-        >
+    <Tabs value={tab} onValueChange={(v) => setTab(v as TabOptions)}>
+      <ModalStandard
+        open={true}
+        header="Edit Analysis"
+        close={close}
+        size="lg"
+        trackingEventModalType="configure-report"
+        cta="Save and refresh"
+        submit={submit}
+        aboveBody={
           <TabsList>
-            <div className="ml-3" />
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="metrics">Metrics</TabsTrigger>
             <TabsTrigger value="analysis">Analysis</TabsTrigger>
             <TabsTrigger value="variations">Variations & Traffic</TabsTrigger>
           </TabsList>
-        </div>
-
-        <div className="mx-3 mt-4">
-          <TabsContent value="overview">
-            <DimensionChooser
-              value={form.watch("experimentAnalysisSettings.dimension") || ""}
-              setValue={(v: string) =>
-                form.setValue("experimentAnalysisSettings.dimension", v)
-              }
-              setSnapshotDimension={(v: string) =>
-                form.setValue("experimentAnalysisSettings.dimension", v)
-              }
-              datasourceId={experiment?.datasource}
-              exposureQueryId={form.watch(
-                "experimentAnalysisSettings.exposureQueryId",
-              )}
-              userIdType={form.watch("experimentAnalysisSettings.userIdType")}
-              newUi={false}
-              cutoffBounds={{
-                min: getValidDate(
-                  form.watch("experimentAnalysisSettings.dateStarted"),
-                ),
-                max: form.watch("experimentAnalysisSettings.dateEnded")
-                  ? getValidDate(
-                      form.watch("experimentAnalysisSettings.dateEnded") ?? "",
-                    )
-                  : new Date(),
-              }}
-            />
-            <SelectField
-              size="legacy"
-              label="Difference Type"
-              value={
-                form.watch("experimentAnalysisSettings.differenceType") ||
-                "relative"
-              }
-              onChange={(v) =>
-                form.setValue(
-                  "experimentAnalysisSettings.differenceType",
-                  v as DifferenceType,
-                )
-              }
-              sort={false}
-              options={[
-                {
-                  label: "Relative",
-                  value: "relative",
-                },
-                {
-                  label: "Absolute",
-                  value: "absolute",
-                },
-                {
-                  label: "Scaled Impact",
-                  value: "scaled",
-                },
-              ]}
-              helpText="Choose the units to display lifts in"
-            />
-            <div className="d-flex" style={{ gap: "1rem" }}>
-              <div style={{ width: "50%" }}>
+        }
+      >
+        <TabsContent value="overview">
+          <DimensionChooser
+            value={form.watch("experimentAnalysisSettings.dimension") || ""}
+            setValue={(v: string) =>
+              form.setValue("experimentAnalysisSettings.dimension", v)
+            }
+            setSnapshotDimension={(v: string) =>
+              form.setValue("experimentAnalysisSettings.dimension", v)
+            }
+            datasourceId={experiment?.datasource}
+            exposureQueryId={form.watch(
+              "experimentAnalysisSettings.exposureQueryId",
+            )}
+            userIdType={form.watch("experimentAnalysisSettings.userIdType")}
+            newUi={false}
+            cutoffBounds={{
+              min: getValidDate(
+                form.watch("experimentAnalysisSettings.dateStarted"),
+              ),
+              max: form.watch("experimentAnalysisSettings.dateEnded")
+                ? getValidDate(
+                    form.watch("experimentAnalysisSettings.dateEnded") ?? "",
+                  )
+                : new Date(),
+            }}
+          />
+          <SelectField
+            label="Difference Type"
+            value={
+              form.watch("experimentAnalysisSettings.differenceType") ||
+              "relative"
+            }
+            onChange={(v) =>
+              form.setValue(
+                "experimentAnalysisSettings.differenceType",
+                v as DifferenceType,
+              )
+            }
+            sort={false}
+            options={[
+              {
+                label: "Relative",
+                value: "relative",
+              },
+              {
+                label: "Absolute",
+                value: "absolute",
+              },
+              {
+                label: "Scaled Impact",
+                value: "scaled",
+              },
+            ]}
+            helpText="Choose the units to display lifts in"
+          />
+          <Flex gap="4" wrap="wrap">
+            <Box flexGrow="1" flexBasis="200px">
+              <DatePicker
+                key={`${datePickerKey}_date1`}
+                label="Analysis start"
+                timeZone="utc"
+                containerClassName="mb-2"
+                date={form.watch("experimentAnalysisSettings.dateStarted")}
+                setDate={(d) =>
+                  form.setValue("experimentAnalysisSettings.dateStarted", d)
+                }
+                disableAfter={
+                  form.watch("experimentAnalysisSettings.dateEnded") ??
+                  undefined
+                }
+              />
+              <Button
+                variant="ghost"
+                size="md"
+                style={{ height: 45, textAlign: "left" }}
+                onClick={() => {
+                  form.setValue(
+                    "experimentAnalysisSettings.dateStarted",
+                    getValidDate(experiment?.phases?.[0]?.dateStarted),
+                  );
+                  incrementDatePickerKey();
+                }}
+              >
+                <div style={{ lineHeight: 1.25 }}>
+                  Use {isBandit ? "Bandit" : "Experiment"} start date
+                  <br />
+                  <small>
+                    {date(experiment?.phases?.[0]?.dateStarted ?? "", "UTC")}{" "}
+                    UTC
+                  </small>
+                </div>
+              </Button>
+              {(experiment?.phases?.length ?? 1) > 1 ? (
+                <Box mt="1">
+                  <Button
+                    variant="ghost"
+                    size="md"
+                    mt="2"
+                    style={{ height: 45, textAlign: "left" }}
+                    onClick={() => {
+                      form.setValue(
+                        "experimentAnalysisSettings.dateStarted",
+                        getValidDate(
+                          experiment?.phases?.[latestPhaseIndex]?.dateStarted ??
+                            "",
+                        ),
+                      );
+                      incrementDatePickerKey();
+                    }}
+                  >
+                    <div style={{ lineHeight: 1.25, padding: "3px 0" }}>
+                      Use latest phase ({latestPhaseIndex + 1}) start date
+                      <br />
+                      <small>
+                        {date(
+                          experiment?.phases?.[latestPhaseIndex]?.dateStarted ??
+                            "",
+                          "UTC",
+                        )}{" "}
+                        UTC
+                      </small>
+                    </div>
+                  </Button>
+                </Box>
+              ) : null}
+            </Box>
+            <Box flexGrow="1" flexBasis="200px">
+              {useToday ? (
+                <Field
+                  label="End (UTC)"
+                  containerClassName="mb-2"
+                  readOnly
+                  value="today"
+                  style={{ height: 38 }}
+                />
+              ) : (
                 <DatePicker
-                  key={`${datePickerKey}_date1`}
-                  label="Analysis start"
+                  key={`${datePickerKey}_date2`}
+                  label="End"
                   timeZone="utc"
                   containerClassName="mb-2"
-                  date={form.watch("experimentAnalysisSettings.dateStarted")}
-                  setDate={(d) =>
-                    form.setValue("experimentAnalysisSettings.dateStarted", d)
-                  }
-                  disableAfter={
+                  date={
                     form.watch("experimentAnalysisSettings.dateEnded") ??
                     undefined
                   }
+                  setDate={(d) =>
+                    form.setValue("experimentAnalysisSettings.dateEnded", d)
+                  }
+                  disableBefore={form.watch(
+                    "experimentAnalysisSettings.dateStarted",
+                  )}
                 />
-                <Button
-                  variant="ghost"
-                  size="md"
-                  style={{ height: 45, textAlign: "left" }}
-                  onClick={() => {
-                    form.setValue(
-                      "experimentAnalysisSettings.dateStarted",
-                      getValidDate(experiment?.phases?.[0]?.dateStarted),
-                    );
-                    incrementDatePickerKey();
-                  }}
-                >
-                  <div style={{ lineHeight: 1.25 }}>
-                    Use {isBandit ? "Bandit" : "Experiment"} start date
-                    <br />
-                    <small>
-                      {date(experiment?.phases?.[0]?.dateStarted ?? "", "UTC")}{" "}
-                      UTC
-                    </small>
-                  </div>
-                </Button>
-                {(experiment?.phases?.length ?? 1) > 1 ? (
-                  <div className="mt-1">
+              )}
+              <Flex align="center">
+                {experiment?.status === "stopped" &&
+                experiment?.phases?.[latestPhaseIndex]?.dateEnded ? (
+                  <Box flexGrow="1">
                     <Button
                       variant="ghost"
                       size="md"
@@ -418,128 +470,95 @@ export default function ConfigureReport({
                       style={{ height: 45, textAlign: "left" }}
                       onClick={() => {
                         form.setValue(
-                          "experimentAnalysisSettings.dateStarted",
+                          "experimentAnalysisSettings.dateEnded",
                           getValidDate(
-                            experiment?.phases?.[latestPhaseIndex]
-                              ?.dateStarted ?? "",
+                            experiment?.phases?.[latestPhaseIndex]?.dateEnded,
                           ),
                         );
                         incrementDatePickerKey();
+                        setUseToday(false);
                       }}
                     >
                       <div style={{ lineHeight: 1.25, padding: "3px 0" }}>
-                        Use latest phase ({latestPhaseIndex + 1}) start date
+                        Use {isBandit ? "Bandit" : "Experiment"} end date
                         <br />
                         <small>
                           {date(
-                            experiment?.phases?.[latestPhaseIndex]
-                              ?.dateStarted ?? "",
+                            experiment?.phases?.[latestPhaseIndex]?.dateEnded ??
+                              "",
                             "UTC",
                           )}{" "}
                           UTC
                         </small>
                       </div>
                     </Button>
-                  </div>
+                  </Box>
                 ) : null}
-              </div>
-              <div style={{ width: "50%" }}>
-                {useToday ? (
-                  <Field
-                    size="legacy"
-                    label="End (UTC)"
-                    containerClassName="mb-2"
-                    readOnly
-                    value="today"
-                    style={{ height: 38 }}
-                  />
-                ) : (
-                  <DatePicker
-                    key={`${datePickerKey}_date2`}
-                    label="End"
-                    timeZone="utc"
-                    containerClassName="mb-2"
-                    date={
-                      form.watch("experimentAnalysisSettings.dateEnded") ??
-                      undefined
-                    }
-                    setDate={(d) =>
-                      form.setValue("experimentAnalysisSettings.dateEnded", d)
-                    }
-                    disableBefore={form.watch(
-                      "experimentAnalysisSettings.dateStarted",
-                    )}
-                  />
-                )}
-                <div className="d-flex align-items-center">
-                  {experiment?.status === "stopped" &&
-                  experiment?.phases?.[latestPhaseIndex]?.dateEnded ? (
-                    <div className="flex-1">
-                      <Button
-                        variant="ghost"
-                        size="md"
-                        mt="2"
-                        style={{ height: 45, textAlign: "left" }}
-                        onClick={() => {
-                          form.setValue(
-                            "experimentAnalysisSettings.dateEnded",
-                            getValidDate(
-                              experiment?.phases?.[latestPhaseIndex]?.dateEnded,
-                            ),
-                          );
-                          incrementDatePickerKey();
-                          setUseToday(false);
-                        }}
-                      >
-                        <div style={{ lineHeight: 1.25, padding: "3px 0" }}>
-                          Use {isBandit ? "Bandit" : "Experiment"} end date
-                          <br />
-                          <small>
-                            {date(
-                              experiment?.phases?.[latestPhaseIndex]
-                                ?.dateEnded ?? "",
-                              "UTC",
-                            )}{" "}
-                            UTC
-                          </small>
-                        </div>
-                      </Button>
-                    </div>
-                  ) : null}
-                  <div className="d-flex align-items-center mr-2">
-                    <Checkbox
-                      label="Today"
-                      mb="0"
-                      value={useToday}
-                      setValue={(v) => setUseToday(v as boolean)}
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </TabsContent>
+                <Checkbox
+                  label="Today"
+                  mb="0"
+                  mr="2"
+                  value={useToday}
+                  setValue={(v) => setUseToday(v as boolean)}
+                />
+              </Flex>
+            </Box>
+          </Flex>
+        </TabsContent>
 
-          <TabsContent value="metrics">
-            <IneligibleClusterMetricsCallouts
-              ineligible={ineligibleClusterMetrics}
-            />
-            <ExperimentMetricsSelector
-              datasource={form.watch("experimentAnalysisSettings.datasource")}
-              exposureQueryId={form.watch(
-                "experimentAnalysisSettings.exposureQueryId",
-              )}
-              exposureQueryIdentifierType={
-                assignmentQuerySelection.identifierType
-              }
-              isClusterExperiment={form.watch(
-                "experimentAnalysisSettings.isClusterExperiment",
-              )}
-              clusterSubUnitIdentifier={form.watch(
-                "experimentAnalysisSettings.clusterSubUnitIdentifier",
-              )}
-              project={experiment?.project}
-              forceSingleGoalMetric={experiment?.type === "multi-armed-bandit"}
-              noQuantileGoalMetrics={experiment?.type === "multi-armed-bandit"}
+        <TabsContent value="metrics">
+          <IneligibleClusterMetricsCallouts
+            ineligible={ineligibleClusterMetrics}
+          />
+          <ExperimentMetricsSelector
+            datasource={form.watch("experimentAnalysisSettings.datasource")}
+            exposureQueryId={form.watch(
+              "experimentAnalysisSettings.exposureQueryId",
+            )}
+            exposureQueryIdentifierType={
+              assignmentQuerySelection.identifierType
+            }
+            isClusterExperiment={form.watch(
+              "experimentAnalysisSettings.isClusterExperiment",
+            )}
+            clusterSubUnitIdentifier={form.watch(
+              "experimentAnalysisSettings.clusterSubUnitIdentifier",
+            )}
+            project={experiment?.project}
+            forceSingleGoalMetric={experiment?.type === "multi-armed-bandit"}
+            noQuantileGoalMetrics={experiment?.type === "multi-armed-bandit"}
+            goalMetrics={
+              form.watch("experimentAnalysisSettings.goalMetrics") ?? []
+            }
+            secondaryMetrics={
+              form.watch("experimentAnalysisSettings.secondaryMetrics") ?? []
+            }
+            guardrailMetrics={
+              form.watch("experimentAnalysisSettings.guardrailMetrics") ?? []
+            }
+            setGoalMetrics={(goalMetrics) =>
+              form.setValue(
+                "experimentAnalysisSettings.goalMetrics",
+                goalMetrics,
+              )
+            }
+            setSecondaryMetrics={(secondaryMetrics) =>
+              form.setValue(
+                "experimentAnalysisSettings.secondaryMetrics",
+                secondaryMetrics,
+              )
+            }
+            setGuardrailMetrics={(guardrailMetrics) =>
+              form.setValue(
+                "experimentAnalysisSettings.guardrailMetrics",
+                guardrailMetrics,
+              )
+            }
+            experimentType={experiment?.type}
+          />
+
+          <Box mt="4">
+            <CustomMetricSlicesSelector
               goalMetrics={
                 form.watch("experimentAnalysisSettings.goalMetrics") ?? []
               }
@@ -549,483 +568,439 @@ export default function ConfigureReport({
               guardrailMetrics={
                 form.watch("experimentAnalysisSettings.guardrailMetrics") ?? []
               }
-              setGoalMetrics={(goalMetrics) =>
+              customMetricSlices={
+                form.watch("experimentAnalysisSettings.customMetricSlices") ??
+                []
+              }
+              setCustomMetricSlices={(slices) =>
                 form.setValue(
-                  "experimentAnalysisSettings.goalMetrics",
-                  goalMetrics,
+                  "experimentAnalysisSettings.customMetricSlices",
+                  slices,
                 )
               }
-              setSecondaryMetrics={(secondaryMetrics) =>
-                form.setValue(
-                  "experimentAnalysisSettings.secondaryMetrics",
-                  secondaryMetrics,
-                )
-              }
-              setGuardrailMetrics={(guardrailMetrics) =>
-                form.setValue(
-                  "experimentAnalysisSettings.guardrailMetrics",
-                  guardrailMetrics,
-                )
-              }
-              experimentType={experiment?.type}
             />
+          </Box>
 
-            <div className="mt-4">
-              <CustomMetricSlicesSelector
-                goalMetrics={
-                  form.watch("experimentAnalysisSettings.goalMetrics") ?? []
+          <Separator size="4" my="5" />
+          {datasourceProperties?.separateExperimentResultQueries &&
+            experiment && (
+              <MetricAnalysisWindowSelector
+                attributionModel={
+                  form.watch("experimentAnalysisSettings.attributionModel") ||
+                  "firstExposure"
                 }
-                secondaryMetrics={
-                  form.watch("experimentAnalysisSettings.secondaryMetrics") ??
-                  []
+                lookbackOverride={
+                  form.watch("experimentAnalysisSettings.lookbackOverride") ??
+                  undefined
                 }
-                guardrailMetrics={
-                  form.watch("experimentAnalysisSettings.guardrailMetrics") ??
-                  []
-                }
-                customMetricSlices={
-                  form.watch("experimentAnalysisSettings.customMetricSlices") ??
-                  []
-                }
-                setCustomMetricSlices={(slices) =>
+                onAttributionModelChange={(v) =>
                   form.setValue(
-                    "experimentAnalysisSettings.customMetricSlices",
-                    slices,
+                    "experimentAnalysisSettings.attributionModel",
+                    v,
                   )
                 }
-              />
-            </div>
-
-            <hr className="my-4" />
-            {datasourceProperties?.separateExperimentResultQueries &&
-              experiment && (
-                <MetricAnalysisWindowSelector
-                  attributionModel={
-                    form.watch("experimentAnalysisSettings.attributionModel") ||
-                    "firstExposure"
-                  }
-                  lookbackOverride={
-                    form.watch("experimentAnalysisSettings.lookbackOverride") ??
-                    undefined
-                  }
-                  onAttributionModelChange={(v) =>
-                    form.setValue(
-                      "experimentAnalysisSettings.attributionModel",
-                      v,
-                    )
-                  }
-                  onLookbackOverrideChange={(v) =>
-                    form.setValue(
-                      "experimentAnalysisSettings.lookbackOverride",
-                      v,
-                    )
-                  }
-                  analysisEndDate={
-                    form.watch("experimentAnalysisSettings.dateEnded") ??
-                    new Date()
-                  }
-                  disabled={false}
-                />
-              )}
-            {hasMetrics && experiment && (
-              <>
-                <div className="form-group mt-4 mb-2">
-                  <PremiumTooltip commercialFeature="override-metrics">
-                    <label className="font-weight-bold mb-0">
-                      Metric Overrides
-                    </label>
-                  </PremiumTooltip>
-                  <small className="form-text text-muted mb-2">
-                    Override metric behaviors within this experiment. Anything
-                    you don&apos;t override follows the metric&apos;s own
-                    settings.
-                  </small>
-                  <MetricsOverridesSelector
-                    experiment={experiment}
-                    form={form}
-                    statsEngine={
-                      form.watch("experimentAnalysisSettings.statsEngine") ||
-                      DEFAULT_STATS_ENGINE
-                    }
-                    fieldMap={{
-                      goalMetrics: "experimentAnalysisSettings.goalMetrics",
-                      guardrailMetrics:
-                        "experimentAnalysisSettings.guardrailMetrics",
-                      secondaryMetrics:
-                        "experimentAnalysisSettings.secondaryMetrics",
-                      activationMetric:
-                        "experimentAnalysisSettings.activationMetric",
-                      metricOverrides:
-                        "experimentAnalysisSettings.metricOverrides",
-                    }}
-                    disabled={!hasOverrideMetricsFeature}
-                  />
-                  {!hasOverrideMetricsFeature && (
-                    <UpgradeMessage
-                      showUpgradeModal={() => setUpgradeModal(true)}
-                      commercialFeature="override-metrics"
-                      upgradeMessage="override metrics"
-                    />
-                  )}
-                </div>
-              </>
-            )}
-          </TabsContent>
-
-          <TabsContent value="analysis">
-            {exposureQueries ? (
-              <AssignmentQueryFields
-                selection={assignmentQuerySelection}
-                size="legacy"
-              />
-            ) : null}
-            {supportsClusterExperiments && (
-              <ClusterExperimentFields
-                datasource={datasource}
-                exposureQuery={exposureQuery}
-                identifierType={
-                  exposureQuery
-                    ? assignmentQuerySelection.identifierType
-                    : undefined
-                }
-                isClusterExperiment={isClusterExperiment}
-                subUnitIdentifier={clusterSubUnitIdentifier}
-                setIsClusterExperiment={(value) =>
+                onLookbackOverrideChange={(v) =>
                   form.setValue(
-                    "experimentAnalysisSettings.isClusterExperiment",
-                    value,
+                    "experimentAnalysisSettings.lookbackOverride",
+                    v,
                   )
                 }
-                setSubUnitIdentifier={setClusterSubUnitIdentifier}
-              />
-            )}
-            <IneligibleClusterMetricsCallouts
-              ineligible={ineligibleClusterMetrics}
-            />
-            <Field
-              size="legacy"
-              label="Tracking Key"
-              {...form.register(`experimentAnalysisSettings.trackingKey`)}
-              helpText="Unique identifier for this Experiment, used to track impressions and analyze results"
-            />
-            <MetricSelector
-              datasource={form.watch("experimentAnalysisSettings.datasource")}
-              exposureQueryId={form.watch(
-                "experimentAnalysisSettings.exposureQueryId",
-              )}
-              exposureQueryIdentifierType={
-                assignmentQuerySelection.identifierType
-              }
-              project={experiment?.project}
-              includeFacts={true}
-              label={
-                <>
-                  Activation Metric{" "}
-                  <MetricsSelectorTooltip
-                    onlyBinomial={true}
-                    noFactFunnelMetrics={true}
-                    isSingular={true}
-                  />
-                </>
-              }
-              initialOption="None"
-              onlyBinomial
-              filterFactFunnelMetrics
-              value={
-                isClusterExperiment
-                  ? ""
-                  : form.watch("experimentAnalysisSettings.activationMetric") ||
-                    ""
-              }
-              onChange={(value) =>
-                form.setValue(
-                  "experimentAnalysisSettings.activationMetric",
-                  value || "",
-                )
-              }
-              disabled={isClusterExperiment}
-              helpText={
-                isClusterExperiment
-                  ? "Activation metrics aren't supported for cluster experiments."
-                  : "Users must convert on this metric before being included"
-              }
-            />
-            {datasourceProperties?.experimentSegments && (
-              <SelectField
-                size="legacy"
-                label="Segment"
-                value={form.watch("experimentAnalysisSettings.segment") || ""}
-                onChange={(value) =>
-                  form.setValue(
-                    "experimentAnalysisSettings.segment",
-                    value || "",
-                  )
+                analysisEndDate={
+                  form.watch("experimentAnalysisSettings.dateEnded") ??
+                  new Date()
                 }
-                initialOption="None (All Users)"
-                options={filteredSegments.map((s) => {
-                  return {
-                    label: s.name,
-                    value: s.id,
-                  };
-                })}
-                helpText="Only users in this segment will be included"
+                disabled={false}
               />
             )}
-            {datasourceProperties?.separateExperimentResultQueries && (
-              <SelectField
-                size="legacy"
-                label="Metric Conversion Windows"
-                value={
-                  form.watch("experimentAnalysisSettings.skipPartialData")
-                    ? "strict"
-                    : "loose"
-                }
-                onChange={(v) => {
-                  form.setValue(
-                    "experimentAnalysisSettings.skipPartialData",
-                    v === "strict",
-                  );
-                }}
-                options={[
-                  {
-                    label: "Include In-Progress Conversions",
-                    value: "loose",
-                  },
-                  {
-                    label: "Exclude In-Progress Conversions",
-                    value: "strict",
-                  },
-                ]}
-                helpText="How to treat users not enrolled in the experiment long enough to complete conversion window."
-              />
-            )}
-
-            <hr className="my-4" />
-
-            <StatsEngineSelect
-              value={form.watch("experimentAnalysisSettings.statsEngine")}
-              onChange={(v) => {
-                form.setValue("experimentAnalysisSettings.statsEngine", v);
-              }}
-              allowUndefined={false}
-              className=""
-            />
-            <SelectField
-              size="legacy"
-              label={
-                <PremiumTooltip commercialFeature="regression-adjustment">
-                  <GBCuped className="mr-1" />
-                  Use Regression Adjustment (CUPED)
+          {hasMetrics && experiment && (
+            <>
+              <Box mt="4">
+                <PremiumTooltip commercialFeature="override-metrics">
+                  <label>Metric Overrides</label>
                 </PremiumTooltip>
+                <Text as="p" size="sm" color="text-mid" mb="2">
+                  Override metric behaviors within this experiment. Anything you
+                  don&apos;t override follows the metric&apos;s own settings.
+                </Text>
+                <MetricsOverridesSelector
+                  experiment={experiment}
+                  form={form}
+                  statsEngine={
+                    form.watch("experimentAnalysisSettings.statsEngine") ||
+                    DEFAULT_STATS_ENGINE
+                  }
+                  fieldMap={{
+                    goalMetrics: "experimentAnalysisSettings.goalMetrics",
+                    guardrailMetrics:
+                      "experimentAnalysisSettings.guardrailMetrics",
+                    secondaryMetrics:
+                      "experimentAnalysisSettings.secondaryMetrics",
+                    activationMetric:
+                      "experimentAnalysisSettings.activationMetric",
+                    metricOverrides:
+                      "experimentAnalysisSettings.metricOverrides",
+                  }}
+                  disabled={!hasOverrideMetricsFeature}
+                />
+                {!hasOverrideMetricsFeature && (
+                  <UpgradeMessage
+                    showUpgradeModal={() => setUpgradeModal(true)}
+                    commercialFeature="override-metrics"
+                    upgradeMessage="override metrics"
+                  />
+                )}
+              </Box>
+            </>
+          )}
+        </TabsContent>
+
+        <TabsContent value="analysis">
+          {exposureQueries ? (
+            <AssignmentQueryFields selection={assignmentQuerySelection} />
+          ) : null}
+          {supportsClusterExperiments && (
+            <ClusterExperimentFields
+              datasource={datasource}
+              exposureQuery={exposureQuery}
+              identifierType={
+                exposureQuery
+                  ? assignmentQuerySelection.identifierType
+                  : undefined
               }
-              value={
-                form.watch(
-                  "experimentAnalysisSettings.regressionAdjustmentEnabled",
+              isClusterExperiment={isClusterExperiment}
+              subUnitIdentifier={clusterSubUnitIdentifier}
+              setIsClusterExperiment={(value) =>
+                form.setValue(
+                  "experimentAnalysisSettings.isClusterExperiment",
+                  value,
                 )
-                  ? "on"
-                  : "off"
+              }
+              setSubUnitIdentifier={setClusterSubUnitIdentifier}
+            />
+          )}
+          <IneligibleClusterMetricsCallouts
+            ineligible={ineligibleClusterMetrics}
+          />
+          <Field
+            label="Tracking Key"
+            {...form.register(`experimentAnalysisSettings.trackingKey`)}
+            helpText="Unique identifier for this Experiment, used to track impressions and analyze results"
+          />
+          <MetricSelector
+            datasource={form.watch("experimentAnalysisSettings.datasource")}
+            exposureQueryId={form.watch(
+              "experimentAnalysisSettings.exposureQueryId",
+            )}
+            exposureQueryIdentifierType={
+              assignmentQuerySelection.identifierType
+            }
+            project={experiment?.project}
+            includeFacts={true}
+            label={
+              <>
+                Activation Metric{" "}
+                <MetricsSelectorTooltip
+                  onlyBinomial={true}
+                  noFactFunnelMetrics={true}
+                  isSingular={true}
+                />
+              </>
+            }
+            initialOption="None"
+            onlyBinomial
+            filterFactFunnelMetrics
+            value={
+              isClusterExperiment
+                ? ""
+                : form.watch("experimentAnalysisSettings.activationMetric") ||
+                  ""
+            }
+            onChange={(value) =>
+              form.setValue(
+                "experimentAnalysisSettings.activationMetric",
+                value || "",
+              )
+            }
+            disabled={isClusterExperiment}
+            helpText={
+              isClusterExperiment
+                ? "Activation metrics aren't supported for cluster experiments."
+                : "Users must convert on this metric before being included"
+            }
+          />
+          {datasourceProperties?.experimentSegments && (
+            <SelectField
+              label="Segment"
+              value={form.watch("experimentAnalysisSettings.segment") || ""}
+              onChange={(value) =>
+                form.setValue("experimentAnalysisSettings.segment", value || "")
+              }
+              initialOption="None (All Users)"
+              options={filteredSegments.map((s) => {
+                return {
+                  label: s.name,
+                  value: s.id,
+                };
+              })}
+              helpText="Only users in this segment will be included"
+            />
+          )}
+          {datasourceProperties?.separateExperimentResultQueries && (
+            <SelectField
+              label="Metric Conversion Windows"
+              value={
+                form.watch("experimentAnalysisSettings.skipPartialData")
+                  ? "strict"
+                  : "loose"
               }
               onChange={(v) => {
                 form.setValue(
-                  "experimentAnalysisSettings.regressionAdjustmentEnabled",
-                  v === "on",
+                  "experimentAnalysisSettings.skipPartialData",
+                  v === "strict",
                 );
               }}
               options={[
                 {
-                  label: "On",
-                  value: "on",
+                  label: "Include In-Progress Conversions",
+                  value: "loose",
                 },
                 {
-                  label: "Off",
-                  value: "off",
+                  label: "Exclude In-Progress Conversions",
+                  value: "strict",
                 },
               ]}
-              disabled={!hasRegressionAdjustmentFeature}
+              helpText="How to treat users not enrolled in the experiment long enough to complete conversion window."
             />
-            {form.watch("experimentAnalysisSettings.statsEngine") ===
-              "frequentist" && (
-              <div className="d-flex" style={{ gap: "1rem" }}>
-                <div className="flex-1">
-                  <SelectField
-                    size="legacy"
-                    label={
-                      <PremiumTooltip commercialFeature="sequential-testing">
-                        <GBSequential className="mr-1" />
-                        Use Sequential Testing
-                      </PremiumTooltip>
-                    }
-                    value={
-                      form.watch(
-                        "experimentAnalysisSettings.sequentialTestingEnabled",
-                      )
-                        ? "on"
-                        : "off"
-                    }
-                    onChange={(v) => {
-                      form.setValue(
-                        "experimentAnalysisSettings.sequentialTestingEnabled",
-                        v === "on",
-                      );
-                    }}
-                    options={[
-                      {
-                        label: "On",
-                        value: "on",
-                      },
-                      {
-                        label: "Off",
-                        value: "off",
-                      },
-                    ]}
-                    helpText="Only applicable to Frequentist analyses"
-                    disabled={!hasSequentialTestingFeature}
-                  />
-                </div>
-                {form.watch(
-                  "experimentAnalysisSettings.sequentialTestingEnabled",
-                ) ? (
-                  <div style={{ width: 250 }}>
-                    <Field
-                      size="legacy"
-                      label="Tuning parameter"
-                      type="number"
-                      min="0"
-                      disabled={!hasSequentialTestingFeature || hasFileConfig()}
-                      helpText={
-                        <>
-                          <span className="ml-2">
-                            (
-                            {orgSettings.sequentialTestingTuningParameter ??
-                              DEFAULT_SEQUENTIAL_TESTING_TUNING_PARAMETER}{" "}
-                            is organization default)
-                          </span>
-                        </>
-                      }
-                      {...form.register(
-                        "experimentAnalysisSettings.sequentialTestingTuningParameter",
-                        {
-                          valueAsNumber: true,
-                          validate: (v) => {
-                            // @ts-expect-error TS(2532) If you come across this, please fix it!: Object is possibly 'undefined'.
-                            return !(v <= 0);
-                          },
-                        },
-                      )}
-                    />
-                  </div>
-                ) : null}
-              </div>
-            )}
+          )}
 
-            <hr className="mt-2 mb-4" />
+          <Separator size="4" my="5" />
 
-            {datasourceProperties?.queryLanguage === "sql" && (
-              <div className="row mt-4">
-                <div className="col pr-3">
+          <StatsEngineSelect
+            value={form.watch("experimentAnalysisSettings.statsEngine")}
+            onChange={(v) => {
+              form.setValue("experimentAnalysisSettings.statsEngine", v);
+            }}
+            allowUndefined={false}
+            className=""
+          />
+          <SelectField
+            label={
+              <PremiumTooltip commercialFeature="regression-adjustment">
+                <GBCuped className="mr-1" />
+                Use Regression Adjustment (CUPED)
+              </PremiumTooltip>
+            }
+            value={
+              form.watch(
+                "experimentAnalysisSettings.regressionAdjustmentEnabled",
+              )
+                ? "on"
+                : "off"
+            }
+            onChange={(v) => {
+              form.setValue(
+                "experimentAnalysisSettings.regressionAdjustmentEnabled",
+                v === "on",
+              );
+            }}
+            options={[
+              {
+                label: "On",
+                value: "on",
+              },
+              {
+                label: "Off",
+                value: "off",
+              },
+            ]}
+            disabled={!hasRegressionAdjustmentFeature}
+          />
+          {form.watch("experimentAnalysisSettings.statsEngine") ===
+            "frequentist" && (
+            <Flex gap="4" wrap="wrap">
+              <Box flexGrow="1" flexBasis="200px">
+                <SelectField
+                  label={
+                    <PremiumTooltip commercialFeature="sequential-testing">
+                      <GBSequential className="mr-1" />
+                      Use Sequential Testing
+                    </PremiumTooltip>
+                  }
+                  value={
+                    form.watch(
+                      "experimentAnalysisSettings.sequentialTestingEnabled",
+                    )
+                      ? "on"
+                      : "off"
+                  }
+                  onChange={(v) => {
+                    form.setValue(
+                      "experimentAnalysisSettings.sequentialTestingEnabled",
+                      v === "on",
+                    );
+                  }}
+                  options={[
+                    {
+                      label: "On",
+                      value: "on",
+                    },
+                    {
+                      label: "Off",
+                      value: "off",
+                    },
+                  ]}
+                  helpText="Only applicable to Frequentist analyses"
+                  disabled={!hasSequentialTestingFeature}
+                />
+              </Box>
+              {form.watch(
+                "experimentAnalysisSettings.sequentialTestingEnabled",
+              ) ? (
+                <Box width="250px">
                   <Field
-                    size="legacy"
-                    label="Custom SQL Filter"
-                    labelClassName="font-weight-bold"
-                    {...form.register("experimentAnalysisSettings.queryFilter")}
-                    textarea
-                    placeholder="e.g. user_id NOT IN ('123', '456')"
-                    helpText="WHERE clause to add to the default experiment query"
+                    label="Tuning parameter"
+                    type="number"
+                    min="0"
+                    disabled={!hasSequentialTestingFeature || hasFileConfig()}
+                    helpText={
+                      <>
+                        (
+                        {orgSettings.sequentialTestingTuningParameter ??
+                          DEFAULT_SEQUENTIAL_TESTING_TUNING_PARAMETER}{" "}
+                        is organization default)
+                      </>
+                    }
+                    {...form.register(
+                      "experimentAnalysisSettings.sequentialTestingTuningParameter",
+                      {
+                        valueAsNumber: true,
+                        validate: (v) => {
+                          // @ts-expect-error TS(2532) If you come across this, please fix it!: Object is possibly 'undefined'.
+                          return !(v <= 0);
+                        },
+                      },
+                    )}
                   />
-                </div>
-                <div className="pt-2 pl-3 border-left col-sm-4 col-lg-6">
-                  Available columns:
-                  <div className="mb-2 d-flex flex-wrap">
-                    {["timestamp", "variation_id"]
-                      .concat(
-                        exposureQuery
-                          ? getExposureQueryIdentifierTypes(exposureQuery)
-                          : [],
-                      )
-                      .concat(exposureQuery?.dimensions || [])
-                      .map((d) => {
-                        return (
-                          <div className="mr-2 mb-2 border px-1" key={d}>
-                            <code>{d}</code>
-                          </div>
-                        );
-                      })}
-                  </div>
-                  <div>
-                    <strong>Tip:</strong> Use a subquery inside an{" "}
-                    <code>IN</code> or <code>NOT IN</code> clause for more
-                    advanced filtering.
-                  </div>
-                </div>
-              </div>
-            )}
-          </TabsContent>
+                </Box>
+              ) : null}
+            </Flex>
+          )}
 
-          <TabsContent value="variations">
-            <FeatureVariationsInput
-              label={null}
-              coverageTooltip="Used to compute scaled impact (Difference type: scaled)"
-              setWeight={(i, weight) => {
-                form.setValue(
-                  `experimentMetadata.phases.${latestPhaseIndex}.variationWeights.${i}`,
-                  weight,
-                );
-              }}
-              variations={
-                form.watch("experimentMetadata.variations")?.map((v, i) => {
+          <Separator size="4" mt="2" mb="5" />
+
+          {datasourceProperties?.queryLanguage === "sql" && (
+            <Flex gap="4" wrap="wrap">
+              <Box flexGrow="1" flexBasis="300px">
+                <Field
+                  label="Custom SQL Filter"
+                  labelClassName="font-weight-bold"
+                  {...form.register("experimentAnalysisSettings.queryFilter")}
+                  textarea
+                  placeholder="e.g. user_id NOT IN ('123', '456')"
+                  helpText="WHERE clause to add to the default experiment query"
+                />
+              </Box>
+              <Box
+                flexGrow="1"
+                flexBasis="240px"
+                pt="2"
+                pl="3"
+                style={{ borderLeft: "1px solid var(--gray-a5)" }}
+              >
+                Available columns:
+                <Flex wrap="wrap" gap="2" mt="1" mb="2">
+                  {["timestamp", "variation_id"]
+                    .concat(
+                      exposureQuery
+                        ? getExposureQueryIdentifierTypes(exposureQuery)
+                        : [],
+                    )
+                    .concat(exposureQuery?.dimensions || [])
+                    .map((d) => {
+                      return (
+                        <Box
+                          key={d}
+                          px="1"
+                          style={{ border: "1px solid var(--gray-a5)" }}
+                        >
+                          <code>{d}</code>
+                        </Box>
+                      );
+                    })}
+                </Flex>
+                <Box>
+                  <strong>Tip:</strong> Use a subquery inside an <code>IN</code>{" "}
+                  or <code>NOT IN</code> clause for more advanced filtering.
+                </Box>
+              </Box>
+            </Flex>
+          )}
+        </TabsContent>
+
+        <TabsContent value="variations">
+          <FeatureVariationsInput
+            label={null}
+            coverageTooltip="Used to compute scaled impact (Difference type: scaled)"
+            setWeight={(i, weight) => {
+              form.setValue(
+                `experimentMetadata.phases.${latestPhaseIndex}.variationWeights.${i}`,
+                weight,
+              );
+            }}
+            variations={
+              form.watch("experimentMetadata.variations")?.map((v, i) => {
+                return {
+                  value: v.key || "",
+                  name: v.name,
+                  weight:
+                    form.watch(
+                      `experimentMetadata.phases.${latestPhaseIndex}.variationWeights.${i}`,
+                    ) ?? 0,
+                  id: v.id,
+                };
+              }) ?? []
+            }
+            setVariations={(v) => {
+              form.setValue(
+                "experimentMetadata.variations",
+                v.map((data) => {
+                  const { value, ...newData } = data;
                   return {
-                    value: v.key || "",
-                    name: v.name,
-                    weight:
-                      form.watch(
-                        `experimentMetadata.phases.${latestPhaseIndex}.variationWeights.${i}`,
-                      ) ?? 0,
-                    id: v.id,
+                    // default values
+                    name: "",
+                    description: "",
+                    screenshots: [],
+                    ...newData,
+                    key: value,
                   };
-                }) ?? []
-              }
-              setVariations={(v) => {
-                form.setValue(
-                  "experimentMetadata.variations",
-                  v.map((data) => {
-                    const { value, ...newData } = data;
-                    return {
-                      // default values
-                      name: "",
-                      description: "",
-                      screenshots: [],
-                      ...newData,
-                      key: value,
-                    };
-                  }),
-                );
-                form.setValue(
-                  `experimentMetadata.phases.${latestPhaseIndex}.variationWeights`,
-                  v.map((v) => v.weight),
-                );
-                form.setValue(
-                  `experimentMetadata.phases.${latestPhaseIndex}.variations`,
-                  v.map((data) => ({
-                    id: data.id,
-                    status: "active" as const,
-                  })),
-                );
-              }}
-              coverage={form.watch(
+                }),
+              );
+              form.setValue(
+                `experimentMetadata.phases.${latestPhaseIndex}.variationWeights`,
+                v.map((v) => v.weight),
+              );
+              form.setValue(
+                `experimentMetadata.phases.${latestPhaseIndex}.variations`,
+                v.map((data) => ({
+                  id: data.id,
+                  status: "active" as const,
+                })),
+              );
+            }}
+            coverage={form.watch(
+              `experimentMetadata.phases.${latestPhaseIndex}.coverage`,
+            )}
+            setCoverage={(c) =>
+              form.setValue(
                 `experimentMetadata.phases.${latestPhaseIndex}.coverage`,
-              )}
-              setCoverage={(c) =>
-                form.setValue(
-                  `experimentMetadata.phases.${latestPhaseIndex}.coverage`,
-                  c,
-                )
-              }
-              showPreview={false}
-              showDescriptions={false}
-            />
-          </TabsContent>
-        </div>
-      </Tabs>
-    </Modal>
+                c,
+              )
+            }
+            showPreview={false}
+            showDescriptions={false}
+          />
+        </TabsContent>
+      </ModalStandard>
+    </Tabs>
   );
 }

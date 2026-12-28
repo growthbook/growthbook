@@ -1,11 +1,8 @@
-// Keeps a truncated crumb's ellipsis clear of .pagetitle's 32px fade
-// (TopNav.module.scss).
 .breadcrumb {
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
-  padding-right: var(--space-8);
   translate: 1px 0;
 }
 
@@ -78,14 +75,33 @@
   white-space: nowrap;
 }
 
-// Below 1180px the section shrinks first, so the current page stays readable.
-@media (max-width: 1180px) {
-  .breadcrumb > a {
+// Short of room, the current page gives way first, then any crumbs between,
+// then the first; the one before the current page, the way back, gives way
+// last. Plain-text crumbs keep their names.
+.breadcrumb {
+  > a {
     display: flex;
-    flex-shrink: 10000;
-    min-width: 40px;
+    min-width: 0;
+    flex-shrink: 100;
   }
+  > :first-child {
+    flex-shrink: 10;
+  }
+  > :nth-last-child(3) {
+    flex-shrink: 1;
+  }
+  > :last-child {
+    flex-shrink: 1000;
+  }
+  > .sectionText {
+    flex-shrink: 0;
+  }
+}
+
+// Below 1180px the current page, also the page's heading, keeps a letter
+// before the others give way.
+@media (max-width: 1180px) {
   .currentCrumb {
-    min-width: 72px;
+    min-width: min(36px, calc(var(--crumb-chars) + 2 * var(--space-2)));
   }
 }

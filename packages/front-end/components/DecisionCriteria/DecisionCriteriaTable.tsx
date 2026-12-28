@@ -1,14 +1,23 @@
 import { FC, useState, MouseEvent } from "react";
-import { Box, Flex, IconButton, Text } from "@radix-ui/themes";
-import { FaCheck } from "react-icons/fa";
+import { Flex } from "@radix-ui/themes";
+import { PiCheckBold } from "react-icons/pi";
 import { DecisionCriteriaData } from "shared/types/experiment";
-import { BsThreeDotsVertical } from "react-icons/bs";
 import {
   DropdownMenu,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  ROW_MENU_COLUMN_WIDTH,
+  RowMenuTrigger,
 } from "@/ui/DropdownMenu";
 import Badge from "@/ui/Badge";
+import Text from "@/ui/Text";
+import Table, {
+  TableBody,
+  TableCell,
+  TableColumnHeader,
+  TableHeader,
+  TableRow,
+} from "@/ui/Table";
 
 interface DecisionCriteriaTableProps {
   defaultCriteriaId: string;
@@ -40,115 +49,106 @@ const DecisionCriteriaTable: FC<DecisionCriteriaTableProps> = ({
   };
 
   return (
-    <>
-      <table className="appbox table gbtable responsive-table decision-criteria-table">
-        <thead>
-          <tr>
-            <th style={{ width: "120px" }}>Org Default</th>
-            <th className="w-100">Name</th>
-            <th style={{ width: "80px", textAlign: "center" }}>Rules</th>
-            <th style={{ width: "40px" }}></th>
-            {/* Empty header for actions column */}
-          </tr>
-        </thead>
-        <tbody>
-          {decisionCriterias.map((criteria) => (
-            <tr
-              key={criteria.id}
-              className="hover-highlight"
-              onClick={() => onViewEditClick(criteria)}
-              style={{ cursor: "pointer" }}
-            >
-              <td className="align-middle text-center">
-                {defaultCriteriaId === criteria.id && (
-                  <FaCheck color="var(--accent-9)" />
-                )}
-              </td>
-              <td className="align-middle">
-                <Flex direction="column" gap="1">
-                  <Box className="d-flex align-items-center gap-2">
-                    <Text weight="bold">{criteria.name}</Text>
-                    {isEditable(criteria) && (
-                      <Badge
-                        label="CUSTOM"
-                        color="violet"
-                        variant="soft"
-                        ml="2"
-                      />
-                    )}
-                  </Box>
-                  {criteria.description && (
-                    <Text color="gray" size="1">
-                      {criteria.description}
-                    </Text>
+    <Table variant="list" roundedCorners scrollX stickyLastColumn>
+      <TableHeader>
+        <TableRow>
+          <TableColumnHeader justify="center" style={{ width: 110 }}>
+            Org default
+          </TableColumnHeader>
+          <TableColumnHeader style={{ minWidth: 220 }}>Name</TableColumnHeader>
+          <TableColumnHeader justify="center" style={{ width: 70 }}>
+            Rules
+          </TableColumnHeader>
+          <TableColumnHeader style={{ width: ROW_MENU_COLUMN_WIDTH }} />
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {decisionCriterias.map((criteria) => (
+          <TableRow
+            key={criteria.id}
+            className="hover-highlight"
+            onClick={() => onViewEditClick(criteria)}
+            style={{ cursor: "pointer" }}
+          >
+            <TableCell justify="center">
+              {defaultCriteriaId === criteria.id && (
+                <PiCheckBold
+                  color="var(--accent-9)"
+                  aria-label="Organization default"
+                />
+              )}
+            </TableCell>
+            <TableCell>
+              <Flex direction="column" gap="1">
+                <Flex align="center" gap="2" wrap="wrap">
+                  <Text weight="semibold">{criteria.name}</Text>
+                  {isEditable(criteria) && (
+                    <Badge label="Custom" color="violet" variant="soft" />
                   )}
                 </Flex>
-              </td>
-              <td className="text-center align-middle">
-                {criteria.rules.length}
-              </td>
-              <td
-                className="text-right align-middle"
-                onClick={(e) => handleDropdownClick(e, criteria)}
+                {criteria.description && (
+                  <Text color="text-mid" size="sm">
+                    {criteria.description}
+                  </Text>
+                )}
+              </Flex>
+            </TableCell>
+            <TableCell justify="center">{criteria.rules.length}</TableCell>
+            <TableCell
+              justify="end"
+              onClick={(e) => handleDropdownClick(e, criteria)}
+            >
+              <DropdownMenu
+                trigger={
+                  <RowMenuTrigger label={`Actions for ${criteria.name}`} />
+                }
+                menuPlacement="end"
+                variant="soft"
+                open={dropdownOpen === criteria.id}
+                onOpenChange={(o) => {
+                  setDropdownOpen(o ? criteria.id : "");
+                }}
               >
-                <DropdownMenu
-                  trigger={
-                    <IconButton
-                      variant="ghost"
-                      color="gray"
-                      radius="full"
-                      size="3"
-                      highContrast
-                    >
-                      <BsThreeDotsVertical />
-                    </IconButton>
-                  }
-                  open={dropdownOpen === criteria.id}
-                  onOpenChange={(o) => {
-                    setDropdownOpen(o ? criteria.id : "");
+                <DropdownMenuItem
+                  onClick={() => {
+                    onViewEditClick(criteria);
+                    setDropdownOpen("");
                   }}
                 >
-                  <DropdownMenuItem
-                    onClick={() => {
-                      onViewEditClick(criteria);
-                      setDropdownOpen("");
-                    }}
-                  >
-                    {isEditable(criteria) ? "View/Edit" : "View"}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={() => {
-                      setDefaultCriteriaId(criteria.id);
-                      setDropdownOpen("");
-                    }}
-                    disabled={defaultCriteriaId === criteria.id}
-                  >
-                    Set as organization default
-                  </DropdownMenuItem>
+                  {isEditable(criteria) ? "View/Edit" : "View"}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => {
+                    setDefaultCriteriaId(criteria.id);
+                    setDropdownOpen("");
+                  }}
+                  disabled={defaultCriteriaId === criteria.id}
+                >
+                  Set as organization default
+                </DropdownMenuItem>
 
-                  {isEditable(criteria) && (
-                    <>
-                      <DropdownMenuSeparator />
+                {isEditable(criteria) && (
+                  <>
+                    <DropdownMenuSeparator />
 
-                      <DropdownMenuItem
-                        color="red"
-                        onClick={() => {
-                          onDeleteClick(criteria);
-                          setDropdownOpen("");
-                        }}
-                        disabled={defaultCriteriaId === criteria.id}
-                      >
-                        Delete
-                      </DropdownMenuItem>
-                    </>
-                  )}
-                </DropdownMenu>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </>
+                    <DropdownMenuItem
+                      color="red"
+                      onClick={() => {
+                        onDeleteClick(criteria);
+                        setDropdownOpen("");
+                      }}
+                      disabled={defaultCriteriaId === criteria.id}
+                    >
+                      Delete
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenu>
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   );
 };
 

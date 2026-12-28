@@ -96,6 +96,8 @@ function ScreenshotTile({
         overflow: "hidden",
         border: "1px solid var(--slate-a4)",
         background: "var(--black-a1)",
+        // A long-press drags the tile, so a swipe across it still scrolls.
+        touchAction: "auto",
       }}
       onClick={onOpen}
       {...handle}

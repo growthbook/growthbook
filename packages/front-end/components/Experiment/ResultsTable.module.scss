@@ -202,7 +202,11 @@ button.expandButton {
   }
 }
 
+// Stays in view while the table scrolls sideways under it, as wide as what's
+// visible of the table.
 .timeSeriesCell {
+  position: sticky;
+  left: 0;
   padding: 0;
   padding-bottom: 0.75rem;
   box-shadow:

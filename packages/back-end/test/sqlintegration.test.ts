@@ -7,7 +7,11 @@ import {
   MetricCappingSettings,
   RowFilter,
 } from "shared/types/fact-table";
-import { ExposureQuery } from "shared/types/datasource";
+import {
+  DataSourceInterface,
+  DataSourceType,
+  ExposureQuery,
+} from "shared/types/datasource";
 import { DimensionInterface } from "shared/types/dimension";
 import { Dimension, UserDimension } from "shared/types/integrations";
 import { SegmentInterface } from "shared/types/segment";
@@ -28,6 +32,8 @@ import {
   adobeExperiencePlatformQueryServiceDialect,
 } from "shared/dialects";
 import { getInformationSchemaColumns } from "back-end/src/services/informationSchema";
+import { getSourceIntegrationObject } from "back-end/src/services/datasource";
+import type SqlIntegration from "back-end/src/integrations/SqlIntegration";
 import Snowflake from "back-end/src/integrations/Snowflake";
 import BigQuery from "back-end/src/integrations/BigQuery";
 import { addCaseWhenTimeFilter } from "back-end/src/integrations/sql/clauses/add-case-when-time-filter";
@@ -3607,4 +3613,175 @@ describe("getInformationSchemaColumns", () => {
       { columnName: "dt", dataType: "DATE", isPartition: true },
     ]);
   });
+});
+
+describe("getTableData", () => {
+  // Per warehouse: the table it reads the columns of "db"."sch" from.
+  const warehouses: [DataSourceType, string][] = [
+    ["bigquery", "`db.sch.INFORMATION_SCHEMA.COLUMNS`"],
+    ["snowflake", "db.information_schema.columns"],
+    ["databricks", "db.information_schema.columns"],
+    ["athena", "db.information_schema.columns"],
+    ["presto", "db.information_schema.columns"],
+    ["mssql", "db.information_schema.columns"],
+    ["vertica", "db.v_catalog.columns"],
+    ["redshift", "SVV_COLUMNS"],
+    ["postgres", "information_schema.columns"],
+    ["mysql", "information_schema.columns"],
+    ["clickhouse", "information_schema.columns"],
+    ["adobe_experience_platform_query_service", "information_schema.columns"],
+  ];
+  const unquotedPathWarehouses = warehouses.filter(([, from]) =>
+    from.startsWith("db."),
+  );
+
+  function setup(type: DataSourceType) {
+    const integration = getSourceIntegrationObject(
+      // @ts-expect-error -- context not needed for test
+      "",
+      { type } as DataSourceInterface,
+    ) as SqlIntegration;
+    const runQuery = jest
+      .spyOn(integration, "runQuery")
+      .mockResolvedValue({ rows: [] });
+    return { integration, runQuery };
+  }
+
+  async function lookupSql(
+    type: DataSourceType,
+    database: string,
+    schema: string,
+    table: string,
+  ) {
+    const { integration, runQuery } = setup(type);
+    await integration.getTableData(database, schema, table);
+    return runQuery.mock.calls[0][0].replace(/\s+/g, " ");
+  }
+
+  it.each(warehouses)(
+    "%s puts ordinary names into the query as given",
+    async (type, from) => {
+      expect(await lookupSql(type, "db", "sch", "tbl")).toContain(
+        `FROM ${from} WHERE table_name = 'tbl' AND table_schema = 'sch' AND table_catalog = 'db'`,
+      );
+    },
+  );
+
+  async function expectRejectedInAnyName(type: DataSourceType, bad: string) {
+    const { integration, runQuery } = setup(type);
+    await expect(integration.getTableData(bad, "sch", "tbl")).rejects.toThrow();
+    await expect(integration.getTableData("db", bad, "tbl")).rejects.toThrow();
+    await expect(integration.getTableData("db", "sch", bad)).rejects.toThrow();
+    expect(runQuery).not.toHaveBeenCalled();
+  }
+
+  // These read a backslash inside a string as a backslash.
+  const literalBackslashWarehouses: DataSourceType[] = ["mssql", "presto"];
+
+  it.each(warehouses)("%s rejects a single quote in any name", async (type) => {
+    await expectRejectedInAnyName(type, "a'b");
+  });
+
+  it.each(
+    warehouses.filter(([type]) => !literalBackslashWarehouses.includes(type)),
+  )("%s rejects a backslash in any name", async (type) => {
+    await expectRejectedInAnyName(type, "a\\b");
+    await expectRejectedInAnyName(type, "a\\");
+  });
+
+  it.each(literalBackslashWarehouses)(
+    "%s puts a backslash in a schema into the query as given",
+    async (type) => {
+      expect(await lookupSql(type, "db", "CORP\\alice", "tbl")).toContain(
+        "table_name = 'tbl' AND table_schema = 'CORP\\alice' AND table_catalog = 'db'",
+      );
+    },
+  );
+
+  it.each(unquotedPathWarehouses)(
+    "%s rejects a database that is not one name in its table path",
+    async (type) => {
+      const { integration, runQuery } = setup(type);
+      for (const bad of [
+        "db x",
+        "db.other",
+        "db--",
+        "db;",
+        "db/*",
+        'db"',
+        "(db)",
+        "$db",
+      ]) {
+        await expect(
+          integration.getTableData(bad, "sch", "tbl"),
+        ).rejects.toThrow();
+      }
+      expect(runQuery).not.toHaveBeenCalled();
+    },
+  );
+
+  it("rejects a BigQuery project or dataset that ends the quoted table path", async () => {
+    const { integration, runQuery } = setup("bigquery");
+    await expect(
+      integration.getTableData("d`b", "sch", "tbl"),
+    ).rejects.toThrow();
+    await expect(
+      integration.getTableData("db", "s`ch", "tbl"),
+    ).rejects.toThrow();
+    expect(runQuery).not.toHaveBeenCalled();
+  });
+
+  it("rejects a backslash in the BigQuery datasets it lists columns for", () => {
+    const { integration } = setup("bigquery");
+    expect(() => integration.getInformationSchemaTable("sch\\")).toThrow();
+  });
+
+  it("accepts a BigQuery project that only works in the quoted table path", async () => {
+    expect(
+      await lookupSql("bigquery", "example.com:my-proj", "my_dataset", "tbl"),
+    ).toContain(
+      "FROM `example.com:my-proj.my_dataset.INFORMATION_SCHEMA.COLUMNS`",
+    );
+  });
+
+  it.each([
+    ["snowflake", "ANALYTICS$PROD"],
+    ["mssql", "Sales$EU"],
+    ["mssql", "Sales#2025"],
+    ["mssql", "Sales@EU"],
+    ["mssql", "Ventas_España"],
+  ] as const)("%s accepts %s as a database", async (type, database) => {
+    expect(await lookupSql(type, database, "sch", "tbl")).toContain(
+      `FROM ${database}.information_schema.columns`,
+    );
+  });
+
+  it("vertica accepts a dollar sign in a database", async () => {
+    expect(await lookupSql("vertica", "sales$eu", "sch", "tbl")).toContain(
+      "FROM sales$eu.v_catalog.columns",
+    );
+  });
+
+  it.each([
+    ["snowflake", "db#1"],
+    ["databricks", "db$1"],
+    ["athena", "db$1"],
+    ["presto", "db$1"],
+    ["vertica", "db#1"],
+  ] as const)("%s rejects %s as a database", async (type, database) => {
+    const { integration, runQuery } = setup(type);
+    await expect(
+      integration.getTableData(database, "sch", "tbl"),
+    ).rejects.toThrow();
+    expect(runQuery).not.toHaveBeenCalled();
+  });
+
+  it.each(["postgres", "redshift"] as const)(
+    "%s accepts any database and schema, which its table path leaves out",
+    async (type) => {
+      expect(await lookupSql(type, "my-db", "My Schema", "tbl")).toContain(
+        "table_schema = 'My Schema' AND table_catalog = 'my-db'",
+      );
+    },
+  );
 });

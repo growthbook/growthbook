@@ -181,7 +181,14 @@ export default function RemoteGroups({ groups, mutate }: Props) {
             commercialFeature="large-saved-groups"
           />
         )}
-        <Flex align="center" justify="between" mb="1">
+        <Flex
+          align="center"
+          justify="between"
+          gapX="4"
+          gapY="2"
+          wrap="wrap"
+          mb="1"
+        >
           <Flex align="center" gap="2">
             <Heading as="h2" size="lg" mb="0">
               Remote Groups
@@ -193,7 +200,7 @@ export default function RemoteGroups({ groups, mutate }: Props) {
             enabled={!canCreate}
           >
             {/* A disabled button gets no hover events, so the tooltip wraps a span */}
-            <span>
+            <span style={{ flexShrink: 0 }}>
               <Button
                 disabled={!canCreate}
                 onClick={() =>

@@ -11,18 +11,27 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { Box, Flex, IconButton } from "@radix-ui/themes";
-import { PiSidebarSimple, PiSidebarSimpleFill } from "react-icons/pi";
+import { PiSidebarSimple, PiSidebarSimpleFill, PiXBold } from "react-icons/pi";
 import usePageTop from "@/hooks/usePageTop";
-import { NARROW_LAYOUT_BREAKPOINT_PX } from "@/components/Layout/constants";
+import {
+  NARROW_LAYOUT_BREAKPOINT_PX,
+  PHONE_QUERY,
+} from "@/components/Layout/constants";
 import useMediaQuery from "@/hooks/useMediaQuery";
-import Tooltip from "@/ui/Tooltip";
+import Tooltip, { TooltipContainerContext } from "@/ui/Tooltip";
 import RailResizeHandle from "@/components/Layout/RailResizeHandle";
 import { keyPanelWidth } from "@/components/Agent/agentPanelWidth";
 import { AGENT_DOCK_MOTION_MS as SLIDE_MS } from "@/components/Agent/AgentPanelContext";
 import styles from "./CollapsiblePanelLayout.module.scss";
 
 export const PANEL_WIDTH_PX = 360;
+// How far the details toggle reaches past its row's end, as the page menu does.
+export const DETAILS_TOGGLE_OVERHANG_PX = 16;
 const MIN_PANEL_WIDTH_PX = 280;
+// Over the top nav and the page's footer.
+const SHEET_Z_INDEX = 1050;
+// Leaves a strip of the dimmed page beside it to tap.
+const SHEET_WIDTH = "min(440px, 100vw - 56px)";
 const MAX_PANEL_SHARE = 2 / 3;
 // The narrowest the content takes beside a docked panel without overlapping or
 // cutting off (the experiment page's linked changes and Hypothesis), unless a
@@ -47,6 +56,10 @@ export const PanelSlidingContext = createContext(false);
 // panel nested beside it sizes against this, so it decides to float only once.
 const SettledRoomContext = createContext<number | null>(null);
 
+// Closes the panel while it's a phone's sheet; null otherwise.
+const SheetCloseContext = createContext<(() => void) | null>(null);
+export const useSheetClose = () => useContext(SheetCloseContext);
+
 export interface Props {
   children: ReactNode;
   panel: ReactNode;
@@ -67,6 +80,8 @@ export interface Props {
   side?: "left" | "right";
   // The room the content needs beside a docked panel; with less, it floats.
   minContentWidth?: number;
+  // The widest window that floats the panel whatever the room beside it.
+  narrowBreakpointPx?: number;
 }
 
 // A side panel that sticks beside the content at full screen height. Wide, it
@@ -85,19 +100,18 @@ export default function CollapsiblePanelLayout({
   busy = false,
   side = "right",
   minContentWidth = MIN_CONTENT_WIDTH_PX,
+  narrowBreakpointPx = NARROW_LAYOUT_BREAKPOINT_PX,
 }: Props) {
   const left = side === "left";
-  const narrowWindow = useMediaQuery(
-    `(max-width: ${NARROW_LAYOUT_BREAKPOINT_PX}px)`,
-  );
+  const narrowWindow = useMediaQuery(`(max-width: ${narrowBreakpointPx}px)`);
+  // A sheet on a phone or phablet; a tablet keeps the overlaid panel.
+  const sheet = useMediaQuery(`${PHONE_QUERY} and (hover: none)`);
+  const [sheetBox, setSheetBox] = useState<HTMLDivElement | null>(null);
   const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const layout = useRef<HTMLDivElement>(null);
   const footerBox = useRef<HTMLDivElement>(null);
   const contentBox = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (contentBox.current) contentBox.current.inert = busy;
-  }, [busy]);
   const [layoutWidth, setLayoutWidth] = useState(0);
   // True while something around the layout moves its width: the side nav or
   // the AI Assistant sliding, a window being dragged.
@@ -174,7 +188,7 @@ export default function CollapsiblePanelLayout({
     if (measured) onFloatChange?.(overlay);
   }, [measured, overlay, onFloatChange]);
   // Floating, the panel ends where the footer starts, so the footer stays whole.
-  const footerClearance = overlay ? footerHeight : 0;
+  const footerClearance = overlay && !sheet ? footerHeight : 0;
 
   const startDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -294,32 +308,80 @@ export default function CollapsiblePanelLayout({
   const currentWidth = shown ? panelWidth : 0;
   const docked = shown && !overlay;
 
-  // Overlaid, the panel gives back its space and floats over the content.
-  const overlaid = overlay
-    ? {
-        // Tracks the animated width so the outer edge stays put mid-slide.
-        ...(left
-          ? { marginRight: -currentWidth }
-          : { marginLeft: -currentWidth }),
-        // Keeps the content column reaching the bottom of the screen, where
-        // the footer sits under the shortened panel.
-        marginBottom: footerClearance,
-        zIndex: 1002,
-        // The pinned header's shadow, facing the content. The negative spread
-        // keeps it from bleeding above the panel.
-        boxShadow: left
-          ? "1px 0 2px -1px var(--lift-shadow-near), 4px 0 4px -2px var(--lift-shadow-far)"
-          : "-1px 0 2px -1px var(--lift-shadow-near), -4px 0 4px -2px var(--lift-shadow-far)",
+  const sheetOpen = sheet && showPanel;
+  // An open sheet is modal: the page behind it takes no focus or clicks.
+  useEffect(() => {
+    if (contentBox.current) contentBox.current.inert = busy || sheetOpen;
+    if (footerBox.current) footerBox.current.inert = sheetOpen;
+  }, [busy, sheetOpen]);
+  // Focus moves into the sheet, and back to where it was once it closes.
+  useEffect(() => {
+    if (!sheetOpen || !sheetBox) return;
+    const before = document.activeElement;
+    sheetBox.focus({ preventScroll: true });
+    return () => {
+      if (before instanceof HTMLElement && before.isConnected) {
+        before.focus({ preventScroll: true });
       }
-    : {};
+    };
+  }, [sheetOpen, sheetBox]);
+  useEffect(() => {
+    if (!sheetOpen) return;
+    const root = document.documentElement;
+    const { overflow, scrollbarGutter } = root.style;
+    // The gutter keeps the page from widening, and reflowing, under the sheet.
+    root.style.overflow = "hidden";
+    root.style.scrollbarGutter = "stable";
+    // Unless a popover inside the sheet took the key to close itself.
+    const onKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) onCollapse();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      root.style.overflow = overflow;
+      root.style.scrollbarGutter = scrollbarGutter;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [sheetOpen, onCollapse]);
+
+  // Overlaid, the panel gives back its space and floats over the content.
+  const overlaid = sheet
+    ? {
+        top: 0,
+        bottom: 0,
+        [side]: 0,
+        zIndex: SHEET_Z_INDEX,
+      }
+    : overlay
+      ? {
+          // Tracks the animated width so the outer edge stays put mid-slide.
+          ...(left
+            ? { marginRight: -currentWidth }
+            : { marginLeft: -currentWidth }),
+          // Keeps the content column reaching the bottom of the screen, where
+          // the footer sits under the shortened panel.
+          marginBottom: footerClearance,
+          zIndex: 1002,
+          // The pinned header's shadow, facing the content. The negative spread
+          // keeps it from bleeding above the panel.
+          boxShadow: left
+            ? "1px 0 2px -1px var(--lift-shadow-near), 4px 0 4px -2px var(--lift-shadow-far)"
+            : "-1px 0 2px -1px var(--lift-shadow-near), -4px 0 4px -2px var(--lift-shadow-far)",
+        }
+      : {};
   // Matches the tab row's underline.
   const edge = shown ? "1px solid var(--gray-a5)" : "none";
 
   const panelBox = mounted ? (
     <Box
-      position="sticky"
+      ref={sheet ? setSheetBox : undefined}
+      role={sheetOpen ? "dialog" : undefined}
+      aria-modal={sheetOpen || undefined}
+      aria-label={sheetOpen ? (left ? "Side panel" : "Details") : undefined}
+      tabIndex={sheetOpen ? -1 : undefined}
+      position={sheet ? "fixed" : "sticky"}
       flexShrink="0"
-      width={`${currentWidth}px`}
+      width={sheet && shown ? SHEET_WIDTH : `${currentWidth}px`}
       style={{
         top,
         // As tall as the content beside it, up to its stuck height. Taller
@@ -327,8 +389,11 @@ export default function CollapsiblePanelLayout({
         // the page scroll. Its own contents don't size it.
         alignSelf: "stretch",
         contain: "size",
-        maxHeight: `calc(100vh - ${top} - ${footerClearance}px)`,
+        maxHeight: sheet
+          ? undefined
+          : `calc(100vh - ${top} - ${footerClearance}px)`,
         background: "var(--color-panel-solid)",
+        outline: sheet ? "none" : undefined,
         ...(left ? { borderRight: edge } : { borderLeft: edge }),
         transition:
           resizing || !painted || reducedMotion
@@ -337,16 +402,18 @@ export default function CollapsiblePanelLayout({
         ...overlaid,
       }}
     >
-      <RailResizeHandle
-        label={`Resize ${side} panel`}
-        min={MIN_PANEL_WIDTH_PX}
-        max={maxPanelWidth}
-        value={panelWidth}
-        dragging={dragWidth !== null}
-        onRight={left}
-        onKeyDown={resizeByKey}
-        onPointerDown={startDrag}
-      />
+      {sheet ? null : (
+        <RailResizeHandle
+          label={`Resize ${side} panel`}
+          min={MIN_PANEL_WIDTH_PX}
+          max={maxPanelWidth}
+          value={panelWidth}
+          dragging={dragWidth !== null}
+          onRight={left}
+          onKeyDown={resizeByKey}
+          onPointerDown={startDrag}
+        />
+      )}
       {/* Clips the contents mid-slide, pinned to the panel's inner edge so
           they slide off the page's. The handle sits outside to straddle the
           border. Clip, not hidden, so what's inside can still stick. */}
@@ -361,9 +428,14 @@ export default function CollapsiblePanelLayout({
           direction="column"
           height="100%"
           flexShrink="0"
-          style={{ width: `${panelWidth}px` }}
+          style={{ width: sheet ? SHEET_WIDTH : `${panelWidth}px` }}
         >
-          {panel}
+          <SheetCloseContext.Provider value={sheet ? onCollapse : null}>
+            {/* Its tooltips paint over it, not under. */}
+            <TooltipContainerContext.Provider value={sheet ? sheetBox : null}>
+              {panel}
+            </TooltipContainerContext.Provider>
+          </SheetCloseContext.Provider>
         </Flex>
       </Flex>
     </Box>
@@ -410,6 +482,15 @@ export default function CollapsiblePanelLayout({
         </div>
       </Flex>
       {left ? null : panelBox}
+      {mounted && sheet ? (
+        <div
+          aria-hidden
+          className={styles.backdrop}
+          data-shown={shown ? "" : undefined}
+          style={reducedMotion ? { transition: "none" } : undefined}
+          onClick={onCollapse}
+        />
+      ) : null}
     </Flex>
   );
 }
@@ -420,11 +501,13 @@ export function DetailsPanelToggle({
   setOpen,
   side = "right",
   name = "details",
+  className,
 }: {
   open: boolean;
   setOpen: (open: boolean) => void;
   side?: "left" | "right";
   name?: string;
+  className?: string;
 }) {
   const left = side === "left";
   const label = `${open ? "Hide" : "Show"} ${name}`;
@@ -433,28 +516,51 @@ export function DetailsPanelToggle({
     <Tooltip content={label}>
       <IconButton
         type="button"
-        size="1"
+        size="3"
         variant="ghost"
         color="gray"
+        className={className}
         style={{
-          // Ghost sizes itself from its padding; pin the box so the toggle
-          // does not shift as it flips. Nudged past the row's end, toward the
-          // page's edge; same footprint, so nothing beside it moves.
+          // Past the row's end by as much as the page menu above it, so the
+          // two share a centre.
           margin: 0,
-          marginLeft: left ? "calc(-1 * var(--space-1))" : "var(--space-5)",
-          marginRight: left ? "var(--space-1)" : "calc(-1 * var(--space-3))",
-          padding: 0,
-          width: "var(--space-5)",
-          height: "var(--space-5)",
+          marginLeft: left ? -DETAILS_TOGGLE_OVERHANG_PX : "var(--space-2)",
+          marginRight: left ? "var(--space-2)" : -DETAILS_TOGGLE_OVERHANG_PX,
         }}
         aria-label={label}
         onClick={() => setOpen(!open)}
       >
         {/* The small bar on the panel's side. */}
         <Icon
-          size={16}
+          size={18}
           style={left ? undefined : { transform: "scaleX(-1)" }}
         />
+      </IconButton>
+    </Tooltip>
+  );
+}
+
+// The sheet's close button, as the AI Assistant's, at the end of its top row.
+export function SheetCloseButton() {
+  const close = useSheetClose();
+  if (!close) return null;
+  return (
+    <Tooltip content="Close" side="bottom">
+      <IconButton
+        type="button"
+        variant="ghost"
+        color="gray"
+        size="2"
+        // Past the row's end, as the details toggle.
+        style={{
+          color: "var(--slate-12)",
+          margin: 0,
+          marginRight: -DETAILS_TOGGLE_OVERHANG_PX,
+        }}
+        onClick={close}
+        aria-label="Close panel"
+      >
+        <PiXBold size={16} />
       </IconButton>
     </Tooltip>
   );

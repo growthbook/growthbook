@@ -415,6 +415,8 @@ export const putFeatureRevisionRule = createApiRequestHandler(
           feature,
           {
             previousMonitoringConfig: liveSchedulesForRule[0]?.monitoringConfig,
+            rule: updatedRule,
+            updatesLiveSchedule: liveSchedulesForRule.length > 0,
           },
         )
       : undefined;

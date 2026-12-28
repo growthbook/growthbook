@@ -255,6 +255,22 @@ export const apiHoldoutValidator = namedSchema(
     hashAttribute: z
       .string()
       .describe("Attribute used to assign users to the Holdout."),
+    seed: z
+      .string()
+      .describe("Seed for the hash function. Defaults to the tracking key."),
+    hashVersion: z
+      .union([z.literal(1), z.literal(2)])
+      .describe("Hash algorithm version for bucketing."),
+    coverage: z
+      .number()
+      .describe(
+        "Proportion of traffic included in the Holdout experiment: the holdout group plus the equally sized comparison group, so 2× `holdoutSize`.",
+      ),
+    trafficSplit: z
+      .array(z.object({ variationId: z.string(), weight: z.number() }))
+      .describe(
+        "Per-variation weights, in the same order as `variations`. The first variation is the holdout group.",
+      ),
     targetingCondition: z
       .string()
       .describe("Targeting condition as a JSON string."),

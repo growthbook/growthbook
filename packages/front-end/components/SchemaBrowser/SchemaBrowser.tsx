@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import Collapsible from "react-collapsible";
+import { Box, Flex } from "@radix-ui/themes";
 import { PiCaretDown, PiCaretRight, PiTable } from "react-icons/pi";
 import clsx from "clsx";
 import ManagedWarehouseNoEventsCallout from "@/components/ManagedWarehouse/ManagedWarehouseNoEventsCallout";
@@ -23,8 +24,11 @@ import {
   PanelResizeHandle,
 } from "@/components/ResizablePanels";
 import Callout from "@/ui/Callout";
+import ScrollArea from "@/ui/ScrollArea";
 import Text from "@/ui/Text";
 import TruncatedText from "@/ui/TruncatedText";
+import { PHONE_QUERY } from "@/components/Layout/constants";
+import useMediaQuery from "@/hooks/useMediaQuery";
 import SchemaBrowserWrapper from "./SchemaBrowserWrapper";
 import RetryInformationSchemaCard from "./RetryInformationSchemaCard";
 import PendingInformationSchemaCard from "./PendingInformationSchemaCard";
@@ -69,6 +73,8 @@ export default function SchemaBrowser({
   const canRunQueries = permissionsUtil.canRunSchemaQueries(datasource);
 
   const { apiCall } = useAuth();
+  // Too short on a phone to split, so a picked table replaces the list.
+  const drillIn = useMediaQuery(PHONE_QUERY);
   const [currentTable, setCurrentTable] = useState<{
     id: string;
     path: string;
@@ -259,8 +265,29 @@ export default function SchemaBrowser({
     );
   }
 
+  if (drillIn && currentTable) {
+    return (
+      <Flex direction="column" height="100%">
+        <DatasourceTableData
+          datasource={datasource}
+          canRunQueries={canRunQueries}
+          currentTable={currentTable}
+          setError={setError}
+          sql={sql}
+          updateSqlInput={updateSqlInput}
+          onBack={() => setCurrentTable(null)}
+        />
+        {error && (
+          <Callout status="error" mt="2" mb="0">
+            {error}
+          </Callout>
+        )}
+      </Flex>
+    );
+  }
+
   return (
-    <div className="d-flex flex-column h-100">
+    <Flex direction="column" height="100%">
       <PanelGroup direction="vertical">
         <Panel
           id="schema-browser"
@@ -281,162 +308,163 @@ export default function SchemaBrowser({
           >
             {!informationSchema?.error &&
             informationSchema?.status === "COMPLETE" ? (
-              <div
-                className="p-1"
-                style={{
-                  overflowY: "auto",
-                  height: "100%",
-                  minHeight: 0,
-                }}
-              >
-                {filteredDatabases.length > 0 ? (
-                  filteredDatabases.map((database) => {
-                    return (
-                      <Fragment key={database.path || database.databaseName}>
-                        {database.schemas.map((schema) => {
-                          const schemaKey = getSchemaKey(
-                            schema.path,
-                            database.databaseName,
-                            schema.schemaName,
-                          );
-                          const schemaLabel = ["bigquery", "postgres"].includes(
-                            datasource.type,
-                          )
-                            ? `${database.databaseName}.${schema.schemaName}`
-                            : datasource.type === "growthbook_clickhouse"
-                              ? "Tables"
-                              : schema.schemaName;
-                          return (
-                            <div key={schemaKey}>
-                              <Collapsible
-                                className="pb-1"
-                                lazyRender={true}
-                                // The trigger is a span, so it takes this to
-                                // be reachable and opened from a keyboard.
-                                tabIndex={0}
-                                open={
-                                  isFiltering
-                                    ? true
-                                    : !!schemaOpenState[schemaKey]
-                                }
-                                onOpening={() => {
-                                  void onSchemaOpening(schemaKey);
-                                }}
-                                onClosing={() => {
-                                  if (isFiltering) return;
-                                  setSchemaOpenState((state) => ({
-                                    ...state,
-                                    [schemaKey]: false,
-                                  }));
-                                }}
-                                triggerClassName={actionStyles.schemaTrigger}
-                                triggerOpenedClassName={
-                                  actionStyles.schemaTrigger
-                                }
-                                trigger={
-                                  <>
-                                    <Text color="text-low">
-                                      <PiCaretRight
-                                        className={actionStyles.icon}
-                                      />
-                                    </Text>
-                                    <TruncatedText
-                                      text={schemaLabel}
-                                      weight="semibold"
-                                      focusable={false}
-                                    />
-                                  </>
-                                }
-                                triggerWhenOpen={
-                                  <>
-                                    <Text color="text-low">
-                                      <PiCaretDown
-                                        className={actionStyles.icon}
-                                      />
-                                    </Text>
-                                    <TruncatedText
-                                      text={schemaLabel}
-                                      weight="semibold"
-                                      focusable={false}
-                                    />
-                                  </>
-                                }
-                                transitionTime={100}
-                              >
-                                {schema.tables.map((table) => {
-                                  const tablePath = table.path;
-                                  const selected =
-                                    table.id === currentTable?.id;
-                                  return (
-                                    <div
-                                      className={clsx(
-                                        actionStyles.row,
-                                        actionStyles.hoverRow,
-                                        selected && actionStyles.selectedRow,
-                                      )}
-                                      style={{ userSelect: "none" }}
-                                      tabIndex={0}
-                                      key={table.id || table.tableName}
-                                      onClick={() =>
-                                        selectTable(table.id, tablePath)
-                                      }
-                                      onKeyDown={(e) => {
-                                        if (e.target !== e.currentTarget) {
-                                          return;
-                                        }
-                                        if (isActivateKey(e.key)) {
-                                          e.preventDefault();
-                                          selectTable(table.id, tablePath);
-                                        }
-                                      }}
-                                    >
+              <ScrollArea style={{ height: "100%" }}>
+                <Box p="1">
+                  {filteredDatabases.length > 0 ? (
+                    filteredDatabases.map((database) => {
+                      return (
+                        <Fragment key={database.path || database.databaseName}>
+                          {database.schemas.map((schema) => {
+                            const schemaKey = getSchemaKey(
+                              schema.path,
+                              database.databaseName,
+                              schema.schemaName,
+                            );
+                            const schemaLabel = [
+                              "bigquery",
+                              "postgres",
+                            ].includes(datasource.type)
+                              ? `${database.databaseName}.${schema.schemaName}`
+                              : datasource.type === "growthbook_clickhouse"
+                                ? "Tables"
+                                : schema.schemaName;
+                            return (
+                              <div key={schemaKey}>
+                                <Collapsible
+                                  className="pb-1"
+                                  lazyRender={true}
+                                  // The trigger is a span, so it takes this to
+                                  // be reachable and opened from a keyboard.
+                                  tabIndex={0}
+                                  open={
+                                    isFiltering
+                                      ? true
+                                      : !!schemaOpenState[schemaKey]
+                                  }
+                                  onOpening={() => {
+                                    void onSchemaOpening(schemaKey);
+                                  }}
+                                  onClosing={() => {
+                                    if (isFiltering) return;
+                                    setSchemaOpenState((state) => ({
+                                      ...state,
+                                      [schemaKey]: false,
+                                    }));
+                                  }}
+                                  triggerClassName={actionStyles.schemaTrigger}
+                                  triggerOpenedClassName={
+                                    actionStyles.schemaTrigger
+                                  }
+                                  trigger={
+                                    <>
                                       <Text color="text-low">
-                                        <PiTable
+                                        <PiCaretRight
                                           className={actionStyles.icon}
                                         />
                                       </Text>
                                       <TruncatedText
-                                        text={table.tableName}
+                                        text={schemaLabel}
+                                        weight="semibold"
                                         focusable={false}
                                       />
-                                      <span
-                                        className={clsx(
-                                          actionStyles.actions,
-                                          actionStyles.actionsEnd,
-                                        )}
-                                      >
-                                        <SchemaCopyButton
-                                          value={tablePath}
-                                          tooltip="Copy full table path"
-                                          ariaLabel={`Copy full path of ${table.tableName}`}
+                                    </>
+                                  }
+                                  triggerWhenOpen={
+                                    <>
+                                      <Text color="text-low">
+                                        <PiCaretDown
+                                          className={actionStyles.icon}
                                         />
-                                        {updateSqlInput ? (
-                                          <SchemaSqlInsertButton
-                                            tooltip={`Insert SELECT * FROM ${tablePath} query into editor`}
-                                            ariaLabel={`Insert SELECT * FROM ${tablePath} query into editor`}
-                                            onClick={() => {
-                                              selectTable(table.id, tablePath);
-                                              updateSqlInput(
-                                                `SELECT * FROM ${tablePath}`,
-                                              );
-                                            }}
+                                      </Text>
+                                      <TruncatedText
+                                        text={schemaLabel}
+                                        weight="semibold"
+                                        focusable={false}
+                                      />
+                                    </>
+                                  }
+                                  transitionTime={100}
+                                >
+                                  {schema.tables.map((table) => {
+                                    const tablePath = table.path;
+                                    const selected =
+                                      table.id === currentTable?.id;
+                                    return (
+                                      <div
+                                        className={clsx(
+                                          actionStyles.row,
+                                          actionStyles.hoverRow,
+                                          selected && actionStyles.selectedRow,
+                                        )}
+                                        style={{ userSelect: "none" }}
+                                        tabIndex={0}
+                                        key={table.id || table.tableName}
+                                        onClick={() =>
+                                          selectTable(table.id, tablePath)
+                                        }
+                                        onKeyDown={(e) => {
+                                          if (e.target !== e.currentTarget) {
+                                            return;
+                                          }
+                                          if (isActivateKey(e.key)) {
+                                            e.preventDefault();
+                                            selectTable(table.id, tablePath);
+                                          }
+                                        }}
+                                      >
+                                        <Text color="text-low">
+                                          <PiTable
+                                            className={actionStyles.icon}
                                           />
-                                        ) : null}
-                                      </span>
-                                    </div>
-                                  );
-                                })}
-                              </Collapsible>
-                            </div>
-                          );
-                        })}
-                      </Fragment>
-                    );
-                  })
-                ) : (
-                  <div className="text-muted p-2">No tables found.</div>
-                )}
-              </div>
+                                        </Text>
+                                        <TruncatedText
+                                          text={table.tableName}
+                                          focusable={false}
+                                        />
+                                        <span
+                                          className={clsx(
+                                            actionStyles.actions,
+                                            actionStyles.actionsEnd,
+                                          )}
+                                        >
+                                          <SchemaCopyButton
+                                            value={tablePath}
+                                            tooltip="Copy full table path"
+                                            ariaLabel={`Copy full path of ${table.tableName}`}
+                                          />
+                                          {updateSqlInput ? (
+                                            <SchemaSqlInsertButton
+                                              tooltip={`Insert SELECT * FROM ${tablePath} query into editor`}
+                                              ariaLabel={`Insert SELECT * FROM ${tablePath} query into editor`}
+                                              onClick={() => {
+                                                selectTable(
+                                                  table.id,
+                                                  tablePath,
+                                                );
+                                                updateSqlInput(
+                                                  `SELECT * FROM ${tablePath}`,
+                                                );
+                                              }}
+                                            />
+                                          ) : null}
+                                        </span>
+                                      </div>
+                                    );
+                                  })}
+                                </Collapsible>
+                              </div>
+                            );
+                          })}
+                        </Fragment>
+                      );
+                    })
+                  ) : (
+                    <Box p="2">
+                      <Text color="text-low">No tables found</Text>
+                    </Box>
+                  )}
+                </Box>
+              </ScrollArea>
             ) : (
               <div className="p-2">
                 {!informationSchema && !fetching && (
@@ -488,6 +516,6 @@ export default function SchemaBrowser({
           {error}
         </Callout>
       )}
-    </div>
+    </Flex>
   );
 }

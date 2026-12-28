@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/router";
+import Router, { useRouter } from "next/router";
 import { Flex, Box, AlertDialog } from "@radix-ui/themes";
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { PiDotsSix } from "react-icons/pi";
@@ -25,6 +25,8 @@ import { Tabs, TabsList, TabsTrigger } from "@/ui/Tabs";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import ManagedWarehouseNoEventsCallout from "@/components/ManagedWarehouse/ManagedWarehouseNoEventsCallout";
 import { useDefinitions } from "@/services/DefinitionsContext";
+import useMediaQuery from "@/hooks/useMediaQuery";
+import { PHONE_QUERY } from "@/components/Layout/constants";
 import EmptyState from "./EmptyState";
 import ExplorerSideBar from "./SideBar/ExplorerSideBar";
 import SaveFunnelMetricAction from "./SideBar/SaveFunnelMetricAction";
@@ -127,6 +129,9 @@ export function ExplorerContent({
   // Page-level actions sit in a header above the resizable panels, not in the
   // sidebar, so they keep their size however narrow the sidebar is dragged.
   const pageActions = hideHeaderActions ? null : <ExplorerPageActions />;
+  // Too narrow for side-by-side panels: the chart, then its settings, and the
+  // page scrolls.
+  const isPhone = useMediaQuery(PHONE_QUERY);
 
   // The Data Source row both explorer layouts share. SQL puts its page actions
   // in the tab bar instead, so it renders this row without them.
@@ -152,7 +157,33 @@ export function ExplorerContent({
       </Flex>
     ) : null;
 
-  const explorerBody = (
+  const sidebarFooter = isFunnel ? (
+    <Box
+      p="2"
+      style={{
+        borderTop: "1px solid var(--gray-a3)",
+      }}
+    >
+      <SaveFunnelMetricAction />
+    </Box>
+  ) : null;
+
+  const explorerBody = isPhone ? (
+    <Flex direction="column" gap="4">
+      <Flex direction="column" height="70dvh">
+        <ExplorerMainSection />
+      </Flex>
+      <Box
+        pt="2"
+        // SQL's schema browser fills whatever height it's given.
+        height={isSql ? "60dvh" : undefined}
+        style={{ borderTop: "1px solid var(--gray-a5)" }}
+      >
+        <ExplorerSideBar />
+        {sidebarFooter}
+      </Box>
+    </Flex>
+  ) : (
     <PanelGroup direction="horizontal">
       <Panel
         id="main-section"
@@ -205,23 +236,14 @@ export function ExplorerContent({
               <ExplorerSideBar />
             </ShadowedScrollArea>
           </Box>
-          {isFunnel && (
-            <Box
-              p="2"
-              style={{
-                borderTop: "1px solid var(--gray-a3)",
-              }}
-            >
-              <SaveFunnelMetricAction />
-            </Box>
-          )}
+          {sidebarFooter}
         </Flex>
       </Panel>
     </PanelGroup>
   );
 
   return (
-    <Flex direction="column" gap="3" height={height}>
+    <Flex direction="column" gap="3" height={isPhone ? undefined : height}>
       {managedWarehouseUnavailable ? (
         <Box px="2">
           <ManagedWarehouseNoEventsCallout />
@@ -229,7 +251,8 @@ export function ExplorerContent({
       ) : null}
       {isSql && sqlEditorContext ? (
         <>
-          {headerRow(null)}
+          {/* No room beside the tabs on a phone. */}
+          {headerRow(isPhone ? pageActions : null)}
           <Tabs
             value={sqlEditorContext.viewMode}
             onValueChange={(value) => {
@@ -290,9 +313,11 @@ export function ExplorerContent({
                   </span>
                 </Tooltip>
               </TabsList>
-              <Flex align="center" gap="2">
-                {pageActions}
-              </Flex>
+              {isPhone ? null : (
+                <Flex align="center" gap="2">
+                  {pageActions}
+                </Flex>
+              )}
             </Flex>
             <Box style={{ flex: 1, minHeight: 0 }}>{explorerBody}</Box>
           </Tabs>
@@ -414,6 +439,40 @@ function ExplorerInner({
   height?: string;
 }) {
   const router = useRouter();
+  // The explorer's own URL writes are shallow; arming on start skips the navigation that mounted it.
+  // Back/Forward opens an entry with its own explorer state, even when Next marks it shallow.
+  const [navigationKey, setNavigationKey] = useState(0);
+  useEffect(() => {
+    let fromOutside = false;
+    let fromHistory = false;
+    const onStart = (url: string, { shallow }: { shallow: boolean }) => {
+      // Back from an in-page #anchor reopens the URL already on screen.
+      fromOutside = fromHistory ? url !== Router.asPath : !shallow;
+      fromHistory = false;
+    };
+    const onComplete = () => {
+      if (fromOutside) setNavigationKey((n) => n + 1);
+      fromOutside = false;
+    };
+    // A hash-only pop never reaches routeChangeStart, so it must not arm the next write.
+    const onHashChangeStart = () => {
+      fromHistory = false;
+    };
+    // Next keeps one beforePopState callback app-wide; nothing else may set it while an explorer is mounted.
+    Router.beforePopState(() => {
+      fromHistory = true;
+      return true;
+    });
+    router.events.on("routeChangeStart", onStart);
+    router.events.on("routeChangeComplete", onComplete);
+    router.events.on("hashChangeStart", onHashChangeStart);
+    return () => {
+      Router.beforePopState(() => true);
+      router.events.off("routeChangeStart", onStart);
+      router.events.off("routeChangeComplete", onComplete);
+      router.events.off("hashChangeStart", onHashChangeStart);
+    };
+  }, [router.events]);
   const defaultDataSourceId = useDefaultDataSourceId();
   const {
     ready,
@@ -451,13 +510,14 @@ function ExplorerInner({
   const datasourceId =
     lockedDatasourceId ?? getQueryParam(router.query.datasourceId);
   const funnelMetricId = getQueryParam(router.query.funnelMetricId);
+  // The explorer writes ?funnelMetricId= itself, so keying on it remounts on save.
   const seedId =
     type === "metric"
       ? metricId
       : type === "fact_table"
         ? factTableId
         : type === "funnel"
-          ? funnelMetricId
+          ? null
           : datasourceId;
 
   const configError = deriveConfigError(
@@ -626,7 +686,7 @@ function ExplorerInner({
         </AlertDialog.Root>
       )}
       <ExplorerProvider
-        key={`${type}:${seedId ?? ""}`}
+        key={`${type}:${seedId ?? ""}:${navigationKey}`}
         initialConfig={initialConfig}
         // Read even when `?config=` wins for the funnel definition: a shared
         // link must reproduce the sender's steps *and* remember which metric

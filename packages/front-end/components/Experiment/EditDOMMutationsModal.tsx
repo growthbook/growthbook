@@ -1,9 +1,13 @@
 import { PiX } from "react-icons/pi";
 import { DOMMutation, VisualChange } from "shared/types/visual-changeset";
 import React, { FC, useCallback, useState } from "react";
-import { Box, Flex } from "@radix-ui/themes";
+import { Box, Flex, Grid } from "@radix-ui/themes";
 import FieldIndicator, { FieldIndicatorCorner } from "@/ui/FieldIndicator";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { StopSubmit } from "@/ui/Modal/StopSubmit";
+import Heading from "@/ui/Heading";
+import Link from "@/ui/Link";
+import Text from "@/ui/Text";
 import Field from "@/components/Forms/Field";
 import SelectField from "@/components/Forms/SelectField";
 import Button from "@/ui/Button";
@@ -11,6 +15,7 @@ import Tooltip from "@/components/Tooltip/Tooltip";
 import Callout from "@/ui/Callout";
 
 const actionValues = ["append", "set", "remove"];
+const flush = { marginBottom: 0 };
 
 const EditDOMMutationsModal: FC<{
   owner: { status: string; noun: string };
@@ -154,13 +159,12 @@ const EditDOMMutationsModal: FC<{
         return (
           <Box p="3" px="4" className="appbox">
             <Flex justify="between" gap="4" align="start" mb="2">
-              <Box flexGrow="1">
-                <Flex justify="start" gap="6">
-                  <Box flexBasis="50%">
+              <Flex direction="column" gap="4" flexGrow="1">
+                <Grid columns={{ initial: "1", sm: "2fr 1fr 1fr" }} gap="4">
+                  <Box>
                     <Field
-                      size="legacy"
                       label="Selector"
-                      labelClassName="mb-1"
+                      containerStyle={flush}
                       helpText="CSS selector for the element to modify"
                       value={domChanges?.selector || ""}
                       onChange={(e) => {
@@ -172,11 +176,10 @@ const EditDOMMutationsModal: FC<{
                       }}
                     />
                   </Box>
-                  <Box flexBasis="25%">
+                  <Box>
                     <SelectField
-                      size="legacy"
                       label="Action"
-                      labelClassName="mb-1"
+                      containerStyle={flush}
                       options={[
                         { value: "append", label: "Append" },
                         { value: "set", label: "Set" },
@@ -192,11 +195,10 @@ const EditDOMMutationsModal: FC<{
                       }}
                     />
                   </Box>
-                  <Box flexBasis="25%">
+                  <Box>
                     <Field
-                      size="legacy"
                       label="Attribute"
-                      labelClassName="mb-1"
+                      containerStyle={flush}
                       value={domChanges?.attribute}
                       helpText={
                         <>
@@ -213,11 +215,10 @@ const EditDOMMutationsModal: FC<{
                       }}
                     />
                   </Box>
-                </Flex>
+                </Grid>
                 <Field
-                  size="legacy"
                   label="Value"
-                  labelClassName="mb-1"
+                  containerStyle={flush}
                   textarea
                   value={domChanges?.value}
                   onChange={(e) => {
@@ -229,30 +230,22 @@ const EditDOMMutationsModal: FC<{
                   }}
                 />
                 <Flex justify="end">
-                  <a
-                    className="small"
-                    href="#"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      setUseAdvanced(!useAdvanced);
-                    }}
-                  >
+                  <Link size="sm" onClick={() => setUseAdvanced(!useAdvanced)}>
                     {useAdvanced ||
                     domChanges?.insertBeforeSelector ||
                     domChanges?.parentSelector
                       ? "Hide advanced"
                       : "Show advanced"}
-                  </a>
+                  </Link>
                 </Flex>
                 {(useAdvanced ||
                   domChanges?.insertBeforeSelector ||
                   domChanges?.parentSelector) && (
-                  <Flex gap="6">
-                    <Box flexBasis="50%">
+                  <Grid columns={{ initial: "1", sm: "2" }} gap="4">
+                    <Box>
                       <Field
-                        size="legacy"
                         label="Insert Before Selector"
-                        labelClassName="mb-1"
+                        containerStyle={flush}
                         value={domChanges?.insertBeforeSelector || ""}
                         onChange={(e) => {
                           if (!e.target.value) {
@@ -272,11 +265,10 @@ const EditDOMMutationsModal: FC<{
                         }}
                       />
                     </Box>
-                    <Box flexBasis="50%">
+                    <Box>
                       <Field
-                        size="legacy"
                         label="Parent Selector"
-                        labelClassName="mb-1"
+                        containerStyle={flush}
                         value={domChanges?.parentSelector || ""}
                         onChange={(e) => {
                           if (!e.target.value) {
@@ -296,9 +288,9 @@ const EditDOMMutationsModal: FC<{
                         }}
                       />
                     </Box>
-                  </Flex>
+                  </Grid>
                 )}
-              </Box>
+              </Flex>
               <Button
                 variant="ghost"
                 color="red"
@@ -329,15 +321,13 @@ const EditDOMMutationsModal: FC<{
   );
 
   const onSubmit = () => {
-    // make sure all DOM mutations are valid
-    if (!checkValidDOMMutations()) {
-      return;
-    }
+    if (!checkValidDOMMutations()) throw new StopSubmit();
     onSave(newVisualChange);
   };
 
+  const hasErrors = newDOMMutationErrors.some((e) => e);
   return (
-    <Modal
+    <ModalStandard
       trackingEventModalType=""
       open
       close={close}
@@ -345,14 +335,10 @@ const EditDOMMutationsModal: FC<{
       header="Edit Visual Changes"
       submit={onSubmit}
       cta="Apply"
-      ctaEnabled={!newDOMMutationErrors.some((e) => e)}
-      disabledMessage={
-        newDOMMutationErrors.some((e) => e)
-          ? "Please fix the errors with DOM mutators"
-          : ""
-      }
+      ctaEnabled={!hasErrors}
+      ctaDisabledReason="Please fix the errors with DOM mutators"
     >
-      <div>
+      <Flex direction="column" gap="6">
         {owner.status === "running" && (
           <Callout status="warning">
             <strong>Warning:</strong> This {owner.noun} is currently running.
@@ -360,11 +346,12 @@ const EditDOMMutationsModal: FC<{
             {owner.noun} results.
           </Callout>
         )}
-        <div className="mb-4">
-          <h4>Global CSS</h4>
+        <Box>
+          <Heading as="h4" size="md" mb="2">
+            Global CSS
+          </Heading>
           <div className="gb-field-indicator-host">
             <Field
-              size="legacy"
               textarea
               minRows={5}
               value={newVisualChange.css}
@@ -374,6 +361,7 @@ const EditDOMMutationsModal: FC<{
                   css: e.target.value,
                 });
               }}
+              containerStyle={flush}
             />
             {newVisualChange.css ? (
               <FieldIndicatorCorner>
@@ -383,13 +371,14 @@ const EditDOMMutationsModal: FC<{
               </FieldIndicatorCorner>
             ) : null}
           </div>
-        </div>
+        </Box>
 
-        <div className="mb-4">
-          <h4>Custom JS</h4>
+        <Box>
+          <Heading as="h4" size="md" mb="2">
+            Custom JS
+          </Heading>
           <div className="gb-field-indicator-host">
             <Field
-              size="legacy"
               textarea
               minRows={5}
               value={newVisualChange.js}
@@ -399,6 +388,7 @@ const EditDOMMutationsModal: FC<{
                   js: e.target.value,
                 });
               }}
+              containerStyle={flush}
             />
             {newVisualChange.js ? (
               <FieldIndicatorCorner>
@@ -408,20 +398,22 @@ const EditDOMMutationsModal: FC<{
               </FieldIndicatorCorner>
             ) : null}
           </div>
-        </div>
+        </Box>
 
-        <div className="mb-4">
-          <h4>DOM Mutations</h4>
-          <Box>
-            <Box>
-              {newVisualChange?.domMutations.length ? (
-                newVisualChange.domMutations.map((dm, i) => (
-                  <Box key={i}>{editableDomEditFields(i, dm)}</Box>
-                ))
-              ) : (
-                <div className="text-muted">No DOM mutations</div>
-              )}
-            </Box>
+        <Box>
+          <Heading as="h4" size="md" mb="2">
+            DOM Mutations
+          </Heading>
+          <Flex direction="column" gap="4" align="start">
+            {newVisualChange?.domMutations.length ? (
+              newVisualChange.domMutations.map((dm, i) => (
+                <Box key={i} width="100%">
+                  {editableDomEditFields(i, dm)}
+                </Box>
+              ))
+            ) : (
+              <Text color="text-low">No DOM mutations</Text>
+            )}
             <Button
               variant="soft"
               onClick={() => {
@@ -430,10 +422,10 @@ const EditDOMMutationsModal: FC<{
             >
               Add DOM Mutation
             </Button>
-          </Box>
-        </div>
-      </div>
-    </Modal>
+          </Flex>
+        </Box>
+      </Flex>
+    </ModalStandard>
   );
 };
 
