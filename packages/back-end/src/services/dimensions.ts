@@ -1284,14 +1284,16 @@ export async function saveDimensionConfig(
 }
 
 function getValidPostStratificationLists(
-  saved: ExposureQuery[],
+  context: ReqContext,
+  datasource: DataSourceInterface,
   lists: PostStratificationList[],
   problems: DimensionChangeProblem[],
 ): PostStratificationList[] {
+  const saved = datasource.settings.queries?.exposure ?? [];
   const seen = new Set<string>();
   return lists.flatMap(({ id, dimensions }) => {
     const query = saved.find((q) => q.id === id);
-    if (!query) {
+    if (!query || !canReadExposureQueryId(context, datasource, id)) {
       problems.push({
         key: id,
         message: `Unknown assignment query: ${id}`,
@@ -1335,9 +1337,13 @@ export async function savePostStratification(
   requested: PostStratificationList[],
   expectedPrecompute: string[],
 ): Promise<void> {
-  const saved = datasource.settings.queries?.exposure ?? [];
   const problems: DimensionChangeProblem[] = [];
-  const lists = getValidPostStratificationLists(saved, requested, problems);
+  const lists = getValidPostStratificationLists(
+    context,
+    datasource,
+    requested,
+    problems,
+  );
   const { settings, turnedOn } = applyPostStratificationLists(
     datasource.settings,
     lists,
@@ -1527,13 +1533,18 @@ export function canReadExposureQueryId(
   datasource: Pick<DataSourceInterface, "projects" | "settings">,
   id: string,
 ): boolean {
-  return getSavedQueriesSharingId(
+  const sharingId = getSavedQueriesSharingId(
     datasource.settings?.queries?.exposure ?? [],
     id,
-  ).every((q) =>
-    context.permissions.canReadMultiProjectResource(
-      getExposureQueryProjects(q, datasource.projects),
-    ),
+  );
+  // A removed query's Projects can't be checked
+  return (
+    sharingId.length > 0 &&
+    sharingId.every((q) =>
+      context.permissions.canReadMultiProjectResource(
+        getExposureQueryProjects(q, datasource.projects),
+      ),
+    )
   );
 }
 
@@ -1582,12 +1593,16 @@ export async function getDimensionValues(
   ]);
 
   return exposureQueries.map((q) => {
+    // Runs only store the id, which a hidden query may share
+    const canReadRuns = canReadExposureQueryId(context, datasource, q.id);
     // A run from another query's id would show the wrong traffic
     const applied =
-      appliedRuns.find(
-        (r) => r.id === q.dimensionSlicesId && r.exposureQueryId === q.id,
-      ) ?? null;
-    const latest = latestRuns.get(q.id) ?? null;
+      (canReadRuns &&
+        appliedRuns.find(
+          (r) => r.id === q.dimensionSlicesId && r.exposureQueryId === q.id,
+        )) ||
+      null;
+    const latest = (canReadRuns && latestRuns.get(q.id)) || null;
     const status = latest ? (statuses.get(latest.id) ?? null) : null;
     const pending =
       latest && status === "succeeded" && latest.id !== applied?.id

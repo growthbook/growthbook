@@ -13,7 +13,11 @@ import {
 import { getDimensionSlicesById } from "back-end/src/models/DimensionSlicesModel";
 import { encryptParams } from "back-end/src/services/datasource";
 import { DimensionSlicesQueryRunner } from "back-end/src/queryRunners/DimensionSlicesQueryRunner";
-import { updateExposureQuery } from "back-end/src/controllers/datasources";
+import {
+  getDimensionSlices,
+  postDimensionSlices,
+  updateExposureQuery,
+} from "back-end/src/controllers/datasources";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { setupApp } from "./api.setup";
 
@@ -606,6 +610,87 @@ describe("Data Source dimension settings REST endpoints", () => {
     const saved = await storedSettings();
     expect(saved?.queries.exposure[0].dimensionSlicesId).toBe("dimslice_done");
     expect(savedBrowserValues(saved)).toEqual(["chrome", "safari"]);
+  });
+
+  describe("runs of assignment queries the caller can't read", () => {
+    const runPath = `${settingsPath}/top-values/refresh/runs/dimslice_done`;
+
+    beforeEach(async () => {
+      await insertRuns([
+        { id: "dimslice_done", runStarted: "2026-12-01", error: "" },
+      ]);
+    });
+
+    async function storeQueries(exposure: ExposureQuery[]) {
+      await mongoose.connection.db!.collection("datasources").updateOne(
+        { id: "ds_shared" },
+        {
+          $set: {
+            "settings.queries.exposure": exposure,
+            params: encryptParams({}),
+          },
+        },
+      );
+    }
+
+    function internalRequest(fields: Record<string, unknown>) {
+      return {
+        organization: org,
+        userId: "u_prj_a",
+        email: "u_prj_a@example.com",
+        name: "u_prj_a",
+        teams: [],
+        log: { error: jest.fn() },
+        ...fields,
+      };
+    }
+
+    async function getInternalRun() {
+      const res = { status: jest.fn(), json: jest.fn() };
+      res.status.mockReturnValue(res);
+      await getDimensionSlices(
+        internalRequest({
+          params: { id: "dimslice_done" },
+        }) as unknown as AuthRequest<null, { id: string }>,
+        res as unknown as Response,
+      );
+      return res.json.mock.calls[0][0].dimensionSlices;
+    }
+
+    it("returns a readable query's run", async () => {
+      contextFor("u_prj_a");
+      expect((await api.get(runPath)).status).toBe(200);
+      expect(await getInternalRun()).toMatchObject({ id: "dimslice_done" });
+    });
+
+    it.each([
+      { name: "was removed", exposure: [] },
+      {
+        name: "shares its id with a hidden one",
+        exposure: [query, { ...query, projects: ["prj_b"] }],
+      },
+    ])("hides the run of a query that $name", async ({ exposure }) => {
+      await storeQueries(exposure);
+      contextFor("u_prj_a");
+      expect((await api.get(runPath)).status).toBe(404);
+      expect(await getInternalRun()).toBeNull();
+    });
+
+    it("doesn't start a run of a hidden query", async () => {
+      await storeQueries([{ ...query, projects: ["prj_b"] }]);
+      await expect(
+        postDimensionSlices(
+          internalRequest({
+            body: {
+              dataSourceId: "ds_shared",
+              queryId: "eq_users",
+              lookbackDays: 30,
+            },
+          }) as unknown as Parameters<typeof postDimensionSlices>[0],
+          {} as Response,
+        ),
+      ).rejects.toThrow("Unknown assignment query: eq_users");
+    });
   });
 
   it("saves a refresh started with applyWhenFinished once it succeeds", async () => {

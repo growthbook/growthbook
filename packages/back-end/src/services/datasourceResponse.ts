@@ -38,10 +38,6 @@ type DataSourceResponse<T extends DataSourceType> = Omit<
   eventForwarderConfig: EventForwarderConfigWithMetadata | null;
 };
 
-/**
- * The settings as the user is shown them: without unreadable assignment
- * queries, or dimension settings for columns only those queries declare.
- */
 export function withReadableExposureQueries(
   context: ReqContext | ApiReqContext,
   datasource: DataSourceInterface,

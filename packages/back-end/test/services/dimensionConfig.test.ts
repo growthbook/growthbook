@@ -293,6 +293,38 @@ describe("saveDimensionConfig", () => {
     expect(await getDimensionValues(context, datasource, {})).toEqual([]);
   });
 
+  it("leaves out runs of an id that a hidden assignment query shares", async () => {
+    await seedValues();
+    const [q1] =
+      (await datasources().findOne({ id: DS_ID }))?.settings.queries.exposure ??
+      [];
+    await datasources().updateOne(
+      { id: DS_ID },
+      {
+        $set: {
+          "settings.queries.exposure": [{ ...q1, projects: ["p1"] }, q1],
+        },
+      },
+    );
+    const readValues = async (projectRole?: string) => {
+      const context = makeContext("admin", projectRole);
+      const datasource = await getDataSourceById(context, DS_ID);
+      if (!datasource) throw new Error("seed missing");
+      return getDimensionValues(context, datasource, {});
+    };
+
+    const [visible, ...others] = await readValues("noaccess");
+    expect(others).toEqual([]);
+    expect(visible).toMatchObject({ latestRun: null, lastUpdated: null });
+    expect(visible.dimensions[0]).toMatchObject({
+      values: ["US", "CA"],
+      traffic: null,
+      pendingTraffic: null,
+    });
+
+    expect((await readValues())[0].latestRun).toMatchObject({ id: "run1" });
+  });
+
   it("pre-computes exposure dimensions without values only on incremental refresh", async () => {
     await seed({ sqlPrecomputed: [] });
     await expect(

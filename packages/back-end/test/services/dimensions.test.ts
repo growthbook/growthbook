@@ -9,7 +9,9 @@ import { ReqContext } from "back-end/types/request";
 import {
   assertCanStartDimensionValuesRun,
   assertResultsRunnerPostStratification,
+  canReadExposureQueryId,
   planSnapshotDimensions,
+  savePostStratification,
   splitPrecomputedDimensions,
   toDimensionSettingsApiInterface,
 } from "back-end/src/services/dimensions";
@@ -569,6 +571,12 @@ describe("dimension settings for assignment queries the user can't read", () => 
       canReadMultiProjectResource: (projects: string[]) =>
         !projects.includes("p_hidden"),
       canRunHealthQueries: () => true,
+      canUpdateDataSourceSettings: () => true,
+      canUpdateExposureQuery: (q: { projects?: string[] }) =>
+        !q.projects?.includes("p_hidden"),
+      throwPermissionError: () => {
+        throw new Error("Permission denied");
+      },
     },
   } as unknown as ReqContext;
   const query = (id: string, projects: string[], dimensions: string[]) => ({
@@ -620,5 +628,36 @@ describe("dimension settings for assignment queries the user can't read", () => 
     expect(
       assertCanStartDimensionValuesRun(context, datasource, "visible").id,
     ).toBe("visible");
+  });
+
+  it("treats a hidden query as unknown when saving post-stratification", async () => {
+    await expect(
+      savePostStratification(
+        context,
+        datasource,
+        [{ id: "hidden", dimensions: [] }],
+        [],
+      ),
+    ).rejects.toThrow("Unknown assignment query: hidden");
+  });
+
+  it("can't read an id that was removed or that a hidden query shares", () => {
+    const shared = {
+      ...datasource,
+      settings: {
+        queries: {
+          exposure: [
+            query("visible", ["p_a"], ["country"]),
+            query("shared", ["p_a"], ["country"]),
+            query("shared", ["p_hidden"], ["country"]),
+          ],
+        },
+      },
+    } as unknown as DataSourceInterface;
+    expect(
+      ["visible", "shared", "removed"].filter((id) =>
+        canReadExposureQueryId(context, shared, id),
+      ),
+    ).toEqual(["visible"]);
   });
 });

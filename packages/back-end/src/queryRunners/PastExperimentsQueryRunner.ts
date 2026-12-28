@@ -181,11 +181,7 @@ type PastExperimentsDatasource = Pick<
   "projects" | "settings"
 >;
 
-/**
- * Ids of the assignment queries still on the data source whose projects the
- * user can read. Rows, runs and query names only carry the id, so an id that
- * a hidden query shares (legacy duplicates) isn't readable.
- */
+// Rows and runs only store the id, which a hidden query may share
 export function getReadableExposureQueryIds(
   datasource: PastExperimentsDatasource,
   canReadProjects: (projects: string[]) => boolean,
@@ -217,12 +213,7 @@ export const HIDDEN_PAST_EXPERIMENTS_QUERY_NAME = "hidden";
 export const HIDDEN_PAST_EXPERIMENTS_ERROR =
   "Some import queries failed. Details are hidden for queries you can't access. Ask an admin to review them.";
 
-/**
- * A record holds every assignment query's rows, runs and query pointers, so
- * only those of readable queries still on the data source are shown. A pointer
- * leads to its query's SQL and result rows, so a hidden query's is reduced to
- * its status, and an error that may be a hidden query's is made generic.
- */
+// A query pointer leads to its query's SQL and result rows
 export function getReadablePastExperimentsRecord<
   T extends Pick<
     PastExperimentsInterface,

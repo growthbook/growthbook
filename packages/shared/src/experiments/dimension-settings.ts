@@ -495,11 +495,6 @@ export function getEffectivePrecomputedSqlDimensionIds<
   }).map((d) => d.id);
 }
 
-/**
- * Dimension keys that only unreadable assignment queries declare. Responses
- * leave them out of the data source's dimension settings, as they leave out
- * the queries, and saves put them back.
- */
 export function getUnreadableExposureDimensionKeys(
   queries: Pick<ExposureQuery, "dimensions" | "projects">[],
   datasourceProjects: string[] | undefined,
@@ -519,14 +514,7 @@ export function getUnreadableExposureDimensionKeys(
   return new Set(unreadable.filter((k) => !readable.has(k)));
 }
 
-/**
- * A save only sends back the dimension settings the user was shown, so the
- * saved ones for `hiddenKeys` are put back unchanged. Each goes right after the
- * closest setting before it in the saved list that was submitted again, or
- * first if there is none, so an unchanged visible list gives back the saved
- * list. Submitted settings for those keys are ignored. Returns `submitted`
- * itself when there is nothing to change.
- */
+// An unchanged visible list must give back the saved list, order included
 export function withUnreadableExposureDimensionSettings(
   saved: ExposureDimensionSetting[] | undefined,
   submitted: ExposureDimensionSetting[] | undefined,

@@ -524,10 +524,6 @@ export function getExposureQueryProjects(
   return query.projects?.length ? query.projects : (datasourceProjects ?? []);
 }
 
-/**
- * The assignment queries whose projects the user can read. A data source
- * response only includes these.
- */
 export function getReadableExposureQueries<
   Q extends Pick<ExposureQuery, "projects">,
 >(
@@ -540,20 +536,7 @@ export function getReadableExposureQueries<
   );
 }
 
-/**
- * A save only sends back the assignment queries the user was shown, so the
- * saved ones they can't read are put back unchanged. Each goes right after the
- * closest query before it in the saved list that was submitted again, or first
- * if there is none, so it keeps its place among the visible ones. A repeated id
- * is matched in order, as in getChangedExposureQueries, so an unchanged visible
- * list gives back the saved list. Returns `submitted` itself when there are
- * none.
- *
- * An unreadable query isn't put back when the submitted list uses its id more
- * times than the readable saved queries do. The submitted list then stands in
- * for it, so the change checks see it changed or removed and refuse the save,
- * and a list that already holds it isn't given a second copy.
- */
+// An unchanged visible list must give back the saved list, order included
 export function withUnreadableExposureQueries<
   Q extends Pick<ExposureQuery, "id" | "projects">,
 >(
@@ -599,6 +582,7 @@ export function withUnreadableExposureQueries<
       if (key !== null && submittedKeys.has(key)) anchor = key;
       continue;
     }
+    // Left out so the change checks refuse a submitted query reusing its id
     if (q.id && isNamedBySubmitted(q.id)) continue;
     const group = after.get(anchor);
     if (group) group.push(q);

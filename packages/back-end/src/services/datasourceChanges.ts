@@ -195,13 +195,7 @@ export function assertCanUpdateDataSource(
   }
 }
 
-/**
- * Responses leave out assignment queries the user can't read, and dimension
- * settings for columns only those queries declare, so a client can't send them
- * back. Restoring them before the permission checks means a save can't delete
- * or change them, while one that reuses a hidden query's id is still checked
- * against that query (see withUnreadableExposureQueries).
- */
+// Run before the permission checks, or a save would look like it deletes them
 export function withSavedUnreadableExposureQueries(
   context: Context,
   datasource: DataSourceInterface,

@@ -227,17 +227,47 @@ describe("getMetricJoinIdentifierType", () => {
     userIdType: "session_id",
     userIdTypes: ["user_device_id"],
   });
+  const settings = { queries: { exposure: [query] } };
 
   it("uses the identifier the experiment analyzes on over the legacy one", () => {
     expect(
-      getMetricJoinIdentifierType(query, "user_device_id", undefined),
+      getMetricJoinIdentifierType({
+        settings,
+        exposureQueryId: query.id,
+        exposureQueryIdentifierType: "user_device_id",
+      }),
     ).toBe("user_device_id");
   });
 
   it("uses the query's identifier when it isn't a data source assignment query", () => {
-    expect(getMetricJoinIdentifierType(null, undefined, "user_device_id")).toBe(
-      "user_device_id",
-    );
+    expect(
+      getMetricJoinIdentifierType({
+        settings,
+        exposureQueryId: "cbeq_1",
+        exposureQueryIdentifierType: undefined,
+        unitIdentifierType: "user_device_id",
+      }),
+    ).toBe("user_device_id");
+  });
+
+  it("uses the saved identifier when the user can't see the query", () => {
+    expect(
+      getMetricJoinIdentifierType({
+        settings,
+        exposureQueryId: "exq_hidden",
+        exposureQueryIdentifierType: "account_id",
+      }),
+    ).toBe("account_id");
+  });
+
+  it("has no identifier until a query is chosen", () => {
+    expect(
+      getMetricJoinIdentifierType({
+        settings,
+        exposureQueryId: "",
+        exposureQueryIdentifierType: "account_id",
+      }),
+    ).toBeUndefined();
   });
 });
 

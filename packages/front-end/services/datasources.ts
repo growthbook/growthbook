@@ -1273,19 +1273,12 @@ export function getExposureQuery(
 export const UNAVAILABLE_ASSIGNMENT_QUERY_LABEL =
   "Unavailable assignment query";
 
-/** The Data Source and assignment query a record was saved with. */
 export type SavedAssignmentSelection = {
   datasource: string | undefined;
   exposureQueryId: string | undefined;
 };
 
-/**
- * A saved query missing from the Data Source the user is shown: hidden by
- * its Projects, or deleted. Its id is kept, since the user can't see its SQL
- * and shouldn't clear it by saving other settings. Only the saved query on
- * the saved Data Source counts: an id left over from another Data Source is
- * just invalid, and the user must choose a query.
- */
+// An id left over from another Data Source is invalid, not unavailable
 export function isExposureQueryUnavailable(
   datasource:
     | Pick<DataSourceInterfaceWithParams, "id" | "settings">
@@ -1306,10 +1299,6 @@ export function isExposureQueryUnavailable(
   );
 }
 
-/**
- * The query id an edit form starts with: the saved one, even when it's
- * unavailable, else the legacy match on `userIdType`.
- */
 export function getSavedExposureQueryId(
   settings: DataSourceSettings | undefined,
   exposureQueryId: string | undefined,
@@ -1319,15 +1308,23 @@ export function getSavedExposureQueryId(
   return getExposureQuery(settings, undefined, userIdType)?.id ?? "";
 }
 
-// Contextual bandit queries aren't in the data source's assignment queries.
-export function getMetricJoinIdentifierType(
-  exposureQuery: ExposureQuery | null | undefined,
-  exposureQueryIdentifierType: string | undefined,
-  unitIdentifierType: string | undefined,
-): string | undefined {
+// Settings lack contextual bandit queries and ones the user can't access
+export function getMetricJoinIdentifierType({
+  settings,
+  exposureQueryId,
+  exposureQueryIdentifierType,
+  unitIdentifierType,
+}: {
+  settings: DataSourceSettings | undefined;
+  exposureQueryId: string | undefined;
+  exposureQueryIdentifierType: string | undefined;
+  unitIdentifierType?: string;
+}): string | undefined {
+  if (!exposureQueryId) return unitIdentifierType;
+  const exposureQuery = getExposureQuery(settings, exposureQueryId);
   return exposureQuery
     ? resolveAnalysisIdentifierType(exposureQuery, exposureQueryIdentifierType)
-    : unitIdentifierType;
+    : unitIdentifierType || exposureQueryIdentifierType || undefined;
 }
 
 /**

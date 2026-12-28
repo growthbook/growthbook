@@ -271,15 +271,13 @@ const MetricsSelector: FC<{
   const datasourceSettings = datasource
     ? getDatasourceById(datasource)?.settings
     : undefined;
-  const exposureQuery = datasourceSettings?.queries?.exposure?.find(
-    (e) => e.id === exposureQueryId,
-  );
-  const assignmentIdType = getMetricJoinIdentifierType(
-    exposureQuery,
+  const assignmentIdType = getMetricJoinIdentifierType({
+    settings: datasourceSettings,
+    exposureQueryId,
     exposureQueryIdentifierType,
     unitIdentifierType,
-  );
-  const clusterSubUnit = exposureQuery
+  });
+  const clusterSubUnit = assignmentIdType
     ? getClusterSubUnit({ isClusterExperiment, clusterSubUnitIdentifier })
     : null;
   const userIdType = clusterSubUnit ?? assignmentIdType;

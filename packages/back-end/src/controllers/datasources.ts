@@ -111,7 +111,10 @@ import {
   updateDimensionSlices,
 } from "back-end/src/models/DimensionSlicesModel";
 import { DimensionSlicesQueryRunner } from "back-end/src/queryRunners/DimensionSlicesQueryRunner";
-import { syncDimensionSettingsWithSavedValues } from "back-end/src/services/dimensions";
+import {
+  canReadExposureQueryId,
+  syncDimensionSettingsWithSavedValues,
+} from "back-end/src/services/dimensions";
 import { logger } from "back-end/src/util/logger";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import { errorStringFromZodResult } from "back-end/src/util/validation";
@@ -1760,10 +1763,17 @@ export async function getDimensionSlices(
   const { id } = req.params;
 
   const dimensionSlices = await getDimensionSlicesById(context.org.id, id);
-  // An unreadable Data Source answers like an unknown id, which the app expects
-  const readable =
+  const datasource =
     dimensionSlices &&
     (await getDataSourceById(context, dimensionSlices.datasource));
+  // An unreadable run answers like an unknown id, which the app expects
+  const readable =
+    datasource &&
+    canReadExposureQueryId(
+      context,
+      datasource,
+      dimensionSlices.exposureQueryId,
+    );
 
   res.status(200).json({
     status: 200,
@@ -1788,6 +1798,9 @@ export async function postDimensionSlices(
     dataSourceId,
     true,
   );
+  if (!canReadExposureQueryId(context, integration.datasource, queryId)) {
+    throw new BadRequestError(`Unknown assignment query: ${queryId}`);
+  }
 
   const model = await createDimensionSlices({
     organization: org.id,
