@@ -91,6 +91,37 @@ describe("growthbookTrackingPlugin", () => {
     gb.destroy();
   });
 
+  it.each([
+    [
+      { user_id: 456, id: 123, page_id: 1, session_id: 789 },
+      { user_id: "456", device_id: "123", page_id: "1", session_id: "789" },
+    ],
+    [{ device_id: 1.5 }, { user_id: null, device_id: "1.5" }],
+    [{ anonymous_id: 789 }, { user_id: null, device_id: "789" }],
+    [
+      { user_id: "456", id: "" },
+      { user_id: "456", device_id: "" },
+    ],
+    [
+      { user_id: 0, id: true },
+      { user_id: null, device_id: null },
+    ],
+  ])("Sends the identifiers in %j as strings", async (attributes, expected) => {
+    const gb = new GrowthBook({
+      clientKey: "test",
+      plugins: [growthbookTrackingPlugin({ queueFlushInterval: 5 })],
+      attributes,
+    });
+
+    gb.logEvent("test");
+    await sleep(30);
+
+    const [event] = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(event).toMatchObject(expected);
+
+    gb.destroy();
+  });
+
   it("Can track multiple events without a race condition", async () => {
     // Make the fetch call take 100ms
     fetchMock.mockImplementation(async () => {
