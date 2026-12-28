@@ -1,5 +1,8 @@
 import type { AIChatMessage } from "shared/ai-chat";
-import { toModelMessages } from "back-end/src/enterprise/services/ai-chat-to-model";
+import {
+  pairToolResults,
+  toModelMessages,
+} from "back-end/src/enterprise/services/ai-chat-to-model";
 import {
   COMPACT_AT_TOKENS,
   KEEP_TURNS,
@@ -392,7 +395,7 @@ describe("toModelMessages tool results", () => {
       { role: "tool", id: "t3", ts: 0, content: [result("B")] },
     ] as AIChatMessage[];
     expect(
-      toModelMessages(stored).map((m) =>
+      toModelMessages(pairToolResults(stored)).map((m) =>
         Array.isArray(m.content)
           ? `${m.role}:${m.content.map((p) => ("toolCallId" in p ? p.toolCallId : "")).join("")}`
           : m.role,

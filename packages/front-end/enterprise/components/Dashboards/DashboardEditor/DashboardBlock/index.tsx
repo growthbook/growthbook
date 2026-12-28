@@ -706,7 +706,8 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
                 ? canDrag
                   ? { touchAction: "none" }
                   : undefined
-                : { marginRight: 30 }
+                : // No box of its own: the title and the spacer lay out in the header row.
+                  { display: "contents" }
             }
           >
             <h4
@@ -775,9 +776,12 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
                 ml="2"
               />
             ) : null}
+            {builderOn ? null : (
+              <div style={{ flexGrow: 1, marginRight: 30 }} />
+            )}
           </Flex>
         )}
-        {"id" in block && block.id ? (
+        {builderOn && "id" in block && block.id ? (
           <Flex
             align="center"
             // Ghost buttons pull their own padding back in; this leaves their hover squares a hair apart.

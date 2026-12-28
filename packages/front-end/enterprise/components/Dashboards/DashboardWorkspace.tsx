@@ -349,7 +349,7 @@ export default function DashboardWorkspace({
   // The assistant can add or remove blocks while one is open, so follow it by id.
   const editingId =
     stagedEditBlock && "id" in stagedEditBlock ? stagedEditBlock.id : null;
-  if (isDefined(editingBlockIndex) && editingId !== null) {
+  if (builderOn && isDefined(editingBlockIndex) && editingId !== null) {
     const at = blocks.findIndex((b) => "id" in b && b.id === editingId);
     if (at === -1) clearEditingState();
     else if (at !== editingBlockIndex) setEditingBlockIndex(at);
