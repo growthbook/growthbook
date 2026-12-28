@@ -342,6 +342,26 @@ describe("backend", () => {
         compileSqlTemplateEscapingValues(`{{missing}}`, vars, baseDialect),
       ).toThrow("Unknown variable: missing.");
     });
+
+    it("doubles a quote in a value the template writes outside a string literal", () => {
+      expect(
+        compileSqlTemplateEscapingValues(
+          `AND {{customFields.filter}}`,
+          { ...vars, customFields: { filter: "country = 'US'" } },
+          baseDialect,
+        ),
+      ).toEqual(`AND country = ''US''`);
+    });
+
+    it("keeps its escaping helpers out of templates compileSqlTemplate compiles", () => {
+      expect(() =>
+        compileSqlTemplate(
+          `{{gbEscapeVariable experimentId "experimentId"}}`,
+          vars,
+          baseDialect,
+        ),
+      ).toThrow("Unknown helper: gbEscapeVariable.");
+    });
   });
 
   describe("getBaseIdTypeAndJoins", () => {

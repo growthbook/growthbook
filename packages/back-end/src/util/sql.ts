@@ -75,7 +75,12 @@ export function compileSqlTemplate(
   vars: SQLVars,
   dialect?: SqlDialect,
 ): string {
-  return compileParsedSqlTemplate(sql, sql, vars, dialect);
+  return compileParsedSqlTemplate(
+    sql,
+    { program: sql, internalHelpers: {} },
+    vars,
+    dialect,
+  );
 }
 
 // A quote in a written value can't end the string literal the template put it in.
@@ -84,17 +89,47 @@ export function compileSqlTemplateEscapingValues(
   vars: SQLVars,
   dialect: SqlDialect,
 ): string {
-  let template: hbs.AST.Program;
+  let program: hbs.AST.Program;
   try {
-    template = Handlebars.parse(sql);
-    new EscapeWrittenValues().accept(template);
+    program = Handlebars.parse(sql);
+    new EscapeWrittenValues().accept(program);
   } catch (e) {
     throw new Error(`Error compiling SQL template: ${e.message}`);
   }
-  return compileParsedSqlTemplate(sql, template, vars, dialect);
+  return compileParsedSqlTemplate(
+    sql,
+    { program, internalHelpers: ESCAPING_HELPERS },
+    vars,
+    dialect,
+  );
 }
 
-const ESCAPE_WRITTEN_VALUE_HELPER = "gbEscapeWrittenValue";
+type ParsedSqlTemplate = {
+  program: string | hbs.AST.Program;
+  /** Helpers only this template may call, beside the ones users can write. */
+  internalHelpers: Record<string, Handlebars.HelperDelegate>;
+};
+
+const ESCAPE_VARIABLE_HELPER = "gbEscapeVariable";
+const ESCAPE_HELPER_RESULT_HELPER = "gbEscapeHelperResult";
+
+function isPathExpression(node: hbs.AST.Node): node is hbs.AST.PathExpression {
+  return node.type === "PathExpression";
+}
+
+function helperPath(
+  helperName: string,
+  loc: hbs.AST.SourceLocation,
+): hbs.AST.PathExpression {
+  return {
+    type: "PathExpression",
+    data: false,
+    depth: 0,
+    parts: [helperName],
+    original: helperName,
+    loc,
+  };
+}
 
 class EscapeWrittenValues extends Handlebars.Visitor {
   mutating = true;
@@ -103,32 +138,38 @@ class EscapeWrittenValues extends Handlebars.Visitor {
     mustache: hbs.AST.MustacheStatement,
   ): hbs.AST.MustacheStatement {
     const { path, params, hash, loc } = mustache;
+    if (!isPathExpression(path)) {
+      throw new Error("An expression must start with a variable or a helper.");
+    }
+    const noNamedArguments: hbs.AST.Hash = { type: "Hash", pairs: [], loc };
     const callsHelper =
-      params.length > 0 ||
-      (hash ?? null) !== null ||
-      (path.type === "PathExpression" &&
-        (path as hbs.AST.PathExpression).original in helpers);
-    const helperResult = { type: "SubExpression", path, params, hash, loc };
-    const variableName = {
+      params.length > 0 || (hash ?? null) !== null || path.original in helpers;
+    if (callsHelper) {
+      const helperResult: hbs.AST.SubExpression = {
+        type: "SubExpression",
+        path,
+        params,
+        hash,
+        loc,
+      };
+      return {
+        ...mustache,
+        path: helperPath(ESCAPE_HELPER_RESULT_HELPER, loc),
+        params: [helperResult],
+        hash: noNamedArguments,
+      };
+    }
+    const variableName: hbs.AST.StringLiteral = {
       type: "StringLiteral",
-      value: "original" in path ? path.original : "",
-      original: "original" in path ? path.original : "",
+      value: path.original,
+      original: path.original,
       loc,
     };
     return {
       ...mustache,
-      path: {
-        type: "PathExpression",
-        data: false,
-        depth: 0,
-        parts: [ESCAPE_WRITTEN_VALUE_HELPER],
-        original: ESCAPE_WRITTEN_VALUE_HELPER,
-        loc,
-      } as hbs.AST.PathExpression,
-      params: callsHelper
-        ? [helperResult as hbs.AST.SubExpression]
-        : [path, variableName as hbs.AST.StringLiteral],
-      hash: undefined as unknown as hbs.AST.Hash,
+      path: helperPath(ESCAPE_VARIABLE_HELPER, loc),
+      params: [path, variableName],
+      hash: noNamedArguments,
     };
   }
 }
@@ -139,21 +180,33 @@ class UnknownTemplateVariableError extends Error {
   }
 }
 
-// Handlebars strict mode doesn't cover a helper's arguments.
-function escapeWrittenValue(...args: unknown[]): string {
-  const options = args[args.length - 1] as Handlebars.HelperOptions;
-  const value = args[0];
-  if (args.length === 3 && value === undefined) {
-    throw new UnknownTemplateVariableError(String(args[1]));
-  }
+function escapeWritten(
+  value: unknown,
+  options: Handlebars.HelperOptions,
+): string {
   if (value instanceof Handlebars.SafeString) return value.toString();
   if ((value ?? null) === null) return "";
   return escapeSqlStringLiteral(String(value), options.data?.dialect);
 }
 
+const ESCAPING_HELPERS: ParsedSqlTemplate["internalHelpers"] = {
+  // Handlebars strict mode doesn't cover a helper's arguments.
+  [ESCAPE_VARIABLE_HELPER]: (
+    value: unknown,
+    variableName: string,
+    options: Handlebars.HelperOptions,
+  ) => {
+    if (value === undefined) {
+      throw new UnknownTemplateVariableError(variableName);
+    }
+    return escapeWritten(value, options);
+  },
+  [ESCAPE_HELPER_RESULT_HELPER]: escapeWritten,
+};
+
 function compileParsedSqlTemplate(
   sql: string,
-  parsed: string | hbs.AST.Program,
+  { program, internalHelpers }: ParsedSqlTemplate,
   {
     startDate,
     endDate,
@@ -222,11 +275,11 @@ function compileParsedSqlTemplate(
 
   try {
     // TODO: Do sql escaping instead of html escaping for any new replacements
-    const template = Handlebars.compile(parsed, {
+    const template = Handlebars.compile(program, {
       strict: true,
       noEscape: true,
       knownHelpers: Object.fromEntries(
-        [...Object.keys(helpers), ESCAPE_WRITTEN_VALUE_HELPER].map(
+        [...Object.keys(helpers), ...Object.keys(internalHelpers)].map(
           (helperName) => [helperName, true],
         ),
       ),
@@ -234,7 +287,7 @@ function compileParsedSqlTemplate(
     });
     return template(replacements, {
       data: { dialect },
-      helpers: { [ESCAPE_WRITTEN_VALUE_HELPER]: escapeWrittenValue },
+      helpers: internalHelpers,
     });
   } catch (e) {
     if (
