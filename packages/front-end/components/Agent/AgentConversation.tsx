@@ -6,6 +6,7 @@ import type { AIChatMessage } from "shared/ai-chat";
 import Markdown from "@/components/Markdown/Markdown";
 import Button from "@/ui/Button";
 import Text from "@/ui/Text";
+import HelperText from "@/ui/HelperText";
 import { AIFeedbackEventName } from "@/types/app-events";
 import type { ActiveTurnItem } from "@/enterprise/hooks/useAIChat/types";
 import {
@@ -162,6 +163,7 @@ export default function AgentConversation({
     error,
     askPrompt,
     confirmPrompt,
+    heldPageMessage,
     feedbackMap,
     handleFeedbackSubmit,
     toolDetailsOpenRef,
@@ -338,6 +340,12 @@ export default function AgentConversation({
           onDecide={handleConfirmAction}
         />
       )}
+
+      {heldPageMessage ? (
+        <HelperText status="info">
+          Sent once you answer above: {heldPageMessage}
+        </HelperText>
+      ) : null}
     </>
   );
 }

@@ -364,6 +364,15 @@ function SingleDashboardPage() {
         const has = (o: object) =>
           Object.values(o).some((v) => v !== undefined);
         if (has(content)) {
+          // A draft not read yet is unknown too: blocks saved now would replace it unseen.
+          if (
+            content.blocks &&
+            versioned &&
+            canEdit &&
+            draftData === undefined
+          ) {
+            throw new Error("The draft is still loading. Try again shortly.");
+          }
           // The draft these blocks were taken from, before any wait in the queue; null when there was none.
           const taken = {
             date:
@@ -460,6 +469,8 @@ function SingleDashboardPage() {
       draftError,
       draftData,
       viewDraft,
+      versioned,
+      canEdit,
     ],
   );
 
