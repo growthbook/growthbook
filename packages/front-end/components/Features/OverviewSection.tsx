@@ -17,7 +17,7 @@ export default function OverviewSection({
   children: ReactNode;
 }) {
   return (
-    <Box mb="4" className={className}>
+    <Box mb="6" className={className}>
       <Flex
         align="center"
         justify="between"
