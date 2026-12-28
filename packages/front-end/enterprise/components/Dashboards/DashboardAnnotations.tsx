@@ -31,12 +31,10 @@ import {
 } from "./DashboardBlockAskAI";
 import styles from "./DashboardBuilder.module.scss";
 
-// Saves what `edit` makes of the draft's annotations.
 export type SaveDashboardAnnotations = (
   edit: (annotations: DashboardAnnotation[]) => DashboardAnnotationInput[],
 ) => Promise<unknown>;
 
-// The annotation open in a block's form, and what went wrong changing it from its chart.
 type Editing = { id: string; blockId: string; error?: string };
 
 interface DashboardAnnotations {
@@ -51,7 +49,6 @@ const DashboardAnnotationsContext = createContext<DashboardAnnotations | null>(
 
 const NONE: DashboardAnnotation[] = [];
 
-// What a block's header buttons work with: the dashboard's annotations and its assistant.
 export function DashboardBlockActionsProvider({
   annotations = NONE,
   saveAnnotations: save,
@@ -79,7 +76,6 @@ export function DashboardBlockActionsProvider({
 const days = (a: { date: string; endDate?: string }) =>
   `${date(a.date, "UTC")}${a.endDate ? ` – ${date(a.endDate, "UTC")}` : ""}`;
 
-// The annotations a block's chart draws: the dashboard's and its own. Empty outside a provider.
 export function useBlockAnnotations(blockId?: string): ChartAnnotation[] {
   const context = useContext(DashboardAnnotationsContext);
   const { users } = useUser();

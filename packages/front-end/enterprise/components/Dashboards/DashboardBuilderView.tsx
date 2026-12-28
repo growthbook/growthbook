@@ -225,12 +225,15 @@ export default function DashboardBuilderView({
   const draftSeen = useRef(draft?.dateUpdated);
   // The draft's blocks as the last save or fetch left them, for a save that waited in the queue.
   const draftBlocks = useRef(draft?.content.blocks ?? dashboard.blocks);
-  const draftAnnotations = useRef(draft?.content.annotations ?? []);
+  const draftAnnotations = useRef(
+    draft?.content.annotations ?? dashboard.annotations ?? [],
+  );
   useEffect(() => {
     draftSeen.current = draft?.dateUpdated;
     draftBlocks.current = draft?.content.blocks ?? dashboard.blocks;
-    draftAnnotations.current = draft?.content.annotations ?? [];
-  }, [draft, dashboard.blocks]);
+    draftAnnotations.current =
+      draft?.content.annotations ?? dashboard.annotations ?? [];
+  }, [draft, dashboard.blocks, dashboard.annotations]);
   const saveQueue = useRef<Promise<unknown>>(Promise.resolve());
   // The block open in the edit panel, with its unsaved changes.
   const {

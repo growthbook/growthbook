@@ -13,6 +13,7 @@ import {
   getDashboardVersion,
   getOrCreateDashboardDraft,
   publishDashboardDraft,
+  restoreDashboardVersion,
   saveDashboardDraftContent,
 } from "back-end/src/enterprise/services/dashboardVersions";
 import { reviewAuthorityOnRow } from "back-end/src/revisions/revisionAuthority";
@@ -232,8 +233,15 @@ describe("dashboard drafts as revisions", () => {
     });
     expect(draft.content.annotations).toHaveLength(2);
 
-    const { dashboard } = await publishDashboardDraft(alice, DASH_ID);
+    const { dashboard, version } = await publishDashboardDraft(alice, DASH_ID);
     expect(dashboard.annotations).toEqual([everywhere]);
+    // The version's record still lists the dropped one; restoring it does not bring it back.
+    const restored = await restoreDashboardVersion(
+      alice,
+      DASH_ID,
+      version.version,
+    );
+    expect(restored.content.annotations).toEqual([everywhere]);
   });
 
   it("publishes over a results refresh of the live dashboard", async () => {

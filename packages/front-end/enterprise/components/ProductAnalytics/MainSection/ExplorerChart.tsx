@@ -1,3 +1,5 @@
+import groupBy from "lodash/groupBy";
+import max from "lodash/max";
 import {
   useCallback,
   useEffect,
@@ -164,42 +166,47 @@ const TRASH_PATH =
 const icon = (path: string, fill = "currentColor") =>
   `<svg width="14" height="14" viewBox="0 0 256 256" fill="${fill}"><path d="${path}"/></svg>`;
 
-// A note's hover card: its flag and days, the note, then who added it; buttons for people who may change it.
-function annotationTooltip(a: ChartAnnotation) {
+// The hover card of one flag: for each note its days, the note, then who added it; buttons for people who may change it.
+function annotationTooltip(notes: ChartAnnotation[]) {
   const { encodeHTML } = echarts.format;
-  const days = `${date(a.date, "UTC")}${a.endDate ? ` – ${date(a.endDate, "UTC")}` : ""}`;
   const card = document.createElement("div");
-  card.innerHTML = [
-    `<div style="display:flex;align-items:center;gap:4px;font-size:12px;font-weight:600">${icon(FLAG_PATH, ANNOTATION_COLOR)}<span style="flex:1;margin-right:12px">${days}</span></div>`,
-    `<div style="font-weight:500">${encodeHTML(a.text)}</div>`,
-    a.byline
-      ? `<div style="font-size:12px;opacity:0.7">${encodeHTML(a.byline)}</div>`
-      : "",
-  ].join("");
-  const actions: [string, string, (() => void) | undefined][] = [
-    ["Edit annotation", PENCIL_PATH, a.onEdit],
-    ["Delete annotation", TRASH_PATH, a.onDelete],
-  ];
-  actions.forEach(([label, path, onClick]) => {
-    if (!onClick) return;
-    const button = document.createElement("button");
-    button.type = "button";
-    button.title = label;
-    button.setAttribute("aria-label", label);
-    button.style.cssText =
-      "all:unset;display:flex;padding:4px;border-radius:4px;cursor:pointer;opacity:0.7";
-    button.innerHTML = icon(path);
-    button.onmouseenter = () => (button.style.opacity = "1");
-    button.onmouseleave = () => (button.style.opacity = "0.7");
-    // all:unset drops the focus ring, so keyboard focus draws its own.
-    button.onfocus = () => (button.style.outline = "2px solid currentColor");
-    button.onblur = () => (button.style.outline = "none");
-    button.onclick = () => {
-      // The chart hides its tooltip when the cursor leaves it.
-      card.parentElement?.dispatchEvent(new MouseEvent("mouseleave"));
-      onClick();
-    };
-    card.firstElementChild?.append(button);
+  card.style.cssText = "display:flex;flex-direction:column;gap:8px";
+  notes.forEach((a) => {
+    const days = `${date(a.date, "UTC")}${a.endDate ? ` – ${date(a.endDate, "UTC")}` : ""}`;
+    const note = document.createElement("div");
+    note.innerHTML = [
+      `<div style="display:flex;align-items:center;gap:4px;font-size:12px;font-weight:600">${icon(FLAG_PATH, ANNOTATION_COLOR)}<span style="flex:1;margin-right:12px">${days}</span></div>`,
+      `<div style="font-weight:500">${encodeHTML(a.text)}</div>`,
+      a.byline
+        ? `<div style="font-size:12px;opacity:0.7">${encodeHTML(a.byline)}</div>`
+        : "",
+    ].join("");
+    const actions: [string, string, (() => void) | undefined][] = [
+      ["Edit annotation", PENCIL_PATH, a.onEdit],
+      ["Delete annotation", TRASH_PATH, a.onDelete],
+    ];
+    actions.forEach(([label, path, onClick]) => {
+      if (!onClick) return;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.title = label;
+      button.setAttribute("aria-label", label);
+      button.style.cssText =
+        "all:unset;display:flex;padding:4px;border-radius:4px;cursor:pointer;opacity:0.7";
+      button.innerHTML = icon(path);
+      button.onmouseenter = () => (button.style.opacity = "1");
+      button.onmouseleave = () => (button.style.opacity = "0.7");
+      // all:unset drops the focus ring, so keyboard focus draws its own.
+      button.onfocus = () => (button.style.outline = "2px solid currentColor");
+      button.onblur = () => (button.style.outline = "none");
+      button.onclick = () => {
+        // The chart hides its tooltip when the cursor leaves it.
+        card.parentElement?.dispatchEvent(new MouseEvent("mouseleave"));
+        onClick();
+      };
+      note.firstElementChild?.append(button);
+    });
+    card.append(note);
   });
   return card;
 }
@@ -222,6 +229,8 @@ function withAnnotations(
     })),
   );
   if (!placed.length || !series.length) return series;
+  // Notes in the same bucket would hide each other, so they share one flag and one card.
+  const flags = Object.values(groupBy(placed, "at"));
   return [
     ...series,
     // A series of its own, so hiding one from the legend keeps the notes.
@@ -254,9 +263,13 @@ function withAnnotations(
             ];
           },
           formatter: (p: { dataIndex: number }) =>
-            annotationTooltip(placed[p.dataIndex].note),
+            annotationTooltip(flags[p.dataIndex].map((a) => a.note)),
         },
-        data: placed.map((a) => ({ xAxis: a.at, end: a.end, name: a.text })),
+        data: flags.map((notes) => ({
+          xAxis: notes[0].at,
+          end: max(notes.map((a) => a.end)),
+          name: notes.map((a) => a.text).join(", "),
+        })),
       },
       markArea: {
         silent: true,

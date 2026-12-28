@@ -350,7 +350,10 @@ function SingleDashboardPage() {
         userId?: string;
         globalControls?: DashboardInterface["globalControls"];
         comparison?: DashboardInterface["comparison"];
-        annotations?: DashboardAnnotationInput[];
+        // Built inside the queued save, from the annotations the saves ahead of it left.
+        annotations?: (
+          draft: DashboardInterface["annotations"],
+        ) => DashboardAnnotationInput[];
       };
     }) => {
       // An unknown draft could be overwritten by a live save.
@@ -398,6 +401,7 @@ function SingleDashboardPage() {
                 method: "PUT",
                 body: JSON.stringify({
                   ...content,
+                  annotations: content.annotations?.(draftAnnotations.current),
                   // Whole-list saves say which draft they started from; one edited since is refused.
                   // Follows this page's earlier saves, but not a change these lists never saw.
                   ...(lists
@@ -604,19 +608,15 @@ function SingleDashboardPage() {
     });
     void viewDraft((await mutateDraft())?.draft);
   };
-  // Onto the draft's annotations, after any save still queued: on screen may be the published ones.
+  // Onto the draft's annotations: on screen may be the published ones.
   const saveAnnotations: SaveDashboardAnnotations = (edit) =>
-    saveQueue.current.then(() =>
-      submitDashboard({
-        method: "PUT",
-        dashboardId: dashboard.id,
-        data: {
-          annotations: edit(
-            draftAnnotations.current ?? dashboard.annotations ?? [],
-          ),
-        },
-      }),
-    );
+    submitDashboard({
+      method: "PUT",
+      dashboardId: dashboard.id,
+      data: {
+        annotations: (draft) => edit(draft ?? dashboard.annotations ?? []),
+      },
+    });
   const liveRevision = getLiveRevision(allRevisions) ?? null;
   const published = liveRevision?.version ?? 1;
   // Blocks the draft dropped, listed where they can be put back.

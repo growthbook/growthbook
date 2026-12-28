@@ -640,8 +640,12 @@ export async function restoreDashboardVersion(
     globalControls: undefined,
     comparison: undefined,
     grid: undefined,
-    annotations: undefined,
     ...source.content,
+    // Publishing dropped the annotations of blocks the version had removed; its record still lists them.
+    annotations: source.content.annotations?.filter(
+      (a) =>
+        !a.blockId || source.content.blocks.some((b) => b.id === a.blockId),
+    ),
   });
 }
 
