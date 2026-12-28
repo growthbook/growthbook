@@ -403,7 +403,6 @@ function Drilldown({
 }) {
   const holdout = status.steps.find(({ step }) => step.kind === "holdout");
   const reached = reachedRules(status);
-  const reason = reasonText(status.reason);
   const prerequisitesMuted = status.prerequisites === "skipped";
   return (
     <div className={styles.rows}>
@@ -476,18 +475,7 @@ function Drilldown({
           <Row
             icon={<StepIcon status="applies" />}
             label={`${reached.count} ${reached.count === 1 ? "rule" : "rules"} reached`}
-          >
-            {reason === null ? null : (
-              <Fields
-                fields={[
-                  {
-                    label: "Reason",
-                    value: <Text color="text-mid">{reason}</Text>,
-                  },
-                ]}
-              />
-            )}
-          </Row>
+          />
         )
       ) : (
         <Row icon={<StepIcon status="skipped" />} muted label="Rules">
@@ -539,36 +527,54 @@ function Drilldown({
           />
         )}
       </Row>
-      <ServedAndEvaluated status={status} valueType={valueType} />
     </div>
   );
 }
 
-// A boolean flag serving null reads as false, as isOn() reads it, but isn't
-// served false: getFeatureValue() returns the caller's fallback.
-function ServedAndEvaluated({
+// What the card's value stands for, and why it's that.
+function Result({
   status,
   valueType,
 }: {
   status: EnvironmentStatus;
   valueType: FeatureValueType;
 }) {
-  if (valueType !== "boolean" || !servesNull(status)) return null;
+  const reason = reasonText(status.reason);
   return (
-    <Row icon={null} label="Result">
+    <div className={styles.result}>
       <Fields
         fields={[
           {
             label: "Evaluates to",
-            value: <ValueDisplay value="false" type="boolean" />,
+            value: (
+              <ValueText
+                value={status.value}
+                valueType={valueType}
+                revealable
+              />
+            ),
           },
-          {
-            label: "Serves",
-            value: <ValueCode text="null" muted={false} />,
-          },
+          // isOn() reads null as false, but getFeatureValue() returns the
+          // caller's fallback.
+          ...(valueType === "boolean" && servesNull(status)
+            ? [
+                {
+                  label: "Serves",
+                  value: <ValueCode text="null" muted={false} />,
+                },
+              ]
+            : []),
+          ...(reason === null
+            ? []
+            : [
+                {
+                  label: "Reason",
+                  value: <Text color="text-mid">{reason}</Text>,
+                },
+              ]),
         ]}
       />
-    </Row>
+    </div>
   );
 }
 
@@ -633,12 +639,15 @@ function Card({
         }
         content={
           status ? (
-            <Drilldown
-              card={card}
-              status={status}
-              valueType={valueType}
-              prerequisiteState={prerequisiteState}
-            />
+            <>
+              <Result status={status} valueType={valueType} />
+              <Drilldown
+                card={card}
+                status={status}
+                valueType={valueType}
+                prerequisiteState={prerequisiteState}
+              />
+            </>
           ) : (
             <Text color="text-low">What it serves isn&apos;t known yet.</Text>
           )
@@ -662,7 +671,7 @@ function CardValue({
   if (status.reason.kind === "disabled") return null;
   return (
     <span className={styles.served}>
-      {listed ? <Text color="text-low">serves</Text> : null}
+      {listed ? <Text color="text-low">evals to</Text> : null}
       {valueType === "boolean" ? null : (
         <BooleanDot fill={servedDot(status, valueType)} />
       )}
