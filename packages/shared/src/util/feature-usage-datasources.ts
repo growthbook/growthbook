@@ -174,11 +174,13 @@ export function getDefaultFeatureUsageSelection<
     defaultDataSourceId,
   );
   if (!datasource) return null;
+  const allIds = environments.map((e) => e.id);
+  const own = envsIn(datasource, allIds);
+  // Other Data Sources can list every environment the default also serves
   return {
     datasource,
-    environments: envsIn(
-      datasource,
-      environments.map((e) => e.id),
-    ),
+    environments: own.length
+      ? own
+      : getDataSourceServedEnvironments(datasource, allIds),
   };
 }

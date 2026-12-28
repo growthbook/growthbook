@@ -1,4 +1,8 @@
-import { athenaStateToStatus } from "back-end/src/services/athena";
+import { GetQueryResultsCommandOutput } from "@aws-sdk/client-athena";
+import {
+  athenaStateToStatus,
+  getAllQueryResults,
+} from "back-end/src/services/athena";
 
 describe("athenaStateToStatus (status-only mapping)", () => {
   it("maps QUEUED to running", () => {
@@ -58,5 +62,29 @@ describe("athenaStateToStatus (status-only mapping)", () => {
       state: "unknown",
       reason: "unrecognized",
     });
+  });
+});
+
+describe("getAllQueryResults", () => {
+  it("reads every page of results", async () => {
+    const row = (v: string) => ({ Data: [{ VarCharValue: v }] });
+    const pages: Record<string, GetQueryResultsCommandOutput> = {
+      first: {
+        $metadata: {},
+        ResultSet: { Rows: [row("header"), row("a")] },
+        NextToken: "second",
+      },
+      second: { $metadata: {}, ResultSet: { Rows: [row("b")] } },
+    };
+    const athena = {
+      getQueryResults: async ({ NextToken }: { NextToken?: string }) =>
+        pages[NextToken ?? "first"],
+    };
+    const result = await getAllQueryResults(athena, "q");
+    expect(result?.Rows?.map((r) => r.Data?.[0].VarCharValue)).toEqual([
+      "header",
+      "a",
+      "b",
+    ]);
   });
 });

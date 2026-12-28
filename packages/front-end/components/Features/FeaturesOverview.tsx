@@ -81,6 +81,7 @@ import {
 } from "@/components/Features/FeatureUsageGraphContext";
 import RuleEvaluations from "@/components/Features/RuleEvaluations";
 import useMediaQuery from "@/hooks/useMediaQuery";
+import { PHONE_QUERY } from "@/components/Layout/constants";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import CustomMarkdown from "@/components/Markdown/CustomMarkdown";
@@ -202,7 +203,7 @@ export default function FeaturesOverview({
   stickyTop: number;
 }) {
   // On phones the rule chart crowds the title, so it gets its own row
-  const narrow = useMediaQuery("(max-width: 767px)");
+  const narrow = useMediaQuery(PHONE_QUERY);
   const settings = useOrgSettings();
   const namespaces = settings?.namespaces;
   const [edit, setEdit] = useState(false);

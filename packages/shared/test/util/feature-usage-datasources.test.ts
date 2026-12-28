@@ -255,6 +255,16 @@ describe("getDefaultFeatureUsageSelection", () => {
     expect(selection?.environments).toEqual(["dev", "staging"]);
   });
 
+  it("falls back to the default Data Source's environments when others list them all", () => {
+    const selection = getDefaultFeatureUsageSelection(
+      [holding("a", []), holding("b", ["dev"]), holding("c", ["staging"])],
+      [{ id: "dev" }, { id: "staging" }],
+      "a",
+    );
+    expect(selection?.datasource.id).toBe("a");
+    expect(selection?.environments).toEqual(["dev", "staging"]);
+  });
+
   it("returns nothing without candidates", () => {
     expect(
       getDefaultFeatureUsageSelection([], [{ id: "production" }]),

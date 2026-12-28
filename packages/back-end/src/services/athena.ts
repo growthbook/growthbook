@@ -60,6 +60,26 @@ async function getAthenaInstance(params: AthenaConnectionParams) {
   });
 }
 
+// Athena pages hold at most 1,000 rows; only the first has the header row
+export async function getAllQueryResults(
+  athena: Pick<Athena, "getQueryResults">,
+  QueryExecutionId: string,
+): Promise<ResultSet | undefined> {
+  let resultSet: ResultSet | undefined;
+  let NextToken: string | undefined;
+  do {
+    const page = await athena.getQueryResults({ QueryExecutionId, NextToken });
+    if (!page.ResultSet) break;
+    if (!resultSet) {
+      resultSet = { ...page.ResultSet, Rows: [...(page.ResultSet.Rows ?? [])] };
+    } else {
+      resultSet.Rows?.push(...(page.ResultSet.Rows ?? []));
+    }
+    NextToken = page.NextToken;
+  } while (NextToken);
+  return resultSet;
+}
+
 export async function cancelAthenaQuery(
   conn: AthenaConnectionParams,
   id: string,
@@ -239,9 +259,8 @@ export async function runAthenaQuery(
                 warehouseCachedResult:
                   stats.ResultReuseInformation?.ReusedPreviousResult,
               };
-              athena
-                .getQueryResults({ QueryExecutionId })
-                .then(({ ResultSet }) => {
+              getAllQueryResults(athena, QueryExecutionId)
+                .then((ResultSet) => {
                   if (ResultSet) {
                     resolve(ResultSet);
                   } else {

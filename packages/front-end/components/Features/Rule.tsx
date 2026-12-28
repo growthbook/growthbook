@@ -127,6 +127,7 @@ import {
 } from "@/ui/DropdownMenu";
 import useSortableItem from "@/hooks/useSortableItem";
 import useMediaQuery from "@/hooks/useMediaQuery";
+import { PHONE_QUERY } from "@/components/Layout/constants";
 import ForceSummary from "./ForceSummary";
 import RolloutSummary from "./RolloutSummary";
 import RuleField, { TargetingField } from "./RuleField";
@@ -371,7 +372,7 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
     ref,
   ) => {
     // On phones the rule chart crowds the title, so it gets its own row
-    const narrow = useMediaQuery("(max-width: 767px)");
+    const narrow = useMediaQuery(PHONE_QUERY);
     const { apiCall } = useAuth();
     const { hasCommercialFeature } = useUser();
     const canUseRampSchedules = hasCommercialFeature("ramp-schedules");
