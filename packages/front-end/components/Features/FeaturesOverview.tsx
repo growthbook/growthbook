@@ -5,6 +5,7 @@ import {
 } from "shared/types/feature";
 import { FeatureRevisionInterface } from "shared/types/feature-revision";
 import { useCallback, useMemo, useState, useEffect, useRef } from "react";
+import omit from "lodash/omit";
 import { PiCaretRightBold, PiCaretDownBold } from "react-icons/pi";
 import {
   evalDeterministicPrereqValue,
@@ -189,10 +190,13 @@ export default function FeaturesOverview({
     desiredStates: Record<string, boolean>;
     header: string;
   } | null>(null);
-  // The environment whose switch is saving to the draft. Every switch waits
-  // on it: each save writes the draft's whole environment map, so two at once
-  // would drop one.
-  const [savingEnv, setSavingEnv] = useState<string | null>(null);
+  // Switches flipped but not yet saved, and the draft each was flipped on.
+  const [unsavedFlips, setUnsavedFlips] = useState<
+    Record<string, { on: boolean; version: number }>
+  >({});
+  // One at a time: each save writes the draft's whole environment map, so two
+  // at once would drop one.
+  const flipQueue = useRef<Promise<void>>(Promise.resolve());
   // A switch's save the server refused, on the revision it was made on.
   const [envError, setEnvError] = useState<{
     envId: string;
@@ -449,7 +453,7 @@ export default function FeaturesOverview({
   // On a draft, a switch saves to it; on live, it asks which draft to use.
   // A stale switch can't conflict: whoever flipped it first flipped it the
   // same way. Any refusal is shown on the card.
-  const toggleEnvironment = async (envId: string, on: boolean) => {
+  const toggleEnvironment = (envId: string, on: boolean) => {
     setEnvError(null);
     if (!isDraft || !canEditDrafts) {
       setKillSwitchTarget({
@@ -458,32 +462,39 @@ export default function FeaturesOverview({
       });
       return;
     }
-    setSavingEnv(envId);
-    try {
-      await apiCall(`/feature/${feature.id}/toggle`, {
-        method: "POST",
-        body: JSON.stringify({
+    const flip = { on, version: revision.version };
+    setUnsavedFlips((flips) => ({ ...flips, [envId]: flip }));
+    const save = async () => {
+      try {
+        await apiCall(`/feature/${feature.id}/toggle`, {
+          method: "POST",
+          body: JSON.stringify({
+            environments: { [envId]: on },
+            draftVersion: flip.version,
+          }),
+        });
+        track("Feature Environment Toggle", {
+          entity_id_hash: entityTrackingHash(feature.id),
           environments: { [envId]: on },
-          draftVersion: revision.version,
-        }),
-      });
-      track("Feature Environment Toggle", {
-        entity_id_hash: entityTrackingHash(feature.id),
-        environments: { [envId]: on },
-        autoPublish: false,
-      });
-      await mutate();
-    } catch (e) {
-      setEnvError({
-        envId,
-        on,
-        message: e instanceof Error ? e.message : "There was an error",
-      });
-      // The draft may have been published, discarded or locked meanwhile.
-      await mutate();
-    } finally {
-      setSavingEnv(null);
-    }
+          autoPublish: false,
+        });
+        await mutate();
+      } catch (e) {
+        setEnvError({
+          envId,
+          on,
+          message: e instanceof Error ? e.message : "There was an error",
+        });
+        // The draft may have been published, discarded or locked meanwhile.
+        await mutate();
+      } finally {
+        // Unless it's been flipped again since.
+        setUnsavedFlips((flips) =>
+          flips[envId] === flip ? omit(flips, envId) : flips,
+        );
+      }
+    };
+    flipQueue.current = flipQueue.current.then(save, save);
   };
   // Switches show when any environment can change; each one is disabled where
   // it can't.
@@ -1048,8 +1059,11 @@ export default function FeaturesOverview({
               valueType={feature.valueType}
               prerequisiteState={prerequisiteState}
               renderToggle={(envId) => {
+                const flip = unsavedFlips[envId];
                 const enabled =
-                  feature.environmentSettings?.[envId]?.enabled ?? false;
+                  flip?.version === currentVersion
+                    ? flip.on
+                    : (feature.environmentSettings?.[envId]?.enabled ?? false);
                 const blocked = envBlockedReason(envId);
                 return showsControls && canChangeEnvironments ? (
                   <UITooltip content={blocked} enabled={!!blocked}>
@@ -1064,7 +1078,7 @@ export default function FeaturesOverview({
                         environment={envId}
                         enabled={enabled}
                         onToggle={(on) => toggleEnvironment(envId, on)}
-                        disabled={savingEnv !== null || !!blocked}
+                        disabled={!!blocked}
                         changed={isDraft && enabled !== liveEnabled(envId)}
                       />
                     </span>
