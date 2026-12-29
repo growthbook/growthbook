@@ -19,6 +19,7 @@ import {
   WAREHOUSE_IMPORT_STALE_MS,
 } from "back-end/src/models/SavedGroupWarehouseImportModel";
 import Snowflake from "back-end/src/integrations/Snowflake";
+import Postgres from "back-end/src/integrations/Postgres";
 import {
   SavedGroupWarehouseImportQueryRunner,
   type SavedGroupWarehouseImportParams,
@@ -26,6 +27,14 @@ import {
 import type { QueryMap } from "back-end/src/queryRunners/QueryExecutor";
 import type { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import { logger } from "back-end/src/util/logger";
+import { queueWarehouseImport } from "back-end/src/jobs/runSavedGroupWarehouseImport";
+import { trackEventForContext } from "back-end/src/services/growthbook";
+
+jest.mock("back-end/src/services/growthbook", () => ({
+  ...jest.requireActual("back-end/src/services/growthbook"),
+  trackEventForContext: jest.fn(),
+}));
+const trackedEvents = jest.mocked(trackEventForContext);
 
 jest.mock("back-end/src/services/files", () => ({
   deleteFile: jest.fn(async () => undefined),
@@ -36,6 +45,9 @@ jest.mock("back-end/src/services/files", () => ({
       while (!(await reader.next()).done);
     },
   ),
+}));
+jest.mock("back-end/src/jobs/runSavedGroupWarehouseImport", () => ({
+  queueWarehouseImport: jest.fn(async () => undefined),
 }));
 // Remote groups need S3 or Google Cloud Storage; tests otherwise run with local
 jest.mock("back-end/src/util/secrets", () => ({
@@ -115,6 +127,8 @@ afterEach(async () => {
       "savedgroupuploads",
       "queries",
       "datasources",
+      "experiments",
+      "users",
       "organizations",
     ].map((name) => getCollection(name).deleteMany({})),
   );
@@ -129,6 +143,7 @@ describe("getWarehouseImport", () => {
       organization: "org_1",
       savedGroupId: "grp_1",
       createdBy: "u_1",
+      datasourceType: "snowflake",
       source: {
         type: "population",
         populationId: "pop_1",
@@ -190,6 +205,7 @@ const insertImport = (
     organization: "org_1",
     savedGroupId,
     createdBy: "u_1",
+    datasourceType: "snowflake",
     source: {
       type: "population",
       populationId: "pop_1",
@@ -233,8 +249,29 @@ describe("failDeadImportsAndCount", () => {
     // Still running
     await insertImport("sgwimp_3", "grp_3", now, 0);
     const context = makeContext();
+    trackedEvents.mockClear();
 
     expect(await failDeadImportsAndCount(context)).toBe(1);
+
+    // Killed imports can still be split by warehouse
+    expect(
+      trackedEvents.mock.calls.map(([, name, props]) => [name, props]),
+    ).toEqual([
+      [
+        "Saved Group Import Ended",
+        expect.objectContaining({
+          outcome: "expired",
+          datasourceType: "snowflake",
+        }),
+      ],
+      [
+        "Saved Group Import Ended",
+        expect.objectContaining({
+          outcome: "expired",
+          datasourceType: "snowflake",
+        }),
+      ],
+    ]);
 
     const statuses = await getCollection("savedgroupwarehouseimports")
       .find({}, { sort: { id: 1 } })
@@ -369,8 +406,21 @@ describe("SavedGroupWarehouseImportQueryRunner", () => {
     await insertImport("sgwimp_1", "grp_1", overTimeLimit(), 0);
     const runner = await makeRunner();
     const logInfo = jest.spyOn(logger, "info");
+    trackedEvents.mockClear();
 
     await expect(runner.runAnalysis(writtenMembers)).rejects.toThrow();
+
+    expect(trackedEvents).toHaveBeenCalledWith(
+      expect.anything(),
+      "Saved Group Import Ended",
+      {
+        outcome: "timeLimit",
+        datasourceType: "snowflake",
+        durationMs: expect.any(Number),
+        members: null,
+        bytes: null,
+      },
+    );
 
     expect(logInfo).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -581,5 +631,161 @@ describe("startWarehouseImport", () => {
     expect(
       await getCollection("savedgroupwarehouseimports").countDocuments(),
     ).toBe(0);
+  });
+  describe("from an experiment Population", () => {
+    const start = () =>
+      startWarehouseImport(makeContext(), "grp_1", {
+        type: "population",
+        populationId: "pop_1",
+        unit: "user_id",
+        dateRange: { predefined: "last30Days" },
+      });
+    const experimentStep = {
+      source: { type: "experimentExposure", experimentId: "exp_1" },
+      phase: 0,
+    };
+    const insertExperiment = (trackingKey = "checkout-layout") => {
+      const now = new Date();
+      return getCollection("experiments").insertOne({
+        id: "exp_1",
+        organization: "org_1",
+        name: "Checkout layout",
+        trackingKey,
+        type: "standard",
+        datasource: "ds_1",
+        exposureQueryId: "user_id",
+        phases: [
+          {
+            name: "Main",
+            dateStarted: new Date("2026-01-01"),
+          },
+        ],
+        variations: [],
+        dateCreated: now,
+        dateUpdated: now,
+      });
+    };
+
+    beforeEach(async () => {
+      const now = new Date();
+      await getCollection("datasources").insertOne({
+        id: "ds_1",
+        organization: "org_1",
+        name: "Warehouse",
+        type: "postgres",
+        params: encryptParams({}),
+        projects: [],
+        settings: {
+          userIdTypes: [{ userIdType: "user_id", attributes: ["user_id"] }],
+          queries: {
+            exposure: [
+              {
+                id: "user_id",
+                name: "Logged-in users",
+                userIdType: "user_id",
+                query:
+                  "SELECT user_id, timestamp, experiment_id, variation_id FROM viewed",
+                dimensions: [],
+              },
+            ],
+          },
+        },
+        dateCreated: now,
+        dateUpdated: now,
+      });
+      await getCollection("populations").updateOne(
+        { id: "pop_1" },
+        { $set: { steps: [experimentStep] } },
+      );
+    });
+
+    it("queues an import of the step as it is now", async () => {
+      await insertExperiment();
+
+      const record = await start();
+
+      expect(record.source.populationSnapshot).toEqual([
+        { ...experimentStep, phaseStartDate: "2026-01-01T00:00:00.000Z" },
+      ]);
+      expect(queueWarehouseImport).toHaveBeenCalledWith("org_1", record.id);
+    });
+
+    // The job runs the import as the member who started it.
+    const insertStarter = async () => {
+      await getCollection("organizations").insertOne({
+        ...makeContext().org,
+      });
+      await getCollection("users").insertOne({
+        id: "u_1",
+        email: "admin@example.com",
+        name: "Admin",
+      });
+    };
+
+    const runAndCaptureQuery = async () => {
+      await insertStarter();
+      const queried = jest
+        .spyOn(Postgres.prototype, "runQuery")
+        .mockRejectedValue(new Error("Stopped once the query was captured"));
+      const record = await start();
+
+      await runWarehouseImport("org_1", record.id);
+
+      expect(
+        (await getCollection("savedgroupwarehouseimports").findOne({}))?.error,
+      ).toBe("Stopped once the query was captured");
+      const [sql] = queried.mock.calls[0];
+      return sql;
+    };
+
+    it("queries the units first exposed to the experiment in the import's dates", async () => {
+      await insertExperiment();
+      const sql = await runAndCaptureQuery();
+      expect(sql).toContain("experiment_id = 'checkout-layout'");
+      expect(sql).toMatch(
+        /gb_member_entered_at >= .*\n?.*AND gb_member_entered_at <= /,
+      );
+      expect(sql).toContain("AS unit_id");
+    });
+
+    it("fails instead of importing another phase when the experiment's phases change while it waits", async () => {
+      await insertExperiment();
+      await insertStarter();
+      const queried = jest.spyOn(Postgres.prototype, "runQuery");
+      const record = await start();
+      await getCollection("experiments").updateOne(
+        { id: "exp_1" },
+        {
+          $push: {
+            phases: {
+              $each: [{ name: "Restart", dateStarted: new Date("2026-03-01") }],
+              $position: 0,
+            },
+          },
+        },
+      );
+
+      await runWarehouseImport("org_1", record.id);
+
+      expect(
+        (await getCollection("savedgroupwarehouseimports").findOne({}))?.error,
+      ).toBe(
+        "The phases of experiment exp_1 changed since this Population was copied, so it would now use another phase's members. Start a new import.",
+      );
+      expect(queried).not.toHaveBeenCalled();
+    });
+
+    it("keeps template syntax in a tracking key as text in the query", async () => {
+      await insertExperiment("checkout-{{startDate}}");
+      const sql = await runAndCaptureQuery();
+      expect(sql).toContain("experiment_id = 'checkout-{{startDate}}'");
+    });
+
+    it("refuses an experiment the starter can't read", async () => {
+      await expect(start()).rejects.toThrow("Experiment exp_1 not found.");
+      expect(
+        await getCollection("savedgroupwarehouseimports").countDocuments(),
+      ).toBe(0);
+    });
   });
 });

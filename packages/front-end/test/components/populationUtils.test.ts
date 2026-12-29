@@ -236,17 +236,18 @@ describe("getPopulationPreviewConfig", () => {
     expect(config.dimensions).toEqual([
       { dimensionType: "date", column: "date", dateGranularity: "day" },
     ]);
-    expect(config.dataset.values).toEqual([
-      {
-        type: "population",
-        name: "Members",
-        unit: "anonymous_id",
-        source: { type: "factTable", factTableId: "ftb_events" },
-        rowFilters: [region],
-        aggregateFilter: ">=3",
-        aggregateFilterColumn: "$$count",
-      },
-    ]);
+    expect(config.dataset).toEqual({
+      type: "population",
+      unit: "anonymous_id",
+      steps: [
+        {
+          source: { type: "factTable", factTableId: "ftb_events" },
+          rowFilters: [region],
+          aggregateFilter: ">=3",
+          aggregateFilterColumn: "$$count",
+        },
+      ],
+    });
   });
 });
 

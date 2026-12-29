@@ -8,15 +8,19 @@ import type {
   PopulationInterface,
   PopulationQueryInput,
   ProductAnalyticsDimension,
+  SinceQualifiedPopulationQueryInput,
 } from "shared/validators";
 import {
-  getPopulationRuleViolations,
+  getFactTablePopulationRuleViolations,
   getSinglePopulationStep,
+  hasPopulationSourceType,
+  type PopulationRuleDatasource,
   type PopulationRuleFactTable,
 } from "shared/populations";
 import type {
   FactMetricInterface,
   FactMetricType,
+  FactTableInterface,
 } from "shared/types/fact-table";
 import {
   getCappingTailState,
@@ -31,6 +35,18 @@ export function configHasPopulation(config: ExplorationConfig | null): boolean {
 // Metric types that can be combined with a population. Types not listed here
 // are rejected.
 const POPULATION_METRIC_TYPES = new Set<FactMetricType>(["proportion", "mean"]);
+
+// An experiment population is previewed as members counted on the day they're
+// first exposed.
+export function getExperimentPreviewPopulation(
+  config: ExplorationConfig,
+  population: PopulationQueryInput | null,
+): SinceQualifiedPopulationQueryInput | null {
+  return config.dataset.type === "population" &&
+    population?.membership === "sinceQualified"
+    ? population
+    : null;
+}
 
 /** Why a metric can't be combined with any Population. */
 export type PopulationIneligibilityReason = "metricType" | "percentileCap";
@@ -122,11 +138,7 @@ export function getPopulationCacheKey(
 }
 
 export type ParsedMetricExplorationPopulation =
-  | {
-      ok: true;
-      /** The saved Population's single step, counted by the chosen unit. */
-      population: PerBucketPopulationQueryInput;
-    }
+  | { ok: true }
   | {
       ok: false;
       /** Every problem at once, so an editor can show them together. */
@@ -145,18 +157,19 @@ type SavedPopulationForExploration = Pick<
  * Population that stopped fitting the request (another Data Source, or no
  * longer supporting the identifier type) would otherwise still be served.
  */
-export function checkSavedPopulation({
+export function checkSavedPopulation<Step>({
   savedPopulation,
   unit,
   datasource,
 }: {
   /** Callers handle a missing Population, each with its own message. */
-  savedPopulation: SavedPopulationForExploration;
+  savedPopulation: Pick<
+    SavedPopulationForExploration,
+    "datasource" | "userIdTypes"
+  > & { steps: Step[] };
   unit: string;
   datasource: string;
-}):
-  | { ok: true; step: FactTablePopulationStep }
-  | { ok: false; violations: string[] } {
+}): { ok: true; step: Step } | { ok: false; violations: string[] } {
   if (savedPopulation.datasource !== datasource) {
     return {
       ok: false,
@@ -185,6 +198,19 @@ export function checkSavedPopulation({
   return { ok: true, step };
 }
 
+// A Fact Table Population is counted over its own Fact Table; a members query
+// that doesn't read one can't be handed one.
+export type PopulationMembersQuery =
+  | {
+      membership: "perBucket";
+      population: PerBucketPopulationQueryInput;
+      factTable: FactTableInterface;
+    }
+  | {
+      membership: "sinceQualified";
+      population: SinceQualifiedPopulationQueryInput;
+    };
+
 export function buildFactTableStepQueryInput(
   step: FactTablePopulationStep,
   unit: string,
@@ -194,7 +220,7 @@ export function buildFactTableStepQueryInput(
 
 /**
  * Validates a metric exploration's Population against its saved definition
- * and the request, and returns the definition the query runs.
+ * and the request.
  */
 export function parseMetricExplorationPopulation({
   population,
@@ -210,34 +236,43 @@ export function parseMetricExplorationPopulation({
   savedPopulation: SavedPopulationForExploration;
   values: MetricDataset["values"];
   dimensions: ProductAnalyticsDimension[];
-  datasource: string;
+  datasource: PopulationRuleDatasource;
   metricMap: Map<string, FactMetricInterface>;
   factTableMap: Map<string, PopulationRuleFactTable>;
 }): ParsedMetricExplorationPopulation {
   const checked = checkSavedPopulation({
     savedPopulation,
     unit: population.unit,
-    datasource,
+    datasource: datasource.id,
   });
   if (!checked.ok) return checked;
 
-  const queryInput = buildFactTableStepQueryInput(
-    checked.step,
-    population.unit,
-  );
-  const violations = getExplorationPopulationViolations({
+  const factTableStep = hasPopulationSourceType(checked.step, "factTable")
+    ? checked.step
+    : null;
+  const metricViolations = getExplorationPopulationViolations({
     unit: population.unit,
-    factTableStep: checked.step,
+    factTableStep,
     isSaved: true,
     values,
     dimensions,
-    datasource,
     metricMap,
     factTableMap,
   });
-  return violations.length
-    ? { ok: false, violations }
-    : { ok: true, population: queryInput };
+  if (metricViolations.length) {
+    return { ok: false, violations: metricViolations };
+  }
+  // It can break after it's saved, e.g. when a Saved Filter it uses is
+  // deleted. Its experiments aren't loaded here; running the query checks them.
+  const ruleViolations = factTableStep
+    ? getFactTablePopulationRuleViolations(
+        { userIdTypes: [population.unit], steps: [factTableStep] },
+        { datasource, factTables: [...factTableMap.values()] },
+      )
+    : [];
+  return ruleViolations.length
+    ? { ok: false, violations: ruleViolations }
+    : { ok: true };
 }
 
 // The population applies to every metric in the request, so one incompatible
@@ -248,7 +283,6 @@ export function getExplorationPopulationViolations({
   isSaved,
   values,
   dimensions,
-  datasource,
   metricMap,
   factTableMap,
 }: {
@@ -259,7 +293,6 @@ export function getExplorationPopulationViolations({
   isSaved: boolean;
   values: MetricDataset["values"];
   dimensions: ProductAnalyticsDimension[];
-  datasource: string;
   metricMap: Map<string, FactMetricInterface>;
   factTableMap: Map<string, PopulationRuleFactTable>;
 }): string[] {
@@ -328,13 +361,5 @@ export function getExplorationPopulationViolations({
   if (!values.length) {
     violations.push("Populations require at least one metric.");
   }
-  // Check the Population's own rules only once the metrics fit it.
-  if (violations.length || !factTableStep) return violations;
-
-  return getPopulationRuleViolations({
-    datasource,
-    userIdTypes: [unit],
-    steps: [factTableStep],
-    factTables: [...factTableMap.values()],
-  });
+  return violations;
 }

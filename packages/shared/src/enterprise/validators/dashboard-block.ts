@@ -119,7 +119,7 @@ export function getBigNumberTilesHeight(tileCount: number): number {
 
 export type BlockSizeConfig = Pick<
   Partial<ExplorationConfig>,
-  "chartType" | "chartSettings" | "dataset"
+  "chartType" | "dataset"
 >;
 
 /** How many Big Numbers tiles a config shows: one per dataset value. */
@@ -127,7 +127,6 @@ export function getBigNumberTileCount(config?: BlockSizeConfig): number {
   return datasetHasValues(config?.dataset) ? config.dataset.values.length : 0;
 }
 
-/** The size bounds for a block, including its chart type's and style's. */
 export function getBlockSizeBoundsForBlock(block: {
   type: DashboardBlockType | string;
   config?: BlockSizeConfig;

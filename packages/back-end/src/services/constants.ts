@@ -30,6 +30,7 @@ import { getAllFeaturesWithoutEditorFields } from "back-end/src/models/FeatureMo
 import { getRevisionsByStatus } from "back-end/src/models/FeatureRevisionModel";
 import { getAffectedSDKPayloadKeys } from "back-end/src/util/features";
 import { getEnvironmentIdsFromOrg } from "back-end/src/util/organization.util";
+import { assertNoLockingScheduledDraft } from "back-end/src/revisions/util";
 import {
   EventReach,
   getDependentEntities,
@@ -1155,7 +1156,7 @@ export async function assertScopedOverridesValid(
   if (errors.length) throw new BadRequestError(errors.join(" "));
 }
 
-// Approval gate for the immediate scopedOverrides write. Attaching, detaching,
+// Publish gate for the immediate scopedOverrides write. Attaching, detaching,
 // re-scoping, or reordering a VALUE-BEARING flavor changes served values with
 // no reviewable revision — when the org requires review for the affected
 // project/environments, that shortcut needs review-bypass privileges. Attaching
@@ -1165,6 +1166,7 @@ export async function assertScopedOverridesChangeAllowed(
   config: ConfigInterface,
   prevOverrides: ScopedOverrideEntry[],
   nextOverrides: ScopedOverrideEntry[],
+  canBypassLock = false,
 ): Promise<void> {
   const all = await context.models.configs.getAllForReconcile();
   const byKey = new Map(all.map((c) => [c.key, c]));
@@ -1178,6 +1180,22 @@ export async function assertScopedOverridesChangeAllowed(
   const before = impactful(prevOverrides);
   const after = impactful(nextOverrides);
   if (isEqual(before, after)) return;
+  if (
+    context.permissions.canBypassFlagApprovalChecks(
+      {
+        project: config.project || "",
+      },
+      "config",
+    )
+  ) {
+    return;
+  }
+  if (!canBypassLock) {
+    await assertNoLockingScheduledDraft(context, {
+      type: "config",
+      id: config.id,
+    });
+  }
 
   // Entries that differ carry the affected env scope; a pure reorder (empty
   // diff) can still change first-match selection, so it affects them all.
@@ -1199,16 +1217,6 @@ export async function assertScopedOverridesChangeAllowed(
     context.org.settings,
   );
   if (!requiresReview) return;
-  if (
-    context.permissions.canBypassFlagApprovalChecks(
-      {
-        project: config.project || "",
-      },
-      "config",
-    )
-  ) {
-    return;
-  }
   throw new BadRequestError(
     "This scoped-overrides change alters values served in environments that require review. " +
       "Publish value changes through the override's own review flow, or have someone with approval-bypass privileges change the scoping.",

@@ -70,6 +70,7 @@ export const DEFAULT_LOOKBACK_OVERRIDE_VALUE_UNIT = "days";
 export const DEFAULT_LOOKBACK_OVERRIDE_VALUE_DAYS = 14;
 export const DEFAULT_TOP_VALUES_LOOKBACK_VALUE = 14;
 export const DEFAULT_TOP_VALUES_LOOKBACK_UNIT = "days";
+export const MANAGED_WAREHOUSE_MAX_TOP_VALUES_LOOKBACK_DAYS = 7;
 
 // Query settings
 export const DEFAULT_TEST_QUERY_DAYS = 30;
@@ -335,7 +336,14 @@ export const entityEvents = {
   comment: ["create", "update", "delete"],
   "sdk-connection": ["create", "update", "delete"],
   user: ["create", "update", "delete", "invite"],
-  organization: ["create", "update", "delete", "disable", "enable"],
+  organization: [
+    "create",
+    "update",
+    "delete",
+    "disable",
+    "enable",
+    "clearAIData",
+  ],
   apiKey: [
     "create",
     "update",
@@ -395,6 +403,16 @@ export const entityEvents = {
 } as const;
 
 export const entityTypes = Object.keys(entityEvents) as [keyof EntityEvents];
+
+// The only entity types /user/history returns, so Home can't list one it never gets.
+export const historyEntityTypes = [
+  "experiment",
+  "feature",
+  "metric",
+  "savedGroup",
+  "datasource",
+] as const satisfies readonly (keyof EntityEvents)[];
+export type HistoryEntityType = (typeof historyEntityTypes)[number];
 
 // Audit events GET /activity returns for the experiments and features a user watches.
 export const watchedExperimentEvents = [

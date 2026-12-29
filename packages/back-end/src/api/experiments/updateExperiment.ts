@@ -4,6 +4,7 @@ import {
   getAllMetricIdsFromExperiment,
   getPhaseCustomFieldsKey,
   overridesPrecomputedSqlDimensions,
+  getPhaseMovesOnReplace,
 } from "shared/experiments";
 import { getScopedSettings } from "shared/settings";
 import {
@@ -819,6 +820,15 @@ export const updateExperiment = createApiRequestHandler(
 
   if (updatedExperiment === null) {
     throw new Error("Error happened during updating experiment.");
+  }
+  const phaseMoves = changes.phases
+    ? getPhaseMovesOnReplace(experiment.phases, changes.phases)
+    : [];
+  if (phaseMoves.length) {
+    await req.context.models.populations.movePinnedPhases(
+      experiment.id,
+      phaseMoves,
+    );
   }
   if (changes.variations) {
     await syncVisualChangesetsAndUrlRedirectsForExperiment({

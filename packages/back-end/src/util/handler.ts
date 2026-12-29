@@ -1,6 +1,6 @@
 import { Request, RequestHandler } from "express";
 import rateLimit, { MemoryStore } from "express-rate-limit";
-import { z, ZodType, ZodNever, output, core } from "zod";
+import { z, ZodType, ZodNever, core } from "zod";
 import {
   ApiPaginationFields,
   ApiErrorCode,
@@ -31,6 +31,7 @@ import {
   recordRefusal,
 } from "back-end/src/services/confirmations";
 import { logger } from "back-end/src/util/logger";
+import { reportRejection } from "back-end/src/util/rejectionReports";
 import {
   ApiError,
   BulkImportPartialFailureError,
@@ -144,47 +145,39 @@ function bestBranch(
   });
 }
 
+type SpecificIssue = { path: PropertyKey[]; issue: core.$ZodIssue };
+
 /** A union issue's own message is just "Invalid input"; the real ones are per-branch in `errors`. */
-function describeIssue(
+function specificIssues(
   issue: core.$ZodIssue,
   prefix: PropertyKey[] = [],
-): string[] {
+): SpecificIssue[] {
   const path = [...prefix, ...issue.path];
   if (issue.code === "invalid_union" && issue.errors.length) {
     return bestBranch(issue.errors).flatMap((inner) =>
-      describeIssue(inner, path),
+      specificIssues(inner, path),
     );
   }
-  return ["[" + path.join(".") + "] " + issue.message];
+  return [{ path, issue }];
 }
 
-function validate<T extends ZodType>(
-  schema: T,
-  value: unknown,
-):
-  | {
-      success: true;
-      data: output<T>;
-    }
-  | {
-      success: false;
-      errors: string[];
-    } {
-  const result = schema.safeParse(value);
-  if (!result.success) {
-    return {
-      success: false,
-      errors: [
-        ...new Set(result.error.issues.flatMap((i) => describeIssue(i))),
-      ],
-    };
-  }
-
-  return {
-    success: true,
-    data: result.data,
-  };
+// Issue messages can quote the values sent, so a report gets codes only.
+function issueReason({ path, issue }: SpecificIssue): string {
+  const fields = path.map((p) => (typeof p === "number" ? "#" : String(p)));
+  return `[${fields.join(".")}] ${issue.code}`;
 }
+
+function issueMessage({ path, issue }: SpecificIssue): string {
+  return `[${path.join(".")}] ${issue.message}`;
+}
+
+const unique = (values: string[]) => [...new Set(values)];
+
+const REQUEST_PARTS = [
+  ["params", "Request params"],
+  ["query", "Querystring"],
+  ["body", "Request body"],
+] as const;
 
 export type WrappedRequestHandler<
   ParamsSchema extends ZodType = ZodType<never>,
@@ -248,34 +241,29 @@ export async function runApiHandler(
   headers?: Record<string, string>;
   // What a handler's refusal said, for a held retry that skips past it.
   refusal?: ConfirmationNotice[];
+  // Names the failed check without any value from the request.
+  rejectionReason?: string;
 }> {
   const allErrors: string[] = [];
-  if (schemas.params && !(schemas.params instanceof ZodNever)) {
-    const validated = validate(schemas.params, req.params);
-    if (!validated.success) {
-      allErrors.push(`Request params: ` + validated.errors.join(", "));
-    } else {
-      req.params = validated.data;
+  const reasons: string[] = [];
+  for (const [part, label] of REQUEST_PARTS) {
+    const schema = schemas[part];
+    if (!schema || schema instanceof ZodNever) continue;
+    const result = schema.safeParse(req[part]);
+    if (result.success) {
+      req[part] = result.data;
+      continue;
     }
-  }
-  if (schemas.query && !(schemas.query instanceof ZodNever)) {
-    const validated = validate(schemas.query, req.query);
-    if (!validated.success) {
-      allErrors.push(`Querystring: ` + validated.errors.join(", "));
-    } else {
-      req.query = validated.data;
-    }
-  }
-  if (schemas.body && !(schemas.body instanceof ZodNever)) {
-    const validated = validate(schemas.body, req.body);
-    if (!validated.success) {
-      allErrors.push(`Request body: ` + validated.errors.join(", "));
-    } else {
-      req.body = validated.data;
-    }
+    const issues = result.error.issues.flatMap((i) => specificIssues(i));
+    allErrors.push(`${label}: ` + unique(issues.map(issueMessage)).join(", "));
+    reasons.push(...unique(issues.map(issueReason)).map((r) => `${part} ${r}`));
   }
   if (allErrors.length > 0) {
-    return { status: 400, body: { message: allErrors.join("\n") } };
+    return {
+      status: 400,
+      body: { message: allErrors.join("\n") },
+      rejectionReason: reasons.join(", "),
+    };
   }
 
   try {
@@ -345,6 +333,7 @@ export async function runApiHandler(
     return {
       status,
       body,
+      rejectionReason: e instanceof ApiError ? e.code : e.constructor.name,
       // Something missing isn't a check a later try could skip.
       ...(status < 500 && status !== 404 && { refusal: refusalNotices(e) }),
     };
@@ -467,6 +456,7 @@ export function createApiRequestHandler<
     confirmation,
     confirmationInHandler,
     secretBodyFields,
+    reportRejections,
   } = data;
 
   return (
@@ -511,15 +501,16 @@ export function createApiRequestHandler<
       ResponseSchema
     > = async (req, res, next) => {
       try {
-        const { status, body, headers, refusal } = await runApiHandler(
-          req,
-          {
-            params: paramsSchema,
-            body: bodySchema,
-            query: querySchema,
-          },
-          handler,
-        );
+        const { status, body, headers, refusal, rejectionReason } =
+          await runApiHandler(
+            req,
+            {
+              params: paramsSchema,
+              body: bodySchema,
+              query: querySchema,
+            },
+            handler,
+          );
         const { context } = req as unknown as ApiRequestLocals;
         // No context for a super admin token acting on the whole instance
         if (refusal && context) {
@@ -529,6 +520,14 @@ export function createApiRequestHandler<
               "Failed to keep a refused request for confirmation",
             ),
           );
+        }
+        if (reportRejections && rejectionReason && status < 500) {
+          reportRejection({
+            operationId,
+            status,
+            reason: rejectionReason,
+            route: path,
+          });
         }
         if (headers) res.set(headers);
         return res

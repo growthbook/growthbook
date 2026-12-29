@@ -8,12 +8,12 @@ import { BadRequestError } from "back-end/src/util/errors";
 import { getAdapter } from "back-end/src/revisions";
 import { publishRevision } from "back-end/src/revisions/revisionActions";
 import { resolveRevertStrategy } from "back-end/src/revisions/revertActions";
+import { assertNoLockingScheduledDraft } from "back-end/src/revisions/util";
 import type { BypassedGate } from "back-end/src/revisions/publishGates";
 import { sdkConnectionRevertChanges } from "back-end/src/revisions/adapters/sdk-connection.adapter";
 import { canUseRestApiBypassSetting } from "back-end/src/api/features/reviewBypass";
 import {
   assertCanChangeSdkWebhooks,
-  assertNoLockingScheduledDraft,
   sdkConnectionReviewRules,
 } from "back-end/src/services/sdkConnectionApprovals";
 import {
@@ -137,7 +137,8 @@ export const postSdkConnectionRevisionRevert = createApiRequestHandler(
     },
     revertedFrom: target.id,
   } as unknown as Revision);
-  if (!canBypass) await assertNoLockingScheduledDraft(context, live.id);
+  if (!canBypass)
+    await assertNoLockingScheduledDraft(context, { type: TYPE, id: live.id });
 
   const bypassedGates: BypassedGate[] = underReview
     ? [

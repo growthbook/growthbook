@@ -1,4 +1,8 @@
-import { RESERVED_ROLE_IDS, getRoleDisplayName } from "shared/permissions";
+import {
+  API_KEY_ROLE_IDS,
+  RESERVED_ROLE_IDS,
+  getRoleDisplayName,
+} from "shared/permissions";
 import router from "next/router";
 import { Box, Flex } from "@radix-ui/themes";
 import Link from "@/ui/Link";
@@ -41,6 +45,11 @@ export default function RoleList() {
         <TableBody>
           {roles.map((r) => {
             const isCustom = !RESERVED_ROLE_IDS.includes(r.id);
+            const isApiKeyOnly = API_KEY_ROLE_IDS.includes(r.id);
+            const name = getRoleDisplayName(r.id, organization);
+            const holders = isApiKeyOnly
+              ? "API keys"
+              : "members, teams, or API keys";
             const isOrgDefault =
               organization.settings?.defaultRole?.role === r.id;
             const isDeactivated = deactivatedRoles.includes(r.id);
@@ -48,11 +57,16 @@ export default function RoleList() {
               <TableRow key={r.id} align="start">
                 <TableCell>
                   <Flex align="center" gap="2">
-                    <Link href={`/settings/role/${r.id}`}>
-                      {getRoleDisplayName(r.id, organization)}
-                    </Link>
+                    <Link href={`/settings/role/${r.id}`}>{name}</Link>
                     {isCustom && (
                       <Badge label="Custom" color="violet" variant="soft" />
+                    )}
+                    {isApiKeyOnly && (
+                      <Badge
+                        label="API keys only"
+                        color="gray"
+                        variant="soft"
+                      />
                     )}
                     {isDeactivated && (
                       <Badge label="Deactivated" color="gray" variant="soft" />
@@ -62,7 +76,7 @@ export default function RoleList() {
                 <TableCell>{r.description}</TableCell>
                 <TableCell justify="end">
                   <DropdownMenu
-                    trigger={<RowMenuTrigger label={`Actions for ${r.id}`} />}
+                    trigger={<RowMenuTrigger label={`Actions for ${name}`} />}
                     menuPlacement="end"
                     variant="soft"
                   >
@@ -125,19 +139,18 @@ export default function RoleList() {
                           },
                           confirmationTitle: `${
                             isDeactivated ? "Reactivate" : "Deactivate"
-                          } ${r.id}`,
+                          } ${name}`,
                           cta: isDeactivated ? "Reactivate" : "Deactivate",
                           ctaColor: isDeactivated ? "violet" : "red",
                           getConfirmationContent: async () => (
                             <div>
                               {isDeactivated
-                                ? "Reactivating this role will make it selectable as an option when creating new members or updating an existing member's role."
-                                : "This role will no longer be listed as an option when creating new members or updating an existing member's role."}
+                                ? `Reactivating this role will make it selectable as an option when creating or updating ${holders}.`
+                                : `This role will no longer be listed as an option when creating or updating ${holders}.`}
                               {!isDeactivated ? (
                                 <div style={{ paddingTop: 8 }}>
-                                  Members with this role will not experience any
-                                  changes. The role can be reactivated at any
-                                  time.
+                                  Anything that already has this role keeps it.
+                                  The role can be reactivated at any time.
                                 </div>
                               ) : null}
                             </div>

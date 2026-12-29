@@ -5,22 +5,32 @@ import {
   ApiPopulation,
   apiCreatePopulationBody,
   apiUpdatePopulationBody,
-  PopulationInterface,
   FactTablePopulationStep,
+  PopulationInterface,
+  PopulationStep,
+  SavedExperimentExposurePopulationStep,
   populationApiSpec,
   populationValidator,
 } from "shared/validators";
 import { CreateProps, UpdateProps } from "shared/types/base-model";
+import type { PhaseMove } from "shared/experiments";
 import {
+  attachPopulationStepSource,
+  findPopulationStepSourcesIn,
+  getExperimentIds,
+  getFactTableIds,
   getPopulationFactTableIds,
   getPopulationProjectViolations,
   getPopulationRuleViolations,
+  splitPopulationStepsByType,
+  hasPopulationSourceType,
   POPULATION_DEPENDENCY_LABELS,
   PopulationDependencyType,
   wouldPopulationLoseDependency,
 } from "shared/populations";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getFactTablesByIds } from "back-end/src/models/FactTableModel";
+import { getExperimentsByIds } from "back-end/src/models/ExperimentModel";
 import {
   resolveOwnerEmails,
   resolveOwnerForCreate,
@@ -32,11 +42,12 @@ import { MakeModelClass } from "./BaseModel";
 
 function withStepDefaults(
   steps: NonNullable<z.infer<typeof apiUpdatePopulationBody>["steps"]>,
-): FactTablePopulationStep[] {
-  return steps.map((step) => ({
-    ...step,
-    rowFilters: step.rowFilters ?? [],
-  }));
+): PopulationStep[] {
+  return steps.map((step) =>
+    hasPopulationSourceType(step, "factTable")
+      ? { ...step, rowFilters: step.rowFilters ?? [] }
+      : step,
+  );
 }
 
 const BaseClass = MakeModelClass({
@@ -96,6 +107,65 @@ export class PopulationModel extends BaseClass {
         `A Population that uses this ${label} is in a Project the ${label} would no longer be in. Change that Population's Projects first.`,
       );
     }
+  }
+
+  // Each loads only what the caller can read: the rules report the rest as
+  // missing.
+  public async loadFactTables(steps: FactTablePopulationStep[]) {
+    return getFactTablesByIds(this.context, getFactTableIds(steps));
+  }
+
+  public async loadExperiments(steps: SavedExperimentExposurePopulationStep[]) {
+    return getExperimentsByIds(this.context, getExperimentIds(steps));
+  }
+
+  private async loadSources(steps: PopulationStep[]) {
+    const byType = splitPopulationStepsByType(steps);
+    const [factTables, experiments] = await Promise.all([
+      this.loadFactTables(byType.factTable),
+      this.loadExperiments(byType.experimentExposure),
+    ]);
+    return { factTables, experiments };
+  }
+
+  public async loadStepSources(steps: PopulationStep[]) {
+    const sources = findPopulationStepSourcesIn(await this.loadSources(steps));
+    return steps.map((step) => attachPopulationStepSource(step, sources));
+  }
+
+  // Phases are stored by position. Raw writes: a Population pinned to a
+  // deleted phase no longer passes validation, and one the caller can't read
+  // is still fixed, like the experiment's snapshots.
+  public async movePinnedPhases(
+    experimentId: string,
+    moves: PhaseMove[],
+  ): Promise<void> {
+    if (!moves.length) return;
+    const pinnedStep = (prefix: string, phase: object | number) => ({
+      [`${prefix}source.type`]: "experimentExposure",
+      [`${prefix}source.experimentId`]: experimentId,
+      [`${prefix}phase`]: phase,
+    });
+    // One write, so a pin isn't moved again by a later move.
+    await this._dangerousGetCollection().updateMany(
+      {
+        organization: this.context.org.id,
+        steps: {
+          $elemMatch: pinnedStep("", { $in: moves.map((m) => m.from) }),
+        },
+      },
+      {
+        $set: {
+          ...Object.fromEntries(
+            moves.map(({ to }, i) => [`steps.$[move${i}].phase`, to]),
+          ),
+          dateUpdated: new Date(),
+        },
+      },
+      {
+        arrayFilters: moves.map(({ from }, i) => pinnedStep(`move${i}.`, from)),
+      },
+    );
   }
 
   // Both ignore read permissions, so a Population the caller can't read still
@@ -187,22 +257,24 @@ export class PopulationModel extends BaseClass {
       );
     }
 
-    const factTables = await getFactTablesByIds(
-      this.context,
-      getPopulationFactTableIds(doc.steps),
-    );
+    const { factTables, experiments } = await this.loadSources(doc.steps);
+    const sources = findPopulationStepSourcesIn({ factTables, experiments });
     const violations = [
-      ...getPopulationRuleViolations({
-        datasource: doc.datasource,
-        userIdTypes: doc.userIdTypes,
-        steps: doc.steps,
-        factTables,
-      }),
+      ...getPopulationRuleViolations(
+        {
+          userIdTypes: doc.userIdTypes,
+          steps: doc.steps.map((step) =>
+            attachPopulationStepSource(step, sources),
+          ),
+        },
+        datasource,
+      ),
       ...getPopulationProjectViolations({
         population: doc,
         previous: previousDoc ?? null,
         datasource,
         factTables,
+        experiments,
       }),
     ];
     if (violations.length) {

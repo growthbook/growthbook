@@ -6,7 +6,7 @@ import { PiPlus } from "react-icons/pi";
 import { populationEndpoints } from "shared/api-endpoints";
 import {
   getPopulationProjectViolations,
-  getPopulationRuleViolations,
+  getFactTablePopulationRuleViolations,
   getPopulationDependencyOptions,
   getRowFilterViolation,
 } from "shared/populations";
@@ -127,6 +127,7 @@ export default function PopulationEditor({
     previous: existing,
     datasource: selectedDatasource,
     factTables: selectedFactTable ? [selectedFactTable] : [],
+    experiments: [],
   });
   // Keep saved identifier types the fact table no longer supports, so they
   // show up and can be removed.
@@ -156,21 +157,25 @@ export default function PopulationEditor({
   // The same rules the server enforces on save. They need a fact table and
   // identifier types to check against.
   const problems =
-    missing.factTable || missing.identifierType
+    missing.factTable || missing.identifierType || !selectedDatasource
       ? []
-      : getPopulationRuleViolations({
-          datasource: values.datasource,
-          userIdTypes: values.userIdTypes,
-          // Unfinished filters already block Save through missing.rowFilters
-          // and get their own cue, so the rules only see finished ones.
-          steps: [
-            toStep({
-              ...values,
-              rowFilters: values.rowFilters.filter(isFilterComplete),
-            }),
-          ],
-          factTables: factTable ? [factTable] : [],
-        });
+      : getFactTablePopulationRuleViolations(
+          {
+            userIdTypes: values.userIdTypes,
+            // Unfinished filters already block Save through missing.rowFilters
+            // and get their own cue, so the rules only see finished ones.
+            steps: [
+              toStep({
+                ...values,
+                rowFilters: values.rowFilters.filter(isFilterComplete),
+              }),
+            ],
+          },
+          {
+            datasource: selectedDatasource,
+            factTables: factTable ? [factTable] : [],
+          },
+        );
 
   // The preview runs without a name; saving needs one.
   const canPreview =

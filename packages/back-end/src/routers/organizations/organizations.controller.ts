@@ -46,7 +46,7 @@ import {
 import { ExperimentRule, NamespaceValue } from "shared/types/feature";
 import { TeamInterface } from "shared/types/team";
 import { getApproverRoles } from "back-end/src/revisions/approverRoles";
-import { ApiKeyModel } from "back-end/src/models/ApiKeyModel";
+import { ApiKeyModel, IssuedApiKey } from "back-end/src/models/ApiKeyModel";
 import {
   assertNamespaceHashAttributeChangeAllowed,
   assertNamespaceNotInUse,
@@ -101,6 +101,7 @@ import {
   getAllFeatures,
   hasNonDemoFeature,
 } from "back-end/src/models/FeatureModel";
+import { getOutdatedMongoVersion } from "back-end/src/util/mongo.util";
 import {
   ALLOW_SELF_ORG_CREATION,
   APP_ORIGIN,
@@ -209,6 +210,7 @@ import {
   getInstallation,
   setInstallationName,
 } from "back-end/src/models/InstallationModel";
+import { postApiKeyRotateValidator } from "./organizations.validators";
 
 export async function getDefinitions(req: AuthRequest, res: Response) {
   const context = getContextFromReq(req);
@@ -1043,6 +1045,13 @@ export async function getOrganization(
     sdkPayloadSizeAlerts,
     expiringPersonalAccessTokens,
     expiringApiKeys,
+    outdatedMongoVersion:
+      !IS_CLOUD &&
+      (IS_MULTI_ORG
+        ? hasSuperAdminPermission(req.superAdmin, "view")
+        : context.permissions.canManageOrgSettings())
+        ? getOutdatedMongoVersion()
+        : null,
   });
 }
 
@@ -2027,7 +2036,7 @@ export async function getApiKeys(req: AuthRequest, res: Response) {
 
 // Admin-only inventory of every member's PAT, so a compromised token can be
 // revoked without waiting on its owner. Values are stripped by the model's
-// `sanitize`, and `postApiKeyReveal` still refuses another user's token.
+// `sanitize`, and are stored hashed anyway.
 export async function getPersonalAccessTokens(req: AuthRequest, res: Response) {
   const context = getContextFromReq(req);
 
@@ -2142,7 +2151,7 @@ export async function postApiKey(
 
   const expiresAt = parseExpiresAt(expiresAtInput);
 
-  let key: ApiKeyInterface;
+  let issued: IssuedApiKey;
   // Handle user personal access tokens
   if (type === "user") {
     if (!userId) {
@@ -2157,7 +2166,7 @@ export async function postApiKey(
         "Super admins must sign in with a method that grants super admin access to create personal access tokens.",
       );
     }
-    key = await context.models.apiKeys.createUserPersonalAccessApiKey({
+    issued = await context.models.apiKeys.createUserPersonalAccessApiKey({
       description,
       userId: userId,
       scopedRole,
@@ -2171,7 +2180,7 @@ export async function postApiKey(
   }
   // Handle organization secret tokens
   else {
-    key = await context.models.apiKeys.createOrganizationApiKey({
+    issued = await context.models.apiKeys.createOrganizationApiKey({
       description,
       roleId: type,
       limitAccessByEnvironment,
@@ -2183,6 +2192,7 @@ export async function postApiKey(
       confirmRules,
     });
   }
+  const key = issued.apiKey;
 
   await req.audit({
     event: "apiKey.create",
@@ -2194,9 +2204,11 @@ export async function postApiKey(
     details: auditDetailsCreate(ApiKeyModel.toAuditDetails(key)),
   });
 
+  // The only time the secret is returned; it's stored hashed.
   return res.status(200).json({
     status: 200,
-    key,
+    key: issued.plaintextKey,
+    expiresAt: key.expiresAt ?? null,
   });
 }
 
@@ -2330,16 +2342,18 @@ export async function putApiKeyDisabled(
 }
 
 export async function postApiKeyRotate(
-  req: AuthRequest<{ gracePeriodHours: number }, { id: string }>,
+  req: AuthRequest<z.infer<typeof postApiKeyRotateValidator>, { id: string }>,
   res: Response,
 ) {
   const context = getContextFromReq(req);
   const { id } = req.params;
 
-  const { before, after } = await context.models.apiKeys.rotateSecret(
-    id,
-    req.body.gracePeriodHours,
-  );
+  const { before, after, plaintextKey } =
+    await context.models.apiKeys.rotateSecret(
+      id,
+      req.body.gracePeriodHours,
+      req.body.knownPreviousKeyExpiresAt,
+    );
 
   await req.audit({
     event: "apiKey.rotate",
@@ -2356,7 +2370,7 @@ export async function postApiKeyRotate(
 
   res.status(200).json({
     status: 200,
-    key: after.key,
+    key: plaintextKey,
     expiresAt: after.expiresAt ?? null,
     // An immediate rotation keeps the old secret, already expired.
     previousKeyExpiresAt: isExpired(after.previousKeyExpiresAt)
@@ -2397,7 +2411,7 @@ export async function postApiKeyReveal(
   const context = getContextFromReq(req);
   const { id } = req.body;
 
-  const key = await context.models.apiKeys.getUnredactedSecretKey(id);
+  const key = await context.models.apiKeys.getSdkEndpointKey(id);
   if (!key) {
     return res.status(403).json({
       status: 403,
