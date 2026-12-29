@@ -25,13 +25,11 @@ import {
 } from "shared/types/fact-table";
 import {
   getAggregateFilters,
-  getColumnRefWhereClause,
   getCompatibleFunnelAutoSliceColumns,
   getSelectedColumnDatatype,
   reconcileInlineFilterPrompts,
 } from "shared/experiments";
 import { isCappableFactMetric } from "shared/validators";
-import { createLikeStringMatchFn } from "shared/sql";
 import { getFunnelAnchorStepIndex } from "shared/funnels";
 import { PiArrowSquareOut, PiPlus } from "react-icons/pi";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
@@ -80,7 +78,10 @@ import { StoredMetricTypeSelect } from "@/components/FactTables/MetricEditor/Met
 import { PageSection } from "@/components/FactTables/MetricEditor/cardLayout";
 import Frame from "@/ui/Frame";
 import FunnelStepsInput from "@/components/FactTables/FunnelStepsInput";
-import { getAttributeFieldsExposedAsColumns } from "@/components/FactTables/rowFilterUtils";
+import {
+  getAttributeFieldsExposedAsColumns,
+  getPreviewPredicates,
+} from "@/components/FactTables/rowFilterUtils";
 import { DocLink } from "@/components/DocLink";
 
 export interface Props {
@@ -700,19 +701,7 @@ function getWHERE({
 }) {
   const whereParts =
     factTable && columnRef
-      ? getColumnRefWhereClause({
-          factTable,
-          columnRef,
-          escapeStringLiteral: (s) => s.replace(/'/g, "''"),
-          stringMatch: createLikeStringMatchFn({
-            escapeStringLiteral: (s) => s.replace(/'/g, "''"),
-            emitEscapeClause: false,
-          }),
-          // This isn't real SQL syntax for most dialects, but it should get the point across
-          jsonExtract: (jsonCol, path) => `${jsonCol}.${path}`,
-          evalBoolean: (col, value) => `${col} IS ${value ? "TRUE" : "FALSE"}`,
-          showSourceComment: true,
-        })
+      ? getPreviewPredicates(columnRef.rowFilters, factTable, true)
       : [];
 
   if (type === "retention") {
@@ -1033,21 +1022,7 @@ function getFunnelPreviewSQL({
         ? "exposure_timestamp"
         : `step_${anchorIndex + 1}_at`;
 
-    const predicates = getColumnRefWhereClause({
-      factTable,
-      columnRef: {
-        factTableId: step.factTableId,
-        column: "",
-        rowFilters: step.rowFilters,
-      },
-      escapeStringLiteral: (s) => s.replace(/'/g, "''"),
-      stringMatch: createLikeStringMatchFn({
-        escapeStringLiteral: (s) => s.replace(/'/g, "''"),
-        emitEscapeClause: false,
-      }),
-      jsonExtract: (jsonCol, path) => `${jsonCol}.${path}`,
-      evalBoolean: (col, value) => `${col} IS ${value ? "TRUE" : "FALSE"}`,
-    });
+    const predicates = getPreviewPredicates(step.rowFilters, factTable);
 
     // Ordering against exposure is already covered by the CTE's WHERE.
     if (anchorIndex !== null) {
