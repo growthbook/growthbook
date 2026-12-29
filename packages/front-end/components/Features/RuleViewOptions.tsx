@@ -4,7 +4,6 @@ import { PiSlidersHorizontal } from "react-icons/pi";
 import StatusDot from "@/components/Experiment/StatusDot";
 import { Popover } from "@/ui/Popover";
 import Switch from "@/ui/Switch";
-import Tooltip from "@/ui/Tooltip";
 import styles from "./RuleViewOptions.module.scss";
 
 type RuleViewOption = {
@@ -21,25 +20,23 @@ const Trigger = forwardRef<
   { changed: boolean } & ComponentPropsWithoutRef<typeof IconButton>
 >(function Trigger({ changed, ...props }, ref) {
   return (
-    <Tooltip content="View options">
-      <IconButton
-        {...props}
-        ref={ref}
-        type="button"
-        variant="ghost"
-        color="gray"
-        radius="small"
-        size="2"
-        highContrast
-        className={styles.trigger}
-        aria-label={changed ? "View options, changed" : "View options"}
-      >
-        <PiSlidersHorizontal size={18} />
-        {changed ? (
-          <StatusDot inline color="var(--indigo-9)" className={styles.dot} />
-        ) : null}
-      </IconButton>
-    </Tooltip>
+    <IconButton
+      {...props}
+      ref={ref}
+      type="button"
+      variant="ghost"
+      color="gray"
+      radius="small"
+      size="2"
+      highContrast
+      className={styles.trigger}
+      aria-label={changed ? "View options, changed" : "View options"}
+    >
+      <PiSlidersHorizontal size={18} />
+      {changed ? (
+        <StatusDot inline color="var(--indigo-9)" className={styles.dot} />
+      ) : null}
+    </IconButton>
   );
 });
 

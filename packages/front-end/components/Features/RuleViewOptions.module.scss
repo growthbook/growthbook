@@ -1,6 +1,8 @@
-.trigger {
+// Doubled to outrank the ghost button's negative margin.
+.trigger.trigger {
   position: relative;
   flex-shrink: 0;
+  margin-right: 0;
 }
 
 .dot {
