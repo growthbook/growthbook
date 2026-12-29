@@ -85,11 +85,7 @@ export function useAssignmentQuerySelection({
    * must not have saved settings rewritten on load.
    */
   autoRepair?: boolean;
-  /**
-   * An existing record's saved selection. Keeps a drifted selection listed so
-   * the record shows what it uses, and lets its saved query stay while the
-   * user can't see it, as long as the saved Data Source is still selected.
-   */
+  /** Stays listed even if it drifted or the user can't see its query. */
   savedSelection?: SavedAssignmentSelection | null;
   /**
    * Group and follow the hash attribute. Off when that control isn't shown,
@@ -212,9 +208,7 @@ export function useAssignmentQuerySelection({
     [exposureQueryId, identifierType, setIdentifierType, setExposureQueryId],
   );
 
-  // A hash attribute switch means the units changed, so follow it to a linked
-  // identifier. The first value is the loaded one, not a switch, so saved
-  // selections are left alone, as is an unavailable one.
+  // A switch changes the units; the first value is the loaded one, not a switch
   const previousHashAttributeRef = useRef(hashAttribute);
   useEffect(() => {
     const previous = previousHashAttributeRef.current;
@@ -561,8 +555,7 @@ export function useClusterSubUnitOptions(
 export const CLUSTER_OFF_FOR_DATASOURCE_MESSAGE =
   "This Data Source has no assignment queries, so this experiment will no longer be analyzed as a cluster experiment. Make sure that still matches how traffic was randomized.";
 
-// Its subunits can't be listed, so the saved one is kept as is. Names the
-// assignment query select as AssignmentQueryFields labels it in that layout.
+// Names the select as AssignmentQueryFields labels it in each layout
 export function getClusterUnavailableQueryMessage(asRows: boolean): string {
   return `Cluster settings can't change while the assignment query is unavailable. Choose another ${
     asRows ? "assignment query" : "Experiment Assignment Table"

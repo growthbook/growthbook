@@ -1548,8 +1548,7 @@ export function canReadExposureQueryId(
   );
 }
 
-// Event Forwarder rejects any change to the queries it manages. Hidden
-// assignment queries get the same error as missing ones.
+// Event Forwarder rejects any change to the queries it manages
 function findEditableExposureQuery(
   context: ReqContext,
   datasource: DataSourceInterface,

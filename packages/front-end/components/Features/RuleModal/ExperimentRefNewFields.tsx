@@ -168,10 +168,7 @@ export default function ExperimentRefNewFields({
    * explains a change.
    */
   assignmentQueryCopySource?: AssignmentQueryCopySource | null;
-  /**
-   * A saved record's selection, when editing one: don't rewrite it on load,
-   * and keep it listed even if its query no longer declares the identifier.
-   */
+  /** Set when editing a saved record, whose selection isn't rewritten on load. */
   savedAssignmentSelection?: SavedAssignmentSelection | null;
 }) {
   const form = useFormContext();

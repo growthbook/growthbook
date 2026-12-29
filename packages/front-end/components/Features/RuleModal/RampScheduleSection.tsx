@@ -989,10 +989,7 @@ interface Props {
   // Whether the parent rule is a sparse patch. The ramp's value edits inherit
   // this — sparse interpretation belongs to the rule, not the schedule.
   sparse?: boolean;
-  /**
-   * Saved monitoring, for records without a ruleRampSchedule to read it from
-   * (e.g. an edited template).
-   */
+  /** For records with no ruleRampSchedule to read it from, such as templates. */
   savedMonitoringConfig?: {
     datasourceId: string;
     exposureQueryId: string;

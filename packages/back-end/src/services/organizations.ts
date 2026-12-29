@@ -1577,9 +1577,7 @@ export async function importConfig(
                 "Cannot change the type of an existing data source. Create a new one instead.",
               );
             }
-            // An export leaves out assignment queries the user can't read, so
-            // they're restored rather than deleted. A file that names one is
-            // refused, as any other data source save is.
+            // Exports leave out assignment queries the user can't read
             const settings = withSavedUnreadableExposureQueries(
               context,
               existing,

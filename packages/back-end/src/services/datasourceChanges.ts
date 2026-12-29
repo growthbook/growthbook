@@ -272,8 +272,7 @@ export function keepManagedWarehouseMigrationSettings(
 
 /**
  * Connection params need more permission than query settings, and are
- * re-tested before they're saved. `changes.settings` is the user's view of the
- * settings, without the assignment queries they can't read.
+ * re-tested before they're saved.
  */
 export async function updateDataSourceWithChecks(
   context: Context,

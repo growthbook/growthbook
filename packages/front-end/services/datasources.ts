@@ -1213,9 +1213,7 @@ export function resolveAssignmentIdentifier({
   };
 }
 
-// Where an assignment attribute leads, preferring the current table; null
-// when it doesn't settle one identifier, the selection already follows it, or
-// the selection is unavailable, which stays until the user chooses another.
+// Null when the selection should stay as it is
 export function followAssignmentAttribute({
   queries,
   hashAttribute,

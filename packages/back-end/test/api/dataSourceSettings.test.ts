@@ -243,8 +243,7 @@ describe("REST update with assignment queries the user can't read", () => {
     },
   } as unknown as ApiReqContext;
 
-  // What the REST handler hands to updateDataSourceWithChecks, and what that
-  // checks and saves
+  // Mirrors the REST handler and updateDataSourceWithChecks
   const save = (input: Parameters<typeof applyApiDataSourceSettings>[0]) => {
     const settings = withSavedUnreadableExposureQueries(
       context,

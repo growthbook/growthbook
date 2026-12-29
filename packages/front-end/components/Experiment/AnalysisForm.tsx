@@ -214,11 +214,7 @@ const AnalysisForm: FC<{
     experiment.exposureQueryId,
     experiment.userIdType,
   );
-  /**
-   * Show what the experiment analyzes on, even a drifted identifier, so the
-   * form can flag it; an unavailable query keeps its saved identifier; with no
-   * query yet, pre-fill from the hash attribute.
-   */
+  // A drifted or unavailable query keeps its identifier so the form can flag it
   const initialIdentifierType = initialExposureQuery
     ? resolveAnalysisIdentifierType(
         initialExposureQuery,

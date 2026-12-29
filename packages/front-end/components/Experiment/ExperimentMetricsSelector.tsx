@@ -102,8 +102,7 @@ export function useMetricDisabledInfo(
     experimentId,
     experimentType,
   );
-  // Same rule as the back-end and MetricsSelector: cluster checks need a
-  // subunit and the assignment query's identifier.
+  // Same rule as the back-end and MetricsSelector
   const clusterSubUnit = getClusterSubUnit({
     isClusterExperiment,
     clusterSubUnitIdentifier,

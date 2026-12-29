@@ -278,8 +278,7 @@ export const updateDataSource = createApiRequestHandler(
       projects: projectIds,
       type,
       params: connection && (params as Partial<DataSourceParams>),
-      // Built from what GET shows, so ids only match queries the user can
-      // read; the hidden ones are restored when it's saved
+      // Ids must only match queries the user can read
       settings: hasSettings
         ? applyApiDataSourceSettings(
             settingsInput,

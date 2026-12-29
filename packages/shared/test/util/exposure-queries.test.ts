@@ -914,8 +914,7 @@ describe("assignment query read access", () => {
     expect(
       withUnreadableExposureQueries([a, hidden, b], [a, b], [], canRead),
     ).toEqual([a, hidden, b]);
-    // With fewer submitted than saved, the hidden query follows the last
-    // visible occurrence that was submitted again.
+    // The hidden query follows the last visible occurrence still submitted
     expect(withUnreadableExposureQueries(saved, [a], [], canRead)).toEqual([
       a,
       hidden,

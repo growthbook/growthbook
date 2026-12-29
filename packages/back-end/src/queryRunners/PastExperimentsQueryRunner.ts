@@ -199,17 +199,13 @@ export function getReadableExposureQueryIds(
   return readable;
 }
 
-// Records run before imports split by assignment query have one query that
-// unions all of them.
+// Older records have one query that unions every assignment query
 const LEGACY_PAST_EXPERIMENTS_QUERY_NAME = "experiments";
 
-// A hidden query's pointer keeps only its status, so the import page still
-// knows a refresh is running. Its id, which leads to SQL and rows, is blanked.
+// Hidden pointers keep their status so the page knows a refresh is running
 export const HIDDEN_PAST_EXPERIMENTS_QUERY_NAME = "hidden";
 
-// The record's error is the first failed query's, which may be a hidden one's.
-// Only used when a pointer was hidden: from Projects the user can't access, or
-// removed from the data source.
+// The record's own error may come from a hidden query
 export const HIDDEN_PAST_EXPERIMENTS_ERROR =
   "Some import queries failed. Details are hidden for queries you can't access. Ask an admin to review them.";
 

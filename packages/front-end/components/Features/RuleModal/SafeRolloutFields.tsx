@@ -112,8 +112,7 @@ export default function SafeRolloutFields({
       setValue("safeRolloutFields.exposureQueryIdentifierType", value),
     [setValue],
   );
-  // The selection the rule was saved with; `defaultValues` is rebuilt from the
-  // latest page data on every render.
+  // `defaultValues` is rebuilt from the latest page data on every render
   const [savedSelection] = useState<SavedAssignmentSelection>(() => {
     const saved = (defaultValues as Partial<SafeRolloutRuleCreateFields>)
       .safeRolloutFields;
