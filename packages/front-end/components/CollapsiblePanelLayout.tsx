@@ -424,9 +424,10 @@ export default function CollapsiblePanelLayout({
     >
       {sheet ? null : (
         <Tooltip
-          content="Drag to resize. Double-click to reset."
+          content="Double-click to reset"
           side={left ? "right" : "left"}
-          enabled={!!onWidthReset}
+          // Closing and reopening a panel resets it too, where it can close.
+          enabled={!!onWidthReset && !collapsible}
           // Disabling it mid-drag would remount the handle.
           open={dragWidth === null ? undefined : false}
           touchReveal={false}
