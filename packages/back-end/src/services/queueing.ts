@@ -128,8 +128,7 @@ async function drainJobsAndRetries(agenda: Agenda) {
   await waitForAll(retryWrites.get(agenda)?.keys() ?? []);
 }
 
-export async function drainAgenda(agenda: Agenda, timeoutMs: number) {
-  const deadline = AbortSignal.timeout(timeoutMs);
+export async function drainAgenda(agenda: Agenda, deadline: AbortSignal) {
   const timedOut = new Promise<false>((resolve) => {
     deadline.addEventListener("abort", () => resolve(false), { once: true });
   });
@@ -140,28 +139,19 @@ export async function drainAgenda(agenda: Agenda, timeoutMs: number) {
   return Promise.race([draining, timedOut]);
 }
 
-export async function shutdownAgenda(timeoutMs: number) {
+export async function shutdownAgenda(deadline: AbortSignal) {
   shuttingDown = true;
-  if (!agendaInstance) return;
-  const startedAt = Date.now();
-  logger.info({ timeoutMs }, "Draining Agenda jobs");
-  const drained = await drainAgenda(agendaInstance, timeoutMs);
-  const elapsedMs = Date.now() - startedAt;
-  if (drained) {
-    logger.info({ elapsedMs }, "Agenda drained");
-  } else {
-    logger.warn(
-      {
-        elapsedMs,
-        timeoutMs,
-        runningJobs: agendaInstance._runningJobs.map((job) => job.attrs.name),
-        pendingRetries: Array.from(
-          retryWrites.get(agendaInstance)?.values() ?? [],
-        ),
-        pendingPolls: Array.from(agendaInstance._isJobQueueFilling.keys()),
-        lockingOnTheFly: agendaInstance._isLockingOnTheFly,
-      },
-      "Agenda shutdown timed out. Interrupted jobs may run again after lock expiry.",
-    );
-  }
+  if (agendaInstance) await drainAgenda(agendaInstance, deadline);
+}
+
+export function getAgendaShutdownState() {
+  return {
+    runningJobs:
+      agendaInstance?._runningJobs.map((job) => job.attrs.name) ?? [],
+    pendingRetries: agendaInstance
+      ? Array.from(retryWrites.get(agendaInstance)?.values() ?? [])
+      : [],
+    pendingPolls: Array.from(agendaInstance?._isJobQueueFilling.keys() ?? []),
+    lockingOnTheFly: agendaInstance?._isLockingOnTheFly ?? false,
+  };
 }

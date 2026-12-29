@@ -50,7 +50,7 @@ it("hands prefetched work to the replacement while a running job drains", async 
   await worker.start();
   await started;
   const done = once(worker, "complete:push");
-  const draining = drainAgenda(worker, 3000);
+  const draining = drainAgenda(worker, AbortSignal.timeout(3000));
   try {
     const delivered = once(replacement, "complete:push");
     replacement.processEvery("0.1 seconds");
@@ -81,7 +81,7 @@ it("releases a lock acquired by a poll already in flight at shutdown", async () 
   function onCommand({ command }: CommandStartedEvent) {
     if (command.findAndModify !== "agendaJobs") return;
     client.off("commandStarted", onCommand);
-    drained.resolve(drainAgenda(worker, 3000));
+    drained.resolve(drainAgenda(worker, AbortSignal.timeout(3000)));
   }
   client.on("commandStarted", onCommand);
   try {
@@ -112,7 +112,7 @@ it("leaves a prefetched job alone if another worker has already reclaimed its lo
       { $set: { lockedAt: reclaimedAt } },
     );
     expect(claimed.matchedCount).toBe(1);
-    const draining = drainAgenda(worker, 3000);
+    const draining = drainAgenda(worker, AbortSignal.timeout(3000));
     finish.resolve();
     expect(await draining).toBe(true);
     expect(await jobs().findOne({ "data.id": 2 })).toMatchObject({
@@ -140,7 +140,7 @@ it("preserves a renewed lock through timeout and recovers the interrupted job af
   const done = once(worker, "complete:slow");
   try {
     expect(await jobs().countDocuments({ lockedAt: { $ne: null } })).toBe(2);
-    expect(await drainAgenda(worker, 150)).toBe(false);
+    expect(await drainAgenda(worker, AbortSignal.timeout(150))).toBe(false);
     expect(await jobs().findOne({ "data.id": 2 })).toMatchObject({
       lockedAt: null,
     });
@@ -179,7 +179,7 @@ it("finishes a recurring job after a failed heartbeat and preserves its next run
   await worker.start();
   const [job] = await started;
   const before = await jobs().findOne({ name: "sweep" });
-  const draining = drainAgenda(worker, 3000);
+  const draining = drainAgenda(worker, AbortSignal.timeout(3000));
   const done = once(worker, "complete:sweep");
   try {
     // Reject lock renewals in MongoDB while still allowing the final unlock.
@@ -215,28 +215,61 @@ it("finishes a recurring job after a failed heartbeat and preserves its next run
   ]);
 });
 
-it("persists all webhook and proxy retries before exiting on SIGTERM", async () => {
-  const child = fork(path.join(__dirname, "fixtures/agendaShutdown.ts"), {
-    cwd: __dirname,
-    execArgv: ["--no-node-snapshot", "--require", require.resolve("tsx/cjs")],
-    env: {
-      NODE_ENV: "test",
-      BACKEND_PORT: "0",
-      MONGO_URL: mongoUri,
-      DISABLE_PYTHON_MONITOR: "true",
-      GB_STATS_ENGINE_MIN_POOL_SIZE: "0",
-      APP_KILL_TIMEOUT_MS: "15000",
-      DISABLE_TELEMETRY: "true",
-      LOG_LEVEL: "fatal",
+async function stopWorker(
+  mode: "blocked" | "retry",
+  signal: "SIGTERM" | "SIGUSR2",
+) {
+  const child = fork(
+    path.join(__dirname, "fixtures/agendaShutdown.ts"),
+    [mode],
+    {
+      silent: true,
+      cwd: __dirname,
+      execArgv: ["--no-node-snapshot", "--require", require.resolve("tsx/cjs")],
+      env: {
+        NODE_ENV: "test",
+        BACKEND_PORT: "0",
+        MONGO_URL: mongoUri,
+        DISABLE_PYTHON_MONITOR: "true",
+        GB_STATS_ENGINE_MIN_POOL_SIZE: "0",
+        SHUTDOWN_DRAIN_TIMEOUT_MS:
+          mode === "retry" ? "12000" : signal === "SIGTERM" ? "200" : "110000",
+        DISABLE_TELEMETRY: "true",
+        LOG_LEVEL: "warn",
+      },
+      timeout: 45000,
+      killSignal: "SIGKILL",
     },
-    timeout: 45000,
-    killSignal: "SIGKILL",
-  });
+  );
+  let output = "";
+  child.stdout?.on("data", (chunk) => (output += chunk));
+  child.stderr?.on("data", (chunk) => (output += chunk));
   child.on("message", (message) => {
-    if (message === "running") child.kill("SIGTERM");
+    if (message === "running") child.kill(signal);
   });
-  const [code, signal] = await once(child, "exit");
-  expect({ code, signal }).toEqual({ code: 0, signal: null });
+  const [code, exitSignal] = await once(child, "close");
+  if (code !== 0 || exitSignal)
+    throw new Error(`Worker exit ${code}/${exitSignal}: ${output}`);
+  return output;
+}
+
+it.each(["SIGTERM", "SIGUSR2"] as const)(
+  "bounds a stuck request and keeps the running job locked on %s",
+  async (signal) => {
+    const output = await stopWorker("blocked", signal);
+    expect(output).toContain('"httpPending":true');
+    expect(output).toContain('"runningJobs":["blocked"]');
+    expect(output).toContain('"timeoutMs":' + (signal === "SIGTERM" ? 200 : 0));
+    expect(await jobs().findOne({ name: "blocked" })).toMatchObject({
+      lockedAt: expect.any(Date),
+      nextRunAt: null,
+    });
+  },
+  60000,
+);
+
+it("persists all webhook and proxy retries before exiting on SIGTERM", async () => {
+  await stopWorker("retry", "SIGTERM");
   const retries = await jobs().find().toArray();
   expect(retries).toHaveLength(3);
   for (const retry of retries) {

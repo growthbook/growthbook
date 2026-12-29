@@ -1,3 +1,5 @@
+import { once } from "node:events";
+import { createServer, get } from "node:http";
 import { setImmediate } from "node:timers/promises";
 import mongoose from "mongoose";
 import { Queries } from "shared/types/query";
@@ -10,6 +12,7 @@ import {
   connectTestMongo,
   disconnectTestMongo,
 } from "back-end/test/test-helpers";
+import { drainServer } from "back-end/src/services/shutdown";
 import { snapshotFactory } from "back-end/test/factories/Snapshot.factory";
 import {
   COLLECTION_NAME,
@@ -441,6 +444,41 @@ describe("reader interrupted while its queries are starting", () => {
       "success",
     );
     expect(getActiveQueryRunnerCount()).toBe(0);
+  });
+
+  it("drains a runner started by an in-flight HTTP request after shutdown begins", async () => {
+    const { reader } = await startReader();
+    const server = createServer().listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const address = server.address();
+    if (!address || typeof address === "string")
+      throw new Error("Missing port");
+    const request = get({
+      host: "127.0.0.1",
+      port: address.port,
+      agent: false,
+    });
+    const response = once(request, "response");
+    const [, res] = await once(server, "request");
+    const closed = once(server, "close");
+    const draining = drainServer(server, 10000);
+    try {
+      await reader.startAnalysis(params);
+      res.end();
+      await Promise.all([response, closed]);
+      await expect(
+        Promise.race([draining, setImmediate("pending")]),
+      ).resolves.toBe("pending");
+    } finally {
+      reader.finishQuery();
+      server.closeAllConnections();
+      await reader.waitForResults();
+    }
+    await expect(draining).resolves.toMatchObject({
+      timedOut: false,
+      runnersAtStart: 0,
+      pendingRunners: 0,
+    });
   });
 
   it("waits for a runner that starts during shutdown even when both fail", async () => {

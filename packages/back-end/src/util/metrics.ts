@@ -14,12 +14,14 @@ export type Gauge = {
 };
 
 type Metrics = {
+  shutdown: () => void | Promise<void>;
   getCounter: (_: string) => Counter;
   getHistogram: (_: string) => Histogram;
   getGauge: (_: string) => Gauge;
 };
 
 export const metrics: Metrics = {
+  shutdown: () => undefined,
   getCounter: (_: string) => ({
     increment: () => undefined,
     decrement: () => undefined,

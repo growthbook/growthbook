@@ -48,6 +48,14 @@ class Gauge {
 }
 
 setMetrics({
+  shutdown() {
+    // dd-trace supports a delivery callback that its DogStatsD types omit.
+    const flush: (done: () => void) => void = tracer.dogstatsd.flush.bind(
+      tracer.dogstatsd,
+    );
+    if (!flush.length) return tracer.dogstatsd.flush();
+    return new Promise<void>((resolve) => flush(resolve));
+  },
   getCounter: (name: string) => new Counter(name),
   getHistogram: (name: string) => new Histogram(name),
   getGauge: (name: string) => new Gauge(name),

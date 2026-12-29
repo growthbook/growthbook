@@ -10,9 +10,26 @@ const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const KILL_TIMEOUT_MS =
-  Number(process.env.APP_KILL_TIMEOUT_MS || process.env.PM2_KILL_TIMEOUT) ||
-  5000;
+// Node treats timeouts beyond a signed 32-bit integer as 1 ms.
+const MAX_TIMEOUT_MS = 2 ** 31 - 1;
+function timeoutMs(value, fallback, min, max) {
+  const ms = Math.trunc(Number(value?.trim() || NaN));
+  return ms >= min && ms <= max ? ms : fallback;
+}
+
+const drainMs = timeoutMs(
+  process.env.SHUTDOWN_DRAIN_TIMEOUT_MS,
+  5000,
+  0,
+  MAX_TIMEOUT_MS - 5000,
+);
+const KILL_TIMEOUT_MS = timeoutMs(
+  process.env.APP_KILL_TIMEOUT_MS || process.env.PM2_KILL_TIMEOUT,
+  drainMs + 5000,
+  1,
+  MAX_TIMEOUT_MS,
+);
+const MEMORY_RESTART_KILL_TIMEOUT_MS = 5000;
 const RESTART_DELAY_MS = 1000;
 const MEMORY_POLL_MS = 10000;
 // Node's own baseline RSS is ~46MB, so a limit under this restarts on every poll.
@@ -208,13 +225,11 @@ function onExit(app, child, code, signal) {
   if (!running.size && !pendingRestarts) finish(2);
 }
 
-// The back-end's SIGTERM handler waits on `server.close()`, which never returns
-// while a long request is in flight, so every stop needs the SIGKILL fallback.
-function stop(child) {
+function stop(child, signal = "SIGTERM", killTimeoutMs = KILL_TIMEOUT_MS) {
   if (child.stopping) return;
   child.stopping = true;
-  child.kill("SIGTERM");
-  setTimeout(() => child.kill("SIGKILL"), KILL_TIMEOUT_MS).unref();
+  child.kill(signal);
+  setTimeout(() => child.kill("SIGKILL"), killTimeoutMs).unref();
 }
 
 function shutdown(reason, code = 0) {
@@ -237,7 +252,11 @@ setInterval(() => {
     if (rss !== null && rss > limit) {
       log(`${name} over max_memory_restart (${rss} > ${limit}), restarting`);
       apps.find((app) => app.name === name).forceRestart = true;
-      stop(child);
+      stop(
+        child,
+        name === "back-end" ? "SIGUSR2" : "SIGTERM",
+        MEMORY_RESTART_KILL_TIMEOUT_MS,
+      );
     }
   }
 }, MEMORY_POLL_MS).unref();

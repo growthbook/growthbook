@@ -252,11 +252,18 @@ export const GB_AGENDA_DEFAULT_LOCK_LIMIT = parseEnvInt(
   { min: 1, name: "GB_AGENDA_DEFAULT_LOCK_LIMIT" },
 );
 
-// The container supervisor passes its effective deadline, including the PM2 fallback.
-export const APP_KILL_TIMEOUT_MS = parseEnvInt(
-  process.env.APP_KILL_TIMEOUT_MS,
-  5000,
-  { min: 1, name: "APP_KILL_TIMEOUT_MS" },
+const killTimeoutMs = parseEnvInt(process.env.APP_KILL_TIMEOUT_MS, 0, {
+  min: 1,
+  max: 2 ** 31 - 1,
+  name: "APP_KILL_TIMEOUT_MS",
+});
+export const SHUTDOWN_DRAIN_TIMEOUT_MS = Math.min(
+  parseEnvInt(process.env.SHUTDOWN_DRAIN_TIMEOUT_MS, 5000, {
+    min: 0,
+    max: 2 ** 31 - 1 - 5000,
+    name: "SHUTDOWN_DRAIN_TIMEOUT_MS",
+  }),
+  killTimeoutMs ? Math.max(0, killTimeoutMs - 2000) : Infinity,
 );
 
 export const JOB_TIMEOUT_MS = parseEnvInt(

@@ -79,13 +79,6 @@ try {
   );
 }
 
-process.on("SIGTERM", () => {
-  sdk
-    .shutdown()
-    .then(() => diag.debug("OpenTelemetry SDK terminated"))
-    .catch((error) => diag.error("Error terminating OpenTelemetry SDK", error));
-});
-
 const getCounter = (name: string) => {
   const counter = otlMetrics.getMeter(name).createUpDownCounter(name);
 
@@ -96,6 +89,7 @@ const getCounter = (name: string) => {
 };
 
 setMetrics({
+  shutdown: () => sdk.shutdown(),
   getCounter,
   getHistogram: (name: string) =>
     otlMetrics.getMeter(name).createHistogram(name),

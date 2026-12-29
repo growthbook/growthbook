@@ -1,6 +1,7 @@
 import { once } from "node:events";
+import { get } from "node:http";
 import { Job } from "agenda";
-import "back-end/src/server";
+import server from "back-end/src/server";
 import mongoInit from "back-end/src/init/mongo";
 import addProxyUpdateJob from "back-end/src/jobs/proxyUpdate";
 import addSdkWebhooksJob from "back-end/src/jobs/sdkWebhooks";
@@ -11,6 +12,23 @@ import { logger } from "back-end/src/util/logger";
 async function run() {
   await mongoInit();
   const agenda = getAgendaInstance();
+  if (process.argv[2] === "blocked") {
+    const address = server.address();
+    if (!address || typeof address === "string")
+      throw new Error("Missing port");
+    server.removeAllListeners("request");
+    server.on("request", (req, res) => res.write("still running"));
+    const request = get({ host: "127.0.0.1", port: address.port });
+    await once(request, "response");
+    agenda.define("blocked", async () => {
+      process.send?.("running");
+      await new Promise<void>(() => {});
+    });
+    await agenda.now("blocked", {});
+    await startAgenda();
+    return;
+  }
+
   addProxyUpdateJob(agenda);
   addSdkWebhooksJob(agenda);
   addWebhooksJob(agenda);
