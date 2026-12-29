@@ -1,4 +1,4 @@
-import EventEmitter from "events";
+import EventEmitter, { once } from "events";
 import {
   Queries,
   QueryPointer,
@@ -151,6 +151,21 @@ export function assertQueryMapComplete(
     throw new Error(
       `Refusing to run analysis with incomplete query results: ${missing.length} of ${queries.length} query docs are missing or have no stored result (${names}${missing.length > MAX_NAMES_IN_ERROR ? ", ..." : ""})`,
     );
+  }
+}
+
+const activeRunners = new Set<
+  QueryRunner<InterfaceWithQueries, unknown, unknown>
+>();
+const runnerEvents = new EventEmitter();
+
+export function getActiveQueryRunnerCount(): number {
+  return activeRunners.size;
+}
+
+export async function waitForActiveQueryRunners(): Promise<void> {
+  while (activeRunners.size) {
+    await once(runnerEvents, "idle");
   }
 }
 
@@ -490,6 +505,15 @@ export abstract class QueryRunner<
   }
 
   public async startAnalysis(params: Params): Promise<Model> {
+    activeRunners.add(this);
+    try {
+      return await this.startAndPersistQueries(params);
+    } finally {
+      if (!this.refreshEnabled) this.stopTracking();
+    }
+  }
+
+  private async startAndPersistQueries(params: Params): Promise<Model> {
     logger.debug(this.model.id + " runner: Starting queries");
     const queries = await this.withExperimentUpdateTiming("generateSql", () =>
       this.startQueries(params),
@@ -585,8 +609,19 @@ export abstract class QueryRunner<
     // Direct assignment: setStatus("running") arms heartbeat and watchdog
     // timers, which a one-shot job must not.
     this.status = "running";
-    await this.refreshQueryStatuses();
-    return this.finishedWithoutError();
+    activeRunners.add(this);
+    try {
+      await this.refreshQueryStatuses();
+      return this.finishedWithoutError();
+    } finally {
+      this.stopTracking();
+    }
+  }
+
+  private stopTracking(): void {
+    if (activeRunners.delete(this) && !activeRunners.size) {
+      runnerEvents.emit("idle");
+    }
   }
 
   private finishedWithoutError(): boolean {
@@ -614,6 +649,7 @@ export abstract class QueryRunner<
     if (this.status === "finished") {
       this.stopHeartbeat();
       this.stopRefreshWatchdog();
+      this.stopTracking();
       this.emitter.emit(FINISH_EVENT);
     }
   }

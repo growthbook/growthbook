@@ -1,3 +1,4 @@
+import { setImmediate } from "node:timers/promises";
 import mongoose from "mongoose";
 import { Queries } from "shared/types/query";
 import { ExperimentSnapshotInterface } from "shared/types/experiment-snapshot";
@@ -31,6 +32,10 @@ import {
   ExperimentIncrementalRefreshExploratoryQueryRunner,
 } from "back-end/src/queryRunners/ExperimentIncrementalRefreshExploratoryQueryRunner";
 import { SnapshotResult } from "back-end/src/queryRunners/ExperimentResultsQueryRunner";
+import {
+  getActiveQueryRunnerCount,
+  waitForActiveQueryRunners,
+} from "back-end/src/queryRunners/QueryRunner";
 import {
   interruptIncrementalReaders,
   SNAPSHOT_INTERRUPTED_ERROR,
@@ -83,6 +88,7 @@ const mainSnapshotId = "snp_first_overall";
 class StartingReader extends ExperimentIncrementalRefreshExploratoryQueryRunner {
   public whileStarting: () => Promise<void> = async () => {};
   public finishQuery: () => void = () => {};
+  public beforeAnalysis: () => Promise<void> = async () => {};
 
   override async startQueries(): Promise<Queries> {
     const queryFinished = new Promise<void>((resolve) => {
@@ -104,6 +110,7 @@ class StartingReader extends ExperimentIncrementalRefreshExploratoryQueryRunner 
   }
 
   override async runAnalysis(): Promise<SnapshotResult> {
+    await this.beforeAnalysis();
     return {
       unknownVariations: [],
       multipleExposures: 0,
@@ -405,5 +412,73 @@ describe("reader interrupted while its queries are starting", () => {
         0,
       );
     expect(doc?.readers).toEqual([]);
+  });
+
+  it("holds shutdown through analysis and the final snapshot write", async () => {
+    const { reader, snapshot } = await startReader();
+    const analyzing = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    reader.beforeAnalysis = () => {
+      analyzing.resolve();
+      return finish.promise;
+    };
+
+    await reader.startAnalysis(params);
+    reader.finishQuery();
+    await analyzing.promise;
+    const draining = waitForActiveQueryRunners();
+    try {
+      await expect(
+        Promise.race([draining, setImmediate("pending")]),
+      ).resolves.toBe("pending");
+      expect(getActiveQueryRunnerCount()).toBe(1);
+    } finally {
+      finish.resolve();
+    }
+    await draining;
+    expect(reader.status).toBe("finished");
+    expect((await findSnapshotById(context, snapshot.id))?.status).toBe(
+      "success",
+    );
+    expect(getActiveQueryRunnerCount()).toBe(0);
+  });
+
+  it("waits for a runner that starts during shutdown even when both fail", async () => {
+    const { reader, snapshot } = await startReader();
+    reader.beforeAnalysis = async () => {
+      throw new Error("analysis failed");
+    };
+    const next = new StartingReader(context, snapshot, integration, false);
+    const startup = Promise.withResolvers<Queries>();
+    next.startQueries = () => startup.promise;
+    await reader.startAnalysis(params);
+    const draining = waitForActiveQueryRunners();
+    const starting = next.startAnalysis(params);
+    reader.finishQuery();
+    try {
+      expect(getActiveQueryRunnerCount()).toBe(2);
+      await expect(reader.waitForResults()).rejects.toContain(
+        "analysis failed",
+      );
+      await expect(
+        Promise.race([draining, setImmediate("pending")]),
+      ).resolves.toBe("pending");
+      expect(getActiveQueryRunnerCount()).toBe(1);
+    } finally {
+      startup.reject(new Error("startup failed"));
+      await expect(starting).rejects.toThrow("startup failed");
+    }
+    await draining;
+    expect(getActiveQueryRunnerCount()).toBe(0);
+  });
+
+  it("releases a one-shot recovery that returns without finishing", async () => {
+    const { reader } = await startReader();
+    const recovering = reader.finalizeFromPersistedResults();
+    expect(getActiveQueryRunnerCount()).toBe(1);
+    const draining = waitForActiveQueryRunners();
+    await expect(recovering).resolves.toBe(false);
+    await draining;
+    expect(getActiveQueryRunnerCount()).toBe(0);
   });
 });
