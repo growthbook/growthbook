@@ -23,6 +23,7 @@ import { useSkillMenuItems } from "@/enterprise/components/AIChat/Composer/useSk
 import { useAgentInteractionPrompts } from "@/enterprise/hooks/useAgentInteractionPrompts";
 import { interactionContextTextId } from "./agentMessageUtils";
 import type { AskUserOption } from "./AskUserCard";
+import { useAgentPanel } from "./AgentPanelContext";
 import { dashboardWriteFromEvent } from "./dashboardWrite";
 import type { useAiAssistantLimit } from "./useAiAssistantLimit";
 
@@ -129,6 +130,7 @@ export function useAgentConversation({
 
   const { mutate } = useSWRConfig();
   const { orgId } = useAuth();
+  const { pageMessages, pageMessageSent, noteDashboardWrite } = useAgentPanel();
 
   /**
    * Every cached dashboard in THIS org is stale once the agent has written one.
@@ -153,8 +155,9 @@ export function useAgentConversation({
     (event: { type: string; data: Record<string, unknown> }) => {
       if (!dashboardWriteFromEvent(event)) return;
       void mutateDashboards();
+      noteDashboardWrite();
     },
-    [mutateDashboards],
+    [mutateDashboards, noteDashboardWrite],
   );
 
   const handleAgentSSEEvent = useCallback(
@@ -290,10 +293,12 @@ export function useAgentConversation({
   const { ref: activeTurnRef, minHeight: activeTurnMinHeight } =
     useRatchetedMinHeight(loading);
 
+  const awaitingAnswer =
+    (askPrompt !== null && !askPrompt.resolved) ||
+    (confirmPrompt !== null && !confirmPrompt.resolved);
   const contextTextId = interactionContextTextId(
     activeTurnItems,
-    (askPrompt !== null && !askPrompt.resolved) ||
-      (confirmPrompt !== null && !confirmPrompt.resolved),
+    awaitingAnswer,
   );
   const { collapsedItems, visibleItems, fadingTextIds } =
     useCollapsibleActiveTurnItems(activeTurnItems, displayedTextMap, {
@@ -366,6 +371,37 @@ export function useAgentConversation({
       trackMessageSent,
     ],
   );
+
+  // A page's message goes out once the conversation has loaded and no reply is in progress.
+  // Sent over a card still waiting for an answer, it would decline what the card asks.
+  const pageMessage = pageMessages[0];
+  // The panel re-renders as it opens, before a send's own state lands; one queue sends its head once.
+  const sentFrom = useRef<string[] | null>(null);
+  useEffect(() => {
+    if (
+      !pageMessage ||
+      !open ||
+      loading ||
+      isLoadingConversation ||
+      limitReached ||
+      awaitingAnswer ||
+      sentFrom.current === pageMessages
+    )
+      return;
+    sentFrom.current = pageMessages;
+    handleSend({ text: pageMessage, mentions: [], skills: [] });
+    pageMessageSent();
+  }, [
+    pageMessages,
+    pageMessage,
+    open,
+    loading,
+    isLoadingConversation,
+    limitReached,
+    awaitingAnswer,
+    handleSend,
+    pageMessageSent,
+  ]);
 
   const handleStarterPrompt = useCallback(
     (prompt: string) => {
@@ -440,6 +476,7 @@ export function useAgentConversation({
     setInput,
     askPrompt,
     confirmPrompt,
+    heldPageMessages: awaitingAnswer ? pageMessages : [],
     feedbackMap,
     handleFeedbackSubmit,
     toolDetailsOpenRef,

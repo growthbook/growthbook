@@ -239,15 +239,18 @@ function withoutAnthropicCacheControl(message: ModelMessage): ModelMessage {
   });
 }
 
-// One rolling breakpoint on the latest message; the system message keeps its own.
+// Claude allows 4 breakpoints and looks back only 20 blocks, so the last two user messages keep theirs through a long tool loop.
 function withAnthropicCacheBreakpoint(
   messages: ModelMessage[],
 ): ModelMessage[] {
-  const lastMessageIndex = messages.length - 1;
+  const userIndexes = messages.flatMap((m, i) =>
+    m.role === "user" ? [i] : [],
+  );
+  const breakpoints = new Set([...userIndexes.slice(-2), messages.length - 1]);
 
   return messages.map((message, index) => {
     if (message.role === "system") return message;
-    return index === lastMessageIndex
+    return breakpoints.has(index)
       ? withAnthropicCacheControl(message)
       : withoutAnthropicCacheControl(message);
   });

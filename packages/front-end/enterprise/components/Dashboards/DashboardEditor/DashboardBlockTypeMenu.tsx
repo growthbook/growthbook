@@ -1,5 +1,7 @@
 import { Fragment, ReactNode, useState } from "react";
 import { DashboardBlockType } from "shared/enterprise";
+import { useFeatureIsOn } from "@growthbook/growthbook-react";
+import type { AppFeatures } from "shared/types/app-features";
 import {
   DropdownMenu,
   DropdownMenuItem,
@@ -28,33 +30,38 @@ export function DashboardBlockTypeMenuItems({
     ),
   );
 
+  const builderOn = useFeatureIsOn<AppFeatures>("new-dashboard-builder");
+  const lastGroup = BLOCK_SUBGROUPS[BLOCK_SUBGROUPS.length - 1][0];
+  // Only the groups with a block left, so the builder's separators fall between them.
+  const groups = BLOCK_SUBGROUPS.map(
+    ([subgroup, blockTypes]) =>
+      [
+        subgroup,
+        blockTypes.filter((blockType) => availableBlockTypes.has(blockType)),
+      ] as const,
+  ).filter(([, blockTypes]) => blockTypes.length > 0);
+
   return (
     <>
-      {BLOCK_SUBGROUPS.map(([subgroup, blockTypes], index) => {
-        const filteredBlockTypes = blockTypes.filter((blockType) =>
-          availableBlockTypes.has(blockType),
-        );
-        if (filteredBlockTypes.length === 0) return null;
-
-        return (
-          <Fragment key={subgroup}>
-            <DropdownMenuLabel>
-              <Text color="text-high" weight="semibold">
-                {subgroup}
-              </Text>
-            </DropdownMenuLabel>
-            {filteredBlockTypes.map((blockType) => (
-              <DropdownMenuItem
-                key={blockType}
-                onClick={() => onSelect(blockType)}
-              >
-                {BLOCK_TYPE_INFO[blockType].name}
-              </DropdownMenuItem>
-            ))}
-            {index < BLOCK_SUBGROUPS.length - 1 && <DropdownMenuSeparator />}
-          </Fragment>
-        );
-      })}
+      {groups.map(([subgroup, filteredBlockTypes], index) => (
+        <Fragment key={subgroup}>
+          {builderOn && index > 0 && <DropdownMenuSeparator />}
+          <DropdownMenuLabel>
+            <Text color="text-high" weight="semibold">
+              {subgroup}
+            </Text>
+          </DropdownMenuLabel>
+          {filteredBlockTypes.map((blockType) => (
+            <DropdownMenuItem
+              key={blockType}
+              onClick={() => onSelect(blockType)}
+            >
+              {BLOCK_TYPE_INFO[blockType].name}
+            </DropdownMenuItem>
+          ))}
+          {!builderOn && subgroup !== lastGroup && <DropdownMenuSeparator />}
+        </Fragment>
+      ))}
     </>
   );
 }

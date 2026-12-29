@@ -6,10 +6,16 @@ import {
 } from "shared/experiments";
 import {
   DEFAULT_MAX_METRIC_SLICE_LEVELS,
+  DEFAULT_TEST_QUERY_DAYS,
   DEFAULT_TOP_VALUES_LOOKBACK_VALUE,
   DEFAULT_TOP_VALUES_LOOKBACK_UNIT,
 } from "shared/constants";
-import { withManagedWarehouseColumnPresets } from "shared/util";
+import {
+  isManagedWarehouse,
+  limitTopValuesLookbackDays,
+  ManagedWarehouseOutOfMemoryError,
+  withManagedWarehouseColumnPresets,
+} from "shared/util";
 import { OrganizationSettings } from "shared/types/organization";
 import {
   ColumnInterface,
@@ -17,6 +23,7 @@ import {
   TopValuesSnapshot,
 } from "shared/types/fact-table";
 import { DataSourceInterface } from "shared/types/datasource";
+import { TestQueryResult } from "shared/types/integrations";
 import { ReqContext } from "back-end/types/request";
 import {
   columnNamesMatch,
@@ -201,11 +208,14 @@ export async function runColumnsTopValueCountsQuery(
     factTable,
     columns,
     limit: options?.limit ?? primaryLimit,
-    lookbackDays: getTopValuesLookbackDays(
-      context.org.settings?.topValuesLookbackValue ??
-        DEFAULT_TOP_VALUES_LOOKBACK_VALUE,
-      context.org.settings?.topValuesLookbackUnit ??
-        DEFAULT_TOP_VALUES_LOOKBACK_UNIT,
+    lookbackDays: limitTopValuesLookbackDays(
+      datasource,
+      getTopValuesLookbackDays(
+        context.org.settings?.topValuesLookbackValue ??
+          DEFAULT_TOP_VALUES_LOOKBACK_VALUE,
+        context.org.settings?.topValuesLookbackUnit ??
+          DEFAULT_TOP_VALUES_LOOKBACK_UNIT,
+      ),
     ),
     maxValueLength: MAX_TOP_VALUE_LENGTH,
     searchTerm: options?.searchTerm,
@@ -234,6 +244,8 @@ export async function runColumnsTopValueCountsQuery(
   return columnValues;
 }
 
+const MANAGED_WAREHOUSE_DETECTION_DAYS = 3;
+
 export async function runColumnDetectionQuery(
   context: ReqContext,
   datasource: DataSourceInterface,
@@ -261,22 +273,43 @@ export async function runColumnDetectionQuery(
 
   const timestampColumn = getFactTableTimestampColumn(factTable);
 
-  const sql = integration.getTestQuery({
-    query: factTable.sql,
-    templateVariables: {
-      eventName: factTable.eventName,
-    },
-    testDays: context.org.settings?.testQueryDays,
-    limit: 20,
-    timestampColumn,
-  });
+  const testDays =
+    context.org.settings?.testQueryDays ?? DEFAULT_TEST_QUERY_DAYS;
+  // JSON fields can only be detected from rows, so rare events get the full window
+  const lookbacks =
+    isManagedWarehouse(datasource) &&
+    testDays > MANAGED_WAREHOUSE_DETECTION_DAYS
+      ? [MANAGED_WAREHOUSE_DETECTION_DAYS, testDays]
+      : [testDays];
 
-  const result = await integration.runTestQuery(
-    sql,
-    [timestampColumn],
-    "factTableValidation",
-    factTable.id,
-  );
+  let result: TestQueryResult = { results: [], duration: 0 };
+  for (const lookbackDays of lookbacks) {
+    const sql = integration.getTestQuery({
+      query: factTable.sql,
+      templateVariables: {
+        eventName: factTable.eventName,
+      },
+      testDays: lookbackDays,
+      limit: 20,
+      timestampColumn,
+    });
+
+    try {
+      result = await integration.runTestQuery(
+        sql,
+        [timestampColumn],
+        "factTableValidation",
+        factTable.id,
+      );
+    } catch (e) {
+      // The shorter window already returned every column's name and type
+      if (e instanceof ManagedWarehouseOutOfMemoryError && result.columns) {
+        break;
+      }
+      throw e;
+    }
+    if (result.results.length) break;
+  }
 
   const { jsonMap, warehouseTypeMap, datatypes } = buildColumnTypeMaps(result);
 

@@ -61,7 +61,7 @@ export default function FactTableEventsTab({
   const [columnName, setColumnName] = useState(eventColumns[0].column);
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState<string | null>(null);
-  const lookbackDays = useTopValuesLookbackDays();
+  const lookbackDays = useTopValuesLookbackDays(factTable.datasource);
   const factMetricFlow = useFactMetricFlow("fact-table-events");
 
   // The selected column can disappear after a column refresh

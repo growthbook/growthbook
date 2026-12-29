@@ -147,12 +147,13 @@ const BaseClass = MakeModelClass({
       defineCustomApiHandler({
         ...updateDashboardDraftEndpoint,
         reqHandler: async (req) => {
-          const { title, globalControls } = req.body;
+          const { title, globalControls, comparison } = req.body;
           return {
             draft: toApiDashboardDraft(
               await updateDashboardDraftSettings(req.context, req.params.id, {
                 ...(title !== undefined ? { title } : {}),
                 ...(globalControls !== undefined ? { globalControls } : {}),
+                ...(comparison !== undefined ? { comparison } : {}),
               }),
             ),
           };
