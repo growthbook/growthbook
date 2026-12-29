@@ -60,9 +60,9 @@ import { withStagedTargeting } from "shared/permissions";
 import Button from "@/ui/Button";
 import Text from "@/ui/Text";
 import RulePositionSelect, {
-  RulePosition,
   RulePositionOption,
 } from "@/components/Features/RuleModal/RulePositionSelect";
+import { RulePosition } from "@/components/Features/RulePositionIcon";
 import {
   NewExperimentRefRule,
   getDefaultRuleValue,

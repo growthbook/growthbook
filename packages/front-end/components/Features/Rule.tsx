@@ -34,11 +34,7 @@ import {
   PiArrowUUpLeft,
   PiArrowUUpRight,
   PiTrash,
-  PiCaretUp,
-  PiCaretDown,
   PiLockSimple,
-  PiCaretDoubleUp,
-  PiCaretDoubleDown,
   PiSpinnerGapBold,
 } from "react-icons/pi";
 import { format as formatTimeZone } from "date-fns-tz";
@@ -53,6 +49,7 @@ import {
 } from "shared/validators";
 import Link from "@/ui/Link";
 import { LockedRowMenu } from "@/components/Features/ScheduleLock";
+import RulePositionIcon from "@/components/Features/RulePositionIcon";
 import Heading from "@/ui/Heading";
 import RampScheduleBadge from "@/components/RampSchedule/RampScheduleBadge";
 import SafeRolloutRuleDashboard from "@/components/RampSchedule/SafeRolloutRuleDashboard";
@@ -1128,17 +1125,11 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
                           >
                             {rule.enabled ? "Disable" : "Enable"}
                           </DropdownMenuItem>
-                        </DropdownMenuGroup>
-                      )}
-                      {canEdit &&
-                        !locked &&
-                        (onMoveUp ||
-                          onMoveDown ||
-                          onMoveToTop ||
-                          onMoveToBottom) && (
-                          <>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuGroup>
+                          {(onMoveUp ||
+                            onMoveDown ||
+                            onMoveToTop ||
+                            onMoveToBottom) && (
+                            <DropdownSubMenu trigger="Move rule">
                               {onMoveToTop && (
                                 <DropdownMenuItem
                                   onClick={() => {
@@ -1146,30 +1137,41 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
                                     setDropdownOpen(false);
                                   }}
                                 >
-                                  <PiCaretDoubleUp /> Move to top
+                                  <Flex align="center" gap="2">
+                                    <RulePositionIcon position="first" /> Move
+                                    to top
+                                  </Flex>
                                 </DropdownMenuItem>
                               )}
                               <DropdownMenuItem
                                 disabled={!onMoveUp}
                                 onClick={() => {
-                                  if (onMoveUp) {
-                                    onMoveUp();
-                                    setDropdownOpen(false);
-                                  }
+                                  onMoveUp?.();
+                                  setDropdownOpen(false);
                                 }}
                               >
-                                <PiCaretUp /> Move up
+                                <Flex align="center" gap="2">
+                                  <RulePositionIcon
+                                    position="before-original"
+                                    dimmed={!onMoveUp}
+                                  />{" "}
+                                  Move up
+                                </Flex>
                               </DropdownMenuItem>
                               <DropdownMenuItem
                                 disabled={!onMoveDown}
                                 onClick={() => {
-                                  if (onMoveDown) {
-                                    onMoveDown();
-                                    setDropdownOpen(false);
-                                  }
+                                  onMoveDown?.();
+                                  setDropdownOpen(false);
                                 }}
                               >
-                                <PiCaretDown /> Move down
+                                <Flex align="center" gap="2">
+                                  <RulePositionIcon
+                                    position="after-original"
+                                    dimmed={!onMoveDown}
+                                  />{" "}
+                                  Move down
+                                </Flex>
                               </DropdownMenuItem>
                               {onMoveToBottom && (
                                 <DropdownMenuItem
@@ -1178,12 +1180,16 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
                                     setDropdownOpen(false);
                                   }}
                                 >
-                                  <PiCaretDoubleDown /> Move to bottom
+                                  <Flex align="center" gap="2">
+                                    <RulePositionIcon position="last" /> Move to
+                                    bottom
+                                  </Flex>
                                 </DropdownMenuItem>
                               )}
-                            </DropdownMenuGroup>
-                          </>
-                        )}
+                            </DropdownSubMenu>
+                          )}
+                        </DropdownMenuGroup>
+                      )}
                       {canControlRamp &&
                         isSimpleSchedule &&
                         !!rampSchedule.cutoffDate &&
