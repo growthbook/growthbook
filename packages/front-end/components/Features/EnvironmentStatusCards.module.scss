@@ -1,5 +1,6 @@
 .grid {
   display: grid;
+  gap: var(--space-2);
 }
 
 // The switch and the button beside it can't nest, so they share a grid: the

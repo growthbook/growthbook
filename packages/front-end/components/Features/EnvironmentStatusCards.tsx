@@ -774,7 +774,6 @@ function MoreCards({
 }
 
 const CARD_MIN_WIDTH = 216;
-const CARD_GAP = 8;
 const STACKED_SLOTS = 4;
 
 export default function EnvironmentStatusCards({
@@ -795,15 +794,15 @@ export default function EnvironmentStatusCards({
     const grid = ref.current;
     // Held while the details panel slides, so cards don't regroup each frame.
     if (!grid || sliding) return;
-    const measure = () =>
+    const measure = () => {
+      const gap = parseFloat(getComputedStyle(grid).columnGap);
       setFits(
         Math.max(
           1,
-          Math.floor(
-            (grid.clientWidth + CARD_GAP) / (CARD_MIN_WIDTH + CARD_GAP),
-          ),
+          Math.floor((grid.clientWidth + gap) / (CARD_MIN_WIDTH + gap)),
         ),
       );
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(grid);
@@ -818,7 +817,6 @@ export default function EnvironmentStatusCards({
       ref={ref}
       className={styles.grid}
       style={{
-        gap: CARD_GAP,
         gridTemplateColumns: `repeat(${stacked ? 1 : fits}, minmax(0, 1fr))`,
       }}
     >
