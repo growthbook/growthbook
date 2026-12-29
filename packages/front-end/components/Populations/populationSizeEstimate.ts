@@ -100,3 +100,15 @@ export function sizeEstimateForDaysOfChart(
       return estimate;
   }
 }
+
+export function sizeEstimateShownWithChart(
+  size: { estimate: PopulationSizeEstimate; calculating: boolean },
+  draftSizeConfig: PopulationExplorationConfig | null,
+  chartSizeConfig: PopulationExplorationConfig | null,
+  chart: ChartDates,
+): PopulationSizeEstimate {
+  if (!isSizeQueryOfChart(draftSizeConfig, chartSizeConfig)) {
+    return { type: "notCalculated" };
+  }
+  return sizeEstimateForDaysOfChart(size.estimate, chart, size.calculating);
+}

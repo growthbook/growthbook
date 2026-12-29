@@ -2,6 +2,7 @@ import {
   getSinglePopulationStep,
   hasPopulationSourceType,
 } from "shared/populations";
+import type { ExplorationConfig } from "shared/validators";
 import type {
   PopulationPreviewPlan,
   PreviewedPopulation,
@@ -22,4 +23,15 @@ export function getPopulationPreviewPlan(
     return getExperimentPreviewPlan(population, unit);
   }
   throw new Error("Unknown Population source type");
+}
+
+/** Null when the result on screen isn't a Population's. */
+export function getSubmittedPopulationPreviewPlan(
+  submitted: Pick<ExplorationConfig, "datasource" | "dataset">,
+): PopulationPreviewPlan | null {
+  if (submitted.dataset.type !== "population") return null;
+  return getPopulationPreviewPlan(
+    { datasource: submitted.datasource, steps: submitted.dataset.steps },
+    submitted.dataset.unit,
+  );
 }

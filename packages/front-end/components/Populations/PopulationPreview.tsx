@@ -7,11 +7,11 @@ import PreviewExplorer, {
   DisabledPreview,
 } from "@/enterprise/components/ProductAnalytics/PreviewExplorer";
 import PreviewUnitSelect from "@/components/QueryPreview/PreviewUnitSelect";
+import { sizeEstimateShownWithChart } from "@/components/Populations/populationSizeEstimate";
 import {
-  isSizeQueryOfChart,
-  sizeEstimateForDaysOfChart,
-} from "@/components/Populations/populationSizeEstimate";
-import { getPopulationPreviewPlan } from "@/components/Populations/sources/populationPreview";
+  getPopulationPreviewPlan,
+  getSubmittedPopulationPreviewPlan,
+} from "@/components/Populations/sources/populationPreview";
 import usePopulationSizeEstimate from "@/components/Populations/usePopulationSizeEstimate";
 import Callout from "@/ui/Callout";
 import Heading from "@/ui/Heading";
@@ -68,29 +68,19 @@ export default function PopulationPreview({
           warehouseUnavailableText="The preview will be available when the warehouse is ready"
           onRun={size.calculate}
           renderChart={({ exploration, submittedExploreState }) => {
-            const submittedPlan =
-              submittedExploreState.dataset.type === "population"
-                ? getPopulationPreviewPlan(
-                    {
-                      datasource: submittedExploreState.datasource,
-                      steps: submittedExploreState.dataset.steps,
-                    },
-                    submittedExploreState.dataset.unit,
-                  )
-                : null;
+            const submittedPlan = getSubmittedPopulationPreviewPlan(
+              submittedExploreState,
+            );
             if (!submittedPlan) return null;
             return (
               <submittedPlan.Result
                 exploration={exploration}
-                size={
-                  isSizeQueryOfChart(draftSizeConfig, submittedPlan.sizeConfig)
-                    ? sizeEstimateForDaysOfChart(
-                        size.estimate,
-                        exploration,
-                        size.calculating,
-                      )
-                    : { type: "notCalculated" }
-                }
+                size={sizeEstimateShownWithChart(
+                  size,
+                  draftSizeConfig,
+                  submittedPlan.sizeConfig,
+                  exploration,
+                )}
               />
             );
           }}
