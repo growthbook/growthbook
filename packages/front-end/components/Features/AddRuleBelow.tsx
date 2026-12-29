@@ -5,6 +5,11 @@ import styles from "./AddRuleBelow.module.scss";
 // Goes on the element around a rule card, with the button inside it.
 export const addRuleBelowAreaClass = styles.area;
 
+// Goes last inside the card.
+export function AddRuleCardEdge() {
+  return <div aria-hidden className={styles.cardEdge} />;
+}
+
 export default function AddRuleBelow({
   position,
   onClick,
