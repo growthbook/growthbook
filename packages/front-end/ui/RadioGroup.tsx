@@ -72,7 +72,7 @@ export default forwardRef<HTMLDivElement, Props>(function RadioGroup(
     >
       <Flex
         direction={"column"}
-        gap={label ? "1" : undefined}
+        gap={label ? "2" : undefined}
         style={width != null ? { width } : undefined}
       >
         {label && (
