@@ -501,6 +501,17 @@ describe("bigquery integration", () => {
       );
     });
 
+    it.each([
+      ["items[ 0 ].plan", ":items[ 0 ].plan"],
+      ["items[ 0 ].page-url", "['items'][ 0 ]['page-url']"],
+      ["a['O''Brien']", ":a['O''Brien']"],
+      ["a['O''Brien'].page-url", "['a']['O''Brien']['page-url']"],
+    ])("Snowflake keeps the meaning of the saved path %s", (path, access) => {
+      expect(snowflakeDialect.jsonExtract("props", path, false)).toBe(
+        `PARSE_JSON(props)${access}::string`,
+      );
+    });
+
     it("Databricks falls back to get_json_object for other keys", () => {
       expect(databricksDialect.jsonExtract("props", "x'y", false)).toBe(
         "get_json_object(props, '$.x\\'y')",

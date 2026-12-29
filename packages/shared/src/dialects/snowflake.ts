@@ -17,7 +17,7 @@ const isSafeSnowflakeStep = (step: JsonPathStep) =>
   step.kind === "member"
     ? /^[A-Za-z_][A-Za-z0-9_$]*$/.test(step.raw) ||
       (step.quote === '"' && /^[^"\\]*$/.test(step.name))
-    : /^(\d+|'[^'\\]*')$/.test(step.inner);
+    : /^(\s*\d+\s*|'(?:[^'\\]|'')*')$/.test(step.inner);
 
 const bareMember = (name: string): JsonPathStep => ({
   kind: "member",
@@ -29,7 +29,9 @@ const bareMember = (name: string): JsonPathStep => ({
 const stepKey = (step: JsonPathStep) =>
   step.kind === "member"
     ? step.name
-    : step.inner.replace(/^(['"])(.*)\1$/, "$2");
+    : step.inner.replace(/^(['"])(.*)\1$/, (_match, quote, key) =>
+        quote === "'" ? key.replace(/''/g, "'") : key,
+      );
 
 export const snowflakeDialect: SqlDialect = {
   ...baseDialect,
@@ -107,7 +109,7 @@ export const snowflakeDialect: SqlDialect = {
       ? `:${path}`
       : (steps ?? path.split(".").map(bareMember))
           .map((step) =>
-            step.kind === "subscript" && /^\d+$/.test(step.inner)
+            step.kind === "subscript" && /^\s*\d+\s*$/.test(step.inner)
               ? step.raw
               : `['${snowflakeEscapeStringLiteral(stepKey(step))}']`,
           )
