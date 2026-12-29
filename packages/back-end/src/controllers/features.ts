@@ -204,6 +204,7 @@ import {
 } from "back-end/src/services/attributes";
 import { canLandArchivedState } from "back-end/src/revisions/archiveTransition";
 import {
+  insertRuleAfter,
   insertRuleBefore,
   moveFlatRule,
   stampRuleForEnvs,
@@ -3211,6 +3212,7 @@ export async function postFeatureRule(
     safeRolloutFields,
     rampSchedule: rampSchedulePayload,
     insertBeforeRuleId,
+    insertAfterRuleIds,
   } = req.body;
 
   const feature = await getFeature(context, id);
@@ -3390,7 +3392,9 @@ export async function postFeatureRule(
 
   const existingRules = cloneDeep(revision.rules ?? []);
   const ruleAdditionChanges = {
-    rules: insertRuleBefore(existingRules, stampedRule, insertBeforeRuleId),
+    rules: insertAfterRuleIds
+      ? insertRuleAfter(existingRules, stampedRule, insertAfterRuleIds)
+      : insertRuleBefore(existingRules, stampedRule, insertBeforeRuleId),
   };
   await assertValidRevisionRulePrerequisites(context, feature, revision, {
     before: existingRules,

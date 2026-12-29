@@ -280,8 +280,8 @@ export interface Props {
   environment: string;
   // Required for edit/duplicate.
   ruleId?: string;
-  // Where a new rule goes; without it, last.
-  insertBeforeRuleId?: string;
+  // The rules a new one goes below, nearest first; without it, last.
+  insertAfterRuleIds?: string[];
   defaultType?: string;
   mode: "create" | "edit" | "duplicate";
   // "Ramp to new value" flow (duplicate mode only): ramp pre-attached, clone
@@ -355,7 +355,7 @@ export default function RuleModal({
   mutate,
   environment,
   ruleId,
-  insertBeforeRuleId,
+  insertAfterRuleIds,
   defaultType = "",
   setVersion,
   mode,
@@ -2128,9 +2128,8 @@ export default function RuleModal({
               rampSchedule: rampScheduleInline,
               // Land the clone directly above its source rule.
               insertBeforeRuleId:
-                mode === "duplicate" && rampToNewValue
-                  ? ruleId
-                  : insertBeforeRuleId,
+                mode === "duplicate" && rampToNewValue ? ruleId : undefined,
+              insertAfterRuleIds,
               allowUnscopedRules,
             } as PostFeatureRuleBody),
           },

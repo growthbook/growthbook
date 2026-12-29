@@ -144,7 +144,7 @@ export default function FeatureRules({
     i: number;
     environment: string;
     ruleId?: string;
-    insertBeforeRuleId?: string;
+    insertAfterRuleIds?: string[];
     defaultType?: string;
     mode: "create" | "edit" | "duplicate";
     rampToNewValue?: boolean;
@@ -328,11 +328,18 @@ export default function FeatureRules({
   const addRuleEnv = env === null ? "" : (activeEnv?.id ?? null);
   const addRule =
     canEditDrafts && addRuleEnv !== null
-      ? (index: number) => {
+      ? (index?: number) => {
+          const rules = feature.rules ?? [];
           setRuleModal({
             environment: addRuleEnv,
-            i: index,
-            insertBeforeRuleId: feature.rules?.[index]?.id,
+            i: index ?? rules.length,
+            insertAfterRuleIds:
+              index === undefined
+                ? undefined
+                : rules
+                    .slice(0, index)
+                    .map((r) => r.id)
+                    .reverse(),
             mode: "create",
           });
           track("Viewed Rule Modal", {
@@ -513,7 +520,7 @@ export default function FeatureRules({
             >
               <Button
                 disabled={!!lockedBySchedule}
-                onClick={() => addRule((feature.rules ?? []).length)}
+                onClick={() => addRule()}
                 icon={<PiPlusBold />}
               >
                 Add rule
@@ -613,7 +620,7 @@ export default function FeatureRules({
           close={() => setRuleModal(null)}
           i={ruleModal.i}
           ruleId={ruleModal.ruleId}
-          insertBeforeRuleId={ruleModal.insertBeforeRuleId}
+          insertAfterRuleIds={ruleModal.insertAfterRuleIds}
           safeRolloutsMap={safeRolloutsMap}
           environment={ruleModal.environment}
           mutate={mutate}
