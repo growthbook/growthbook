@@ -322,7 +322,10 @@ function getPreviewPredicate(
     );
   } catch (error) {
     if (!(error instanceof InvalidColumnReferenceError)) throw error;
-    return "/* Invalid filter column */";
+    const column = JSON.stringify(rowFilter.column ?? "")
+      .replaceAll("/*", "/ *")
+      .replaceAll("*/", "* /");
+    return `/* Invalid filter column ${column}. Choose another column for this filter. */`;
   }
 }
 

@@ -25,6 +25,7 @@ import {
   getRowFilterOperatorChange,
   getRowFilterInputState,
   isRowFilterComplete,
+  getPreviewPredicates,
   getRowFilterDescription,
   getRowFilterDisplaySQL,
   unwrapParens,
@@ -642,6 +643,31 @@ describe("getRowFilterDisplaySQL", () => {
       expect(sql).toContain("Invalid filter column");
       expect(sql).toContain("country = 'US'");
     });
+  });
+
+  it("identifies each invalid column and tells the user how to fix it", () => {
+    const predicates = getPreviewPredicates(
+      [
+        { column: "props.page-url", operator: "is_null" },
+        { column: "props.utm-source", operator: "is_null" },
+      ],
+      ft,
+    );
+    expect(predicates).toEqual([
+      '/* Invalid filter column "props.page-url". Choose another column for this filter. */',
+      '/* Invalid filter column "props.utm-source". Choose another column for this filter. */',
+    ]);
+  });
+
+  it("keeps comment delimiters in a column name inside the preview warning", () => {
+    expect(
+      getRowFilterDisplaySQL(
+        { column: "props.a*/b/*c", operator: "is_null" },
+        ft,
+      ),
+    ).toBe(
+      '/* Invalid filter column "props.a* /b/ *c". Choose another column for this filter. */',
+    );
   });
 
   it("expands a saved filter and names it in a comment", () => {
