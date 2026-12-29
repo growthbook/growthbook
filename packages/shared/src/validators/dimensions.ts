@@ -36,6 +36,22 @@ export type DimensionValuesSource = z.infer<
   typeof dimensionValuesSourceValidator
 >;
 
+// Dimensions are `exp:<column>` keys in priority order
+const postStratificationListValidator = z
+  .object({ id: z.string(), dimensions: z.array(z.string()) })
+  .strict();
+export type PostStratificationList = z.infer<
+  typeof postStratificationListValidator
+>;
+
+export const putPostStratificationBodyValidator = z
+  .object({
+    queries: z.array(postStratificationListValidator).min(1),
+    // What the page said would turn on, so an outdated one can't do more
+    expectedPrecompute: z.array(z.string()),
+  })
+  .strict();
+
 // Must match the dimension-slices query's per-dimension limit
 export const MAX_DIMENSION_VALUES = 20;
 
@@ -123,6 +139,8 @@ export type DimensionValuesQuery = {
     runStarted: Date;
     // Whether the query's values came from this run
     saved: boolean;
+    // Succeeded, but no dimension had traffic, so there is nothing to save
+    noTraffic: boolean;
     // Dimension keys whose Top Values saving the run would change
     changedDimensions: string[];
   } | null;
@@ -363,7 +381,7 @@ const apiDimensionSettingsExposureValidator = z
             postStratified: z
               .boolean()
               .describe(
-                "Read-only for now. True when the dimension is pre-computed and has values on this assignment query. Experiments on the assignment query then try to post-stratify on it, and one that is over its cell limit can still drop it",
+                "Read-only. Whether experiments on this assignment query post-stratify by the dimension. An experiment over its cell limit can still drop it",
               ),
             valuesSource: dimensionValuesModeValidator.describe(
               "`topValues`: the most common values from a refresh. `custom`: a list someone set",
@@ -548,7 +566,7 @@ export const postDataSourceDimensionSettingsValidator = {
     "Sets pre-compute for Exposure and SQL Dimensions, and the values of Exposure Dimensions per assignment query, in one call. Everything merges: anything not listed keeps its current value.",
     "Values are applied before pre-compute. An Exposure Dimension's first values on an assignment query turn its pre-compute on, unless it was turned off, so an explicit `precompute: false` in the same request wins.",
     "The first request that sets `precompute` on an Exposure Dimension saves the Data Source's settings, even when the flag matches the current one. After that, pre-compute flags are no longer derived from saved values.",
-    "For now, post-stratification follows pre-compute and values: an Exposure Dimension is post-stratified on an assignment query when it's pre-computed and has values there. Results of running experiments change at their next update.",
+    "Turning an Exposure Dimension's pre-compute on also post-stratifies by it wherever it has values, and turning it off stops that everywhere. Results of running experiments change at their next update.",
     "Every problem is checked before anything is saved. If any change can't be made, nothing is saved and one 400 lists each problem by field.",
   ].join("\n\n"),
   confirmation: ["settings.dataSources", "dimension.edit"] as const,

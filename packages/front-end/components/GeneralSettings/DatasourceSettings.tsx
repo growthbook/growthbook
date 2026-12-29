@@ -1,5 +1,8 @@
 import { useFormContext } from "react-hook-form";
-import { DEFAULT_TEST_QUERY_DAYS } from "shared/constants";
+import {
+  DEFAULT_TEST_QUERY_DAYS,
+  MANAGED_WAREHOUSE_MAX_TOP_VALUES_LOOKBACK_DAYS,
+} from "shared/constants";
 import { DEFAULT_TOP_VALUES_LOOKBACK_VALUE } from "shared/settings";
 import { Box, Flex } from "@radix-ui/themes";
 import React from "react";
@@ -88,7 +91,7 @@ export default function DatasourceSettings() {
               </Tooltip>
             </>
           }
-          help={`Days of data scanned for top column values, including Auto-update slice levels. Default is ${DEFAULT_TOP_VALUES_LOOKBACK_VALUE}.`}
+          help={`Days of data scanned for top column values, including Auto-update slice levels. Default is ${DEFAULT_TOP_VALUES_LOOKBACK_VALUE}. The Managed Warehouse scans at most ${MANAGED_WAREHOUSE_MAX_TOP_VALUES_LOOKBACK_DAYS}.`}
         >
           <Box width="200px">
             <Field

@@ -42,8 +42,8 @@ const TAB_FILLS_RAIL = {
 export function useDetailsPanel({
   openKey,
   widthKey,
-  tab,
-  homeTab,
+  tab = "",
+  homeTab = "",
   defaultWidth = PANEL_WIDTH_PX,
   minWidth,
   maxWidth,
@@ -52,8 +52,8 @@ export function useDetailsPanel({
 }: {
   openKey: string;
   widthKey: string;
-  tab: string;
-  homeTab: string | string[];
+  tab?: string;
+  homeTab?: string | string[];
   defaultWidth?: number;
   minWidth?: number;
   maxWidth?: number;
