@@ -13,6 +13,11 @@ describe("exposureQueryFiltersByExperiment", () => {
         query: "SELECT * FROM e WHERE exp = '{{ experimentId }}'",
       }),
     ).toBe(true);
+    expect(
+      exposureQueryFiltersByExperiment({
+        query: "SELECT * FROM e WHERE exp = {{sqlstring experimentId}}",
+      }),
+    ).toBe(true);
   });
 
   it("accepts a query that covers every experiment", () => {

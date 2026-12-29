@@ -25,7 +25,7 @@ export type PopulationDataRunProps = Pick<
   | "rowFilters"
   | "trackingKey"
   | "populationId"
-> & { metricIds: string[] };
+> & { metricIds: string[]; rowFiltersMayUseSql?: boolean };
 
 export async function startPopulationDataRun(
   context: ReqContext,
@@ -39,6 +39,7 @@ export async function startPopulationDataRun(
     rowFilters,
     trackingKey,
     populationId,
+    rowFiltersMayUseSql,
   }: PopulationDataRunProps,
   {
     metricMap,
@@ -78,7 +79,7 @@ export async function startPopulationDataRun(
     variations: [],
   };
 
-  const populationSettings: PopulationDataQuerySettings = {
+  const storedSettings = {
     startDate: lookbackStart,
     endDate: today,
     userIdType,
@@ -88,9 +89,13 @@ export async function startPopulationDataRun(
     ...(trackingKey ? { trackingKey } : {}),
     ...(populationId ? { populationId } : {}),
   };
+  const populationSettings: PopulationDataQuerySettings = {
+    ...storedSettings,
+    rowFiltersMayUseSql: rowFiltersMayUseSql === true,
+  };
 
   const model = await context.models.populationData.create({
-    ...populationSettings,
+    ...storedSettings,
 
     datasourceId,
     queries: [],
