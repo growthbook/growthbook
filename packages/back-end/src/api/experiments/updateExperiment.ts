@@ -33,6 +33,7 @@ import {
   assertValidClusterExperimentConfig,
   assertCanRunExperimentInAffectedEnvironments,
   assertExperimentKeyFormat,
+  assignPhaseKeys,
   matchStoredPhases,
   normalizeStatusUpdateScheduleChanges,
   syncVisualChangesetsAndUrlRedirectsForExperiment,
@@ -594,6 +595,9 @@ export const updateExperiment = createApiRequestHandler(
       "Adding or removing a variation needs a traffic split with one weight per variation. Send `phases` with `variationWeights` for the latest phase.",
     );
   }
+
+  // Archiving saves before the model checks phase keys, so a bad key must fail first
+  if (changes.phases) assignPhaseKeys(changes.phases, experiment.phases);
 
   // Archiving runs the archive endpoints' checks and cleanup, not a field write.
   const archive =

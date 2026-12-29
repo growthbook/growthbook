@@ -234,6 +234,21 @@ describe("REST phase keys", () => {
       expect(await storedKeys()).toEqual(["ph_a", "ph_b"]);
     });
 
+    it("leaves the experiment unarchived when an archiving update sends a bad key", async () => {
+      const res = await request(app)
+        .post(`/api/v1/experiments/${EXP_ID}`)
+        .set("Authorization", "Bearer foo")
+        .send({
+          archived: true,
+          phases: [sent("ph_a", "A", 3), sent("ph_made_up", "B", 1)],
+        });
+
+      expect(res.status).toBe(400);
+      expect((await experiments().findOne({ id: EXP_ID }))?.archived).toBe(
+        false,
+      );
+    });
+
     it("rejects an empty key", async () => {
       const res = await update([
         { ...sent(undefined, "A", 3), key: "" },
