@@ -59,6 +59,7 @@ import {
 import { withStagedTargeting } from "shared/permissions";
 import Button from "@/ui/Button";
 import Text from "@/ui/Text";
+import SelectField from "@/components/Forms/SelectField";
 import {
   NewExperimentRefRule,
   getDefaultRuleValue,
@@ -1266,6 +1267,13 @@ export default function RuleModal({
     });
   };
 
+  const [newRulePosition, setNewRulePosition] = useState("last");
+  const canChoosePosition =
+    mode !== "edit" &&
+    !insertAfterRuleIds &&
+    !rampToNewValue &&
+    ((targetRevision ?? feature).rules ?? []).length > 0;
+
   const submit = form.handleSubmit(async (values) => {
     const ruleAction = mode === "create" ? "add" : mode;
 
@@ -2129,7 +2137,10 @@ export default function RuleModal({
               // Land the clone directly above its source rule.
               insertBeforeRuleId:
                 mode === "duplicate" && rampToNewValue ? ruleId : undefined,
-              insertAfterRuleIds,
+              insertAfterRuleIds:
+                canChoosePosition && newRulePosition === "first"
+                  ? []
+                  : insertAfterRuleIds,
               allowUnscopedRules,
             } as PostFeatureRuleBody),
           },
@@ -2822,6 +2833,33 @@ export default function RuleModal({
           ) : (
             headerText
           )
+        }
+        headerAction={
+          canChoosePosition ? (
+            <Flex align="baseline" gap="2">
+              <Text
+                as="label"
+                htmlFor="new-rule-position"
+                weight="medium"
+                mb="0"
+              >
+                Position
+              </Text>
+              <SelectField
+                id="new-rule-position"
+                size="md"
+                value={newRulePosition}
+                onChange={setNewRulePosition}
+                options={[
+                  { value: "first", label: "First" },
+                  { value: "last", label: "Last" },
+                ]}
+                sort={false}
+                isSearchable={false}
+                containerStyle={{ width: 90, marginBottom: 0 }}
+              />
+            </Flex>
+          ) : undefined
         }
         page={page}
         setPage={setPage}

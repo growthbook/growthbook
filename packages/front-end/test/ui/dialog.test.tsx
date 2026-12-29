@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 import track from "@/services/track";
 import Drawer from "@/ui/Drawer";
 import Modal, { useModalContext } from "@/ui/Modal";
+import ModalPaged from "@/ui/Modal/Patterns/ModalPaged";
 
 vi.mock("@/services/track");
 
@@ -106,5 +107,33 @@ describe("Modal on close", () => {
     rerender(<Dialog open={false} type="" />);
     rerender(<Dialog open type="" />);
     expect(screen.queryByText("Save failed")).not.toBeInTheDocument();
+  });
+});
+
+describe("Modal on open", () => {
+  it("focuses the first field below the header", () => {
+    // jsdom lays nothing out, so every field would count as hidden.
+    const rects = vi
+      .spyOn(HTMLElement.prototype, "getClientRects")
+      .mockReturnValue({ length: 1 } as DOMRectList);
+    render(
+      <ModalPaged
+        open
+        close={() => undefined}
+        header="Dialog"
+        headerAction={<input aria-label="In the header" />}
+        trackingEventModalType=""
+        submit={() => undefined}
+        pages={[
+          {
+            id: "only",
+            label: "Only",
+            content: <input aria-label="In the body" />,
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByLabelText("In the body")).toHaveFocus();
+    rects.mockRestore();
   });
 });
