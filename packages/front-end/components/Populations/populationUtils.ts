@@ -149,7 +149,23 @@ function describeFactTableStep(
   );
 }
 
-// The preview query for a Population
+export type PopulationPreviewKind =
+  | "newMembersPerDay"
+  | "membersPerDayAndTotal"
+  | "totalOnly";
+
+// A daily chart applies a threshold within each day, which is a different
+// group of people from the import's, so a threshold shows the total alone.
+export function getPopulationPreviewKind(
+  step: ApiPopulation["steps"][number] | PopulationStep,
+): PopulationPreviewKind {
+  if (hasPopulationSourceType(step, "experimentExposure")) {
+    return "newMembersPerDay";
+  }
+  return step.aggregateFilter ? "totalOnly" : "membersPerDayAndTotal";
+}
+
+// The daily chart query for a Population
 export function getPopulationPreviewConfig(
   population: Pick<ApiPopulation, "datasource" | "steps">,
   unit: string,

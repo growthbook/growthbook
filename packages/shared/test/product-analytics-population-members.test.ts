@@ -1,5 +1,12 @@
-import { generateFactTableMembersSQL } from "shared/enterprise";
-import { PerBucketPopulationQueryInput } from "shared/validators";
+import {
+  generateFactTableMembersSQL,
+  generateProductAnalyticsSQL,
+  transformProductAnalyticsRowsToResult,
+} from "shared/enterprise";
+import {
+  PerBucketPopulationQueryInput,
+  PopulationExplorationConfig,
+} from "shared/validators";
 import {
   dialect,
   explore,
@@ -77,6 +84,58 @@ describe("generateFactTableMembersSQL", () => {
       );
       // The NULL id's $99 mobile purchase passes both, so the explorer counts it
       expect(members(population).length + 1).toBe(overall.populationCount);
+    }
+  });
+
+  it("agrees with a Population preview that has no date dimension, less the NULL id", () => {
+    function previewTotal(population: PerBucketPopulationQueryInput): number {
+      const config: PopulationExplorationConfig = {
+        type: "population",
+        datasource: "ds",
+        chartType: "bar",
+        dateRange: {
+          predefined: "customDateRange",
+          startDate: "2026-09-01",
+          endDate: "2026-09-03",
+        },
+        dimensions: [],
+        dataset: {
+          type: "population",
+          unit: population.unit,
+          steps: [
+            {
+              source: population.source,
+              rowFilters: population.rowFilters,
+              aggregateFilter: population.aggregateFilter,
+              aggregateFilterColumn: population.aggregateFilterColumn,
+            },
+          ],
+        },
+      };
+      const db = openEventsDb();
+      try {
+        const { sql, orderedMetricIds } = generateProductAnalyticsSQL(
+          config,
+          new Map([[table.id, table]]),
+          new Map(),
+          dialect,
+          {},
+          population,
+        );
+        const { rows } = transformProductAnalyticsRowsToResult(
+          config,
+          db.prepare(sql).all(),
+          orderedMetricIds,
+        );
+        expect(rows).toHaveLength(1);
+        return rows[0].values?.[0]?.numerator ?? 0;
+      } finally {
+        db.close();
+      }
+    }
+
+    for (const population of [mobileUsers(), mobileRevenueOver10]) {
+      expect(previewTotal(population)).toBe(members(population).length + 1);
     }
   });
 });

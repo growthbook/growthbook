@@ -15,6 +15,7 @@ import HelperText from "@/ui/HelperText";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 import { ExplorerProvider, useExplorerContext } from "./ExplorerContext";
+import type { CacheOption } from "./useExploreData";
 import styles from "./PreviewExplorer.module.scss";
 
 const EMPTY_CONFIG: ExplorationConfig = {
@@ -35,6 +36,8 @@ type PreviewExplorerProps = {
   /** Empty-state copy when `config` is null. Defaults to `emptyDescription`. */
   incompleteDescription?: string;
   warehouseUnavailableText: string;
+  /** Called when the person runs or refreshes, with the cache mode that run uses. */
+  onRun?: (cache: CacheOption) => void;
   /** Called only when a result is available to render. */
   renderChart: (state: {
     exploration: ProductAnalyticsExploration;
@@ -69,7 +72,7 @@ export function DisabledPreview({
   );
 }
 
-// A passive 7-day preview: runs `config` through the explorer and frames the
+// A passive preview: runs `config` through the explorer and frames the
 // result with stale/error callouts, the controls row, the empty state, and the
 // run/refresh footer.
 export default function PreviewExplorer(props: PreviewExplorerProps) {
@@ -92,6 +95,7 @@ function PreviewBody({
   emptyDescription,
   incompleteDescription,
   warehouseUnavailableText,
+  onRun,
   renderChart,
 }: PreviewExplorerProps) {
   const {
@@ -184,12 +188,21 @@ function PreviewBody({
               variant="ghost"
               icon={<PiArrowClockwise />}
               disabled={disabled}
-              onClick={() => handleSubmit({ force: true })}
+              onClick={() => {
+                handleSubmit({ force: true });
+                onRun?.("never");
+              }}
             >
               {loading ? "Refreshing…" : "Refresh"}
             </Button>
           ) : (
-            <Button disabled={disabled} onClick={() => handleSubmit()}>
+            <Button
+              disabled={disabled}
+              onClick={() => {
+                handleSubmit();
+                onRun?.("preferred");
+              }}
+            >
               Run query
             </Button>
           )}

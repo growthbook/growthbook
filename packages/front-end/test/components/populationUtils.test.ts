@@ -14,11 +14,16 @@ import {
   describePopulationStep,
   getPopulationMemberCounts,
   getPopulationPreviewConfig,
+  getPopulationPreviewKind,
   type FactTableSourceDraft,
   keepSupportedIdTypes,
   toFactTableStep,
   toFormValues,
 } from "@/components/Populations/populationUtils";
+import {
+  estimateFactTablePopulationSize,
+  getFactTablePopulationSizeConfig,
+} from "@/components/Populations/populationSizeEstimate";
 
 function column(
   name: string,
@@ -484,5 +489,80 @@ describe("keepSupportedIdTypes", () => {
 
   it("selects nothing when the new choice supports no identifier type", () => {
     expect(keepSupportedIdTypes(["user_id"], [])).toEqual([]);
+  });
+});
+
+describe("getPopulationPreviewKind", () => {
+  it("shows a Fact Table Population's daily chart beside its total", () => {
+    expect(getPopulationPreviewKind(step("ftb_events"))).toBe(
+      "membersPerDayAndTotal",
+    );
+  });
+
+  it("shows the total alone when a threshold would apply per day in a chart", () => {
+    expect(
+      getPopulationPreviewKind({
+        ...step("ftb_events"),
+        aggregateFilter: ">=3",
+        aggregateFilterColumn: "$$count",
+      }),
+    ).toBe("totalOnly");
+  });
+
+  it("shows new members per day for an experiment Population", () => {
+    expect(
+      getPopulationPreviewKind({
+        source: { type: "experimentExposure", experimentId: "exp_1" },
+        phase: 0,
+      }),
+    ).toBe("newMembersPerDay");
+  });
+});
+
+describe("a Fact Table Population's size estimate", () => {
+  it("queries the preview's members with no date grouping", () => {
+    const population = { datasource: "ds_main", steps: [step("ftb_events")] };
+    const dateRange = { predefined: "last30Days" as const };
+    expect(
+      getFactTablePopulationSizeConfig(population, "user_id", dateRange),
+    ).toEqual({
+      ...getPopulationPreviewConfig(population, "user_id", dateRange),
+      dimensions: [],
+    });
+  });
+
+  it("is not calculated without a cached result", () => {
+    expect(estimateFactTablePopulationSize(null)).toEqual({
+      type: "notCalculated",
+    });
+  });
+
+  it("reports the members and the dates the cached result covers", () => {
+    const dateUpdated = new Date("2026-12-29T10:00:00Z");
+    expect(
+      estimateFactTablePopulationSize({
+        dateStart: "2026-11-30T00:00:00Z",
+        dateEnd: "2026-12-29T10:00:00Z",
+        dateUpdated,
+        result: {
+          rows: [
+            {
+              dimensions: [],
+              values: [
+                { metricId: "count", numerator: 12400, denominator: null },
+              ],
+            },
+          ],
+        },
+      }),
+    ).toEqual({
+      type: "estimated",
+      members: 12400,
+      computedAt: dateUpdated,
+      computedFor: {
+        startDate: "2026-11-30T00:00:00Z",
+        endDate: "2026-12-29T10:00:00Z",
+      },
+    });
   });
 });

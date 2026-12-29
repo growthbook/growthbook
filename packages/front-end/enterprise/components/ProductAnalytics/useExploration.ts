@@ -11,34 +11,49 @@ import useExplorationRunner from "@/enterprise/components/ProductAnalytics/useEx
 
 // One exploration's result for a widget. The first load only reads the cache
 // ("required"); refresh(cache) runs it again. Polling and supersession are
-// the shared runner's.
-export default function useExploration(config: ExplorationConfig) {
+// the shared runner's. A null config reads and runs nothing.
+export default function useExploration(config: ExplorationConfig | null) {
   const { fetchData } = useExploreData();
   const { begin } = useExplorationRunner();
-  const [data, setData] = useState<ProductAnalyticsExploration | null>(null);
+  const [outcome, setOutcome] = useState<{
+    config: ExplorationConfig;
+    data: ProductAnalyticsExploration | null;
+    error: string | null;
+  } | null>(null);
   // False until the first cache read finishes
   const [checked, setChecked] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // A result or error belongs to the config that produced it.
+  const current = outcome?.config === config ? outcome : null;
 
   const refresh = useCallback(
     async (cache: CacheOption) => {
       const run = begin();
-      setError(null);
+      if (!config) return;
+      setOutcome((previous) =>
+        previous?.config === config ? { ...previous, error: null } : null,
+      );
       if (cache !== "required") setLoading(true);
       const startTime = Date.now();
       let result = await fetchData(config, { cache });
       if (!run.isCurrent()) return;
       if (result.data?.status === "running") {
-        const outcome = await run.pollUntilDone([result], startTime);
-        if (!outcome) return;
-        result = { ...result, ...outcome.results[0] };
-        if (outcome.timedOut) {
+        const polled = await run.pollUntilDone([result], startTime);
+        if (!polled) return;
+        result = { ...result, ...polled.results[0] };
+        if (polled.timedOut) {
           result.error = "Timed out waiting for the query to finish.";
         }
       }
-      if (result.error) setError(result.error);
-      else if (result.data?.status === "success") setData(result.data);
+      const { data, error } = result;
+      setOutcome((previous) => {
+        const kept = previous?.config === config ? previous.data : null;
+        return {
+          config,
+          data: !error && data?.status === "success" ? data : kept,
+          error,
+        };
+      });
       setLoading(false);
       setChecked(true);
     },
@@ -49,5 +64,11 @@ export default function useExploration(config: ExplorationConfig) {
     refresh("required");
   }, [refresh]);
 
-  return { data, checked, loading, error, refresh };
+  return {
+    data: current?.data ?? null,
+    checked,
+    loading,
+    error: current?.error ?? null,
+    refresh,
+  };
 }

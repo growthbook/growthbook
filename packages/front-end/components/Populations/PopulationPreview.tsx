@@ -1,10 +1,8 @@
 import { useMemo, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { ApiPopulation, ProductAnalyticsExploration } from "shared/validators";
-import {
-  getSinglePopulationStep,
-  hasPopulationSourceType,
-} from "shared/populations";
+import { getSinglePopulationStep } from "shared/populations";
+import { FACT_TABLE_IMPORT_DEFAULT_DATE_RANGE } from "shared/saved-group-warehouse-imports";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import DailyBarChart from "@/components/QueryPreview/DailyBarChart";
@@ -13,18 +11,26 @@ import PreviewExplorer, {
   DisabledPreview,
 } from "@/enterprise/components/ProductAnalytics/PreviewExplorer";
 import PreviewUnitSelect from "@/components/QueryPreview/PreviewUnitSelect";
-import {
-  usePreviewDateRange,
-  formatPreviewHeadline,
-} from "@/components/QueryPreview/previewUtils";
+import { formatPreviewHeadline } from "@/components/QueryPreview/previewUtils";
 import {
   getPopulationMemberCounts,
   getPopulationPreviewConfig,
+  getPopulationPreviewKind,
 } from "@/components/Populations/populationUtils";
+import {
+  estimateFactTablePopulationSize,
+  getFactTablePopulationSizeConfig,
+} from "@/components/Populations/populationSizeEstimate";
+import usePopulationSizeEstimate from "@/components/Populations/usePopulationSizeEstimate";
+import PopulationSizeHeadline from "@/components/Populations/PopulationSizeHeadline";
 import Callout from "@/ui/Callout";
 import Heading from "@/ui/Heading";
 import PermissionBlocker from "@/ui/PermissionBlocker";
 import Text from "@/ui/Text";
+
+// The chart and the total cover the dates an import defaults to. An experiment
+// Population's dates are replaced by its phase on the server.
+const PREVIEW_DATE_RANGE = FACT_TABLE_IMPORT_DEFAULT_DATE_RANGE;
 
 function NewMembersChart({
   exploration,
@@ -61,10 +67,10 @@ function NewMembersChart({
 
 function MembersChart({
   exploration,
-  hasAggregateFilter,
+  size,
 }: {
   exploration: ProductAnalyticsExploration;
-  hasAggregateFilter: boolean;
+  size: ReturnType<typeof usePopulationSizeEstimate>;
 }) {
   const chart = getPopulationMemberCounts(exploration);
   const average = chart.dailyValues.length
@@ -72,19 +78,19 @@ function MembersChart({
     : null;
   return (
     <>
-      <Box minWidth="0">
-        <Text as="div" color="text-mid">
-          Average members per day
-        </Text>
-        <PreviewHeadline
-          value={average === null ? "—" : formatPreviewHeadline(average)}
-          title={average?.toLocaleString()}
-        />
-        <Text size="sm" color="text-mid">
-          Distinct members per day. A member can appear on multiple days.
-          {hasAggregateFilter && " Thresholds apply per day."}
-        </Text>
-      </Box>
+      <PopulationSizeHeadline
+        estimate={size.estimate}
+        calculating={size.calculating}
+        error={size.error}
+      >
+        {average !== null && (
+          <Text as="div" size="sm" color="text-mid">
+            About {formatPreviewHeadline(Math.round(average))} active per day. A
+            member can be active on several days, so the bars add up to more
+            than the total.
+          </Text>
+        )}
+      </PopulationSizeHeadline>
       <DailyBarChart
         dailyValues={chart.dailyValues}
         seriesName="Members"
@@ -95,6 +101,24 @@ function MembersChart({
         <Text color="text-mid">No members matched during this period.</Text>
       )}
     </>
+  );
+}
+
+function ThresholdMembersTotal({
+  exploration,
+}: {
+  exploration: ProductAnalyticsExploration;
+}) {
+  return (
+    <PopulationSizeHeadline
+      estimate={estimateFactTablePopulationSize(exploration)}
+      calculating={false}
+      error={null}
+    >
+      <Text as="div" size="sm" color="text-mid">
+        A daily chart is not available for Populations with a threshold.
+      </Text>
+    </PopulationSizeHeadline>
   );
 }
 
@@ -110,17 +134,29 @@ export default function PopulationPreview({
     selectedUnit && population.userIdTypes.includes(selectedUnit)
       ? selectedUnit
       : population.userIdTypes[0];
-  const dateRange = usePreviewDateRange();
-  const isDefinitionComplete = population.steps.length > 0;
-  const config = useMemo(
+  const step = getSinglePopulationStep(population);
+  const previewKind = step ? getPopulationPreviewKind(step) : null;
+  const dailyConfig = useMemo(
     () =>
-      isDefinitionComplete
-        ? getPopulationPreviewConfig(population, unit, dateRange)
+      previewKind === null
+        ? null
+        : getPopulationPreviewConfig(population, unit, PREVIEW_DATE_RANGE),
+    [previewKind, population, unit],
+  );
+  const sizeConfig = useMemo(
+    () =>
+      previewKind === "membersPerDayAndTotal" || previewKind === "totalOnly"
+        ? getFactTablePopulationSizeConfig(population, unit, PREVIEW_DATE_RANGE)
         : null,
-    [isDefinitionComplete, population, unit, dateRange],
+    [previewKind, population, unit],
+  );
+  // With a threshold the total is the whole preview, so it runs as the
+  // preview's own query instead of beside a chart.
+  const config = previewKind === "totalOnly" ? sizeConfig : dailyConfig;
+  const size = usePopulationSizeEstimate(
+    previewKind === "membersPerDayAndTotal" ? sizeConfig : null,
   );
   const datasource = getDatasourceById(population.datasource);
-  const step = getSinglePopulationStep(population);
   const factTable =
     step?.source.type === "factTable"
       ? getFactTableById(step.source.factTableId)
@@ -131,10 +167,10 @@ export default function PopulationPreview({
       <Heading as="h2" size="md" mb="0">
         Population Preview
       </Heading>
-      {isDefinitionComplete && !datasource ? (
+      {step && !datasource ? (
         <Callout status="error">The Data Source is unavailable.</Callout>
       ) : datasource && !permissions.canRunMetricQueries(datasource) ? (
-        <DisabledPreview description="Daily member counts for the last 7 complete days appear here">
+        <DisabledPreview description="Member counts for the last 30 days appear here">
           <PermissionBlocker>
             You don’t have permission to run queries on this Data Source.
           </PermissionBlocker>
@@ -143,7 +179,8 @@ export default function PopulationPreview({
         <PreviewExplorer
           config={config}
           trackingSource="population-preview"
-          emptyDescription="Run the query to see daily member counts"
+          emptyDescription="Run the query to see member counts"
+          onRun={size.calculate}
           incompleteDescription="Complete the definition to preview members"
           warehouseUnavailableText="The preview will be available when the warehouse is ready"
           renderChart={({ exploration, submittedExploreState }) => {
@@ -152,19 +189,15 @@ export default function PopulationPreview({
               submittedExploreState.dataset.type === "population"
                 ? getSinglePopulationStep(submittedExploreState.dataset)
                 : null;
-            return submittedStep &&
-              hasPopulationSourceType(submittedStep, "experimentExposure") ? (
-              <NewMembersChart exploration={exploration} />
-            ) : (
-              <MembersChart
-                exploration={exploration}
-                hasAggregateFilter={
-                  !!submittedStep &&
-                  hasPopulationSourceType(submittedStep, "factTable") &&
-                  !!submittedStep.aggregateFilter
-                }
-              />
-            );
+            if (!submittedStep) return null;
+            switch (getPopulationPreviewKind(submittedStep)) {
+              case "newMembersPerDay":
+                return <NewMembersChart exploration={exploration} />;
+              case "totalOnly":
+                return <ThresholdMembersTotal exploration={exploration} />;
+              case "membersPerDayAndTotal":
+                return <MembersChart exploration={exploration} size={size} />;
+            }
           }}
           controls={
             <PreviewUnitSelect
