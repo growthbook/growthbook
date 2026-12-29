@@ -307,7 +307,8 @@ $breakdown-column-gap: clamp(var(--space-2), 2vw, var(--space-3));
 // Names and their statuses, each column lined up across the rows.
 .prerequisites {
   display: grid;
-  grid-template-columns: min(240px, 50%) minmax(0, 1fr);
+  grid-template-columns: fit-content(min(300px, 50%)) minmax(0, 1fr);
   align-items: start;
-  gap: var(--space-2) var(--space-4);
+  // Wider than the gap between statuses, so the names stay a column apart.
+  gap: var(--space-2) var(--space-6);
 }
