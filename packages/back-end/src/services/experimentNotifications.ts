@@ -712,6 +712,48 @@ export const notifyUnderpowered = async ({
   });
 };
 
+export const notifyScheduleTargetUnlikely = async ({
+  context,
+  experiment,
+}: {
+  context: Context;
+  experiment: ExperimentInterface;
+}) => {
+  const progress = experiment.analysisSummary?.scheduleProgress;
+  const triggered =
+    experiment.status === "running" &&
+    !!progress &&
+    !progress.met &&
+    (progress.exceedsMax || progress.unreachable);
+
+  return memoizeNotification({
+    context,
+    experiment,
+    type: "schedule-target-unlikely",
+    triggered,
+    dispatch: async () => {
+      if (!progress) return;
+      await dispatchEvent({
+        context,
+        experiment,
+        event: "warning",
+        data: {
+          object: {
+            type: "schedule-target-unlikely",
+            experimentId: experiment.id,
+            experimentName: experiment.name,
+            endConditionType: progress.type,
+            estimatedDaysRemaining: progress.unreachable
+              ? null
+              : progress.estimatedDaysRemaining,
+            daysToMax: progress.daysToMax,
+          },
+        },
+      });
+    },
+  });
+};
+
 export const notifyNoData = async ({
   context,
   experiment,
@@ -1291,6 +1333,14 @@ export const notifyExperimentChange = async ({
     });
     if (triggeredUnderpowered) {
       notificationsTriggered.push("underpowered");
+    }
+
+    const triggeredScheduleTarget = await notifyScheduleTargetUnlikely({
+      context,
+      experiment,
+    });
+    if (triggeredScheduleTarget) {
+      notificationsTriggered.push("schedule-target-unlikely");
     }
 
     const lastStatus = getExperimentResultStatus({

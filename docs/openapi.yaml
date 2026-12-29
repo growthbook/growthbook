@@ -78951,13 +78951,23 @@ components:
                   type: string
                 daysLeft:
                   description: >-
-                    Days until the scheduled end date or, without one, until the
+                    Days until the scheduled end: the `endCondition`'s estimate
+                    when one is set and expected to be met before the end date,
+                    otherwise the end date; without a schedule, until the
                     experiment is expected to reach its target power. Set when
                     `status` is `days-left`. null when the experiment is not
                     expected to reach its target power at the current traffic.
                   type:
                     - number
                     - 'null'
+                scheduleWarning:
+                  description: >-
+                    Set when `status` is `days-left` and the schedule's
+                    `endCondition` is not expected to be met before the end
+                    date, or at all, at recent traffic.
+                  type: string
+                  enum:
+                    - unlikely-to-reach-target
                 variations:
                   description: >-
                     Variations the recommendation applies to. Set for

@@ -60,7 +60,13 @@ export type DecisionFrameworkVariation = {
 };
 
 export type DecisionFrameworkExperimentRecommendationStatus =
-  | { status: "days-left"; daysLeft: number }
+  | {
+      status: "days-left";
+      daysLeft: number;
+      // Set when a data-driven scheduled end is not expected to be met before
+      // the scheduled stop (or at all) at current traffic.
+      scheduleWarning?: "unlikely-to-reach-target";
+    }
   | {
       status: "ship-now";
       variations: DecisionFrameworkVariation[];

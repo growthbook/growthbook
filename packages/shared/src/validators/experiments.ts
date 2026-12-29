@@ -206,6 +206,7 @@ export const experimentNotification = [
   "ending-soon",
   "stale",
   "underpowered",
+  "schedule-target-unlikely",
 ] as const;
 export type ExperimentNotification = (typeof experimentNotification)[number];
 
@@ -1345,7 +1346,13 @@ const apiExperimentDecisionValidator = z
       .nullable()
       .optional()
       .describe(
-        "Days until the scheduled end date or, without one, until the experiment is expected to reach its target power. Set when `status` is `days-left`. null when the experiment is not expected to reach its target power at the current traffic.",
+        "Days until the scheduled end: the `endCondition`'s estimate when one is set and expected to be met before the end date, otherwise the end date; without a schedule, until the experiment is expected to reach its target power. Set when `status` is `days-left`. null when the experiment is not expected to reach its target power at the current traffic.",
+      ),
+    scheduleWarning: z
+      .enum(["unlikely-to-reach-target"])
+      .optional()
+      .describe(
+        "Set when `status` is `days-left` and the schedule's `endCondition` is not expected to be met before the end date, or at all, at recent traffic.",
       ),
     variations: z
       .array(

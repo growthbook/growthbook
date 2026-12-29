@@ -2009,6 +2009,23 @@ const buildSlackMessageForExperimentWarningEvent = (
       ];
       break;
 
+    case "schedule-target-unlikely": {
+      const target =
+        data.endConditionType === "sample-size"
+          ? "its sample size target"
+          : "its target power";
+      const value =
+        data.estimatedDaysRemaining === null
+          ? `At recent traffic levels the experiment is not expected to reach ${target}.`
+          : `At recent traffic levels the experiment needs about ${data.estimatedDaysRemaining} more days to reach ${target}${
+              data.daysToMax !== null
+                ? `, but is scheduled to end in ${data.daysToMax}`
+                : ""
+            }.`;
+      fields = [{ label: "Details", value }];
+      break;
+    }
+
     case "scheduled-status-update-failed": {
       const action =
         data.scheduledStatusUpdateType === "start" ? "start" : "stop";
