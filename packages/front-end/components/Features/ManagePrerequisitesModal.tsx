@@ -176,6 +176,7 @@ export default function ManagePrerequisitesModal({
         projectName: f.project ? projectNames.get(f.project) : null,
         valueType: f.valueType,
         configBackingKey: f.configBackingKey,
+        defaultValue: f.defaultValue,
         tags: f.tags,
         description: f.description,
         states,

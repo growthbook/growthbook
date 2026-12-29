@@ -36,9 +36,6 @@ import {
 import PrerequisiteFeatureSelector, {
   FeatureOptionMeta,
 } from "@/components/Features/PrerequisiteFeatureSelector";
-import PrerequisiteStatesRow, {
-  MinimalFeatureInfo,
-} from "@/components/Features/PrerequisiteStatesRow";
 import PrerequisiteAlerts from "@/components/Features/PrerequisiteAlerts";
 import {
   useBatchPrerequisiteStates,
@@ -212,14 +209,13 @@ export default function PrerequisiteInput({
     return [...new Set([...selectedIds, ...dropdownIds])];
   }, [value, featureNames, feature?.id]);
 
-  const { results: batchStates, loading: batchStatesLoading } =
-    useBatchPrerequisiteStates({
-      baseFeatureId: targetFeatureId,
-      featureIds: featureIdsToFetch,
-      environments,
-      isExperiment: !hasTargetFeature,
-      enabled: featureIdsToFetch.length > 0 && environments.length > 0,
-    });
+  const { results: batchStates } = useBatchPrerequisiteStates({
+    baseFeatureId: targetFeatureId,
+    featureIds: featureIdsToFetch,
+    environments,
+    isExperiment: !hasTargetFeature,
+    enabled: featureIdsToFetch.length > 0 && environments.length > 0,
+  });
 
   const featuresStates: Record<
     string,
@@ -350,6 +346,7 @@ export default function PrerequisiteInput({
         targetingAllProjects: !!f.targetingAllProjects,
         valueType: f.valueType,
         configBackingKey: f.configBackingKey,
+        defaultValue: f.defaultValue,
         tags: f.tags,
         description: f.description,
         states: featuresStates[f.id],
@@ -515,13 +512,10 @@ export default function PrerequisiteInput({
         >
           {value.map((v, i) => {
             const parentFeatureMeta = featureNames.find((f) => f.id === v.id);
-            const parentFeature: MinimalFeatureInfo | undefined =
+            const parentFeature =
               parentFeatureMeta && parentFeatureMeta.defaultValue !== undefined
                 ? {
-                    id: parentFeatureMeta.id,
                     project: parentFeatureMeta.project,
-                    valueType: parentFeatureMeta.valueType,
-                    defaultValue: parentFeatureMeta.defaultValue,
                   }
                 : undefined;
             const prereqStates = prereqStatesArr[i];
@@ -603,6 +597,7 @@ export default function PrerequisiteInput({
                             featureProject={featureProject}
                             environments={environments}
                             hasSDKWithPrerequisites={hasSDKWithPrerequisites}
+                            showValueType
                             outlineStyle={warning ? "warning" : undefined}
                           />
                         }
@@ -818,6 +813,7 @@ export default function PrerequisiteInput({
                             featureProject={featureProject}
                             environments={environments}
                             hasSDKWithPrerequisites={hasSDKWithPrerequisites}
+                            showValueType
                             outlineStyle={warning ? "warning" : undefined}
                           />
                         }
@@ -908,17 +904,6 @@ export default function PrerequisiteInput({
                           {warningText}
                         </HelperText>
                       )}
-                    </Box>
-                  )}
-
-                  {parentFeature && (
-                    <Box mt="2" mb="3">
-                      <PrerequisiteStatesRow
-                        parentFeature={parentFeature}
-                        prereqStates={prereqStates}
-                        environments={environments}
-                        loading={batchStatesLoading}
-                      />
                     </Box>
                   )}
 

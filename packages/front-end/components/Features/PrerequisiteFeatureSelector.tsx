@@ -12,6 +12,7 @@ import {
   FeatureOptionForTooltip,
   FeatureOptionWithTooltip,
 } from "@/components/Features/FeatureOptionTooltip";
+import FeatureValueTypeDisplay from "@/components/Features/FeatureValueTypeDisplay";
 import {
   OptionLabel,
   OptionProjectsLabel,
@@ -44,6 +45,7 @@ interface Props {
   featureProject: string;
   environments: string[];
   hasSDKWithPrerequisites: boolean;
+  showValueType?: boolean;
   disabled?: boolean;
   outlineStyle?: "default" | "error" | "warning";
 }
@@ -56,6 +58,7 @@ export default function PrerequisiteFeatureSelector({
   featureProject,
   environments,
   hasSDKWithPrerequisites,
+  showValueType = false,
   disabled,
   outlineStyle,
 }: Props) {
@@ -164,6 +167,16 @@ export default function PrerequisiteFeatureSelector({
                 fontSize: 11,
               }}
             >
+              {showValueType && foundOption?.valueType && (
+                <Text size="inherit" color="text-mid">
+                  <FeatureValueTypeDisplay
+                    valueType={foundOption.valueType}
+                    configBackingKey={foundOption.configBackingKey}
+                    link={false}
+                    maxWidth={100}
+                  />
+                </Text>
+              )}
               <Box style={{ position: "relative", zIndex: 1000 }}>
                 <OptionProjectsLabel
                   names={projectName ? [projectName] : []}

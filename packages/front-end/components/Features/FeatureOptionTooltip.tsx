@@ -3,6 +3,9 @@ import { Flex } from "@radix-ui/themes";
 import { FeatureValueType } from "shared/types/feature";
 import FeatureValueTypeDisplay from "@/components/Features/FeatureValueTypeDisplay";
 import { PrerequisiteStatesCols } from "@/components/Features/PrerequisiteStatesCols";
+import ValueDisplay, {
+  LISTED_VALUE_STYLE,
+} from "@/components/Features/ValueDisplay";
 import { PrerequisiteStateResult } from "@/hooks/usePrerequisiteStates";
 import Text from "@/ui/Text";
 import {
@@ -21,6 +24,7 @@ export interface FeatureOptionForTooltip {
   value: string;
   valueType?: FeatureValueType;
   configBackingKey?: string | null;
+  defaultValue?: string;
   projectName?: string | null;
   targetingProjectNames?: string[];
   targetingAllProjects?: boolean;
@@ -57,6 +61,23 @@ export function FeatureOptionTooltipContent({
           "unknown"
         )}
       </OptionTooltipRow>
+      {option.valueType === "boolean" && option.defaultValue !== undefined && (
+        <OptionTooltipRow label="Default value:">
+          <ValueDisplay value={option.defaultValue} type="boolean" size="sm" />
+        </OptionTooltipRow>
+      )}
+      {option.valueType &&
+        option.valueType !== "boolean" &&
+        option.defaultValue !== undefined && (
+          <OptionTooltipSection label="Default value:">
+            <ValueDisplay
+              value={option.defaultValue}
+              type={option.valueType}
+              fullStyle={LISTED_VALUE_STYLE}
+              showCopyButton={false}
+            />
+          </OptionTooltipSection>
+        )}
       <OptionTooltipProjectsRow names={getProjectNames(option)} />
       <OptionTooltipTags tags={option.tags} />
       {option.states && environments.length > 0 && (
