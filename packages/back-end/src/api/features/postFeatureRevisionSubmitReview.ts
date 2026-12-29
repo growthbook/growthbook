@@ -168,7 +168,7 @@ export async function submitRevisionReview(
     );
   }
 
-  const { applied } = await submitReviewAndComments(
+  const { applied, logId } = await submitReviewAndComments(
     req.context,
     revision,
     req.context.auditUser,
@@ -203,6 +203,7 @@ export async function submitRevisionReview(
     finalRevision,
     review,
     comment,
+    { id: logId },
   );
 
   if (action === "approve" && !req.body.skipAutoPublish) {

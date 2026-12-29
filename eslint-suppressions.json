@@ -1576,6 +1576,11 @@
       "count": 1
     }
   },
+  "packages/front-end/components/Notifications/NotificationBell.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
   "packages/front-end/components/OutdatedBadge.tsx": {
     "no-restricted-imports": {
       "count": 1
@@ -1705,6 +1710,11 @@
   "packages/front-end/components/Report/ReportMetaInfo.tsx": {
     "react-hooks/incompatible-library": {
       "count": 1
+    }
+  },
+  "packages/front-end/components/ReviewRequests/ReviewView.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
     }
   },
   "packages/front-end/components/Reviews/Feature/CompareRevisionsModal.tsx": {
@@ -2670,6 +2680,11 @@
       "count": 1
     }
   },
+  "packages/front-end/pages/account/notifications.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
   "packages/front-end/pages/approval-requests.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 2
@@ -2825,6 +2840,11 @@
     }
   },
   "packages/front-end/pages/integrations/slack/index.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/pages/integrations/slack/notifications.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }

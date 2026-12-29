@@ -1,4 +1,4 @@
-import type { NotificationEvent } from "shared/types/events/notification-events";
+import type { EventEnvelope } from "shared/types/events/notification-events";
 import { renderNotificationCard } from "back-end/src/services/notificationCards/renderNotificationCard";
 import { renderCard } from "back-end/src/services/notificationCards/cardStyles";
 import type {
@@ -28,11 +28,11 @@ const lastRenderedResults = () =>
 const notification = (
   event: string,
   object: Record<string, unknown>,
-): NotificationEvent =>
+): EventEnvelope =>
   ({
     event,
     data: { object },
-  }) as unknown as NotificationEvent;
+  }) as unknown as EventEnvelope;
 
 const srmWarning = notification("experiment.warning", {
   type: "srm",

@@ -31,6 +31,7 @@ describe("submitReviewAndComments reports whether the verdict landed", () => {
     userId: "u_reviewer",
     models: {
       featureRevisionLogs: {
+        newId: () => "frl_1",
         create: async () => undefined,
         dangerousCreateBypassPermission: async () => undefined,
       },

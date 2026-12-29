@@ -1,11 +1,11 @@
-import { NotificationEventNameOrWildcard } from "shared/validators";
+import { EventNameOrWildcard } from "shared/validators";
 
 export type SlackIntegrationEditParams = {
   name: string;
   description: string;
   projects: string[];
   environments: string[];
-  events: NotificationEventNameOrWildcard[];
+  events: EventNameOrWildcard[];
   tags: string[];
   slackAppId: string;
   slackSigningKey: string;

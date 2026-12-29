@@ -4,8 +4,8 @@ import omit from "lodash/omit";
 import pick from "lodash/pick";
 import isEqual from "lodash/isEqual";
 import {
-  NotificationEvent,
-  LegacyNotificationEvent,
+  EventEnvelope,
+  LegacyEventEnvelope,
 } from "shared/types/events/notification-events";
 import { EventInterface } from "shared/types/events/event";
 import { SlackIntegrationInterface } from "shared/types/slack-integration";
@@ -68,7 +68,7 @@ export type DataForNotificationEvent = {
 };
 
 export const getSlackMessageForNotificationEvent = async (
-  event: NotificationEvent,
+  event: EventEnvelope,
   eventId: string,
 ): Promise<SlackMessage | null> => {
   const stored: StoredEvent = { id: eventId, data: event };
@@ -207,6 +207,21 @@ export const getSlackMessageForNotificationEvent = async (
 
     case "webhook.test":
       return buildSlackMessageForWebhookTestEvent(event.data.object.webhookId);
+
+    // Notification-only: never sent to Slack.
+    case "feature.revision.reviewersChanged":
+    case "feature.revision.commentEdited":
+    case "feature.revision.commentDeleted":
+    case "savedGroup.revision.reviewersChanged":
+    case "savedGroup.revision.commentEdited":
+    case "savedGroup.revision.commentDeleted":
+    case "constant.revision.reviewersChanged":
+    case "constant.revision.commentEdited":
+    case "constant.revision.commentDeleted":
+    case "config.revision.reviewersChanged":
+    case "config.revision.commentEdited":
+    case "config.revision.commentDeleted":
+      return null;
 
     case "feature.rampSchedule.created":
     case "feature.rampSchedule.deleted":
@@ -373,7 +388,7 @@ export const getSlackMessageForNotificationEvent = async (
 };
 
 export const getSlackMessageForLegacyNotificationEvent = async (
-  event: LegacyNotificationEvent,
+  event: LegacyEventEnvelope,
   eventId: string,
 ): Promise<SlackMessage | null> => {
   const stored: StoredEvent = { id: eventId, data: event };
@@ -492,11 +507,11 @@ export const getEventUrlFormatted = (eventId: string): string =>
 // payload the caller already holds, so builders never read it back.
 export type StoredEvent = {
   id: string;
-  data: { user?: NotificationEvent["user"]; data?: Record<string, unknown> };
+  data: { user?: EventEnvelope["user"]; data?: Record<string, unknown> };
 };
 
 export const getEventUserFormatted = (
-  user: NotificationEvent["user"] | undefined,
+  user: EventEnvelope["user"] | undefined,
 ): string => {
   if (!user) return "an unknown user";
 

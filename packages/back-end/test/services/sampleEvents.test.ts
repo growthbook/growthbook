@@ -1,15 +1,12 @@
-import {
-  cardNotificationEventNames,
-  previewNotificationEventNames,
-} from "shared/notifications";
-import { notificationEvents } from "shared/validators";
+import { cardEventNames, previewEventNames } from "shared/events";
+import { eventRegistry } from "shared/validators";
 import { notificationCardEventNames } from "back-end/src/services/notificationCards/renderNotificationCard";
 import {
   getSampleEventPayload,
-  sampleNotificationEventNames,
+  sampleEventNames,
 } from "back-end/src/services/notifications/sampleEvents";
 
-const eventSchemas = Object.entries(notificationEvents).flatMap(
+const eventSchemas = Object.entries(eventRegistry).flatMap(
   ([resource, events]) =>
     Object.entries(events).map(([event, definition]) => ({
       name: `${resource}.${event}`,
@@ -23,7 +20,7 @@ const context = {
   userName: "Test User",
 };
 
-test.each(previewNotificationEventNames)(
+test.each(previewEventNames)(
   "%s sample satisfies its canonical payload schema",
   (eventName) => {
     const schema = eventSchemas.find(({ name }) => name === eventName)?.schema;
@@ -44,13 +41,11 @@ test.each(previewNotificationEventNames)(
 );
 
 test("shared preview metadata exactly matches server sample factories", () => {
-  expect([...sampleNotificationEventNames].sort()).toEqual(
-    [...previewNotificationEventNames].sort(),
-  );
+  expect([...sampleEventNames].sort()).toEqual([...previewEventNames].sort());
 });
 
 test("shared card metadata exactly matches server producers", () => {
   expect([...notificationCardEventNames].sort()).toEqual(
-    [...cardNotificationEventNames].sort(),
+    [...cardEventNames].sort(),
   );
 });

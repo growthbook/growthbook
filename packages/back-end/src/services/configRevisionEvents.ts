@@ -3,7 +3,7 @@ import { Revision, JsonPatchOperation } from "shared/enterprise";
 import { ConfigInterface } from "shared/types/config";
 import {
   ResourceEvents,
-  NotificationEventPayloadSchemaType,
+  EventPayloadSchemaType,
 } from "shared/types/events/base-types";
 import { revisionEventRouting } from "back-end/src/services/revisionEventRouting";
 import {
@@ -15,6 +15,16 @@ import { ApiReqContext } from "back-end/types/api";
 import { createEvent, CreateEventData } from "back-end/src/models/EventModel";
 import { toApiConfigRevision } from "back-end/src/api/configs/toApiConfigRevision";
 import type { RevisionLifecycleAction } from "back-end/src/events/revisionWebhookAdapters";
+import {
+  commentDeletedFields,
+  commentEditedFields,
+  commentFields,
+  latestReviewComment,
+  requestedReviewerRefs,
+  retractedFields,
+  reviewersChangedFields,
+  verdictFields,
+} from "back-end/src/events/reviewSnapshots";
 import { bulkPublishFields } from "back-end/src/events/bulkPublishCorrelation";
 import { logger } from "back-end/src/util/logger";
 
@@ -68,6 +78,7 @@ export async function dispatchConfigRevisionEvent(
     } = await toApiConfigRevision(revision, context as ApiReqContext);
     const payload = {
       ...(await revisionReference(context, revision)),
+      requestedReviewers: requestedReviewerRefs(revision.requestedReviewers),
       config: {
         id: revision.target.id,
         key: revision.target.snapshot.key,
@@ -97,7 +108,7 @@ export async function dispatchConfigRevisionEvent(
 
     const emit = async <T extends ConfigRevisionEvent>(
       event: T,
-      object: NotificationEventPayloadSchemaType<"config", T>,
+      object: EventPayloadSchemaType<"config", T>,
     ): Promise<void> => {
       await createEvent<"config", T>({
         context,
@@ -132,17 +143,20 @@ export async function dispatchConfigRevisionEvent(
         break;
       case "reviewed": {
         const reviewer = webhookActor(context.auditUser);
+        const comment = latestReviewComment(revision, action.comment);
         if (action.decision === "approve") {
           await emit("revision.approved", {
             ...payload,
             reviewer,
             reviewComment: action.comment ?? null,
+            ...verdictFields(context, revision.requestedReviewers, comment),
           });
         } else if (action.decision === "request-changes") {
           await emit("revision.changesRequested", {
             ...payload,
             reviewer,
             reviewComment: action.comment ?? null,
+            ...verdictFields(context, revision.requestedReviewers, comment),
           });
         } else {
           if (!action.comment) break;
@@ -150,6 +164,7 @@ export async function dispatchConfigRevisionEvent(
             ...payload,
             reviewer,
             reviewComment: action.comment,
+            ...(comment ? commentFields(context, comment) : {}),
           });
         }
         break;
@@ -182,7 +197,32 @@ export async function dispatchConfigRevisionEvent(
         await emit("revision.recalled", payload);
         break;
       case "reviewRetracted":
-        await emit("revision.reviewRetracted", payload);
+        await emit("revision.reviewRetracted", {
+          ...payload,
+          ...retractedFields(
+            context,
+            revision.requestedReviewers,
+            action.previousDecision ?? null,
+          ),
+        });
+        break;
+      case "reviewersChanged":
+        await emit("revision.reviewersChanged", {
+          ...payload,
+          ...reviewersChangedFields(action),
+        });
+        break;
+      case "commentEdited":
+        await emit("revision.commentEdited", {
+          ...payload,
+          ...commentEditedFields(context, action.before, action.after),
+        });
+        break;
+      case "commentDeleted":
+        await emit("revision.commentDeleted", {
+          ...payload,
+          ...commentDeletedFields(context, action.comment),
+        });
         break;
       case "publishScheduleChanged":
         await emit("revision.publishScheduleChanged", payload);

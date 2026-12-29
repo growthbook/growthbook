@@ -7,6 +7,7 @@ import Heading from "@/ui/Heading";
 import HelperText from "@/ui/HelperText";
 import RichTextEditor, { RichTextEditorHandle } from "@/ui/RichTextEditor";
 import { useAuth } from "@/services/auth";
+import { useRefreshNotifications } from "@/components/Notifications/useRefreshNotifications";
 
 type ReviewDecision = "Comment" | "Requested Changes" | "Approved";
 
@@ -15,6 +16,8 @@ const REVIEW_DECISIONS: ReviewDecision[] = [
   "Requested Changes",
   "Approved",
 ];
+
+const NO_REVIEW_PERMISSION = "You don't have permission to review this draft.";
 
 // Wire-format decisions for the generic revision system
 // (POST /revision/:id/review).
@@ -92,6 +95,10 @@ interface Props {
   trigger: React.ReactNode | ((state: { open: boolean }) => React.ReactNode);
   /** Prevents self-approval when blockSelfApproval is set. */
   isBlockedContributor?: boolean;
+  // What the endpoint accepts from this viewer, one choice at a time.
+  canComment?: boolean;
+  canRequestChanges?: boolean;
+  canApprove?: boolean;
   // sessionStorage key for persisting the in-progress draft (comment +
   // decision). When omitted, the draft isn't persisted across popover closes.
   storageKey?: string;
@@ -114,22 +121,32 @@ export default function ReviewCommentPopover({
   publishNote = null,
   trigger,
   isBlockedContributor = false,
+  canComment = true,
+  canRequestChanges = true,
+  canApprove = true,
   onSuccess,
   side = "bottom",
   align = "end",
   storageKey,
 }: Props) {
   const { apiCall } = useAuth();
+  const refreshNotifications = useRefreshNotifications();
   const [open, setOpen] = useState(false);
   const editorRef = useRef<RichTextEditorHandle>(null);
+  const allowed: Record<ReviewDecision, boolean> = {
+    Comment: canComment,
+    "Requested Changes": canRequestChanges,
+    Approved: canApprove && !isBlockedContributor,
+  };
+  const firstAllowed = REVIEW_DECISIONS.find((d) => allowed[d]) ?? "Comment";
   const [comment, setComment] = useState<string>(
     () => (storageKey ? readReviewDraft(storageKey)?.comment : "") ?? "",
   );
-  const [decision, setDecision] = useState<ReviewDecision>(
-    () =>
-      (storageKey ? readReviewDraft(storageKey)?.decision : "Comment") ??
-      "Comment",
-  );
+  const [decision, setDecision] = useState<ReviewDecision>(() => {
+    const saved = storageKey ? readReviewDraft(storageKey)?.decision : null;
+    // A draft saved before this viewer's rights changed.
+    return saved && allowed[saved] ? saved : firstAllowed;
+  });
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -155,7 +172,7 @@ export default function ReviewCommentPopover({
   // Reset everything and drop the persisted draft (submit / cancel).
   const clearDraft = () => {
     setComment("");
-    setDecision("Comment");
+    setDecision(firstAllowed);
     setError(null);
     if (storageKey) clearReviewDraft(storageKey);
   };
@@ -163,7 +180,9 @@ export default function ReviewCommentPopover({
   // Verdicts (Approve / Request changes) may stand alone, but a plain
   // "Comment" decision with no text would create an empty log entry.
   const canSubmit =
-    !uploading && (decision !== "Comment" || comment.trim().length > 0);
+    !uploading &&
+    allowed[decision] &&
+    (decision !== "Comment" || comment.trim().length > 0);
 
   const isApproval = decision === "Approved";
   // A future-dated schedule fires later, so approving it isn't an immediate publish.
@@ -202,6 +221,7 @@ export default function ReviewCommentPopover({
       }
       clearDraft();
       setOpen(false);
+      void refreshNotifications();
       onSuccess({ publish });
     } catch (e) {
       setError((e as Error).message || "Something went wrong");
@@ -228,6 +248,7 @@ export default function ReviewCommentPopover({
         simpleToolbar
         collapsibleToolbar
         onUploadingChange={setUploading}
+        mentions
       />
 
       <Box mt="5">
@@ -238,20 +259,28 @@ export default function ReviewCommentPopover({
             {
               value: "Comment",
               label: "Comment",
-              description: "General feedback, no decision.",
+              description: canComment
+                ? "General feedback, no decision."
+                : "You don't have permission to comment on this draft.",
+              disabled: !canComment,
             },
             {
               value: "Requested Changes",
               label: "Request changes",
-              description: "Must be addressed before publishing.",
+              description: canRequestChanges
+                ? "Must be addressed before publishing."
+                : NO_REVIEW_PERMISSION,
+              disabled: !canRequestChanges,
             },
             {
               value: "Approved",
               label: "Approve",
               description: isBlockedContributor
                 ? "You contributed to this draft and cannot approve it."
-                : "Approve for publishing.",
-              disabled: isBlockedContributor,
+                : canApprove
+                  ? "Approve for publishing."
+                  : NO_REVIEW_PERMISSION,
+              disabled: !allowed.Approved,
             },
           ]}
         />

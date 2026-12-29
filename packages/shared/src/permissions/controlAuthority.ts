@@ -148,6 +148,41 @@ export function canLandRevertToTarget(
   );
 }
 
+// The live entity's atoms behind a revision's publish panel, as its own page asks
+// them. Staging, and the narrow atoms that advance a draft, are project-scoped.
+// Cancelling a schedule takes publish over the entity's own scope, with no
+// destination term, as the cancel endpoint asks it.
+export function revisionPanelAtoms(
+  permissionsUtil: PermissionsUtil,
+  model: RevisionModel,
+  liveEntity: ProjectScoped,
+  ownScope: string[],
+): {
+  draft: boolean;
+  revert: boolean;
+  delete: boolean;
+  cancelSchedule: boolean;
+} {
+  const holds = (action: "draft" | "revert" | "delete") =>
+    permissionsUtil.canRevisionAction(
+      model,
+      action,
+      liveEntity,
+      NO_ENVIRONMENT_BINDING,
+    );
+  return {
+    draft: holds("draft"),
+    revert: holds("revert"),
+    delete: holds("delete"),
+    cancelSchedule: permissionsUtil.canRevisionAction(
+      model,
+      "publish",
+      liveEntity,
+      ownScope,
+    ),
+  };
+}
+
 // Staging an archive is project-scoped; restoring service requires draft authority.
 export function canStageArchiveDraft({
   permissions,

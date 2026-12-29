@@ -1,5 +1,5 @@
 import { NotificationSettings } from "shared/validators";
-import { previewNotificationEventNames } from "shared/notifications";
+import { previewEventNames } from "shared/events";
 import { ReqContext } from "back-end/types/request";
 import {
   getSlackMessageForNotificationEvent,
@@ -20,7 +20,7 @@ export async function buildSlackSettingsPreview(
 ): Promise<{ message: SlackMessage; card: RenderedNotificationCard | null }> {
   if (!context.permissions.canManageIntegrations())
     context.permissions.throwPermissionError();
-  const name = previewNotificationEventNames.find((name) => name === eventName);
+  const name = previewEventNames.find((name) => name === eventName);
   if (!name) throw new Error("Unsupported test event");
   const event = getSampleEventPayload({ context, eventName: name });
   const message = await getSlackMessageForNotificationEvent(

@@ -1,6 +1,13 @@
 import { useState } from "react";
 import { Flex } from "@radix-ui/themes";
-import { PiSpinnerGap, PiUserCheckBold, PiWarningBold } from "react-icons/pi";
+import {
+  PiCheckBold,
+  PiClockBold,
+  PiExclamationMarkBold,
+  PiSpinnerGap,
+  PiUserCheckBold,
+  PiWarningBold,
+} from "react-icons/pi";
 import Link from "@/ui/Link";
 import NoticeBanner from "@/components/Reviews/NoticeBanner";
 
@@ -11,6 +18,21 @@ type UnmetTeams = ApproverTeam[][];
 // `name` is null when the viewer cannot read the project.
 type UnmetProjects = { id: string; name: string | null }[];
 type ReviewFootprint = { scope: string; environments?: readonly string[] };
+
+export type ReviewTodoSummary = {
+  tone: "draft" | "waiting" | "changes" | "approved";
+  detail: string | null;
+};
+
+const TODO_ICON: Record<
+  ReviewTodoSummary["tone"],
+  { icon: JSX.Element; color: string }
+> = {
+  draft: { icon: <PiUserCheckBold />, color: "gray" },
+  waiting: { icon: <PiClockBold />, color: "amber" },
+  changes: { icon: <PiExclamationMarkBold />, color: "red" },
+  approved: { icon: <PiCheckBold />, color: "green" },
+};
 
 // "Finance or Dream Team"
 function describeApproverTeams(teams: ApproverTeam[]) {
@@ -49,10 +71,13 @@ function RequirementLine({
   footprint,
   unmet,
   unmetProjects = [],
+  teamsOnly = false,
 }: {
   footprint?: ReviewFootprint;
   unmet: UnmetTeams;
   unmetProjects?: UnmetProjects;
+  // Leaves out what the draft reaches, where the page already lists it.
+  teamsOnly?: boolean;
 }) {
   const envs =
     footprint?.scope === "environments" ? (footprint.environments ?? []) : null;
@@ -64,7 +89,7 @@ function RequirementLine({
   // Only "everywhere" (a global value change) truly lands in every
   // environment. "unbound" is metadata-only and "any" sanctions nothing, so
   // neither claims reach.
-  const reach = envs?.length ? (
+  const reach = teamsOnly ? null : envs?.length ? (
     <>
       changes <strong>{envs.join(", ")}</strong>
     </>
@@ -97,10 +122,12 @@ export default function ApprovalStatusBand({
   recallDisabled,
   onRecallReview,
   coverageMessage,
+  todo = null,
 }: {
   // draft: review will be required; waiting: review requested, viewer can't
-  // review; gated: approved but a publish gate (teams/coverage) is unmet.
-  phase: "draft" | "waiting" | "gated";
+  // review; gated: approved but a publish gate (teams/coverage) is unmet;
+  // approved: nothing left to approve (to-do rows only).
+  phase: "draft" | "waiting" | "gated" | "approved";
   footprint?: ReviewFootprint;
   unmet: UnmetTeams;
   unmetProjects?: UnmetProjects;
@@ -112,6 +139,8 @@ export default function ApprovalStatusBand({
   recallDisabled?: boolean;
   onRecallReview?: () => Promise<void> | void;
   coverageMessage?: string | null;
+  // Draws the band as a row of a to-do list, worded from this summary.
+  todo?: ReviewTodoSummary | null;
 }) {
   const [recalling, setRecalling] = useState(false);
 
@@ -121,6 +150,42 @@ export default function ApprovalStatusBand({
   // A stale/uncovered approval can exist in any phase (e.g. changes were
   // requested after an approval that no longer counts) — always explain it.
   const coverageNote = coverageMessage && <div>{coverageMessage}</div>;
+
+  if (todo) {
+    const gated = phase === "gated";
+    const { icon, color } = gated
+      ? { icon: <PiWarningBold />, color: "amber" }
+      : TODO_ICON[todo.tone];
+    return (
+      <NoticeBanner
+        todo
+        icon={icon}
+        iconColor={color}
+        title={
+          gated
+            ? "Publishing is blocked"
+            : todo.tone === "approved"
+              ? "Approved"
+              : "Review required to publish"
+        }
+        body={
+          <>
+            {!gated && todo.detail && <div>{todo.detail}</div>}
+            <RequirementLine
+              footprint={footprint}
+              unmet={unmet}
+              unmetProjects={unmetProjects}
+              teamsOnly
+            />
+            {coverageNote}
+            {selfApprovalNote}
+          </>
+        }
+      />
+    );
+  }
+
+  if (phase === "approved") return null;
 
   if (phase === "draft") {
     return (

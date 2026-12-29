@@ -1,0 +1,20 @@
+{% extends "base.jinja" %}
+{% import "utils.jinja" as utils %}
+
+{% block preview %}
+  {{ title }}
+{% endblock %}
+
+{% block title %}
+  {{ title }}
+{% endblock %}
+
+{% block top %}
+  {% if context %}<p style='margin: -12px 0 20px; font-size: 14px; line-height: 20px; color: #8b8d98;'>{{ context }}</p>{% endif %}
+  {% if body %}<p style='margin: 0 0 30px; padding: 2px 0 2px 12px; border-left: 3px solid #d9d9e0; color: #3c3f44; white-space: pre-line;'>{{ body }}</p>{% endif %}
+  {% if url %}{{ utils.button("Open review", url, "#6e56cf") }}{% endif %}
+{% endblock %}
+
+{% block lower %}
+  {% if settingsUrl %}<p style='margin: 0; text-align: center;'><a href="{{ settingsUrl }}" style="color: #6550b9; text-decoration: none;">Notification settings</a></p>{% endif %}
+{% endblock %}

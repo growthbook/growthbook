@@ -1,7 +1,7 @@
-import { publicNotificationEventNames } from "shared/notifications";
+import { publicEventNames } from "shared/events";
 import {
   DatadogEventWebHookSettings,
-  NotificationEventNameOrWildcard,
+  EventNameOrWildcard,
 } from "shared/validators";
 import { DEFAULT_MAX_WEBHOOK_TIMEOUT_SECONDS } from "shared/constants";
 import React from "react";
@@ -43,7 +43,7 @@ export const eventWebHookMethods = ["POST", "PUT", "PATCH"] as const;
 export type EventWebHookEditParams = {
   name: string;
   url: string;
-  events: NotificationEventNameOrWildcard[];
+  events: EventNameOrWildcard[];
   tags: string[];
   environments: string[];
   projects: string[];
@@ -71,17 +71,17 @@ export const timeoutError = (n?: number | null) => {
   return undefined;
 };
 
-export const notificationEventNames = publicNotificationEventNames;
+export const eventNames = publicEventNames;
 
 // Build grouped options with wildcards for "select all in group"
 // Only supports two levels: "{1}.*" and "{1}.{2}.*"
 export const buildGroupedEventOptions = (
-  eventNames: readonly string[] = notificationEventNames,
+  names: readonly string[] = eventNames,
 ) => {
   // Organize: { "feature": { "revision": [...events], "rampSchedule": [...events] } }
   const groups: Record<string, Record<string, string[]>> = {};
 
-  for (const eventName of eventNames) {
+  for (const eventName of names) {
     const parts = eventName.split(".");
     const level1 = parts[0]; // "feature", "experiment", etc.
     const level2 = parts[1]; // "revision", "rampSchedule", "created", etc.
