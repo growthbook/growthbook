@@ -69,6 +69,7 @@ import {
   useAttributeSchema,
   useEnvironments,
   validateFeatureRule,
+  getInsertAfterRuleIds,
 } from "@/services/features";
 import track, { entityTrackingHash } from "@/services/track";
 import useOrgSettings from "@/hooks/useOrgSettings";
@@ -1267,12 +1268,23 @@ export default function RuleModal({
     });
   };
 
-  const [newRulePosition, setNewRulePosition] = useState<RulePosition>("last");
+  const [newRulePosition, setNewRulePosition] = useState<RulePosition>(
+    mode === "duplicate" ? "after-original" : "last",
+  );
   const canChoosePosition =
     mode !== "edit" &&
     !insertAfterRuleIds &&
     !rampToNewValue &&
     ((targetRevision ?? feature).rules ?? []).length > 0;
+  const viewedRules = feature.rules ?? [];
+  const chosenInsertAfterRuleIds = {
+    first: [],
+    last: undefined,
+    "after-original": getInsertAfterRuleIds(
+      viewedRules,
+      viewedRules.findIndex((r) => r.id === ruleId) + 1,
+    ),
+  }[newRulePosition];
 
   const submit = form.handleSubmit(async (values) => {
     const ruleAction = mode === "create" ? "add" : mode;
@@ -2137,10 +2149,9 @@ export default function RuleModal({
               // Land the clone directly above its source rule.
               insertBeforeRuleId:
                 mode === "duplicate" && rampToNewValue ? ruleId : undefined,
-              insertAfterRuleIds:
-                canChoosePosition && newRulePosition === "first"
-                  ? []
-                  : insertAfterRuleIds,
+              insertAfterRuleIds: canChoosePosition
+                ? chosenInsertAfterRuleIds
+                : insertAfterRuleIds,
               allowUnscopedRules,
             } as PostFeatureRuleBody),
           },
@@ -2839,6 +2850,7 @@ export default function RuleModal({
             <RulePositionSelect
               value={newRulePosition}
               setValue={setNewRulePosition}
+              duplicating={mode === "duplicate"}
             />
           ) : undefined
         }

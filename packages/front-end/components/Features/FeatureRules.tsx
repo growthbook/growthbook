@@ -30,6 +30,7 @@ import {
   getRules,
   isRuleInactive,
   FEATURE_RULES_ALL_ENVS,
+  getInsertAfterRuleIds,
 } from "@/services/features";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { isHoldoutEnabledAnyEnv } from "@/hooks/useHoldouts";
@@ -336,10 +337,7 @@ export default function FeatureRules({
             insertAfterRuleIds:
               index === undefined
                 ? undefined
-                : rules
-                    .slice(0, index)
-                    .map((r) => r.id)
-                    .reverse(),
+                : getInsertAfterRuleIds(rules, index),
             mode: "create",
           });
           track("Viewed Rule Modal", {
