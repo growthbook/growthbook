@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Flex } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import { ApiPopulation } from "shared/validators";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
@@ -95,11 +95,13 @@ export default function PopulationPreview({
             );
           }}
           controls={
-            plan ? (
-              plan.renderUnitSelect(unitSelect)
-            ) : (
-              <PreviewUnitSelect {...unitSelect} factTable={null} />
-            )
+            <Box maxWidth="360px">
+              {plan ? (
+                plan.renderUnitSelect(unitSelect)
+              ) : (
+                <PreviewUnitSelect {...unitSelect} factTable={null} />
+              )}
+            </Box>
           }
         />
       )}

@@ -39,11 +39,11 @@ function EstimateBody({
       return (
         <>
           <PreviewHeadline
-            value={`About ${formatPreviewHeadline(estimate.members)}`}
+            value={formatPreviewHeadline(estimate.members)}
             title={estimate.members.toLocaleString()}
           />
           <Text as="div" size="sm" color="text-mid">
-            {date(estimate.computedFor.startDate, "UTC")} to{" "}
+            From {date(estimate.computedFor.startDate, "UTC")} to{" "}
             {date(estimate.computedFor.endDate, "UTC")}
           </Text>
           {estimate.members === 0 && noMembersText !== undefined && (
@@ -71,7 +71,7 @@ export default function PopulationSizeHeadline({
   return (
     <Box minWidth="0">
       <Text as="div" color="text-mid">
-        Members
+        Total members
       </Text>
       <EstimateBody estimate={estimate} noMembersText={noMembersText}>
         {children}

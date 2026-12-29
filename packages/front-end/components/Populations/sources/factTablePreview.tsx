@@ -3,7 +3,6 @@ import type { FactTablePopulationStep } from "shared/validators";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import DailyBarChart from "@/components/QueryPreview/DailyBarChart";
 import PreviewUnitSelect from "@/components/QueryPreview/PreviewUnitSelect";
-import { formatPreviewHeadline } from "@/components/QueryPreview/previewUtils";
 import {
   getPopulationMemberCounts,
   getPopulationPreviewConfig,
@@ -30,28 +29,22 @@ function MembersPerDayWithTotal({
   size,
 }: PopulationPreviewResultProps) {
   const chart = getPopulationMemberCounts(exploration);
-  const averageText =
-    chart.total > 0
-      ? formatPreviewHeadline(chart.total / chart.dailyValues.length)
-      : null;
   return (
     <>
       <PopulationSizeHeadline estimate={size} />
-      {averageText !== null && (
-        <Text as="div" size="sm" color="text-mid">
-          About {averageText} {averageText === "1" ? "member" : "members"} per
-          day. A member can match on several days, so the bars can add up to
-          more than the total.
-        </Text>
-      )}
       <DailyBarChart
         dailyValues={chart.dailyValues}
         seriesName="Members"
         integerYAxis
         height={280}
       />
-      {chart.total === 0 && (
+      {chart.total === 0 ? (
         <Text color="text-mid">No members matched during this period.</Text>
+      ) : (
+        <Text as="div" size="sm" color="text-mid">
+          A member can match on several days, so the bars can add up to more
+          than the total.
+        </Text>
       )}
     </>
   );
