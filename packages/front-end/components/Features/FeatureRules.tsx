@@ -145,7 +145,7 @@ export default function FeatureRules({
     i: number;
     environment: string;
     ruleId?: string;
-    insertAfterRuleIds?: string[];
+    insertAfter?: { cardNumber: number; ruleIds: string[] };
     defaultType?: string;
     mode: "create" | "edit" | "duplicate";
     rampToNewValue?: boolean;
@@ -329,15 +329,15 @@ export default function FeatureRules({
   const addRuleEnv = env === null ? "" : (activeEnv?.id ?? null);
   const addRule =
     canEditDrafts && addRuleEnv !== null
-      ? (index?: number) => {
+      ? (below?: { index: number; cardNumber: number }) => {
           const rules = feature.rules ?? [];
           setRuleModal({
             environment: addRuleEnv,
-            i: index ?? rules.length,
-            insertAfterRuleIds:
-              index === undefined
-                ? undefined
-                : getInsertAfterRuleIds(rules, index),
+            i: below?.index ?? rules.length,
+            insertAfter: below && {
+              cardNumber: below.cardNumber,
+              ruleIds: getInsertAfterRuleIds(rules, below.index),
+            },
             mode: "create",
           });
           track("Viewed Rule Modal", {
@@ -618,7 +618,7 @@ export default function FeatureRules({
           close={() => setRuleModal(null)}
           i={ruleModal.i}
           ruleId={ruleModal.ruleId}
-          insertAfterRuleIds={ruleModal.insertAfterRuleIds}
+          insertAfter={ruleModal.insertAfter}
           safeRolloutsMap={safeRolloutsMap}
           environment={ruleModal.environment}
           mutate={mutate}

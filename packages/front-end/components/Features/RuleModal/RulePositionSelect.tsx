@@ -1,15 +1,16 @@
-import { Flex } from "@radix-ui/themes";
+import { Fragment } from "react";
+import { Box, Flex } from "@radix-ui/themes";
 import SelectField from "@/components/Forms/SelectField";
 import Text from "@/ui/Text";
 
-const LABELS = {
-  "before-original": "Before original",
-  "after-original": "After original",
-  first: "First",
-  last: "Last",
-};
+export type RulePosition =
+  | "before-original"
+  | "after-original"
+  | "after-card"
+  | "first"
+  | "last";
 
-export type RulePosition = keyof typeof LABELS;
+export type RulePositionOption = { value: RulePosition; label: string };
 
 function NextToOriginalIcon({ before }: { before: boolean }) {
   return (
@@ -42,6 +43,7 @@ function RulePositionIcon({ position }: { position: RulePosition }) {
   if (position === "before-original" || position === "after-original") {
     return <NextToOriginalIcon before={position === "before-original"} />;
   }
+  const between = position === "after-card";
   return (
     <svg
       width="16"
@@ -55,8 +57,21 @@ function RulePositionIcon({ position }: { position: RulePosition }) {
       }}
     >
       <rect width="11" height="4" rx="1" fill="var(--gray-a7)" />
-      <rect y="5.25" width="11" height="4" rx="1" fill="var(--gray-a7)" />
-      <rect x="4" y="9" width="12" height="7" rx="1.5" fill="var(--gray-11)" />
+      <rect
+        y={between ? 12 : 5.25}
+        width="11"
+        height="4"
+        rx="1"
+        fill="var(--gray-a7)"
+      />
+      <rect
+        x="4"
+        y={between ? 4.5 : 9}
+        width="12"
+        height="7"
+        rx="1.5"
+        fill="var(--gray-11)"
+      />
     </svg>
   );
 }
@@ -69,32 +84,47 @@ export default function RulePositionSelect({
 }: {
   value: RulePosition;
   setValue: (value: RulePosition) => void;
-  options: RulePosition[];
+  options: RulePositionOption[];
   disabled?: boolean;
 }) {
-  const wide = options.some((o) => LABELS[o].endsWith("original"));
+  const renderOption = ({ value, label }: { value: string; label: string }) => (
+    <Flex align="baseline" gap="2">
+      <RulePositionIcon position={value as RulePosition} />
+      {label}
+    </Flex>
+  );
   return (
     <Flex align="baseline" gap="2">
       <Text as="label" htmlFor="new-rule-position" weight="medium" mb="0">
         Position
       </Text>
-      <SelectField
-        id="new-rule-position"
-        size="md"
-        value={value}
-        onChange={(v) => setValue(v as RulePosition)}
-        options={options.map((o) => ({ value: o, label: LABELS[o] }))}
-        formatOptionLabel={(option) => (
-          <Flex align="baseline" gap="2">
-            <RulePositionIcon position={option.value as RulePosition} />
-            {option.label}
-          </Flex>
-        )}
-        sort={false}
-        isSearchable={false}
-        disabled={disabled}
-        containerStyle={{ width: wide ? 176 : 116, marginBottom: 0 }}
-      />
+      <Box>
+        <SelectField
+          id="new-rule-position"
+          size="md"
+          value={value}
+          onChange={(v) => setValue(v as RulePosition)}
+          options={options}
+          formatOptionLabel={renderOption}
+          sort={false}
+          isSearchable={false}
+          disabled={disabled}
+          containerStyle={{ marginBottom: 0 }}
+        />
+        {/* Holds the select at its longest option's width */}
+        <Box
+          aria-hidden
+          height="0"
+          overflow="hidden"
+          pl="3"
+          pr="7"
+          style={{ visibility: "hidden", whiteSpace: "nowrap" }}
+        >
+          {options.map((o) => (
+            <Fragment key={o.value}>{renderOption(o)}</Fragment>
+          ))}
+        </Box>
+      </Box>
     </Flex>
   );
 }

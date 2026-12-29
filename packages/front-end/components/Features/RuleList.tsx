@@ -68,7 +68,7 @@ type CommonProps = {
   }) => void;
   // Adds a rule at this index of feature.rules. Undefined when rules can't be
   // added.
-  onAddRule?: (index: number) => void;
+  onAddRule?: (below: { index: number; cardNumber: number }) => void;
   version: number;
   setVersion: (version: number) => void;
   locked: boolean;
@@ -455,7 +455,9 @@ export default function RuleList(props: RuleListProps) {
 
   // Not mid-drag, when the cards are moving.
   const addRuleAt = (index: number) =>
-    onAddRule && !activeId ? () => onAddRule(index) : undefined;
+    onAddRule && !activeId
+      ? (cardNumber: number) => onAddRule({ index, cardNumber })
+      : undefined;
 
   // Optimistic reorder + flat-index API call. Used by both DnD onDragEnd and
   // the per-rule "Move up/down" menu items, so they share the same translation

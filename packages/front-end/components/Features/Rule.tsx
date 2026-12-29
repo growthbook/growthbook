@@ -282,7 +282,7 @@ interface SortableProps {
   onMoveToTop?: () => void;
   onMoveToBottom?: () => void;
   // Undefined when rules can't be added.
-  onAddBelow?: () => void;
+  onAddBelow?: (cardNumber: number) => void;
   // True when the draft intentionally disabled a rule that's enabled in live —
   // publishing would revert a schedule-driven enable (aggressive warning).
   willRevertScheduleEnable?: boolean;

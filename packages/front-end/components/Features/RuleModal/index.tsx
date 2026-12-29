@@ -61,6 +61,7 @@ import Button from "@/ui/Button";
 import Text from "@/ui/Text";
 import RulePositionSelect, {
   RulePosition,
+  RulePositionOption,
 } from "@/components/Features/RuleModal/RulePositionSelect";
 import {
   NewExperimentRefRule,
@@ -284,8 +285,9 @@ export interface Props {
   environment: string;
   // Required for edit/duplicate.
   ruleId?: string;
-  // The rules a new one goes below, nearest first; without it, last.
-  insertAfterRuleIds?: string[];
+  // The card a new rule was added below, and the rules above that spot, nearest
+  // first (none when the card is a holdout).
+  insertAfter?: { cardNumber: number; ruleIds: string[] };
   defaultType?: string;
   mode: "create" | "edit" | "duplicate";
   // "Ramp to new value" flow (duplicate mode only): ramp pre-attached, clone
@@ -359,7 +361,7 @@ export default function RuleModal({
   mutate,
   environment,
   ruleId,
-  insertAfterRuleIds,
+  insertAfter,
   defaultType = "",
   setVersion,
   mode,
@@ -1269,11 +1271,14 @@ export default function RuleModal({
   };
 
   const [newRulePosition, setNewRulePosition] = useState<RulePosition>(
-    mode === "duplicate" ? "after-original" : "last",
+    mode === "duplicate"
+      ? "after-original"
+      : insertAfter
+        ? "after-card"
+        : "last",
   );
   const canChoosePosition =
     mode !== "edit" &&
-    !insertAfterRuleIds &&
     !rampToNewValue &&
     ((targetRevision ?? feature).rules ?? []).length > 0;
   const viewedRules = feature.rules ?? [];
@@ -1281,11 +1286,37 @@ export default function RuleModal({
     first: [],
     last: undefined,
     "before-original": undefined,
+    "after-card": insertAfter?.ruleIds,
     "after-original": getInsertAfterRuleIds(
       viewedRules,
       viewedRules.findIndex((r) => r.id === ruleId) + 1,
     ),
   }[newRulePosition];
+  const first = { value: "first", label: "First" } as const;
+  const last = { value: "last", label: "Last" } as const;
+  const getPositionOptions = (): RulePositionOption[] => {
+    if (rampToNewValue) {
+      return [{ value: "before-original", label: "Before original" }];
+    }
+    if (mode === "duplicate") {
+      return [
+        { value: "after-original", label: "After original" },
+        first,
+        last,
+      ];
+    }
+    if (!insertAfter) return [first, last];
+    return insertAfter.ruleIds.length
+      ? [
+          {
+            value: "after-card",
+            label: `After rule ${insertAfter.cardNumber}`,
+          },
+          first,
+          last,
+        ]
+      : [{ value: "after-card", label: "After holdout" }, last];
+  };
 
   const submit = form.handleSubmit(async (values) => {
     const ruleAction = mode === "create" ? "add" : mode;
@@ -2152,7 +2183,7 @@ export default function RuleModal({
                 mode === "duplicate" && rampToNewValue ? ruleId : undefined,
               insertAfterRuleIds: canChoosePosition
                 ? chosenInsertAfterRuleIds
-                : insertAfterRuleIds,
+                : insertAfter?.ruleIds,
               allowUnscopedRules,
             } as PostFeatureRuleBody),
           },
@@ -2851,13 +2882,7 @@ export default function RuleModal({
             <RulePositionSelect
               value={rampToNewValue ? "before-original" : newRulePosition}
               setValue={setNewRulePosition}
-              options={
-                rampToNewValue
-                  ? ["before-original"]
-                  : mode === "duplicate"
-                    ? ["after-original", "first", "last"]
-                    : ["first", "last"]
-              }
+              options={getPositionOptions()}
               disabled={rampToNewValue}
             />
           ) : undefined

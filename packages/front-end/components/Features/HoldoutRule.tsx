@@ -59,7 +59,7 @@ interface Props {
   // omitted in the All-Environments view.
   currentEnvironment?: string;
   // Undefined when rules can't be added.
-  onAddBelow?: () => void;
+  onAddBelow?: (cardNumber: number) => void;
 }
 
 // eslint-disable-next-line

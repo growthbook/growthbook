@@ -16,7 +16,7 @@ export default function AddRuleBelow({
 }: {
   // The number on the card above.
   position: number;
-  onClick: () => void;
+  onClick: (position: number) => void;
 }) {
   return (
     <div className={styles.gap}>
@@ -27,7 +27,7 @@ export default function AddRuleBelow({
         className={styles.button}
         icon={<PiPlusBold />}
         aria-label={`Add rule below rule ${position}`}
-        onClick={onClick}
+        onClick={() => onClick(position)}
       >
         Add rule
       </Button>
