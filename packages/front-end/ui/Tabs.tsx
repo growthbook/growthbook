@@ -20,7 +20,11 @@ import { Box, Tabs as RadixTabs } from "@radix-ui/themes";
 import { PiCaretDown, PiMagnifyingGlass } from "react-icons/pi";
 import useURLHash from "@/hooks/useURLHash";
 import { radixSize, Size } from "@/ui/sizes";
-import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
+import {
+  DropdownMenu,
+  DropdownMenuField,
+  DropdownMenuItem,
+} from "@/ui/DropdownMenu";
 import Text from "@/ui/Text";
 import TextField from "@/ui/TextField";
 
@@ -375,16 +379,18 @@ export const TabsList = forwardRef<HTMLDivElement, TabsListProps>(
             >
               {searchable ? (
                 <Box px="3" pt="1" pb="2">
-                  <TextField
-                    placeholder="Search..."
-                    aria-label="Search tabs"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    // Or the menu takes the typing to jump between its items.
-                    onKeyDown={(e) => e.stopPropagation()}
-                    autoFocus
-                    prepend={<PiMagnifyingGlass />}
-                  />
+                  <DropdownMenuField>
+                    <TextField
+                      placeholder="Search..."
+                      aria-label="Search tabs"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      // Or the menu takes the typing to jump between its items.
+                      onKeyDown={(e) => e.stopPropagation()}
+                      autoFocus
+                      prepend={<PiMagnifyingGlass />}
+                    />
+                  </DropdownMenuField>
                 </Box>
               ) : null}
               {listed.length === 0 ? (
