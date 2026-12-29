@@ -11,12 +11,12 @@ import StateTooltip from "./StateTooltip";
 
 function EvaluatedValue({ value }: { value: boolean | null }) {
   if (value !== null) {
-    return <ValueDisplay value={String(value)} type="boolean" />;
+    return <ValueDisplay value={String(value)} type="boolean" size="sm" />;
   }
   return (
     <Flex display="inline-flex" align="center" gap="1">
-      <BooleanDot fill="empty" />
-      <Text mono weight="semibold" color="text-low">
+      <BooleanDot fill="empty" size="sm" />
+      <Text mono size="sm" weight="semibold" color="text-low">
         null
       </Text>
     </Flex>

@@ -16,7 +16,7 @@ export default function StateTooltip({
       content={
         // Tooltips are dark on light and light on dark, so state colors flip.
         <RadixTheme flip hasBackground={false}>
-          <Text as="div" color="text-high">
+          <Text as="div" size="sm" color="text-high">
             {content}
           </Text>
         </RadixTheme>

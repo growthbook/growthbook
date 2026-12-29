@@ -70,17 +70,20 @@ const BOOLEAN_OFF = "var(--gray-7)";
 // nothing served at all.
 export function BooleanDot({
   fill,
+  size = "md",
 }: {
   fill: "on" | "off" | "split" | "empty";
+  size?: "sm" | "md";
 }) {
+  const diameter = size === "sm" ? 8 : 10;
   return (
     <span
       style={{
         flexShrink: 0,
         alignSelf: "center",
         boxSizing: "border-box",
-        height: 10,
-        width: 10,
+        height: diameter,
+        width: diameter,
         borderRadius: "50%",
         border: fill === "empty" ? "1.5px solid var(--gray-8)" : undefined,
         background:
@@ -121,11 +124,14 @@ export default function ValueDisplay({
   lineHeight,
   monochrome,
   split = false,
+  size = "md",
   extraActions,
   multiline = false,
 }: {
   value: string;
   type: FeatureValueType;
+  // A boolean's; "sm" suits a tooltip.
+  size?: "sm" | "md";
   full?: boolean;
   additionalStyle?: CSSProperties;
   fullStyle?: CSSProperties;
@@ -262,15 +268,16 @@ export default function ValueDisplay({
         style={{
           display: "inline-flex",
           alignItems: "center",
-          gap: 6,
+          gap: size === "sm" ? 4 : 6,
           whiteSpace: "nowrap",
         }}
       >
-        <BooleanDot fill={split ? "split" : on ? "on" : "off"} />
+        <BooleanDot fill={split ? "split" : on ? "on" : "off"} size={size} />
         <span
           style={{
             color: on ? "var(--green-11)" : "var(--color-text-low)",
-            fontSize: "var(--font-size-2)",
+            fontSize:
+              size === "sm" ? "var(--font-size-1)" : "var(--font-size-2)",
           }}
         >
           <Text mono size="inherit" weight="semibold">
