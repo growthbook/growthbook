@@ -36,9 +36,9 @@ import {
 import PrerequisiteFeatureSelector, {
   FeatureOptionMeta,
 } from "@/components/Features/PrerequisiteFeatureSelector";
-import PrerequisiteStatesTable, {
+import PrerequisiteStatesRow, {
   MinimalFeatureInfo,
-} from "@/components/Features/PrerequisiteStatesTable";
+} from "@/components/Features/PrerequisiteStatesRow";
 import PrerequisiteAlerts from "@/components/Features/PrerequisiteAlerts";
 import {
   useBatchPrerequisiteStates,
@@ -913,7 +913,7 @@ export default function PrerequisiteInput({
 
                   {parentFeature && (
                     <Box mt="2" mb="3">
-                      <PrerequisiteStatesTable
+                      <PrerequisiteStatesRow
                         parentFeature={parentFeature}
                         prereqStates={prereqStates}
                         environments={environments}
