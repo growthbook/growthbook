@@ -1,19 +1,51 @@
-import React from "react";
+import React, { ComponentProps } from "react";
 import { render, screen } from "@testing-library/react";
-import { describe, it, beforeEach, vi, expect } from "vitest";
+import { describe, it, expect } from "vitest";
 import { TooltipProvider } from "@radix-ui/react-tooltip";
+import { SDKAttributeSchema } from "shared/types/organization";
 import ConditionDisplay, {
   operatorToText,
 } from "@/components/Features/ConditionDisplay";
-import { useDefinitions } from "@/services/DefinitionsContext";
-import useOrgSettings from "@/hooks/useOrgSettings";
+import { UserContext } from "@/services/UserContext";
 import { RadixTheme } from "@/services/RadixTheme";
 
-vi.mock("@/services/DefinitionsContext", () => ({
-  useDefinitions: vi.fn(),
-}));
+const attributeSchema: SDKAttributeSchema = [
+  {
+    property: "country",
+    datatype: "string",
+    archived: false,
+    projects: [],
+  },
+  {
+    property: "tags",
+    datatype: "string[]",
+    archived: false,
+    projects: [],
+  },
+  {
+    property: "scores",
+    datatype: "number[]",
+    archived: false,
+    projects: [],
+  },
+];
 
-vi.mock("@/hooks/useOrgSettings");
+const userContext = {
+  settings: { attributeSchema },
+  hasCommercialFeature: () => false,
+} as unknown as ComponentProps<typeof UserContext.Provider>["value"];
+
+function renderConditionDisplay(condition: string) {
+  return render(
+    <UserContext.Provider value={userContext}>
+      <RadixTheme>
+        <TooltipProvider>
+          <ConditionDisplay condition={condition} />
+        </TooltipProvider>
+      </RadixTheme>
+    </UserContext.Provider>,
+  );
+}
 
 describe("operatorToText", () => {
   it.each([
@@ -39,51 +71,12 @@ describe("operatorToText", () => {
 });
 
 describe("ConditionDisplay", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-
-    // @ts-expect-error - partial mock
-    vi.mocked(useDefinitions).mockReturnValue({
-      savedGroups: [],
-      getSavedGroupById: vi.fn(),
-    });
-
-    vi.mocked(useOrgSettings).mockReturnValue({
-      attributeSchema: [
-        {
-          property: "country",
-          datatype: "string",
-          archived: false,
-          projects: [],
-        },
-        {
-          property: "tags",
-          datatype: "string[]",
-          archived: false,
-          projects: [],
-        },
-        {
-          property: "scores",
-          datatype: "number[]",
-          archived: false,
-          projects: [],
-        },
-      ],
-    });
-  });
-
   it("renders array set operators using array phrasing", () => {
-    render(
-      <RadixTheme>
-        <TooltipProvider>
-          <ConditionDisplay
-            condition={JSON.stringify({
-              tags: { $in: ["value_1", "value_2"] },
-              scores: { $nin: [1, 2] },
-            })}
-          />
-        </TooltipProvider>
-      </RadixTheme>,
+    renderConditionDisplay(
+      JSON.stringify({
+        tags: { $in: ["value_1", "value_2"] },
+        scores: { $nin: [1, 2] },
+      }),
     );
 
     expect(screen.getByText("includes any of")).toBeInTheDocument();
@@ -93,16 +86,10 @@ describe("ConditionDisplay", () => {
   });
 
   it("keeps scalar set operators using scalar phrasing", () => {
-    render(
-      <RadixTheme>
-        <TooltipProvider>
-          <ConditionDisplay
-            condition={JSON.stringify({
-              country: { $in: ["US", "CA"] },
-            })}
-          />
-        </TooltipProvider>
-      </RadixTheme>,
+    renderConditionDisplay(
+      JSON.stringify({
+        country: { $in: ["US", "CA"] },
+      }),
     );
 
     expect(screen.getByText("is any of")).toBeInTheDocument();

@@ -1,67 +1,79 @@
-import React from "react";
+import React, { ComponentProps } from "react";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { describe, it, beforeEach, vi, expect } from "vitest";
 import { TooltipProvider } from "@radix-ui/react-tooltip";
+import { SDKAttributeSchema } from "shared/types/organization";
+import { SWRConfig } from "swr";
 import ConditionInput from "@/components/Features/ConditionInput";
-import { useDefinitions } from "@/services/DefinitionsContext";
-import useOrgSettings from "@/hooks/useOrgSettings";
+import { AuthContext } from "@/services/auth";
+import { UserContext } from "@/services/UserContext";
 import { RadixTheme } from "@/services/RadixTheme";
 
-vi.mock("@/services/DefinitionsContext", () => ({
-  useDefinitions: vi.fn(),
-}));
-
-vi.mock("@/hooks/useOrgSettings");
-
-vi.mock("@/hooks/useSDKConnections", () => ({
-  default: vi.fn(() => ({ data: { connections: [] } })),
-}));
+const defaultAttributeSchema: SDKAttributeSchema = [
+  {
+    property: "user_id",
+    datatype: "string",
+    hashAttribute: true,
+    archived: false,
+    projects: [],
+  },
+  {
+    property: "version",
+    datatype: "string",
+    format: "version",
+    archived: false,
+    projects: [],
+  },
+];
 
 describe("ConditionInput", () => {
   const mockOnChange = vi.fn();
+  const apiCall = vi.fn();
+
+  function renderConditionInput({
+    defaultValue = "{}",
+    attributeSchema = defaultAttributeSchema,
+  }: {
+    defaultValue?: string;
+    attributeSchema?: SDKAttributeSchema;
+  } = {}) {
+    const userContext = {
+      settings: { attributeSchema },
+      hasCommercialFeature: () => false,
+    } as unknown as ComponentProps<typeof UserContext.Provider>["value"];
+    const authContext = {
+      orgId: "org_1",
+      apiCall,
+    } as unknown as ComponentProps<typeof AuthContext.Provider>["value"];
+
+    return render(
+      <SWRConfig
+        value={{ provider: () => new Map(), shouldRetryOnError: false }}
+      >
+        <AuthContext.Provider value={authContext}>
+          <UserContext.Provider value={userContext}>
+            <RadixTheme>
+              <TooltipProvider>
+                <ConditionInput
+                  defaultValue={defaultValue}
+                  onChange={mockOnChange}
+                  project=""
+                />
+              </TooltipProvider>
+            </RadixTheme>
+          </UserContext.Provider>
+        </AuthContext.Provider>
+      </SWRConfig>,
+    );
+  }
 
   beforeEach(() => {
     vi.clearAllMocks();
-
-    // @ts-expect-error - partial mock
-    vi.mocked(useDefinitions).mockReturnValue({
-      savedGroups: [],
-      getSavedGroupById: vi.fn(),
-    });
-
-    vi.mocked(useOrgSettings).mockReturnValue({
-      attributeSchema: [
-        {
-          property: "user_id",
-          datatype: "string",
-          hashAttribute: true,
-          archived: false,
-          projects: [],
-        },
-        {
-          property: "version",
-          datatype: "string",
-          format: "version",
-          archived: false,
-          projects: [],
-        },
-      ],
-    });
+    apiCall.mockResolvedValue({ connections: [] });
   });
 
   it("properly handles operator update when attribute changes", async () => {
-    // Setup
-    render(
-      <RadixTheme>
-        <TooltipProvider>
-          <ConditionInput
-            defaultValue="{}"
-            onChange={mockOnChange}
-            project=""
-          />
-        </TooltipProvider>
-      </RadixTheme>,
-    );
+    renderConditionInput();
     await waitFor(() => {
       expect(screen.getByText("Target by Attributes")).toBeInTheDocument();
     });
@@ -157,18 +169,7 @@ describe("ConditionInput", () => {
   });
 
   it("properly handles equal operator update when attribute changes", async () => {
-    // Setup
-    render(
-      <RadixTheme>
-        <TooltipProvider>
-          <ConditionInput
-            defaultValue="{}"
-            onChange={mockOnChange}
-            project=""
-          />
-        </TooltipProvider>
-      </RadixTheme>,
-    );
+    renderConditionInput();
     await waitFor(() => {
       expect(screen.getByText("Target by Attributes")).toBeInTheDocument();
     });
@@ -245,18 +246,7 @@ describe("ConditionInput", () => {
   });
 
   it("adds a new OR condition when the + OR button is clicked", async () => {
-    // Setup
-    const { container } = render(
-      <RadixTheme>
-        <TooltipProvider>
-          <ConditionInput
-            defaultValue="{}"
-            onChange={mockOnChange}
-            project=""
-          />
-        </TooltipProvider>
-      </RadixTheme>,
-    );
+    const { container } = renderConditionInput();
     await waitFor(() => {
       expect(screen.getByText("Target by Attributes")).toBeInTheDocument();
     });
@@ -286,17 +276,7 @@ describe("ConditionInput", () => {
   });
 
   it("shows tooltip with 'Type' and 'Identifier' when attribute dropdown is opened and option is hovered", async () => {
-    render(
-      <RadixTheme>
-        <TooltipProvider>
-          <ConditionInput
-            defaultValue="{}"
-            onChange={mockOnChange}
-            project=""
-          />
-        </TooltipProvider>
-      </RadixTheme>,
-    );
+    renderConditionInput();
     await waitFor(() => {
       expect(screen.getByText("Target by Attributes")).toBeInTheDocument();
     });
@@ -330,7 +310,7 @@ describe("ConditionInput", () => {
   });
 
   it("supports multi-value includes any/none filters and case-insensitivity on string[] attributes", async () => {
-    vi.mocked(useOrgSettings).mockReturnValue({
+    renderConditionInput({
       attributeSchema: [
         {
           property: "tags",
@@ -341,24 +321,11 @@ describe("ConditionInput", () => {
       ],
     });
 
-    render(
-      <RadixTheme>
-        <TooltipProvider>
-          <ConditionInput
-            defaultValue="{}"
-            onChange={mockOnChange}
-            project=""
-          />
-        </TooltipProvider>
-      </RadixTheme>,
-    );
-
     fireEvent.click(await screen.findByText("Add attribute targeting"));
     await waitFor(() => {
       expect(screen.getByText("INCLUDE")).toBeInTheDocument();
     });
 
-    // Adding an array attribute first should seed $includes rather than $eq
     await waitFor(() => {
       const lastCall =
         mockOnChange.mock.calls[mockOnChange.mock.calls.length - 1];
@@ -388,7 +355,6 @@ describe("ConditionInput", () => {
       });
     });
 
-    // Toggle case-insensitive on ($ini)
     fireEvent.click(
       screen.getByRole("button", { name: "Case insensitive: OFF" }),
     );
@@ -400,7 +366,6 @@ describe("ConditionInput", () => {
       });
     });
 
-    // Switch to includes none of while preserving case-insensitivity ($nini)
     fireEvent.focus(comboboxes[1]);
     fireEvent.keyDown(comboboxes[1], { key: "ArrowDown", code: "ArrowDown" });
     fireEvent.click(
@@ -414,7 +379,6 @@ describe("ConditionInput", () => {
       });
     });
 
-    // Toggle case-insensitive off ($nin)
     fireEvent.click(
       screen.getByRole("button", { name: "Case insensitive: ON" }),
     );
@@ -428,7 +392,7 @@ describe("ConditionInput", () => {
   });
 
   it("coerces multi-value filters to numbers on number[] and hides case-insensitive toggle", async () => {
-    vi.mocked(useOrgSettings).mockReturnValue({
+    renderConditionInput({
       attributeSchema: [
         {
           property: "scores",
@@ -438,18 +402,6 @@ describe("ConditionInput", () => {
         },
       ],
     });
-
-    render(
-      <RadixTheme>
-        <TooltipProvider>
-          <ConditionInput
-            defaultValue="{}"
-            onChange={mockOnChange}
-            project=""
-          />
-        </TooltipProvider>
-      </RadixTheme>,
-    );
 
     fireEvent.click(await screen.findByText("Add attribute targeting"));
     await waitFor(() => {
@@ -483,7 +435,7 @@ describe("ConditionInput", () => {
   });
 
   it("supports multi-value filters on secureString[] without case-insensitive toggle", async () => {
-    vi.mocked(useOrgSettings).mockReturnValue({
+    renderConditionInput({
       attributeSchema: [
         {
           property: "secret_tags",
@@ -493,18 +445,6 @@ describe("ConditionInput", () => {
         },
       ],
     });
-
-    render(
-      <RadixTheme>
-        <TooltipProvider>
-          <ConditionInput
-            defaultValue="{}"
-            onChange={mockOnChange}
-            project=""
-          />
-        </TooltipProvider>
-      </RadixTheme>,
-    );
 
     fireEvent.click(await screen.findByText("Add attribute targeting"));
     await waitFor(() => {
@@ -538,7 +478,10 @@ describe("ConditionInput", () => {
   });
 
   it("loads saved multi-value array conditions in simple mode with trimmed token values", async () => {
-    vi.mocked(useOrgSettings).mockReturnValue({
+    renderConditionInput({
+      defaultValue: JSON.stringify({
+        tags: { $in: ["value_1", "value_2"] },
+      }),
       attributeSchema: [
         {
           property: "tags",
@@ -548,20 +491,6 @@ describe("ConditionInput", () => {
         },
       ],
     });
-
-    render(
-      <RadixTheme>
-        <TooltipProvider>
-          <ConditionInput
-            defaultValue={JSON.stringify({
-              tags: { $in: ["value_1", "value_2"] },
-            })}
-            onChange={mockOnChange}
-            project=""
-          />
-        </TooltipProvider>
-      </RadixTheme>,
-    );
 
     expect(await screen.findByText("includes any of")).toBeInTheDocument();
     expect(
