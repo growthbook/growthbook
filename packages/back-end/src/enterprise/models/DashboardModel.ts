@@ -568,19 +568,29 @@ export class DashboardModel extends BaseClass {
       await this.linkSavedQuery(queryId, newDoc);
     }
     // An open draft's access is judged on its snapshot, which a publish never writes these to.
-    const access = (doc: DashboardDocument) => ({
+    const access = (doc: DashboardInterface) => ({
       userId: doc.userId,
       editLevel: doc.editLevel,
       shareLevel: doc.shareLevel,
       projects: doc.projects ?? [],
     });
-    if (!isEqual(access(existing), access(newDoc))) {
+    if (isEqual(access(existing), access(newDoc))) return;
+    // Copied again until it matches the dashboard, so a slower request cannot leave an older setting behind.
+    let copied: ReturnType<typeof access>;
+    let latest = access(newDoc);
+    do {
+      copied = latest;
       await this.context.models.revisions.setOpenSnapshotFields(
         "dashboard",
         newDoc.id,
-        access(newDoc),
+        copied,
       );
-    }
+      const [live] = await this._find(
+        { id: newDoc.id },
+        { bypassReadPermissionChecks: true, limit: 1 },
+      );
+      latest = live ? access(live) : copied;
+    } while (!isEqual(copied, latest));
   }
 
   protected async linkSavedQuery(queryId: string, doc: DashboardDocument) {

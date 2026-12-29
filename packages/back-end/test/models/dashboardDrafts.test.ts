@@ -516,6 +516,33 @@ describe("dashboard drafts as revisions", () => {
     ).resolves.toMatchObject({ status: "discarded" });
   });
 
+  it("leaves a draft with the dashboard's sharing when a slower change copies an older one", async () => {
+    await insertDashboard();
+    const alice = contextFor(ALICE);
+    const draft = await saveDashboardDraftContent(alice, DASH_ID, {
+      blocks: [published, block("blk_one")],
+    });
+    // Another request shares the dashboard again before this one's copy lands.
+    const { revisions } = alice.models;
+    const copy = revisions.setOpenSnapshotFields.bind(revisions);
+    jest
+      .spyOn(revisions, "setOpenSnapshotFields")
+      .mockImplementationOnce(async (...args) => {
+        await mongoose.connection
+          .collection("dashboards")
+          .updateOne({ id: DASH_ID }, { $set: { shareLevel: "published" } });
+        await copy(...args);
+      });
+    await alice.models.dashboards.update(await live(), {
+      shareLevel: "private",
+    });
+
+    const row = await mongoose.connection
+      .collection("revisions")
+      .findOne({ id: draft.id });
+    expect(row?.target.snapshot.shareLevel).toBe("published");
+  });
+
   it("starts no draft of an experiment's dashboard through the shared revision routes", async () => {
     await insertDashboard({ experimentId: "exp_1" });
     const alice = contextFor(ALICE);
