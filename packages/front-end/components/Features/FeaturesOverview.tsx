@@ -102,7 +102,6 @@ import {
 import { findOwnDraft, isAtDraftCap } from "@/hooks/useDefaultDraft";
 import EditableValueFrame from "@/components/Features/EditableValueFrame";
 import OverviewSection from "@/components/Features/OverviewSection";
-import SectionFrame from "@/components/SectionFrame";
 import { useHoldouts } from "@/hooks/useHoldouts";
 import { EnvironmentToggleChange } from "@/components/Features/FeatureDiffRenders";
 import EnvironmentStatusCards, {
@@ -1262,14 +1261,14 @@ export default function FeaturesOverview({
             renderDefaultValueCard={renderDefaultValueCard}
           />
         ) : (
-          <SectionFrame title="Rules" mt="4">
+          <OverviewSection title="Rules">
             <p>
               You need at least one environment to add rules. Add powerful logic
               on top of your feature. The first rule that matches will be
               applied and override the default value.
             </p>
             {renderDefaultValueCard("active")}
-          </SectionFrame>
+          </OverviewSection>
         )}
 
         {/* Modals */}

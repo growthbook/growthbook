@@ -387,7 +387,8 @@ export default function CollapsiblePanelLayout({
             ? "1px 0 2px -1px var(--lift-shadow-near), 4px 0 4px -2px var(--lift-shadow-far)"
             : "-1px 0 2px -1px var(--lift-shadow-near), -4px 0 4px -2px var(--lift-shadow-far)",
         }
-      : {};
+      : // Over a pinned section header (10), whose bar runs under the panel.
+        { zIndex: 11 };
   // Matches the tab row's underline.
   const edge = shown ? "1px solid var(--gray-a5)" : "none";
 

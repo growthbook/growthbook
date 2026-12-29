@@ -484,8 +484,9 @@ export default function FeatureRules({
     <>
       <SectionFrame
         title="Rules"
-        mt="4"
-        bareOnPhone
+        // Its header pads its own top, for when it's pinned.
+        mt="-3"
+        bare
         stickyTop={stickyHeaderTop}
         actions={
           (!isLocked || lockedBySchedule) &&
