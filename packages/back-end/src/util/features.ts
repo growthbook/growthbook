@@ -783,7 +783,8 @@ export function getPrerequisiteIdsInFeatures({
   experimentMap,
   environment,
 }: {
-  features: FeatureInterface[];
+  features: (Pick<FeatureInterface, "prerequisites" | "rules"> &
+    Partial<Pick<FeatureInterface, "environmentSettings">>)[];
   experimentMap?: Map<string, ExperimentInterface>;
   environment: string | null;
 }): string[] {

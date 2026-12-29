@@ -72,7 +72,7 @@ import {
 } from "back-end/src/services/postgres";
 import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
-import { SQLExecutionError } from "back-end/src/util/errors";
+import { BadRequestError, SQLExecutionError } from "back-end/src/util/errors";
 import { closeMssqlPool } from "back-end/src/util/mssqlPoolManager";
 import { logger } from "back-end/src/util/logger";
 
@@ -222,6 +222,21 @@ export function getSourceIntegrationObject(
   }
 
   return obj;
+}
+
+export function assertSqlDataSource(
+  context: ReqContext | ApiReqContext,
+  datasource: DataSourceInterface,
+) {
+  const { queryLanguage } = getSourceIntegrationObject(
+    context,
+    datasource,
+  ).getSourceProperties();
+  if (queryLanguage !== "sql") {
+    throw new BadRequestError(
+      `Fact Tables need a SQL Data Source. ${datasource.name} doesn't use SQL.`,
+    );
+  }
 }
 
 // The identifier-quote character (`"` or backtick) for an integration's SQL

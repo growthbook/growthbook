@@ -227,7 +227,10 @@ export async function postExposures(
     endDate,
     dimensions,
     subUnitIdentifierType,
-    phase: { index: String(phaseIndex) },
+    phase: {
+      index: String(phaseIndex),
+      customFields: phase.customFields ?? {},
+    },
     customFields: experiment.customFields,
     rowFilters,
     multipleExposuresWindow,

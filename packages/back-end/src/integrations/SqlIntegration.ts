@@ -24,8 +24,10 @@ import {
 } from "shared/constants";
 import {
   generateProductAnalyticsSQL,
-  generatePopulationMembersSQL,
+  generateFactTableMembersSQL,
+  generateSinceQualifiedMembersSQL,
   calculateProductAnalyticsDateRange,
+  type PopulationMembersQuery,
   PIPELINE_MODE_SUPPORTED_DATA_SOURCE_TYPES,
   type DateRange,
 } from "shared/enterprise";
@@ -133,11 +135,7 @@ import {
   FactMetricInterface,
   MetricQuantileSettings,
 } from "shared/types/fact-table";
-import {
-  ExplorationConfig,
-  ResolvedExplorationPopulation,
-  ResolvedFactTablePopulation,
-} from "shared/validators";
+import { ExplorationConfig, PopulationQueryInput } from "shared/validators";
 import {
   AdditionalQueryMetadata,
   QueryStatistics,
@@ -156,6 +154,7 @@ import { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import {
   assertReadOnlySqlTemplate,
   compileSqlTemplate,
+  withCompiledSqlPlaceholders,
 } from "back-end/src/util/sql";
 import { formatInformationSchema } from "back-end/src/util/informationSchemas";
 import { FactTableMap } from "back-end/src/models/FactTableModel";
@@ -371,6 +370,28 @@ function parseFloatField(
 type QueryLogOutcome =
   | { rowsReturned: number; statistics?: QueryStatistics }
   | { error: string; errorCode?: string };
+
+// Only a `sinceQualified` population's SQL is compiled already.
+function withCompiledPopulationSqlPlaceholders(
+  population: PopulationQueryInput | null,
+  dialect: SqlDialect,
+): {
+  population: PopulationQueryInput | null;
+  restore: (sql: string) => string;
+} {
+  if (population?.membership !== "sinceQualified") {
+    return { population, restore: (sql) => sql };
+  }
+  const { placeholders, restore } = withCompiledSqlPlaceholders({
+    exposuresSql: population.exposuresSql,
+    membersSql: population.membersSql,
+  });
+  return {
+    population: { ...population, ...placeholders },
+    // The query was formatted around the placeholders, not the SQL.
+    restore: (sql) => format(restore(sql), dialect.formatDialect),
+  };
+}
 
 export default abstract class SqlIntegration
   implements SourceIntegrationInterface, PipelineIntegration
@@ -1328,6 +1349,10 @@ export default abstract class SqlIntegration
           dimension_name: row.dimension_name ?? "",
           units: parseIntWithDefault(row.units, 0),
           total_units: parseIntWithDefault(row.total_units, 0),
+          // Missing from results cached before the column was added
+          ...((row.total_values ?? null) !== null
+            ? { total_values: parseIntWithDefault(row.total_values, 0) }
+            : {}),
         };
       }),
       statistics: statistics,
@@ -4107,7 +4132,7 @@ export default abstract class SqlIntegration
     }: {
       factTableMap: FactTableMap;
       metricMap: Map<string, FactMetricInterface>;
-      population: ResolvedExplorationPopulation | null;
+      population: PopulationQueryInput | null;
     },
   ): {
     sql: string;
@@ -4128,23 +4153,29 @@ export default abstract class SqlIntegration
       dateRange,
     );
 
+    const withPlaceholders = withCompiledPopulationSqlPlaceholders(
+      population,
+      dialect,
+    );
     const { sql, orderedMetricIds } = generateProductAnalyticsSQL(
       config,
       resolvedFactTableMap,
       metricMap,
       dialect,
       this.datasource,
-      population,
+      withPlaceholders.population,
     );
 
     return {
-      sql: compileSqlTemplate(
-        sql,
-        {
-          startDate: dateRange.startDate,
-          endDate: dateRange.endDate,
-        },
-        this.getSqlDialect(),
+      sql: withPlaceholders.restore(
+        compileSqlTemplate(
+          sql,
+          {
+            startDate: dateRange.startDate,
+            endDate: dateRange.endDate,
+          },
+          this.getSqlDialect(),
+        ),
       ),
       orderedMetricIds,
       startDate: dateRange.startDate,
@@ -4162,23 +4193,35 @@ export default abstract class SqlIntegration
 
   /** A Population's member ids over `dateRange`, in a `unit_id` column. */
   getPopulationMembersQuery(
-    population: ResolvedFactTablePopulation,
-    factTableMap: FactTableMap,
+    members: PopulationMembersQuery,
     dateRange: DateRange,
     limit: number,
   ): string {
-    const sql = generatePopulationMembersSQL(
-      population,
-      this.compileFactTableTemplates(factTableMap, dateRange),
-      this.getSqlDialect(),
-      dateRange,
-      limit,
-    );
-    return compileSqlTemplate(
-      sql,
-      { startDate: dateRange.startDate, endDate: dateRange.endDate },
-      this.getSqlDialect(),
-    );
+    switch (members.membership) {
+      case "sinceQualified":
+        // Compiling its compiled SQL again would run template syntax in its values.
+        return generateSinceQualifiedMembersSQL(
+          members.population,
+          this.getSqlDialect(),
+          dateRange,
+          limit,
+        );
+      case "perBucket":
+        return compileSqlTemplate(
+          generateFactTableMembersSQL(
+            members.population,
+            this.compileFactTableTemplates(
+              new Map([[members.factTable.id, members.factTable]]),
+              dateRange,
+            ),
+            this.getSqlDialect(),
+            dateRange,
+            limit,
+          ),
+          { startDate: dateRange.startDate, endDate: dateRange.endDate },
+          this.getSqlDialect(),
+        );
+    }
   }
 
   private compileFactTableTemplates(

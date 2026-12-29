@@ -161,6 +161,30 @@ describe("ExperimentModel", () => {
     beforeAll(connectTestMongo);
     afterAll(disconnectTestMongo);
 
+    it("stores a phase's custom fields", async () => {
+      await ExperimentModel.create({
+        ...experiment,
+        id: "exp_phase_fields",
+        phases: [
+          {
+            name: "Main",
+            dateStarted: new Date("2024-01-01T00:00:00Z"),
+            reason: "",
+            coverage: 1,
+            condition: "",
+            variationWeights: [0.5, 0.5],
+            variations: [],
+            customFields: { releaseId: "r-482" },
+          },
+        ],
+      });
+
+      const raw = await ExperimentModel.collection.findOne({
+        id: "exp_phase_fields",
+      });
+      expect(raw?.phases[0].customFields).toEqual({ releaseId: "r-482" });
+    });
+
     it("unsets a cleared assignment query identifier rather than keeping it", async () => {
       /** A holdout skips the event log, which needs a full request context. */
       const stored: ExperimentInterface = {

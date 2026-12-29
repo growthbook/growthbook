@@ -478,6 +478,9 @@ export async function _createSafeRolloutSnapshot({
   if (!datasource) {
     throw new Error("Could not load data source");
   }
+  if (!context.permissions.canCreateExperimentSnapshot(datasource)) {
+    context.permissions.throwPermissionError();
+  }
 
   // Advanced before building settings, which can refuse the identifier, so a
   // scheduled retry waits for the next window rather than the next minute.

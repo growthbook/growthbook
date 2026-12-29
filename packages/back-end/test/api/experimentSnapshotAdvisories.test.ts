@@ -595,22 +595,33 @@ describe("mergeAdvisories", () => {
   });
 });
 
-function computedRow(
-  overrides: Partial<DimensionFindingComputedRow> = {},
-): DimensionFindingComputedRow {
+// Takes the slice fields flat, so a case states only the number it varies.
+function computedRow({
+  z = 5,
+  lift = 0.12,
+  ciLower = 0.05,
+  ciUpper = 0.2,
+  pValueAdjusted = 0.004,
+  ...overrides
+}: Partial<
+  Omit<DimensionFindingComputedRow, "sliceVsRest" | "slice"> & {
+    z: number | null;
+    lift: number | null;
+    ciLower: number | null;
+    ciUpper: number | null;
+    pValueAdjusted: number | null;
+  }
+> = {}): DimensionFindingComputedRow {
   return {
     metricId: "met_goal",
     // The key the snapshot saved, not an internal variation id.
     variationId: "1",
     value: "US",
     unitShare: 0.25,
-    z: 5,
     gap: 0,
-    lift: 0.12,
-    ciLower: 0.05,
-    ciUpper: 0.2,
+    sliceVsRest: { z, pValueAdjusted },
+    slice: { lift, ciLower, ciUpper },
     dimensionId: "exp:country",
-    pValueAdjusted: 0.004,
     tier: "high",
     ...overrides,
   } as DimensionFindingComputedRow;

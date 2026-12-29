@@ -39,7 +39,6 @@ import { dispatchSdkConnectionRevisionEvent } from "back-end/src/services/sdkCon
 import {
   assertDirectWriteAllowed,
   sdkWriteFields,
-  assertNoLockingScheduledDraft,
   assertSdkWebhookFields,
   assertSdkWebhookNotManaged,
   assertSdkWebhookPlanLimit,
@@ -49,7 +48,10 @@ import {
 import type { BypassedGate } from "back-end/src/revisions/publishGates";
 import { canUseRestApiBypassSetting } from "back-end/src/api/features/reviewBypass";
 import { getAdapter } from "back-end/src/revisions";
-import { ensureLiveRevisionExists } from "back-end/src/revisions/util";
+import {
+  assertNoLockingScheduledDraft,
+  ensureLiveRevisionExists,
+} from "back-end/src/revisions/util";
 import { logger } from "back-end/src/util/logger";
 import {
   runValidateSdkConnectionHooks,
@@ -247,7 +249,10 @@ export class SdkWebhookModel extends BaseClass {
           projects: conn.projects,
         })
       ) {
-        await assertNoLockingScheduledDraft(this.context, conn.id);
+        await assertNoLockingScheduledDraft(this.context, {
+          type: "sdk-connection",
+          id: conn.id,
+        });
       }
     }
   }

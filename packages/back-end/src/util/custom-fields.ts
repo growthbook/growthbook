@@ -1,6 +1,47 @@
 import isEqual from "lodash/isEqual";
 import { CustomField, CustomFieldSection } from "shared/types/custom-fields";
-import { CustomFieldModel } from "back-end/src/models/CustomFieldModel";
+import type { OrganizationInterface } from "shared/types/organization";
+import type { CustomFieldModel } from "back-end/src/models/CustomFieldModel";
+import { IS_CLOUD } from "back-end/src/util/secrets";
+import {
+  getBackendFeatureValue,
+  getTrustedOrgAttributes,
+} from "back-end/src/services/growthbook";
+
+// The flag only gates cloud; self-hosted instances may not reach our CDN.
+export function arePhaseCustomFieldsEnabled(
+  org: OrganizationInterface,
+): boolean {
+  return (
+    !IS_CLOUD ||
+    getBackendFeatureValue(
+      "phase-custom-fields",
+      false,
+      getTrustedOrgAttributes(org),
+    )
+  );
+}
+
+// Some flows create phases without user input, which a required field would block.
+export function getPhaseSectionError(
+  {
+    sections,
+    previousSections,
+    required,
+  }: {
+    sections: CustomFieldSection[];
+    previousSections: CustomFieldSection[];
+    required: boolean;
+  },
+  phaseFieldsEnabled: boolean,
+): string | null {
+  if (!sections.includes("phase")) return null;
+  if (!previousSections.includes("phase") && !phaseFieldsEnabled) {
+    return "Phase custom fields aren't available for this organization.";
+  }
+  if (required) return "Phase custom fields can't be required.";
+  return null;
+}
 
 function isEmptyValue(value: unknown, type: CustomField["type"]): boolean {
   if (type === "enum" || type === "multiselect") {
@@ -253,4 +294,38 @@ export async function validateCustomFieldsForSectionAndProjects({
     })) ?? [];
 
   validateCustomFieldValues(applicableCustomFields, customFieldValues ?? {});
+}
+
+export async function validatePhaseCustomFields({
+  phases,
+  existingPhases,
+  project,
+  customFieldsModel,
+}: {
+  phases: { customFields?: Record<string, unknown> }[];
+  existingPhases: { customFields?: Record<string, unknown> }[];
+  project: string | undefined;
+  customFieldsModel: CustomFieldModel;
+}): Promise<void> {
+  for (const [i, phase] of phases.entries()) {
+    // Phases move when others are added or removed, so match by value, not index.
+    const existingCustomFieldValues =
+      existingPhases.find((p) => isEqual(p.customFields, phase.customFields))
+        ?.customFields ?? existingPhases[i]?.customFields;
+    if (
+      !shouldValidateCustomFieldsOnUpdate({
+        existingCustomFieldValues,
+        updatedCustomFieldValues: phase.customFields,
+      })
+    ) {
+      continue;
+    }
+    await validateCustomFieldsForSection({
+      customFieldValues: phase.customFields,
+      existingCustomFieldValues,
+      project,
+      section: "phase",
+      customFieldsModel,
+    });
+  }
 }

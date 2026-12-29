@@ -137,6 +137,7 @@ export const experimentPhase = z
     variations: z.array(phaseVariation),
     banditEvents: z.array(banditEvent).optional(),
     lookbackStartDate: z.date().optional(),
+    customFields: z.record(z.string(), z.unknown()).optional(),
   })
   .strict();
 export type ExperimentPhase = z.infer<typeof experimentPhase>;
@@ -948,6 +949,7 @@ const apiExperimentPhase = z.object({
     )
     .optional(),
   savedGroupTargeting: apiPhaseSavedGroupTargeting,
+  customFields: z.record(z.string(), z.unknown()).optional(),
 });
 
 // Result summary sub-schema
@@ -1820,6 +1822,10 @@ const apiPhaseInput = z.object({
     )
     .describe("Per-variation weights. Mirrors the GET response.")
     .optional(),
+  customFields: z
+    .record(z.string(), z.string())
+    .describe("Values for custom fields that apply to phases.")
+    .optional(),
 });
 
 // PostExperimentPayload.yaml
@@ -2178,6 +2184,12 @@ const updateExperimentBody = z
               }),
             )
             .describe("Per-variation weights. Mirrors the GET response.")
+            .optional(),
+          customFields: z
+            .record(z.string(), z.string())
+            .describe(
+              "Values for custom fields that apply to phases. Omit to keep the existing values of the phase at the same position. Required for every phase when removing phases from an experiment whose phases have custom field values.",
+            )
             .optional(),
         }),
       )
