@@ -333,7 +333,7 @@ export default function ManagePrerequisitesModal({
           >
             <TableHeader>
               <TableRow>
-                <TableColumnHeader width="45%">Prerequisite</TableColumnHeader>
+                <TableColumnHeader width="40%">Prerequisite</TableColumnHeader>
                 <TableColumnHeader>Current state</TableColumnHeader>
                 <TableColumnHeader width="44px">
                   <VisuallyHidden>Remove or restore</VisuallyHidden>
