@@ -27,7 +27,14 @@ import {
   loadOrInitConversation,
   persistConversation,
 } from "back-end/src/enterprise/services/conversation-buffer";
-import { toModelMessages } from "back-end/src/enterprise/services/ai-chat-to-model";
+import {
+  getBackendFeatureValue,
+  getTrustedOrgAttributes,
+} from "back-end/src/services/growthbook";
+import {
+  pairToolResults,
+  toModelMessages,
+} from "back-end/src/enterprise/services/ai-chat-to-model";
 import {
   SUMMARY_INSTRUCTIONS,
   nextCompaction,
@@ -988,13 +995,19 @@ async function compactedModelMessages(
     buffer.getCompactionFailedThrough(),
   );
   const { summary, skills, recent, old } = plan;
+  // Only the dashboard builder runs calls in parallel, so only it stores results out of order.
+  const builderOn = getBackendFeatureValue(
+    "new-dashboard-builder",
+    false,
+    getTrustedOrgAttributes(context.org),
+  );
   const withSummary = (
     text: string | undefined,
     loaded: string[],
     rest: AIChatMessage[],
   ) => [
     ...(text ? [summaryMessage(text, loaded)] : []),
-    ...toModelMessages(rest),
+    ...toModelMessages(builderOn ? pairToolResults(rest) : rest),
   ];
   if (!old.length) return withSummary(summary, skills, recent);
   try {

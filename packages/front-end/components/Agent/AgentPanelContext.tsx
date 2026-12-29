@@ -6,6 +6,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { useRouter } from "next/router";
 import { useUser } from "@/services/UserContext";
 import { useAISettings } from "@/hooks/useOrgSettings";
 import useMediaQuery from "@/hooks/useMediaQuery";
@@ -37,6 +38,8 @@ interface AgentPanelContextValue {
   docked: boolean;
   openPanel: () => void;
   closePanel: () => void;
+  // Closes it to make room for the page's own panel; what the page queued goes out on the next open.
+  closeForPage: () => void;
   togglePanel: () => void;
   toggleExpanded: () => void;
   /** A page's own assistant, which the AI Assistant button drives instead. */
@@ -44,13 +47,21 @@ interface AgentPanelContextValue {
   setPageAssistant: (assistant: PageAssistant | null) => void;
   // Takes the AI Assistant off a page that has its own input.
   setHidden: (hidden: boolean) => void;
+  // Messages a page handed over, sent in order, one reply at a time.
+  pageMessages: string[];
+  // Opens the panel and sends the message once no reply is in progress.
+  sendFromPage: (text: string) => void;
+  pageMessageSent: () => void;
+  // Counts the dashboard writes the assistant has made, for the page showing that dashboard.
+  dashboardWrites: number;
+  noteDashboardWrite: () => void;
 }
 
 type PageAssistant = {
   open: boolean;
   setOpen: (open: boolean) => void;
-  // What the AI Assistant button is called while it drives this assistant.
-  label: string;
+  // What the AI Assistant button is called while it drives this assistant; null hides the button.
+  label: string | null;
 };
 
 const AgentPanelContext = createContext<AgentPanelContextValue | null>(null);
@@ -134,6 +145,40 @@ export function AgentPanelProvider({
     if (next) setOpen(false);
   }, []);
 
+  const [pageMessages, setPageMessages] = useState<string[]>([]);
+  const sendFromPage = useCallback(
+    (text: string) => {
+      openPanel();
+      setPageMessages((queue) => [...queue, text]);
+    },
+    [openPanel],
+  );
+  const pageMessageSent = useCallback(
+    () => setPageMessages((queue) => queue.slice(1)),
+    [],
+  );
+  // A message still queued when the panel is closed by hand must not go out on a later open.
+  const [queueKept, setQueueKept] = useState(false);
+  const closeForPage = useCallback(() => {
+    setQueueKept(true);
+    closePanel();
+  }, [closePanel]);
+  if (open && queueKept) setQueueKept(false);
+  if (!open && !queueKept && pageMessages.length) setPageMessages([]);
+  // A question about one page's block must not go out on another page.
+  const page = useRouter().asPath.split(/[?#]/)[0];
+  const [queuedOn, setQueuedOn] = useState(page);
+  if (queuedOn !== page) {
+    setQueuedOn(page);
+    if (pageMessages.length) setPageMessages([]);
+  }
+
+  const [dashboardWrites, setDashboardWrites] = useState(0);
+  const noteDashboardWrite = useCallback(
+    () => setDashboardWrites((n) => n + 1),
+    [],
+  );
+
   const toggleExpanded = useCallback(() => {
     setExpanded((prev) => !prev);
   }, []);
@@ -181,11 +226,17 @@ export function AgentPanelProvider({
         docked,
         openPanel,
         closePanel,
+        closeForPage,
         togglePanel,
         toggleExpanded,
         pageAssistant,
         setPageAssistant,
         setHidden,
+        pageMessages,
+        sendFromPage,
+        pageMessageSent,
+        dashboardWrites,
+        noteDashboardWrite,
       }}
     >
       {children}
@@ -216,7 +267,7 @@ export function usePageAssistant(
   enabled: boolean,
   open: boolean,
   setOpen: (open: boolean) => void,
-  label: string,
+  label: string | null,
 ) {
   const { setPageAssistant } = useAgentPanel();
   useEffect(() => {
