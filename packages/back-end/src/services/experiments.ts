@@ -313,6 +313,7 @@ import {
 } from "back-end/src/enterprise/services/data-pipeline";
 import { ExperimentUpdateExecutionLogger } from "back-end/src/services/experimentUpdateExecutionLogger";
 import { PAYLOAD_AFFECTING_EXPERIMENT_FIELDS } from "back-end/src/services/experimentPayloadFields";
+import { assertCanChangeHoldoutExperiment } from "back-end/src/services/holdouts";
 import { getScheduledAnalysisEndDate } from "back-end/src/services/scheduledAnalysisEndDate";
 import {
   assertIncrementalNewMetricsUpdateBase,
@@ -3173,6 +3174,10 @@ export async function assertCanRunExperimentChanges(
   experiment: ExperimentInterface,
   changes: Changeset,
 ): Promise<void> {
+  if (experiment.type === "holdout") {
+    await assertCanChangeHoldoutExperiment(context, experiment, changes);
+  }
+
   // A schedule that will start, stop or ship is a deferred status change;
   // so is re-timing or clearing one that is still pending.
   const needsRunExperimentsPermission =
@@ -3184,7 +3189,7 @@ export async function assertCanRunExperimentChanges(
       ));
   if (!needsRunExperimentsPermission) return;
 
-  await assertCanRunExperimentInAffectedEnvironments(
+  await assertCanRunInExperimentEnvs(
     context,
     experiment,
     "project" in changes ? [changes.project || undefined] : [],
@@ -3317,6 +3322,17 @@ export async function assertCanRunExperimentInAffectedEnvironments(
   context: ReqContext | ApiReqContext,
   experiment: ExperimentInterface,
   additionalProjects: (string | undefined)[] = [],
+): Promise<void> {
+  if (experiment.type === "holdout") {
+    await assertCanChangeHoldoutExperiment(context, experiment);
+  }
+  await assertCanRunInExperimentEnvs(context, experiment, additionalProjects);
+}
+
+async function assertCanRunInExperimentEnvs(
+  context: ReqContext | ApiReqContext,
+  experiment: ExperimentInterface,
+  additionalProjects: (string | undefined)[],
 ): Promise<void> {
   const envs = await getExperimentAffectedEnvs(context, experiment);
   if (envs.length > 0) {

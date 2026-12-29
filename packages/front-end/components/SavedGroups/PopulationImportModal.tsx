@@ -63,16 +63,32 @@ export default function PopulationImportModal({
 }) {
   const { apiCall } = useAuth();
   const attributeKey = savedGroup.attributeKey ?? "";
-  const { options, populationCount, loading, error } =
+  const { options, populationCount, loading, error, experiments } =
     usePopulationImportOptions(attributeKey, savedGroup.projects ?? []);
+  // An error when it leaves nothing to import, a warning beside what's listed.
+  const experimentsFailed = (status: "error" | "warning") =>
+    experiments.status === "failed" && (
+      <Callout status={status}>
+        Could not load experiments, so Populations that use one aren&apos;t
+        listed. <Link onClick={experiments.retry}>Try again</Link>
+      </Callout>
+    );
 
   const [populationId, setPopulationId] = useState<string | null>(null);
   const [unit, setUnit] = useState<string | null>(null);
-  const [dateRange, setDateRange] = useState<ExplorationDateRange>({
-    predefined: "last30Days",
-  });
+  // Null until chosen. Only a Population whose range the user chooses reads it.
+  const [chosenDateRange, setChosenDateRange] =
+    useState<ExplorationDateRange | null>(null);
   const selected =
     options.find((o) => o.population.id === populationId) ?? options[0];
+  const dateRangeRule = selected?.dateRangeRule ?? {
+    type: "userChosen",
+    defaultDateRange: { predefined: "last30Days" },
+  };
+  const dateRange: ExplorationDateRange =
+    dateRangeRule.type === "experimentPhase"
+      ? dateRangeRule.dateRange
+      : (chosenDateRange ?? dateRangeRule.defaultDateRange);
   const selectedUnit =
     unit !== null && selected?.units.includes(unit) ? unit : selected?.units[0];
   const resolvedDates = calculateProductAnalyticsDateRange(dateRange);
@@ -163,6 +179,8 @@ export default function PopulationImportModal({
             </Callout>
           ) : loading ? (
             <Text color="text-low">Loading Populations...</Text>
+          ) : !selected && experiments.status === "failed" ? (
+            experimentsFailed("error")
           ) : !selected ? (
             <Callout status="info">
               No Population can fill this group.{" "}
@@ -172,6 +190,7 @@ export default function PopulationImportModal({
             </Callout>
           ) : (
             <Flex direction="column" gap="4">
+              {experimentsFailed("warning")}
               <Flex direction="column" gap="1">
                 <Select
                   label="Population"
@@ -224,17 +243,22 @@ export default function PopulationImportModal({
               </Flex>
               <Flex direction="column" gap="1">
                 <Text weight="semibold">Date range</Text>
-                <DateRangeCompareDropdown
-                  fullWidth
-                  fieldLabel="Date range"
-                  value={{ dateRange, comparison: null }}
-                  onChange={(next) => setDateRange(next.dateRange)}
-                  disabled={disabled}
-                />
+                {dateRangeRule.type === "userChosen" && (
+                  <DateRangeCompareDropdown
+                    fullWidth
+                    fieldLabel="Date range"
+                    value={{ dateRange, comparison: null }}
+                    onChange={(next) => setChosenDateRange(next.dateRange)}
+                    disabled={disabled}
+                  />
+                )}
                 <Text size="sm" color="text-low">
                   {formatUtcDate(resolvedDates.startDate)} –{" "}
-                  {formatUtcDate(resolvedDates.endDate)} (UTC). Imports up to{" "}
-                  {selected.memberLimit.toLocaleString("en-US")} members.
+                  {formatUtcDate(resolvedDates.endDate)} (UTC)
+                  {dateRangeRule.type === "experimentPhase" &&
+                    ", set by the experiment\u2019s phase"}
+                  . Imports up to {selected.memberLimit.toLocaleString("en-US")}{" "}
+                  members.
                 </Text>
               </Flex>
             </Flex>

@@ -33,16 +33,13 @@ const mockedUpdateEventForwarderCredentialsThroughLicenseServer =
     typeof eventForwarderProvisioning.updateEventForwarderCredentialsThroughLicenseServer
   >;
 
-function datasource(): Pick<
-  DataSourceInterface,
-  "id" | "organization" | "projects" | "type"
-> {
+function datasource(): DataSourceInterface {
   return {
     id: "ds_1",
     organization: "org_1",
     projects: ["p1"],
     type: "bigquery",
-  };
+  } as DataSourceInterface;
 }
 
 function draft(): EventForwarderConfigDraft {
@@ -91,6 +88,7 @@ describe("syncEventForwarderAfterDatasourceUpdate", () => {
         eventForwarderConfig: null,
         datasourceParams,
         didUpdateDatasourceParams: false,
+        didSubmitPrivateKey: false,
       }),
     ).rejects.toThrow("Cannot remove an Event Forwarder via datasource update");
     expect(mockedGetEventForwarderForDatasource).not.toHaveBeenCalled();
@@ -107,6 +105,7 @@ describe("syncEventForwarderAfterDatasourceUpdate", () => {
       eventForwarderConfig: draft(),
       datasourceParams,
       didUpdateDatasourceParams: false,
+      didSubmitPrivateKey: false,
     });
 
     expect(mockedGetEventForwarderForDatasource).toHaveBeenCalledWith(
@@ -132,6 +131,7 @@ describe("syncEventForwarderAfterDatasourceUpdate", () => {
       eventForwarderConfig: draft(),
       datasourceParams,
       didUpdateDatasourceParams: false,
+      didSubmitPrivateKey: false,
     });
 
     expect(mockedSyncEventForwarderConfigFromDatasource).toHaveBeenCalledWith({
@@ -157,12 +157,14 @@ describe("syncEventForwarderAfterDatasourceUpdate", () => {
       eventForwarderConfig: undefined,
       datasourceParams,
       didUpdateDatasourceParams: true,
+      didSubmitPrivateKey: false,
     });
 
     expect(mockedRefreshEventForwarderConfigCredentials).toHaveBeenCalledWith(
       context,
       datasource(),
       datasourceParams,
+      null,
     );
     expect(
       mockedUpdateEventForwarderCredentialsThroughLicenseServer,

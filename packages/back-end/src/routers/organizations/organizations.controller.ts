@@ -101,6 +101,7 @@ import {
   getAllFeatures,
   hasNonDemoFeature,
 } from "back-end/src/models/FeatureModel";
+import { getOutdatedMongoVersion } from "back-end/src/util/mongo.util";
 import {
   ALLOW_SELF_ORG_CREATION,
   APP_ORIGIN,
@@ -209,6 +210,7 @@ import {
   getInstallation,
   setInstallationName,
 } from "back-end/src/models/InstallationModel";
+import { postApiKeyRotateValidator } from "./organizations.validators";
 
 export async function getDefinitions(req: AuthRequest, res: Response) {
   const context = getContextFromReq(req);
@@ -1043,6 +1045,13 @@ export async function getOrganization(
     sdkPayloadSizeAlerts,
     expiringPersonalAccessTokens,
     expiringApiKeys,
+    outdatedMongoVersion:
+      !IS_CLOUD &&
+      (IS_MULTI_ORG
+        ? hasSuperAdminPermission(req.superAdmin, "view")
+        : context.permissions.canManageOrgSettings())
+        ? getOutdatedMongoVersion()
+        : null,
   });
 }
 
@@ -2333,14 +2342,18 @@ export async function putApiKeyDisabled(
 }
 
 export async function postApiKeyRotate(
-  req: AuthRequest<{ gracePeriodHours: number }, { id: string }>,
+  req: AuthRequest<z.infer<typeof postApiKeyRotateValidator>, { id: string }>,
   res: Response,
 ) {
   const context = getContextFromReq(req);
   const { id } = req.params;
 
   const { before, after, plaintextKey } =
-    await context.models.apiKeys.rotateSecret(id, req.body.gracePeriodHours);
+    await context.models.apiKeys.rotateSecret(
+      id,
+      req.body.gracePeriodHours,
+      req.body.knownPreviousKeyExpiresAt,
+    );
 
   await req.audit({
     event: "apiKey.rotate",

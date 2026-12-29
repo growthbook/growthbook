@@ -72,6 +72,9 @@ import type { AnalysisFormFocus } from "@/components/Experiment/AnalysisForm";
 import QaOverridesSection from "@/components/Experiment/QaOverrides/QaOverridesSection";
 import QaExposureLogs from "@/components/Experiment/QaOverrides/QaExposureLogs";
 import { SCROLL_MARGIN_UNDER_TABS } from "@/components/Layout/constants";
+import useCanChangeHoldoutServing, {
+  HOLDOUT_SERVING_BLOCKED_REASON,
+} from "@/hooks/useCanChangeHoldoutServing";
 import HoldoutEnvironments from "./HoldoutEnvironments";
 import {
   FlagEnvironmentsDraft,
@@ -301,6 +304,10 @@ export default function Implementation({
   };
   const { canEdit: canEditExperiment } = useExperimentEditing(experiment);
   const canEdit = canEditExperiment && !disableEditing;
+  const canChangeHoldoutServing = useCanChangeHoldoutServing(
+    experiment,
+    holdout,
+  );
   const { hasCommercialFeature } = useUser();
   const unscheduledDraft =
     experiment.status === "draft" && !experiment.nextScheduledStatusUpdate;
@@ -615,6 +622,15 @@ export default function Implementation({
         {isHoldout && holdout ? (
           <HoldoutEnvironments
             editEnvironments={() => setShowEditEnvironmentsModal(true)}
+            blockedReason={
+              !permissionsUtil.canUpdateHoldout(holdout, {
+                projects: holdout.projects,
+              })
+                ? "You don't have permission to edit this Holdout."
+                : canChangeHoldoutServing()
+                  ? null
+                  : HOLDOUT_SERVING_BLOCKED_REASON
+            }
             environments={holdout.environmentSettings ?? {}}
           />
         ) : null}
