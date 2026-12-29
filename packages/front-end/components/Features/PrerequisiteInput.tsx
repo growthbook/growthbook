@@ -141,6 +141,8 @@ export default function PrerequisiteInput({
   );
 
   useEffect(() => {
+    // Until the flags load, every condition looks too complex to edit simply.
+    if (!featureNames.length) return;
     if (advancedMode.length !== value.length) {
       const parentValueMaps = value.map((v) => {
         const parentFeatureMeta = featureNames.find((f) => f.id === v.id);
