@@ -146,7 +146,7 @@ export const HoldoutRule = forwardRef<HTMLDivElement, Props>(
                   wrap="wrap"
                   className={ruleHeaderRowClass}
                 >
-                  <Heading as="h4" size="md" weight="medium" mb="0">
+                  <Heading as="h4" size="sm" weight="medium" mb="0">
                     <>
                       Holdout:{" "}
                       <Link

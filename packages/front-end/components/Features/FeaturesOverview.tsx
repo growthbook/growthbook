@@ -1030,7 +1030,7 @@ export default function FeaturesOverview({
       header={
         <Flex justify="between" align="start" gap="3">
           <Flex align="center" gap="3" className={ruleHeaderRowClass}>
-            <Heading as="h4" size="md" weight="medium" mb="0">
+            <Heading as="h4" size="sm" weight="medium" mb="0">
               Default Value
             </Heading>
             {sideColor === "unreachable" ? (

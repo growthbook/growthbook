@@ -909,7 +909,7 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
                   wrap="wrap"
                   className={ruleHeaderRowClass}
                 >
-                  <Heading as="h4" size="md" weight="medium" mb="0">
+                  <Heading as="h4" size="sm" weight="medium" mb="0">
                     {linkedExperiment ? (
                       <>
                         {linkedExperiment.type === "multi-armed-bandit"
