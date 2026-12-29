@@ -23,7 +23,6 @@ describe("getStoredScheduleEnd", () => {
     ).toEqual({ ...noEnd, mode: "after", after: { value: 21, unit: "days" } });
   });
 
-  // Once running, the max run time is stored as the date it resolved to.
   it("opens a data-driven end with a date as that end, the date as its max", () => {
     expect(
       getStoredScheduleEnd(
@@ -93,7 +92,6 @@ describe("buildScheduleEnd", () => {
     ).toEqual({ stopAfter: { value: 21, unit: "days" } });
   });
 
-  // A cap set as a date need not be a whole number of days from the start.
   it("sends an untouched max run time back as the stored date", () => {
     const stored = {
       endCondition: { type: "powered" as const },
@@ -187,7 +185,6 @@ describe("getScheduleEndNotes", () => {
     );
   });
 
-  // A date picked for the estimated day is not short of it by its time of day.
   it("compares a date with the estimate by the day", () => {
     expect(notes({ ...noEnd, mode: "on-date" }, "2026-12-11T00:30:00")).toEqual(
       {},
@@ -213,7 +210,6 @@ describe("getScheduleEndNotes", () => {
     ).toEqual({});
   });
 
-  // Once running, the analysis's planned traffic is not passed in.
   it("says nothing about reach without a traffic rate", () => {
     expect(
       getScheduleEndNotes({

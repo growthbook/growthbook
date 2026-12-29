@@ -741,8 +741,7 @@ async function writeSnapshot({
         );
       }
 
-      // After the summary and its notifications, so a stop sees the progress
-      // this snapshot produced.
+      // After the summary write, so the stop sees this snapshot's progress.
       await evaluateScheduledEndCondition({
         context,
         experiment: updatedExperimentModel,

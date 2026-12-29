@@ -2,7 +2,6 @@ import { ReactNode } from "react";
 import Button from "@/ui/Button";
 import Drawer from "@/ui/Drawer";
 
-// A screen of the flow that is one message and a way out.
 export default function FlowMessage({
   header,
   children,

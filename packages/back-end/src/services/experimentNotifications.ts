@@ -317,8 +317,6 @@ export const notifyExperimentEndingSoon = async ({
   // Rounded up: an experiment ending in 2.5 days has 3 days left, and the
   // window is exactly `windowDays` from now.
   const daysRemaining = Math.max(0, Math.ceil(msRemaining / DAY_MS));
-  // Once an end condition is met the schedule has ended; the stop date ahead
-  // is no longer when this experiment ends.
   const triggered =
     experiment.status === "running" &&
     !experiment.statusUpdateSchedule?.endConditionMetAt &&

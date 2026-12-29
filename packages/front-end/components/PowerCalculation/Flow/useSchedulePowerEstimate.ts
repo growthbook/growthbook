@@ -4,19 +4,12 @@ import { getDaysToPower, getUsersToPower } from "./powerFlowUtils";
 import { usePowerAnalysisGate } from "./usePowerAnalysisEntry";
 
 export type SchedulePowerEstimate = {
-  // Days to power every goal metric; null past the analysis's horizon.
   days: number | null;
   users: number | null;
   usersPerDay: number | null;
-  // Smallest and largest target MDE across the goal metrics.
   targetMDEs: [number, number] | null;
 };
 
-/**
- * What the experiment's power analysis estimates, for the schedule to show
- * beside its own fields. `offered` is false where power analysis isn't
- * available at all; `estimate` is null until an analysis has a result.
- */
 export default function useSchedulePowerEstimate(
   experiment: Pick<ExperimentInterfaceStringDates, "id" | "type">,
 ): { offered: boolean; estimate: SchedulePowerEstimate | null } {

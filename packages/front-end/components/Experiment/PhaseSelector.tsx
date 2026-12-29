@@ -40,8 +40,6 @@ export default function PhaseSelector({
       value: i + "",
     })) || [];
 
-  // Running, the latest phase ends when it's scheduled to, or open-ended. A
-  // data-driven end has no date to show.
   const ends = (index: number, phase: ExperimentPhaseStringDates) =>
     phase.dateEnded
       ? date(phase.dateEnded, "UTC")

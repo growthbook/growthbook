@@ -437,7 +437,6 @@ export const postExperiment = createApiRequestHandler(postExperimentValidator)(
         goalMetrics: newExperiment.goalMetrics,
         incoming: payload.statusUpdateSchedule,
       });
-      // A new experiment has no power analysis yet.
       await assertPoweredEndHasPowerAnalysis(
         req.context,
         undefined,
@@ -445,8 +444,6 @@ export const postExperiment = createApiRequestHandler(postExperimentValidator)(
       );
     }
 
-    // Updates stamp who armed a data-driven end as they normalize the
-    // schedule; a create has no such step.
     if (newExperiment.statusUpdateSchedule?.endCondition) {
       newExperiment.statusUpdateSchedule = {
         ...newExperiment.statusUpdateSchedule,

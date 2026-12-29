@@ -19,7 +19,6 @@ import PowerAnalysisDrawer from "./PowerAnalysisDrawer";
 import { MAX_POWER_DAYS } from "./powerFlowUtils";
 import { PowerEntry } from "./usePowerAnalysisEntry";
 
-// Removing the analysis a `powered` end follows would leave that end invalid.
 const POWERED_END_BLOCKS_REMOVAL =
   "This experiment ends when fully powered. Change how it ends before removing the power analysis.";
 
@@ -29,7 +28,6 @@ export default function PowerEntryRow({
   onEditSchedule,
 }: {
   entry: PowerEntry;
-  // The schedule's data-driven end, if it has one.
   endType?: "sample-size" | "powered";
   onEditSchedule?: () => void;
 }) {

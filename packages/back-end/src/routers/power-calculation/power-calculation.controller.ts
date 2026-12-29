@@ -41,8 +41,6 @@ import { AuthRequest } from "back-end/src/types/AuthRequest";
 
 type ResponseBody = { status: 200 } & PowerCalculationResponse;
 
-// Queried populations are a Pro feature; entering every value by hand is not.
-// The in-experiment flow is Pro as a whole.
 function assertCanUsePopulation(
   context: ReqContext,
   population: PowerCalculationInterface["population"],
@@ -58,7 +56,6 @@ function assertCanUsePopulation(
   }
 }
 
-// The experiment a calculation belongs to, read as it is stored now.
 async function getExperimentContext(
   context: ReqContext,
   experimentId: string | undefined,
@@ -82,8 +79,6 @@ async function getResponseBody(
         await getMetricMap(context),
       );
     } catch (e) {
-      // The experiment is gone or can no longer be read. The calculation is
-      // still returned, without a comparison against it.
       linked = undefined;
     }
   }
@@ -96,11 +91,6 @@ async function getResponseBody(
   };
 }
 
-// A goal metric removed from a draft experiment drops out of the calculation
-// as shown: its data is still stored, so nothing needs to be queried, and the
-// next save stores the calculation without it (settings always resolve to the
-// experiment's current goal metrics). Once the experiment has started the
-// calculation is the frozen plan and is shown whole.
 function withCurrentGoalMetrics(
   calc: PowerCalculationInterface,
   linked?: PowerCalculationExperimentContext,
@@ -128,7 +118,6 @@ function withCurrentGoalMetrics(
   };
 }
 
-// The calculation's experiment, checked to still be a draft the user can edit.
 async function loadEditableContext(
   context: ReqContext,
   calc: PowerCalculationInterface,
@@ -157,8 +146,6 @@ function withMeasuredMetricsOnly(
   metrics: PowerCalculationInterface["metrics"],
   calc: Pick<PowerCalculationInterface, "population" | "measured">,
 ): PowerCalculationInterface["metrics"] {
-  // Manual values need no measurement; a calculation that has never
-  // finished a run has nothing to keep the metrics apart by.
   if (calc.population.type === "manual" || !calc.measured) return metrics;
   const measured = calc.measured.metrics;
   return Object.fromEntries(
@@ -166,7 +153,6 @@ function withMeasuredMetricsOnly(
   );
 }
 
-// Applies a create or update body to a calculation that already exists.
 async function applyUpdate(
   context: ReqContext,
   existing: PowerCalculationInterface,
@@ -181,20 +167,7 @@ async function applyUpdate(
     forceRun?: boolean;
   },
 ): Promise<PowerCalculationInterface> {
-  // The body is merged into the stored settings, so it is resolved against
-  // the calculation as it is at write time: two saves in flight (the rail
-  // saves each field on blur) must not both start from the same copy, and
-  // whether the change needs new queries is decided from the same copy the
-  // write lands on. When it does, the write itself takes the calculation out
-  // of the previous run (status running, no PopulationData, a new run id),
-  // so that run's results can no longer complete it, before its queries are
-  // stopped below.
-  //
-  // Queries run only when the request is about the population (the setup
-  // form, which sends one) or is an explicit refresh. A settings save never
-  // starts warehouse queries, even when it leaves the calculation out of
-  // date (a goal metric not yet measured): that is reported as out of sync
-  // and the user runs it when ready.
+  // Resolved inside the write so concurrent saves merge against the stored copy.
   let run = forceRun;
   let factTableMap: FactTableMap | undefined;
   let replacedRun: string | undefined;
@@ -230,9 +203,6 @@ async function applyUpdate(
         run && fresh.status === "running" ? fresh.populationDataId : undefined;
       return {
         ...built.settings,
-        // Without a run, a goal metric the queries have never measured is
-        // left out rather than stored with no values: the sync status then
-        // reports it as missing, with a re-run as the fix.
         metrics: run
           ? built.settings.metrics
           : withMeasuredMetricsOnly(built.settings.metrics, fresh),
@@ -259,8 +229,6 @@ async function applyUpdate(
   if (run || updated.population.type === "manual") {
     return runPowerCalculation(context, updated, { metricMap, factTableMap });
   }
-  // Settings-only change: the stored measurements still apply, and results
-  // are recomputed from them when the response is built.
   return updated;
 }
 
@@ -282,7 +250,6 @@ export const postPowerCalculation = async (
     assertNotClusterExperiment(context, experimentContext.experiment);
   }
 
-  // An experiment has at most one calculation: posting again replaces it.
   const existing = body.experimentId
     ? await context.models.powerCalculations.getByExperimentId(
         body.experimentId,
@@ -317,8 +284,6 @@ export const postPowerCalculation = async (
       factTableMap,
     });
   } catch (e) {
-    // Lost a race with another request creating this experiment's
-    // calculation: update the one that won.
     const winner =
       body.experimentId &&
       isDuplicateKeyErrorForIndex(e, POWER_CALCULATION_EXPERIMENT_INDEX)
@@ -373,7 +338,6 @@ export const getPowerCalculation = async (
   const context = getContextFromReq(req);
   const calc = await getCalculationOrThrow(context, req.params.id);
 
-  // Covers a completion this process never saw, e.g. after a restart.
   res
     .status(200)
     .json(
@@ -409,7 +373,6 @@ export const deletePowerCalculation = async (
   const context = getContextFromReq(req);
   const calc = await getCalculationOrThrow(context, req.params.id);
   const { experimentContext } = await loadEditableContext(context, calc);
-  // A `powered` end follows this analysis and is not valid without it.
   if (
     experimentContext?.experiment.statusUpdateSchedule?.endCondition?.type ===
     "powered"
@@ -424,8 +387,6 @@ export const deletePowerCalculation = async (
   res.status(200).json({ status: 200 });
 };
 
-// Re-runs the population queries with the current settings. Also the way out
-// when a run is stuck, e.g. its queries were lost in a restart.
 export const postPowerCalculationRefresh = async (
   req: AuthRequest<null, { id: string }>,
   res: Response<ResponseBody>,
@@ -440,8 +401,6 @@ export const postPowerCalculationRefresh = async (
     assertNotClusterExperiment(context, experimentContext.experiment);
   }
 
-  // An empty update picks up the experiment's current goal metrics and the
-  // current stats settings before the queries run again.
   const calc = await applyUpdate(
     context,
     existing,
@@ -451,8 +410,6 @@ export const postPowerCalculationRefresh = async (
   res.status(200).json(await getResponseBody(context, calc, experimentContext));
 };
 
-// Always allowed, including after the experiment has started, so a running
-// query can be stopped.
 export const postPowerCalculationCancel = async (
   req: AuthRequest<null, { id: string }>,
   res: Response<ResponseBody>,
@@ -470,7 +427,6 @@ export const postPowerCalculationCancel = async (
     );
 };
 
-// Writes the calculation's effect sizes to the experiment as target MDEs.
 export const postPowerCalculationAttach = async (
   req: AuthRequest<null, { id: string }>,
   res: Response<ResponseBody>,
@@ -501,8 +457,6 @@ export const postPowerCalculationAttach = async (
   res.status(200).json(await getResponseBody(context, attached));
 };
 
-// An experiment write like any other: the org's validation hooks run first
-// and the change is audited. The caller has already checked edit permission.
 async function writeExperimentTargetMDEs(
   req: AuthRequest<null, { id: string }>,
   context: ReqContext,
@@ -518,11 +472,7 @@ async function writeExperimentTargetMDEs(
   });
 }
 
-// What Attach wrote to the experiment, kept on the calculation. Its authority
-// is the experiment edit the caller was just allowed, so the calculation's own
-// permission (which also needs runQueries) is not asked again: otherwise an
-// experiment editor without query rights would change the experiment and
-// then fail to record it.
+// Authorized by the experiment edit above; the calculation's own permission also needs runQueries.
 function recordAttachment(
   context: ReqContext,
   calc: PowerCalculationInterface,

@@ -24,8 +24,6 @@ function Chip({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   );
 }
 
-// What the attached power analysis estimates, for reference beside the
-// schedule's own fields.
 export default function SchedulePowerSummary({
   estimate,
 }: {

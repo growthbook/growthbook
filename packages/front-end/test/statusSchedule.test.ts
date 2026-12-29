@@ -438,7 +438,6 @@ describe("a data-driven end", () => {
     exceedsMax: false,
   };
 
-  // Its max run time is a limit, not when it ends.
   it("reads as its condition, not as the date that caps it", () => {
     const statusUpdateSchedule = {
       endCondition: sampleSize,
@@ -511,7 +510,6 @@ describe("a data-driven end", () => {
     ).toBe("Reached. Ends after the min run time, Dec 4");
   });
 
-  // Until results update, the stored progress is for the target before the edit.
   it("ignores stored progress that is for another target", () => {
     expect(
       dataDrivenEnd({

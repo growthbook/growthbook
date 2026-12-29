@@ -114,13 +114,11 @@ describe("powerFlowUtils", () => {
   });
 
   it("names the variation fields a weights error is about", () => {
-    // One share out of range: that field alone, whatever the total.
     const over = parseDraft(calc, { ...toDraft(calc), weights: ["209", "50"] });
     expect(over.weightsError).toMatch(/below 100%/);
     expect(over.invalidWeights).toEqual([0]);
     expect(over.edits.variationWeights).toEqual([0.5, 0.5]);
 
-    // A total that is off is no one field's fault.
     const short = parseDraft(calc, { ...toDraft(calc), weights: ["10", "50"] });
     expect(short.weightsError).toMatch(/add up to 60%/);
     expect(short.invalidWeights).toEqual([0, 1]);
@@ -161,10 +159,8 @@ describe("powerFlowUtils", () => {
       coverage: 0.5,
     } as PowerCalculationInterface;
 
-    // Untouched fields take the stored values.
     expect(mergeStoredDraft(draft, calc, saved)).toEqual(toDraft(saved));
 
-    // A field being typed into keeps what was typed, even mid-edit or invalid.
     expect(
       mergeStoredDraft({ ...draft, effectSizes: { conv: "" } }, calc, saved)
         .effectSizes.conv,
@@ -173,8 +169,6 @@ describe("powerFlowUtils", () => {
       mergeStoredDraft({ ...draft, coverage: "12" }, calc, saved).coverage,
     ).toBe("12");
 
-    // A value the server normalised still counts as untouched, so a later
-    // reset to two variations wins over the old three-way split.
     const three = {
       ...calc,
       variationWeights: [0.3333, 0.3333, 0.3334],
@@ -186,7 +180,6 @@ describe("powerFlowUtils", () => {
         calc,
       ).weights,
     ).toEqual(["50", "50"]);
-    // ...but a split the user is actually changing is kept.
     expect(
       mergeStoredDraft({ ...draft, weights: ["60", "40"] }, calc, saved)
         .weights,
@@ -279,7 +272,6 @@ describe("powerFlowUtils", () => {
         resolve: "inputs",
       },
     ]);
-    // Neither a re-run nor a reset to the experiment changes it.
     expect(describeOutOfSync(rows)).toMatchObject({
       needsRerun: false,
       needsExperiment: false,

@@ -4,17 +4,13 @@ import Text from "@/ui/Text";
 import { InfoTip } from "./SetupFieldRow";
 import { dataDrivenEnd, fixedEndCountdown } from "./statusSchedule";
 
-// The schedule panel's "Ends" value: a fixed end with its countdown, or a
-// data-driven one with its limits.
 export default function ScheduleEnd({
   experiment,
   fallback,
   identifierType,
 }: {
   experiment: ExperimentInterfaceStringDates;
-  // What the row reads for any other end.
   fallback: string;
-  // What a sample size counts, e.g. "anonymous_id"; null when unknown.
   identifierType: string | null;
 }) {
   const countdown = fixedEndCountdown(experiment, new Date());

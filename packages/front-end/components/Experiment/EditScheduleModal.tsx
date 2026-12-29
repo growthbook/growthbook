@@ -143,8 +143,6 @@ export default function EditScheduleModal({
 
   const defaultValues = {
     startAt: experiment.statusUpdateSchedule?.startAt ?? "",
-    // Beside a data-driven end a stored date is its max run time, not the
-    // "On a specific date" field.
     stopAt: experiment.statusUpdateSchedule?.endCondition
       ? ""
       : (experiment.statusUpdateSchedule?.stopAt ?? ""),
@@ -284,12 +282,10 @@ export default function EditScheduleModal({
 
   const lastPhaseStart =
     experiment.phases[experiment.phases.length - 1]?.dateStarted;
-  // A duration or a max run time counts from here once the experiment runs.
   const runStart =
     experiment.status === "running" && lastPhaseStart
       ? getValidDate(lastPhaseStart)
       : null;
-  // Before it runs, they count from the planned start.
   const plannedStart = startAt ? new Date(startAt) : now;
   const [storedEnd] = useState(() =>
     getStoredScheduleEnd(
@@ -299,7 +295,6 @@ export default function EditScheduleModal({
   );
   const [end, setEnd] = useState<ScheduleEnd>(storedEnd);
   const endMode = end.mode;
-  // Fields the user has typed in keep what they typed.
   const touched = useRef({ after: false, sampleSize: false });
   const updateEnd = (changes: Partial<ScheduleEnd>) => {
     if ("after" in changes) touched.current.after = true;
@@ -316,8 +311,6 @@ export default function EditScheduleModal({
     estimateDays !== null ? { days: estimateDays, users: estimateUsers } : null;
   const estimateBase = runStart ?? plannedStart;
   const estimatedDate = getEstimatedEndDate(estimate, estimateBase);
-  // An empty field with nothing stored starts at the estimate, once. The
-  // schedule never follows the analysis after that.
   useEffect(() => {
     if (estimateDays === null) return;
     setEnd((current) => ({
@@ -352,17 +345,13 @@ export default function EditScheduleModal({
     stopAt,
     estimate,
     base: estimateBase,
-    // The analysis's traffic rate is a plan; it says nothing once data is in.
     unitsPerDay: runStart ? null : (powerEstimate?.usersPerDay ?? null),
   });
   const endError = getScheduleEndError({ end, runStart, now });
-  // Data-driven ends are released with power analysis in the experiment,
-  // behind the same flag. One set elsewhere (the API) stays selectable.
   const dataDrivenEndsOn = !!useGrowthBook<AppFeatures>()?.isOn(
     "power-analysis-in-experiment",
   );
   const offerSampleSize = dataDrivenEndsOn || storedEnd.mode === "sample-size";
-  // A powered end set elsewhere stays selectable where it can't be offered.
   const offerPowered = powerOffered || storedEnd.mode === "powered";
   const poweredDisabledReason =
     powerEstimate || storedEnd.mode === "powered"

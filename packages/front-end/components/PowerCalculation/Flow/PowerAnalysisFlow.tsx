@@ -33,7 +33,6 @@ export default function PowerAnalysisFlow({
   close,
 }: {
   experiment: ExperimentInterfaceStringDates;
-  // False once the experiment has started, or without permission to edit it.
   editable: boolean;
   mutateExperiment: () => void;
   close: () => void;
@@ -51,7 +50,6 @@ export default function PowerAnalysisFlow({
   } = usePowerCalculation(experiment.id);
   const [view, setView] = useState<View>("result");
   const [actionError, setActionError] = useState<string | null>(null);
-  // The queries read the saved experiment, so staged edits are saved first.
   const edits = useExperimentEdits();
 
   const unsavedCount = edits?.staged.length ?? 0;

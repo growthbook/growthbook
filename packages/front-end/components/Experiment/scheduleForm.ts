@@ -17,12 +17,10 @@ export type ScheduleEnd = {
   mode: EndMode;
   after: { value: number | null; unit: "days" | "hours" };
   sampleSize: number | null;
-  // Whole days from the start of the run; null leaves the limit off.
   minDays: number | null;
   maxDays: number | null;
 };
 
-// What the power analysis estimates the experiment needs, from its start.
 export type PowerEstimate = {
   days: number;
   users: number | null;
@@ -44,10 +42,6 @@ const resolveOffset = (base: Date, offset: Offset) =>
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/**
- * The End fields as a stored schedule fills them. `capBase` is where a max
- * run time counts from: the running phase's start, else the planned start.
- */
 export function getStoredScheduleEnd(
   schedule: Schedule | null | undefined,
   capBase: Date,
@@ -67,7 +61,6 @@ export function getStoredScheduleEnd(
       maxDays: SUGGESTED_MAX_RUN_DAYS,
     };
   }
-  // Once running, the cap is stored as the date its offset resolved to.
   const maxDays = stopAfter
     ? offsetDays(stopAfter)
     : schedule?.stopAt
@@ -87,12 +80,6 @@ export function getStoredScheduleEnd(
   };
 }
 
-/**
- * The end a save sends. Only what the chosen option uses persists, so a stale
- * value can't resurface when the user later switches options. A min or max
- * run time left as it opened is sent back as stored: a stored one need not be
- * a whole number of days.
- */
 export function buildScheduleEnd({
   end,
   stopAt,
@@ -100,7 +87,6 @@ export function buildScheduleEnd({
   storedEnd,
 }: {
   end: ScheduleEnd;
-  // The "On a specific date" field.
   stopAt: string;
   stored: Schedule | null | undefined;
   storedEnd: ScheduleEnd;
@@ -140,14 +126,12 @@ export function buildScheduleEnd({
   };
 }
 
-/** Why the End fields can't be saved as they are; null when they can. */
 export function getScheduleEndError({
   end,
   runStart,
   now,
 }: {
   end: ScheduleEnd;
-  // Start of the running phase; null before the experiment starts.
   runStart: Date | null;
   now: Date;
 }): string | null {
@@ -155,7 +139,6 @@ export function getScheduleEndError({
     if (end.after.value === null) {
       return `Enter a number of ${end.after.unit}`;
     }
-    // A duration counts from the phase start, so it can already be over.
     if (
       runStart &&
       resolveOffset(runStart, { ...end.after, value: end.after.value }) <= now
@@ -185,7 +168,6 @@ export function getScheduleEndError({
   return null;
 }
 
-/** What the power analysis would put in an End field; null without one. */
 export function getEstimatedEndDate(
   estimate: PowerEstimate | null,
   base: Date,
@@ -195,11 +177,6 @@ export function getEstimatedEndDate(
 
 const dayCount = (days: number) => `${days} ${days === 1 ? "day" : "days"}`;
 
-/**
- * Where the End fields differ from what the power analysis estimates: `end`
- * belongs under the End field, `max` beside the max run time. Informational;
- * neither blocks a save.
- */
 export function getScheduleEndNotes({
   end,
   stopAt,
@@ -210,9 +187,7 @@ export function getScheduleEndNotes({
   end: ScheduleEnd;
   stopAt: string;
   estimate: PowerEstimate | null;
-  // Where the estimate counts from: the phase start or the planned start.
   base: Date;
-  // The traffic the power analysis expects; null when it isn't known.
   unitsPerDay?: number | null;
 }): { end?: string; max?: string } {
   const notes: { end?: string; max?: string } = {};
@@ -235,7 +210,6 @@ export function getScheduleEndNotes({
   }
   if (end.mode === "on-date" && stopAt) {
     const estimated = addDays(base, estimate.days);
-    // By the day: the estimate has no time of day worth comparing.
     if (startOfDay(new Date(stopAt)) < startOfDay(estimated)) {
       notes.end = `Ends before full power, estimated around ${format(estimated, "MMM d")}.`;
     }

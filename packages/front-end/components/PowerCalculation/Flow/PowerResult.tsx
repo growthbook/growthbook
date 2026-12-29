@@ -49,7 +49,6 @@ export default function PowerResult({
   editable: boolean;
   update: (body: UpdatePowerCalculationBody) => Promise<unknown>;
   refresh: () => Promise<unknown>;
-  // Says when re-running first saves the page's unsaved edits.
   refreshLabel: string;
   attach: () => Promise<unknown>;
   mutateExperiment: () => void;
@@ -76,8 +75,6 @@ export default function PowerResult({
   const outOfSync = getOutOfSyncRows(syncStatus, calc, experiment);
   const { needsRerun, needsExperiment, needsInputs } =
     describeOutOfSync(outOfSync);
-  // An invalid setting is never applied, so the result is still the one for
-  // the stored value. Named here, as the rail shows what was typed.
   const storedSettings = [
     weightsError ? `a ${formatSplit(calc.variationWeights)} split` : "",
     coverageError ? `${formatPercent(calc.coverage)} of traffic` : "",
@@ -96,7 +93,6 @@ export default function PowerResult({
         : null;
 
   const attach = async () => {
-    // The server reads the saved experiment, so the page's edits go first.
     const refusal = await edits?.saveAll();
     if (refusal) throw new Error(refusal.message);
     await attachToExperiment();

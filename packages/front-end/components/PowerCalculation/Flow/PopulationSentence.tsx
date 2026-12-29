@@ -19,7 +19,6 @@ export function usePopulationInfo(
   datasourceId: string | undefined,
 ): PopulationInfo {
   const { getFactTableById, getDatasourceById } = useDefinitions();
-  // Only fetched when the calculation uses a saved Population.
   const { populations } = usePopulations(undefined, {
     enabled: population.type === "population",
   });
@@ -61,8 +60,6 @@ export function usePopulationInfo(
     }
     case "population": {
       const saved = populations.find((p) => p.id === population.populationId);
-      // Only a Fact Table step can be a calculation's population; one from
-      // an experiment's exposures is described by the Population's name alone.
       const single = saved ? getSinglePopulationStep(saved) : null;
       const step =
         single && hasPopulationSourceType(single, "factTable") ? single : null;

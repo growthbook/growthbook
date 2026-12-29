@@ -20,7 +20,6 @@ export default function ScheduleRow({
   label: string;
   labelColor?: "text-high";
   labelWidth?: number;
-  // A message about the row's controls, set under them.
   footer?: ReactNode;
   children: ReactNode;
 }) {

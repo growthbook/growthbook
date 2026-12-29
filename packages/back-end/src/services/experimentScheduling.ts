@@ -372,9 +372,6 @@ export type ScheduleUpdateInput = {
   scheduledStopPlan?: ScheduledStopPlan | null;
 };
 
-// A `powered` end follows the experiment's power analysis, so every write
-// path requires one. Kept apart from validateScheduleUpdate, which is
-// synchronous.
 export async function assertPoweredEndHasPowerAnalysis(
   context: Context,
   experimentId: string | undefined,
@@ -460,15 +457,11 @@ export function validateScheduleUpdate({
     throw new BadRequestError("stopAt must be after startAt.");
   }
 
-  // A minimum only makes sense as a floor under a data-driven end; alone it
-  // would never be consulted.
   if (incoming.minRuntime && !incoming.endCondition) {
     throw new BadRequestError(
       "minRuntime requires an endCondition (sample-size or powered).",
     );
   }
-  // The relative-vs-relative case is a schema refine; here the minimum is
-  // checked against an absolute stop from the same base the trigger will use.
   if (incoming.minRuntime && resolvedStopAt) {
     const base =
       running && phaseStart ? getValidDate(phaseStart) : (startAtDate ?? now);
@@ -678,8 +671,6 @@ export async function setExperimentSchedule({
     statusUpdateSchedule: schedule,
     // Running experiments stage the stop now; drafts stage nothing here. Either
     // way any previously-staged action is reset to match the new schedule.
-    // A met end condition already ended the schedule, so the stop date ahead
-    // is not staged again.
     nextScheduledStatusUpdate: endConditionMetAt
       ? keepStagedEndConditionStop(experiment.nextScheduledStatusUpdate)
       : withScheduledBy(stagedStop, context.armer),

@@ -237,13 +237,11 @@ const validEntry = (
 
 export type PowerCalculationParamKey = keyof typeof config;
 
-/** One input that fails validation; `metricId` is unset for traffic. */
 export interface InvalidPowerCalculationParam {
   metricId?: string;
   key: PowerCalculationParamKey;
 }
 
-/** Every input that is missing or out of range, so callers can say which. */
 export const getInvalidPowerCalculationParams = (
   engineType: "frequentist" | "bayesian",
   v: PartialPowerCalculationParams,

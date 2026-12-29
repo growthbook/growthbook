@@ -38,7 +38,6 @@ import Text from "@/ui/Text";
 import PopulationSentence from "./PopulationSentence";
 import styles from "./PowerFlow.module.scss";
 
-// Populations cannot read from assignment queries yet, so those stay separate.
 type PopulationChoice = "population" | "exposureQuery" | "pastExperiment";
 
 function initialChoice(
@@ -59,7 +58,6 @@ export default function PowerPopulationSetup({
 }: {
   experiment: ExperimentInterfaceStringDates;
   initialPopulation?: PowerCalculationPopulation;
-  // Staged edits on the page that Run saves first.
   unsavedCount?: number;
   run: (population: PowerCalculationPopulation) => Promise<void>;
   close: () => void;
@@ -82,7 +80,6 @@ export default function PowerPopulationSetup({
   );
   const [error, setError] = useState<string | null>(null);
 
-  // Unusable ones are listed but disabled, by the same check the server runs.
   const gb = useGrowthBook<AppFeatures>();
   const {
     populations,
@@ -130,8 +127,6 @@ export default function PowerPopulationSetup({
       : experiment.exposureQueryId || "",
   );
   const exposureQuery = exposureQueries.find((q) => q.id === exposureQueryId);
-  // A query that filters on {{experimentId}} has users only when run for one
-  // experiment, so on its own it is not a population.
   const exposureQueryNeedsExperiment =
     !!exposureQuery && exposureQueryFiltersByExperiment(exposureQuery);
 
@@ -150,9 +145,6 @@ export default function PowerPopulationSetup({
     initialPopulation?.type === "exposureQuery"
       ? initialPopulation.trackingKey
       : undefined;
-  // Null until the user picks one; the saved past experiment is matched by
-  // tracking key against the experiment list, which can load after this
-  // mounts.
   const [pickedPastExperimentId, setPastExperimentId] = useState<string | null>(
     null,
   );
@@ -187,8 +179,6 @@ export default function PowerPopulationSetup({
       ? initialPopulation.userIdType
       : "",
   );
-  // What the experiment itself is analysed by. The population may be
-  // measured per another identifier type, so this is only the default.
   const experimentIdType =
     resolveAnalysisIdentifierType(
       findExperimentExposureQuery(datasource, experiment) ?? undefined,
@@ -238,9 +228,6 @@ export default function PowerPopulationSetup({
         .filter((m) => !!m),
     [experiment.goalMetrics, metricGroups, getExperimentMetricById],
   );
-  // Each metric is counted per unit of the chosen identifier type, so it
-  // must have that type or reach it through an identifier join. The server
-  // makes the same check.
   const unjoinableMetrics = userIdType
     ? goalMetrics.filter(
         (m) =>

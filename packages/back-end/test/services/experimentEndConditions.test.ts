@@ -171,8 +171,6 @@ describe("markScheduledEndConditionMet", () => {
   });
 
   it("ignores a progress record computed for a previous end condition", async () => {
-    // The target was raised to 5000 after the last refresh, whose progress
-    // (target 1000, met) is still in the summary.
     await seedExperiment({
       schedule: {
         endCondition: { type: "sample-size", units: 5000, scheduledBy: "u_1" },
@@ -228,8 +226,6 @@ describe("markScheduledEndConditionMet", () => {
     await seedExperiment();
     const experiment = await loadExperiment();
 
-    // Someone raised the target between the refresh reading the experiment and
-    // the end being evaluated: this copy's "met" no longer applies.
     await mongoose.connection.collection("experiments").updateOne(
       { id: EXPERIMENT_ID },
       {
@@ -265,8 +261,6 @@ describe("markScheduledEndConditionMet", () => {
     expect(
       await markScheduledEndConditionMet({ context, experiment, now }),
     ).toBe(true);
-    // The same stale copy, as a second refresh that read it before the first
-    // wrote, must not record the end again or move it.
     expect(
       await markScheduledEndConditionMet({
         context,

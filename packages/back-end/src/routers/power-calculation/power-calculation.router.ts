@@ -24,7 +24,6 @@ router.post(
   powerCalculationController.postPowerCalculation,
 );
 
-// The calculation that belongs to an experiment, or null if it has none.
 router.get(
   "/power-calculation",
   validateRequestMiddleware({

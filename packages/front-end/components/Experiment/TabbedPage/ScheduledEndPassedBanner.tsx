@@ -59,7 +59,6 @@ export default function ScheduledEndPassedBanner({
 }: Props) {
   const schedule = experiment.statusUpdateSchedule;
   const stopAt = schedule?.stopAt;
-  // A met end condition ends the schedule even with its end date still ahead.
   const targetReachedAt = schedule?.endConditionMetAt;
   const scheduledEndPassed =
     experiment.status === "running" &&

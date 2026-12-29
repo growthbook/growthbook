@@ -32,9 +32,7 @@ export default function usePowerCalculation(
     data?.powerCalculation ?? null;
   const id = powerCalculation?.id;
 
-  // Writes go one at a time, in order: the rail saves a field on every blur,
-  // and two responses landing out of order would put the older calculation
-  // back into the cache.
+  // One write at a time: out-of-order responses would put an older calculation back in the cache.
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const send = useCallback(
     (path: string, method: "POST" | "PUT", body?: unknown) => {
@@ -46,7 +44,6 @@ export default function usePowerCalculation(
         await mutate(res, { revalidate: false });
         return res;
       });
-      // A failed write is the caller's to report; it does not block the next.
       queue.current = run.catch(() => undefined);
       return run;
     },

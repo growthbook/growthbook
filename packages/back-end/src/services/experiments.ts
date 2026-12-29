@@ -6159,8 +6159,6 @@ export function normalizeStatusUpdateScheduleChanges(
         // Re-stage the single pending action from the new schedule:
         //  - running experiment: (re)stage the stop from the resolved stopAt
         //  - otherwise (draft): clear any staged start; it must be re-approved
-        // A met end condition already ended the schedule: the stop date
-        // ahead must not fire the stop plan a second time.
         changes.nextScheduledStatusUpdate = endConditionMetAt
           ? keepStagedEndConditionStop(experiment.nextScheduledStatusUpdate)
           : withScheduledBy(stagedStop, by);
@@ -7267,22 +7265,15 @@ export async function getExperimentAnalysisSummary({
   return analysisSummary;
 }
 
-// Null when the schedule has no data-driven end.
 export function getExperimentScheduleProgress(
   experiment: ExperimentInterface,
   experimentSnapshot: ExperimentSnapshotInterface,
-  // Needed to compare goal metrics the way the snapshot stores them; only
-  // read for a `powered` end.
   metricGroups: MetricGroupInterface[],
   now = new Date(),
 ): ScheduleProgress | null {
   const schedule = experiment.statusUpdateSchedule;
   if (!schedule?.endCondition) return null;
 
-  // Counts from a snapshot of a different window (the phase start edited in
-  // place while the refresh ran) are of units the experiment no longer
-  // counts: unknown, never met. Likewise a powered estimate from a snapshot
-  // of a different plan (a goal metric added, a target lowered).
   const windowMatches = snapshotMatchesExperimentWindow(
     experiment,
     experimentSnapshot,
@@ -7325,7 +7316,6 @@ export function getExperimentScheduleProgress(
   });
 }
 
-// The target MDE the stats engine evaluated each goal metric's power against.
 function getSnapshotTargetMDEs(
   experimentSnapshot: ExperimentSnapshotInterface,
 ): Record<string, number> | undefined {

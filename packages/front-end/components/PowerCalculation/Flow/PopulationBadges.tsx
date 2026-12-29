@@ -30,11 +30,7 @@ export function LabelValueBadge({
   );
 }
 
-/**
- * A badge with details on hover or focus. The trigger is a focusable
- * wrapper, because the tooltip hands its hover and focus handlers to its
- * child and a badge is not a tab stop.
- */
+// The tooltip hands hover and focus to its child, and a badge is not a tab stop.
 export function BadgeWithTooltip({
   content,
   children,

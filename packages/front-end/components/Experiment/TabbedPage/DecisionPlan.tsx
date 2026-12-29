@@ -125,15 +125,12 @@ export default function DecisionPlan({
     experiment.status === "running"
       ? experiment.phases.at(-1)?.dateStarted
       : undefined;
-  // The schedule's Power row, or null when there is nothing to show in it.
   const powerEntry = usePowerAnalysisEntry({
     experiment: plan,
     editable:
       canEdit && plan.status === "draft" && !hasPendingScheduledStart(plan),
     mutate,
   });
-  // With a Power row the panel is a list of rows even when nothing is
-  // scheduled, so the three line up.
   const asRows = scheduled || !!powerEntry;
   const hasEnd = !!scheduledEnd(experiment.statusUpdateSchedule);
   const identifierType = useExperimentIdentifierType(experiment);
@@ -220,7 +217,6 @@ export default function DecisionPlan({
                 <Text color="text-high">Starts and ends manually.</Text>
               )}
             </QuickEditRow>
-            {/* Outside the schedule's click-to-edit row. */}
             {powerEntry ? (
               <InnerRow label="Power">
                 <PowerEntryRow
