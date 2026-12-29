@@ -14,7 +14,9 @@ import { QueryStatistics, RunQueryMetadata } from "shared/types/query";
 import { PrestoConnectionParams } from "shared/types/integrations/presto";
 import { decryptDataSourceParams } from "back-end/src/services/datasource";
 import { ExternalQueryStatus } from "back-end/src/types/Integration";
+import { getHttpOptions } from "back-end/src/util/http.util";
 import { getKerberosHeader } from "back-end/src/util/kerberos.util";
+import { IS_CLOUD, WEBHOOK_PROXY } from "back-end/src/util/secrets";
 import {
   getQueryTagString,
   toOptionalNumber,
@@ -57,6 +59,7 @@ export function prestoStateToStatus(info: unknown): ExternalQueryStatus {
 export default class Presto extends SqlIntegration {
   params!: PrestoConnectionParams;
   requiresSchema = false;
+  protected backslashIsLiteralInStrings = true;
   setParams(encryptedParams: string) {
     this.params =
       decryptDataSourceParams<PrestoConnectionParams>(encryptedParams);
@@ -79,6 +82,14 @@ export default class Presto extends SqlIntegration {
       ),
       checkInterval: 500,
     };
+    // On Cloud, WEBHOOK_PROXY is an egress proxy that blocks internal addresses.
+    // Routing through it lets the client follow nextUri to another host, as some
+    // managed services need. Self-hosted coordinators are often internal, so they
+    // keep connecting directly.
+    if (IS_CLOUD && WEBHOOK_PROXY) {
+      configOptions.agent = getHttpOptions().agent;
+      configOptions.followNextUriHost = true;
+    }
     if (this.params.engine === "trino") {
       if (this.params.trinoUser) {
         configOptions.user = this.params.trinoUser;

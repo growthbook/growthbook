@@ -31,6 +31,7 @@ import { ApiErrorResponse } from "back-end/types/api";
 import { getContextFromReq } from "back-end/src/services/organizations";
 import { parseIdsQuery } from "back-end/src/util/validation";
 import {
+  assertNoLockingScheduledDraft,
   createOrUpdateRevision,
   buildPatchOps,
   applyPatchToSnapshot,
@@ -48,7 +49,11 @@ import {
   assertKeyAvailable,
 } from "back-end/src/services/constants";
 import { assertConstantArchiveDependentsGuard } from "back-end/src/services/archiveDependentsGuard";
-import { getResolvableValues } from "back-end/src/services/resolvableValues";
+import {
+  ClientResolvable,
+  getClientResolvables,
+  getResolvableValues,
+} from "back-end/src/services/resolvableValues";
 import { dispatchConstantRevisionEvent } from "back-end/src/services/constantRevisionEvents";
 import { assertConstantPublishGuards } from "back-end/src/services/publishGuards";
 import { constantChangeAffectsServedValue } from "back-end/src/services/experimentGuard";
@@ -76,6 +81,29 @@ export const getConstants = async (
 ) => {
   const context = getContextFromReq(req);
   const constants = await context.models.constants.getAllWithoutValues();
+  return res.status(200).json({ status: 200, constants });
+};
+
+// GET /constants-resolvables?project=&constants=&configs= — the constants and
+// configs resolving the given keys reaches in that project, so a page can show
+// what the SDK receives.
+export const getConstantResolvables = async (
+  req: AuthRequest<
+    null,
+    Record<string, never>,
+    { project?: string; constants?: string; configs?: string }
+  >,
+  res: Response<{ status: 200; constants: ClientResolvable[] }>,
+) => {
+  const context = getContextFromReq(req);
+  const constants = await getClientResolvables(
+    context,
+    req.query.project ?? "",
+    {
+      constants: parseIdsQuery(req.query.constants) ?? [],
+      configs: parseIdsQuery(req.query.configs) ?? [],
+    },
+  );
   return res.status(200).json({ status: 200, constants });
 };
 
@@ -565,6 +593,12 @@ export const putConstant = async (
   // revision is written, so a caller without the atom doesn't leave one behind.
   if (wantsMerge && bypassApproval && approvalRequired && !canBypass) {
     context.permissions.throwPermissionError();
+  }
+  if (willPublish && !canBypass) {
+    await assertNoLockingScheduledDraft(context, {
+      type: "constant",
+      id: existing.id,
+    });
   }
 
   let revision = await createOrUpdateRevision(

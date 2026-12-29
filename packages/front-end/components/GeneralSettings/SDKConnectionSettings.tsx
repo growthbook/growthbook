@@ -1,46 +1,87 @@
-import { Box, Flex } from "@radix-ui/themes";
+import { useState } from "react";
+import { useFormContext } from "react-hook-form";
+import { Box } from "@radix-ui/themes";
 import { useUser } from "@/services/UserContext";
-import { ConnectSettingsForm } from "@/pages/settings";
+import { useAuth } from "@/services/auth";
+import { isCloud } from "@/services/env";
+import usePermissionsUtil from "@/hooks/usePermissionsUtils";
+import Button from "@/ui/Button";
+import Callout from "@/ui/Callout";
 import Checkbox from "@/ui/Checkbox";
-import Frame from "@/ui/Frame";
-import Heading from "@/ui/Heading";
+import { OrganizationSettingsWithMetricDefaults } from "@/hooks/useOrganizationMetricDefaults";
+import { SettingsGroup, UnsavedMark } from "./SettingsGroup";
+
+// Self-hosted only: the server doesn't offer it on Cloud.
+function RebuildSDKPayloads() {
+  const { apiCall } = useAuth();
+  const canManage = usePermissionsUtil().canManageOrgSettings();
+  const [rebuilt, setRebuilt] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  return (
+    <SettingsGroup
+      id="sdk-payloads"
+      title="SDK Payloads"
+      description="Rebuild the payload of every SDK Connection, for example after changing an environment variable."
+      keywords="sdk payload cache rebuild refresh"
+    >
+      {error ? <Callout status="error">{error}</Callout> : null}
+      {rebuilt !== null ? (
+        <Callout status="success">
+          {`Rebuilt the payload of ${rebuilt} SDK Connection${rebuilt === 1 ? "" : "s"}.`}
+        </Callout>
+      ) : null}
+      <Box>
+        <Button
+          variant="outline"
+          disabled={!canManage}
+          setError={setError}
+          onClick={async () => {
+            setRebuilt(null);
+            const res = await apiCall<{ sdkConnections: number }>(
+              "/organization/rebuild-sdk-payloads",
+              { method: "POST" },
+            );
+            setRebuilt(res.sdkConnections);
+          }}
+        >
+          Rebuild SDK payloads
+        </Button>
+      </Box>
+    </SettingsGroup>
+  );
+}
 
 export default function SDKConnectionSettings() {
   const { hasCommercialFeature } = useUser();
-
-  if (!hasCommercialFeature("require-project-for-sdk-connections-setting")) {
-    return null;
-  }
+  const { watch, setValue } =
+    useFormContext<OrganizationSettingsWithMetricDefaults>();
 
   return (
-    <ConnectSettingsForm>
-      {({ watch, setValue }) => (
-        <Frame>
-          <Flex gap="4">
-            <Box width="220px" flexShrink="0">
-              <Heading size="md" as="h4">
-                Project Scoping
-              </Heading>
-            </Box>
-
-            <Flex align="start" direction="column" flexGrow="1" pt="6">
-              <Box mb="4" width="100%">
-                <Checkbox
-                  id="toggle-requireProjectForSdkConnections"
-                  label="Require Project for all new SDK Connections"
-                  description="If enabled, users must select at least one Project when creating an SDK Connection. Existing project-less SDK Connections can still be updated until a Project is set."
-                  value={!!watch("requireProjectForSdkConnections")}
-                  setValue={(value) =>
-                    setValue("requireProjectForSdkConnections", value, {
-                      shouldDirty: true,
-                    })
-                  }
-                />
-              </Box>
-            </Flex>
-          </Flex>
-        </Frame>
+    <>
+      {hasCommercialFeature("require-project-for-sdk-connections-setting") && (
+        <SettingsGroup
+          id="sdk-scope"
+          title="Project Scoping"
+          description="Rules for new SDK Connections."
+          keywords="sdk connection require project"
+        >
+          <UnsavedMark name="requireProjectForSdkConnections">
+            <Checkbox
+              id="toggle-requireProjectForSdkConnections"
+              label="Require a Project for new SDK Connections"
+              description="Existing Connections without a Project can still be edited until one is set."
+              value={!!watch("requireProjectForSdkConnections")}
+              setValue={(value) =>
+                setValue("requireProjectForSdkConnections", value, {
+                  shouldDirty: true,
+                })
+              }
+            />
+          </UnsavedMark>
+        </SettingsGroup>
       )}
-    </ConnectSettingsForm>
+      {!isCloud() && <RebuildSDKPayloads />}
+    </>
   );
 }

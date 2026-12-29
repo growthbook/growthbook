@@ -1,5 +1,5 @@
 import React, { FC, useEffect, useState } from "react";
-import { Flex } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import { useForm } from "react-hook-form";
 import { BsGear } from "react-icons/bs";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
@@ -8,7 +8,8 @@ import { useUser } from "@/services/UserContext";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import Switch from "@/ui/Switch";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 import MetricsSelector from "@/components/Experiment/MetricsSelector";
 import Field from "@/components/Forms/Field";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
@@ -153,12 +154,10 @@ const NorthStar: FC<{
         </Frame>
       )}
       {openNorthStarModal && (
-        <Modal
+        <ModalStandard
           trackingEventModalType=""
           close={() => setOpenNorthStarModal(false)}
-          overflowAuto={false}
-          autoFocusSelector={""}
-          submit={form.handleSubmit(async (value) => {
+          submit={validatedSubmit(form, async (value) => {
             const newSettings = { ...settings };
             if (!newSettings.northStar)
               newSettings.northStar = {
@@ -179,24 +178,28 @@ const NorthStar: FC<{
             setOpenNorthStarModal(false);
           })}
           header={
-            hasNorthStar
-              ? "Edit North Star Metric(s)"
-              : "Add North Star Metric(s)"
+            hasNorthStar ? "Edit North Star metrics" : "Add North Star metrics"
           }
           open={true}
         >
-          <div className="form-group">
-            <label>Metric(s)</label>
-            <MetricsSelector
-              selected={form.watch("metrics")}
-              onChange={(metrics) => form.setValue("metrics", metrics)}
-              includeFacts={true}
-              includeGroups={false}
-              excludeQuantiles={true}
-              noManual={true}
+          <Flex direction="column" gap="4">
+            <Box>
+              <label>Metrics</label>
+              <MetricsSelector
+                selected={form.watch("metrics")}
+                onChange={(metrics) => form.setValue("metrics", metrics)}
+                includeFacts={true}
+                includeGroups={false}
+                excludeQuantiles={true}
+                noManual={true}
+              />
+            </Box>
+            <Field
+              label="Title"
+              {...form.register("title")}
+              containerStyle={{ marginBottom: 0 }}
             />
-          </div>
-          <Field size="legacy" label="Title" {...form.register("title")} />
+          </Flex>
           {/*<Field*/}
           {/*  label="Date window"*/}
           {/*  initialOption="90"*/}
@@ -217,7 +220,7 @@ const NorthStar: FC<{
           {/*    { value: "week", display: "week" },*/}
           {/*  ]}*/}
           {/*/>*/}
-        </Modal>
+        </ModalStandard>
       )}
     </>
   );

@@ -95,6 +95,9 @@ export interface UseAIChatOptions {
    */
   onConversationLoaded?: (data: unknown) => void;
 
+  // Also calls onConversationLoaded when a followed run ends, which may have parked a call for approval.
+  loadAfterRemoteRun?: boolean;
+
   /**
    * Called when the AI response stream completes successfully.
    * `durationMs` is the wall-clock time from send to stream end.

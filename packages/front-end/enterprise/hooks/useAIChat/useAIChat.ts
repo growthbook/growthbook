@@ -38,6 +38,7 @@ export function useAIChat({
   getCancelEndpoint,
   onStreamAccepted,
   onConversationLoaded,
+  loadAfterRemoteRun = false,
   onMessageComplete,
   onMessageCancelled,
   onMessageError,
@@ -198,6 +199,7 @@ export function useAIChat({
                 return;
               setMessages(poll.messages ?? []);
               if (!poll.isStreaming) {
+                if (loadAfterRemoteRun) onConversationLoadedRef.current?.(poll);
                 clearRemotePoll();
                 setIsRemoteStream(false);
                 setLoading(false);
@@ -231,7 +233,7 @@ export function useAIChat({
       cancelled = true;
       clearRemotePoll();
     };
-  }, [apiCall, clearRemotePoll, conversationId]);
+  }, [apiCall, clearRemotePoll, conversationId, loadAfterRemoteRun]);
 
   // ---------------------------------------------------------------------------
   // finalizeTurn: convert active items to persisted AIChatMessages (fallback)

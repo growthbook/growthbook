@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { ExposureQuery } from "shared/types/datasource";
 import {
-  coverageToHoldoutSize,
   getAllowedHoldoutStageSources,
   getEnabledHoldoutEnvironments,
+  getHoldoutSizes,
   getHoldoutStage,
+  HOLDOUT_HASH_VERSION,
   HoldoutStage,
   isHoldoutStageTransitionAllowed,
   stringToBoolean,
@@ -18,7 +19,6 @@ import {
   apiHoldoutActionReturn,
   apiHoldoutActionValidator,
   apiUpdateHoldoutBody,
-  HOLDOUT_API_TARGETING_UPDATE_FIELDS,
   HoldoutInterface,
   holdoutValidator,
 } from "shared/validators";
@@ -58,6 +58,8 @@ import { ApiRequest } from "back-end/src/util/handler";
 import {
   assertCanRunHoldoutEnvironments,
   assertCanUpdateHoldout,
+  isHoldoutScheduleChange,
+  isHoldoutTargetingChange,
   assertValidHoldoutSchedule,
   createHoldoutWithExperiment,
   normalizeHoldoutScheduleUpdates,
@@ -225,6 +227,7 @@ export function toApiHoldout(
   const lastPhase = experiment.phases[experiment.phases.length - 1];
   const firstPhase = experiment.phases[0];
   const stage = getHoldoutStage(holdout, experiment);
+  const sizes = getHoldoutSizes(activePhase);
 
   return {
     id: holdout.id,
@@ -241,8 +244,16 @@ export function toApiHoldout(
     experimentId: holdout.experimentId,
     skipAsDefaultHoldout: holdout.skipAsDefaultHoldout ?? false,
 
-    holdoutSize: coverageToHoldoutSize(activePhase?.coverage ?? 0),
+    holdoutSize: sizes.holdoutSize,
+    measurementSize: sizes.measurementSize,
     hashAttribute: experiment.hashAttribute,
+    seed: activePhase?.seed || experiment.trackingKey,
+    hashVersion: HOLDOUT_HASH_VERSION,
+    coverage: activePhase?.coverage ?? 0,
+    trafficSplit: experiment.variations.map((v, i) => ({
+      variationId: v.id,
+      weight: activePhase?.variationWeights[i] ?? 0,
+    })),
     targetingCondition: activePhase?.condition ?? "",
     savedGroupTargeting: activePhase?.savedGroups,
 
@@ -479,6 +490,7 @@ export class HoldoutModel extends BaseClass {
         assignmentQueryIdentifierType: assignmentQueryInput.identifierType,
         hashAttribute: body.hashAttribute || "id",
         holdoutSize: body.holdoutSize,
+        measurementSize: body.measurementSize,
         targetingCondition: body.targetingCondition,
         savedGroups: body.savedGroupTargeting,
         goalMetrics: body.goalMetrics,
@@ -555,11 +567,13 @@ export class HoldoutModel extends BaseClass {
       requestedEnabledEnvironments: body.environments
         ? getEnabledHoldoutEnvironments(body.environments)
         : undefined,
-      isTargetingChange: HOLDOUT_API_TARGETING_UPDATE_FIELDS.some(
-        (field) => body[field] !== undefined,
+      isTargetingChange: isHoldoutTargetingChange(experiment, body),
+      isScheduleChange: isHoldoutScheduleChange(
+        holdout,
+        body.statusUpdateSchedule,
       ),
-      isScheduleChange: (body.statusUpdateSchedule ?? null) !== null,
-      isArchiveChange: body.archived !== undefined,
+      isArchiveChange:
+        body.archived !== undefined && body.archived !== !!experiment.archived,
       isRunning: experiment.status === "running",
     });
 
@@ -872,6 +886,17 @@ export class HoldoutModel extends BaseClass {
     experimentId: string,
   ): Promise<HoldoutInterface | null> {
     return this._findOne({ experimentId });
+  }
+
+  // Bypasses read scope, so a Holdout the caller can't read isn't taken for a missing one.
+  public async getByExperimentIdForPermissionCheck(
+    experimentId: string,
+  ): Promise<HoldoutInterface | null> {
+    const [holdout] = await this._find(
+      { experimentId },
+      { bypassReadPermissionChecks: true },
+    );
+    return holdout ?? null;
   }
 
   // Bypasses read scope: the Holdout reference is already committed on the

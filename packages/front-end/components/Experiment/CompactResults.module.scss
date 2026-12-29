@@ -1,15 +1,28 @@
-.metricLabel {
-  .metricExternalLinkIcon {
-    visibility: hidden;
-    position: relative;
-    margin-left: 4px;
-    top: -1px;
-  }
+.metricExternalLinkIcon {
+  visibility: hidden;
+  position: relative;
+  margin-left: 4px;
+  top: -1px;
+}
 
-  &:hover {
-    .metricExternalLinkIcon {
-      visibility: visible;
-    }
+// The icon sits inside the name's link, or after the stats adjustment badge
+// when there is one; either way it shows while the name is hovered.
+.metricLabel:hover .metricExternalLinkIcon,
+.metricLabel:hover ~ * .metricExternalLinkIcon {
+  visibility: visible;
+}
+
+// The name's end and its icons, spaced by the gap rather than margins.
+.metricLabelIcons {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  // An inline-flex box doesn't take its link's hover underline otherwise.
+  text-decoration: inherit;
+
+  .metricExternalLinkIcon {
+    margin-left: 0;
+    top: 0;
   }
 }
 

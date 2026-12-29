@@ -3,14 +3,20 @@ import {
   ExperimentSnapshotReportInterface,
   MetricSnapshotSettings,
 } from "shared/types/report";
-import { getEffectiveLookbackOverride } from "shared/experiments";
+import {
+  getEffectiveLookbackOverride,
+  getSnapshotDataAsOfDate,
+  getAnalysisPValueCorrection,
+  getAnalysisPValueThreshold,
+} from "shared/experiments";
 import { getSnapshotAnalysis } from "shared/util";
 import {
   DEFAULT_PROPER_PRIOR_STDDEV,
   DEFAULT_STATS_ENGINE,
 } from "shared/constants";
 import { getValidDate } from "shared/dates";
-import React, { RefObject } from "react";
+import React, { ComponentProps, RefObject } from "react";
+import { useFeatureIsOn } from "@growthbook/growthbook-react";
 import { Flex } from "@radix-ui/themes";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { SignificanceThresholds } from "shared/types/stats";
@@ -23,11 +29,16 @@ import Callout from "@/ui/Callout";
 import DateResults from "@/components/Experiment/DateResults";
 import BreakDownResults from "@/components/Experiment/BreakDownResults";
 import CompactResults from "@/components/Experiment/CompactResults";
+import {
+  RESULTS_REDESIGN_FLAG,
+  ResultsRedesignContext,
+  useResultsRedesign,
+} from "@/components/Experiment/ResultsRedesign";
 import ReportAnalysisSettingsBar from "@/components/Report/ReportAnalysisSettingsBar";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { MetricDrilldownProvider } from "@/components/MetricDrilldown/MetricDrilldownContext";
 
-export default function ReportResults({
+function ReportResultsContents({
   report,
   experiment,
   snapshot,
@@ -52,6 +63,7 @@ export default function ReportResults({
   runQueriesButtonRef?: RefObject<HTMLButtonElement>;
   showDetails?: boolean;
 }) {
+  const resultsRedesign = useResultsRedesign();
   const phases = report.experimentMetadata.phases;
   const phase = phases.length - 1;
   const phaseObj = phases[phase];
@@ -101,9 +113,11 @@ export default function ReportResults({
     })) || [];
 
   const _orgSettings = useOrgSettings();
-  const pValueCorrection =
+  const pValueCorrection = getAnalysisPValueCorrection(
+    analysis,
     ssrPolyfills?.useOrgSettings?.()?.pValueCorrection ||
-    _orgSettings?.pValueCorrection;
+      _orgSettings?.pValueCorrection,
+  );
 
   const _confidenceLevels = useConfidenceLevels(experiment?.project);
   const _pValueThreshold = usePValueThreshold(experiment?.project);
@@ -114,7 +128,7 @@ export default function ReportResults({
     ssrPolyfills?.usePValueThreshold?.(experiment?.project) || _pValueThreshold;
   const significanceThresholds: SignificanceThresholds = {
     bayesianConfidenceLevels,
-    pValueThreshold,
+    pValueThreshold: getAnalysisPValueThreshold(analysis, pValueThreshold),
   };
 
   const hasData = (analysis?.results?.[0]?.variations?.length ?? 0) > 0;
@@ -148,7 +162,7 @@ export default function ReportResults({
         setEditAnalysisOpen={setEditAnalysisOpen}
         runQueriesButtonRef={runQueriesButtonRef}
       />
-      <div className="appbox pt-3 mb-5">
+      <div className={resultsRedesign ? undefined : "appbox pt-3"}>
         {snapshotError ? (
           <div className="mx-3 mb-3">
             <Callout status="error">
@@ -206,7 +220,7 @@ export default function ReportResults({
             pValueCorrection={pValueCorrection}
             startDate={getValidDate(phaseObj.dateStarted).toISOString()}
             endDate={getValidDate(phaseObj.dateEnded).toISOString()}
-            reportDate={snapshot.dateCreated}
+            reportDate={getSnapshotDataAsOfDate(snapshot)}
             isLatestPhase={phase === phases.length - 1}
             sequentialTestingEnabled={analysis?.settings?.sequentialTesting}
             lookbackOverride={getEffectiveLookbackOverride(
@@ -265,7 +279,7 @@ export default function ReportResults({
                 endDate={getValidDate(phaseObj.dateEnded).toISOString()}
                 isLatestPhase={phase === phases.length - 1}
                 phase={phase}
-                reportDate={snapshot.dateCreated}
+                reportDate={getSnapshotDataAsOfDate(snapshot)}
                 status={"stopped"}
                 statsEngine={analysis.settings.statsEngine}
                 pValueCorrection={pValueCorrection}
@@ -281,13 +295,15 @@ export default function ReportResults({
               />
             ) : showCompactResults ? (
               <CompactResults
+                redesign={resultsRedesign ? { showValue: true } : undefined}
                 experimentId={snapshot.experiment}
                 significanceThresholds={significanceThresholds}
                 variations={variations}
+                snapshot={snapshot}
                 multipleExposures={snapshot.multipleExposures || 0}
                 results={analysis.results[0]}
                 queryStatusData={queryStatusData}
-                reportDate={snapshot.dateCreated}
+                reportDate={getSnapshotDataAsOfDate(snapshot)}
                 startDate={getValidDate(phaseObj.dateStarted).toISOString()}
                 endDate={getValidDate(phaseObj.dateEnded).toISOString()}
                 isLatestPhase={phase === phases.length - 1}
@@ -305,7 +321,7 @@ export default function ReportResults({
                 }
                 id={report.id}
                 statsEngine={analysis.settings.statsEngine}
-                pValueCorrection={pValueCorrection} // todo: bake this into snapshot or report
+                pValueCorrection={pValueCorrection}
                 settingsForSnapshotMetrics={settingsForSnapshotMetrics}
                 sequentialTestingEnabled={analysis.settings?.sequentialTesting}
                 differenceType={analysis.settings.differenceType}
@@ -331,5 +347,21 @@ export default function ReportResults({
         )}
       </div>
     </>
+  );
+}
+
+/** As on the experiment page, so the toolbar and dimension picker see it too. */
+export default function ReportResults(
+  props: ComponentProps<typeof ReportResultsContents>,
+) {
+  const type = props.report.experimentMetadata.type;
+  const resultsRedesign =
+    useFeatureIsOn(RESULTS_REDESIGN_FLAG) &&
+    type !== "multi-armed-bandit" &&
+    type !== "holdout";
+  return (
+    <ResultsRedesignContext.Provider value={resultsRedesign}>
+      <ReportResultsContents {...props} />
+    </ResultsRedesignContext.Provider>
   );
 }

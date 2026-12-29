@@ -1,9 +1,11 @@
 import router from "next/router";
 import { useEffect, useState } from "react";
-import Modal from "@/components/Modal";
+import { Box, Flex } from "@radix-ui/themes";
 import { useUser } from "@/services/UserContext";
 import { useAuth } from "@/services/auth";
+import Modal from "@/ui/Modal";
 import Callout from "@/ui/Callout";
+import Link from "@/ui/Link";
 import LicenseSuccessModal from "./LicenseSuccessModal";
 import UpgradeModal from ".";
 
@@ -68,34 +70,31 @@ export default function VerifyingEmailModal() {
     );
   }
 
+  // No way out while verifying: it ends in the success modal or an error.
   return (
-    <Modal
-      trackingEventModalType=""
+    <Modal.Root
       open={true}
-      cta="Invite Members"
-      error={verifyEmailError}
-      //close={() => close()}
+      onOpenChange={() => {}}
       size="md"
-      header={<h3>Verifying your account...</h3>}
+      hasDescription={false}
+      trackingEventModalType=""
     >
-      {verifyEmailError ? (
-        <div>
-          <span>
-            There was an error trying to verify your email. Please{" "}
-            <a
-              href="#"
-              onClick={() => {
-                setShowUpgradeModal(true);
-              }}
-            >
-              try again.
-            </a>
-          </span>
-          <Callout status="error">{verifyEmailError}</Callout>
-        </div>
-      ) : (
-        <div>Please be patient while we verify your account.</div>
-      )}
-    </Modal>
+      <Modal.Header>
+        <Modal.Title>Verifying your account...</Modal.Title>
+      </Modal.Header>
+      <Modal.Body>
+        {verifyEmailError ? (
+          <Flex direction="column" gap="4">
+            <Box>
+              There was an error trying to verify your email. Please{" "}
+              <Link onClick={() => setShowUpgradeModal(true)}>try again</Link>.
+            </Box>
+            <Callout status="error">{verifyEmailError}</Callout>
+          </Flex>
+        ) : (
+          <Box>Please be patient while we verify your account.</Box>
+        )}
+      </Modal.Body>
+    </Modal.Root>
   );
 }

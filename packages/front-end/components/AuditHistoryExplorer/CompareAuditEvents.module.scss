@@ -3,10 +3,6 @@
   padding-bottom: 0;
 }
 
-.sidebarLeft {
-  border-right: 1px solid var(--gray-6);
-}
-
 .section {
   margin-bottom: var(--space-3);
 
@@ -49,7 +45,7 @@
   }
 
   &:hover {
-    background-color: var(--violet-2);
+    background-color: var(--violet-a2);
     .viewSingleWrapper {
       opacity: 1;
     }
@@ -57,10 +53,10 @@
 }
 
 .rowSelected {
-  background-color: var(--violet-3);
+  background-color: var(--violet-a3);
 
   &:hover {
-    background-color: var(--violet-4);
+    background-color: var(--violet-a4);
   }
 }
 
@@ -106,4 +102,11 @@
   flex-direction: column;
   gap: var(--space-1);
   padding-bottom: var(--space-1);
+}
+
+// Touch screens have no hover, so it would never show.
+@media (hover: none) {
+  .row .viewSingleWrapper {
+    opacity: 1;
+  }
 }

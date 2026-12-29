@@ -12,6 +12,7 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import Button from "@/ui/Button";
+import { ROW_MENU_COLUMN_WIDTH } from "@/ui/DropdownMenu";
 import Callout from "@/ui/Callout";
 import Table, {
   TableHeader,
@@ -64,7 +65,7 @@ const NamespacesPage: FC = () => {
         />
       )}
       <Flex align="center" justify="between" mb="1">
-        <Heading as="h1" size="xl">
+        <Heading as="h1" size="xl" mb="2">
           Experiment Namespaces
         </Heading>
         {canCreate && (
@@ -86,7 +87,7 @@ const NamespacesPage: FC = () => {
                 Active Experiments
               </TableColumnHeader>
               <TableColumnHeader justify="end">Available</TableColumnHeader>
-              <TableColumnHeader style={{ width: 30 }} />
+              <TableColumnHeader width={`${ROW_MENU_COLUMN_WIDTH}px`} />
             </TableRow>
           </TableHeader>
           <TableBody>

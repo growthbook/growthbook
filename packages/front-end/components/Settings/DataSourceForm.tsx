@@ -8,6 +8,7 @@ import {
 import { MAX_DESCRIPTION_LENGTH } from "shared/constants";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import { isSampleDatasource } from "shared/demo-datasource";
+import { Box, Flex } from "@radix-ui/themes";
 import { dataSourceConnections } from "@/services/eventSchema";
 import Button from "@/ui/Button";
 import SelectField from "@/components/Forms/SelectField";
@@ -17,7 +18,7 @@ import { getInitialSettings } from "@/services/datasources";
 import { DocLink, DocSection } from "@/components/DocLink";
 import { useAuth } from "@/services/auth";
 import track from "@/services/track";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import ConnectionSettings from "@/components/Settings/ConnectionSettings";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { ensureAndReturn } from "@/types/utils";
@@ -33,10 +34,9 @@ const DataSourceForm: FC<{
   data: Partial<DataSourceInterfaceWithParams>;
   existing: boolean;
   source: string;
-  onCancel?: () => void;
+  onCancel: () => void;
   onSuccess: (id: string) => Promise<void>;
   importSampleData?: () => Promise<void>;
-  inline?: boolean;
   cta?: string;
   secondaryCTA?: ReactElement;
 }> = ({
@@ -46,7 +46,6 @@ const DataSourceForm: FC<{
   source,
   existing,
   importSampleData,
-  inline,
   cta = "Save",
   secondaryCTA,
 }) => {
@@ -187,108 +186,104 @@ const DataSourceForm: FC<{
     setDirty(true);
   };
 
+  const flush = { marginBottom: 0 };
   return (
-    <Modal
+    <ModalStandard
       trackingEventModalType=""
-      inline={inline}
       open={true}
       submit={handleSubmit}
       close={onCancel}
       header={existing ? "Edit Data Source" : "Add Data Source"}
       cta={cta}
       size="lg"
-      secondaryCTA={secondaryCTA}
+      secondaryAction={secondaryCTA}
       ctaEnabled={!isSampleData}
-      disabledMessage={
+      ctaDisabledReason={
         isSampleData
-          ? "You cannot edit the sample data source connection."
+          ? "You cannot edit the sample data source connection"
           : undefined
       }
     >
-      {importSampleData && !datasource.type && (
-        <Callout
-          status="info"
-          action={
-            <Button
-              color="inherit"
-              onClick={async () => {
-                await importSampleData();
-              }}
-            >
-              Use Sample Data
-            </Button>
-          }
-        >
-          <div>
-            <strong>Not ready to connect to your data source?</strong>
-          </div>{" "}
-          Try out GrowthBook first with a sample dataset.
-        </Callout>
-      )}
-      <SelectField
-        size="legacy"
-        label="Data Source Type"
-        value={datasource.type || typeOptions[0].type}
-        onChange={(value) => {
-          const option = typeOptions.filter((o) => o.type === value)[0];
-          if (!option) return;
-
-          track("Data Source Type Selected", {
-            type: value,
-          });
-
-          setDatasource({
-            ...datasource,
-            type: option.type,
-            params: option.default,
-            eventForwarderConfig: null,
-          } as Partial<DataSourceInterfaceWithParams>);
-          setDirty(true);
-        }}
-        disabled={existing}
-        required
-        autoFocus={true}
-        placeholder="Choose Type..."
-        options={typeOptions.map((o) => {
-          return {
-            value: o.type,
-            label: o.display,
-          };
-        })}
-        helpText={
-          <DocLink
-            useRadix={false}
-            docSection={datasource.type as DocSection}
-            fallBackSection="datasources"
+      <Flex direction="column" gap="4">
+        {importSampleData && !datasource.type && (
+          <Callout
+            status="info"
+            action={
+              <Button
+                color="inherit"
+                onClick={async () => {
+                  await importSampleData();
+                }}
+              >
+                Use Sample Data
+              </Button>
+            }
           >
-            View documentation
-          </DocLink>
-        }
-      />
-      <div className="form-group">
-        <label>Display Name</label>
-        <input
-          type="text"
-          className="form-control"
+            <div>
+              <strong>Not ready to connect to your data source?</strong>
+            </div>{" "}
+            Try out GrowthBook first with a sample dataset.
+          </Callout>
+        )}
+        <SelectField
+          label="Data Source Type"
+          value={datasource.type || typeOptions[0].type}
+          onChange={(value) => {
+            const option = typeOptions.filter((o) => o.type === value)[0];
+            if (!option) return;
+
+            track("Data Source Type Selected", {
+              type: value,
+            });
+
+            setDatasource({
+              ...datasource,
+              type: option.type,
+              params: option.default,
+              eventForwarderConfig: null,
+            } as Partial<DataSourceInterfaceWithParams>);
+            setDirty(true);
+          }}
+          disabled={existing}
+          required
+          autoFocus={true}
+          placeholder="Choose Type..."
+          options={typeOptions.map((o) => {
+            return {
+              value: o.type,
+              label: o.display,
+            };
+          })}
+          containerStyle={flush}
+          helpText={
+            <DocLink
+              useRadix={false}
+              docSection={datasource.type as DocSection}
+              fallBackSection="datasources"
+            >
+              View documentation
+            </DocLink>
+          }
+        />
+        <Field
+          label="Display Name"
           name="name"
           required
           onChange={onChange}
           value={datasource.name}
+          containerStyle={flush}
         />
-      </div>
-      <div className="form-group">
-        <label>Description</label>
         <Field
+          label="Description"
           textarea
           minRows={1}
           maxLength={MAX_DESCRIPTION_LENGTH}
           name="description"
           onChange={onChange}
           value={datasource.description}
+          containerStyle={flush}
         />
-      </div>
-      {projects?.length > 0 && (
-        <div className="form-group">
+        {projects?.length > 0 && (
           <MultiSelectField
             legacyHeight
             label={
@@ -307,22 +302,27 @@ const DataSourceForm: FC<{
             onChange={(v) => onManualChange("projects", v)}
             customClassName="label-overflow-ellipsis"
             helpText="Assign this data source to specific projects"
+            containerStyle={flush}
           />
-        </div>
-      )}
-      <ConnectionSettings
-        datasource={datasource}
-        existing={existing}
-        hasError={hasError}
-        setDatasource={setDatasource}
-        setDirty={setDirty}
-      />
-      <EditSchemaOptions
-        datasource={datasource}
-        setDatasource={setDatasource}
-        setDirty={setDirty}
-      />
-    </Modal>
+        )}
+        {datasource.type && (
+          <Box>
+            <ConnectionSettings
+              datasource={datasource}
+              existing={existing}
+              hasError={hasError}
+              setDatasource={setDatasource}
+              setDirty={setDirty}
+            />
+            <EditSchemaOptions
+              datasource={datasource}
+              setDatasource={setDatasource}
+              setDirty={setDirty}
+            />
+          </Box>
+        )}
+      </Flex>
+    </ModalStandard>
   );
 };
 

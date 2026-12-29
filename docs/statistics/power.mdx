@@ -90,7 +90,7 @@ That being said, running an experiment with less than 80% power can still help y
 
 ## How do I run Bayesian power analysis?
 
-For Bayesian power analysis, you specify the prior distribution of the treatment effect (see the [Bayesian engine](/statistics/details#bayesian-engine) for guidance regarding prior selection). We then estimate Bayesian power, which is the probability that the $(1 - \alpha)$ credible interval does not contain 0.
+For Bayesian power analysis, you specify the prior distribution of the treatment effect (see the [Bayesian engine](/statistics/details#bayesian-engine) for guidance regarding prior selection). We then estimate Bayesian power, which is the probability that the $(1 - \alpha)$ credible interval does not contain 0. The power calculator sets $\alpha = 2(1 - c)$ for a chance to win threshold $c$, because a variation's chance to win exceeds $c$ exactly when its equal-tailed $(2c - 1)$ credible interval lies entirely above 0. For example, a 95% threshold uses a 90% credible interval ($\alpha = 0.1$).
 
 If your organizational default is Bayesian, then Bayesian will be your default power analysis. You can switch to and from frequentist and Bayesian power calculations by toggling "Statistics Engine" under "Settings" on the Power Results page.
 
@@ -166,7 +166,7 @@ Otherwise we would have to make assumptions about the temporal correlation of th
 
 ### Bayesian implementation
 
-For Bayesian power analysis, we let users specify the prior distribution of the treatment effect (see the [Bayesian engine](/statistics/details#bayesian-engine) for guidance regarding prior selection). We then estimate Bayesian power, which is the probability that the $(1 - \alpha)$ credible interval does not contain 0.
+For Bayesian power analysis, we let users specify the prior distribution of the treatment effect (see the [Bayesian engine](/statistics/details#bayesian-engine) for guidance regarding prior selection). We then estimate Bayesian power, which is the probability that the $(1 - \alpha)$ credible interval does not contain 0. The power calculator sets $\alpha = 2(1 - c)$ for a chance to win threshold $c$, because a variation's chance to win exceeds $c$ exactly when its equal-tailed $(2c - 1)$ credible interval lies entirely above 0. For example, a 95% threshold uses a 90% credible interval ($\alpha = 0.1$).
 
 At GrowthBook, **Bayesian power** is
 

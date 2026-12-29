@@ -114,6 +114,12 @@ const postOrganizationBody = z
         "An optional identifier that you use within your company for the organization",
       )
       .optional(),
+    ownerEmail: z
+      .string()
+      .describe(
+        "Email of an existing user to make the organization's first admin. Required with a super admin token",
+      )
+      .optional(),
   })
   .strict();
 
@@ -164,7 +170,7 @@ export const listOrganizationsValidator = {
     }),
   ),
   summary:
-    "Get all organizations (only for super admins on multi-org Enterprise Plan only)",
+    "Get all organizations (requires a super admin token on a multi-org Enterprise Plan)",
   operationId: "listOrganizations",
   tags: ["organizations"],
   method: "get" as const,
@@ -181,7 +187,7 @@ export const postOrganizationValidator = {
     })
     .strict(),
   summary:
-    "Create a single organization (only for super admins on multi-org Enterprise Plan only)",
+    "Create a single organization (requires a super admin token on a multi-org Enterprise Plan)",
   confirmation: ["settings.other"] as const,
   operationId: "postOrganization",
   tags: ["organizations"],
@@ -200,7 +206,7 @@ export const putOrganizationValidator = {
     })
     .strict(),
   summary:
-    "Edit a single organization (only for super admins on multi-org Enterprise Plan only)",
+    "Edit a single organization (requires a super admin token on a multi-org Enterprise Plan)",
   confirmation: ["settings.other"] as const,
   operationId: "putOrganization",
   tags: ["organizations"],

@@ -7,12 +7,23 @@ import {
   paginationQueryFields,
 } from "./shared";
 
-import { namedSchema } from "./openapi-helpers";
+import {
+  namedSchema,
+  retiredRiskDefault,
+  retiredRiskInput,
+} from "./openapi-helpers";
 import {
   MARKDOWN_DESCRIPTION,
   METRIC_NAME_DESCRIPTION,
   TAGS_DESCRIPTION,
 } from "./api-field-descriptions";
+
+export const legacyMetricTypeEnum = z.enum([
+  "binomial",
+  "count",
+  "duration",
+  "revenue",
+]);
 
 // Corresponds to schemas/Metric.yaml
 export const apiMetricValidator = namedSchema(
@@ -32,7 +43,7 @@ export const apiMetricValidator = namedSchema(
       datasourceId: z.string(),
       name: z.string(),
       description: z.string().max(MAX_DESCRIPTION_LENGTH),
-      type: z.enum(["binomial", "count", "duration", "revenue"]),
+      type: legacyMetricTypeEnum,
       tags: z.array(z.string()),
       projects: z.array(z.string()),
       archived: z.boolean(),
@@ -113,8 +124,8 @@ export const apiMetricValidator = namedSchema(
           .number()
           .optional()
           .meta({ deprecated: true }),
-        riskThresholdSuccess: z.coerce.number(),
-        riskThresholdDanger: z.coerce.number(),
+        riskThresholdSuccess: retiredRiskDefault(),
+        riskThresholdDanger: retiredRiskDefault(),
         minPercentChange: z.coerce.number(),
         maxPercentChange: z.coerce.number(),
         minSampleSize: z.coerce.number(),
@@ -231,11 +242,9 @@ const postMetricBody = z
       .max(MAX_DESCRIPTION_LENGTH)
       .describe(MARKDOWN_DESCRIPTION)
       .optional(),
-    type: z
-      .enum(["binomial", "count", "duration", "revenue"])
-      .describe(
-        "Type of metric. See [Metrics documentation](/app/metrics/legacy)",
-      ),
+    type: legacyMetricTypeEnum.describe(
+      "Type of metric. See [Metrics documentation](/app/metrics/legacy)",
+    ),
     tags: z.array(z.string()).describe(TAGS_DESCRIPTION).optional(),
     projects: z
       .array(z.string())
@@ -317,14 +326,14 @@ const postMetricBody = z
         conversionWindowStart: z
           .number()
           .describe(
-            "The start of a Conversion Window relative to the exposure date, in hours. This is equivalent to the [Conversion Delay](/app/metrics/legacy/#conversion-delay). <br/> Must specify both `behavior.conversionWindowStart` and `behavior.conversionWindowEnd` or neither.",
+            "The start of a Conversion Window relative to the exposure date, in hours. This is equivalent to the [Metric Delay](/app/metrics/legacy#metric-delay). <br/> Must specify both `behavior.conversionWindowStart` and `behavior.conversionWindowEnd` or neither.",
           )
           .optional()
           .meta({ deprecated: true }),
         conversionWindowEnd: z
           .number()
           .describe(
-            "The end of a [Conversion Window](/app/metrics/legacy/#conversion-window) relative to the exposure date, in hours. This is equivalent to the [Conversion Delay](/app/metrics/legacy/#conversion-delay) + Conversion Window Hours settings in the UI. In other words, if you want a 48 hour window starting after 24 hours, you would set conversionWindowStart to 24 and conversionWindowEnd to 72 (24+48). <br/> Must specify both `behavior.conversionWindowStart` and `behavior.conversionWindowEnd` or neither.",
+            "The end of a [Conversion Window](/app/metrics/legacy#metric-windows) relative to the exposure date, in hours. This is equivalent to the [Metric Delay](/app/metrics/legacy#metric-delay) + Conversion Window settings in the UI. In other words, if you want a 48 hour window starting after 24 hours, you would set conversionWindowStart to 24 and conversionWindowEnd to 72 (24+48). <br/> Must specify both `behavior.conversionWindowStart` and `behavior.conversionWindowEnd` or neither.",
           )
           .optional()
           .meta({ deprecated: true }),
@@ -356,22 +365,8 @@ const postMetricBody = z
             "Controls the bayesian prior for the metric. If omitted, organization defaults will be used.",
           )
           .optional(),
-        riskThresholdSuccess: z
-          .number()
-          .gte(0)
-          .describe(
-            "No longer used. Threshold for Risk to be considered low enough, as a proportion (e.g. put 0.0025 for 0.25%). <br/> Must be a non-negative number and must not be higher than `riskThresholdDanger`.",
-          )
-          .optional()
-          .meta({ deprecated: true }),
-        riskThresholdDanger: z
-          .number()
-          .gte(0)
-          .describe(
-            "No longer used. Threshold for Risk to be considered too high, as a proportion (e.g. put 0.0125 for 1.25%). <br/> Must be a non-negative number.",
-          )
-          .optional()
-          .meta({ deprecated: true }),
+        riskThresholdSuccess: retiredRiskInput(),
+        riskThresholdDanger: retiredRiskInput(),
         minPercentChange: z
           .number()
           .gte(0)
@@ -409,7 +404,7 @@ const postMetricBody = z
         denominatorMetricId: z
           .string()
           .describe(
-            "The metric ID for a [denominator metric for funnel and ratio metrics](/app/metrics/legacy/#denominator-ratio--funnel-metrics)",
+            "The metric ID for a [denominator metric for funnel and ratio metrics](/app/metrics/legacy#denominator-ratio-funnel-metrics)",
           )
           .optional(),
       })
@@ -480,8 +475,7 @@ const putMetricBody = z
       .max(MAX_DESCRIPTION_LENGTH)
       .describe(MARKDOWN_DESCRIPTION)
       .optional(),
-    type: z
-      .enum(["binomial", "count", "duration", "revenue"])
+    type: legacyMetricTypeEnum
       .describe(
         "Type of metric. See [Metrics documentation](/app/metrics/legacy)",
       )
@@ -567,14 +561,14 @@ const putMetricBody = z
         conversionWindowStart: z
           .number()
           .describe(
-            "The start of a Conversion Window relative to the exposure date, in hours. This is equivalent to the [Conversion Delay](/app/metrics/legacy/#conversion-delay). <br/> Must specify both `behavior.conversionWindowStart` and `behavior.conversionWindowEnd` or neither.",
+            "The start of a Conversion Window relative to the exposure date, in hours. This is equivalent to the [Metric Delay](/app/metrics/legacy#metric-delay). <br/> Must specify both `behavior.conversionWindowStart` and `behavior.conversionWindowEnd` or neither.",
           )
           .optional()
           .meta({ deprecated: true }),
         conversionWindowEnd: z
           .number()
           .describe(
-            "The end of a [Conversion Window](/app/metrics/legacy/#conversion-window) relative to the exposure date, in hours. This is equivalent to the [Conversion Delay](/app/metrics/legacy/#conversion-delay) + Conversion Window Hours settings in the UI. In other words, if you want a 48 hour window starting after 24 hours, you would set conversionWindowStart to 24 and conversionWindowEnd to 72 (24+48). <br/> Must specify both `behavior.conversionWindowStart` and `behavior.conversionWindowEnd` or neither.",
+            "The end of a [Conversion Window](/app/metrics/legacy#metric-windows) relative to the exposure date, in hours. This is equivalent to the [Metric Delay](/app/metrics/legacy#metric-delay) + Conversion Window settings in the UI. In other words, if you want a 48 hour window starting after 24 hours, you would set conversionWindowStart to 24 and conversionWindowEnd to 72 (24+48). <br/> Must specify both `behavior.conversionWindowStart` and `behavior.conversionWindowEnd` or neither.",
           )
           .optional()
           .meta({ deprecated: true }),
@@ -606,22 +600,8 @@ const putMetricBody = z
             "Controls the bayesian prior for the metric. If omitted, organization defaults will be used.",
           )
           .optional(),
-        riskThresholdSuccess: z
-          .number()
-          .gte(0)
-          .describe(
-            "No longer used. Threshold for Risk to be considered low enough, as a proportion (e.g. put 0.0025 for 0.25%). <br/> Must be a non-negative number and must not be higher than `riskThresholdDanger`.",
-          )
-          .optional()
-          .meta({ deprecated: true }),
-        riskThresholdDanger: z
-          .number()
-          .gte(0)
-          .describe(
-            "No longer used. Threshold for Risk to be considered too high, as a proportion (e.g. put 0.0125 for 1.25%). <br/> Must be a non-negative number.",
-          )
-          .optional()
-          .meta({ deprecated: true }),
+        riskThresholdSuccess: retiredRiskInput(),
+        riskThresholdDanger: retiredRiskInput(),
         minPercentChange: z
           .number()
           .gte(0)
@@ -659,7 +639,7 @@ const putMetricBody = z
         denominatorMetricId: z
           .string()
           .describe(
-            "The metric ID for a [denominator metric for funnel and ratio metrics](/app/metrics/legacy/#denominator-ratio--funnel-metrics)",
+            "The metric ID for a [denominator metric for funnel and ratio metrics](/app/metrics/legacy#denominator-ratio-funnel-metrics)",
           )
           .optional(),
       })
@@ -854,12 +834,9 @@ export const listMetricExperimentsValidator = {
           "Filter by comma-separated experiment types (feature, visualChange, redirect)",
         )
         .optional(),
-      bandits: z
-        .enum(["true", "false"])
-        .describe(
-          "When true, return only multi-armed bandits; when false, exclude them",
-        )
-        .optional(),
+      bandits: booleanQueryField.describe(
+        "When true, return only multi-armed bandits; when false, exclude them",
+      ),
       startDate: z
         .string()
         .refine((v) => !Number.isNaN(Date.parse(v)), {
@@ -903,7 +880,11 @@ export const putMetricValidator = {
   paramsSchema: idParams,
   responseSchema: z
     .object({
-      updatedId: z.string(),
+      metric: apiMetricValidator,
+      updatedId: z
+        .string()
+        .describe("Deprecated: use `metric.id`.")
+        .meta({ deprecated: true }),
     })
     .strict(),
   summary: "Update a metric",
@@ -964,3 +945,17 @@ export const getMetricUsageValidator = {
   method: "get" as const,
   path: "/usage/metrics",
 };
+
+// A Metric proposed for an event tracker's event by
+// SqlIntegration.getMetricsToCreate. Strict, because the job that creates
+// them runs as an admin: only these fields may reach it.
+export const autoMetricToCreateValidator = z
+  .object({
+    name: z.string(),
+    sql: z.string(),
+    type: z.enum(["binomial", "count"]),
+    shouldCreate: z.boolean(),
+    alreadyExists: z.boolean(),
+    userIdTypes: z.array(z.string()),
+  })
+  .strict();

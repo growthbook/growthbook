@@ -399,6 +399,7 @@ describe("rampActionFootprint detach reach", () => {
   ];
   const reach = (schedules?: ReturnType<typeof withTarget>) =>
     rampActionFootprint({
+      featureId: "f1",
       rampActions: [detach],
       liveRules,
       environmentIds: ["dev", "production"],
@@ -414,5 +415,11 @@ describe("rampActionFootprint detach reach", () => {
   it("stays on the named rule for an exact target, or with no schedule known", () => {
     expect(reach(withTarget("r1__dev"))).toEqual(["dev"]);
     expect(reach()).toEqual(["dev"]);
+  });
+
+  it("ignores another flag's target that shares the rule id", () => {
+    const [s] = withTarget("r1");
+    const foreign = { ...s, targets: [{ ...s.targets[0], entityId: "f2" }] };
+    expect(reach([foreign])).toEqual(["dev"]);
   });
 });

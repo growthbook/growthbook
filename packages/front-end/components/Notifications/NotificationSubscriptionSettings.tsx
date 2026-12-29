@@ -119,7 +119,6 @@ export default function NotificationSubscriptionSettings({
               onChange={(value) => {
                 setFilterTags(value);
               }}
-              autoFocus={false}
               prompt="All Tags"
               creatable={false}
             />

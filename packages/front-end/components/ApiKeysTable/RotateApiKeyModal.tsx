@@ -2,22 +2,27 @@ import { ReactNode, useState } from "react";
 import { Flex } from "@radix-ui/themes";
 import { ApiKeyInterface } from "shared/types/apikey";
 import {
+  hasActivePreviousKey,
   MaxLifetimeDays,
   previousKeyExpiration,
   ROTATION_GRACE_PRESET_HOURS,
   rotatedExpiration,
 } from "shared/api-key-expiration";
-import { datetimeWithZone } from "shared/dates";
+import { ago, datetimeWithZone } from "shared/dates";
 import CopyableCode from "@/components/Settings/CopyableCode";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import SelectField from "@/components/Forms/SelectField";
+import Callout from "@/ui/Callout";
 import HelperText from "@/ui/HelperText";
 import Text from "@/ui/Text";
+import Tooltip from "@/ui/Tooltip";
 
-export type RotatedApiKey = {
+// A secret as the server returns it once, on creation or rotation.
+export type IssuedApiKey = {
   key: string;
   expiresAt: string | null;
-  previousKeyExpiresAt: string | null;
+  // Only from a rotation.
+  previousKeyExpiresAt?: string | null;
 };
 
 const GRACE_LABELS: Record<number, string> = {
@@ -43,6 +48,7 @@ export function RotateApiKeyModal({
     apiKey.expiresAt,
     parseInt(gracePeriodHours),
   );
+  const stopsPrevious = hasActivePreviousKey(apiKey);
   const newExpiry = rotatedExpiration(
     apiKey.expiresAt,
     apiKey.keyIssuedAt ?? apiKey.dateCreated,
@@ -55,7 +61,13 @@ export function RotateApiKeyModal({
       open
       header={`Rotate ${apiKey.userId ? "Personal Access Token" : "API Key"}`}
       cta="Rotate"
-      ctaColor={gracePeriodHours === "0" ? "red" : "violet"}
+      ctaColor={gracePeriodHours === "0" || stopsPrevious ? "red" : "violet"}
+      // Focusing the last used time would open its tooltip over the warning.
+      onOpenAutoFocus={(e) => {
+        if (!stopsPrevious) return;
+        e.preventDefault();
+        (e.currentTarget as HTMLElement).focus();
+      }}
       close={close}
       submit={() => onRotate(parseInt(gracePeriodHours))}
     >
@@ -64,11 +76,34 @@ export function RotateApiKeyModal({
         and permissions stay the same.
       </Text>
       <Flex direction="column" gap="4">
+        {stopsPrevious && (
+          <Callout status="warning">
+            Rotating again immediately stops the previous secret, which
+            otherwise works until{" "}
+            {datetimeWithZone(apiKey.previousKeyExpiresAt as Date)}.{" "}
+            {apiKey.previousKeyLastUsed ? (
+              <>
+                It was last used{" "}
+                <Tooltip content={datetimeWithZone(apiKey.previousKeyLastUsed)}>
+                  <span
+                    tabIndex={0}
+                    aria-label={`Previous secret last used ${datetimeWithZone(apiKey.previousKeyLastUsed)}`}
+                  >
+                    {ago(apiKey.previousKeyLastUsed)}
+                  </span>
+                </Tooltip>
+                .
+              </>
+            ) : (
+              "It hasn't been used since the last rotation."
+            )}
+          </Callout>
+        )}
         <Flex direction="column">
           <SelectField
             label="Current secret stops"
             legacyLabelFormatting={false}
-            size="small"
+            size="md"
             sort={false}
             isSearchable={false}
             value={gracePeriodHours}
@@ -96,33 +131,43 @@ export function RotateApiKeyModal({
   );
 }
 
-export function RotatedApiKeyModal({
-  rotated,
+export function IssuedApiKeyModal({
+  issued,
+  isToken,
   close,
 }: {
-  rotated: RotatedApiKey;
+  issued: IssuedApiKey;
+  isToken: boolean;
   close: () => void;
 }) {
+  const rotated = issued.previousKeyExpiresAt !== undefined;
+  const noun = isToken ? "Token" : "Key";
   return (
     <ModalStandard
       trackingEventModalType=""
       open
-      header="Key Rotated"
+      header={`${noun} ${rotated ? "Rotated" : "Created"}`}
       close={close}
       closeCta="Done"
+      dismissible={false}
+      size="lg"
     >
       <Text as="p" mb="2">
-        Update your clients to use the new secret.
+        {rotated && "Update your clients to use the new secret. "}
+        Save this {noun.toLowerCase()} somewhere safe. You won&apos;t be able to
+        see it again later.
       </Text>
-      <CopyableCode value={rotated.key} />
+      <CopyableCode value={issued.key} framed />
       <Flex direction="column" gap="4" mt="4">
-        <Detail label="Previous secret stops">
-          {rotated.previousKeyExpiresAt
-            ? datetimeWithZone(rotated.previousKeyExpiresAt)
-            : "Stopped"}
-        </Detail>
-        <Detail label="Key expires">
-          {rotated.expiresAt ? datetimeWithZone(rotated.expiresAt) : "Never"}
+        {rotated && (
+          <Detail label="Previous secret stops">
+            {issued.previousKeyExpiresAt
+              ? datetimeWithZone(issued.previousKeyExpiresAt)
+              : "Stopped"}
+          </Detail>
+        )}
+        <Detail label={`${noun} expires`}>
+          {issued.expiresAt ? datetimeWithZone(issued.expiresAt) : "Never"}
         </Detail>
       </Flex>
     </ModalStandard>

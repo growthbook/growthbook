@@ -1,28 +1,29 @@
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import {
-  isManagedWarehouseUnavailable,
+  isManagedWarehouseAwaitingProvisioning,
   MANAGED_WAREHOUSE_EVENTS_TABLE,
 } from "shared/util";
 import { MANAGED_WAREHOUSE_EVENTS_FACT_TABLE_ID } from "shared/constants";
 import { InformationSchemaTablesInterface } from "shared/types/integrations";
 import { JSONColumnFields } from "shared/types/fact-table";
 import { useEffect, useMemo, useState } from "react";
-import { FaRedo, FaTable } from "react-icons/fa";
+import { PiTable } from "react-icons/pi";
 import { Box } from "@radix-ui/themes";
 import clsx from "clsx";
+import ScrollArea from "@/ui/ScrollArea";
 import ManagedWarehouseNoEventsCallout from "@/components/ManagedWarehouse/ManagedWarehouseNoEventsCallout";
 import useFullFactTable from "@/hooks/useFullFactTable";
 import { useAuth } from "@/services/auth";
-import Callout from "@/ui/Callout";
+import TruncatedText from "@/ui/TruncatedText";
 import useApi from "@/hooks/useApi";
 import LoadingSpinner from "@/components/LoadingSpinner";
-import Tooltip from "@/components/Tooltip/Tooltip";
 import Field from "@/components/Forms/Field";
 import {
   columnInsertDisabledReason,
   insertColumnIntoSelect,
 } from "@/services/schemaBrowserSql";
 import AreaWithHeader from "./AreaWithHeader";
+import SchemaPanelHeader, { SchemaRefreshButton } from "./SchemaPanelHeader";
 import {
   SchemaCopyButton,
   SchemaSqlInsertButton,
@@ -36,6 +37,7 @@ type Props = {
   canRunQueries: boolean;
   sql?: string;
   updateSqlInput?: (sql: string) => void;
+  onBack?: () => void;
 };
 
 export default function DatasourceSchema({
@@ -45,8 +47,10 @@ export default function DatasourceSchema({
   canRunQueries,
   sql = "",
   updateSqlInput,
+  onBack,
 }: Props) {
-  const managedWarehousePending = isManagedWarehouseUnavailable(datasource);
+  const managedWarehousePending =
+    isManagedWarehouseAwaitingProvisioning(datasource);
 
   const { data, mutate } = useApi<{
     table: InformationSchemaTablesInterface;
@@ -190,90 +194,61 @@ export default function DatasourceSchema({
       backgroundColor="var(--color-surface)"
       header={
         <>
-          <div className="d-flex justify-content-between px-2">
-            <label className="font-weight-bold mb-1 d-flex align-items-center">
-              <FaTable className="mr-2" />
-              {table ? (
-                <span
-                  className="px-1"
-                  style={{
-                    wordBreak: "break-word",
-                    overflowWrap: "break-word",
-                  }}
-                >
-                  {datasource.type === "growthbook_clickhouse"
-                    ? table.tableName
-                    : `${table.tableSchema}.${table.tableName}`}
-                </span>
-              ) : (
-                <LoadingSpinner />
-              )}
-            </label>
-            {table && (
-              <div className="d-flex align-items-center pl-5">
-                <label className="ml-3 mb-0">
-                  <Tooltip
-                    body={
-                      <div>
-                        <div>
-                          {`Last Updated: ${new Date(
-                            table.dateUpdated,
-                          ).toLocaleString()}`}
-                        </div>
-                        {!canRunQueries ? (
-                          <Callout status="warning" mt="2">
-                            You do not have permission to refresh this
-                            information schema.
-                          </Callout>
-                        ) : null}
-                      </div>
-                    }
-                    tipPosition="top"
-                  >
-                    <button
-                      className="btn btn-link p-0 text-secondary"
-                      disabled={fetching}
-                      onClick={async (e) => {
-                        e.preventDefault();
-                        setDateLastUpdated(table.dateUpdated);
-                        setError(null);
-                        try {
-                          await apiCall<{
-                            status: number;
-                            table?: InformationSchemaTablesInterface;
-                          }>(
-                            `/datasource/${datasource.id}/schema/table/${table.id}`,
-                            {
-                              method: "PUT",
-                            },
-                          );
-                          setFetching(true);
-                        } catch (e) {
-                          setError(e.message);
-                        }
-                      }}
-                    >
-                      {fetching ? <LoadingSpinner /> : <FaRedo />}
-                    </button>
-                  </Tooltip>
-                </label>
-              </div>
-            )}
-          </div>
-          <Box mt="1">
+          <SchemaPanelHeader
+            icon={<PiTable className={actionStyles.icon} />}
+            onBack={onBack}
+            title={
+              datasource.type === "growthbook_clickhouse"
+                ? table.tableName
+                : `${table.tableSchema}.${table.tableName}`
+            }
+            actions={
+              <SchemaRefreshButton
+                label="Refresh columns"
+                dateUpdated={table.dateUpdated}
+                blockedReason={
+                  canRunQueries
+                    ? undefined
+                    : "You do not have permission to refresh this information schema."
+                }
+                fetching={fetching}
+                onClick={async () => {
+                  setDateLastUpdated(table.dateUpdated);
+                  setError(null);
+                  try {
+                    await apiCall<{
+                      status: number;
+                      table?: InformationSchemaTablesInterface;
+                    }>(
+                      `/datasource/${datasource.id}/schema/table/${table.id}`,
+                      {
+                        method: "PUT",
+                      },
+                    );
+                    setFetching(true);
+                  } catch (e) {
+                    setError(e.message);
+                  }
+                }}
+              />
+            }
+          />
+          <Box mt="2">
             <Field
               size="legacy"
+              containerStyle={{ marginBottom: 0 }}
               type="search"
               value={columnFilter}
               onChange={(e) => setColumnFilter(e.target.value)}
               placeholder="Filter columns..."
-              autoFocus
+              // A drill-in is a phone, where focus would open the keyboard.
+              autoFocus={!onBack}
             />
           </Box>
         </>
       }
     >
-      <div style={{ overflow: "auto", height: "100%" }}>
+      <ScrollArea direction="both" style={{ height: "100%" }}>
         <table className={clsx("table", "table-sm", actionStyles.columnTable)}>
           <tbody>
             {filteredColumns.length > 0 ? (
@@ -290,25 +265,31 @@ export default function DatasourceSchema({
                     <tr key={`${table.tableName}:${column.columnName}:${i}`}>
                       <td className="pl-3">
                         <div className={actionStyles.row}>
+                          {column.jsonField ? (
+                            <Box pl="4" minWidth="0">
+                              <TruncatedText
+                                text={column.columnName}
+                                color="text-low"
+                              />
+                            </Box>
+                          ) : (
+                            <TruncatedText text={column.columnName} />
+                          )}
                           <span
                             className={clsx(
-                              actionStyles.label,
-                              column.jsonField && "text-muted",
+                              actionStyles.actions,
+                              actionStyles.actionsEnd,
                             )}
-                            style={
-                              column.jsonField ? { paddingLeft: 16 } : undefined
-                            }
                           >
-                            {column.columnName}
-                          </span>
-                          <span className={actionStyles.actions}>
                             <SchemaCopyButton
                               value={column.columnName}
                               tooltip="Copy column name"
+                              ariaLabel={`Copy column name ${column.columnName}`}
                             />
                             {updateSqlInput && !column.jsonField ? (
                               <SchemaSqlInsertButton
                                 tooltip="Add to SELECT"
+                                ariaLabel={`Add ${column.columnName} to SELECT`}
                                 disabled={!!insertDisabledReason}
                                 disabledTooltip={
                                   insertDisabledReason ?? undefined
@@ -343,7 +324,7 @@ export default function DatasourceSchema({
             )}
           </tbody>
         </table>
-      </div>
+      </ScrollArea>
     </AreaWithHeader>
   );
 }

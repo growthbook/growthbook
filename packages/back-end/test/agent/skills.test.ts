@@ -113,28 +113,6 @@ describe("agent skills loader", () => {
     }
   });
 
-  it("loads in-repo local skills without assembling", () => {
-    const localSkillsDir = join(
-      __dirname,
-      "..",
-      "..",
-      "src",
-      "agent",
-      "skills-local",
-    );
-    const { summaries, skills } = _loadSkillsFromDirectory(localSkillsDir);
-
-    expect(summaries).toContainEqual(
-      expect.objectContaining({
-        name: "growthbook-docs",
-        description: expect.any(String),
-      }),
-    );
-    expect(skills.get("growthbook-docs")?.body).toContain(
-      "GrowthBook documentation",
-    );
-  });
-
   it("reads multi-line YAML descriptions and tolerates invalid YAML", () => {
     const root = mkdtempSync(join(tmpdir(), "agent-skills-"));
     writeFixtureFile(

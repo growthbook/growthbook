@@ -8,7 +8,7 @@ import SaveToDashboardModal, {
 } from "@/enterprise/components/ProductAnalytics/SaveToDashboardModal";
 import PaidFeatureBadge from "@/components/GetStarted/PaidFeatureBadge";
 import ShareUrlPopover from "@/ui/ShareUrlPopover";
-import Tooltip from "@/components/Tooltip/Tooltip";
+import Tooltip from "@/ui/Tooltip";
 import Button from "@/ui/Button";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
@@ -78,29 +78,38 @@ export default function ExplorerPageActions() {
       <Flex align="center" gap="2">
         {canSaveToDashboard(draftExploreState.type) ? (
           <Tooltip
-            body={saveToDashboardDisabledReason || ""}
-            shouldDisplay={!!saveToDashboardDisabledReason}
+            content={saveToDashboardDisabledReason}
+            enabled={!!saveToDashboardDisabledReason}
           >
-            <Button
-              size="md"
-              disabled={!!saveToDashboardDisabledReason}
-              onClick={() => {
-                if (!hasDashboardsFeature) {
-                  setShowUpgradeModal(true);
-                } else {
-                  setShowSaveToDashboardModal(true);
+            {/* A disabled button takes no focus and fires no hover events, so
+                the tooltip sits on this span, which is focusable while the
+                button is disabled. */}
+            <span tabIndex={saveToDashboardDisabledReason ? 0 : undefined}>
+              <Button
+                size="md"
+                // The badge renders nothing when the feature is available, but a
+                // non-null icon still takes a gap slot and pushes the label over.
+                icon={
+                  hasDashboardsFeature ? undefined : (
+                    <PaidFeatureBadge
+                      commercialFeature="product-analytics-dashboards"
+                      useTip={false}
+                      inheritColor
+                    />
+                  )
                 }
-              }}
-            >
-              <Flex align="center" justify="center" gap="2">
-                <PaidFeatureBadge
-                  commercialFeature="product-analytics-dashboards"
-                  useTip={false}
-                  inheritColor
-                />
-                Save to Dashboard
-              </Flex>
-            </Button>
+                disabled={!!saveToDashboardDisabledReason}
+                onClick={() => {
+                  if (!hasDashboardsFeature) {
+                    setShowUpgradeModal(true);
+                  } else {
+                    setShowSaveToDashboardModal(true);
+                  }
+                }}
+              >
+                Save to dashboard
+              </Button>
+            </span>
           </Tooltip>
         ) : null}
         <ShareUrlPopover

@@ -3,8 +3,7 @@ import type { ApiAggregatedTableRefreshTrigger } from "shared/validators";
 import { FactTableInterface } from "shared/types/fact-table";
 import { QueryStatus } from "shared/types/query";
 import { dateOnly, timestamp } from "shared/dates";
-import { Flex, IconButton } from "@radix-ui/themes";
-import { BsThreeDotsVertical } from "react-icons/bs";
+import { Flex } from "@radix-ui/themes";
 import Frame from "@/ui/Frame";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
@@ -20,7 +19,16 @@ import {
   DropdownMenu,
   DropdownMenuGroup,
   DropdownMenuItem,
+  ROW_MENU_COLUMN_WIDTH,
+  RowMenuTrigger,
 } from "@/ui/DropdownMenu";
+import Table, {
+  TableBody,
+  TableCell,
+  TableColumnHeader,
+  TableHeader,
+  TableRow,
+} from "@/ui/Table";
 import { useUser } from "@/services/UserContext";
 import { useAuth } from "@/services/auth";
 import useApi from "@/hooks/useApi";
@@ -305,21 +313,23 @@ function ManageRefreshModal({
               No runs yet for this identifier type.
             </Text>
           ) : (
-            <table className="table appbox gbtable mb-0">
-              <thead>
-                <tr>
-                  <th>Run</th>
-                  <th>Mode</th>
-                  <th>Status</th>
-                  <th style={{ width: 1 }} />
-                </tr>
-              </thead>
-              <tbody>
+            <Table variant="list" stickyHeader={false} roundedCorners>
+              <TableHeader>
+                <TableRow>
+                  <TableColumnHeader>Run</TableColumnHeader>
+                  <TableColumnHeader>Mode</TableColumnHeader>
+                  <TableColumnHeader>Status</TableColumnHeader>
+                  <TableColumnHeader style={{ width: 1 }} />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {runs.map((r) => (
-                  <tr key={r.id}>
-                    <td>{formatTimestamp(r.runStarted ?? r.dateCreated)}</td>
-                    <td>{r.mode}</td>
-                    <td>
+                  <TableRow key={r.id} align="start">
+                    <TableCell>
+                      {formatTimestamp(r.runStarted ?? r.dateCreated)}
+                    </TableCell>
+                    <TableCell>{r.mode}</TableCell>
+                    <TableCell>
                       <Tooltip enabled={!!r.error} content={r.error}>
                         <Badge
                           color={runStatusColor[r.status]}
@@ -327,8 +337,8 @@ function ManageRefreshModal({
                           variant="soft"
                         />
                       </Tooltip>
-                    </td>
-                    <td>
+                    </TableCell>
+                    <TableCell>
                       {r.queryIds.length > 0 ? (
                         <Button
                           variant="ghost"
@@ -341,11 +351,11 @@ function ManageRefreshModal({
                           No queries
                         </Text>
                       )}
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           )}
         </Modal.Body>
         <Modal.Footer justify="end">
@@ -426,26 +436,33 @@ export default function AggregatedFactTablesCard({ factTable }: Props) {
         used to speed up CUPED.
       </Text>
 
-      <table className="table appbox gbtable mt-2 mb-0">
-        <thead>
-          <tr>
-            <th>Identifier type</th>
-            <th>Status</th>
-            <th>First event date</th>
-            <th>Last event date</th>
-            <th>Last found timestamp</th>
-            <th>Last updated</th>
-            <th>Next scheduled update</th>
-            <th style={{ width: 30 }} />
-          </tr>
-        </thead>
-        <tbody>
+      <Table
+        variant="list"
+        stickyHeader={false}
+        roundedCorners
+        scrollX
+        stickyLastColumn
+        mt="2"
+      >
+        <TableHeader>
+          <TableRow>
+            <TableColumnHeader>Identifier type</TableColumnHeader>
+            <TableColumnHeader>Status</TableColumnHeader>
+            <TableColumnHeader>First event date</TableColumnHeader>
+            <TableColumnHeader>Last event date</TableColumnHeader>
+            <TableColumnHeader>Last found timestamp</TableColumnHeader>
+            <TableColumnHeader>Last updated</TableColumnHeader>
+            <TableColumnHeader>Next scheduled update</TableColumnHeader>
+            <TableColumnHeader style={{ width: ROW_MENU_COLUMN_WIDTH }} />
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {rows.map((row) => (
-            <tr key={row.idType}>
-              <td>
+            <TableRow key={row.idType} align="start">
+              <TableCell>
                 <Text weight="medium">{row.idType}</Text>
-              </td>
-              <td>
+              </TableCell>
+              <TableCell>
                 <Tooltip
                   enabled={row.status === "error" && !!row.lastError}
                   content={row.lastError}
@@ -470,30 +487,23 @@ export default function AggregatedFactTablesCard({ factTable }: Props) {
                     </span>
                   </Tooltip>
                 )}
-              </td>
-              <td>{formatDay(row.firstEventDate)}</td>
-              <td>{formatDay(row.lastEventDate)}</td>
-              <td>{formatTimestamp(row.lastMaxTimestamp)}</td>
-              <td>{formatTimestamp(row.dateUpdated)}</td>
-              <td>
+              </TableCell>
+              <TableCell>{formatDay(row.firstEventDate)}</TableCell>
+              <TableCell>{formatDay(row.lastEventDate)}</TableCell>
+              <TableCell>{formatTimestamp(row.lastMaxTimestamp)}</TableCell>
+              <TableCell>{formatTimestamp(row.dateUpdated)}</TableCell>
+              <TableCell>
                 {row.status === "running"
                   ? "—"
                   : formatTimestamp(nextScheduledUpdate)}
-              </td>
-              <td>
+              </TableCell>
+              <TableCell justify="end" style={{ width: ROW_MENU_COLUMN_WIDTH }}>
                 <DropdownMenu
                   trigger={
-                    <IconButton
-                      variant="ghost"
-                      color="gray"
-                      radius="full"
-                      size="2"
-                      highContrast
-                    >
-                      <BsThreeDotsVertical size={16} />
-                    </IconButton>
+                    <RowMenuTrigger label={`Actions for ${row.idType}`} />
                   }
                   menuPlacement="end"
+                  variant="soft"
                 >
                   <DropdownMenuGroup>
                     <DropdownMenuItem
@@ -509,11 +519,11 @@ export default function AggregatedFactTablesCard({ factTable }: Props) {
                     </DropdownMenuItem>
                   </DropdownMenuGroup>
                 </DropdownMenu>
-              </td>
-            </tr>
+              </TableCell>
+            </TableRow>
           ))}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
 
       {manageStatus && (
         <ManageRefreshModal

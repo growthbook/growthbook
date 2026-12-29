@@ -1,16 +1,17 @@
-import { Flex } from "@radix-ui/themes";
+import { Fragment } from "react";
 import { FunnelSettings } from "shared/types/fact-table";
 import { useDefinitions } from "@/services/DefinitionsContext";
-import Frame from "@/ui/Frame";
-import Heading from "@/ui/Heading";
-import Metadata from "@/ui/Metadata";
-import DataList from "@/ui/DataList";
+import Text from "@/ui/Text";
+import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import FactTableLink from "@/components/FactTables/MetricEditor/FactTableLink";
-import FilterSummary from "@/components/FactTables/MetricEditor/FilterSummary";
+import RowFilterRow from "@/components/FactTables/MetricEditor/RowFilterRow";
+import { PartCard } from "@/components/FactTables/MetricEditor/cardLayout";
+import {
+  conversionWindowText,
+  FunnelStepGap,
+  FunnelStepTitle,
+} from "@/components/FactTables/MetricEditor/funnelStepParts";
 
-// Read-only Funnel steps, ported from [fmid].tsx's FunnelStepsDisplay -
-// FunnelStepsInput itself has no read-only mode, so this is a separate
-// renderer, not a disabled version of the input.
 export default function FunnelStepsDisplay({
   funnelSettings,
 }: {
@@ -19,51 +20,48 @@ export default function FunnelStepsDisplay({
   const { getFactTableById } = useDefinitions();
 
   return (
-    <Flex direction="column" gap="2">
-      <Heading as="h4" size="sm" mb="1">
-        Funnel Steps
-      </Heading>
+    <>
       {funnelSettings.steps.map((step, i) => {
-        const items = [
-          {
-            label: "Fact table",
-            value: <FactTableLink id={step.factTableId} />,
-          },
-        ];
-        const conversionWindowValue = step.conversionWindow
-          ? i === 0
-            ? `Within ${step.conversionWindow.value} ${step.conversionWindow.unit} of exposure`
-            : `Within ${step.conversionWindow.value} ${step.conversionWindow.unit} of the nearest required prior step`
-          : null;
-        const hasMetadata = !!conversionWindowValue || !!step.optional;
+        const window = conversionWindowText(step, i);
         return (
-          <Frame key={i} p="3" mb="0">
-            <Heading
-              as="h4"
-              size="sm"
-              mb="2"
-            >{`Step ${i + 1}: ${step.name}`}</Heading>
-            <DataList data={items} maxColumns={1} mb="4" />
-            <FilterSummary
-              rowFilters={step.rowFilters || []}
-              factTable={getFactTableById(step.factTableId)}
-            />
-            {hasMetadata ? (
-              <Flex gap="4" align="center" wrap="wrap" mt="2">
-                {conversionWindowValue ? (
-                  <Metadata
-                    label="Conversion window"
-                    value={conversionWindowValue}
-                  />
-                ) : null}
-                {step.optional ? (
-                  <Metadata label="Optional" value="Yes" />
-                ) : null}
-              </Flex>
-            ) : null}
-          </Frame>
+          <Fragment key={i}>
+            {i > 0 && <FunnelStepGap />}
+            <PartCard
+              label={i === 0 ? "Steps" : null}
+              title={
+                <FunnelStepTitle
+                  index={i}
+                  name={
+                    <Text weight="semibold" color="text-high">
+                      {step.name || `Step ${i + 1}`}
+                    </Text>
+                  }
+                />
+              }
+            >
+              <SetupFieldRow label="Fact table" content="text">
+                <FactTableLink id={step.factTableId} />
+              </SetupFieldRow>
+              <RowFilterRow
+                value={step.rowFilters || []}
+                onChange={() => {}}
+                factTable={getFactTableById(step.factTableId) ?? null}
+                canEdit={false}
+              />
+              {window ? (
+                <SetupFieldRow label="Conversion window" content="text">
+                  <Text>{window}</Text>
+                </SetupFieldRow>
+              ) : null}
+              {step.optional ? (
+                <SetupFieldRow label="Optional" content="text">
+                  <Text>Users can skip this step</Text>
+                </SetupFieldRow>
+              ) : null}
+            </PartCard>
+          </Fragment>
         );
       })}
-    </Flex>
+    </>
   );
 }

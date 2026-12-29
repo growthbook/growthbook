@@ -31,6 +31,21 @@ describe("isAnalysisAllowed", () => {
     ).toBe(true);
   });
 
+  it("allows a combo that names its dimensions in the other order", () => {
+    expect(
+      isAnalysisAllowed(
+        {
+          ...baseSnapshotSettings,
+          dimensions: [{ id: "combo:dim_plan::exp:region" }],
+        },
+        {
+          ...baseAnalysisSettings,
+          dimensions: ["combo:exp:region::dim_plan"],
+        },
+      ),
+    ).toBe(true);
+  });
+
   it("rejects dimensions that were not computed by the snapshot", () => {
     expect(
       isAnalysisAllowed(baseSnapshotSettings, {

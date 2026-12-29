@@ -6,12 +6,14 @@ import {
 import { useForm } from "react-hook-form";
 import cloneDeep from "lodash/cloneDeep";
 import uniqId from "uniqid";
-import { FaExternalLinkAlt } from "react-icons/fa";
+import { Box, Flex } from "@radix-ui/themes";
 import { TestQueryRow } from "shared/types/integrations";
 import Code from "@/components/SyntaxHighlighting/Code";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 import EditSqlModal from "@/components/SchemaBrowser/EditSqlModal";
 import Callout from "@/ui/Callout";
+import EditSqlButton from "@/components/SchemaBrowser/EditSqlButton";
 
 type FeatureEvaluationQueryProps = {
   featureUsageQuery?: FeatureUsageQuery;
@@ -46,7 +48,7 @@ export const FeatureEvaluationQueryModal: FC<FeatureEvaluationQueryProps> = ({
 
   const userEnteredQuery = form.watch("query");
 
-  const handleSubmit = form.handleSubmit(async (value) => {
+  const handleSubmit = validatedSubmit(form, async (value) => {
     await onSave(value);
 
     form.reset({
@@ -99,7 +101,7 @@ export const FeatureEvaluationQueryModal: FC<FeatureEvaluationQueryProps> = ({
         />
       )}
 
-      <Modal
+      <ModalStandard
         trackingEventModalType=""
         open={true}
         submit={handleSubmit}
@@ -109,44 +111,23 @@ export const FeatureEvaluationQueryModal: FC<FeatureEvaluationQueryProps> = ({
         cta="Save"
         ctaEnabled={saveEnabled}
       >
-        <div className="my-2 ml-3 mr-3">
-          <div className="row">
-            <div className="col-12">
-              <div className="form-group">
-                <label className="mr-5">Query</label>
-                {userEnteredQuery === defaultQuery && (
-                  <Callout status="info">
-                    The prefilled query below may require editing to fit your
-                    data structure.
-                  </Callout>
-                )}
-                {userEnteredQuery && (
-                  <Code
-                    language="sql"
-                    code={userEnteredQuery}
-                    expandable={true}
-                  />
-                )}
-                <div>
-                  <button
-                    className="btn btn-primary mt-2"
-                    type="button"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      setUiMode("sql");
-                    }}
-                  >
-                    <div className="d-flex align-items-center">
-                      Customize SQL
-                      <FaExternalLinkAlt className="ml-2" />
-                    </div>
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </Modal>
+        <Box>
+          <Flex direction="column" gap="3">
+            {userEnteredQuery === defaultQuery && (
+              <Callout status="info">
+                The prefilled query below may require editing to fit your data
+                structure.
+              </Callout>
+            )}
+            {userEnteredQuery && (
+              <Code language="sql" code={userEnteredQuery} expandable={true} />
+            )}
+            <Box>
+              <EditSqlButton onClick={() => setUiMode("sql")} />
+            </Box>
+          </Flex>
+        </Box>
+      </ModalStandard>
     </>
   );
 };

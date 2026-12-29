@@ -1,11 +1,22 @@
 import { useEffect, useState } from "react";
-import { Box, Card } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import { CappingType } from "shared/types/fact-table";
 import SelectField from "@/components/Forms/SelectField";
 import Field from "@/components/Forms/Field";
 import Checkbox from "@/ui/Checkbox";
+import Text from "@/ui/Text";
+import TextField from "@/ui/TextField";
+import { Select, SelectItem } from "@/ui/Select";
+import { useUnsavedChanges } from "@/components/FactTables/MetricEditor/metricChanges";
+import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
+import {
+  HALF_WIDTH,
+  FIELD_WIDTH,
+} from "@/components/FactTables/MetricEditor/cardLayout";
 
 type CappingMode = "" | "absolute" | "percentile";
+// A select option can't have an empty value.
+const NO_CAP = "none";
 
 type TailSettings = {
   type?: CappingType;
@@ -197,7 +208,7 @@ function getTailValueHelpText({
  * so the two tails can use different types (e.g. absolute-0 floor + percentile
  * ceiling).
  */
-function FactCappingTailEditor({
+export function FactCappingTailEditor({
   form,
   path,
   isLower,
@@ -218,6 +229,7 @@ function FactCappingTailEditor({
 }) {
   const settings = form.watch(path) as TailSettings;
   const mode = getCappingMode(settings ?? {});
+  const changed = useUnsavedChanges();
 
   const cappingOptions = [
     { value: "", label: "No" },
@@ -303,46 +315,62 @@ function FactCappingTailEditor({
     ? "Lower-tail winsorization: raise extreme low aggregated user values."
     : "Upper-tail winsorization: limit extreme high aggregated user values.";
 
+  const rowLabel = isLower ? "Cap low values" : "Cap high values";
+
   return (
-    <Box mb="3">
-      <SelectField
-        label={isLower ? "Cap low values" : "Cap high values"}
-        value={mode}
-        onChange={(v: CappingMode) => {
-          setCappingMode(v);
-        }}
-        sort={false}
-        options={cappingOptions}
-        helpText={selectHelpText}
-      />
-      {mode ? (
-        <Card>
-          <Field
-            label={label}
-            type="number"
-            step="any"
-            // Lower absolute floors may be zero or negative, so no min there.
-            min={mode === "percentile" ? "0" : isLower ? undefined : "0"}
-            max={mode === "percentile" ? "1" : undefined}
-            placeholder="None"
-            value={displayValue}
-            onFocus={() => {
-              setFocused(true);
-              setDraft(hasValue ? String(rawValue) : "");
-            }}
-            onBlur={(e) => {
-              flushInput(e.target.value);
-              setFocused(false);
-            }}
-            onChange={(e) => {
-              setDraft(e.target.value);
-              flushInput(e.target.value);
-            }}
-            helpText={valueHelpText}
-          />
+    <SetupFieldRow
+      label={rowLabel}
+      tooltip={selectHelpText}
+      content="field"
+      changed={changed(path)}
+    >
+      <Flex direction="column" gap="1">
+        <Flex align="center" gap="3" wrap="wrap">
+          <Box width={FIELD_WIDTH}>
+            <Select
+              aria-label={rowLabel}
+              value={mode || NO_CAP}
+              setValue={(v) =>
+                setCappingMode(v === NO_CAP ? "" : (v as CappingMode))
+              }
+            >
+              {cappingOptions.map((o) => (
+                <SelectItem key={o.value} value={o.value || NO_CAP}>
+                  {o.label}
+                </SelectItem>
+              ))}
+            </Select>
+          </Box>
+          {mode ? (
+            <Box width={HALF_WIDTH}>
+              <TextField
+                aria-label={label}
+                type="number"
+                step="any"
+                // Lower absolute floors may be zero or negative, so no min there.
+                min={mode === "percentile" ? "0" : isLower ? undefined : "0"}
+                max={mode === "percentile" ? "1" : undefined}
+                placeholder="None"
+                value={displayValue}
+                onFocus={() => {
+                  setFocused(true);
+                  setDraft(hasValue ? String(rawValue) : "");
+                }}
+                onBlur={(e) => {
+                  flushInput(e.target.value);
+                  setFocused(false);
+                }}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  flushInput(e.target.value);
+                }}
+              />
+            </Box>
+          ) : null}
           {mode === "percentile" ? (
             <Checkbox
               label="Ignore zeros"
+              weight="regular"
               value={settings?.ignoreZeros ?? false}
               setValue={(v) => {
                 form.setValue(path, {
@@ -354,9 +382,14 @@ function FactCappingTailEditor({
               id={`cappingIgnoreZeros${idSuffix}`}
             />
           ) : null}
-        </Card>
-      ) : null}
-    </Box>
+        </Flex>
+        {mode ? (
+          <Text size="sm" color="text-mid">
+            {valueHelpText}
+          </Text>
+        ) : null}
+      </Flex>
+    </SetupFieldRow>
   );
 }
 
@@ -375,7 +408,7 @@ function FactMetricCappingSettingsFormContent({
   metricType: string;
 }) {
   return (
-    <div className="form-group">
+    <>
       <FactCappingTailEditor
         form={form}
         path="cappingSettings"
@@ -392,7 +425,7 @@ function FactMetricCappingSettingsFormContent({
         datasourceType={datasourceType}
         idSuffix="Lower"
       />
-    </div>
+    </>
   );
 }
 

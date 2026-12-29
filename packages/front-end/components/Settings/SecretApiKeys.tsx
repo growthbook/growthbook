@@ -1,14 +1,17 @@
 import React, { FC, ReactNode, useCallback, useMemo, useState } from "react";
-import { Flex } from "@radix-ui/themes";
-import { ApiKeyInterface, SecretApiKey } from "shared/types/apikey";
+import { ApiKeyInterface } from "shared/types/apikey";
 import { useAuth } from "@/services/auth";
 import { ApiKeysTable } from "@/components/ApiKeysTable/ApiKeysTable";
-import { RotatedApiKey } from "@/components/ApiKeysTable/RotateApiKeyModal";
+import {
+  IssuedApiKey,
+  IssuedApiKeyModal,
+} from "@/components/ApiKeysTable/RotateApiKeyModal";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import Button from "@/ui/Button";
 import Link from "@/ui/Link";
 import HistoryTable from "@/components/HistoryTable";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { SettingsPageHeader } from "@/components/Layout/SettingsPage";
 import ApiKeysModal from "./ApiKeysModal";
 
 // `children` renders between the intro and the key list, for controls that
@@ -22,6 +25,7 @@ const SecretApiKeys: FC<{
   const [open, setOpen] = useState(false);
   const [editingKey, setEditingKey] = useState<ApiKeyInterface | null>(null);
   const [copyFrom, setCopyFrom] = useState<ApiKeyInterface | null>(null);
+  const [issued, setIssued] = useState<IssuedApiKey | null>(null);
   const [auditLog, setAuditLog] = useState<{
     keyId?: string;
     keyName?: string;
@@ -38,22 +42,12 @@ const SecretApiKeys: FC<{
     [keys],
   );
 
-  const onReveal = useCallback(
-    (keyId: string | undefined) => async (): Promise<string> => {
-      if (!keyId) return "";
-
-      const res = await apiCall<{ key: SecretApiKey }>(`/keys/reveal`, {
-        method: "POST",
-        body: JSON.stringify({
-          id: keyId,
-        }),
-      });
-      if (!res.key.key) {
-        throw new Error("Could not load the secret key");
-      }
-      return res.key.key;
+  const onCreate = useCallback(
+    (created?: IssuedApiKey) => {
+      if (created) setIssued(created);
+      mutate();
     },
-    [apiCall],
+    [mutate],
   );
 
   const onDelete = useCallback(
@@ -84,13 +78,19 @@ const SecretApiKeys: FC<{
   );
 
   const onRotate = useCallback(
-    async (keyId: string, gracePeriodHours: number) => {
-      const res = await apiCall<RotatedApiKey>(`/keys/${keyId}/rotate`, {
-        method: "POST",
-        body: JSON.stringify({ gracePeriodHours }),
-      });
-      mutate();
-      return res;
+    async (key: ApiKeyInterface, gracePeriodHours: number) => {
+      try {
+        return await apiCall<IssuedApiKey>(`/keys/${key.id}/rotate`, {
+          method: "POST",
+          body: JSON.stringify({
+            gracePeriodHours,
+            knownPreviousKeyExpiresAt: key.previousKeyExpiresAt,
+          }),
+        });
+      } finally {
+        // A failed request may still have rotated the key.
+        mutate();
+      }
     },
     [apiCall, mutate],
   );
@@ -108,8 +108,16 @@ const SecretApiKeys: FC<{
       {open && canCreateKeys && (
         <ApiKeysModal
           close={() => setOpen(false)}
-          onCreate={mutate}
+          onCreate={onCreate}
           personalAccessToken={false}
+        />
+      )}
+
+      {issued && (
+        <IssuedApiKeyModal
+          issued={issued}
+          isToken={false}
+          close={() => setIssued(null)}
         />
       )}
 
@@ -128,7 +136,7 @@ const SecretApiKeys: FC<{
       {copyFrom && canCreateKeys && (
         <ApiKeysModal
           close={() => setCopyFrom(null)}
-          onCreate={mutate}
+          onCreate={onCreate}
           personalAccessToken={false}
           copyFrom={copyFrom}
           onDeleteCopySource={
@@ -138,23 +146,26 @@ const SecretApiKeys: FC<{
       )}
 
       <div>
-        <Flex align="center" justify="between">
-          <h1>Secret API Keys</h1>
-          {canViewAuditLog && (
-            <Link onClick={() => setAuditLog({})}>Audit logs</Link>
-          )}
-        </Flex>
-        <p className="text-gray">
-          Secret keys have access to your organization. They{" "}
-          <strong>must not be exposed to users</strong>.
-        </p>
+        <SettingsPageHeader
+          title="Secret API Keys"
+          description={
+            <>
+              Secret keys have access to your organization. They{" "}
+              <strong>must not be exposed to users</strong>.
+            </>
+          }
+          actions={
+            canViewAuditLog && (
+              <Link onClick={() => setAuditLog({})}>Audit logs</Link>
+            )
+          }
+        />
         {children}
         {organizationSecretKeys.length > 0 && (
           <ApiKeysTable
             onDelete={onDelete}
             keys={organizationSecretKeys}
             canDeleteKeys={canDeleteKeys}
-            onReveal={onReveal}
             onToggleDisabled={
               canDeleteKeys || canEditKeys ? onToggleDisabled : undefined
             }

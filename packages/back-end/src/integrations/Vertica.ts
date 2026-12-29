@@ -7,7 +7,10 @@ import {
 } from "shared/types/integrations";
 import { PostgresConnectionParams } from "shared/types/integrations/postgres";
 import { formatInformationSchema } from "back-end/src/util/informationSchemas";
-import { decryptDataSourceParams } from "back-end/src/services/datasource";
+import {
+  decryptDataSourceParams,
+  getServerCertCheck,
+} from "back-end/src/services/datasource";
 import { runPostgresQuery } from "back-end/src/services/postgres";
 import SqlIntegration from "./SqlIntegration";
 
@@ -15,6 +18,7 @@ export default class Vertica extends SqlIntegration {
   params!: PostgresConnectionParams;
   requiresDatabase = true;
   requiresSchema = false;
+  protected unquotedNameCharacters = "$";
   setParams(encryptedParams: string) {
     this.params =
       decryptDataSourceParams<PostgresConnectionParams>(encryptedParams);
@@ -27,15 +31,19 @@ export default class Vertica extends SqlIntegration {
   }
   // Vertica OIDs differ from Postgres, so leave column types undetected.
   runQuery(sql: string): Promise<QueryResponse> {
-    return runPostgresQuery(this.params, sql);
+    return runPostgresQuery(
+      this.params,
+      sql,
+      [],
+      undefined,
+      getServerCertCheck(this.datasource),
+    );
   }
   getDefaultDatabase(): string {
     return this.params.database;
   }
 
-  getInformationSchemaTable(schema?: string, database?: string): string {
-    return this.generateTablePath("v_catalog.columns", schema, database);
-  }
+  protected informationSchemaTablePath = "v_catalog.columns";
   getInformationSchemaWhereClause(): string {
     return "table_schema NOT IN ('v_catalog', 'v_monitor', 'v_license') AND NOT is_system_table";
   }

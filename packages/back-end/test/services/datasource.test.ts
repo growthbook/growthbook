@@ -1,5 +1,11 @@
-import { testQueryValidity } from "back-end/src/services/datasource";
+import { DataSourceInterface } from "shared/types/datasource";
+import {
+  runFreeFormQuery,
+  testQueryValidity,
+} from "back-end/src/services/datasource";
+import BigQuery from "back-end/src/integrations/BigQuery";
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
+import { ReqContext } from "back-end/types/request";
 
 // @ts-expect-error - we are not testing all the properties of the integration
 const mockDataSourceIntegration: SourceIntegrationInterface = {
@@ -362,5 +368,63 @@ describe("testQueryValidity", () => {
       "exposureQueryValidation",
       null,
     );
+  });
+});
+
+describe("runFreeFormQuery", () => {
+  const context = {
+    org: { id: "org_1", settings: {} },
+    permissions: { canRunSqlExplorerQueries: () => true },
+  } as unknown as ReqContext;
+  const datasource = {
+    id: "ds_1",
+    organization: "org_1",
+    type: "bigquery",
+    params: "",
+    settings: {},
+    projects: [],
+  } as unknown as DataSourceInterface;
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it("reports a query that isn't read-only as a failed query, without running it", async () => {
+    const runQuery = jest
+      .spyOn(BigQuery.prototype, "runQuery")
+      .mockResolvedValue({ rows: [{ n: 1 }] });
+
+    const refused = await runFreeFormQuery(
+      context,
+      datasource,
+      "SELECT 1 AS n INTO t",
+    );
+    expect(refused.error).toContain("INTO");
+    expect(refused.results).toBeUndefined();
+    expect(runQuery).not.toHaveBeenCalled();
+
+    for (const sql of ["SELECT 1 AS n", "SHOW TABLES"]) {
+      const ran = await runFreeFormQuery(context, datasource, sql);
+      expect(ran.error).toBeUndefined();
+      expect(ran.results).toEqual([{ n: 1 }]);
+    }
+    expect(runQuery).toHaveBeenCalledTimes(2);
+  });
+
+  it("checks the query it sends, not only the one it was given", async () => {
+    const runQuery = jest
+      .spyOn(BigQuery.prototype, "runQuery")
+      .mockResolvedValue({ rows: [{ n: 1 }] });
+    jest
+      .spyOn(BigQuery.prototype, "getFreeFormQuery")
+      .mockReturnValueOnce("SELECT 1 AS n INTO t");
+
+    const { error } = await runFreeFormQuery(
+      context,
+      datasource,
+      "SELECT 1 AS n",
+    );
+    expect(error).toContain("INTO");
+    expect(runQuery).not.toHaveBeenCalled();
   });
 });

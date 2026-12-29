@@ -1,9 +1,11 @@
 import { FC } from "react";
 import { IdeaInterface } from "shared/types/idea";
 import { useForm } from "react-hook-form";
+import { Flex } from "@radix-ui/themes";
 import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 import TagsInput from "@/components/Tags/TagsInput";
 import Field from "@/components/Forms/Field";
 import SelectField from "@/components/Forms/SelectField";
@@ -26,7 +28,7 @@ const IdeaForm: FC<{
   const edit = !!idea.id;
 
   const { apiCall } = useAuth();
-  const submit = form.handleSubmit(async (value) => {
+  const submit = validatedSubmit(form, async (value) => {
     const body = {
       ...value,
     };
@@ -42,41 +44,46 @@ const IdeaForm: FC<{
     refreshTags(value.tags);
   });
 
+  const flush = { marginBottom: 0 };
   return (
-    <Modal
+    <ModalStandard
       trackingEventModalType=""
       header={edit ? "Edit Idea" : "New Idea"}
       close={close}
       open={true}
       submit={submit}
       cta={edit ? "Save" : "Create"}
-      closeCta="Cancel"
     >
-      <Field
-        size="legacy"
-        required
-        {...form.register("text")}
-        helpText="You'll be able to add more details later"
-      />
-      {edit && (
-        <SelectField
-          size="legacy"
-          label="Project"
-          options={projects.map((p) => ({ label: p.name, value: p.id }))}
-          isClearable
-          placeholder="None"
-          value={form.watch("project")}
-          onChange={(value) => form.setValue("project", value)}
+      <Flex direction="column" gap="4">
+        <Field
+          label="Idea"
+          required
+          markRequired
+          placeholder="e.g. A shorter signup form will raise conversions"
+          {...form.register("text")}
+          helpText="You'll be able to add more details later"
+          containerStyle={flush}
         />
-      )}
-      <div className="form-group">
-        <label>Tags</label>
+        {edit && (
+          <SelectField
+            label="Project"
+            options={projects.map((p) => ({ label: p.name, value: p.id }))}
+            isClearable
+            placeholder="None"
+            value={form.watch("project")}
+            onChange={(value) => form.setValue("project", value)}
+            containerStyle={flush}
+          />
+        )}
         <TagsInput
+          label="Tags"
+          size="md"
+          legacyLabelFormatting={false}
           value={form.watch("tags")}
           onChange={(tags) => form.setValue("tags", tags)}
         />
-      </div>
-    </Modal>
+      </Flex>
+    </ModalStandard>
   );
 };
 

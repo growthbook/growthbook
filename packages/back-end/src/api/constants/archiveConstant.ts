@@ -18,6 +18,7 @@ import {
   BypassedGate,
 } from "back-end/src/revisions/publishGates";
 import {
+  assertNoLockingScheduledDraft,
   buildPatchOps,
   ensureLiveRevisionExists,
 } from "back-end/src/revisions/util";
@@ -47,7 +48,7 @@ async function buildResponse(
 }
 
 async function setArchivedState(
-  req: Pick<ApiRequestLocals, "context" | "isJwtAuth">,
+  req: Pick<ApiRequestLocals, "context" | "isJwtAuth" | "apiKey">,
   key: string,
   archived: boolean,
 ) {
@@ -149,6 +150,13 @@ async function setArchivedState(
     );
   }
 
+  if (!canBypass) {
+    await assertNoLockingScheduledDraft(context, {
+      type: "constant",
+      id: constant.id,
+    });
+  }
+
   await requireConfirmation(context, {
     actions: ["constant.archive"],
     bypassing: bypassed,
@@ -175,6 +183,7 @@ async function setArchivedState(
     entity: constant as unknown as Record<string, unknown> & { id: string },
     patchOps,
     bypass: approvalRequired,
+    canBypassLock: canBypass,
     changes: { archived },
     // Reports what it persisted from inside the write, so compensation can
     // tell "never wrote" from "wrote, then a post-write hook threw".

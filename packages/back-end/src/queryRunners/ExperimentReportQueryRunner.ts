@@ -11,14 +11,18 @@ import {
 } from "shared/types/report";
 import { MetricGroupInterface } from "shared/types/metric-groups";
 import { FactTableMap } from "back-end/src/models/FactTableModel";
-import { getReportById, updateReport } from "back-end/src/models/ReportModel";
+import {
+  dangerouslyGetReportByIdBypassPermission,
+  updateReport,
+} from "back-end/src/models/ReportModel";
 import { getSnapshotSettingsFromReportArgs } from "back-end/src/services/reports";
 import { analyzeExperimentResults } from "back-end/src/services/stats";
 import {
   ExperimentResultsQueryParams,
   startExperimentResultQueries,
 } from "./ExperimentResultsQueryRunner";
-import { QueryRunner, QueryMap } from "./QueryRunner";
+import { QueryRunner } from "./QueryRunner";
+import { QueryMap } from "./QueryExecutor";
 
 export type SnapshotResult = {
   unknownVariations: string[];
@@ -103,7 +107,10 @@ export class ExperimentReportQueryRunner extends QueryRunner<
     throw new Error("Unsupported report type");
   }
   async getLatestModel(): Promise<ExperimentReportInterface> {
-    const obj = await getReportById(this.model.organization, this.model.id);
+    const obj = await dangerouslyGetReportByIdBypassPermission(
+      this.model.organization,
+      this.model.id,
+    );
     if (!obj) throw new Error("Could not load report model");
     return obj as ExperimentReportInterface;
   }

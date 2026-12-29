@@ -1,0 +1,368 @@
+---
+title: "Roll out a backend change to a few customers"
+sidebarTitle: "Pilot a FastAPI change"
+description: "Pilot a checkout change for two FastAPI customer workspaces, test concurrent requests, and rehearse turning it off without redeploying."
+last_verified: "2026-12-02"
+last_verified_growthbook_commit: "212337263e262fbd1555a85890f8b9a4143b74ff"
+tested_stack:
+  - "Python 3.12.10"
+  - "GrowthBook Python SDK 4.1.0"
+  - "FastAPI 0.165.0"
+  - "OpenTelemetry API 1.45.3"
+  - "HTTPX 0.29.0"
+  - "pytest 9.2.0"
+---
+
+## TL;DR
+
+“Let two customers try the new checkout, and give us a way to switch it off without redeploying.” Put one decision in the FastAPI route that previews checkout. Use the workspace the caller is already authorized to access.
+
+Start with a read-only preview. Two synthetic pilot workspaces should see the new steps. A third should keep the original response. Disable the staging rule and verify that every sampled worker serves control again.
+
+## Guide map
+
+| Step                                                   | Action                                                                       |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| Find one decision that belongs to the backend          | Record the original checkout and identify who can approve or stop the pilot. |
+| Decide what changes when the switch moves              | Check eligibility, failure behavior and orders already in progress.          |
+| Build the default-off preview                          | Add the decision after workspace authorization.                              |
+| Exercise both pilot accounts and the ordinary checkout | Test concurrent requests and rehearse the staging rule.                      |
+| Rehearse rollback before widening the audience         | Disable the staging rule and sample each serving worker.                     |
+
+## Give this guide to your coding agent
+
+Replace `REPO_PATH` with the checkout directory and `GUIDE_URL` with the complete page URL or local Markdown file. Provide staging workspace aliases using your normal internal channel when you are ready to rehearse the integration. The guide uses synthetic account names for local tests. Keep production identifiers out of the prompt and repository.
+
+```text
+In REPO_PATH, help me pilot one backend checkout change for two approved workspaces.
+Read the entire guide at GUIDE_URL and the repository's local instructions before
+editing. If the guide is inaccessible or truncated, request its complete Markdown.
+Start from a branch or disposable fixture. Identify authentication, workspace
+membership, the checkout dispatch point, existing flag tooling and the deployment's
+worker model. Explain whether the guide fits. Respect operator instructions,
+repository behavior and current official SDK documentation in that order.
+Recheck pinned versions. Preserve existing permissions and the current checkout.
+Implement and exercise a default-off read-only path, concurrent workspace checks,
+failure cases and rollback. Report files, commands, observed results, departures
+from the reference, unexecuted checks and remaining approvals. Do not invent
+credentials, customers, thresholds or infrastructure. Ask before external writes,
+actual customer exposure, deployments or calls that can place or charge an order.
+```
+
+## Find one decision that belongs to the backend
+
+Trace an authenticated checkout request to the code that calculates or renders its preview. Find the existing flag wrapper, FastAPI lifespan manager and checkout fixtures before adding another decision. If the frontend also chooses a checkout path, identify which response actually controls the preview.
+
+```bash
+rg --files -g 'pyproject.toml' -g 'requirements*.txt' -g 'uv.lock' -g 'poetry.lock'
+rg -n 'FastAPI\(|lifespan=|include_router|checkout|quote' --glob '*.py'
+rg -n 'workspace_id|organization_id|tenant_id|request.state|Depends\(' --glob '*.py'
+rg -n 'GrowthBook|feature.flag|release.toggle' --glob '*.py'
+```
+
+### Capture the control and the pilot identities
+
+1. Record the status, totals, currency, rounding and side effects for a synthetic control cart. Stub tax, shipping and payment providers using the repository's fixtures. The reference response labels this path `classic`.
+2. Trace authorization from the session or cart to the verified workspace. Test a member of two workspaces and preserve the denial for a caller requesting another workspace's cart.
+3. Confirm who owns pilot eligibility, which two workspace IDs they approved for staging and who is authorized to stop checkout traffic if the pilot misbehaves. Check the type and scope of each ID, including any parent accounts. Use the server-verified workspace for targeting.
+4. Use this pilot for a release decision. If the goal is a causal conversion estimate, stop here and design a randomized experiment.
+
+## Decide what changes when the switch moves
+
+Use these expected responses to verify the switch.
+
+| Request state                                                           | Expected response                                  | Reason                                                                                |
+| ----------------------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Authorized workspace, Boolean `true`                                    | Candidate preview for this request                 | Eligibility was evaluated after normal membership checks.                             |
+| Authorized workspace, Boolean `false`                                   | Existing checkout                                  | The application has an explicit default-off path.                                     |
+| Authorized workspace, missing key, failed evaluation or wrong flag type | Existing checkout with the same contractual fields | A configuration failure must leave checkout usable.                                   |
+| Caller lacks workspace access                                           | Existing authorization error                       | The application's authorization dependency handles this before the flag is evaluated. |
+
+### Identify the first irreversible action
+
+Locate the first irreversible action before moving beyond a preview. If orders store their provider choice, make retries and refunds read that stored choice after the switch moves. Test an old session after rollback.
+
+For a laptop-only preview, inject the two IDs locally. Use an existing release system when it can change eligibility across workers without a deployment.
+
+## Build the default-off preview
+
+Create the reference files in a new scratch directory **outside the application repository**. Use Python 3.12. In an application branch, reuse the existing factory, membership dependency, lifespan and lockfile. The fresh fixture pins OpenTelemetry alongside FastAPI so the request logger uses a compatible API.
+
+```bash
+# macOS/Linux
+python3.12 -m venv .venv
+. .venv/bin/activate
+# On Windows PowerShell use these two commands instead:
+# py -3.12 -m venv .venv
+# .\.venv\Scripts\Activate.ps1
+python -m pip install growthbook==4.1.0 fastapi==0.165.0 opentelemetry-api==1.45.3 httpx==0.29.0 pytest==9.2.0
+python -m pip check
+```
+
+Save the service as `checkout_pilot.py`. The fixture reads workspace membership from trusted request state. Its tests supply that state through FastAPI's dependency override.
+
+```python
+import asyncio
+import logging
+import os
+from contextlib import asynccontextmanager
+
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from growthbook import GrowthBookClient, Options, UserContext
+
+log = logging.getLogger("checkout.pilot")
+FLAG = "checkout-preview-v2"
+
+async def authorized_workspace(request: Request) -> str:
+    workspace = getattr(request.state, "authorized_workspace_id", None)
+    if not isinstance(workspace, str) or not workspace.strip():
+        raise HTTPException(status_code=403, detail="Workspace access required")
+    return workspace
+
+@asynccontextmanager
+async def configured_client():
+    key = os.environ.get("GROWTHBOOK_CLIENT_KEY")
+    if not key:
+        log.warning("Checkout preview is using control: SDK key missing")
+        yield None
+        return
+
+    client = GrowthBookClient(Options(
+        api_host=os.environ.get("GROWTHBOOK_API_HOST", "https://cdn.growthbook.io"),
+        client_key=key,
+        decryption_key=os.environ.get("GROWTHBOOK_DECRYPTION_KEY"),
+    ))
+    try:
+        try:
+            ready = await asyncio.wait_for(client.initialize(), timeout=3)
+        except Exception:
+            log.exception("Checkout flag initialization failed")
+            ready = False
+        if not ready:
+            log.warning("Checkout preview is using control: SDK unavailable")
+        yield client if ready else None
+    finally:
+        await client.close()
+
+async def preview_version(client, workspace: str) -> str:
+    if client is None:
+        return "classic"
+    user = UserContext(attributes={"workspaceId": workspace})
+    try:
+        value = await client.get_feature_value(FLAG, False, user)
+    except Exception:
+        log.exception("Checkout flag evaluation failed")
+        return "classic"
+    return "pilot" if value is True else "classic"
+
+def record_preview(version: str) -> None:
+    log.info("Checkout preview selected", extra={"checkout_version": version})
+
+def create_app(client_lifespan=configured_client, record=record_preview):
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        async with client_lifespan() as client:
+            app.state.flags = client
+            yield
+
+    app = FastAPI(lifespan=lifespan)
+
+    @app.get("/checkout/preview")
+    async def preview(response: Response, workspace: str = Depends(authorized_workspace)):
+        version = await preview_version(app.state.flags, workspace)
+        response.headers["Cache-Control"] = "private, no-store"
+        try:
+            record(version)
+        except Exception:
+            log.exception("Checkout preview telemetry failed")
+        # This miniature preview has no payment or inventory side effects.
+        steps = ["address", "review"] if version == "pilot" else ["address", "delivery", "review"]
+        return {"version": version, "steps": steps}
+
+    return app
+
+app = create_app()
+```
+
+### Inspect worker state before the first test
+
+- **One client per lifespan.** The client lives for the worker's lifespan. Initializing a remote SDK inside every route would add a network dependency and duplicated configuration work to each request.
+- **One context per request.** Conversely, passing the first user's attributes into a global client would make later requests depend on who arrived first. Here one worker keeps the configuration while each evaluation receives a new `UserContext`.
+- **One payload per process.** Multiple worker processes each have a lifespan and a copy of the payload. A client shared among requests within one worker is not a shared cache across containers or processes.
+
+Check the final wire key, Boolean type and default in any wrapper. Set the initialization budget against the service's startup policy. This fixture allows three seconds.
+
+| Failure                                        | What the worker serves                                                    | What the operator verifies                                                                                                                                 |
+| ---------------------------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Initial load never succeeds                    | Control until the worker restarts with working configuration.             | Capture startup diagnostics and verify a probe still returns classic. This implementation does not promote a failed client later.                          |
+| Delivery fails after successful initialization | The worker can retain its previous rules, including the last-known pilot. | Compare this worker with a connected one. If rollback needs a hard upper bound during an outage, enforce a tested freshness budget or an independent stop. |
+
+## Exercise both pilot accounts and the ordinary checkout
+
+Save `test_checkout_pilot.py` beside the service. Its dependency maps three synthetic identities to workspaces. The real Python SDK evaluates an in-memory payload.
+
+```python
+import asyncio
+from contextlib import asynccontextmanager
+from unittest.mock import AsyncMock
+
+from fastapi import HTTPException, Request
+from growthbook import GrowthBookClient, Options
+from httpx import ASGITransport, AsyncClient
+
+from checkout_pilot import FLAG, authorized_workspace, create_app, preview_version
+
+def feature(enabled):
+    return {FLAG: {"defaultValue": False, "rules": [
+        {"condition": {"workspaceId": {"$in": ["ws-02", "ws-03"]}}, "force": enabled},
+    ]}}
+
+def test_checkout_lifecycle():
+    async def exercise():
+        client = GrowthBookClient(Options())
+        await client.set_features({})
+
+        @asynccontextmanager
+        async def fixture_client():
+            try:
+                yield client
+            finally:
+                await client.close()
+
+        def offline_telemetry(version):
+            raise OSError("Synthetic telemetry outage")
+
+        app = create_app(fixture_client, record=offline_telemetry)
+        sessions = {"first": "ws-02", "second": "ws-03", "ordinary": "ws-09"}
+
+        async def fixture_workspace(request: Request):
+            workspace = sessions.get(request.headers.get("X-Test-Session"))
+            if workspace is None:
+                raise HTTPException(status_code=403)
+            return workspace
+
+        app.dependency_overrides[authorized_workspace] = fixture_workspace
+        async with app.router.lifespan_context(app):
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://fixture") as http:
+                async def version(session):
+                    response = await http.get("/checkout/preview", headers={"X-Test-Session": session})
+                    assert response.status_code == 200
+                    assert response.headers["cache-control"] == "private, no-store"
+                    body = response.json()
+                    if body["version"] == "pilot":
+                        assert body["steps"] == ["address", "review"]
+                    else:
+                        assert body["steps"] == ["address", "delivery", "review"]
+                    return body["version"]
+
+                assert await version("first") == "classic"
+                await client.set_features(feature(True))
+                identities = ["first", "ordinary", "second", "ordinary"] * 8
+                observed = await asyncio.gather(*(version(session) for session in identities))
+                assert observed == ["pilot", "classic", "pilot", "classic"] * 8
+                denied = await http.get("/checkout/preview?workspaceId=ws-02")
+                assert denied.status_code == 403
+                await client.set_features(feature("true"))
+                assert await version("first") == "classic"
+                await client.set_features(feature(False))
+                assert [await version(session) for session in sessions] == ["classic"] * 3
+
+    asyncio.run(exercise())
+
+def test_failed_evaluation_preserves_control():
+    client = AsyncMock()
+    client.get_feature_value.side_effect = RuntimeError("Synthetic evaluator failure")
+    assert asyncio.run(preview_version(client, "ws-02")) == "classic"
+    assert asyncio.run(preview_version(None, "ws-02")) == "classic"
+```
+
+With both files in the scratch directory, run the tests. The telemetry sink raises an exception on purpose. The app logs the exception and both tests pass. Expect **2 passed**.
+
+```bash
+python -m pytest -q test_checkout_pilot.py
+```
+
+### Read the local request matrix
+
+| Request or injected fault                                                | Expected result                                                                                                      |
+| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| Pilot identity before rules load                                         | The original `classic` response includes the delivery step.                                                          |
+| Two invited workspaces and one ordinary workspace with the rule active   | The 32 concurrent requests share one SDK client. In each group of four the paths are pilot, classic, pilot, classic. |
+| Unknown caller puts a pilot workspace ID in the query string             | HTTP 403. No request parameter can confer access.                                                                    |
+| Rule returns the string `"true"`, evaluator throws, or client is missing | The authorized request uses classic. Only the actual Boolean value `True` selects the pilot.                         |
+| Telemetry raises during preview                                          | Status, private cache header and checkout steps retain their expected values.                                        |
+| Target rule changes to false                                             | All three workspaces serve classic from the existing app and client.                                                 |
+
+The fixture overrides authorization. Before staging, run an integration test against the application's real membership dependency, including a denied caller and a member who switches workspaces. Correlate each response with the worker, build and configuration revision that served it.
+
+### Rehearse a staging rule with a real SDK connection
+
+Confirm these prerequisites with the operator.
+
+- **Project and connection.** Have the operator identify an isolated environment and project and a server-side SDK connection that can read their features. Use the SDK connection's configured host and key through the service's usual secret/configuration mechanism.
+- **Credential type.** A server API key used to manage flags is unrelated to reading the SDK payload. The reference reads the optional decryption secret separately from the SDK connection key.
+- **Safe observations.** Keep staging tokens, customer IDs and complete targeting payloads out of shared tickets. Give the reviewer an internal reference they are permitted to inspect.
+
+Use the same three synthetic workspaces throughout the staging pilot.
+
+1. **Start with an explicit default.** In the authorized staging environment, create a Boolean feature named `checkout-preview-v2` with a default value of false. At this point the application should still serve the old flow everywhere.
+2. **Target the workspace attribute.** Add a targeting rule that serves true when the string attribute `workspaceId` matches either of the two staging workspace IDs. Verify the spelling and capitalization against the attribute actually passed by your adapter.
+3. **Read back the effective configuration.** Limit the rule to staging, inspect the order of the rules, publish the approved staging change, and read it back. An earlier unrestricted rule could take precedence over the pilot, and a feature excluded from this connection's payload cannot match regardless of how correct the condition looks. Review [feature rules](/features/rules) and [targeting conditions](/features/targeting) when using an existing flag with other rules.
+4. **Call the real preview route.** Exercise the preview through the same entry point the approved accounts use. A load balancer, service worker, CDN or internal response cache might otherwise answer before the request reaches the decision. An authenticated cart preview is private. Respect existing cache policy and check the actual response headers at the client boundary.
+5. **Alternate invited and ordinary requests.** Capture a new response for pilot A, ordinary C and pilot B, then repeat the ordinary request after a pilot request. A fixed ordering with only one visitor gives shared caching and shared mutable context very little opportunity to reveal themselves.
+
+Save one redacted trace per request with its time, worker, build and response shape. Record the staging rule revision and publish time separately. A trace from one worker verifies only that instance.
+
+## Rehearse rollback before widening the audience
+
+### Time the stop across workers
+
+1. **Inspect the post-stop match.** Where the feature has other rules, inspect the next matching rule and the feature default first. Removing a top-priority pilot rule can reveal a lower rule that still serves true. Check that the two pilot workspaces and the ordinary account will all match control.
+2. **Publish the rollback.** Start the rollback clock when the operator publishes the staging change. Disable the pilot targeting rule or change its forced value to false. Save the previous revision and identify the changed rule in the staging record.
+3. **Send new requests to each serving worker.** Route fresh read-only requests to each serving worker through an approved staging mechanism, or use service-side traces to establish which workers you sampled. Compare arrival times at different workers and account for a process that was idle during the rollback.
+4. **Check the next cold start.** Start a clean instance after the change and confirm its first successful requests serve control as well. Record the longest observed delay along with the number of instances verified.
+
+Record the publish time and first classic response per worker. A sticky session can send every probe to one healthy worker while another still serves the pilot. Use worker IDs to record which instances served classic, which still served pilot and which you could not sample.
+
+### Rehearse a disconnected worker
+
+1. **Prime an isolated instance.** Let the staging worker fetch the active pilot. Make a fresh request as an invited workspace and confirm the candidate steps.
+2. **Interrupt its configuration delivery.** Use the team's existing staging test mechanism. Disable the rule on the connected control plane, then request the preview on both the isolated and connected workers.
+3. **Restore delivery.** Restore connectivity, refresh or recycle according to the deployment's operational policy, and check responses again. If the team cannot tolerate the measured interval, keep production targeting disabled until there is an alternative way to stop the rollout within the agreed window. The local fixture changes its payload in memory, so its immediate rollback time is meaningless as a network propagation estimate.
+
+Use the observed failure to choose the next action. Keep one ordinary control request alongside each pilot request.
+
+| Observation                                                            | What to inspect                                                                                                            |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| An invited workspace reaches the pilot but tax is wrong                | Targeting selected the intended route. Compare the candidate calculation and contractual fields with the recorded control. |
+| An ordinary workspace receives the pilot                               | Stop further exposure. Inspect authorized identity, cache keys, flag type and rule ordering.                               |
+| No workspace sees the pilot and the initial configuration never loaded | Check connection scope, environment and worker startup before changing the list of eligible IDs.                           |
+
+### Monitor and retire the pilot
+
+Track preview failures per attempt and latency per version in the existing monitoring system. Test a failing exporter and a full buffer before adding telemetry to the request path. Store customer-level traces in the approved operational tool.
+
+For an authorized expansion, keep all members of a workspace in the same rollout group. Use the workspace as the unit when configuring a [ramp schedule](/features/ramp-schedules) or [monitored rollout](/features/safe-rollouts).
+
+1. **Choose the supported behavior.** When the release is complete, choose which branch the service should keep and ship an ordinary code change that preserves the approved behavior.
+2. **Check remaining readers.** Inventory API workers, background processes, mobile clients or sibling services that may read the same key. Keep the flag configuration available while old deployments can still depend on it, including those that might be restored during an application rollback.
+3. **Remove the retired path.** Clean up the old backend branch after its rollback window expires and after the owner has confirmed the last dependent deployment. Removing a flag early can make an older binary silently fall back to the path you meant to retire.
+
+## Definition of done
+
+Return a redacted review note. Identify any staging check that still needs access.
+
+- [ ] The original request path, authenticated workspace source, verified baseline and the single backend decision that changed.
+- [ ] The SDK, framework and application versions, the actual test command and its output, and the synthetic account results for control, both pilots and permission failure.
+- [ ] The observed response when the feature is missing, malformed, unavailable or stale, and what happens when telemetry fails.
+- [ ] The staging feature’s environment, default and rule ordering, plus the served results before and after rollback, sampling coverage and the longest observed rollback delay.
+- [ ] The operations owner, the remaining production action, and the treatment of checkouts already in progress when the switch moves.
+
+## Sources and freshness
+
+The reference targets the versions in `tested_stack`. When upgrading, recheck client initialization and shutdown, payload replacement, targeting operators and the FastAPI lifespan. Verify delivery timing with the staging rehearsal.
+
+- [GrowthBook Python SDK](/lib/python) and [the published Python package](https://pypi.org/project/growthbook/4.1.0/) for the shared async client, request-specific context and tested release.
+- [Targeting conditions](/features/targeting) and [feature rule precedence](/features/rules) for selecting two workspaces and identifying what happens when a rule is removed.
+- [FastAPI lifespan events](https://fastapi.tiangolo.com/advanced/events/) and [dependency overrides in tests](https://fastapi.tiangolo.com/advanced/testing-dependencies/) for client ownership and the synthetic session fixture.
+- [HTTPX ASGI transport](https://www.python-httpx.org/advanced/transports/#asgi-transport) for in-process HTTP requests. The fixture enters the FastAPI lifespan explicitly so startup and shutdown both execute.

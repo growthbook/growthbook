@@ -1,0 +1,21 @@
+// Read-only code, framed as the code editor is but without its gutter. Its
+// first line sits where a 32px field's text does, so a field row's label
+// lines up with it.
+.printedCode {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: calc(6px - 1px) var(--space-2);
+  border: 1px solid var(--gray-a7);
+  border-radius: var(--radius-2);
+  background: var(--color-panel-solid);
+
+  // A strut in the label's font puts the first line on the label's baseline.
+  :global(pre code)::before {
+    // Interpolated so Sass keeps the escape (see EditableValueFrame).
+    content: #{'"\\200b"'};
+    display: inline-block;
+    font-family: var(--default-font-family);
+    font-size: var(--font-size-2);
+    line-height: var(--line-height-2);
+  }
+}

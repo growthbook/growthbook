@@ -1,6 +1,7 @@
 import isEqual from "lodash/isEqual";
 import { FeatureInterface } from "shared/types/feature";
 import { ConfigInterface } from "shared/types/config";
+import { ConstantInterface } from "shared/types/constant";
 import {
   getConstantReferenceKeys,
   getCyclicConstantRefs,
@@ -29,9 +30,42 @@ import { getAllFeaturesWithoutEditorFields } from "back-end/src/models/FeatureMo
 import { getRevisionsByStatus } from "back-end/src/models/FeatureRevisionModel";
 import { getAffectedSDKPayloadKeys } from "back-end/src/util/features";
 import { getEnvironmentIdsFromOrg } from "back-end/src/util/organization.util";
+import { assertNoLockingScheduledDraft } from "back-end/src/revisions/util";
+import {
+  EventReach,
+  getDependentEntities,
+  dependentsReach,
+  refreshThenReport,
+} from "back-end/src/events/relatedEntities";
 import { getResolvableValues, ResolvableValue } from "./resolvableValues";
 import { queueSDKPayloadRefresh } from "./features";
 import { getContextForAgendaJobByOrgObject } from "./organizations";
+
+// Where an edit changes the resolved value, or null for every environment:
+// an edit to only some environments' values leaves the rest as they were.
+export function changedConstantEnvironments(
+  existing: Pick<
+    ConstantInterface,
+    "value" | "environmentValues" | "project" | "archived"
+  >,
+  updated: Pick<
+    ConstantInterface,
+    "value" | "environmentValues" | "project" | "archived"
+  >,
+): string[] | null {
+  if (
+    !isEqual(existing.value, updated.value) ||
+    existing.project !== updated.project ||
+    !!existing.archived !== !!updated.archived
+  ) {
+    return null;
+  }
+  const before = existing.environmentValues ?? {};
+  const after = updated.environmentValues ?? {};
+  return [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
+    (env) => !isEqual(before[env], after[env]),
+  );
+}
 
 // A constant/config change alters the SDK payload, so refresh it (and fire SDK
 // webhooks). When we know which resolvable changed (`changedKey`), we scope the
@@ -44,31 +78,70 @@ import { getContextForAgendaJobByOrgObject } from "./organizations";
 // Saved groups deliberately keep the org-wide refresh (`savedGroupUpdated`):
 // their reference graph is condition-string based, recursively nested, and spans
 // experiments as well as features, so it doesn't share this token machinery.
+// `onReach` gets what the change reaches once the scan is done, and
+// `environments` limits it to where the value changed, when that's known.
 export async function resolvableValueChanged(
   baseContext: ReqContext | ApiReqContext,
   event: "updated" | "deleted" = "updated",
   model: "constant" | "config" = "constant",
   changedKey?: string,
+  {
+    onReach,
+    environments = null,
+  }: {
+    onReach?: (reach: EventReach) => Promise<unknown>;
+    environments?: string[] | null;
+  } = {},
 ) {
+  await refreshThenReport(
+    baseContext.org,
+    () =>
+      refreshResolvablePayloads(
+        baseContext,
+        event,
+        model,
+        changedKey,
+        environments,
+      ),
+    onReach,
+  );
+}
+
+async function refreshResolvablePayloads(
+  baseContext: ReqContext | ApiReqContext,
+  event: "updated" | "deleted",
+  model: "constant" | "config",
+  changedKey: string | undefined,
+  changedEnvironments: string[] | null,
+): Promise<EventReach | null> {
   const context = getContextForAgendaJobByOrgObject(baseContext.org);
   // Carry the bulk publisher's refresh buffer across the context boundary so a
   // buffered commit's constant/config side effects don't escape it.
   context.sdkPayloadRefreshBuffer = baseContext.sdkPayloadRefreshBuffer;
 
   if (changedKey) {
-    const features = await getFeaturesAffectedByResolvable(
+    const { features, uses } = await getFeaturesAffectedByResolvable(
       context,
       model,
       changedKey,
     );
+    const environments = getEnvironmentIdsFromOrg(context.org).filter(
+      (e) => !changedEnvironments || changedEnvironments.includes(e),
+    );
+    const projectIds = await context.getAllProjectIds();
     const payloadKeys = getAffectedSDKPayloadKeys(
       features,
-      getEnvironmentIdsFromOrg(context.org),
+      environments,
       undefined,
-      await context.getAllProjectIds(),
+      projectIds,
+    );
+    const reach = dependentsReach(
+      getDependentEntities({ features, uses }, { environments, projectIds }),
+      [],
+      environments,
     );
     // No feature depends on this value — nothing to rebuild or notify.
-    if (!payloadKeys.length) return;
+    if (!payloadKeys.length) return reach;
     queueSDKPayloadRefresh({
       context,
       payloadKeys,
@@ -77,7 +150,7 @@ export async function resolvableValueChanged(
         model,
       },
     });
-    return;
+    return reach;
   }
 
   queueSDKPayloadRefresh({
@@ -89,6 +162,7 @@ export async function resolvableValueChanged(
       model,
     },
   });
+  return null;
 }
 
 type ResolvableRef = { source: ConstantSource; key: string };
@@ -160,27 +234,40 @@ export function featuresAffectedByResolvable(
   source: ConstantSource,
   key: string,
 ): FeatureInterface[] {
+  return features.filter(resolvableUser(resolvables, source, key));
+}
+
+// Whether a feature, or the part of one given, depends on the resolvable.
+function resolvableUser(
+  resolvables: ResolvableValue[],
+  source: ConstantSource,
+  key: string,
+): (feature: FeatureInterface) => boolean {
   const affected = resolvableDependencyClosure(resolvables, source, key);
-  return features.filter((f) => {
+  return (feature) => {
     // A feature usually holds only a handful of reference tokens, so probe those
     // against the (possibly large) affected set rather than the other way round.
-    for (const t of featureReferenceTokens(f)) {
+    for (const t of featureReferenceTokens(feature)) {
       if (affected.has(t)) return true;
     }
     return false;
-  });
+  };
 }
 
 async function getFeaturesAffectedByResolvable(
   context: ReqContext | ApiReqContext,
   source: ConstantSource,
   key: string,
-): Promise<FeatureInterface[]> {
+): Promise<{
+  features: FeatureInterface[];
+  uses: (feature: FeatureInterface) => boolean;
+}> {
   const [resolvables, features] = await Promise.all([
     getResolvableValues(context),
     getAllFeaturesWithoutEditorFields(context, {}),
   ]);
-  return featuresAffectedByResolvable(resolvables, features, source, key);
+  const uses = resolvableUser(resolvables, source, key);
+  return { features: features.filter(uses), uses };
 }
 
 // Reject cyclic values at write time — a stored cycle leaks raw reference
@@ -1069,7 +1156,7 @@ export async function assertScopedOverridesValid(
   if (errors.length) throw new BadRequestError(errors.join(" "));
 }
 
-// Approval gate for the immediate scopedOverrides write. Attaching, detaching,
+// Publish gate for the immediate scopedOverrides write. Attaching, detaching,
 // re-scoping, or reordering a VALUE-BEARING flavor changes served values with
 // no reviewable revision — when the org requires review for the affected
 // project/environments, that shortcut needs review-bypass privileges. Attaching
@@ -1079,6 +1166,7 @@ export async function assertScopedOverridesChangeAllowed(
   config: ConfigInterface,
   prevOverrides: ScopedOverrideEntry[],
   nextOverrides: ScopedOverrideEntry[],
+  canBypassLock = false,
 ): Promise<void> {
   const all = await context.models.configs.getAllForReconcile();
   const byKey = new Map(all.map((c) => [c.key, c]));
@@ -1092,6 +1180,22 @@ export async function assertScopedOverridesChangeAllowed(
   const before = impactful(prevOverrides);
   const after = impactful(nextOverrides);
   if (isEqual(before, after)) return;
+  if (
+    context.permissions.canBypassFlagApprovalChecks(
+      {
+        project: config.project || "",
+      },
+      "config",
+    )
+  ) {
+    return;
+  }
+  if (!canBypassLock) {
+    await assertNoLockingScheduledDraft(context, {
+      type: "config",
+      id: config.id,
+    });
+  }
 
   // Entries that differ carry the affected env scope; a pure reorder (empty
   // diff) can still change first-match selection, so it affects them all.
@@ -1113,16 +1217,6 @@ export async function assertScopedOverridesChangeAllowed(
     context.org.settings,
   );
   if (!requiresReview) return;
-  if (
-    context.permissions.canBypassFlagApprovalChecks(
-      {
-        project: config.project || "",
-      },
-      "config",
-    )
-  ) {
-    return;
-  }
   throw new BadRequestError(
     "This scoped-overrides change alters values served in environments that require review. " +
       "Publish value changes through the override's own review flow, or have someone with approval-bypass privileges change the scoping.",

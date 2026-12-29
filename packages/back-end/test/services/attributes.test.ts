@@ -1,4 +1,5 @@
 import {
+  assertValidAttributeName,
   assertRegisteredAttributes,
   assertRegisteredAttributesScoped,
   lazyAttributeScope,
@@ -11,6 +12,7 @@ const makeContext = (
     requireRegisteredAttributes:
       | boolean
       | { isOn: boolean; requireProjectScoping: boolean };
+    matchAttributesToAllProjects: boolean;
     attributeSchema: Array<{
       property: string;
       datatype: "string";
@@ -23,6 +25,7 @@ const makeContext = (
       settings: {
         requireRegisteredAttributes:
           overrides.requireRegisteredAttributes ?? true,
+        matchAttributesToAllProjects: overrides.matchAttributesToAllProjects,
         attributeSchema: overrides.attributeSchema ?? [
           { property: "userId", datatype: "string" },
           { property: "country", datatype: "string" },
@@ -574,5 +577,15 @@ describe("lazyAttributeScope", () => {
     await expect(scope()).resolves.toEqual(["p1"]);
     await expect(scope()).resolves.toEqual(["p1"]);
     expect(load).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("assertValidAttributeName", () => {
+  it("rejects backslashes and backticks, and allows ordinary names", () => {
+    expect(() => assertValidAttributeName("a\\b")).toThrow();
+    expect(() => assertValidAttributeName("a`b")).toThrow();
+    ["deviceId", "company id", "user.plan", "$groups"].forEach((name) =>
+      expect(() => assertValidAttributeName(name)).not.toThrow(),
+    );
   });
 });

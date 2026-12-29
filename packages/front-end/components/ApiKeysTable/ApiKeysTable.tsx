@@ -8,12 +8,15 @@ import {
   canSetApiKeyDisabled,
 } from "shared/permissions";
 import { ago, datetime, datetimeWithZone } from "shared/dates";
-import { getExpirationStatus, isExpired } from "shared/api-key-expiration";
-import ClickToReveal from "@/components/Settings/ClickToReveal";
 import {
+  getExpirationStatus,
+  hasActivePreviousKey,
+  isExpired,
+} from "shared/api-key-expiration";
+import {
+  IssuedApiKey,
+  IssuedApiKeyModal,
   RotateApiKeyModal,
-  RotatedApiKey,
-  RotatedApiKeyModal,
 } from "@/components/ApiKeysTable/RotateApiKeyModal";
 import CopyableCode from "@/components/Settings/CopyableCode";
 import HumanInTheLoopIcon from "@/components/Confirmations/HumanInTheLoopIcon";
@@ -40,6 +43,7 @@ import Table, {
   TableHeader,
   TableRow,
 } from "@/ui/Table";
+import { ROW_MENU_COLUMN_WIDTH } from "@/ui/DropdownMenu";
 
 const ADMIN_LOCKED_REASON =
   "An administrator disabled this token. Ask them to re-enable it, or delete it and create a new one.";
@@ -48,7 +52,6 @@ type ApiKeysTableProps = {
   onDelete: (keyId: string | undefined) => () => Promise<void>;
   keys: ApiKeyInterface[];
   canDeleteKeys: boolean;
-  onReveal: (keyId: string | undefined) => () => Promise<string>;
   onToggleDisabled?: (
     keyId: string | undefined,
     disabled: boolean,
@@ -57,23 +60,19 @@ type ApiKeysTableProps = {
   onShowAuditLog?: (key: ApiKeyInterface) => void;
   onCopy?: (key: ApiKeyInterface) => void;
   onRotate?: (
-    keyId: string,
+    key: ApiKeyInterface,
     gracePeriodHours: number,
-  ) => Promise<RotatedApiKey>;
+  ) => Promise<IssuedApiKey>;
   onRevokePrevious?: (keyId: string) => Promise<void>;
 };
 
 const canRotate = (key: ApiKeyInterface) =>
   !!key.id && !!key.secret && !isExpired(key.expiresAt);
 
-const hasActivePreviousKey = (key: ApiKeyInterface) =>
-  !!key.previousKeyExpiresAt && !isExpired(key.previousKeyExpiresAt);
-
 export const ApiKeysTable: FC<ApiKeysTableProps> = ({
   keys = [],
   onDelete,
   canDeleteKeys,
-  onReveal,
   onToggleDisabled,
   onEdit,
   onShowAuditLog,
@@ -87,8 +86,16 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
   const [pendingToggle, setPendingToggle] = useState<ApiKeyInterface | null>(
     null,
   );
-  const [rotating, setRotating] = useState<ApiKeyInterface | null>(null);
-  const [rotated, setRotated] = useState<RotatedApiKey | null>(null);
+  const [rotatingId, setRotatingId] = useState<string | null>(null);
+  // Read from the live list, so a retry sees a rotation whose response was lost.
+  const rotating = keys.find((key) => rotatingId && key.id === rotatingId);
+  const pendingName = pendingToggle?.description
+    ? `"${pendingToggle.description}"`
+    : "this key";
+  const [rotated, setRotated] = useState<{
+    issued: IssuedApiKey;
+    isToken: boolean;
+  } | null>(null);
   const isDisabledByAdmin = (key: ApiKeyInterface) =>
     !!key.userId &&
     !!key.disabled &&
@@ -148,12 +155,18 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
           />
         </Flex>
       )}
-      <Table variant="surface" layout="fixed" minTableWidth={950} mb="3">
+      <Table
+        variant="list"
+        stickyHeader={false}
+        stickyLastColumn={hasActions}
+        layout="fixed"
+        minTableWidth={950}
+        mb="3"
+      >
         <TableHeader>
           <TableRow style={{ whiteSpace: "nowrap" }}>
             <TableColumnHeader>Name</TableColumnHeader>
-            <TableColumnHeader width="170px">Key</TableColumnHeader>
-            <TableColumnHeader width="110px">
+            <TableColumnHeader width="220px">
               Internal ID{" "}
               <Tooltip content="Identifies this key in logs and server settings. REST requests authenticate with the secret key, not this ID.">
                 <Box
@@ -175,14 +188,16 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
             >
               Expires
             </SortableTableColumnHeader>
-            {hasActions && <TableColumnHeader width="40px" />}
+            {hasActions && (
+              <TableColumnHeader width={`${ROW_MENU_COLUMN_WIDTH}px`} />
+            )}
           </TableRow>
         </TableHeader>
         <TableBody>
           {!visibleKeys.length && (
             <TableRow>
               <TableCell
-                colSpan={hasActions ? 8 : 7}
+                colSpan={hasActions ? 7 : 6}
                 style={{ textAlign: "center" }}
               >
                 <Text color="text-low">All of these keys have expired.</Text>
@@ -190,7 +205,7 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
             </TableRow>
           )}
           {sortedKeys.map(({ key }) => (
-            <TableRow key={key.id}>
+            <TableRow key={key.id} align="start">
               <TableCell style={dimStyle(key)}>
                 {key.description}
                 {key.disabled && (
@@ -251,22 +266,6 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
                 )}
               </TableCell>
               <TableCell style={dimStyle(key)}>
-                {canManageSecret(key) ? (
-                  <ClickToReveal
-                    // Remounts on rotation so a revealed secret isn't the old one.
-                    key={String(key.keyIssuedAt)}
-                    valueWhenHidden="secret_abcdefghijkl"
-                    getValue={onReveal(key.id)}
-                  />
-                ) : (
-                  <Tooltip content="Revealing a key's value requires permission to create API keys.">
-                    <span>
-                      <Text color="text-low">Hidden</Text>
-                    </span>
-                  </Tooltip>
-                )}
-              </TableCell>
-              <TableCell style={dimStyle(key)}>
                 {key.id ? <CopyableCode value={key.id} muted /> : "-"}
               </TableCell>
               <TableCell style={dimStyle(key)}>
@@ -315,7 +314,7 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
                 />
               </TableCell>
               {hasActions && (
-                <TableCell>
+                <TableCell justify="end">
                   <ApiKeyRowMenu
                     apiKey={key}
                     canDeleteKeys={canDeleteKeys}
@@ -333,7 +332,7 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
                     onCopy={onCopy}
                     onRotate={
                       onRotate && canRotate(key) && canManageSecret(key)
-                        ? setRotating
+                        ? () => setRotatingId(key.id as string)
                         : undefined
                     }
                     onRevokePrevious={
@@ -357,8 +356,8 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
           }
           content={
             !pendingToggle.disabled
-              ? `Any request using this key will be rejected until it is re-enabled.`
-              : `This key will immediately start accepting requests again.`
+              ? `Any request using ${pendingName} will be rejected until it is re-enabled.`
+              : `Requests using ${pendingName} will immediately be accepted again, unless it has expired or is blocked for another reason.`
           }
           yesText={!pendingToggle.disabled ? "Disable" : "Enable"}
           color={!pendingToggle.disabled ? "red" : "violet"}
@@ -375,13 +374,20 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
           apiKey={rotating}
           maxLifetimeDays={maxLifetimeDays(rotating)}
           onRotate={async (gracePeriodHours) =>
-            setRotated(await onRotate(rotating.id as string, gracePeriodHours))
+            setRotated({
+              issued: await onRotate(rotating, gracePeriodHours),
+              isToken: !!rotating.userId,
+            })
           }
-          close={() => setRotating(null)}
+          close={() => setRotatingId(null)}
         />
       )}
       {rotated && (
-        <RotatedApiKeyModal rotated={rotated} close={() => setRotated(null)} />
+        <IssuedApiKeyModal
+          issued={rotated.issued}
+          isToken={rotated.isToken}
+          close={() => setRotated(null)}
+        />
       )}
     </>
   );

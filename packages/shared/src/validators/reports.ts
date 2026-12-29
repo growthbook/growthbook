@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { apiOptionalAssignmentQueryResponseFields } from "./assignment-query-field";
-import { namedSchema } from "./openapi-helpers";
+import { namedSchema, retiredRiskInput } from "./openapi-helpers";
 import {
   apiExperimentResultsValidator,
   attributionModel,
@@ -21,6 +21,12 @@ const idParams = z
   })
   .strict();
 
+// Older clients may still send the retired risk thresholds.
+const apiReportMetricOverride = metricOverride.extend({
+  winRisk: retiredRiskInput(),
+  loseRisk: retiredRiskInput(),
+});
+
 const reportAnalysisSettingsSchema = z
   .object({
     statsEngine: z.enum(["bayesian", "frequentist"]).optional(),
@@ -29,8 +35,8 @@ const reportAnalysisSettingsSchema = z
     guardrailMetrics: z.array(z.string()).optional(),
     activationMetric: z.string().optional(),
     metricOverrides: z
-      .array(metricOverride)
-      .describe("Per-metric window, risk, and regression-adjustment overrides")
+      .array(apiReportMetricOverride)
+      .describe("Per-metric window, prior, and regression-adjustment overrides")
       .optional(),
     customMetricSlices: z
       .array(customMetricSlice)
@@ -84,7 +90,7 @@ const reportAnalysisSettingsSchema = z
 export const reportShareLevelSchema = z
   .enum(["public", "organization", "private"])
   .describe(
-    "Visibility of the report. `private` (default) restricts access to the API caller and admins. `organization` makes it visible to all members of the organization in the GrowthBook UI. `public` additionally exposes it via a shareable URL (returned as `shareUrl`); anyone with the URL can view it without authentication.",
+    "Visibility of the report. `private` (default) restricts access to the report's owner. `organization` makes it visible to all members of the organization in the GrowthBook UI. `public` additionally exposes it via a shareable URL (returned as `shareUrl`); anyone with the URL can view it without authentication.",
   );
 
 export const apiReportValidator = namedSchema(
@@ -125,7 +131,7 @@ export const apiReportValidator = namedSchema(
       .describe("Snapshot ID (experiment-snapshot type only)")
       .optional(),
     snapshotStatus: z
-      .enum(["running", "success", "error"])
+      .enum(["queued", "running", "success", "error"])
       .describe("Status of the latest snapshot (poll this after refresh)")
       .optional(),
     snapshotError: z
@@ -286,8 +292,8 @@ const postReportBody = z
       .describe("Lookback window when `attributionModel` is `lookbackOverride`")
       .optional(),
     metricOverrides: z
-      .array(metricOverride)
-      .describe("Per-metric window, risk, and regression-adjustment overrides")
+      .array(apiReportMetricOverride)
+      .describe("Per-metric window, prior, and regression-adjustment overrides")
       .optional(),
     customMetricSlices: z
       .array(customMetricSlice)
@@ -405,8 +411,8 @@ const putReportSettingsBody = z
       .optional(),
     activationMetric: z.string().describe("Activation metric ID").optional(),
     metricOverrides: z
-      .array(metricOverride)
-      .describe("Per-metric window, risk, and regression-adjustment overrides")
+      .array(apiReportMetricOverride)
+      .describe("Per-metric window, prior, and regression-adjustment overrides")
       .optional(),
     customMetricSlices: z
       .array(customMetricSlice)

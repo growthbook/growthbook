@@ -7,9 +7,11 @@ import { type Team, useUser } from "@/services/UserContext";
 import { planNameFromAccountPlan } from "@/services/utils";
 import { useForceLicenseRefresh } from "@/hooks/useForceLicenseRefresh";
 import { StripeProvider } from "@/enterprise/components/Billing/StripeProvider";
+import { useCanShowPaymentInfo } from "@/enterprise/components/Billing/PaymentInfo";
 import Callout from "@/ui/Callout";
 import Button from "@/ui/Button";
-import Modal from "@/components/Modal";
+import Link from "@/ui/Link";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import UpgradeModal from "./UpgradeModal";
 import UpdateOrbSubscriptionModal from "./UpdateOrbSubscriptionModal";
 import {
@@ -119,12 +121,54 @@ function NextBillDateRow({
   );
 }
 
+function PastDueBillingCallout({
+  downgradeDate,
+  canAddPaymentMethod,
+}: {
+  downgradeDate: string | null;
+  canAddPaymentMethod: boolean;
+}) {
+  const nextStep = canAddPaymentMethod ? (
+    <>
+      Add a new card under <strong>Payment Methods</strong> below and make it
+      your default
+    </>
+  ) : (
+    <>
+      Contact{" "}
+      <Link href="mailto:support@growthbook.io">support@growthbook.io</Link> to
+      update your payment method
+    </>
+  );
+  // No date means this failure will not cancel the plan automatically.
+  const deadline = downgradeDate
+    ? ` by ${downgradeDate} to keep your Pro plan.`
+    : ".";
+  const retry =
+    " We retry failed charges automatically, and this message goes away once one succeeds.";
+  const unpaidWarning = downgradeDate
+    ? ""
+    : " Your Pro plan may be canceled if the invoice stays unpaid.";
+  return (
+    <Box maxWidth="550px" mb="3">
+      <Callout status="warning">
+        We couldn&apos;t charge your card. {nextStep}
+        {deadline}
+        {retry}
+        {unpaidWarning}
+      </Callout>
+    </Box>
+  );
+}
+
 function BillingStatusSection({
   billing,
   actionLabel,
+  canAddPaymentMethod,
 }: {
   billing: SubscriptionBillingState;
   actionLabel: string;
+  canAddPaymentMethod: boolean;
 }) {
   switch (billing.kind) {
     case "canceled":
@@ -141,6 +185,13 @@ function BillingStatusSection({
           your billing period on {billing.pendingCancelDate}.
         </Callout>
       ) : null;
+    case "self_serve_past_due":
+      return (
+        <PastDueBillingCallout
+          downgradeDate={billing.downgradeDate}
+          canAddPaymentMethod={canAddPaymentMethod}
+        />
+      );
     case "self_serve_active":
     case "enterprise_active":
       return billing.nextBillDate ? (
@@ -227,6 +278,7 @@ export default function SubscriptionInfo() {
   const addPaymentMethodActionLabel = billing.showUpdateInvoiceButton
     ? "Update Invoice Details"
     : "View Plan Details";
+  const canAddPaymentMethod = useCanShowPaymentInfo();
 
   return (
     <div className="p-3">
@@ -238,9 +290,9 @@ export default function SubscriptionInfo() {
         />
       )}
       {showCancellationSurveyModal && (
-        <Modal
+        <ModalStandard
           open={true}
-          header={null}
+          header="How can we improve?"
           trackingEventModalType="cancellation-survey"
           close={() => setShowCancellationSurveyModal(false)}
           submit={async () => {
@@ -251,52 +303,44 @@ export default function SubscriptionInfo() {
             }
 
             window.open(surveyUrl.toString(), "_blank");
-            setShowCancellationSurveyModal(false);
           }}
           cta="Share Feedback"
           closeCta="No thanks"
-          showHeaderCloseButton={false}
         >
-          <Box mr="5">
-            <Text as="p" size="3" weight="medium">
-              How can we improve?
-            </Text>
-            <Text as="span">
-              Can you spare 30 seconds to let us know what we can do better?
-            </Text>
-          </Box>
-        </Modal>
+          <Text as="div">
+            Can you spare 30 seconds to let us know what we can do better?
+          </Text>
+        </ModalStandard>
       )}
       {cancelSubscriptionModal && (
-        <Modal
+        <ModalStandard
           open={true}
           header="Are you sure you want to cancel?"
           trackingEventModalType="cancel-subscription"
           close={() => setCancelSubscriptionModal(false)}
           cta="Yes, Cancel Subscription"
           closeCta="Keep Subscription"
-          submitColor="danger"
+          ctaColor="red"
           submit={async () => {
             await apiCall("/subscription/cancel", { method: "POST" });
             await refreshOrganizationAfterCancellation();
-            setCancelSubscriptionModal(false);
             setShowCancellationSurveyModal(true);
           }}
         >
-          <>
-            <p>
+          <Flex direction="column" gap="4">
+            <Text as="div">
               If you cancel, you will continue to have access to your
               <strong> {planNameFromAccountPlan(accountPlan)} Plan </strong>
               features until your current billing period ends on{" "}
               {subscription?.nextBillDate}.
-            </p>
+            </Text>
             <Callout status="warning">
               You account can still accrue CDN usage charges. If you&apos;d like
               to prevent that, you can remove Growthbook SDK from your code
               base.
             </Callout>
-          </>
-        </Modal>
+          </Flex>
+        </ModalStandard>
       )}
       {updateOrbSubscriptionModal && (
         <StripeProvider>
@@ -348,13 +392,18 @@ export default function SubscriptionInfo() {
       <BillingStatusSection
         billing={billing}
         actionLabel={addPaymentMethodActionLabel}
+        canAddPaymentMethod={canAddPaymentMethod}
       />
-      {billing.invoiceBlocked ? (
+      {/* The past-due callout already gives the next step. */}
+      {billing.invoiceBlocked && billing.kind !== "self_serve_past_due" ? (
         <Box maxWidth="550px" mt="4" mb="3">
           <Callout status="info">
             To make changes to your subscription, please contact your account
             executive or{" "}
-            <a href="mailto:support@growthbook.io">support@growthbook.io</a>.
+            <Link href="mailto:support@growthbook.io">
+              support@growthbook.io
+            </Link>
+            .
           </Callout>
         </Box>
       ) : null}

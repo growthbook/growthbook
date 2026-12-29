@@ -138,7 +138,7 @@ Anything else that publishes without asking is a bug, not a third exemption.
 
 ## Write sequencing
 
-See [Revision Architecture](./revisions-architecture.md#landing-sequence) for
+See [Revision Architecture](./revisions-architecture.md#2-landing-a-revision-generic-engine) for
 the shared ordering and compensation contract.
 
 ## Where a rule may live

@@ -122,32 +122,35 @@ export interface DifferenceTypeChooserChangeColumnLabelProps {
   mutate?: () => void;
 }
 
-export default function DifferenceTypeChooserChangeColumnLabel({
-  changeTitle,
+export const differenceTypeMap = new Map<DifferenceType, string>([
+  ["relative", "Relative"],
+  ["absolute", "Absolute"],
+  ["scaled", "Scaled"],
+]);
+
+export function useDifferenceTypeChange({
   differenceType,
   setDifferenceType,
-  statsEngine,
-  sequentialTestingEnabled,
-  pValueCorrection,
-  pValueThreshold,
   snapshot,
   phase,
   analysis,
   setAnalysisSettings,
   mutate,
-}: DifferenceTypeChooserChangeColumnLabelProps) {
+}: Pick<
+  DifferenceTypeChooserChangeColumnLabelProps,
+  | "differenceType"
+  | "setDifferenceType"
+  | "snapshot"
+  | "phase"
+  | "analysis"
+  | "setAnalysisSettings"
+  | "mutate"
+>) {
   const { apiCall } = useAuth();
 
   const [postLoading, setPostLoading] = useState(false);
-  const [dropdownOpen, setDropdownOpen] = useState(false);
   const [desiredDifferenceType, setDesiredDifferenceType] =
     useState<DifferenceType>(differenceType);
-
-  const differenceTypeMap = new Map<DifferenceType, string>([
-    ["relative", "Relative"],
-    ["absolute", "Absolute"],
-    ["scaled", "Scaled"],
-  ]);
 
   useEffect(() => {
     setDesiredDifferenceType(differenceType);
@@ -205,6 +208,35 @@ export default function DifferenceTypeChooserChangeColumnLabel({
       setPostLoading(false);
     }
   };
+
+  return { handleChangeDifferenceType, postLoading, desiredDifferenceType };
+}
+
+export default function DifferenceTypeChooserChangeColumnLabel({
+  changeTitle,
+  differenceType,
+  setDifferenceType,
+  statsEngine,
+  sequentialTestingEnabled,
+  pValueCorrection,
+  pValueThreshold,
+  snapshot,
+  phase,
+  analysis,
+  setAnalysisSettings,
+  mutate,
+}: DifferenceTypeChooserChangeColumnLabelProps) {
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const { handleChangeDifferenceType, postLoading, desiredDifferenceType } =
+    useDifferenceTypeChange({
+      differenceType,
+      setDifferenceType,
+      snapshot,
+      phase,
+      analysis,
+      setAnalysisSettings,
+      mutate,
+    });
 
   const tooltipBody = (
     <div style={{ lineHeight: 1.5 }}>

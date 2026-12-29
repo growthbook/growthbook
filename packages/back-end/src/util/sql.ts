@@ -1,7 +1,14 @@
+import { randomUUID } from "crypto";
 import Handlebars from "handlebars";
 import { SQLVars, SqlDialect } from "shared/types/sql";
 import { FactTableColumnType, JSONColumnFields } from "shared/types/fact-table";
-import { helpers } from "./handlebarsHelpers";
+import {
+  assertSafeReadOnlySQL,
+  format,
+  getSqlStringRules,
+  MAX_USER_SQL_LENGTH,
+} from "shared/sql";
+import { escapeSqlStringLiteral, helpers } from "./handlebarsHelpers";
 
 // Register all the helpers from handlebarsHelpers
 Object.keys(helpers).forEach((helperName) => {
@@ -65,6 +72,88 @@ function usesTemplateVariable(sql: string, variableName: string) {
 // conservative dialect-agnostic escape.
 export function compileSqlTemplate(
   sql: string,
+  vars: SQLVars,
+  dialect?: SqlDialect,
+): string {
+  return compileParsedSqlTemplate(sql, sql, vars, dialect);
+}
+
+// A quote in a written value can't end the string literal the template put it in.
+export function compileSqlTemplateEscapingValues(
+  sql: string,
+  vars: SQLVars,
+  dialect: SqlDialect,
+): string {
+  let template: hbs.AST.Program;
+  try {
+    template = Handlebars.parse(sql);
+    new EscapeWrittenValues().accept(template);
+  } catch (e) {
+    throw new Error(`Error compiling SQL template: ${e.message}`);
+  }
+  return compileParsedSqlTemplate(sql, template, vars, dialect);
+}
+
+const ESCAPE_WRITTEN_VALUE_HELPER = "gbEscapeWrittenValue";
+
+class EscapeWrittenValues extends Handlebars.Visitor {
+  mutating = true;
+
+  MustacheStatement(
+    mustache: hbs.AST.MustacheStatement,
+  ): hbs.AST.MustacheStatement {
+    const { path, params, hash, loc } = mustache;
+    const callsHelper =
+      params.length > 0 ||
+      (hash ?? null) !== null ||
+      (path.type === "PathExpression" &&
+        (path as hbs.AST.PathExpression).original in helpers);
+    const helperResult = { type: "SubExpression", path, params, hash, loc };
+    const variableName = {
+      type: "StringLiteral",
+      value: "original" in path ? path.original : "",
+      original: "original" in path ? path.original : "",
+      loc,
+    };
+    return {
+      ...mustache,
+      path: {
+        type: "PathExpression",
+        data: false,
+        depth: 0,
+        parts: [ESCAPE_WRITTEN_VALUE_HELPER],
+        original: ESCAPE_WRITTEN_VALUE_HELPER,
+        loc,
+      } as hbs.AST.PathExpression,
+      params: callsHelper
+        ? [helperResult as hbs.AST.SubExpression]
+        : [path, variableName as hbs.AST.StringLiteral],
+      hash: undefined as unknown as hbs.AST.Hash,
+    };
+  }
+}
+
+class UnknownTemplateVariableError extends Error {
+  constructor(readonly variableName: string) {
+    super(`Unknown variable: ${variableName}`);
+  }
+}
+
+// Handlebars strict mode doesn't cover a helper's arguments.
+function escapeWrittenValue(...args: unknown[]): string {
+  const options = args[args.length - 1] as Handlebars.HelperOptions;
+  const value = args[0];
+  if (args.length === 3 && value === undefined) {
+    throw new UnknownTemplateVariableError(String(args[1]));
+  }
+  if (value instanceof Handlebars.SafeString) return value.toString();
+  if ((value ?? null) === null) return "";
+  return escapeSqlStringLiteral(String(value), options.data?.dialect);
+}
+
+function compileParsedSqlTemplate(
+  sql: string,
+  parsed: string | hbs.AST.Program,
   {
     startDate,
     endDate,
@@ -74,7 +163,7 @@ export function compileSqlTemplate(
     phase,
   }: SQLVars,
   dialect?: SqlDialect,
-) {
+): string {
   // If there's no end date, use a near future date by default
   // We want to use at least 24 hours in the future in case of timezone issues
   // Set hours, minutes, seconds, ms to 0 so SQL can be more easily cached
@@ -100,7 +189,7 @@ export function compileSqlTemplate(
   const replacements: Record<string, unknown> = {
     ...templateVariables,
     customFields: customFields || {},
-    phase: phase || {},
+    phase: { ...phase, customFields: phase?.customFields ?? {} },
     startDateUnix: "" + Math.floor(startDate.getTime() / 1000),
     startDateISO: startDate.toISOString(),
     startDate: startDate.toISOString().substr(0, 19).replace("T", " "),
@@ -133,24 +222,29 @@ export function compileSqlTemplate(
 
   try {
     // TODO: Do sql escaping instead of html escaping for any new replacements
-    const template = Handlebars.compile(sql, {
+    const template = Handlebars.compile(parsed, {
       strict: true,
       noEscape: true,
-      knownHelpers: Object.keys(helpers).reduce(
-        (acc, helperName) => {
-          acc[helperName] = true;
-          return acc;
-        },
-        {} as Record<string, true>,
+      knownHelpers: Object.fromEntries(
+        [...Object.keys(helpers), ESCAPE_WRITTEN_VALUE_HELPER].map(
+          (helperName) => [helperName, true],
+        ),
       ),
       knownHelpersOnly: true,
     });
     return template(replacements, {
       data: { dialect },
+      helpers: { [ESCAPE_WRITTEN_VALUE_HELPER]: escapeWrittenValue },
     });
   } catch (e) {
-    if (e.message.includes("not defined in [object Object]")) {
-      const variableName = e.message.match(/"(.+?)"/)[1];
+    if (
+      e instanceof UnknownTemplateVariableError ||
+      e.message.includes("not defined in [object Object]")
+    ) {
+      const variableName =
+        e instanceof UnknownTemplateVariableError
+          ? e.variableName
+          : e.message.match(/"(.+?)"/)[1];
       throw new Error(
         `Unknown variable: ${variableName}. Available variables: ${Object.keys(
           replacements,
@@ -166,6 +260,46 @@ export function compileSqlTemplate(
       );
     }
     throw new Error(`Error compiling SQL template: ${e.message}`);
+  }
+}
+
+// Compiling compiled SQL again would run template syntax in its substituted values.
+export function withCompiledSqlPlaceholders<Part extends string>(
+  compiled: Record<Part, string>,
+): { placeholders: Record<Part, string>; restore: (sql: string) => string } {
+  // Random, so no text in the template around it can name a placeholder.
+  const prefix = `gb_compiled_sql_${randomUUID().replace(/-/g, "")}`;
+  const sqlByPlaceholder = new Map<string, string>();
+  const placeholders = {} as Record<Part, string>;
+  for (const part of Object.keys(compiled) as Part[]) {
+    placeholders[part] = `${prefix}_${sqlByPlaceholder.size}`;
+    sqlByPlaceholder.set(placeholders[part], compiled[part]);
+  }
+  return {
+    placeholders,
+    // One pass, so restored SQL is never searched for placeholders itself.
+    restore: (sql) =>
+      sql.replace(
+        new RegExp(`${prefix}_\\d+`, "g"),
+        (placeholder) => sqlByPlaceholder.get(placeholder) ?? placeholder,
+      ),
+  };
+}
+
+// Read-only check for SQL a person wrote that is formatted and compiled as a
+// template before it runs. `dates` must be the ones it is compiled with.
+export function assertReadOnlySqlTemplate(
+  sql: string,
+  dates: { startDate: Date; endDate: Date },
+  dialect: SqlDialect,
+): void {
+  const rules = getSqlStringRules(dialect);
+  for (const text of [
+    sql,
+    format(sql, dialect.formatDialect),
+    compileSqlTemplate(sql, dates, dialect),
+  ]) {
+    assertSafeReadOnlySQL(text, rules, { maxLength: MAX_USER_SQL_LENGTH });
   }
 }
 
@@ -215,31 +349,49 @@ function isJSON(str: string) {
   }
 }
 
+function getJSONFieldType(value: unknown): FactTableColumnType {
+  return typeof value === "string"
+    ? value.match(/^[0-9]{4}-[0-9]{2}-[0-9]{2}($|[ T])/)
+      ? "date"
+      : "string"
+    : typeof value === "number"
+      ? "number"
+      : typeof value === "boolean"
+        ? "boolean"
+        : "other";
+}
+
+const MAX_JSON_FIELDS = 50;
+const MAX_JSON_FIELD_DEPTH = 3;
+
 function getJSONFields(testValues: unknown[]): JSONColumnFields {
   const fields: JSONColumnFields = {};
+
+  // Nested objects become dotted paths (`address.city`), which every dialect's
+  // jsonExtract resolves.
+  const addFields = (
+    obj: Record<string, unknown>,
+    prefix: string,
+    depth: number,
+  ) => {
+    Object.entries(obj).forEach(([key, value]) => {
+      const path = prefix + key;
+      if (value === null || value === undefined) return;
+      if (value.constructor === Object && depth < MAX_JSON_FIELD_DEPTH) {
+        addFields(value as Record<string, unknown>, `${path}.`, depth + 1);
+        return;
+      }
+      if (fields[path]) return;
+      if (Object.keys(fields).length > MAX_JSON_FIELDS) return;
+      fields[path] = { datatype: getJSONFieldType(value) };
+    });
+  };
 
   testValues.forEach((str) => {
     if (typeof str !== "string") return;
     try {
       const obj = JSON.parse(str);
-      Object.keys(obj).forEach((key) => {
-        if (fields[key]) return;
-        if (obj[key] === null || obj[key] === undefined) return;
-        if (Object.keys(fields).length > 50) return;
-
-        fields[key] = {
-          datatype:
-            typeof obj[key] === "string"
-              ? obj[key].match(/^[0-9]{4}-[0-9]{2}-[0-9]{2}($|[ T])/)
-                ? "date"
-                : "string"
-              : typeof obj[key] === "number"
-                ? "number"
-                : typeof obj[key] === "boolean"
-                  ? "boolean"
-                  : "other",
-        };
-      });
+      if (obj?.constructor === Object) addFields(obj, "", 1);
     } catch (e) {
       // Skip value
     }

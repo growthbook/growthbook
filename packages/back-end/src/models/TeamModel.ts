@@ -1,8 +1,14 @@
 import { teamSchema, ApiDeleteTeamReturn } from "shared/validators";
 import { ApiTeamInterface, TeamInterface } from "shared/types/team";
 import { UpdateProps } from "shared/types/base-model";
-import { areProjectRolesValid, isRoleValid } from "shared/permissions";
+import {
+  areAdditionalRolesValid,
+  areProjectRolesValid,
+  isRoleValid,
+} from "shared/permissions";
 import { stringToBoolean } from "shared/util";
+import escapeRegExp from "lodash/escapeRegExp";
+import isEqual from "lodash/isEqual";
 import { IS_CLOUD } from "back-end/src/util/secrets";
 import {
   getCollection,
@@ -47,7 +53,12 @@ const BaseClass = MakeModelClass({
         reqHandler: async (req) => {
           const team = await req.context.models.teams.getById(req.params.id);
           if (!team) return req.context.throwNotFoundError();
-          assertCanChangeTeamMembership(req.context, team, req.body.members);
+          assertCanChangeTeamMembership(
+            req.context,
+            team,
+            req.body.members,
+            "add",
+          );
           await addMembersToTeam({
             organization: req.context.org,
             userIds: req.body.members,
@@ -63,7 +74,12 @@ const BaseClass = MakeModelClass({
         reqHandler: async (req) => {
           const team = await req.context.models.teams.getById(req.params.id);
           if (!team) return req.context.throwNotFoundError();
-          assertCanChangeTeamMembership(req.context, team, req.body.members);
+          assertCanChangeTeamMembership(
+            req.context,
+            team,
+            req.body.members,
+            "remove",
+          );
           await removeMembersFromTeam({
             organization: req.context.org,
             userIds: req.body.members,
@@ -130,6 +146,9 @@ export class TeamModel extends BaseClass {
   ) {
     if (
       !isRoleValid(doc.role, this.context.org) ||
+      // A stored rule may name an unknown role; it must not block other edits.
+      (!isEqual(doc.additionalRoles, previousDoc?.additionalRoles) &&
+        !areAdditionalRolesValid(doc.additionalRoles, this.context.org)) ||
       !areProjectRolesValid(doc.projectRoles, this.context.org)
     ) {
       return this.context.throwBadRequestError("Invalid role");
@@ -164,7 +183,7 @@ export class TeamModel extends BaseClass {
 
   public async findByName(name: string) {
     return this._findOne({
-      name: { $regex: name, $options: "i" },
+      name: { $regex: escapeRegExp(name), $options: "i" },
     });
   }
 

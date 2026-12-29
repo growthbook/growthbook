@@ -5,8 +5,9 @@ import {
   DEFAULT_MULTIPLE_EXPOSURES_THRESHOLD,
 } from "shared/constants";
 import useOrgSettings from "@/hooks/useOrgSettings";
+import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
-import { StatusBadge } from "./StatusBadge";
+import HealthCard from "./HealthCard";
 import { IssueValue } from "./IssueTags";
 
 interface Props {
@@ -18,6 +19,10 @@ interface Props {
   // (only the balance query drops duplicates within a leaf and period), so the
   // warning must not claim these users were removed from results.
   isBandit?: boolean;
+  isClusterExperiment?: boolean;
+  error?: string;
+  /** Filters the exposure logs down to the units this check counted. */
+  onViewExposures?: () => void;
 }
 
 const percentFormatter = new Intl.NumberFormat(undefined, {
@@ -32,8 +37,17 @@ export default function MultipleExposuresCard({
   onNotify,
   snapshotId,
   isBandit = false,
+  isClusterExperiment = false,
+  error,
+  onViewExposures,
 }: Props) {
   const settings = useOrgSettings();
+
+  const unitNoun = isClusterExperiment ? "subunits" : "units";
+  const title = isClusterExperiment
+    ? "Subunit Multiple Exposures Check"
+    : "Multiple Exposures Check";
+  const description = `Detects whether ${unitNoun} have been exposed to multiple variations`;
 
   const minPercentThreshold =
     settings?.multipleExposureMinPercent ??
@@ -51,54 +65,60 @@ export default function MultipleExposuresCard({
   );
 
   useEffect(() => {
-    if (health.status === "unhealthy" && onNotify) {
-      onNotify({ label: "Multiple Exposures", value: "multipleExposures" });
+    if (!error && health.status === "unhealthy" && onNotify) {
+      onNotify({
+        label: isClusterExperiment
+          ? "Subunit Multiple Exposures"
+          : "Multiple Exposures",
+        value: "multipleExposures",
+      });
     }
     // `snapshotId` is intentionally a dependency so a new snapshot re-notifies
     // the parent even when `health` and `onNotify` are unchanged.
-  }, [health, onNotify, snapshotId]);
+  }, [error, health, onNotify, snapshotId, isClusterExperiment]);
+
+  if (error) {
+    return (
+      <HealthCard title={title} description={description} status="healthy">
+        <Callout status="error">Unable to run this check: {error}</Callout>
+      </HealthCard>
+    );
+  }
 
   if (health.status === "not-enough-traffic") {
     return null;
   }
 
+  const viewExposures =
+    onViewExposures && multipleExposures > 0 ? (
+      <Button variant="ghost" size="sm" onClick={onViewExposures}>
+        View exposures
+      </Button>
+    ) : undefined;
+
   return (
-    <div className="appbox p-3">
-      <h2 className="d-inline">Multiple Exposures Check</h2>{" "}
-      {health.status !== "healthy" && <StatusBadge status={health.status} />}
-      <p className="mt-1">
-        Detects whether units have been exposed to multiple variations
-      </p>
-      <hr></hr>
-      <div className="row justify-content-start">
-        <div className="ml-2 mr-2 mt-1 w-100">
-          {health.status === "healthy" ? (
-            <Callout status="success">
-              {multipleExposures === 0 ? (
-                <b>Multiple exposures were not detected.</b>
-              ) : (
-                `${numberFormatter.format(
-                  multipleExposures,
-                )} multiple exposures detected, but that is below your threshold of ${percentFormatter.format(
-                  minPercentThreshold,
-                )}`
-              )}
-            </Callout>
-          ) : (
-            <Callout status="warning">
-              <strong>Multiple Exposures Warning</strong>.{" "}
-              {numberFormatter.format(multipleExposures)} units (
-              {percentFormatter.format(health.rawDecimal)}) saw multiple
-              variations
-              {isBandit
-                ? " and were left out of the balance check, but remain in results on their first exposure"
-                : " and were automatically removed from results"}
-              . Check for bugs in your implementation, event tracking, or data
-              pipeline.
-            </Callout>
-          )}
-        </div>
-      </div>
-    </div>
+    <HealthCard title={title} description={description} status={health.status}>
+      {health.status === "healthy" ? (
+        <Callout status="success" contentAlign="center" action={viewExposures}>
+          {multipleExposures === 0
+            ? "Multiple exposures were not detected."
+            : `${numberFormatter.format(
+                multipleExposures,
+              )} multiple exposures detected, but that is below your threshold of ${percentFormatter.format(
+                minPercentThreshold,
+              )}`}
+        </Callout>
+      ) : (
+        <Callout status="warning" contentAlign="center" action={viewExposures}>
+          {numberFormatter.format(multipleExposures)} {unitNoun} (
+          {percentFormatter.format(health.rawDecimal)}) saw multiple variations
+          {isBandit
+            ? " and were left out of the balance check, but remain in results on their first exposure"
+            : " and were automatically removed from results"}
+          . Check for bugs in your implementation, event tracking, or data
+          pipeline.
+        </Callout>
+      )}
+    </HealthCard>
   );
 }

@@ -14,6 +14,7 @@ import {
   getUserCodesForOrg,
 } from "back-end/src/services/licenseData";
 import { getContextForUserIdInOrg } from "back-end/src/services/organizations";
+import { suspendedMessage } from "back-end/src/util/errors";
 import { verifySlackLinkState } from "back-end/src/services/slack/slackLink";
 import { logger } from "back-end/src/util/logger";
 import { decryptSlackBotToken } from "back-end/src/util/slackToken";
@@ -41,6 +42,7 @@ export type SlackAssistantTarget =
         | "no_connection"
         | "no_bot_token"
         | "not_a_member"
+        | "org_suspended"
         | "assistant_disabled"
         | "license_unavailable";
       message: string;
@@ -164,6 +166,13 @@ export async function resolveSlackAssistantTarget({
         "Link your Slack account to the GrowthBook organization connected to this workspace.",
     };
   const org = await findOrganizationById(connection.organization);
+  if (org?.suspended)
+    return {
+      ok: false,
+      reason: "org_suspended",
+      botToken,
+      message: suspendedMessage("This organization"),
+    };
   const context = org
     ? await getContextForUserIdInOrg(org, link.growthbookUserId)
     : null;

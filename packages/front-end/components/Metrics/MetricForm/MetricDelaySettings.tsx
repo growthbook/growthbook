@@ -18,7 +18,6 @@ export function MetricDelaySettings({ form }) {
               placeholder={"0"}
               style={{ width: 70 }}
               required
-              autoFocus
             />
           </div>
           <div className="col-auto">

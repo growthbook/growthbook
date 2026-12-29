@@ -146,7 +146,8 @@ export const FilterDropdown: FC<{
   menuPlacement = "start",
 }) => {
   const [filterSearch, setFilterSearch] = useState<string>("");
-  const filterLabel = heading ?? filter;
+  const filterLabel =
+    heading ?? filter.charAt(0).toUpperCase() + filter.slice(1);
   const showSearchFilter = useMemo(
     () => USE_SEARCH_BOX && items.length > 10,
     [items],

@@ -1,10 +1,11 @@
 import { Box, Flex } from "@radix-ui/themes";
 import { RowFilter } from "shared/types/fact-table";
 import { PiCaretDown, PiCaretUp, PiX } from "react-icons/pi";
-import Collapsible from "react-collapsible";
-import Text from "@/ui/Text";
+import TruncatedText from "@/ui/TruncatedText";
 import Button from "@/ui/Button";
+import Collapse from "@/ui/Collapse";
 import Switch from "@/ui/Switch";
+import Tooltip from "@/ui/Tooltip";
 import { type FilterColumnSource } from "@/components/FactTables/rowFilterUtils";
 import { RowFilterFields } from "@/components/FactTables/RowFilterFields";
 
@@ -20,6 +21,7 @@ export function ExplorerFilterRow({
   index,
   localFilters,
   columnSource,
+  autoFocus,
   onUpdate,
   onDelete,
 }: {
@@ -27,6 +29,7 @@ export function ExplorerFilterRow({
   index: number;
   localFilters: ExplorerRowFilter[];
   columnSource: FilterColumnSource;
+  autoFocus: boolean;
   onUpdate: (
     updates: Partial<ExplorerRowFilter>,
     shouldCommit?: boolean,
@@ -55,8 +58,9 @@ export function ExplorerFilterRow({
     const colName = colOption?.label || filter.column;
     return `${colName} ${filter.operator} ${filter.values?.join(", ") || ""}`;
   };
-
-  const autoFocus = index === localFilters.length - 1;
+  const summary = getFilterSummary();
+  const editLabel = `Edit ${summary}`;
+  const removeLabel = `Remove ${summary}`;
 
   return (
     <Flex
@@ -66,68 +70,91 @@ export function ExplorerFilterRow({
         borderRadius: "var(--radius-3)",
         padding: "var(--space-2)",
         backgroundColor: "var(--color-panel-translucent)",
-        opacity: filter.disabled ? 0.5 : 1,
       }}
     >
       <Flex justify="between" align="center" width="100%" gap="2">
-        <Text size="sm" truncate whiteSpace="nowrap" title={getFilterSummary()}>
-          {getFilterSummary()}
-        </Text>
+        <TruncatedText
+          text={summary}
+          size="sm"
+          color={filter.disabled ? "text-disabled" : undefined}
+        />
         <Flex align="center" gap="1" style={{ flexShrink: 0 }}>
           <Switch
+            ariaLabel={`Apply ${summary}`}
             value={!filter.disabled}
             onChange={(v) => onUpdate({ disabled: !v }, true)}
           />
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => onUpdate({ collapsed: !filter.collapsed }, false)}
-            style={{ padding: 2 }}
-          >
-            {filter.collapsed ? (
-              <PiCaretDown size={14} />
-            ) : (
-              <PiCaretUp size={14} />
-            )}
-          </Button>
-          <Button size="sm" variant="ghost" onClick={onDelete}>
-            <PiX size={14} />
-          </Button>
+          <Tooltip content={editLabel}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => onUpdate({ collapsed: !filter.collapsed }, false)}
+              style={{ padding: 2 }}
+              aria-label={editLabel}
+              aria-expanded={!filter.collapsed}
+            >
+              {filter.collapsed ? (
+                <PiCaretDown size={14} />
+              ) : (
+                <PiCaretUp size={14} />
+              )}
+            </Button>
+          </Tooltip>
+          <Tooltip content={removeLabel}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={onDelete}
+              aria-label={removeLabel}
+            >
+              <PiX size={14} />
+            </Button>
+          </Tooltip>
         </Flex>
       </Flex>
-      <Collapsible
-        open={!filter.collapsed}
-        trigger=""
-        triggerDisabled
-        transitionTime={100}
-      >
-        <Flex direction="column" gap="2" mt="2">
-          <RowFilterFields
-            filter={filter}
-            columnSource={columnSource}
-            autoFocus={autoFocus}
-            onUpdate={(updates, commit) => onUpdate(updates, commit !== false)}
-          >
-            {({ columnSelect, operatorSelect, valueInput }) => (
-              <>
-                {columnSelect && operatorSelect ? (
-                  <Flex direction="row" gap="2" align="center">
-                    <Box flexGrow="1" style={{ minWidth: 0, flexBasis: 0 }}>
-                      {columnSelect}
-                    </Box>
-                    <Box style={{ minWidth: 0, flex: "0 1 130px" }}>
-                      {operatorSelect}
-                    </Box>
-                  </Flex>
-                ) : (
-                  columnSelect
-                )}
-                {valueInput}
-              </>
-            )}
-          </RowFilterFields>
-        </Flex>
-      </Collapsible>
+      <Collapse open={!filter.collapsed} duration={100}>
+        {/* A disabled fieldset disables every nested input (react-select and Radix Select) for keyboard and assistive tech; pointer-events stops mouse clicks */}
+        <fieldset
+          disabled={filter.disabled}
+          style={{
+            border: 0,
+            margin: 0,
+            padding: 0,
+            minWidth: 0,
+            opacity: filter.disabled ? 0.5 : 1,
+            pointerEvents: filter.disabled ? "none" : undefined,
+          }}
+        >
+          <Flex direction="column" gap="2" mt="2">
+            <RowFilterFields
+              filter={filter}
+              columnSource={columnSource}
+              autoFocus={autoFocus}
+              onUpdate={(updates, commit) =>
+                onUpdate(updates, commit !== false)
+              }
+            >
+              {({ columnSelect, operatorSelect, valueInput }) => (
+                <>
+                  {columnSelect && operatorSelect ? (
+                    <Flex direction="row" gap="2" align="center">
+                      <Box flexGrow="1" style={{ minWidth: 0, flexBasis: 0 }}>
+                        {columnSelect}
+                      </Box>
+                      <Box style={{ minWidth: 0, flex: "0 1 130px" }}>
+                        {operatorSelect}
+                      </Box>
+                    </Flex>
+                  ) : (
+                    columnSelect
+                  )}
+                  {valueInput}
+                </>
+              )}
+            </RowFilterFields>
+          </Flex>
+        </fieldset>
+      </Collapse>
     </Flex>
   );
 }

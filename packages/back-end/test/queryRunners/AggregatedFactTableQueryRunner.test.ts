@@ -14,7 +14,7 @@ import {
   ProcessedRowsType,
   RowsType,
   StartQueryParams,
-} from "back-end/src/queryRunners/QueryRunner";
+} from "back-end/src/queryRunners/QueryExecutor";
 import { getQueriesByIds } from "back-end/src/models/QueryModel";
 import { factTableFactory } from "../factories/FactTable.factory";
 import { factMetricFactory } from "../factories/FactMetric.factory";

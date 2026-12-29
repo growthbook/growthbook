@@ -1,9 +1,9 @@
-import { Box } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import { FC, useState } from "react";
 import { MemberRoleWithProjects } from "shared/types/organization";
 import { getDefaultRole } from "shared/permissions";
 import { useAuth } from "@/services/auth";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import UpgradeModal from "@/components/Settings/UpgradeModal";
 import { useUser } from "@/services/UserContext";
 import UpgradeMessage from "@/components/Marketing/UpgradeMessage";
@@ -48,14 +48,15 @@ const AddOrphanedUserModal: FC<{
     (license?.seats || 0) < seatsInUse + 1
   ) {
     return (
-      <Modal
+      <ModalStandard
         trackingEventModalType=""
         open={true}
         close={close}
+        closeCta="Close"
         size="md"
-        header={"Reached seat limit"}
+        header="Reached seat limit"
       >
-        <div className="my-3">
+        <div>
           Whoops! You reached the seat limit on your license. To increase your
           number of seats, please contact{" "}
           <a href="mailto:sales@growthbook.io" target="_blank" rel="noreferrer">
@@ -63,19 +64,18 @@ const AddOrphanedUserModal: FC<{
           </a>
           .
         </div>
-      </Modal>
+      </ModalStandard>
     );
   }
 
   return (
-    <Modal
+    <ModalStandard
       trackingEventModalType=""
       close={close}
       header="Add User"
       open={true}
       size="xl"
       cta="Add"
-      closeCta={"Cancel"}
       submit={async () => {
         await apiCall<{
           emailSent: boolean;
@@ -89,18 +89,18 @@ const AddOrphanedUserModal: FC<{
         mutate();
       }}
     >
-      <div className="mb-3">
-        <strong>{name}</strong> ({email})
-      </div>
-      <RoleRulesTable value={value} setValue={setValue} />
-      <Box mt="3">
+      <Flex direction="column" gap="4">
+        <Box>
+          <strong>{name}</strong> ({email})
+        </Box>
+        <RoleRulesTable value={value} setValue={setValue} />
         <UpgradeMessage
           showUpgradeModal={() => setShowUpgradeModal(true)}
           commercialFeature="advanced-permissions"
           upgradeMessage="enable per-environment and per-project permissions"
         />
-      </Box>
-    </Modal>
+      </Flex>
+    </ModalStandard>
   );
 };
 

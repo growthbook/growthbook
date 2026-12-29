@@ -1,7 +1,13 @@
 import { createContext, useContext } from "react";
 import { ExperimentTableRow } from "@/services/experiments";
 
-export type MetricDrilldownTab = "overview" | "slices" | "debug" | "funnel";
+export type MetricDrilldownTab =
+  | "overview"
+  | "findings"
+  | "slices"
+  | "debug"
+  | "funnel"
+  | "components";
 
 export interface DrilldownDimensionInfo {
   id: string;
@@ -14,6 +20,8 @@ export interface DrilldownOptions {
   initialTab?: MetricDrilldownTab;
   initialSliceSearchTerm?: string;
   dimensionInfo?: DrilldownDimensionInfo;
+  resultsFrom?: "findings";
+  findingsDimensionId?: string;
 }
 
 export interface MetricDrilldownContextValue {

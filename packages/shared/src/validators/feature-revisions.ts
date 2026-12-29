@@ -20,6 +20,8 @@ import {
   revisionStatusFilterSchema,
   featureRule,
   FEATURE_V1_DEPRECATED,
+  deprecatedScheduleRules,
+  scheduleRulesDeprecation,
 } from "./features";
 import { ownerInputField } from "./owner-field";
 import {
@@ -201,7 +203,7 @@ export const postFeatureRevisionDiscardValidator = {
   deprecationDate: FEATURE_V1_DEPRECATED,
   tags: ["feature-revisions"],
   paramsSchema: revisionParamsStrict,
-  bodySchema: z.object({}).strict(),
+  bodySchema: z.never(),
   querySchema: z.never(),
   responseSchema: revisionResponse,
 };
@@ -333,6 +335,7 @@ export const postFeatureRevisionRequestReviewValidator = {
   method: "post" as const,
   path: "/features/:id/revisions/:version/request-review",
   confirmation: ["feature.draft"] as const,
+  confirmationInHandler: true,
   operationId: "postFeatureRevisionRequestReview",
   summary: "Request review for a draft revision",
   description:
@@ -400,7 +403,7 @@ const commonRuleFields = {
   condition: z.string().optional(),
   savedGroups: z.array(savedGroupTargeting).optional(),
   prerequisites: z.array(featurePrerequisite).optional(),
-  scheduleRules: z.array(scheduleRuleInput).optional(),
+  scheduleRules: deprecatedScheduleRules(scheduleRuleInput),
   scheduleType: z.enum(["none", "schedule", "ramp"]).optional(),
 };
 
@@ -412,6 +415,7 @@ const forceRolloutCreateInput = z
     sparse: z.boolean().optional(),
     coverage: z.number().min(0).max(1).optional(),
     hashAttribute: z.string().optional(),
+    fallbackAttribute: z.string().optional(),
     seed: z.string().optional(),
     hashVersion: z.union([z.literal(1), z.literal(2)]).optional(),
   })
@@ -534,7 +538,12 @@ const rulePatchSchema = z
     condition: z.string().optional(),
     savedGroups: z.array(savedGroupTargeting).optional(),
     prerequisites: z.array(featurePrerequisite).optional(),
-    scheduleRules: z.array(scheduleRuleInput).nullable().optional(),
+    scheduleRules: z
+      .array(scheduleRuleInput)
+      .nullable()
+      .optional()
+      .describe(scheduleRulesDeprecation)
+      .meta({ deprecated: true }),
     scheduleType: z.enum(["none", "schedule", "ramp"]).nullable().optional(),
     type: z
       .enum(["force", "rollout", "experiment-ref", "safe-rollout"])
@@ -543,6 +552,7 @@ const rulePatchSchema = z
     sparse: z.boolean().optional(),
     coverage: z.number().min(0).max(1).optional(),
     hashAttribute: z.string().optional(),
+    fallbackAttribute: z.string().optional(),
     seed: z.string().optional(),
     hashVersion: z.union([z.literal(1), z.literal(2)]).optional(),
     experimentId: z.string().optional(),

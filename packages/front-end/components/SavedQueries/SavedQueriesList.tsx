@@ -9,16 +9,28 @@ import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useSearch } from "@/services/search";
-import MoreMenu from "@/components/Dropdown/MoreMenu";
-import DeleteButton from "@/components/DeleteButton/DeleteButton";
 import Button from "@/components/Button";
 import SqlExplorerModal from "@/components/SchemaBrowser/SqlExplorerModal";
 import { useAllDashboards } from "@/hooks/useDashboards";
 import Callout from "@/ui/Callout";
 import Link from "@/ui/Link";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Tooltip from "@/ui/Tooltip";
 import DashboardReferencesList from "@/components/SavedQueries/DashboardReferencesList";
+import Table, {
+  TableBody,
+  TableCell,
+  TableColumnHeader,
+  TableHeader,
+  TableRow,
+} from "@/ui/Table";
+import {
+  DropdownMenu,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  ROW_MENU_COLUMN_WIDTH,
+  RowMenuTrigger,
+} from "@/ui/DropdownMenu";
 
 interface Props {
   savedQueries: SavedQuery[];
@@ -37,13 +49,14 @@ export default function SavedQueriesList({ savedQueries, mutate }: Props) {
     null,
   );
 
-  const { items, isFiltered, SortableTH, clear, pagination } = useSearch({
-    items: savedQueries,
-    defaultSortField: "dateUpdated",
-    localStorageKey: "savedqueries",
-    searchFields: ["name^3", "sql"],
-    pageSize: 20,
-  });
+  const { items, isFiltered, SortableTableColumnHeader, clear, pagination } =
+    useSearch({
+      items: savedQueries,
+      defaultSortField: "dateUpdated",
+      localStorageKey: "savedqueries",
+      searchFields: ["name^3", "sql"],
+      pageSize: 20,
+    });
 
   const handleDelete = useCallback(
     async (query: SavedQuery) => {
@@ -111,7 +124,7 @@ export default function SavedQueriesList({ savedQueries, mutate }: Props) {
             .map((id) => dashboardsMap.get(id))
             .filter((d): d is NonNullable<typeof d> => d != null);
           return (
-            <Modal
+            <ModalStandard
               header={`'${selectedQuery.name}' References`}
               trackingEventModalType="show-saved-query-references"
               close={() => setShowReferencesModal(null)}
@@ -122,27 +135,44 @@ export default function SavedQueriesList({ savedQueries, mutate }: Props) {
                 This saved query is referenced by the following dashboards.
               </Text>
               <DashboardReferencesList dashboards={modalDashboards} />
-            </Modal>
+            </ModalStandard>
           );
         })()}
 
       {items.length > 0 ? (
         <div className="mt-3">
-          <table className="table appbox gbtable">
-            <thead>
-              <tr>
-                <SortableTH field="name">Name</SortableTH>
-                <SortableTH field="datasourceId">Data Source</SortableTH>
-                <th style={{ width: 100 }}>Visualization</th>
-                <th style={{ width: 100 }}>Rows</th>
-                <th>References</th>
-                <SortableTH field="dateUpdated" style={{ width: 150 }}>
+          <Table
+            variant="list"
+            stickyHeader
+            roundedCorners
+            scrollX
+            stickyLastColumn
+          >
+            <TableHeader>
+              <TableRow>
+                <SortableTableColumnHeader field="name">
+                  Name
+                </SortableTableColumnHeader>
+                <SortableTableColumnHeader field="datasourceId">
+                  Data Source
+                </SortableTableColumnHeader>
+                <TableColumnHeader style={{ width: 100 }}>
+                  Visualization
+                </TableColumnHeader>
+                <TableColumnHeader style={{ width: 100 }}>
+                  Rows
+                </TableColumnHeader>
+                <TableColumnHeader>References</TableColumnHeader>
+                <SortableTableColumnHeader
+                  field="dateUpdated"
+                  style={{ width: 150 }}
+                >
                   Updated
-                </SortableTH>
-                <th style={{ width: 30 }}></th>
-              </tr>
-            </thead>
-            <tbody>
+                </SortableTableColumnHeader>
+                <TableColumnHeader style={{ width: ROW_MENU_COLUMN_WIDTH }} />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {items.map((query, i) => {
                 const datasource = getDatasourceById(query.datasourceId);
                 const datasourceName = datasource?.name || "Unknown";
@@ -158,25 +188,27 @@ export default function SavedQueriesList({ savedQueries, mutate }: Props) {
                     ),
                 );
                 const numReferences = activeReferences.length;
+                const showEdit = canEdit(query);
+                const showDelete = canDelete(query);
 
                 return (
-                  <tr key={query.id}>
-                    <td>
+                  <TableRow key={query.id} align="start">
+                    <TableCell>
                       <Link
                         href={`/sql-explorer/${query.id}`}
                         className="d-block"
                       >
                         {query.name}
                       </Link>
-                    </td>
-                    <td>{datasourceName}</td>
-                    <td>
+                    </TableCell>
+                    <TableCell>{datasourceName}</TableCell>
+                    <TableCell>
                       {query.dataVizConfig && query.dataVizConfig.length > 0
                         ? "Yes"
                         : "No"}
-                    </td>
-                    <td>{query.results?.results?.length || 0}</td>
-                    <td
+                    </TableCell>
+                    <TableCell>{query.results?.results?.length || 0}</TableCell>
+                    <TableCell
                       onClick={(e) => {
                         e.stopPropagation();
                       }}
@@ -202,80 +234,90 @@ export default function SavedQueriesList({ savedQueries, mutate }: Props) {
                           </span>
                         </Tooltip>
                       )}
-                    </td>
-                    <td title={datetime(query.dateUpdated)}>
+                    </TableCell>
+                    <TableCell title={datetime(query.dateUpdated)}>
                       {date(query.dateUpdated)}
-                    </td>
-                    <td
-                      onClick={(e) => e.stopPropagation()}
-                      style={{ cursor: "initial" }}
+                    </TableCell>
+                    <TableCell
+                      justify="end"
+                      style={{ width: ROW_MENU_COLUMN_WIDTH }}
                     >
-                      <MoreMenu useRadix={false}>
-                        {canEdit(query) && (
-                          <button
-                            className="dropdown-item"
-                            onClick={() => handleEdit(query)}
-                          >
-                            Edit
-                          </button>
-                        )}
-                        {canDelete(query) && (
-                          <>
-                            {canEdit(query) && (
-                              <div className="dropdown-divider" />
-                            )}
-                            <DeleteButton
-                              useRadix={false}
-                              displayName="Saved Query"
-                              onClick={() => handleDelete(query)}
-                              useIcon={false}
-                              className="dropdown-item text-danger"
-                              text="Delete"
-                              getConfirmationContent={async () => {
-                                if (activeReferences.length === 0) return null;
-                                return (
-                                  <div>
-                                    <Callout
-                                      status="warning"
-                                      mb="2"
-                                    >{`This saved query is in use by ${
-                                      activeReferences.length
-                                    } dashboard${
-                                      activeReferences.length === 1 ? "" : "s"
-                                    }. If deleted, linked SQL Explorer blocks will lose their visualizations.`}</Callout>
-                                    <ul>
-                                      {activeReferences.map((dashId) => {
-                                        const dashboard =
-                                          dashboardsMap.get(dashId);
-                                        if (!dashboard) return null;
-                                        return (
-                                          <li key={dashId}>
-                                            <Link
-                                              href={
-                                                dashboard.experimentId
-                                                  ? `/experiment/${dashboard.experimentId}#dashboards/${dashId}`
-                                                  : `/product-analytics/dashboards/${dashId}`
-                                              }
-                                            >
-                                              {dashboard.title}
-                                            </Link>
-                                          </li>
-                                        );
-                                      })}
-                                    </ul>
-                                  </div>
-                                );
-                              }}
+                      {showEdit || showDelete ? (
+                        <DropdownMenu
+                          trigger={
+                            <RowMenuTrigger
+                              label={`Actions for ${query.name}`}
                             />
-                          </>
-                        )}
-                      </MoreMenu>
-                    </td>
-                  </tr>
+                          }
+                          menuPlacement="end"
+                          variant="soft"
+                        >
+                          {showEdit && (
+                            <DropdownMenuItem onClick={() => handleEdit(query)}>
+                              Edit
+                            </DropdownMenuItem>
+                          )}
+                          {showDelete && (
+                            <>
+                              {showEdit && <DropdownMenuSeparator />}
+                              <DropdownMenuItem
+                                color="red"
+                                confirmation={{
+                                  confirmationTitle: "Delete Saved Query",
+                                  cta: "Delete",
+                                  submit: () => handleDelete(query),
+                                  getConfirmationContent: async () => {
+                                    if (activeReferences.length === 0)
+                                      return null;
+                                    return (
+                                      <div>
+                                        <Callout
+                                          status="warning"
+                                          mb="2"
+                                        >{`This saved query is in use by ${
+                                          activeReferences.length
+                                        } dashboard${
+                                          activeReferences.length === 1
+                                            ? ""
+                                            : "s"
+                                        }. If deleted, linked SQL Explorer blocks will lose their visualizations.`}</Callout>
+                                        <ul>
+                                          {activeReferences.map((dashId) => {
+                                            const dashboard =
+                                              dashboardsMap.get(dashId);
+                                            if (!dashboard) return null;
+                                            return (
+                                              <li key={dashId}>
+                                                <Link
+                                                  href={
+                                                    dashboard.experimentId
+                                                      ? `/experiment/${dashboard.experimentId}#dashboards/${dashId}`
+                                                      : `/product-analytics/dashboards/${dashId}`
+                                                  }
+                                                >
+                                                  {dashboard.title}
+                                                </Link>
+                                              </li>
+                                            );
+                                          })}
+                                        </ul>
+                                      </div>
+                                    );
+                                  },
+                                }}
+                              >
+                                Delete
+                              </DropdownMenuItem>
+                            </>
+                          )}
+                        </DropdownMenu>
+                      ) : null}
+                    </TableCell>
+                  </TableRow>
                 );
               })}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
           {pagination}
         </div>
       ) : isFiltered ? (

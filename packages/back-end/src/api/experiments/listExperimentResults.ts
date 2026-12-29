@@ -4,6 +4,7 @@ import { getAllExperiments } from "back-end/src/models/ExperimentModel";
 import { getLatestSnapshotMultipleExperiments } from "back-end/src/models/ExperimentSnapshotModel";
 import {
   getExperimentMetricsByIds,
+  getHealthSettingsForOrg,
   toSnapshotApiInterface,
 } from "back-end/src/services/experiments";
 import {
@@ -11,6 +12,7 @@ import {
   createApiRequestHandler,
 } from "back-end/src/util/handler";
 import { getExposureQueriesForDatasource } from "back-end/src/services/assignmentQuerySelection";
+import { toApiResultHealth } from "./resultHealth";
 
 export const listExperimentResults = createApiRequestHandler(
   listExperimentResultsValidator,
@@ -28,8 +30,7 @@ export const listExperimentResults = createApiRequestHandler(
   // TODO: Move pagination (limit/offset) to database for better performance
   const { filtered, returnFields } = applyPagination(experiments, req.query);
 
-  // Build one batched lookup for the page. `getLatestSnapshotMultipleExperiments`
-  // runs a single Mongo aggregation, so we avoid an N+1 over experiments.
+  // Build one batched lookup for the page: the latest phase of each experiment.
   const experimentPhaseMap = new Map<string, number>();
   for (const experiment of filtered) {
     if (experiment.phases.length > 0) {
@@ -71,6 +72,8 @@ export const listExperimentResults = createApiRequestHandler(
     ),
   );
 
+  const healthSettings = getHealthSettingsForOrg(req.context);
+
   // Preserve the experiment ordering from getAllExperiments and drop
   // experiments without a completed snapshot. `count` is overridden below so it
   // reflects the response array, not the page slice.
@@ -78,12 +81,15 @@ export const listExperimentResults = createApiRequestHandler(
     const snapshot = snapshotsByExperiment.get(experiment.id);
     return snapshot
       ? [
-          toSnapshotApiInterface(
-            experiment,
-            snapshot,
-            metricsById,
-            exposureQueriesByDatasource.get(experiment.datasource) ?? [],
-          ),
+          {
+            ...toSnapshotApiInterface(
+              experiment,
+              snapshot,
+              metricsById,
+              exposureQueriesByDatasource.get(experiment.datasource) ?? [],
+            ),
+            health: toApiResultHealth({ experiment, snapshot, healthSettings }),
+          },
         ]
       : [];
   });

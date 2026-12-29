@@ -18,11 +18,7 @@ import { getApiBaseUrl } from "@/components/Features/CodeSnippetModal";
 import InstallationCodeSnippet from "@/components/SyntaxHighlighting/Snippets/InstallationCodeSnippet";
 import GrowthBookSetupCodeSnippet from "@/components/SyntaxHighlighting/Snippets/GrowthBookSetupCodeSnippet";
 import TargetingAttributeCodeSnippet from "@/components/SyntaxHighlighting/Snippets/TargetingAttributeCodeSnippet";
-import SDKLanguageSelector from "@/components/Features/SDKConnections/SDKLanguageSelector";
-import {
-  LanguageFilter,
-  languageMapping,
-} from "@/components/Features/SDKConnections/SDKLanguageLogo";
+import { languageMapping } from "@/components/Features/SDKConnections/SDKLanguageLogo";
 import PageHead from "@/components/Layout/PageHead";
 import useSDKConnections from "@/hooks/useSDKConnections";
 import useOrgSettings from "@/hooks/useOrgSettings";
@@ -38,10 +34,14 @@ import Tooltip from "@/ui/Tooltip";
 import { useUser } from "@/services/UserContext";
 import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
+import EventIngestorRegionWarning from "@/components/SyntaxHighlighting/Snippets/EventIngestorRegionWarning";
+import { useEventIngestorRegion } from "@/services/dataRegions";
 import { useAttributeSchema, useEnvironments } from "@/services/features";
 import track from "@/services/track";
 import { getApiHost, isCloud } from "@/services/env";
 import { getWizardCommand } from "@/services/sdkWizard";
+import { typeLanguageGroups } from "@/components/SyntaxHighlighting/Snippets/CodeImplementation";
+import SDKLanguageGrid from "@/components/Features/SDKConnections/SDKLanguageGrid";
 
 // Ids match the launcher's --agent values; the flag on the command is `--${id}`.
 const AGENTS = [
@@ -71,8 +71,6 @@ export default function ConnectPage() {
   const router = useRouter();
   const [step, setStep] = useState<1 | 2>(1);
   const [language, setLanguage] = useState<SDKLanguage>("react");
-  const [languageFilter, setLanguageFilter] =
-    useState<LanguageFilter>("popular");
   // InstallationCodeSnippet owns the GTM/GrowthBook tracker choice for its script-tag
   // paths; the props are required even where that choice does not apply.
   const [eventTracker, setEventTracker] = useState("");
@@ -80,7 +78,7 @@ export default function ConnectPage() {
 
   const { apiCall } = useAuth();
   const { hasCommercialFeature } = useUser();
-  const { mutateDefinitions, eventIngestorRegion } = useDefinitions();
+  const { mutateDefinitions } = useDefinitions();
   const { data: sdkData, mutate: mutateSdkConnections } = useSDKConnections();
   const environments = useEnvironments();
   const settings = useOrgSettings();
@@ -88,6 +86,7 @@ export default function ConnectPage() {
 
   const connection: SDKConnectionInterface | null =
     sdkData?.connections.find((c) => c.languages.includes(language)) ?? null;
+  const eventIngestorRegion = useEventIngestorRegion(connection?.environment);
   const [creatingConnection, setCreatingConnection] = useState(false);
   const createdFor = useRef<string | null>(null);
 
@@ -113,9 +112,9 @@ export default function ConnectPage() {
       encryptPayload: canUseSecureConnection,
       hashSecureAttributes: canUseSecureConnection,
       includeExperimentNames: !canUseSecureConnection,
-      includeDraftExperiments: true,
-      includeVisualExperiments: capabilities.includes("visualEditorJS"),
-      includeRedirectExperiments: capabilities.includes("redirects"),
+      includeDraftExperiments: false,
+      includeVisualExperiments: false,
+      includeRedirectExperiments: false,
       includeRuleIds: true,
       includeProjectIdInMetadata: false,
       includeCustomFieldsInMetadata: false,
@@ -207,6 +206,10 @@ export default function ConnectPage() {
             Installation
           </Heading>
           <Frame p="4" mb="5">
+            <EventIngestorRegionWarning
+              environment={connection?.environment}
+              eventTracker={eventTracker}
+            />
             <InstallationCodeSnippet
               language={language}
               eventTracker={eventTracker}
@@ -305,13 +308,10 @@ export default function ConnectPage() {
       </Flex>
 
       {step === 1 ? (
-        <SDKLanguageSelector
-          value={[language]}
-          setValue={([selected]) => setLanguage(selected)}
-          multiple={false}
-          includeOther={false}
-          languageFilter={languageFilter}
-          setLanguageFilter={setLanguageFilter}
+        <SDKLanguageGrid
+          value={language}
+          setValue={setLanguage}
+          groups={typeLanguageGroups()}
         />
       ) : wizardable ? (
         <Tabs defaultValue="ai-assisted">

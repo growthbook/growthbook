@@ -2,7 +2,8 @@
  * The one size vocabulary for @/ui.
  *
  * Every component's size prop uses these names. None takes Radix numbers
- * ("1".."9") or words ("small", "medium") any more.
+ * ("1".."9") or words ("small", "medium") any more, except SegmentedControl's
+ * "normal", which explains itself there.
  */
 export type TshirtSize = "xs" | "sm" | "md" | "lg" | "xl" | "2xl";
 
@@ -19,6 +20,12 @@ export type TshirtSize = "xs" | "sm" | "md" | "lg" | "xl" | "2xl";
  * you typo a name. Size<"smal"> is a compile error.
  */
 export type Size<S extends TshirtSize> = S;
+
+/**
+ * Not a step on the scale: the component takes over the window, edge to edge.
+ * Every component that can do this names it "fill", alongside its Size<...>.
+ */
+export type Fill = "fill";
 
 /**
  * The shared control scale: Radix's own 1-4 steps.

@@ -4,8 +4,10 @@ import {
   parseAssignmentQueryInput,
 } from "shared/util";
 import {
+  CLUSTER_BANDIT_NOT_SUPPORTED_MESSAGE,
   ExperimentInterfaceExcludingHoldouts,
   ExperimentTemplateInterface,
+  isUnsupportedClusterBanditCombination,
   postExperimentValidator,
 } from "shared/validators";
 import { omit } from "lodash";
@@ -15,6 +17,7 @@ import {
 } from "back-end/src/models/ExperimentModel";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import {
+  assertValidClusterExperimentConfig,
   assertExperimentKeyFormat,
   getExperimentAttributeScopeProjects,
   postExperimentApiPayloadToInterface,
@@ -43,6 +46,7 @@ import {
   phasePrerequisites,
 } from "back-end/src/services/prerequisiteParents";
 import { validateChangedPhaseReferences } from "back-end/src/api/features/validations";
+import { validatePhaseCustomFields } from "back-end/src/util/custom-fields";
 import {
   assertExperimentPayloadCommercialFeatures,
   validateCustomFields,
@@ -170,6 +174,7 @@ export const postExperiment = createApiRequestHandler(postExperimentValidator)(
       decisionFrameworkSettings: fields.decisionFrameworkSettings,
       metricOverrides: fields.metricOverrides,
       defaultDashboardId: fields.defaultDashboardId,
+      isClusterExperiment: fields.isClusterExperiment,
     });
 
     const datasource = fields.datasourceId
@@ -215,6 +220,15 @@ export const postExperiment = createApiRequestHandler(postExperimentValidator)(
         ? parsed.identifierType
         : requestedIdentifierType,
     };
+
+    if (
+      isUnsupportedClusterBanditCombination({
+        type: payload.type,
+        isClusterExperiment: payload.isClusterExperiment,
+      })
+    ) {
+      throw new Error(CLUSTER_BANDIT_NOT_SUPPORTED_MESSAGE);
+    }
 
     await assertExperimentKeyFormat(
       req.context,
@@ -275,11 +289,11 @@ export const postExperiment = createApiRequestHandler(postExperimentValidator)(
       true,
       metricGroups,
     );
+    const map = await getMetricMap(req.context);
     if (metricIds.length) {
       if (!datasource) {
         throw new Error("Must provide a datasource when including metrics");
       }
-      const map = await getMetricMap(req.context);
       for (let i = 0; i < metricIds.length; i++) {
         const metric = map.get(metricIds[i]);
         if (metric) {
@@ -310,6 +324,27 @@ export const postExperiment = createApiRequestHandler(postExperimentValidator)(
         }
       }
     }
+
+    await assertValidClusterExperimentConfig({
+      context: req.context,
+      datasource,
+      current: {
+        isClusterExperiment: payload.isClusterExperiment,
+        exposureQueryId: payload.assignmentQueryId,
+        exposureQueryIdentifierType: payload.assignmentQueryIdentifierType,
+        clusterSubUnitIdentifier: payload.clusterSubUnitIdentifier,
+        goalMetrics: payload.metrics,
+        secondaryMetrics: payload.secondaryMetrics,
+        guardrailMetrics: payload.guardrailMetrics,
+        activationMetric: payload.activationMetric,
+      },
+      metricMap: map,
+      metricGroups,
+      wrapIdentifierError: templateId
+        ? (message) => `Template "${templateId}": ${message}`
+        : undefined,
+    });
+
     if (payload.variations) {
       validateVariationIds(payload.variations);
     }
@@ -399,6 +434,12 @@ export const postExperiment = createApiRequestHandler(postExperimentValidator)(
     }
 
     await validateChangedPhaseReferences(newExperiment.phases, [], req.context);
+    await validatePhaseCustomFields({
+      phases: newExperiment.phases,
+      existingPhases: [],
+      project: payload.project,
+      customFieldsModel: req.context.models.customFields,
+    });
     await assertValidExperimentPrerequisites(
       req.context,
       phasePrerequisites(newExperiment.phases),

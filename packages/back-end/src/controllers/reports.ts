@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { DEFAULT_STATS_ENGINE } from "shared/constants";
 import { getValidDate } from "shared/dates";
-import { getSnapshotAnalysis } from "shared/util";
+import { getExperimentExposureQueryId, getSnapshotAnalysis } from "shared/util";
 import { pick, omit } from "lodash";
 import { experimentAnalysisSettings } from "shared/validators";
 import {
@@ -11,8 +11,17 @@ import {
   ExperimentSnapshotReportInterface,
   ReportInterface,
 } from "shared/types/report";
-import { getAllVariations } from "shared/experiments";
+import {
+  expandMetricGroups,
+  getAllVariations,
+  getNewMetricsUpdate,
+  setCorrectedPValues,
+} from "shared/experiments";
 import { ExperimentInterface } from "shared/types/experiment";
+import {
+  toPublicReport,
+  toPublicSnapshot,
+} from "back-end/src/util/publicShare";
 import { ReqContext } from "back-end/types/request";
 import { generateId } from "back-end/src/util/uuid";
 import { assumeUtc } from "back-end/src/util/dates";
@@ -45,15 +54,23 @@ import { generateReportNotebook } from "back-end/src/services/notebook";
 import {
   getContextForAgendaJobByOrgId,
   getContextFromReq,
+  getSignificanceSettingsForProject,
 } from "back-end/src/services/organizations";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { getFactTableMap } from "back-end/src/models/FactTableModel";
 import {
+  assertCanUpdateReport,
+  assertValidReportClusterConfig,
+  canReadSnapshot,
   createReportSnapshot,
   generateExperimentReportSSRData,
 } from "back-end/src/services/reports";
-import { getExperimentQueryMetadata } from "back-end/src/services/experiments";
-import { BadRequestError } from "back-end/src/util/errors";
+import {
+  assertCanEnableClusterExperiment,
+  getExperimentQueryMetadata,
+} from "back-end/src/services/experiments";
+import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
+import { validateReportDimension } from "back-end/src/services/snapshotDimension";
 
 export async function postReportFromSnapshot(
   req: AuthRequest<ExperimentSnapshotReportArgs, { snapshot: string }>,
@@ -65,13 +82,21 @@ export async function postReportFromSnapshot(
   const reportArgs = req.body || {};
 
   const snapshot = await findSnapshotById(context, req.params.snapshot);
-  if (!snapshot) {
+  if (!snapshot || !(await canReadSnapshot(context, snapshot))) {
     throw new Error("Invalid snapshot id");
   }
   // Prepare a new report-specific snapshot
+  // A report snapshot has no lineage, so a new-metrics update's dates become
+  // the ones its copied results were computed at.
+  const newMetricsUpdate = getNewMetricsUpdate(snapshot);
+  if (newMetricsUpdate) {
+    snapshot.dateCreated = newMetricsUpdate.base.dateCreated;
+    snapshot.runStarted = newMetricsUpdate.base.runStarted;
+  }
   snapshot.id = generateId("snp_");
   snapshot.type = "report";
   snapshot.triggeredBy = "manual";
+  delete snapshot.updateScope;
   if (snapshot?.health?.traffic && !snapshot?.health?.traffic?.dimension) {
     // fix a weird corruption in the model where formerly-empty Mongoose Map comes back missing:
     snapshot.health.traffic.dimension = {};
@@ -91,6 +116,12 @@ export async function postReportFromSnapshot(
   if (!phase) {
     throw new Error("Unknown experiment phase");
   }
+
+  await validateReportDimension(
+    context,
+    { dimension: reportArgs.dimension, datasource: experiment.datasource },
+    { dimension: snapshot.dimension, datasource: experiment.datasource },
+  );
 
   const analysis = getSnapshotAnalysis(
     snapshot,
@@ -123,8 +154,10 @@ export async function postReportFromSnapshot(
   // Legacy experiments store no identifier; keep the one the snapshot ran on.
   if (
     !_experimentAnalysisSettings.exposureQueryIdentifierType &&
-    snapshot.settings.exposureQueryId ===
-      _experimentAnalysisSettings.exposureQueryId
+    getExperimentExposureQueryId({
+      exposureQueryId: snapshot.settings.exposureQueryId,
+      userIdType: experiment.userIdType,
+    }) === getExperimentExposureQueryId(experiment)
   ) {
     _experimentAnalysisSettings.exposureQueryIdentifierType =
       snapshot.settings.exposureQueryIdentifierType;
@@ -160,6 +193,7 @@ export async function postReportFromSnapshot(
           "variations",
           "banditEvents",
           "coverage",
+          "customFields",
         ]),
       ),
       variations: getAllVariations(experiment).map((variation) =>
@@ -233,10 +267,14 @@ export async function getReportsOnExperiment(
   req: AuthRequest<unknown, { id: string }>,
   res: Response,
 ) {
-  const { org } = getContextFromReq(req);
+  const context = getContextFromReq(req);
   const { id } = req.params;
 
-  const reports = await getReportsByExperimentId(org.id, id);
+  if (!(await getExperimentById(context, id))) {
+    throw new NotFoundError("Could not find experiment");
+  }
+
+  const reports = await getReportsByExperimentId(context, id);
 
   res.status(200).json({
     status: 200,
@@ -248,12 +286,36 @@ export async function getReport(
   req: AuthRequest<null, { id: string }>,
   res: Response,
 ) {
-  const { org } = getContextFromReq(req);
+  const context = getContextFromReq(req);
 
-  const report = await getReportById(org.id, req.params.id);
+  const report = await getReportById(context, req.params.id);
 
   if (!report) {
-    throw new Error("Unknown report id");
+    throw new NotFoundError("Could not find report");
+  }
+
+  // Legacy reports store their results on the report, uncorrected.
+  if (report.type === "experiment" && report.results) {
+    const experiment = report.experimentId
+      ? await getExperimentById(context, report.experimentId)
+      : null;
+    const { pValueCorrection, pValueThreshold } =
+      await getSignificanceSettingsForProject(context, experiment?.project);
+    setCorrectedPValues({
+      results: report.results.dimensions,
+      analysisSettings: {
+        statsEngine: report.args.statsEngine || DEFAULT_STATS_ENGINE,
+        dimensions: report.args.dimension ? [report.args.dimension] : [],
+        pValueCorrection,
+        pValueThreshold,
+      },
+      snapshotSettings: {
+        goalMetrics: expandMetricGroups(
+          report.args.goalMetrics,
+          await context.models.metricGroups.getAll(),
+        ),
+      },
+    });
   }
 
   res.status(200).json({
@@ -280,6 +342,11 @@ export async function getReportPublic(
     });
   }
   const context = await getContextForAgendaJobByOrgId(report.organization);
+  if (context.org.settings?.disablePublicSharing) {
+    return res.status(401).json({
+      message: "Unauthorized",
+    });
+  }
 
   let snapshot =
     (await findSnapshotById(context, report.snapshot)) || undefined;
@@ -298,25 +365,24 @@ export async function getReportPublic(
   const _experiment = report.experimentId
     ? (await getExperimentById(context, report.experimentId || "")) || undefined
     : undefined;
-  const experiment = pick(_experiment, [
-    "id",
-    "name",
-    "type",
-    "uid",
-    "project",
-  ]);
+  const experiment = pick(_experiment, ["id", "name", "type", "project"]);
 
   const ssrData = await generateExperimentReportSSRData({
     context,
     organization: report.organization,
     project: _experiment?.project,
     snapshot,
+    listedMetricIds: [
+      ...report.experimentAnalysisSettings.goalMetrics,
+      ...report.experimentAnalysisSettings.secondaryMetrics,
+      ...report.experimentAnalysisSettings.guardrailMetrics,
+    ],
   });
 
   res.status(200).json({
     status: 200,
-    report,
-    snapshot,
+    report: toPublicReport(report),
+    snapshot: snapshot ? toPublicSnapshot(snapshot) : undefined,
     experiment,
     ssrData,
   });
@@ -328,10 +394,10 @@ export async function deleteReport(
 ) {
   const context = getContextFromReq(req);
   const { org } = context;
-  const report = await getReportById(org.id, req.params.id);
+  const report = await getReportById(context, req.params.id);
 
   if (!report) {
-    throw new Error("Could not find report");
+    throw new NotFoundError("Could not find report");
   }
 
   // Only allow admins to delete other people's reports
@@ -363,8 +429,9 @@ export async function refreshReport(
 ) {
   const context = getContextFromReq(req);
   const { org } = context;
-  const report = await getReportById(org.id, req.params.id);
+  const report = await getReportById(context, req.params.id);
   if (!report) throw new Error("Unknown report id");
+  await assertCanUpdateReport(context, report);
 
   const metricMap = await getMetricMap(context);
   const factTableMap = await getFactTableMap(context);
@@ -372,20 +439,6 @@ export async function refreshReport(
   const useCache = !req.query["force"];
 
   if (report.type === "experiment-snapshot") {
-    const experiment = await getExperimentById(
-      context,
-      report.experimentId || "",
-    );
-    const isOwner = report.userId === req.userId;
-    const canUpdateReport = context.permissions.canUpdateReport(
-      experiment || {},
-    );
-    if (
-      !(isOwner || (report.editLevel === "organization" && canUpdateReport))
-    ) {
-      context.permissions.throwPermissionError();
-    }
-
     const snapshot =
       (await findSnapshotById(context, report.snapshot)) || undefined;
 
@@ -502,25 +555,12 @@ export async function putReport(
   const context = getContextFromReq(req);
   const { org } = context;
 
-  const report = await getReportById(org.id, req.params.id);
+  const report = await getReportById(context, req.params.id);
   if (!report) {
     throw new Error("Unknown report id");
   }
+  const experiment = await assertCanUpdateReport(context, report);
   if (report.type === "experiment-snapshot") {
-    const experiment = await getExperimentById(
-      context,
-      report.experimentId || "",
-    );
-    const isOwner = report.userId === req.userId;
-    const canUpdateReport = context.permissions.canUpdateReport(
-      experiment || {},
-    );
-    if (
-      !(isOwner || (report.editLevel === "organization" && canUpdateReport))
-    ) {
-      context.permissions.throwPermissionError();
-    }
-
     const data = req.body as ExperimentSnapshotReportInterface;
     if (!data) {
       throw new Error("Malformed data");
@@ -594,6 +634,21 @@ export async function putReport(
       }
     }
 
+    if (
+      updates.experimentAnalysisSettings?.isClusterExperiment &&
+      !report.experimentAnalysisSettings.isClusterExperiment
+    ) {
+      assertCanEnableClusterExperiment(context);
+    }
+
+    if (updates.experimentAnalysisSettings) {
+      await validateReportDimension(
+        context,
+        updates.experimentAnalysisSettings,
+        report.experimentAnalysisSettings,
+      );
+    }
+
     if (updates.experimentAnalysisSettings) {
       await applyReportAssignmentQuery(context, {
         previous: report.experimentAnalysisSettings,
@@ -602,6 +657,11 @@ export async function putReport(
         requestedIdentifierType:
           data.experimentAnalysisSettings?.exposureQueryIdentifierType,
       });
+      await assertValidReportClusterConfig(
+        context,
+        updates.experimentAnalysisSettings,
+        report.experimentAnalysisSettings,
+      );
     }
 
     updates.dateUpdated = new Date();
@@ -617,16 +677,6 @@ export async function putReport(
       updatedReport,
     });
   } else if (report.type === "experiment") {
-    const experiment = await getExperimentById(
-      context,
-      report.experimentId || "",
-    );
-
-    // Reports don't have projects, but the experiment does, so check the experiment's project for permission if it exists
-    if (!context.permissions.canUpdateReport(experiment || {})) {
-      context.permissions.throwPermissionError();
-    }
-
     const updates: Partial<ExperimentReportInterface> = {};
     let needsRun = false;
     if ("args" in req.body) {
@@ -655,6 +705,7 @@ export async function putReport(
         experiment,
         requestedIdentifierType: req.body.args?.exposureQueryIdentifierType,
       });
+      await validateReportDimension(context, updates.args, report.args);
 
       needsRun = true;
     }
@@ -713,9 +764,8 @@ export async function cancelReport(
   res: Response,
 ) {
   const context = getContextFromReq(req);
-  const { org } = context;
   const { id } = req.params;
-  const report = await getReportById(org.id, id);
+  const report = await getReportById(context, id);
   if (!report) {
     throw new Error("Could not cancel query");
   }
@@ -725,6 +775,8 @@ export async function cancelReport(
       "Experiment-snapshot report updates are cancelled via POST /snapshot/:id/cancel.",
     );
   } else if (report.type === "experiment") {
+    await assertCanUpdateReport(context, report);
+
     const integration = await getIntegrationFromDatasourceId(
       context,
       report.args.datasource,

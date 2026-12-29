@@ -12,6 +12,10 @@ import {
 import { getValidDate, parseWarehouseDate } from "shared/dates";
 import { useDashboardCharts } from "@/enterprise/components/Dashboards/DashboardChartsContext";
 import { useAppearanceUITheme } from "@/services/AppearanceUIThemeProvider";
+import {
+  SQL_EXPLORER_COLORS,
+  getChartThemeColors,
+} from "@/components/DataViz/chart-theme";
 import { supportsDimension } from "@/services/dataVizTypeGuards";
 import { getXAxisConfig } from "@/services/dataVizConfigUtilities";
 import { formatNumber } from "@/services/metrics";
@@ -22,6 +26,7 @@ import {
 } from "@/components/ResizablePanels";
 import AreaWithHeader from "@/components/SchemaBrowser/AreaWithHeader";
 import BigValueChart from "@/components/SqlExplorer/BigValueChart";
+import ScrollArea from "@/ui/ScrollArea";
 import DataVizConfigPanel from "./DataVizConfigPanel";
 import PivotTable from "./PivotTable";
 
@@ -334,8 +339,7 @@ export function DataVisualizationDisplay({
   const dimensionFields = dimensionConfigs.map((d) => d.fieldName);
 
   const { theme } = useAppearanceUITheme();
-  const textColor = theme === "dark" ? "#FFFFFF" : "#1F2D5C";
-  const tooltipBackgroundColor = theme === "dark" ? "#1c2339" : "#FFFFFF";
+  const { textColor, tooltipBackgroundColor } = getChartThemeColors(theme);
 
   // Helper: Generate all combinations of dimension values across all dimensions
   const generateAllDimensionCombinations = useCallback(
@@ -732,6 +736,7 @@ export function DataVisualizationDisplay({
     return {
       // Values are parsed as UTC, so UTC rendering shows query results as returned, unshifted.
       useUTC: true,
+      color: SQL_EXPLORER_COLORS,
       dataset,
       tooltip: {
         appendTo: "body",
@@ -868,10 +873,12 @@ export function DataVisualizationDisplay({
     }
 
     return (
-      <PivotTable
-        aggregatedRows={aggregatedRows}
-        dataVizConfig={dataVizConfig}
-      />
+      <ScrollArea direction="both" edgeCue="fade" style={{ height: "100%" }}>
+        <PivotTable
+          aggregatedRows={aggregatedRows}
+          dataVizConfig={dataVizConfig}
+        />
+      </ScrollArea>
     );
   }
 

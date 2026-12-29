@@ -15,7 +15,7 @@ import Badge from "@/ui/Badge";
 import Callout from "@/ui/Callout";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
-import ConfirmModal from "@/components/ConfirmModal";
+import ConfirmDialog from "@/ui/ConfirmDialog";
 import CollapsibleDiscussion from "@/components/CollapsibleDiscussion";
 import Field from "@/components/Forms/Field";
 import DatePicker from "@/components/DatePicker";
@@ -600,30 +600,28 @@ const SavedLearningsList: FC<{
           }}
         />
       )}
-      <ConfirmModal
-        title="Delete this learning?"
-        subtitle="This action cannot be undone."
-        yesText="Yes, delete it"
-        noText="Cancel"
-        modalState={!!pendingDelete}
-        setModalState={(open) => {
-          if (!open) setPendingDelete(null);
-        }}
-        onConfirm={async () => {
-          if (!pendingDelete) return;
-          setError(null);
-          try {
-            await apiCall(`/learnings/${pendingDelete.id}`, {
-              method: "DELETE",
-            });
-            setPendingDelete(null);
-            mutate();
-          } catch (e) {
-            setError(e instanceof Error ? e.message : "Could not delete");
-            setPendingDelete(null);
-          }
-        }}
-      />
+      {pendingDelete && (
+        <ConfirmDialog
+          title="Delete this learning?"
+          content="This can't be undone"
+          yesText="Delete"
+          color="red"
+          onConfirm={async () => {
+            setError(null);
+            try {
+              await apiCall(`/learnings/${pendingDelete.id}`, {
+                method: "DELETE",
+              });
+              setPendingDelete(null);
+              mutate();
+            } catch (e) {
+              setError(e instanceof Error ? e.message : "Could not delete");
+              setPendingDelete(null);
+            }
+          }}
+          onCancel={() => setPendingDelete(null)}
+        />
+      )}
     </>
   );
 };

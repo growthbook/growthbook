@@ -1,6 +1,13 @@
 import React, { useMemo } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
+import Table, {
+  TableBody,
+  TableCell,
+  TableColumnHeader,
+  TableHeader,
+  TableRow,
+} from "@/ui/Table";
 import { useDefinitions } from "@/services/DefinitionsContext";
 
 interface ExperimentWinRateByProjectProps {
@@ -126,34 +133,36 @@ const ExperimentWinRateByProject: React.FC<ExperimentWinRateByProjectProps> = ({
   return (
     <Box width="100%" mt="5">
       <Flex width="100%" direction="column">
-        <table className="table gbtable w-100">
-          <thead>
-            <tr>
-              <th>Project</th>
-              <th style={{ textAlign: "right" }}>Won/Lost/other</th>
-              <th style={{ textAlign: "right" }}>Win rate</th>
-            </tr>
-          </thead>
-          <tbody>
+        <Table variant="list" roundedCorners>
+          <TableHeader>
+            <TableRow>
+              <TableColumnHeader>Project</TableColumnHeader>
+              <TableColumnHeader justify="end">
+                Won/lost/other
+              </TableColumnHeader>
+              <TableColumnHeader justify="end">Win rate</TableColumnHeader>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {projectWinRates.map((project, i) => {
               if (!showAllProjects && i >= projectsToShow) {
                 return;
               }
               return (
-                <tr key={project.id}>
-                  <td>{project.name}</td>
-                  <td style={{ textAlign: "right" }}>
+                <TableRow key={project.id}>
+                  <TableCell>{project.name}</TableCell>
+                  <TableCell justify="end">
                     {project.wins}/{project.losses}/
                     {project.total - project.wins - project.losses}
-                  </td>
-                  <td style={{ textAlign: "right" }}>
+                  </TableCell>
+                  <TableCell justify="end">
                     {project.total > 0 ? `${project.winRate.toFixed(0)}%` : "-"}
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               );
             })}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
         <Box>
           {projectWinRates.length > projectsToShow && (
             <a

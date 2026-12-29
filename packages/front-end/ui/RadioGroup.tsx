@@ -42,7 +42,7 @@ export default forwardRef<HTMLDivElement, Props>(function RadioGroup(
     options,
     value,
     setValue,
-    gap = "1",
+    gap,
     descriptionSize = "sm",
     labelSize = "md",
     width,
@@ -50,6 +50,9 @@ export default forwardRef<HTMLDivElement, Props>(function RadioGroup(
   }: Props,
   ref,
 ) {
+  // Options with a description read as blocks, so they sit further apart.
+  const optionGap = gap ?? (options.some((o) => o.description) ? "2" : "1");
+
   // get color for selected option
   const selectedOption = options.find((o) => o.value === value);
   const selectedValue = value;
@@ -71,7 +74,7 @@ export default forwardRef<HTMLDivElement, Props>(function RadioGroup(
             disabled={disabled}
             color={radioColor}
           >
-            <Flex direction="column" gap={gap}>
+            <Flex direction="column" gap={optionGap}>
               {options.map(
                 ({
                   value,
@@ -98,7 +101,7 @@ export default forwardRef<HTMLDivElement, Props>(function RadioGroup(
                         <Text
                           className={disabled ? "rt-TextDisabled" : undefined}
                         >
-                          <Flex direction="column">
+                          <Flex direction="column" gap="1">
                             <Text
                               weight="medium"
                               className="main-text"

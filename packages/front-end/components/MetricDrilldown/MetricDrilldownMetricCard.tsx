@@ -1,9 +1,6 @@
 import { ReactNode } from "react";
-import { Box, Flex, Heading } from "@radix-ui/themes";
-import { FaExternalLinkAlt } from "react-icons/fa";
 import {
   FactTableDefinition,
-  RowFilter,
   StandardFactMetricInterface,
 } from "shared/types/fact-table";
 import {
@@ -11,16 +8,23 @@ import {
   getAggregateFilters,
   isBinomialMetric,
   isFactMetric,
+  isFactCompoundMetric,
   isFactFunnelMetric,
   isRatioMetric,
-  getRowFilterSQL,
 } from "shared/experiments";
-import { createLikeStringMatchFn } from "shared/sql";
-import Metadata from "@/ui/Metadata";
+import Frame from "@/ui/Frame";
+import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
+import Text from "@/ui/Text";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { getPercentileLabel } from "@/services/metrics";
-import InlineCode from "@/components/SyntaxHighlighting/InlineCode";
+import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
+import { FilterBadges } from "@/components/FactTables/MetricEditor/FilterSummary";
+import { ColumnValue } from "@/components/FactTables/MetricEditor/ColumnSelect";
+import {
+  columnValueLabel,
+  shapeFromColumnRef,
+} from "@/components/FactTables/MetricEditor/metricFormTranslation";
 
 interface MetricDrilldownMetricCardProps {
   metric: ExperimentMetricDefinition;
@@ -31,58 +35,19 @@ function FactTableLink({ id }: { id?: string }) {
   const { getFactTableById } = useDefinitions();
   const factTable = getFactTableById(id || "");
 
-  if (!factTable) return <em className="text-muted">Unknown Fact Table</em>;
+  if (!factTable) {
+    return (
+      <Text color="text-mid" fontStyle="italic">
+        Unknown fact table
+      </Text>
+    );
+  }
 
   return (
     <Link href={`/fact-tables/${factTable.id}`} target="_blank">
-      {factTable.name} <FaExternalLinkAlt />
+      {factTable.name}
     </Link>
   );
-}
-
-function RowFilterDisplay({
-  rowFilters,
-  factTable,
-}: {
-  rowFilters: RowFilter[];
-  factTable?: FactTableDefinition | null;
-}) {
-  if (!rowFilters.length) return null;
-
-  const text = `WHERE ${
-    factTable
-      ? rowFilters
-          .map((rf) =>
-            getRowFilterSQL({
-              rowFilter: rf,
-              factTable,
-              escapeStringLiteral: (s) => s.replace(/'/g, "''"),
-              stringMatch: createLikeStringMatchFn({
-                escapeStringLiteral: (s) => s.replace(/'/g, "''"),
-                emitEscapeClause: false,
-              }),
-              evalBoolean: (col, value) =>
-                `${col} IS ${value ? "TRUE" : "FALSE"}`,
-              jsonExtract: (col, path) => `${col}.${path}`,
-              showSourceComment: true,
-            }),
-          )
-          .join("\nAND ")
-      : rowFilters
-          .map((rf) => `${rf.column} ${rf.operator} ${rf.values?.join(", ")}`)
-          .join("\nAND ")
-  }`;
-
-  // TODO: Merge with RowFilterCodeDisplay -- the difference is that this uses InlineCode
-  return <InlineCode language="sql" code={text} />;
-}
-
-// TODO: Merge with getColumnDisplayValue in MetricTooltipBody.tsx
-function getColumnDisplayValue(column: string): string {
-  if (column === "$$count") return "Count of Rows";
-  if (column === "$$distinctUsers") return "Unique Users";
-  if (column === "$$distinctDates") return "Distinct Dates";
-  return column;
 }
 
 interface DataItem {
@@ -94,30 +59,32 @@ function buildNumeratorData(
   factMetric: StandardFactMetricInterface,
   factTable: FactTableDefinition | null,
 ): DataItem[] {
+  const { numerator } = factMetric;
   const userFilters = getAggregateFilters({
-    columnRef: factMetric.numerator,
+    columnRef: numerator,
     column:
-      factMetric.numerator.aggregateFilterColumn === "$$count"
+      numerator.aggregateFilterColumn === "$$count"
         ? `COUNT(*)`
-        : `SUM(${factMetric.numerator.aggregateFilterColumn})`,
+        : `SUM(${numerator.aggregateFilterColumn})`,
     ignoreInvalid: true,
   });
+  // An event-level quantile reads its column as is, not per user.
+  const perUser =
+    factMetric.metricType !== "quantile" ||
+    factMetric.quantileSettings?.type === "unit";
 
   const data: DataItem[] = [
     {
-      label: "Fact Table",
-      value: <FactTableLink id={factMetric.numerator.factTableId} />,
+      label: "Fact table",
+      value: <FactTableLink id={numerator.factTableId} />,
     },
   ];
 
-  if (factMetric.numerator.rowFilters?.length) {
+  if (numerator.rowFilters?.length) {
     data.push({
-      label: "Row Filter",
+      label: "Row filter",
       value: (
-        <RowFilterDisplay
-          rowFilters={factMetric.numerator.rowFilters}
-          factTable={factTable}
-        />
+        <FilterBadges rowFilters={numerator.rowFilters} factTable={factTable} />
       ),
     });
   }
@@ -125,33 +92,30 @@ function buildNumeratorData(
   if (!isBinomialMetric(factMetric)) {
     data.push({
       label: "Value",
-      value: getColumnDisplayValue(factMetric.numerator.column),
+      value: perUser ? (
+        <ColumnValue
+          shape={shapeFromColumnRef(numerator)}
+          aggregation={numerator.aggregation}
+          column={numerator.column}
+          factTable={factTable}
+        />
+      ) : (
+        columnValueLabel(numerator.column, factTable ?? undefined)
+      ),
     });
   }
 
-  if (
-    !factMetric.numerator.column.startsWith("$$") &&
-    (factMetric.metricType !== "quantile" ||
-      factMetric.quantileSettings?.type === "unit")
-  ) {
-    data.push({
-      label: "Per-User Aggregation",
-      value: (factMetric.numerator.aggregation || "SUM").toUpperCase(),
-    });
-  } else if (userFilters.length > 0) {
-    data.push({
-      label: "User Filter",
-      value: userFilters.join(" AND "),
-    });
+  if (numerator.column.startsWith("$$") && userFilters.length > 0) {
+    data.push({ label: "User filter", value: userFilters.join(" AND ") });
   }
 
   if (factMetric.metricType === "quantile") {
     data.push({
-      label: "Quantile Scope",
+      label: "Quantile scope",
       value: factMetric.quantileSettings?.type || "",
     });
     data.push({
-      label: "Ignore Zeros",
+      label: "Ignore zeros",
       value: factMetric.quantileSettings?.ignoreZeros ? "Yes" : "No",
     });
     data.push({
@@ -167,9 +131,10 @@ function buildDenominatorData(
   factMetric: StandardFactMetricInterface,
   denominatorFactTable: FactTableDefinition | null,
 ): DataItem[] {
+  const { denominator } = factMetric;
   if (
     factMetric.metricType !== "ratio" ||
-    !factMetric.denominator ||
+    !denominator ||
     !denominatorFactTable
   ) {
     return [];
@@ -177,17 +142,17 @@ function buildDenominatorData(
 
   const data: DataItem[] = [
     {
-      label: "Fact Table",
-      value: <FactTableLink id={factMetric.denominator.factTableId} />,
+      label: "Fact table",
+      value: <FactTableLink id={denominator.factTableId} />,
     },
   ];
 
-  if (factMetric.denominator.rowFilters?.length) {
+  if (denominator.rowFilters?.length) {
     data.push({
-      label: "Row Filter",
+      label: "Row filter",
       value: (
-        <RowFilterDisplay
-          rowFilters={factMetric.denominator.rowFilters}
+        <FilterBadges
+          rowFilters={denominator.rowFilters}
           factTable={denominatorFactTable}
         />
       ),
@@ -196,15 +161,15 @@ function buildDenominatorData(
 
   data.push({
     label: "Value",
-    value: getColumnDisplayValue(factMetric.denominator.column),
+    value: (
+      <ColumnValue
+        shape={shapeFromColumnRef(denominator)}
+        aggregation={denominator.aggregation}
+        column={denominator.column}
+        factTable={denominatorFactTable}
+      />
+    ),
   });
-
-  if (!factMetric.denominator.column.startsWith("$$")) {
-    data.push({
-      label: "Per-User Aggregation",
-      value: (factMetric.denominator.aggregation || "SUM").toUpperCase(),
-    });
-  }
 
   return data;
 }
@@ -214,7 +179,11 @@ export default function MetricDrilldownMetricCard({
   type,
 }: MetricDrilldownMetricCardProps) {
   const { getFactTableById } = useDefinitions();
-  if (!isFactMetric(metric) || isFactFunnelMetric(metric)) {
+  if (
+    !isFactMetric(metric) ||
+    isFactFunnelMetric(metric) ||
+    isFactCompoundMetric(metric)
+  ) {
     return null;
   }
 
@@ -238,27 +207,34 @@ export default function MetricDrilldownMetricCard({
   const header =
     type === "numerator" ? (isRatio ? "Numerator" : null) : "Denominator";
 
+  // The metric page's part card, read-only.
   return (
-    <Box
-      p="4"
+    <Frame
+      mb="0"
+      px="5"
+      py="3"
+      flexGrow="1"
+      flexBasis="0"
       style={{
-        flexBasis: "50%",
-        flexGrow: 0,
-        flexShrink: 0,
-        borderRadius: "var(--radius-2)",
-        backgroundColor: "var(--gray-a2)",
+        minWidth: "min(100%, 320px)",
+        backgroundColor: "var(--gray-2)",
+        ["--setup-label-width" as string]: "120px",
       }}
     >
       {header ? (
-        <Heading size="3" weight="medium" mb="3">
+        <Heading as="h4" size="sm" color="text-high" mb="1">
           {header}
         </Heading>
       ) : null}
-      <Flex direction="column" gap="1">
-        {data.map((item, index) => (
-          <Metadata key={index} label={item.label} value={item.value} />
-        ))}
-      </Flex>
-    </Box>
+      {data.map((item) => (
+        <SetupFieldRow key={item.label} label={item.label} content="text">
+          {typeof item.value === "string" ? (
+            <Text>{item.value}</Text>
+          ) : (
+            item.value
+          )}
+        </SetupFieldRow>
+      ))}
+    </Frame>
   );
 }

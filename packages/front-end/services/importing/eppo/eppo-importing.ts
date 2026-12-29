@@ -28,13 +28,11 @@ import {
   MAX_AUTO_RUN_ARTIFACTS,
 } from "shared/validators";
 import {
-  DEFAULT_LOSE_RISK_THRESHOLD,
   DEFAULT_MAX_PERCENT_CHANGE,
   DEFAULT_MIN_PERCENT_CHANGE,
   DEFAULT_MIN_SAMPLE_SIZE,
   DEFAULT_PROPER_PRIOR_STDDEV,
   DEFAULT_TARGET_MDE,
-  DEFAULT_WIN_RISK_THRESHOLD,
 } from "shared/constants";
 import { ensureAttributeExists } from "@/services/importing/statsig/transformers/attributeCreator";
 
@@ -1015,6 +1013,7 @@ type MetricDefinition = Pick<
   | "denominator"
   | "quantileSettings"
   | "funnelSettings"
+  | "compoundSettings"
   | "cappingSettings"
   | "lowerCappingSettings"
   | "windowSettings"
@@ -1029,6 +1028,7 @@ function getMetricDefinition(
     denominator: null,
     quantileSettings: null,
     funnelSettings: null,
+    compoundSettings: null,
     cappingSettings: NO_CAP,
     lowerCappingSettings: NO_CAP,
     windowSettings: NO_WINDOW,
@@ -1139,8 +1139,6 @@ export function transformMetric(
       stddev: DEFAULT_PROPER_PRIOR_STDDEV,
     },
     inverse: metric.desired_change === "decrease",
-    loseRisk: DEFAULT_LOSE_RISK_THRESHOLD,
-    winRisk: DEFAULT_WIN_RISK_THRESHOLD,
     maxPercentChange: DEFAULT_MAX_PERCENT_CHANGE,
     minPercentChange: DEFAULT_MIN_PERCENT_CHANGE,
     minSampleSize: DEFAULT_MIN_SAMPLE_SIZE,
@@ -1161,6 +1159,7 @@ export function toMetricUpdate(metric: FactMetricPayload) {
       "denominator",
       "quantileSettings",
       "funnelSettings",
+      "compoundSettings",
       "cappingSettings",
       "lowerCappingSettings",
       "windowSettings",
@@ -1469,7 +1468,10 @@ export function updatedByLaterRuns(
 ): ApiAutoRun["artifacts"] {
   const updated = new Set(
     runs
-      .filter((r) => r.source === run.source && r.dateCreated > run.dateCreated)
+      // Every importer writes to the same Saved Groups, Fact Metrics and flags
+      .filter(
+        (r) => r.source.endsWith("-import") && r.dateCreated > run.dateCreated,
+      )
       .flatMap((r) => r.artifacts.filter(wasUpdated))
       .map((a) => `${a.kind}:${a.id}`),
   );
@@ -2436,9 +2438,13 @@ export async function runEppoImport({
             current.status !== experiment.status &&
             !(current.status === "running" && experiment.status === "stopped")
           ) {
+            // Records a start Eppo already made, so no start checklist.
             await apiCall(`/experiment/${id}/status`, {
               method: "POST",
-              body: JSON.stringify({ status: experiment.status }),
+              body: JSON.stringify({
+                status: experiment.status,
+                ...(experiment.status === "running" && { skipChecklist: true }),
+              }),
             });
             current = { ...current, status: experiment.status };
           }

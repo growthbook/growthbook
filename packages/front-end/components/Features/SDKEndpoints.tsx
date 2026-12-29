@@ -5,11 +5,22 @@ import { useAuth } from "@/services/auth";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useEnvironments } from "@/services/features";
-import DeleteButton from "@/components/DeleteButton/DeleteButton";
 import Tooltip from "@/components/Tooltip/Tooltip";
-import MoreMenu from "@/components/Dropdown/MoreMenu";
 import ClickToReveal from "@/components/Settings/ClickToReveal";
 import ClickToCopy from "@/components/Settings/ClickToCopy";
+import Table, {
+  TableBody,
+  TableCell,
+  TableColumnHeader,
+  TableHeader,
+  TableRow,
+} from "@/ui/Table";
+import {
+  DropdownMenu,
+  DropdownMenuItem,
+  ROW_MENU_COLUMN_WIDTH,
+  RowMenuTrigger,
+} from "@/ui/DropdownMenu";
 import { getApiBaseUrl } from "./CodeSnippetModal";
 
 export function getPublishableKeys(
@@ -54,18 +65,27 @@ const SDKEndpoints: FC<{
         access and can be safely exposed to users (e.g. in your HTML).
       </p>
       {publishableKeys.length > 0 && (
-        <table className="table mb-3 appbox gbtable">
-          <thead>
-            <tr>
-              {projects.length > 0 && <th>Project</th>}
-              <th>Environment</th>
-              <th>Description</th>
-              <th>Endpoint</th>
-              <th>Encrypted?</th>
-              <th style={{ width: 30 }}></th>
-            </tr>
-          </thead>
-          <tbody>
+        <Table
+          variant="list"
+          stickyHeader={false}
+          roundedCorners
+          scrollX
+          stickyLastColumn
+          mb="3"
+        >
+          <TableHeader>
+            <TableRow>
+              {projects.length > 0 && (
+                <TableColumnHeader>Project</TableColumnHeader>
+              )}
+              <TableColumnHeader>Environment</TableColumnHeader>
+              <TableColumnHeader>Description</TableColumnHeader>
+              <TableColumnHeader>Endpoint</TableColumnHeader>
+              <TableColumnHeader>Encrypted?</TableColumnHeader>
+              <TableColumnHeader style={{ width: ROW_MENU_COLUMN_WIDTH }} />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {publishableKeys.map((key) => {
               const env = key.environment ?? "production";
               const endpoint = getApiBaseUrl() + "/api/features/" + key.key;
@@ -81,15 +101,15 @@ const SDKEndpoints: FC<{
               });
 
               return (
-                <tr key={key.key}>
+                <TableRow key={key.key} align="start">
                   {projects.length > 0 && (
-                    <td>
+                    <TableCell>
                       {getProjectById(key.project || "")?.name || (
                         <em>All Projects</em>
                       )}
-                    </td>
+                    </TableCell>
                   )}
-                  <td>
+                  <TableCell>
                     <Tooltip
                       body={
                         envExists
@@ -102,12 +122,12 @@ const SDKEndpoints: FC<{
                         <FaExclamationTriangle className="text-danger" />
                       )}
                     </Tooltip>
-                  </td>
-                  <td>{key.description}</td>
-                  <td>
+                  </TableCell>
+                  <TableCell>{key.description}</TableCell>
+                  <TableCell>
                     <ClickToCopy>{endpoint}</ClickToCopy>
-                  </td>
-                  <td style={{ width: 295 }}>
+                  </TableCell>
+                  <TableCell style={{ width: 295 }}>
                     {canManage && key.encryptSDK ? (
                       <ClickToReveal
                         valueWhenHidden="secret_abcdefghijklmnop123"
@@ -129,34 +149,48 @@ const SDKEndpoints: FC<{
                     ) : (
                       <div>No</div>
                     )}
-                  </td>
-                  <td>
-                    <MoreMenu useRadix={false}>
-                      {canDelete ? (
-                        <DeleteButton
-                          useRadix={false}
-                          onClick={async () => {
-                            await apiCall(`/keys`, {
-                              method: "DELETE",
-                              body: JSON.stringify({
-                                id: key.id || "",
-                                key: key.key,
-                              }),
-                            });
-                            mutate();
+                  </TableCell>
+                  <TableCell
+                    justify="end"
+                    style={{ width: ROW_MENU_COLUMN_WIDTH }}
+                  >
+                    {canDelete ? (
+                      <DropdownMenu
+                        trigger={
+                          <RowMenuTrigger
+                            label={`Actions for ${env} endpoint`}
+                          />
+                        }
+                        menuPlacement="end"
+                        variant="soft"
+                      >
+                        <DropdownMenuItem
+                          color="red"
+                          confirmation={{
+                            confirmationTitle: "Delete SDK Endpoint",
+                            cta: "Delete",
+                            submit: async () => {
+                              await apiCall(`/keys`, {
+                                method: "DELETE",
+                                body: JSON.stringify({
+                                  id: key.id || "",
+                                  key: key.key,
+                                }),
+                              });
+                              mutate();
+                            },
                           }}
-                          className="dropdown-item"
-                          displayName="SDK Endpoint"
-                          text="Delete endpoint"
-                        />
-                      ) : null}
-                    </MoreMenu>
-                  </td>
-                </tr>
+                        >
+                          Delete endpoint
+                        </DropdownMenuItem>
+                      </DropdownMenu>
+                    ) : null}
+                  </TableCell>
+                </TableRow>
               );
             })}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       )}
     </div>
   );

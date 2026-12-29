@@ -26,10 +26,21 @@ import {
   ApiKeyModel,
   COLLECTION_NAME as API_KEY_COLLECTION,
 } from "back-end/src/models/ApiKeyModel";
-import {
-  hashToken,
-  OAUTH_ACCESS_TOKEN_PREFIX,
-} from "back-end/src/util/oauth-token.util";
+import { hashToken } from "back-end/src/util/oauth-token.util";
+
+// The shape of a stored secret key hash.
+const HASHED_API_KEY = /^[0-9a-f]{64}$/;
+
+// Stored values a presented key can match: its hash, or itself for SDK keys and
+// not-yet-hashed secrets. Never a hash as-is, so a leaked hash isn't a credential.
+export function apiKeyLookupValues(key: string): string[] {
+  return HASHED_API_KEY.test(key) ? [hashToken(key)] : [hashToken(key), key];
+}
+
+// A stored key value as it should be stored: hashed, unless it already is.
+export function hashedApiKey(stored: string): string {
+  return HASHED_API_KEY.test(stored) ? stored : hashToken(stored);
+}
 
 /**
  * Verifies if the provided API key is for a user in the organization.
@@ -106,7 +117,7 @@ export function migrateApiKey(legacyDoc: unknown) {
 // Cross-organization DB operation, lives outside of ApiKeyModel due to a circular dependency with auth middleware
 export async function dangerousLookupOrganizationByApiKey(
   key: string,
-): Promise<ApiKeyInterface> {
+): Promise<ApiKeyInterface & { isVisualEditorKey?: boolean }> {
   // If self-hosting on a single org and using a hardcoded secret key
   if (!IS_MULTI_ORG && SECRET_API_KEY && key === SECRET_API_KEY) {
     const { organizations: orgs } = await findAllOrganizations(1, "");
@@ -122,33 +133,37 @@ export async function dangerousLookupOrganizationByApiKey(
     }
   }
 
-  // OAuth access tokens are stored hashed under a distinguishing prefix.
-  // Hash-then-lookup only for that prefix so classic keys stay plaintext.
-  const lookupKey = key.startsWith(OAUTH_ACCESS_TOKEN_PREFIX)
-    ? hashToken(key)
-    : key;
-
+  const lookupValues = apiKeyLookupValues(key);
   const doc = await getCollection<ApiKeyInterface>(API_KEY_COLLECTION).findOne({
-    $or: [{ key: lookupKey }, { previousKey: lookupKey }],
+    $or: [
+      { key: { $in: lookupValues } },
+      { previousKey: { $in: lookupValues } },
+    ],
   });
 
   if (!doc || !doc.organization) {
     throw new Error("Invalid API key");
   }
 
-  const migrated = migrateApiKey(removeMongooseFields(doc));
+  const migrated = {
+    ...migrateApiKey(removeMongooseFields(doc)),
+    // Migrating drops an unscoped personal token's role, which is the only
+    // thing that marks the visual editor's key.
+    isVisualEditorKey:
+      !!doc.userId && !doc.scoped && doc.role === "visualEditor",
+  };
 
   // A rotated key's replaced secret only works until its grace period ends.
   if (
-    migrated.key !== lookupKey &&
+    !lookupValues.includes(migrated.key) &&
     !(
       migrated.previousKeyExpiresAt && !isExpired(migrated.previousKeyExpiresAt)
     )
   ) {
     throw new Error(
       migrated.userId
-        ? `This personal access token was rotated and has expired. Reveal the new one at ${APP_ORIGIN}/account/personal-access-tokens`
-        : `This API key was rotated and has expired. An admin can reveal the new one at ${APP_ORIGIN}/settings/keys`,
+        ? `This personal access token was rotated and its previous secret has expired. Use the new secret shown when it was rotated, or create a new token at ${APP_ORIGIN}/account/personal-access-tokens`
+        : `This API key was rotated and its previous secret has expired. Use the new secret shown when it was rotated, or ask an admin to create a new key at ${APP_ORIGIN}/settings/keys`,
     );
   }
 
@@ -156,7 +171,7 @@ export async function dangerousLookupOrganizationByApiKey(
   // lapsed key's `lastUsed` shows whether something still depends on it.
   if (isExpired(migrated.expiresAt)) {
     await ApiKeyModel.dangerousRecordUsageByKey(
-      lookupKey,
+      key,
       migrated.organization,
     ).catch((err) =>
       logger.warn(
@@ -179,13 +194,15 @@ export async function dangerousLookupOrganizationByApiKey(
 
 export const REQUESTED_BY_HEADER = "x-growthbook-requested-by";
 
+type LookedUpMember = {
+  id: string;
+  name?: string;
+  email: string;
+  suspended?: boolean;
+};
 type MemberLookup = {
-  byId: (
-    id: string,
-  ) => Promise<{ id: string; name?: string; email: string } | null>;
-  byEmail: (
-    email: string,
-  ) => Promise<{ id: string; name?: string; email: string } | null>;
+  byId: (id: string) => Promise<LookedUpMember | null>;
+  byEmail: (email: string) => Promise<LookedUpMember | null>;
 };
 
 function headerValue(value: string | string[] | undefined): string | null {
@@ -211,6 +228,11 @@ export async function resolveRequestedBy(
   if (!user || !memberIds.has(user.id)) {
     throw new BadRequestError(
       `X-GrowthBook-Requested-By does not match a member of this organization: ${named}`,
+    );
+  }
+  if (user.suspended) {
+    throw new BadRequestError(
+      `X-GrowthBook-Requested-By names a suspended user: ${named}`,
     );
   }
   return { id: user.id, name: user.name || "", email: user.email };

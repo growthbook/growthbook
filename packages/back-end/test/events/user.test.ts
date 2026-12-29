@@ -2,6 +2,7 @@ import { findOrganizationsByMemberId } from "back-end/src/models/OrganizationMod
 import { getUserByEmail } from "back-end/src/models/UserModel";
 import { trackLoginForUser } from "back-end/src/services/users";
 import { createEventWithPayload } from "back-end/src/models/EventModel";
+import { recordUserLogin } from "back-end/src/models/UserLoginModel";
 import { getLegacyMessageForNotificationEvent } from "back-end/src/events/handlers/legacy";
 
 jest.mock("back-end/src/models/OrganizationModel", () => ({
@@ -14,6 +15,10 @@ jest.mock("back-end/src/models/UserModel", () => ({
 
 jest.mock("back-end/src/models/EventModel", () => ({
   createEventWithPayload: jest.fn(),
+}));
+
+jest.mock("back-end/src/models/UserLoginModel", () => ({
+  recordUserLogin: jest.fn(),
 }));
 
 describe("user events", () => {
@@ -66,6 +71,10 @@ describe("user events", () => {
     };
 
     expect(createEventWithPayload).toHaveBeenCalledWith(expected);
+    expect(recordUserLogin).toHaveBeenCalledWith("user-id", {
+      ip: "ip",
+      userAgent: "userAgent",
+    });
 
     expect(getLegacyMessageForNotificationEvent(expected.payload)).toEqual({
       containsSecrets: true,

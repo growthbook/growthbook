@@ -9,7 +9,10 @@ export interface PastExperiment {
   variationNames?: string[];
   numVariations: number;
   variationKeys: string[];
+  /** Suggested planned split: the observed split snapped to a common value (e.g. 50/50, 90/10). */
   weights: number[];
+  /** The observed split, unrounded (each variation's share of `users`). Approximate, like `users`. Unset when earlier counts were rebuilt from rounded weights. */
+  observedWeights?: number[];
   users: number;
   startDate: Date;
   endDate: Date;

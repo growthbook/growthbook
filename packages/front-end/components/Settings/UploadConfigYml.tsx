@@ -1,6 +1,8 @@
 import clsx from "clsx";
 import React, { DetailedHTMLProps, HTMLAttributes } from "react";
 import { useDropzone } from "react-dropzone";
+import { PiUploadSimple } from "react-icons/pi";
+import Button from "@/ui/Button";
 import styles from "./UploadConfigYml.module.scss";
 
 export default function UploadConfigYml({
@@ -36,9 +38,9 @@ export default function UploadConfigYml({
       >
         <input {...getInputProps()} />
         <div className={styles.message}>Drop config.yml Here...</div>
-        <button className="btn btn-outline-primary btn-sm" type="button">
+        <Button variant="outline" icon={<PiUploadSimple />}>
           Upload config.yml
-        </button>
+        </Button>
       </div>
     </>
   );

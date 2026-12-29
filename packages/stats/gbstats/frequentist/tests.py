@@ -100,6 +100,7 @@ class TTest(BaseABTest):
             ),
             errorMessage=error_message,
             pValueErrorMessage=p_value_error_message,
+            effectMoments=None,
         )
 
     def compute_p_value(self) -> PValueResult:
@@ -142,6 +143,7 @@ class TTest(BaseABTest):
             ),
             errorMessage=None,
             pValueErrorMessage=p_value_result.p_value_error_message,
+            effectMoments=self.effect_moments_response(),
         )
         if self.scaled:
             result = self.scale_result(result)
@@ -151,8 +153,8 @@ class TTest(BaseABTest):
         if self.phase_length_days == 0 or self.traffic_percentage == 0:
             return self._default_output(ZERO_SCALED_VARIATION_MESSAGE)
         if self.scaled_impact_eligible:
-            if self.total_users:
-                adjustment = self.total_users / (
+            if self.scaled_impact_count:
+                adjustment = self.scaled_impact_count / (
                     self.traffic_percentage * self.phase_length_days
                 )
                 ci_lower = (
@@ -172,11 +174,12 @@ class TTest(BaseABTest):
                     ),
                     errorMessage=None,
                     pValueErrorMessage=result.pValueErrorMessage,
+                    effectMoments=self.effect_moments_response(adjustment),
                 )
             else:
                 return self._default_output(NO_UNITS_IN_VARIATION_MESSAGE)
         else:
-            error_str = "For scaled impact the statistic must be of type ProportionStatistic, SampleMeanStatistic, or RegressionAdjustedStatistic."
+            error_str = "For scaled impact the statistic must be of type ProportionStatistic, SampleMeanStatistic, RegressionAdjustedStatistic, or a sub-unit cluster ratio."
             return self._default_output(error_str)
 
 

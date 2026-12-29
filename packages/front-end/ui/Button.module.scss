@@ -1,0 +1,8 @@
+// Radix has no step below 1, so xs is Radix 1 made smaller here.
+.xs:global(.rt-BaseButton.rt-r-size-1) {
+  --base-button-height: 20px;
+  gap: var(--space-1);
+  padding-inline: 6px;
+  font-size: 11px;
+  line-height: 16px;
+}

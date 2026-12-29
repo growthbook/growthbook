@@ -1,6 +1,9 @@
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useFeatureIsOn } from "@growthbook/growthbook-react";
+import type { AppFeatures } from "shared/types/app-features";
+import React, { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
+  BlockLayout,
   DashboardInterface,
   DashboardBlockInterfaceOrData,
   DashboardBlockInterface,
@@ -8,7 +11,6 @@ import {
   CREATE_BLOCK_TYPE,
   getBlockData,
   getInitialConfigByBlockType,
-  DASHBOARD_GRID_COLS,
   isDashboardGlobalControlSupportedBlock,
   isDashboardExperimentBlock,
   autoEnrollDashboardBlocksInDateControl,
@@ -24,7 +26,7 @@ import {
   resolveComparisonPreviousTimeFrame,
 } from "shared/enterprise";
 import { LayoutItem } from "react-grid-layout";
-import { Container, Flex, IconButton, Text } from "@radix-ui/themes";
+import { Container, Flex, IconButton } from "@radix-ui/themes";
 import {
   PiCaretDoubleLeft,
   PiCaretDoubleRight,
@@ -34,6 +36,8 @@ import {
 import clsx from "clsx";
 import { cloneDeep, pick } from "lodash";
 import { isDefined } from "shared/util";
+import Text from "@/ui/Text";
+import HelperText from "@/ui/HelperText";
 
 import Button from "@/ui/Button";
 import Link from "@/ui/Link";
@@ -41,10 +45,8 @@ import Tooltip from "@/components/Tooltip/Tooltip";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { useExploreData } from "@/enterprise/components/ProductAnalytics/useExploreData";
-import DashboardEditor, {
-  DASHBOARD_TOPBAR_HEIGHT,
-  getGridKeyForBlock,
-} from "./DashboardEditor";
+import DashboardEditor, { DASHBOARD_TOPBAR_HEIGHT } from "./DashboardEditor";
+import { applyGridLayout } from "./DashboardEditor/DashboardCanvas";
 import { SubmitDashboard, UpdateDashboardArgs } from "./DashboardsTab";
 import DashboardEditorSidebar from "./DashboardEditor/DashboardEditorSidebar";
 import { isBlockTypeAllowed } from "./DashboardEditor/dashboardBlockTypes";
@@ -53,8 +55,11 @@ import {
   insertBlockAtIndex,
 } from "./DashboardEditor/dashboardLayout";
 import DashboardModal from "./DashboardModal";
+import styles from "./DashboardWorkspace.module.scss";
 
 export const DASHBOARD_WORKSPACE_NAV_HEIGHT = "72px";
+// The builder's bar: 12px above and below a 32px button.
+export const DASHBOARD_BUILDER_NAV_HEIGHT = "56px";
 export const DASHBOARD_WORKSPACE_NAV_BOTTOM_PADDING = "12px";
 
 type StagedInsert = {
@@ -74,12 +79,26 @@ interface Props {
   // for quick editing a block from the display view
   initialEditBlockIndex?: number | null;
   onConsumeInitialEditBlockIndex?: () => void;
+  // Opens with a block of this type being added.
+  initialBlockType?: DashboardBlockType;
+  // Where edits go, when not straight to the dashboard.
+  savedNote?: string;
   updateTemporaryDashboard?: (update: {
     blocks?: DashboardBlockInterfaceOrData<DashboardBlockInterface>[];
     globalControls?: DashboardInterface["globalControls"];
     comparison?: DashboardInterface["comparison"];
   }) => void;
+  publishedSavedQueryIds?: string[];
+  // The AI Assistant, in a tab beside the blocks to add; it opens first when set to.
+  assistant?: ReactNode;
+  assistantFirst?: boolean;
 }
+
+// A block not saved yet has no id: duplicates carry the key with nothing in it.
+const savedBlockId = (
+  block: DashboardBlockInterfaceOrData<DashboardBlockInterface>,
+) => ("id" in block && block.id) || null;
+
 export default function DashboardWorkspace({
   isTabActive,
   experiment,
@@ -90,8 +109,18 @@ export default function DashboardWorkspace({
   close,
   initialEditBlockIndex,
   onConsumeInitialEditBlockIndex,
+  initialBlockType,
   updateTemporaryDashboard,
+  publishedSavedQueryIds,
+  savedNote = "Edits are saved automatically",
+  assistant,
+  assistantFirst = false,
 }: Props) {
+  // The builder's panel runs the full height at the right edge, always open.
+  const builderOn = useFeatureIsOn<AppFeatures>("new-dashboard-builder");
+  const navHeight = builderOn
+    ? DASHBOARD_BUILDER_NAV_HEIGHT
+    : DASHBOARD_WORKSPACE_NAV_HEIGHT;
   // Determine if this is a general dashboard (no experiment linked)
   const isGeneralDashboard = !experiment || dashboard.experimentId === "";
   useEffect(() => {
@@ -293,6 +322,7 @@ export default function DashboardWorkspace({
     setStagedInsert(undefined);
     setEditingBlockIndex(undefined);
     setStagedEditBlock(undefined);
+    setStagedLayouts(null);
     setEditSidebarDirty(false);
     setFocusedBlockIndex(undefined);
   };
@@ -317,6 +347,36 @@ export default function DashboardWorkspace({
   const [stagedEditBlock, setStagedEditBlock] = useState<
     DashboardBlockInterfaceOrData<DashboardBlockInterface> | undefined
   >(undefined);
+  // Where the other blocks moved to make way for the one being edited; saved
+  // and discarded with it.
+  const [stagedLayouts, setStagedLayouts] = useState<
+    (BlockLayout | undefined)[] | null
+  >(null);
+  // The assistant can add or remove blocks while one is open, so follow it by id.
+  const editingId = stagedEditBlock ? savedBlockId(stagedEditBlock) : null;
+  const editingAt = editingId
+    ? blocks.findIndex((b) => savedBlockId(b) === editingId)
+    : -1;
+  if (builderOn && isDefined(editingBlockIndex) && editingId) {
+    if (editingAt === -1) clearEditingState();
+    else if (editingAt !== editingBlockIndex) setEditingBlockIndex(editingAt);
+  }
+  // ponytail: any change to the grid under an open block drops its staged place, a height its settings set (Big Number tiles) too; keep that height if blocks show clipped.
+  const grid = blocks
+    .map((b) => {
+      const l = b.layout;
+      return [savedBlockId(b), l?.x, l?.y, l?.w, l?.h].join(":");
+    })
+    .join();
+  const [stagedOn, setStagedOn] = useState(grid);
+  if (builderOn && stagedOn !== grid) {
+    setStagedOn(grid);
+    if (editingAt !== -1) {
+      const layout = blocks[editingAt].layout;
+      setStagedLayouts(null);
+      setStagedEditBlock((block) => (block ? { ...block, layout } : block));
+    }
+  }
 
   useEffect(() => {
     const activeKeys = DASHBOARD_GLOBAL_FILTER_KEYS.filter((key) =>
@@ -418,8 +478,20 @@ export default function DashboardWorkspace({
     setEditSidebarDirty(true);
   };
 
+  // Arriving with a block type picked: start adding it, once.
+  const addedInitialBlock = useRef(false);
+  useEffect(() => {
+    if (!initialBlockType || addedInitialBlock.current) return;
+    addedInitialBlock.current = true;
+    addBlockType(initialBlockType);
+  });
+
   const blocksWithStagedEdit = blocks.map((block, i) =>
-    i === editingBlockIndex ? (stagedEditBlock ?? block) : block,
+    i === editingBlockIndex
+      ? (stagedEditBlock ?? block)
+      : stagedLayouts?.[i]
+        ? { ...block, layout: stagedLayouts[i] }
+        : block,
   );
   const effectiveBlocks = stagedInsert
     ? insertBlockAtIndex(
@@ -440,6 +512,7 @@ export default function DashboardWorkspace({
     setEditingBlockIndex(i);
     setEditSidebarDirty(true);
     setStagedEditBlock(effectiveBlocks[i]);
+    setStagedLayouts(null);
   };
 
   const deleteBlock = (i: number) => {
@@ -482,37 +555,38 @@ export default function DashboardWorkspace({
         right="0"
         bottom="0"
         maxWidth="100%"
-        style={{
-          backgroundColor: "var(--surface-background-color)",
-          zIndex: 9000,
-        }}
+        className={styles.workspace}
+        style={{ zIndex: 9000 }}
       >
         <Flex
           justify="between"
           align="center"
-          px="7"
+          px={builderOn ? "5" : "7"}
+          className={styles.nav}
           style={{
-            height: DASHBOARD_WORKSPACE_NAV_HEIGHT,
-            borderBottom: `${DASHBOARD_WORKSPACE_NAV_BOTTOM_PADDING} solid var(--violet-2)`,
+            height: navHeight,
+            // The builder's panel meets the bar; its content keeps the gap instead.
+            ...(builderOn
+              ? { borderBottom: "1px solid var(--gray-a5)" }
+              : { borderBottomWidth: DASHBOARD_WORKSPACE_NAV_BOTTOM_PADDING }),
           }}
         >
           <Flex align="center" gap="1">
             {dashboard.id === "new" ? null : saveError ? (
               <Tooltip body={saveError} delay={0}>
-                <PiX color="red" />
-                <Text color="red" ml="1" size="1">
+                <HelperText status="error" size="sm">
                   Error saving dashboard
-                </Text>
+                </HelperText>
               </Tooltip>
             ) : saving ? (
               <>
                 <LoadingSpinner />
-                <Text size="1">Saving...</Text>
+                <Text size="sm">Saving...</Text>
               </>
             ) : (
               <>
                 <PiCheckCircle style={{ color: "var(--violet-11)" }} />
-                <Text size="1">Edits are saved automatically</Text>
+                <Text size="sm">{savedNote}</Text>
               </>
             )}
           </Flex>
@@ -582,15 +656,24 @@ export default function DashboardWorkspace({
           </Flex>
         </Flex>
         <Flex
-          height={`calc(100vh - ${DASHBOARD_WORKSPACE_NAV_HEIGHT})`}
-          maxHeight={`calc(100vh - ${DASHBOARD_WORKSPACE_NAV_HEIGHT})`}
+          height={`calc(100vh - ${navHeight})`}
+          maxHeight={`calc(100vh - ${navHeight})`}
           overflowY="scroll"
-          px="7"
+          pl="7"
+          pr={builderOn ? "0" : "7"}
           gap="4"
-          style={{ backgroundColor: "var(--violet-2)" }}
+          className={styles.canvas}
           ref={scrollAreaRef}
         >
-          <div style={{ flexGrow: 1, minWidth: 0 }}>
+          <div
+            style={{
+              flexGrow: 1,
+              minWidth: 0,
+              paddingTop: builderOn
+                ? DASHBOARD_WORKSPACE_NAV_BOTTOM_PADDING
+                : undefined,
+            }}
+          >
             <DashboardEditor
               isTabActive={isTabActive}
               id={dashboard.id}
@@ -642,34 +725,8 @@ export default function DashboardWorkspace({
                 scrollAreaRef: scrollAreaRef,
                 updateLayout: (layouts: readonly LayoutItem[]) => {
                   if (stagedInsert) return;
-                  const byId = new Map(layouts.map((l) => [l.i, l] as const));
-                  let changed = false;
-                  const next = blocks.map((b, index) => {
-                    const l = byId.get(getGridKeyForBlock(b, index));
-                    if (!l) return b;
-                    const w = Math.min(l.w, DASHBOARD_GRID_COLS);
-                    const h = Math.max(1, l.h);
-                    const nextLayout = {
-                      x: l.x,
-                      y: l.y,
-                      w,
-                      h,
-                      ...(b.layout?.static ? { static: true } : {}),
-                    };
-                    const prev = b.layout;
-                    if (
-                      prev &&
-                      prev.x === nextLayout.x &&
-                      prev.y === nextLayout.y &&
-                      prev.w === nextLayout.w &&
-                      prev.h === nextLayout.h
-                    ) {
-                      return b;
-                    }
-                    changed = true;
-                    return { ...b, layout: nextLayout };
-                  });
-                  if (!changed) return;
+                  const next = applyGridLayout(blocks, layouts);
+                  if (!next) return;
                   if (isDefined(editingBlockIndex)) {
                     const editedLayout = next[editingBlockIndex]?.layout;
                     if (editedLayout) {
@@ -677,6 +734,7 @@ export default function DashboardWorkspace({
                         block ? { ...block, layout: editedLayout } : block,
                       );
                     }
+                    setStagedLayouts(next.map((b) => b.layout));
                     return;
                   }
                   setBlocksAndSubmit(next);
@@ -705,6 +763,7 @@ export default function DashboardWorkspace({
           >
             <Flex
               align="end"
+              display={builderOn ? "none" : undefined}
               style={{
                 minHeight: DASHBOARD_TOPBAR_HEIGHT,
                 maxHeight: DASHBOARD_TOPBAR_HEIGHT,
@@ -735,11 +794,13 @@ export default function DashboardWorkspace({
 
             <DashboardEditorSidebar
               dashboardId={dashboard.id}
+              publishedSavedQueryIds={publishedSavedQueryIds}
               experiment={experiment}
               projects={dashboard.projects || []}
               isGeneralDashboard={isGeneralDashboard}
               dashboardGlobalControls={globalControls}
               open={editSidebarExpanded}
+              flush={builderOn}
               cancel={clearEditingState}
               submit={(blockOverride) => {
                 const blockToSubmit =
@@ -757,11 +818,11 @@ export default function DashboardWorkspace({
                   isDefined(editingBlockIndex) &&
                   isDefined(blockToSubmit)
                 ) {
-                  setBlocksAndSubmit([
-                    ...blocks.slice(0, editingBlockIndex),
-                    blockToSubmit,
-                    ...blocks.slice(editingBlockIndex + 1),
-                  ]);
+                  setBlocksAndSubmit(
+                    blocksWithStagedEdit.map((block, i) =>
+                      i === editingBlockIndex ? blockToSubmit : block,
+                    ),
+                  );
                 }
                 clearEditingState();
               }}
@@ -783,6 +844,8 @@ export default function DashboardWorkspace({
               editBlock={editBlock}
               duplicateBlock={duplicateBlock}
               deleteBlock={deleteBlock}
+              assistant={assistant}
+              initialTab={assistantFirst ? "ai" : "blocks"}
             />
           </Flex>
         </Flex>

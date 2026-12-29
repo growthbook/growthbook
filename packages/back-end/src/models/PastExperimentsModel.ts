@@ -25,6 +25,7 @@ const pastExperimentsSchema = new mongoose.Schema({
       numVariations: Number,
       variationKeys: [String],
       weights: [Number],
+      observedWeights: [Number],
       users: Number,
       startDate: Date,
       endDate: Date,
@@ -76,6 +77,7 @@ export async function getPastExperimentsModelByDatasource(
   organization: string,
   datasource: string,
 ) {
+  if (datasource && typeof datasource !== "string") return null;
   const doc = await PastExperimentsModel.findOne({ organization, datasource });
 
   return doc ? toInterface(doc) : null;

@@ -64,6 +64,24 @@ function queries(...ids: string[]) {
 }
 
 describe("mergePastExperimentResults", () => {
+  it("skips rows tracked under a QA override's key", () => {
+    const { experiments } = mergePastExperimentResults({
+      previous: {},
+      results: [
+        result("eq_1", "checkout::gb-qa", false),
+        result("eq_1", "checkout", false),
+        result("eq_1", "legacy::qa", false),
+      ],
+      exposureQueries: queries("eq_1"),
+      runStarted,
+    });
+
+    expect(experiments.map((e) => e.trackingKey).sort()).toEqual([
+      "checkout",
+      "legacy::qa",
+    ]);
+  });
+
   it("merges normalized stored weights using user counts", () => {
     const { experiments } = mergePastExperimentResults({
       previous: {
@@ -324,5 +342,92 @@ describe("rollupPastExperimentQueryStatus", () => {
         query("b", "running"),
       ]),
     ).toBe("running");
+  });
+});
+
+describe("past experiment weights", () => {
+  function splitResult(
+    users: number[],
+    mergeResults = false,
+  ): PastExperimentResult {
+    return {
+      ...result("eq_1", "exp_1", mergeResults),
+      experiments: users.map((u, i) => ({
+        exposureQueryId: "eq_1",
+        identifierType: "anonymous_id",
+        experiment_id: "exp_1",
+        experiment_name: "exp_1",
+        variation_id: `${i}`,
+        variation_name: i === 0 ? "Control" : "Treatment",
+        users: u,
+        start_date: new Date("2024-01-11"),
+        end_date: new Date("2024-01-20"),
+        latest_data: new Date("2024-01-20"),
+        start_of_range: false,
+      })),
+    };
+  }
+
+  it("keeps the observed split next to the rounded guess", () => {
+    const { experiments } = mergePastExperimentResults({
+      previous: {},
+      results: [splitResult([98_800, 1_200])],
+      exposureQueries: queries("eq_1"),
+      runStarted,
+    });
+
+    expect(experiments[0].weights).toEqual([0.99, 0.01]);
+    expect(experiments[0].observedWeights?.[0]).toBeCloseTo(0.988, 6);
+    expect(experiments[0].observedWeights?.[1]).toBeCloseTo(0.012, 6);
+  });
+
+  it("merges new users into the observed split, not the rounded one", () => {
+    const { experiments } = mergePastExperimentResults({
+      previous: {
+        experiments: [
+          row({
+            trackingKey: "exp_1",
+            exposureQueryId: "eq_1",
+            users: 100_000,
+            weights: [0.99, 0.01],
+            observedWeights: [0.988, 0.012],
+          }),
+        ],
+      },
+      // Only the arm with new traffic comes back, as from the SQL.
+      results: [result("eq_1", "exp_1", true)],
+      exposureQueries: queries("eq_1"),
+      runStarted,
+    });
+
+    // [98,800, 1,200] + [0, 100]; the rounded weights would give [99,000, 1,100].
+    expect(experiments[0].users).toBe(100_100);
+    expect(experiments[0].observedWeights?.[1]).toBeCloseTo(1_300 / 100_100, 6);
+  });
+
+  it("leaves the observed split unset when earlier counts were rounded", () => {
+    const legacy = row({
+      trackingKey: "exp_1",
+      exposureQueryId: "eq_1",
+      users: 100_000,
+      weights: [0.99, 0.01],
+    });
+
+    const incremental = mergePastExperimentResults({
+      previous: { experiments: [legacy] },
+      results: [result("eq_1", "exp_1", true)],
+      exposureQueries: queries("eq_1"),
+      runStarted,
+    });
+    expect(incremental.experiments[0].users).toBe(100_100);
+    expect(incremental.experiments[0].observedWeights).toBeUndefined();
+
+    const full = mergePastExperimentResults({
+      previous: { experiments: [legacy] },
+      results: [splitResult([98_800, 1_200])],
+      exposureQueries: queries("eq_1"),
+      runStarted,
+    });
+    expect(full.experiments[0].observedWeights?.[1]).toBeCloseTo(0.012, 6);
   });
 });

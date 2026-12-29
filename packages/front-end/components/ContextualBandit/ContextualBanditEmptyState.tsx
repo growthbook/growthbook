@@ -1,10 +1,10 @@
-import { Box, Flex } from "@radix-ui/themes";
+import { Box } from "@radix-ui/themes";
 import Button from "@/ui/Button";
 import LinkButton from "@/ui/LinkButton";
-import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
 import { docUrl } from "@/components/DocLink";
+import EmptyState from "@/components/EmptyState";
 
 export type ContextualBanditEmptyStateKind = "no-data-source" | "ready";
 
@@ -29,51 +29,34 @@ export default function ContextualBanditEmptyState({
 
   return (
     <Box mt="4">
-      <Box p="60px" pb="70px" className="box text-center">
-        <Flex direction="column" align="center" gap="8px">
-          <Heading
-            as="h2"
-            size="xl"
-            weight="medium"
-            color="text-high"
-            align="center"
+      <EmptyState
+        title="Automatically Personalize Experiences with Contextual Bandits"
+        description="Drive more traffic to variants that perform best for groups of users"
+        leftButton={
+          <LinkButton
+            href={docUrl("contextualBandits")}
+            external
+            variant="outline"
           >
-            Automatically Personalize Experiences with Contextual Bandits
-          </Heading>
-          <Text size="lg" color="text-mid" align="center">
-            Drive more traffic to variants that perform best for groups of users
-          </Text>
-
-          <Flex justify="center" gap="5" pt="4">
-            <LinkButton
-              href={docUrl("contextualBandits")}
-              external
-              variant="outline"
+            View docs
+          </LinkButton>
+        }
+        rightButton={
+          kind === "no-data-source" ? (
+            <LinkButton href="/datasources">Connect data source</LinkButton>
+          ) : canAdd ? (
+            <PremiumTooltip
+              tipPosition="left"
+              popperStyle={{ top: 15 }}
+              commercialFeature="contextual-bandits"
             >
-              View docs
-            </LinkButton>
-
-            {kind === "no-data-source" ? (
-              <LinkButton href="/datasources">Connect data source</LinkButton>
-            ) : (
-              canAdd && (
-                <PremiumTooltip
-                  tipPosition="left"
-                  popperStyle={{ top: 15 }}
-                  commercialFeature="contextual-bandits"
-                >
-                  <Button
-                    onClick={onCreate}
-                    disabled={!hasContextualBanditFeature}
-                  >
-                    Create Contextual Bandit
-                  </Button>
-                </PremiumTooltip>
-              )
-            )}
-          </Flex>
-        </Flex>
-      </Box>
+              <Button onClick={onCreate} disabled={!hasContextualBanditFeature}>
+                Create Contextual Bandit
+              </Button>
+            </PremiumTooltip>
+          ) : null
+        }
+      />
 
       {footnote && (
         <Text as="p" size="sm" color="text-low" mt="3" align="center">

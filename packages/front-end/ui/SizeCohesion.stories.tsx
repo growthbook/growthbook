@@ -16,7 +16,7 @@ import { TshirtSize } from "./sizes";
 const SUPPORTS: Record<string, TshirtSize[]> = {
   Avatar: ["sm", "md", "lg"],
   Badge: ["xs", "sm", "md", "lg"],
-  Button: ["sm", "md", "lg", "xl"],
+  Button: ["xs", "sm", "md", "lg", "xl"],
   Checkbox: ["sm", "md", "lg"],
   Select: ["sm", "md", "lg"],
   Switch: ["sm", "md", "lg"],
@@ -36,7 +36,7 @@ const BREAKOUTS: [string, string][] = [
     "md and lg are Radix 3 and 4. Radix Dialog sizes drive padding and radius, its own default is 3, and the visible width comes from a separate maxWidth. Not aligned yet.",
   ],
   [
-    "Badge xs",
+    "Badge and Button xs",
     "Radix has no step below 1, so xs is Radix 1 plus local CSS. That is why xs has no entry in the shared map.",
   ],
   [
@@ -90,6 +90,7 @@ export default function SizeCohesionStories() {
     <Flex direction="column" gap="5">
       <Step size="xs" first>
         <Flex align="center" gap="4" wrap="wrap">
+          <Button size="xs">Button</Button>
           <Badge size="xs" label="Badge" />
         </Flex>
       </Step>

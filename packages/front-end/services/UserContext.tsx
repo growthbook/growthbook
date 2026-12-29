@@ -35,13 +35,22 @@ import {
   setTag as sentrySetTag,
 } from "@sentry/nextjs";
 import { GROWTHBOOK_SECURE_ATTRIBUTE_SALT } from "shared/constants";
-import { Permissions, userHasPermission } from "shared/permissions";
+import {
+  Permissions,
+  hasSuperAdminPermission,
+  userHasPermission,
+} from "shared/permissions";
 import { getValidDate } from "shared/dates";
 import sha256 from "crypto-js/sha256";
 import Cookies from "js-cookie";
-import { AgreementType, SdkPayloadSizeAlert } from "shared/validators";
+import {
+  AgreementType,
+  SdkPayloadSizeAlert,
+  SuperAdmin,
+} from "shared/validators";
 import { AIProvider, STTModel } from "shared/ai";
 import { NonJsonResponseError } from "shared/util";
+import { z } from "zod";
 import { getOwnerDisplay as getOwnerDisplayName } from "@/services/owners";
 import {
   getGrowthBookBuild,
@@ -54,6 +63,7 @@ import {
 } from "@/services/env";
 import useApi from "@/hooks/useApi";
 import { useAuth, UserOrganizations } from "@/services/auth";
+import { ApiCallError } from "@/services/apiCallError";
 import { getJitsuClient, trackPageView } from "@/services/track";
 import { getOrGeneratePageId, growthbook } from "@/services/utils";
 
@@ -92,7 +102,7 @@ export const DEFAULT_PERMISSIONS: Record<GlobalPermission, boolean> = {
   manageNorthStarMetric: false,
   manageTags: false,
   manageTeam: false,
-  manageEventWebhooks: false,
+  manageScim: false,
   manageIntegrations: false,
   organizationSettings: false,
   superDeleteReport: false,
@@ -109,7 +119,7 @@ export interface UserContextValue {
   name?: string;
   pylonHmacHash?: string;
   email?: string;
-  superAdmin?: boolean;
+  superAdmin?: SuperAdmin;
   npsSurveyAt?: string;
   accountCreatedAt?: string;
   npsSurveyEnabled?: boolean;
@@ -130,6 +140,8 @@ export interface UserContextValue {
   licenseError: string;
   commercialFeatures: CommercialFeature[];
   organization: Partial<OrganizationInterface>;
+  // Whether this org gets the new app shell; null until the org loads.
+  newAppShell: boolean | null;
   agreements?: AgreementType[];
   // AI providers with a usable API key, from the org's own stored keys or the
   // host's environment variables.
@@ -140,6 +152,9 @@ export interface UserContextValue {
   roles: Role[];
   teams?: Team[];
   error?: string;
+  // The Enterprise SSO connection the user's orgs require when the current login doesn't use it
+  requiredSSOConnectionId?: string;
+  userSuspended: boolean;
   orgSuspended: boolean;
   hasCommercialFeature: (feature: CommercialFeature) => boolean;
   commercialFeatureLowestPlan?: Partial<Record<CommercialFeature, AccountPlan>>;
@@ -154,6 +169,7 @@ export interface UserContextValue {
   sdkPayloadSizeAlerts: SdkPayloadSizeAlert[];
   expiringPersonalAccessTokens: GetOrganizationResponse["expiringPersonalAccessTokens"];
   expiringApiKeys: GetOrganizationResponse["expiringApiKeys"];
+  outdatedMongoVersion: string | null;
 }
 
 interface UserResponse {
@@ -163,7 +179,7 @@ interface UserResponse {
   email: string;
   pylonHmacHash: string;
   verified: boolean;
-  superAdmin: boolean;
+  superAdmin: SuperAdmin;
   npsSurveyAt?: string;
   accountCreatedAt?: string;
   npsSurveyEnabled?: boolean;
@@ -186,6 +202,7 @@ export const UserContext = createContext<UserContextValue>({
     // Do nothing
   },
   organization: {},
+  newAppShell: null,
   agreements: [],
   aiKeyProviders: [],
   sttModel: null,
@@ -211,6 +228,8 @@ export const UserContext = createContext<UserContextValue>({
   sdkPayloadSizeAlerts: [],
   expiringPersonalAccessTokens: [],
   expiringApiKeys: [],
+  outdatedMongoVersion: null,
+  userSuspended: false,
   orgSuspended: false,
 });
 
@@ -229,6 +248,20 @@ export function getCurrentUser() {
   return currentUser;
 }
 
+function getRequiredSSOConnectionId(error: unknown) {
+  if (!(error instanceof ApiCallError) || error.code !== "sso_required") {
+    return undefined;
+  }
+  const parsed = z
+    .object({ ssoConnectionId: z.string() })
+    .safeParse(error.details);
+  return parsed.success ? parsed.data.ssoConnectionId : undefined;
+}
+
+function isUserSuspendedError(error: unknown) {
+  return error instanceof ApiCallError && error.code === "user_suspended";
+}
+
 export function UserContextProvider({ children }: { children: ReactNode }) {
   const { apiCall, isAuthenticated, orgId, setOrganizations } = useAuth();
 
@@ -239,6 +272,7 @@ export function UserContextProvider({ children }: { children: ReactNode }) {
   } = useApi<UserResponse>(`/user`, {
     shouldRun: () => isAuthenticated,
     orgScoped: false,
+    shouldRetryOnError: (e) => !isUserSuspendedError(e),
   });
 
   const updateUser = useCallback(async () => {
@@ -302,7 +336,10 @@ export function UserContextProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (data?.organizations && setOrganizations) {
-      setOrganizations(data.organizations, data.superAdmin);
+      setOrganizations(
+        data.organizations,
+        hasSuperAdminPermission(data.superAdmin, "impersonate"),
+      );
     }
   }, [data, setOrganizations]);
 
@@ -341,7 +378,9 @@ export function UserContextProvider({ children }: { children: ReactNode }) {
       environments: [],
       limitAccessByEnvironment: false,
       name: data.userName,
-      role: data.superAdmin ? getSuperadminDefaultRole() : "readonly",
+      role: hasSuperAdminPermission(data.superAdmin, "impersonate")
+        ? getSuperadminDefaultRole()
+        : "readonly",
       projectRoles: [],
     };
   }
@@ -388,7 +427,7 @@ export function UserContextProvider({ children }: { children: ReactNode }) {
       anonymous_id,
       id: data?.userId || "",
       user_id: data?.userId || "",
-      superAdmin: data?.superAdmin || false,
+      superAdmin: hasSuperAdminPermission(data?.superAdmin, "view"),
       cloud: isCloud(),
       // Raw _ga value, matching Jitsu's ids.ga; cloud-only since self-hosted it's the customer's GA
       gaCookie: isCloud() ? Cookies.get("_ga") || "" : "",
@@ -423,7 +462,8 @@ export function UserContextProvider({ children }: { children: ReactNode }) {
       orgDateCreated: currentOrg?.organization?.dateCreated
         ? getValidDate(currentOrg.organization.dateCreated).toISOString()
         : "",
-      accountPlan: currentOrg?.effectiveAccountPlan || "loading",
+      // null until the plan loads, which the tracking plugin's eventFilter checks
+      accountPlan: currentOrg?.effectiveAccountPlan || null,
       hasLicenseKey: !!currentOrg?.organization?.licenseKey,
       freeSeats: currentOrg?.organization?.freeSeats || 3,
       discountCode: currentOrg?.organization?.discountCode || "",
@@ -621,10 +661,15 @@ export function UserContextProvider({ children }: { children: ReactNode }) {
         aiKeyProviders: currentOrg?.aiKeyProviders || [],
         sttModel: currentOrg?.sttModel || null,
         organization: organization || {},
+        newAppShell: currentOrg ? !!currentOrg.newAppShell : null,
         seatsInUse: currentOrg?.seatsInUse || 0,
         teams,
         error: error?.message || orgLoadingError?.message,
-        orgSuspended: organization?.suspended === true && !data?.superAdmin,
+        requiredSSOConnectionId: getRequiredSSOConnectionId(error),
+        userSuspended: isUserSuspendedError(error),
+        orgSuspended:
+          organization?.suspended === true &&
+          !hasSuperAdminPermission(data?.superAdmin, "impersonate"),
         hasCommercialFeature: (feature) => commercialFeatures.has(feature),
         watching: watching,
         canSubscribe,
@@ -634,6 +679,7 @@ export function UserContextProvider({ children }: { children: ReactNode }) {
         expiringPersonalAccessTokens:
           currentOrg?.expiringPersonalAccessTokens ?? [],
         expiringApiKeys: currentOrg?.expiringApiKeys ?? [],
+        outdatedMongoVersion: currentOrg?.outdatedMongoVersion ?? null,
       }}
     >
       {children}

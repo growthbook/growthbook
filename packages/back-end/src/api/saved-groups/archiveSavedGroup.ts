@@ -15,6 +15,7 @@ import { canUseRestApiBypassSetting } from "back-end/src/api/features/reviewBypa
 import { BadRequestError } from "back-end/src/util/errors";
 import { getAdapter } from "back-end/src/revisions";
 import {
+  assertNoLockingScheduledDraft,
   buildPatchOps,
   ensureLiveRevisionExists,
 } from "back-end/src/revisions/util";
@@ -47,7 +48,7 @@ async function buildResponse(
 }
 
 async function setArchivedState(
-  req: Pick<ApiRequestLocals, "context" | "isJwtAuth">,
+  req: Pick<ApiRequestLocals, "context" | "isJwtAuth" | "apiKey">,
   id: string,
   archived: boolean,
 ) {
@@ -131,6 +132,13 @@ async function setArchivedState(
     );
   }
 
+  if (!canBypass) {
+    await assertNoLockingScheduledDraft(context, {
+      type: "saved-group",
+      id: savedGroup.id,
+    });
+  }
+
   await requireConfirmation(context, {
     actions: ["savedGroup.archive"],
     bypassing: bypassed,
@@ -160,6 +168,7 @@ async function setArchivedState(
     entity: savedGroup as unknown as Record<string, unknown> & { id: string },
     patchOps,
     bypass: approvalRequired,
+    canBypassLock: canBypass,
     changes: { archived },
     // Reports what it persisted from inside the write, so compensation can
     // tell "never wrote" from "wrote, then a post-write hook threw".

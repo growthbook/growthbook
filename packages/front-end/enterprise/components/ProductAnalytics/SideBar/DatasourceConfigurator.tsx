@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Flex } from "@radix-ui/themes";
-import { FaRedo } from "react-icons/fa";
 import {
   InformationSchemaInterfaceWithPaths,
   InformationSchemaTablesInterface,
@@ -25,9 +24,9 @@ import Callout from "@/ui/Callout";
 import { useAuth } from "@/services/auth";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import Tooltip from "@/components/Tooltip/Tooltip";
-import LoadingSpinner from "@/components/LoadingSpinner";
 import Button from "@/ui/Button";
 import ManagedWarehouseNoEventsCallout from "@/components/ManagedWarehouse/ManagedWarehouseNoEventsCallout";
+import { SchemaRefreshButton } from "@/components/SchemaBrowser/SchemaPanelHeader";
 import BuildTablesCard from "./BuildTablesCard";
 import PendingTablesCard from "./PendingTablesCard";
 import TimestampColumnSelector from "./TimestampColumnSelector";
@@ -266,33 +265,17 @@ export default function DatasourceConfigurator({
             </Text>
 
             {showRefreshButton && (
-              <Tooltip
-                body={
-                  <div>
-                    <div>
-                      {`Last Updated: ${new Date(
-                        informationSchema.dateUpdated,
-                      ).toLocaleString()}`}
-                    </div>
-                    {!canRunQueries ? (
-                      <Callout status="warning" mt="2">
-                        You do not have permission to refresh this information
-                        schema.
-                      </Callout>
-                    ) : null}
-                  </div>
+              <SchemaRefreshButton
+                label="Refresh tables"
+                dateUpdated={informationSchema.dateUpdated}
+                blockedReason={
+                  canRunQueries
+                    ? undefined
+                    : "You do not have permission to refresh this information schema."
                 }
-                tipPosition="top"
-              >
-                <button
-                  type="button"
-                  className="btn btn-link p-0 text-secondary"
-                  disabled={fetching || !canRunQueries}
-                  onClick={() => refreshOrCreateInfoSchema("PUT")}
-                >
-                  {fetching ? <LoadingSpinner /> : <FaRedo />}
-                </button>
-              </Tooltip>
+                fetching={fetching}
+                onClick={() => refreshOrCreateInfoSchema("PUT")}
+              />
             )}
           </Flex>
           <SelectField

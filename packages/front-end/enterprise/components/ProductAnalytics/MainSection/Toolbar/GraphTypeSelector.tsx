@@ -79,6 +79,7 @@ export default function GraphTypeSelector() {
   return (
     <Select
       size="md"
+      aria-label="Chart type"
       value={draftExploreState.chartType}
       placeholder="Select value"
       setValue={(v) => changeChartType(v as (typeof chartTypeValues)[number])}

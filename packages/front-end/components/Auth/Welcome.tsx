@@ -6,6 +6,7 @@ import { Flex, Box } from "@radix-ui/themes";
 import track from "@/services/track";
 import Text from "@/ui/Text";
 import { getApiHost } from "@/services/env";
+import { readAuthJson } from "@/services/readAuthJson";
 import Field from "@/components/Forms/Field";
 import Button, { WhiteButton } from "@/ui/Button";
 import Heading from "@/ui/Heading";
@@ -22,6 +23,33 @@ type LoginHeroContent = {
   link?: string;
 };
 
+type WelcomeState =
+  | "login"
+  | "register"
+  | "forgot"
+  | "forgotSuccess"
+  | "firsttime";
+
+// Returns null for states that have no submit button.
+function getSubmitLabel(state: WelcomeState): string | null {
+  switch (state) {
+    case "login":
+      return "Log in";
+    case "register":
+      return "Create Account";
+    case "forgot":
+      return "Send reset link";
+    case "firsttime":
+      return "Sign up";
+    case "forgotSuccess":
+      return null;
+    default: {
+      const exhaustive: never = state;
+      return exhaustive;
+    }
+  }
+}
+
 export default function Welcome({
   onSuccess,
   firstTime = false,
@@ -29,9 +57,9 @@ export default function Welcome({
   onSuccess: (token: string, projectId?: string) => void;
   firstTime?: boolean;
 }): ReactElement {
-  const [state, setState] = useState<
-    "login" | "register" | "forgot" | "forgotSuccess" | "firsttime"
-  >(firstTime ? "firsttime" : "login");
+  const [state, setState] = useState<WelcomeState>(
+    firstTime ? "firsttime" : "login",
+  );
   const form = useForm({
     defaultValues: {
       companyname: "",
@@ -61,16 +89,7 @@ export default function Welcome({
     "Hello there, Welcome!",
     "Hey there!",
   ];
-  const cta =
-    state === "login"
-      ? "Log in"
-      : state === "register"
-        ? "Create Account"
-        : state === "forgot"
-          ? "Look up"
-          : state === "firsttime"
-            ? "Sign up"
-            : "Submit";
+  const cta = getSubmitLabel(state);
 
   const submit =
     state === "forgotSuccess"
@@ -89,7 +108,7 @@ export default function Welcome({
             token: string;
             message?: string;
             projectId?: string;
-          } = await res.json();
+          } = await readAuthJson(res);
           if (json.status > 200) {
             throw new Error(
               json.message || "An error occurred. Please try again.",
@@ -279,10 +298,15 @@ export default function Welcome({
           {state === "forgotSuccess" && (
             <div>
               <h3 className="h2">Forgot Password</h3>
-              <Callout status="success" mb="3">
-                Password reset link sent to <strong>{email}</strong>.
+              <Callout status="info" mb="3">
+                If an account exists for <strong>{email}</strong>, a password
+                reset link has been sent to it.
               </Callout>
-              <p>Click the link in the email to reset your password.</p>
+              <p>
+                Click the link in the email to reset your password. If it
+                doesn&apos;t arrive within a few minutes, check your spam
+                folder.
+              </p>
               <p>
                 Sent to the wrong email or need to resend?{" "}
                 <a
@@ -365,16 +389,18 @@ export default function Welcome({
               {error}
             </Callout>
           )}
-          <Button
-            type="submit"
-            size="xl"
-            loading={loading}
-            style={{ width: "100%" }}
-            mt="5"
-            mb="5"
-          >
-            {cta}
-          </Button>
+          {cta !== null && (
+            <Button
+              type="submit"
+              size="xl"
+              loading={loading}
+              style={{ width: "100%" }}
+              mt="5"
+              mb="5"
+            >
+              {cta}
+            </Button>
+          )}
           {state === "login" && (
             <Flex justify="center" align="center">
               <Text color="text-mid" weight="regular" align="center">

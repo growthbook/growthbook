@@ -1,5 +1,6 @@
 import React, { FC, useCallback, useState } from "react";
-import { FaPencilAlt } from "react-icons/fa";
+import { PiPencilSimple } from "react-icons/pi";
+import { Box, Flex } from "@radix-ui/themes";
 import {
   DataSourceEvents,
   DataSourceInterfaceWithParams,
@@ -8,6 +9,10 @@ import cloneDeep from "lodash/cloneDeep";
 import { DataSourceQueryEditingModalBaseProps } from "@/components/Settings/EditDataSource/types";
 import { DataSourceEditExperimentEventPropertiesModal } from "@/components/Settings/EditDataSource/DataSourceExperimentProperties/DataSourceEditExperimentEventPropertiesModal";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
+import Button from "@/ui/Button";
+import Heading from "@/ui/Heading";
+import Metadata from "@/ui/Metadata";
+import { IdentifierCode } from "@/components/Experiment/AssignmentQueryFields";
 
 type DataSourceViewEditExperimentPropertiesProps =
   DataSourceQueryEditingModalBaseProps;
@@ -43,64 +48,57 @@ export const DataSourceViewEditExperimentProperties: FC<
     return null;
   }
 
-  return (
-    <div>
-      <div className="d-flex justify-content-between align-items-center mb-3">
-        <h3 className="mb-0">Query Settings</h3>
+  const events = dataSource.settings?.events;
+  const value = (v?: string) =>
+    v ? <IdentifierCode>{v}</IdentifierCode> : "–";
 
+  return (
+    <Box>
+      <Flex align="start" justify="between" gap="3" mb="3">
+        <Heading as="h3" size="md" mb="0">
+          Query Settings
+        </Heading>
         {canEdit && (
-          <div className="">
-            <button
-              className="btn btn-outline-primary font-weight-bold text-nowrap"
+          <Box mt="-1">
+            <Button
+              variant="outline"
+              icon={<PiPencilSimple />}
               onClick={handleEdit}
             >
-              <FaPencilAlt className="mr-1" /> Edit
-            </button>
-          </div>
+              Edit
+            </Button>
+          </Box>
         )}
-      </div>
+      </Flex>
 
-      <table className="table appbox gbtable mb-5">
-        <tbody>
-          <tr>
-            <th>Experiment Event</th>
-            <td>
-              <code>{dataSource.settings?.events?.experimentEvent || ""}</code>
-            </td>
-          </tr>
-          <tr>
-            <th>Experiment Id Property</th>
-            <td>
-              <code>
-                {dataSource.settings?.events?.experimentIdProperty || ""}
-              </code>
-            </td>
-          </tr>
-          <tr>
-            <th>Variation Id Property</th>
-            <td>
-              <code>
-                {dataSource.settings?.events?.variationIdProperty || ""}
-              </code>
-            </td>
-          </tr>
-          <tr>
-            <th>UserId Property</th>
-            <td>
-              <code>distinct_id</code>
-              {dataSource.settings?.events?.extraUserIdProperty && (
+      <Flex direction="column" gap="2">
+        <Metadata
+          label="Experiment event"
+          value={value(events?.experimentEvent)}
+        />
+        <Metadata
+          label="Experiment id property"
+          value={value(events?.experimentIdProperty)}
+        />
+        <Metadata
+          label="Variation id property"
+          value={value(events?.variationIdProperty)}
+        />
+        <Metadata
+          label="User id property"
+          value={
+            <>
+              <IdentifierCode>distinct_id</IdentifierCode>
+              {events?.extraUserIdProperty && (
                 <>
-                  {" "}
-                  +{" "}
-                  <code>
-                    {dataSource.settings?.events?.extraUserIdProperty || ""}
-                  </code>
+                  {" + "}
+                  <IdentifierCode>{events.extraUserIdProperty}</IdentifierCode>
                 </>
               )}
-            </td>
-          </tr>
-        </tbody>
-      </table>
+            </>
+          }
+        />
+      </Flex>
 
       {/* region Add/Edit modal */}
 
@@ -113,6 +111,6 @@ export const DataSourceViewEditExperimentProperties: FC<
       ) : null}
 
       {/* endregion Add/Edit modal */}
-    </div>
+    </Box>
   );
 };

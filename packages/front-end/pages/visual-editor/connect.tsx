@@ -85,7 +85,7 @@ const VisualEditorConnectPage = () => {
     setStatus("connecting");
     try {
       const res = await apiCall<{ key: string }>("/visual-editor/key", {
-        method: "GET",
+        method: "POST",
       });
       const apiKey = res?.key;
       if (!apiKey) {
@@ -128,7 +128,7 @@ const VisualEditorConnectPage = () => {
   const ready = !!orgId;
 
   return (
-    <Flex align="center" justify="center" px="4" style={{ minHeight: "70vh" }}>
+    <Flex align="center" justify="center" style={{ minHeight: "70vh" }}>
       <Box style={{ maxWidth: 520, width: "100%" }}>
         {!ready && (
           <Flex direction="column" align="center" gap="3">

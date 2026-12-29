@@ -1,33 +1,30 @@
 import { FC, useState } from "react";
-import { Box, Flex, Text } from "@radix-ui/themes";
-import {
-  DecisionCriteriaData,
-  ExperimentInterfaceStringDates,
-} from "shared/types/experiment";
+import { Box, Flex } from "@radix-ui/themes";
+import { DecisionCriteriaData } from "shared/types/experiment";
 import { PRESET_DECISION_CRITERIAS } from "shared/enterprise";
 import { useForm } from "react-hook-form";
 import Callout from "@/ui/Callout";
+import Text from "@/ui/Text";
 import useApi from "@/hooks/useApi";
-import { Select, SelectItem } from "@/ui/Select";
+import SelectField from "@/components/Forms/SelectField";
 import { useDecisionCriteriaForm } from "@/hooks/useDecisionCriteriaForm";
 import DecisionCriteriaModalContent from "@/components/DecisionCriteria/DecisionCriteriaModalContent";
-import { useAuth } from "@/services/auth";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 
 interface DecisionCriteriaSelectorModalProps {
   onSubmit: () => void;
   onClose: () => void;
   initialCriteria?: DecisionCriteriaData;
-  experiment: ExperimentInterfaceStringDates;
-  canEdit: boolean;
+  // Holds the choice with the page's other unsaved edits.
+  stageChanges: (decisionCriteriaId: string) => void;
 }
 
 const DecisionCriteriaSelectorModal: FC<DecisionCriteriaSelectorModalProps> = ({
   onSubmit,
   onClose,
-  experiment,
   initialCriteria,
-  canEdit,
+  stageChanges,
 }) => {
   const { data } = useApi<{
     status: number;
@@ -49,8 +46,6 @@ const DecisionCriteriaSelectorModal: FC<DecisionCriteriaSelectorModalProps> = ({
     },
   });
 
-  const { apiCall } = useAuth();
-
   const decisionCriteriaFormProps = useDecisionCriteriaForm({
     decisionCriteria: selectedCriteria,
     mutate: () => {}, // not editable here
@@ -59,56 +54,50 @@ const DecisionCriteriaSelectorModal: FC<DecisionCriteriaSelectorModalProps> = ({
   return (
     <ModalStandard
       open={true}
-      submit={
-        canEdit
-          ? form.handleSubmit(async (value) => {
-              apiCall(`/experiment/${experiment.id}`, {
-                method: "POST",
-                body: JSON.stringify({
-                  decisionFrameworkSettings: {
-                    ...experiment.decisionFrameworkSettings,
-                    decisionCriteriaId: value.decisionCriteriaId,
-                  },
-                }),
-              }).then(() => {
-                onSubmit();
-              });
-            })
-          : undefined
-      }
+      submit={validatedSubmit(form, (value) => {
+        stageChanges(value.decisionCriteriaId);
+        onSubmit();
+      })}
       close={onClose}
+      cta="Confirm"
       header="Experiment Decision Criteria"
       trackingEventModalType="decision_criteria_selector"
       size="lg"
     >
       <Flex direction="column" gap="4">
-        <Box mb="2">
-          <Flex justify="between" align="center" mb="2">
-            <Text as="label" weight="bold">
-              Select Decision Criteria
-            </Text>
-          </Flex>
-          <Select
-            value={selectedCriteria?.id || ""}
-            setValue={(value) => {
-              setSelectedCriteria(
-                decisionCriterias.find((c) => c.id === value),
-              );
-              form.setValue("decisionCriteriaId", value);
-            }}
-            size="md"
-            disabled={!canEdit}
-          >
-            {decisionCriterias.map((criteria) => (
-              <SelectItem key={criteria.id} value={criteria.id}>
-                <Text weight="bold">{criteria.name}</Text>
-                {criteria.description ? (
-                  <Text color="gray">{`: ${criteria.description}`}</Text>
+        <SelectField
+          label="Select decision criteria"
+          legacyLabelFormatting={false}
+          size="md"
+          sort={false}
+          isSearchable={false}
+          value={selectedCriteria?.id || ""}
+          onChange={(value) => {
+            setSelectedCriteria(decisionCriterias.find((c) => c.id === value));
+            form.setValue("decisionCriteriaId", value);
+          }}
+          options={decisionCriterias.map((c) => ({
+            label: c.name,
+            value: c.id,
+          }))}
+          formatOptionLabel={({ value }, { context }) => {
+            const criteria = decisionCriterias.find((c) => c.id === value);
+            // In the field, a line each, cut short; in the menu, in full.
+            const inField = context === "value";
+            return (
+              <Box py={inField ? "2" : undefined}>
+                <Text as="div" weight="semibold" truncate={inField}>
+                  {criteria?.name}
+                </Text>
+                {criteria?.description ? (
+                  <Text as="div" color="text-mid" truncate={inField}>
+                    {criteria.description}
+                  </Text>
                 ) : null}
-              </SelectItem>
-            ))}
-          </Select>
-        </Box>
+              </Box>
+            );
+          }}
+        />
 
         {selectedCriteria && (
           <>
@@ -119,6 +108,7 @@ const DecisionCriteriaSelectorModal: FC<DecisionCriteriaSelectorModalProps> = ({
             <DecisionCriteriaModalContent
               decisionCriteriaFormProps={decisionCriteriaFormProps}
               editable={false}
+              showNameAndDescription={false}
             />
           </>
         )}

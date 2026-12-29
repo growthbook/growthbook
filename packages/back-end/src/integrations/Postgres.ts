@@ -1,7 +1,10 @@
 import { SqlDialect } from "shared/types/sql";
 import { QueryResponse } from "shared/types/integrations";
 import { PostgresConnectionParams } from "shared/types/integrations/postgres";
-import { decryptDataSourceParams } from "back-end/src/services/datasource";
+import {
+  decryptDataSourceParams,
+  getServerCertCheck,
+} from "back-end/src/services/datasource";
 import { runPostgresQuery } from "back-end/src/services/postgres";
 import { getFactTableTypeFromPostgresOid } from "back-end/src/util/warehouseColumnTypes";
 import SqlIntegration from "./SqlIntegration";
@@ -26,6 +29,7 @@ export default class Postgres extends SqlIntegration {
       sql,
       [],
       getFactTableTypeFromPostgresOid,
+      getServerCertCheck(this.datasource),
     );
   }
   getInformationSchemaWhereClause(): string {

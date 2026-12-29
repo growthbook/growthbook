@@ -122,17 +122,19 @@ describe("revertRampStopWarning", () => {
   const schedules = [schedule("a", ["fr_1"]), schedule("b", ["fr_2", "fr_3"])];
 
   it("deletes a ramp whose every rule is detached", () => {
-    expect(revertRampStopWarning([], schedules)).toBeNull();
-    expect(revertRampStopWarning([detach("a", "fr_1")], schedules)).toBe(
-      'This revert will delete the ramp-up on Rule "fr_1".',
-    );
+    expect(revertRampStopWarning("feat", [], schedules)).toBeNull();
     expect(
-      revertRampStopWarning([detach("a", "fr_1")], schedules, { draft: true }),
+      revertRampStopWarning("feat", [detach("a", "fr_1")], schedules),
+    ).toBe('This revert will delete the ramp-up on Rule "fr_1".');
+    expect(
+      revertRampStopWarning("feat", [detach("a", "fr_1")], schedules, {
+        draft: true,
+      }),
     ).toBe(
       'When published, this revert draft will delete the ramp-up on Rule "fr_1".',
     );
     expect(
-      revertRampStopWarning([detach("a", "fr_1")], schedules, {
+      revertRampStopWarning("feat", [detach("a", "fr_1")], schedules, {
         apiRequest: true,
       }),
     ).toBe(
@@ -141,18 +143,29 @@ describe("revertRampStopWarning", () => {
   });
 
   it("removes rules from a ramp that keeps others", () => {
-    expect(revertRampStopWarning([detach("b", "fr_2")], schedules)).toBe(
-      'This revert will remove Rule "fr_2" from its ramp-up.',
-    );
+    expect(
+      revertRampStopWarning("feat", [detach("b", "fr_2")], schedules),
+    ).toBe('This revert will remove Rule "fr_2" from its ramp-up.');
     // A migrated sibling stays on the ramp, as it does in the detach itself.
     expect(
       revertRampStopWarning(
+        "feat",
         [detach("c", "fr_4__dev")],
         [schedule("c", ["fr_4__dev", "fr_4__prod"])],
       ),
     ).toBe('This revert will remove Rule "fr_4__dev" from its ramp-up.');
+    // Another flag's target with the same rule id is not detached.
+    const [own] = schedule("d", ["fr_5"]).targets;
     expect(
       revertRampStopWarning(
+        "feat",
+        [detach("d", "fr_5")],
+        [schedule("d", [], { targets: [own, { ...own, entityId: "other" }] })],
+      ),
+    ).toBe('This revert will remove Rule "fr_5" from its ramp-up.');
+    expect(
+      revertRampStopWarning(
+        "feat",
         [detach("a", "fr_1"), detach("b", "fr_2")],
         schedules,
         { apiRequest: true },

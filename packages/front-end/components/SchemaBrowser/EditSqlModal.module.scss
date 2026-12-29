@@ -1,4 +1,6 @@
 .sql-editor-wrapper {
+  // CodeTextArea's input-style border reads as focused inside this panel.
+  border-color: var(--border-color-200) !important;
   border-top-left-radius: 0 !important;
   border-top-right-radius: 0 !important;
   border-bottom-left-radius: 6px !important;

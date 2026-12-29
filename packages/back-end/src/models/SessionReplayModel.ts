@@ -32,13 +32,21 @@ export class SessionReplayModel {
   // ---------- Permission helpers ----------
 
   /**
-   * Builds a map of clientKey → projects from the SDK connections the current
-   * user is allowed to read. Memoized per request (model instance is per-request).
+   * Builds a map of clientKey → projects for the SDK connections whose recordings
+   * the caller may VIEW.
    */
   private async getPermittedClientKeys(): Promise<Map<string, string[]>> {
     if (this._permittedKeys) return this._permittedKeys;
     const connections = await findSDKConnectionsByOrganization(this.context);
-    this._permittedKeys = new Map(connections.map((c) => [c.key, c.projects]));
+    this._permittedKeys = new Map(
+      connections
+        .filter((c) =>
+          this.context.permissions.canViewSessionReplay({
+            projects: c.projects,
+          }),
+        )
+        .map((c) => [c.key, c.projects]),
+    );
     return this._permittedKeys;
   }
 
@@ -108,15 +116,17 @@ export class SessionReplayModel {
       sessionId,
     );
     if (!chunks.length) return null;
-    const doc = this.mergeChunks(chunks);
 
+    // Every chunk must come from a viewable connection, the same rule list()
+    // applies; otherwise a hidden session could still be opened by ID.
     const permittedKeys = await this.getPermittedClientKeys();
-    const projects = permittedKeys.get(doc.clientKey);
-    // clientKey not in permitted set — orphaned or no access
-    if (projects === undefined) return null;
-    if (!this.canRead(doc, projects)) return null;
+    const viewable = chunks.every((chunk) => {
+      const projects = permittedKeys.get(chunk.client_key);
+      return projects !== undefined && this.canRead(chunk, projects);
+    });
+    if (!viewable) return null;
 
-    return doc;
+    return this.mergeChunks(chunks);
   }
 
   public async getEventsForS3Key(

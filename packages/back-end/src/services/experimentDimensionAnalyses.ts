@@ -1,5 +1,8 @@
 import { ExperimentSnapshotInterface } from "shared/types/experiment-snapshot";
-import { isDimensionPrecomputed } from "shared/experiments";
+import {
+  getIsolatedDimensionIds,
+  isDimensionPrecomputed,
+} from "shared/experiments";
 import { ExperimentInterface } from "shared/validators";
 import { ReqContext } from "back-end/types/request";
 import { logger } from "back-end/src/util/logger";
@@ -8,6 +11,7 @@ import {
   getExperimentTimeSeriesContext,
   updateExperimentAnalysisTimeSeries,
 } from "back-end/src/services/experimentTimeSeries";
+import { publishDimensionFindingsForExposureDimension } from "back-end/src/enterprise/services/dimensionFindings";
 import {
   getTimeSeriesBaseAnalysis,
   getOrCreatePrecomputedDimensionTimeSeriesAnalyses,
@@ -44,8 +48,15 @@ export async function runEagerExperimentAndUnitDimensionsAnalyses({
       experimentSnapshot.settings.precomputedUnitDimensionIds ?? [];
     const precomputedDimensionIds = new Set<string>();
 
+    const isolatedDimensionIds = new Set(
+      getIsolatedDimensionIds(experimentSnapshot.settings),
+    );
+
     (experimentSnapshot.settings.dimensions ?? []).forEach((dimension) => {
-      if (isDimensionPrecomputed(dimension.id, precomputedUnitDimensionIds)) {
+      if (
+        isDimensionPrecomputed(dimension.id, precomputedUnitDimensionIds) ||
+        isolatedDimensionIds.has(dimension.id)
+      ) {
         precomputedDimensionIds.add(dimension.id);
       }
     });
@@ -74,6 +85,10 @@ export async function runEagerExperimentAndUnitDimensionsAnalyses({
       experimentSnapshot,
     });
 
+    const overall = getTimeSeriesBaseAnalysis({
+      analyses: experimentSnapshot.analyses,
+    })?.results[0];
+
     const dimensionTasks = Array.from(precomputedDimensionIds).map(
       (dimensionId) => async () => {
         try {
@@ -93,6 +108,22 @@ export async function runEagerExperimentAndUnitDimensionsAnalyses({
             factMetrics: timeSeriesContext.factMetrics,
             factTableMap: timeSeriesContext.factTableMap,
           });
+
+          const relative = newAnalyses.find(
+            (analysis) =>
+              analysis.settings.differenceType === "relative" &&
+              analysis.status === "success",
+          );
+          if (relative && overall) {
+            await publishDimensionFindingsForExposureDimension({
+              context,
+              snapshot: experimentSnapshot,
+              dimensionId,
+              results: relative.results,
+              overall,
+              metricMap: timeSeriesContext.metricMap,
+            });
+          }
         } catch (err) {
           logger.error(
             {

@@ -1,13 +1,31 @@
-import { DetailedHTMLProps, FC, HTMLAttributes, useMemo } from "react";
+import {
+  DetailedHTMLProps,
+  FC,
+  HTMLAttributes,
+  ReactNode,
+  useMemo,
+} from "react";
 import Link from "next/link";
 import clsx from "clsx";
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, { Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import AuthorizedImage from "@/components/AuthorizedImage";
 import MarkdownCodeBlock from "@/components/SyntaxHighlighting/MarkdownCodeBlock";
 import styles from "./Markdown.module.scss";
 
 const imageCache = {};
+
+// An indented line reads as it would without the indent, never as code: the
+// rich text editor writes a nested list item that way.
+const noIndentedCode: NonNullable<Options["remarkPlugins"]>[number] =
+  function () {
+    // Where remark-parse, whose types aren't a dependency here, reads its
+    // micromark extensions from.
+    const data = this.data() as { micromarkExtensions?: unknown[] };
+    (data.micromarkExtensions ??= []).push({
+      disable: { null: ["codeIndented"] },
+    });
+  };
 
 interface MarkdownProps
   extends DetailedHTMLProps<HTMLAttributes<HTMLDivElement>, HTMLDivElement> {
@@ -24,6 +42,11 @@ interface MarkdownProps
   // on the review surfaces (revision descriptions / comments); other markdown
   // surfaces keep plain code blocks.
   highlightCode?: boolean;
+  /**
+   * Wraps each table in a div with this class, e.g. a frame it scrolls
+   * sideways in while its header and body stay together.
+   */
+  tableFrameClassName?: string;
 }
 
 const Markdown: FC<MarkdownProps> = ({
@@ -34,6 +57,7 @@ const Markdown: FC<MarkdownProps> = ({
   shareType = "experiment",
   resolveInternalHref,
   highlightCode = false,
+  tableFrameClassName,
   ...props
 }) => {
   if (typeof children !== "string") {
@@ -59,6 +83,11 @@ const Markdown: FC<MarkdownProps> = ({
           </a>
         );
       },
+      table: ({ children }: { children?: ReactNode }) => (
+        <div className={styles.tableScroll}>
+          <table>{children}</table>
+        </div>
+      ),
       img: ({ ...props }) => (
         <AuthorizedImage
           imageCache={imageCache}
@@ -75,14 +104,30 @@ const Markdown: FC<MarkdownProps> = ({
             ),
           }
         : {}),
+      ...(tableFrameClassName
+        ? {
+            table: ({ children }) => (
+              <div className={tableFrameClassName}>
+                <table>{children}</table>
+              </div>
+            ),
+          }
+        : {}),
     }),
-    [isPublic, shareUid, shareType, resolveInternalHref, highlightCode],
+    [
+      isPublic,
+      shareUid,
+      shareType,
+      resolveInternalHref,
+      highlightCode,
+      tableFrameClassName,
+    ],
   );
 
   return (
     <div {...props} className={clsx(className, styles.markdown)}>
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={[remarkGfm, noIndentedCode]}
         urlTransform={(url) => {
           // even though we're on 9.0.0, the URL sanitization in our version is
           // messing up & in urls. This code come from the latest version of react-markdown

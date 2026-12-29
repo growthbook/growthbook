@@ -19,3 +19,51 @@ export function getActivePhase<T>(experiment: {
 }): T | undefined {
   return experiment.phases[getActivePhaseIndex(experiment)];
 }
+
+// Set on a stored phase index whose phase was deleted, so it fails until
+// re-pinned instead of silently using another phase.
+export const DELETED_PHASE = "deleted";
+
+// Where a stored phase index moves to. Phases are stored by position.
+export type PhaseMove = { from: number; to: number | typeof DELETED_PHASE };
+
+export function getPhaseMovesOnDelete(
+  deleted: number,
+  phaseCount: number,
+): PhaseMove[] {
+  return Array.from({ length: phaseCount - deleted }, (_, i) => ({
+    from: deleted + i,
+    to: i === 0 ? DELETED_PHASE : deleted + i - 1,
+  }));
+}
+
+// Phases have no ids, so a kept phase is found by its start date, in order.
+// An unmatched phase is taken as a start-date edit only when nothing else
+// moved; otherwise it may have been dropped, so its pins are marked.
+export function getPhaseMovesOnReplace(
+  previous: { dateStarted?: Date }[],
+  next: { dateStarted?: Date }[],
+): PhaseMove[] {
+  const nextIndicesByStart = new Map<number, number[]>();
+  next.forEach((phase, i) => {
+    const start = phase.dateStarted?.getTime();
+    if (start === undefined) return;
+    nextIndicesByStart.set(start, [
+      ...(nextIndicesByStart.get(start) ?? []),
+      i,
+    ]);
+  });
+  const kept = previous.map((phase) => {
+    const start = phase.dateStarted?.getTime();
+    return start === undefined
+      ? undefined
+      : nextIndicesByStart.get(start)?.shift();
+  });
+  const nothingMoved =
+    next.length >= previous.length &&
+    kept.every((to, from) => to === undefined || to === from);
+  return previous.flatMap((_, from) => {
+    const to = kept[from] ?? (nothingMoved ? from : DELETED_PHASE);
+    return to === from ? [] : [{ from, to }];
+  });
+}

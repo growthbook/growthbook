@@ -1,12 +1,16 @@
 import type { SqlDialect } from "shared/types/sql";
 import { defaultPercentileCapSelectClause } from "./clauses/percentile-cap-select-clause";
 import { quoteJsonPath } from "./clauses/json-path";
+import { trinoJsonArray } from "./clauses/json-array";
 import { baseDialect } from "./base";
 
 export const athenaDialect: SqlDialect = {
   ...baseDialect,
   concatStrings: (parts: string[]) => parts.join(" || "),
   formatDialect: "trino",
+  // Athena runs on Trino, which can't parse `IS TRUE` / `IS FALSE` before 482.
+  evalBoolean: (col: string, value: boolean) =>
+    `${col} = ${value ? "true" : "false"}`,
   toTimestamp: (date: Date) =>
     `from_iso8601_timestamp('${date.toISOString()}')`,
   addTime: (
@@ -24,6 +28,7 @@ export const athenaDialect: SqlDialect = {
     const raw = `json_extract_scalar(${jsonCol}, '${athenaDialect.escapeStringLiteral(quoteJsonPath(path, "bracket"))}')`;
     return isNumeric ? athenaDialect.castToFloat(raw) : raw;
   },
+  jsonArray: trinoJsonArray,
   hasCountDistinctHLL: () => true,
   hllAggregate: (col: string) => `APPROX_SET(${col})`,
   hllReaggregate: (col: string) => `MERGE(${col})`,

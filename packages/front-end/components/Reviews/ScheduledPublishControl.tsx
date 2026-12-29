@@ -564,6 +564,8 @@ export default function ScheduledPublishControl({
         />
         {canArmWhenApproved ? (
           <SelectField
+            // Outside the phone zoom, which would offset a fixed menu.
+            portalMenu
             containerClassName="select-dropdown-underline mb-0"
             value={effectiveMode}
             disabled={saving}
@@ -603,6 +605,8 @@ export default function ScheduledPublishControl({
                   setValue={(v) => onLockToggle(!!v)}
                 />
                 <SelectField
+                  // Outside the phone zoom, which would offset a fixed menu.
+                  portalMenu
                   containerClassName="select-dropdown-underline mb-0"
                   value={lockScope}
                   disabled={saving}

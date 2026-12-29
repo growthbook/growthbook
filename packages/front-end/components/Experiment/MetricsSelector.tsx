@@ -1,10 +1,10 @@
 import { FC, ReactNode, useCallback, useMemo, useState } from "react";
-import {
-  resolveAnalysisIdentifierType,
-  isProjectListValidForProject,
-} from "shared/util";
+import { isProjectListValidForProject } from "shared/util";
+import { DecisionFrameworkMetricOverrides } from "shared/types/experiment";
 import {
   ExperimentMetricDefinition,
+  getClusterMetricAnalysisLevel,
+  getClusterSubUnit,
   getFactMetricFactTableIds,
   isFactMetric,
   isFactMetricJoinable,
@@ -12,26 +12,48 @@ import {
   isMetricJoinable,
   quantileMetricType,
 } from "shared/experiments";
-import { Box, Flex } from "@radix-ui/themes";
-import {
-  FactMetricInterface,
-  FactMetricType,
-  FactTableDefinition,
-} from "shared/types/fact-table";
-import { PiInfo } from "react-icons/pi";
+import { Flex } from "@radix-ui/themes";
+import { FactMetricType } from "shared/types/fact-table";
+import { PiInfo, PiTag } from "react-icons/pi";
+import { MetricOverride } from "shared/validators";
 import Text from "@/ui/Text";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import MultiSelectField from "@/ui/MultiSelectField";
 import SelectField, {
+  ReactSelectProps,
   GroupedValue,
   SingleValue,
 } from "@/components/Forms/SelectField";
+import { OptionPopover } from "@/components/Features/OptionTooltipShell";
+import {
+  MetricOverrideTooltipContent,
+  MetricSettingsScope,
+} from "@/components/Experiment/MetricOverrideTooltip";
+import {
+  getOverriddenMetricIds,
+  METRIC_OVERRIDE_BORDER_COLOR,
+} from "@/services/metricOverrides";
 import Tooltip from "@/components/Tooltip/Tooltip";
-import UITooltip from "@/ui/Tooltip";
 import MetricName from "@/components/Metrics/MetricName";
+import {
+  ARCHIVED_METRIC_REASON,
+  ArchivedLabel,
+  getArchivedFactMetricReason,
+  OptionWithUsage,
+} from "@/components/Experiment/MetricOptionLabel";
+import { IdentifierCode } from "@/components/Experiment/AssignmentQueryFields";
 import { useUser } from "@/services/UserContext";
+import { compareMetricOptions } from "@/services/metrics";
+import { getMetricJoinIdentifierType } from "@/services/datasources";
+import { useMetricUsage } from "@/hooks/useMetricUsage";
 import MetricGroupInlineForm from "@/enterprise/components/MetricGroupInlineForm";
 import Link from "@/ui/Link";
+import FieldIndicator from "@/ui/FieldIndicator";
+import {
+  DropdownMenu,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+} from "@/ui/DropdownMenu";
 
 type MetricOption = {
   id: string;
@@ -47,67 +69,42 @@ type MetricOption = {
   managedBy?: string;
   disabled?: boolean;
   disabledReason?: string;
+  clusterLevel?: boolean;
   archivedReason?: string;
 };
 
-export const ARCHIVED_METRIC_REASON = "This metric is archived.";
-
-export function getArchivedFactMetricReason(
-  metric: FactMetricInterface,
-  getFactTableById: (id: string) => FactTableDefinition | null,
-): string {
-  const archivedFactTable = metric.archived
-    ? null
-    : getFactMetricFactTableIds(metric)
-        .map((id) => getFactTableById(id))
-        .find((ft) => ft?.archived);
-  return archivedFactTable
-    ? `The fact table "${archivedFactTable.name}" is archived.`
-    : ARCHIVED_METRIC_REASON;
-}
-
-// The name truncates before the suffix so "(archived)" is never clipped.
-// `tooltip` is for single selects, which don't render option tooltips.
-export function ArchivedLabel({
-  archived,
-  alignRight,
-  tooltip,
-  children,
+function MetricTagPicker({
+  tagCounts,
+  onSelect,
 }: {
-  archived?: boolean;
-  alignRight?: boolean;
-  tooltip?: ReactNode;
-  children: ReactNode;
+  tagCounts: Record<string, number>;
+  onSelect: (tag: string) => void;
 }) {
-  if (!archived) return <>{children}</>;
-  const label = (
-    <Flex
-      align="center"
-      gap="2"
-      justify={alignRight ? "between" : "start"}
-      width={alignRight ? "100%" : undefined}
-      minWidth="0"
+  return (
+    <DropdownMenu
+      menuPlacement="end"
+      variant="soft"
+      trigger={
+        <FieldIndicator
+          label="Add metrics by tag"
+          className="gb-multi-select__tag-button"
+        >
+          <PiTag />
+        </FieldIndicator>
+      }
     >
-      <Box
-        minWidth="0"
-        overflow="hidden"
-        style={{ textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-      >
-        {children}
-      </Box>
-      <Box flexShrink="0">
-        <Text size="sm" color="text-low">
-          (archived)
-        </Text>
-      </Box>
-    </Flex>
-  );
-  return tooltip ? (
-    <UITooltip content={tooltip} side="right">
-      {label}
-    </UITooltip>
-  ) : (
-    label
+      <DropdownMenuLabel>Add metrics by tag</DropdownMenuLabel>
+      {Object.keys(tagCounts)
+        .sort((a, b) => a.localeCompare(b))
+        .map((tag) => (
+          <DropdownMenuItem key={tag} onClick={() => onSelect(tag)}>
+            <Flex align="center" gap="2" justify="between" width="100%">
+              <span>{tag}</span>
+              <Text color="text-low">{tagCounts[tag]}</Text>
+            </Flex>
+          </DropdownMenuItem>
+        ))}
+    </DropdownMenu>
   );
 }
 
@@ -170,6 +167,10 @@ const MetricsSelector: FC<{
   project?: string;
   exposureQueryId?: string;
   exposureQueryIdentifierType?: string;
+  /** For a query that isn't a data source assignment query: its identifier. */
+  unitIdentifierType?: string;
+  isClusterExperiment?: boolean;
+  clusterSubUnitIdentifier?: string;
   selected: string[];
   onChange: (metrics: string[]) => void;
   autoFocus?: boolean;
@@ -192,11 +193,24 @@ const MetricsSelector: FC<{
     reason?: string;
   };
   requireDatasource?: boolean;
+  /** Gives each chosen metric a hover card and outlines overridden ones. */
+  metricOverrides?: MetricOverride[];
+  /** Opens an override editor on the metrics a card was opened for. */
+  onManageOverrides?: (metricIds: string[]) => void;
+  /** Why that editor couldn't change these metrics; its button stays shut. */
+  manageOverridesBlockedReason?: string | null;
+  /** Lets a chosen metric's card list the settings it's analysed with. */
+  settingsScope?: MetricSettingsScope;
+  /** Goal metrics' target MDEs, which count as overrides here. */
+  targetMDEOverrides?: DecisionFrameworkMetricOverrides[];
 }> = ({
   datasource,
   project,
   exposureQueryId,
   exposureQueryIdentifierType,
+  unitIdentifierType,
+  isClusterExperiment = false,
+  clusterSubUnitIdentifier,
   selected,
   onChange,
   autoFocus,
@@ -213,6 +227,11 @@ const MetricsSelector: FC<{
   groupOptions = true,
   getMetricDisabledInfo,
   requireDatasource = false,
+  metricOverrides,
+  onManageOverrides,
+  manageOverridesBlockedReason,
+  settingsScope,
+  targetMDEOverrides,
 }) => {
   const [createMetricGroup, setCreateMetricGroup] = useState(false);
   const {
@@ -224,9 +243,24 @@ const MetricsSelector: FC<{
     getExperimentMetricById,
     getFactTableById,
     getDatasourceById,
+    getMetricGroupById,
     mutateDefinitions,
   } = useDefinitions();
   const { hasCommercialFeature } = useUser();
+
+  const overriddenChips = useMemo(() => {
+    const overridden = getOverriddenMetricIds(
+      metricOverrides,
+      targetMDEOverrides,
+    );
+    return new Set(
+      selected.filter((id) =>
+        (getMetricGroupById(id)?.metrics ?? [id]).some((mid) =>
+          overridden.has(mid),
+        ),
+      ),
+    );
+  }, [metricOverrides, targetMDEOverrides, selected, getMetricGroupById]);
 
   const metricListContainsGroup = selected.some((metric) =>
     isMetricGroupId(metric),
@@ -240,9 +274,17 @@ const MetricsSelector: FC<{
   const exposureQuery = datasourceSettings?.queries?.exposure?.find(
     (e) => e.id === exposureQueryId,
   );
-  const userIdType = exposureQuery
-    ? resolveAnalysisIdentifierType(exposureQuery, exposureQueryIdentifierType)
-    : undefined;
+  const assignmentIdType = getMetricJoinIdentifierType(
+    exposureQuery,
+    exposureQueryIdentifierType,
+    unitIdentifierType,
+  );
+  const clusterSubUnit = exposureQuery
+    ? getClusterSubUnit({ isClusterExperiment, clusterSubUnitIdentifier })
+    : null;
+  const userIdType = clusterSubUnit ?? assignmentIdType;
+  // Fact metrics that can't reach the sub-unit are analyzed per cluster.
+  const clusterIdType = clusterSubUnit ? assignmentIdType : undefined;
 
   // Already-selected metrics stay as options when archived (or when their fact
   // table is), otherwise editing the list would silently drop them.
@@ -385,17 +427,33 @@ const MetricsSelector: FC<{
                 managedBy: m.managedBy,
                 factTables: getFactMetricFactTableIds(m),
                 joinable:
-                  !datasourceSettings || !userIdType
-                    ? true
-                    : isFactMetricJoinable(
-                        m,
-                        userIdType,
-                        getFactTableById,
-                        datasourceSettings,
-                      ),
+                  !datasourceSettings ||
+                  !userIdType ||
+                  isFactMetricJoinable(
+                    m,
+                    userIdType,
+                    getFactTableById,
+                    datasourceSettings,
+                  ) ||
+                  (!!clusterIdType &&
+                    isFactMetricJoinable(
+                      m,
+                      clusterIdType,
+                      getFactTableById,
+                      datasourceSettings,
+                    )),
                 isGroup: false,
                 disabled: disabledInfo.disabled,
                 disabledReason: disabledInfo.reason,
+                clusterLevel:
+                  !!clusterIdType &&
+                  !!clusterSubUnit &&
+                  getClusterMetricAnalysisLevel(m, {
+                    clusterIdentifier: clusterIdType,
+                    clusterSubUnitIdentifier: clusterSubUnit,
+                    getFactTable: getFactTableById,
+                    datasourceSettings,
+                  }) === "cluster",
                 archivedReason: archivedReasons.get(m.id),
               };
             })
@@ -441,6 +499,8 @@ const MetricsSelector: FC<{
     datasource,
     datasourceSettings,
     userIdType,
+    clusterIdType,
+    clusterSubUnit,
     project,
     noLegacyMetrics,
     noManual,
@@ -452,6 +512,17 @@ const MetricsSelector: FC<{
     getMetricDisabledInfo,
     requireDatasource,
   ]);
+
+  const { enabled: usageSortEnabled, usage } = useMetricUsage();
+  // Official first, then most used, then by name. Re-sorts once usage loads.
+  // Without usage sorting the select fields sort by name themselves.
+  const sortedOptions = useMemo(
+    () =>
+      usageSortEnabled
+        ? [...filteredOptions].sort(compareMetricOptions(usage))
+        : filteredOptions,
+    [filteredOptions, usage, usageSortEnabled],
+  );
 
   // O(1) lookup map for filteredOptions by id
   const filteredOptionsMap = useMemo(() => {
@@ -476,7 +547,7 @@ const MetricsSelector: FC<{
     const counts: Record<string, number> = {};
     const selectedSet = new Set(selected);
     filteredOptions.forEach((m) => {
-      if (!selectedSet.has(m.id) && m.tags) {
+      if (!selectedSet.has(m.id) && !m.disabled && m.tags) {
         m.tags.forEach((t) => {
           counts[t] = (counts[t] || 0) + 1;
         });
@@ -511,14 +582,21 @@ const MetricsSelector: FC<{
           if (isFactMetric(metric)) {
             return {
               metric,
-              joinable: userIdType
-                ? isFactMetricJoinable(
+              joinable:
+                !userIdType ||
+                isFactMetricJoinable(
+                  metric,
+                  userIdType,
+                  getFactTableById,
+                  datasourceSettings,
+                ) ||
+                (!!clusterIdType &&
+                  isFactMetricJoinable(
                     metric,
-                    userIdType,
+                    clusterIdType,
                     getFactTableById,
                     datasourceSettings,
-                  )
-                : true,
+                  )),
             };
           }
           const userIdTypes = metric.userIdTypes || [];
@@ -538,16 +616,46 @@ const MetricsSelector: FC<{
     getExperimentMetricById,
     getFactTableById,
     userIdType,
+    clusterIdType,
     datasourceSettings,
   ]);
 
   const multiSelectOptions = useMemo(() => {
+    if (groupOptions && clusterIdType && userIdType) {
+      const toSingleValue = (option: MetricOption): SingleValue => ({
+        value: option.id,
+        label: option.name,
+        tooltip:
+          option.disabled && option.disabledReason
+            ? option.disabledReason
+            : option.description,
+      });
+      // Official first within each level (usage is null when not sorting by it).
+      const byLevel = (clusterLevel: boolean) =>
+        filteredOptions
+          .filter(
+            (option) =>
+              !option.isGroup && !!option.clusterLevel === clusterLevel,
+          )
+          .sort(compareMetricOptions(usage))
+          .map(toSingleValue);
+      // A metric group can mix levels, so groups get their own heading.
+      const metricGroupOptions = sortedOptions
+        .filter((option) => option.isGroup)
+        .map(toSingleValue);
+      // Level labels are the identifiers; formatClusterGroupLabel renders them.
+      return [
+        { label: userIdType, options: byLevel(false) },
+        { label: clusterIdType, options: byLevel(true) },
+        { label: "Metric groups", options: metricGroupOptions },
+      ].filter((group) => group.options.length > 0);
+    }
     if (groupOptions) {
       const groupedOptions: GroupedValue[] = [];
       const managedMetrics: SingleValue[] = [];
       const unManagedMetrics: SingleValue[] = [];
 
-      filteredOptions.forEach((option) => {
+      sortedOptions.forEach((option) => {
         const baseTooltip =
           option.disabled && option.disabledReason
             ? option.disabledReason
@@ -592,7 +700,7 @@ const MetricsSelector: FC<{
       return groupedOptions;
     }
 
-    return filteredOptions.map((m) => {
+    return sortedOptions.map((m) => {
       const baseTooltip =
         m.disabled && m.disabledReason
           ? `${m.description || ""}\n\n${m.disabledReason}`.trim()
@@ -607,7 +715,26 @@ const MetricsSelector: FC<{
         tooltip: tooltipText,
       };
     });
-  }, [filteredOptions, groupOptions]);
+  }, [
+    filteredOptions,
+    sortedOptions,
+    usage,
+    groupOptions,
+    clusterIdType,
+    userIdType,
+  ]);
+
+  const formatClusterGroupLabel = useCallback(
+    ({ label }: GroupedValue) =>
+      label === userIdType || label === clusterIdType ? (
+        <>
+          Analyzed per <IdentifierCode>{label}</IdentifierCode>
+        </>
+      ) : (
+        label
+      ),
+    [userIdType, clusterIdType],
+  );
 
   const multiFormatOptionLabel = useCallback(
     ({ value, label }: SingleValue, { context }: { context: string }) => {
@@ -617,7 +744,9 @@ const MetricsSelector: FC<{
       const metricsWithJoinableStatus = isGroup
         ? groupMetricsJoinableMap.get(value) || []
         : [];
-      return (
+      // The card replaces the group tooltip rather than opening on top of it.
+      const withCard = context === "value" && !!metricOverrides;
+      const name = (
         <ArchivedLabel
           archived={!!option?.archivedReason}
           alignRight={context !== "value"}
@@ -628,6 +757,7 @@ const MetricsSelector: FC<{
             isGroup={isGroup}
             metrics={metricsWithJoinableStatus}
             filterConversionWindowMetrics={filterConversionWindowMetrics}
+            hideGroupTooltip={withCard}
             badgeColor={
               context !== "value" ? "var(--blue-11)" : "var(--violet-11)"
             }
@@ -635,47 +765,89 @@ const MetricsSelector: FC<{
           />
         </ArchivedLabel>
       );
+      if (!withCard) {
+        return (
+          <OptionWithUsage
+            count={usage?.get(value)?.usageCount}
+            context={context}
+          >
+            {name}
+          </OptionWithUsage>
+        );
+      }
+      return (
+        <OptionPopover
+          context="value"
+          side="bottom"
+          content={
+            <MetricOverrideTooltipContent
+              id={value}
+              overrides={metricOverrides}
+              onManageOverrides={onManageOverrides}
+              manageOverridesBlockedReason={manageOverridesBlockedReason}
+              settingsScope={settingsScope}
+              targetMDEOverrides={targetMDEOverrides}
+              members={metricsWithJoinableStatus}
+              filterConversionWindowMetrics={filterConversionWindowMetrics}
+            />
+          }
+        >
+          {name}
+        </OptionPopover>
+      );
     },
     [
       filteredOptionsMap,
       groupMetricsJoinableMap,
       filterConversionWindowMetrics,
+      metricOverrides,
+      onManageOverrides,
+      manageOverridesBlockedReason,
+      settingsScope,
+      targetMDEOverrides,
+      usage,
     ],
   );
 
   const singleSelectOptions = useMemo(
     () =>
-      filteredOptions.map((m) => ({
+      sortedOptions.map((m) => ({
         value: m.id,
         label: m.name,
         tooltip: m.description,
       })),
-    [filteredOptions],
+    [sortedOptions],
   );
 
   const singleFormatOptionLabel = useCallback(
     ({ value, label }: SingleValue, { context }: { context: string }) => {
       if (!value) return label;
       return (
-        <ArchivedLabel
-          archived={!!filteredOptionsMap.get(value)?.archivedReason}
-          alignRight
-          tooltip={filteredOptionsMap.get(value)?.archivedReason}
+        <OptionWithUsage
+          count={usage?.get(value)?.usageCount}
+          context={context}
         >
-          <MetricName
-            id={value}
-            showDescription={context !== "value"}
-            badgeColor={
-              context !== "value" ? "var(--blue-11)" : "var(--violet-11)"
-            }
-          />
-        </ArchivedLabel>
+          <ArchivedLabel
+            archived={!!filteredOptionsMap.get(value)?.archivedReason}
+            alignRight
+            tooltip={filteredOptionsMap.get(value)?.archivedReason}
+          >
+            <MetricName
+              id={value}
+              showDescription={context !== "value"}
+              badgeColor={
+                context !== "value" ? "var(--blue-11)" : "var(--violet-11)"
+              }
+            />
+          </ArchivedLabel>
+        </OptionWithUsage>
       );
     },
-    [filteredOptionsMap],
+    [filteredOptionsMap, usage],
   );
 
-  const selectorDisabled = disabled || (requireDatasource && !datasource);
+  const needsDatasource = requireDatasource && !datasource;
+  const selectorDisabled = disabled || needsDatasource;
 
   const selector = !forceSingleMetric ? (
     <MultiSelectField
@@ -683,10 +855,37 @@ const MetricsSelector: FC<{
       value={selected}
       onChange={onChange}
       options={multiSelectOptions}
-      placeholder="Select metrics..."
+      placeholder={
+        needsDatasource ? "Choose a Data Source first" : "Select metrics..."
+      }
       autoFocus={autoFocus}
       isOptionDisabled={isOptionDisabled}
       formatOptionLabel={multiFormatOptionLabel}
+      formatGroupLabel={
+        groupOptions && clusterIdType && userIdType
+          ? formatClusterGroupLabel
+          : undefined
+      }
+      // Usage-sorted and per-level options are already ordered.
+      sortOptions={
+        !usageSortEnabled && !(groupOptions && clusterIdType && userIdType)
+      }
+      // The card describes the chip, so its tooltip would only cover it.
+      valueTooltips={!metricOverrides}
+      customStyles={
+        overriddenChips.size
+          ? {
+              multiValue: (base, state) => ({
+                ...ReactSelectProps.styles.multiValue(base),
+                ...(overriddenChips.has(state.data.value)
+                  ? {
+                      boxShadow: `inset 0 0 0 1px ${METRIC_OVERRIDE_BORDER_COLOR}`,
+                    }
+                  : {}),
+              }),
+            }
+          : undefined
+      }
       disabled={selectorDisabled}
       helpText={
         <>
@@ -726,59 +925,23 @@ const MetricsSelector: FC<{
               )}
             </Flex>
           ) : null}
-          <div className="d-flex align-items-center justify-content-end">
-            <div>
-              {!forceSingleMetric &&
-                filteredOptions.length > 0 &&
-                !disabled && (
-                  <div className="metric-from-tag text-muted form-inline">
-                    <span
-                      style={{
-                        color: "var(--color-text-low)",
-                        fontWeight: 500,
-                      }}
-                    >
-                      Select metric by tag
-                      <Tooltip body="Metrics can be tagged for grouping. Select any tag to add all metrics associated with that tag.">
-                        <PiInfo
-                          color="var(--color-text-low)"
-                          className="ml-1"
-                        />
-                      </Tooltip>
-                    </span>
-                    <SelectField
-                      size="legacy"
-                      value="choose"
-                      placeholder="choose"
-                      className="ml-3"
-                      containerClassName="select-dropdown-underline"
-                      style={{ minWidth: 140 }}
-                      onChange={(v) => {
-                        const newValue = new Set(selected);
-                        const tag = v;
-                        filteredOptions.forEach((m) => {
-                          if (m.tags && m.tags.includes(tag)) {
-                            newValue.add(m.id);
-                          }
-                        });
-                        onChange(Array.from(newValue));
-                      }}
-                      options={[
-                        {
-                          value: "...",
-                          label: "...",
-                        },
-                        ...Object.keys(tagCounts).map((k) => ({
-                          value: k,
-                          label: `${k} (${tagCounts[k]})`,
-                        })),
-                      ]}
-                    />
-                  </div>
-                )}
-            </div>
-          </div>
         </>
+      }
+      extraIndicator={
+        !disabled && Object.keys(tagCounts).length > 0 ? (
+          <MetricTagPicker
+            tagCounts={tagCounts}
+            onSelect={(tag) => {
+              const newValue = new Set(selected);
+              filteredOptions.forEach((m) => {
+                if (!m.disabled && m.tags?.includes(tag)) {
+                  newValue.add(m.id);
+                }
+              });
+              onChange(Array.from(newValue));
+            }}
+          />
+        ) : null
       }
     />
   ) : (
@@ -788,10 +951,13 @@ const MetricsSelector: FC<{
       value={selected[0]}
       onChange={(m) => onChange([m])}
       options={singleSelectOptions}
-      placeholder="Select metric..."
+      placeholder={
+        needsDatasource ? "Choose a Data Source first" : "Select metric..."
+      }
       autoFocus={autoFocus}
       isOptionDisabled={isOptionDisabled}
       formatOptionLabel={singleFormatOptionLabel}
+      sort={!usageSortEnabled}
       disabled={selectorDisabled}
       helpText={helpText}
     />

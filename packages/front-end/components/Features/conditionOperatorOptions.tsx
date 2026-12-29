@@ -29,7 +29,7 @@ export function formatOperatorLabel(
             width: ICON_WIDTH,
             flexShrink: 0,
             textAlign: "center",
-            fontFamily: "monospace",
+            fontFamily: "var(--code-font-family)",
             marginRight: 6,
           }}
         >
@@ -238,6 +238,16 @@ const OP_NOT_LIVE: OperatorOption = {
   shortLabel: "is not live",
   value: "$notExists",
 };
+
+// Plain number comparisons, such as a threshold on a unit's total.
+export const COMPARISON_OPERATORS: OperatorOption[] = [
+  OP_EQ,
+  OP_NE,
+  OP_GT,
+  OP_GTE,
+  OP_LT,
+  OP_LTE,
+];
 
 export const SAVED_GROUP_OPERATORS: OperatorOption[] = [
   OP_IN_GROUP,

@@ -3,18 +3,17 @@ import { ApiKeyInterface } from "shared/types/apikey";
 import { ago, datetime } from "shared/dates";
 import { getExpirationStatus } from "shared/api-key-expiration";
 import { Box, Flex } from "@radix-ui/themes";
+import { PiMagnifyingGlass } from "react-icons/pi";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
 import { useSearch } from "@/services/search";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
-import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import TextField from "@/ui/TextField";
 import Button from "@/ui/Button";
 import Badge from "@/ui/Badge";
 import Callout from "@/ui/Callout";
-import Frame from "@/ui/Frame";
 import ConfirmDialog from "@/ui/ConfirmDialog";
 import Tooltip from "@/ui/Tooltip";
 import Switch from "@/ui/Switch";
@@ -22,6 +21,7 @@ import ExpiresCell from "@/components/ApiKeysTable/ExpiresCell";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import HistoryTable from "@/components/HistoryTable";
+import { SettingsPageHeader } from "@/components/Layout/SettingsPage";
 import Table, {
   TableBody,
   TableCell,
@@ -55,8 +55,8 @@ const LastUsed: FC<{ token: ApiKeyInterface }> = ({ token }) => {
 };
 
 // Admin view of every member's personal access token, so a compromised one can
-// be revoked without waiting on its owner. Disable only — deleting a token and
-// revealing its value both stay with the member who created it.
+// be revoked without waiting on its owner. Disable only — deleting or rotating
+// a token stays with the member who created it.
 const MemberPersonalAccessTokens: FC = () => {
   const { apiCall } = useAuth();
   const { users, settings } = useUser();
@@ -127,9 +127,15 @@ const MemberPersonalAccessTokens: FC = () => {
     defaultSortField: "memberName",
     searchFields: ["memberName", "memberEmail", "description"],
     pageSize: 20,
+    subtleSortIcons: true,
   });
 
   if (!canManage) return null;
+
+  const pendingOwner = users.get(pendingToggle?.userId || "");
+  const pendingName = pendingToggle?.description
+    ? `"${pendingToggle.description}"`
+    : "this token";
 
   // Throws so the confirm dialog stays open and shows the failure; closing on a
   // failed disable would tell the admin a compromised token is off when it isn't.
@@ -142,24 +148,21 @@ const MemberPersonalAccessTokens: FC = () => {
   };
 
   return (
-    <Frame mb="4">
-      <Heading as="h3" size="md" mb="1">
-        Member Tokens
-      </Heading>
-      <Text as="p" color="text-mid" mb="3">
-        Disable a member&apos;s token without removing them from your
-        organization. Token values stay visible only to the member who created
-        them.
-      </Text>
+    <Box mt="6" mb="4">
+      <SettingsPageHeader
+        as="h2"
+        title="Member Tokens"
+        description="Disable a member's token without removing them from your organization. Token values are only shown once, to the member who created them."
+      />
 
       {loadError ? (
         <Callout status="error">{loadError.message}</Callout>
       ) : !data ? (
-        <Text as="p" color="text-mid">
+        <Text as="p" color="text-mid" mb="0">
           <LoadingSpinner /> Loading...
         </Text>
       ) : rows.length === 0 ? (
-        <Text as="p" color="text-mid">
+        <Text as="p" color="text-mid" mb="0">
           No members have created personal access tokens.
         </Text>
       ) : (
@@ -173,10 +176,12 @@ const MemberPersonalAccessTokens: FC = () => {
           )}
           <Flex align="center" gap="3" mb="2">
             <Text weight="medium">{`${visibleRows.length} token${visibleRows.length === 1 ? "" : "s"}`}</Text>
-            <Box width="250px" flexShrink="0">
+            <Box width="280px" flexShrink="0">
               <TextField
                 type="search"
-                placeholder="Search..."
+                aria-label="Search tokens"
+                placeholder="Search tokens"
+                prepend={<PiMagnifyingGlass aria-hidden />}
                 {...searchInputProps}
               />
             </Box>
@@ -197,7 +202,7 @@ const MemberPersonalAccessTokens: FC = () => {
                   Member
                 </SortableTableColumnHeader>
                 <SortableTableColumnHeader field="description">
-                  Name
+                  Description
                 </SortableTableColumnHeader>
                 <SortableTableColumnHeader field="lastUsedSort">
                   Last used
@@ -275,7 +280,7 @@ const MemberPersonalAccessTokens: FC = () => {
                       />
                     </TableCell>
                     <TableCell>
-                      <Flex gap="4">
+                      <Flex gap="4" justify="end">
                         <Button
                           variant="ghost"
                           color={token.disabled ? "violet" : "red"}
@@ -318,8 +323,8 @@ const MemberPersonalAccessTokens: FC = () => {
           }
           content={
             pendingToggle.disabled
-              ? "This token will immediately start accepting requests again."
-              : "Any request using this token will be rejected until it is re-enabled. The member keeps their access to GrowthBook and can still delete or replace the token themselves."
+              ? `Requests using ${pendingName} will immediately be accepted again, unless it has expired or is blocked for another reason.`
+              : `Any request using ${pendingName} will be rejected until it is re-enabled.${pendingOwner ? ` ${pendingOwner.name || pendingOwner.email} keeps their access to GrowthBook and can still delete or replace the token themselves.` : ""}`
           }
           yesText={pendingToggle.disabled ? "Enable" : "Disable"}
           color={pendingToggle.disabled ? "violet" : "red"}
@@ -342,7 +347,7 @@ const MemberPersonalAccessTokens: FC = () => {
           <HistoryTable type="apiKey" id={auditLogToken.id} />
         </ModalStandard>
       )}
-    </Frame>
+    </Box>
   );
 };
 

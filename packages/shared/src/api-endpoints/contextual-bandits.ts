@@ -52,6 +52,10 @@ export const updateContextualBandit = crudEndpoint(
   contextualBanditApiSpec,
   "update",
 );
+export const deleteContextualBandit = crudEndpoint(
+  contextualBanditApiSpec,
+  "delete",
+);
 export const startContextualBandit = customEndpoint(
   contextualBanditApiSpec,
   startContextualBanditEndpoint,
@@ -163,6 +167,18 @@ export const getContextualBanditEvent = {
   method: "get" as const,
   path: "/contextual-bandits/:id/events/:eventId",
 };
+
+const contextualBanditLatestStatusSchema = z.object({
+  id: z.string(),
+  status: z.enum(["queued", "running", "success", "error"]),
+  error: z.string(),
+  queries: z.array(queryPointerValidator),
+  runStarted: z.string().nullable(),
+  dateCreated: z.string(),
+  multipleExposures: z.number(),
+  type: z.string(),
+  triggeredBy: z.string(),
+});
 
 export const getContextualBanditResults = {
   bodySchema: z.never(),
@@ -276,21 +292,10 @@ export const getContextualBanditResults = {
               multipleExposures: z.number().nullable(),
             })
             .nullable(),
+          unknownVariations: z.array(z.string()),
         })
         .nullable(),
-      latest: z
-        .object({
-          id: z.string(),
-          status: z.enum(["running", "success", "error"]),
-          error: z.string(),
-          queries: z.array(queryPointerValidator),
-          runStarted: z.string().nullable(),
-          dateCreated: z.string(),
-          multipleExposures: z.number(),
-          type: z.string(),
-          triggeredBy: z.string(),
-        })
-        .nullable(),
+      latest: contextualBanditLatestStatusSchema.nullable(),
     })
     .strict(),
   summary: "Get latest Contextual Bandit results",
@@ -300,6 +305,24 @@ export const getContextualBanditResults = {
   tags: ["ContextualBandits"],
   method: "get" as const,
   path: "/contextual-bandits/:id/results",
+};
+
+export const getContextualBanditStatus = {
+  bodySchema: z.never(),
+  querySchema: z.never(),
+  paramsSchema: contextualBanditIdOnlyParam,
+  responseSchema: z
+    .object({
+      latest: contextualBanditLatestStatusSchema.nullable(),
+    })
+    .strict(),
+  summary: "Get Contextual Bandit run status",
+  description:
+    "Returns just the status of the most recent snapshot run for the contextual bandit (id, status, queries, timestamps). A lightweight alternative to the full results endpoint, intended for polling while a run is in progress.",
+  operationId: "getContextualBanditStatus",
+  tags: ["ContextualBandits"],
+  method: "get" as const,
+  path: "/contextual-bandits/:id/status",
 };
 
 export const getContextualBanditLinkedFeatures = {

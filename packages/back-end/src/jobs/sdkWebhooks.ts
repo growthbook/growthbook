@@ -5,9 +5,10 @@ import { Promise as BluebirdPromise } from "bluebird";
 import { SDKConnectionInterface } from "shared/types/sdk-connection";
 import { WebhookInterface, WebhookPayloadFormat } from "shared/types/webhook";
 import { getFeatureDefinitionsWithCache } from "back-end/src/controllers/features";
-import { WEBHOOKS } from "back-end/src/util/secrets";
+import { SecretsReplacer, WEBHOOKS } from "back-end/src/util/secrets";
 import { findSDKConnectionsByIds } from "back-end/src/models/SdkConnectionModel";
 import { logger } from "back-end/src/util/logger";
+import { filterRefreshableSDKConnections } from "back-end/src/util/features";
 import { SdkWebhookModel } from "back-end/src/models/WebhookModel";
 import { createSdkWebhookLog } from "back-end/src/models/SdkWebhookLogModel";
 import {
@@ -19,6 +20,8 @@ import {
   getContextForAgendaJobByOrgId,
   getContextForAgendaJobByOrgObject,
 } from "back-end/src/services/organizations";
+import { findVercelInstallationByOrganization } from "back-end/src/models/VercelNativeIntegrationModel";
+import { getVercelAccessToken } from "back-end/src/services/vercel-native-integration.service";
 import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
 
@@ -231,11 +234,11 @@ async function runWebhookFetch({
       .digest("base64");
 
   let res: CancellableFetchReturn | undefined = undefined;
+  let applySecrets: SecretsReplacer | undefined;
 
   try {
-    const origin = new URL(url).origin;
-    const applySecrets =
-      await context.models.webhookSecrets.getBackEndSecretsReplacer(origin);
+    applySecrets =
+      await context.models.webhookSecrets.getBackEndSecretsReplacer(url);
 
     let customHeaders: Record<string, string> | undefined;
     if (headers) {
@@ -244,6 +247,15 @@ async function runWebhookFetch({
       } catch (error) {
         throw new Error("Failed to parse custom headers: " + error.message);
       }
+    }
+
+    if (payloadFormat === "vercelNativeIntegration") {
+      const { installationId } =
+        await findVercelInstallationByOrganization(organizationId);
+      customHeaders = {
+        ...customHeaders,
+        Authorization: `Bearer ${await getVercelAccessToken(installationId)}`,
+      };
     }
 
     res = await cancellableFetch(
@@ -281,7 +293,7 @@ async function runWebhookFetch({
       payload: { data: payload },
       result: {
         state: "success",
-        responseBody: res.stringBody,
+        responseBody: applySecrets.redact(res.stringBody),
         responseCode: res.responseWithoutBody.status,
       },
     });
@@ -289,7 +301,9 @@ async function runWebhookFetch({
       await context.models.sdkWebhooks.setLastSdkWebhookError(webhook, "");
     return res;
   } catch (e) {
-    const message = res?.stringBody || e.message;
+    // A failed request's message quotes the URL it sent
+    const redact = applySecrets?.redact ?? ((text: string) => text);
+    const message = redact(res?.stringBody || e.message);
     createSdkWebhookLog({
       webhookId,
       webhookRequestId: webhookID,
@@ -303,7 +317,7 @@ async function runWebhookFetch({
     });
     if (!global)
       await context.models.sdkWebhooks.setLastSdkWebhookError(webhook, message);
-    throw e;
+    throw new Error(redact(e.message));
   }
 }
 export async function fireSdkWebhook(
@@ -316,7 +330,9 @@ export async function fireSdkWebhook(
     webhook.httpMethod !== "GET" &&
     sendPayloadFormats.includes(webhook.payloadFormat ?? "standard");
 
-  const connections = await findSDKConnectionsByIds(context, webhook?.sdks);
+  const connections = filterRefreshableSDKConnections(
+    await findSDKConnectionsByIds(context, webhook?.sdks),
+  );
 
   if (!connections.length) {
     logger.error(

@@ -5,6 +5,8 @@ export type ConversationGroupLabel =
   | "Yesterday"
   | "Previous 7 days"
   | "Previous 30 days"
+  | "Past 7 days"
+  | "7–30 days"
   | "Older";
 
 export interface ConversationGroup {
@@ -17,6 +19,8 @@ const GROUP_ORDER: ConversationGroupLabel[] = [
   "Yesterday",
   "Previous 7 days",
   "Previous 30 days",
+  "Past 7 days",
+  "7–30 days",
   "Older",
 ];
 
@@ -39,13 +43,24 @@ export function getConversationGroupLabel(
   return "Older";
 }
 
+// Fewer, wider groups for a short list: the past week, the rest of the month, then older.
+export function getWideGroupLabel(
+  createdAt: number,
+  now: number = Date.now(),
+): ConversationGroupLabel {
+  if (createdAt >= startOfLocalDay(now, 7)) return "Past 7 days";
+  if (createdAt >= startOfLocalDay(now, 30)) return "7–30 days";
+  return "Older";
+}
+
 export function groupConversationsByRecency(
   conversations: ConversationSummary[],
   now: number = Date.now(),
+  labelOf = getConversationGroupLabel,
 ): ConversationGroup[] {
   const buckets = new Map<ConversationGroupLabel, ConversationSummary[]>();
   for (const conv of conversations) {
-    const label = getConversationGroupLabel(conv.createdAt, now);
+    const label = labelOf(conv.createdAt, now);
     const bucket = buckets.get(label);
     if (bucket) {
       bucket.push(conv);

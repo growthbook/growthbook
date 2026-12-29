@@ -4,7 +4,7 @@ import {
   CustomFieldSection,
   CustomFieldTypes,
 } from "shared/types/custom-fields";
-import { ALL_SECTIONS } from "shared/validators";
+import { DEFAULT_SECTIONS } from "shared/validators";
 import React, { useMemo, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { getCustomFieldProjectChangeWarning } from "shared/util";
@@ -15,6 +15,7 @@ import MultiSelectField from "@/ui/MultiSelectField";
 import track from "@/services/track";
 import { useCustomFields } from "@/hooks/useCustomFields";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 import Field from "@/components/Forms/Field";
 import SelectField, {
   GroupedValue,
@@ -28,6 +29,7 @@ import Text from "@/ui/Text";
 import DatePicker from "@/components/DatePicker";
 import MarkdownInput from "@/components/Markdown/MarkdownInput";
 import { CUSTOM_FIELD_SECTION_LABELS } from "@/components/CustomFields/constants";
+import { usePhaseCustomFieldsEnabled } from "@/hooks/usePhaseCustomFieldsEnabled";
 
 const APPLIES_TO_OPTIONS = Object.entries(CUSTOM_FIELD_SECTION_LABELS).map(
   ([value, label]) => ({ value: value as CustomFieldSection, label }),
@@ -35,7 +37,7 @@ const APPLIES_TO_OPTIONS = Object.entries(CUSTOM_FIELD_SECTION_LABELS).map(
 
 export default function CustomFieldModal({
   existing,
-  defaultSections = [...ALL_SECTIONS] as CustomFieldSection[],
+  defaultSections = [...DEFAULT_SECTIONS] as CustomFieldSection[],
   close,
   onSuccess,
 }: {
@@ -46,6 +48,13 @@ export default function CustomFieldModal({
 }) {
   const { project, projects } = useDefinitions();
   const { apiCall } = useAuth();
+  const phaseFieldsEnabled = usePhaseCustomFieldsEnabled();
+  const appliesToOptions = APPLIES_TO_OPTIONS.filter(
+    (o) =>
+      o.value !== "phase" ||
+      phaseFieldsEnabled ||
+      existing.sections?.includes("phase"),
+  );
 
   const form = useForm<CustomField>({
     defaultValues: {
@@ -75,6 +84,7 @@ export default function CustomFieldModal({
   const currentType = form.watch("type");
   const currentValues = form.watch("values");
   const currentProjects = form.watch("projects");
+  const appliesToPhases = !!form.watch("sections")?.includes("phase");
 
   const optionsChangeInfo = useMemo(() => {
     if (!existing.id) return null;
@@ -127,7 +137,7 @@ export default function CustomFieldModal({
       close={close}
       header={existing.id ? `Edit Custom Field` : "Create New Custom Field"}
       cta="Save"
-      submit={form.handleSubmit(async (value) => {
+      submit={validatedSubmit(form, async (value) => {
         if (value.type === "boolean") {
           // make sure the default value is a boolean
           value.defaultValue = !!value.defaultValue;
@@ -159,7 +169,8 @@ export default function CustomFieldModal({
           const edit = customFields.filter((e) => e.id === existing.id)[0];
           if (!edit) throw new Error("Could not edit custom field");
           edit.name = value?.name ?? "";
-          edit.required = value?.required ?? false;
+          edit.required =
+            !value.sections?.includes("phase") && (value?.required ?? false);
           edit.values = value.values;
           edit.creatable = value.creatable;
           edit.defaultValue = value.defaultValue;
@@ -187,8 +198,9 @@ export default function CustomFieldModal({
             defaultValue: value.defaultValue,
             projects: value.projects,
             type: value.type ?? "text",
-            required: value.required ?? false,
-            sections: value.sections ?? [...ALL_SECTIONS],
+            required:
+              !value.sections?.includes("phase") && (value.required ?? false),
+            sections: value.sections ?? [...DEFAULT_SECTIONS],
           };
 
           await apiCall(`/custom-fields`, {
@@ -274,11 +286,13 @@ export default function CustomFieldModal({
             legacyHeight
             label="Applies to"
             value={form.watch("sections") ?? defaultSections}
-            options={APPLIES_TO_OPTIONS}
+            options={appliesToOptions}
             onChange={(v) =>
               form.setValue(
                 "sections",
-                v.length > 0 ? (v as CustomFieldSection[]) : [...ALL_SECTIONS],
+                v.length > 0
+                  ? (v as CustomFieldSection[])
+                  : [...DEFAULT_SECTIONS],
               )
             }
             placeholder="Select..."
@@ -459,8 +473,13 @@ export default function CustomFieldModal({
         <Checkbox
           id={"required"}
           label="Required"
-          description="Make the custom field mandatory when creating or editing."
-          value={!!form.watch("required")}
+          description={
+            appliesToPhases
+              ? "Fields that apply to experiment phases can't be required."
+              : "Make the custom field mandatory when creating or editing."
+          }
+          value={!appliesToPhases && !!form.watch("required")}
+          disabled={appliesToPhases}
           setValue={(value) => {
             form.setValue("required", value);
           }}

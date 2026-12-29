@@ -17,14 +17,14 @@ type HeadingOverflowWrap = "normal" | "anywhere" | "break-word";
 type HeadingColors = "text-high" | "text-mid" | "text-low";
 
 // Not radixSize: Heading is a type scale, so md means Radix "4" here, not "2".
-const radixSizeMap: Record<HeadingSizes, RadixHeadingProps["size"]> = {
+const radixSizeMap = {
   xs: "2",
   sm: "3",
   md: "4",
   lg: "5",
   xl: "6",
   "2xl": "7",
-};
+} as const satisfies Record<HeadingSizes, RadixHeadingProps["size"]>;
 
 const radixWeightMap: Record<HeadingWeights, RadixHeadingProps["weight"]> = {
   medium: "medium",
@@ -35,6 +35,8 @@ export interface HeadingProps {
   children: React.ReactNode;
   as: NonNullable<RadixHeadingProps["as"]>;
   size?: HeadingSizes;
+  // Below 768px, as in a phone's narrow header.
+  narrowSize?: HeadingSizes;
   weight?: HeadingWeights;
 
   color?: HeadingColors;
@@ -57,6 +59,7 @@ export interface HeadingProps {
 export default function Heading({
   children,
   size = "md",
+  narrowSize,
   weight = "semibold",
   as,
   color,
@@ -87,7 +90,11 @@ export default function Heading({
 
   return (
     <RadixHeading
-      size={radixSizeMap[size]}
+      size={
+        narrowSize
+          ? { initial: radixSizeMap[narrowSize], sm: radixSizeMap[size] }
+          : radixSizeMap[size]
+      }
       weight={radixWeightMap[weight]}
       align={align}
       as={as}

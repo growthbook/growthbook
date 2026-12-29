@@ -1,6 +1,6 @@
 import { isEqual } from "lodash";
 import { Revision } from "shared/enterprise";
-import { validateCondition } from "shared/util";
+import { validateCondition, withEnvironmentOverride } from "shared/util";
 import { updateSavedGroupValidator } from "shared/validators";
 import { UpdateSavedGroupProps } from "shared/types/saved-group";
 import { canUseRestApiBypassSetting } from "back-end/src/api/features/reviewBypass";
@@ -9,11 +9,16 @@ import { landDirectChange } from "back-end/src/revisions/revertActions";
 import { runGuardedWrite } from "back-end/src/revisions/landingSequence";
 import { holdsMoveDestination } from "back-end/src/revisions/moveAuthority";
 import { resolveOwnerEmail } from "back-end/src/services/owner";
+import {
+  assertUsableUploadVersion,
+  assertValidEnvironmentOverride,
+} from "back-end/src/services/remoteSavedGroups";
 import { createApiRequestHandler } from "back-end/src/util/handler";
 import { validateListSize } from "back-end/src/routers/saved-group/saved-group.controller";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import { getAdapter } from "back-end/src/revisions";
 import {
+  assertNoLockingScheduledDraft,
   buildPatchOps,
   ensureLiveRevisionExists,
 } from "back-end/src/revisions/util";
@@ -23,7 +28,16 @@ import { assertValidDescription } from "./validations";
 export const updateSavedGroup = createApiRequestHandler(
   updateSavedGroupValidator,
 )(async (req) => {
-  const { name, description, values, condition, owner, projects } = req.body;
+  const {
+    name,
+    description,
+    values,
+    condition,
+    owner,
+    projects,
+    currentUploadVersion,
+    environmentOverrides,
+  } = req.body;
   const bypassApproval = req.body.bypassApproval === true;
 
   const { id } = req.params;
@@ -57,6 +71,14 @@ export const updateSavedGroup = createApiRequestHandler(
   if (savedGroup.type === "list" && condition && condition !== "{}") {
     throw new Error("Cannot specify a condition for list groups");
   }
+  if (
+    savedGroup.type === "remote" &&
+    (values?.length || (condition && condition !== "{}"))
+  ) {
+    throw new BadRequestError(
+      "Remote Saved Groups get their values from uploads. Use POST /saved-groups/{id}/upload-url, then POST /saved-groups/{id}/uploads.",
+    );
+  }
 
   const fieldsToUpdate: UpdateSavedGroupProps = {};
 
@@ -87,7 +109,7 @@ export const updateSavedGroup = createApiRequestHandler(
   }
   if (
     savedGroup.type === "condition" &&
-    condition &&
+    condition !== undefined &&
     condition !== savedGroup.condition
   ) {
     const referencedGroups =
@@ -110,6 +132,49 @@ export const updateSavedGroup = createApiRequestHandler(
     }
 
     fieldsToUpdate.condition = condition;
+  }
+  if (
+    typeof currentUploadVersion !== "undefined" &&
+    currentUploadVersion !== savedGroup.currentUploadVersion
+  ) {
+    if (savedGroup.type !== "remote") {
+      throw new BadRequestError(
+        "Only remote Saved Groups can have a currentUploadVersion",
+      );
+    }
+    // Checked now too, since a draft doesn't write the group until it's
+    // published
+    await assertUsableUploadVersion(
+      req.context,
+      savedGroup.id,
+      currentUploadVersion,
+    );
+    fieldsToUpdate.currentUploadVersion = currentUploadVersion;
+  }
+  if (environmentOverrides && Object.keys(environmentOverrides).length) {
+    if (savedGroup.type !== "remote") {
+      throw new BadRequestError(
+        "Only remote Saved Groups can have environmentOverrides",
+      );
+    }
+    // Merged into the current overrides, so unlisted environments keep theirs
+    let next = savedGroup.environmentOverrides ?? {};
+    for (const [environment, override] of Object.entries(
+      environmentOverrides,
+    )) {
+      if (override && !isEqual(override, next[environment])) {
+        await assertValidEnvironmentOverride(
+          req.context,
+          savedGroup.id,
+          environment,
+          override,
+        );
+      }
+      next = withEnvironmentOverride(next, environment, override);
+    }
+    if (!isEqual(next, savedGroup.environmentOverrides ?? {})) {
+      fieldsToUpdate.environmentOverrides = next;
+    }
   }
   // Only update project scoping when explicitly provided in the request.
   // Requests that only update values/condition should preserve existing scope.
@@ -168,6 +233,14 @@ export const updateSavedGroup = createApiRequestHandler(
     : adapter.isApprovalRequired(req.context);
 
   const bypassedGates: BypassedGate[] = [];
+  // Scope the bypass permission to the *existing* group's projects so a
+  // `projects` move can't be paired with bypass-merge to launder a permission gap.
+  const canBypass =
+    canUseRestApiBypassSetting(req) ||
+    adapter.canBypassApproval(
+      req.context,
+      savedGroup as Parameters<typeof adapter.canBypassApproval>[1],
+    );
   if (approvalRequired) {
     if (!bypassApproval) {
       throw new BadRequestError(
@@ -176,14 +249,6 @@ export const updateSavedGroup = createApiRequestHandler(
           'or pass `{ "bypassApproval": true }` if you have the `bypassApprovalSavedGroups` permission.',
       );
     }
-    // Scope the bypass permission to the *existing* group's projects so a
-    // `projects` move can't be paired with bypass-merge to launder a permission gap.
-    const canBypass =
-      canUseRestApiBypassSetting(req) ||
-      adapter.canBypassApproval(
-        req.context,
-        savedGroup as Parameters<typeof adapter.canBypassApproval>[1],
-      );
     if (!canBypass) {
       req.context.permissions.throwPermissionError();
     }
@@ -196,6 +261,13 @@ export const updateSavedGroup = createApiRequestHandler(
       via: canUseRestApiBypassSetting(req)
         ? "restApiBypassesReviews"
         : "bypassApprovalPermission",
+    });
+  }
+
+  if (!canBypass) {
+    await assertNoLockingScheduledDraft(req.context, {
+      type: "saved-group",
+      id: savedGroup.id,
     });
   }
 
@@ -225,6 +297,7 @@ export const updateSavedGroup = createApiRequestHandler(
     patchOps,
     // Marks a skipped approval requirement; an org without one skips nothing.
     bypass: approvalRequired,
+    canBypassLock: canBypass,
     changes: fieldsToUpdate as Record<string, unknown>,
     // Reports from INSIDE the write. `persistedFrom` maps the RETURN VALUE, so it
     // never runs when the write throws after persisting — compensation then read

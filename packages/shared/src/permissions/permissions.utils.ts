@@ -12,6 +12,8 @@ import {
 } from "shared/types/organization";
 import { hasNoDuplicateProjects } from "../validators/organization";
 import {
+  API_KEY_ROLE_IDS,
+  API_KEY_ROLES,
   DEFAULT_ROLES,
   ENV_SCOPED_PERMISSIONS,
   POLICY_PERMISSION_MAP,
@@ -70,7 +72,7 @@ export function getRoleDisplayName(
 
 export function getRoles(org: Partial<OrganizationInterface>) {
   // Always start with default roles
-  const roles = Object.values(DEFAULT_ROLES);
+  const roles = [...Object.values(DEFAULT_ROLES), ...API_KEY_ROLES];
 
   // TODO: Allow orgs to remove/disable some default roles
 
@@ -90,7 +92,7 @@ export function getRoles(org: Partial<OrganizationInterface>) {
 }
 
 export function isRoleValid(role: string, org: Partial<OrganizationInterface>) {
-  return !!getRoleById(role, org);
+  return !API_KEY_ROLE_IDS.includes(role) && !!getRoleById(role, org);
 }
 
 export function areProjectRolesValid(
@@ -175,6 +177,19 @@ export function changedProjectRoleProjects(
   const next = byProject(after);
   return [...new Set([...previous.keys(), ...next.keys()])].filter(
     (project) => !sameRoleValue(previous.get(project), next.get(project)),
+  );
+}
+
+// Whether any rule on the given projects names the admin role, as its base
+// role or an additional one.
+export function projectRulesGrantAdmin(
+  rules: ProjectMemberRole[] | undefined,
+  projects?: string[],
+): boolean {
+  return (rules ?? []).some(
+    (rule) =>
+      (!projects || projects.includes(rule.project)) &&
+      [rule, ...(rule.additionalRoles ?? [])].some((r) => r.role === "admin"),
   );
 }
 

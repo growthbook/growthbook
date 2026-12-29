@@ -1,8 +1,17 @@
 import { useCallback, useRef, useState } from "react";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
-import { ExperimentSnapshotInterface } from "shared/types/experiment-snapshot";
-import { isDimensionPrecomputed } from "shared/experiments";
+import {
+  ExperimentSnapshotInterface,
+  SnapshotUpdateScopeKind,
+} from "shared/types/experiment-snapshot";
+import {
+  getEffectivePrecomputedSqlDimensionIds,
+  isDimensionPrecomputed,
+} from "shared/experiments";
+import { DimensionInterface } from "shared/types/dimension";
+import type { PostExperimentSnapshotBody } from "shared/validators";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
+import type { OrganizationSettings } from "shared/types/organization";
 import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
@@ -17,12 +26,25 @@ export type SnapshotRefreshBlocker = {
 type SubmitUpdateOptions = {
   force?: boolean;
   fullRefreshReasons?: string[];
+  updateScope?: SnapshotUpdateScopeKind;
+};
+
+type PostSnapshotOptions = {
+  force?: boolean;
+  trackingSource?: string;
+  updateScope?: SnapshotUpdateScopeKind;
 };
 
 type PostSnapshotResult =
   | { status: "success" }
   | { status: "needs-full-refresh"; reason: string }
   | { status: "failed" };
+
+// Shown while the update it names runs.
+export type SnapshotUpdateNotice = { snapshotId: string; message: string };
+
+const NEW_METRICS_FALLBACK_NOTICE =
+  "New metrics can't be updated on their own right now, so all metrics are being updated.";
 
 function apiErrorToSnapshotRefreshBlocker(
   err: unknown,
@@ -50,17 +72,26 @@ function getSnapshotDimensionForPostRequest({
   dimension,
   experiment,
   datasource,
+  dimensions,
+  orgSettings,
   hasPipelineModeFeature,
 }: {
   dimension?: string;
   experiment: ExperimentInterfaceStringDates;
   datasource?: DataSourceInterfaceWithParams;
+  dimensions: DimensionInterface[];
+  orgSettings: OrganizationSettings | undefined;
   hasPipelineModeFeature: boolean;
 }): string {
   return isDimensionPrecomputed(
     dimension,
     getHonoredPrecomputedUnitDimensionIds(
-      experiment.precomputedUnitDimensionIds,
+      getEffectivePrecomputedSqlDimensionIds(
+        experiment,
+        datasource,
+        dimensions,
+        orgSettings,
+      ),
       datasource,
       hasPipelineModeFeature,
     ),
@@ -87,7 +118,8 @@ export function useExperimentSnapshotUpdate({
   experiment: ExperimentInterfaceStringDates | undefined;
   phase: number;
   dimension?: string;
-  mutate: () => void;
+  // Refetches the latest snapshot; a returned promise settles once it has.
+  mutate: () => Promise<unknown> | void;
   mutateAdditional?: () => void;
   setRefreshError: (error: string) => void;
   onSuccess?: () => void;
@@ -101,10 +133,15 @@ export function useExperimentSnapshotUpdate({
   };
 }) {
   const { apiCall } = useAuth();
-  const { getDatasourceById } = useDefinitions();
-  const { hasCommercialFeature } = useUser();
+  const { getDatasourceById, dimensions } = useDefinitions();
+  const { hasCommercialFeature, settings: orgSettings } = useUser();
 
   const [loading, setLoading] = useState(false);
+  // Set from a submit until it fails or the refetch shows its update, so a
+  // second click, even in the same tick, can't start another.
+  const submittingRef = useRef(false);
+  // Set when the back end ran a normal update in place of the new-metrics one.
+  const [notice, setNotice] = useState<SnapshotUpdateNotice | null>(null);
   const [longResult, setLongResult] = useState(false);
 
   const [fullRefreshReasons, setFullRefreshReasons] = useState<string[] | null>(
@@ -135,15 +172,20 @@ export function useExperimentSnapshotUpdate({
   const postSnapshot = useCallback(
     async (
       dimensionToRun: string,
-      force: boolean,
-      trackingSourceOverride?: string,
+      {
+        force = false,
+        trackingSource: trackingSourceOverride,
+        updateScope,
+      }: PostSnapshotOptions = {},
     ): Promise<PostSnapshotResult> => {
       if (!experiment) return { status: "failed" };
       setLoading(true);
       setLongResult(false);
       setRefreshError("");
+      setNotice(null);
       const timer = setTimeout(() => setLongResult(true), 5000);
       let apiError: unknown = null;
+      let started = false;
       try {
         const datasource = experiment.datasource
           ? (getDatasourceById(experiment.datasource) ?? undefined)
@@ -151,11 +193,16 @@ export function useExperimentSnapshotUpdate({
         const res = await apiCall<{
           status: 200;
           snapshot: ExperimentSnapshotInterface;
+          updateScope: SnapshotUpdateScopeKind;
         }>(
           `/experiment/${experiment.id}/snapshot${force ? "?force=true" : ""}`,
           {
             method: "POST",
-            body: JSON.stringify({ phase, dimension: dimensionToRun }),
+            body: JSON.stringify({
+              phase,
+              dimension: dimensionToRun,
+              ...(updateScope ? { updateScope } : {}),
+            } satisfies PostExperimentSnapshotBody),
           },
           (errBody) => {
             apiError = errBody;
@@ -174,7 +221,17 @@ export function useExperimentSnapshotUpdate({
             res.snapshot,
           );
         }
+        if (
+          updateScope === "new_metrics" &&
+          res.updateScope === "all_metrics"
+        ) {
+          setNotice({
+            snapshotId: res.snapshot.id,
+            message: NEW_METRICS_FALLBACK_NOTICE,
+          });
+        }
         onSuccess?.();
+        started = true;
         return { status: "success" };
       } catch (e) {
         const blocker = apiErrorToSnapshotRefreshBlocker(apiError);
@@ -193,9 +250,12 @@ export function useExperimentSnapshotUpdate({
         return { status: "failed" };
       } finally {
         clearTimeout(timer);
-        setLoading(false);
-        mutate();
+        const refetched = mutate();
         mutateAdditional?.();
+        // Until the refetch shows the update running, the controls would
+        // offer to start another. The update started even if the refetch fails.
+        if (started) await Promise.resolve(refetched).catch(() => undefined);
+        setLoading(false);
       }
     },
     [
@@ -216,22 +276,18 @@ export function useExperimentSnapshotUpdate({
   const runSnapshot = useCallback(
     async (
       dimensionToRun: string,
-      opts?: { force?: boolean; trackingSource?: string },
+      opts?: PostSnapshotOptions,
     ): Promise<boolean> => {
-      const result = await postSnapshot(
-        dimensionToRun,
-        opts?.force ?? false,
-        opts?.trackingSource,
-      );
+      const result = await postSnapshot(dimensionToRun, opts);
       if (result.status !== "needs-full-refresh") {
         return result.status === "success";
       }
       if (!(await promptFullRefresh([result.reason]))) return false;
-      const retry = await postSnapshot(
-        dimensionToRun,
-        true,
-        opts?.trackingSource,
-      );
+      // A confirmed Full Refresh recomputes every metric.
+      const retry = await postSnapshot(dimensionToRun, {
+        force: true,
+        trackingSource: opts?.trackingSource,
+      });
       return retry.status === "success";
     },
     [postSnapshot, promptFullRefresh],
@@ -239,28 +295,41 @@ export function useExperimentSnapshotUpdate({
 
   const submitUpdate = useCallback(
     async (options: SubmitUpdateOptions = {}) => {
-      if (!experiment) return;
-      if (customValidation && !(await customValidation())) {
-        return;
+      if (!experiment || submittingRef.current) return;
+      submittingRef.current = true;
+      try {
+        if (customValidation && !(await customValidation())) {
+          return;
+        }
+        const datasource = experiment.datasource
+          ? (getDatasourceById(experiment.datasource) ?? undefined)
+          : undefined;
+        const resolvedDimension = getSnapshotDimensionForPostRequest({
+          dimension,
+          experiment,
+          datasource,
+          dimensions,
+          orgSettings,
+          hasPipelineModeFeature: hasCommercialFeature("pipeline-mode"),
+        });
+        const force = options.force ?? false;
+        if (
+          force &&
+          options.fullRefreshReasons !== undefined &&
+          !(await promptFullRefresh(options.fullRefreshReasons))
+        ) {
+          return;
+        }
+        await runSnapshot(resolvedDimension, {
+          force,
+          updateScope: options.updateScope,
+          ...(options.updateScope === "new_metrics"
+            ? { trackingSource: "UpdateNewMetrics" }
+            : {}),
+        });
+      } finally {
+        submittingRef.current = false;
       }
-      const datasource = experiment.datasource
-        ? (getDatasourceById(experiment.datasource) ?? undefined)
-        : undefined;
-      const resolvedDimension = getSnapshotDimensionForPostRequest({
-        dimension,
-        experiment,
-        datasource,
-        hasPipelineModeFeature: hasCommercialFeature("pipeline-mode"),
-      });
-      const force = options.force ?? false;
-      if (
-        force &&
-        options.fullRefreshReasons !== undefined &&
-        !(await promptFullRefresh(options.fullRefreshReasons))
-      ) {
-        return;
-      }
-      await runSnapshot(resolvedDimension, { force });
     },
     [
       customValidation,
@@ -268,6 +337,8 @@ export function useExperimentSnapshotUpdate({
       dimension,
       experiment,
       getDatasourceById,
+      dimensions,
+      orgSettings,
       hasCommercialFeature,
       promptFullRefresh,
     ],
@@ -278,6 +349,7 @@ export function useExperimentSnapshotUpdate({
     runSnapshot,
     loading,
     longResult,
+    notice,
     fullRefreshConfirm: {
       open: fullRefreshReasons !== null,
       reasons: fullRefreshReasons ?? [],

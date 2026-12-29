@@ -10,10 +10,9 @@ import { DEFAULT_LEARNING_STATUSES } from "shared/constants";
 import Button from "@/ui/Button";
 import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
 import Badge from "@/ui/Badge";
-import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
-import ConfirmModal from "@/components/ConfirmModal";
+import ConfirmDialog from "@/ui/ConfirmDialog";
 import Field from "@/components/Forms/Field";
 import SelectField from "@/components/Forms/SelectField";
 
@@ -117,23 +116,8 @@ const LearningSettings: React.FC = () => {
   return (
     <Box>
       <Flex gap="4">
-        <Box width="220px" flexShrink="0">
-          <Heading size="md" as="h4">
-            Learning Settings
-          </Heading>
-        </Box>
         <Box width="100%">
-          <Flex justify="between" align="start" mb="3" gap="3" wrap="wrap">
-            <Box>
-              <Heading as="h3" size="sm" weight="semibold" mb="1">
-                Learning statuses
-              </Heading>
-              <Text size="sm" color="text-mid">
-                Configure the statuses available on saved Learnings. Each
-                Learning can have one status, displayed as a badge next to its
-                title. New Learnings start with no status.
-              </Text>
-            </Box>
+          <Flex justify="end" align="start" mb="3" gap="3" wrap="wrap">
             <Flex gap="2" align="center">
               {statuses.length === 0 && (
                 <Button variant="soft" size="sm" onClick={handleResetDefaults}>
@@ -280,23 +264,22 @@ const LearningSettings: React.FC = () => {
             </ModalStandard>
           )}
 
-          <ConfirmModal
-            title="Delete this status?"
-            subtitle={
-              deleteTarget
-                ? `Delete the "${deleteTarget.label}" status? Saved Learnings currently using it will fall back to showing the raw status id until they are updated.`
-                : ""
-            }
-            yesText="Delete"
-            noText="Cancel"
-            modalState={deleteIndex !== null}
-            setModalState={(open) => {
-              if (!open) setDeleteIndex(null);
-            }}
-            onConfirm={async () => {
-              if (deleteIndex !== null) handleDelete(deleteIndex);
-            }}
-          />
+          {deleteIndex !== null && (
+            <ConfirmDialog
+              title="Delete this status?"
+              content={
+                deleteTarget
+                  ? `Saved Learnings using "${deleteTarget.label}" will show its raw id until they're updated`
+                  : undefined
+              }
+              yesText="Delete"
+              color="red"
+              onConfirm={() => {
+                handleDelete(deleteIndex);
+              }}
+              onCancel={() => setDeleteIndex(null)}
+            />
+          )}
         </Box>
       </Flex>
     </Box>

@@ -127,6 +127,23 @@ function CreatableNoMenuStory() {
   );
 }
 
+function PatternStory() {
+  const [value, setValue] = useState<string[]>(["42"]);
+  return (
+    <MultiSelectField
+      label="Pattern (creatable)"
+      helpText="Type a letter and press Enter to see it refused"
+      value={value}
+      options={[]}
+      onChange={setValue}
+      creatable
+      noMenu
+      pattern="^\d+$"
+      patternMessage="Enter whole numbers only"
+    />
+  );
+}
+
 function DisabledStory() {
   return (
     <MultiSelectField
@@ -192,6 +209,19 @@ function NonSortableStory() {
   );
 }
 
+function NotSearchableStory() {
+  const [value, setValue] = useState<string[]>(["apple", "banana"]);
+  return (
+    <MultiSelectField
+      label="Not searchable"
+      value={value}
+      options={FRUIT_OPTIONS}
+      onChange={setValue}
+      isSearchable={false}
+    />
+  );
+}
+
 export default function MultiSelectFieldStories() {
   return (
     <Flex direction="column" gap="4" maxWidth="420px">
@@ -200,8 +230,10 @@ export default function MultiSelectFieldStories() {
       <GroupedStory />
       <CreatableStory />
       <CreatableNoMenuStory />
+      <PatternStory />
       <NoCopyButtonStory />
       <NonSortableStory />
+      <NotSearchableStory />
       <DisabledStory />
       <WithErrorStory />
       <WithWarningStory />

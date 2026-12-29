@@ -1,6 +1,4 @@
 import { ReactNode, useState } from "react";
-import { IconButton } from "@radix-ui/themes";
-import { BsThreeDotsVertical } from "react-icons/bs";
 import { CustomHookEntityType, CustomHookInterface } from "shared/validators";
 import { useAuth } from "@/services/auth";
 import Table, {
@@ -10,7 +8,12 @@ import Table, {
   TableColumnHeader,
   TableCell,
 } from "@/ui/Table";
-import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
+import {
+  DropdownMenu,
+  DropdownMenuItem,
+  RowMenuTrigger,
+  ROW_MENU_COLUMN_WIDTH,
+} from "@/ui/DropdownMenu";
 import Badge from "@/ui/Badge";
 import Callout from "@/ui/Callout";
 import Link from "@/ui/Link";
@@ -63,6 +66,7 @@ export default function CustomHooksTable({
   canToggle = canManage,
   onEdit,
   mutate,
+  emptyMessage = "No custom hooks yet.",
 }: {
   hooks: CustomHookInterface[];
   /** Context column between Type and the actions menu: scope, projects, or owning entity. */
@@ -75,6 +79,7 @@ export default function CustomHooksTable({
   canToggle?: (hook: CustomHookInterface) => boolean;
   onEdit?: (hook: CustomHookInterface) => void;
   mutate: () => void;
+  emptyMessage?: string;
 }) {
   const { apiCall } = useAuth();
   const [viewCodeHook, setViewCodeHook] = useState<CustomHookInterface | null>(
@@ -88,7 +93,7 @@ export default function CustomHooksTable({
   if (!hooks.length) {
     return (
       <Text color="text-low">
-        <em>No custom hooks yet.</em>
+        <em>{emptyMessage}</em>
       </Text>
     );
   }
@@ -127,14 +132,14 @@ export default function CustomHooksTable({
             {showIncremental && (
               <TableColumnHeader width="100px">Incremental</TableColumnHeader>
             )}
-            <TableColumnHeader style={{ width: 50 }} />
+            <TableColumnHeader width={`${ROW_MENU_COLUMN_WIDTH}px`} />
           </TableRow>
         </TableHeader>
         <TableBody>
           {hooks.map((hook) => {
             const manageable = canManage(hook);
             return (
-              <TableRow key={hook.id}>
+              <TableRow key={hook.id} align="start">
                 <TableCell>
                   <Link onClick={() => setViewCodeHook(hook)}>{hook.name}</Link>
                   {!hook.enabled ? (
@@ -154,16 +159,7 @@ export default function CustomHooksTable({
                   <DropdownMenu
                     variant="soft"
                     trigger={
-                      <IconButton
-                        variant="ghost"
-                        color="gray"
-                        radius="full"
-                        size="2"
-                        highContrast
-                        aria-label="Custom hook actions"
-                      >
-                        <BsThreeDotsVertical size={16} />
-                      </IconButton>
+                      <RowMenuTrigger label={`Actions for ${hook.name}`} />
                     }
                     menuPlacement="end"
                   >

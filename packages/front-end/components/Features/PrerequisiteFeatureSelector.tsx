@@ -1,10 +1,5 @@
 import React, { useMemo } from "react";
-import { FaExclamationCircle, FaRecycle } from "react-icons/fa";
-import {
-  FaRegCircleQuestion,
-  FaRegCircleCheck,
-  FaRegCircleXmark,
-} from "react-icons/fa6";
+import { FaRecycle } from "react-icons/fa";
 import clsx from "clsx";
 import { Box } from "@radix-ui/themes";
 import SelectField, {
@@ -22,7 +17,8 @@ import {
   OptionProjectsLabel,
 } from "@/components/Features/OptionTooltipShell";
 import Text from "@/ui/Text";
-import { featureStatusColors } from "@/components/Features/FeaturesOverview";
+import { featureStatusColors } from "@/components/Features/featureStatusColors";
+import StateIcon from "@/components/Features/StateIcon";
 
 export interface FeatureOptionMeta {
   conditional: boolean;
@@ -47,6 +43,7 @@ interface Props {
   environments: string[];
   hasSDKWithPrerequisites: boolean;
   disabled?: boolean;
+  outlineStyle?: "default" | "error" | "warning";
 }
 
 export default function PrerequisiteFeatureSelector({
@@ -57,6 +54,7 @@ export default function PrerequisiteFeatureSelector({
   environments,
   hasSDKWithPrerequisites,
   disabled,
+  outlineStyle,
 }: Props) {
   const featureOptionsInProject = useMemo(
     () => featureOptions.filter((f) => (f.project || "") === featureProject),
@@ -103,6 +101,7 @@ export default function PrerequisiteFeatureSelector({
   return (
     <SelectField
       disabled={disabled}
+      outlineStyle={outlineStyle}
       placeholder="Select feature"
       options={groupedFeatureOptions}
       value={value}
@@ -243,7 +242,7 @@ export default function PrerequisiteFeatureSelector({
                     alignItems: "center",
                   }}
                 >
-                  <FaRegCircleCheck style={{ color: featureStatusColors.on }} />
+                  <StateIcon state="on" />
                 </Tooltip>
               )}
               {meta?.deterministicNotLive && (
@@ -271,9 +270,7 @@ export default function PrerequisiteFeatureSelector({
                     alignItems: "center",
                   }}
                 >
-                  <FaRegCircleXmark
-                    style={{ color: featureStatusColors.offMuted }}
-                  />
+                  <StateIcon state="off" />
                 </Tooltip>
               )}
               {meta?.deterministicFalse && (
@@ -307,9 +304,7 @@ export default function PrerequisiteFeatureSelector({
                     alignItems: "center",
                   }}
                 >
-                  <FaRegCircleXmark
-                    style={{ color: featureStatusColors.offMuted }}
-                  />
+                  <StateIcon state="off" />
                 </Tooltip>
               )}
               {meta?.conditional && (
@@ -338,9 +333,7 @@ export default function PrerequisiteFeatureSelector({
                     alignItems: "center",
                   }}
                 >
-                  <FaRegCircleQuestion
-                    style={{ color: featureStatusColors.warning }}
-                  />
+                  <StateIcon state="varies" />
                 </Tooltip>
               )}
               {meta?.cyclic && (
@@ -358,9 +351,7 @@ export default function PrerequisiteFeatureSelector({
                     alignItems: "center",
                   }}
                 >
-                  <FaExclamationCircle
-                    style={{ color: featureStatusColors.danger }}
-                  />
+                  <StateIcon state="cycle" />
                 </Tooltip>
               )}
             </div>

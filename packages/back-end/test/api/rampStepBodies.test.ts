@@ -6,7 +6,10 @@ import {
 } from "shared/validators";
 import { rampScheduleApiSpec } from "back-end/src/api/specs/ramp-schedule.spec";
 import { rampScheduleTemplateApiSpec } from "back-end/src/api/specs/ramp-schedule-template.spec";
-import { postBodyStep } from "back-end/src/api/ramp-schedules/postRampSchedule";
+import {
+  postBodyStep,
+  postRampScheduleValidator,
+} from "back-end/src/api/ramp-schedules/postRampSchedule";
 import { putStepSchema } from "back-end/src/api/ramp-schedules/rampScheduleActions";
 
 // A rule field placed on a step (or action) instead of inside `patch` used to
@@ -149,3 +152,9 @@ describe.each(surfaces)(
     });
   },
 );
+
+it("keeps ignoreWarnings on a ramp create body, so the acknowledgment reaches the request", () => {
+  expect(
+    postRampScheduleValidator.bodySchema.parse({ ignoreWarnings: true }),
+  ).toMatchObject({ ignoreWarnings: true });
+});

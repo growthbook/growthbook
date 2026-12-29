@@ -49,16 +49,16 @@ function SizeStory() {
   return (
     <Flex direction="column" gap="3">
       <SelectField
-        label="Size x-small"
-        size="x-small"
+        label="Size xs"
+        size="xs"
         legacyLabelFormatting={false}
         value={v1}
         options={FRUIT_OPTIONS}
         onChange={setV1}
       />
       <SelectField
-        label="Size small"
-        size="small"
+        label="Size md"
+        size="md"
         legacyLabelFormatting={false}
         value={v2}
         options={FRUIT_OPTIONS}
@@ -72,8 +72,8 @@ function SizeStory() {
         onChange={setV3}
       />
       <SelectField
-        label="Size medium"
-        size="medium"
+        label="Size lg"
+        size="lg"
         legacyLabelFormatting={false}
         value={v4}
         options={FRUIT_OPTIONS}
@@ -160,6 +160,43 @@ function WithWarningStory() {
   );
 }
 
+function WithLinkStory() {
+  const [value, setValue] = useState("apple");
+  const [value2, setValue2] = useState("");
+  const link = {
+    href: (fruit: string) => `/design-system?fruit=${fruit}`,
+    label: "Open fruit page",
+  };
+  return (
+    <>
+      <SelectField
+        label="With link"
+        helpText="Opens the selected item in a new tab"
+        value={value}
+        options={FRUIT_OPTIONS}
+        onChange={setValue}
+        link={link}
+      />
+      <SelectField
+        label="With link, nothing selected"
+        value={value2}
+        options={FRUIT_OPTIONS}
+        onChange={setValue2}
+        link={link}
+      />
+      <SelectField
+        label="With link, disabled and lg"
+        size="lg"
+        value="apple"
+        options={FRUIT_OPTIONS}
+        onChange={() => {}}
+        link={link}
+        disabled
+      />
+    </>
+  );
+}
+
 export default function SelectFieldStories() {
   return (
     <Flex direction="column" gap="4" maxWidth="420px">
@@ -170,6 +207,7 @@ export default function SelectFieldStories() {
       <DisabledStory />
       <WithErrorStory />
       <WithWarningStory />
+      <WithLinkStory />
     </Flex>
   );
 }

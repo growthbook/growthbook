@@ -1,83 +1,58 @@
-import { ReactNode } from "react";
-import { PiCodeBlock, PiCopy } from "react-icons/pi";
+import { PiCodeBlock } from "react-icons/pi";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
-import Button from "@/ui/Button";
-import Tooltip from "@/ui/Tooltip";
-
-function ActionTooltip({
-  content,
-  children,
-}: {
-  content: string;
-  children: ReactNode;
-}) {
-  return (
-    <Tooltip content={content} disableHoverableContent>
-      <span
-        onClick={(e) => e.stopPropagation()}
-        style={{ display: "inline-flex" }}
-      >
-        {children}
-      </span>
-    </Tooltip>
-  );
-}
+import { CopyIcon } from "@/ui/ActionIcons";
+import SchemaIconButton from "./SchemaIconButton";
 
 export function SchemaCopyButton({
   value,
   tooltip,
+  ariaLabel,
 }: {
   value: string;
   tooltip: string;
+  /** Names the row, so one row's button reads apart from the next. */
+  ariaLabel: string;
 }) {
   const { copySuccess, performCopy, copySupported } = useCopyToClipboard({
     timeout: 2000,
   });
   if (!copySupported) return null;
   return (
-    <ActionTooltip content={copySuccess ? "Copied" : tooltip}>
-      <Button
-        variant="ghost"
-        size="sm"
-        color="inherit"
-        stopPropagation
-        aria-label={tooltip}
-        icon={<PiCopy size={14} />}
-        onClick={() => performCopy(value)}
-      >
-        {null}
-      </Button>
-    </ActionTooltip>
+    <SchemaIconButton
+      label={ariaLabel}
+      tooltip={copySuccess ? "Copied" : tooltip}
+      square
+      onClick={() => performCopy(value)}
+    >
+      <CopyIcon copied={copySuccess} size="sm" />
+    </SchemaIconButton>
   );
 }
 
 export function SchemaSqlInsertButton({
   tooltip,
+  ariaLabel,
   disabledTooltip,
   disabled = false,
   onClick,
 }: {
   tooltip: string;
+  /** Names the row, so one row's button reads apart from the next. */
+  ariaLabel: string;
   disabledTooltip?: string;
   disabled?: boolean;
   onClick: () => void;
 }) {
-  const label = disabled && disabledTooltip ? disabledTooltip : tooltip;
+  const blocked = disabled && disabledTooltip;
   return (
-    <ActionTooltip content={label}>
-      <Button
-        variant="ghost"
-        size="sm"
-        color="inherit"
-        stopPropagation
-        disabled={disabled}
-        aria-label={label}
-        icon={<PiCodeBlock size={14} />}
-        style={disabled ? { pointerEvents: "none" } : undefined}
-        onClick={onClick}
-      >
-        {null}
-      </Button>
-    </ActionTooltip>
+    <SchemaIconButton
+      label={blocked ? `${ariaLabel}: ${disabledTooltip}` : ariaLabel}
+      tooltip={blocked ? disabledTooltip : tooltip}
+      square
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <PiCodeBlock size={14} />
+    </SchemaIconButton>
   );
 }

@@ -745,6 +745,11 @@ export interface AITokenUsageInterface {
   dailyLimit: number;
 }
 
+export type OrganizationAIDataCounts = {
+  conversations: number;
+  embeddings: number;
+};
+
 export const AI_PROMPT_TYPES = [
   "experiment-analysis",
   "metric-description",
@@ -762,6 +767,7 @@ export const AI_PROMPT_TYPES = [
   "find-learnings-context",
   "general-chat",
   "chat-autocomplete",
+  "chat-compaction",
 ] as const;
 export type AIPromptType = (typeof AI_PROMPT_TYPES)[number];
 
@@ -802,6 +808,7 @@ export const AI_PROMPT_DEFAULTS: Record<AIPromptType, string> = {
   "find-learnings-context": "", // Org-specific context appended when finding cross-experiment insights
   "general-chat": "",
   "chat-autocomplete": "", // Always uses the default prompt set in agent.controller.ts
+  "chat-compaction": "", // Always uses the default prompt set in conversation-compaction.ts
 };
 
 // Prompt types that have default values and can be customized by users

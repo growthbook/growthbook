@@ -25,7 +25,8 @@ import {
 import { FactMetricInterface } from "shared/types/fact-table";
 import { Queries, QueryStatus } from "shared/types/query";
 import { getMetricWithFiltersApplied } from "back-end/src/services/metric-analysis";
-import { QueryRunner, QueryMap } from "./QueryRunner";
+import { QueryRunner } from "./QueryRunner";
+import { QueryMap } from "./QueryExecutor";
 
 export class MetricAnalysisQueryRunner extends QueryRunner<
   MetricAnalysisInterface,
@@ -81,6 +82,7 @@ export class MetricAnalysisQueryRunner extends QueryRunner<
         ? {
             query: populationExposureQuery.query,
             identifierType: params.settings.userIdType,
+            columnMapping: populationExposureQuery.columnMapping,
           }
         : undefined,
     };

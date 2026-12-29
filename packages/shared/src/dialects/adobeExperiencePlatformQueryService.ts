@@ -11,6 +11,7 @@ export const adobeExperiencePlatformQueryServiceDialect: SqlDialect = {
   formatDialect: "spark",
   unquotedIdentifierFold: "lower",
   escapeStringLiteral,
+  escapedIdentifierQuotes: ['"'],
   stringMatch: createLikeStringMatchFn({
     escapeStringLiteral,
     emitEscapeClause: false,

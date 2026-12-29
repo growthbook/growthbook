@@ -75,6 +75,7 @@ class BayesianABTest(BaseABTest):
             risk=[0, 0],
             errorMessage=error_message,
             riskType="relative" if self.relative else "absolute",
+            effectMoments=None,
         )
 
     def chance_to_win(self, mean_diff: float, std_diff: float) -> float:
@@ -89,8 +90,8 @@ class BayesianABTest(BaseABTest):
         if self.phase_length_days == 0 or self.traffic_percentage == 0:
             return self._default_output(ZERO_SCALED_VARIATION_MESSAGE)
         if self.scaled_impact_eligible:
-            if self.total_users and result.ci:
-                daily_traffic = self.total_users / (
+            if self.scaled_impact_count and result.ci:
+                daily_traffic = self.scaled_impact_count / (
                     self.traffic_percentage * self.phase_length_days
                 )
                 lower = (
@@ -111,11 +112,12 @@ class BayesianABTest(BaseABTest):
                     risk=result.risk,
                     riskType=result.riskType,
                     errorMessage=None,
+                    effectMoments=self.effect_moments_response(daily_traffic),
                 )
             else:
                 return self._default_output(NO_UNITS_IN_VARIATION_MESSAGE)
         else:
-            error_str = "For scaled impact the statistic must be of type ProportionStatistic, SampleMeanStatistic, or RegressionAdjustedStatistic"
+            error_str = "For scaled impact the statistic must be of type ProportionStatistic, SampleMeanStatistic, RegressionAdjustedStatistic, or a sub-unit cluster ratio"
             return self._default_output(error_str)
 
 
@@ -197,6 +199,7 @@ class EffectBayesianABTest(BayesianABTest):
             risk=risk,
             riskType="relative" if self.relative else "absolute",
             errorMessage=None,
+            effectMoments=self.effect_moments_response(),
         )
         if self.scaled:
             result = self.scale_result(result)

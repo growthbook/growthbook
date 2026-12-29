@@ -5,6 +5,7 @@ import {
   type AIChatImagePart,
   type AIChatMention,
   type AIChatMessage,
+  type AIChatToolMessageContentPart,
   type AIChatUserContentPart,
 } from "shared/ai-chat";
 
@@ -23,7 +24,7 @@ function mapMediaPart(p: AIChatImagePart | AIChatFilePart) {
  * along with the (already per-turn-unique) user message. A trailing blank
  * line separates the prefix from the user's actual text.
  */
-function buildContextPrefix(
+export function buildContextPrefix(
   currentPage?: string,
   datasourceHint?: string,
   mentions?: AIChatMention[],
@@ -119,6 +120,32 @@ function mapToolResult(part: {
  * Converts AIChatMessage[] to ModelMessage[] for the LLM.
  * Tool results remain intact because callApi bounds them before storage.
  */
+// Calls run in parallel can store a result after a later call; each call's result must directly follow it.
+export function pairToolResults(messages: AIChatMessage[]): AIChatMessage[] {
+  const callsOf = (m: AIChatMessage) =>
+    m.role === "assistant" && Array.isArray(m.content)
+      ? m.content.flatMap((p) => (p.type === "tool-call" ? [p.toolCallId] : []))
+      : [];
+  const callIds = new Set(messages.flatMap(callsOf));
+  const results = new Map<string, AIChatToolMessageContentPart>();
+  for (const m of messages) {
+    if (m.role !== "tool") continue;
+    for (const r of m.content) {
+      if (callIds.has(r.toolCallId)) results.set(r.toolCallId, r);
+    }
+  }
+  return messages.flatMap((m): AIChatMessage[] => {
+    if (m.role === "tool") {
+      const unpaired = m.content.filter((r) => !callIds.has(r.toolCallId));
+      return unpaired.length ? [{ ...m, content: unpaired }] : [];
+    }
+    const own = callsOf(m).flatMap((id) => results.get(id) ?? []);
+    return own.length
+      ? [m, { role: "tool", id: `${m.id}-results`, ts: m.ts, content: own }]
+      : [m];
+  });
+}
+
 export function toModelMessages(messages: AIChatMessage[]): ModelMessage[] {
   return messages.map((msg): ModelMessage => {
     switch (msg.role) {

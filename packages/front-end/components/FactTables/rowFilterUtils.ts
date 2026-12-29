@@ -1,9 +1,12 @@
 import {
+  getRowFilterSQL,
   isValidRowFilterDateValue,
   normalizeRowFilterDateValue,
 } from "shared/experiments";
+import { createLikeStringMatchFn } from "shared/sql";
 import { getValidDate, getValidDateOffsetByUTC } from "shared/dates";
 import { truncateString } from "shared/util";
+import { columnOnlyRowFilterOperators } from "shared/validators";
 import {
   FactTableDefinition,
   FactTableInterface,
@@ -278,6 +281,65 @@ export function getRowFilterDescription(
   return `${column} ${operator} ${values.join(", ")}`.trim();
 }
 
+// Display only: the operators here are not valid SQL in every warehouse.
+// A filter's own parentheses, when they hold all of it.
+export function unwrapParens(sql: string): string {
+  if (!sql.startsWith("(") || !sql.endsWith(")")) return sql;
+  let depth = 0;
+  let quoted = false;
+  for (let i = 0; i < sql.length - 1; i++) {
+    const c = sql[i];
+    if (c === "'") quoted = !quoted;
+    if (quoted) continue;
+    if (c === "(") depth++;
+    if (c === ")") depth--;
+    if (depth === 0) return sql;
+  }
+  return sql.slice(1, -1);
+}
+
+// `standalone` is for one filter shown alone: no source comment, and no
+// parentheses that only keep it whole beside others.
+export function getRowFilterDisplaySQL(
+  rowFilter: RowFilter,
+  factTable: FactTableDefinition | null,
+  standalone = false,
+): string {
+  if (!factTable) {
+    return [
+      rowFilter.column,
+      rowFilter.operator,
+      (rowFilter.values ?? []).join(", "),
+    ]
+      .filter(Boolean)
+      .join(" ");
+  }
+  const escapeStringLiteral = (s: string) => s.replace(/'/g, "''");
+  const sql =
+    getRowFilterSQL({
+      rowFilter,
+      factTable,
+      escapeStringLiteral,
+      stringMatch: createLikeStringMatchFn({
+        escapeStringLiteral,
+        emitEscapeClause: false,
+      }),
+      evalBoolean: (col, value) => `${col} IS ${value ? "TRUE" : "FALSE"}`,
+      jsonExtract: (col, path) => `${col}.${path}`,
+      showSourceComment: !standalone,
+    }) ?? "";
+  return standalone ? unwrapParens(sql) : sql;
+}
+
+export function getRowFiltersDisplaySQL(
+  rowFilters: RowFilter[],
+  factTable: FactTableDefinition | null,
+): string {
+  return `WHERE ${rowFilters
+    .map((rf) => getRowFilterDisplaySQL(rf, factTable))
+    .join("\nAND ")}`;
+}
+
 /**
  * `attributes` JSON-field names that are also exposed as a top-level column on
  * the fact table — e.g. managed-warehouse identifiers aliased out of
@@ -321,7 +383,8 @@ export function getColumnInfo(
   }
 
   // Next, look for JSON field match
-  const [baseColumnName, jsonField] = column.split(".", 2);
+  const [baseColumnName, ...jsonPath] = column.split(".");
+  const jsonField = jsonPath.join(".");
   const baseColumnMatch = factTable.columns.find(
     (c) => c.column === baseColumnName,
   );
@@ -333,7 +396,7 @@ export function getColumnInfo(
   ) {
     return {
       datatype: baseColumnMatch.jsonFields[jsonField].datatype,
-      topValues: [],
+      topValues: baseColumnMatch.jsonFields[jsonField].topValues ?? [],
     };
   }
 
@@ -367,10 +430,12 @@ export function getRowFilterSelectValue(filter: RowFilter): string {
 export function getRowFilterSelectOptions({
   columnOptions,
   savedFilters,
+  savedFiltersLabel = "Saved Filters",
   selectedSavedFilterId,
 }: {
   columnOptions: SingleValue[];
   savedFilters: { id: string; name: string }[];
+  savedFiltersLabel?: string;
   selectedSavedFilterId?: string;
 }): GroupedValue[] {
   const savedFilterOptions: SingleValue[] = savedFilters.map((f) => ({
@@ -390,7 +455,7 @@ export function getRowFilterSelectOptions({
 
   return [
     ...(savedFilterOptions.length
-      ? [{ label: "Saved Filters", options: savedFilterOptions }]
+      ? [{ label: savedFiltersLabel, options: savedFilterOptions }]
       : []),
     { label: "Columns", options: columnOptions },
   ];
@@ -476,10 +541,13 @@ export function isRowFilterComplete(filter: RowFilter): boolean {
   const hasValues = (filter.values ?? []).some((v) => v !== "");
 
   if (filter.operator === "sql_expr" || filter.operator === "saved_filter") {
-    return hasValues;
+    // Only spaces would build an empty SQL expression or saved filter id.
+    return (filter.values ?? []).some((v) => v.trim() !== "");
   }
   if (
-    ["is_true", "is_false", "is_null", "not_null"].includes(filter.operator)
+    (columnOnlyRowFilterOperators as readonly string[]).includes(
+      filter.operator,
+    )
   ) {
     return !!filter.column;
   }
@@ -494,6 +562,8 @@ export function isRowFilterComplete(filter: RowFilter): boolean {
 export interface FilterColumnSource {
   columns: SingleValue[];
   savedFilters: { id: string; name: string }[];
+  /** Heading for the saved filters in the picker, when nobody saved them. */
+  savedFiltersLabel?: string;
   getColumnInfo: (column: string | undefined) => {
     datatype: string;
     topValues: ColumnTopValue[];
@@ -584,12 +654,9 @@ export function columnTypesToColumnSource(
   };
 }
 
-/** Operators that carry no value of their own. */
-const VALUELESS_OPERATORS = [
-  "is_true",
-  "is_false",
-  "is_null",
-  "not_null",
+/** Operators that show no value box. A saved filter's id is picked from a list. */
+const VALUELESS_OPERATORS: string[] = [
+  ...columnOnlyRowFilterOperators,
   "saved_filter",
 ];
 

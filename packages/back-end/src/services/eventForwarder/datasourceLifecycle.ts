@@ -7,6 +7,7 @@ import {
 } from "shared/util";
 import { usingFileConfig } from "back-end/src/init/config";
 import {
+  getDraftWithDatasourceBigQueryKey,
   getEventForwarderForDatasource,
   isEventForwarderDraftUnchanged,
   refreshEventForwarderConfigCredentials,
@@ -17,6 +18,7 @@ import {
   teardownEventForwarderInfrastructureRemote,
   updateEventForwarderCredentialsThroughLicenseServer,
 } from "back-end/src/services/eventForwarder/connector";
+import { runEventForwarderAccessTest } from "back-end/src/services/eventForwarder/writeAccess";
 import { logger } from "back-end/src/util/logger";
 import { ApiReqContext } from "back-end/types/api";
 import { ReqContext } from "back-end/types/request";
@@ -66,7 +68,7 @@ async function deleteEventForwarderAndTeardown({
           organizationId: context.org.id,
           eventForwarderConfigId: snapshot.eventForwarderConfigId,
         },
-        "Event forwarder sync: invoking Confluent teardown via license server",
+        "Event forwarder sync: invoking teardown via license server",
       );
       try {
         await teardownEventForwarderInfrastructureRemote({
@@ -111,7 +113,7 @@ async function deleteEventForwarderAndTeardown({
               connectorName: snapshot.connectorName,
               connectorId: snapshot.connectorId,
               manualHint:
-                "Event forwarder config was not removed. Retry disconnect from GrowthBook, or remove Confluent connector and Kafka topics manually using the names above.",
+                "Event forwarder config was not removed. Retry disconnect from GrowthBook.",
             }),
           });
         } catch (auditErr) {
@@ -121,7 +123,7 @@ async function deleteEventForwarderAndTeardown({
           );
         }
         throw new Error(
-          `Event forwarder Confluent teardown failed: ${message}. Config was not removed — retry disconnect or clean up manually in Confluent.`,
+          `Event forwarder teardown failed: ${message}. Config was not removed — retry disconnect.`,
         );
       }
       break;
@@ -133,7 +135,7 @@ async function deleteEventForwarderAndTeardown({
           sinkType,
           eventForwarderConfigId: snapshot.eventForwarderConfigId,
         },
-        "Event forwarder sync: skipping Confluent teardown for sink type",
+        "Event forwarder sync: skipping teardown for sink type",
       );
     }
   }
@@ -160,7 +162,7 @@ export async function deleteEventForwarderConfigForDatasource(
 
 /**
  * After removing a datasource: if a per-datasource event forwarder row exists for this id,
- * tear down Confluent resources via the license server first, then delete the Mongo row.
+ * tear it down via the license server first, then delete the Mongo row.
  */
 export async function syncEventForwarderAfterDatasourceDeleted(
   context: ReqContext | ApiReqContext,
@@ -194,13 +196,13 @@ export async function syncEventForwarderAfterDatasourceDeleted(
         datasourceId: datasource.id,
         datasourceType: datasource.type,
       },
-      "Event forwarder sync after datasource delete: datasource type has no event-forwarder sink (no Confluent row to reconcile)",
+      "Event forwarder sync after datasource delete: datasource type has no event-forwarder sink (no row to reconcile)",
     );
     return;
   }
 
   // Bypass read permission — datasource delete is authorized separately; we must
-  // still find the row to tear down Confluent resources (see model JSDoc).
+  // still find the row to tear it down (see model JSDoc).
   const existing =
     await context.models.eventForwarderConfigs.getByDatasourceIdForDatasourceCascade(
       datasource.id,
@@ -224,7 +226,7 @@ export async function syncEventForwarderAfterDatasourceDeleted(
       sinkType,
       eventForwarderConfigId: existing.id,
     },
-    "Event forwarder sync after datasource delete: tearing down Confluent resources before removing event forwarder row",
+    "Event forwarder sync after datasource delete: tearing down via license server before removing event forwarder row",
   );
 
   await deleteEventForwarderAndTeardown({
@@ -245,15 +247,14 @@ export async function syncEventForwarderAfterDatasourceUpdate({
   eventForwarderConfig,
   datasourceParams,
   didUpdateDatasourceParams,
+  didSubmitPrivateKey,
 }: {
   context: ReqContext;
-  datasource: Pick<
-    DataSourceInterface,
-    "id" | "organization" | "projects" | "type"
-  >;
+  datasource: DataSourceInterface;
   eventForwarderConfig?: EventForwarderConfigDraft | null;
   datasourceParams: EventForwarderDatasourceParams;
   didUpdateDatasourceParams: boolean;
+  didSubmitPrivateKey: boolean;
 }): Promise<void> {
   if (eventForwarderConfig === null) {
     throw new Error(
@@ -291,14 +292,51 @@ export async function syncEventForwarderAfterDatasourceUpdate({
     return;
   }
 
+  const existing = await getEventForwarderForDatasource(context, datasource.id);
+  // Destination is chosen later, or setup never got far enough to create a
+  // connector (e.g. `recordEventForwarderCreateFailure` left an `error` row
+  // from a failed first attempt). Refreshing credentials here would validate
+  // an empty sink and flip status to "pending", but
+  // `updateEventForwarderCredentialsThroughLicenseServer` silently no-ops
+  // without a `connectorName` — leaving the forwarder stuck "pending"
+  // forever with its original error cleared. Only a real retry through
+  // provisioning can move it forward.
+  if (
+    !existing ||
+    existing.status === "unconfigured" ||
+    !existing.connectorName?.trim()
+  ) {
+    return;
+  }
+
+  // Other connection edits must not replace the forwarder's key or its endpoint
+  const newKeyDraft = didSubmitPrivateKey
+    ? getDraftWithDatasourceBigQueryKey(existing, datasourceParams)
+    : null;
+  if (newKeyDraft && datasourceParams) {
+    const { sinkWrite } = (
+      await runEventForwarderAccessTest(context, {
+        datasource,
+        params: datasourceParams,
+        draft: newKeyDraft,
+        existingModel: existing,
+      })
+    ).results;
+    if (sinkWrite.result !== "success") {
+      throw new Error(
+        `The new service account key failed the write access test, so the Event Forwarder is still using its previous key. Grant the new key's service account write access to the Event Forwarder's dataset, then save the key again. Keep the previous key active until then. Error: ${sinkWrite.resultMessage}`,
+      );
+    }
+  }
+
   const refreshedConfig = await refreshEventForwarderConfigCredentials(
     context,
     datasource,
     datasourceParams,
+    newKeyDraft,
   );
   await updateEventForwarderCredentialsThroughLicenseServer(
     context,
     refreshedConfig,
-    datasourceParams,
   );
 }

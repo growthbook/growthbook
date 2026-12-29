@@ -1,12 +1,14 @@
 import { HoldoutInterfaceStringDates } from "shared/validators";
 import { useForm } from "react-hook-form";
-import { Box, Text } from "@radix-ui/themes";
+import { Flex, Text } from "@radix-ui/themes";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { useEnvironments } from "@/services/features";
 import { useAuth } from "@/services/auth";
+import useCanChangeHoldoutServing from "@/hooks/useCanChangeHoldoutServing";
 import Callout from "@/ui/Callout";
 import EnvironmentSelect from "@/components/Features/FeatureModal/EnvironmentSelect";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 import { genEnvironmentSettings } from "./NewHoldoutForm";
 
 const EditEnvironmentsModal = ({
@@ -21,6 +23,10 @@ const EditEnvironmentsModal = ({
   mutate: () => void;
 }) => {
   const environments = useEnvironments();
+  const canChangeHoldoutServing = useCanChangeHoldoutServing(
+    experiment,
+    holdout,
+  );
   const { apiCall } = useAuth();
 
   const form = useForm<Partial<HoldoutInterfaceStringDates>>({
@@ -30,7 +36,7 @@ const EditEnvironmentsModal = ({
     },
   });
 
-  const onSubmit = form.handleSubmit(async (rawValue) => {
+  const onSubmit = validatedSubmit(form, async (rawValue) => {
     await apiCall<{
       holdout: HoldoutInterfaceStringDates;
     }>(`/holdout/${holdout.id}`, {
@@ -45,7 +51,7 @@ const EditEnvironmentsModal = ({
   const environmentSettings = form.watch("environmentSettings") || {};
 
   return (
-    <Modal
+    <ModalStandard
       open={true}
       trackingEventModalType=""
       header="Edit Included Environments"
@@ -53,15 +59,13 @@ const EditEnvironmentsModal = ({
       submit={onSubmit}
       size="lg"
     >
-      <div className="px-2">
-        <Box mb="4">
-          <Text size="2" style={{ color: "var(--color-text-mid)" }}>
-            Review all environment selections before starting a Holdout. Changes
-            made while a Holdout is running can render results inconclusive.
-          </Text>
-        </Box>
+      <Flex direction="column" gap="4">
+        <Text size="2" style={{ color: "var(--color-text-mid)" }}>
+          Review all environment selections before starting a Holdout. Changes
+          made while a Holdout is running can render results inconclusive.
+        </Text>
         {experiment.status === "running" && (
-          <Callout status="warning" mb="4">
+          <Callout status="warning">
             <Text>
               Proceed with caution. Holdout is running. Adding or removing
               environments could impact results.{" "}
@@ -69,21 +73,24 @@ const EditEnvironmentsModal = ({
           </Callout>
         )}
         <EnvironmentSelect
-          // No per-environment rule: the endpoint behind this form authorizes
-          // via canUpdateHoldout, project-scoped — requiring Feature Publish
-          // here blocked holdout users who hold no feature permissions.
+          // Not Feature Publish, which Holdout users may lack.
+          canEnableEnvironment={(id) =>
+            canChangeHoldoutServing({ updatedEnvironments: [id] })
+          }
           isEditing={true}
           environmentSettings={environmentSettings}
           environments={environments}
           setValue={(env, on) => {
+            // Read live: enabling every environment calls this once per environment.
+            const current = form.getValues("environmentSettings") || {};
             form.setValue("environmentSettings", {
-              ...environmentSettings,
-              [env.id]: { ...environmentSettings[env.id], enabled: on },
+              ...current,
+              [env.id]: { ...current[env.id], enabled: on },
             });
           }}
         />
-      </div>
-    </Modal>
+      </Flex>
+    </ModalStandard>
   );
 };
 

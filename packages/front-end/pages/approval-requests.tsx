@@ -30,6 +30,7 @@ import LoadingOverlay from "@/components/LoadingOverlay";
 import Callout from "@/ui/Callout";
 import { useUser } from "@/services/UserContext";
 import EventUser from "@/components/Avatar/EventUser";
+import StatusDot from "@/components/Experiment/StatusDot";
 import Pagination from "@/ui/Pagination";
 import { DocLink } from "@/components/DocLink";
 import {
@@ -41,7 +42,10 @@ import {
   FilterDropdown,
   useSearchFiltersBase,
 } from "@/components/Search/SearchFilters";
-import { buildSavedGroupRevisionUrl } from "@/components/Revision/revisionUtils";
+import {
+  buildSavedGroupRevisionUrl,
+  buildSDKConnectionRevisionUrl,
+} from "@/components/Revision/revisionUtils";
 import { useRevisions } from "@/hooks/useRevisions";
 import useApi from "@/hooks/useApi";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
@@ -114,6 +118,7 @@ function getEntityTypeLabel(entityType: string): string {
     "saved-group": "Saved Group",
     constant: "Constant",
     feature: "Feature",
+    "sdk-connection": "SDK Connection",
   };
   return labels[entityType] || entityType;
 }
@@ -138,22 +143,6 @@ const STATUS_LABEL: Record<RevisionStatus, string> = {
   discarded: "Discarded",
 };
 
-function StatusDot({ color }: { color: string }) {
-  return (
-    <span
-      aria-hidden
-      style={{
-        display: "inline-block",
-        width: 8,
-        height: 8,
-        borderRadius: 8,
-        backgroundColor: color,
-        flexShrink: 0,
-      }}
-    />
-  );
-}
-
 function renderApprovalStatus(status: RevisionStatus) {
   const label = STATUS_LABEL[status] ?? status;
   if (status === "discarded") {
@@ -169,7 +158,7 @@ function renderApprovalStatus(status: RevisionStatus) {
   }
   return (
     <Flex gap="2" align="center">
-      <StatusDot color={dot} />
+      <StatusDot color={dot} aria-hidden />
       {label}
     </Flex>
   );
@@ -179,20 +168,29 @@ function revisionToRow(revision: Revision): ApprovalRow {
   const entityName =
     revision.target.type === "saved-group"
       ? revision.target.snapshot?.groupName || revision.target.id
-      : revision.target.id;
+      : revision.target.type === "sdk-connection"
+        ? revision.target.snapshot?.sdkConnection?.name || revision.target.id
+        : revision.target.id;
 
-  // Saved Groups carry `projects[]`; Configs and Constants a scalar `project`.
+  // Saved Groups carry `projects[]`; Configs and Constants a scalar `project`;
+  // SDK connections nest theirs under the composite snapshot's `sdkConnection`.
   // Reading only the array left the scalar entities with no project, so a
   // project-filtered "needs my review" view dropped them entirely.
   const snapshot = revision.target.snapshot as
-    | { projects?: string[]; project?: string }
+    | {
+        projects?: string[];
+        project?: string;
+        sdkConnection?: { projects?: string[] };
+      }
     | undefined;
   const projects =
     revision.target.type === "saved-group"
       ? (snapshot?.projects ?? [])
-      : snapshot?.project
-        ? [snapshot.project]
-        : [];
+      : revision.target.type === "sdk-connection"
+        ? (snapshot?.sdkConnection?.projects ?? [])
+        : snapshot?.project
+          ? [snapshot.project]
+          : [];
 
   return {
     id: revision.id,
@@ -216,6 +214,9 @@ function revisionToRow(revision: Revision): ApprovalRow {
 function buildRevisionUrl(revision: Revision): string {
   if (revision.target.type === "saved-group") {
     return buildSavedGroupRevisionUrl(revision.target.id, revision);
+  }
+  if (revision.target.type === "sdk-connection") {
+    return buildSDKConnectionRevisionUrl(revision.target.id, revision);
   }
   const key = getRevisionKey(revision.target.type);
   const base = `/${key ?? revision.target.type}/${revision.target.id}`;
@@ -424,6 +425,13 @@ const ApprovalRequests: FC = () => {
           NO_ENVIRONMENT_BINDING,
         );
       }
+      if (row.entityType === "sdk-connection") {
+        // The row has no environment; "" checks against any environment.
+        return permissionsUtil.canUpdateSDKConnection(
+          { projects: row.projects, environment: "" },
+          { projects: row.projects, environment: "" },
+        );
+      }
       return false;
     },
     [permissionsUtil],
@@ -565,7 +573,7 @@ const ApprovalRequests: FC = () => {
 
   if (!hasFeature) {
     return (
-      <Box p="4" pr="7" width="100%" maxWidth="1340px" mx="auto">
+      <Box width="100%">
         <Callout status="info">
           Approval flows require an Enterprise plan.
         </Callout>
@@ -578,7 +586,7 @@ const ApprovalRequests: FC = () => {
   }
 
   return (
-    <Box p="4" pr="7" width="100%" maxWidth="1340px" mx="auto">
+    <Box width="100%">
       <Box mb="5">
         <Heading as="h1" size="lg" mb="2">
           Approval Requests

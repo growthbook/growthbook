@@ -1,3 +1,4 @@
+import { diffMergePatch } from "../src/util/deep-merge";
 import {
   setOwnValueProperty,
   removeOwnValueProperty,
@@ -28,6 +29,7 @@ import {
   findSiblingSchemaConflicts,
   findIncompatibleConfigValueKeys,
   resolveConfigChain,
+  resolveConfigMergeBase,
   selectScopedOverride,
   findScopedOverrideStructuralErrors,
   configPublishEnvironments,
@@ -41,7 +43,10 @@ import {
   ancestorCollisionWarnings,
   findOrphanedConfigValueKeys,
   computeConfigSchemaChangeImpact,
+  configChangeReachesDescendants,
+  configChangeReshapesFamily,
   ConfigFamilyMember,
+  ConfigSchemaChangeImpact,
   findUndeclaredInvariantRuleFields,
   undeclaredRuleFieldWarnings,
   getFeatureBaseConfigKey,
@@ -816,6 +821,19 @@ describe("findSiblingSchemaConflicts", () => {
       findSiblingSchemaConflicts({ parent: "b", extends: ["c"] }, m),
     ).toEqual([]);
   });
+
+  it("lets the base win over a field its own descendant also declares", () => {
+    const m = new Map([
+      ["root", { key: "root", schema: objSchema("note") }],
+      ["child", { key: "child", parent: "root", schema: objSchema("note") }],
+      ["side", { key: "side", schema: objSchema("note") }],
+    ]);
+    expect(findSiblingSchemaConflicts({ parent: "child" }, m)).toEqual([]);
+    // A separate branch declaring it still conflicts with the topmost owner.
+    expect(
+      findSiblingSchemaConflicts({ parent: "child", extends: ["side"] }, m),
+    ).toEqual([{ key: "note", owners: ["root", "side"] }]);
+  });
 });
 
 describe("findIncompatibleConfigValueKeys", () => {
@@ -913,6 +931,24 @@ describe("resolveConfigChain — value merge precedence", () => {
     expect(byKey.get("c")!.source).toBe("leaf");
   });
 
+  it("puts a node's layer over its ancestors and under its own keys", () => {
+    const { fields } = resolveConfigChain(
+      [
+        { key: "base", value: JSON.stringify({ a: 1, b: { x: 1, y: 1 } }) },
+        { key: "child", value: JSON.stringify({ b: { y: 2 }, c: 3 }) },
+        { key: "leaf", value: JSON.stringify({ d: 4 }) },
+      ],
+      (node) => (node.key === "child" ? { a: 2, b: { x: 9 }, c: 0 } : null),
+    );
+    expect(Object.fromEntries(fields.map((f) => [f.key, f.value]))).toEqual({
+      a: 2,
+      b: { x: 9, y: 2 },
+      c: 3,
+      d: 4,
+    });
+    expect(fields.find((f) => f.key === "a")!.source).toBe("child");
+  });
+
   it("ignores the $extends merge directive when collecting values", () => {
     const byKey = valueByKey([
       {
@@ -1005,6 +1041,41 @@ describe("resolveConfigChain — value merge precedence", () => {
     expect(byKey.get("b")!.source).toBe("theme");
     expect(byKey.get("c")!.value).toBe(3);
     expect(byKey.get("c")!.source).toBe("leaf");
+  });
+});
+
+describe("resolveConfigMergeBase", () => {
+  const chain = [
+    { key: "root", value: JSON.stringify({ retry: { attempts: 3 } }) },
+    { key: "parent", value: JSON.stringify({ $extends: ["@const:p"] }) },
+    {
+      key: "child",
+      value: JSON.stringify({
+        $extends: ["@const:c"],
+        retry: { delay: 1 },
+        own: true,
+      }),
+    },
+  ];
+  const layers: Record<string, Record<string, unknown>> = {
+    parent: { retry: { attempts: 5 } },
+    child: { region: "eu" },
+  };
+
+  it("resolves beneath the Config's own keys, with every Constant layer", () => {
+    const base = resolveConfigMergeBase(
+      chain,
+      "child",
+      (node) => layers[node.key] ?? null,
+    );
+    expect(base.map((f) => [f.key, f.value, f.source])).toEqual([
+      ["retry", { attempts: 5 }, "parent"],
+      ["region", "eu", "child"],
+    ]);
+    // An entered value the layer overrides is kept, not read as inherited.
+    expect(
+      diffMergePatch(base[0].value, { attempts: 3, delay: 2 }).patch,
+    ).toEqual({ attempts: 3, delay: 2 });
   });
 });
 
@@ -1857,6 +1928,22 @@ describe("findOrphanedConfigValueKeys", () => {
   });
 });
 
+describe("Config change predicates", () => {
+  it.each([
+    [{ schema: null }, true, true],
+    [{ parent: "" }, true, true],
+    [{ extends: [] }, true, true],
+    [{ extensible: false }, false, true],
+    [{ value: "{}", name: "x" }, false, false],
+  ])(
+    "%j reshapes: %s, reaches descendants: %s",
+    (changes, reshapes, reaches) => {
+      expect(configChangeReshapesFamily(changes)).toBe(reshapes);
+      expect(configChangeReachesDescendants(changes)).toBe(reaches);
+    },
+  );
+});
+
 describe("computeConfigSchemaChangeImpact", () => {
   const optInt = (key: string): SchemaField => ({
     key,
@@ -1905,6 +1992,7 @@ describe("computeConfigSchemaChangeImpact", () => {
         newlyIncompatibleKeys: [],
         conflictingStripKeys: [],
         invariantRefs: [],
+        disallowedKeys: [],
       },
     ]);
   });
@@ -1928,6 +2016,7 @@ describe("computeConfigSchemaChangeImpact", () => {
         newlyIncompatibleKeys: ["b"],
         conflictingStripKeys: [],
         invariantRefs: [],
+        disallowedKeys: [],
       },
     ]);
   });
@@ -1950,6 +2039,7 @@ describe("computeConfigSchemaChangeImpact", () => {
         newlyIncompatibleKeys: [],
         conflictingStripKeys: ["c"],
         invariantRefs: [],
+        disallowedKeys: [],
       },
     ]);
   });
@@ -1992,6 +2082,7 @@ describe("computeConfigSchemaChangeImpact", () => {
         newlyIncompatibleKeys: [],
         conflictingStripKeys: [],
         invariantRefs: [{ name: "order", keys: ["a"] }],
+        disallowedKeys: [],
       },
     ]);
   });
@@ -2011,6 +2102,7 @@ describe("computeConfigSchemaChangeImpact", () => {
         newlyIncompatibleKeys: [],
         conflictingStripKeys: [],
         invariantRefs: [],
+        disallowedKeys: [],
       },
     ]);
   });
@@ -2030,6 +2122,7 @@ describe("computeConfigSchemaChangeImpact", () => {
         newlyIncompatibleKeys: [],
         conflictingStripKeys: [],
         invariantRefs: [],
+        disallowedKeys: [],
       },
     ]);
   });
@@ -2077,8 +2170,55 @@ describe("computeConfigSchemaChangeImpact", () => {
         newlyIncompatibleKeys: [],
         conflictingStripKeys: [],
         invariantRefs: [],
+        disallowedKeys: [],
       },
     ]);
+  });
+
+  it("reports undeclared keys once the family stops allowing extra fields", () => {
+    const before: ConfigFamilyMember[] = [
+      { key: "base", schema: schemaOf(optInt("a")) },
+      {
+        key: "child",
+        parent: "base",
+        value: '{"a":1,"extra":2,"ref":"@const:limit"}',
+      },
+      { key: "grandchild", parent: "child", value: '{"other":1}' },
+      // A composer's own spine decides its extra fields, so it isn't affected.
+      { key: "composer", extends: ["base"], value: '{"free":1}' },
+    ];
+    const closed = { ...before[0], extensible: false };
+    const disallowed = (impacts: ConfigSchemaChangeImpact[]) =>
+      impacts.map((i) => [i.configKey, i.disallowedKeys]);
+    expect(disallowed(impact("base", before, closed))).toEqual([
+      ["child", ["extra"]],
+      ["grandchild", ["other"]],
+    ]);
+    // Removing the whole schema orphans nothing, so its keys are reported here.
+    expect(
+      disallowed(impact("base", before, { ...closed, schema: undefined })),
+    ).toEqual([
+      ["child", ["a", "extra"]],
+      ["grandchild", ["other"]],
+    ]);
+    // A closed family losing its whole schema leaves declared keys disallowed.
+    const closedBefore = before.map((c) =>
+      c.key === "base" ? { ...c, extensible: false } : c,
+    );
+    expect(
+      disallowed(
+        impact("base", closedBefore, { ...closed, schema: undefined }),
+      ),
+    ).toEqual([["child", ["a"]]]);
+    // Already closed by the org default: nothing changes, so nothing to report.
+    expect(
+      computeConfigSchemaChangeImpact({
+        rootKey: "base",
+        before,
+        after: before.map((c) => (c.key === "base" ? closed : c)),
+        extensibleDefault: false,
+      }),
+    ).toEqual([]);
   });
 });
 

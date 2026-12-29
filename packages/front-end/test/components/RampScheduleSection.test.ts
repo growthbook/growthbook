@@ -271,6 +271,53 @@ describe("findMatchingTemplate", () => {
     // differentState matches tmpl2, not tmpl1
     expect(findMatchingTemplate(differentState, [tmpl1, tmpl2])).toBe("tmpl_2");
   });
+
+  it("matches a stored template whose steps carry empty hold conditions", () => {
+    const state = freshState();
+    const payload = buildTemplatePayload(state);
+    const template = makeTemplate(state, {
+      steps: payload.steps.map((s) => ({ ...s, holdConditions: {} })),
+    });
+    expect(findMatchingTemplate(state, [template])).toBe("tmpl_1");
+  });
+
+  it("matches a per-rule template only while the rule uses the pair it resolves", () => {
+    const base = freshState();
+    const state: RampSectionState = {
+      ...base,
+      steps: base.steps.map((s) => ({ ...s, monitored: true })),
+      monitoring: {
+        ...base.monitoring,
+        datasourceId: "ds_1",
+        exposureQueryId: "eq_user",
+        exposureQueryIdentifierType: "user_id",
+        guardrailMetricIds: ["met_1"],
+      },
+    };
+    const payload = buildTemplatePayload(state);
+    expect(payload.monitoringConfig).toBeTruthy();
+    const template = makeTemplate(state, {
+      monitoringConfig: {
+        ...payload.monitoringConfig!,
+        identifierFromHashAttribute: true,
+      },
+    });
+    const resolvesTo =
+      (exposureQueryId: string, exposureQueryIdentifierType: string) => () => ({
+        exposureQueryId,
+        exposureQueryIdentifierType,
+      });
+    expect(
+      findMatchingTemplate(state, [template], resolvesTo("eq_user", "user_id")),
+    ).toBe("tmpl_1");
+    expect(
+      findMatchingTemplate(
+        state,
+        [template],
+        resolvesTo("eq_anon", "anonymous_id"),
+      ),
+    ).toBe("");
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -405,7 +452,7 @@ describe("templateToSectionState", () => {
 // ---------------------------------------------------------------------------
 // These two functions are the single source of truth for the UI ↔ backend
 // coverage translation. The conversion must be:
-//   UI value (integer 1–50 for monitored, 1–100 for unmonitored)
+//   UI value (up to 50 for monitored, 100 for unmonitored; fractions allowed)
 //   → backend fraction: ui / 100  (same formula for both modes)
 //   → payload ranges: [[0, c), [c, 2c)] with c = backend fraction
 //
@@ -477,7 +524,7 @@ describe("reconstructUIPatch — backend→UI coverage conversion", () => {
   });
 
   it("round-trips: buildPatch then reconstructUIPatch returns the original UI value", () => {
-    for (const uiInput of [1, 10, 25, 40, 50]) {
+    for (const uiInput of [0.02, 1, 10, 12.5, 25, 40, 50]) {
       const backend = buildPatch({ coverage: uiInput }, "r");
       const restored = reconstructUIPatch({
         ruleId: "r",
@@ -488,7 +535,7 @@ describe("reconstructUIPatch — backend→UI coverage conversion", () => {
   });
 
   it("round-trips for unmonitored steps", () => {
-    for (const uiInput of [1, 25, 50, 75, 100]) {
+    for (const uiInput of [0.0001, 1, 25, 50, 75, 99.9, 100]) {
       const backend = buildPatch({ coverage: uiInput }, "r");
       const restored = reconstructUIPatch({
         ruleId: "r",

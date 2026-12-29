@@ -1,7 +1,11 @@
-import { subWeeks } from "date-fns";
+import { subMonths, subWeeks } from "date-fns";
 import cloneDeep from "lodash/cloneDeep";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
-import { FeatureInterface, ExperimentRefRule } from "shared/types/feature";
+import {
+  FeatureInterface,
+  ExperimentRefRule,
+  FeatureRule,
+} from "shared/types/feature";
 
 import {
   isFeatureStale,
@@ -152,10 +156,11 @@ describe("isFeatureStale", () => {
       });
     });
     describe("and has not been updated within past two weeks", () => {
-      it("is not stale (no active environments to evaluate)", () => {
+      it("is stale", () => {
         feature.dateUpdated = subWeeks(new Date(), 3);
         expect(testStale({ feature })).toMatchObject({
-          stale: false,
+          stale: true,
+          reason: "toggled-off",
         });
       });
     });
@@ -358,6 +363,34 @@ describe("isFeatureStale", () => {
               stale: true,
               reason: "rules-one-sided",
             });
+          });
+        });
+      });
+
+      describe("and one has no coverage stored", () => {
+        it("treats it as 100% and is stale", () => {
+          feature.environmentSettings = {
+            development: {
+              enabled: true,
+              rules: [
+                {
+                  coverage: null,
+                  enabled: true,
+                  hashAttribute: "id",
+                  value: "2",
+                  description: "",
+                  id: "fr_1xx71305loywqomm",
+                  type: "rollout",
+                } as unknown as FeatureRule,
+              ],
+            },
+            staging: { enabled: false, rules: [] },
+            production: { enabled: false, rules: [] },
+          };
+          feature.dateUpdated = subWeeks(new Date(), 3);
+          expect(testStale({ feature })).toMatchObject({
+            stale: true,
+            reason: "rules-one-sided",
           });
         });
       });
@@ -1345,6 +1378,50 @@ describe("isFeatureStale", () => {
         });
       });
     });
+
+    describe("and the dependent has an active draft", () => {
+      it("is not stale", () => {
+        feature.dateUpdated = subWeeks(new Date(), 3);
+        features[1].dateUpdated = subWeeks(new Date(), 3);
+        features[1].environmentSettings = {
+          production: { enabled: false, rules: [] },
+        };
+        expect(
+          testStale({
+            feature,
+            features,
+            draftDates: new Map([["dependent", subWeeks(new Date(), 1)]]),
+          }),
+        ).toMatchObject({ stale: false, reason: "has-dependents" });
+      });
+    });
+
+    describe("and a stale dependent is reached by two paths", () => {
+      it("is stale", () => {
+        const dependsOn = (
+          id: string,
+          prereqs: string[],
+        ): FeatureInterface => ({
+          ...cloneDeep(feature),
+          id,
+          prerequisites: prereqs.map((p) => ({ id: p, condition: "{}" })),
+        });
+        const graph = [
+          feature,
+          dependsOn("b", ["feature-123"]),
+          dependsOn("c", ["feature-123"]),
+          dependsOn("d", ["b", "c"]),
+        ];
+        graph.forEach((f) => {
+          f.dateUpdated = subWeeks(new Date(), 3);
+          f.environmentSettings = { production: { enabled: true, rules: [] } };
+        });
+        expect(testStale({ feature, features: graph })).toMatchObject({
+          stale: true,
+          reason: "no-rules",
+        });
+      });
+    });
   });
 
   describe("envResults per-environment staleness", () => {
@@ -1365,6 +1442,15 @@ describe("isFeatureStale", () => {
       expect(result.envResults).toMatchObject({
         staging: { stale: true, reason: "toggled-off" },
       });
+    });
+
+    it("reports an abandoned draft on a flag disabled everywhere", () => {
+      feature.environmentSettings = {
+        prod: { enabled: false, rules: [] },
+      };
+      expect(
+        testStale({ feature, mostRecentDraftDate: subMonths(new Date(), 2) }),
+      ).toMatchObject({ stale: true, reason: "abandoned-draft" });
     });
 
     it("sets evaluatesTo to defaultValue for no-rules envs", () => {

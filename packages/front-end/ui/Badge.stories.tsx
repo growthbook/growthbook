@@ -1,5 +1,6 @@
 import { Flex, Text } from "@radix-ui/themes";
 import Badge from "./Badge";
+import Tooltip from "./Tooltip";
 
 export default function BadgeStories() {
   return (
@@ -33,6 +34,44 @@ export default function BadgeStories() {
               <Badge variant={variant} size="lg" label="lg" />
             </Flex>
           ))}
+        </Flex>
+      </Flex>
+
+      <Flex direction="column" gap="2">
+        <Text size="2" weight="bold">
+          Round
+        </Text>
+        <Text size="1" style={{ color: "var(--gray-9)" }}>
+          A round badge is at least as wide as it is tall, so a count is a
+          circle.
+        </Text>
+        <Flex gap="2" align="center">
+          {(["xs", "sm", "md", "lg"] as const).map((size) => (
+            <Badge
+              key={size}
+              radius="full"
+              color="gray"
+              size={size}
+              label="3"
+            />
+          ))}
+          <Badge radius="full" color="gray" label="12" />
+          <Badge radius="full" color="gray" label="Draft" />
+        </Flex>
+      </Flex>
+
+      <Flex direction="column" gap="2">
+        <Text size="2" weight="bold">
+          Tooltip trigger
+        </Text>
+        <Text size="1" style={{ color: "var(--gray-9)" }}>
+          Set tabIndex=0 only when the tooltip holds text that isn&apos;t on
+          screen, so keyboard users can open it.
+        </Text>
+        <Flex gap="2" align="center">
+          <Tooltip content="Default dashboard for Checkout, Search">
+            <Badge label="Default for 2 Projects" tabIndex={0} />
+          </Tooltip>
         </Flex>
       </Flex>
     </Flex>

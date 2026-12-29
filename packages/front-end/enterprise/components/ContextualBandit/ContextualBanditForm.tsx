@@ -38,8 +38,8 @@ import { useDemoDataSourceProject } from "@/hooks/useDemoDataSourceProject";
 import { useIncrementer } from "@/hooks/useIncrementer";
 import { useUser } from "@/services/UserContext";
 import TagsInput from "@/components/Tags/TagsInput";
-import Page from "@/components/Modal/Page";
-import PagedModal from "@/components/Modal/PagedModal";
+import ModalPaged from "@/ui/Modal/Patterns/ModalPaged";
+import { DocHeaderIcon } from "@/components/DocLink";
 import Field from "@/components/Forms/Field";
 import SelectField, {
   GroupedValue,
@@ -73,32 +73,28 @@ type ContextualBanditFormValues = Partial<ExperimentInterfaceStringDates> &
   };
 
 export type ContextualBanditFormProps = {
-  initialStep?: number;
   initialValue?: ContextualBanditFormValues;
   initialNumVariations?: number;
   duplicate?: boolean;
   source: string;
   onClose?: () => void;
   onCreate?: (id: string) => void;
-  inline?: boolean;
   isNewExperiment?: boolean;
 };
 
 const ContextualBanditForm: FC<ContextualBanditFormProps> = ({
-  initialStep = 0,
   initialValue = {},
   initialNumVariations = 2,
   onClose,
   onCreate = null,
   duplicate,
   source,
-  inline,
   isNewExperiment,
 }) => {
   const { organization, hasCommercialFeature } = useUser();
 
   const router = useRouter();
-  const [step, setStep] = useState(initialStep || 0);
+  const [page, setPage] = useState("overview");
   const [allowDuplicateTrackingKey, setAllowDuplicateTrackingKey] =
     useState(false);
 
@@ -115,7 +111,6 @@ const ContextualBanditForm: FC<ContextualBanditFormProps> = ({
   const [prerequisiteTargetingSdkIssues] = useState(false);
   const [disableBanditConversionWindow, setDisableBanditConversionWindow] =
     useState(false);
-  const canSubmit = !prerequisiteTargetingSdkIssues;
 
   const settings = useOrgSettings();
   const { settings: scopedSettings } = getScopedSettings({
@@ -260,7 +255,7 @@ const ContextualBanditForm: FC<ContextualBanditFormProps> = ({
   const onSubmit = form.handleSubmit(async (rawValue) => {
     const value = { ...rawValue, name: rawValue.name?.trim() };
     if ((value.name?.length ?? 0) < 1) {
-      setStep(0);
+      setPage("overview");
       throw new Error("Name must not be empty");
     }
 
@@ -307,7 +302,7 @@ const ContextualBanditForm: FC<ContextualBanditFormProps> = ({
       (q) => q.id === data.exposureQueryId,
     );
     if (!selectedCbQuery) {
-      setStep(1);
+      setPage("data");
       throw new Error(
         "Select a Contextual Bandit query for this data source. If none exist yet, create one first.",
       );
@@ -318,7 +313,7 @@ const ContextualBanditForm: FC<ContextualBanditFormProps> = ({
     }
     const decisionMetric = getExperimentMetricById(data.decisionMetric);
     if (decisionMetric?.datasource !== data.datasource) {
-      setStep(1);
+      setPage("data");
       throw new Error(
         "The decision metric must belong to the selected data source",
       );
@@ -346,7 +341,7 @@ const ContextualBanditForm: FC<ContextualBanditFormProps> = ({
       effectiveConversionWindowHours != null &&
       cadenceHours < effectiveConversionWindowHours * 10
     ) {
-      setStep(1);
+      setPage("data");
       throw new Error(
         "The decision metric conversion window must be at most 10% of the update cadence. Decrease the conversion window or increase the cadence.",
       );
@@ -387,7 +382,7 @@ const ContextualBanditForm: FC<ContextualBanditFormProps> = ({
       (a) => eligibleAttributes.includes(a),
     );
     if (submitContextualAttributes.length === 0) {
-      setStep(1);
+      setPage("data");
       throw new Error(
         "Select at least one contextual attribute for this Contextual Bandit.",
       );
@@ -481,172 +476,187 @@ const ContextualBanditForm: FC<ContextualBanditFormProps> = ({
 
   const { currentProjectIsDemo } = useDemoDataSourceProject();
 
+  const isNewFlow = !!(isNewExperiment || duplicate);
+  const projectBlocked = !hasProjectPermission
+    ? !selectedProject && availableProjects.length > 0
+      ? "Select a Project to continue"
+      : "You don't have permission to create experiments"
+    : false;
+
   return (
     <FormProvider {...form}>
-      <PagedModal
+      <ModalPaged
+        open={true}
         trackingEventModalType={trackingEventModalType}
         trackingEventModalSource={source}
-        header={header}
-        close={onClose}
-        docSection="experimentConfiguration"
-        submit={onSubmit}
-        cta={"Save"}
-        ctaEnabled={canSubmit && hasProjectPermission}
-        disabledMessage={
-          !hasProjectPermission
-            ? !selectedProject && availableProjects.length > 0
-              ? "Select a project to continue."
-              : "You don't have permission to create experiments."
-            : undefined
+        header={
+          <>
+            {header}
+            <DocHeaderIcon docSection="experimentConfiguration" />
+          </>
         }
-        closeCta="Cancel"
-        showHeaderCloseButton={false}
+        close={() => onClose?.()}
+        submit={onSubmit}
         size="lg"
-        step={step}
-        setStep={setStep}
-        inline={inline}
-        backButton={true}
-      >
-        <Page display="Overview">
-          <div className="px-2">
-            {currentProjectIsDemo && (
-              <Callout status="warning" mb="3">
-                You are creating an experiment in the Sample Data Project.
-              </Callout>
-            )}
+        page={page}
+        setPage={setPage}
+        pages={[
+          {
+            id: "overview",
+            label: "Overview",
+            blocked: isNewFlow ? false : projectBlocked,
+            content: (
+              <div className="px-2">
+                {currentProjectIsDemo && (
+                  <Callout status="warning" mb="3">
+                    You are creating an experiment in the Sample Data Project.
+                  </Callout>
+                )}
 
-            {projects.length >= 1 && !(isNewExperiment || duplicate) && (
-              <div className="form-group">
-                <label>Project</label>
-                <SelectField
-                  value={form.watch("project") ?? ""}
-                  onChange={(p) => {
-                    form.setValue("project", p);
+                {projects.length >= 1 && !(isNewExperiment || duplicate) && (
+                  <div className="form-group">
+                    <label>Project</label>
+                    <SelectField
+                      value={form.watch("project") ?? ""}
+                      onChange={(p) => {
+                        form.setValue("project", p);
+                      }}
+                      name="project"
+                      initialOption={
+                        allowAllProjects ? "All Projects" : undefined
+                      }
+                      options={availableProjects}
+                    />
+                  </div>
+                )}
+
+                <Field
+                  label="Name"
+                  required
+                  minLength={2}
+                  {...nameFieldHandlers}
+                  onChange={async (e) => {
+                    nameFieldHandlers.onChange(e);
+
+                    if (!isNewExperiment) return;
+                    const val = e?.target?.value ?? form.watch("name");
+                    if (!val) {
+                      form.setValue("trackingKey", "");
+                      return;
+                    }
+                    const trackingKey = await generateTrackingKey(
+                      { name: val },
+                      async (key: string) =>
+                        (experiments.find((exp) => exp.trackingKey === key) as
+                          | ExperimentInterfaceStringDates
+                          | undefined) ?? null,
+                    );
+                    form.setValue("trackingKey", trackingKey);
                   }}
-                  name="project"
-                  initialOption={allowAllProjects ? "All Projects" : undefined}
-                  options={availableProjects}
                 />
+
+                <Separator size="4" my="5" />
+                {(isNewExperiment || duplicate) && (
+                  <>
+                    <ContextualBanditAssignmentAttributeSelect
+                      project={project}
+                    />
+
+                    <FeatureVariationsInput
+                      simple={true}
+                      hideCoverage={true}
+                      label={null}
+                      valueType="string"
+                      coverageLabel="Traffic included in this Bandit"
+                      coverageTooltip="Users not included in the Bandit will skip this experiment"
+                      coverage={form.watch("coverage") ?? 1}
+                      setCoverage={(coverage) =>
+                        form.setValue("coverage", coverage)
+                      }
+                      setWeight={setVariationWeight}
+                      variations={variationsForInput}
+                      setVariations={setCombinedVariations}
+                    />
+                  </>
+                )}
+
+                {!(isNewExperiment || duplicate) && (
+                  <div className="form-group">
+                    <label>Tags</label>
+                    <TagsInput
+                      value={form.watch("tags") ?? []}
+                      onChange={(tags) => form.setValue("tags", tags)}
+                    />
+                  </div>
+                )}
+
+                {!isNewExperiment && (
+                  <>
+                    <SelectField
+                      label="Status"
+                      options={[
+                        { label: "draft", value: "draft" },
+                        { label: "running", value: "running" },
+                        { label: "stopped", value: "stopped" },
+                      ]}
+                      onChange={(v) => {
+                        const s = v as ExperimentStatus;
+                        form.setValue("status", s);
+                      }}
+                      value={form.watch("status") ?? ""}
+                      sort={false}
+                    />
+                    {status !== "draft" && (
+                      <DatePicker
+                        label="Start time"
+                        timeZone="utc"
+                        date={form.watch("dateStarted")}
+                        setDate={(v) => {
+                          form.setValue(
+                            "dateStarted",
+                            v ? v.toISOString() : "",
+                          );
+                        }}
+                        scheduleEndDate={form.watch("dateEnded")}
+                        disableAfter={form.watch("dateEnded") || undefined}
+                      />
+                    )}
+                    {status === "stopped" && (
+                      <DatePicker
+                        label="End time"
+                        timeZone="utc"
+                        date={form.watch("dateEnded")}
+                        setDate={(v) => {
+                          form.setValue("dateEnded", v ? v.toISOString() : "");
+                        }}
+                        scheduleStartDate={form.watch("dateStarted")}
+                        disableBefore={form.watch("dateStarted") || undefined}
+                      />
+                    )}
+                  </>
+                )}
               </div>
-            )}
-
-            <Field
-              label="Name"
-              required
-              minLength={2}
-              {...nameFieldHandlers}
-              onChange={async (e) => {
-                nameFieldHandlers.onChange(e);
-
-                if (!isNewExperiment) return;
-                const val = e?.target?.value ?? form.watch("name");
-                if (!val) {
-                  form.setValue("trackingKey", "");
-                  return;
-                }
-                const trackingKey = await generateTrackingKey(
-                  { name: val },
-                  async (key: string) =>
-                    (experiments.find((exp) => exp.trackingKey === key) as
-                      | ExperimentInterfaceStringDates
-                      | undefined) ?? null,
-                );
-                form.setValue("trackingKey", trackingKey);
-              }}
-            />
-
-            <Separator size="4" my="5" />
-            {(isNewExperiment || duplicate) && (
-              <>
-                <ContextualBanditAssignmentAttributeSelect project={project} />
-
-                <FeatureVariationsInput
-                  simple={true}
-                  hideCoverage={true}
-                  label={null}
-                  valueType="string"
-                  coverageLabel="Traffic included in this Bandit"
-                  coverageTooltip="Users not included in the Bandit will skip this experiment"
-                  coverage={form.watch("coverage") ?? 1}
-                  setCoverage={(coverage) =>
-                    form.setValue("coverage", coverage)
+            ),
+          },
+          {
+            id: "data",
+            label: "Data",
+            hidden: !isNewFlow,
+            blocked: projectBlocked,
+            content: (
+              <div className="px-2">
+                <ContextualBanditAnalysisFields
+                  project={project}
+                  disableBanditConversionWindow={disableBanditConversionWindow}
+                  setDisableBanditConversionWindow={
+                    setDisableBanditConversionWindow
                   }
-                  setWeight={setVariationWeight}
-                  variations={variationsForInput}
-                  setVariations={setCombinedVariations}
-                />
-              </>
-            )}
-
-            {!(isNewExperiment || duplicate) && (
-              <div className="form-group">
-                <label>Tags</label>
-                <TagsInput
-                  value={form.watch("tags") ?? []}
-                  onChange={(tags) => form.setValue("tags", tags)}
                 />
               </div>
-            )}
-
-            {!isNewExperiment && (
-              <>
-                <SelectField
-                  label="Status"
-                  options={[
-                    { label: "draft", value: "draft" },
-                    { label: "running", value: "running" },
-                    { label: "stopped", value: "stopped" },
-                  ]}
-                  onChange={(v) => {
-                    const s = v as ExperimentStatus;
-                    form.setValue("status", s);
-                  }}
-                  value={form.watch("status") ?? ""}
-                  sort={false}
-                />
-                {status !== "draft" && (
-                  <DatePicker
-                    label="Start time"
-                    timeZone="utc"
-                    date={form.watch("dateStarted")}
-                    setDate={(v) => {
-                      form.setValue("dateStarted", v ? v.toISOString() : "");
-                    }}
-                    scheduleEndDate={form.watch("dateEnded")}
-                    disableAfter={form.watch("dateEnded") || undefined}
-                  />
-                )}
-                {status === "stopped" && (
-                  <DatePicker
-                    label="End time"
-                    timeZone="utc"
-                    date={form.watch("dateEnded")}
-                    setDate={(v) => {
-                      form.setValue("dateEnded", v ? v.toISOString() : "");
-                    }}
-                    scheduleStartDate={form.watch("dateStarted")}
-                    disableBefore={form.watch("dateStarted") || undefined}
-                  />
-                )}
-              </>
-            )}
-          </div>
-        </Page>
-
-        {(isNewExperiment || duplicate) && (
-          <Page display="Data">
-            <div className="px-2">
-              <ContextualBanditAnalysisFields
-                project={project}
-                disableBanditConversionWindow={disableBanditConversionWindow}
-                setDisableBanditConversionWindow={
-                  setDisableBanditConversionWindow
-                }
-              />
-            </div>
-          </Page>
-        )}
-      </PagedModal>
+            ),
+          },
+        ]}
+      />
     </FormProvider>
   );
 };

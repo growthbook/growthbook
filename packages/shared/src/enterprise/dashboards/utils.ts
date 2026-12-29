@@ -1,3 +1,4 @@
+import isEqual from "lodash/isEqual";
 import {
   DashboardBlockInterface,
   DashboardBlockData,
@@ -37,6 +38,7 @@ import {
 import { MetricGroupInterface } from "shared/types/metric-groups";
 import { DataSourceInterface } from "shared/types/datasource";
 import { isNumber, isString } from "../../util/types";
+import { canonicalizeDimensionId } from "../../experiments/dimension-ids";
 import { getSnapshotAnalysis, isManagedWarehouse } from "../../util";
 import {
   parseSliceQueryString,
@@ -45,6 +47,7 @@ import {
 } from "../../experiments/experiments";
 import { DataVizConfig } from "../../../validators";
 import { getInitialConfigByBlockType } from "../product-analytics/utils";
+import { resolveDateDimensions } from "../product-analytics/sql";
 
 export const differenceTypes = ["absolute", "relative", "scaled"] as const;
 
@@ -639,6 +642,10 @@ export function getDashboardExperimentFilterApplicability(
  * this fingerprint instead of the whole config so unrelated fields (or future
  * server-side normalization of other fields) can't produce a spurious
  * "controls changed" state.
+ *
+ * Granularity is resolved against the config's own range, the way the cache
+ * key resolves it, so `auto` matches the granularity it stands for. The date
+ * range stays raw so a relative range doesn't go stale from one day to the next.
  */
 export function getExplorationDateControlFingerprint(config: {
   dateRange: ExplorationDateRange;
@@ -650,7 +657,7 @@ export function getExplorationDateControlFingerprint(config: {
   dateRange: ExplorationDateRange;
   dateGranularity: DateGranularity | null;
 } {
-  const dateDimension = config.dimensions.find(
+  const dateDimension = resolveDateDimensions(config).find(
     (dimension) => dimension.dimensionType === "date",
   );
   return {
@@ -803,7 +810,12 @@ export function snapshotSatisfiesBlock(
   const blockSettings = getBlockSnapshotSettings(block);
   // If snapshot does have a dimension, must match block dimension
   if (snapshot.dimension) {
-    return snapshot.dimension === blockSettings.dimensionId;
+    // A block saved before combo ids were sorted keeps its unsorted id
+    return (
+      !!blockSettings.dimensionId &&
+      canonicalizeDimensionId(snapshot.dimension) ===
+        canonicalizeDimensionId(blockSettings.dimensionId)
+    );
   }
   if (!blockSettings.dimensionId) return true;
   // If snapshot doesn't have a dimension, check whether the requested dimension is precomputed
@@ -826,7 +838,20 @@ export function getBlockSnapshotAnalysis<
     block,
     defaultAnalysis.settings,
   );
-  return getSnapshotAnalysis(snapshot, blockAnalysisSettings);
+  // Compared with combo ids sorted: a block saved before they were sorted
+  // names its dimensions in the other order than the analysis does
+  const withSortedDimensions = (
+    settings: ExperimentSnapshotAnalysisSettings,
+  ) => ({
+    ...settings,
+    dimensions: settings.dimensions.map(canonicalizeDimensionId),
+  });
+  const blockSettings = withSortedDimensions(blockAnalysisSettings);
+  return (
+    snapshot.analyses.find((a) =>
+      isEqual(withSortedDimensions(a.settings), blockSettings),
+    ) ?? null
+  );
 }
 
 type CreateBlock<T extends DashboardBlockInterface> = (args: {
@@ -1201,17 +1226,30 @@ const DASHBOARD_PAGE_RE = /^\/product-analytics\/dashboards\/([^/?#]+)/;
 // The agent dispatcher accepts `/dashboards`, `/v1/dashboards`, `/api/v1/dashboards`.
 const DASHBOARD_API_RE =
   /^(?:\/api)?(?:\/v[12])?\/dashboards(?:\/([^/?#]+))?\/?$/;
+const DASHBOARD_DRAFT_API_RE =
+  /^(?:\/api)?(?:\/v[12])?\/dashboards\/([^/?#]+)\/draft(\/blocks(?:\/[^/?#]+)?|\/publish)?\/?$/;
 
 /** The dashboard a page path is showing, or null. */
 export function dashboardIdFromPagePath(path: string): string | null {
   return path.match(DASHBOARD_PAGE_RE)?.[1] ?? null;
 }
 
-/** `null` when the path isn't a dashboards route; `id: null` for the collection itself. */
+/**
+ * `null` when the path isn't a dashboards route; `id: null` for the collection itself.
+ * `draft` is set on a draft route: "edit" for its content, "publish" for the call that makes it live.
+ */
 export function parseDashboardApiPath(
   path: string,
-): { id: string | null } | null {
-  const match = path.split("?")[0].match(DASHBOARD_API_RE);
+): { id: string | null; draft?: "edit" | "publish" } | null {
+  const bare = path.split("?")[0];
+  const draft = bare.match(DASHBOARD_DRAFT_API_RE);
+  if (draft) {
+    return {
+      id: draft[1],
+      draft: draft[2] === "/publish" ? "publish" : "edit",
+    };
+  }
+  const match = bare.match(DASHBOARD_API_RE);
   return match ? { id: match[1] ?? null } : null;
 }
 
@@ -1233,8 +1271,13 @@ export function offScreenDashboardWriteRejection({
   path: string;
   currentPage?: string | null;
 }): string | undefined {
-  if (!DASHBOARD_WRITE_METHODS.has(method.toUpperCase())) return undefined;
-  const target = parseDashboardApiPath(path)?.id;
+  const route = parseDashboardApiPath(path);
+  const verb = method.toUpperCase();
+  // Any write to a draft changes that dashboard, POSTs included.
+  const isWrite = route?.draft
+    ? verb !== "GET"
+    : DASHBOARD_WRITE_METHODS.has(verb);
+  const target = isWrite ? route?.id : null;
   if (!target) return undefined;
 
   const onScreen = currentPage ? dashboardIdFromPagePath(currentPage) : null;

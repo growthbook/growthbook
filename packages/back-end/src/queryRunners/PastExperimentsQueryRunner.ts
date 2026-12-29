@@ -2,6 +2,7 @@ import { getValidDate } from "shared/dates";
 import {
   getExposureQueryIdentifierTypes,
   getPastExperimentQueryName,
+  isQaTrackingKey,
 } from "shared/util";
 import { ExposureQuery } from "shared/types/datasource";
 import {
@@ -21,7 +22,8 @@ import {
   getPastExperimentsById,
   updatePastExperiments,
 } from "back-end/src/models/PastExperimentsModel";
-import { QueryRunner, QueryMap } from "./QueryRunner";
+import { QueryRunner } from "./QueryRunner";
+import { QueryMap } from "./QueryExecutor";
 
 export type PastExperimentsAnalysis = Required<
   Pick<PastExperimentsInterface, "experiments" | "exposureQueryRuns">
@@ -177,6 +179,10 @@ function getMergeReadyWeights(exp: PastExperiment): number[] {
   // Stored weights are normalized fractions (e.g. [0.5, 0.5]) after each run.
   // Convert those back to count-space before merging in new user counts.
   if (!exp.weights?.length) return [];
+  // Rounded weights would lose the real counts.
+  if (exp.observedWeights?.length === exp.weights.length) {
+    return exp.observedWeights.map((w) => w * exp.users);
+  }
   const maxWeight = Math.max(...exp.weights);
   if (maxWeight <= 1) {
     return exp.weights.map((w) => w * exp.users);
@@ -195,14 +201,20 @@ function aggregatePastExperiments(
     identifierType: string | undefined,
   ) => `${trackingKey}::${exposureQueryId}::${identifierType ?? ""}`;
 
+  // Rows whose earlier counts were rebuilt from rounded weights. Their
+  // observed split is unknown until a full refresh recounts them.
+  const roundedBase = new Set<string>();
   base.forEach((e) => {
     const key = getKey(e.trackingKey, e.exposureQueryId, e.identifierType);
     const mergeBase = cloneDeep(e);
     mergeBase.weights = getMergeReadyWeights(e);
+    if (e.observedWeights?.length !== e.weights?.length) roundedBase.add(key);
     experimentMap.set(key, mergeBase);
   });
 
   result.experiments.forEach((e) => {
+    // QA override traffic, not an experiment to import.
+    if (isQaTrackingKey(e.experiment_id)) return;
     const key = getKey(e.experiment_id, e.exposureQueryId, e.identifierType);
     let el = experimentMap.get(key);
     if (!el) {
@@ -253,8 +265,9 @@ function aggregatePastExperiments(
     1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 16, 20, 25, 30, 33, 40, 45, 50, 55,
     60, 67, 70, 75, 80, 85, 90, 95, 96, 97, 98, 99,
   ];
-  experimentMap.forEach((exp) => {
-    const totalWeight = exp.weights.reduce((sum, weight) => sum + weight, 0);
+  experimentMap.forEach((exp, key) => {
+    const counts = [...exp.weights];
+    const totalWeight = counts.reduce((sum, weight) => sum + weight, 0);
     exp.weights = exp.weights.map((w) => {
       // Map the observed percentage traffic to the closest reasonable number
       const p = Math.round((w / totalWeight) * 100);
@@ -285,6 +298,13 @@ function aggregatePastExperiments(
       exp.weights[0] += 100 - newTotalWeight;
     }
     exp.weights = exp.weights.map((w) => w / 100);
+
+    // Lets the UI flag a split the snap can't represent (e.g. 1.2/98.8).
+    if (totalWeight > 0 && !roundedBase.has(key)) {
+      exp.observedWeights = counts.map((c) => c / totalWeight);
+    } else {
+      delete exp.observedWeights;
+    }
   });
 
   return Array.from(experimentMap.values());

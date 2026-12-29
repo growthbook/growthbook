@@ -21,6 +21,7 @@ export default function ButtonStories() {
           size="legacy"
           value={size}
           options={[
+            { label: "extra small", value: "xs" },
             { label: "small", value: "sm" },
             { label: "medium", value: "md" },
             { label: "large", value: "lg" },
@@ -87,6 +88,22 @@ export default function ButtonStories() {
             <HelperText status="error">{buttonLoadError}</HelperText>
           )}
         </div>
+      </Flex>
+
+      <b>Wrapping label</b>
+      <Flex direction="row" gap="3" className="my-3" style={{ maxWidth: 220 }}>
+        <Button size={size} variant="outline" wrap>
+          A long label that wraps onto a second line
+        </Button>
+      </Flex>
+
+      <b>Truncated label</b>
+      <Flex direction="row" gap="3" className="my-3" style={{ maxWidth: 320 }}>
+        <Button size={size} variant="outline" truncate>
+          A long label that shrinks and is cut off to leave room for the next
+          button
+        </Button>
+        <Button size={size}>Update</Button>
       </Flex>
 
       <b>LinkButton</b>

@@ -22,6 +22,22 @@ export default function VariationLabelStories() {
 
       <Flex direction="column" gap="2">
         <Text size="2" weight="bold">
+          Weights
+        </Text>
+        <Flex direction="column" gap="2">
+          {(["regular", "medium", "semibold"] as const).map((weight) => (
+            <Flex key={weight} gap="2" align="center">
+              <Text size="1" style={{ width: 64, color: "var(--gray-9)" }}>
+                {weight}
+              </Text>
+              <VariationLabel number={1} name="Variation 1" weight={weight} />
+            </Flex>
+          ))}
+        </Flex>
+      </Flex>
+
+      <Flex direction="column" gap="2">
+        <Text size="2" weight="bold">
           Variations
         </Text>
         <Flex direction="column" gap="2">
@@ -34,7 +50,7 @@ export default function VariationLabelStories() {
 
       <Flex direction="column" gap="2">
         <Text size="2" weight="bold">
-          Truncation
+          Truncation (ellipsis; fadeOverflow)
         </Text>
         <Flex direction="column" gap="2">
           {(["sm", "md", "lg"] as const).map((size) => (
@@ -42,17 +58,21 @@ export default function VariationLabelStories() {
               <Text size="1" style={{ width: 64, color: "var(--gray-9)" }}>
                 {size}
               </Text>
-              <Box
-                width="120px"
-                p="2"
-                style={{ border: "1px solid var(--gray-6)" }}
-              >
-                <VariationLabel
-                  number={1}
-                  name="A very long variation name that should truncate"
-                  size={size}
-                />
-              </Box>
+              {[false, true].map((fadeOverflow) => (
+                <Box
+                  key={String(fadeOverflow)}
+                  width="120px"
+                  p="2"
+                  style={{ border: "1px solid var(--gray-6)" }}
+                >
+                  <VariationLabel
+                    number={1}
+                    name="A very long variation name that should truncate"
+                    size={size}
+                    fadeOverflow={fadeOverflow}
+                  />
+                </Box>
+              ))}
             </Flex>
           ))}
         </Flex>

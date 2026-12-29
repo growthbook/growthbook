@@ -1,6 +1,7 @@
 import { loadStaleGraph } from "back-end/src/services/featureStaleGraph";
 import { getFeaturesWithPrerequisitesOn } from "back-end/src/models/FeatureModel";
 import { getAllExperimentsForStaleGraph } from "back-end/src/models/ExperimentModel";
+import { getActiveDraftDates } from "back-end/src/models/FeatureRevisionModel";
 import type { ReqContext } from "back-end/types/request";
 
 jest.mock("back-end/src/models/FeatureModel", () => ({
@@ -8,6 +9,9 @@ jest.mock("back-end/src/models/FeatureModel", () => ({
 }));
 jest.mock("back-end/src/models/ExperimentModel", () => ({
   getAllExperimentsForStaleGraph: jest.fn(),
+}));
+jest.mock("back-end/src/models/FeatureRevisionModel", () => ({
+  getActiveDraftDates: jest.fn(async () => new Map()),
 }));
 jest.mock("back-end/src/services/organizations", () => ({
   getContextForAgendaJobByOrgObject: jest.fn(() => ({})),
@@ -63,6 +67,10 @@ describe("loadStaleGraph", () => {
         .mocked(getFeaturesWithPrerequisitesOn)
         .mock.calls.map(([, ids]) => ids),
     ).toEqual([["a"], ["b"], ["c"]]);
+    // Drafts for the whole graph, in one query alongside the experiments
+    expect(
+      jest.mocked(getActiveDraftDates).mock.calls.map(([, ids]) => ids),
+    ).toEqual([["a", "b", "c"]]);
   });
 
   it("queries once for a flag nothing depends on", async () => {

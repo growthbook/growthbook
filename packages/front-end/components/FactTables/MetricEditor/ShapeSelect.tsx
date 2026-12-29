@@ -1,3 +1,4 @@
+import { Box } from "@radix-ui/themes";
 import { FactTableDefinition } from "shared/types/fact-table";
 import { Select, SelectItem } from "@/ui/Select";
 import { availableShapes, RatioShape } from "./metricFormTranslation";
@@ -20,6 +21,7 @@ export default function ShapeSelect({
   factTable,
   hasCountDistinctHLL,
   label = "Shape",
+  width,
 }: {
   value: RatioShape;
   onChange: (shape: RatioShape) => void;
@@ -27,14 +29,17 @@ export default function ShapeSelect({
   factTable: FactTableDefinition | null;
   hasCountDistinctHLL: boolean;
   label?: string;
+  // Set for a control beside others in a row, which names it instead.
+  width?: string;
 }) {
   const options = availableShapes(shapes, factTable, {
     hasCountDistinctHLL: () => hasCountDistinctHLL,
   });
 
-  return (
+  const select = (
     <Select
-      label={label}
+      label={width ? undefined : label}
+      aria-label={width ? label : undefined}
       value={value}
       setValue={(v) => onChange(v as RatioShape)}
     >
@@ -45,4 +50,5 @@ export default function ShapeSelect({
       ))}
     </Select>
   );
+  return width ? <Box width={width}>{select}</Box> : select;
 }

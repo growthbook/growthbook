@@ -1,9 +1,9 @@
 import { randomBytes } from "crypto";
 import { z } from "zod";
 import { freeEmailDomains } from "free-email-domains-typescript";
-import { cloneDeep } from "lodash";
+import { cloneDeep, omitBy } from "lodash";
 import { Request } from "express";
-import { PermissionError } from "shared/util";
+import { PermissionError, secretParamKeys } from "shared/util";
 import {
   areAdditionalRolesValid,
   areProjectRolesValid,
@@ -17,6 +17,7 @@ import {
   changedProjectRoleProjects,
   sameRoleValue,
   actsAsUser,
+  hasSuperAdminPermission,
 } from "shared/permissions";
 import {
   DUPLICATE_PROJECT_ROLES_MESSAGE,
@@ -77,7 +78,11 @@ import { MetricInterface } from "shared/types/metric";
 import { DimensionInterface } from "shared/types/dimension";
 import { DataSourceInterface } from "shared/types/datasource";
 import { LegacyExperimentPhase } from "shared/types/experiment";
-import { PValueCorrection } from "shared/types/stats";
+import {
+  DifferenceType,
+  PValueCorrection,
+  StatsEngine,
+} from "shared/types/stats";
 import { getScopedSettings } from "shared/settings";
 import { TeamInterface } from "shared/types/team";
 import { isExpired } from "shared/api-key-expiration";
@@ -101,6 +106,7 @@ import {
   SECRET_API_KEY,
   SECRET_API_KEY_ROLE,
 } from "back-end/src/util/secrets";
+import { loginMethodOwnsOrg } from "back-end/src/services/auth/authChecks";
 import {
   AIKeySource,
   canOrgChooseProviderModels,
@@ -127,7 +133,12 @@ import {
 } from "back-end/src/models/DimensionModel";
 import { logger } from "back-end/src/util/logger";
 import { errorStringFromZodResult } from "back-end/src/util/validation";
-import { PaymentRequiredError } from "back-end/src/util/errors";
+import {
+  BadRequestError,
+  NotFoundError,
+  PaymentRequiredError,
+} from "back-end/src/util/errors";
+import { getAnalysisEndDateSettingsError } from "back-end/src/services/scheduledAnalysisEndDate";
 import { apiKeyEventUser, migrateApiKey } from "back-end/src/util/api-key.util";
 import {
   ArmingOAuthSignIn,
@@ -136,7 +147,10 @@ import {
   SECRET_API_KEY_ID,
 } from "back-end/src/util/armingApiKeyId";
 import { oauthTokenScope } from "back-end/src/util/oauth-token.util";
-import { getKeyPermissionsForRequest } from "back-end/src/util/organization.util";
+import {
+  getKeyPermissionsForRequest,
+  normalizeInviteEmail,
+} from "back-end/src/util/organization.util";
 import { getAllExperiments } from "back-end/src/models/ExperimentModel";
 import { addTags } from "back-end/src/models/TagModel";
 import { getUserById, getUsersByIds } from "back-end/src/models/UserModel";
@@ -156,6 +170,8 @@ import { TeamModel } from "back-end/src/models/TeamModel";
 import { ProjectModel } from "back-end/src/models/ProjectModel";
 import { findVercelInstallationByInstallationId } from "back-end/src/models/VercelNativeIntegrationModel";
 import { findSDKConnectionsByOrganization } from "back-end/src/models/SdkConnectionModel";
+import { assertEventForwarderKeyStaysWithDestination } from "back-end/src/services/eventForwarder/config";
+import { assertDimensionWriteAllowed } from "back-end/src/services/dimensions";
 import {
   encryptParams,
   getSourceIntegrationObject,
@@ -170,6 +186,7 @@ import {
 } from "./email";
 import { ReqContextClass } from "./context";
 import { queueSDKPayloadRefresh } from "./features";
+import { getAutoExperimentSettingsUpdate } from "./autoExperiments";
 
 export {
   getEnvironments,
@@ -202,6 +219,11 @@ export async function setLicenseKey(
   org.licenseKey = licenseKey;
 }
 
+// On Cloud, an Enterprise SSO or Vercel login is trusted only for the org that owns it
+export function isOrgScopedLogin(req: AuthRequest) {
+  return IS_CLOUD && !!req.loginMethod?.id;
+}
+
 export function validateLoginMethod(
   org: OrganizationInterface,
   req: AuthRequest,
@@ -209,7 +231,7 @@ export function validateLoginMethod(
   if (
     org.restrictLoginMethod &&
     req.loginMethod?.id !== org.restrictLoginMethod &&
-    !req.superAdmin
+    !hasSuperAdminPermission(req.superAdmin, "impersonate")
   ) {
     throw new Error(
       `Your organization requires you to log in with ${
@@ -217,6 +239,16 @@ export function validateLoginMethod(
           ? "Vercel"
           : "Enterprise SSO"
       }`,
+    );
+  }
+
+  if (
+    isOrgScopedLogin(req) &&
+    req.loginMethod &&
+    !loginMethodOwnsOrg(req.loginMethod, org)
+  ) {
+    throw new Error(
+      "Log out and sign in with Google or email and password to access this organization.",
     );
   }
 
@@ -233,7 +265,7 @@ export function validateLoginMethod(
   if (
     org.restrictAuthSubPrefix &&
     !req.authSubject?.startsWith(org.restrictAuthSubPrefix) &&
-    !req.superAdmin
+    !hasSuperAdminPermission(req.superAdmin, "impersonate")
   ) {
     throw new Error(
       `Your organization requires you to log in with ${org.restrictAuthSubPrefix}`,
@@ -241,6 +273,18 @@ export function validateLoginMethod(
   }
 
   return true;
+}
+
+export function isValidLoginMethod(
+  org: OrganizationInterface,
+  req: AuthRequest,
+) {
+  try {
+    validateLoginMethod(org, req);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function getContextFromReq(req: AuthRequest): ReqContext {
@@ -292,8 +336,9 @@ function confidenceLevelsFromScopedSettings(
   return {
     ciUpper,
     ciLower: 1 - ciUpper,
-    ciUpperDisplay: Math.round(ciUpper * 100) + "%",
-    ciLowerDisplay: Math.round((1 - ciUpper) * 100) + "%",
+    // toFixed(4) keeps thresholds like 97.5% from rounding to 98%.
+    ciUpperDisplay: Number((ciUpper * 100).toFixed(4)) + "%",
+    ciLowerDisplay: Number(((1 - ciUpper) * 100).toFixed(4)) + "%",
   };
 }
 
@@ -332,6 +377,43 @@ export async function getSignificanceSettingsForProject(
     pValueThreshold:
       settings.pValueThreshold.value ?? DEFAULT_P_VALUE_THRESHOLD,
     pValueCorrection: settings.pValueCorrection.value ?? null,
+  };
+}
+
+/**
+ * The settings `getMetricResultStatus` needs to call a metric's result won,
+ * lost or not significant: the stats engine, the significance thresholds and
+ * the metric defaults. The p-value threshold is the one the analysis ran at
+ * when it stored one, so that the status only changes when the results do.
+ */
+export async function getMetricResultStatusSettings(
+  context: ReqContext,
+  projectId: string | undefined,
+  analysisSettings: {
+    statsEngine: StatsEngine;
+    pValueThreshold?: number;
+    differenceType?: DifferenceType;
+  },
+): Promise<{
+  statsEngine: StatsEngine;
+  differenceType: DifferenceType;
+  pValueThreshold: number;
+  ciUpper: number;
+  ciLower: number;
+  metricDefaults: MetricDefaults;
+}> {
+  const significance = await getSignificanceSettingsForProject(
+    context,
+    projectId,
+  );
+  return {
+    statsEngine: analysisSettings.statsEngine,
+    differenceType: analysisSettings.differenceType ?? "relative",
+    pValueThreshold:
+      analysisSettings.pValueThreshold ?? significance.pValueThreshold,
+    ciUpper: significance.ciUpper,
+    ciLower: significance.ciLower,
+    metricDefaults: getMetricDefaultsForOrg(context),
   };
 }
 
@@ -924,8 +1006,13 @@ export function assertCanChangeTeamMembership(
   context: ReqContext | ApiReqContext,
   team: TeamInterface,
   userIds: string[],
+  action: "add" | "remove",
 ) {
-  if (!context.permissions.canManageTeamMembership(team)) {
+  if (
+    action === "add"
+      ? !context.permissions.canAddTeamMembers(team)
+      : !context.permissions.canManageTeamMembership(team)
+  ) {
     context.permissions.throwPermissionError();
   }
   if (
@@ -1092,7 +1179,7 @@ export async function acceptInvite(key: string, userId: string, email: string) {
 
   const invite = organization.invites.filter((invite) => invite.key === key)[0];
   if (!invite) {
-    throw new Error("Could not find invitation with that key");
+    throw new NotFoundError("Could not find invitation with that key");
   }
 
   // Ensure the invite was issued to the authenticated user's email; otherwise a
@@ -1127,7 +1214,7 @@ export async function acceptInvite(key: string, userId: string, email: string) {
       );
     }
     if (!latestOrganization.invites.some((existing) => existing.key === key)) {
-      throw new Error("Could not find invitation with that key");
+      throw new NotFoundError("Could not find invitation with that key");
     }
     throw new Error("Unable to accept organization invitation");
   }
@@ -1151,10 +1238,7 @@ export async function inviteUser({
 } & MemberRoleWithProjects) {
   organization.invites = organization.invites || [];
 
-  email = email
-    .toLowerCase()
-    .replace(/^[\s;,]+/, "")
-    .replace(/[\s;,]+$/, "");
+  email = normalizeInviteEmail(email);
 
   if (!z.string().email().safeParse(email).success) {
     throw new Error(`Invalid email address: ${email}`);
@@ -1423,10 +1507,23 @@ export async function importConfig(
   }
 
   if (config.organization?.settings) {
+    const analysisEndDateError = getAnalysisEndDateSettingsError(
+      config.organization.settings.updateSchedule,
+    );
+    if (analysisEndDateError) {
+      throw new BadRequestError(analysisEndDateError);
+    }
     await sanitizeDefaultRoleUpdate(context, config.organization.settings);
     const settings = {
       ...organization.settings,
       ...config.organization.settings,
+      // An import is held to the same rules as the settings page.
+      ...(config.organization.settings.autoExperiments !== undefined && {
+        autoExperiments: getAutoExperimentSettingsUpdate(
+          context,
+          config.organization.settings.autoExperiments,
+        ),
+      }),
     };
     await updateOrganization(organization.id, { settings });
 
@@ -1480,7 +1577,18 @@ export async function importConfig(
             // If params are changing, merge them with existing and test the connection
             if (ds.params) {
               const integration = getSourceIntegrationObject(context, existing);
-              mergeParams(integration, ds.params);
+              await assertEventForwarderKeyStaysWithDestination(
+                context,
+                existing,
+                integration.params,
+                ds.params,
+              );
+              // A blank YAML value parses as null, which would remove a stored secret
+              const secrets = secretParamKeys(existing.type);
+              mergeParams(
+                integration,
+                omitBy(ds.params, (v, k) => v === null && secrets.includes(k)),
+              );
               await integration.testConnection();
               params = encryptParams(integration.params);
             }
@@ -1581,11 +1689,21 @@ export async function importConfig(
           const existing = await findDimensionById(k, organization.id);
           if (
             existing
-              ? !context.permissions.canUpdateDimension()
-              : !context.permissions.canCreateDimension()
+              ? !context.permissions.canUpdateDimension(existing, d)
+              : !context.permissions.canCreateDimension(d)
           ) {
             context.permissions.throwPermissionError();
           }
+          const next = { ...existing, ...d };
+          const datasource = await getDataSourceById(context, next.datasource);
+          if (!datasource)
+            throw new Error(`Could not find Data Source ${next.datasource}`);
+          await assertDimensionWriteAllowed(
+            context,
+            datasource,
+            { ...next, id: k },
+            existing ?? undefined,
+          );
           if (existing) {
             const updates: Partial<DimensionInterface> = {
               ...d,
@@ -1774,8 +1892,10 @@ export async function addMemberFromSSOConnection(
 
     organization = orgs[0];
   }
-  // Never auto-join users into a disabled organization
-  if (!organization || organization.disabled) return null;
+  // Never auto-join users into a disabled or suspended organization
+  if (!organization || organization.disabled || organization.suspended) {
+    return null;
+  }
 
   // If the org has explicitly disabled autoApproveMembers, add the user as a pending member
   // This differs from the non-SSO path (`undefined` is auto-approved there) to preserve existing behavior
@@ -1824,14 +1944,21 @@ export async function addMemberFromSSOConnection(
   return organization;
 }
 
-export async function findVerifiedOrgsForNewUser(email: string) {
+export async function findVerifiedOrgsForNewUser(
+  email: string,
+  req: AuthRequest,
+) {
   const domain = email.toLowerCase().split("@")[1];
   const isFreeDomain = freeEmailDomains.includes(domain);
   if (isFreeDomain) {
     return null;
   }
 
-  const organizations = await findOrganizationsByDomain(domain);
+  // An SSO or Vercel login only vouches for the email within its own org.
+  // Filter before picking the largest org so a smaller owned org isn't dropped.
+  const organizations = (await findOrganizationsByDomain(domain)).filter(
+    (org) => !isOrgScopedLogin(req) || isValidLoginMethod(org, req),
+  );
   if (!organizations.length) {
     return null;
   }
@@ -1962,19 +2089,23 @@ export async function getContextForApiKeyIdInOrg(
     return null;
   }
   const user = key.userId ? await getUserById(key.userId) : null;
-  if (key.userId && (!user || org.settings?.disablePersonalAccessTokens)) {
+  if (
+    key.userId &&
+    (!user || user.suspended || org.settings?.disablePersonalAccessTokens)
+  ) {
     return null;
   }
-  // Super-admin authority bypasses roles, so a scoped token never carries it.
-  const superAdmin = !!user?.superAdmin && !key.scoped;
-  if (user && !superAdmin && !org.members.some((m) => m.id === user.id)) {
+  if (user && !org.members.some((m) => m.id === user.id)) {
     return null;
   }
   // Like a user who armed it and left, a requester who left fires nothing.
   const requester = requesterId ? await getUserById(requesterId) : null;
   if (
     requesterId &&
-    (key.userId || !requester || !org.members.some((m) => m.id === requesterId))
+    (key.userId ||
+      !requester ||
+      requester.suspended ||
+      !org.members.some((m) => m.id === requesterId))
   ) {
     return null;
   }
@@ -1995,7 +2126,13 @@ export async function getContextForApiKeyIdInOrg(
       },
     }),
     user: user
-      ? { id: user.id, email: user.email, name: user.name || "", superAdmin }
+      ? {
+          id: user.id,
+          email: user.email,
+          name: user.name || "",
+          // A user's tokens never carry their super admin access
+          superAdmin: false,
+        }
       : undefined,
     role: key.role,
     apiKey: apiKeyId,
@@ -2085,7 +2222,7 @@ export async function getContextForUserIdInOrg(
   userId: string,
 ): Promise<ApiReqContext | null> {
   const user = await getUserById(userId);
-  if (!user) return null;
+  if (!user || user.suspended) return null;
 
   const isMember = org.members.some((m) => m.id === user.id);
   if (!isMember) return null;

@@ -41,6 +41,20 @@ export type HoldoutNextScheduledStatusUpdate = z.infer<
   typeof nextScheduledStatusUpdateValidator
 >;
 
+// An entry the holdout lists whose experiment or Feature Flag doesn't point
+// back: deleted, or moved off it without the holdout's side catching up.
+export const holdoutMissingLinkValidator = z.object({
+  id: z.string(),
+  // Null once it's deleted.
+  name: z.string().nullable(),
+  problem: z.enum(["deleted", "unlinked"]),
+});
+export type HoldoutMissingLink = z.infer<typeof holdoutMissingLinkValidator>;
+export type HoldoutMissingLinkage = {
+  experiments: HoldoutMissingLink[];
+  features: HoldoutMissingLink[];
+};
+
 export const holdoutValidator = z
   .object({
     id: z.string(),
@@ -122,7 +136,8 @@ export const createHoldoutInputValidator = z.object({
   skipAsDefaultHoldout: z.boolean().optional(),
 
   hashAttribute: z.string().optional(),
-  holdoutSize: z.number().min(0).max(MAX_HOLDOUT_SIZE).optional(),
+  holdoutSize: z.number().positive().max(MAX_HOLDOUT_SIZE).optional(),
+  measurementSize: z.number().positive().max(1).optional(),
   targetingCondition: z.string().optional(),
   savedGroups: z.array(savedGroupTargeting).optional(),
 
@@ -162,17 +177,24 @@ const apiHoldoutLinkedItem = z.object({
 });
 
 /**
- * The share of traffic held out, as a proportion.
- *
- * Stored internally as the experiment phase's `coverage`, which is twice this
- * value: a `holdoutSize` of 0.05 corresponds to a `coverage` of 0.1.
+ * The share of traffic held out, as a proportion. Stored internally, together
+ * with `measurementSize`, as the experiment phase's `coverage` and
+ * `variationWeights`.
  */
 const holdoutSizeField = z
   .number()
   .positive("Holdout size must be greater than 0")
   .max(MAX_HOLDOUT_SIZE)
   .describe(
-    "Proportion of traffic placed in the holdout group (e.g. 0.05 for 5%). An equally sized comparison group is sampled from the remaining traffic for measurement, so 2× this value enters the holdout experiment in total. Must be greater than 0 and at most 0.5.",
+    "Proportion of traffic placed in the holdout group (e.g. 0.05 for 5%). Must be greater than 0 and at most 0.5.",
+  );
+
+const measurementSizeField = z
+  .number()
+  .positive("Measurement group size must be greater than 0")
+  .max(1)
+  .describe(
+    "Proportion of traffic sampled from outside the holdout group to compare against it (e.g. 0.05 for 5%). Together with `holdoutSize`, at most 1.",
   );
 
 const apiHoldoutStatusUpdateSchedule = z
@@ -238,9 +260,26 @@ export const apiHoldoutValidator = namedSchema(
 
     // Targeting and sizing
     holdoutSize: holdoutSizeField,
+    measurementSize: measurementSizeField,
     hashAttribute: z
       .string()
       .describe("Attribute used to assign users to the Holdout."),
+    seed: z
+      .string()
+      .describe("Seed for the hash function. Defaults to the tracking key."),
+    hashVersion: z
+      .union([z.literal(1), z.literal(2)])
+      .describe("Hash algorithm version for bucketing."),
+    coverage: z
+      .number()
+      .describe(
+        "Proportion of traffic included in the Holdout experiment: `holdoutSize` plus `measurementSize`.",
+      ),
+    trafficSplit: z
+      .array(z.object({ variationId: z.string(), weight: z.number() }))
+      .describe(
+        "Per-variation weights, in the same order as `variations`. The first variation is the holdout group.",
+      ),
     targetingCondition: z
       .string()
       .describe("Targeting condition as a JSON string."),
@@ -335,7 +374,12 @@ export const apiCreateHoldoutBody = z.strictObject({
 
   holdoutSize: holdoutSizeField
     .describe(
-      "Proportion of traffic held out, expressed as a decimal (e.g. 0.05 for 5%). An equally-sized control group is bucketed alongside it. Defaults to 0.05. Maximum 0.5.",
+      "Proportion of traffic held out, expressed as a decimal (e.g. 0.05 for 5%). Defaults to 0.05. Maximum 0.5.",
+    )
+    .optional(),
+  measurementSize: measurementSizeField
+    .describe(
+      "Proportion of traffic sampled from outside the holdout group to compare against it, expressed as a decimal (e.g. 0.05 for 5%). Defaults to `holdoutSize`. Together with `holdoutSize`, at most 1.",
     )
     .optional(),
   hashAttribute: z.string().optional(),
@@ -393,7 +437,16 @@ export const apiUpdateHoldoutBody = z.strictObject({
     )
     .optional(),
 
-  holdoutSize: holdoutSizeField.optional(),
+  holdoutSize: holdoutSizeField
+    .describe(
+      "Proportion of traffic placed in the holdout group (e.g. 0.05 for 5%). Must be greater than 0 and at most 0.5. To change it, send it together with `measurementSize`.",
+    )
+    .optional(),
+  measurementSize: measurementSizeField
+    .describe(
+      "Proportion of traffic sampled from outside the holdout group to compare against it (e.g. 0.05 for 5%). Together with `holdoutSize`, at most 1. To change it, send it together with `holdoutSize`.",
+    )
+    .optional(),
   hashAttribute: z.string().optional(),
   targetingCondition: z.string().optional(),
   savedGroupTargeting: z.array(savedGroupTargeting).optional(),
@@ -446,6 +499,7 @@ export const HOLDOUT_API_EXPERIMENT_UPDATE_FIELDS = [
  */
 export const HOLDOUT_API_TARGETING_UPDATE_FIELDS = [
   "holdoutSize",
+  "measurementSize",
   "hashAttribute",
   "targetingCondition",
   "savedGroupTargeting",

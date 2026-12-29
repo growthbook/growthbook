@@ -38,6 +38,8 @@ import {
   RampStepAction,
   resolveStartApproval,
   RampMonitoringConfig,
+  EventRelatedEntity,
+  eventUserPerson,
 } from "shared/validators";
 import { UpdateProps } from "shared/types/base-model";
 import {
@@ -77,6 +79,7 @@ import {
   queueSDKPayloadRefresh,
   synthesizeRuleId,
 } from "back-end/src/services/features";
+import { getOwnerEmail } from "back-end/src/services/owner";
 import {
   advancedGuardStamp,
   CasConflictError,
@@ -101,6 +104,7 @@ import {
   normalizeRampActionsForceValues,
   remapTemplateActions,
   runLockedRampScheduleAction,
+  runPublishRampScheduleAction,
   startReadyScheduleNow,
   syncLinkedSafeRolloutForRampState,
 } from "back-end/src/services/rampSchedule";
@@ -132,12 +136,21 @@ import {
   getReferenceIdsInRules,
   getSDKPayloadKeysByDiff,
   toFeatureMetaInfo,
+  EmbeddedFeatureMetadata,
+  NO_EMBEDDED_FEATURE_METADATA,
+  getChangedFeatureEnvironments,
 } from "back-end/src/util/features";
+import { getEmbeddedFeatureMetadata } from "back-end/src/models/SdkConnectionModel";
+import {
+  currentRelatedEntities,
+  getChangedExperimentEntities,
+} from "back-end/src/events/relatedEntities";
 import {
   assertHoldoutAvailableForProject,
   getHoldoutAvailableForProject,
 } from "back-end/src/services/holdout-availability";
 import { applyPartialFeatureRuleUpdatesToRevision } from "back-end/src/util/featureRevision.util";
+import { getTemplateMonitoringConfigForRule } from "back-end/src/services/assignmentQuerySelection";
 import {
   BadRequestError,
   getErrorMessage,
@@ -179,6 +192,7 @@ import {
   runValidateFeatureHooks,
   runValidateFeatureRevisionHooks,
 } from "back-end/src/enterprise/sandbox/sandbox-eval";
+import { settleFeatureRemovalsAfterPublish } from "back-end/src/util/featureExperimentSync";
 import {
   createEvent,
   hasPreviousObject,
@@ -195,6 +209,7 @@ import {
 } from "./ExperimentModel";
 import {
   createInitialRevision,
+  ensureLiveRevision,
   createRevisionFromLegacyDraft,
   deleteAllRevisionsForFeature,
   getLinkageSyncRevisionSummaries,
@@ -602,18 +617,19 @@ export async function getAllFeatures(
   );
 }
 
-// Only the ids of the features the caller can read, selected the same way as
-// `getAllFeatures`. Loads the permission-bearing fields and nothing else.
+// `includeCodeRefsWritable` also returns ids of features the caller can't read.
 export async function getAllFeatureIds(
   context: ReqContext | ApiReqContext,
   {
     projects,
     projectsAreReadAllowlist = false,
     includeArchived = false,
+    includeCodeRefsWritable = false,
   }: {
     projects?: string[];
     projectsAreReadAllowlist?: boolean;
     includeArchived?: boolean;
+    includeCodeRefsWritable?: boolean;
   } = {},
 ): Promise<string[]> {
   const q: FilterQuery<FeatureDocument> = { organization: context.org.id };
@@ -640,7 +656,11 @@ export async function getAllFeatureIds(
     >[]
   >();
   return docs
-    .filter((doc) => context.permissions.canReadTargetingScopedResource(doc))
+    .filter(
+      (doc) =>
+        context.permissions.canReadTargetingScopedResource(doc) ||
+        (includeCodeRefsWritable && context.permissions.canManageCodeRefs(doc)),
+    )
     .map((doc) => doc.id);
 }
 
@@ -683,7 +703,14 @@ export async function getAllFeaturesForGraph(
 export async function getFeaturesWithPrerequisitesOn(
   context: ReqContext | ApiReqContext,
   ids: string[],
-  { includeArchived = false }: { includeArchived?: boolean } = {},
+  {
+    includeArchived = false,
+    includeNamed = true,
+  }: {
+    includeArchived?: boolean;
+    // False for a walk that already holds `ids`
+    includeNamed?: boolean;
+  } = {},
 ): Promise<FeatureInterface[]> {
   if (!ids.length) return [];
   const named = { $in: ids };
@@ -693,7 +720,7 @@ export async function getFeaturesWithPrerequisitesOn(
       includeArchived,
       filter: {
         $or: [
-          { id: named },
+          ...(includeNamed ? [{ id: named }] : []),
           { "prerequisites.id": named },
           { "rules.prerequisites.id": named },
           ...getEnvironmentIdsFromOrg(context.org).map((env) => ({
@@ -902,6 +929,13 @@ export async function countFeatures(
   );
 }
 
+// For super admin views of another org, which have no ReqContext for it
+export async function _dangerousCountFeaturesByOrganization(
+  organization: string,
+): Promise<number> {
+  return FeatureModel.countDocuments({ organization });
+}
+
 export async function hasArchivedFeatures(
   context: ReqContext | ApiReqContext,
   project?: string,
@@ -922,15 +956,59 @@ export async function getFeature(
   context: ReqContext | ApiReqContext,
   id: string,
 ): Promise<FeatureInterface | null> {
+  if (id && typeof id !== "string") return null;
   const feature = await FeatureModel.findOne({
     organization: context.org.id,
     id,
   });
   if (!feature) return null;
+  if (!context.permissions.canReadTargetingScopedResource(feature)) return null;
 
-  return context.permissions.canReadTargetingScopedResource(feature)
-    ? toInterface(feature, context)
-    : null;
+  const migrated = toInterface(feature, context);
+  // No stored version: last published before revisions existed
+  if ((feature.version ?? null) === null) {
+    await upgradePreRevisionsFlag(context, migrated);
+  }
+  return migrated;
+}
+
+async function upgradePreRevisionsFlag(
+  context: ReqContext | ApiReqContext,
+  feature: FeatureInterface,
+): Promise<boolean> {
+  if (!(await ensureLiveRevision(context, feature))) return false;
+  // Only while still unset, so it can't land over a publish
+  await FeatureModel.updateOne(
+    { organization: feature.organization, id: feature.id, version: null },
+    { $set: { version: feature.version } },
+  );
+  return true;
+}
+
+export async function loadLiveRevision(
+  context: ReqContext | ApiReqContext,
+  feature: FeatureInterface,
+): Promise<FeatureRevisionInterface | null> {
+  const load = () =>
+    getRevision({
+      context,
+      organization: feature.organization,
+      featureId: feature.id,
+      feature,
+      version: feature.version,
+    });
+  const live = await load();
+  if (live) return live;
+  // A flag loaded in bulk skips the upgrade its own read would have made
+  const preRevisions = await FeatureModel.exists({
+    organization: feature.organization,
+    id: feature.id,
+    version: null,
+  });
+  if (!preRevisions || !(await upgradePreRevisionsFlag(context, feature))) {
+    return null;
+  }
+  return load();
 }
 
 export async function migrateDraft(
@@ -1237,6 +1315,12 @@ export async function deleteFeature(
       contextualBanditLinkagePlan,
     );
   }
+  // Last and non-fatal: a stale watch entry must not undo the cleanup above.
+  await context.models.watch
+    .removeEntityFromAllWatchers({ type: "features", item: feature.id })
+    .catch((e) => {
+      logger.error(e, "Error removing watchers on feature delete");
+    });
 }
 
 /**
@@ -1271,13 +1355,29 @@ export async function deleteAllFeaturesForAProject({
   }
 }
 
+async function withOwnerEmail<T extends { owner: string }>(
+  feature: T,
+  context: ReqContext,
+): Promise<T> {
+  const ownerEmail = await getOwnerEmail(feature.owner, context);
+  return ownerEmail ? { ...feature, ownerEmail } : feature;
+}
+
+type FeatureEventExtras = {
+  embedded?: EmbeddedFeatureMetadata;
+  relatedEntities?: EventRelatedEntity[];
+};
+
 export const createFeatureEvent = async <
   Event extends ResourceEvents<"feature">,
->(eventData: {
-  context: ReqContext;
-  event: Event;
-  data: CreateEventData<"feature", Event, FeatureInterface>;
-}) => {
+>(
+  eventData: {
+    context: ReqContext;
+    event: Event;
+    data: CreateEventData<"feature", Event, FeatureInterface>;
+  },
+  extras: FeatureEventExtras = {},
+) => {
   const event: CreateEventParams<"feature", Event> = await (async () => {
     // Resolve targetingAllProjects into concrete ids so webhooks route by delivery scope.
     const allProjectIds = await eventData.context.getAllProjectIds();
@@ -1307,14 +1407,17 @@ export const createFeatureEvent = async <
       version: eventData.data.object.version,
     });
 
-    const currentApiFeature = getApiFeatureObj({
-      feature: eventData.data.object,
-      organization: eventData.context.org,
-      groupMap,
-      experimentMap,
-      revision: currentRevision,
-      safeRolloutMap,
-    });
+    const currentApiFeature = await withOwnerEmail(
+      getApiFeatureObj({
+        feature: eventData.data.object,
+        organization: eventData.context.org,
+        groupMap,
+        experimentMap,
+        revision: currentRevision,
+        safeRolloutMap,
+      }),
+      eventData.context,
+    );
 
     if (!hasPreviousObject<"feature", Event, FeatureInterface>(eventData.data))
       return {
@@ -1340,14 +1443,27 @@ export const createFeatureEvent = async <
       version: eventData.data.previous_object.version,
     });
 
-    const previousApiFeature = getApiFeatureObj({
-      feature: eventData.data.previous_object,
-      organization: eventData.context.org,
-      groupMap,
-      experimentMap,
-      revision: previousRevision,
-      safeRolloutMap,
-    });
+    const previousApiFeature = await withOwnerEmail(
+      getApiFeatureObj({
+        feature: eventData.data.previous_object,
+        organization: eventData.context.org,
+        groupMap,
+        experimentMap,
+        revision: previousRevision,
+        safeRolloutMap,
+      }),
+      eventData.context,
+    );
+
+    const allowedEnvs = getEnvironmentIdsFromOrg(eventData.context.org);
+    const environments = getChangedFeatureEnvironments(
+      eventData.data.previous_object,
+      eventData.data.object,
+      allowedEnvs,
+      extras.embedded,
+    );
+    const published =
+      eventData.data.previous_object.version !== eventData.data.object.version;
 
     let changes: DiffResult | undefined;
     try {
@@ -1384,10 +1500,31 @@ export const createFeatureEvent = async <
       tags: Array.from(
         new Set([...previousApiFeature.tags, ...currentApiFeature.tags]),
       ),
-      environments: deriveLiveFeatureEventEnvironments({
-        previous: previousApiFeature,
-        current: currentApiFeature,
-      }),
+      environments,
+      relatedEntities: [
+        ...(extras.relatedEntities ?? []),
+        ...getChangedExperimentEntities(
+          eventData.data.previous_object,
+          eventData.data.object,
+          environments,
+          allowedEnvs,
+        ),
+      ],
+      approvers: published
+        ? (currentRevision?.reviews ?? []).flatMap((r) => {
+            const person =
+              r.status === "approved" ? eventUserPerson(r.user) : null;
+            return person?.id
+              ? [
+                  {
+                    id: person.id,
+                    name: person.name ?? "",
+                    email: person.email ?? "",
+                  },
+                ]
+              : [];
+          })
+        : [],
       containsSecrets: false,
     } as CreateEventParams<"feature", Event>;
   })();
@@ -1406,15 +1543,19 @@ export const logFeatureUpdatedEvent = async (
   context: ReqContext | ApiReqContext,
   previous: FeatureInterface,
   current: FeatureInterface,
+  extras: FeatureEventExtras = {},
 ) =>
-  createFeatureEvent({
-    context,
-    event: "updated",
-    data: {
-      object: current,
-      previous_object: previous,
+  createFeatureEvent(
+    {
+      context,
+      event: "updated",
+      data: {
+        object: current,
+        previous_object: previous,
+      },
     },
-  });
+    extras,
+  );
 
 /**
  * @param organization
@@ -1507,6 +1648,27 @@ async function onFeatureDelete(
     });
 }
 
+// Only a tag or custom field edit needs to know what SDK connections embed.
+async function getEmbeddedMetadataForChange(
+  context: ReqContext | ApiReqContext,
+  original: FeatureInterface,
+  updated: FeatureInterface,
+): Promise<EmbeddedFeatureMetadata> {
+  if (
+    isEqual(original.tags ?? [], updated.tags ?? []) &&
+    isEqual(original.customFields ?? {}, updated.customFields ?? {})
+  ) {
+    return NO_EMBEDDED_FEATURE_METADATA;
+  }
+  try {
+    return await getEmbeddedFeatureMetadata(context);
+  } catch (e) {
+    // The refresh and event still go out for everything but the metadata.
+    context.logger.warn(e, "Could not read the SDK connections' metadata");
+    return NO_EMBEDDED_FEATURE_METADATA;
+  }
+}
+
 export async function onFeatureUpdate(
   context: ReqContext | ApiReqContext,
   feature: FeatureInterface,
@@ -1517,7 +1679,13 @@ export async function onFeatureUpdate(
   // `getAllProjectIds` resolves, the next landing in a bulk publish may have
   // opened its own buffer — reading the context then misattributes this write.
   const buffer = captureEventBuffer(context);
+  const relatedEntities = currentRelatedEntities();
   const allProjectIds = await context.getAllProjectIds();
+  const embedded = await getEmbeddedMetadataForChange(
+    context,
+    feature,
+    updatedFeature,
+  );
   queueSDKPayloadRefresh({
     context,
     payloadKeys: getSDKPayloadKeysByDiff(
@@ -1525,6 +1693,7 @@ export async function onFeatureUpdate(
       updatedFeature,
       getEnvironmentIdsFromOrg(context.org),
       allProjectIds,
+      embedded,
     ),
     skipRefreshForProject,
     auditContext: {
@@ -1544,7 +1713,11 @@ export async function onFeatureUpdate(
     // Event-based webhooks. During a bulk-publish commit the emission defers
     // to the post-commit flush (dropped entirely if the commit compensates).
     await emitOrDeferBulkPublishEvent(
-      () => logFeatureUpdatedEvent(context, feature, updatedFeature),
+      () =>
+        logFeatureUpdatedEvent(context, feature, updatedFeature, {
+          embedded,
+          relatedEntities,
+        }),
       entityKey("feature", feature.id),
       buffer,
     );
@@ -1581,6 +1754,9 @@ export async function updateFeature(
     isCompensation?: boolean;
     // Preserve references already accepted in the draft being landed.
     savedGroupScopeRevision?: FeatureRevisionInterface;
+    // Drift repair copying a published revision back onto the feature. Hooks
+    // judge changes, not restoring what is already live.
+    restoresLiveRevision?: boolean;
   },
 ): Promise<FeatureInterface> {
   const ourStamp = advancedGuardStamp(options.casOnDateUpdated);
@@ -1651,11 +1827,13 @@ export async function updateFeature(
           : feature,
       );
     }
-    await runValidateFeatureHooks({
-      context,
-      feature: projected,
-      original: feature,
-    });
+    if (!options.restoresLiveRevision) {
+      await runValidateFeatureHooks({
+        context,
+        feature: projected,
+        original: feature,
+      });
+    }
   }
 
   // Hygiene: when persisting a new top-level v2 `rules` array, also force-scrub
@@ -1878,6 +2056,7 @@ export async function editFeatureRules(
   matches: { ruleId: string; environmentId?: string }[],
   updates: Partial<FeatureRule>,
   user: EventUser,
+  { guardDateUpdated = false }: { guardDateUpdated?: boolean } = {},
 ) {
   const projected = applyPartialFeatureRuleUpdatesToRevision(
     revision,
@@ -1910,6 +2089,7 @@ export async function editFeatureRules(
       subject,
       value: JSON.stringify(updates),
     },
+    { guardDateUpdated },
   );
   return updatedRevision;
 }
@@ -2416,7 +2596,7 @@ export async function applyRevisionChanges(
 
 // Refuse to remove/change a feature's holdout while an experiment in the current
 // draft rules for this feature is linked to the holdout.
-export async function assertNoLinkedHoldoutExperiments(
+async function assertNoLinkedHoldoutExperiments(
   context: ReqContext | ApiReqContext,
   holdoutId: string,
   // The feature's post-publish rules (revision's merged rules)
@@ -3150,6 +3330,7 @@ export async function finalizeRampActionsAfterPublish(
   }
   const failedDetaches = await applyDetachRampActions(
     context,
+    featureAfter.id,
     publishRampDetaches(revision.rampActions, revertRampDetaches),
   );
   const remainingRamps = await cleanupOrphanedRampSchedules(
@@ -3411,6 +3592,11 @@ async function createRampSchedulesForRevision(
         continue;
       }
 
+      const [targetRule] = resolveRampTargets(
+        { ruleId: action.ruleId, environment: action.environment ?? null },
+        result.rules ?? feature.rules ?? [],
+      );
+
       const created = await context.models.rampSchedules.create({
         name: action.name ?? defaultName,
         entityType: "feature",
@@ -3439,7 +3625,13 @@ async function createRampSchedulesForRevision(
           : action.cutoffDate === null
             ? null
             : undefined,
-        monitoringConfig: action.monitoringConfig ?? template?.monitoringConfig,
+        monitoringConfig:
+          action.monitoringConfig ??
+          (await getTemplateMonitoringConfigForRule(
+            context,
+            template?.monitoringConfig,
+            { project: feature.project, rule: targetRule, startActions },
+          )),
         lockdownConfig: action.lockdownConfig ?? template?.lockdownConfig,
         // Per-launch decision — deliberately sourced only from the action, never
         // from the template (templates capture reusable shape, not start-gating).
@@ -3741,6 +3933,7 @@ async function createRampSchedulesForRevision(
  */
 async function applyDetachRampActions(
   context: ReqContext | ApiReqContext,
+  featureId: string,
   actions: RevisionRampDetachAction[],
 ): Promise<RevisionRampDetachAction[]> {
   const failed: RevisionRampDetachAction[] = [];
@@ -3748,18 +3941,26 @@ async function applyDetachRampActions(
     try {
       // Under the advance lock against a fresh read: a stale `targets` write
       // would drop a concurrent add-target, and a step must not fire mid-detach.
-      await runLockedRampScheduleAction(
+      await runPublishRampScheduleAction(
         context,
         action.rampScheduleId,
         async (existing) => {
           const detached = rampTargetsDetachedBy(
             existing.targets,
+            featureId,
             action.ruleId,
           );
+          // Matching nothing, only the flag's own schedule may be touched (e.g. an empty one cleaned up).
+          if (!detached.length && existing.entityId !== featureId) return;
           const remainingTargets = existing.targets.filter(
             (t) => !detached.includes(t),
           );
-          if (action.deleteScheduleWhenEmpty && remainingTargets.length === 0) {
+          // Only the flag's own schedule may be deleted; another anchor's keeps its plan.
+          if (
+            action.deleteScheduleWhenEmpty &&
+            remainingTargets.length === 0 &&
+            existing.entityId === featureId
+          ) {
             // Stop the linked SafeRollout before deletion so it doesn't continue
             // taking snapshots against a ramp that no longer exists.
             if (existing.safeRolloutId) {
@@ -3769,8 +3970,8 @@ async function applyDetachRampActions(
                 "stopped",
               );
             }
-            await context.models.rampSchedules.dangerousDeleteByIdBypassPermission(
-              existing.id,
+            await context.models.rampSchedules.dangerousDeleteBypassPermission(
+              existing,
             );
           } else {
             // Authorized by the landing gate (the detach's reach is in the
@@ -3902,6 +4103,7 @@ export function computeProposedFeatureForValidation(
   proposedFeature: FeatureInterface;
   defaultToCheck: string | undefined;
   rulesToCheck: FeatureRule[];
+  holdoutToCheck: FeatureInterface["holdout"] | undefined;
   valueSchemaChanged: boolean;
 } {
   const { changes, removeHoldout } = computeRevisionMergeChanges(
@@ -3944,11 +4146,22 @@ export function computeProposedFeatureForValidation(
       changes.defaultValue !== feature.defaultValue)
       ? proposedFeature.defaultValue
       : undefined;
+  const holdoutToCheck =
+    proposedFeature.holdout &&
+    (backingChanged || proposedFeature.holdout.value !== feature.holdout?.value)
+      ? proposedFeature.holdout
+      : undefined;
   const valueSchemaChanged = !isEqual(
     effectiveValueSchema(feature),
     effectiveValueSchema(proposedFeature),
   );
-  return { proposedFeature, defaultToCheck, rulesToCheck, valueSchemaChanged };
+  return {
+    proposedFeature,
+    defaultToCheck,
+    rulesToCheck,
+    holdoutToCheck,
+    valueSchemaChanged,
+  };
 }
 
 function effectiveValueSchema(feature: Pick<FeatureInterface, "jsonSchema">) {
@@ -3978,8 +4191,13 @@ export async function prevalidatePublishRevision({
   skipValidation?: boolean;
   skipValueSchemaNet?: boolean;
 }) {
-  const { proposedFeature, defaultToCheck, rulesToCheck, valueSchemaChanged } =
-    computeProposedFeatureForValidation(context, feature, revision, result);
+  const {
+    proposedFeature,
+    defaultToCheck,
+    rulesToCheck,
+    holdoutToCheck,
+    valueSchemaChanged,
+  } = computeProposedFeatureForValidation(context, feature, revision, result);
   await assertFeatureSavedGroupScope(context, proposedFeature, [
     feature,
     featureForSavedGroupValidation(feature, revision),
@@ -3988,27 +4206,27 @@ export async function prevalidatePublishRevision({
   // Re-validate config-backed values going live: save-time validation can be
   // stale (a config's schema/invariants may tighten between draft and publish),
   // and auto-publish paths don't pass through a REST handler's own net.
-  if (!skipValueSchemaNet && valueSchemaChanged) {
-    assertFeatureValuesValidForPublish(context, proposedFeature, {
-      defaultValue: proposedFeature.defaultValue,
-      rules: proposedFeature.rules,
-    });
+  const valuesChanged =
+    defaultToCheck !== undefined || rulesToCheck.length > 0 || !!holdoutToCheck;
+  // Every value is passed, and the ones this publish leaves alone are skipped:
+  // a new default value moves what unchanged sparse rules serve.
+  if (!skipValueSchemaNet && (valueSchemaChanged || valuesChanged)) {
+    assertFeatureValuesValidForPublish(
+      context,
+      proposedFeature,
+      {
+        defaultValue: proposedFeature.defaultValue,
+        rules: proposedFeature.rules,
+        holdout: proposedFeature.holdout,
+      },
+      valueSchemaChanged ? undefined : feature,
+    );
   }
-  if (defaultToCheck !== undefined || rulesToCheck.length) {
-    if (!skipValueSchemaNet && !valueSchemaChanged) {
-      assertFeatureValuesValidForPublish(
-        context,
-        proposedFeature,
-        {
-          defaultValue: defaultToCheck,
-          rules: rulesToCheck,
-        },
-        feature,
-      );
-    }
+  if (valuesChanged) {
     await assertConfigBackedFeatureValuesValid(context, proposedFeature, {
       defaultValue: defaultToCheck,
       rules: rulesToCheck,
+      holdout: holdoutToCheck,
     });
   }
   await runValidateFeatureHooks({
@@ -4044,13 +4262,7 @@ export async function getLiveBaselineRevision(
   context: ReqContext | ApiReqContext,
   feature: FeatureInterface,
 ): Promise<FeatureRevisionInterface> {
-  const liveRevision = await getRevision({
-    context,
-    organization: feature.organization,
-    featureId: feature.id,
-    feature,
-    version: feature.version,
-  });
+  const liveRevision = await loadLiveRevision(context, feature);
   if (!liveRevision) throw new Error("Could not load live revision");
   return {
     ...liveRevision,
@@ -4765,6 +4977,9 @@ async function publishRevisionInner({
     );
   }
 
+  // Committed: a removal waiting on this publish can finish.
+  await settleFeatureRemovalsAfterPublish(context, updatedFeature);
+
   // Best-effort: the feature is already committed.
   await finalizeRampActionsAfterPublish(
     context,
@@ -4995,6 +5210,7 @@ export async function getFeatureMetaInfoById(
     // (potentially large) default value is fetched only when the caller asks for
     // it — the list itself never parses it.
     baseConfig: 1,
+    "holdout.id": 1,
     ...(includeDefaultValue ? { defaultValue: 1 } : {}),
   };
 
@@ -5008,7 +5224,10 @@ export async function getFeatureMetaInfoById(
     const f = features[i];
     if (!context.permissions.canReadTargetingScopedResource(f)) continue;
 
-    metaInfo.push(toFeatureMetaInfo(f, includeDefaultValue));
+    metaInfo.push({
+      ...toFeatureMetaInfo(f, includeDefaultValue),
+      holdoutId: f.holdout?.id ?? null,
+    });
   }
   return metaInfo;
 }
@@ -5038,6 +5257,7 @@ export async function getFeatureMetaInfoByIds(
       neverStale: 1,
       "jsonSchema.enabled": 1,
       revision: 1,
+      "holdout.id": 1,
     },
   );
 
@@ -5059,6 +5279,7 @@ export async function getFeatureMetaInfoByIds(
       linkedExperiments: f.linkedExperiments,
       neverStale: f.neverStale,
       revision: f.revision as FeatureMetaInfo["revision"],
+      holdoutId: f.holdout?.id ?? null,
     }));
 }
 

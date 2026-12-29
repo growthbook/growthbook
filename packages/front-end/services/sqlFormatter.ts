@@ -10,7 +10,7 @@ export function canFormatSql(datasourceType: DataSourceType): boolean {
 // Matches the Ace binding in CodeTextArea's onFormatShortcut
 export function getFormatSqlShortcutLabel(): string {
   const isMac =
-    typeof navigator !== "undefined" && navigator.userAgent.includes("Mac");
+    typeof navigator !== "undefined" && /mac/i.test(navigator.platform);
   return isMac ? "⇧⌘F" : "Ctrl+Shift+F";
 }
 

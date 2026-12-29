@@ -54,6 +54,13 @@ export default function CheckboxStories() {
         }}
         disabled
       />
+      <Checkbox
+        aria-label="Checkbox without a visible label"
+        value={checked}
+        setValue={(v) => {
+          setChecked(v);
+        }}
+      />
     </Flex>
   );
 }
