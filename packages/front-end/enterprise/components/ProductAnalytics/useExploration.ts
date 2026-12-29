@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { isEqual } from "lodash";
 import type {
   ExplorationConfig,
   ProductAnalyticsExploration,
@@ -14,14 +13,6 @@ type ExplorationRun = ReturnType<
   ReturnType<typeof useExplorationRunner>["begin"]
 >;
 type FetchData = ReturnType<typeof useExploreData>["fetchData"];
-
-function useSameConfigWhileEqual(
-  requestedConfig: ExplorationConfig | null,
-): ExplorationConfig | null {
-  const [config, setConfig] = useState(requestedConfig);
-  if (!isEqual(config, requestedConfig)) setConfig(requestedConfig);
-  return config;
-}
 
 /** Null when a newer run replaced this one. */
 async function fetchUntilDone(
@@ -48,10 +39,7 @@ async function fetchUntilDone(
 // One exploration's result for a widget. The first load only reads the cache
 // ("required"); refresh(cache) runs it again. A null config reads and runs
 // nothing.
-export default function useExploration(
-  requestedConfig: ExplorationConfig | null,
-) {
-  const config = useSameConfigWhileEqual(requestedConfig);
+export default function useExploration(config: ExplorationConfig | null) {
   const { fetchData } = useExploreData();
   const { begin } = useExplorationRunner();
   const [outcome, setOutcome] = useState<{

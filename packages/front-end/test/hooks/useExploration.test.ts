@@ -58,30 +58,6 @@ describe("useExploration", () => {
     apiCall.mockReset();
   });
 
-  it("keeps its result when an equal config arrives in a new object", async () => {
-    apiCall.mockResolvedValue(found("exp_1"));
-    const hook = render(configFor("user_id"));
-    await waitFor(() => expect(hook.result.current.data?.id).toBe("exp_1"));
-
-    hook.rerender({ config: configFor("user_id") });
-
-    expect(hook.result.current.data?.id).toBe("exp_1");
-    expect(apiCall).toHaveBeenCalledTimes(1);
-  });
-
-  it("shows a run's result when an equal config arrives mid-run", async () => {
-    apiCall.mockResolvedValueOnce(NOT_CACHED);
-    const hook = render(configFor("user_id"));
-    await waitFor(() => expect(hook.result.current.checked).toBe(true));
-    const finish = await startUnfinishedRun(hook);
-
-    hook.rerender({ config: configFor("user_id") });
-    await act(async () => finish(found("exp_run")));
-
-    expect(hook.result.current.data?.id).toBe("exp_run");
-    expect(hook.result.current.loading).toBe(false);
-  });
-
   it("reads the cache for a changed config only after the run in flight finishes", async () => {
     apiCall.mockResolvedValueOnce(NOT_CACHED);
     const hook = render(configFor("user_id"));
