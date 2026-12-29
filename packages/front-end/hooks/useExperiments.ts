@@ -48,6 +48,7 @@ export function useExperiments(
 
   return {
     loading: enabled && !error && !data,
+    hasLoaded: data !== undefined,
     experiments: experiments,
     experimentsMap,
     holdouts: holdouts,
