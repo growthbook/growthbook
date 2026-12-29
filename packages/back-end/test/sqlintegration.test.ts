@@ -512,6 +512,35 @@ describe("bigquery integration", () => {
       );
     });
 
+    it.each([
+      [bigQueryDialect, `JSON_VALUE(props, '$."[Amplitude] Device Type".id')`],
+      [mssqlDialect, `JSON_VALUE(props, '$."[Amplitude] Device Type".id')`],
+      [
+        mysqlDialect,
+        `JSON_UNQUOTE(JSON_EXTRACT(props, '$."[Amplitude] Device Type".id'))`,
+      ],
+      [
+        athenaDialect,
+        `json_extract_scalar(props, '$["[Amplitude] Device Type"].id')`,
+      ],
+      [
+        prestoDialect,
+        `json_extract_scalar(props, '$["[Amplitude] Device Type"].id')`,
+      ],
+      [
+        snowflakeDialect,
+        "PARSE_JSON(props)['[Amplitude] Device Type']['id']::string",
+      ],
+      [
+        databricksDialect,
+        "get_json_object(props, '$[\\'[Amplitude] Device Type\\'][\\'id\\']')",
+      ],
+    ])("reads a key that starts with a bracket (%#)", (dialect, sql) => {
+      expect(
+        dialect.jsonExtract("props", "[Amplitude] Device Type.id", false),
+      ).toBe(sql);
+    });
+
     it("Databricks falls back to get_json_object for other keys", () => {
       expect(databricksDialect.jsonExtract("props", "x'y", false)).toBe(
         "get_json_object(props, '$.x\\'y')",

@@ -48,9 +48,14 @@ export const databricksDialect: SqlDialect = {
   hllCardinality: (col: string) => `HLL_SKETCH_ESTIMATE(${col})`,
   // Databricks parses colon paths as SQL, while get_json_object takes a literal.
   jsonExtract: (jsonCol: string, path: string, isNumeric: boolean) => {
-    const raw = parseJsonPath(path)?.every(isSafeDatabricksStep)
+    const steps = parseJsonPath(path);
+    const jsonPath =
+      steps && path.startsWith("[")
+        ? `$${steps.map((step) => `['${step.raw}']`).join("")}`
+        : `$.${path}`;
+    const raw = steps?.every(isSafeDatabricksStep)
       ? `${jsonCol}:${path}`
-      : `get_json_object(${jsonCol}, '$.${databricksEscapeStringLiteral(path)}')`;
+      : `get_json_object(${jsonCol}, '${databricksEscapeStringLiteral(jsonPath)}')`;
     return isNumeric ? databricksDialect.castToFloat(raw) : raw;
   },
   // from_json with an array<string> schema keeps each element as its raw

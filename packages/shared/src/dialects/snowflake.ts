@@ -7,7 +7,7 @@ import {
   approxTopKCapacity,
   eligibleTopValueExpr,
 } from "./clauses/approx-top-values";
-import { JsonPathStep, parseJsonPath } from "./clauses/json-path";
+import { JsonPathStep, bareMember, parseJsonPath } from "./clauses/json-path";
 import { baseDialect } from "./base";
 
 const snowflakeEscapeStringLiteral = (value: string) =>
@@ -18,13 +18,6 @@ const isSafeSnowflakeStep = (step: JsonPathStep) =>
     ? /^[A-Za-z_][A-Za-z0-9_$]*$/.test(step.raw) ||
       (step.quote === '"' && /^[^"\\]*$/.test(step.name))
     : /^(\s*\d+\s*|'(?:[^'\\]|'')*')$/.test(step.inner);
-
-const bareMember = (name: string): JsonPathStep => ({
-  kind: "member",
-  raw: name,
-  name,
-  quote: "",
-});
 
 const stepKey = (step: JsonPathStep) =>
   step.kind === "member"

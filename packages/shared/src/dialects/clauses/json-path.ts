@@ -17,7 +17,17 @@ function readQuoted(path: string, start: number): number {
   return -1;
 }
 
+export const bareMember = (name: string): JsonPathStep => ({
+  kind: "member",
+  raw: name,
+  name,
+  quote: "",
+});
+
 export function parseJsonPath(path: string): JsonPathStep[] | null {
+  // Amplitude prefixes its own property names, as in "[Amplitude] Device Type".
+  if (path.startsWith("[")) return path.split(".").map(bareMember);
+
   const steps: JsonPathStep[] = [];
   let i = 0;
   while (i <= path.length) {
