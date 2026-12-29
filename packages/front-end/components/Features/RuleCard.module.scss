@@ -76,12 +76,6 @@ $index-width: 20px;
   opacity: 0.25;
 }
 
-// Doubled to outrank Radix's badge padding: two digits fit in a circle.
-.index.index {
-  min-width: $index-width;
-  padding-inline: 2px;
-}
-
 // A header's title row and actions row, each a header's height, so a line
 // under the title (a rule's id) doesn't move them.
 .headerRow {

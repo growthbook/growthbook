@@ -119,12 +119,7 @@ export default function RuleCard({
               ) : null}
             </Flex>
             {index !== undefined ? (
-              <Badge
-                label={<>{index}</>}
-                radius="full"
-                color="gray"
-                className={styles.index}
-              />
+              <Badge label={<>{index}</>} radius="full" color="gray" count />
             ) : null}
           </Flex>
           <Flex
