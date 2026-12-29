@@ -451,7 +451,7 @@ export default {
   },
   python: {
     name: "Python SDK",
-    version: "4.1.2",
+    version: "4.1.3",
     github: "https://github.com/growthbook/growthbook-python",
     examples: [],
     packageRepos: [
