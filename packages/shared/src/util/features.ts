@@ -3,8 +3,10 @@ import { differenceInDays, subMonths, subWeeks } from "date-fns";
 import { jsonrepair } from "jsonrepair";
 import stringify from "json-stringify-pretty-compact";
 import cloneDeep from "lodash/cloneDeep";
+import difference from "lodash/difference";
 import isEqual from "lodash/isEqual";
 import isPlainObject from "lodash/isPlainObject";
+import uniq from "lodash/uniq";
 import { evalCondition } from "@growthbook/growthbook";
 import {
   ContextualBanditRefRule,
@@ -2293,6 +2295,15 @@ export function rebasedRevisionChanges({
   };
 }
 
+// A missing entry means disabled; a missing map means the state is unknown.
+function recordedEnvEnabled(
+  revision: RevisionFields,
+  env: string,
+): boolean | undefined {
+  if (!revision.environmentsEnabled) return undefined;
+  return revision.environmentsEnabled[env] ?? false;
+}
+
 export function autoMerge(
   live: RevisionFields,
   base: RevisionFields,
@@ -2334,7 +2345,7 @@ export function autoMerge(
     if (revision.environmentsEnabled) {
       for (const env of Object.keys(revision.environmentsEnabled)) {
         const revVal = revision.environmentsEnabled[env];
-        if (revVal !== live.environmentsEnabled?.[env]) {
+        if (revVal !== recordedEnvEnabled(live, env)) {
           result.environmentsEnabled = result.environmentsEnabled || {};
           result.environmentsEnabled[env] = revVal;
         }
@@ -2454,8 +2465,8 @@ export function autoMerge(
   if (revision.environmentsEnabled) {
     for (const env of Object.keys(revision.environmentsEnabled)) {
       const revVal = revision.environmentsEnabled[env];
-      const baseVal = base.environmentsEnabled?.[env];
-      const liveVal = live.environmentsEnabled?.[env];
+      const baseVal = recordedEnvEnabled(base, env);
+      const liveVal = recordedEnvEnabled(live, env);
       if (revVal === baseVal || revVal === liveVal) continue;
 
       if (liveVal !== baseVal && !isEqual(liveVal, revVal)) {
@@ -2867,6 +2878,28 @@ export function getRequireRegisteredAttributesSettings(
   };
 }
 
+// Whether a scoped attribute must be in any of the projects reached, or all.
+export type AttributeProjectMatch = "any" | "all";
+
+export function getAttributeProjectMatch(
+  settings: { matchAttributesToAllProjects?: boolean } | undefined | null,
+): AttributeProjectMatch {
+  return settings?.matchAttributesToAllProjects ? "all" : "any";
+}
+
+// No attribute projects means everywhere; an empty scope means nothing to check.
+export function isAttributeInProjectScope(
+  attributeProjects: string[] | undefined,
+  scopeProjects: string[],
+  match: AttributeProjectMatch,
+): boolean {
+  if (!scopeProjects.length || !attributeProjects?.length) return true;
+  const available = (p: string) => attributeProjects.includes(p);
+  return match === "all"
+    ? scopeProjects.every(available)
+    : scopeProjects.some(available);
+}
+
 // Splits `keys` into two buckets so callers can write a precise error:
 //   - `unknown`: not declared in the schema at all (or archived) — typical typo.
 //   - `outOfProject`: declared and active, but scoped to a different project
@@ -2879,6 +2912,7 @@ export function categorizeUnregisteredAttributes(
   keys: string[],
   attributeSchema: SDKAttributeSchema | undefined,
   project?: string | string[],
+  match: AttributeProjectMatch = "any",
 ): { unknown: string[]; outOfProject: string[] } {
   const projects = Array.isArray(project) ? project : project ? [project] : [];
   // root segment -> projects[] declared on the (active) attribute. Missing
@@ -2901,13 +2935,133 @@ export function categorizeUnregisteredAttributes(
       continue;
     }
     const attrProjects = declared.get(root);
-    // No project context, or the attribute is org-wide: registered.
-    if (!projects.length || !attrProjects?.length) continue;
-    if (!projects.some((p) => attrProjects.includes(p))) {
+    if (!isAttributeInProjectScope(attrProjects, projects, match)) {
       outOfProject.push(key);
     }
   }
   return { unknown, outOfProject };
+}
+
+export function formatUnregisteredAttributesError(
+  label: string,
+  buckets: { unknown: string[]; outOfProject: string[] },
+  match: AttributeProjectMatch = "any",
+): string {
+  const quote = (keys: string[]) => keys.map((k) => `"${k}"`).join(", ");
+  const parts: string[] = [];
+  if (buckets.unknown.length) {
+    parts.push(
+      `Unknown attribute key(s) on ${label}: ${quote(buckets.unknown)}.`,
+    );
+  }
+  if (buckets.outOfProject.length) {
+    parts.push(
+      match === "all"
+        ? `Attribute key(s) are not available in every Project this ${label} reaches: ${quote(buckets.outOfProject)}.`
+        : `Attribute key(s) are not part of this project's scope: ${quote(buckets.outOfProject)}.`,
+    );
+  }
+  return parts.join("\n");
+}
+
+export type AttributeParts = {
+  hashAttribute?: string | null;
+  fallbackAttribute?: string | null;
+  condition?: string | null;
+};
+
+const parseConditionJSON = (condition: string | null | undefined): unknown => {
+  try {
+    return JSON.parse(condition || "{}");
+  } catch {
+    // Condition validation reports the JSON error.
+    return condition;
+  }
+};
+
+// Splits the attributes a save uses by whether it sets the field naming them.
+export function getAttributeKeysByChange(
+  parts: AttributeParts,
+  existing?: AttributeParts,
+): { changed: string[]; kept: string[] } {
+  const changed: string[] = [];
+  const kept: string[] = [];
+  const bucket = (field: "hashAttribute" | "fallbackAttribute") =>
+    existing && parts[field] === existing[field] ? kept : changed;
+
+  if (parts.hashAttribute) bucket("hashAttribute").push(parts.hashAttribute);
+  if (parts.fallbackAttribute) {
+    bucket("fallbackAttribute").push(parts.fallbackAttribute);
+  }
+  const condition = parseConditionJSON(parts.condition);
+  // The app's condition builder reformats the JSON it loads.
+  const conditionKept =
+    !!existing && isEqual(condition, parseConditionJSON(existing.condition));
+  (conditionKept ? kept : changed).push(
+    ...extractConditionAttributeKeys(condition),
+  );
+  return { changed, kept };
+}
+
+// Null when the save may go ahead. An attribute the save keeps is refused only
+// when a change to the rule's Projects puts it out of scope, so a rule that
+// already breaks the setting stays editable.
+export function getUnregisteredAttributesError({
+  label,
+  parts,
+  existing,
+  attributeSchema,
+  requireRegisteredAttributes,
+  projects,
+  match = "any",
+}: {
+  label: string;
+  parts: AttributeParts;
+  // `scopeProjects` is the scope before the save (null = everywhere); omit it
+  // when the save cannot move the scope.
+  existing?: AttributeParts & { scopeProjects?: string[] | null };
+  attributeSchema: SDKAttributeSchema | undefined;
+  requireRegisteredAttributes:
+    | boolean
+    | RequireRegisteredAttributesSettings
+    | undefined
+    | null;
+  projects: string[] | null;
+  match?: AttributeProjectMatch;
+}): string | null {
+  const { isOn, requireProjectScoping } =
+    getRequireRegisteredAttributesSettings(requireRegisteredAttributes);
+  if (!isOn) return null;
+
+  const { changed, kept } = getAttributeKeysByChange(parts, existing);
+  const scope = (requireProjectScoping && projects) || [];
+  const { unknown, outOfProject } = categorizeUnregisteredAttributes(
+    changed,
+    attributeSchema,
+    scope,
+    match,
+  );
+
+  const previousScope = existing?.scopeProjects;
+  if (previousScope !== undefined) {
+    const outside = (projectIds: string[]) =>
+      categorizeUnregisteredAttributes(kept, attributeSchema, projectIds, match)
+        .outOfProject;
+    // Under "any", a gained Project can only bring attributes into scope.
+    const gained =
+      match === "all" && previousScope ? difference(scope, previousScope) : [];
+    outOfProject.push(
+      ...difference(outside(scope), outside(previousScope ?? [])),
+      ...outside(gained),
+    );
+  }
+
+  if (!unknown.length && !outOfProject.length) return null;
+  return formatUnregisteredAttributesError(
+    label,
+    { unknown, outOfProject: uniq(outOfProject) },
+    match,
+  );
 }
 
 // Returns the subset of `keys` that are NOT declared as active attributes in

@@ -107,6 +107,7 @@ import {
   getNewMetricsUpdate,
   getResultsDateEnd,
   overridesPrecomputedSqlDimensions,
+  getPhaseCustomFieldsKey,
 } from "shared/experiments";
 import { getValidDate, hoursBetween, resolveScheduledStop } from "shared/dates";
 import { buildAnalysisKey } from "shared/snapshot-analysis-chunks";
@@ -235,7 +236,7 @@ import {
   getLatestSuccessfulSnapshot,
   findQueuedSnapshotId,
   startQueuedSnapshot,
-  updateSnapshot,
+  finalizeSnapshotIfRunning,
   updateSnapshotAnalysis,
 } from "back-end/src/models/ExperimentSnapshotModel";
 import { findDimensionById } from "back-end/src/models/DimensionModel";
@@ -297,6 +298,10 @@ import {
 import { ExperimentIncrementalRefreshExploratoryQueryRunner } from "back-end/src/queryRunners/ExperimentIncrementalRefreshExploratoryQueryRunner";
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import {
+  requestDagTick,
+  requestDagTickAfter,
+} from "back-end/src/services/dagTicks";
+import {
   isIncrementalOverallUpdate,
   planSnapshotDimensions,
 } from "back-end/src/services/dimensions";
@@ -319,6 +324,7 @@ import {
 } from "back-end/src/enterprise/services/data-pipeline";
 import { ExperimentUpdateExecutionLogger } from "back-end/src/services/experimentUpdateExecutionLogger";
 import { PAYLOAD_AFFECTING_EXPERIMENT_FIELDS } from "back-end/src/services/experimentPayloadFields";
+import { assertCanChangeHoldoutExperiment } from "back-end/src/services/holdouts";
 import { getScheduledAnalysisEndDate } from "back-end/src/services/scheduledAnalysisEndDate";
 import {
   assertIncrementalNewMetricsUpdateBase,
@@ -1016,8 +1022,12 @@ export function getSnapshotSettings({
     startDate: phase.dateStarted,
     endDate: analysisEndDate,
     experimentId: experiment.trackingKey || experiment.id,
+    // Only when set, so settings stay comparable with older snapshots.
     phase: {
       index: phaseIndex + "",
+      ...(getPhaseCustomFieldsKey(phase.customFields) && {
+        customFields: phase.customFields,
+      }),
     },
     customFields: experiment.customFields,
     goalMetrics,
@@ -2659,7 +2669,7 @@ async function startSnapshotQueryRunner({
 }
 
 // Releases the lock of a snapshot that failed to start and, if the snapshot
-// was already stored as running, marks it as failed.
+// is still running, marks it as failed.
 async function cleanUpFailedSnapshotStart({
   context,
   experiment,
@@ -2689,7 +2699,8 @@ async function cleanUpFailedSnapshotStart({
   }
 
   if (isRunning) {
-    await updateSnapshot({
+    // The run may have been cancelled while it was starting.
+    await finalizeSnapshotIfRunning({
       context,
       id: snapshotId,
       updates: { status: "error", error },
@@ -2699,15 +2710,13 @@ async function cleanUpFailedSnapshotStart({
   }
 }
 
-// Creates the snapshots queued behind this Overall Results update and the DAG
-// that starts them.
 async function createQueuedSnapshots({
   plan,
   context,
 }: {
   plan: PlannedResultsUpdate;
   context: ReqContext | ApiReqContext;
-}): Promise<void> {
+}): Promise<string | null> {
   const findings = planDimensionFindingsForUpdate({
     context,
     experimentId: plan.main.snapshot.experiment,
@@ -2718,7 +2727,7 @@ async function createQueuedSnapshots({
     ],
   });
   // The main snapshot alone runs without a stored DAG
-  if (!plan.queuedBreakdowns.length && !findings) return;
+  if (!plan.queuedBreakdowns.length && !findings) return null;
 
   const nodes: DagNode[] = [...plan.dag.nodes];
   if (findings) {
@@ -2734,7 +2743,7 @@ async function createQueuedSnapshots({
   }
   // Create the DAG before anything it names: a node whose target was never
   // stored counts as finished, but a target with no DAG is never cleaned up.
-  await context.models.dags.create({ status: "active", nodes });
+  const dag = await context.models.dags.create({ status: "active", nodes });
   // Before the breakdowns, whose runners fill it in
   if (findings) await createDimensionFindingsForUpdate(context, findings);
   for (const { snapshot: data } of plan.queuedBreakdowns) {
@@ -2749,6 +2758,7 @@ async function createQueuedSnapshots({
       );
     }
   }
+  return dag.id;
 }
 
 export async function startPlannedResultsUpdate({
@@ -2765,6 +2775,18 @@ export async function startPlannedResultsUpdate({
   factTableMap: FactTableMap;
 }): Promise<ExperimentSnapshotQueryRunner> {
   const { main } = plan;
+  const sideEffects = getSnapshotSideEffects(main.snapshot);
+  const refreshDashboards =
+    sideEffects.refreshDashboards &&
+    main.snapshot.type === "standard" &&
+    main.snapshot.triggeredBy !== "manual-dashboard";
+  const defaultAnalysisSettings = refreshDashboards
+    ? main.snapshot.analyses[0]?.settings
+    : null;
+  if (refreshDashboards && !defaultAnalysisSettings) {
+    throw new Error("Snapshot is missing its default analysis settings");
+  }
+
   const datasource = await getDataSourceById(context, experiment.datasource);
   if (!datasource) {
     throw new Error("Could not load data source");
@@ -2796,11 +2818,11 @@ export async function startPlannedResultsUpdate({
   });
 
   let isRunning = false;
+  let queuedDagId: string | null = null;
   let experimentUpdateExecutionLogger: ExperimentUpdateExecutionLogger | null =
     null;
 
   const newMetricsUpdate = getNewMetricsUpdate(main.snapshot);
-  const sideEffects = getSnapshotSideEffects(main.snapshot);
   try {
     // Planning read the units table's dimensions before the lock was held. An
     // update that writes fewer of them than the table now holds would drop
@@ -2887,7 +2909,7 @@ export async function startPlannedResultsUpdate({
           experiment: experiment.id,
           phase: main.snapshot.phase,
         });
-        await createQueuedSnapshots({ plan, context });
+        queuedDagId = await createQueuedSnapshots({ plan, context });
       } catch (e) {
         logger.error(
           { err: e, experimentId: experiment.id, snapshotId: snapshot.id },
@@ -2919,22 +2941,19 @@ export async function startPlannedResultsUpdate({
       factTableMap,
     });
 
-    const runningSnapshot = queryRunner.model;
-    // Whenever the standard snapshot for an experiment is refreshed, also refresh the associated dashboards in the background
-    if (
-      sideEffects.refreshDashboards &&
-      runningSnapshot.type === "standard" &&
-      runningSnapshot.triggeredBy !== "manual-dashboard"
-    ) {
-      const defaultAnalysisSettings = runningSnapshot.analyses[0]?.settings;
-      if (!defaultAnalysisSettings) {
-        throw new Error("Snapshot is missing its default analysis settings");
-      }
+    if (queuedDagId) {
+      requestDagTickAfter(
+        context.org.id,
+        queuedDagId,
+        queryRunner.waitForResults(),
+      );
+    }
 
+    if (defaultAnalysisSettings) {
       updateExperimentDashboards({
         context,
         experiment,
-        mainSnapshot: runningSnapshot,
+        mainSnapshot: queryRunner.model,
         statsEngine: defaultAnalysisSettings.statsEngine,
         regressionAdjustmentEnabled:
           defaultAnalysisSettings.regressionAdjusted ??
@@ -2959,6 +2978,7 @@ export async function startPlannedResultsUpdate({
       error: e.message,
       experimentUpdateExecutionLogger,
     });
+    if (queuedDagId) await requestDagTick(context.org.id, queuedDagId);
     throw e;
   }
 }
@@ -3165,6 +3185,10 @@ export async function assertCanRunExperimentChanges(
   experiment: ExperimentInterface,
   changes: Changeset,
 ): Promise<void> {
+  if (experiment.type === "holdout") {
+    await assertCanChangeHoldoutExperiment(context, experiment, changes);
+  }
+
   // A schedule that will start, stop or ship is a deferred status change;
   // so is re-timing or clearing one that is still pending.
   const needsRunExperimentsPermission =
@@ -3176,7 +3200,7 @@ export async function assertCanRunExperimentChanges(
       ));
   if (!needsRunExperimentsPermission) return;
 
-  await assertCanRunExperimentInAffectedEnvironments(
+  await assertCanRunInExperimentEnvs(
     context,
     experiment,
     "project" in changes ? [changes.project || undefined] : [],
@@ -3309,6 +3333,17 @@ export async function assertCanRunExperimentInAffectedEnvironments(
   context: ReqContext | ApiReqContext,
   experiment: ExperimentInterface,
   additionalProjects: (string | undefined)[] = [],
+): Promise<void> {
+  if (experiment.type === "holdout") {
+    await assertCanChangeHoldoutExperiment(context, experiment);
+  }
+  await assertCanRunInExperimentEnvs(context, experiment, additionalProjects);
+}
+
+async function assertCanRunInExperimentEnvs(
+  context: ReqContext | ApiReqContext,
+  experiment: ExperimentInterface,
+  additionalProjects: (string | undefined)[],
 ): Promise<void> {
   const envs = await getExperimentAffectedEnvs(context, experiment);
   if (envs.length > 0) {
@@ -4235,6 +4270,7 @@ export async function toExperimentApiInterface(
         matchType: s.match,
         savedGroups: s.ids,
       })),
+      ...(p.customFields && { customFields: p.customFields }),
       namespace: p.namespace?.enabled
         ? (() => {
             const ranges = getNamespaceRanges(p.namespace);
@@ -6019,6 +6055,8 @@ function resolveExperimentUpdateVariationsAndPhases(
         namespace: toPhaseNamespaceValue(p.namespace, orgNamespaces),
         variationWeights,
         variations: phaseVariations,
+        customFields:
+          p.customFields ?? experiment.phases[phaseIndex]?.customFields,
       };
     });
   } else if (hasVariationPayload) {

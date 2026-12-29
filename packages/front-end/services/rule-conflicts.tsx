@@ -39,7 +39,7 @@ type NotInAtom = {
   insensitive?: boolean; // $nini — values stored lower-cased
 };
 
-type Atom =
+export type Atom =
   | InAtom // attr ∈ values  ($eq, $in, $ini)
   | NotInAtom // attr ∉ values  ($ne, $nin, $nini)
   // numeric range ($gt/$gte/$lt/$lte)
@@ -53,6 +53,14 @@ type Atom =
   // version range ($vgt/$vgte/$vlt/$vlte)
   | {
       op: "ver";
+      lo: string | null;
+      loInc: boolean;
+      hi: string | null;
+      hiInc: boolean;
+    }
+  // string range, ordered by character as the SDK orders strings
+  | {
+      op: "str";
       lo: string | null;
       loInc: boolean;
       hi: string | null;
@@ -120,7 +128,7 @@ export type RuleReachability = {
 
 // Parse a single attribute's value into an atom, or null when the operator(s)
 // aren't ones we model precisely.
-function parseAttrConstraint(value: unknown): Atom | null {
+export function parseAttrConstraint(value: unknown): Atom | null {
   if (value === null) return null;
   if (typeof value !== "object") {
     // Scalar equality, e.g. { country: "US" }
@@ -534,7 +542,7 @@ function inSetsOverlap(a: InAtom, b: InAtom): boolean {
 }
 
 // Does `atom` match a concrete attribute value?
-function atomMatchesValue(atom: Atom, value: string): boolean {
+export function atomMatchesValue(atom: Atom, value: string): boolean {
   switch (atom.op) {
     case "in":
       return setHasValue(atom, value);
@@ -567,6 +575,12 @@ function atomMatchesValue(atom: Atom, value: string): boolean {
         return false;
       return true;
     }
+    case "str":
+      return rangesOverlap(
+        atom,
+        { lo: value, loInc: true, hi: value, hiInc: true },
+        stringCmp,
+      );
   }
 }
 
@@ -790,6 +804,8 @@ function formatVerRangeLabel(range: RangeBounds<string>): string {
   return parts.join(", ");
 }
 
+const stringCmp = (x: string, y: string) => (x < y ? -1 : x > y ? 1 : 0);
+
 const versionCmp = (x: string, y: string) => {
   const px = paddedVersionString(x);
   const py = paddedVersionString(y);
@@ -861,7 +877,7 @@ function notInExcludesAll(n: NotInAtom, i: InAtom): boolean {
 // Can we *prove* two atoms target disjoint populations? Used for soft overlap:
 // when we can't prove they're disjoint, a rule above might consume some of this
 // rule's users. Unhandled combinations conservatively return false (might overlap).
-function provablyDisjoint(a: Atom, b: Atom): boolean {
+export function provablyDisjoint(a: Atom, b: Atom): boolean {
   if (a.op === "in" && b.op === "in") {
     return !inSetsOverlap(a, b);
   }
@@ -880,7 +896,59 @@ function provablyDisjoint(a: Atom, b: Atom): boolean {
     };
     return !rangesOverlap(a, b, cmp);
   }
+  if (a.op === "str" && b.op === "str") return !rangesOverlap(a, b, stringCmp);
   return false; // notIn/notIn, mismatched range types, … → can't prove disjoint
+}
+
+// The only value two ranges share, such as 5 for ">= 5" and "<= 5".
+export function getOnlySharedValue(a: Atom, b: Atom): string | null {
+  const onlyValue = <T,>(
+    x: RangeBounds<T>,
+    y: RangeBounds<T>,
+    cmp: (p: T, q: T) => number,
+  ) => {
+    const shared = rangeIntersection(x, y, cmp);
+    const isOneValue =
+      shared !== null &&
+      shared.lo !== null &&
+      shared.hi !== null &&
+      cmp(shared.lo, shared.hi) === 0;
+    return isOneValue ? String(shared.lo) : null;
+  };
+  if (a.op === "num" && b.op === "num") {
+    return onlyValue(a, b, (p, q) => p - q);
+  }
+  if (a.op === "ver" && b.op === "ver") return onlyValue(a, b, versionCmp);
+  return null;
+}
+
+export const atomIgnoresCase = (atom: Atom) =>
+  (atom.op === "in" || atom.op === "notIn") && !!atom.insensitive;
+
+// Can we *prove* every value matching `a` also matches `b`? If unsure, false.
+export function atomImplies(a: Atom, b: Atom): boolean {
+  if (a.op === "in") {
+    if (a.insensitive && !atomIgnoresCase(b)) {
+      // Every casing of a's values still has to miss b's excluded values.
+      return (
+        b.op === "notIn" &&
+        ![...b.values].some((v) => a.values.has(v.toLowerCase()))
+      );
+    }
+    return [...a.values].every((v) => atomMatchesValue(b, v));
+  }
+  if (b.op === "notIn") {
+    if (a.op === "notIn") {
+      return !(b.insensitive && !a.insensitive) && notInCovers(b, a);
+    }
+    return !b.insensitive && ![...b.values].some((v) => atomMatchesValue(a, v));
+  }
+  if (a.op === "num" && b.op === "num") {
+    return rangeContains(b, a, (x, y) => x - y);
+  }
+  if (a.op === "ver" && b.op === "ver") return rangeContains(b, a, versionCmp);
+  if (a.op === "str" && b.op === "str") return rangeContains(b, a, stringCmp);
+  return false;
 }
 
 // Two rules can't share a user when any pair of their top-level AND atoms is disjoint.

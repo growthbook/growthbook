@@ -4599,6 +4599,7 @@ Triggered when an experiment is created
                     matchType: "all" | "any" | "none";
                     savedGroups: string[];
                 }[] | undefined;
+                customFields?: Record<string, unknown> | undefined;
             }[];
             settings: {
                 datasourceId: string;
@@ -4951,6 +4952,7 @@ Triggered when an experiment is updated
                     matchType: "all" | "any" | "none";
                     savedGroups: string[];
                 }[] | undefined;
+                customFields?: Record<string, unknown> | undefined;
             }[];
             settings: {
                 datasourceId: string;
@@ -5229,6 +5231,7 @@ Triggered when an experiment is updated
                     matchType: "all" | "any" | "none";
                     savedGroups: string[];
                 }[] | undefined;
+                customFields?: Record<string, unknown> | undefined;
             }[] | undefined;
             settings?: {
                 datasourceId: string;
@@ -5586,6 +5589,7 @@ Triggered when an experiment is deleted
                     matchType: "all" | "any" | "none";
                     savedGroups: string[];
                 }[] | undefined;
+                customFields?: Record<string, unknown> | undefined;
             }[];
             settings: {
                 datasourceId: string;

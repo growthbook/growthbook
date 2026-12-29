@@ -1,12 +1,16 @@
 import omit from "lodash/omit";
-import type { PopulationInterface, PopulationStep } from "shared/validators";
+import type {
+  FactTablePopulationStep,
+  PopulationInterface,
+} from "shared/validators";
 import type {
   PowerCalculationInterface,
   PowerCalculationMetricValues,
   PowerCalculationOverrides,
   PowerCalculationOverridesInput,
 } from "shared/types/power-calculation";
-import { resolveSavedPopulation } from "../enterprise/product-analytics/populations";
+import { checkSavedPopulation } from "../enterprise/product-analytics/populations";
+import { hasPopulationSourceType } from "../populations";
 import {
   getInvalidPowerCalculationParams,
   InvalidPowerCalculationParam,
@@ -420,7 +424,7 @@ export function getDetachedTargetMDEOverrides(
 /* ---------------------------------------------------------- saved Populations */
 
 export type ResolvedPowerPopulation =
-  | { ok: true; step: PopulationStep }
+  | { ok: true; step: FactTablePopulationStep }
   | { ok: false; violations: string[] };
 
 /**
@@ -435,9 +439,9 @@ export function resolvePowerPopulation(
   >,
   { datasource, userIdType }: { datasource: string; userIdType: string },
 ): ResolvedPowerPopulation {
-  const resolved = resolveSavedPopulation({
-    population: { unit: userIdType },
+  const resolved = checkSavedPopulation({
     savedPopulation,
+    unit: userIdType,
     datasource,
   });
   if (!resolved.ok) {
@@ -449,7 +453,17 @@ export function resolvePowerPopulation(
       ),
     };
   }
-  const step = savedPopulation.steps[0];
+  const { step } = resolved;
+  // The queries read the Population's Fact Table, which one defined from an
+  // experiment's exposures does not have.
+  if (!hasPopulationSourceType(step, "factTable")) {
+    return {
+      ok: false,
+      violations: [
+        "Populations defined from an experiment are not supported for Power Calculations yet.",
+      ],
+    };
+  }
   if (step.aggregateFilter) {
     return {
       ok: false,

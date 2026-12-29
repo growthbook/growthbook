@@ -1,5 +1,8 @@
 import { PowerCalculationPopulation } from "shared/types/power-calculation";
-import { getSinglePopulationStep } from "shared/populations";
+import {
+  getSinglePopulationStep,
+  hasPopulationSourceType,
+} from "shared/populations";
 import { getRowFilterDescription } from "@/components/FactTables/rowFilterUtils";
 import { usePopulations } from "@/hooks/usePopulations";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -58,7 +61,11 @@ export function usePopulationInfo(
     }
     case "population": {
       const saved = populations.find((p) => p.id === population.populationId);
-      const step = saved ? getSinglePopulationStep(saved) : null;
+      // Only a Fact Table step can be a calculation's population; one from
+      // an experiment's exposures is described by the Population's name alone.
+      const single = saved ? getSinglePopulationStep(saved) : null;
+      const step =
+        single && hasPopulationSourceType(single, "factTable") ? single : null;
       const factTable = step ? getFactTableById(step.source.factTableId) : null;
       const filters = (step?.rowFilters ?? [])
         .map((rf) => getRowFilterDescription(rf, factTable))

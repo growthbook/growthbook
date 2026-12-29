@@ -2269,6 +2269,9 @@ const experimentChangesFields = experimentAnalysisSettingsDraft
     }).shape,
     coverage: share,
     variationWeights: z.array(share),
+    // A holdout's sizes, which it takes in place of coverage and weights.
+    holdoutSize: share,
+    measurementSize: share,
     // Either format, as the targeting form writes it.
     namespace: z
       .object({

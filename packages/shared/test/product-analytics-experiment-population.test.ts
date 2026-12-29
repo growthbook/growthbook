@@ -1,4 +1,6 @@
 import {
+  generateProductAnalyticsSQL,
+  generateSinceQualifiedMembersSQL,
   getExplorationPopulationViolations,
   POPULATION_EXPOSURES_CTE,
   POPULATION_MEMBER_COLUMNS,
@@ -6,7 +8,8 @@ import {
 } from "shared/enterprise";
 import {
   MetricExplorationConfig,
-  ResolvedExperimentExposurePopulation,
+  PopulationExplorationConfig,
+  SinceQualifiedPopulationQueryInput,
 } from "shared/validators";
 import { FactMetricInterface } from "shared/types/fact-table";
 import {
@@ -41,7 +44,8 @@ const EXPOSURES: [string, string, string][] = [
   ["Frank", "2026-09-03 00:00:00", "0"],
 ];
 
-const experimentUsers: ResolvedExperimentExposurePopulation = {
+const experimentUsers: SinceQualifiedPopulationQueryInput = {
+  membership: "sinceQualified",
   source: { type: "experimentExposure", experimentId: "exp_1" },
   unit: "user_id",
   exposuresSql: EXPOSURES.map(
@@ -52,7 +56,7 @@ const experimentUsers: ResolvedExperimentExposurePopulation = {
     SELECT
       e.user_id AS ${POPULATION_MEMBER_COLUMNS.unit},
       MAX(e.variation_id) AS ${POPULATION_MEMBER_COLUMNS.variation},
-      MIN(e.timestamp) AS ${POPULATION_MEMBER_COLUMNS.firstExposure}
+      MIN(e.timestamp) AS ${POPULATION_MEMBER_COLUMNS.enteredAt}
     FROM ${POPULATION_EXPOSURES_CTE} e
     GROUP BY e.user_id`,
   cacheKey: {},
@@ -229,10 +233,6 @@ describe("metric explorations with an experiment exposure population", () => {
   });
 
   describe("request checks", () => {
-    const exposurePopulation = (unit: string) => ({
-      unit,
-      source: { type: "experimentExposure" as const },
-    });
     const check = (
       metrics: FactMetricInterface[],
       overrides: Partial<
@@ -240,8 +240,9 @@ describe("metric explorations with an experiment exposure population", () => {
       > = {},
     ) =>
       getExplorationPopulationViolations({
-        population: exposurePopulation("user_id"),
-        datasource: "ds",
+        unit: "user_id",
+        factTableStep: null,
+        isSaved: false,
         values: explore({ metrics }).dataset.values,
         dimensions: DAILY,
         metricMap: new Map(ALL_METRICS.map((m) => [m.id, m])),
@@ -264,7 +265,7 @@ describe("metric explorations with an experiment exposure population", () => {
     it("rejects an identifier type the metric's Fact Table doesn't have", () => {
       expect(
         check([purchasers], {
-          population: exposurePopulation("team_id"),
+          unit: "team_id",
           values: explore({ metrics: [purchasers], unit: "team_id" }).dataset
             .values,
         }),
@@ -284,5 +285,104 @@ describe("metric explorations with an experiment exposure population", () => {
         "Metrics with populations can only be grouped by one date dimension.",
       ]);
     });
+  });
+});
+
+describe("previewing an experiment exposure population", () => {
+  function previewNewMembers(startDate: string, endDate: string) {
+    const config: PopulationExplorationConfig = {
+      type: "population",
+      datasource: table.datasource,
+      chartType: "bar",
+      dateRange: { predefined: "customDateRange", startDate, endDate },
+      dimensions: DAILY,
+      dataset: {
+        type: "population",
+        unit: "user_id",
+        steps: [
+          { source: { type: "experimentExposure", experimentId: "exp_1" } },
+        ],
+      },
+    };
+    const db = openEventsDb();
+    try {
+      const { sql, orderedMetricIds } = generateProductAnalyticsSQL(
+        config,
+        new Map(),
+        new Map(),
+        dialect,
+        {},
+        experimentUsers,
+      );
+      const { rows } = transformProductAnalyticsRowsToResult(
+        config,
+        db.prepare(sql).all(),
+        orderedMetricIds,
+      );
+      return Object.fromEntries(
+        rows.map((row) => [row.dimensions[0], row.values?.[0]?.numerator]),
+      );
+    } finally {
+      db.close();
+    }
+  }
+
+  const dailyNewMembers = {
+    "2026-08-30": 1,
+    "2026-08-31": 1,
+    // Exposed again on 9/2
+    "2026-09-01": 1,
+    "2026-09-03": 2,
+  };
+
+  it("counts each member once, on the day of its first exposure", () => {
+    expect(previewNewMembers("2026-08-30", "2026-09-03")).toEqual(
+      dailyNewMembers,
+    );
+  });
+
+  it("stays daily for a phase longer than other charts allow daily", () => {
+    expect(previewNewMembers("2026-05-01", "2026-09-03")).toEqual(
+      dailyNewMembers,
+    );
+  });
+});
+
+describe("listing an experiment exposure population's members", () => {
+  function members(startDate: string, endDate: string, limit = 1000) {
+    const db = openEventsDb();
+    try {
+      const sql = generateSinceQualifiedMembersSQL(
+        experimentUsers,
+        dialect,
+        { startDate: new Date(startDate), endDate: new Date(endDate) },
+        limit,
+      );
+      return db
+        .prepare(sql)
+        .all()
+        .map((row) => String(row.unit_id))
+        .sort();
+    } finally {
+      db.close();
+    }
+  }
+
+  it("lists the members first exposed within the date range", () => {
+    expect(members("2026-08-31T00:00:00Z", "2026-09-01T23:59:59Z")).toEqual([
+      "Alice",
+      "Bob",
+    ]);
+  });
+
+  it("leaves out a member exposed again in the range after a first exposure before it", () => {
+    // Alice was exposed on 9/2 too, but first on 9/1
+    expect(members("2026-09-02T00:00:00Z", "2026-09-02T23:59:59Z")).toEqual([]);
+  });
+
+  it("returns at most the limit", () => {
+    expect(
+      members("2026-08-30T00:00:00Z", "2026-09-03T23:59:59Z", 2),
+    ).toHaveLength(2);
   });
 });

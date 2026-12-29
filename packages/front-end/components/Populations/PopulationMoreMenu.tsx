@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useRouter } from "next/router";
 import { populationEndpoints } from "shared/api-endpoints";
 import { ApiPopulation } from "shared/validators";
+import { getPopulationStepInputs } from "shared/populations";
 import {
   DropdownMenu,
   DropdownMenuItem,
@@ -31,7 +32,10 @@ export default function PopulationMoreMenu({
   const permissionsUtil = usePermissionsUtil();
 
   const canEdit = permissionsUtil.canUpdatePopulation(population, {});
-  const canDuplicate = permissionsUtil.canCreatePopulation(population);
+  const duplicateSteps = permissionsUtil.canCreatePopulation(population)
+    ? getPopulationStepInputs(population.steps)
+    : null;
+  const canDuplicate = duplicateSteps !== null;
   const canDelete = permissionsUtil.canDeletePopulation(population);
   if (!canEdit && !canDuplicate && !canDelete && !onAuditLog) return null;
 
@@ -69,8 +73,9 @@ export default function PopulationMoreMenu({
           Audit log
         </DropdownMenuItem>
       )}
-      {canDuplicate && (
+      {duplicateSteps && (
         <DropdownMenuItem
+          keepOpenWhileLoading
           onClick={async () => {
             const { population: copy } = await restApiCall(
               populationEndpoints.createPopulation,
@@ -81,11 +86,10 @@ export default function PopulationMoreMenu({
                   projects: population.projects,
                   datasource: population.datasource,
                   userIdTypes: population.userIdTypes,
-                  steps: population.steps,
+                  steps: duplicateSteps,
                 },
               },
             );
-            setOpen(false);
             await onDuplicated(copy);
           }}
         >

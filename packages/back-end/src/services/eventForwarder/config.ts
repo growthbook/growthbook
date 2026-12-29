@@ -1135,6 +1135,23 @@ export function decryptEventForwarderConfigModel<T extends SinkConfig>(
   return decryptSinkConfig<T>(config.config);
 }
 
+export function getDraftWithDatasourceBigQueryKey(
+  existing: EventForwarderConfigInterface,
+  datasourceParams: EventForwarderDatasourceParams,
+): EventForwarderConfigDraft | null {
+  const draft = toEventForwarderConfigDraft(existing);
+  if (draft?.sinkType !== "bigquery") return null;
+  const params = datasourceParams as BigQueryConnectionParams;
+  const json = params.serviceAccountJson ?? "";
+  // REST updates replace privateKey but not the uploaded JSON
+  const jsonIsCurrent =
+    parseBigQueryServiceAccountKey(json)?.private_key === params.privateKey;
+  draft.config.serviceAccountKey = jsonIsCurrent
+    ? json
+    : (buildBigQueryServiceAccountKey(params) ?? undefined);
+  return draft;
+}
+
 /**
  * Re-derives and persists the encrypted sink credential blob for an existing
  * event forwarder config using the latest datasource connection params.
@@ -1152,13 +1169,14 @@ export async function refreshEventForwarderConfigCredentials(
     "id" | "organization" | "projects" | "type"
   >,
   datasourceParams: EventForwarderDatasourceParams,
+  newKeyDraft?: EventForwarderConfigDraft | null,
 ): Promise<EventForwarderConfigInterface | null> {
   const existing = await getEventForwarderForDatasource(context, datasource.id);
   if (!existing) {
     return null;
   }
 
-  const draft = toEventForwarderConfigDraft(existing);
+  const draft = newKeyDraft ?? toEventForwarderConfigDraft(existing);
   if (!draft) {
     return existing;
   }

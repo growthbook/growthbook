@@ -511,4 +511,27 @@ describe("resolvePowerPopulation", () => {
       ],
     });
   });
+
+  it("rejects a Population defined from an experiment", () => {
+    const result = resolvePowerPopulation(
+      {
+        ...saved,
+        steps: [
+          {
+            source: {
+              type: "experimentExposure" as const,
+              experimentId: "exp_1",
+            },
+          },
+        ],
+      },
+      request,
+    );
+    expect(result).toEqual({
+      ok: false,
+      violations: [
+        "Populations defined from an experiment are not supported for Power Calculations yet.",
+      ],
+    });
+  });
 });

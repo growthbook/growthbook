@@ -275,8 +275,8 @@ function TileBody({
   // computeExplorationComparisonPayload (densified rows + trends). Recreate
   // that payload here with the same shared helper so the dashboard matches the
   // Explorer: empty previous periods get a row per bucket instead of
-  // triggering the "no data, nothing to compare" message, and big-number /
-  // table trends are computed identically.
+  // triggering the "no data, nothing to compare" message, and table trends are
+  // computed identically.
   const comparisonPayload = useMemo(() => {
     if (
       !compareEnabled ||
@@ -351,7 +351,6 @@ function TileBody({
           compareEnabled={compareEnabled}
           submittedPreviousTimeFrame={submittedPreviousTimeFrame}
           submittedComparisonMode={compareEnabled ? comparisonMode : null}
-          serverBigNumberTrends={comparisonPayload?.bigNumberTrends ?? null}
           error={error}
           loading={false}
           submittedExploreState={submittedConfig ?? exploration.config}

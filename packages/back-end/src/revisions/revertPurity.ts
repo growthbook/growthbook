@@ -20,14 +20,13 @@ export async function isPureRevertRevision(
   if (!revision.revertedFrom) return false;
 
   const target = await context.models.revisions.getById(revision.revertedFrom);
-  if (!target) return false;
   // Only a state that was actually live can be restored under revert authority.
   // `revertedFrom` is client-supplied: without this, draft B naming draft A as
   // its target passes purity against A's never-published values, turning
   // draft+revert into arbitrary publish authority.
-  if (target.status !== "merged") return false;
-  if (target.target.type !== revision.target.type) return false;
-  if (target.target.id !== revision.target.id) return false;
+  if (!isMergedRevisionOf(target, revision.target.type, revision.target.id)) {
+    return false;
+  }
 
   // The state the target revision left behind when it was published.
   const targetState = applyPatchToSnapshot(
@@ -65,10 +64,7 @@ export async function isPureRevertPatch(
   if (!revertedFrom) return false;
 
   const target = await context.models.revisions.getById(revertedFrom);
-  if (!target) return false;
-  if (target.status !== "merged") return false;
-  if (target.target.type !== entityType) return false;
-  if (target.target.id !== entityId) return false;
+  if (!isMergedRevisionOf(target, entityType, entityId)) return false;
 
   const targetState = applyPatchToSnapshot(
     target.target.snapshot as Record<string, unknown>,
@@ -76,6 +72,44 @@ export async function isPureRevertPatch(
   );
 
   return proposedChangesOnlyRestore(patchOps, targetState);
+}
+
+// Whether `source` is a published revision of the given entity: the only kind a
+// revert can restore.
+export function isMergedRevisionOf(
+  source: Revision | null | undefined,
+  entityType: RevisionTargetType,
+  entityId: string,
+): source is Revision {
+  return (
+    !!source &&
+    source.status === "merged" &&
+    source.target.type === entityType &&
+    source.target.id === entityId
+  );
+}
+
+// The caller-supplied `revertedFrom`, kept only when it names a published
+// revision of this entity, so revision history and revert events never carry
+// a label that doesn't hold.
+export async function verifyRevertedFrom(
+  context: Context,
+  {
+    revertedFrom,
+    entityType,
+    entityId,
+  }: {
+    revertedFrom?: string;
+    entityType: RevisionTargetType;
+    entityId: string;
+  },
+): Promise<string | undefined> {
+  if (!revertedFrom) return undefined;
+  // Live-entity basis, like the revert endpoints: an old snapshot may name a project since left.
+  const source = await context.models.revisions.getByIdReadable(revertedFrom);
+  return isMergedRevisionOf(source, entityType, entityId)
+    ? source.id
+    : undefined;
 }
 
 /**

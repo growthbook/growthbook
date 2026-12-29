@@ -28,6 +28,20 @@ function signal(overrides = {}) {
     variationId: "1",
     value: "US",
     unitShare: 0.25,
+    gap: 0,
+    sliceVsRest: { z: 5 },
+    slice: { lift: 0.12, ciLower: 0.05, ciUpper: 0.2 },
+    ...overrides,
+  };
+}
+
+// The row shape #8069 shipped, before the slice/sliceVsRest nesting.
+function legacySignal(overrides = {}) {
+  return {
+    metricId: "met_goal",
+    variationId: "1",
+    value: "US",
+    unitShare: 0.25,
     z: 5,
     gap: 0,
     lift: 0.12,
@@ -107,6 +121,25 @@ describe("resolveDimensionFindings", () => {
     });
     expect(result.familySize).toBe(1);
     expect(result.rows).toHaveLength(1);
+  });
+
+  it("fails a succeeded entry whose rows predate the current row shape", () => {
+    const doc = completed(
+      findingsDoc({
+        dimensions: {
+          dim_a: succeededEntry({ findings: [legacySignal()] }),
+          dim_b: succeededEntry(),
+        },
+      }),
+    );
+
+    const result = resolveDimensionFindings(doc);
+
+    expect(result.dimensions.dim_a.status).toBe("failed");
+    expect(result.dimensions.dim_b.status).toBe("succeeded");
+    // The unreadable entry contributes nothing rather than throwing.
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0].dimensionId).toBe("dim_b");
   });
 
   it.each([

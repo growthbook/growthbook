@@ -4,7 +4,7 @@ import {
   CustomFieldsInterface,
   CreateCustomFieldProps,
 } from "shared/types/custom-fields";
-import { ALL_SECTIONS } from "shared/validators";
+import { DEFAULT_SECTIONS } from "shared/validators";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { getContextFromReq } from "back-end/src/services/organizations";
 
@@ -66,7 +66,7 @@ export const postCustomField = async (
     creatable,
     required,
     projects,
-    sections: sections?.length ? sections : [...ALL_SECTIONS],
+    sections: sections?.length ? sections : [...DEFAULT_SECTIONS],
   });
 
   if (!updated) {
@@ -216,7 +216,7 @@ export const putCustomField = async (
       ...(creatable !== undefined && { creatable }),
       required,
       projects,
-      sections: sections ?? existingField.sections ?? [...ALL_SECTIONS],
+      sections: sections ?? existingField.sections ?? [...DEFAULT_SECTIONS],
       ...(active !== undefined && { active }),
     },
   );

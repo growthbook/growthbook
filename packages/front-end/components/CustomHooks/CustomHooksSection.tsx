@@ -119,7 +119,7 @@ export default function CustomHooksSection({
         "Custom Hooks",
         hasAccess ? (
           <Tooltip
-            content="You don't have permission to manage these Custom Hooks."
+            content="You need the Custom Hooks permission to manage these hooks"
             enabled={!canManage}
           >
             <Button onClick={() => setModalData(true)} disabled={!canManage}>
