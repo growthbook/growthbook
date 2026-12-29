@@ -93,6 +93,12 @@ interface Props {
   assistant?: ReactNode;
   assistantFirst?: boolean;
 }
+
+// A block not saved yet has no id: duplicates carry the key with nothing in it.
+const savedBlockId = (
+  block: DashboardBlockInterfaceOrData<DashboardBlockInterface>,
+) => ("id" in block && block.id) || null;
+
 export default function DashboardWorkspace({
   isTabActive,
   experiment,
@@ -346,17 +352,25 @@ export default function DashboardWorkspace({
   const [stagedLayouts, setStagedLayouts] = useState<
     (BlockLayout | undefined)[] | null
   >(null);
-  // They are held by position, so they cannot outlive a change to the blocks under an open edit.
-  useEffect(() => {
-    if (builderOn) setStagedLayouts(null);
-  }, [builderOn, dashboard]);
   // The assistant can add or remove blocks while one is open, so follow it by id.
-  const editingId =
-    stagedEditBlock && "id" in stagedEditBlock ? stagedEditBlock.id : null;
-  if (builderOn && isDefined(editingBlockIndex) && editingId !== null) {
-    const at = blocks.findIndex((b) => "id" in b && b.id === editingId);
-    if (at === -1) clearEditingState();
-    else if (at !== editingBlockIndex) setEditingBlockIndex(at);
+  const editingId = stagedEditBlock ? savedBlockId(stagedEditBlock) : null;
+  const editingAt = editingId
+    ? blocks.findIndex((b) => savedBlockId(b) === editingId)
+    : -1;
+  if (builderOn && isDefined(editingBlockIndex) && editingId) {
+    if (editingAt === -1) clearEditingState();
+    else if (editingAt !== editingBlockIndex) setEditingBlockIndex(editingAt);
+  }
+  // A staged move is held by position, so it is dropped whole once the blocks under it change.
+  const blockIds = blocks.map(savedBlockId).join();
+  const [stagedOn, setStagedOn] = useState(blockIds);
+  if (builderOn && stagedOn !== blockIds) {
+    setStagedOn(blockIds);
+    if (stagedLayouts && editingAt !== -1) {
+      const layout = blocks[editingAt].layout;
+      setStagedLayouts(null);
+      setStagedEditBlock((block) => (block ? { ...block, layout } : block));
+    }
   }
 
   useEffect(() => {
