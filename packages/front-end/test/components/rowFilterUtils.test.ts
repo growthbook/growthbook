@@ -3,7 +3,13 @@ import {
   ColumnInterface,
   FactTableDefinition,
   FactTableInterface,
+  MetricWindowSettings,
+  RowFilter,
 } from "shared/types/fact-table";
+import {
+  getFunnelPreviewSQL,
+  getPreviewSQL,
+} from "@/components/FactTables/MetricEditor/previewSql";
 import {
   getAttributeFieldsExposedAsColumns,
   factTableToColumnSource,
@@ -19,6 +25,7 @@ import {
   getRowFilterOperatorChange,
   getRowFilterInputState,
   isRowFilterComplete,
+  getPreviewPredicates,
   getRowFilterDescription,
   getRowFilterDisplaySQL,
   unwrapParens,
@@ -582,6 +589,86 @@ describe("getRowFilterDisplaySQL", () => {
     ],
     userIdTypes: [],
   } as unknown as FactTableDefinition;
+
+  describe.each([
+    { column: "props.{{startYear}}", datatype: "json" },
+    { column: "props.page-url", datatype: "string" },
+  ] as const)("invalid saved filter on $column", ({ column, datatype }) => {
+    const table = {
+      ...ft,
+      columns: [...ft.columns, col("props", { datatype })],
+    };
+    const filter: RowFilter = { column, operator: "=", values: ["paid"] };
+    const rowFilters: RowFilter[] = [
+      filter,
+      { column: "country", operator: "=", values: ["US"] },
+    ];
+    const windowSettings: MetricWindowSettings = {
+      type: "conversion",
+      delayValue: 0,
+      delayUnit: "days",
+      windowValue: 7,
+      windowUnit: "days",
+    };
+
+    it("keeps the badge readable when its SQL is unavailable", () => {
+      expect(getRowFilterDescription(filter, table)).toContain(column);
+      expect(getRowFilterDisplaySQL(filter, table, true)).toContain(
+        "Invalid filter column",
+      );
+    });
+
+    it("keeps the other filters visible in the metric preview", () => {
+      const { sql } = getPreviewSQL({
+        type: "mean",
+        numerator: { factTableId: "ft", column: "amount", rowFilters },
+        numeratorFactTable: table,
+        denominator: null,
+        denominatorFactTable: null,
+        quantileSettings: { type: "event", quantile: 0.5, ignoreZeros: false },
+        windowSettings,
+      });
+      expect(sql).toContain("Invalid filter column");
+      expect(sql).toContain("country = 'US'");
+    });
+
+    it("keeps the other filters visible in the funnel preview", () => {
+      const { sql } = getFunnelPreviewSQL({
+        steps: [
+          { name: "Visit", factTableId: "ft", optional: false, rowFilters },
+        ],
+        factTable: table,
+        windowSettings,
+      });
+      expect(sql).toContain("Invalid filter column");
+      expect(sql).toContain("country = 'US'");
+    });
+  });
+
+  it("identifies each invalid column and tells the user how to fix it", () => {
+    const predicates = getPreviewPredicates(
+      [
+        { column: "props.page-url", operator: "is_null" },
+        { column: "props.utm-source", operator: "is_null" },
+      ],
+      ft,
+    );
+    expect(predicates).toEqual([
+      '/* Invalid filter column "props.page-url". Choose another column for this filter. */',
+      '/* Invalid filter column "props.utm-source". Choose another column for this filter. */',
+    ]);
+  });
+
+  it("keeps comment delimiters in a column name inside the preview warning", () => {
+    expect(
+      getRowFilterDisplaySQL(
+        { column: "props.a*/b/*c", operator: "is_null" },
+        ft,
+      ),
+    ).toBe(
+      '/* Invalid filter column "props.a* /b/ *c". Choose another column for this filter. */',
+    );
+  });
 
   it("expands a saved filter and names it in a comment", () => {
     expect(

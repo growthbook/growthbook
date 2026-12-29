@@ -8,25 +8,11 @@ import {
   StandardFactMetricInterface,
 } from "shared/types/fact-table";
 import { DataSourceType } from "shared/types/datasource";
-import {
-  getAggregateFilters,
-  getColumnRefWhereClause,
-} from "shared/experiments";
-import { createLikeStringMatchFn, DEFAULT_IDENTIFIER_QUOTE } from "shared/sql";
+import { getAggregateFilters } from "shared/experiments";
+import { DEFAULT_IDENTIFIER_QUOTE } from "shared/sql";
 import { getFunnelAnchorStepIndex } from "shared/funnels";
+import { getPreviewPredicates } from "@/components/FactTables/rowFilterUtils";
 
-// Illustrative, not real - ported from FactMetricModal.tsx's own (frozen,
-// untouched) preview so the new editor's always-visible SQL tab matches its
-// exact privacy behavior: it names the fact table by its GrowthBook display
-// name and the metric's own already-chosen columns (both already visible
-// elsewhere in this same form), but never the fact table's actual configured
-// `sql` - that raw warehouse query can reference real schema/table names and
-// business logic this preview has no business exposing just because a field
-// changed. Pure client-side text generation, no backend call, no execution -
-// contrast with PreviewPanel's on-demand activity query.
-
-// Mirrors the back-end dialects: only MySQL, BigQuery, and Databricks quote
-// identifiers with backticks.
 function quoteIdentifier(name: string, datasourceType?: DataSourceType) {
   const quote =
     datasourceType === "mysql" ||
@@ -94,19 +80,7 @@ function getWHERE({
 }) {
   const whereParts =
     factTable && columnRef
-      ? getColumnRefWhereClause({
-          factTable,
-          columnRef,
-          escapeStringLiteral: (s) => s.replace(/'/g, "''"),
-          stringMatch: createLikeStringMatchFn({
-            escapeStringLiteral: (s) => s.replace(/'/g, "''"),
-            emitEscapeClause: false,
-          }),
-          // This isn't real SQL syntax for most dialects, but it should get the point across
-          jsonExtract: (jsonCol, path) => `${jsonCol}.${path}`,
-          evalBoolean: (col, value) => `${col} IS ${value ? "TRUE" : "FALSE"}`,
-          showSourceComment: true,
-        })
+      ? getPreviewPredicates(columnRef.rowFilters, factTable, true)
       : [];
 
   if (type === "retention") {
@@ -198,6 +172,7 @@ export function getPreviewSQL({
       ? `\n  -- All of the Fact Table's identifier types are supported`
       : "";
 
+  // Previews must never expose the Fact Table's configured warehouse SQL.
   const numeratorName = quote(numeratorFactTable?.name || "Fact Table");
   const denominatorName = quote(denominatorFactTable?.name || "Fact Table");
 
@@ -464,21 +439,7 @@ export function getFunnelPreviewSQL({
         : `step_${anchorIndex + 1}_at`;
 
     const stepTable = stepTables[i];
-    const predicates = getColumnRefWhereClause({
-      factTable: stepTable,
-      columnRef: {
-        factTableId: step.factTableId,
-        column: "",
-        rowFilters: step.rowFilters,
-      },
-      escapeStringLiteral: (s) => s.replace(/'/g, "''"),
-      stringMatch: createLikeStringMatchFn({
-        escapeStringLiteral: (s) => s.replace(/'/g, "''"),
-        emitEscapeClause: false,
-      }),
-      jsonExtract: (jsonCol, path) => `${jsonCol}.${path}`,
-      evalBoolean: (col, value) => `${col} IS ${value ? "TRUE" : "FALSE"}`,
-    });
+    const predicates = getPreviewPredicates(step.rowFilters, stepTable);
 
     // Ordering against exposure is already covered by the CTE's WHERE.
     if (anchorIndex !== null) {
