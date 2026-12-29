@@ -1,7 +1,10 @@
 import { Flex } from "@radix-ui/themes";
 import clsx from "clsx";
 import { useCallback, useState } from "react";
+import isEqual from "lodash/isEqual";
+import omit from "lodash/omit";
 import {
+  DASHBOARD_BLOCK_RESULT_KEYS,
   DashboardBlockInterface,
   DashboardBlockInterfaceOrData,
   DashboardInterface,
@@ -37,6 +40,10 @@ export function withStagedBlock(
   );
 }
 
+// A block's place and results change without anyone editing its settings.
+const settingsOf = (block: Block) =>
+  omit(block, ["layout", ...DASHBOARD_BLOCK_RESULT_KEYS]);
+
 // For a save: a block someone removed meanwhile would otherwise save nothing and still close.
 export function withSavedBlock(
   blocks: Block[],
@@ -44,9 +51,21 @@ export function withSavedBlock(
   opened: Block | null = null,
 ): Block[] {
   const id = blockId(staged);
-  if (id && !blocks.some((b) => blockId(b) === id)) {
+  const current = blocks.find((b) => blockId(b) === id);
+  if (id && !current) {
     throw new Error(
       "This block was removed from the draft, so its settings were not saved.",
+    );
+  }
+  // The panel's copy would put back the block as it was opened, over a change made since.
+  if (
+    id &&
+    current &&
+    opened &&
+    !isEqual(settingsOf(current), settingsOf(opened))
+  ) {
+    throw new Error(
+      "This block changed after you opened its settings. Cancel and open it again to edit the latest version.",
     );
   }
   return withStagedBlock(blocks, staged, opened);
