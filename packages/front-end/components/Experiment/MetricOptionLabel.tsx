@@ -5,9 +5,9 @@ import {
   FactMetricInterface,
   FactTableDefinition,
 } from "shared/types/fact-table";
+import { pluralize } from "shared/util";
 import Text from "@/ui/Text";
 import UITooltip from "@/ui/Tooltip";
-import { pluralize } from "@/services/factTableColumns";
 
 export const ARCHIVED_METRIC_REASON = "This metric is archived.";
 
