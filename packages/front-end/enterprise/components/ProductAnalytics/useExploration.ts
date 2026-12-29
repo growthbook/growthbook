@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { isEqual } from "lodash";
 import type {
   ExplorationConfig,
   ProductAnalyticsExploration,
@@ -12,7 +13,12 @@ import useExplorationRunner from "@/enterprise/components/ProductAnalytics/useEx
 // One exploration's result for a widget. The first load only reads the cache
 // ("required"); refresh(cache) runs it again. Polling and supersession are
 // the shared runner's. A null config reads and runs nothing.
-export default function useExploration(config: ExplorationConfig | null) {
+export default function useExploration(
+  requestedConfig: ExplorationConfig | null,
+) {
+  // An equal config is the same config, whatever object holds it.
+  const [config, setConfig] = useState(requestedConfig);
+  if (!isEqual(config, requestedConfig)) setConfig(requestedConfig);
   const { fetchData } = useExploreData();
   const { begin } = useExplorationRunner();
   const [outcome, setOutcome] = useState<{
@@ -26,9 +32,12 @@ export default function useExploration(config: ExplorationConfig | null) {
   // A result or error belongs to the config that produced it.
   const current = outcome?.config === config ? outcome : null;
 
+  const readFor = useRef<ExplorationConfig | null>(null);
+
   const refresh = useCallback(
     async (cache: CacheOption) => {
       const run = begin();
+      readFor.current = config;
       if (!config) {
         setLoading(false);
         return;
@@ -64,8 +73,10 @@ export default function useExploration(config: ExplorationConfig | null) {
   );
 
   useEffect(() => {
+    // A cache read would cancel a run in flight, so it waits for the run.
+    if (loading || readFor.current === config) return;
     refresh("required");
-  }, [refresh]);
+  }, [config, loading, refresh]);
 
   return {
     data: current?.data ?? null,

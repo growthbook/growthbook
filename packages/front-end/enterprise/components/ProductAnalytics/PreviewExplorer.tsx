@@ -170,7 +170,7 @@ function PreviewBody({
             {outdated ? (
               <HelperText status="warning" size="sm">
                 {config
-                  ? "Chart doesn't reflect your changes"
+                  ? "Preview doesn't reflect your changes"
                   : "Definition incomplete"}
               </HelperText>
             ) : null}
