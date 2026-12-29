@@ -179,6 +179,7 @@ export default function FactTableColumnsTab({
               </Text>
             ) : col.datatype === "string" ? (
               <ColumnValuesPanel
+                datasourceId={factTable.datasource}
                 column={col}
                 counts={valueCounts.counts[col.column]}
                 loading={!!valueCounts.loading[col.column]}

@@ -1,6 +1,16 @@
+import mongoose from "mongoose";
+import { MongoMemoryServer } from "mongodb-memory-server";
 import { ApiKeyInterface } from "shared/types/apikey";
 import { OrganizationInterface } from "shared/types/organization";
+import { hashToken } from "back-end/src/util/oauth-token.util";
+import { ReqContextClass } from "back-end/src/services/context";
+import { waitForIndexes } from "back-end/src/models/BaseModel";
+import { COLLECTION_NAME as API_KEY_COLLECTION } from "back-end/src/models/ApiKeyModel";
+import { getCollection } from "back-end/src/util/mongo.util";
 import {
+  apiKeyLookupValues,
+  dangerousLookupOrganizationByApiKey,
+  hashedApiKey,
   isApiKeyForUserInOrganization,
   migrateApiKey,
   roleForApiKey,
@@ -203,6 +213,128 @@ describe("api key utils", () => {
 
       expect(migrated.role).toEqual("admin");
     });
+  });
+
+  describe("apiKeyLookupValues", () => {
+    it("matches a secret by its hash, or as-is for SDK keys and unhashed secrets", () => {
+      const secret = "secret_admin_abc123";
+      expect(apiKeyLookupValues(secret)).toEqual([hashToken(secret), secret]);
+    });
+
+    it("never matches a presented hash as-is, so a leaked hash isn't a credential", () => {
+      const storedHash = hashToken("secret_admin_abc123");
+      expect(apiKeyLookupValues(storedHash)).toEqual([hashToken(storedHash)]);
+    });
+  });
+
+  describe("hashedApiKey", () => {
+    it("hashes a legacy plaintext key", () => {
+      expect(hashedApiKey("secret_admin_abc123")).toEqual(
+        hashToken("secret_admin_abc123"),
+      );
+    });
+
+    it("leaves an already hashed key alone", () => {
+      const storedHash = hashToken("secret_admin_abc123");
+      expect(hashedApiKey(storedHash)).toEqual(storedHash);
+    });
+  });
+});
+
+describe("secret keys stored as hashes", () => {
+  let mongo: MongoMemoryServer;
+  const apiKeys = () =>
+    new ReqContextClass({
+      org: {
+        id: "org_hash",
+        name: "Org",
+        ownerEmail: "admin@example.com",
+        url: "",
+        dateCreated: new Date(),
+        members: [{ id: "u_admin", role: "admin" }],
+      },
+      user: { id: "u_admin", email: "admin@example.com" },
+      auditUser: { id: "u_admin", email: "admin@example.com", name: "Admin" },
+    }).models.apiKeys;
+  const stored = (id: string) =>
+    getCollection<ApiKeyInterface>(API_KEY_COLLECTION).findOne({ id });
+
+  beforeAll(async () => {
+    mongo = await MongoMemoryServer.create();
+    await mongoose.connect(mongo.getUri());
+  }, 30000);
+  afterAll(async () => {
+    await waitForIndexes();
+    await mongoose.disconnect();
+    await mongo?.stop();
+  });
+  beforeEach(async () => {
+    await getCollection(API_KEY_COLLECTION).deleteMany({});
+  });
+
+  it("stores only the hash, and authenticates the secret but not the hash", async () => {
+    const { apiKey, plaintextKey } = await apiKeys().createOrganizationApiKey({
+      description: "ci",
+      roleId: "admin",
+    });
+    const doc = await stored(apiKey.id as string);
+    expect(doc?.key).toEqual(hashToken(plaintextKey));
+    expect(JSON.stringify(doc)).not.toContain(plaintextKey);
+
+    expect(
+      (await dangerousLookupOrganizationByApiKey(plaintextKey)).id,
+    ).toEqual(apiKey.id);
+    await expect(
+      dangerousLookupOrganizationByApiKey(doc?.key as string),
+    ).rejects.toThrow("Invalid API key");
+  });
+
+  it("keeps a legacy plaintext key working, and hashes it when rotated", async () => {
+    const legacy = "secret_admin_legacyplaintext123";
+    await getCollection(API_KEY_COLLECTION).insertOne({
+      id: "key_legacy",
+      organization: "org_hash",
+      key: legacy,
+      secret: true,
+      role: "admin",
+      environment: "",
+      project: "",
+      encryptSDK: false,
+      description: "legacy",
+      dateCreated: new Date(),
+      dateUpdated: new Date(),
+    });
+    expect((await dangerousLookupOrganizationByApiKey(legacy)).id).toEqual(
+      "key_legacy",
+    );
+
+    const { plaintextKey } = await apiKeys().rotateSecret("key_legacy", 24);
+    const doc = await stored("key_legacy");
+    expect(doc?.key).toEqual(hashToken(plaintextKey));
+    expect(doc?.previousKey).toEqual(hashToken(legacy));
+
+    for (const secret of [plaintextKey, legacy]) {
+      expect((await dangerousLookupOrganizationByApiKey(secret)).id).toEqual(
+        "key_legacy",
+      );
+    }
+    for (const hash of [doc?.key, doc?.previousKey]) {
+      await expect(
+        dangerousLookupOrganizationByApiKey(hash as string),
+      ).rejects.toThrow("Invalid API key");
+    }
+  });
+
+  it("issues a working visual editor secret however often it's opened", async () => {
+    const secrets: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      secrets.push(await apiKeys().issueVisualEditorApiKey("u_admin"));
+    }
+    const [current, previous] = await Promise.all(
+      [secrets[2], secrets[1]].map(dangerousLookupOrganizationByApiKey),
+    );
+    expect(current.id).toBeTruthy();
+    expect(previous.id).toEqual(current.id);
   });
 });
 

@@ -40,6 +40,7 @@ jest.mock("back-end/src/enterprise/services/conversation-buffer", () => ({
 
 const context = {
   userId: "user1",
+  org: { id: "org1" },
   models: { aiConversations: { getById: jest.fn().mockResolvedValue(null) } },
 } as unknown as ReqContext;
 const config = {

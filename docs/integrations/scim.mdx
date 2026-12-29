@@ -51,7 +51,7 @@ When a group is added to "Push Groups" in your Okta SCIM application, groups and
 6. Now you can enter the Base URL and your OAUTH Bearer Token.
 
 - For GrowthBook Cloud users, the Base URL is `https://api.growthbook.io/scim/v2`. If you're self-hosting GrowthBook, the Base URL will be `{YOUR_API_HOST}/scim/v2`.
-- You can obtain your OAuth Bearer Token by creating a new Secret API Key with an `Admin` role. To do this, go to your GrowthBook account, and in the left navigation, select "Settings → API Keys." We recommend creating a dedicated API key exclusively for your SCIM integration.
+- You can obtain your OAuth Bearer Token by creating a new Secret API Key with the **SCIM Provisioning** role. To do this, open GrowthBook and go to **Settings** → **API Keys**. Under **Permissions**, choose **Customize** and select the role. We recommend creating a dedicated API key exclusively for your SCIM integration.
 
 <Info>
 **Allowlist Okta's IP addresses**
@@ -138,7 +138,7 @@ The setup directions below are shown using the Azure Portal (e.g., portal.azure.
 <Frame>![Microsoft Azure web app on the provisioning mode page](/static/images/integrations/azure/growthbook-entra-scim-add-credentials.png)</Frame>
 
 - For GrowthBook Cloud users, the Base URL is `https://api.growthbook.io/scim/v2`. If you're self-hosting, the Base URL is `{YOUR_API_HOST}/scim/v2`.
-- Obtain your OAuth Bearer Token by creating a new Secret API Key with an `Admin` role. To do this, open GrowthBook and go to **Settings** → **API Keys**. We recommend creating a dedicated API key for your SCIM integration.
+- Obtain your OAuth Bearer Token by creating a new Secret API Key with the **SCIM Provisioning** role. To do this, open GrowthBook and go to **Settings** → **API Keys**. Under **Permissions**, choose **Customize** and select the role. We recommend creating a dedicated API key for your SCIM integration.
 
 <Info>
 **Allowlist Azure AD's/Entra ID's IP addresses**

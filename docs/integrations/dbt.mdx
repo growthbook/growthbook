@@ -59,14 +59,14 @@ Quantile and Funnel metrics require a GrowthBook plan that includes them.
 
 Go to **Metrics and Data** → **Data Sources**, open the Data Source that your dbt project writes to, and copy the id from the end of the URL (it starts with `ds_`).
 
-Then go to **Settings** → **API Keys** and create a Secret Key with the Admin role.
+Then go to **Settings** → **API Keys** and create a Secret Key. Under **Permissions**, choose **Customize** and select the **Metric Sync** role. On a plan with only the admin role, choose **Full access** instead.
 
 ### 2. Run the Sync
 
 After `dbt parse` (or any dbt command that writes `target/manifest.json`):
 
 ```bash
-export GROWTHBOOK_API_KEY=secret_admin_...
+export GROWTHBOOK_API_KEY=secret_...
 npx @growthbook/dbt sync --datasource ds_abc123 --entities customer=user_id --dry-run
 ```
 

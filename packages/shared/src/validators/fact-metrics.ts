@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { MAX_DESCRIPTION_LENGTH } from "shared/constants";
 import { MAX_FUNNEL_STEPS } from "shared/funnels";
+import { withLegacyFactMetricInput } from "./fact-metric-legacy-input";
 import { ownerEmailField, ownerField, ownerInputField } from "./owner-field";
 import { apiPaginationFieldsValidator, paginationQueryFields } from "./shared";
 import {
@@ -583,7 +584,7 @@ const postLowerCappingSettings = z
     "Independent lower-tail capping settings. Configured separately from the upper tail, so the type can differ.",
   );
 
-const postCappingSettings = z
+export const postCappingSettings = z
   .object({
     type: z.enum(["none", "absolute", "percentile"]),
     value: z
@@ -602,7 +603,7 @@ const postCappingSettings = z
   .strict()
   .describe("Controls how outliers are handled");
 
-const postWindowSettings = z
+export const postWindowSettings = z
   .object({
     type: z.enum(["none", "conversion", "lookback"]),
     delayHours: z
@@ -946,8 +947,11 @@ export const listFactMetricsValidator = {
   path: "/fact-metrics",
 };
 
+const LEGACY_NAMES_DESCRIPTION =
+  "Accepts some legacy metric field names. See [Legacy Names on the Fact Metrics API](/app/metrics/legacy#legacy-names-on-the-fact-metrics-api).";
+
 export const postFactMetricValidator = {
-  bodySchema: postFactMetricBody,
+  bodySchema: withLegacyFactMetricInput(postFactMetricBody),
   querySchema: z.never(),
   paramsSchema: z.never(),
   responseSchema: z
@@ -956,6 +960,7 @@ export const postFactMetricValidator = {
     })
     .strict(),
   summary: "Create a single fact metric",
+  description: LEGACY_NAMES_DESCRIPTION,
   confirmation: ["metric.create"] as const,
   operationId: "postFactMetric",
   tags: ["fact-metrics"],
@@ -998,7 +1003,7 @@ export const getFactMetricValidator = {
 };
 
 export const updateFactMetricValidator = {
-  bodySchema: updateFactMetricBody,
+  bodySchema: withLegacyFactMetricInput(updateFactMetricBody),
   querySchema: z.never(),
   paramsSchema: idParams,
   responseSchema: z
@@ -1007,6 +1012,7 @@ export const updateFactMetricValidator = {
     })
     .strict(),
   summary: "Update a single fact metric",
+  description: LEGACY_NAMES_DESCRIPTION,
   confirmation: ["metric.edit"] as const,
   operationId: "updateFactMetric",
   tags: ["fact-metrics"],

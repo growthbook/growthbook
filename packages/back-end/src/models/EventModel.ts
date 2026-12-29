@@ -268,7 +268,7 @@ export const createEvent = async <
   approvers,
   notify = true,
 }: CreateEventParams<Resource, Event>) => {
-  trackRevisionActivity(context, object, event, objectId ?? null, data);
+  await trackRevisionActivity(context, object, event, objectId ?? null, data);
   return createEventWithPayload<Resource, Event>({
     payload: {
       event: `${object}.${event}`,

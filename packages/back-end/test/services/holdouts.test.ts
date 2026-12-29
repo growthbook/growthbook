@@ -1192,6 +1192,44 @@ describe("assertCanUpdateHoldout", () => {
       }),
     ).toThrow("permission denied");
   });
+
+  it("requires run permission to enable an environment once a start is scheduled", () => {
+    const enableProduction = (
+      nextScheduledStatusUpdate: HoldoutInterface["nextScheduledStatusUpdate"],
+    ) =>
+      assertCanUpdateHoldout(makeContext(false), {
+        ...base,
+        holdout: {
+          ...base.holdout,
+          environmentSettings: {},
+          nextScheduledStatusUpdate,
+        },
+        requestedEnabledEnvironments: ["production"],
+        isRunning: false,
+      });
+
+    expect(() => enableProduction({ type: "start", date: SOON })).toThrow(
+      "permission denied",
+    );
+    expect(() => enableProduction(null)).not.toThrow();
+  });
+
+  it("requires run permission in both the old and new projects to move a running holdout", () => {
+    const move = (from: string, to: string) => {
+      const context = makeContext(true);
+      context.permissions.canRunHoldout = ({ projects }) =>
+        projects.every((p) => p === "prj_mine");
+      assertCanUpdateHoldout(context, {
+        ...base,
+        holdout: { ...base.holdout, projects: [from] },
+        updatedProjects: [to],
+      });
+    };
+
+    expect(() => move("prj_mine", "prj_other")).toThrow("permission denied");
+    expect(() => move("prj_other", "prj_mine")).toThrow("permission denied");
+    expect(() => move("prj_mine", "prj_mine")).not.toThrow();
+  });
 });
 
 describe("resolveHoldoutExperimentToLink", () => {
