@@ -19,7 +19,10 @@ import {
   toFactTableStep,
   toFormValues,
 } from "@/components/Populations/populationUtils";
-import { readFactTablePopulationSize } from "@/components/Populations/populationSizeEstimate";
+import {
+  isSizeQueryOfChart,
+  readFactTablePopulationSize,
+} from "@/components/Populations/populationSizeEstimate";
 import { getPopulationPreviewPlan } from "@/components/Populations/sources/populationPreview";
 
 function column(
@@ -592,5 +595,30 @@ describe("a Fact Table Population's size estimate", () => {
         endDate: "2026-12-29T10:00:00Z",
       },
     });
+  });
+});
+
+describe("isSizeQueryOfChart", () => {
+  const sizeConfigFor = (unit: string) =>
+    getPopulationPreviewPlan(
+      { datasource: "ds_main", steps: [step("ftb_events")] },
+      unit,
+    )?.sizeConfig ?? null;
+
+  it("is the chart's when both come from the same definition and unit", () => {
+    expect(
+      isSizeQueryOfChart(sizeConfigFor("user_id"), sizeConfigFor("user_id")),
+    ).toBe(true);
+  });
+
+  it("is not the chart's once the draft counts another unit", () => {
+    expect(
+      isSizeQueryOfChart(sizeConfigFor("device_id"), sizeConfigFor("user_id")),
+    ).toBe(false);
+  });
+
+  it("is not the chart's when either has no size query", () => {
+    expect(isSizeQueryOfChart(null, sizeConfigFor("user_id"))).toBe(false);
+    expect(isSizeQueryOfChart(sizeConfigFor("user_id"), null)).toBe(false);
   });
 });

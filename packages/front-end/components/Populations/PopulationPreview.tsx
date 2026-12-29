@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import { isEqual } from "lodash";
 import { Flex } from "@radix-ui/themes";
 import { ApiPopulation } from "shared/validators";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -8,7 +7,7 @@ import PreviewExplorer, {
   DisabledPreview,
 } from "@/enterprise/components/ProductAnalytics/PreviewExplorer";
 import PreviewUnitSelect from "@/components/QueryPreview/PreviewUnitSelect";
-import { cleanConfigForSubmission } from "@/enterprise/components/ProductAnalytics/util";
+import { isSizeQueryOfChart } from "@/components/Populations/populationSizeEstimate";
 import { getPopulationPreviewPlan } from "@/components/Populations/sources/populationPreview";
 import usePopulationSizeEstimate from "@/components/Populations/usePopulationSizeEstimate";
 import Callout from "@/ui/Callout";
@@ -61,7 +60,6 @@ export default function PopulationPreview({
           warehouseUnavailableText="The preview will be available when the warehouse is ready"
           onRun={size.calculate}
           renderChart={({ exploration, submittedExploreState }) => {
-            // The result on screen is the submitted definition's, which an edit leaves behind.
             const submittedPlan =
               submittedExploreState.dataset.type === "population"
                 ? getPopulationPreviewPlan(
@@ -73,18 +71,11 @@ export default function PopulationPreview({
                   )
                 : null;
             if (!submittedPlan) return null;
-            const sizeIsForThisResult =
-              !!draftSizeConfig &&
-              !!submittedPlan.sizeConfig &&
-              isEqual(
-                cleanConfigForSubmission(draftSizeConfig).dataset,
-                submittedPlan.sizeConfig.dataset,
-              );
             return (
               <submittedPlan.Result
                 exploration={exploration}
                 size={
-                  sizeIsForThisResult
+                  isSizeQueryOfChart(draftSizeConfig, submittedPlan.sizeConfig)
                     ? size.estimate
                     : { type: "notCalculated" }
                 }

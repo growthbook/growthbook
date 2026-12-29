@@ -4,7 +4,9 @@ import type {
   PopulationExplorationConfig,
   ProductAnalyticsExploration,
 } from "shared/validators";
+import { isEqual } from "lodash";
 import { getPopulationPreviewConfig } from "@/components/Populations/populationUtils";
+import { cleanConfigForSubmission } from "@/enterprise/components/ProductAnalytics/util";
 
 export type PopulationSizeEstimate =
   | {
@@ -49,4 +51,16 @@ export function readFactTablePopulationSize(
       endDate: sizeExploration.dateEnd,
     },
   };
+}
+
+// The chart on screen is the submitted definition's, which an edit leaves behind.
+export function isSizeQueryOfChart(
+  draftSizeConfig: PopulationExplorationConfig | null,
+  chartSizeConfig: PopulationExplorationConfig | null,
+): boolean {
+  if (!draftSizeConfig || !chartSizeConfig) return false;
+  return isEqual(
+    cleanConfigForSubmission(draftSizeConfig).dataset,
+    chartSizeConfig.dataset,
+  );
 }
