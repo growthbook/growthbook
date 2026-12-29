@@ -10,15 +10,49 @@ import {
 } from "@/enterprise/components/ProductAnalytics/useExploreData";
 import useExplorationRunner from "@/enterprise/components/ProductAnalytics/useExplorationRunner";
 
+type ExplorationRun = ReturnType<
+  ReturnType<typeof useExplorationRunner>["begin"]
+>;
+type FetchData = ReturnType<typeof useExploreData>["fetchData"];
+
+// An equal config is the same config, whatever object holds it.
+function useSameConfigWhileEqual(
+  requestedConfig: ExplorationConfig | null,
+): ExplorationConfig | null {
+  const [config, setConfig] = useState(requestedConfig);
+  if (!isEqual(config, requestedConfig)) setConfig(requestedConfig);
+  return config;
+}
+
+/** Null when a newer run replaced this one. */
+async function fetchUntilDone(
+  run: ExplorationRun,
+  fetchData: FetchData,
+  config: ExplorationConfig,
+  cache: CacheOption,
+): Promise<{
+  data: ProductAnalyticsExploration | null;
+  error: string | null;
+} | null> {
+  const startTime = Date.now();
+  const first = await fetchData(config, { cache });
+  if (!run.isCurrent()) return null;
+  if (first.data?.status !== "running") return first;
+  const polled = await run.pollUntilDone([first], startTime);
+  if (!polled) return null;
+  const last = { ...first, ...polled.results[0] };
+  return polled.timedOut
+    ? { ...last, error: "Timed out waiting for the query to finish." }
+    : last;
+}
+
 // One exploration's result for a widget. The first load only reads the cache
-// ("required"); refresh(cache) runs it again. Polling and supersession are
-// the shared runner's. A null config reads and runs nothing.
+// ("required"); refresh(cache) runs it again. A null config reads and runs
+// nothing.
 export default function useExploration(
   requestedConfig: ExplorationConfig | null,
 ) {
-  // An equal config is the same config, whatever object holds it.
-  const [config, setConfig] = useState(requestedConfig);
-  if (!isEqual(config, requestedConfig)) setConfig(requestedConfig);
+  const config = useSameConfigWhileEqual(requestedConfig);
   const { fetchData } = useExploreData();
   const { begin } = useExplorationRunner();
   const [outcome, setOutcome] = useState<{
@@ -46,17 +80,8 @@ export default function useExploration(
         previous?.config === config ? { ...previous, error: null } : null,
       );
       if (cache !== "required") setLoading(true);
-      const startTime = Date.now();
-      let result = await fetchData(config, { cache });
-      if (!run.isCurrent()) return;
-      if (result.data?.status === "running") {
-        const polled = await run.pollUntilDone([result], startTime);
-        if (!polled) return;
-        result = { ...result, ...polled.results[0] };
-        if (polled.timedOut) {
-          result.error = "Timed out waiting for the query to finish.";
-        }
-      }
+      const result = await fetchUntilDone(run, fetchData, config, cache);
+      if (!result) return;
       const { data, error } = result;
       setOutcome((previous) => {
         const kept = previous?.config === config ? previous.data : null;
