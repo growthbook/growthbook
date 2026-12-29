@@ -1,4 +1,4 @@
-import { useState, useContext, useCallback, useMemo } from "react";
+import { useState, useContext, useCallback } from "react";
 import { BsThreeDotsVertical } from "react-icons/bs";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { DashboardInterface } from "shared/enterprise";
@@ -61,17 +61,14 @@ export default function DashboardsTabMoreMenu({
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [queriesModalOpen, setQueriesModalOpen] = useState(false);
 
-  const { allQueries, savedQueriesMap, snapshotError } = useContext(
+  const { viewableQueryIds, savedQueriesMap, snapshotError } = useContext(
     DashboardSnapshotContext,
   );
 
   const savedQueryIds = [...savedQueriesMap.keys()];
-  const queryStrings = useMemo(() => {
-    return allQueries.map((q) => q.query) ?? [];
-  }, [allQueries]);
 
   const error = snapshotError;
-  const count = queryStrings.length + savedQueryIds.length;
+  const count = viewableQueryIds.length + savedQueryIds.length;
 
   // View Queries: Opens modal showing all async queries for this dashboard
   const handleViewQueries = useCallback(() => {
@@ -171,7 +168,7 @@ export default function DashboardsTabMoreMenu({
               </DropdownMenuItem>
             </Tooltip>
           )}
-          {queryStrings.length > 0 || savedQueryIds.length > 0 ? (
+          {viewableQueryIds.length > 0 || savedQueryIds.length > 0 ? (
             <DropdownMenuItem onClick={handleViewQueries}>
               View queries
               <Badge
@@ -235,10 +232,10 @@ export default function DashboardsTabMoreMenu({
         </DropdownMenuGroup>
       </DropdownMenu>
       {queriesModalOpen &&
-        (queryStrings.length > 0 || savedQueryIds.length > 0) && (
+        (viewableQueryIds.length > 0 || savedQueryIds.length > 0) && (
           <AsyncQueriesModal
             close={() => setQueriesModalOpen(false)}
-            queries={queryStrings}
+            queries={viewableQueryIds}
             savedQueries={savedQueryIds}
             error={error}
           />
