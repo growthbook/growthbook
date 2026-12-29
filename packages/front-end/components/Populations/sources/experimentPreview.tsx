@@ -54,7 +54,7 @@ function NewMembersPerDay({ exploration }: PopulationPreviewResultProps) {
         <Text color="text-mid">No members were exposed during this phase.</Text>
       ) : (
         <Text as="div" size="sm" color="text-mid">
-          New members per day, by first exposure during the phase.
+          New members per day, by first exposure during this phase.
         </Text>
       )}
     </>

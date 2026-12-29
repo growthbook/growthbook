@@ -36,9 +36,7 @@ async function fetchUntilDone(
     : last;
 }
 
-// One exploration's result for a widget. The first load only reads the cache
-// ("required"); refresh(cache) runs it again. A null config reads and runs
-// nothing.
+// The first load only reads the cache; only refresh(cache) runs a query.
 export default function useExploration(config: ExplorationConfig | null) {
   const { fetchData } = useExploreData();
   const { begin } = useExplorationRunner();
@@ -55,12 +53,12 @@ export default function useExploration(config: ExplorationConfig | null) {
   // A result or error belongs to the config that produced it.
   const current = outcome?.config === config ? outcome : null;
 
-  const readFor = useRef<ExplorationConfig | null>(null);
+  const lastReadConfig = useRef<ExplorationConfig | null>(null);
 
   const refresh = useCallback(
     async (cache: CacheOption) => {
       const run = begin();
-      readFor.current = config;
+      lastReadConfig.current = config;
       if (!config) {
         setRunningConfig(null);
         return;
@@ -88,7 +86,7 @@ export default function useExploration(config: ExplorationConfig | null) {
 
   useEffect(() => {
     // A cache read would cancel a run in flight, so it waits for the run.
-    if (runningConfig !== null || readFor.current === config) return;
+    if (runningConfig !== null || lastReadConfig.current === config) return;
     refresh("required");
   }, [config, runningConfig, refresh]);
 

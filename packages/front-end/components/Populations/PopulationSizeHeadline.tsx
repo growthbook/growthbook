@@ -21,7 +21,7 @@ function EstimateBody({
     case "failed":
       return (
         <Callout status="error" size="sm">
-          Couldn’t calculate the total members. {estimate.message}
+          Couldn’t calculate total members. {estimate.message}
         </Callout>
       );
     case "calculating":

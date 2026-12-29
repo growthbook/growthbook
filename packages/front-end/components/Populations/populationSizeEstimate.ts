@@ -52,7 +52,7 @@ export function readFactTablePopulationSize(
   };
 }
 
-// The chart on screen is the submitted definition's, which an edit leaves behind.
+// The chart shows the submitted definition, not the draft being edited.
 export function isSizeQueryOfChart(
   draftSizeConfig: PopulationExplorationConfig | null,
   chartSizeConfig: PopulationExplorationConfig | null,
@@ -84,7 +84,7 @@ function countsDaysOfChart(
   );
 }
 
-// The cache answers the chart and the total separately, each from a run up to a few days old.
+// The chart and the total are cached separately, so their days can differ.
 export function sizeEstimateForDaysOfChart(
   estimate: PopulationSizeEstimate,
   chart: ChartDates,
