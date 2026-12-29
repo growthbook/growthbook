@@ -59,7 +59,9 @@ import {
 import { withStagedTargeting } from "shared/permissions";
 import Button from "@/ui/Button";
 import Text from "@/ui/Text";
-import SelectField from "@/components/Forms/SelectField";
+import RulePositionSelect, {
+  RulePosition,
+} from "@/components/Features/RuleModal/RulePositionSelect";
 import {
   NewExperimentRefRule,
   getDefaultRuleValue,
@@ -1265,7 +1267,7 @@ export default function RuleModal({
     });
   };
 
-  const [newRulePosition, setNewRulePosition] = useState("last");
+  const [newRulePosition, setNewRulePosition] = useState<RulePosition>("last");
   const canChoosePosition =
     mode !== "edit" &&
     !insertAfterRuleIds &&
@@ -2834,29 +2836,10 @@ export default function RuleModal({
         }
         headerAction={
           canChoosePosition ? (
-            <Flex align="baseline" gap="2">
-              <Text
-                as="label"
-                htmlFor="new-rule-position"
-                weight="medium"
-                mb="0"
-              >
-                Position
-              </Text>
-              <SelectField
-                id="new-rule-position"
-                size="md"
-                value={newRulePosition}
-                onChange={setNewRulePosition}
-                options={[
-                  { value: "first", label: "First" },
-                  { value: "last", label: "Last" },
-                ]}
-                sort={false}
-                isSearchable={false}
-                containerStyle={{ width: 90, marginBottom: 0 }}
-              />
-            </Flex>
+            <RulePositionSelect
+              value={newRulePosition}
+              setValue={setNewRulePosition}
+            />
           ) : undefined
         }
         page={page}
