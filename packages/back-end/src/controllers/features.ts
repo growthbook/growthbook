@@ -317,6 +317,7 @@ import { UnrecoverableApiError, NotFoundError } from "back-end/src/util/errors";
 import {
   MAX_IDS_QUERY_LENGTH,
   parseIdsQuery,
+  parseOrBadRequest,
 } from "back-end/src/util/validation";
 import {
   canDisarmFeatureAutoPublishOnApproval,
@@ -3200,6 +3201,11 @@ export async function postFeatureReopen(
   });
 }
 
+const newRulePositionBody = z.object({
+  insertBeforeRuleId: z.string().optional(),
+  insertAfterRuleIds: z.array(z.string()).optional(),
+});
+
 export async function postFeatureRule(
   req: AuthRequest<PostFeatureRuleBody, { id: string; version: string }>,
   res: Response<{ status: 200; version: number }, EventUserForResponseLocals>,
@@ -3211,9 +3217,11 @@ export async function postFeatureRule(
     rule,
     safeRolloutFields,
     rampSchedule: rampSchedulePayload,
-    insertBeforeRuleId,
-    insertAfterRuleIds,
   } = req.body;
+  const { insertBeforeRuleId, insertAfterRuleIds } = parseOrBadRequest(
+    newRulePositionBody,
+    req.body,
+  );
 
   const feature = await getFeature(context, id);
   if (!feature) {
@@ -6668,7 +6676,7 @@ export async function putPrerequisites(
   const context = getContextFromReq(req);
   const { id } = req.params;
   const { baseline, targetDraftVersion, forceNewDraft, ...body } =
-    putPrerequisitesBody.parse(req.body);
+    parseOrBadRequest(putPrerequisitesBody, req.body);
 
   const feature = await getFeature(context, id);
   if (!feature) {
@@ -6708,7 +6716,9 @@ export async function putPrerequisites(
 
   // Entries the edit leaves alone still save, even ones that no longer pass.
   const prerequisites = body.prerequisites.map(
-    (p) => current.find((c) => isEqual(c, p)) ?? featurePrerequisite.parse(p),
+    (p) =>
+      current.find((c) => isEqual(c, p)) ??
+      parseOrBadRequest(featurePrerequisite, p),
   );
   const changed = prerequisites.filter((p) => !current.includes(p));
   validatePrerequisiteConditions(changed);

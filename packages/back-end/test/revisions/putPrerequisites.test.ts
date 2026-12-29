@@ -154,13 +154,13 @@ describe("putPrerequisites", () => {
         prerequisites: [{ id: "a" } as FeaturePrerequisite],
         baseline: [],
       }),
-    ).rejects.toThrow(/condition/);
+    ).rejects.toThrow(/^\[condition\] /);
   });
 
   it("rejects a body without its baseline, rather than calling it a conflict", async () => {
     await seed([]);
     await expect(save({ prerequisites: [on("a")] })).rejects.toThrow(
-      /baseline/,
+      /^\[baseline\] /,
     );
   });
 
