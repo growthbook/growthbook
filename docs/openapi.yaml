@@ -72631,6 +72631,7 @@ components:
           - metricAnalysis
           - metricGroup
           - populationData
+          - powerCalculation
           - population
           - datasource
           - comment
