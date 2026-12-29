@@ -6634,11 +6634,17 @@ async function resolvePrerequisiteBaseDraft(
   return await getActiveDraft(context, feature);
 }
 
+const putPrerequisitesBody = z.object({
+  prerequisites: z.array(z.unknown()),
+  baseline: z.array(z.unknown()),
+  targetDraftVersion: z.number().int().positive().optional(),
+  forceNewDraft: z.boolean().optional(),
+});
+
 export async function putPrerequisites(
   req: AuthRequest<
     {
       prerequisites: FeaturePrerequisite[];
-      // The list the edits started from.
       baseline: FeaturePrerequisite[];
       targetDraftVersion?: number;
       forceNewDraft?: boolean;
@@ -6657,10 +6663,8 @@ export async function putPrerequisites(
 ) {
   const context = getContextFromReq(req);
   const { id } = req.params;
-  const { baseline, targetDraftVersion, forceNewDraft } = req.body;
-  const prerequisites = z
-    .array(featurePrerequisite)
-    .parse(req.body.prerequisites);
+  const { baseline, targetDraftVersion, forceNewDraft, ...body } =
+    putPrerequisitesBody.parse(req.body);
 
   const feature = await getFeature(context, id);
   if (!feature) {
@@ -6699,9 +6703,10 @@ export async function putPrerequisites(
   }
 
   // Entries the edit leaves alone still save, even ones that no longer pass.
-  const changed = prerequisites.filter(
-    (p) => !current.some((c) => isEqual(c, p)),
+  const prerequisites = body.prerequisites.map(
+    (p) => current.find((c) => isEqual(c, p)) ?? featurePrerequisite.parse(p),
   );
+  const changed = prerequisites.filter((p) => !current.includes(p));
   validatePrerequisiteConditions(changed);
   await validatePrerequisiteReferences(changed, context);
   const rules = baseDraft?.rules ?? feature.rules;

@@ -6,8 +6,6 @@ import { useFeatureRevisionsContext } from "@/contexts/FeatureRevisionsContext";
 import { isRampGenerated } from "@/components/Reviews/RevisionStatusBadge";
 import { DraftMode } from "@/components/DraftSelector";
 
-// The draft an edit made from live goes to without asking: only ever one the
-// user started. `revisionList` is newest first.
 export function findOwnDraft(
   revisionList: MinimalFeatureRevisionInterface[],
   userId: string | undefined,
@@ -22,7 +20,6 @@ export function findOwnDraft(
   return own?.version ?? null;
 }
 
-// Where the draft picker recommends an existing draft over a new one.
 export function isAtDraftCap(
   revisionList: MinimalFeatureRevisionInterface[],
   maxDrafts: number | undefined,

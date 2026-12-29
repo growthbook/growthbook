@@ -1,6 +1,5 @@
-import { ReactElement, ReactNode } from "react";
+import { ReactNode } from "react";
 import { Box, Flex } from "@radix-ui/themes";
-import Tooltip from "@/components/Tooltip/Tooltip";
 import ValueDisplay, { BooleanDot } from "@/components/Features/ValueDisplay";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import Text from "@/ui/Text";
@@ -8,13 +7,14 @@ import { PrerequisiteStateResult } from "@/hooks/usePrerequisiteStates";
 import { featureStatusColors } from "./featureStatusColors";
 import EnvironmentStateLabel from "./EnvironmentStateLabel";
 import StateIcon from "./StateIcon";
+import StateTooltip from "./StateTooltip";
 
 function EvaluatedValue({ value }: { value: boolean | null }) {
   if (value !== null) {
     return <ValueDisplay value={String(value)} type="boolean" />;
   }
   return (
-    <Flex display="inline-flex" align="center" style={{ gap: 6 }}>
+    <Flex display="inline-flex" align="center" gap="1">
       <BooleanDot fill="empty" />
       <Text mono weight="semibold" color="text-low">
         null
@@ -77,7 +77,6 @@ export function PrerequisiteStatesCols({
   colWidth = 120,
   compact = false,
   iconSize = compact ? 14 : 20,
-  usePortal = false,
   named = false,
 }: {
   prereqStates?: Record<string, PrerequisiteStateResult>;
@@ -86,26 +85,9 @@ export function PrerequisiteStatesCols({
   colWidth?: number;
   compact?: boolean;
   iconSize?: number;
-  /** Renders tooltips at the document root, for columns inside a scroll area. */
-  usePortal?: boolean;
   /** Each beside its environment's name, at its own width. */
   named?: boolean;
 }) {
-  const renderTooltip = (trigger: ReactElement, content: ReactNode) => (
-    <Tooltip
-      usePortal={usePortal}
-      popperClassName="text-left"
-      flipTheme={false}
-      style={{ minWidth: 0 }}
-      body={
-        <Text as="div" color="text-high">
-          {content}
-        </Text>
-      }
-    >
-      {trigger}
-    </Tooltip>
-  );
   return (
     <>
       {envs.map((env) => {
@@ -120,19 +102,23 @@ export function PrerequisiteStatesCols({
         if (named) {
           return (
             <Flex key={env} minWidth="0">
-              <EnvironmentStateLabel
-                env={env}
-                icon={icon}
-                tooltip={tooltip}
-                renderTooltip={renderTooltip}
-              />
+              <EnvironmentStateLabel env={env} icon={icon} tooltip={tooltip} />
             </Flex>
           );
         }
         return (
           <Box key={env} style={{ width: colWidth, flexShrink: 0 }}>
             <Flex justify="center" align="center" py={compact ? "0" : "2"}>
-              {renderTooltip(icon, tooltip)}
+              <StateTooltip content={tooltip}>
+                <Flex
+                  display="inline-flex"
+                  tabIndex={0}
+                  role="img"
+                  aria-label={`State in ${env}`}
+                >
+                  {icon}
+                </Flex>
+              </StateTooltip>
             </Flex>
           </Box>
         );

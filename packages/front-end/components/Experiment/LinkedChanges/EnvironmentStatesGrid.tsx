@@ -16,7 +16,6 @@ import {
 import EnvironmentStateLabel from "@/components/Features/EnvironmentStateLabel";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { Popover } from "@/ui/Popover";
-import Tooltip from "@/ui/Tooltip";
 import Text from "@/ui/Text";
 import Link from "@/ui/Link";
 
@@ -161,11 +160,6 @@ export default function EnvironmentStatesGrid({ environmentStates }: Props) {
                 env={env}
                 icon={<EnvironmentStateIcon isActive={isActive} />}
                 tooltip={tooltip}
-                renderTooltip={(label, content) => (
-                  <Tooltip content={content} side="top" maxWidth="300px">
-                    {label}
-                  </Tooltip>
-                )}
               />
             </Box>
           ))}

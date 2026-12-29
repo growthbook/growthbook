@@ -757,12 +757,12 @@ export function servedDot(
   return "on";
 }
 
-export function reasonText(reason: EnvironmentReason): string {
+export function reasonCauses(reason: EnvironmentReason): string[] {
   switch (reason.kind) {
     case "disabled":
-      return "Environment OFF";
+      return ["Environment OFF"];
     case "archived":
-      return "Feature Flag archived";
+      return ["Feature Flag archived"];
     case "prerequisite": {
       const text =
         reason.result === "cycle"
@@ -771,12 +771,12 @@ export function reasonText(reason: EnvironmentReason): string {
             ? "Prerequisites not met"
             : "Prerequisite not met";
       // The holdout stacks in front, in the SDK's order.
-      return reason.holdout ? `Holdout + ${text}` : text;
+      return reason.holdout ? ["Holdout", text] : [text];
     }
     case "traffic":
-      return reason.labels.join(" + ");
+      return reason.labels;
     case "default":
-      return "Default value";
+      return ["Default value"];
   }
 }
 

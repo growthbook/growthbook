@@ -2,7 +2,6 @@ import { ReactNode } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import Heading from "@/ui/Heading";
 
-// A titled part of the overview that sits on the page itself, not in a card.
 export default function OverviewSection({
   title,
   actions,

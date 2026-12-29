@@ -36,7 +36,7 @@ describe("putPrerequisites", () => {
 
   const save = async (body: {
     prerequisites: FeaturePrerequisite[];
-    baseline: FeaturePrerequisite[];
+    baseline?: FeaturePrerequisite[];
   }) => {
     const captured: { status?: number; body?: unknown } = {};
     const res = {
@@ -131,6 +131,37 @@ describe("putPrerequisites", () => {
       save({ prerequisites: [on("retired")], baseline: [] }),
     ).rejects.toThrow(/archived/);
     expect(await stored()).toEqual([]);
+  });
+
+  it("removes a stored entry the schema no longer accepts, or saves around it", async () => {
+    const malformed = { id: "a" } as FeaturePrerequisite;
+    await seed([malformed]);
+    const added = [malformed, on("b")];
+    expect(
+      (await save({ prerequisites: added, baseline: [malformed] })).status,
+    ).toBe(200);
+    expect(await stored()).toEqual(added);
+    expect(
+      (await save({ prerequisites: [on("b")], baseline: added })).status,
+    ).toBe(200);
+    expect(await stored()).toEqual([on("b")]);
+  });
+
+  it("refuses to add a malformed entry", async () => {
+    await seed([]);
+    await expect(
+      save({
+        prerequisites: [{ id: "a" } as FeaturePrerequisite],
+        baseline: [],
+      }),
+    ).rejects.toThrow(/condition/);
+  });
+
+  it("rejects a body without its baseline, rather than calling it a conflict", async () => {
+    await seed([]);
+    await expect(save({ prerequisites: [on("a")] })).rejects.toThrow(
+      /baseline/,
+    );
   });
 
   it("409s with the draft's list, writing nothing, when it isn't the baseline", async () => {

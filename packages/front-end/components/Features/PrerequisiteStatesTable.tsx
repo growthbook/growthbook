@@ -72,7 +72,6 @@ export default function PrerequisiteStatesTable({
                     loading={loading}
                     colWidth={20}
                     compact
-                    usePortal
                   />
                 ),
               },

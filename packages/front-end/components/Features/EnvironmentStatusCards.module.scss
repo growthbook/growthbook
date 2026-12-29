@@ -175,6 +175,14 @@
   max-width: 300px;
 }
 
+.cause {
+  white-space: nowrap;
+}
+
+.summaryText {
+  text-wrap: balance;
+}
+
 // An attribute's name in a reason, set apart from the words around it.
 .attribute {
   font-family: var(--code-font-family);
@@ -189,15 +197,19 @@
   text-underline-offset: 3px;
 }
 
+// Leaves the popover its padding and a margin beside the window's edges.
+$breakdown-max-width: min(600px, 100vw - 72px);
+$breakdown-column-gap: clamp(var(--space-2), 2vw, var(--space-3));
+
 .rows {
   display: grid;
   grid-template-columns: 20px max-content minmax(0, 1fr);
   // A value over several lines keeps its icon and label by its first.
   align-items: start;
-  column-gap: var(--space-3);
+  column-gap: $breakdown-column-gap;
   row-gap: var(--space-1);
   min-width: min(320px, 100vw - 72px);
-  max-width: min(600px, 100vw - 72px);
+  max-width: $breakdown-max-width;
 }
 
 // One step of the evaluation, spanning the grid's columns.
@@ -229,7 +241,8 @@
 // A name of any length, cut short with an ellipsis.
 .clamped {
   display: inline-block;
-  max-width: min(300px, 40vw);
+  // Leaves its status room for two lines on a phone.
+  max-width: min(300px, 100vw - 240px);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -241,7 +254,7 @@
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: $breakdown-column-gap;
   margin-top: var(--space-2);
 
   .icon {
@@ -279,6 +292,7 @@
 
 // The outcome, set apart from the steps under it that explain it.
 .result {
+  max-width: $breakdown-max-width;
   margin-bottom: var(--space-3);
   padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-3);
@@ -291,9 +305,4 @@
   grid-template-columns: min(240px, 50%) minmax(0, 1fr);
   align-items: start;
   gap: var(--space-2) var(--space-4);
-}
-
-.removedName {
-  @extend .fullWidth;
-  color: var(--color-text-low);
 }

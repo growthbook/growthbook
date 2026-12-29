@@ -10,7 +10,7 @@ import {
   servesNull,
   prerequisitesSummary,
   reachedRules,
-  reasonText,
+  reasonCauses,
   servedDot,
   StepStatus,
   holdoutTrafficStep,
@@ -522,13 +522,17 @@ describe("getEnvironmentStatus", () => {
       defaultValue: "skipped",
     });
     expect(result.steps.map((s) => s.step.kind)).toEqual(["holdout"]);
-    expect(reasonText(result.reason)).toBe("Holdout + Prerequisite not met");
+    expect(reasonCauses(result.reason).join(" + ")).toBe(
+      "Holdout + Prerequisite not met",
+    );
     // Held back to false, a boolean flag reads the same as serving nothing.
     expect(held("false")).toMatchObject({
       value: { kind: "value", value: null },
       holdout: "applies",
     });
-    expect(reasonText(held("false").reason)).toBe("Prerequisite not met");
+    expect(reasonCauses(held("false").reason).join(" + ")).toBe(
+      "Prerequisite not met",
+    );
   });
 
   it.each([
@@ -795,7 +799,7 @@ describe("servedDot", () => {
   });
 });
 
-describe("reasonText", () => {
+describe("reasonCauses", () => {
   it.each([
     [{ kind: "disabled" }, "Environment OFF"],
     [{ kind: "archived" }, "Feature Flag archived"],
@@ -820,7 +824,7 @@ describe("reasonText", () => {
     ],
     [{ kind: "default" }, "Default value"],
   ] as [EnvironmentReason, string][])("says %j as %j", (reason, text) => {
-    expect(reasonText(reason)).toBe(text);
+    expect(reasonCauses(reason).join(" + ")).toBe(text);
   });
 });
 

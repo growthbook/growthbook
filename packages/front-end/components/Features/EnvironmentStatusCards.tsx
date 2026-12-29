@@ -17,7 +17,7 @@ import {
   EnvironmentValue,
   PrerequisiteResult,
   prerequisitesSummary,
-  reasonText,
+  reasonCauses,
   servedDot,
   StepStatus,
   stepBucketing,
@@ -31,6 +31,7 @@ import ScrollArea from "@/ui/ScrollArea";
 import Badge from "@/ui/Badge";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
+import TruncatedText from "@/ui/TruncatedText";
 import Tooltip from "@/ui/Tooltip";
 import { useIsOverflowingX } from "@/hooks/useIsOverflowing";
 import useMediaQuery from "@/hooks/useMediaQuery";
@@ -144,7 +145,7 @@ function ValueText({
 }
 
 // A name cut short with its whole on hover; a link when it has somewhere to go.
-export function ClampedName({
+function ClampedName({
   name,
   href,
   className = styles.fullWidth,
@@ -451,12 +452,16 @@ function Drilldown({
                 muted={prerequisitesMuted}
                 label={<ClampedName name={p.id} className={styles.clamped} />}
               >
-                <Flex align="center" gap="2">
-                  {prerequisitesMuted
-                    ? null
-                    : prerequisiteState(p.id, card.id, { inline: true })}
+                <Flex align="start" gap="2" minWidth="0" py="1">
+                  {prerequisitesMuted ? null : (
+                    <Flex align="center" height="20px">
+                      {prerequisiteState(p.id, card.id, { inline: true })}
+                    </Flex>
+                  )}
                   <Text color={prerequisitesMuted ? "text-low" : "text-mid"}>
-                    {prerequisitesSummary([p.result], status.prerequisites)}
+                    <span className={styles.summaryText}>
+                      {prerequisitesSummary([p.result], status.prerequisites)}
+                    </span>
                   </Text>
                 </Flex>
               </Row>
@@ -537,7 +542,6 @@ function Drilldown({
   );
 }
 
-// What the card's value stands for, and why it's that.
 function Result({
   status,
   valueType,
@@ -571,8 +575,17 @@ function Result({
           {
             label: "Reason",
             value: (
-              <Text color="text-mid">
-                {reasonText(status.reason)}
+              <Text color="text-mid" whiteSpace="normal">
+                {reasonCauses(status.reason).map((cause, i) =>
+                  i ? (
+                    <Fragment key={i}>
+                      {" "}
+                      <span className={styles.cause}>+ {cause}</span>
+                    </Fragment>
+                  ) : (
+                    cause
+                  ),
+                )}
                 {/* isOn() reads null as false, but getFeatureValue() returns
                     the caller's fallback. */}
                 {valueType === "boolean" && servesNull(status) ? (
@@ -722,11 +735,6 @@ function MoreCards({
         sideOffset={5}
         showArrow={false}
         aria-label="More environments"
-        // Not its first switch, which a second Enter would flip.
-        onOpenAutoFocus={(e) => {
-          e.preventDefault();
-          if (e.currentTarget instanceof HTMLElement) e.currentTarget.focus();
-        }}
         trigger={
           <button type="button" className={styles.trigger}>
             <span className={styles.summary}>
@@ -898,7 +906,7 @@ export function PrerequisiteList({
         ))}
         {removed.map((id) => (
           <Flex key={id} align="center" gap="2" minWidth="0" gridColumn="1">
-            <ClampedName name={id} className={styles.removedName} />
+            <TruncatedText text={id} color="text-low" />
             <DraftChangeMark change="removed" spelled />
           </Flex>
         ))}

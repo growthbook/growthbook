@@ -483,8 +483,6 @@ export default function FeaturesOverview({
         ? `Changes your draft, Revision ${ownDraft}`
         : "Starts a new draft";
 
-  // On a draft, a switch saves to it; on live, to the user's own draft, or a
-  // new one, which the page then shows.
   // A stale switch can't conflict: whoever flipped it first flipped it the
   // same way. Any refusal is shown on the card.
   const toggleEnvironment = (envId: string, on: boolean) => {
@@ -1288,7 +1286,7 @@ export default function FeaturesOverview({
         {managingPrerequisites && (
           <ManagePrerequisitesModal
             feature={feature}
-            live={livePrerequisites}
+            published={livePrerequisites}
             revisionList={revisionList}
             gatedEnvSet={gatedEnvSet}
             close={() => setManagingPrerequisites(false)}
