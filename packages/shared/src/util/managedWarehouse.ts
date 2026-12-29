@@ -821,8 +821,7 @@ WHERE timestamp BETWEEN '{{startDate}}' AND '{{endDate}}'`;
 const SAMPLE_ROWS_PER_EVENT = 5;
 export const MANAGED_WAREHOUSE_EVENTS_SAMPLE_SIZE = 200 * SAMPLE_ROWS_PER_EVENT;
 
-// The table is sorted by (event_name, timestamp), so a plain LIMIT reads rows of
-// a single event. Finding the newest timestamps first avoids reading every row's JSON.
+// The table is sorted by (event_name, timestamp), so a plain LIMIT reads one event.
 export function sampleManagedWarehouseEventsSql(sql: string): string {
   return `SELECT * FROM (
 ${sql}

@@ -14,7 +14,7 @@ import {
   isFactFunnelMetric,
 } from "shared/experiments";
 import { funnelSettingsToFunnelDataset } from "shared/funnels";
-import { isUtcToday } from "@/components/QueryPreview/activityChart";
+import { wasDayComplete } from "@/components/QueryPreview/activityChart";
 
 export function getMetricPreviewUnits(
   metric: FactMetricInterface | null,
@@ -163,11 +163,12 @@ export function getMetricPreviewPartLabels(
 export function getMetricPreviewSummary(
   rows: ProductAnalyticsResultRow[],
   metric: Pick<FactMetricInterface, "metricType" | "numerator">,
+  ranAt: Date | string,
 ) {
   const validRows = rows.filter(
     (row) =>
       (row.values?.[0]?.numerator ?? null) !== null &&
-      !isUtcToday(String(row.dimensions[0] ?? "")),
+      wasDayComplete(String(row.dimensions[0] ?? ""), ranAt),
   );
   if (!validRows.length) return null;
   // Quantiles can't be summed across days, so they show the latest day.

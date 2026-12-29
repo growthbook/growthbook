@@ -52,10 +52,14 @@ const rows: ProductAnalyticsResultRow[] = [
   },
 ];
 
+const summarize = (
+  resultRows: ProductAnalyticsResultRow[],
+  metric: Parameters<typeof getMetricPreviewSummary>[1],
+  ranAt = "2026-09-23T00:00:00Z",
+) => getMetricPreviewSummary(resultRows, metric, ranAt);
+
 it("uses a weighted per-unit average for mean metrics", () => {
-  expect(
-    getMetricPreviewSummary(rows, { metricType: "mean", numerator }),
-  ).toMatchObject({
+  expect(summarize(rows, { metricType: "mean", numerator })).toMatchObject({
     value: 7.5,
     numerator: 600,
     denominator: 80,
@@ -63,16 +67,14 @@ it("uses a weighted per-unit average for mean metrics", () => {
     label: "Average per unit-day",
   });
   expect(
-    getMetricPreviewSummary(rows, {
+    summarize(rows, {
       metricType: "mean",
       numerator: { ...numerator, column: "$$count", aggregation: undefined },
     })?.value,
   ).toBe(7.5);
 });
 it("uses a ratio of totals, not an average or sum of daily ratios", () => {
-  expect(
-    getMetricPreviewSummary(rows, { metricType: "ratio", numerator }),
-  ).toMatchObject({
+  expect(summarize(rows, { metricType: "ratio", numerator })).toMatchObject({
     value: 7.5,
     numerator: 600,
     denominator: 80,
@@ -85,14 +87,14 @@ it("uses the latest quantile and a weighted average for per-unit maxima", () => 
     values: row.values?.map((value) => ({ ...value, denominator: null })),
   }));
   expect(
-    getMetricPreviewSummary(quantiles, { metricType: "quantile", numerator }),
+    summarize(quantiles, { metricType: "quantile", numerator }),
   ).toMatchObject({
     value: 400,
     label: "Latest daily quantile",
     date: "2026-09-21",
   });
   expect(
-    getMetricPreviewSummary(rows, {
+    summarize(rows, {
       metricType: "mean",
       numerator: { ...numerator, aggregation: "max" },
     })?.value,
@@ -100,7 +102,7 @@ it("uses the latest quantile and a weighted average for per-unit maxima", () => 
 });
 it("totals daily unit counts instead of showing a misleading proportion", () => {
   expect(
-    getMetricPreviewSummary(rows, {
+    summarize(rows, {
       metricType: "proportion",
       numerator: {
         ...numerator,
@@ -114,29 +116,28 @@ it("totals daily unit counts instead of showing a misleading proportion", () => 
     date: null,
   });
 });
-describe("with rows for today", () => {
-  beforeEach(() => vi.useFakeTimers({ now: new Date("2026-09-21T02:00:00Z") }));
+describe("with rows for the day the query ran", () => {
+  const ranAt = "2026-09-21T02:00:00Z";
+  beforeEach(() => vi.useFakeTimers({ now: new Date("2026-09-22T00:01:00Z") }));
   afterEach(() => vi.useRealTimers());
   it("summarizes only the complete days", () => {
     expect(
-      getMetricPreviewSummary(rows, { metricType: "mean", numerator }),
+      summarize(rows, { metricType: "mean", numerator }, ranAt),
     ).toMatchObject({ value: 10, numerator: 200, denominator: 20 });
     expect(
-      getMetricPreviewSummary(rows, { metricType: "quantile", numerator }),
+      summarize(rows, { metricType: "quantile", numerator }, ranAt),
     ).toMatchObject({ value: 200, date: "2026-09-20" });
   });
-  it("has no summary when today is the only day with data", () => {
+  it("has no summary when that is the only day with data", () => {
     expect(
-      getMetricPreviewSummary(rows.slice(1), { metricType: "mean", numerator }),
+      summarize(rows.slice(1), { metricType: "mean", numerator }, ranAt),
     ).toBeNull();
   });
 });
 it("does not invent a value for absent data or a zero denominator", () => {
+  expect(summarize([], { metricType: "ratio", numerator })).toBeNull();
   expect(
-    getMetricPreviewSummary([], { metricType: "ratio", numerator }),
-  ).toBeNull();
-  expect(
-    getMetricPreviewSummary(
+    summarize(
       [
         {
           dimensions: [],
@@ -269,13 +270,13 @@ it("offers only identifiers shared by all funnel steps", () => {
 
 it("finds the latest populated day regardless of row order", () => {
   expect(
-    getMetricPreviewSummary([...rows].reverse(), {
+    summarize([...rows].reverse(), {
       metricType: "quantile",
       numerator,
     }),
   ).toMatchObject({ value: 400, date: "2026-09-21" });
   expect(
-    getMetricPreviewSummary(
+    summarize(
       [
         ...rows,
         {
@@ -289,7 +290,7 @@ it("finds the latest populated day regardless of row order", () => {
 });
 it("does not calculate an average with missing unit counts", () => {
   expect(
-    getMetricPreviewSummary(
+    summarize(
       [
         {
           dimensions: ["2026-09-21"],

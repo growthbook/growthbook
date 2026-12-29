@@ -19,6 +19,10 @@ export function isUtcToday(day: string): boolean {
   return day.slice(0, 10) === new Date().toISOString().slice(0, 10);
 }
 
+export function wasDayComplete(day: string, ranAt: Date | string): boolean {
+  return day.slice(0, 10) < new Date(ranAt).toISOString().slice(0, 10);
+}
+
 // Rows per UTC day across the whole range; days with no result row count 0
 export function getRowsPerDay(
   exploration: ExplorationRange & Pick<ProductAnalyticsExploration, "result">,

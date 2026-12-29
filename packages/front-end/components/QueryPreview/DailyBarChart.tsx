@@ -4,6 +4,7 @@ import { useAppearanceUITheme } from "@/services/AppearanceUIThemeProvider";
 import {
   formatUtcWeekday,
   isUtcToday,
+  wasDayComplete,
 } from "@/components/QueryPreview/activityChart";
 import {
   cssColorToHex,
@@ -13,12 +14,14 @@ import {
 // One bar per UTC day, shared by the metric and population previews.
 export default function DailyBarChart({
   dailyValues,
+  ranAt,
   seriesName,
   integerYAxis = false,
   tooltipLines,
   height,
 }: {
   dailyValues: { day: string; value: number }[];
+  ranAt: Date | string;
   seriesName: string;
   /** Show a y-axis with whole-number ticks; hidden by default. */
   integerYAxis?: boolean;
@@ -31,7 +34,7 @@ export default function DailyBarChart({
   const { textColor, tooltipBackgroundColor } = getChartThemeColors(theme);
   const axisLabelColor = cssColorToHex("var(--gray-10)");
   const barColor = cssColorToHex("var(--violet-9)");
-  const todayBarStyle = {
+  const partialDayBarStyle = {
     color: cssColorToHex("var(--violet-5)"),
     borderColor: barColor,
     borderWidth: 1,
@@ -67,7 +70,7 @@ export default function DailyBarChart({
             ];
             return [
               `<strong>${date(new Date(`${day}T00:00:00Z`), "UTC")}${
-                isUtcToday(day) ? " (UTC), so far" : ""
+                wasDayComplete(day, ranAt) ? "" : " (UTC), so far"
               }</strong>`,
               ...lines,
             ].join("<br/>");
@@ -102,7 +105,9 @@ export default function DailyBarChart({
             type: "bar",
             barCategoryGap: "15%",
             data: dailyValues.map(({ day, value }) =>
-              isUtcToday(day) ? { value, itemStyle: todayBarStyle } : value,
+              wasDayComplete(day, ranAt)
+                ? value
+                : { value, itemStyle: partialDayBarStyle },
             ),
             itemStyle: {
               color: barColor,

@@ -12,7 +12,7 @@ import { hasPopulationSourceType } from "shared/populations";
 import { getRowFilterDescription } from "@/components/FactTables/rowFilterUtils";
 import {
   getDailyBuckets,
-  isUtcToday,
+  wasDayComplete,
 } from "@/components/QueryPreview/activityChart";
 
 export type PopulationStepDescriptionSegment =
@@ -94,7 +94,7 @@ export function getPopulationPreviewConfig(
 export function getPopulationMemberCounts(
   exploration: Pick<
     ProductAnalyticsExploration,
-    "dateStart" | "dateEnd" | "result"
+    "dateCreated" | "dateStart" | "dateEnd" | "result"
   >,
 ) {
   const byDay = new Map(
@@ -107,7 +107,9 @@ export function getPopulationMemberCounts(
     day,
     value: byDay.get(day) ?? 0,
   }));
-  const completeDays = dailyValues.filter(({ day }) => !isUtcToday(day));
+  const completeDays = dailyValues.filter(({ day }) =>
+    wasDayComplete(day, exploration.dateCreated),
+  );
   return {
     dailyValues,
     total: sumBy(dailyValues, "value"),

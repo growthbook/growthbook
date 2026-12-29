@@ -52,6 +52,7 @@ function EventsChart({
       </Flex>
       <DailyBarChart
         dailyValues={dailyValues}
+        ranAt={exploration.dateCreated}
         seriesName="Events"
         integerYAxis
         height={160}

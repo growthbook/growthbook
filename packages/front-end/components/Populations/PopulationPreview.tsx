@@ -48,6 +48,7 @@ function NewMembersChart({
       </Box>
       <DailyBarChart
         dailyValues={chart.dailyValues}
+        ranAt={exploration.dateCreated}
         seriesName="New members"
         integerYAxis
         height={280}
@@ -87,6 +88,7 @@ function MembersChart({
       </Box>
       <DailyBarChart
         dailyValues={chart.dailyValues}
+        ranAt={exploration.dateCreated}
         seriesName="Members"
         integerYAxis
         height={280}

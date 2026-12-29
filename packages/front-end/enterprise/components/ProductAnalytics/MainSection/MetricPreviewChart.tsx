@@ -66,7 +66,11 @@ export default function MetricPreviewChart({
   if (!metric) return null;
 
   const parts = getMetricPreviewPartLabels(metric.metricType);
-  const summary = getMetricPreviewSummary(rows, metric);
+  const summary = getMetricPreviewSummary(
+    rows,
+    metric,
+    exploration.dateCreated,
+  );
   const renderOpts = getExplorationRenderOpts(
     submittedExploreState,
     getFactMetricById,
@@ -152,6 +156,7 @@ export default function MetricPreviewChart({
       <DailyBarChart
         height={CHART_HEIGHT_PX}
         dailyValues={days.map((day) => ({ day, value: dailyValue(day) }))}
+        ranAt={exploration.dateCreated}
         seriesName={metric.name}
         tooltipLines={(day, value) => {
           const cell = cellsByDay.get(day);
