@@ -27,7 +27,6 @@ export interface DashboardAssistant {
 export const DashboardAssistantContext =
   createContext<DashboardAssistant | null>(null);
 
-// Asks the assistant about this block: the question is sent with a link to it.
 export function DashboardBlockAskAI({ blockId, blockTitle }: BlockProps) {
   const assistant = useContext(DashboardAssistantContext);
   const [open, setOpen] = useState(false);
@@ -101,7 +100,6 @@ export function DashboardBlockAskAI({ blockId, blockTitle }: BlockProps) {
 
 type BlockProps = { blockId: string; blockTitle: string };
 
-// A block's square icon button, named by its tooltip; passes on what a popover puts on its trigger.
 export const BlockActionButton = forwardRef<
   HTMLButtonElement,
   { tip: string } & ComponentProps<typeof IconButton>

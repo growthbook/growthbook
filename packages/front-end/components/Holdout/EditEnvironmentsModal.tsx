@@ -4,6 +4,7 @@ import { Flex, Text } from "@radix-ui/themes";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { useEnvironments } from "@/services/features";
 import { useAuth } from "@/services/auth";
+import useCanChangeHoldoutServing from "@/hooks/useCanChangeHoldoutServing";
 import Callout from "@/ui/Callout";
 import EnvironmentSelect from "@/components/Features/FeatureModal/EnvironmentSelect";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
@@ -22,6 +23,10 @@ const EditEnvironmentsModal = ({
   mutate: () => void;
 }) => {
   const environments = useEnvironments();
+  const canChangeHoldoutServing = useCanChangeHoldoutServing(
+    experiment,
+    holdout,
+  );
   const { apiCall } = useAuth();
 
   const form = useForm<Partial<HoldoutInterfaceStringDates>>({
@@ -68,9 +73,10 @@ const EditEnvironmentsModal = ({
           </Callout>
         )}
         <EnvironmentSelect
-          // No per-environment rule: the endpoint behind this form authorizes
-          // via canUpdateHoldout, project-scoped — requiring Feature Publish
-          // here blocked holdout users who hold no feature permissions.
+          // Not Feature Publish, which Holdout users may lack.
+          canEnableEnvironment={(id) =>
+            canChangeHoldoutServing({ updatedEnvironments: [id] })
+          }
           isEditing={true}
           environmentSettings={environmentSettings}
           environments={environments}

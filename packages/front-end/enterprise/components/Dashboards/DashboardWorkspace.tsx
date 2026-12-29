@@ -95,6 +95,12 @@ interface Props {
   assistant?: ReactNode;
   assistantFirst?: boolean;
 }
+
+// A block not saved yet has no id: duplicates carry the key with nothing in it.
+const savedBlockId = (
+  block: DashboardBlockInterfaceOrData<DashboardBlockInterface>,
+) => ("id" in block && block.id) || null;
+
 export default function DashboardWorkspace({
   isTabActive,
   experiment,
@@ -349,12 +355,29 @@ export default function DashboardWorkspace({
     (BlockLayout | undefined)[] | null
   >(null);
   // The assistant can add or remove blocks while one is open, so follow it by id.
-  const editingId =
-    stagedEditBlock && "id" in stagedEditBlock ? stagedEditBlock.id : null;
-  if (builderOn && isDefined(editingBlockIndex) && editingId !== null) {
-    const at = blocks.findIndex((b) => "id" in b && b.id === editingId);
-    if (at === -1) clearEditingState();
-    else if (at !== editingBlockIndex) setEditingBlockIndex(at);
+  const editingId = stagedEditBlock ? savedBlockId(stagedEditBlock) : null;
+  const editingAt = editingId
+    ? blocks.findIndex((b) => savedBlockId(b) === editingId)
+    : -1;
+  if (builderOn && isDefined(editingBlockIndex) && editingId) {
+    if (editingAt === -1) clearEditingState();
+    else if (editingAt !== editingBlockIndex) setEditingBlockIndex(editingAt);
+  }
+  // ponytail: any change to the grid under an open block drops its staged place, a height its settings set (Big Number tiles) too; keep that height if blocks show clipped.
+  const grid = blocks
+    .map((b) => {
+      const l = b.layout;
+      return [savedBlockId(b), l?.x, l?.y, l?.w, l?.h].join(":");
+    })
+    .join();
+  const [stagedOn, setStagedOn] = useState(grid);
+  if (builderOn && stagedOn !== grid) {
+    setStagedOn(grid);
+    if (editingAt !== -1) {
+      const layout = blocks[editingAt].layout;
+      setStagedLayouts(null);
+      setStagedEditBlock((block) => (block ? { ...block, layout } : block));
+    }
   }
   if (stagedInsert?.beforeId) {
     const at = blocks.findIndex(

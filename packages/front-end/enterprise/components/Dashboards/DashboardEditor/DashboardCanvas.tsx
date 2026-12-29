@@ -134,7 +134,6 @@ export interface EditBlockProps {
   updateLayout: (layout: readonly LayoutItem[]) => void;
 }
 
-// The blocks with a dragged or resized grid's positions; null when nothing moved.
 export function applyGridLayout<
   B extends DashboardBlockInterfaceOrData<DashboardBlockInterface>,
 >(blocks: B[], layouts: readonly LayoutItem[]): B[] | null {

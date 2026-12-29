@@ -190,7 +190,6 @@ async function getDashboardAndDraft(context: ReqContext, dashboardId: string) {
   return { dashboard, row, draft: row && toVersion(row, dashboard) };
 }
 
-// The draft when the caller may edit, otherwise what is published.
 export async function getDashboardWorkingContent(
   context: ReqContext,
   dashboardId: string,

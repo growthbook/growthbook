@@ -18,6 +18,7 @@ import { validateListSize } from "back-end/src/routers/saved-group/saved-group.c
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import { getAdapter } from "back-end/src/revisions";
 import {
+  assertNoLockingScheduledDraft,
   buildPatchOps,
   ensureLiveRevisionExists,
 } from "back-end/src/revisions/util";
@@ -232,6 +233,14 @@ export const updateSavedGroup = createApiRequestHandler(
     : adapter.isApprovalRequired(req.context);
 
   const bypassedGates: BypassedGate[] = [];
+  // Scope the bypass permission to the *existing* group's projects so a
+  // `projects` move can't be paired with bypass-merge to launder a permission gap.
+  const canBypass =
+    canUseRestApiBypassSetting(req) ||
+    adapter.canBypassApproval(
+      req.context,
+      savedGroup as Parameters<typeof adapter.canBypassApproval>[1],
+    );
   if (approvalRequired) {
     if (!bypassApproval) {
       throw new BadRequestError(
@@ -240,14 +249,6 @@ export const updateSavedGroup = createApiRequestHandler(
           'or pass `{ "bypassApproval": true }` if you have the `bypassApprovalSavedGroups` permission.',
       );
     }
-    // Scope the bypass permission to the *existing* group's projects so a
-    // `projects` move can't be paired with bypass-merge to launder a permission gap.
-    const canBypass =
-      canUseRestApiBypassSetting(req) ||
-      adapter.canBypassApproval(
-        req.context,
-        savedGroup as Parameters<typeof adapter.canBypassApproval>[1],
-      );
     if (!canBypass) {
       req.context.permissions.throwPermissionError();
     }
@@ -260,6 +261,13 @@ export const updateSavedGroup = createApiRequestHandler(
       via: canUseRestApiBypassSetting(req)
         ? "restApiBypassesReviews"
         : "bypassApprovalPermission",
+    });
+  }
+
+  if (!canBypass) {
+    await assertNoLockingScheduledDraft(req.context, {
+      type: "saved-group",
+      id: savedGroup.id,
     });
   }
 
@@ -289,6 +297,7 @@ export const updateSavedGroup = createApiRequestHandler(
     patchOps,
     // Marks a skipped approval requirement; an org without one skips nothing.
     bypass: approvalRequired,
+    canBypassLock: canBypass,
     changes: fieldsToUpdate as Record<string, unknown>,
     // Reports from INSIDE the write. `persistedFrom` maps the RETURN VALUE, so it
     // never runs when the write throws after persisting — compensation then read

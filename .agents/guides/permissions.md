@@ -11,6 +11,8 @@ GrowthBook uses a three-tier permission system with Global, Project-scoped, and 
 Apply organization-wide, not restricted to projects or environments:
 
 - `manageTeam`, `manageBilling`
+- `manageScim` — use the `/scim/v2` routes only; every policy that grants
+  `manageTeam` grants it too
 - org API keys: `viewApiKeys`, `createApiKeys` (includes revealing key
   values, and changing a key's authority — see `changesApiKeyAuthority`),
   `editApiKeys` (description, expiry, re-enable), `deleteApiKeys` (also disables);
@@ -27,6 +29,8 @@ Can be granted for all projects or specific projects:
 - `readData`, `addComments`
 - per flag entity (`Features`/`Configs`/`Constants`): `edit*Drafts`, `review*`,
   `bypassApproval*`
+- `manageCodeRefs` — submit code references; also lists Feature Flag keys without
+  `readData` (`GET /feature-keys`)
 - `targetFeatures` — deliver a Feature Flag into another project via Targeting
   Projects; checked in the ADDED project (`canTargetFeatureProjects`,
   `holdsTargetingDestination`), unscoped for "all projects"
@@ -371,6 +375,17 @@ export async function createArchetype(req: AuthRequest, res: Response) {
 | `analyst`      | Analytics + metrics + SQL     |
 | `experimenter` | Engineer + analyst combined   |
 | `admin`        | Full access                   |
+
+### API Key Roles
+
+`API_KEY_ROLES` are built-in roles for automation. `getRoleById` resolves them, so
+keys can hold them; `isRoleValid` refuses them, so members and teams can't.
+
+| Role                   | Description                               |
+| ---------------------- | ----------------------------------------- |
+| `gbDefault_codeRefs`   | Submit code references                    |
+| `gbDefault_metricSync` | Sync Fact Tables and Metrics from dbt/Git |
+| `gbDefault_scim`       | Sync members and teams through SCIM       |
 
 ### How Permissions Resolve
 
