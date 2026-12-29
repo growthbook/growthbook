@@ -51,7 +51,9 @@ export const databricksDialect: SqlDialect = {
     const steps = parseJsonPath(path);
     const jsonPath =
       steps && path.startsWith("[")
-        ? `$${steps.map((step) => `['${step.raw}']`).join("")}`
+        ? `$${steps
+            .map(({ raw }) => (raw.includes("'") ? `["${raw}"]` : `['${raw}']`))
+            .join("")}`
         : `$.${path}`;
     const raw = steps?.every(isSafeDatabricksStep)
       ? `${jsonCol}:${path}`

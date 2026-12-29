@@ -541,6 +541,16 @@ describe("bigquery integration", () => {
       ).toBe(sql);
     });
 
+    it("Databricks double-quotes a bracket key that has an apostrophe", () => {
+      expect(
+        databricksDialect.jsonExtract(
+          "props",
+          "[Amplitude] User's plan",
+          false,
+        ),
+      ).toBe(`get_json_object(props, '$["[Amplitude] User\\'s plan"]')`);
+    });
+
     it("Databricks falls back to get_json_object for other keys", () => {
       expect(databricksDialect.jsonExtract("props", "x'y", false)).toBe(
         "get_json_object(props, '$.x\\'y')",
