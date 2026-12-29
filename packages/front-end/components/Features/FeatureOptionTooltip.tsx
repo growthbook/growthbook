@@ -3,9 +3,7 @@ import { Flex } from "@radix-ui/themes";
 import { FeatureValueType } from "shared/types/feature";
 import FeatureValueTypeDisplay from "@/components/Features/FeatureValueTypeDisplay";
 import { PrerequisiteStatesCols } from "@/components/Features/PrerequisiteStatesCols";
-import ValueDisplay, {
-  LISTED_VALUE_STYLE,
-} from "@/components/Features/ValueDisplay";
+import ValueDisplay from "@/components/Features/ValueDisplay";
 import { PrerequisiteStateResult } from "@/hooks/usePrerequisiteStates";
 import Text from "@/ui/Text";
 import {
@@ -18,6 +16,8 @@ import {
   OptionTooltipShell,
   OptionTooltipTags,
 } from "@/components/Features/OptionTooltipShell";
+
+const DEFAULT_VALUE_MAX_LINES = 5;
 
 export interface FeatureOptionForTooltip {
   label: string;
@@ -73,8 +73,7 @@ export function FeatureOptionTooltipContent({
             <ValueDisplay
               value={option.defaultValue}
               type={option.valueType}
-              fullStyle={LISTED_VALUE_STYLE}
-              showCopyButton={false}
+              maxLines={DEFAULT_VALUE_MAX_LINES}
             />
           </OptionTooltipSection>
         )}

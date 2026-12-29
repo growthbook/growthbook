@@ -99,6 +99,9 @@ export function BooleanDot({
   );
 }
 
+// Longer than any line a clamped value has room for.
+const MAX_CLAMPED_LINE_LENGTH = 200;
+
 export const LISTED_VALUE_STYLE: CSSProperties = {
   maxHeight: 100,
   overflowY: "auto",
@@ -127,6 +130,7 @@ export default function ValueDisplay({
   size = "md",
   extraActions,
   multiline = false,
+  maxLines,
 }: {
   value: string;
   type: FeatureValueType;
@@ -163,6 +167,8 @@ export default function ValueDisplay({
   extraActions?: ReactNode;
   // Every object and array on its own lines, however short.
   multiline?: boolean;
+  // Cut off with an ellipsis after this many lines, instead of scrolling.
+  maxLines?: number;
 }) {
   // Link `@const:` references to their constant by default on every surface that
   // renders a value, unless the caller supplies its own linkify config.
@@ -302,6 +308,19 @@ export default function ValueDisplay({
       >
         {formatted}
       </div>
+    );
+  }
+
+  if (maxLines) {
+    return (
+      <InlineCode
+        language="json"
+        code={formatted.slice(0, maxLines * MAX_CLAMPED_LINE_LENGTH)}
+        linkify={resolvedLinkify}
+        lineHeight={lineHeight}
+        monochrome={monochrome}
+        maxLines={maxLines}
+      />
     );
   }
 
