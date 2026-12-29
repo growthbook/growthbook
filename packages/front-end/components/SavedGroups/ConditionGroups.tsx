@@ -213,21 +213,34 @@ export default function ConditionGroups({ groups, mutate }: Props) {
                 hasArchived={hasArchived}
               />
             </Flex>
-            <Table variant="list" stickyHeader roundedCorners>
+            <Table
+              variant="list"
+              stickyHeader
+              roundedCorners
+              layout="fixed"
+              minTableWidth={1020}
+            >
               <TableHeader>
                 <TableRow>
                   <SortableTableColumnHeader
                     field="groupName"
-                    style={{ maxWidth: 200 }}
+                    style={{ width: 200 }}
                   >
                     Name
                   </SortableTableColumnHeader>
                   <SortableTableColumnHeader field="condition">
                     Condition
                   </SortableTableColumnHeader>
-                  <TableColumnHeader>Description</TableColumnHeader>
-                  <TableColumnHeader>Projects</TableColumnHeader>
-                  <SortableTableColumnHeader field="dateUpdated">
+                  <TableColumnHeader style={{ width: 200 }}>
+                    Description
+                  </TableColumnHeader>
+                  <TableColumnHeader style={{ width: 140 }}>
+                    Projects
+                  </TableColumnHeader>
+                  <SortableTableColumnHeader
+                    field="dateUpdated"
+                    style={{ width: 140 }}
+                  >
                     Last Modified
                   </SortableTableColumnHeader>
                 </TableRow>
@@ -236,7 +249,7 @@ export default function ConditionGroups({ groups, mutate }: Props) {
                 {items.map((s) => {
                   return (
                     <TableRow key={s.id}>
-                      <TableCell style={{ width: 250 }}>
+                      <TableCell>
                         <Flex align="center" gap="2">
                           <Link
                             href={`/saved-groups/${s.id}`}
@@ -256,13 +269,13 @@ export default function ConditionGroups({ groups, mutate }: Props) {
                           </Link>
                         </Flex>
                       </TableCell>
-                      <TableCell style={{ width: 400 }}>
+                      <TableCell>
                         <TruncatedConditionDisplay
                           condition={s.condition || ""}
                           savedGroups={[]}
                         />
                       </TableCell>
-                      <TableCell style={{ minWidth: 200 }}>
+                      <TableCell>
                         {truncateString(s.description || "", 40)}
                       </TableCell>
                       <TableCell>
