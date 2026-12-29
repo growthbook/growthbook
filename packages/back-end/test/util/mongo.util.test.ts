@@ -10,6 +10,8 @@ import {
 } from "back-end/src/util/mongo.util";
 
 describe("mongo utils", () => {
+  setupApp();
+
   describe("getConnectionStringWithDeprecatedKeysMigrated", () => {
     it("returns the original string when no replacements are required", () => {
       const input =
@@ -342,7 +344,6 @@ describe("mongo utils", () => {
   });
 
   describe("dbSafeBulkWrite", () => {
-    setupApp();
     const collectionName = "bulkWriteTests";
     const _model = mongoose.model(
       collectionName,

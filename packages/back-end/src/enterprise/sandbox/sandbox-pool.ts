@@ -245,9 +245,16 @@ function confirmBoot(worker: Worker) {
   ensureCapacity();
 }
 
+const sandboxFailure = (error: string): SandboxEvalResult => ({
+  ok: false,
+  error,
+  sandboxFailure: true,
+  warnings: [],
+});
+
 function failAllQueued(error: string) {
   while (queue.length) {
-    queue.shift()?.resolve({ ok: false, error, warnings: [] });
+    queue.shift()?.resolve(sandboxFailure(error));
   }
 }
 
@@ -271,12 +278,11 @@ function handleExit(
       { code, signal, jobId: cur.job.id },
       "Custom hook sandbox worker exited mid-job (crash, OOM, or timeout); failing the job",
     );
-    cur.job.resolve({
-      ok: false,
-      error:
+    cur.job.resolve(
+      sandboxFailure(
         "Custom hook: sandbox terminated unexpectedly (possible crash, out-of-memory, or timeout)",
-      warnings: [],
-    });
+      ),
+    );
   }
 
   if (!worker.bootConfirmed) {
@@ -419,13 +425,13 @@ function dispatch() {
     clearTimeout(killTimer);
     worker.current = undefined;
     worker.busy = false;
-    job.resolve({
-      ok: false,
-      error: `Custom hook: failed to dispatch to sandbox (${
-        e instanceof Error ? e.message : String(e)
-      })`,
-      warnings: [],
-    });
+    job.resolve(
+      sandboxFailure(
+        `Custom hook: failed to dispatch to sandbox (${
+          e instanceof Error ? e.message : String(e)
+        })`,
+      ),
+    );
     recycle(worker);
     dispatch();
   }
@@ -467,20 +473,17 @@ export function runInSandbox(
   return new Promise<SandboxEvalResult>((resolve) => {
     // Breaker open: workers keep failing to boot, so fail fast instead of queueing.
     if (circuitOpenUntil > Date.now()) {
-      resolve({
-        ok: false,
-        error:
+      resolve(
+        sandboxFailure(
           "Custom hook: sandbox temporarily unavailable (worker keeps crashing), please try again shortly",
-        warnings: [],
-      });
+        ),
+      );
       return;
     }
     if (queue.length >= MAX_QUEUE) {
-      resolve({
-        ok: false,
-        error: "Custom hook: sandbox is overloaded, please try again",
-        warnings: [],
-      });
+      resolve(
+        sandboxFailure("Custom hook: sandbox is overloaded, please try again"),
+      );
       return;
     }
     queue.push({ id: ++jobCounter, code, args, opts, resolve });

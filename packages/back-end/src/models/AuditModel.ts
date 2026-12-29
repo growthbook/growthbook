@@ -2,6 +2,7 @@ import mongoose, { QueryFilter, QueryOptions } from "mongoose";
 import { omit, pick } from "lodash";
 import { historyEntityTypes } from "shared/constants";
 import { AuditInterface, EntityType } from "shared/types/audit";
+import { OrganizationInterface } from "shared/types/organization";
 import {
   removeMongooseFields,
   ToInterface,
@@ -115,12 +116,40 @@ export function savedQueryAuditDetails(doc: object): object {
   return omit(doc, "results");
 }
 
+// An invite's key is enough to join with the invited role.
+function organizationAuditDetails(doc: object): object {
+  const { invites, licenseKey } = doc as Partial<OrganizationInterface>;
+  return {
+    ...doc,
+    ...(invites && { invites: invites.map((i) => omit(i, "key")) }),
+    ...(licenseKey && { licenseKey: `…${licenseKey.slice(-4)}` }),
+  };
+}
+
+// `credentials` holds the installation's Vercel access token.
+function vercelIntegrationAuditDetails(doc: object): object {
+  return omit(doc, "upsertData.payload.credentials");
+}
+
+function ssoConnectionAuditDetails(doc: object): object {
+  return omit(doc, "clientSecret");
+}
+
+// `config` holds the encrypted warehouse credentials.
+function eventForwarderConfigAuditDetails(doc: object): object {
+  return omit(doc, "config");
+}
+
 // What each entity's audit entries may hold. Applied as entries are written
 // and again as they're read, which covers the ones stored before it existed.
 const AUDIT_DETAILS: Record<string, (doc: object) => object> = {
   revision: revisionAuditDetails,
   "sdk-connection": sdkConnectionAuditDetails,
   savedQuery: savedQueryAuditDetails,
+  organization: organizationAuditDetails,
+  vercelNativeIntegration: vercelIntegrationAuditDetails,
+  ssoConnection: ssoConnectionAuditDetails,
+  eventForwarderConfig: eventForwarderConfigAuditDetails,
 };
 
 export function scrubAuditDetails(entity: string, details: string): string {
@@ -130,7 +159,10 @@ export function scrubAuditDetails(entity: string, details: string): string {
     const parsed = JSON.parse(details) as Record<string, unknown>;
     for (const side of ["pre", "post"]) {
       const doc = parsed[side];
-      if (doc && typeof doc === "object") parsed[side] = project(doc);
+      // Environment changes are filed under the organization as plain lists
+      if (doc && typeof doc === "object" && !Array.isArray(doc)) {
+        parsed[side] = project(doc);
+      }
     }
     return JSON.stringify(parsed);
   } catch {
@@ -274,7 +306,13 @@ export async function insertAudit(
   id: string = generateId("aud_"),
 ): Promise<AuditInterface> {
   // Omit<> over the AuditInterface union drops its event/entity pairing; re-adding id restores the shape.
-  const auditDoc = await AuditModel.create({ ...data, id } as AuditInterface);
+  const auditDoc = await AuditModel.create({
+    ...data,
+    ...(data.details && {
+      details: scrubAuditDetails(data.entity.object, data.details),
+    }),
+    id,
+  } as AuditInterface);
   return toInterface(auditDoc);
 }
 
@@ -382,6 +420,17 @@ export async function countAuditByEntity(
   return await AuditModel.countDocuments(
     historyQuery(organization, "entity", type, id, filters),
   );
+}
+
+export async function dangerousDeleteAuditByEntityType(
+  organization: string,
+  type: EntityType,
+): Promise<number> {
+  const { deletedCount } = await AuditModel.deleteMany({
+    organization,
+    "entity.object": type,
+  });
+  return deletedCount;
 }
 
 // Which audited keys were personal access tokens and which org keys. Their

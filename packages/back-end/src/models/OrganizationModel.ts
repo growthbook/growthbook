@@ -654,6 +654,13 @@ export async function setOrganizationMessages(
   );
 }
 
+export async function disableOrganizationAI(orgId: string): Promise<void> {
+  await OrganizationModel.updateOne(
+    { id: orgId },
+    { $set: { "settings.aiEnabled": false } },
+  );
+}
+
 export function toOrganizationApiInterface(
   org: OrganizationInterface,
 ): ApiOrganization {

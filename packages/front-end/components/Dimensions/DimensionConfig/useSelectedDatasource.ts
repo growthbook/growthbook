@@ -4,6 +4,8 @@ import { useDefinitions } from "@/services/DefinitionsContext";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import useOrgSettings from "@/hooks/useOrgSettings";
 
+export const LAST_DATASOURCE_KEY = "dimensions:datasource";
+
 export default function useSelectedDatasource(): {
   datasource: DataSourceInterfaceWithParams | null;
   options: DataSourceInterfaceWithParams[];
@@ -13,7 +15,7 @@ export default function useSelectedDatasource(): {
   const { datasources } = useDefinitions();
   const settings = useOrgSettings();
   const [lastUsed, setLastUsed] = useLocalStorage<string>(
-    "dimensions:datasource",
+    LAST_DATASOURCE_KEY,
     "",
   );
 
