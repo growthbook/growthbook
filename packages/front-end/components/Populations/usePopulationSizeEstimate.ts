@@ -2,8 +2,7 @@ import type { PopulationExplorationConfig } from "shared/validators";
 import useExploration from "@/enterprise/components/ProductAnalytics/useExploration";
 import { estimateFactTablePopulationSize } from "@/components/Populations/populationSizeEstimate";
 
-// A Fact Table Population's size, read from the exploration cache. Only
-// calculate() can start a warehouse query.
+// Reads the cache; only calculate() can start a warehouse query.
 export default function usePopulationSizeEstimate(
   sizeConfig: PopulationExplorationConfig | null,
 ) {

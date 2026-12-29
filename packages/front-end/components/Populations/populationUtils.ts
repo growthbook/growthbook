@@ -154,18 +154,23 @@ export type PopulationPreviewKind =
   | "membersPerDayAndTotal"
   | "totalOnly";
 
-// A daily chart applies a threshold within each day, which is a different
-// group of people from the import's, so a threshold shows the total alone.
+function hasThreshold(step: Pick<FactTablePopulationStep, "aggregateFilter">) {
+  return (step.aggregateFilter ?? "") !== "";
+}
+
+// A threshold per day picks different people from an import's.
 export function getPopulationPreviewKind(
   step: ApiPopulation["steps"][number] | PopulationStep,
 ): PopulationPreviewKind {
   if (hasPopulationSourceType(step, "experimentExposure")) {
     return "newMembersPerDay";
   }
-  return step.aggregateFilter ? "totalOnly" : "membersPerDayAndTotal";
+  if (hasPopulationSourceType(step, "factTable")) {
+    return hasThreshold(step) ? "totalOnly" : "membersPerDayAndTotal";
+  }
+  throw new Error("Unknown Population source type");
 }
 
-// The daily chart query for a Population
 export function getPopulationPreviewConfig(
   population: Pick<ApiPopulation, "datasource" | "steps">,
   unit: string,

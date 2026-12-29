@@ -47,7 +47,7 @@ export default function PopulationSizeHeadline({
         <>
           <PreviewHeadline value="—" />
           <Text as="div" size="sm" color="text-mid">
-            Not calculated yet. Run or refresh the query to calculate it.
+            Not calculated yet. Select “Run query” or “Refresh” to calculate it.
           </Text>
         </>
       )}

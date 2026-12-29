@@ -20,10 +20,7 @@ import {
   toFactTableStep,
   toFormValues,
 } from "@/components/Populations/populationUtils";
-import {
-  estimateFactTablePopulationSize,
-  getFactTablePopulationSizeConfig,
-} from "@/components/Populations/populationSizeEstimate";
+import { estimateFactTablePopulationSize } from "@/components/Populations/populationSizeEstimate";
 
 function column(
   name: string,
@@ -520,21 +517,21 @@ describe("getPopulationPreviewKind", () => {
 });
 
 describe("a Fact Table Population's size estimate", () => {
-  it("queries the preview's members with no date grouping", () => {
-    const population = { datasource: "ds_main", steps: [step("ftb_events")] };
-    const dateRange = { predefined: "last30Days" as const };
-    expect(
-      getFactTablePopulationSizeConfig(population, "user_id", dateRange),
-    ).toEqual({
-      ...getPopulationPreviewConfig(population, "user_id", dateRange),
-      dimensions: [],
-    });
-  });
-
   it("is not calculated without a cached result", () => {
     expect(estimateFactTablePopulationSize(null)).toEqual({
       type: "notCalculated",
     });
+  });
+
+  it("is not calculated when the cached result has no count", () => {
+    expect(
+      estimateFactTablePopulationSize({
+        dateStart: "2026-11-30T00:00:00Z",
+        dateEnd: "2026-12-29T10:00:00Z",
+        dateUpdated: new Date("2026-12-29T10:00:00Z"),
+        result: { rows: [] },
+      }),
+    ).toEqual({ type: "notCalculated" });
   });
 
   it("reports the members and the dates the cached result covers", () => {

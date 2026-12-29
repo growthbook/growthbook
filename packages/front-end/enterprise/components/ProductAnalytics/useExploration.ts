@@ -29,7 +29,10 @@ export default function useExploration(config: ExplorationConfig | null) {
   const refresh = useCallback(
     async (cache: CacheOption) => {
       const run = begin();
-      if (!config) return;
+      if (!config) {
+        setLoading(false);
+        return;
+      }
       setOutcome((previous) =>
         previous?.config === config ? { ...previous, error: null } : null,
       );

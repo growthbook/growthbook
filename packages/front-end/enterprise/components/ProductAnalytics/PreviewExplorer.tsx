@@ -36,7 +36,7 @@ type PreviewExplorerProps = {
   /** Empty-state copy when `config` is null. Defaults to `emptyDescription`. */
   incompleteDescription?: string;
   warehouseUnavailableText: string;
-  /** Called when the person runs or refreshes, with the cache mode that run uses. */
+  /** Called on Run query or Refresh, with that run's cache mode. */
   onRun?: (cache: CacheOption) => void;
   /** Called only when a result is available to render. */
   renderChart: (state: {

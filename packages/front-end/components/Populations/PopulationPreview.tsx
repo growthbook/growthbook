@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { isEqual } from "lodash";
 import { Box, Flex } from "@radix-ui/themes";
 import { ApiPopulation, ProductAnalyticsExploration } from "shared/validators";
 import { getSinglePopulationStep } from "shared/populations";
@@ -11,6 +12,7 @@ import PreviewExplorer, {
   DisabledPreview,
 } from "@/enterprise/components/ProductAnalytics/PreviewExplorer";
 import PreviewUnitSelect from "@/components/QueryPreview/PreviewUnitSelect";
+import { cleanConfigForSubmission } from "@/enterprise/components/ProductAnalytics/util";
 import { formatPreviewHeadline } from "@/components/QueryPreview/previewUtils";
 import {
   getPopulationMemberCounts,
@@ -28,9 +30,18 @@ import Heading from "@/ui/Heading";
 import PermissionBlocker from "@/ui/PermissionBlocker";
 import Text from "@/ui/Text";
 
-// The chart and the total cover the dates an import defaults to. An experiment
-// Population's dates are replaced by its phase on the server.
+// An import's default dates; the server swaps in the phase for an experiment.
 const PREVIEW_DATE_RANGE = FACT_TABLE_IMPORT_DEFAULT_DATE_RANGE;
+
+type PopulationSize = Pick<
+  ReturnType<typeof usePopulationSizeEstimate>,
+  "estimate" | "calculating" | "error"
+>;
+const SIZE_NOT_CALCULATED: PopulationSize = {
+  estimate: { type: "notCalculated" },
+  calculating: false,
+  error: null,
+};
 
 function NewMembersChart({
   exploration,
@@ -70,7 +81,7 @@ function MembersChart({
   size,
 }: {
   exploration: ProductAnalyticsExploration;
-  size: ReturnType<typeof usePopulationSizeEstimate>;
+  size: PopulationSize;
 }) {
   const chart = getPopulationMemberCounts(exploration);
   const average = chart.dailyValues.length
@@ -83,11 +94,11 @@ function MembersChart({
         calculating={size.calculating}
         error={size.error}
       >
-        {average !== null && (
+        {average !== null && chart.total > 0 && (
           <Text as="div" size="sm" color="text-mid">
-            About {formatPreviewHeadline(Math.round(average))} active per day. A
-            member can be active on several days, so the bars add up to more
-            than the total.
+            About {formatPreviewHeadline(Math.round(average))} members per day.
+            A member can match on several days, so the bars add up to more than
+            the total.
           </Text>
         )}
       </PopulationSizeHeadline>
@@ -116,7 +127,8 @@ function ThresholdMembersTotal({
       error={null}
     >
       <Text as="div" size="sm" color="text-mid">
-        A daily chart is not available for Populations with a threshold.
+        No daily chart: a threshold applies across the whole date range, not
+        within each day.
       </Text>
     </PopulationSizeHeadline>
   );
@@ -150,13 +162,16 @@ export default function PopulationPreview({
         : null,
     [previewKind, population, unit],
   );
-  // With a threshold the total is the whole preview, so it runs as the
-  // preview's own query instead of beside a chart.
+  // With a threshold, the total is the preview's only query.
   const config = previewKind === "totalOnly" ? sizeConfig : dailyConfig;
-  const size = usePopulationSizeEstimate(
-    previewKind === "membersPerDayAndTotal" ? sizeConfig : null,
-  );
   const datasource = getDatasourceById(population.datasource);
+  const canRunQueries =
+    !!datasource && permissions.canRunMetricQueries(datasource);
+  const size = usePopulationSizeEstimate(
+    previewKind === "membersPerDayAndTotal" && canRunQueries
+      ? sizeConfig
+      : null,
+  );
   const factTable =
     step?.source.type === "factTable"
       ? getFactTableById(step.source.factTableId)
@@ -169,8 +184,8 @@ export default function PopulationPreview({
       </Heading>
       {step && !datasource ? (
         <Callout status="error">The Data Source is unavailable.</Callout>
-      ) : datasource && !permissions.canRunMetricQueries(datasource) ? (
-        <DisabledPreview description="Member counts for the last 30 days appear here">
+      ) : datasource && !canRunQueries ? (
+        <DisabledPreview description="Member counts appear here">
           <PermissionBlocker>
             You don’t have permission to run queries on this Data Source.
           </PermissionBlocker>
@@ -196,7 +211,20 @@ export default function PopulationPreview({
               case "totalOnly":
                 return <ThresholdMembersTotal exploration={exploration} />;
               case "membersPerDayAndTotal":
-                return <MembersChart exploration={exploration} size={size} />;
+                return (
+                  <MembersChart
+                    exploration={exploration}
+                    size={
+                      sizeConfig &&
+                      isEqual(
+                        cleanConfigForSubmission(sizeConfig).dataset,
+                        submittedExploreState.dataset,
+                      )
+                        ? size
+                        : SIZE_NOT_CALCULATED
+                    }
+                  />
+                );
             }
           }}
           controls={

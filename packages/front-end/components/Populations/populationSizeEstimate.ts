@@ -11,13 +11,12 @@ export type PopulationSizeEstimate =
       type: "estimated";
       members: number;
       computedAt: Date;
-      /** The dates the count covers, which can differ from the dates asked for. */
+      /** The dates counted, which can differ from the dates asked for. */
       computedFor: { startDate: string; endDate: string };
     }
   | { type: "notCalculated" };
 
-// No date dimension: each member counts once over the whole date range, and a
-// threshold applies across it, as an import counts them.
+// No date dimension, so a member counts once, as an import counts them.
 export function getFactTablePopulationSizeConfig(
   population: Pick<ApiPopulation, "datasource" | "steps">,
   unit: string,
@@ -36,9 +35,12 @@ export function estimateFactTablePopulationSize(
   > | null,
 ): PopulationSizeEstimate {
   if (!sizeExploration) return { type: "notCalculated" };
+  const members =
+    sizeExploration.result?.rows?.[0]?.values?.[0]?.numerator ?? null;
+  if (members === null) return { type: "notCalculated" };
   return {
     type: "estimated",
-    members: sizeExploration.result?.rows?.[0]?.values?.[0]?.numerator ?? 0,
+    members,
     computedAt: sizeExploration.dateUpdated,
     computedFor: {
       startDate: sizeExploration.dateStart,
