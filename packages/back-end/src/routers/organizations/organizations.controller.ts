@@ -101,6 +101,7 @@ import {
   getAllFeatures,
   hasNonDemoFeature,
 } from "back-end/src/models/FeatureModel";
+import { getOutdatedMongoVersion } from "back-end/src/util/mongo.util";
 import {
   ALLOW_SELF_ORG_CREATION,
   APP_ORIGIN,
@@ -1035,6 +1036,13 @@ export async function getOrganization(
     sdkPayloadSizeAlerts,
     expiringPersonalAccessTokens,
     expiringApiKeys,
+    outdatedMongoVersion:
+      !IS_CLOUD &&
+      (IS_MULTI_ORG
+        ? hasSuperAdminPermission(req.superAdmin, "view")
+        : context.permissions.canManageOrgSettings())
+        ? getOutdatedMongoVersion()
+        : null,
   });
 }
 

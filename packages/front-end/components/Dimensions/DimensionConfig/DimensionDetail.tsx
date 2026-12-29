@@ -1,9 +1,9 @@
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/router";
 import { Box, Flex } from "@radix-ui/themes";
 import { ago, datetime } from "shared/dates";
 import {
-  getColumnsWithValues,
-  getExperimentDimensionKey,
+  applyDimensionConfigChanges,
   parseDimensionId,
 } from "shared/experiments";
 import {
@@ -11,7 +11,10 @@ import {
   isEventForwarderManaged,
 } from "shared/util";
 import { GetDimensionValuesResponse } from "shared/validators";
-import { DataSourceInterfaceWithParams } from "shared/types/datasource";
+import {
+  DataSourceInterfaceWithParams,
+  ExposureQuery,
+} from "shared/types/datasource";
 import useApi from "@/hooks/useApi";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useAuth } from "@/services/auth";
@@ -32,7 +35,6 @@ import Switch from "@/ui/Switch";
 import Heading from "@/ui/Heading";
 import LabelWithHelp from "@/ui/LabelWithHelp";
 import Link from "@/ui/Link";
-import PremiumCallout from "@/ui/PremiumCallout";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 import TruncatedText from "@/ui/TruncatedText";
@@ -49,9 +51,19 @@ import {
   getSeparateQueries,
   SeparateQueriesWarning,
 } from "./EditPrecomputeModal";
-import { usePrecomputeAccess } from "./DimensionsList";
+import {
+  getDimensionDetailPath,
+  PrecomputeUnavailableCallout,
+  usePrecomputeAccess,
+} from "./DimensionsList";
 import EditValuesModal from "./EditValuesModal";
 import IdentifierTypeBadges from "./IdentifierTypeBadges";
+import SqlDimensionDetail from "./SqlDimensionDetail";
+import {
+  firstValuesTurnOnPrecompute,
+  getFirstValuesPermissionReason,
+  refreshTurnsOnPrecompute,
+} from "./useValuesRefresh";
 
 // Values shown per row before the rest collapse into "+N"
 const VISIBLE_VALUES = 7;
@@ -63,8 +75,19 @@ export default function DimensionDetail({
   datasourceId: string;
   dimension: string;
 }) {
-  const { getDatasourceById, datasources, ready, error } = useDefinitions();
+  const { getDatasourceById, datasources, dimensions, ready, error } =
+    useDefinitions();
   const datasource = getDatasourceById(datasourceId);
+  const router = useRouter();
+  const sqlDimension = dimensions.find((d) => d.id === dimension);
+  const movedPath =
+    sqlDimension && sqlDimension.datasource !== datasourceId
+      ? getDimensionDetailPath(sqlDimension.datasource, sqlDimension.id)
+      : null;
+  useEffect(() => {
+    if (movedPath) void router.replace(movedPath);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [movedPath]);
   const parsed = parseDimensionId(dimension);
   const column =
     parsed.kind === "experiment" && !parsed.precomputed ? parsed.column : null;
@@ -78,10 +101,21 @@ export default function DimensionDetail({
       display: "Dimensions",
       href: `/dimensions?datasource=${encodeURIComponent(datasourceId)}`,
     },
-    { display: column ?? dimension },
+    { display: sqlDimension?.name ?? column ?? dimension },
   ];
+  const showDatasource =
+    datasources.filter((d) => d.properties?.dimensions).length > 1;
 
-  if (!ready && !error) return <LoadingOverlay />;
+  if ((!ready && !error) || movedPath) return <LoadingOverlay />;
+  if (!error && datasource && sqlDimension) {
+    return (
+      <SqlDimensionDetail
+        datasource={datasource}
+        dimension={sqlDimension}
+        breadcrumb={breadcrumb}
+      />
+    );
+  }
   if (error || !datasource || !found || column === null) {
     return (
       <Box className="container-fluid pagecontents" p="3">
@@ -103,9 +137,7 @@ export default function DimensionDetail({
         datasource={datasource}
         dimension={dimension}
         column={column}
-        showDatasource={
-          datasources.filter((d) => d.properties?.dimensions).length > 1
-        }
+        showDatasource={showDatasource}
       />
     </Box>
   );
@@ -142,43 +174,49 @@ function DimensionDetailContent({
   const queriesWithoutColumn = exposureQueries.filter(
     (q) => !(q.dimensions ?? []).includes(column),
   );
+  const getEditReason = (q: ExposureQuery): string | null =>
+    hasFileConfig()
+      ? "Data Sources are managed by config.yml."
+      : isEventForwarderManaged(q)
+        ? EVENT_FORWARDER_MANAGED_TOOLTIP
+        : !permissionsUtil.canUpdateExposureQuery(q, datasource)
+          ? "You don't have permission to edit this assignment query."
+          : firstValuesTurnOnPrecompute(datasource.settings, q, column) &&
+              !permissionsUtil.canUpdateDataSourceSettings(datasource)
+            ? getFirstValuesPermissionReason(column, q.name)
+            : null;
   const editing = data?.queries.find((q) => q.source.id === editingQueryId);
   const editingEntry = editing?.dimensions.find(
     (d) => d.dimension === dimension,
   );
-  // Saving a refresh fills every Top Values column it covers, so a column with
-  // no setting can be turned on even when another column is edited
   const editingQuery = exposureQueries.find((q) => q.id === editingQueryId);
   const runTurnsOnPrecompute =
     !!editingQuery &&
-    !!datasource.settings.exposureDimensionSettingsConfirmed &&
-    (editingQuery.dimensions ?? []).some(
-      (c) =>
-        editing?.latestRun?.changedDimensions.includes(
-          getExperimentDimensionKey(c),
-        ) &&
-        !getColumnsWithValues(editingQuery).has(c) &&
-        !datasource.settings.exposureDimensionSettings?.some(
-          (s) => s.dimension === getExperimentDimensionKey(c),
-        ),
+    refreshTurnsOnPrecompute(
+      datasource.settings,
+      editingQuery,
+      editing?.latestRun,
     );
 
   return (
     <Flex direction="column" gap="4">
-      {editing && editingEntry && (
-        <EditValuesModal
-          datasourceId={datasource.id}
-          query={editing}
-          entry={editingEntry}
-          canSaveRun={
-            !runTurnsOnPrecompute ||
-            permissionsUtil.canUpdateDataSourceSettings(datasource)
-          }
-          canRefresh={permissionsUtil.canRunHealthQueries(datasource)}
-          mutate={mutate}
-          close={() => setEditingQueryId(null)}
-        />
-      )}
+      {editing &&
+        editingEntry &&
+        editingQuery &&
+        !getEditReason(editingQuery) && (
+          <EditValuesModal
+            datasourceId={datasource.id}
+            query={editing}
+            entry={editingEntry}
+            canSaveRun={
+              !runTurnsOnPrecompute ||
+              permissionsUtil.canUpdateDataSourceSettings(datasource)
+            }
+            canRefresh={permissionsUtil.canRunHealthQueries(datasource)}
+            mutate={mutate}
+            close={() => setEditingQueryId(null)}
+          />
+        )}
 
       <Flex direction="column" gap="1">
         <Heading as="h1" size="xl">
@@ -222,28 +260,11 @@ function DimensionDetailContent({
           </TableHeader>
           <TableBody>
             {queriesWithColumn.map((q) => {
-              // First values turn pre-compute on for a column with no setting
-              // yet, which changes the Data Source's settings
-              const turnsOnPrecompute = (query: typeof q) =>
-                !!datasource.settings.exposureDimensionSettingsConfirmed &&
-                !getColumnsWithValues(query).has(column) &&
-                !datasource.settings.exposureDimensionSettings?.some(
-                  (s) => s.dimension === dimension,
-                );
               const values = data?.queries.find((v) => v.source.id === q.id);
               const entry = values?.dimensions.find(
                 (d) => d.dimension === dimension,
               );
-              const editReason = hasFileConfig()
-                ? "Data Sources are managed by config.yml."
-                : isEventForwarderManaged(q)
-                  ? EVENT_FORWARDER_MANAGED_TOOLTIP
-                  : !permissionsUtil.canUpdateExposureQuery(q, datasource)
-                    ? "You don't have permission to edit this assignment query."
-                    : turnsOnPrecompute(q) &&
-                        !permissionsUtil.canUpdateDataSourceSettings(datasource)
-                      ? `Adding ${column}'s first values in ${q.name} turns pre-compute on, which needs permission to edit this Data Source's settings.`
-                      : null;
+              const editReason = getEditReason(q);
               return (
                 <TableRow key={q.id}>
                   <TableCell>
@@ -408,12 +429,16 @@ function PrecomputeSetting({
   ) =>
     hasIncrementalRefresh
       ? getSeparateQueries({
-          settings: datasource.settings,
           rows: getDimensionConfigRows({
             settings: datasource.settings,
             dimensions: [],
           }),
-          dimensionSettings,
+          after: dimensionSettings.length
+            ? applyDimensionConfigChanges(
+                datasource.settings,
+                dimensionSettings,
+              ).settings
+            : datasource.settings,
           checkedSql: [],
         })
       : [];
@@ -447,24 +472,11 @@ function PrecomputeSetting({
     }
   };
 
-  if (!hasPrecomputeFeature) {
-    return (
-      <PremiumCallout
-        commercialFeature="precomputed-dimensions"
-        id="dimension-detail-precompute"
-        docSection="dimensions"
-      >
-        Pre-compute dimensions so their results are ready on every experiment
-        update.
-      </PremiumCallout>
-    );
-  }
   if (precomputeOffForOrg) {
     return (
-      <Callout status="info">
-        Pre-computed dimensions are turned off for your organization.{" "}
-        <Link href="/settings">Change it in General Settings</Link>
-      </Callout>
+      <PrecomputeUnavailableCallout
+        hasPrecomputeFeature={hasPrecomputeFeature}
+      />
     );
   }
 
@@ -503,29 +515,25 @@ function PrecomputeSetting({
         />
       )}
       <Flex direction="column" gap="2">
-        <Tooltip content={disabledReason} enabled={!!disabledReason}>
-          <Flex display="inline-flex" tabIndex={disabledReason ? 0 : undefined}>
-            <Switch
-              value={locked || row.precompute}
-              disabled={!!disabledReason || saving}
-              onChange={(on) => {
-                // Saving can confirm the settings, which may add queries for
-                // other dimensions too
-                if (!on || addedSeparateQueries(on).length > 0) {
-                  setPending(on);
-                  return;
-                }
-                void save(on);
-              }}
-              label="Pre-compute on every experiment update"
-              description={
-                hasIncrementalRefresh
-                  ? "Applies to experiments analyzed by the identifier types below."
-                  : "Applies to experiments analyzed by the identifier types below that have values."
-              }
-            />
-          </Flex>
-        </Tooltip>
+        <Switch
+          value={locked || row.precompute}
+          disabled={!!disabledReason || saving}
+          disabledMessage={disabledReason ?? undefined}
+          onChange={(on) => {
+            // The first save can add queries for other dimensions too
+            if (!on || addedSeparateQueries(on).length > 0) {
+              setPending(on);
+              return;
+            }
+            void save(on);
+          }}
+          label="Pre-compute on every experiment update"
+          description={
+            hasIncrementalRefresh
+              ? "Applies to experiments analyzed by the identifier types below."
+              : "Applies to experiments analyzed by the identifier types below that have values."
+          }
+        />
         {saveError && <Callout status="error">{saveError}</Callout>}
       </Flex>
     </Frame>
