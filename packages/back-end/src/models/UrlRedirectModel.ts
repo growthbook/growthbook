@@ -10,6 +10,7 @@ import { urlRedirectValidator } from "shared/validators";
 import { queueSDKPayloadRefresh } from "back-end/src/services/features";
 import { BadRequestError } from "back-end/src/util/errors";
 import { assertUrlRedirectAllowed } from "back-end/src/services/autoExperiments";
+import { trackExperimentImplementation } from "back-end/src/events/experimentActivityTracking";
 import {
   getAllPayloadExperiments,
   getAllURLRedirectExperiments,
@@ -174,6 +175,7 @@ export class UrlRedirectModel extends BaseClass<WriteOptions> {
         changes: { hasURLRedirects: true },
         bypassWebhooks: true,
       });
+      trackExperimentImplementation(this.context, experiment, "redirect");
     }
 
     if (!writeOptions?.skipSDKRefresh) {

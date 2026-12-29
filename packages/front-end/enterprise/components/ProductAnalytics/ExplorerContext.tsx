@@ -107,7 +107,7 @@ export interface ExplorerContextValue {
   comparisonQuery: QueryInterface | null;
   comparisonComputed: Pick<
     ProductAnalyticsRunComparisonPayload,
-    "bigNumberTrends" | "tableTrendsByRow" | "previousPeriod"
+    "tableTrendsByRow" | "previousPeriod"
   > | null;
   /** Comparison leg failed but the primary succeeded. Kept off `error`, which
    * would hide the results the user did get. */
@@ -602,7 +602,6 @@ export function ExplorerProvider({
           null,
         resultComparisonComputed: ExplorerContextValue["comparisonComputed"] = comparison
           ? {
-              bigNumberTrends: comparison.bigNumberTrends,
               tableTrendsByRow: comparison.tableTrendsByRow,
               previousPeriod: comparison.previousPeriod,
             }
@@ -790,7 +789,6 @@ export function ExplorerProvider({
               latestComparisonQuery,
               finalComparisonPayload
                 ? {
-                    bigNumberTrends: finalComparisonPayload.bigNumberTrends,
                     tableTrendsByRow: finalComparisonPayload.tableTrendsByRow,
                     previousPeriod: finalComparisonPayload.previousPeriod,
                   }

@@ -1,10 +1,12 @@
 import { Box, Flex } from "@radix-ui/themes";
 import { ColumnInterface } from "shared/types/fact-table";
 import { DEFAULT_TOP_VALUES_LOOKBACK_VALUE } from "shared/settings";
+import { limitTopValuesLookbackDays } from "shared/util";
 import { useMemo, useState } from "react";
 import { SDKConnectionInterface } from "shared/types/sdk-connection";
 import { PiArrowClockwise, PiInfo } from "react-icons/pi";
 import { ago } from "shared/dates";
+import { useDefinitions } from "@/services/DefinitionsContext";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import useSDKConnections from "@/hooks/useSDKConnections";
 import { FreshValueCounts } from "@/hooks/useColumnValueCounts";
@@ -31,9 +33,12 @@ import columnStyles from "./FactTableDetailsPage.module.scss";
 
 const CHIPS = 4;
 
-export function useTopValuesLookbackDays(): number {
+export function useTopValuesLookbackDays(datasourceId: string): number {
   const { topValuesLookbackValue } = useOrgSettings();
-  return topValuesLookbackValue ?? DEFAULT_TOP_VALUES_LOOKBACK_VALUE;
+  const { getDatasourceById } = useDefinitions();
+  const datasource = getDatasourceById(datasourceId);
+  const days = topValuesLookbackValue ?? DEFAULT_TOP_VALUES_LOOKBACK_VALUE;
+  return datasource ? limitTopValuesLookbackDays(datasource, days) : days;
 }
 
 // SDK Connections by key, for columns whose values are SDK keys. Empty until
@@ -174,6 +179,7 @@ export function CountCells({ count, max }: { count?: number; max: number }) {
 const MAX_VALUE_ROWS = 20;
 
 export function ColumnValuesPanel({
+  datasourceId,
   column,
   counts,
   loading,
@@ -181,6 +187,7 @@ export function ColumnValuesPanel({
   onLoad,
   sdkConnections,
 }: {
+  datasourceId: string;
   column: ColumnInterface;
   counts?: FreshValueCounts;
   loading: boolean;
@@ -191,7 +198,7 @@ export function ColumnValuesPanel({
   sdkConnections?: Map<string, SDKConnectionInterface>;
 }) {
   const [search, setSearch] = useState("");
-  const lookbackDays = useTopValuesLookbackDays();
+  const lookbackDays = useTopValuesLookbackDays(datasourceId);
 
   const topValues = getColumnTopValues(column, counts);
   const rows = topValues.values.slice(0, MAX_VALUE_ROWS);

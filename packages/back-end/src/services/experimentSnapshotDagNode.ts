@@ -1,4 +1,3 @@
-import { DagInterface, DagNode } from "shared/validators";
 import { ApiReqContext } from "back-end/types/api";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import {
@@ -14,7 +13,12 @@ import {
 } from "back-end/src/models/ExperimentSnapshotModel";
 import { INCREMENTAL_LOCK_STALE_MS } from "back-end/src/models/IncrementalRefreshModel";
 import { QUERY_CANCELLED_BY_USER_ERROR } from "back-end/src/queryRunners/QueryExecutor";
-import { DagNodeFoundState, DagNodeHandler } from "back-end/src/services/dags";
+import {
+  DagActionResult,
+  DagNodeFoundState,
+  DagNodeHandler,
+  DagNodeRetries,
+} from "back-end/src/services/dags";
 import { startQueuedBreakdown } from "back-end/src/services/experiments";
 import {
   SNAPSHOT_CANCELLED_ERROR,
@@ -25,7 +29,9 @@ import {
   getErrorMessage,
   QueuedSnapshotSupersededError,
 } from "back-end/src/util/errors";
+import { isDuplicateKeyError } from "back-end/src/util/mongo.util";
 import { logger } from "back-end/src/util/logger";
+import { generateId } from "back-end/src/util/uuid";
 
 // A run that a user cancelled or a newer Overall Results update interrupted
 // was stopped on purpose, so running it again would undo that.
@@ -45,6 +51,7 @@ export function getExperimentSnapshotNodeState(
 ): DagNodeFoundState {
   switch (snapshot.status) {
     case "queued":
+      return { status: "queued", createdAt: snapshot.dateCreated };
     case "success":
       return { status: snapshot.status };
     case "running":
@@ -72,61 +79,62 @@ export function getExperimentSnapshotNodeState(
 async function startQueuedExperimentSnapshotNode(
   context: ApiReqContext,
   snapshotId: string,
-): Promise<void> {
+): Promise<DagActionResult> {
   const [snapshot] = await findSnapshotsByIds(context, [snapshotId]);
-  if (!snapshot || snapshot.status !== "queued") return;
+  if (!snapshot || snapshot.status !== "queued") return "skipped";
 
   const { runnerKind } = snapshot;
   const experiment = await getExperimentById(context, snapshot.experiment);
   if (!experiment || !runnerKind) {
     await deleteQueuedSnapshots(context, { ids: [snapshotId] });
-    return;
+    return "completed";
   }
 
   try {
-    await startQueuedBreakdown({
+    const queryRunner = await startQueuedBreakdown({
       queued: { ...snapshot, runnerKind },
       context,
       experiment,
     });
+    return { running: queryRunner.waitForResults() };
   } catch (e) {
-    // The lock was refused: it stays queued for the next sweep, at no cost
-    if (e instanceof SnapshotInProgressError) return;
+    if (e instanceof SnapshotInProgressError) return "blocked";
     if (e instanceof QueuedSnapshotSupersededError) {
       await deleteQueuedSnapshots(context, { ids: [snapshotId] });
-      return;
+      return "completed";
     }
-    // Only matches a failure before the snapshot started; a later one was
-    // already recorded on the running snapshot.
+    // The runner records failures after it claims the snapshot.
     await errorQueuedSnapshot(context, snapshotId, getErrorMessage(e));
     logger.error(
       { err: e, snapshotId },
       "Failed to start a queued experiment snapshot",
     );
+    return "completed";
   }
 }
 
-async function retryExperimentSnapshotNode(
-  context: ApiReqContext,
-  dag: DagInterface,
-  node: DagNode,
-): Promise<void> {
-  const [failed] = await findSnapshotsByIds(context, [node.targetId]);
-  if (!failed) return;
+const createSnapshotRetry: DagNodeRetries["createRetry"] = async ({
+  context,
+  failedTargetId,
+  retryTargetId,
+}) => {
+  const [failed] = await findSnapshotsByIds(context, [failedTargetId]);
+  if (!failed) return null;
 
-  const retry = cloneSnapshotAsQueued(failed);
-  // The node points at the new attempt before it is stored, so a failure
-  // between the two never leaves a queued snapshot that no DAG will start.
-  if (!(await context.models.dags.replaceNodeTarget(dag.id, node, retry.id))) {
-    // Another tick already retried this attempt
-    return;
+  const retry = { ...cloneSnapshotAsQueued(failed), id: retryTargetId };
+  try {
+    await createExperimentSnapshotModel({ context, data: retry });
+    return { createdAt: retry.dateCreated };
+  } catch (e) {
+    if (!isDuplicateKeyError(e)) throw e;
+    const [stored] = await findSnapshotsByIds(context, [retryTargetId]);
+    return { createdAt: stored?.dateCreated ?? retry.dateCreated };
   }
-  await createExperimentSnapshotModel({ context, data: retry });
-}
+};
 
 export const experimentSnapshotDagNodeHandler: DagNodeHandler = {
-  // A snapshot that is not found was deleted, as cancelling a running one does
-  dangerousGetFoundStates: async (targetIds) => {
+  dangerousGetFoundStates: async (nodes) => {
+    const targetIds = [...new Set(nodes.map((node) => node.targetId))];
     const snapshots = await dangerousFindSnapshotStatusesByIds(targetIds);
     const now = new Date();
     return new Map(
@@ -141,18 +149,23 @@ export const experimentSnapshotDagNodeHandler: DagNodeHandler = {
   actions: {
     start: ({ context, node }) =>
       startQueuedExperimentSnapshotNode(context, node.targetId),
-    retry: ({ context, dag, node }) =>
-      retryExperimentSnapshotNode(context, dag, node),
-    drop: ({ context, node }) =>
-      deleteQueuedSnapshots(context, { ids: [node.targetId] }),
+    drop: async ({ context, node }) => {
+      await deleteQueuedSnapshots(context, { ids: [node.targetId] });
+      return "completed";
+    },
     "fail-stalled": async ({ context, node }) => {
-      await errorSnapshotIfStillRunning(
+      const changed = await errorSnapshotIfStillRunning(
         context,
         node.targetId,
         { error: "The update did not start." },
         "unknown",
         { concludedBy: "dag" },
       );
+      return changed ? "completed" : "skipped";
     },
+  },
+  retries: {
+    newTargetId: () => generateId("snp_"),
+    createRetry: createSnapshotRetry,
   },
 };

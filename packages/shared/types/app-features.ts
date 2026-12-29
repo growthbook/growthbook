@@ -19,6 +19,7 @@ export type AppFeatures = {
   bandits: boolean;
   banner1: boolean;
   bannerforbf: boolean;
+  "billing-address-banner": boolean;
   "box-test-feature": boolean;
   "cdn-usage-data": boolean;
   chatwoot: Record<string, unknown>;

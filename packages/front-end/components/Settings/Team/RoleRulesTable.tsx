@@ -103,8 +103,14 @@ export default function RoleRulesTable({
   const patch = (key: string, changes: Partial<RoleRule>) =>
     commit(rules.map((r) => (r.key === key ? { ...r, ...changes } : r)));
 
-  const globalRoleOptions = useRoleOptions({ includeAdminRole: true });
-  const projectRoleOptions = useRoleOptions({ includeProjectAdminRole: true });
+  const globalRoleOptions = useRoleOptions({
+    includeAdminRole: true,
+    includeApiKeyRoles: forApiKey,
+  });
+  const projectRoleOptions = useRoleOptions({
+    includeProjectAdminRole: true,
+    includeApiKeyRoles: forApiKey,
+  });
 
   const projectLabel = (id: string) =>
     projects.find((p) => p.id === id)?.name ?? id;

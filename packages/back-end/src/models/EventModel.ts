@@ -264,7 +264,7 @@ export const createEvent = async <
   approvers,
   notify = true,
 }: CreateEventParams<Resource, Event>) => {
-  trackRevisionActivity(context, object, event, objectId ?? null, data);
+  await trackRevisionActivity(context, object, event, objectId ?? null, data);
   const anchor = (data.object as { anchor?: ReviewAnchor | null }).anchor;
   return createEventWithPayload<Resource, Event>({
     payload: {

@@ -33,14 +33,16 @@ import {
   validateAndFixCondition,
   isSparseRule,
   validateFeatureValue,
-  categorizeUnregisteredAttributes,
-  extractConditionAttributeKeys,
+  getAttributeProjectMatch,
   getRequireRegisteredAttributesSettings,
+  getUnregisteredAttributesError,
+  isAttributeInProjectScope,
   formatJsonMultilineObjects,
   parseLooseJSON,
   getTargetingProjectIds,
   getReviewSetting,
   killSwitchReviewScope,
+  type AttributeParts,
   type MergeResultChanges,
   type RequireRegisteredAttributesSettings,
 } from "shared/util";
@@ -591,51 +593,23 @@ export function useAttributeSchema(
   showArchived = false,
   projectFilter?: string | string[] | null,
 ) {
-  const attributeSchema = useOrgSettings().attributeSchema || [];
+  const settings = useOrgSettings();
+  const attributeSchema = settings.attributeSchema || [];
+  const match = getAttributeProjectMatch(settings);
 
   // Content-keyed — callers often build the projects array inline per render.
   const filterKey = Array.isArray(projectFilter)
     ? projectFilter.filter(Boolean).join("||")
     : (projectFilter ?? "");
   return useMemo(() => {
-    const filterProjects = new Set(filterKey ? filterKey.split("||") : []);
-    return attributeSchema.filter((attribute) => {
-      if (!showArchived && attribute.archived) return false;
-      return (
-        !filterProjects.size ||
-        !attribute.projects?.length ||
-        attribute.projects.some((p) => filterProjects.has(p))
-      );
-    });
-  }, [attributeSchema, showArchived, filterKey]);
-}
-
-// Shared formatter so the client-side pre-flight error matches the back-end
-// BadRequestError message byte-for-byte. Mirrors
-// `formatUnregisteredAttributesError` in back-end/src/services/attributes.ts.
-function formatUnregisteredAttributesError(
-  label: string,
-  buckets: { unknown: string[]; outOfProject: string[] },
-): string {
-  const parts: string[] = [];
-  if (buckets.unknown.length) {
-    const quoted = buckets.unknown.map((k) => `"${k}"`).join(", ");
-    parts.push(`Unknown attribute key(s) on ${label}: ${quoted}.`);
-  }
-  if (buckets.outOfProject.length) {
-    const quoted = buckets.outOfProject.map((k) => `"${k}"`).join(", ");
-    parts.push(
-      `Attribute key(s) are not part of this project's scope: ${quoted}.`,
+    const filterProjects = filterKey ? filterKey.split("||") : [];
+    return attributeSchema.filter(
+      (attribute) =>
+        (showArchived || !attribute.archived) &&
+        isAttributeInProjectScope(attribute.projects, filterProjects, match),
     );
-  }
-  return parts.join("\n");
+  }, [attributeSchema, showArchived, filterKey, match]);
 }
-
-type AttributeParts = {
-  hashAttribute?: string;
-  fallbackAttribute?: string;
-  condition?: string;
-};
 
 // Accepts either the raw org setting (legacy boolean | new object) or the
 // already-normalized RequireRegisteredAttributesSettings, so callers can
@@ -653,41 +627,21 @@ export function validateUnregisteredAttributes(
   options: {
     attributeSchema?: SDKAttributeSchema;
     requireRegisteredAttributes?: RawRequireRegistered;
+    matchAttributesToAllProjects?: boolean;
     project?: string | string[] | null;
   },
-  existingParts?: AttributeParts,
+  existing?: AttributeParts & { scopeProjects?: string[] | null },
 ): void {
-  const { isOn, requireProjectScoping } =
-    getRequireRegisteredAttributesSettings(options.requireRegisteredAttributes);
-  if (!isOn) return;
-
-  const changed = (field: keyof AttributeParts): boolean =>
-    !!parts[field] && (!existingParts || parts[field] !== existingParts[field]);
-
-  const keys: string[] = [];
-  if (changed("hashAttribute")) keys.push(parts.hashAttribute!);
-  if (changed("fallbackAttribute")) keys.push(parts.fallbackAttribute!);
-  if (changed("condition") && parts.condition !== "{}") {
-    try {
-      keys.push(...extractConditionAttributeKeys(JSON.parse(parts.condition!)));
-    } catch {
-      // Unparseable condition — `validateAndFixCondition` / `validateCondition`
-      // elsewhere will surface JSON errors.
-      return;
-    }
-  }
-  if (!keys.length) return;
-  // Only narrow by project when the org has opted into project-scope checks.
-  // Without this gate, a registered-but-out-of-project attribute would be
-  // surfaced as `outOfProject` even though the back-end would happily save it.
-  const buckets = categorizeUnregisteredAttributes(
-    keys,
-    options.attributeSchema,
-    requireProjectScoping ? (options.project ?? undefined) : undefined,
-  );
-  if (buckets.unknown.length || buckets.outOfProject.length) {
-    throw new Error(formatUnregisteredAttributesError(label, buckets));
-  }
+  const error = getUnregisteredAttributesError({
+    label,
+    parts,
+    existing,
+    attributeSchema: options.attributeSchema,
+    requireRegisteredAttributes: options.requireRegisteredAttributes,
+    projects: options.project ? [options.project].flat() : null,
+    match: getAttributeProjectMatch(options),
+  });
+  if (error) throw new Error(error);
 }
 
 export function validateFeatureRule(
@@ -697,9 +651,10 @@ export function validateFeatureRule(
   options: {
     attributeSchema?: SDKAttributeSchema;
     requireRegisteredAttributes?: RawRequireRegistered;
+    matchAttributesToAllProjects?: boolean;
     attributeProjects?: string[] | null;
   } = {},
-  existingRule?: FeatureRule,
+  existing?: { rule: FeatureRule; scopeProjects: string[] | null },
 ): null | FeatureRule {
   let hasChanges = false;
   const ruleCopy = cloneDeep(rule);
@@ -721,8 +676,8 @@ export function validateFeatureRule(
 
   // Opt-in client-side pre-flight — same rules as the back-end, same error
   // wording. Keeps the user from burning a round-trip on a typo. Only validates
-  // fields that changed from existingRule so pre-existing violations don't
-  // block unrelated edits.
+  // what changed from the existing rule so pre-existing violations don't block
+  // unrelated edits.
   validateUnregisteredAttributes(
     {
       hashAttribute: (ruleCopy as { hashAttribute?: string }).hashAttribute,
@@ -738,15 +693,14 @@ export function validateFeatureRule(
         feature.project,
       ),
     },
-    existingRule
-      ? {
-          hashAttribute: (existingRule as { hashAttribute?: string })
-            .hashAttribute,
-          fallbackAttribute: (existingRule as { fallbackAttribute?: string })
-            .fallbackAttribute,
-          condition: existingRule.condition,
-        }
-      : undefined,
+    existing && {
+      hashAttribute: (existing.rule as { hashAttribute?: string })
+        .hashAttribute,
+      fallbackAttribute: (existing.rule as { fallbackAttribute?: string })
+        .fallbackAttribute,
+      condition: existing.rule.condition,
+      scopeProjects: existing.scopeProjects,
+    },
   );
   if (rule.prerequisites) {
     if (rule.prerequisites.some((p) => !p.id)) {

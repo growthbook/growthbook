@@ -1,6 +1,7 @@
 import { Isolate, Context, Reference, ExternalCopy } from "isolated-vm";
 import { RequestInit } from "node-fetch";
 import { parseEnvInt } from "shared/util";
+import { FEATURE_HOOK_CONTEXT_ARGS } from "shared/validators";
 import { cancellableFetch } from "back-end/src/util/http.util";
 import { IS_CLOUD } from "back-end/src/util/secrets";
 
@@ -51,6 +52,8 @@ export interface SandboxEvalResult {
   error?: string;
   // The hook threw on purpose; otherwise a failed run is a hook bug or sandbox fault.
   rejected?: boolean;
+  // The hook never reached an outcome: the sandbox failed, or stopped it at a limit.
+  sandboxFailure?: boolean;
   stack?: string;
   returnVal?: unknown;
   log?: string;
@@ -59,6 +62,11 @@ export interface SandboxEvalResult {
 
 const HOOK_FILENAME = "hook.js";
 const REJECTION_KEY = "__gbHookRejection";
+// The CPU and buffer memory limits, which throw without disposing the isolate.
+const LIMIT_ERRORS = [
+  "Script execution timed out.",
+  "Array buffer allocation failed",
+];
 
 // Keep only frames in the hook body; host frames would leak server paths.
 function hookFrames(stack: unknown): string | undefined {
@@ -253,12 +261,19 @@ export async function sandboxEval(
 
     // Wrap user body into a function and make individual arg keys available as variables.
     // A thrown Error/string is a deliberate rejection; engine errors and (uncatchable) timeouts are failures.
-    const wrapped = `const hook = async function hook({${Object.keys(functionArgs).join(", ")}}) {
+    // Context arguments sit one scope out so a hook may declare the same name.
+    const isContextArg = (name: string) =>
+      (FEATURE_HOOK_CONTEXT_ARGS as readonly string[]).includes(name);
+    const contextArgs = Object.keys(functionArgs).filter(isContextArg);
+    const entityArgs = Object.keys(functionArgs).filter(
+      (name) => !isContextArg(name),
+    );
+    const wrapped = `const makeHook = ({${contextArgs.join(", ")}}) => async function hook({${entityArgs.join(", ")}}) {
 ${functionBody}
 };
 globalThis.__user_func = async function(args) {
   try {
-    return await hook(args);
+    return await makeHook(args)(args);
   } catch (e) {
     const message = __rejectionMessage(e);
     if (message) return { ${REJECTION_KEY}: message };
@@ -317,6 +332,10 @@ globalThis.__user_func = async function(args) {
     return {
       ok: false,
       error: message ? String(message) : "Custom hook error",
+      // The wall timer and the heap limit both dispose the isolate.
+      ...(isolate.isDisposed || LIMIT_ERRORS.includes(message)
+        ? { sandboxFailure: true }
+        : {}),
       stack: hookFrames(err?.stack),
       log: logs.join("\n"),
       warnings,

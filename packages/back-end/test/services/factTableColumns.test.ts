@@ -1,4 +1,5 @@
 import { ColumnInterface } from "shared/types/fact-table";
+import { ManagedWarehouseOutOfMemoryError } from "shared/util";
 import { DataSourceInterface } from "shared/types/datasource";
 import { TestQueryResult } from "shared/types/integrations";
 import {
@@ -294,6 +295,8 @@ describe("runColumnsTopValueCountsQuery", () => {
     getSourceIntegrationObjectMock.mockReturnValue(integration);
     return {
       runColumnsTopValuesQuery,
+      lookbackDays: () =>
+        getColumnsTopValuesQuery.mock.calls.map(([args]) => args.lookbackDays),
       queriedColumns: () =>
         getColumnsTopValuesQuery.mock.calls.map(([args]) =>
           args.columns.map((c: ColumnInterface) => c.column),
@@ -323,6 +326,29 @@ describe("runColumnsTopValueCountsQuery", () => {
     );
     expect(result).toEqual({ country: [{ value: "US", count: 3 }] });
   });
+  it.each([
+    { type: "growthbook_clickhouse", setting: undefined, expected: 7 },
+    { type: "growthbook_clickhouse", setting: 30, expected: 7 },
+    { type: "growthbook_clickhouse", setting: 3, expected: 3 },
+    { type: "clickhouse", setting: 30, expected: 30 },
+  ])(
+    "scans $expected days on $type when the setting is $setting",
+    async ({ type, setting, expected }) => {
+      const { lookbackDays } = stubWarehouse();
+
+      await runColumnsTopValueCountsQuery(
+        {
+          ...context,
+          org: { settings: { topValuesLookbackValue: setting } },
+        } as ReqContext,
+        { type } as DataSourceInterface,
+        factTable,
+        [makeCol("country")],
+      );
+
+      expect(lookbackDays()).toEqual([expected]);
+    },
+  );
   it("never queries a column that turns top values off", async () => {
     const { queriedColumns } = stubWarehouse();
     const ip = makeCol("ip", { disableTopValues: true });
@@ -627,4 +653,88 @@ describe("runColumnDetectionQuery", () => {
     expect(column.deleted).toBe(false);
     expect(column.dateUpdated).toBe(originalDateUpdated);
   });
+
+  it.each([
+    { type: "growthbook_clickhouse", rowsWithinDays: 3, expected: [3] },
+    { type: "growthbook_clickhouse", rowsWithinDays: 30, expected: [3, 30] },
+    { type: "bigquery", rowsWithinDays: 30, expected: [30] },
+  ])(
+    "looks back $expected days on $type when rows start within $rowsWithinDays days",
+    async ({ type, rowsWithinDays, expected }) => {
+      const getTestQuery = jest.fn(({ testDays }) => String(testDays));
+      // @ts-expect-error - this test only needs the query methods
+      const integration: SourceIntegrationInterface = {
+        getTestQuery,
+        runTestQuery: jest.fn(async (sql) => ({
+          columns: [{ name: "country", dataType: "string" as const }],
+          results: Number(sql) >= rowsWithinDays ? [{ country: "US" }] : [],
+          duration: 1,
+        })),
+      };
+      getSourceIntegrationObjectMock.mockReturnValue(integration);
+      // @ts-expect-error - this test only needs permissions and organization settings
+      const context: ReqContext = {
+        permissions: { canRunFactQueries: () => true },
+        org: {},
+      };
+
+      await runColumnDetectionQuery(context, { type } as DataSourceInterface, {
+        id: "ftb_1",
+        sql: "SELECT * FROM fact_table",
+        eventName: "",
+        columns: [],
+        userIdTypes: [],
+      });
+
+      expect(getTestQuery.mock.calls.map(([p]) => p.testDays)).toEqual(
+        expected,
+      );
+    },
+  );
+
+  it.each([
+    { failsAt: 30, error: new ManagedWarehouseOutOfMemoryError(), kept: true },
+    { failsAt: 30, error: new Error("connection lost"), kept: false },
+    { failsAt: 3, error: new ManagedWarehouseOutOfMemoryError(), kept: false },
+  ])(
+    "keeps the columns: $kept when the $failsAt-day query fails with $error.message",
+    async ({ failsAt, error, kept }) => {
+      // @ts-expect-error - this test only needs the query methods
+      const integration: SourceIntegrationInterface = {
+        getTestQuery: jest.fn(({ testDays }) => String(testDays)),
+        runTestQuery: jest.fn(async (sql) => {
+          if (Number(sql) === failsAt) throw error;
+          return {
+            columns: [{ name: "country", dataType: "string" as const }],
+            results: [],
+            duration: 1,
+          };
+        }),
+      };
+      getSourceIntegrationObjectMock.mockReturnValue(integration);
+      // @ts-expect-error - this test only needs permissions and organization settings
+      const context: ReqContext = {
+        permissions: { canRunFactQueries: () => true },
+        org: {},
+      };
+
+      const detection = runColumnDetectionQuery(
+        context,
+        { type: "growthbook_clickhouse" } as DataSourceInterface,
+        {
+          id: "ftb_1",
+          sql: "SELECT * FROM fact_table",
+          eventName: "",
+          columns: [],
+          userIdTypes: [],
+        },
+      ).then((columns) => columns.map((c) => c.column));
+
+      if (kept) {
+        await expect(detection).resolves.toEqual(["country"]);
+      } else {
+        await expect(detection).rejects.toBe(error);
+      }
+    },
+  );
 });

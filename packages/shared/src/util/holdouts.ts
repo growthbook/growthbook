@@ -33,6 +33,14 @@ export function getEnabledHoldoutEnvironments(
   );
 }
 
+// A scheduled Holdout counts too: it changes status without another check.
+export function isHoldoutLive(
+  holdout: { nextScheduledStatusUpdate?: unknown },
+  isRunning: boolean,
+): boolean {
+  return isRunning || !!holdout.nextScheduledStatusUpdate;
+}
+
 export type HoldoutSizes = {
   holdoutSize: number;
   measurementSize: number;
