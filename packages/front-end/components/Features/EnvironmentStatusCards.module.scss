@@ -206,6 +206,11 @@
 $breakdown-max-width: min(600px, 100vw - 72px);
 $breakdown-column-gap: clamp(var(--space-2), 2vw, var(--space-3));
 
+.title {
+  max-width: $breakdown-max-width;
+  margin-bottom: var(--space-2);
+}
+
 .rows {
   display: grid;
   grid-template-columns: 20px max-content minmax(0, 1fr);

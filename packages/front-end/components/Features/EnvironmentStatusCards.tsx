@@ -29,6 +29,7 @@ import {
 import { Popover } from "@/ui/Popover";
 import ScrollArea from "@/ui/ScrollArea";
 import Badge from "@/ui/Badge";
+import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import TruncatedText from "@/ui/TruncatedText";
@@ -654,20 +655,28 @@ function Card({
             </span>
           </button>
         }
+        aria-label={card.id}
         content={
-          status ? (
-            <>
-              <Result status={status} valueType={valueType} />
-              <Drilldown
-                card={card}
-                status={status}
-                valueType={valueType}
-                prerequisiteState={prerequisiteState}
-              />
-            </>
-          ) : (
-            <Text color="text-low">What it serves isn&apos;t known yet.</Text>
-          )
+          <>
+            <div className={styles.title}>
+              <Heading as="h4" size="xs" overflowWrap="anywhere">
+                {card.id}
+              </Heading>
+            </div>
+            {status ? (
+              <>
+                <Result status={status} valueType={valueType} />
+                <Drilldown
+                  card={card}
+                  status={status}
+                  valueType={valueType}
+                  prerequisiteState={prerequisiteState}
+                />
+              </>
+            ) : (
+              <Text color="text-low">What it serves isn&apos;t known yet.</Text>
+            )}
+          </>
         }
       />
     </div>
