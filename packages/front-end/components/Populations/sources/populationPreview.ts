@@ -22,6 +22,7 @@ export function getPopulationPreviewPlan(
   if (hasPopulationSourceType(step, "experimentExposure")) {
     return getExperimentPreviewPlan(population, unit);
   }
+  step satisfies never;
   throw new Error("Unknown Population source type");
 }
 
