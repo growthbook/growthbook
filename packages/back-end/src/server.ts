@@ -76,7 +76,7 @@ async function onClose(signal: NodeJS.Signals) {
   // A connection can become idle after server.close() reaps idle sockets.
   setInterval(() => server.closeIdleConnections(), 250).unref();
 
-  // Reserve time for client cleanup and flushing traces before SIGKILL.
+  // Only Agenda has a drain deadline. HTTP requests can still outlast the supervisor.
   const drainMs = Math.floor(APP_KILL_TIMEOUT_MS * 0.8);
   const agendaClosed = shutdownAgenda(drainMs).catch((err) => {
     logger.error({ err }, "Failed to drain Agenda");

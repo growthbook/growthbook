@@ -1,3 +1,5 @@
+import { fork } from "node:child_process";
+import path from "node:path";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import Agenda, { Job } from "agenda";
@@ -10,11 +12,13 @@ import {
 } from "back-end/src/services/queueing";
 import { disconnectTestMongo, testMongoUri } from "../test-helpers";
 
+let mongoUri: string;
 let worker: Agenda;
 let replacement: Agenda;
 
 beforeAll(async () => {
-  await mongoose.connect(testMongoUri(), { monitorCommands: true });
+  mongoUri = testMongoUri();
+  await mongoose.connect(mongoUri, { monitorCommands: true });
 }, 60000);
 
 beforeEach(() => {
@@ -210,3 +214,36 @@ it("finishes a recurring job after a failed heartbeat and preserves its next run
     }),
   ]);
 });
+
+it("persists all webhook and proxy retries before exiting on SIGTERM", async () => {
+  const child = fork(path.join(__dirname, "fixtures/agendaShutdown.ts"), {
+    cwd: __dirname,
+    execArgv: ["--no-node-snapshot", "--require", require.resolve("tsx/cjs")],
+    env: {
+      NODE_ENV: "test",
+      BACKEND_PORT: "0",
+      MONGO_URL: mongoUri,
+      DISABLE_PYTHON_MONITOR: "true",
+      GB_STATS_ENGINE_MIN_POOL_SIZE: "0",
+      APP_KILL_TIMEOUT_MS: "15000",
+      DISABLE_TELEMETRY: "true",
+      LOG_LEVEL: "fatal",
+    },
+    timeout: 45000,
+    killSignal: "SIGKILL",
+  });
+  child.on("message", (message) => {
+    if (message === "running") child.kill("SIGTERM");
+  });
+  const [code, signal] = await once(child, "exit");
+  expect({ code, signal }).toEqual({ code: 0, signal: null });
+  const retries = await jobs().find().toArray();
+  expect(retries).toHaveLength(3);
+  for (const retry of retries) {
+    expect(retry).toMatchObject({
+      data: { retryCount: 1 },
+      nextRunAt: expect.any(Date),
+      lockedAt: null,
+    });
+  }
+}, 60000);

@@ -95,20 +95,48 @@ async function releasePrefetchedJobs(agenda: Agenda, deadline: AbortSignal) {
   }
 }
 
+// Agenda emits complete without awaiting the writes started by fail listeners.
+const retryWrites = new WeakMap<Agenda, Map<Promise<Job>, string>>();
+
+export async function saveJobRetry(job: Job) {
+  const pending =
+    retryWrites.get(job.agenda) ?? new Map<Promise<Job>, string>();
+  retryWrites.set(job.agenda, pending);
+  const write = job.save();
+  pending.set(write, job.attrs.name);
+  try {
+    await write;
+  } catch (err) {
+    logger.error(
+      { err, jobName: job.attrs.name, jobId: job.attrs._id },
+      "Failed to save Agenda retry",
+    );
+  } finally {
+    pending.delete(write);
+  }
+}
+
+async function waitForAll(writes: Iterable<Promise<unknown>>) {
+  const results = await Promise.allSettled(writes);
+  for (const result of results) {
+    if (result.status === "rejected") throw result.reason;
+  }
+}
+
+async function drainJobsAndRetries(agenda: Agenda) {
+  await agenda.drain();
+  await waitForAll(retryWrites.get(agenda)?.keys() ?? []);
+}
+
 export async function drainAgenda(agenda: Agenda, timeoutMs: number) {
   const deadline = AbortSignal.timeout(timeoutMs);
   const timedOut = new Promise<false>((resolve) => {
     deadline.addEventListener("abort", () => resolve(false), { once: true });
   });
-  const draining = Promise.allSettled([
-    agenda.drain(),
+  const draining = waitForAll([
+    drainJobsAndRetries(agenda),
     releasePrefetchedJobs(agenda, deadline),
-  ]).then((results) => {
-    for (const result of results) {
-      if (result.status === "rejected") throw result.reason;
-    }
-    return true;
-  });
+  ]).then(() => true);
   return Promise.race([draining, timedOut]);
 }
 
@@ -123,7 +151,16 @@ export async function shutdownAgenda(timeoutMs: number) {
     logger.info({ elapsedMs }, "Agenda drained");
   } else {
     logger.warn(
-      { elapsedMs },
+      {
+        elapsedMs,
+        timeoutMs,
+        runningJobs: agendaInstance._runningJobs.map((job) => job.attrs.name),
+        pendingRetries: Array.from(
+          retryWrites.get(agendaInstance)?.values() ?? [],
+        ),
+        pendingPolls: Array.from(agendaInstance._isJobQueueFilling.keys()),
+        lockingOnTheFly: agendaInstance._isLockingOnTheFly,
+      },
       "Agenda shutdown timed out. Interrupted jobs may run again after lock expiry.",
     );
   }

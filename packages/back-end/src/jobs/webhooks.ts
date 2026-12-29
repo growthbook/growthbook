@@ -5,6 +5,7 @@ import {
   getContextForAgendaJobByOrgId,
   getExperimentOverrides,
 } from "back-end/src/services/organizations";
+import { saveJobRetry } from "back-end/src/services/queueing";
 import { getFeatureDefinitionsWithCache } from "back-end/src/controllers/features";
 import { formatLegacyCacheKey } from "back-end/src/models/SdkConnectionCacheModel";
 import { SDKPayloadKey } from "back-end/types/sdk-payload";
@@ -131,7 +132,7 @@ export default function (ag: Agenda) {
 
       job.attrs.data.retryCount++;
       job.attrs.nextRunAt = new Date(nextRunAt);
-      await job.save();
+      await saveJobRetry(job);
     },
   );
 }

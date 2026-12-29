@@ -2,6 +2,7 @@ import { createHmac } from "crypto";
 import Agenda, { Job } from "agenda";
 import { SDKConnectionInterface } from "shared/types/sdk-connection";
 import { WEBHOOK_CONSECUTIVE_FAILURES_THRESHOLD } from "shared/constants";
+import { saveJobRetry } from "back-end/src/services/queueing";
 import { getFeatureDefinitionsWithCache } from "back-end/src/controllers/features";
 import { IS_CLOUD } from "back-end/src/util/secrets";
 import {
@@ -258,7 +259,7 @@ export default function addProxyUpdateJob(ag: Agenda) {
       } else {
         return;
       }
-      await job.save();
+      await saveJobRetry(job);
     },
   );
 }
