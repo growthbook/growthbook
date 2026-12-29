@@ -25,6 +25,7 @@ import {
   POPULATION_SOURCE_LABELS,
   type PopulationFormValues,
   type PopulationSourceType,
+  keepSupportedIdTypes,
   toFormValues,
 } from "@/components/Populations/populationUtils";
 import {
@@ -117,32 +118,29 @@ export default function PopulationEditor({
   const values = form.watch();
   const [showDescription, setShowDescription] = useState(!!values.description);
 
-  function keepUserIdTypesSupportedBy(supportedIdTypes: string[]) {
-    const keptIdTypes = values.userIdTypes.filter((t) =>
-      supportedIdTypes.includes(t),
-    );
-    form.setValue(
-      "userIdTypes",
-      keptIdTypes.length ? keptIdTypes : supportedIdTypes.slice(0, 1),
-    );
-  }
-
-  const sourceContext: PopulationSourceContext = {
+  const userIdTypes = values.userIdTypes[values.sourceType];
+  const getSourceContext = (
+    sourceType: PopulationSourceType,
+  ): PopulationSourceContext => ({
     savedDatasourceId: existing?.datasource ?? null,
     projects,
-    onSupportedIdTypesChange: keepUserIdTypesSupportedBy,
-  };
+    onSupportedIdTypesChange: (supportedIdTypes) =>
+      form.setValue(
+        `userIdTypes.${sourceType}`,
+        keepSupportedIdTypes(values.userIdTypes[sourceType], supportedIdTypes),
+      ),
+  });
   const sourceEditors: Record<PopulationSourceType, PopulationSourceEditor> = {
     factTable: useFactTableSource({
-      ...sourceContext,
+      ...getSourceContext("factTable"),
       draft: values.sources.factTable,
       onChange: (draft) => form.setValue("sources.factTable", draft),
     }),
     experimentExposure: useExperimentSource({
-      ...sourceContext,
+      ...getSourceContext("experimentExposure"),
       step: values.sources.experimentExposure,
       onChange: (step) => form.setValue("sources.experimentExposure", step),
-      userIdTypes: values.userIdTypes,
+      userIdTypes: values.userIdTypes.experimentExposure,
       enabled: values.sourceType === "experimentExposure",
     }),
   };
@@ -154,11 +152,11 @@ export default function PopulationEditor({
   // Keep saved identifier types the source no longer supports, so they show
   // up and can be removed.
   const idTypeOptions = [
-    ...new Set([...(supportedIdTypes ?? []), ...values.userIdTypes]),
+    ...new Set([...(supportedIdTypes ?? []), ...userIdTypes]),
   ];
   // Only asked for once a source is chosen, since choosing one fills it in.
   const needsIdentifierType =
-    supportedIdTypes !== null && values.userIdTypes.length === 0;
+    supportedIdTypes !== null && userIdTypes.length === 0;
   const needsName = !values.name.trim();
   // Every listed Project allows it, so only an empty list can fail.
   const needsProjects =
@@ -182,7 +180,7 @@ export default function PopulationEditor({
     chosenSource && datasource && !needsIdentifierType
       ? getPopulationRuleViolations(
           {
-            userIdTypes: values.userIdTypes,
+            userIdTypes,
             steps: [chosenSource.stepWithSource],
           },
           datasource,
@@ -197,7 +195,7 @@ export default function PopulationEditor({
     problems.length === 0
       ? {
           datasource: datasourceId,
-          userIdTypes: values.userIdTypes,
+          userIdTypes,
           steps: [chosenSource.step],
         }
       : null;
@@ -232,7 +230,7 @@ export default function PopulationEditor({
 
   const liveDraft = runnableDefinition ?? {
     datasource: datasourceId ?? "",
-    userIdTypes: values.userIdTypes,
+    userIdTypes,
     steps: [],
   };
   const debouncedDraft = useDebouncedValue(
@@ -242,15 +240,6 @@ export default function PopulationEditor({
   // Like the metric editor, an invalid draft disables the preview at once
   // instead of after the delay.
   const draft = runnableDefinition ? debouncedDraft : liveDraft;
-
-  function changeSourceType(sourceType: PopulationSourceType) {
-    form.setValue("sourceType", sourceType);
-    const supportedByNewSource =
-      sourceEditors[sourceType].state.chosen?.supportedIdTypes ?? null;
-    if (supportedByNewSource !== null) {
-      keepUserIdTypesSupportedBy(supportedByNewSource);
-    }
-  }
 
   async function save(definition: RunnableDefinition) {
     const body = {
@@ -381,7 +370,7 @@ export default function PopulationEditor({
                   value={values.sourceType}
                   setValue={(value) => {
                     if (isPopulationSourceType(value)) {
-                      changeSourceType(value);
+                      form.setValue("sourceType", value);
                     }
                   }}
                   options={SOURCE_OPTIONS}
@@ -390,13 +379,16 @@ export default function PopulationEditor({
                 {supportedIdTypes !== null && (
                   <MultiSelectField
                     label="Identifier types"
-                    value={values.userIdTypes}
+                    value={userIdTypes}
                     options={idTypeOptions.map((t) => ({
                       label: t,
                       value: t,
                     }))}
-                    onChange={(userIdTypes) =>
-                      form.setValue("userIdTypes", userIdTypes)
+                    onChange={(selected) =>
+                      form.setValue(
+                        `userIdTypes.${values.sourceType}`,
+                        selected,
+                      )
                     }
                   />
                 )}

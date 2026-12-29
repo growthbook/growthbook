@@ -15,6 +15,7 @@ import {
   getPopulationMemberCounts,
   getPopulationPreviewConfig,
   type FactTableSourceDraft,
+  keepSupportedIdTypes,
   toFactTableStep,
   toFormValues,
 } from "@/components/Populations/populationUtils";
@@ -402,7 +403,7 @@ describe("toFormValues", () => {
     ).toEqual({
       name: "",
       description: "",
-      userIdTypes: [],
+      userIdTypes: { factTable: [], experimentExposure: [] },
       sourceType: "factTable",
       sources: {
         factTable: {
@@ -442,6 +443,20 @@ describe("toFormValues", () => {
     expect(values.sources.experimentExposure).toEqual(savedStep);
   });
 
+  it("gives the saved identifier types to the saved source only, so the other source can't change them", () => {
+    const values = toFormValues(
+      savedPopulation({
+        source: { type: "factTable", factTableId: "ftb_events" },
+        rowFilters: [],
+      }),
+      defaults,
+    );
+    expect(values.userIdTypes).toEqual({
+      factTable: ["user_id"],
+      experimentExposure: [],
+    });
+  });
+
   it("keeps a saved Population on its own Data Source", () => {
     const values = toFormValues(
       savedPopulation({
@@ -450,5 +465,24 @@ describe("toFormValues", () => {
       defaults,
     );
     expect(values.sources.factTable.datasource).toBe("ds_1");
+  });
+});
+
+describe("keepSupportedIdTypes", () => {
+  it("keeps the selected identifier types the new choice supports", () => {
+    expect(
+      keepSupportedIdTypes(["user_id", "device_id"], ["device_id", "org_id"]),
+    ).toEqual(["device_id"]);
+  });
+
+  it("starts with the first supported identifier type when none of the selected ones are", () => {
+    expect(keepSupportedIdTypes(["user_id"], ["device_id", "org_id"])).toEqual([
+      "device_id",
+    ]);
+    expect(keepSupportedIdTypes([], ["device_id"])).toEqual(["device_id"]);
+  });
+
+  it("selects nothing when the new choice supports no identifier type", () => {
+    expect(keepSupportedIdTypes(["user_id"], [])).toEqual([]);
   });
 });

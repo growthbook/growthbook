@@ -218,7 +218,8 @@ export type PopulationSourceDrafts = {
 export type PopulationFormValues = {
   name: string;
   description: string;
-  userIdTypes: string[];
+  /** Each source keeps its own, so choosing them for one changes nothing in the other. */
+  userIdTypes: Record<PopulationSourceType, string[]>;
   /** Which of `sources` is the Population's step. */
   sourceType: PopulationSourceType;
   sources: PopulationSourceDrafts;
@@ -231,6 +232,7 @@ export function toFormValues(
   defaults: { datasource: string; sourceType: PopulationSourceType },
 ): PopulationFormValues {
   const firstStep = existing?.steps[0];
+  const savedIdTypes = existing?.userIdTypes ?? [];
   const factTableStep =
     firstStep && hasPopulationSourceType(firstStep, "factTable")
       ? firstStep
@@ -242,7 +244,10 @@ export function toFormValues(
   return {
     name: existing?.name ?? "",
     description: existing?.description ?? "",
-    userIdTypes: existing?.userIdTypes ?? [],
+    userIdTypes: {
+      factTable: factTableStep ? savedIdTypes : [],
+      experimentExposure: experimentStep ? savedIdTypes : [],
+    },
     sourceType: firstStep?.source.type ?? defaults.sourceType,
     sources: {
       factTable: {
@@ -257,6 +262,16 @@ export function toFormValues(
       },
     },
   };
+}
+
+// A newly chosen fact table or experiment starts with its first identifier
+// type when it supports none of the ones selected.
+export function keepSupportedIdTypes(
+  userIdTypes: string[],
+  supportedIdTypes: string[],
+): string[] {
+  const kept = userIdTypes.filter((t) => supportedIdTypes.includes(t));
+  return kept.length ? kept : supportedIdTypes.slice(0, 1);
 }
 
 export function toFactTableStep(
