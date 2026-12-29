@@ -1,14 +1,15 @@
-import { Box } from "@radix-ui/themes";
-import { date } from "shared/dates";
-import type { ExplorationDateRange } from "shared/validators";
+import type {
+  ExplorationDateRange,
+  ProductAnalyticsExploration,
+} from "shared/validators";
 import DailyBarChart from "@/components/QueryPreview/DailyBarChart";
-import PreviewHeadline from "@/components/QueryPreview/PreviewHeadline";
 import PreviewUnitSelect from "@/components/QueryPreview/PreviewUnitSelect";
-import { formatPreviewHeadline } from "@/components/QueryPreview/previewUtils";
 import {
   getPopulationMemberCounts,
   getPopulationPreviewConfig,
 } from "@/components/Populations/populationUtils";
+import type { PopulationSizeEstimate } from "@/components/Populations/populationSizeEstimate";
+import PopulationSizeHeadline from "@/components/Populations/PopulationSizeHeadline";
 import type {
   PopulationPreviewPlan,
   PopulationPreviewResultProps,
@@ -21,23 +22,28 @@ const DATES_REPLACED_BY_PHASE: ExplorationDateRange = {
   predefined: "last30Days",
 };
 
+// Each member is in one day's count, so the days add up to the total.
+function readExperimentPopulationSize(
+  exploration: ProductAnalyticsExploration,
+): PopulationSizeEstimate {
+  return {
+    type: "estimated",
+    members: getPopulationMemberCounts(exploration).total,
+    computedAt: exploration.dateUpdated,
+    computedFor: {
+      startDate: exploration.dateStart,
+      endDate: exploration.dateEnd,
+    },
+  };
+}
+
 function NewMembersPerDay({ exploration }: PopulationPreviewResultProps) {
   const chart = getPopulationMemberCounts(exploration);
   return (
     <>
-      <Box minWidth="0">
-        <Text as="div" color="text-mid">
-          Total members
-        </Text>
-        <PreviewHeadline
-          value={formatPreviewHeadline(chart.total)}
-          title={chart.total.toLocaleString()}
-        />
-        <Text as="div" size="sm" color="text-mid">
-          From {date(exploration.dateStart, "UTC")} to{" "}
-          {date(exploration.dateEnd, "UTC")}
-        </Text>
-      </Box>
+      <PopulationSizeHeadline
+        estimate={readExperimentPopulationSize(exploration)}
+      />
       <DailyBarChart
         dailyValues={chart.dailyValues}
         seriesName="New members"
@@ -55,7 +61,6 @@ function NewMembersPerDay({ exploration }: PopulationPreviewResultProps) {
   );
 }
 
-// Each member is in one day's count, so the days add up to the total.
 export function getExperimentPreviewPlan(
   population: PreviewedPopulation,
   unit: string,
