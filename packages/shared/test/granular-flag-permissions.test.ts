@@ -80,6 +80,14 @@ describe("granular flag permissions", () => {
     });
   });
 
+  it.each(
+    (Object.keys(POLICY_PERMISSION_MAP) as Policy[]).filter((policy) =>
+      POLICY_PERMISSION_MAP[policy].includes("editFeatureDrafts"),
+    ),
+  )("%s can submit code references", (policy) => {
+    expect(POLICY_PERMISSION_MAP[policy]).toContain("manageCodeRefs");
+  });
+
   describe("roleSupportsEnvLimitFromRole", () => {
     it("is true when a granted policy carries an environment-scoped atom", () => {
       expect(roleSupportsEnvLimitFromRole({ policies: ["FlagsRevert"] })).toBe(

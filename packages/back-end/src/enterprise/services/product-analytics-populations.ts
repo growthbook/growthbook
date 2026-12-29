@@ -4,7 +4,6 @@ import {
   PopulationSource,
   PopulationStep,
   ProductAnalyticsExploration,
-  SavedExperimentExposurePopulationStep,
   SinceQualifiedPopulationQueryInput,
   isSavedExplorationPopulation,
 } from "shared/validators";
@@ -12,6 +11,7 @@ import {
   POPULATION_EXPOSURES_CTE,
   POPULATION_MEMBER_COLUMNS,
   buildFactTableStepQueryInput,
+  type PopulationMembersQuery,
   checkSavedPopulation,
 } from "shared/enterprise";
 import {
@@ -23,16 +23,17 @@ import {
 import { getDataSourceSqlDialect } from "shared/dialects";
 import {
   getPopulationExperimentIds,
-  getPopulationRuleViolations,
   getSinglePopulationStep,
-  hasPopulationSourceType,
-  resolveExperimentExposureStep,
+  resolvePopulationStep,
+  type PopulationStepWithSource,
+  type ResolvedPopulationStep,
 } from "shared/populations";
 import { DataSourceInterface } from "shared/types/datasource";
 import { ExperimentInterface } from "shared/types/experiment";
+import { FactTableInterface } from "shared/types/fact-table";
 import { getExperimentsByIds } from "back-end/src/models/ExperimentModel";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
-import { compileSqlTemplate } from "back-end/src/util/sql";
+import { compileSqlTemplateEscapingValues } from "back-end/src/util/sql";
 import { ApiReqContext } from "back-end/types/api";
 import { ReqContext } from "back-end/types/request";
 
@@ -85,32 +86,79 @@ export async function resolveExplorationPopulation(
   const populationStep = await getPopulationStep(context, config);
   if (!populationStep) return null;
   const { step, unit } = populationStep;
-  const { factTables, experiments } =
-    await context.models.populations.loadDependencies([step]);
-  const missingExperimentId = getPopulationExperimentIds([step]).find(
-    (id) => !experiments.some((e) => e.id === id),
-  );
-  if (missingExperimentId) {
-    throw new NotFoundError(`Experiment ${missingExperimentId} not found.`);
-  }
-  const violations = getPopulationRuleViolations(
-    { userIdTypes: [unit], steps: [step] },
-    { datasource, factTables, experiments },
-  );
-  if (violations.length) {
-    throw new BadRequestError(violations.join(" "));
+  const [stepWithSource] = await context.models.populations.loadStepSources([
+    step,
+  ]);
+  assertExplorationStepSourceFound(stepWithSource);
+  const resolved = resolvePopulationStep(stepWithSource, {
+    userIdTypes: [unit],
+    datasource,
+  });
+  if (!resolved.ok) {
+    throw new BadRequestError(resolved.violations.join(" "));
   }
   return {
-    queryInput: hasPopulationSourceType(step, "factTable")
-      ? buildFactTableStepQueryInput(step, unit)
-      : buildExperimentExposureStepQueryInput(
-          step,
-          unit,
-          datasource,
-          experiments.find((e) => e.id === step.source.experimentId) ?? null,
-        ),
+    queryInput: buildPopulationStepQueryInput(
+      resolved.resolved,
+      unit,
+      datasource,
+    ),
     sources: [step.source],
   };
+}
+
+function assertExplorationStepSourceFound(
+  stepWithSource: PopulationStepWithSource,
+): void {
+  switch (stepWithSource.type) {
+    // A missing Fact Table is reported with the step's other rule violations.
+    case "factTable":
+      return;
+    case "experimentExposure":
+      if (!stepWithSource.experiment) {
+        throw new NotFoundError(
+          `Experiment ${stepWithSource.step.source.experimentId} not found.`,
+        );
+      }
+  }
+}
+
+/** A resolved step as the server loads it, with all its query needs. */
+export type ResolvedPopulationQueryStep = ResolvedPopulationStep<
+  FactTableInterface,
+  ExperimentInterface
+>;
+
+export function buildPopulationStepQueryInput(
+  resolved: ResolvedPopulationQueryStep,
+  unit: string,
+  datasource: DataSourceInterface,
+): PopulationQueryInput {
+  return buildPopulationMembersQuery(resolved, unit, datasource).population;
+}
+
+export function buildPopulationMembersQuery(
+  resolved: ResolvedPopulationQueryStep,
+  unit: string,
+  datasource: DataSourceInterface,
+): PopulationMembersQuery {
+  switch (resolved.type) {
+    case "factTable":
+      return {
+        membership: "perBucket",
+        population: buildFactTableStepQueryInput(resolved.step, unit),
+        factTable: resolved.factTable,
+      };
+    case "experimentExposure":
+      return {
+        membership: "sinceQualified",
+        population: buildExperimentExposureStepQueryInput(
+          resolved,
+          unit,
+          datasource,
+        ),
+      };
+  }
 }
 
 type PopulationStepForUnit = { step: PopulationStep; unit: string };
@@ -160,24 +208,17 @@ function getInlinePopulationStep(population: {
 // Membership follows experiment results: units seen in more than one variation
 // are left out, and only events after a member's first exposure count.
 export function buildExperimentExposureStepQueryInput(
-  step: SavedExperimentExposurePopulationStep,
+  {
+    step,
+    experiment,
+    phaseIndex,
+    phase,
+    exposureQuery,
+    variationKeys,
+  }: Extract<ResolvedPopulationQueryStep, { type: "experimentExposure" }>,
   unit: string,
   datasource: DataSourceInterface,
-  // Null when it doesn't exist or the caller can't read it.
-  loadedExperiment: ExperimentInterface | null,
 ): SinceQualifiedPopulationQueryInput {
-  const resolved = resolveExperimentExposureStep({
-    step,
-    experiment: loadedExperiment,
-    datasource,
-    userIdTypes: [unit],
-  });
-  if (!resolved.ok) {
-    throw new BadRequestError(resolved.violations.join(" "));
-  }
-  const { experiment, phaseIndex, phase, exposureQuery, variationKeys } =
-    resolved;
-
   const dialect = getDataSourceSqlDialect(datasource.type);
   if (!dialect) {
     throw new BadRequestError("The Data Source is not a SQL Data Source.");
@@ -191,7 +232,9 @@ export function buildExperimentExposureStepQueryInput(
   // The experiment's Custom SQL filter, which its results apply to exposures.
   const queryFilter = experiment.queryFilter || null;
 
-  const exposuresSql = compileSqlTemplate(
+  // Its values are another user's text, and this query runs for whoever reads
+  // the Population.
+  const exposuresSql = compileSqlTemplateEscapingValues(
     exposureQuery.query,
     {
       startDate,

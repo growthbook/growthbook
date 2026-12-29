@@ -1020,7 +1020,11 @@ export async function applyIncrementalSuppression(
   const originalRes = await runInSandbox(code, originalFunctionArgs);
   if (!res.ok) {
     return {
-      errorSuppressed: !originalRes.ok && originalRes.error === res.error,
+      errorSuppressed:
+        !res.sandboxFailure &&
+        !originalRes.sandboxFailure &&
+        !originalRes.ok &&
+        originalRes.error === res.error,
       warnings: [],
     };
   }

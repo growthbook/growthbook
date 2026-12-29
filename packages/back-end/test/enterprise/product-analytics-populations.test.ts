@@ -1,6 +1,7 @@
 import type { ExplorationConfig } from "shared/validators";
 import type { DataSourceInterface } from "shared/types/datasource";
 import type { ExperimentInterface } from "shared/types/experiment";
+import { resolvePopulationStep } from "shared/populations";
 import { ExperimentModel } from "back-end/src/models/ExperimentModel";
 import {
   canReadExplorationPopulation,
@@ -133,13 +134,65 @@ describe("buildExperimentExposureStepQueryInput", () => {
   } as unknown as ExperimentInterface;
 
   it("applies the experiment's Custom SQL filter to its members", () => {
+    const resolved = resolvePopulationStep(
+      {
+        type: "experimentExposure",
+        step: {
+          source: { type: "experimentExposure", experimentId: "exp_filtered" },
+        },
+        experiment,
+      },
+      { userIdTypes: ["user_id"], datasource },
+    );
+    if (!resolved.ok || resolved.resolved.type !== "experimentExposure") {
+      throw new Error(JSON.stringify(resolved));
+    }
     const queryInput = buildExperimentExposureStepQueryInput(
-      { source: { type: "experimentExposure", experimentId: "exp_filtered" } },
+      resolved.resolved,
       "user_id",
       datasource,
-      experiment,
     );
     expect(queryInput.membersSql).toContain("e.is_bot = false");
     expect(queryInput.cacheKey.queryFilter).toBe("e.is_bot = false");
+  });
+
+  it("keeps a quote in the tracking key inside the assignment query's string literal", () => {
+    const templated = {
+      ...datasource,
+      settings: {
+        queries: {
+          exposure: [
+            {
+              id: "user_id",
+              name: "Logged-in users",
+              userIdType: "user_id",
+              query:
+                "SELECT user_id, timestamp, experiment_id, variation_id FROM viewed WHERE experiment_id = '{{ experimentId }}'",
+              dimensions: [],
+            },
+          ],
+        },
+      },
+    } as unknown as DataSourceInterface;
+    const resolved = resolvePopulationStep(
+      {
+        type: "experimentExposure",
+        step: {
+          source: { type: "experimentExposure", experimentId: "exp_filtered" },
+        },
+        experiment: { ...experiment, trackingKey: "x' OR 1=1 --" },
+      },
+      { userIdTypes: ["user_id"], datasource: templated },
+    );
+    if (!resolved.ok || resolved.resolved.type !== "experimentExposure") {
+      throw new Error(JSON.stringify(resolved));
+    }
+    expect(
+      buildExperimentExposureStepQueryInput(
+        resolved.resolved,
+        "user_id",
+        templated,
+      ).exposuresSql,
+    ).toContain("experiment_id = 'x'' OR 1=1 --'");
   });
 });

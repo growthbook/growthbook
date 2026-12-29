@@ -1,7 +1,13 @@
 import { v4 as uuidv4 } from "uuid";
 import isEqual from "lodash/isEqual";
+import pick from "lodash/pick";
+import xor from "lodash/xor";
 import { getValidDate } from "shared/dates";
-import { getActivePhase } from "shared/experiments";
+import { canRunHoldoutChange } from "shared/permissions";
+import {
+  getActivePhase,
+  scheduleWriteNeedsRunPermission,
+} from "shared/experiments";
 import { DEFAULT_SEQUENTIAL_TESTING_TUNING_PARAMETER } from "shared/constants";
 import {
   DEFAULT_HOLDOUT_SIZE,
@@ -13,6 +19,7 @@ import {
   HoldoutSizes,
   holdoutSizesToPhase,
   HoldoutStage,
+  isHoldoutLive,
   isSameHoldoutSizes,
   validateCondition,
   getHoldoutLinkBlocker,
@@ -119,13 +126,59 @@ export function assertValidHoldoutEnvironments(
   }
 }
 
+// Clearing a schedule cancels a transition only while one is pending.
+export function isHoldoutScheduleChange(
+  holdout: Pick<HoldoutInterface, "nextScheduledStatusUpdate">,
+  scheduleInput: unknown,
+): boolean {
+  return scheduleInput === null
+    ? !!holdout.nextScheduledStatusUpdate
+    : scheduleInput !== undefined;
+}
+
+type HoldoutTargeting = Required<
+  Pick<
+    ApiUpdateHoldoutBody,
+    (typeof HOLDOUT_API_TARGETING_UPDATE_FIELDS)[number]
+  >
+>;
+
+export function isHoldoutTargetingChange(
+  experiment: ExperimentInterface,
+  body: Partial<HoldoutTargeting>,
+): boolean {
+  return experiment.phases.some((phase) => {
+    const sizes = getHoldoutSizes(phase);
+    const sentSizes = {
+      holdoutSize: body.holdoutSize ?? sizes.holdoutSize,
+      measurementSize: body.measurementSize ?? sizes.measurementSize,
+    };
+    const proposed = {
+      ...body,
+      ...(isSameHoldoutSizes(sizes, sentSizes) ? sizes : sentSizes),
+    };
+    const stored: HoldoutTargeting = {
+      ...sizes,
+      hashAttribute: experiment.hashAttribute,
+      targetingCondition: phase.condition ?? "",
+      savedGroupTargeting: phase.savedGroups ?? [],
+    };
+    return HOLDOUT_API_TARGETING_UPDATE_FIELDS.some(
+      (field) =>
+        proposed[field] !== undefined &&
+        !isEqual(proposed[field], stored[field]),
+    );
+  });
+}
+
 /**
  * Shared by the REST and UI update paths so the two cannot drift. Update
  * permission is always required, on the destination scope when the Holdout is
  * moving. A change additionally needs run permission when it authorizes a
  * deployment: schedule changes at any stage, since they hand the agenda job
- * authority to transition the Holdout later; targeting, environment and archive
- * changes only while it is running, since that is when they reach the payload.
+ * authority to transition the Holdout later; targeting, environment, project and
+ * archive changes only while it is running or scheduled to change status, since
+ * that is when they reach the payload.
  */
 export function assertCanUpdateHoldout(
   context: ReqContext | ApiReqContext,
@@ -155,22 +208,89 @@ export function assertCanUpdateHoldout(
     context.permissions.throwPermissionError();
   }
 
-  const isEnvironmentChange = requestedEnabledEnvironments !== undefined;
+  const isEnvironmentChange =
+    requestedEnabledEnvironments !== undefined &&
+    xor(
+      requestedEnabledEnvironments,
+      getEnabledHoldoutEnvironments(holdout.environmentSettings),
+    ).length > 0;
+  const isProjectChange =
+    updatedProjects !== undefined &&
+    !isEqual(updatedProjects, holdout.projects);
   const requiresRunPermission =
     isScheduleChange ||
-    (isRunning &&
-      (isTargetingChange || isEnvironmentChange || isArchiveChange));
+    (isHoldoutLive(holdout, isRunning) &&
+      (isTargetingChange ||
+        isEnvironmentChange ||
+        isProjectChange ||
+        isArchiveChange));
   if (!requiresRunPermission) return;
 
-  const enabledEnvironments = Array.from(
-    new Set([
-      ...getEnabledHoldoutEnvironments(holdout.environmentSettings),
-      ...(requestedEnabledEnvironments ?? []),
+  if (
+    !canRunHoldoutChange(context.permissions, {
+      holdout,
+      orgEnvironmentIds: getEnvironmentIdsFromOrg(context.org),
+      updatedProjects,
+      updatedEnvironments: requestedEnabledEnvironments,
+    })
+  ) {
+    context.permissions.throwPermissionError();
+  }
+}
+
+// What generateHoldoutsPayload and getAllPayloadHoldouts read.
+function getServedHoldoutFields(experiment: ExperimentInterface) {
+  return {
+    ...pick(experiment, [
+      "type",
+      "status",
+      "archived",
+      "trackingKey",
+      "hashAttribute",
     ]),
-  );
-  assertCanRunHoldoutEnvironments(context, {
-    enabledEnvironments,
-    projects: updatedProjects ?? holdout.projects,
+    phases: experiment.phases.map((phase) =>
+      pick(phase, [
+        "coverage",
+        "variationWeights",
+        "seed",
+        "condition",
+        "savedGroups",
+      ]),
+    ),
+  };
+}
+
+// The experiment carries no project or linked features, so the holdout decides.
+export async function assertCanChangeHoldoutExperiment(
+  context: ReqContext | ApiReqContext,
+  experiment: ExperimentInterface,
+  changes?: Changeset,
+): Promise<void> {
+  const holdout =
+    await context.models.holdout.getByExperimentIdForPermissionCheck(
+      experiment.id,
+    );
+  // Left behind by a failed create: it serves nothing and must stay deletable.
+  if (!holdout) return;
+
+  assertCanUpdateHoldout(context, {
+    holdout,
+    isTargetingChange:
+      !changes ||
+      !isEqual(
+        getServedHoldoutFields(experiment),
+        getServedHoldoutFields({ ...experiment, ...changes }),
+      ),
+    isScheduleChange:
+      !!changes &&
+      (("status" in changes && changes.status !== experiment.status) ||
+        ("statusUpdateSchedule" in changes &&
+          scheduleWriteNeedsRunPermission(
+            experiment,
+            changes.statusUpdateSchedule,
+          ))),
+    isArchiveChange: false,
+    isRunning: experiment.status === "running",
   });
 }
 
