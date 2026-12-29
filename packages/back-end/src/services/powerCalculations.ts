@@ -27,11 +27,6 @@ export type PopulationDataRunProps = Pick<
   | "populationId"
 > & { metricIds: string[] };
 
-/**
- * Creates a PopulationData document and starts its queries. Shared by the
- * legacy POST /population-data route and power calculations. Whether an
- * earlier result can be reused is the caller's decision.
- */
 export async function startPopulationDataRun(
   context: ReqContext,
   integration: SourceIntegrationInterface,

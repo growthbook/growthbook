@@ -20,7 +20,6 @@ export function getPowerPopulationCTEs(
     exposureQuery?: ExposureQuery | null;
   },
 ): string {
-  // Every source other than a segment outputs a column named `timestamp`.
   const timestampColumn =
     settings.sourceType === "segment" ? "date" : "timestamp";
   // BQ datetime cast for SELECT statements (do not use for where)

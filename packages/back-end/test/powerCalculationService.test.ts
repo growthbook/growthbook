@@ -26,8 +26,6 @@ function populationData(
   } as unknown as PopulationDataInterface;
 }
 
-// Parity fixtures: the same cases as front-end/test/powerCalculationMetricValues
-// and powerCalculationUsersPerWeek, which cover the function this was ported from.
 describe("derivePopulationInputs", () => {
   it("stores a standard deviation for mean metrics", () => {
     const { metrics } = derivePopulationInputs(
@@ -68,8 +66,7 @@ describe("derivePopulationInputs", () => {
       { ratio_metric: "mean" },
     );
 
-    // numerator variance 2, denominator variance 0, covariance 0, both means 2,
-    // so the delta method variance is 2 / 2^2 = 0.5
+    // Numerator variance 2, denominator variance 0, means 2: delta method variance 2 / 2^2 = 0.5.
     expect(metrics.ratio_metric.mean).toBeCloseTo(1, 10);
     expect(metrics.ratio_metric.standardDeviation).toBeCloseTo(
       Math.sqrt(0.5),
@@ -103,8 +100,6 @@ describe("derivePopulationInputs", () => {
   });
 
   it("averages users over the lookback window, not the number of week buckets", () => {
-    // A 56 day lookback covers 8 weeks but touches 9 week buckets, because the
-    // first and last ones are partial.
     const units = [
       { week: "2026-07-13", count: 800 },
       { week: "2026-07-20", count: 900 },
