@@ -1,10 +1,6 @@
-import type { DateRange } from "shared/enterprise";
+import type { DateRange, PopulationMembersQuery } from "shared/enterprise";
 import { getWarehouseImportMemberLimit } from "shared/saved-group-warehouse-imports";
-import type {
-  FactTableStepForUnit,
-  SavedGroupWarehouseImportInterface,
-} from "shared/validators";
-import type { FactTableMap } from "shared/types/fact-table";
+import type { SavedGroupWarehouseImportInterface } from "shared/validators";
 import type {
   Queries,
   QueryStatus,
@@ -33,8 +29,7 @@ import { QueryRunner } from "./QueryRunner";
 import { QueryMap } from "./QueryExecutor";
 
 export interface SavedGroupWarehouseImportParams {
-  population: FactTableStepForUnit;
-  factTableMap: FactTableMap;
+  members: PopulationMembersQuery;
   dateRange: DateRange;
   attributeKey: string;
 }
@@ -139,8 +134,7 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
       integration.getSourceProperties(),
     );
     const sql = integration.getPopulationMembersQuery(
-      params.population,
-      params.factTableMap,
+      params.members,
       params.dateRange,
       memberCap + 1,
     );
