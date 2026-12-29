@@ -19,6 +19,7 @@ import { getKerberosHeader } from "back-end/src/util/kerberos.util";
 import { IS_CLOUD, WEBHOOK_PROXY } from "back-end/src/util/secrets";
 import {
   getQueryTagString,
+  getWarehouseErrorCode,
   toOptionalNumber,
 } from "back-end/src/util/integration";
 import { logger } from "back-end/src/util/logger";
@@ -41,47 +42,38 @@ const prestoQueryInfoSchema = z.object({
   errorCode: z.object({ name: z.string().nullish() }).nullish(),
 });
 
-const prestoErrorDetailsSchema = z.object({
-  message: z.string().nullish(),
-  errorName: z.string().nullish(),
-  code: z.union([z.number(), z.string()]).nullish(),
-  // Node leaves message empty and fills errors when every address of a host fails to connect.
-  errors: z.array(z.object({ message: z.string() })).nullish(),
-});
+// Gateways in front of the coordinator can send a bare string or fields of other types.
+const prestoFailureSchema = z.preprocess(
+  (failure) => (typeof failure === "string" ? { message: failure } : failure),
+  z
+    .looseObject({
+      message: z.string().nullish().catch(null),
+      errorName: z.string().nullish().catch(null),
+      // Node leaves message empty and fills errors when every address of a host fails to connect.
+      errors: z
+        .array(z.object({ message: z.string() }))
+        .nullish()
+        .catch(null),
+    })
+    .refine((f) => f.message || f.errorName || f.errors?.length),
+);
 
 // presto-client wraps first-request and cancellation failures but passes polling errors directly.
-const prestoClientErrorSchema = prestoErrorDetailsSchema.extend({
-  error: prestoErrorDetailsSchema.nullish(),
+const prestoWrappedFailureSchema = z.object({
+  error: prestoFailureSchema,
+  code: z.number().nullish().catch(null),
 });
-
-class PrestoQueryError extends Error {
-  constructor(
-    message: string,
-    // Read by getWarehouseErrorCode for the query log.
-    readonly errorName: string | undefined,
-    readonly code: number | string | undefined,
-  ) {
-    super(message);
-    this.name = "PrestoQueryError";
-  }
-}
 
 function toPrestoQueryError(error: unknown): Error {
   if (error instanceof Error && error.message) return error;
-  const parsed = prestoClientErrorSchema.safeParse(error);
-  if (!parsed.success) return new Error("Query failed");
-  const { error: cause, message, errorName, code, errors } = parsed.data;
-  const name = cause?.errorName || errorName || undefined;
-  const text =
-    cause?.message ||
-    cause?.errors?.[0]?.message ||
-    message ||
-    errors?.[0]?.message ||
-    "Query failed";
-  return new PrestoQueryError(
-    name && !text.includes(name) ? `${text} (${name})` : text,
-    name,
-    cause?.code ?? code ?? undefined,
+  const wrapped = prestoWrappedFailureSchema.safeParse(error).data;
+  const failure = wrapped?.error ?? prestoFailureSchema.safeParse(error).data;
+  const message =
+    failure?.message || failure?.errors?.[0]?.message || "Query failed";
+  const errorName = failure?.errorName;
+  return Object.assign(
+    new Error(errorName ? `${message} (${errorName})` : message),
+    { code: getWarehouseErrorCode(failure) ?? wrapped?.code },
   );
 }
 

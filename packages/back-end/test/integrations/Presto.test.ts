@@ -292,6 +292,24 @@ describe("Presto.runQuery failures", () => {
     jest.restoreAllMocks();
   });
 
+  function failQuery(stage: "first request" | "poll", error: unknown) {
+    coordinator.on("request", (req, res) => {
+      const uri = `http://127.0.0.1:${(coordinator.address() as AddressInfo).port}/v1/statement/queued/q1/1`;
+      res.end(
+        JSON.stringify(
+          stage === "poll" && req.url === "/v1/statement"
+            ? {
+                id: "q1",
+                infoUri: uri,
+                nextUri: uri,
+                stats: { state: "QUEUED" },
+              }
+            : { id: "q1", stats: { state: "FAILED" }, error },
+        ),
+      );
+    });
+  }
+
   async function runFailedQuery() {
     const create = jest.spyOn(context.models.queryLogs, "create");
     const failure = await integration
@@ -315,22 +333,7 @@ describe("Presto.runQuery failures", () => {
       errorType: "INTERNAL_ERROR",
       failureInfo: { type: "java.lang.UnsupportedOperationException" },
     };
-    coordinator.on("request", (req, res) => {
-      const base = `http://127.0.0.1:${(coordinator.address() as AddressInfo).port}`;
-      res.setHeader("content-type", "application/json");
-      res.end(
-        JSON.stringify(
-          req.url === "/v1/statement"
-            ? {
-                id: "q1",
-                infoUri: `${base}/ui/query.html?q1`,
-                nextUri: `${base}/v1/statement/queued/q1/1`,
-                stats: { state: "QUEUED" },
-              }
-            : { id: "q1", stats: { state: "FAILED" }, error: trinoError },
-        ),
-      );
-    });
+    failQuery("poll", trinoError);
 
     const { message, log } = await runFailedQuery();
     expect(message).toBe(`${trinoError.message} (GENERIC_INTERNAL_ERROR)`);
@@ -338,6 +341,65 @@ describe("Presto.runQuery failures", () => {
       status: "failed",
       errorCode: trinoError.errorName,
     });
+  });
+
+  it("reports a Trino error returned by the first request", async () => {
+    failQuery("first request", {
+      message: "Too many queued queries",
+      errorName: "QUERY_QUEUE_FULL",
+    });
+    const { message, log } = await runFailedQuery();
+    expect(message).toBe("Too many queued queries (QUERY_QUEUE_FULL)");
+    expect(log.errorCode).toBe("QUERY_QUEUE_FULL");
+  });
+
+  it("keeps a gateway's plain string error on the first request", async () => {
+    failQuery("first request", "quota exceeded");
+    const { message } = await runFailedQuery();
+    expect(message).toBe("quota exceeded");
+  });
+
+  it.each([
+    [
+      "a field of an unexpected type",
+      { message: "denied", errorName: "PERMISSION_DENIED", errors: ["a"] },
+      "denied (PERMISSION_DENIED)",
+      "PERMISSION_DENIED",
+    ],
+    [
+      "its own error field",
+      { message: "denied", errorName: "QUOTA", error: { status: 429 } },
+      "denied (QUOTA)",
+      "QUOTA",
+    ],
+    [
+      "a SQL state but no error name",
+      { message: "denied", sqlState: "42501", errorCode: 4 },
+      "denied",
+      "42501",
+    ],
+  ])(
+    "keeps the message and log code of a polling error with %s",
+    async (_, error, expectedMessage, expectedCode) => {
+      failQuery("poll", error);
+      const { message, log } = await runFailedQuery();
+      expect(message).toBe(expectedMessage);
+      expect(log.errorCode).toBe(expectedCode);
+    },
+  );
+
+  it("rejects a refused cancellation with the coordinator's reason", async () => {
+    coordinator.on("request", (_req, res) => {
+      res.statusCode = 403;
+      res.end("Access Denied: Cannot kill query");
+    });
+    const failure = await integration.cancelQuery("q1").then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(formatQueryExecutionErrorForApi(failure)).toBe(
+      "execution error:Access Denied: Cannot kill query",
+    );
   });
 
   it("keeps the request error and network code when the first request fails", async () => {
