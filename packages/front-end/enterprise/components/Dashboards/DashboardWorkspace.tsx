@@ -361,12 +361,17 @@ export default function DashboardWorkspace({
     if (editingAt === -1) clearEditingState();
     else if (editingAt !== editingBlockIndex) setEditingBlockIndex(editingAt);
   }
-  // A staged move is held by position, so it is dropped whole once the blocks under it change.
-  const blockIds = blocks.map(savedBlockId).join();
-  const [stagedOn, setStagedOn] = useState(blockIds);
-  if (builderOn && stagedOn !== blockIds) {
-    setStagedOn(blockIds);
-    if (stagedLayouts && editingAt !== -1) {
+  // ponytail: any change to the grid under an open block drops its staged place, a height its settings set (Big Number tiles) too; keep that height if blocks show clipped.
+  const grid = blocks
+    .map((b) => {
+      const l = b.layout;
+      return [savedBlockId(b), l?.x, l?.y, l?.w, l?.h].join(":");
+    })
+    .join();
+  const [stagedOn, setStagedOn] = useState(grid);
+  if (builderOn && stagedOn !== grid) {
+    setStagedOn(grid);
+    if (editingAt !== -1) {
       const layout = blocks[editingAt].layout;
       setStagedLayouts(null);
       setStagedEditBlock((block) => (block ? { ...block, layout } : block));
