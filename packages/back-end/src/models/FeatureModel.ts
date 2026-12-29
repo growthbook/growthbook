@@ -617,18 +617,19 @@ export async function getAllFeatures(
   );
 }
 
-// Only the ids of the features the caller can read, selected the same way as
-// `getAllFeatures`. Loads the permission-bearing fields and nothing else.
+// `includeCodeRefsWritable` also returns ids of features the caller can't read.
 export async function getAllFeatureIds(
   context: ReqContext | ApiReqContext,
   {
     projects,
     projectsAreReadAllowlist = false,
     includeArchived = false,
+    includeCodeRefsWritable = false,
   }: {
     projects?: string[];
     projectsAreReadAllowlist?: boolean;
     includeArchived?: boolean;
+    includeCodeRefsWritable?: boolean;
   } = {},
 ): Promise<string[]> {
   const q: FilterQuery<FeatureDocument> = { organization: context.org.id };
@@ -655,7 +656,11 @@ export async function getAllFeatureIds(
     >[]
   >();
   return docs
-    .filter((doc) => context.permissions.canReadTargetingScopedResource(doc))
+    .filter(
+      (doc) =>
+        context.permissions.canReadTargetingScopedResource(doc) ||
+        (includeCodeRefsWritable && context.permissions.canManageCodeRefs(doc)),
+    )
     .map((doc) => doc.id);
 }
 
@@ -698,7 +703,14 @@ export async function getAllFeaturesForGraph(
 export async function getFeaturesWithPrerequisitesOn(
   context: ReqContext | ApiReqContext,
   ids: string[],
-  { includeArchived = false }: { includeArchived?: boolean } = {},
+  {
+    includeArchived = false,
+    includeNamed = true,
+  }: {
+    includeArchived?: boolean;
+    // False for a walk that already holds `ids`
+    includeNamed?: boolean;
+  } = {},
 ): Promise<FeatureInterface[]> {
   if (!ids.length) return [];
   const named = { $in: ids };
@@ -708,7 +720,7 @@ export async function getFeaturesWithPrerequisitesOn(
       includeArchived,
       filter: {
         $or: [
-          { id: named },
+          ...(includeNamed ? [{ id: named }] : []),
           { "prerequisites.id": named },
           { "rules.prerequisites.id": named },
           ...getEnvironmentIdsFromOrg(context.org).map((env) => ({

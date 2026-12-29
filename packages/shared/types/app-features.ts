@@ -19,6 +19,7 @@ export type AppFeatures = {
   bandits: boolean;
   banner1: boolean;
   bannerforbf: boolean;
+  "billing-address-banner": boolean;
   "box-test-feature": boolean;
   "cdn-usage-data": boolean;
   chatwoot: Record<string, unknown>;
@@ -104,6 +105,7 @@ export type AppFeatures = {
   "oe-general-agent-gate": boolean;
   "optimizely-importer": boolean;
   "papercups-config": Record<string, unknown>;
+  "phase-custom-fields": boolean;
   populations: boolean;
   "pre-computed-dimensions": boolean;
   "pricing-phase-1-limits": Record<string, unknown>;

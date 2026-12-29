@@ -722,7 +722,9 @@ describe("storing dimension settings", () => {
     }),
     forgetDataSourceRefs: () => undefined,
     auditLog: jest.fn(),
-    models: { populations: { assertSourceProjectsChangeAllowed: jest.fn() } },
+    models: {
+      populations: { assertDependencyProjectsChangeAllowed: jest.fn() },
+    },
   } as unknown as ReqContext;
   const query: ExposureQuery = {
     id: "eq_users",
@@ -807,7 +809,7 @@ describe("storing dimension settings", () => {
     ]);
   });
 
-  it("post-stratifies by the query's column order", async () => {
+  it("keeps the stored post-stratification order when the query's columns move", async () => {
     const values = (column: string) => ({
       dimension: column,
       specifiedSlices: Array.from({ length: 30 }, (_, i) => `${column}_${i}`),
@@ -865,6 +867,6 @@ describe("storing dimension settings", () => {
       })),
       nVariations: 2,
     });
-    expect(postStratification.map((d) => d.id)).toEqual(["device"]);
+    expect(postStratification.map((d) => d.id)).toEqual(["country"]);
   });
 });

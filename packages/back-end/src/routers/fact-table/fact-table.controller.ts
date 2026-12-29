@@ -51,6 +51,7 @@ import {
 } from "back-end/src/models/FactTableModel";
 import { addTags, addTagsDiff } from "back-end/src/models/TagModel";
 import {
+  assertSqlDataSource,
   getSourceIntegrationObject,
   getDatasourceIdentifierQuote,
 } from "back-end/src/services/datasource";
@@ -292,6 +293,7 @@ export const postFactTable = async (
   if (!datasource) {
     throw new Error("Could not find datasource");
   }
+  assertSqlDataSource(context, datasource);
 
   let topValuesUpdates: TopValuesUpdate[] = [];
   if (!data.columns?.length) {

@@ -1,10 +1,15 @@
 import { Box, Flex, Grid, Separator } from "@radix-ui/themes";
 import { date, datetime } from "shared/dates";
 import type { ApiPopulation } from "shared/validators";
-import { getSinglePopulationStep } from "shared/populations";
+import {
+  getSinglePopulationStep,
+  hasPopulationSourceType,
+} from "shared/populations";
+import Callout from "@/ui/Callout";
 import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
+import { useExperimentById } from "@/hooks/useExperimentById";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { describePopulationStep } from "@/components/Populations/populationUtils";
 
@@ -16,12 +21,26 @@ export default function PopulationDefinition({
   const { getFactTableById } = useDefinitions();
   // TODO: Support multiple steps.
   const step = getSinglePopulationStep(population);
-  const factTable = step ? getFactTableById(step.source.factTableId) : null;
+  const factTable =
+    step && hasPopulationSourceType(step, "factTable")
+      ? getFactTableById(step.source.factTableId)
+      : null;
+  const experimentId =
+    step && hasPopulationSourceType(step, "experimentExposure")
+      ? step.source.experimentId
+      : null;
+  const {
+    experiment,
+    loading: experimentLoading,
+    failed: experimentFailed,
+    retry: retryExperiment,
+  } = useExperimentById(experimentId);
   const descriptionSegments = step
     ? describePopulationStep({
         step,
         identifierTypes: population.userIdTypes,
         factTable,
+        experiment,
       })
     : null;
 
@@ -33,7 +52,20 @@ export default function PopulationDefinition({
         </Heading>
       </Flex>
 
-      {descriptionSegments && (
+      {experimentLoading && (
+        <Box mb="4">
+          <Text size="sm" color="text-mid">
+            Loading...
+          </Text>
+        </Box>
+      )}
+      {experimentFailed && (
+        <Callout status="error" mb="4">
+          Unable to load the experiment.{" "}
+          <Link onClick={retryExperiment}>Try again</Link>
+        </Callout>
+      )}
+      {descriptionSegments && !experimentLoading && !experimentFailed && (
         <Box mb="4">
           <Text size="sm" overflowWrap="anywhere">
             {descriptionSegments.map((segment, i) =>

@@ -1,21 +1,34 @@
+import pick from "lodash/pick";
 import mongoose from "mongoose";
-import type { Request } from "express";
+import request from "supertest";
+import type { Request, Response } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
 import type { ApiKeyInterface } from "shared/types/apikey";
 import type { AuditInterfaceInput } from "shared/types/audit";
-import type { ExperimentChangesBody } from "shared/validators";
+import {
+  HOLDOUT_API_TARGETING_UPDATE_FIELDS,
+  type ExperimentChangesBody,
+} from "shared/validators";
 import {
   autoMerge,
   fillRevisionFromFeature,
   liveRevisionFromFeature,
   reconcileMergeBaselines,
 } from "shared/util";
+import { postExperimentPhase } from "back-end/src/controllers/experiments";
 import { ReqContextClass } from "back-end/src/services/context";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import { getFeature, publishRevision } from "back-end/src/models/FeatureModel";
 import { getRevision } from "back-end/src/models/FeatureRevisionModel";
+import {
+  deleteHoldout,
+  updateHoldout,
+} from "back-end/src/routers/holdout/holdout.controller";
 import { getLiveAndBaseRevisionsForFeature } from "back-end/src/services/features";
-import { getLinkedFeatureInfo } from "back-end/src/services/experiments";
+import {
+  assertCanRunExperimentInAffectedEnvironments,
+  getLinkedFeatureInfo,
+} from "back-end/src/services/experiments";
 import { removeRulesForDeletedExperiment } from "back-end/src/services/experiment-feature";
 import { applyExperimentChanges } from "back-end/src/services/experimentChanges/applyExperimentChanges";
 import { runInSandbox } from "back-end/src/enterprise/sandbox/sandbox-pool";
@@ -197,7 +210,7 @@ async function refRules(status: string) {
 }
 
 describe("applyExperimentChanges", () => {
-  const { isReady } = setupApp();
+  const { app, isReady, setReqContext } = setupApp();
   let context: ReqContextClass;
 
   const storedExperiment = async () => {
@@ -268,6 +281,36 @@ describe("applyExperimentChanges", () => {
     return made;
   };
 
+  // Not admin: an admin role ignores an environment limit.
+  const limitedTo = (environments: string[]) => {
+    context = makeContext({
+      role: "experimenter",
+      apiKeyData: {
+        role: "experimenter",
+        limitAccessByEnvironment: true,
+        environments,
+      } as ApiKeyInterface,
+    });
+  };
+
+  // Seeded after `seed`: the experiment becomes a holdout serving production.
+  const seedHoldout = async (fields: Record<string, unknown> = {}) => {
+    await setExperiment({ type: "holdout", linkedFeatures: [] });
+    await collection("holdouts").insertOne({
+      id: "hld_changes",
+      organization: ORG_ID,
+      name: EXP,
+      projects: [],
+      experimentId: EXP,
+      linkedExperiments: {},
+      linkedFeatures: {},
+      environmentSettings: { production: { enabled: true } },
+      dateCreated: new Date(),
+      dateUpdated: new Date(),
+      ...fields,
+    });
+  };
+
   beforeEach(async () => {
     await isReady;
     context = makeContext();
@@ -284,6 +327,16 @@ describe("applyExperimentChanges", () => {
         status: "running",
       }),
     ).rejects.toThrow("Start this experiment instead");
+  });
+
+  it("never takes the linked-change flags from the caller", async () => {
+    await seed({ withDraft: false });
+    await setExperiment({ hasVisualChangesets: true, hasURLRedirects: true });
+    const plan = await planExperimentUpdate(context, await storedExperiment(), {
+      hasVisualChangesets: false,
+      hasURLRedirects: false,
+    });
+    expect(plan.changes).toEqual({});
   });
 
   it("never takes the public share uid from the caller", async () => {
@@ -1161,24 +1214,37 @@ describe("applyExperimentChanges", () => {
     it("keeps a holdout's targeting the same in every phase, and refuses what a holdout doesn't target", async () => {
       await seed({ withDraft: false });
       const [phase] = seededPhases(new Date("2026-01-01T00:00:00Z"));
-      await setExperiment({ type: "holdout", linkedFeatures: [] });
+      await seedHoldout();
       await setExperiment({ phases: [phase, { ...phase, name: "Analysis" }] });
+
+      const sizes = { holdoutSize: 0.025, measurementSize: 0.075 };
+      await expect(
+        run({
+          experiment: {
+            changes: sizes,
+            base: { holdoutSize: 0.1, measurementSize: 0.5 },
+          },
+        }),
+      ).rejects.toThrow("Holdout size changed since you loaded it");
 
       await run({
         experiment: {
-          changes: { condition: US, coverage: 0.1 },
-          base: { condition: "", coverage: 1 },
+          changes: { condition: US, ...sizes },
+          base: { condition: "", holdoutSize: 0.5, measurementSize: 0.5 },
         },
         release: { newPhase: false, reseed: false },
       });
       expect(
-        (await storedExperiment()).phases.map(({ condition, coverage }) => ({
-          condition,
-          coverage,
-        })),
+        (await storedExperiment()).phases.map(
+          ({ condition, coverage, variationWeights }) => ({
+            condition,
+            coverage,
+            variationWeights,
+          }),
+        ),
       ).toEqual([
-        { condition: US, coverage: 0.1 },
-        { condition: US, coverage: 0.1 },
+        { condition: US, coverage: 0.1, variationWeights: [0.25, 0.75] },
+        { condition: US, coverage: 0.1, variationWeights: [0.25, 0.75] },
       ]);
 
       await expect(
@@ -1189,6 +1255,325 @@ describe("applyExperimentChanges", () => {
           },
         }),
       ).rejects.toThrow("A holdout's targeting");
+      await expect(
+        run({
+          experiment: { changes: { coverage: 0.2 }, base: { coverage: 0.1 } },
+        }),
+      ).rejects.toThrow("A holdout's targeting");
+    });
+
+    describe("without run permission where a holdout serves", () => {
+      const pendingStart = {
+        nextScheduledStatusUpdate: {
+          type: "start",
+          date: new Date("2100-01-01T00:00:00Z"),
+        },
+      };
+
+      it.each([
+        { state: "running", status: "running", holdout: {} },
+        { state: "scheduled", status: "draft", holdout: pendingStart },
+      ])(
+        "refuses to change or archive a $state holdout",
+        async ({ status, holdout }) => {
+          await seed({ withDraft: false });
+          await seedHoldout(holdout);
+          await setExperiment({ status });
+          limitedTo(["staging"]);
+          const experiment = await storedExperiment();
+
+          await expect(
+            planExperimentUpdate(context, experiment, { condition: US }),
+          ).rejects.toThrow("permission");
+          await expect(
+            assertCanRunExperimentInAffectedEnvironments(context, experiment),
+          ).rejects.toThrow("permission");
+
+          limitedTo(["production"]);
+          await expect(
+            planExperimentUpdate(context, experiment, { condition: US }),
+          ).resolves.toMatchObject({
+            changes: { phases: [{ condition: US }] },
+          });
+        },
+      );
+
+      const appRequest = (environment: string, body = {}) =>
+        ({
+          params: { id: "hld_changes" },
+          body,
+          organization: {
+            ...org,
+            members: [
+              {
+                id: "u_limited",
+                role: "experimenter",
+                limitAccessByEnvironment: true,
+                environments: [environment],
+              },
+            ],
+          },
+          userId: "u_limited",
+          email: "limited@example.test",
+          name: "Limited",
+          query: {},
+          headers: {},
+        }) as unknown as Parameters<typeof updateHoldout>[0] &
+          Parameters<typeof deleteHoldout>[0];
+      const appResponse = () => {
+        const res = { status: () => res, json: () => res };
+        return res as unknown as Response;
+      };
+
+      it("refuses to cancel a pending transition", async () => {
+        await seed({ withDraft: false });
+        await seedHoldout(pendingStart);
+        const clear = { statusUpdateSchedule: null };
+        const clearOverRest = async (environment: string) => {
+          limitedTo([environment]);
+          setReqContext(context);
+          return request(app)
+            .put("/api/v1/holdouts/hld_changes")
+            .send(clear)
+            .set("Authorization", "Bearer foo");
+        };
+
+        expect((await clearOverRest("staging")).status).toBe(403);
+        await expect(
+          updateHoldout(appRequest("staging", clear), appResponse()),
+        ).rejects.toThrow("permission");
+
+        expect((await clearOverRest("production")).status).toBe(200);
+        // Nothing is pending now, so clearing again changes nothing.
+        expect((await clearOverRest("staging")).status).toBe(200);
+      });
+
+      it.each([
+        { state: "running", status: "running", holdout: {} },
+        { state: "scheduled", status: "draft", holdout: pendingStart },
+      ])(
+        "accepts a $state holdout's own values sent back, but not new ones",
+        async ({ status, holdout }) => {
+          await seed({ withDraft: false });
+          await seedHoldout(holdout);
+          await setExperiment({ status });
+          limitedTo(["staging"]);
+          setReqContext(context);
+          const url = "/api/v1/holdouts/hld_changes";
+          const put = (body: Record<string, unknown>) =>
+            request(app).put(url).send(body).set("Authorization", "Bearer foo");
+
+          const { body } = await request(app)
+            .get(url)
+            .set("Authorization", "Bearer foo");
+          const current = pick(body.holdout, [
+            "projects",
+            "environments",
+            "archived",
+            ...HOLDOUT_API_TARGETING_UPDATE_FIELDS,
+          ]);
+          expect(current).toMatchObject({
+            environments: { production: { enabled: true } },
+            archived: false,
+            targetingCondition: expect.any(String),
+            holdoutSize: expect.any(Number),
+          });
+          expect((await put({ ...current, name: "Renamed" })).status).toBe(200);
+          expect((await storedExperiment()).name).toBe("Renamed");
+
+          const floatError = { holdoutSize: current.holdoutSize - 1e-12 };
+          expect((await put({ ...current, ...floatError })).status).toBe(200);
+
+          for (const change of [
+            { environments: { production: { enabled: false } } },
+            { environments: {} },
+            { archived: true },
+            { targetingCondition: US },
+            { hashAttribute: "deviceId" },
+            { holdoutSize: 0.1, measurementSize: 0.1 },
+          ]) {
+            expect((await put({ ...current, ...change })).status).toBe(403);
+          }
+        },
+      );
+
+      it("refuses to delete a running holdout", async () => {
+        await seed({ withDraft: false });
+        await seedHoldout();
+        await setExperiment({ status: "running" });
+        const stored = () =>
+          collection("holdouts").countDocuments({ id: "hld_changes" });
+
+        await expect(
+          deleteHoldout(appRequest("staging"), appResponse()),
+        ).rejects.toThrow("permission");
+        expect(await stored()).toBe(1);
+
+        await deleteHoldout(appRequest("production"), appResponse());
+        expect(await stored()).toBe(0);
+      });
+
+      it("needs run permission everywhere once the holdout has visual changes", async () => {
+        await seed({ withDraft: false });
+        await seedHoldout();
+        await setExperiment({ status: "running", hasVisualChangesets: true });
+        const experiment = await storedExperiment();
+        const rebucket = () =>
+          planExperimentUpdate(context, experiment, { hashVersion: 1 });
+
+        limitedTo(["production"]);
+        await expect(rebucket()).rejects.toThrow("permission");
+        await expect(
+          assertCanRunExperimentInAffectedEnvironments(context, experiment),
+        ).rejects.toThrow("permission");
+
+        context = makeContext();
+        await expect(rebucket()).resolves.toMatchObject({
+          changes: { hashVersion: 1 },
+        });
+      });
+
+      it("saves unchanged status and schedule values, but not a new schedule", async () => {
+        await seed({ withDraft: false });
+        await seedHoldout();
+        limitedTo(["staging"]);
+        const save = async (data: Parameters<typeof planExperimentUpdate>[2]) =>
+          planExperimentUpdate(context, await storedExperiment(), data);
+
+        await expect(
+          save({
+            name: "Renamed",
+            status: "draft",
+            statusUpdateSchedule: null,
+          }),
+        ).resolves.toMatchObject({ changes: { name: "Renamed" } });
+
+        const startAt = new Date("2100-01-01T00:00:00Z");
+        await expect(
+          save({ statusUpdateSchedule: { startAt } }),
+        ).rejects.toThrow("permission");
+      });
+
+      it("refuses to start a holdout by adding its first phase", async () => {
+        await seed({ withDraft: false });
+        await seedHoldout();
+        await setExperiment({ phases: [] });
+        const start = (environment: string) =>
+          postExperimentPhase(
+            {
+              ...appRequest(environment, {
+                name: "Holdout",
+                coverage: 0.2,
+                variationWeights: [0.5, 0.5],
+                condition: "",
+                reason: "",
+              }),
+              params: { id: EXP },
+              audit: async () => undefined,
+            } as unknown as Parameters<typeof postExperimentPhase>[0],
+            appResponse(),
+          );
+
+        await expect(start("staging")).rejects.toThrow("permission");
+        expect((await storedExperiment()).status).toBe("draft");
+
+        await start("production");
+        expect((await storedExperiment()).status).toBe("running");
+      });
+
+      it("only lets through a holdout experiment whose Holdout is missing, not one that is hidden", async () => {
+        await seed({ withDraft: false });
+        await seedHoldout();
+        const experiment = await storedExperiment();
+        const check = () =>
+          assertCanRunExperimentInAffectedEnvironments(context, experiment);
+
+        context = makeContext({ role: "noaccess" });
+        await expect(check()).rejects.toThrow("permission");
+
+        await collection("holdouts").deleteMany({ experimentId: EXP });
+        await expect(check()).resolves.toBeUndefined();
+      });
+
+      it("refuses to put a stopped holdout back to running", async () => {
+        await seed({ withDraft: false });
+        await seedHoldout();
+        await setExperiment({ status: "stopped" });
+        limitedTo(["staging"]);
+
+        await expect(
+          planExperimentUpdate(context, await storedExperiment(), {
+            status: "running",
+          }),
+        ).rejects.toThrow("permission");
+      });
+
+      it("still allows a draft's targeting, and a running holdout's analysis settings", async () => {
+        await seed({ withDraft: false });
+        await seedHoldout();
+        limitedTo(["staging"]);
+        await planExperimentUpdate(context, await storedExperiment(), {
+          condition: US,
+        });
+
+        await setExperiment({ status: "running" });
+        const plan = await planExperimentUpdate(
+          context,
+          await storedExperiment(),
+          {
+            name: "Renamed",
+            currentPhase: 0,
+            phaseStartDate: "2026-01-02T00:00",
+          },
+        );
+        expect(Object.keys(plan.changes).sort()).toEqual(["name", "phases"]);
+      });
+    });
+
+    it("refuses holdout sizes that are invalid, or that change after the start", async () => {
+      await seed({ withDraft: false });
+      const [phase] = seededPhases(new Date("2026-01-01T00:00:00Z"));
+      const resize = (changes: {
+        holdoutSize?: number;
+        measurementSize?: number;
+      }) =>
+        run({
+          experiment: {
+            changes,
+            base: { holdoutSize: 0.2, measurementSize: 0.2 },
+          },
+          release: { newPhase: false, reseed: false },
+        });
+      await expect(resize({ holdoutSize: 0.1 })).rejects.toThrow(
+        "Only a holdout has a holdout size",
+      );
+
+      await seedHoldout();
+      await setExperiment({ phases: [{ ...phase, coverage: 0.4 }] });
+      await expect(resize({ measurementSize: 0 })).rejects.toThrow(
+        "measurement group size must be greater than 0",
+      );
+      await expect(resize({ holdoutSize: 0 })).rejects.toThrow(
+        "holdout size must be greater than 0",
+      );
+      await expect(
+        resize({ holdoutSize: 0.9, measurementSize: 0.1 }),
+      ).rejects.toThrow("holdout size cannot be more than 50%");
+
+      await setExperiment({ status: "running" });
+      await expect(resize({ holdoutSize: 0.25 })).rejects.toThrow(
+        "cannot change after the holdout has started",
+      );
+      expect((await storedExperiment()).phases[0]).toMatchObject({
+        coverage: 0.4,
+        variationWeights: [0.5, 0.5],
+      });
+
+      await resize({ holdoutSize: 0.2, measurementSize: 0.2 });
+      expect((await storedExperiment()).phases[0]).toMatchObject({
+        coverage: 0.4,
+        variationWeights: [0.5, 0.5],
+      });
     });
   });
 
@@ -1298,18 +1683,6 @@ describe("applyExperimentChanges", () => {
       ]);
       expect(result.experiment.hasURLRedirects).toBe(true);
     });
-
-    // Not admin: an admin role ignores an environment limit.
-    const limitedTo = (environments: string[]) => {
-      context = makeContext({
-        role: "experimenter",
-        apiKeyData: {
-          role: "experimenter",
-          limitAccessByEnvironment: true,
-          environments,
-        } as ApiKeyInterface,
-      });
-    };
 
     it("adds a first URL Redirect for someone who can run the experiment in every environment", async () => {
       await seedLinked();

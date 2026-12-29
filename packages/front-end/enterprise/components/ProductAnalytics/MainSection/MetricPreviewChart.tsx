@@ -23,6 +23,9 @@ import PreviewHeadline from "@/components/QueryPreview/PreviewHeadline";
 import PreviewEmptyState from "@/components/QueryPreview/PreviewEmptyState";
 import FunnelChart from "./FunnelChart";
 
+// Fixed, so widening the preview panel doesn't push the footer off screen.
+const CHART_HEIGHT_PX = 240;
+
 // The metric editor's preview: a headline value over daily bars for one
 // metric.
 export default function MetricPreviewChart({
@@ -141,6 +144,7 @@ export default function MetricPreviewChart({
         )}
       </Box>
       <DailyBarChart
+        height={CHART_HEIGHT_PX}
         dailyValues={days.map((day) => ({ day, value: dailyValue(day) }))}
         seriesName={metric.name}
         tooltipLines={(day, value) => {

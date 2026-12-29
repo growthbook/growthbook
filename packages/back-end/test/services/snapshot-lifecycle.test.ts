@@ -23,6 +23,8 @@ import {
 import { updateExperiment } from "back-end/src/models/ExperimentModel";
 import {
   createExperimentSnapshotModel,
+  deleteQueuedSnapshots,
+  finalizeSnapshotIfRunning,
   findQueuedSnapshotId,
   startQueuedSnapshot,
 } from "back-end/src/models/ExperimentSnapshotModel";
@@ -34,6 +36,12 @@ import { ExperimentResultsQueryRunner } from "back-end/src/queryRunners/Experime
 import { ExperimentIncrementalRefreshQueryRunner } from "back-end/src/queryRunners/ExperimentIncrementalRefreshQueryRunner";
 import { ExperimentIncrementalRefreshExploratoryQueryRunner } from "back-end/src/queryRunners/ExperimentIncrementalRefreshExploratoryQueryRunner";
 import { FactTableMap } from "back-end/src/models/FactTableModel";
+import { RUN_DAG_TICK } from "back-end/src/services/dagTicks";
+import { getAgendaInstance } from "back-end/src/services/queueing";
+import {
+  connectTestMongo,
+  disconnectTestMongo,
+} from "back-end/test/test-helpers";
 import {
   QueuedSnapshotSupersededError,
   SnapshotInProgressError,
@@ -48,7 +56,7 @@ jest.mock("back-end/src/models/ExperimentSnapshotModel", () => ({
   deleteQueuedSnapshots: jest.fn(),
   findQueuedSnapshotId: jest.fn(),
   startQueuedSnapshot: jest.fn(),
-  updateSnapshot: jest.fn(),
+  finalizeSnapshotIfRunning: jest.fn(),
 }));
 
 jest.mock("back-end/src/models/DataSourceModel", () => ({
@@ -94,6 +102,7 @@ jest.mock(
       .mockImplementation((ctx, snapshot) => ({
         model: snapshot,
         startAnalysis: jest.fn(),
+        waitForResults: () => runFinished,
         setExperimentUpdateExecutionLogger: jest.fn(),
       })),
   }),
@@ -175,7 +184,7 @@ function makeContext(): ApiReqContext {
         getLockedBySnapshotId: jest.fn().mockResolvedValue(null),
       },
       dags: {
-        create: jest.fn().mockResolvedValue({ id: "dag_123" }),
+        create: jest.fn().mockResolvedValue({ id: "dag_1" }),
       },
       dimensionFindings: {
         create: jest.fn().mockResolvedValue({ id: "dfnd_123" }),
@@ -348,7 +357,26 @@ const makeQueued = (): Pick<
   },
 });
 
+let runFinished: Promise<void> = new Promise(() => {});
+
+const wakeups = () => getAgendaInstance().jobs({ name: RUN_DAG_TICK });
+
+async function expectWakeup(organization: string) {
+  // The runner's completion callback saves its job in the background.
+  const deadline = Date.now() + 2000;
+  let jobs = await wakeups();
+  while (!jobs.length && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    jobs = await wakeups();
+  }
+  expect(jobs.map((job) => job.attrs.data)).toEqual([
+    { organization, dagId: "dag_1" },
+  ]);
+}
+
 describe("snapshot lifecycle", () => {
+  beforeAll(connectTestMongo, 60000);
+  afterAll(disconnectTestMongo);
   beforeEach(() => {
     jest.clearAllMocks();
     getDataSourceByIdMock.mockResolvedValue(makeDatasource());
@@ -764,6 +792,18 @@ describe("snapshot lifecycle", () => {
     });
 
     describe("queued breakdowns", () => {
+      let finishRun: () => void;
+      let failRun: (error: Error) => void;
+      beforeEach(() => {
+        runFinished = new Promise<void>((resolve, reject) => {
+          finishRun = resolve;
+          failRun = reject;
+        });
+      });
+      afterEach(async () => {
+        await getAgendaInstance().cancel({ name: RUN_DAG_TICK });
+      });
+
       const args = (context: ApiReqContext) => ({
         context,
         experiment: makeExperiment(),
@@ -815,6 +855,100 @@ describe("snapshot lifecycle", () => {
         // Only the Overall Results snapshot starts now
         expect(incrementalQueryRunnerMock).toHaveBeenCalledTimes(1);
         expect(exploratoryQueryRunnerMock).not.toHaveBeenCalled();
+        expect(await wakeups()).toHaveLength(0);
+        finishRun();
+        await expectWakeup(context.org.id);
+      });
+
+      it("deletes the breakdowns an earlier update left queued before queueing its own", async () => {
+        const context = makeContext();
+        const plan = updatePlan();
+
+        await startPlannedResultsUpdate({ plan, ...args(context) });
+
+        const deleteQueued = jest.mocked(deleteQueuedSnapshots);
+        expect(deleteQueued.mock.calls).toEqual([
+          [context, { experiment: "exp_123", phase: plan.main.snapshot.phase }],
+        ]);
+        expect(deleteQueued.mock.invocationCallOrder[0]).toBeLessThan(
+          createExperimentSnapshotModelMock.mock.invocationCallOrder[1],
+        );
+      });
+
+      it("rejects missing dashboard settings before starting Overall Results or waking its DAG", async () => {
+        const context = makeContext();
+        const plan = updatePlan();
+        plan.main.snapshot.analyses = [];
+
+        await expect(
+          startPlannedResultsUpdate({ plan, ...args(context) }),
+        ).rejects.toThrow("Snapshot is missing its default analysis settings");
+
+        expect(incrementalQueryRunnerMock).not.toHaveBeenCalled();
+        expect(context.models.dags.create).not.toHaveBeenCalled();
+        expect(await wakeups()).toHaveLength(0);
+      });
+
+      it("requests a DAG tick after recording an Overall Results startup failure", async () => {
+        const context = makeContext();
+        const plan = updatePlan();
+        const failure = new Error("Failed to start analysis");
+        incrementalQueryRunnerMock.mockImplementationOnce(() => {
+          throw failure;
+        });
+        let wakeupsDuringCleanup: number | null = null;
+        jest
+          .mocked(finalizeSnapshotIfRunning)
+          .mockImplementationOnce(async () => {
+            wakeupsDuringCleanup = (await wakeups()).length;
+            return null;
+          });
+
+        await expect(
+          startPlannedResultsUpdate({ plan, ...args(context) }),
+        ).rejects.toBe(failure);
+
+        expect(wakeupsDuringCleanup).toBe(0);
+        expect(finalizeSnapshotIfRunning).toHaveBeenCalledWith(
+          expect.objectContaining({
+            id: plan.main.snapshot.id,
+            updates: { status: "error", error: failure.message },
+          }),
+        );
+        await expectWakeup(context.org.id);
+      });
+
+      it("reports the startup failure even when the DAG tick cannot be requested", async () => {
+        const failure = new Error("Failed to start analysis");
+        incrementalQueryRunnerMock.mockImplementationOnce(() => {
+          throw failure;
+        });
+        const createJob = jest
+          .spyOn(getAgendaInstance(), "create")
+          .mockImplementationOnce(() => {
+            throw new Error("Mongo unavailable");
+          });
+
+        await expect(
+          startPlannedResultsUpdate({
+            plan: updatePlan(),
+            ...args(makeContext()),
+          }),
+        ).rejects.toBe(failure);
+
+        expect(createJob).toHaveBeenCalledTimes(1);
+        createJob.mockRestore();
+      });
+
+      it("requests a DAG tick after the Overall Results run fails", async () => {
+        const context = makeContext();
+        await startPlannedResultsUpdate({
+          plan: updatePlan(),
+          ...args(context),
+        });
+        expect(await wakeups()).toHaveLength(0);
+        failRun(new Error("Query failed"));
+        await expectWakeup(context.org.id);
       });
 
       it("still runs the Overall Results update when the DAG cannot be stored, queueing nothing", async () => {
@@ -834,6 +968,9 @@ describe("snapshot lifecycle", () => {
         // Nothing would ever complete findings that no DAG names
         expect(context.models.dimensionFindings.create).not.toHaveBeenCalled();
         expect(incrementalQueryRunnerMock).toHaveBeenCalledTimes(1);
+        finishRun();
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(await wakeups()).toHaveLength(0);
       });
 
       it("stores the DAG before the snapshots it starts, and runs the update and the other breakdowns if storing one fails", async () => {
@@ -861,6 +998,9 @@ describe("snapshot lifecycle", () => {
           createExperimentSnapshotModelMock.mock.invocationCallOrder[1],
         );
         expect(incrementalQueryRunnerMock).toHaveBeenCalledTimes(1);
+        expect(await wakeups()).toHaveLength(0);
+        finishRun();
+        await expectWakeup(context.org.id);
       });
 
       it("records the planned dimensions after the DAG and before the breakdowns", async () => {

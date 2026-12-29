@@ -1,7 +1,10 @@
 import { useMemo, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { ApiPopulation, ProductAnalyticsExploration } from "shared/validators";
-import { getSinglePopulationStep } from "shared/populations";
+import {
+  getSinglePopulationStep,
+  hasPopulationSourceType,
+} from "shared/populations";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import DailyBarChart from "@/components/QueryPreview/DailyBarChart";
@@ -22,6 +25,39 @@ import Callout from "@/ui/Callout";
 import Heading from "@/ui/Heading";
 import PermissionBlocker from "@/ui/PermissionBlocker";
 import Text from "@/ui/Text";
+
+function NewMembersChart({
+  exploration,
+}: {
+  exploration: ProductAnalyticsExploration;
+}) {
+  const chart = getPopulationMemberCounts(exploration);
+  return (
+    <>
+      <Box minWidth="0">
+        <Text as="div" color="text-mid">
+          Members
+        </Text>
+        <PreviewHeadline
+          value={formatPreviewHeadline(chart.total)}
+          title={chart.total.toLocaleString()}
+        />
+        <Text size="sm" color="text-mid">
+          New members per day, by first exposure during the phase.
+        </Text>
+      </Box>
+      <DailyBarChart
+        dailyValues={chart.dailyValues}
+        seriesName="New members"
+        integerYAxis
+        height={280}
+      />
+      {chart.total === 0 && (
+        <Text color="text-mid">No members were exposed during this phase.</Text>
+      )}
+    </>
+  );
+}
 
 function MembersChart({
   exploration,
@@ -95,9 +131,9 @@ export default function PopulationPreview({
       <Heading as="h2" size="md" mb="0">
         Population Preview
       </Heading>
-      {!datasource ? (
+      {isDefinitionComplete && !datasource ? (
         <Callout status="error">The Data Source is unavailable.</Callout>
-      ) : !permissions.canRunMetricQueries(datasource) ? (
+      ) : datasource && !permissions.canRunMetricQueries(datasource) ? (
         <DisabledPreview description="Daily member counts for the last 7 complete days appear here">
           <PermissionBlocker>
             You don’t have permission to run queries on this Data Source.
@@ -110,17 +146,26 @@ export default function PopulationPreview({
           emptyDescription="Run the query to see daily member counts"
           incompleteDescription="Complete the definition to preview members"
           warehouseUnavailableText="The preview will be available when the warehouse is ready"
-          renderChart={({ exploration, submittedExploreState }) => (
-            <MembersChart
-              exploration={exploration}
-              hasAggregateFilter={
-                submittedExploreState.dataset.type === "population" &&
-                submittedExploreState.dataset.values.some(
-                  (value) => !!value.aggregateFilter,
-                )
-              }
-            />
-          )}
+          renderChart={({ exploration, submittedExploreState }) => {
+            // The result on screen is the submitted step's, which a Source change leaves behind.
+            const submittedStep =
+              submittedExploreState.dataset.type === "population"
+                ? getSinglePopulationStep(submittedExploreState.dataset)
+                : null;
+            return submittedStep &&
+              hasPopulationSourceType(submittedStep, "experimentExposure") ? (
+              <NewMembersChart exploration={exploration} />
+            ) : (
+              <MembersChart
+                exploration={exploration}
+                hasAggregateFilter={
+                  !!submittedStep &&
+                  hasPopulationSourceType(submittedStep, "factTable") &&
+                  !!submittedStep.aggregateFilter
+                }
+              />
+            );
+          }}
           controls={
             <PreviewUnitSelect
               units={population.userIdTypes}

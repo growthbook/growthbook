@@ -4,7 +4,7 @@ import {
   ApiAnalyticsExploration,
   ProductAnalyticsExploration,
   productAnalyticsExplorationValidator,
-  ResolvedExplorationPopulation,
+  PopulationQueryInput,
 } from "shared/validators";
 import {
   calculateProductAnalyticsDateRange,
@@ -173,10 +173,7 @@ const BaseClass = MakeModelClass({
           if (
             !exploration ||
             exploration.config.type === "population" ||
-            !(await canReadExplorationPopulation(
-              req.context,
-              exploration.config,
-            ))
+            !(await canReadExplorationPopulation(req.context, exploration))
           ) {
             return req.context.throwNotFoundError();
           }
@@ -297,7 +294,7 @@ export class AnalyticsExplorationModel extends BaseClass {
     options?: {
       minUnusedLookahead?: number;
       /** See `getConfigHashes`. */
-      population?: ResolvedExplorationPopulation | null;
+      population?: PopulationQueryInput | null;
       metricDefinitions?: Map<string, object> | null;
     },
   ) {

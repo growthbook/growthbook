@@ -18,6 +18,13 @@ import {
   TAGS_DESCRIPTION,
 } from "./api-field-descriptions";
 
+export const legacyMetricTypeEnum = z.enum([
+  "binomial",
+  "count",
+  "duration",
+  "revenue",
+]);
+
 // Corresponds to schemas/Metric.yaml
 export const apiMetricValidator = namedSchema(
   "Metric",
@@ -36,7 +43,7 @@ export const apiMetricValidator = namedSchema(
       datasourceId: z.string(),
       name: z.string(),
       description: z.string().max(MAX_DESCRIPTION_LENGTH),
-      type: z.enum(["binomial", "count", "duration", "revenue"]),
+      type: legacyMetricTypeEnum,
       tags: z.array(z.string()),
       projects: z.array(z.string()),
       archived: z.boolean(),
@@ -235,11 +242,9 @@ const postMetricBody = z
       .max(MAX_DESCRIPTION_LENGTH)
       .describe(MARKDOWN_DESCRIPTION)
       .optional(),
-    type: z
-      .enum(["binomial", "count", "duration", "revenue"])
-      .describe(
-        "Type of metric. See [Metrics documentation](/app/metrics/legacy)",
-      ),
+    type: legacyMetricTypeEnum.describe(
+      "Type of metric. See [Metrics documentation](/app/metrics/legacy)",
+    ),
     tags: z.array(z.string()).describe(TAGS_DESCRIPTION).optional(),
     projects: z
       .array(z.string())
@@ -321,14 +326,14 @@ const postMetricBody = z
         conversionWindowStart: z
           .number()
           .describe(
-            "The start of a Conversion Window relative to the exposure date, in hours. This is equivalent to the [Conversion Delay](/app/metrics/legacy/#conversion-delay). <br/> Must specify both `behavior.conversionWindowStart` and `behavior.conversionWindowEnd` or neither.",
+            "The start of a Conversion Window relative to the exposure date, in hours. This is equivalent to the [Metric Delay](/app/metrics/legacy#metric-delay). <br/> Must specify both `behavior.conversionWindowStart` and `behavior.conversionWindowEnd` or neither.",
           )
           .optional()
           .meta({ deprecated: true }),
         conversionWindowEnd: z
           .number()
           .describe(
-            "The end of a [Conversion Window](/app/metrics/legacy/#conversion-window) relative to the exposure date, in hours. This is equivalent to the [Conversion Delay](/app/metrics/legacy/#conversion-delay) + Conversion Window Hours settings in the UI. In other words, if you want a 48 hour window starting after 24 hours, you would set conversionWindowStart to 24 and conversionWindowEnd to 72 (24+48). <br/> Must specify both `behavior.conversionWindowStart` and `behavior.conversionWindowEnd` or neither.",
+            "The end of a [Conversion Window](/app/metrics/legacy#metric-windows) relative to the exposure date, in hours. This is equivalent to the [Metric Delay](/app/metrics/legacy#metric-delay) + Conversion Window settings in the UI. In other words, if you want a 48 hour window starting after 24 hours, you would set conversionWindowStart to 24 and conversionWindowEnd to 72 (24+48). <br/> Must specify both `behavior.conversionWindowStart` and `behavior.conversionWindowEnd` or neither.",
           )
           .optional()
           .meta({ deprecated: true }),
@@ -399,7 +404,7 @@ const postMetricBody = z
         denominatorMetricId: z
           .string()
           .describe(
-            "The metric ID for a [denominator metric for funnel and ratio metrics](/app/metrics/legacy/#denominator-ratio--funnel-metrics)",
+            "The metric ID for a [denominator metric for funnel and ratio metrics](/app/metrics/legacy#denominator-ratio-funnel-metrics)",
           )
           .optional(),
       })
@@ -470,8 +475,7 @@ const putMetricBody = z
       .max(MAX_DESCRIPTION_LENGTH)
       .describe(MARKDOWN_DESCRIPTION)
       .optional(),
-    type: z
-      .enum(["binomial", "count", "duration", "revenue"])
+    type: legacyMetricTypeEnum
       .describe(
         "Type of metric. See [Metrics documentation](/app/metrics/legacy)",
       )
@@ -557,14 +561,14 @@ const putMetricBody = z
         conversionWindowStart: z
           .number()
           .describe(
-            "The start of a Conversion Window relative to the exposure date, in hours. This is equivalent to the [Conversion Delay](/app/metrics/legacy/#conversion-delay). <br/> Must specify both `behavior.conversionWindowStart` and `behavior.conversionWindowEnd` or neither.",
+            "The start of a Conversion Window relative to the exposure date, in hours. This is equivalent to the [Metric Delay](/app/metrics/legacy#metric-delay). <br/> Must specify both `behavior.conversionWindowStart` and `behavior.conversionWindowEnd` or neither.",
           )
           .optional()
           .meta({ deprecated: true }),
         conversionWindowEnd: z
           .number()
           .describe(
-            "The end of a [Conversion Window](/app/metrics/legacy/#conversion-window) relative to the exposure date, in hours. This is equivalent to the [Conversion Delay](/app/metrics/legacy/#conversion-delay) + Conversion Window Hours settings in the UI. In other words, if you want a 48 hour window starting after 24 hours, you would set conversionWindowStart to 24 and conversionWindowEnd to 72 (24+48). <br/> Must specify both `behavior.conversionWindowStart` and `behavior.conversionWindowEnd` or neither.",
+            "The end of a [Conversion Window](/app/metrics/legacy#metric-windows) relative to the exposure date, in hours. This is equivalent to the [Metric Delay](/app/metrics/legacy#metric-delay) + Conversion Window settings in the UI. In other words, if you want a 48 hour window starting after 24 hours, you would set conversionWindowStart to 24 and conversionWindowEnd to 72 (24+48). <br/> Must specify both `behavior.conversionWindowStart` and `behavior.conversionWindowEnd` or neither.",
           )
           .optional()
           .meta({ deprecated: true }),
@@ -635,7 +639,7 @@ const putMetricBody = z
         denominatorMetricId: z
           .string()
           .describe(
-            "The metric ID for a [denominator metric for funnel and ratio metrics](/app/metrics/legacy/#denominator-ratio--funnel-metrics)",
+            "The metric ID for a [denominator metric for funnel and ratio metrics](/app/metrics/legacy#denominator-ratio-funnel-metrics)",
           )
           .optional(),
       })

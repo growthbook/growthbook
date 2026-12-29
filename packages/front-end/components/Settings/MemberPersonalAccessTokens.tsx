@@ -55,8 +55,8 @@ const LastUsed: FC<{ token: ApiKeyInterface }> = ({ token }) => {
 };
 
 // Admin view of every member's personal access token, so a compromised one can
-// be revoked without waiting on its owner. Disable only — deleting a token and
-// revealing its value both stay with the member who created it.
+// be revoked without waiting on its owner. Disable only — deleting or rotating
+// a token stays with the member who created it.
 const MemberPersonalAccessTokens: FC = () => {
   const { apiCall } = useAuth();
   const { users, settings } = useUser();
@@ -132,6 +132,11 @@ const MemberPersonalAccessTokens: FC = () => {
 
   if (!canManage) return null;
 
+  const pendingOwner = users.get(pendingToggle?.userId || "");
+  const pendingName = pendingToggle?.description
+    ? `"${pendingToggle.description}"`
+    : "this token";
+
   // Throws so the confirm dialog stays open and shows the failure; closing on a
   // failed disable would tell the admin a compromised token is off when it isn't.
   const toggleDisabled = async (token: ApiKeyInterface) => {
@@ -147,7 +152,7 @@ const MemberPersonalAccessTokens: FC = () => {
       <SettingsPageHeader
         as="h2"
         title="Member Tokens"
-        description="Disable a member's token without removing them from your organization. Token values stay visible only to the member who created them."
+        description="Disable a member's token without removing them from your organization. Token values are only shown once, to the member who created them."
       />
 
       {loadError ? (
@@ -318,8 +323,8 @@ const MemberPersonalAccessTokens: FC = () => {
           }
           content={
             pendingToggle.disabled
-              ? "This token will immediately start accepting requests again."
-              : "Any request using this token will be rejected until it is re-enabled. The member keeps their access to GrowthBook and can still delete or replace the token themselves."
+              ? `Requests using ${pendingName} will immediately be accepted again, unless it has expired or is blocked for another reason.`
+              : `Any request using ${pendingName} will be rejected until it is re-enabled.${pendingOwner ? ` ${pendingOwner.name || pendingOwner.email} keeps their access to GrowthBook and can still delete or replace the token themselves.` : ""}`
           }
           yesText={pendingToggle.disabled ? "Enable" : "Disable"}
           color={pendingToggle.disabled ? "violet" : "red"}

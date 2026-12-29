@@ -33,14 +33,16 @@ import {
   validateAndFixCondition,
   isSparseRule,
   validateFeatureValue,
-  categorizeUnregisteredAttributes,
-  extractConditionAttributeKeys,
+  getAttributeProjectMatch,
   getRequireRegisteredAttributesSettings,
+  getUnregisteredAttributesError,
+  isAttributeInProjectScope,
   formatJsonMultilineObjects,
   parseLooseJSON,
   getTargetingProjectIds,
   getReviewSetting,
   killSwitchReviewScope,
+  type AttributeParts,
   type MergeResultChanges,
   type RequireRegisteredAttributesSettings,
 } from "shared/util";
@@ -591,51 +593,23 @@ export function useAttributeSchema(
   showArchived = false,
   projectFilter?: string | string[] | null,
 ) {
-  const attributeSchema = useOrgSettings().attributeSchema || [];
+  const settings = useOrgSettings();
+  const attributeSchema = settings.attributeSchema || [];
+  const match = getAttributeProjectMatch(settings);
 
   // Content-keyed — callers often build the projects array inline per render.
   const filterKey = Array.isArray(projectFilter)
     ? projectFilter.filter(Boolean).join("||")
     : (projectFilter ?? "");
   return useMemo(() => {
-    const filterProjects = new Set(filterKey ? filterKey.split("||") : []);
-    return attributeSchema.filter((attribute) => {
-      if (!showArchived && attribute.archived) return false;
-      return (
-        !filterProjects.size ||
-        !attribute.projects?.length ||
-        attribute.projects.some((p) => filterProjects.has(p))
-      );
-    });
-  }, [attributeSchema, showArchived, filterKey]);
-}
-
-// Shared formatter so the client-side pre-flight error matches the back-end
-// BadRequestError message byte-for-byte. Mirrors
-// `formatUnregisteredAttributesError` in back-end/src/services/attributes.ts.
-function formatUnregisteredAttributesError(
-  label: string,
-  buckets: { unknown: string[]; outOfProject: string[] },
-): string {
-  const parts: string[] = [];
-  if (buckets.unknown.length) {
-    const quoted = buckets.unknown.map((k) => `"${k}"`).join(", ");
-    parts.push(`Unknown attribute key(s) on ${label}: ${quoted}.`);
-  }
-  if (buckets.outOfProject.length) {
-    const quoted = buckets.outOfProject.map((k) => `"${k}"`).join(", ");
-    parts.push(
-      `Attribute key(s) are not part of this project's scope: ${quoted}.`,
+    const filterProjects = filterKey ? filterKey.split("||") : [];
+    return attributeSchema.filter(
+      (attribute) =>
+        (showArchived || !attribute.archived) &&
+        isAttributeInProjectScope(attribute.projects, filterProjects, match),
     );
-  }
-  return parts.join("\n");
+  }, [attributeSchema, showArchived, filterKey, match]);
 }
-
-type AttributeParts = {
-  hashAttribute?: string;
-  fallbackAttribute?: string;
-  condition?: string;
-};
 
 // Accepts either the raw org setting (legacy boolean | new object) or the
 // already-normalized RequireRegisteredAttributesSettings, so callers can
@@ -653,41 +627,21 @@ export function validateUnregisteredAttributes(
   options: {
     attributeSchema?: SDKAttributeSchema;
     requireRegisteredAttributes?: RawRequireRegistered;
+    matchAttributesToAllProjects?: boolean;
     project?: string | string[] | null;
   },
-  existingParts?: AttributeParts,
+  existing?: AttributeParts & { scopeProjects?: string[] | null },
 ): void {
-  const { isOn, requireProjectScoping } =
-    getRequireRegisteredAttributesSettings(options.requireRegisteredAttributes);
-  if (!isOn) return;
-
-  const changed = (field: keyof AttributeParts): boolean =>
-    !!parts[field] && (!existingParts || parts[field] !== existingParts[field]);
-
-  const keys: string[] = [];
-  if (changed("hashAttribute")) keys.push(parts.hashAttribute!);
-  if (changed("fallbackAttribute")) keys.push(parts.fallbackAttribute!);
-  if (changed("condition") && parts.condition !== "{}") {
-    try {
-      keys.push(...extractConditionAttributeKeys(JSON.parse(parts.condition!)));
-    } catch {
-      // Unparseable condition — `validateAndFixCondition` / `validateCondition`
-      // elsewhere will surface JSON errors.
-      return;
-    }
-  }
-  if (!keys.length) return;
-  // Only narrow by project when the org has opted into project-scope checks.
-  // Without this gate, a registered-but-out-of-project attribute would be
-  // surfaced as `outOfProject` even though the back-end would happily save it.
-  const buckets = categorizeUnregisteredAttributes(
-    keys,
-    options.attributeSchema,
-    requireProjectScoping ? (options.project ?? undefined) : undefined,
-  );
-  if (buckets.unknown.length || buckets.outOfProject.length) {
-    throw new Error(formatUnregisteredAttributesError(label, buckets));
-  }
+  const error = getUnregisteredAttributesError({
+    label,
+    parts,
+    existing,
+    attributeSchema: options.attributeSchema,
+    requireRegisteredAttributes: options.requireRegisteredAttributes,
+    projects: options.project ? [options.project].flat() : null,
+    match: getAttributeProjectMatch(options),
+  });
+  if (error) throw new Error(error);
 }
 
 export function validateFeatureRule(
@@ -697,9 +651,10 @@ export function validateFeatureRule(
   options: {
     attributeSchema?: SDKAttributeSchema;
     requireRegisteredAttributes?: RawRequireRegistered;
+    matchAttributesToAllProjects?: boolean;
     attributeProjects?: string[] | null;
   } = {},
-  existingRule?: FeatureRule,
+  existing?: { rule: FeatureRule; scopeProjects: string[] | null },
 ): null | FeatureRule {
   let hasChanges = false;
   const ruleCopy = cloneDeep(rule);
@@ -721,8 +676,8 @@ export function validateFeatureRule(
 
   // Opt-in client-side pre-flight — same rules as the back-end, same error
   // wording. Keeps the user from burning a round-trip on a typo. Only validates
-  // fields that changed from existingRule so pre-existing violations don't
-  // block unrelated edits.
+  // what changed from the existing rule so pre-existing violations don't block
+  // unrelated edits.
   validateUnregisteredAttributes(
     {
       hashAttribute: (ruleCopy as { hashAttribute?: string }).hashAttribute,
@@ -738,15 +693,14 @@ export function validateFeatureRule(
         feature.project,
       ),
     },
-    existingRule
-      ? {
-          hashAttribute: (existingRule as { hashAttribute?: string })
-            .hashAttribute,
-          fallbackAttribute: (existingRule as { fallbackAttribute?: string })
-            .fallbackAttribute,
-          condition: existingRule.condition,
-        }
-      : undefined,
+    existing && {
+      hashAttribute: (existing.rule as { hashAttribute?: string })
+        .hashAttribute,
+      fallbackAttribute: (existing.rule as { fallbackAttribute?: string })
+        .fallbackAttribute,
+      condition: existing.rule.condition,
+      scopeProjects: existing.scopeProjects,
+    },
   );
   if (rule.prerequisites) {
     if (rule.prerequisites.some((p) => !p.id)) {
@@ -1211,10 +1165,21 @@ export function getDefaultRuleValue({
   throw new Error("Unknown Rule Type: " + ruleType);
 }
 
+export function hasAtMostOneRow(
+  json: string,
+  attributes?: Map<string, AttributeData>,
+): boolean {
+  const conds = jsonToConds(json, attributes);
+  return conds !== null && conds.flat().length <= 1;
+}
+
 export function jsonToConds(
   json: string,
   attributes?: Map<string, AttributeData>,
-  isNested: boolean = false,
+  {
+    isNested = false,
+    mustRoundTrip = true,
+  }: { isNested?: boolean; mustRoundTrip?: boolean } = {},
 ): null | Condition[][] {
   if (!json || json === "{}") return [];
   // Advanced use case where we can't use the simple editor
@@ -1231,7 +1196,10 @@ export function jsonToConds(
 
       const ret: Condition[][] = [];
       for (const part of parsed["$or"]) {
-        const conds = jsonToConds(JSON.stringify(part), attributes, true);
+        const conds = jsonToConds(JSON.stringify(part), attributes, {
+          isNested: true,
+          mustRoundTrip,
+        });
 
         // If any of the sub conditions could not be parsed
         if (!conds) return null;
@@ -1243,6 +1211,45 @@ export function jsonToConds(
         ret.push(conds[0]);
       }
       return ret;
+    }
+
+    if ("$and" in parsed) {
+      const parts = parsed.$and;
+      if (
+        !Array.isArray(parts) ||
+        !parts.length ||
+        Object.keys(parsed).length > 1
+      ) {
+        return null;
+      }
+
+      const rows: Condition[] = [];
+      for (const part of parts) {
+        // The simple editor supports OR of AND groups, not nested expressions.
+        if (
+          !part ||
+          typeof part !== "object" ||
+          Array.isArray(part) ||
+          "$and" in part
+        ) {
+          return null;
+        }
+        const group = jsonToConds(JSON.stringify(part), attributes, {
+          isNested: true,
+          mustRoundTrip,
+        });
+        if (!group || group.length !== 1 || !group[0].length) return null;
+        rows.push(...group[0]);
+      }
+      // The editor would change this on save, e.g. by coercing operand types.
+      if (
+        mustRoundTrip &&
+        attributes &&
+        !isEqual(serializeAndGroup(rows, attributes), parsed)
+      ) {
+        return null;
+      }
+      return [rows];
     }
 
     const conds: Condition[] = [];
@@ -1480,100 +1487,113 @@ function parseValue(
   return value;
 }
 
+// Several editor operators write the same JSON key, e.g. $not.
+export function serializeOperator(
+  operator: string,
+  value: string,
+  datatype: AttributeData["datatype"] | undefined,
+): [string, unknown] {
+  switch (operator) {
+    case "$notRegex":
+      return ["$not", { $regex: value }];
+    case "$notRegexi":
+      return ["$not", { $regexi: value }];
+    case "$regexi":
+    case "$inGroup":
+    case "$notInGroup":
+      return [operator, value];
+    case "$exists":
+    case "$notExists":
+      return ["$exists", operator === "$exists"];
+    case "$true":
+    case "$false":
+      return ["$eq", operator === "$true"];
+    case "$includes":
+      return ["$elemMatch", { $eq: parseValue(value, datatype) }];
+    case "$notIncludes":
+      return ["$not", { $elemMatch: { $eq: parseValue(value, datatype) } }];
+    case "$empty":
+      return ["$size", 0];
+    case "$notEmpty":
+      return ["$size", { $gt: 0 }];
+    case "$in":
+    case "$nin":
+    case "$ini":
+    case "$nini":
+      return [
+        operator,
+        value === ""
+          ? []
+          : value.split(",").map((x) => parseValue(x.trim(), datatype)),
+      ];
+    default:
+      return [operator, parseValue(value, datatype)];
+  }
+}
+
+function serializeAndGroup(
+  rows: Condition[],
+  attributes: Map<string, AttributeData>,
+) {
+  const clauses: Record<string, unknown>[] = [];
+  const fields = new Map<string, Record<string, unknown>>();
+  const savedGroups: string[] = [];
+  const excludedGroupRows: string[][] = [];
+
+  function finishClause() {
+    const clause: Record<string, unknown> = {};
+    for (const [field, operators] of fields) {
+      clause[field] =
+        Object.keys(operators).length === 1 && "$eq" in operators
+          ? operators.$eq
+          : operators;
+    }
+    clauses.push(clause);
+    fields.clear();
+  }
+
+  for (const { field, operator, value } of rows) {
+    if (field === "$savedGroups" || field === "$notSavedGroups") {
+      const ids = value
+        .split(",")
+        .map((id) => id.trim())
+        .filter(Boolean);
+      if (!ids.length) continue;
+      if (field === "$savedGroups") savedGroups.push(...ids);
+      else excludedGroupRows.push(ids);
+      continue;
+    }
+
+    const [key, operand] = serializeOperator(
+      operator,
+      value,
+      attributes.get(field)?.datatype,
+    );
+    // Different operators on one field, e.g. a range, can share an object.
+    const existing = fields.get(field);
+    if (existing && Object.hasOwn(existing, key)) finishClause();
+    const operators = fields.get(field) ?? {};
+    operators[key] = operand;
+    fields.set(field, operators);
+  }
+  finishClause();
+
+  if (savedGroups.length) clauses[0].$savedGroups = savedGroups;
+  // One shared $not would turn NOT A AND NOT B into NOT (A AND B).
+  excludedGroupRows.forEach((ids, i) => {
+    clauses[i] ??= {};
+    clauses[i].$not = { $savedGroups: ids };
+  });
+  return clauses.length === 1 ? clauses[0] : { $and: clauses };
+}
+
 export function condToJson(
   conds: Condition[][],
   attributes: Map<string, AttributeData>,
 ) {
-  const or: unknown[] = [];
-  conds.forEach((cond) => {
-    const obj = {};
-    cond.forEach(({ field, operator, value }) => {
-      // Special handling for $savedGroups, $notSavedGroups since they're not real attributes
-      if (field === "$savedGroups" || field === "$notSavedGroups") {
-        const ids = value
-          .split(",")
-          .map((x) => x.trim())
-          .filter((x) => !!x);
-        if (!ids.length) return;
-
-        // $notSavedGroups is a shortcut for $not: { $savedGroups: [...] }
-        if (field === "$notSavedGroups") {
-          obj["$not"] = obj["$not"] || {};
-          obj["$not"]["$savedGroups"] = obj["$not"]["$savedGroups"] || [];
-          obj["$not"]["$savedGroups"] = obj["$not"]["$savedGroups"].concat(ids);
-        } else {
-          // field === "$savedGroups"
-          obj["$savedGroups"] = obj["$savedGroups"] || [];
-          obj["$savedGroups"] = obj["$savedGroups"].concat(ids);
-        }
-        return;
-      }
-
-      obj[field] = obj[field] || {};
-      if (operator === "$notRegex") {
-        obj[field]["$not"] = { $regex: value };
-      } else if (operator === "$notRegexi") {
-        obj[field]["$not"] = { $regexi: value };
-      } else if (operator === "$regexi") {
-        obj[field]["$regexi"] = value;
-      } else if (operator === "$notExists") {
-        obj[field]["$exists"] = false;
-      } else if (operator === "$exists") {
-        obj[field]["$exists"] = true;
-      } else if (operator === "$true") {
-        obj[field]["$eq"] = true;
-      } else if (operator === "$false") {
-        obj[field]["$eq"] = false;
-      } else if (operator === "$includes") {
-        obj[field]["$elemMatch"] = {
-          $eq: parseValue(value, attributes.get(field)?.datatype),
-        };
-      } else if (operator === "$notIncludes") {
-        obj[field]["$not"] = {
-          $elemMatch: {
-            $eq: parseValue(value, attributes.get(field)?.datatype),
-          },
-        };
-      } else if (operator === "$empty") {
-        obj[field]["$size"] = 0;
-      } else if (operator === "$notEmpty") {
-        obj[field]["$size"] = { $gt: 0 };
-      } else if (
-        operator === "$in" ||
-        operator === "$nin" ||
-        operator === "$ini" ||
-        operator === "$nini"
-      ) {
-        // Allow for the empty list
-        if (value === "") {
-          obj[field][operator] = [];
-        } else {
-          obj[field][operator] = value
-            .split(",")
-            .map((x) => x.trim())
-            .map((x) => parseValue(x, attributes.get(field)?.datatype));
-        }
-      } else if (operator === "$inGroup" || operator === "$notInGroup") {
-        obj[field][operator] = value;
-      } else {
-        obj[field][operator] = parseValue(
-          value,
-          attributes.get(field)?.datatype,
-        );
-      }
-    });
-
-    // Simplify {$eg: ""} rules
-    Object.keys(obj).forEach((key) => {
-      if (Object.keys(obj[key]).length === 1 && "$eq" in obj[key]) {
-        obj[key] = obj[key]["$eq"];
-      }
-    });
-
-    if (Object.keys(obj).length) {
-      or.push(obj);
-    }
-  });
+  const or = conds
+    .map((group) => serializeAndGroup(group, attributes))
+    .filter((group) => Object.keys(group).length);
 
   // No conditions
   if (!or.length) return "{}";

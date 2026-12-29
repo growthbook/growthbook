@@ -11,8 +11,11 @@ import {
 } from "shared/enterprise";
 import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
+import { BadRequestError } from "back-end/src/util/errors";
+import { displayEntityName } from "back-end/src/revisions/entityNames";
 import { getAdapter } from "back-end/src/revisions/index";
 import { advanceAuthorityOnRow } from "back-end/src/revisions/revisionAuthority";
+import { verifyRevertedFrom } from "back-end/src/revisions/revertPurity";
 import type { EntityRevisionAdapter } from "back-end/src/revisions/EntityRevisionAdapter";
 
 // Apply a set of JSON Patch ops to a snapshot, returning a new object.
@@ -31,6 +34,21 @@ export function applyPatchToSnapshot<T extends object>(
   if (ops.length === 0) return snapshot;
   return applyPatch(cloneDeep(snapshot), ops as Operation[], false, true)
     .newDocument as T;
+}
+
+// Another draft's "lock other drafts" schedule holds back direct landings from
+// anyone who can't bypass approval.
+export async function assertNoLockingScheduledDraft(
+  context: ReqContext | ApiReqContext,
+  target: Pick<Revision["target"], "type" | "id">,
+): Promise<void> {
+  if (
+    await context.models.revisions.hasPublishLockingScheduledSibling(target, "")
+  ) {
+    throw new BadRequestError(
+      `Another draft of this ${displayEntityName(target.type)} has a scheduled publish that locks other drafts. Cancel that schedule to publish this change.`,
+    );
+  }
 }
 
 // Ensure a "live" merged revision exists representing the entity's current state.
@@ -212,7 +230,8 @@ function upsertByPath(
  * @property forceCreate    If true, always create a new revision (don't update existing)
  * @property title          Optional title for the revision
  * @property comment        Optional free-form comment captured at draft creation
- * @property revertedFrom   Optional ID of the revision this is reverting
+ * @property revertedFrom   Optional ID of the revision this is reverting; dropped
+ *                          unless it is a merged revision of this entity
  * @property revisionId     Optional specific revision ID to update (instead of finding by author)
  */
 // A deriver recomputes the patch from the row being written, so a CAS retry
@@ -383,7 +402,11 @@ export async function createOrUpdateRevision(
         : proposedChanges,
     title,
     comment,
-    revertedFrom,
+    revertedFrom: await verifyRevertedFrom(context, {
+      revertedFrom,
+      entityType,
+      entityId: entity.id,
+    }),
   });
 }
 

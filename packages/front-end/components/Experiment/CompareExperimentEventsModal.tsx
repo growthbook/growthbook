@@ -131,6 +131,7 @@ const PHASE_SUB_KEYS: Record<
   name: "phase-info",
   reason: "phase-info",
   lookbackStartDate: "phase-info",
+  customFields: "phase-info",
   // false = excluded from rendered sections; shown only in the companion raw diff
   banditEvents: false,
 };

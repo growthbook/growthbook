@@ -1,6 +1,7 @@
 export * from "./reviewCycle";
 export * from "../revisions";
 export * from "./license-consts";
+export * from "./billing-address";
 export * from "./adminOrganizations";
 export * from "./pricing-limits";
 export * from "./entitlements";

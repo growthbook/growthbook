@@ -11,6 +11,7 @@ import type {
   ProductAnalyticsDimension,
 } from "shared/validators";
 import {
+  checkSavedPopulation,
   getChosenUnits,
   getExplorationPopulationViolations,
   getMetricIdentifierTypes,
@@ -20,9 +21,12 @@ import {
   isPopulationEligible,
   metricSupportsUnitSelection,
   parseMetricExplorationPopulation,
-  resolveSavedPopulation,
 } from "shared/enterprise";
-import type { PopulationRuleFactTable } from "shared/populations";
+import {
+  getPopulationRequiredFactTableId,
+  type PopulationRuleDatasource,
+  type PopulationRuleFactTable,
+} from "shared/populations";
 import {
   type ExperimentAssignment,
   findExperimentExposureQuery,
@@ -249,30 +253,23 @@ export function getExperimentIdentifierTypes(
   return query ? getExposureQueryIdentifierTypes(query) : [];
 }
 
-/**
- * Whether an experiment's users can be a metric chart's population: it reads
- * from the chart's Data Source, has run, and its assignment query has one of
- * the identifier types the chart can count by. `units` is null before any
- * metric is chosen, when the experiment picked supplies the identifier type.
- */
-export function experimentFitsPopulationChart(
+// Empty for an experiment that can't be a population here. Null `units` allow any identifier type.
+export function getExperimentPopulationUnits(
   experiment: ExperimentAssignment & {
     datasource: string;
     phases: unknown[];
   },
-  chart: {
+  countedOn: {
     datasourceId: string;
     datasource: Pick<DataSourceInterfaceWithParams, "settings"> | null;
     units: string[] | null;
   },
-): boolean {
-  if (experiment.datasource !== chart.datasourceId) return false;
-  if (!experiment.phases.length) return false;
-  const types = getExperimentIdentifierTypes(experiment, chart.datasource);
-  const units = chart.units;
-  return units === null
-    ? types.length > 0
-    : types.some((type) => units.includes(type));
+): string[] {
+  if (experiment.datasource !== countedOn.datasourceId) return [];
+  if (!experiment.phases.length) return [];
+  const types = getExperimentIdentifierTypes(experiment, countedOn.datasource);
+  const { units } = countedOn;
+  return units === null ? types : types.filter((type) => units.includes(type));
 }
 
 /**
@@ -298,14 +295,12 @@ export function getMetricChartExperimentPopulationViolations({
   unit,
   values,
   dimensions,
-  datasource,
   getFactMetricById,
   factTables,
 }: {
   unit: string;
   values: MetricDataset["values"];
   dimensions: ProductAnalyticsDimension[];
-  datasource: string;
   getFactMetricById: (id: string) => FactMetricInterface | null;
   factTables: PopulationRuleFactTable[];
 }): string[] {
@@ -317,11 +312,12 @@ export function getMetricChartExperimentPopulationViolations({
     if (metric) metricMap.set(metric.id, metric);
   }
   return getExplorationPopulationViolations({
-    population: { unit, source: { type: "experimentExposure" } },
+    unit,
+    factTableStep: null,
+    isSaved: false,
     // Metrics that haven't loaded yet aren't known to be missing.
     values: chosenValues.filter((value) => metricMap.has(value.metricId)),
     dimensions,
-    datasource,
     metricMap,
     factTableMap: new Map(factTables.map((table) => [table.id, table])),
   });
@@ -329,7 +325,7 @@ export function getMetricChartExperimentPopulationViolations({
 
 /**
  * Whether a saved Population can be offered for a metric chart: it's in the
- * current Project, the query would accept it (`resolveSavedPopulation`: the
+ * current Project, the query would accept it (`checkSavedPopulation`: the
  * chart's Data Source, a single step, the chart's identifier type, or any
  * when none is chosen yet), and its step reads from the metrics' shared Fact
  * Table. Before any metric is chosen (`anyFactTable`), every Fact Table fits.
@@ -354,15 +350,17 @@ export function populationFitsMetricChart(
   }
   const units = chart.unit ? [chart.unit] : candidate.userIdTypes;
   return units.some((unit) => {
-    const resolved = resolveSavedPopulation({
-      population: { unit },
+    const checked = checkSavedPopulation({
       savedPopulation: candidate,
+      unit,
       datasource: chart.datasource,
     });
+    if (!checked.ok) return false;
+    const requiredFactTableId = getPopulationRequiredFactTableId(checked.step);
     return (
-      resolved.ok &&
-      (chart.anyFactTable ||
-        resolved.population.source.factTableId === chart.factTableId)
+      chart.anyFactTable ||
+      requiredFactTableId === null ||
+      requiredFactTableId === chart.factTableId
     );
   });
 }
@@ -388,7 +386,7 @@ export function getMetricChartPopulationViolations({
   > | null;
   values: MetricDataset["values"];
   dimensions: ProductAnalyticsDimension[];
-  datasource: string;
+  datasource: PopulationRuleDatasource;
   getFactMetricById: (id: string) => FactMetricInterface | null;
   factTables: PopulationRuleFactTable[];
 }): string[] {

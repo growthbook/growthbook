@@ -1,0 +1,242 @@
+import { DimensionInterface } from "shared/types/dimension";
+import { DataSourceSettings, ExposureQuery } from "shared/types/datasource";
+import {
+  countDimensionLevels,
+  getColumnsWithValues,
+  getExperimentDimensionKey,
+  getListedDimensionsWithValues,
+  getOverBudgetColumns,
+  getPrecomputedExposureDimensionKeys,
+  getPostStratificationList,
+  syncExposureDimensionSettingsWithSavedValues,
+  trimPrecomputedDimensionsToMaxCells,
+} from "shared/experiments";
+import { getExposureQueryIdentifierTypes } from "shared/util";
+
+export type DimensionConfigRow = {
+  // Dimension key for Exposure Dimensions, dimension id for SQL Dimensions
+  dimension: string;
+  name: string;
+  type: "exposure" | "sql";
+  // Assignment queries that have the column; empty for SQL Dimensions
+  exposureQueryIds: string[];
+  identifierTypes: string[];
+  precompute: boolean;
+  // Assignment queries that experiments post-stratify by the column: listed,
+  // with values and within the cell budget
+  postStratifiedExposureQueryIds: string[];
+  // Assignment queries whose post-stratification list includes the flagged
+  // column but can't fit it in the cell budget
+  overBudgetExposureQueryIds: string[];
+};
+
+export type PostStratificationBudgetRow = {
+  dimension: string;
+  column: string;
+  values: number;
+  cumulativeCells: number;
+  fits: boolean;
+};
+
+export function getPostStratificationBudget(
+  exposureQuery: ExposureQuery,
+  list: string[],
+  nVariations: number,
+): { rows: PostStratificationBudgetRow[]; cells: number } {
+  const listed = getListedDimensionsWithValues(exposureQuery, list);
+  const fits = new Set(
+    trimPrecomputedDimensionsToMaxCells(listed, nVariations).map((d) => d.id),
+  );
+  const rows = listed.map((d, i) => ({
+    dimension: getExperimentDimensionKey(d.id),
+    column: d.id,
+    values: d.specifiedSlices.length,
+    cumulativeCells: countDimensionLevels(listed.slice(0, i + 1), nVariations),
+    fits: fits.has(d.id),
+  }));
+  return { rows, cells: rows.at(-1)?.cumulativeCells ?? nVariations };
+}
+
+// The post-stratification list once a query's values are saved
+export function getListAfterValuesSave({
+  settings,
+  previous,
+  updated,
+  editedList,
+}: {
+  settings: DataSourceSettings;
+  previous: ExposureQuery;
+  updated: ExposureQuery;
+  editedList: string[] | null;
+}): string[] {
+  const confirmed = !!settings.exposureDimensionSettingsConfirmed;
+  if (!confirmed && !editedList) {
+    return getPostStratificationList(settings, updated);
+  }
+  const query = editedList
+    ? { ...updated, postStratificationDimensions: editedList }
+    : updated;
+  const { postStratificationDimensions } =
+    syncExposureDimensionSettingsWithSavedValues({
+      // Derived flags are off for columns without values, but nobody chose that
+      settings: confirmed ? settings : {},
+      previous,
+      updated: query,
+    });
+  return getPostStratificationList(
+    { exposureDimensionSettingsConfirmed: true },
+    { ...query, postStratificationDimensions },
+  );
+}
+
+// Expects settings as returned by the API, where unconfirmed settings are
+// already derived.
+export function getDimensionConfigRows({
+  settings,
+  dimensions,
+}: {
+  settings: DataSourceSettings;
+  dimensions: Pick<
+    DimensionInterface,
+    "id" | "name" | "userIdType" | "precompute"
+  >[];
+}): DimensionConfigRow[] {
+  const exposureQueries = settings.queries?.exposure ?? [];
+  const flags = new Set(getPrecomputedExposureDimensionKeys(settings));
+  const overBudget = new Map(
+    exposureQueries.map((q) => [q.id, getOverBudgetColumns(q)]),
+  );
+  const columns = [
+    ...new Set(exposureQueries.flatMap((q) => q.dimensions ?? [])),
+  ];
+
+  const columnRows = columns.map((column): DimensionConfigRow => {
+    const dimension = getExperimentDimensionKey(column);
+    const queries = exposureQueries.filter((q) =>
+      (q.dimensions ?? []).includes(column),
+    );
+    const precompute = flags.has(dimension);
+    const listed = queries.filter((q) =>
+      q.postStratificationDimensions?.includes(dimension),
+    );
+    const overBudgetExposureQueryIds = precompute
+      ? queries
+          .filter((q) => overBudget.get(q.id)?.has(column))
+          .map((q) => q.id)
+      : [];
+    return {
+      dimension,
+      name: column,
+      type: "exposure",
+      exposureQueryIds: queries.map((q) => q.id),
+      identifierTypes: [
+        ...new Set(queries.flatMap(getExposureQueryIdentifierTypes)),
+      ],
+      precompute,
+      postStratifiedExposureQueryIds: listed
+        .filter(
+          (q) =>
+            getColumnsWithValues(q).has(column) &&
+            !overBudget.get(q.id)?.has(column),
+        )
+        .map((q) => q.id),
+      overBudgetExposureQueryIds,
+    };
+  });
+
+  const sqlRows = dimensions.map(
+    (d): DimensionConfigRow => ({
+      dimension: d.id,
+      name: d.name,
+      type: "sql",
+      exposureQueryIds: [],
+      identifierTypes: [d.userIdType],
+      precompute: !!d.precompute,
+      postStratifiedExposureQueryIds: [],
+      overBudgetExposureQueryIds: [],
+    }),
+  );
+
+  return [...columnRows, ...sqlRows];
+}
+
+// On incremental refresh, these dimensions each run a warehouse query of their own
+export function getSeparateExposureQueryIds(
+  row: DimensionConfigRow,
+  settings: DataSourceSettings,
+): string[] {
+  if (row.type !== "exposure" || !row.precompute) return [];
+  return getPrecomputeCoverage({
+    row,
+    settings,
+    hasIncrementalRefresh: true,
+  }).precomputed.filter(
+    (id) => !row.postStratifiedExposureQueryIds.includes(id),
+  );
+}
+
+export function addsSeparateQueries(
+  before: DataSourceSettings,
+  after: DataSourceSettings,
+): boolean {
+  const current = new Map(
+    getDimensionConfigRows({ settings: before, dimensions: [] }).map((row) => [
+      row.dimension,
+      getSeparateExposureQueryIds(row, before),
+    ]),
+  );
+  return getDimensionConfigRows({ settings: after, dimensions: [] }).some(
+    (row) =>
+      getSeparateExposureQueryIds(row, after).some(
+        (id) => !current.get(row.dimension)?.includes(id),
+      ),
+  );
+}
+
+export type PrecomputeCoverage = {
+  precomputed: string[];
+  withoutValues: string[];
+  overBudget: string[];
+  notPostStratified: string[];
+};
+
+// Which assignment queries pre-compute a flagged column, as experiment updates
+// plan it. Only confirmed settings on incremental refresh queue columns
+// outside the post-stratification list; otherwise a query pre-computes the
+// column only by post-stratifying it within the cell budget.
+export function getPrecomputeCoverage({
+  row,
+  settings,
+  hasIncrementalRefresh,
+}: {
+  row: DimensionConfigRow;
+  settings: DataSourceSettings;
+  hasIncrementalRefresh: boolean;
+}): PrecomputeCoverage {
+  const coverage: PrecomputeCoverage = {
+    precomputed: [],
+    withoutValues: [],
+    overBudget: [],
+    notPostStratified: [],
+  };
+  const confirmed = !!settings.exposureDimensionSettingsConfirmed;
+  (settings.queries?.exposure ?? [])
+    .filter((q) => row.exposureQueryIds.includes(q.id))
+    .forEach((q) => {
+      if (confirmed && hasIncrementalRefresh) {
+        coverage.precomputed.push(q.id);
+      } else if (!getColumnsWithValues(q).has(row.name)) {
+        coverage.withoutValues.push(q.id);
+      } else if (row.overBudgetExposureQueryIds.includes(q.id)) {
+        coverage.overBudget.push(q.id);
+      } else if (!q.postStratificationDimensions?.includes(row.dimension)) {
+        // Derived lists leave out only the columns that don't fit
+        (confirmed ? coverage.notPostStratified : coverage.overBudget).push(
+          q.id,
+        );
+      } else {
+        coverage.precomputed.push(q.id);
+      }
+    });
+  return coverage;
+}

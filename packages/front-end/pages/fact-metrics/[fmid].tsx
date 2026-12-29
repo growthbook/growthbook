@@ -47,9 +47,8 @@ import {
   REST_API_ONLY_EDIT_MESSAGE,
 } from "@/services/factMetrics";
 import {
-  PREVIEW_RAIL_WIDTH,
+  PREVIEW_RAIL,
   PREVIEW_RAIL_MIN_CONTENT_WIDTH_PX,
-  PREVIEW_RAIL_NARROW_BREAKPOINT_PX,
 } from "@/components/FactTables/MetricEditor/PreviewPanel";
 import MetricDetailsRail from "@/components/FactTables/MetricEditor/MetricDetailsRail";
 import { ReplacedByCallout } from "@/components/Metrics/MetricReplacement";
@@ -108,9 +107,7 @@ export default function FactMetricPage() {
     tab === "experiments" || tab === "bandits" ? tab : "overview";
   const preview = useDetailsPanel({
     openKey: "factMetricPreviewOpen",
-    widthKey: "factMetricPreviewWidth",
-    defaultWidth: PREVIEW_RAIL_WIDTH,
-    narrowBreakpointPx: PREVIEW_RAIL_NARROW_BREAKPOINT_PX,
+    ...PREVIEW_RAIL,
     tab: activeTab,
     homeTab: "overview",
   });
@@ -450,7 +447,9 @@ export default function FactMetricPage() {
           </>
         }
         detailsOpen={preview.open}
-        setDetailsOpen={activeTab === "overview" ? preview.toggle : null}
+        setDetailsOpen={
+          activeTab === "overview" && !preview.pinned ? preview.toggle : null
+        }
         panelName="preview"
       />
 

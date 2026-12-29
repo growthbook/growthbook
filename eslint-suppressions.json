@@ -1288,14 +1288,6 @@
       "count": 1
     }
   },
-  "packages/front-end/components/Holdout/EditHoldoutTargetingModal.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "packages/front-end/components/Holdout/HoldoutSelect.tsx": {
     "no-restricted-imports": {
       "count": 1
@@ -1306,7 +1298,7 @@
   },
   "packages/front-end/components/Holdout/NewHoldoutForm.tsx": {
     "no-restricted-syntax": {
-      "count": 6
+      "count": 5
     },
     "react-hooks/incompatible-library": {
       "count": 1

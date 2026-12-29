@@ -1,11 +1,18 @@
 import type {
   ApiPopulation,
+  SavedExperimentExposurePopulationStep,
   ExplorationConfig,
   PopulationExplorationConfig,
+  FactTablePopulationStep,
   PopulationStep,
   ProductAnalyticsExploration,
 } from "shared/validators";
 import type { FactTableDefinition, RowFilter } from "shared/types/fact-table";
+import {
+  getSinglePopulationStep,
+  hasPopulationSourceType,
+} from "shared/populations";
+import { DELETED_PHASE } from "shared/experiments";
 import { getRowFilterDescription } from "@/components/FactTables/rowFilterUtils";
 import { getDailyBuckets } from "@/components/QueryPreview/activityChart";
 
@@ -22,16 +29,91 @@ function getColumnDisplayName(
   );
 }
 
-// Returns text and link segments, e.g. "Has Events matching country = US".
+export type PopulationSourceType = PopulationStep["source"]["type"];
+
+export const POPULATION_SOURCE_LABELS: Record<PopulationSourceType, string> = {
+  factTable: "Fact table",
+  experimentExposure: "Experiment",
+};
+
+/** Null for a Population that isn't a single step. */
+export function getPopulationSourceLabel(
+  population: Pick<ApiPopulation, "steps">,
+): string | null {
+  const step = getSinglePopulationStep(population);
+  return step ? POPULATION_SOURCE_LABELS[step.source.type] : null;
+}
+
+export function formatPhaseName(
+  phase: { name?: string } | undefined,
+  index: number,
+): string {
+  return phase?.name
+    ? `Phase ${index + 1}: ${phase.name}`
+    : `Phase ${index + 1}`;
+}
+
+export type DescribedExperiment = {
+  name: string;
+  phases: { name?: string }[];
+  variations: { id: string; name: string }[];
+};
+
+// A null fact table or experiment is missing or still loading, so the step names it by id.
 export function describePopulationStep({
   step,
   identifierTypes,
   factTable,
+  experiment,
 }: {
   step: PopulationStep;
   identifierTypes: string[];
   factTable: FactTableDefinition | null;
+  experiment: DescribedExperiment | null;
 }): PopulationStepDescriptionSegment[] {
+  return hasPopulationSourceType(step, "experimentExposure")
+    ? describeExperimentExposureStep(step, experiment)
+    : describeFactTableStep(step, identifierTypes, factTable);
+}
+
+function describeExperimentExposureStep(
+  step: SavedExperimentExposurePopulationStep,
+  experiment: DescribedExperiment | null,
+): PopulationStepDescriptionSegment[] {
+  const { experimentId } = step.source;
+  const experimentSegment: PopulationStepDescriptionSegment = experiment
+    ? { label: experiment.name, href: `/experiment/${experimentId}` }
+    : experimentId;
+
+  const { phase } = step;
+  const phaseDescription =
+    phase === undefined
+      ? " in its latest phase"
+      : phase === DELETED_PHASE
+        ? " in a deleted phase"
+        : !experiment
+          ? ""
+          : ` in ${formatPhaseName(experiment.phases[phase], phase)}`;
+
+  const variationNames = (step.variationIds ?? []).map(
+    (id) => experiment?.variations.find((v) => v.id === id)?.name || id,
+  );
+  const variationsDescription = variationNames.length
+    ? `, ${variationNames.length === 1 ? "variation" : "variations"} ${variationNames.join(", ")}`
+    : "";
+
+  return [
+    "Exposed to ",
+    experimentSegment,
+    `${phaseDescription}${variationsDescription}`,
+  ].filter((segment) => segment !== "");
+}
+
+function describeFactTableStep(
+  step: FactTablePopulationStep,
+  identifierTypes: string[],
+  factTable: FactTableDefinition | null,
+): PopulationStepDescriptionSegment[] {
   const { rowFilters, aggregateFilter, aggregateFilterColumn } = step;
 
   const filtersDescriptions: string[] = [];
@@ -81,18 +163,7 @@ export function getPopulationPreviewConfig(
     dimensions: [
       { dimensionType: "date", column: "date", dateGranularity: "day" },
     ],
-    dataset: {
-      type: "population",
-      values: population.steps.map((step) => ({
-        type: "population",
-        name: "Members",
-        unit,
-        source: step.source,
-        rowFilters: step.rowFilters,
-        aggregateFilter: step.aggregateFilter,
-        aggregateFilterColumn: step.aggregateFilterColumn,
-      })),
-    },
+    dataset: { type: "population", unit, steps: population.steps },
   };
 }
 
@@ -118,43 +189,101 @@ export function getPopulationMemberCounts(
   };
 }
 
-export type PopulationFormValues = {
-  name: string;
-  description: string;
+export type FactTableSourceDraft = {
   datasource: string;
-  userIdTypes: string[];
   factTableId: string;
   rowFilters: RowFilter[];
   aggregateFilterColumn: string;
   aggregateFilter: string;
 };
 
-// The MVP edits a single step, so the form flattens it into top-level fields.
-export function toFormValues(
-  existing: ApiPopulation | null,
-  defaultDatasource: string,
-): PopulationFormValues {
-  const step = existing?.steps[0];
+export function getEmptyFactTableSourceDraft(
+  datasource: string,
+): FactTableSourceDraft {
   return {
-    name: existing?.name ?? "",
-    description: existing?.description ?? "",
-    datasource: existing?.datasource ?? defaultDatasource,
-    userIdTypes: existing?.userIdTypes ?? [],
-    factTableId: step?.source.factTableId ?? "",
-    rowFilters: step?.rowFilters ?? [],
-    aggregateFilterColumn: step?.aggregateFilterColumn ?? "",
-    aggregateFilter: step?.aggregateFilter ?? "",
+    datasource,
+    factTableId: "",
+    rowFilters: [],
+    aggregateFilterColumn: "",
+    aggregateFilter: "",
   };
 }
 
-export function toStep(values: PopulationFormValues): PopulationStep {
-  const hasThreshold = values.aggregateFilter.trim() !== "";
+/** A definition for each source type, so switching between them loses nothing. */
+export type PopulationSourceDrafts = {
+  factTable: FactTableSourceDraft;
+  experimentExposure: SavedExperimentExposurePopulationStep;
+};
+
+export type PopulationFormValues = {
+  name: string;
+  description: string;
+  /** Each source keeps its own, so choosing them for one changes nothing in the other. */
+  userIdTypes: Record<PopulationSourceType, string[]>;
+  /** Which of `sources` is the Population's step. */
+  sourceType: PopulationSourceType;
+  sources: PopulationSourceDrafts;
+};
+
+// The MVP edits a single step.
+export function toFormValues(
+  existing: ApiPopulation | null,
+  /** What a new Population starts with. */
+  defaults: { datasource: string; sourceType: PopulationSourceType },
+): PopulationFormValues {
+  const firstStep = existing?.steps[0];
+  const savedIdTypes = existing?.userIdTypes ?? [];
+  const factTableStep =
+    firstStep && hasPopulationSourceType(firstStep, "factTable")
+      ? firstStep
+      : undefined;
+  const experimentStep =
+    firstStep && hasPopulationSourceType(firstStep, "experimentExposure")
+      ? firstStep
+      : undefined;
   return {
-    source: { type: "factTable", factTableId: values.factTableId },
-    rowFilters: values.rowFilters,
+    name: existing?.name ?? "",
+    description: existing?.description ?? "",
+    userIdTypes: {
+      factTable: factTableStep ? savedIdTypes : [],
+      experimentExposure: experimentStep ? savedIdTypes : [],
+    },
+    sourceType: firstStep?.source.type ?? defaults.sourceType,
+    sources: {
+      factTable: {
+        datasource: existing?.datasource ?? defaults.datasource,
+        factTableId: factTableStep?.source.factTableId ?? "",
+        rowFilters: factTableStep?.rowFilters ?? [],
+        aggregateFilterColumn: factTableStep?.aggregateFilterColumn ?? "",
+        aggregateFilter: factTableStep?.aggregateFilter ?? "",
+      },
+      experimentExposure: experimentStep ?? {
+        source: { type: "experimentExposure", experimentId: "" },
+      },
+    },
+  };
+}
+
+// A newly chosen fact table or experiment starts with its first identifier
+// type when it supports none of the ones selected.
+export function keepSupportedIdTypes(
+  userIdTypes: string[],
+  supportedIdTypes: string[],
+): string[] {
+  const kept = userIdTypes.filter((t) => supportedIdTypes.includes(t));
+  return kept.length ? kept : supportedIdTypes.slice(0, 1);
+}
+
+export function toFactTableStep(
+  draft: FactTableSourceDraft,
+): FactTablePopulationStep {
+  const hasThreshold = draft.aggregateFilter.trim() !== "";
+  return {
+    source: { type: "factTable", factTableId: draft.factTableId },
+    rowFilters: draft.rowFilters,
     ...(hasThreshold && {
-      aggregateFilter: values.aggregateFilter.trim(),
-      aggregateFilterColumn: values.aggregateFilterColumn || "$$count",
+      aggregateFilter: draft.aggregateFilter.trim(),
+      aggregateFilterColumn: draft.aggregateFilterColumn || "$$count",
     }),
   };
 }
