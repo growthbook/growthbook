@@ -19,7 +19,7 @@
   display: flex;
   align-self: center;
   // A margin, so clicks beside the switch land on the button.
-  margin-left: 10px;
+  margin-left: var(--space-3);
 }
 
 .trigger {
@@ -91,13 +91,13 @@
   gap: var(--space-2);
   min-width: 0;
   min-height: 34px;
-  padding-inline: var(--space-2) 10px;
+  padding-inline: var(--space-2) var(--space-3);
 }
 
 // With no switch ahead of it, it starts at the card's own padding.
 .trigger:only-child > .summary {
   grid-column: 1 / -1;
-  padding-left: 10px;
+  padding-left: var(--space-3);
 }
 
 .name {
@@ -122,7 +122,7 @@
   display: flex;
   align-items: center;
   flex-shrink: 0;
-  gap: 6px;
+  gap: var(--space-1);
   max-width: 60%;
   white-space: nowrap;
 }

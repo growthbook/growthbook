@@ -166,9 +166,8 @@ export default function PrerequisiteFeatureSelector({
                     flexShrink={foundOption.configBackingKey ? "1" : "0"}
                     minWidth="0"
                     overflow="hidden"
-                    style={{ fontSize: 11 }}
                   >
-                    <Text size="inherit" color="text-low">
+                    <Text size="sm" color="text-low">
                       <FeatureValueTypeDisplay
                         valueType={foundOption.valueType}
                         configBackingKey={foundOption.configBackingKey}

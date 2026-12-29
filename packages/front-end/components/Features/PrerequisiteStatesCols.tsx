@@ -8,6 +8,7 @@ import { featureStatusColors } from "./featureStatusColors";
 import EnvironmentStateLabel from "./EnvironmentStateLabel";
 import StateIcon from "./StateIcon";
 import StateTooltip from "./StateTooltip";
+import styles from "./StateTooltip.module.scss";
 
 function EvaluatedValue({ value }: { value: boolean | null }) {
   if (value !== null) {
@@ -117,7 +118,7 @@ function MoreEnvironments({
         </Flex>
       }
     >
-      <Box tabIndex={0} flexShrink="0" style={{ outlineOffset: 2 }}>
+      <Box tabIndex={0} flexShrink="0" className={styles.trigger}>
         <Text color="text-low">+ {envs.length} more</Text>
       </Box>
     </StateTooltip>

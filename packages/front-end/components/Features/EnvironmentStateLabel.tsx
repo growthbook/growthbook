@@ -3,6 +3,7 @@ import { Box, Flex } from "@radix-ui/themes";
 import Text from "@/ui/Text";
 import { useIsOverflowingX } from "@/hooks/useIsOverflowing";
 import StateTooltip from "./StateTooltip";
+import styles from "./StateTooltip.module.scss";
 
 export default function EnvironmentStateLabel({
   env,
@@ -38,7 +39,7 @@ export default function EnvironmentStateLabel({
         display="inline-flex"
         maxWidth="100%"
         tabIndex={0}
-        style={{ outlineOffset: 2 }}
+        className={styles.trigger}
       >
         <Flex flexShrink="0">{icon}</Flex>
         <Box ref={ref} className="text-ellipsis" minWidth="0">

@@ -106,6 +106,21 @@ export default function ButtonStories() {
         <Button size={size}>Update</Button>
       </Flex>
 
+      <b>Opaque, over other content</b>
+      <Flex
+        className="my-3"
+        p="3"
+        width="fit-content"
+        style={{
+          background:
+            "repeating-linear-gradient(45deg, var(--gray-a3) 0 8px, var(--gray-a5) 8px 16px)",
+        }}
+      >
+        <Button size={size} variant="outline" opaque>
+          Add rule
+        </Button>
+      </Flex>
+
       <b>LinkButton</b>
       <Flex direction="row" gap="3" className="my-3">
         <LinkButton size={size} variant="ghost" href="https://growthbook.io">

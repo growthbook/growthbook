@@ -272,13 +272,12 @@ export default function ValueDisplay({
   if (type === "boolean") {
     const on = !(value === "false" || value === "null" || !value);
     return (
-      <span
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          gap: size === "sm" ? 4 : 6,
-          whiteSpace: "nowrap",
-        }}
+      <Flex
+        as="span"
+        display="inline-flex"
+        align="center"
+        gap="1"
+        wrap="nowrap"
       >
         <BooleanDot fill={split ? "split" : on ? "on" : "off"} size={size} />
         <span
@@ -292,7 +291,7 @@ export default function ValueDisplay({
             {on ? "true" : "false"}
           </Text>
         </span>
-      </span>
+      </Flex>
     );
   }
 

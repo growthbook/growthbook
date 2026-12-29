@@ -26,19 +26,13 @@
   height: var(--space-5);
 }
 
-// Doubled to outrank the outline button's own background.
-.button.button {
+.button {
   position: absolute;
   top: 0;
   right: var(--space-3);
-  background-color: var(--color-panel-solid);
   opacity: 0;
   transform: translateY(-50%);
   transition: opacity 0.15s;
-
-  &:hover {
-    background-image: linear-gradient(var(--accent-a2), var(--accent-a2));
-  }
 }
 
 .gap:hover .button,
@@ -65,7 +59,7 @@
     height: calc(var(--space-5) + #{$extra-room} - 2px);
   }
 
-  .button.button {
+  .button {
     top: 50%;
     right: 0;
     opacity: 1;

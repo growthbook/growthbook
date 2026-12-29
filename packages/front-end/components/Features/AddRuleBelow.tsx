@@ -22,6 +22,7 @@ export default function AddRuleBelow({
     <div className={styles.gap}>
       <Button
         variant="outline"
+        opaque
         size="sm"
         className={styles.button}
         icon={<PiPlusBold />}
