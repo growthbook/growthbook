@@ -8,10 +8,13 @@ export default function EnvironmentStateLabel({
   env,
   icon,
   tooltip,
+  light = false,
 }: {
   env: string;
   icon: ReactNode;
   tooltip: ReactNode;
+  // Regular weight, closer to its icon.
+  light?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const cutOff = useIsOverflowingX(ref, true, env);
@@ -29,7 +32,7 @@ export default function EnvironmentStateLabel({
       }
     >
       <Flex
-        gap="2"
+        gap={light ? "1" : "2"}
         align="center"
         minWidth="0"
         display="inline-flex"
@@ -39,7 +42,7 @@ export default function EnvironmentStateLabel({
       >
         <Flex flexShrink="0">{icon}</Flex>
         <Box ref={ref} className="text-ellipsis" minWidth="0">
-          <Text weight="medium" color="text-mid">
+          <Text weight={light ? "regular" : "medium"} color="text-mid">
             {env}
           </Text>
         </Box>

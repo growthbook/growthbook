@@ -108,7 +108,11 @@ export function PrerequisiteStatesCols({
         const icon = loading ? (
           <LoadingSpinner />
         ) : (
-          <StateIcon state={state} size={iconSize} />
+          <StateIcon
+            state={state}
+            light={named}
+            size={named ? undefined : iconSize}
+          />
         );
         const tooltip = loading ? "Loading prerequisite state..." : body;
 
@@ -116,6 +120,7 @@ export function PrerequisiteStatesCols({
           return (
             <Flex key={env} minWidth="0">
               <EnvironmentStateLabel
+                light
                 env={env}
                 icon={
                   <>
