@@ -16,11 +16,13 @@ import {
   useRef,
   useState,
 } from "react";
-import { Tabs as RadixTabs } from "@radix-ui/themes";
-import { PiCaretDown } from "react-icons/pi";
+import { Box, Tabs as RadixTabs } from "@radix-ui/themes";
+import { PiCaretDown, PiMagnifyingGlass } from "react-icons/pi";
 import useURLHash from "@/hooks/useURLHash";
 import { radixSize, Size } from "@/ui/sizes";
 import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
+import Text from "@/ui/Text";
+import TextField from "@/ui/TextField";
 
 /**
  * See more examples in design-system/index.tsx
@@ -155,7 +157,7 @@ export const Tabs = forwardRef<HTMLDivElement, TabsProps>(function Tabs(
 
 // A menu trigger with a tab's own look, so it reads as one of the tabs. It
 // takes its size from the tab list, so it goes inside one.
-export const TabsMoreTrigger = forwardRef<
+const TabsMoreTrigger = forwardRef<
   HTMLButtonElement,
   ComponentPropsWithoutRef<"button">
 >(function TabsMoreTrigger({ children, className, style, ...props }, ref) {
@@ -193,9 +195,6 @@ type TabsListProps = Omit<
   "size"
 > & {
   size?: Size<"sm" | "md" | "lg">;
-  // Tabs past the list's width fold into a More menu, all but the open one.
-  // Off, the list scrolls sideways instead.
-  overflowMenu?: boolean;
   // Lines the first and last labels up with the edges around the list, rather
   // than their underlines: the list reaches past its box by a tab's padding on
   // each side. A More menu's pill still ends on the edge.
@@ -205,6 +204,9 @@ type TabsListProps = Omit<
 // A tab's padding around its label, at whatever size its list sets.
 const TAB_TEXT_INSET =
   "calc(var(--tab-padding-x) + var(--tab-inner-padding-x))";
+
+// With this many tabs in the More menu, it can be searched.
+const MORE_SEARCH_MIN_TABS = 5;
 
 // Until the More button has rendered and can be measured.
 const MORE_WIDTH_ESTIMATE_PX = 80;
@@ -218,15 +220,7 @@ export function layoutWidth(node: Element, list: HTMLElement) {
 
 export const TabsList = forwardRef<HTMLDivElement, TabsListProps>(
   function TabsList(
-    {
-      children,
-      size = "md",
-      className,
-      overflowMenu = true,
-      alignText = false,
-      style,
-      ...props
-    },
+    { children, size = "md", className, alignText = false, style, ...props },
     ref,
   ) {
     // Radix tab lists stop at size "2", so lg is that step plus the
@@ -235,7 +229,7 @@ export const TabsList = forwardRef<HTMLDivElement, TabsListProps>(
     const classNameValue = size === "lg" ? "rt-r-size-3" : "";
 
     const { value: active, setValue } = useContext(TabsValueContext);
-    const enabled = overflowMenu && setValue !== null;
+    const enabled = setValue !== null;
 
     const list = useRef<HTMLDivElement | null>(null);
     const setListRef = useCallback(
@@ -253,6 +247,7 @@ export const TabsList = forwardRef<HTMLDivElement, TabsListProps>(
     const moreWidth = useRef(MORE_WIDTH_ESTIMATE_PX);
     const [hidden, setHidden] = useState<string[]>([]);
     const [registered, setRegistered] = useState(0);
+    const [search, setSearch] = useState("");
     const remeasure = useCallback(() => setRegistered((n) => n + 1), []);
 
     const measure = useCallback(() => {
@@ -336,6 +331,18 @@ export const TabsList = forwardRef<HTMLDivElement, TabsListProps>(
       [enabled, remeasure, hidden],
     );
 
+    const searchable = hidden.length >= MORE_SEARCH_MIN_TABS;
+    const term = search.trim().toLowerCase();
+    const listed =
+      searchable && term
+        ? hidden.filter((value) =>
+            entries.current
+              .get(value)
+              ?.el.textContent?.toLowerCase()
+              .includes(term),
+          )
+        : hidden;
+
     return (
       <TabsOverflowContext.Provider value={overflow}>
         <RadixTabs.List
@@ -357,13 +364,37 @@ export const TabsList = forwardRef<HTMLDivElement, TabsListProps>(
           {enabled && hidden.length > 0 ? (
             <DropdownMenu
               menuPlacement="end"
+              onOpenChange={(open) => {
+                if (!open) setSearch("");
+              }}
               trigger={
                 <TabsMoreTrigger ref={more}>
                   More ({hidden.length})
                 </TabsMoreTrigger>
               }
             >
-              {hidden.map((value) => {
+              {searchable ? (
+                <Box px="3" pt="1" pb="2">
+                  <TextField
+                    placeholder="Search..."
+                    aria-label="Search tabs"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    // Or the menu takes the typing to jump between its items.
+                    onKeyDown={(e) => e.stopPropagation()}
+                    autoFocus
+                    prepend={<PiMagnifyingGlass />}
+                  />
+                </Box>
+              ) : null}
+              {listed.length === 0 ? (
+                <Box px="3" py="2">
+                  <Text size="sm" color="text-low">
+                    No matches
+                  </Text>
+                </Box>
+              ) : null}
+              {listed.map((value) => {
                 const entry = entries.current.get(value);
                 return (
                   <DropdownMenuItem

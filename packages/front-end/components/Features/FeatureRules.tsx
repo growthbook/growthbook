@@ -1,13 +1,6 @@
 import { FeatureInterface } from "shared/types/feature";
-import {
-  ReactNode,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import { PiPlusBold, PiMagnifyingGlass } from "react-icons/pi";
+import { ReactNode, useMemo, useState } from "react";
+import { PiPlusBold } from "react-icons/pi";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import {
   SafeRolloutInterface,
@@ -24,6 +17,7 @@ import RuleModal, {
   type RampToNewValueSeed,
 } from "@/components/Features/RuleModal/index";
 import RuleList from "@/components/Features/RuleList";
+import RuleViewOptions from "@/components/Features/RuleViewOptions";
 import { RuleCardSideColor } from "@/components/Features/RuleCard";
 import track, { entityTrackingHash } from "@/services/track";
 import {
@@ -35,19 +29,12 @@ import {
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { isHoldoutEnabledAnyEnv } from "@/hooks/useHoldouts";
 import useApi from "@/hooks/useApi";
-import Switch from "@/ui/Switch";
 import Button from "@/ui/Button";
 import UITooltip from "@/ui/Tooltip";
 import { SCHEDULE_EDIT_LOCK_REASON } from "@/components/Features/ScheduleLock";
 import Badge from "@/ui/Badge";
-import TextField from "@/ui/TextField";
 import Text from "@/ui/Text";
-import { Tabs, TabsList, TabsMoreTrigger, TabsTrigger } from "@/ui/Tabs";
-import {
-  DropdownMenu,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-} from "@/ui/DropdownMenu";
+import { Tabs, TabsList, TabsTrigger } from "@/ui/Tabs";
 import SectionFrame from "@/components/SectionFrame";
 import HoldoutValueModal from "./HoldoutValueModal";
 
@@ -215,115 +202,18 @@ export default function FeatureRules({
     !!holdout?.environmentSettings?.[envId]?.enabled ||
     !!addedHoldout?.environmentSettings?.[envId]?.enabled;
 
-  // Tab overflow: cache each trigger's natural width once, then compute
-  // cumulative-width overflow against the tabs-bar. Caching avoids the
-  // hide-then-remeasure oscillation.
-  const tabsBarRef = useRef<HTMLDivElement>(null);
-  const triggerRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
-  const widthsRef = useRef<Map<string, number>>(new Map());
-  const [containerWidth, setContainerWidth] = useState(0);
-  const [measureTick, setMeasureTick] = useState(0);
-  const setTriggerRef = useCallback(
-    (key: string) => (el: HTMLButtonElement | null) => {
-      if (!el) {
-        triggerRefs.current.delete(key);
-        return;
-      }
-      triggerRefs.current.set(key, el);
-      if (!widthsRef.current.has(key)) {
-        const w = el.getBoundingClientRect().width;
-        if (w > 0) {
-          widthsRef.current.set(key, w);
-          setMeasureTick((n) => n + 1);
-        }
-      }
+  const tabCounts = [
+    {
+      value: FEATURE_RULES_ALL_ENVS,
+      label: "All Environments",
+      count: (feature.rules?.length ?? 0) + (includeHoldoutRuleAllEnvs ? 1 : 0),
     },
-    [],
-  );
-  const tabKeysSig = [FEATURE_RULES_ALL_ENVS, ...envs].join("|");
-
-  // Drop cached widths for tabs that no longer exist.
-  useEffect(() => {
-    const valid = new Set([FEATURE_RULES_ALL_ENVS, ...envs]);
-    let changed = false;
-    for (const key of widthsRef.current.keys()) {
-      if (!valid.has(key)) {
-        widthsRef.current.delete(key);
-        changed = true;
-      }
-    }
-    if (changed) setMeasureTick((n) => n + 1);
-  }, [tabKeysSig, envs]);
-
-  useEffect(() => {
-    const root = tabsBarRef.current;
-    if (!root) return;
-    setContainerWidth(root.getBoundingClientRect().width);
-    const ro = new ResizeObserver(([entry]) => {
-      setContainerWidth(entry.contentRect.width);
-    });
-    ro.observe(root);
-    return () => ro.disconnect();
-  }, []);
-
-  const computeOverflow = (order: string[]): Set<string> => {
-    const out = new Set<string>();
-    if (containerWidth <= 0 || widthsRef.current.size === 0) return out;
-    let cumulative = 0;
-    for (const key of order) {
-      const w = widthsRef.current.get(key);
-      if (w === undefined) continue;
-      cumulative += w;
-      if (cumulative > containerWidth) out.add(key);
-    }
-    return out;
-  };
-
-  // If the active env would clip into overflow, hoist it to position 2 so
-  // the current view stays visible.
-  const baseOrder = [FEATURE_RULES_ALL_ENVS, ...envs];
-  const naturalOverflow = computeOverflow(baseOrder);
-  const renderOrder =
-    env && naturalOverflow.has(env)
-      ? [FEATURE_RULES_ALL_ENVS, env, ...envs.filter((e) => e !== env)]
-      : baseOrder;
-  const overflowKeys = computeOverflow(renderOrder);
-  void measureTick; // re-render dep so overflow recomputes when widths cache
-
-  const envById = new Map(environments.map((e) => [e.id, e]));
-  const orderedEnvIds = renderOrder.filter((k) => k !== FEATURE_RULES_ALL_ENVS);
-  const overflowLabels: Array<{ key: string; label: string; count: number }> =
-    [];
-  for (const key of renderOrder) {
-    if (!overflowKeys.has(key)) continue;
-    if (key === FEATURE_RULES_ALL_ENVS) {
-      overflowLabels.push({
-        key,
-        label: "All Environments",
-        count:
-          (feature.rules?.length ?? 0) + (includeHoldoutRuleAllEnvs ? 1 : 0),
-      });
-      continue;
-    }
-    const e = envById.get(key);
-    if (!e) continue;
-    const count = holdoutRowInEnv(e.id)
-      ? rulesByEnv[e.id].length + 1
-      : rulesByEnv[e.id].length;
-    overflowLabels.push({ key: e.id, label: e.id, count });
-  }
-
-  const [moreOpen, setMoreOpen] = useState(false);
-  const [overflowSearch, setOverflowSearch] = useState("");
-  useEffect(() => {
-    if (!moreOpen) setOverflowSearch("");
-  }, [moreOpen]);
-  const showOverflowSearch = overflowLabels.length >= 5;
-  const filteredOverflowLabels = showOverflowSearch
-    ? overflowLabels.filter((l) =>
-        l.label.toLowerCase().includes(overflowSearch.trim().toLowerCase()),
-      )
-    : overflowLabels;
+    ...envs.map((id) => ({
+      value: id,
+      label: id,
+      count: rulesByEnv[id].length + (holdoutRowInEnv(id) ? 1 : 0),
+    })),
+  ];
 
   // Into the open tab's environment, or every one from "All Environments".
   const addRuleEnv = env === null ? "" : (activeEnv?.id ?? null);
@@ -349,56 +239,20 @@ export default function FeatureRules({
       : undefined;
 
   const tabs = (
-    <Tabs
-      value={env ?? FEATURE_RULES_ALL_ENVS}
-      onValueChange={(v) => setEnv(v === FEATURE_RULES_ALL_ENVS ? null : v)}
-    >
-      <TabsList
-        // Its own More menu also holds the view toggles.
-        overflowMenu={false}
-        className="feature-rules-tabs"
-        style={{ boxShadow: "none", flexWrap: "nowrap" }}
-      >
-        <Flex ref={tabsBarRef} flexGrow="1" minWidth="0">
-          <TabsTrigger
-            value={FEATURE_RULES_ALL_ENVS}
-            ref={setTriggerRef(FEATURE_RULES_ALL_ENVS)}
-            style={
-              overflowKeys.has(FEATURE_RULES_ALL_ENVS)
-                ? { display: "none" }
-                : undefined
-            }
+    <Flex align="center" gap="4">
+      <Box flexGrow="1" minWidth="0">
+        <Tabs
+          value={env ?? FEATURE_RULES_ALL_ENVS}
+          onValueChange={(v) => setEnv(v === FEATURE_RULES_ALL_ENVS ? null : v)}
+        >
+          <TabsList
+            className="feature-rules-tabs"
+            style={{ boxShadow: "none" }}
           >
-            <Flex align="center" gap="2">
-              All Environments
-              <Badge
-                label={String(
-                  (feature.rules?.length ?? 0) +
-                    (includeHoldoutRuleAllEnvs ? 1 : 0),
-                )}
-                radius="full"
-                variant="soft"
-                color="gray"
-                size="sm"
-                style={{ marginRight: -4 }}
-              />
-            </Flex>
-          </TabsTrigger>
-          {orderedEnvIds.map((id) => {
-            const e = envById.get(id);
-            if (!e) return null;
-            const count = holdoutRowInEnv(e.id)
-              ? rulesByEnv[e.id].length + 1
-              : rulesByEnv[e.id].length;
-            return (
-              <TabsTrigger
-                key={e.id}
-                value={e.id}
-                ref={setTriggerRef(e.id)}
-                style={overflowKeys.has(e.id) ? { display: "none" } : undefined}
-              >
+            {tabCounts.map(({ value, label, count }) => (
+              <TabsTrigger key={value} value={value}>
                 <Flex align="center" gap="2">
-                  {e.id}
+                  {label}
                   <Badge
                     label={String(count)}
                     radius="full"
@@ -409,97 +263,38 @@ export default function FeatureRules({
                   />
                 </Flex>
               </TabsTrigger>
-            );
-          })}
-        </Flex>
-        <DropdownMenu
-          menuPlacement="end"
-          color="violet"
-          variant="soft"
-          open={moreOpen}
-          onOpenChange={setMoreOpen}
-          trigger={
-            <TabsMoreTrigger>
-              {overflowLabels.length > 0
-                ? `More (${overflowLabels.length})`
-                : "More"}
-            </TabsMoreTrigger>
-          }
-        >
-          <Box px="3">
-            <Flex align="center" gap="2" justify="end" py="2">
-              <Text size="sm" color="text-low">
-                Show inactive rules
-              </Text>
-              <Switch
-                size="sm"
-                value={!hasInactiveRules ? false : !hideInactive}
-                onChange={(v) => setHideInactive(!v)}
-                disabled={!hasInactiveRules}
-              />
-            </Flex>
-            <Flex align="center" gap="2" justify="end" py="2">
-              <Text size="sm" color="text-low">
-                Show rule IDs
-              </Text>
-              <Switch size="sm" value={showRuleIds} onChange={setShowRuleIds} />
-            </Flex>
-            {env === null && hasOrphanedRules && (
-              <Flex align="center" gap="2" justify="end" py="2">
-                <Text size="sm" color="text-low">
-                  Show missing environment rules
-                </Text>
-                <Switch
-                  size="sm"
-                  value={showOrphaned}
-                  onChange={(v) => setShowOrphaned(v)}
-                />
-              </Flex>
-            )}
-          </Box>
-          {overflowLabels.length > 0 && <DropdownMenuSeparator />}
-          {showOverflowSearch && (
-            <Box px="3" pt="1" pb="2">
-              <TextField
-                placeholder="Search..."
-                value={overflowSearch}
-                onChange={(e) => setOverflowSearch(e.target.value)}
-                onKeyDown={(e) => e.stopPropagation()}
-                onClick={(e) => e.stopPropagation()}
-                autoFocus
-                prepend={<PiMagnifyingGlass />}
-              />
-            </Box>
-          )}
-          {filteredOverflowLabels.map(({ key, label, count }) => (
-            <DropdownMenuItem
-              key={key}
-              onClick={() =>
-                setEnv(key === FEATURE_RULES_ALL_ENVS ? null : key)
-              }
-            >
-              <Flex align="center" justify="between" gap="3" width="100%">
-                <span>{label}</span>
-                <Badge
-                  label={String(count)}
-                  radius="full"
-                  variant="soft"
-                  color="gray"
-                  size="sm"
-                />
-              </Flex>
-            </DropdownMenuItem>
-          ))}
-          {showOverflowSearch && filteredOverflowLabels.length === 0 && (
-            <Box px="3" py="2">
-              <Text size="sm" color="text-low">
-                No matches
-              </Text>
-            </Box>
-          )}
-        </DropdownMenu>
-      </TabsList>
-    </Tabs>
+            ))}
+          </TabsList>
+        </Tabs>
+      </Box>
+      <RuleViewOptions
+        options={[
+          {
+            label: "Show inactive rules",
+            value: !hideInactive,
+            defaultValue: true,
+            onChange: (v) => setHideInactive(!v),
+            disabled: !hasInactiveRules,
+          },
+          {
+            label: "Show rule IDs",
+            value: showRuleIds,
+            defaultValue: false,
+            onChange: setShowRuleIds,
+          },
+          ...(env === null && hasOrphanedRules
+            ? [
+                {
+                  label: "Show missing environment rules",
+                  value: showOrphaned,
+                  defaultValue: false,
+                  onChange: setShowOrphaned,
+                },
+              ]
+            : []),
+        ]}
+      />
+    </Flex>
   );
 
   return (
