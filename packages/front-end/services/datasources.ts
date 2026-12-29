@@ -10,8 +10,10 @@ import {
 import { MetricType } from "shared/types/metric";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { OrganizationSettings } from "shared/types/organization";
+import { omit } from "lodash";
 import {
   capitalizeFirstCharacter,
+  getExperimentExposureQueryId,
   resolveAnalysisIdentifierType,
   getExposureQueriesForProject,
   getExposureQueryIdentifierTypes,
@@ -1310,6 +1312,41 @@ export function getSavedExposureQueryId(
 ): string {
   if (exposureQueryId) return exposureQueryId;
   return getExposureQuery(settings, undefined, userIdType)?.id ?? "";
+}
+
+type AssignmentRecord = SavedAssignmentSelection & {
+  userIdType?: "anonymous" | "user";
+};
+
+// A record saved without an id is analyzed on this query, so it can be hidden too
+export function getUnavailableDefaultQueryId(
+  datasource:
+    | Pick<DataSourceInterfaceWithParams, "settings" | "properties">
+    | null
+    | undefined,
+  record: AssignmentRecord,
+): string | null {
+  if (record.exposureQueryId || !datasource?.properties?.exposureQueries) {
+    return null;
+  }
+  const id = getExperimentExposureQueryId(record);
+  const queries = datasource.settings?.queries?.exposure ?? [];
+  return queries.some((q) => q.id === id) ? null : id;
+}
+
+// Sending the id would count as choosing a new query, which the server checks
+export function omitUnavailableDefaultQuery<
+  T extends SavedAssignmentSelection & { exposureQueryIdentifierType?: string },
+>(
+  values: T,
+  record: AssignmentRecord,
+  unavailableDefaultQueryId: string | null,
+): T | Omit<T, "exposureQueryId" | "exposureQueryIdentifierType"> {
+  return unavailableDefaultQueryId !== null &&
+    values.datasource === record.datasource &&
+    values.exposureQueryId === unavailableDefaultQueryId
+    ? omit(values, ["exposureQueryId", "exposureQueryIdentifierType"])
+    : values;
 }
 
 // Settings lack contextual bandit queries and ones the user can't access

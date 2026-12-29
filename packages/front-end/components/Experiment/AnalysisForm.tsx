@@ -33,6 +33,8 @@ import {
   getExposureQueriesInScope,
   getExposureQuery,
   getSavedExposureQueryId,
+  getUnavailableDefaultQueryId,
+  omitUnavailableDefaultQuery,
   UNAVAILABLE_ASSIGNMENT_QUERY_LABEL,
 } from "@/services/datasources";
 import useOrgSettings from "@/hooks/useOrgSettings";
@@ -209,9 +211,15 @@ const AnalysisForm: FC<{
   const phaseObj = experiment.phases[phase];
   const initialDatasource = getDatasourceById(experiment.datasource);
   const initialDatasourceSettings = initialDatasource?.settings;
+  const unavailableDefaultQueryId =
+    experiment.status === "draft"
+      ? null
+      : getUnavailableDefaultQueryId(initialDatasource, experiment);
+  const savedExposureQueryId =
+    unavailableDefaultQueryId ?? experiment.exposureQueryId;
   const initialExposureQuery = getExposureQuery(
     initialDatasourceSettings,
-    experiment.exposureQueryId,
+    savedExposureQueryId,
     experiment.userIdType,
   );
   // A drifted or unavailable query keeps its identifier so the form can flag it
@@ -220,7 +228,7 @@ const AnalysisForm: FC<{
         initialExposureQuery,
         experiment.exposureQueryIdentifierType,
       )
-    : experiment.exposureQueryId
+    : savedExposureQueryId
       ? experiment.exposureQueryIdentifierType
       : getDefaultIdentifierType({
           identifierTypes: getSelectableIdentifierTypes(
@@ -243,7 +251,7 @@ const AnalysisForm: FC<{
       datasource: experiment.datasource || "",
       exposureQueryId: getSavedExposureQueryId(
         initialDatasourceSettings,
-        experiment.exposureQueryId,
+        savedExposureQueryId,
         experiment.userIdType,
       ),
       exposureQueryIdentifierType: initialIdentifierType,
@@ -381,7 +389,7 @@ const AnalysisForm: FC<{
     autoRepair: false,
     savedSelection: {
       datasource: experiment.datasource,
-      exposureQueryId: experiment.exposureQueryId,
+      exposureQueryId: savedExposureQueryId,
     },
   });
 
@@ -554,7 +562,11 @@ const AnalysisForm: FC<{
           phaseEndDate?: string;
           currentPhase?: number;
         } = {
-          ...values,
+          ...omitUnavailableDefaultQuery(
+            values,
+            experiment,
+            unavailableDefaultQueryId,
+          ),
           currentPhase: phase,
           phaseStartDate: dateStarted,
           skipPartialData: skipPartialData === "strict",

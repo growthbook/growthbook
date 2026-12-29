@@ -31,7 +31,11 @@ import {
 } from "shared/util";
 import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
-import { getSavedExposureQueryId } from "@/services/datasources";
+import {
+  getSavedExposureQueryId,
+  getUnavailableDefaultQueryId,
+  omitUnavailableDefaultQuery,
+} from "@/services/datasources";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import { useUser } from "@/services/UserContext";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
@@ -123,6 +127,13 @@ export default function ConfigureLegacyReport({
       .filter(isDefined);
   }, [denominatorMetricIds, getMetricById]);
 
+  const unavailableDefaultQueryId = getUnavailableDefaultQueryId(
+    datasource,
+    report.args,
+  );
+  const savedExposureQueryId =
+    unavailableDefaultQueryId ?? report.args.exposureQueryId;
+
   // todo: type this form
   const form = useForm({
     defaultValues: {
@@ -130,7 +141,7 @@ export default function ConfigureLegacyReport({
       differenceType: report.args.differenceType ?? "relative",
       exposureQueryId: getSavedExposureQueryId(
         datasource?.settings,
-        report.args.exposureQueryId,
+        savedExposureQueryId,
         report.args.userIdType,
       ),
       attributionModel:
@@ -219,13 +230,17 @@ export default function ConfigureLegacyReport({
     autoRepair: false,
     savedSelection: {
       datasource: report.args.datasource,
-      exposureQueryId: report.args.exposureQueryId,
+      exposureQueryId: savedExposureQueryId,
     },
   });
 
   const save = form.handleSubmit(async (value) => {
     const args = {
-      ...value,
+      ...omitUnavailableDefaultQuery(
+        value,
+        report.args,
+        unavailableDefaultQueryId,
+      ),
       skipPartialData: !!value.skipPartialData,
     };
 

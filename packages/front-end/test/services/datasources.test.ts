@@ -1,5 +1,6 @@
 import {
   DataSourceInterfaceWithParams,
+  DataSourceProperties,
   ExposureQuery,
 } from "shared/types/datasource";
 import { describe, expect, it } from "vitest";
@@ -25,6 +26,8 @@ import {
   getNewExperimentDatasourceDefaults,
   getHashAttributeLinks,
   getSavedExposureQueryId,
+  getUnavailableDefaultQueryId,
+  omitUnavailableDefaultQuery,
   isExposureQueryUnavailable,
   resolveAssignmentIdentifier,
   validateSQL,
@@ -1181,6 +1184,76 @@ describe("saved assignment queries the user can't see", () => {
     ).toBe(false);
     // Nothing saved: a new record
     expect(isExposureQueryUnavailable(datasource, "hidden", null)).toBe(false);
+  });
+});
+
+describe("a legacy record whose default assignment query isn't visible", () => {
+  const makeDatasource = (ids: string[], exposureQueries = true) => ({
+    settings: {
+      queries: {
+        exposure: ids.map((id) =>
+          makeExposureQuery({
+            id,
+            userIdType: "anonymous_id",
+            userIdTypes: ["anonymous_id"],
+          }),
+        ),
+      },
+    },
+    properties: { exposureQueries } as DataSourceProperties,
+  });
+  const record = { datasource: "ds_a", exposureQueryId: "" };
+
+  it("names the default query instead of another one with its identifier", () => {
+    const datasource = makeDatasource(["other"]);
+    expect(getUnavailableDefaultQueryId(datasource, record)).toBe(
+      "anonymous_id",
+    );
+    expect(
+      getUnavailableDefaultQueryId(datasource, {
+        ...record,
+        userIdType: "user",
+      }),
+    ).toBe("user_id");
+  });
+
+  it("is null when the default is visible, an id is saved, or the Data Source has no assignment queries", () => {
+    expect(
+      getUnavailableDefaultQueryId(makeDatasource(["anonymous_id"]), record),
+    ).toBeNull();
+    expect(
+      getUnavailableDefaultQueryId(makeDatasource(["other"]), {
+        ...record,
+        exposureQueryId: "hidden",
+      }),
+    ).toBeNull();
+    expect(
+      getUnavailableDefaultQueryId(makeDatasource([], false), record),
+    ).toBeNull();
+  });
+
+  it("leaves the selection out of a save until the user chooses another", () => {
+    const values = {
+      datasource: "ds_a",
+      exposureQueryId: "anonymous_id",
+      exposureQueryIdentifierType: undefined,
+      segment: "seg_1",
+    };
+    expect(omitUnavailableDefaultQuery(values, record, "anonymous_id")).toEqual(
+      { datasource: "ds_a", segment: "seg_1" },
+    );
+    const chosen = {
+      ...values,
+      exposureQueryId: "other",
+      exposureQueryIdentifierType: "anonymous_id",
+    };
+    expect(omitUnavailableDefaultQuery(chosen, record, "anonymous_id")).toEqual(
+      chosen,
+    );
+    const otherDatasource = { ...values, datasource: "ds_b" };
+    expect(
+      omitUnavailableDefaultQuery(otherDatasource, record, "anonymous_id"),
+    ).toHaveProperty("exposureQueryId", "anonymous_id");
   });
 });
 
