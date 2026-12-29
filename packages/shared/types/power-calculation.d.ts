@@ -1,7 +1,6 @@
 import { z } from "zod";
 import {
   createPowerCalculationBodyValidator,
-  powerCalculationMeasuredValidator,
   powerCalculationMetricValidator,
   powerCalculationMetricValuesValidator,
   powerCalculationOverridesInputValidator,
@@ -24,9 +23,18 @@ export type PowerCalculationMetric = z.infer<
 export type PowerCalculationMetricValues = z.infer<
   typeof powerCalculationMetricValuesValidator
 >;
-export type PowerCalculationMeasured = z.infer<
-  typeof powerCalculationMeasuredValidator
->;
+export type PowerCalculationMeasured = {
+  usersPerWeek: number;
+  // A metric the queries returned nothing usable for has no entry
+  metrics: Record<string, PowerCalculationMetricValues>;
+};
+export type PowerCalculationRunState = {
+  status: "running" | "success" | "error";
+  error?: string;
+  measured?: PowerCalculationMeasured;
+};
+export type PowerCalculationWithRun = PowerCalculationInterface &
+  PowerCalculationRunState;
 export type PowerCalculationOverrides = z.infer<
   typeof powerCalculationOverridesValidator
 >;
@@ -40,8 +48,25 @@ export type UpdatePowerCalculationBody = z.infer<
   typeof updatePowerCalculationBodyValidator
 >;
 
+export type PowerCalculationAccess = {
+  canEdit: boolean;
+  canRunQueries: boolean;
+  // Why a power analysis cannot be created or changed here; null when it can
+  blockedReason: string | null;
+};
+
 export type PowerCalculationResponse = {
-  powerCalculation: PowerCalculationInterface;
+  powerCalculation: PowerCalculationWithRun;
   results: PowerCalculationResults | null;
   syncStatus: PowerSyncStatus | null;
+  access: PowerCalculationAccess;
 };
+
+export type ExperimentPowerCalculationResponse =
+  | PowerCalculationResponse
+  | {
+      powerCalculation: null;
+      results: null;
+      syncStatus: null;
+      access: PowerCalculationAccess;
+    };

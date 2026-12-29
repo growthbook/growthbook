@@ -1,4 +1,5 @@
 import { PowerCalculationInterface } from "shared/types/power-calculation";
+import { UpdateProps } from "shared/types/base-model";
 import { powerCalculationValidator } from "shared/validators";
 import { MakeModelClass } from "./BaseModel";
 
@@ -67,8 +68,12 @@ export class PowerCalculationModel extends BaseClass {
           : [],
     });
   }
-  protected canUpdate(existing: PowerCalculationInterface): boolean {
-    return this.canCreate(existing);
+  protected canUpdate(
+    existing: PowerCalculationInterface,
+    updates: UpdateProps<PowerCalculationInterface>,
+    newDoc: PowerCalculationInterface,
+  ): boolean {
+    return this.canCreate(existing) && this.canCreate(newDoc);
   }
   protected canDelete(doc: PowerCalculationInterface): boolean {
     return this.canCreate(doc);
