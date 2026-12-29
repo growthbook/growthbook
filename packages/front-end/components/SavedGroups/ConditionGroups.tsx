@@ -30,6 +30,7 @@ import SavedGroupSearchFilters from "@/components/Search/SavedGroupSearchFilters
 import TruncatedConditionDisplay from "./TruncatedConditionDisplay";
 import SavedGroupForm from "./SavedGroupForm";
 import SavedGroupDeleteModal from "./SavedGroupDeleteModal";
+import styles from "./ConditionGroups.module.scss";
 
 export interface Props {
   groups: SavedGroupWithoutValues[];
@@ -224,22 +225,22 @@ export default function ConditionGroups({ groups, mutate }: Props) {
                 <TableRow>
                   <SortableTableColumnHeader
                     field="groupName"
-                    style={{ width: 200 }}
+                    className={styles.nameColumn}
                   >
                     Name
                   </SortableTableColumnHeader>
                   <SortableTableColumnHeader field="condition">
                     Condition
                   </SortableTableColumnHeader>
-                  <TableColumnHeader style={{ width: 200 }}>
+                  <TableColumnHeader className={styles.descriptionColumn}>
                     Description
                   </TableColumnHeader>
-                  <TableColumnHeader style={{ width: 140 }}>
+                  <TableColumnHeader className={styles.projectsColumn}>
                     Projects
                   </TableColumnHeader>
                   <SortableTableColumnHeader
                     field="dateUpdated"
-                    style={{ width: 140 }}
+                    className={styles.lastModifiedColumn}
                   >
                     Last Modified
                   </SortableTableColumnHeader>

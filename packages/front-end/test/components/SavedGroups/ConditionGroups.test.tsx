@@ -1,61 +1,80 @@
+import { ComponentProps } from "react";
+import { GrowthBook, GrowthBookProvider } from "@growthbook/growthbook-react";
 import { Theme } from "@radix-ui/themes";
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { RouterContext } from "next/dist/shared/lib/router-context.shared-runtime";
+import { Permissions } from "shared/permissions";
 import { SavedGroupWithoutValues } from "shared/types/saved-group";
+import { SWRConfig } from "swr";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ConditionGroups from "@/components/SavedGroups/ConditionGroups";
+import { AuthContext } from "@/services/auth";
+import {
+  DefinitionsGuard,
+  DefinitionsProvider,
+} from "@/services/DefinitionsContext";
+import { UserContext } from "@/services/UserContext";
 
-vi.mock("next/router", () => ({
-  useRouter: () => ({
-    query: {},
-    pathname: "/saved-groups",
-    asPath: "/saved-groups",
-    replace: vi.fn(),
+const apiCall = vi.fn();
+
+const authContext = {
+  orgId: "org_1",
+  apiCall,
+  fetchRaw: vi.fn(),
+  ssoConnectionId: "",
+} as unknown as ComponentProps<typeof AuthContext.Provider>["value"];
+
+const userContext = {
+  organization: { id: "org_1", settings: {} },
+  settings: {},
+  users: new Map(),
+  getOwnerDisplay: (owner: string) => owner,
+  hasCommercialFeature: () => false,
+  permissionsUtil: new Permissions({
+    global: {
+      permissions: { manageTargetingAttributes: true },
+      limitAccessByEnvironment: false,
+      environments: [],
+    },
+    projects: {},
   }),
-}));
+} as unknown as ComponentProps<typeof UserContext.Provider>["value"];
 
-vi.mock("@/services/auth", () => ({
-  useAuth: () => ({ apiCall: vi.fn() }),
-}));
+const router = {
+  pathname: "/saved-groups",
+  asPath: "/saved-groups",
+  query: {},
+  push: vi.fn(),
+  replace: vi.fn(),
+} as unknown as ComponentProps<typeof RouterContext.Provider>["value"];
 
-vi.mock("@/services/DefinitionsContext", () => ({
-  useDefinitions: () => ({
-    project: "",
-    projects: [],
-    savedGroups: [],
-    getProjectById: () => undefined,
-    getSavedGroupById: () => undefined,
-  }),
-}));
+beforeEach(() => {
+  apiCall.mockImplementation(async (path: string) => {
+    if (path === "/organization/definitions") {
+      return {
+        metrics: [],
+        metricGroups: [],
+        projects: [],
+        tags: [],
+        dimensions: [],
+        segments: [],
+        datasources: [],
+        factTables: [],
+        factMetrics: [],
+        savedGroups: [],
+      };
+    }
+    if (path === "/saved-groups/draft-states") {
+      return { groups: {} };
+    }
+    return {};
+  });
+});
 
-vi.mock("@/services/UserContext", () => ({
-  useUser: () => ({
-    getOwnerDisplay: (owner: string) => owner,
-    users: new Map(),
-    organization: { id: "org_1", settings: {} },
-    settings: {},
-  }),
-}));
-
-vi.mock("@/hooks/usePermissionsUtils", () => ({
-  default: () => ({
-    canViewSavedGroupModal: () => true,
-  }),
-}));
-
-vi.mock("@/hooks/useSavedGroupDraftStates", () => ({
-  useSavedGroupDraftStates: () => ({
-    draftStates: {},
-    fetchAll: vi.fn(),
-  }),
-}));
-
-vi.mock("@/hooks/useOrgSettings", () => ({
-  default: () => ({
-    attributeSchema: [],
-  }),
-}));
-
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  apiCall.mockReset();
+});
 
 const longRegex = `\\b(?:${Array.from({ length: 200 }, (_, i) => 77000000 + i).join("|")})\\b`;
 
@@ -72,30 +91,40 @@ const longRegexGroup: SavedGroupWithoutValues = {
   dateUpdated: new Date("2026-01-02T00:00:00Z"),
 };
 
-describe("ConditionGroups table layout", () => {
-  it("uses a fixed table layout with a minimum width so long regex patterns wrap cleanly", () => {
-    const { container } = render(
-      <Theme>
-        <ConditionGroups groups={[longRegexGroup]} mutate={vi.fn()} />
-      </Theme>,
-    );
+function renderConditionGroups(groups: SavedGroupWithoutValues[]) {
+  return render(
+    <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}>
+      <RouterContext.Provider value={router}>
+        <AuthContext.Provider value={authContext}>
+          <UserContext.Provider value={userContext}>
+            <GrowthBookProvider growthbook={new GrowthBook()}>
+              <Theme>
+                <DefinitionsProvider>
+                  <DefinitionsGuard>
+                    <ConditionGroups groups={groups} mutate={vi.fn()} />
+                  </DefinitionsGuard>
+                </DefinitionsProvider>
+              </Theme>
+            </GrowthBookProvider>
+          </UserContext.Provider>
+        </AuthContext.Provider>
+      </RouterContext.Provider>
+    </SWRConfig>,
+  );
+}
 
-    const table = screen.getByRole("table");
+describe("ConditionGroups table layout", () => {
+  it("uses a fixed table layout with a minimum width so long regex patterns wrap cleanly", async () => {
+    const { container } = renderConditionGroups([longRegexGroup]);
+
+    const table = await screen.findByRole("table");
     // jsdom does not load Table.module.scss, where `overflow-wrap: anywhere`
     // is applied under `.rt-r-tl-fixed`.
     expect(table).toHaveClass("rt-r-tl-fixed");
 
     const wrapper = container.querySelector<HTMLElement>("[data-table-list]");
     expect(wrapper?.style.getPropertyValue("--table-min-width")).toBe("1020px");
-
-    const headers = screen.getAllByRole("columnheader");
-    expect(headers).toHaveLength(5);
-    expect(headers[0].style.width).toBe("200px");
-    expect(headers[1].style.width).toBe("");
-    expect(headers[2].style.width).toBe("200px");
-    expect(headers[3].style.width).toBe("140px");
-    expect(headers[4].style.width).toBe("140px");
-
+    expect(screen.getAllByRole("columnheader")).toHaveLength(5);
     expect(screen.getByText("Product pages")).toBeInTheDocument();
   });
 });
