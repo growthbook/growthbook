@@ -394,7 +394,6 @@ describe("getPowerSyncStatus", () => {
         identifierType: "region_id",
       }).identifierMismatch,
     ).toEqual({ analysis: "user_id", experiment: "region_id" });
-    // Nothing to compare: the experiment's is unknown, or values were typed in.
     expect(
       getPowerSyncStatus(settings(), experiment).identifierMismatch,
     ).toBeNull();
@@ -438,7 +437,6 @@ describe("getPowerSyncStatus", () => {
     expect(
       getDetachedTargetMDEOverrides({ ...settings(), attachedTargetMDEs }, [
         { id: "met_rev", targetMDE: 0.05 },
-        // Changed by hand since Attach: theirs now.
         { id: "met_conv", targetMDE: 0.1 },
         { id: "met_other", targetMDE: 0.3 },
       ]),

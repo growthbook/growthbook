@@ -31,8 +31,6 @@ function makeContext() {
   });
 }
 
-// A calculation whose queries cannot start: its saved Population is gone, so
-// `runPowerCalculation` fails before reaching the warehouse.
 function calcDoc(
   overrides: Partial<PowerCalculationInterface> = {},
 ): PowerCalculationInterface {
@@ -124,7 +122,6 @@ describe("power calculation run ownership", () => {
 
     it("leaves a run that replaced it alone", async () => {
       await seedDatasource();
-      // Another update armed run_b after this call read the calculation.
       await seedCalc({ runId: "run_b" });
 
       await expect(
@@ -157,7 +154,6 @@ describe("power calculation run ownership", () => {
     it("leaves a run that replaced the cancelled one running", async () => {
       await seedDatasource();
       await seedPopulationData("popdat_a");
-      // A refresh swapped in popdat_b after this call read the calculation.
       await seedCalc({ runId: "run_b", populationDataId: "popdat_b" });
 
       const result = await cancelPowerCalculation(

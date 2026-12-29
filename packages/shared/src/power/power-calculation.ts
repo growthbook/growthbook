@@ -22,11 +22,8 @@ import {
 
 export const POWER_CALCULATION_TARGET_POWER = 0.8;
 export const POWER_CALCULATION_WEEKS = 9;
-// How far back the population queries measure traffic and metric values.
 export const POWER_CALCULATION_LOOKBACK_WEEKS = 8;
 
-// The stored fields the math depends on. A full calculation satisfies this, and
-// so does an unsaved edit of one, which is how the UI previews a change.
 export type PowerCalculationSettings = Pick<
   PowerCalculationInterface,
   | "population"
@@ -44,11 +41,6 @@ export type PowerCalculationSettings = Pick<
 const EPSILON = 1e-9;
 const numbersDiffer = (a: number, b: number) => Math.abs(a - b) > EPSILON;
 
-/**
- * The number of equal-sized arms that gives each arm the traffic of the
- * smallest one. Power is limited by the smallest arm, and the math only ever
- * divides traffic by this number, so it does not need to be an integer.
- */
 export function getEffectiveNumberOfVariations(variationWeights: number[]) {
   const total = variationWeights.reduce((sum, w) => sum + w, 0);
   const smallest = Math.min(...variationWeights);
@@ -56,7 +48,6 @@ export function getEffectiveNumberOfVariations(variationWeights: number[]) {
   return total / smallest;
 }
 
-/** Measured values with the user's overrides applied on top. */
 export function getEffectivePowerInputs(
   calc: Pick<PowerCalculationSettings, "metrics" | "measured" | "overrides">,
 ): {
@@ -87,7 +78,6 @@ const sourceForMath: Record<
   exposureQuery: "experiment",
 };
 
-/** Turns a stored calculation into the inputs `powerMetricWeeks` takes. */
 export function toPowerCalculationParams(
   calc: PowerCalculationSettings,
 ): PowerCalculationParams {
@@ -161,12 +151,6 @@ const PRIOR_KEYS: InvalidPowerCalculationParam["key"][] = [
   "metricPriorLiftStandardDeviation",
 ];
 
-/**
- * Says which input stops the calculation, by metric name. A metric whose
- * measured values are all zero had no data for the population (for example,
- * it reads tables the population's units are not in), which gets its own
- * sentence because the fix is to change or remove the metric.
- */
 export function describeInvalidPowerInputs(
   params: PowerCalculationParams,
   invalid: InvalidPowerCalculationParam[],
@@ -224,7 +208,6 @@ export function describeInvalidPowerInputs(
     : "Traffic or metric values are missing or out of range. Check the inputs for each metric.";
 }
 
-/** Applies a request's overrides to the stored ones. `null` clears a value. */
 export function mergePowerCalculationOverrides(
   existing: PowerCalculationOverrides,
   input: PowerCalculationOverridesInput,
@@ -265,36 +248,23 @@ export function mergePowerCalculationOverrides(
   return result;
 }
 
-/* -------------------------------------------------------------- sync status */
-
-// The parts of an experiment a calculation is compared against.
 export type PowerSyncExperiment = {
-  // Goal metrics power can be calculated for, with metric groups expanded.
   goalMetricIds: string[];
   variationWeights: number[];
   coverage: number;
   targetMDEOverrides: { id: string; targetMDE?: number }[];
-  // The identifier type the experiment is analysed by. Unset when its
-  // assignment query cannot be found, which is then not compared.
   identifierType?: string;
 };
 
 export type PowerSyncStatus = {
-  // Goal metrics on the experiment that the calculation does not cover.
   missingMetricIds: string[];
-  // Metrics in the calculation that are no longer goal metrics.
   extraMetricIds: string[];
-  // The calculation was built for a different set of goal metrics.
   stale: boolean;
   variationCountDiffers: boolean;
   weightsDiffer: boolean;
   coverageDiffers: boolean;
-  // The population was measured per a different identifier type than the
-  // experiment is analysed by. Allowed, but the estimate counts other units.
   identifierMismatch: { analysis: string; experiment: string } | null;
-  // Target MDEs that Attach would write, for metrics still on the experiment.
   targetMDEChanges: { metricId: string; current?: number; next: number }[];
-  // Every effect size already matches the experiment's target MDE.
   attached: boolean;
 };
 
@@ -321,7 +291,6 @@ export function getPowerSyncStatus(
       numbersDiffer(w, experiment.variationWeights[i]),
     );
 
-  // Manual values were not measured per any identifier.
   const analysisIdentifierType =
     calc.population.type === "manual" ? undefined : calc.population.userIdType;
   const identifierMismatch =
@@ -363,10 +332,6 @@ export function getPowerSyncStatus(
   };
 }
 
-/**
- * The experiment's target MDE overrides after Attach: the calculation's effect
- * sizes for the metrics still on the experiment, every other override kept.
- */
 export function getAttachedTargetMDEOverrides(
   calc: Pick<PowerCalculationInterface, "metrics">,
   experiment: Pick<PowerSyncExperiment, "goalMetricIds" | "targetMDEOverrides">,
@@ -384,7 +349,6 @@ export function getAttachedTargetMDEOverrides(
   return result;
 }
 
-/** The target MDEs Attach writes: one per calculation metric still on the experiment. */
 export function getAttachedTargetMDEs(
   calc: Pick<PowerCalculationInterface, "metrics">,
   experiment: Pick<PowerSyncExperiment, "goalMetricIds">,
@@ -396,13 +360,6 @@ export function getAttachedTargetMDEs(
   );
 }
 
-/**
- * The experiment's target MDE overrides with the ones Attach wrote taken out.
- * A target the user changed since is theirs and stays; so does one set by
- * hand for a metric the calculation never attached. A calculation attached
- * before this was recorded falls back to its metrics. An override left with
- * nothing but an id is dropped.
- */
 export function getDetachedTargetMDEOverrides(
   calc: Pick<PowerCalculationInterface, "metrics" | "attachedTargetMDEs">,
   targetMDEOverrides: { id: string; targetMDE?: number }[],
@@ -421,17 +378,10 @@ export function getDetachedTargetMDEOverrides(
   });
 }
 
-/* ---------------------------------------------------------- saved Populations */
-
 export type ResolvedPowerPopulation =
   | { ok: true; step: FactTablePopulationStep }
   | { ok: false; violations: string[] };
 
-/**
- * Checks that a saved Population can be the population of a Power Calculation
- * on a Data Source, counted by an identifier type, and returns the step the
- * query runs. Shared so the picker offers exactly what the server accepts.
- */
 export function resolvePowerPopulation(
   savedPopulation: Pick<
     PopulationInterface,
@@ -448,14 +398,11 @@ export function resolvePowerPopulation(
     return {
       ok: false,
       violations: resolved.violations.map((v) =>
-        // The shared check words this for a metric chart.
         v.replace("as the metrics", "as the experiment"),
       ),
     };
   }
   const { step } = resolved;
-  // The queries read the Population's Fact Table, which one defined from an
-  // experiment's exposures does not have.
   if (!hasPopulationSourceType(step, "factTable")) {
     return {
       ok: false,

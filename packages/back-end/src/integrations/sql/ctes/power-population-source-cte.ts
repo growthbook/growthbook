@@ -71,8 +71,7 @@ export function getPowerPopulationSourceCTE(
           dialect,
           factTable,
           settings.rowFilters ?? [],
-          // A saved Population's filters were written by someone allowed to
-          // write SQL; a request's were not.
+          // Only a saved Population's filters may contain SQL.
           { allowSql: !!settings.populationId },
         );
         return compileSqlTemplate(
@@ -134,11 +133,7 @@ export function getPowerPopulationSourceCTE(
                 {
                   startDate: settings.startDate,
                   endDate: settings.endDate ?? undefined,
-                  // Without it the template's {{experimentId}} becomes a
-                  // match-all, and a query that filters on it returns nothing.
-                  // Escaped because the template interpolates it verbatim,
-                  // normally inside a string literal; the key was also
-                  // resolved to a real experiment before the run was stored.
+                  // Interpolated verbatim into the assignment query's template.
                   experimentId: settings.trackingKey
                     ? dialect.escapeStringLiteral(settings.trackingKey)
                     : undefined,
@@ -156,13 +151,7 @@ export function getPowerPopulationSourceCTE(
   }
 }
 
-/**
- * A filter that cannot be compiled, or that names something not on the fact
- * table, must narrow the population to nothing rather than be dropped:
- * dropping it would silently measure a larger population than the one asked
- * for. A saved Population's filters can go stale this way after a column is
- * deleted; a request's filters are checked before they get here.
- */
+// An invalid filter matches nothing: dropping it would measure a larger population.
 function getPopulationRowFilterSQL(
   dialect: SqlDialect,
   factTable: FactTableInterface,
