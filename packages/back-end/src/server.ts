@@ -80,7 +80,13 @@ async function onClose(signal: NodeJS.Signals) {
     : result.agendaFailed
       ? "error"
       : "drained";
-  const summary = { signal, outcome, timeoutMs, ...result };
+  const summary = {
+    event: "app_shutdown_completed",
+    signal,
+    outcome,
+    timeoutMs,
+    ...result,
+  };
   if (result.timedOut) {
     logger.warn(
       summary,
@@ -90,20 +96,7 @@ async function onClose(signal: NodeJS.Signals) {
     logger.info(summary, "Shutdown drain finished");
   }
   try {
-    const tags = { signal, outcome };
-    metrics.getHistogram("shutdown.duration_ms").record(result.elapsedMs, tags);
-    metrics
-      .getHistogram("shutdown.jobs_at_start")
-      .record(result.jobsAtStart, tags);
-    metrics
-      .getHistogram("shutdown.jobs_pending")
-      .record(result.runningJobs.length, tags);
-    metrics
-      .getHistogram("shutdown.runners_at_start")
-      .record(result.runnersAtStart, tags);
-    metrics
-      .getHistogram("shutdown.runners_pending")
-      .record(result.pendingRunners, tags);
+    metrics.getCounter("shutdown.completed").increment({ signal, outcome });
   } catch (err) {
     logger.warn({ err }, "Failed to report shutdown metrics");
   }

@@ -235,7 +235,7 @@ async function stopWorker(
         SHUTDOWN_DRAIN_TIMEOUT_MS:
           mode === "retry" ? "12000" : signal === "SIGTERM" ? "200" : "110000",
         DISABLE_TELEMETRY: "true",
-        LOG_LEVEL: "warn",
+        LOG_LEVEL: "info",
       },
       timeout: 45000,
       killSignal: "SIGKILL",
@@ -250,18 +250,25 @@ async function stopWorker(
   const [code, exitSignal] = await once(child, "close");
   if (code !== 0 || exitSignal)
     throw new Error(`Worker exit ${code}/${exitSignal}: ${output}`);
-  return output;
+  const completions = output
+    .split("\n")
+    .filter((line) => line.includes("app_shutdown_completed"));
+  expect(completions).toHaveLength(1);
+  const summary: unknown = JSON.parse(completions[0]);
+  expect(summary).toMatchObject({ event: "app_shutdown_completed", signal });
+  return summary;
 }
 
 it.each(["SIGTERM", "SIGUSR2"] as const)(
   "bounds a stuck request and keeps the running job locked on %s",
   async (signal) => {
-    const output = await stopWorker("blocked", signal);
-    expect(output).toContain('"httpPending":true');
-    expect(output).toContain('"runningJobs":["blocked"]');
-    expect(output).toContain(
-      '"timeoutMs":' + (signal === "SIGTERM" ? 200 : 3000),
-    );
+    const summary = await stopWorker("blocked", signal);
+    expect(summary).toMatchObject({
+      outcome: "timeout",
+      httpPending: true,
+      runningJobs: ["blocked"],
+      timeoutMs: signal === "SIGTERM" ? 200 : 3000,
+    });
     expect(await jobs().findOne({ name: "blocked" })).toMatchObject({
       lockedAt: expect.any(Date),
       nextRunAt: null,
@@ -273,7 +280,8 @@ it.each(["SIGTERM", "SIGUSR2"] as const)(
 it.each(["SIGTERM", "SIGUSR2"] as const)(
   "persists all webhook and proxy retries before exiting on %s",
   async (signal) => {
-    await stopWorker("retry", signal);
+    const summary = await stopWorker("retry", signal);
+    expect(summary).toMatchObject({ outcome: "drained" });
     const retries = await jobs().find().toArray();
     expect(retries).toHaveLength(3);
     for (const retry of retries) {
