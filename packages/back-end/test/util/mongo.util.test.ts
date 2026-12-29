@@ -328,12 +328,13 @@ describe("mongo utils", () => {
       it("removes no-op options the driver now rejects", () => {
         const { url, dropped, remapped } =
           getConnectionStringWithDeprecatedKeysMigrated(
-            `${base}&keepAlive=true&useNewUrlParser=true&useUnifiedTopology=true&retryWrites=true`,
+            `${base}&keepAlive=true&keepAliveInitialDelay=300000&useNewUrlParser=true&useUnifiedTopology=true&retryWrites=true`,
           );
 
         expect(url).toEqual(`${base}&retryWrites=true`);
         expect(dropped).toEqual([
           "keepAlive",
+          "keepAliveInitialDelay",
           "useNewUrlParser",
           "useUnifiedTopology",
         ]);

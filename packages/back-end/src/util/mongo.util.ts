@@ -84,9 +84,10 @@ export const getConnectionStringWithDeprecatedKeysMigrated = (
     sslCert: "tlsCertificateKeyFile",
     tlsCertificateFile: "tlsCertificateKeyFile",
   };
-  // Driver 4 accepted these; drivers 6 and 7 reject them. Losing them only drops legacy logging.
+  // Driver 7 fails to connect with any of these
   const removedKeys = [
     "keepAlive",
+    "keepAliveInitialDelay",
     "useNewUrlParser",
     "useUnifiedTopology",
     "loggerLevel",
