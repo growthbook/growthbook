@@ -38,7 +38,8 @@ export const ForgotPasswordModel = mongoose.model<ForgotPasswordInterface>(
 export async function createForgotPasswordToken(email: string): Promise<void> {
   const user = await getUserByEmail(email);
   if (!user || !user.id) {
-    throw new Error("Could not find a user with that email address");
+    logger.info("Password reset requested for unknown email: " + email);
+    return;
   }
 
   // Delete any existing reset password links
@@ -54,13 +55,12 @@ export async function createForgotPasswordToken(email: string): Promise<void> {
 
   const resetUrl = `${APP_ORIGIN}/reset-password?token=${token}`;
 
-  try {
-    if (!isEmailEnabled()) {
-      throw new Error(
-        "Email server not configured. Check server logs for reset link.",
-      );
-    }
+  if (!isEmailEnabled()) {
+    logger.info("The reset password link for " + email + " is: " + resetUrl);
+    return;
+  }
 
+  try {
     await sendResetPasswordEmail(email, resetUrl);
   } catch (e) {
     logger.info("The reset password link for " + email + " is: " + resetUrl);

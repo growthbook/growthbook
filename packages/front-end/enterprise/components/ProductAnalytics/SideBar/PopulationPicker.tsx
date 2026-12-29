@@ -1,15 +1,15 @@
-import React, { useMemo, useState } from "react";
+import React, { useState } from "react";
 import { omit } from "lodash";
 import { Box } from "@radix-ui/themes";
 import { useGrowthBook } from "@growthbook/growthbook-react";
 import type { AppFeatures } from "shared/types/app-features";
+import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import {
   isSavedExplorationPopulation,
   type ExperimentExposurePopulationStep,
   type ExplorationPopulation,
   type MetricValue,
 } from "shared/validators";
-import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import Callout from "@/ui/Callout";
 import LabelWithHelp from "@/ui/LabelWithHelp";
 import Text from "@/ui/Text";
@@ -28,7 +28,7 @@ import {
   getExperimentPopulationIdentifierTypes,
   getMetricChartPopulationViolations,
   getPopulationFactTableId,
-  experimentFitsPopulationChart,
+  getExperimentPopulationUnits,
   hasLoadedMetric,
   metricsCanTakeExperimentPopulation,
   populationFitsMetricChart,
@@ -36,10 +36,22 @@ import {
 } from "@/enterprise/components/ProductAnalytics/metricMixing";
 import { useExplorerContext } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
 import { usePopulations } from "@/hooks/usePopulations";
-import { useExperiments } from "@/hooks/useExperiments";
-import useApi from "@/hooks/useApi";
-import { ApiCallError } from "@/services/apiCallError";
-import ExperimentPopulationFields from "./ExperimentPopulationFields";
+import { usePopulationExperiments } from "@/hooks/usePopulationExperiments";
+import ExperimentPopulationFields, {
+  EXPERIMENT_MEMBERS_HELP,
+  type ExperimentPopulationMessages,
+} from "./ExperimentPopulationFields";
+
+const CHART_EXPERIMENT_MESSAGES: ExperimentPopulationMessages = {
+  experimentHelp: `${EXPERIMENT_MEMBERS_HELP} On a chart by date, % of Population and per-member values are running totals up to each day, not that day alone.`,
+  experimentMissing:
+    "This experiment was deleted or you don't have access to it. Choose another experiment or All users.",
+  identifierTypeFix: "Choose another experiment or change Counted by.",
+  noPhasesLeft:
+    "The phase this chart used was deleted and the experiment has no phases left. Choose another experiment or All users.",
+  noExperiments:
+    "No experiments on this Data Source can be used with this chart.",
+};
 
 // Radix Select items can't use an empty string, so "no Population" needs a key.
 const NO_POPULATION = "__none__";
@@ -139,66 +151,31 @@ export default function PopulationPicker({
   // Fetched up front so the option can say when no experiment fits, rather
   // than after it's picked.
   const {
-    experiments: listedExperiments,
-    loading: experimentsListLoading,
-    error: experimentsError,
-    mutateExperiments,
-  } = useExperiments(project, false, "standard", {
+    experiments,
+    loading: experimentsLoading,
+    listFailed: experimentsListFailed,
+    failed: experimentsFailed,
+    retry: retryExperiments,
+  } = usePopulationExperiments({
+    project,
+    selectedExperimentId: experimentStep?.source.experimentId ?? "",
     enabled: populationsEnabled || experimentStep !== null,
   });
-  // The list leaves out archived experiments and other Projects, so a chart's
-  // experiment that isn't in it is fetched on its own.
-  const appliedExperimentId = experimentStep?.source.experimentId ?? "";
-  const appliedIsUnlisted =
-    !!appliedExperimentId &&
-    !experimentsListLoading &&
-    !experimentsError &&
-    !listedExperiments.some((e) => e.id === appliedExperimentId);
-  const {
-    data: appliedExperimentData,
-    error: appliedExperimentError,
-    mutate: retryAppliedExperiment,
-  } = useApi<{ experiment: ExperimentInterfaceStringDates }>(
-    `/experiment/${appliedExperimentId}`,
-    { shouldRun: () => appliedIsUnlisted },
-  );
-  // A 404 means the experiment was deleted or can't be read, which the fields
-  // explain. Anything else is a failed request that can be retried.
-  const appliedExperimentFailed =
-    appliedIsUnlisted &&
-    !!appliedExperimentError &&
-    !(
-      appliedExperimentError instanceof ApiCallError &&
-      appliedExperimentError.status === 404
-    );
-  const appliedExperiment = appliedIsUnlisted
-    ? (appliedExperimentData?.experiment ?? null)
-    : null;
-  const experiments = useMemo(
-    () =>
-      appliedExperiment
-        ? [...listedExperiments, appliedExperiment]
-        : listedExperiments,
-    [listedExperiments, appliedExperiment],
-  );
-  const experimentsLoading =
-    experimentsListLoading ||
-    (appliedIsUnlisted && !appliedExperimentData && !appliedExperimentError);
   // With metrics, an experiment fits when it has any identifier type they
   // can all be counted by; picking it switches the chart to that one.
   const experimentChartUnits = noMetrics
     ? null
     : [...new Set([...(unit ? [unit] : []), ...unitOptions])];
+  const getExperimentUnits = (experiment: ExperimentInterfaceStringDates) =>
+    getExperimentPopulationUnits(experiment, {
+      datasourceId: draftExploreState.datasource,
+      datasource,
+      units: experimentChartUnits,
+    });
   const noExperimentsFit =
     !experimentsLoading &&
-    !experimentsError &&
-    !experiments.some((e) =>
-      experimentFitsPopulationChart(e, {
-        datasourceId: draftExploreState.datasource,
-        datasource,
-        units: experimentChartUnits,
-      }),
-    );
+    !experimentsListFailed &&
+    !experiments.some((e) => getExperimentUnits(e).length > 0);
   const populationOptions = populations.filter((candidate) =>
     populationFitsMetricChart(candidate, {
       project,
@@ -294,10 +271,22 @@ export default function PopulationPicker({
     });
   };
 
+  // The identifier type to switch to when the experiment chosen can't be
+  // counted by the chart's current one. Undefined keeps the current one.
+  const getUnitForExperiment = (
+    experimentId: string,
+    currentUnit: string,
+  ): string | undefined => {
+    const experiment = experiments.find((e) => e.id === experimentId);
+    const units = experiment ? getExperimentUnits(experiment) : [];
+    return units.includes(currentUnit) ? undefined : units[0];
+  };
+
   const handleExperimentStepChange = (
     step: ExperimentExposurePopulationStep,
-    nextUnit?: string,
   ) => {
+    const experimentChanged =
+      step.source.experimentId !== experimentStep?.source.experimentId;
     setDraftExploreState((prev) => {
       const prevPopulation =
         prev.type === "metric" ? prev.dataset.population : undefined;
@@ -308,6 +297,9 @@ export default function PopulationPicker({
       ) {
         return prev;
       }
+      const nextUnit = experimentChanged
+        ? getUnitForExperiment(step.source.experimentId, prevPopulation.unit)
+        : undefined;
       return {
         ...prev,
         dataset: {
@@ -407,7 +399,7 @@ export default function PopulationPicker({
               <>
                 <SelectSeparator />
                 <SelectGroup>
-                  <SelectLabel>Saved Populations</SelectLabel>
+                  <SelectLabel>Populations</SelectLabel>
                   {/* Without a list, the applied filter still shows, as a status
                   rather than something that reads like a Population's name. */}
                   {unnamedSavedPopulationId !== null && (
@@ -443,16 +435,14 @@ export default function PopulationPicker({
       </Tooltip>
       {experimentStep && population && (
         <ExperimentPopulationFields
+          messages={CHART_EXPERIMENT_MESSAGES}
           step={experimentStep}
           unit={population.unit}
-          datasource={draftExploreState.datasource}
-          units={experimentChartUnits}
+          getUnits={getExperimentUnits}
           experiments={experiments}
           loading={experimentsLoading}
-          error={!!experimentsError || appliedExperimentFailed}
-          onRetry={() =>
-            experimentsError ? mutateExperiments() : retryAppliedExperiment()
-          }
+          error={experimentsFailed}
+          onRetry={retryExperiments}
           onChange={handleExperimentStepChange}
         />
       )}
