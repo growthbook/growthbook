@@ -23,6 +23,7 @@ import {
 } from "@/components/Populations/populationUtils";
 import Callout from "@/ui/Callout";
 import Heading from "@/ui/Heading";
+import HelperText from "@/ui/HelperText";
 import PermissionBlocker from "@/ui/PermissionBlocker";
 import Text from "@/ui/Text";
 
@@ -100,8 +101,11 @@ function MembersChart({
 
 export default function PopulationPreview({
   population,
+  assignmentQueryUnavailable = false,
 }: {
   population: Pick<ApiPopulation, "datasource" | "userIdTypes" | "steps">;
+  /** A run returns the assignment query's SQL, so it can't be previewed. */
+  assignmentQueryUnavailable?: boolean;
 }) {
   const { getDatasourceById, getFactTableById } = useDefinitions();
   const permissions = usePermissionsUtil();
@@ -138,6 +142,13 @@ export default function PopulationPreview({
           <PermissionBlocker>
             You don’t have permission to run queries on this Data Source.
           </PermissionBlocker>
+        </DisabledPreview>
+      ) : assignmentQueryUnavailable ? (
+        <DisabledPreview description="Daily member counts for the last 7 complete days appear here">
+          <HelperText status="info" size="sm">
+            Members can&apos;t be previewed while the experiment&apos;s
+            assignment query is unavailable.
+          </HelperText>
         </DisabledPreview>
       ) : (
         <PreviewExplorer

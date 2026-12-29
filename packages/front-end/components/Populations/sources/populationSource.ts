@@ -22,6 +22,15 @@ export type ChosenPopulationSource = {
   step: CompletePopulationStep | null;
 };
 
+export function hasUnavailableAssignmentQuery(
+  chosen: ChosenPopulationSource | null,
+): boolean {
+  return (
+    chosen?.stepWithSource.type === "experimentExposure" &&
+    !!chosen.stepWithSource.assignmentQueryUnavailable
+  );
+}
+
 export type PopulationSourceState = {
   /** Null until the source says which Data Source the Population reads from. */
   datasourceId: string | null;
