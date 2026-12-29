@@ -106,7 +106,7 @@ export default function PrerequisiteFeatureSelector({
       label={label}
       disabled={disabled}
       outlineStyle={outlineStyle}
-      placeholder="Select feature"
+      placeholder="Select Feature Flag"
       options={groupedFeatureOptions}
       value={value}
       size="legacy"

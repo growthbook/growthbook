@@ -42,6 +42,7 @@ import LabelWithHelp from "@/ui/LabelWithHelp";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import Link from "@/ui/Link";
 import Callout from "@/ui/Callout";
+import PremiumCallout from "@/ui/PremiumCallout";
 import { useBatchPrerequisiteStates } from "@/hooks/usePrerequisiteStates";
 import DraftSelectorForChanges, {
   DraftMode,
@@ -212,6 +213,8 @@ export default function ManagePrerequisitesModal({
     };
   });
   const mismatched = details.filter((d) => d.mismatched).map((d) => d.row.id);
+  const conditional = details.filter((d) => d.conditional).map((d) => d.row.id);
+  const blocked = details.filter((d) => d.blocked).map((d) => d.row.id);
 
   return (
     <ModalStandard
@@ -222,9 +225,12 @@ export default function ManagePrerequisitesModal({
       header={header}
       cta="Save"
       ctaEnabled={
-        !!baseline &&
-        !isEqual(prerequisites, baseline) &&
-        !details.some((d) => d.blocked)
+        !!baseline && !isEqual(prerequisites, baseline) && !blocked.length
+      }
+      ctaDisabledReason={
+        blocked.length && !featuresLoading
+          ? `Remove ${blocked.join(", ")} to save`
+          : undefined
       }
       submit={async () => {
         if (!baseline) return;
@@ -447,11 +453,12 @@ export default function ManagePrerequisitesModal({
           >
             Project mismatch: <strong>{mismatched.join(", ")}</strong>.
             Prerequisite evaluation may fail for SDK Connections with
-            non-overlapping project scope.
+            non-overlapping Project scope.
           </Callout>
         ) : null}
-        {details.some((d) => d.conditional) ? (
+        {conditional.length ? (
           <PrerequisiteAlerts
+            prerequisiteIds={conditional}
             project={featureProject}
             environments={envs}
             size="small"
@@ -459,7 +466,16 @@ export default function ManagePrerequisitesModal({
           />
         ) : null}
 
-        {baseline && hasCommercialFeature("prerequisites") ? (
+        {!hasCommercialFeature("prerequisites") ? (
+          <PremiumCallout
+            commercialFeature="prerequisites"
+            id="manage-prerequisites"
+            size="sm"
+          >
+            Adding prerequisites needs an upgrade. You can still remove these or
+            undo a removal.
+          </PremiumCallout>
+        ) : baseline ? (
           <Box>
             <PrerequisiteFeatureSelector
               label={rows.length ? "Add prerequisite" : "Feature Flag"}

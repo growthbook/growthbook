@@ -695,7 +695,7 @@ function CardValue({
   if (status.reason.kind === "disabled") return null;
   return (
     <span className={styles.served}>
-      {listed ? <Text color="text-low">evals to</Text> : null}
+      {listed ? <Text color="text-low">evaluates to</Text> : null}
       {valueType === "boolean" ? null : (
         <BooleanDot fill={servedDot(status, valueType)} />
       )}

@@ -1,5 +1,5 @@
 import { ReactNode } from "react";
-import { Box, Flex } from "@radix-ui/themes";
+import { Box, Flex, VisuallyHidden } from "@radix-ui/themes";
 import ValueDisplay, { BooleanDot } from "@/components/Features/ValueDisplay";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import Text from "@/ui/Text";
@@ -26,22 +26,29 @@ function EvaluatedValue({ value }: { value: boolean | null }) {
 export function describePrerequisiteState(
   result: PrerequisiteStateResult | undefined,
   environment = "this environment",
-): { state: Parameters<typeof StateIcon>[0]["state"]; body: ReactNode } {
+): {
+  state: Parameters<typeof StateIcon>[0]["state"];
+  label: string;
+  body: ReactNode;
+} {
   if (!result) {
     return {
       state: "unknown",
+      label: "unknown",
       body: "Unable to determine prerequisite state.",
     };
   }
   if (result.state === "cyclic") {
     return {
       state: "cycle",
+      label: "circular dependency",
       body: "Circular dependency detected. Please fix.",
     };
   }
   if (result.state === "conditional") {
     return {
       state: "varies",
+      label: "varies by user",
       body: (
         <>
           Varies by user in {environment}, a{" "}
@@ -56,6 +63,10 @@ export function describePrerequisiteState(
   const { value } = result;
   return {
     state: value === null || value === false ? "off" : "on",
+    label:
+      value === null || typeof value === "boolean"
+        ? String(value)
+        : "default value",
     body: (
       <>
         Evaluates to{" "}
@@ -91,7 +102,9 @@ export function PrerequisiteStatesCols({
   return (
     <>
       {envs.map((env) => {
-        const { state, body } = describePrerequisiteState(prereqStates?.[env]);
+        const { state, label, body } = describePrerequisiteState(
+          prereqStates?.[env],
+        );
         const icon = loading ? (
           <LoadingSpinner />
         ) : (
@@ -102,7 +115,18 @@ export function PrerequisiteStatesCols({
         if (named) {
           return (
             <Flex key={env} minWidth="0">
-              <EnvironmentStateLabel env={env} icon={icon} tooltip={tooltip} />
+              <EnvironmentStateLabel
+                env={env}
+                icon={
+                  <>
+                    {icon}
+                    {loading ? null : (
+                      <VisuallyHidden>{`${label}: `}</VisuallyHidden>
+                    )}
+                  </>
+                }
+                tooltip={tooltip}
+              />
             </Flex>
           );
         }
@@ -114,7 +138,7 @@ export function PrerequisiteStatesCols({
                   display="inline-flex"
                   tabIndex={0}
                   role="img"
-                  aria-label={`State in ${env}`}
+                  aria-label={`State in ${env}: ${loading ? "loading" : label}`}
                 >
                   {icon}
                 </Flex>
