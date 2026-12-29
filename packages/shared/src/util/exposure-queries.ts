@@ -53,6 +53,18 @@ export function getExposureQueryIdentifierTypes(
     : [query.userIdType].filter(Boolean);
 }
 
+/**
+ * Whether the query's SQL narrows itself to one experiment through the
+ * `{{experimentId}}` template variable. Such a query only returns rows for
+ * the experiment it is run for: without one it matches nothing, so it cannot
+ * be used as a population on its own.
+ */
+export function exposureQueryFiltersByExperiment(
+  query: Pick<ExposureQuery, "query">,
+): boolean {
+  return /{{\s*experimentId\s*}}/.test(query.query);
+}
+
 /** Null when the experiment's assignment query isn't on the Data Source. */
 export function findExperimentExposureQuery(
   datasource: Pick<DataSourceInterface, "settings"> | null,

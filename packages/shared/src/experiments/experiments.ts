@@ -654,7 +654,54 @@ export function getRowFilterDateDayEnd(value: string): string {
  * it instead would silently widen the result set, which is the more dangerous
  * failure for an analytics query (see `getRowFilterSQL`).
  */
-const MATCH_NO_ROWS_SQL = "(1 = 0)";
+export const MATCH_NO_ROWS_SQL = "(1 = 0)";
+
+/**
+ * Why each of these row filters may not run as written. `getRowFilterSQL`
+ * interpolates `sql_expr` values and column names verbatim, so a caller that
+ * is not trusted to write SQL may only reference the fact table's own columns.
+ * A saved filter is the fact table owner's SQL, so it only has to exist.
+ * `allowSql` is for filters that were authored under a permission that
+ * allows SQL, such as a saved Population's; a request's filters never get it.
+ */
+export function getRowFilterViolations(
+  factTable: Pick<FactTableInterface, "columns" | "filters">,
+  rowFilters: RowFilter[],
+  { allowSql = false }: { allowSql?: boolean } = {},
+): string[] {
+  const violations: string[] = [];
+  rowFilters.forEach((f, i) => {
+    const label = `Filter ${i + 1}`;
+    if (f.operator === "sql_expr") {
+      if (!allowSql) {
+        violations.push(`${label}: SQL expressions are not allowed here`);
+      } else if (!f.values?.[0]?.trim()) {
+        violations.push(`${label}: the SQL expression is empty`);
+      }
+      return;
+    }
+    if (f.operator === "saved_filter") {
+      if (!factTable.filters.some((s) => s.id === f.values?.[0])) {
+        violations.push(`${label}: saved filter not found`);
+      }
+      return;
+    }
+    if (!f.column) {
+      violations.push(`${label}: a column is required`);
+      return;
+    }
+    if (
+      getSelectedColumnDatatype({
+        factTable,
+        column: f.column,
+        excludeDeleted: true,
+      }) === undefined
+    ) {
+      violations.push(`${label}: unknown column "${f.column}"`);
+    }
+  });
+  return violations;
+}
 
 export function getRowFilterSQL({
   rowFilter,

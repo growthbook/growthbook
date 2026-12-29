@@ -125,6 +125,7 @@ import {
   DataSourceInterface,
   AutoFactTableSchemas,
   SchemaFormat,
+  ExposureQuery,
 } from "shared/types/datasource";
 import {
   ExperimentSnapshotSettings,
@@ -141,6 +142,7 @@ import {
   QueryStatistics,
   QueryType,
   RunQueryMetadata,
+  PopulationDataQuerySettings,
 } from "shared/types/query";
 import { conversionWindowToSeconds } from "shared/funnels";
 import {
@@ -1253,6 +1255,17 @@ export default abstract class SqlIntegration
     );
   }
 
+  private getPowerPopulationExposureQuery(
+    settings: PopulationDataQuerySettings,
+  ): ExposureQuery | null {
+    if (settings.sourceType !== "exposureQuery") return null;
+    return (
+      (this.datasource.settings?.queries?.exposure || []).find(
+        (q) => q.id === settings.sourceId,
+      ) ?? null
+    );
+  }
+
   getPopulationMetricQuery(params: PopulationMetricQueryParams): string {
     const { factTableMap, segment, populationSettings } = params;
     // dimension date?
@@ -1260,6 +1273,7 @@ export default abstract class SqlIntegration
       settings: populationSettings,
       factTableMap,
       segment,
+      exposureQuery: this.getPowerPopulationExposureQuery(populationSettings),
     });
 
     return this.getSnapshotMetricQuery({
@@ -1278,6 +1292,7 @@ export default abstract class SqlIntegration
       settings: populationSettings,
       factTableMap,
       segment,
+      exposureQuery: this.getPowerPopulationExposureQuery(populationSettings),
     });
     return this.getExperimentFactMetricsQuery({
       ...params,
