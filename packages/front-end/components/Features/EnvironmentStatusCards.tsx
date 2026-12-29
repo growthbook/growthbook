@@ -608,6 +608,7 @@ function Card({
   toggle,
   prerequisiteState,
   listed = false,
+  besideList = false,
 }: {
   card: EnvironmentCard;
   valueType: FeatureValueType;
@@ -615,6 +616,8 @@ function Card({
   prerequisiteState: PrerequisiteStateRenderer;
   // A row of the More list, rather than a card of its own.
   listed?: boolean;
+  // Its breakdown opens beside the list, where there's room.
+  besideList?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const isPhone = useMediaQuery(PHONE_QUERY);
@@ -626,7 +629,7 @@ function Card({
       <Popover
         open={open}
         onOpenChange={setOpen}
-        side={listed && !isPhone ? "left" : "bottom"}
+        side={besideList && !isPhone ? "left" : "bottom"}
         align="start"
         sideOffset={5}
         showArrow={false}
@@ -696,11 +699,13 @@ function MoreCards({
   valueType,
   renderToggle,
   prerequisiteState,
+  stacked,
 }: {
   cards: EnvironmentCard[];
   valueType: FeatureValueType;
   renderToggle: (environment: string) => ReactNode;
   prerequisiteState: PrerequisiteStateRenderer;
+  stacked: boolean;
 }) {
   const [open, setOpen] = useState(false);
   // Several environments' switches read as one section of them.
@@ -763,6 +768,7 @@ function MoreCards({
                   toggle={renderToggle(card.id)}
                   prerequisiteState={prerequisiteState}
                   listed
+                  besideList={!stacked}
                 />
               ))}
             </div>
@@ -835,6 +841,7 @@ export default function EnvironmentStatusCards({
           valueType={valueType}
           renderToggle={renderToggle}
           prerequisiteState={prerequisiteState}
+          stacked={stacked}
         />
       ) : null}
     </div>
