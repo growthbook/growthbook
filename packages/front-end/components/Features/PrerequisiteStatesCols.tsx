@@ -106,12 +106,16 @@ function MoreEnvironments({
                 <Flex flexShrink="0">
                   {loading ? <LoadingSpinner /> : <StateIcon state={state} />}
                 </Flex>
-                {loading ? null : (
-                  <VisuallyHidden>{`${label}: `}</VisuallyHidden>
-                )}
-                <Box minWidth="0" style={{ overflowWrap: "anywhere" }}>
+                <Box minWidth="0" mr="2" style={{ overflowWrap: "anywhere" }}>
                   {env}
                 </Box>
+                {loading ? null : (
+                  <Box ml="auto" flexShrink="0">
+                    <Text size="sm" color="text-low">
+                      {label}
+                    </Text>
+                  </Box>
+                )}
               </Flex>
             );
           })}
