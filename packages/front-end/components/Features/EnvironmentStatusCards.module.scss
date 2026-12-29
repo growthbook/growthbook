@@ -1,9 +1,5 @@
-// One size for every value type: as many as fit at the minimum, stretched to
-// fill the row. A long value cuts short inside it.
 .grid {
   display: grid;
-  gap: var(--space-2);
-  grid-template-columns: repeat(auto-fill, minmax(216px, 1fr));
 }
 
 // The switch and the button beside it can't nest, so they share a grid: the

@@ -786,6 +786,10 @@ function MoreCards({
   );
 }
 
+const CARD_MIN_WIDTH = 216;
+const CARD_GAP = 8;
+const STACKED_SLOTS = 4;
+
 export default function EnvironmentStatusCards({
   cards,
   valueType,
@@ -797,38 +801,39 @@ export default function EnvironmentStatusCards({
   renderToggle: (environment: string) => ReactNode;
   prerequisiteState: PrerequisiteStateRenderer;
 }) {
-  // How many cards a row holds, as the grid lays them out. Held while the
-  // details panel slides, so cards don't wrap and regroup each frame; counted
-  // again once it stops.
   const sliding = useContext(PanelSlidingContext);
   const ref = useRef<HTMLDivElement>(null);
-  const [columns, setColumns] = useState<number | null>(null);
+  const [fits, setFits] = useState(1);
   useLayoutEffect(() => {
     const grid = ref.current;
-    if (!grid) return;
+    // Held while the details panel slides, so cards don't regroup each frame.
+    if (!grid || sliding) return;
     const measure = () =>
-      setColumns(
-        getComputedStyle(grid).gridTemplateColumns.split(" ").filter(Boolean)
-          .length,
+      setFits(
+        Math.max(
+          1,
+          Math.floor(
+            (grid.clientWidth + CARD_GAP) / (CARD_MIN_WIDTH + CARD_GAP),
+          ),
+        ),
       );
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(grid);
     return () => observer.disconnect();
   }, [sliding]);
-  // Past one row, the last place goes to the rest, but at least two show,
-  // wrapping if they must. One left over shows in that place itself.
-  const overflows = columns !== null && cards.length > Math.max(columns, 3);
-  const shown = overflows ? Math.max(2, columns - 1) : cards.length;
+  // One row or a full stack, never a part-filled second row.
+  const stacked = fits < 3 && cards.length > fits;
+  const slots = stacked ? STACKED_SLOTS : fits;
+  const shown = cards.length > slots ? slots - 1 : cards.length;
   return (
     <div
       ref={ref}
       className={styles.grid}
-      style={
-        sliding && columns !== null
-          ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }
-          : undefined
-      }
+      style={{
+        gap: CARD_GAP,
+        gridTemplateColumns: `repeat(${stacked ? 1 : fits}, minmax(0, 1fr))`,
+      }}
     >
       {cards.slice(0, shown).map((card) => (
         <Card
