@@ -5,7 +5,6 @@ import {
   getContextForAgendaJobByOrgId,
   getExperimentOverrides,
 } from "back-end/src/services/organizations";
-import { onJobFailure } from "back-end/src/services/queueing";
 import { getFeatureDefinitionsWithCache } from "back-end/src/controllers/features";
 import { formatLegacyCacheKey } from "back-end/src/models/SdkConnectionCacheModel";
 import { SDKPayloadKey } from "back-end/types/sdk-payload";
@@ -108,30 +107,33 @@ export default function (ag: Agenda) {
     await context.models.sdkWebhooks.setLastSdkWebhookError(webhook, "");
   });
 
-  onJobFailure(agenda, WEBHOOK_JOB_NAME, async (job: WebhookJob) => {
-    if (!job.attrs.data) return;
+  agenda.on(
+    "fail:" + WEBHOOK_JOB_NAME,
+    async (error: Error, job: WebhookJob) => {
+      if (!job.attrs.data) return;
 
-    // retry:
-    const retryCount = job.attrs.data.retryCount;
-    let nextRunAt = Date.now();
-    // Wait 30s after the first failure
-    if (retryCount === 0) {
-      nextRunAt += 30000;
-    }
-    // Wait 5m after the second failure
-    else if (retryCount === 1) {
-      nextRunAt += 300000;
-    }
-    // If it failed 3 times, give up
-    else {
-      // TODO: email the organization owner
-      return;
-    }
+      // retry:
+      const retryCount = job.attrs.data.retryCount;
+      let nextRunAt = Date.now();
+      // Wait 30s after the first failure
+      if (retryCount === 0) {
+        nextRunAt += 30000;
+      }
+      // Wait 5m after the second failure
+      else if (retryCount === 1) {
+        nextRunAt += 300000;
+      }
+      // If it failed 3 times, give up
+      else {
+        // TODO: email the organization owner
+        return;
+      }
 
-    job.attrs.data.retryCount++;
-    job.attrs.nextRunAt = new Date(nextRunAt);
-    await job.save();
-  });
+      job.attrs.data.retryCount++;
+      job.attrs.nextRunAt = new Date(nextRunAt);
+      await job.save();
+    },
+  );
 }
 
 export async function queueLegacySdkWebhooks(

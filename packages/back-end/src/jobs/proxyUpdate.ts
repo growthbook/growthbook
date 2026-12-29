@@ -2,7 +2,6 @@ import { createHmac } from "crypto";
 import Agenda, { Job } from "agenda";
 import { SDKConnectionInterface } from "shared/types/sdk-connection";
 import { WEBHOOK_CONSECUTIVE_FAILURES_THRESHOLD } from "shared/constants";
-import { onJobFailure } from "back-end/src/services/queueing";
 import { getFeatureDefinitionsWithCache } from "back-end/src/controllers/features";
 import { IS_CLOUD } from "back-end/src/util/secrets";
 import {
@@ -243,22 +242,25 @@ export default function addProxyUpdateJob(ag: Agenda) {
 
   // Fire webhooks
   agenda.define(PROXY_UPDATE_JOB_NAME, proxyUpdate);
-  onJobFailure(agenda, PROXY_UPDATE_JOB_NAME, async (job: ProxyUpdateJob) => {
-    if (!job.attrs.data) return;
+  agenda.on(
+    "fail:" + PROXY_UPDATE_JOB_NAME,
+    async (error: Error, job: ProxyUpdateJob) => {
+      if (!job.attrs.data) return;
 
-    if (!isLastAttempt(job)) {
-      job.attrs.data.retryCount++;
-      job.attrs.nextRunAt = new Date(Date.now() + 5000);
-    } else if (job.attrs.data.nextCheckAt) {
-      // A new push replaces this, since the job is unique per connection
-      job.attrs.nextRunAt = new Date(job.attrs.data.nextCheckAt);
-      job.attrs.data.nextCheckAt = undefined;
-      job.attrs.data.scheduledCheck = true;
-    } else {
-      return;
-    }
-    await job.save();
-  });
+      if (!isLastAttempt(job)) {
+        job.attrs.data.retryCount++;
+        job.attrs.nextRunAt = new Date(Date.now() + 5000);
+      } else if (job.attrs.data.nextCheckAt) {
+        // A new push replaces this, since the job is unique per connection
+        job.attrs.nextRunAt = new Date(job.attrs.data.nextCheckAt);
+        job.attrs.data.nextCheckAt = undefined;
+        job.attrs.data.scheduledCheck = true;
+      } else {
+        return;
+      }
+      await job.save();
+    },
+  );
 }
 
 export async function queueSingleProxyUpdate(

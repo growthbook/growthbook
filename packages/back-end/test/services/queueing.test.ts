@@ -2,11 +2,10 @@ import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import Agenda, { Job } from "agenda";
 import mongoose from "mongoose";
-import { CommandStartedEvent } from "mongodb";
+import type { CommandStartedEvent } from "mongodb";
 import {
   createAgenda,
   drainAgenda,
-  onJobFailure,
   getAgendaJobs as jobs,
 } from "back-end/src/services/queueing";
 import { disconnectTestMongo, testMongoUri } from "../test-helpers";
@@ -30,37 +29,7 @@ afterEach(async () => {
 
 afterAll(disconnectTestMongo);
 
-it("polls existing jobs using a single sort field supported by Cosmos DB", async () => {
-  const sorts: unknown[] = [];
-  function capture({ commandName, command }: CommandStartedEvent) {
-    if (
-      commandName === "findAndModify" &&
-      command.findAndModify === "agendaJobs" &&
-      command.sort
-    ) {
-      sorts.push(
-        command.sort instanceof Map
-          ? Object.fromEntries(command.sort)
-          : command.sort,
-      );
-    }
-  }
-  const client = mongoose.connection.getClient();
-  client.on("commandStarted", capture);
-  try {
-    worker.define("poll", async () => {});
-    await replacement.now("poll", {});
-    const done = once(worker, "complete:poll");
-    await worker.start();
-    await done;
-    expect(sorts.length).toBeGreaterThan(0);
-    for (const sort of sorts) expect(sort).toEqual({ nextRunAt: 1 });
-  } finally {
-    client.off("commandStarted", capture);
-  }
-});
-
-it("finishes a running job and hands prefetched work to the next worker once", async () => {
+it("hands prefetched work to the replacement while a running job drains", async () => {
   const finish = Promise.withResolvers<void>();
   const runs: string[] = [];
   type PushJob = Job<{ id: number }>;
@@ -78,59 +47,117 @@ it("finishes a running job and hands prefetched work to the next worker once", a
   await started;
   const done = once(worker, "complete:push");
   const draining = drainAgenda(worker, 3000);
-  const newJobDone = once(replacement, "complete:push");
-  let delivered: Promise<unknown[]>;
   try {
-    await replacement.now("push", { id: 3 });
+    const delivered = once(replacement, "complete:push");
     replacement.processEvery("0.1 seconds");
     await replacement.start();
-    await newJobDone;
-    delivered = once(replacement, "complete:push");
-    expect(runs).toEqual(["first:1", "second:3"]);
-    expect(await jobs().countDocuments({ lockedAt: { $ne: null } })).toBe(2);
+    expect(
+      await Promise.race([draining, delivered.then(() => "delivered")]),
+    ).toBe("delivered");
+    expect(runs).toEqual(["first:1", "second:2"]);
+    expect(await jobs().countDocuments({ lockedAt: { $ne: null } })).toBe(1);
   } finally {
     finish.resolve();
     await done;
   }
   expect(await draining).toBe(true);
-  await delivered;
-  expect(runs).toEqual(["first:1", "second:3", "second:2"]);
   expect(
     await jobs().countDocuments({
       lastFinishedAt: { $type: "date" },
       lockedAt: null,
     }),
-  ).toBe(3);
+  ).toBe(2);
+});
+
+it("releases a lock acquired by a poll already in flight at shutdown", async () => {
+  worker.define("poll", async () => {});
+  await worker.now("poll", {});
+  const client = mongoose.connection.getClient();
+  const drained = Promise.withResolvers<boolean>();
+  function onCommand({ command }: CommandStartedEvent) {
+    if (command.findAndModify !== "agendaJobs") return;
+    client.off("commandStarted", onCommand);
+    drained.resolve(drainAgenda(worker, 3000));
+  }
+  client.on("commandStarted", onCommand);
+  try {
+    await worker.start();
+    expect(await drained.promise).toBe(true);
+    expect(await jobs().findOne({ name: "poll" })).toMatchObject({
+      lockedAt: null,
+      nextRunAt: expect.any(Date),
+    });
+  } finally {
+    client.off("commandStarted", onCommand);
+  }
+});
+
+it("leaves a prefetched job alone if another worker has already reclaimed its lock", async () => {
+  const finish = Promise.withResolvers<void>();
+  worker.define("push", { concurrency: 1 }, async () => finish.promise);
+  await worker.schedule(new Date(Date.now() - 2000), "push", { id: 1 });
+  await worker.schedule(new Date(Date.now() - 1000), "push", { id: 2 });
+  const started = once(worker, "start:push");
+  await worker.start();
+  await started;
+  const done = once(worker, "complete:push");
+  const reclaimedAt = new Date(Date.now() + 1000);
+  try {
+    const claimed = await jobs().updateOne(
+      { "data.id": 2, lockedAt: { $ne: null } },
+      { $set: { lockedAt: reclaimedAt } },
+    );
+    expect(claimed.matchedCount).toBe(1);
+    const draining = drainAgenda(worker, 3000);
+    finish.resolve();
+    expect(await draining).toBe(true);
+    expect(await jobs().findOne({ "data.id": 2 })).toMatchObject({
+      lockedAt: reclaimedAt,
+    });
+  } finally {
+    finish.resolve();
+    await done;
+  }
 });
 
 it("preserves a renewed lock through timeout and recovers the interrupted job after expiry", async () => {
   const finish = Promise.withResolvers<void>();
   const renewed = Promise.withResolvers<Date>();
-  worker.define("slow", async (job: Job) => {
+  worker.define("slow", { concurrency: 1 }, async (job: Job) => {
     await job.touch();
     if (!job.attrs.lockedAt) throw new Error("Missing renewed lock");
     renewed.resolve(job.attrs.lockedAt);
     await finish.promise;
   });
-  await worker.now("slow", {});
+  await worker.schedule(new Date(Date.now() - 1000), "slow", { id: 1 });
+  await worker.now("slow", { id: 2 });
   await worker.start();
   const renewedAt = await renewed.promise;
   const done = once(worker, "complete:slow");
   try {
-    expect(await drainAgenda(worker, 40)).toBe(false);
-    const interrupted = await jobs().findOne({ name: "slow" });
+    expect(await jobs().countDocuments({ lockedAt: { $ne: null } })).toBe(2);
+    expect(await drainAgenda(worker, 150)).toBe(false);
+    expect(await jobs().findOne({ "data.id": 2 })).toMatchObject({
+      lockedAt: null,
+    });
+    const interrupted = await jobs().findOne({ "data.id": 1 });
     expect(renewedAt).toBeInstanceOf(Date);
     expect(interrupted?.lockedAt).toEqual(renewedAt);
     expect(interrupted?.nextRunAt).toBeNull();
+    replacement.define("slow", async () => {});
+    replacement.processEvery("0.1 seconds");
+    const queued = once(replacement, "complete:slow");
+    await replacement.start();
+    const [delivered] = await queued;
+    expect(delivered.attrs.data.id).toBe(2);
+    const recovered = once(replacement, "complete:slow");
     await jobs().updateOne(
-      { name: "slow" },
+      { "data.id": 1 },
       { $set: { lockedAt: new Date(0) } },
     );
-    replacement.define("slow", async () => {});
-    const recovered = once(replacement, "complete:slow");
-    await replacement.start();
-    await recovered;
-    expect(await jobs().findOne({ name: "slow" })).toMatchObject({
+    const [retried] = await recovered;
+    expect(retried.attrs.data.id).toBe(1);
+    expect(await jobs().findOne({ "data.id": 1 })).toMatchObject({
       lockedAt: null,
       lastFinishedAt: expect.any(Date),
     });
@@ -182,38 +209,4 @@ it("finishes a recurring job after a failed heartbeat and preserves its next run
       lastFinishedAt: expect.any(Date),
     }),
   ]);
-});
-
-it("waits for an asynchronous failure handler to save a retry before restart", async () => {
-  const save = Promise.withResolvers<void>();
-  worker.define("retry", async () => {
-    throw new Error("temporary failure");
-  });
-  onJobFailure(worker, "retry", async (job) => {
-    await save.promise;
-    job.schedule(new Date());
-    await job.save();
-  });
-  const failed = once(worker, "fail:retry");
-  await worker.now("retry", {});
-  await worker.start();
-  await failed;
-  const draining = drainAgenda(worker, 3000);
-  try {
-    expect(await Promise.race([draining, delay(50, "waiting")])).toBe(
-      "waiting",
-    );
-  } finally {
-    save.resolve();
-  }
-  expect(await draining).toBe(true);
-  replacement.define("retry", async () => {});
-  const retried = once(replacement, "complete:retry");
-  await replacement.start();
-  await retried;
-  expect(await jobs().findOne({ name: "retry" })).toMatchObject({
-    failCount: 1,
-    lastFinishedAt: expect.any(Date),
-    nextRunAt: null,
-  });
 });

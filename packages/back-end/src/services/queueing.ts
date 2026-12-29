@@ -1,4 +1,4 @@
-import { setImmediate } from "node:timers/promises";
+import { setTimeout as delay } from "node:timers/promises";
 import Agenda, {
   DefineOptions,
   Job,
@@ -27,8 +27,6 @@ const runAsSystem =
 
 export function createAgenda() {
   const agenda = new Agenda({
-    // Cosmos DB's MongoDB API only supports one sort field for findOneAndUpdate.
-    sort: { nextRunAt: 1 },
     defaultLockLimit: GB_AGENDA_DEFAULT_LOCK_LIMIT,
     defaultLockLifetime: 10 * 60 * 1000,
   }).mongo(mongoose.connection.db, AGENDA_COLLECTION);
@@ -71,31 +69,30 @@ export async function startAgenda() {
   }
 }
 
-// Agenda emits complete without awaiting async failure listeners.
-const retriesByWorker = new WeakMap<Agenda, Set<Promise<void>>>();
-
-export function onJobFailure<T extends Job>(
-  agenda: Agenda,
-  name: string,
-  retry: (job: T) => Promise<void>,
-) {
-  const pendingRetries =
-    retriesByWorker.get(agenda) ?? new Set<Promise<void>>();
-  retriesByWorker.set(agenda, pendingRetries);
-  agenda.on("fail:" + name, async (error: Error, job: T) => {
-    const pending = retry(job);
-    pendingRetries.add(pending);
-    try {
-      await pending;
-    } catch (err) {
-      logger.error(
-        { err, jobName: name, jobId: job.attrs._id, cause: error.message },
-        "Failed to schedule Agenda retry",
+// Agenda 5's stop() also unlocks running jobs. Agenda 6 handles this inside drain().
+async function releasePrefetchedJobs(agenda: Agenda, deadline: AbortSignal) {
+  const released = new Set<Job>();
+  while (!deadline.aborted) {
+    const filling =
+      agenda._isLockingOnTheFly || agenda._isJobQueueFilling.size > 0;
+    const locks = agenda._lockedJobs.flatMap((job) => {
+      const { _id, lockedAt } = job.attrs;
+      if (!lockedAt || released.has(job) || agenda._runningJobs.includes(job))
+        return [];
+      released.add(job);
+      return [{ _id, lockedAt }];
+    });
+    if (locks.length) {
+      // A different worker can own the same job after its original lease expires.
+      await getAgendaJobs().updateMany(
+        { $or: locks },
+        { $set: { lockedAt: null } },
       );
-    } finally {
-      pendingRetries.delete(pending);
     }
-  });
+    if (!filling) return;
+    // A MongoDB lock request started before drain() can still return another job.
+    await delay(10);
+  }
 }
 
 export async function drainAgenda(agenda: Agenda, timeoutMs: number) {
@@ -103,19 +100,16 @@ export async function drainAgenda(agenda: Agenda, timeoutMs: number) {
   const timedOut = new Promise<false>((resolve) => {
     deadline.addEventListener("abort", () => resolve(false), { once: true });
   });
-  async function drain() {
-    await agenda.drain();
-    // Agenda 5 removes the last running job after emitting complete.
-    await setImmediate();
-    // stop() unlocks even running jobs, which need their leases for crash recovery.
-    if (deadline.aborted) return false;
-    await Promise.all([
-      agenda.stop(),
-      Promise.allSettled(retriesByWorker.get(agenda) ?? []),
-    ]);
+  const draining = Promise.allSettled([
+    agenda.drain(),
+    releasePrefetchedJobs(agenda, deadline),
+  ]).then((results) => {
+    for (const result of results) {
+      if (result.status === "rejected") throw result.reason;
+    }
     return true;
-  }
-  return Promise.race([drain(), timedOut]);
+  });
+  return Promise.race([draining, timedOut]);
 }
 
 export async function shutdownAgenda(timeoutMs: number) {
@@ -129,10 +123,7 @@ export async function shutdownAgenda(timeoutMs: number) {
     logger.info({ elapsedMs }, "Agenda drained");
   } else {
     logger.warn(
-      {
-        elapsedMs,
-        pendingRetries: retriesByWorker.get(agendaInstance)?.size ?? 0,
-      },
+      { elapsedMs },
       "Agenda shutdown timed out. Interrupted jobs may run again after lock expiry.",
     );
   }
