@@ -5,6 +5,7 @@ import {
   ExperimentInterfaceStringDates,
 } from "shared/types/experiment";
 import { ExperimentAnalysisSettingsDraft } from "shared/validators";
+import useExperimentIdentifierType from "@/hooks/useExperimentIdentifierType";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import DecisionCriteriaModal from "@/components/DecisionCriteria/DecisionCriteriaModal";
 import DecisionCriteriaSelectorModal from "@/components/DecisionCriteria/DecisionCriteriaSelectorModal";
@@ -20,7 +21,8 @@ import {
 } from "./ExperimentEdits";
 import { QuickEditRow } from "./QuickEditButton";
 import SetupFieldRow, { InfoTip } from "./SetupFieldRow";
-import { scheduledEnd, scheduleTimes } from "./statusSchedule";
+import ScheduleEnd from "./ScheduleEnd";
+import { scheduleDay, scheduledEnd, scheduleTimes } from "./statusSchedule";
 
 const INNER_LABEL_WIDTH = "128px";
 
@@ -116,7 +118,12 @@ export default function DecisionPlan({
   const close = () => setEditing(null);
   const times = scheduleTimes(experiment);
   const scheduled = !!(times.starts || times.ends);
+  const runningSince =
+    experiment.status === "running"
+      ? experiment.phases.at(-1)?.dateStarted
+      : undefined;
   const hasEnd = !!scheduledEnd(experiment.statusUpdateSchedule);
+  const identifierType = useExperimentIdentifierType(experiment);
 
   return (
     <>
@@ -181,10 +188,18 @@ export default function DecisionPlan({
             {scheduled ? (
               <Flex direction="column" gap="3" flexGrow="1">
                 <InnerRow label={times.started ? "Started" : "Starts"}>
-                  <Text color="text-high">{times.starts ?? "Manually"}</Text>
+                  <Text color="text-high">
+                    {runningSince
+                      ? scheduleDay(runningSince)
+                      : (times.starts ?? "Manually")}
+                  </Text>
                 </InnerRow>
                 <InnerRow label={times.ended ? "Ended" : "Ends"}>
-                  <Text color="text-high">{times.ends ?? "Manually"}</Text>
+                  <ScheduleEnd
+                    experiment={experiment}
+                    fallback={times.ends ?? "Manually"}
+                    identifierType={identifierType}
+                  />
                 </InnerRow>
               </Flex>
             ) : (
