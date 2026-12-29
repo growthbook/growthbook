@@ -373,6 +373,12 @@ describe("Presto.runQuery failures", () => {
       "QUOTA",
     ],
     [
+      "its own error text",
+      { message: "denied", errorName: "QUOTA", error: "Too Many Requests" },
+      "denied (QUOTA)",
+      "QUOTA",
+    ],
+    [
       "a SQL state but no error name",
       { message: "denied", sqlState: "42501", errorCode: 4 },
       "denied",

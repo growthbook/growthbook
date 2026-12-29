@@ -61,6 +61,8 @@ const prestoFailureSchema = z.preprocess(
 // presto-client wraps first-request and cancellation failures but passes polling errors directly.
 const prestoWrappedFailureSchema = z.object({
   error: prestoFailureSchema,
+  // Only the warehouse's own error has a name, so a named one is not a wrapper.
+  errorName: z.undefined().optional(),
   code: z.number().nullish().catch(null),
 });
 
