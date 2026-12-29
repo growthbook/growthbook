@@ -2440,6 +2440,30 @@ export class RevisionModel extends BaseClass {
     return !!doc;
   }
 
+  // Raw: a field saved straight to an entity is no edit of its drafts, so no date, log or event.
+  async setOpenSnapshotFields(
+    type: RevisionTargetType,
+    id: string,
+    fields: Record<string, unknown>,
+  ) {
+    await this._dangerousGetCollection().updateMany(
+      {
+        organization: this.context.org.id,
+        "target.type": type,
+        "target.id": id,
+        status: { $nin: ["merged", "discarded"] },
+      },
+      {
+        $set: Object.fromEntries(
+          Object.entries(fields).map(([key, value]) => [
+            `target.snapshot.${key}`,
+            value,
+          ]),
+        ),
+      },
+    );
+  }
+
   // Record a failed poller attempt so a stuck schedule is visible instead of
   // silently retrying. Intentionally a raw write — no dateUpdated bump, audit,
   // timeline, or webhook — so per-tick retries don't generate noise. Returns the

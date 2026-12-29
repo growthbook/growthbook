@@ -493,6 +493,29 @@ describe("dashboard drafts as revisions", () => {
     expect(ids(saved.content.blocks)).toEqual(["blk_published"]);
   });
 
+  it("lets a colleague comment on and discard a draft begun before the dashboard was shared", async () => {
+    await insertDashboard({ shareLevel: "private" });
+    const alice = contextFor(ALICE);
+    const bob = contextFor(BOB);
+    const draft = await saveDashboardDraftContent(alice, DASH_ID, {
+      blocks: [published, block("blk_one")],
+    });
+    await alice.models.dashboards.update(await live(), {
+      shareLevel: "published",
+    });
+
+    await bob.models.revisions.addReview(
+      draft.id,
+      BOB,
+      "comment",
+      "Looks good",
+      reviewAuthorityOnRow(bob),
+    );
+    await expect(
+      bob.models.revisions.close(draft.id, BOB, { authorizedByFlow: "test" }),
+    ).resolves.toMatchObject({ status: "discarded" });
+  });
+
   it("starts no draft of an experiment's dashboard through the shared revision routes", async () => {
     await insertDashboard({ experimentId: "exp_1" });
     const alice = contextFor(ALICE);
