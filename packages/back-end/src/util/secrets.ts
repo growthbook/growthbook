@@ -246,6 +246,19 @@ export const NPS_SLACK_WEBHOOK = process.env.NPS_SLACK_WEBHOOK || "";
 const testConn = process.env.POSTGRES_TEST_CONN;
 export const POSTGRES_TEST_CONN = testConn ? JSON.parse(testConn) : {};
 
+export const GB_AGENDA_DEFAULT_LOCK_LIMIT = parseEnvInt(
+  process.env.GB_AGENDA_DEFAULT_LOCK_LIMIT,
+  5,
+  { min: 1, name: "GB_AGENDA_DEFAULT_LOCK_LIMIT" },
+);
+
+// The container supervisor passes its effective deadline, including the PM2 fallback.
+export const APP_KILL_TIMEOUT_MS = parseEnvInt(
+  process.env.APP_KILL_TIMEOUT_MS,
+  5000,
+  { min: 1, name: "APP_KILL_TIMEOUT_MS" },
+);
+
 export const JOB_TIMEOUT_MS = parseEnvInt(
   process.env.JOB_TIMEOUT_MS,
   2 * 60 * 60 * 1000,

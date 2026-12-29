@@ -1,4 +1,5 @@
 import Agenda, { Job } from "agenda";
+import { getAgendaJobs } from "back-end/src/services/queueing";
 import { checkExperimentLifecycleReminders } from "back-end/src/services/experimentLifecycleReminders";
 
 const JOB_NAME = "checkExperimentLifecycleReminders";
@@ -19,7 +20,7 @@ export default async function addExperimentLifecycleRemindersJob(
         }
         // Agenda's touch() saves without checking ownership. Compare the prior
         // lock so an expired worker cannot reclaim a job another worker owns.
-        const result = await agenda._collection.updateOne(
+        const result = await getAgendaJobs().updateOne(
           { _id: job.attrs._id, lockedAt },
           { $set: { lockedAt: now } },
         );

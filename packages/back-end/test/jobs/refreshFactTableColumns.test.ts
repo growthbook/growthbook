@@ -1,45 +1,43 @@
 import Agenda from "agenda";
-import { ObjectId } from "mongodb";
+import { Collection, ObjectId } from "mongodb";
 import mongoose from "mongoose";
 import addRefreshFactTableColumnsJob, {
   queueFactTableColumnsRefresh,
   queueFactTableColumnsRefreshAt,
   queueScheduledFactTableColumnsRefreshes,
 } from "back-end/src/jobs/refreshFactTableColumns";
+import { getAgendaJobs } from "back-end/src/services/queueing";
 import { factTableFactory } from "back-end/test/factories/FactTable.factory";
-import {
-  connectTestMongo,
-  disconnectTestMongo,
-  testMongoUri,
-} from "../test-helpers";
+import { connectTestMongo, disconnectTestMongo } from "../test-helpers";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const factTable = { id: "ftb_1", organization: "org_1" };
 
 let agenda: Agenda;
 
+beforeAll(connectTestMongo, 60000);
+afterAll(disconnectTestMongo);
+
 beforeEach(async () => {
-  agenda = new Agenda({
-    db: { address: testMongoUri(), collection: "agendaJobs" },
-  });
+  agenda = new Agenda({ mongo: mongoose.connection.db });
   await agenda._ready;
 });
 
 afterEach(async () => {
-  await agenda._collection.drop();
-  await agenda.close();
+  await agenda.stop();
+  await mongoose.connection.dropDatabase();
 });
 
 describe("the weekly fact table refresh sweep", () => {
   const sweepJobs = () =>
-    agenda._collection
+    getAgendaJobs()
       .find({ name: "queueScheduledFactTableColumnsRefreshes" })
       .toArray();
 
   it("keeps its next run when the server restarts", async () => {
     await addRefreshFactTableColumnsJob(agenda);
     const nextRunAt = new Date(Date.now() + 3 * DAY_MS);
-    await agenda._collection.updateMany(
+    await getAgendaJobs().updateMany(
       { name: "queueScheduledFactTableColumnsRefreshes" },
       { $set: { nextRunAt } },
     );
@@ -55,7 +53,7 @@ describe("the weekly fact table refresh sweep", () => {
     await addRefreshFactTableColumnsJob(agenda);
     const [sweep] = await sweepJobs();
     // A later id; ids made in the same second don't sort by creation
-    await agenda._collection.insertOne({
+    await getAgendaJobs().insertOne({
       ...sweep,
       _id: ObjectId.createFromTime(
         sweep._id.getTimestamp().getTime() / 1000 + 1,
@@ -78,7 +76,7 @@ describe("the weekly fact table refresh sweep", () => {
 
 describe("queueFactTableColumnsRefreshAt", () => {
   const refreshJobs = () =>
-    agenda._collection.find({ name: "refreshFactTableColumns" }).toArray();
+    getAgendaJobs().find({ name: "refreshFactTableColumns" }).toArray();
 
   beforeEach(async () => {
     await addRefreshFactTableColumnsJob(agenda);
@@ -97,7 +95,7 @@ describe("queueFactTableColumnsRefreshAt", () => {
 
   it("schedules a refresh that already ran or is due later", async () => {
     await queueFactTableColumnsRefresh(factTable);
-    await agenda._collection.updateMany(
+    await getAgendaJobs().updateMany(
       { name: "refreshFactTableColumns" },
       { $set: { nextRunAt: null } },
     );
@@ -115,26 +113,14 @@ describe("queueScheduledFactTableColumnsRefreshes", () => {
   const refreshJobs = async () =>
     new Map(
       (
-        await agenda._collection
+        await getAgendaJobs()
           .find({ name: "refreshFactTableColumns" })
           .toArray()
       ).map((j) => [j.factTableId, j.nextRunAt]),
     );
 
-  beforeAll(async () => {
-    await connectTestMongo();
-  }, 60000);
-
-  afterAll(async () => {
-    await disconnectTestMongo();
-  });
-
   beforeEach(async () => {
     await addRefreshFactTableColumnsJob(agenda);
-  });
-
-  afterEach(async () => {
-    await mongoose.connection.db!.dropDatabase();
   });
 
   it("spreads refreshes over the period, keeps pending ones, and skips archived tables", async () => {
@@ -184,13 +170,13 @@ describe("queueScheduledFactTableColumnsRefreshes", () => {
       id: "ftb_running",
       organization: "org_1",
     });
-    await agenda._collection.updateMany(
+    await getAgendaJobs().updateMany(
       { name: "refreshFactTableColumns" },
       { $set: { lockedAt: new Date() } },
     );
     const [job] = await agenda.jobs({ name: "refreshFactTableColumns" });
     const stored = async () => {
-      const j = await agenda._collection.findOne({
+      const j = await getAgendaJobs().findOne({
         name: "refreshFactTableColumns",
       });
       return { nextRunAt: j!.nextRunAt, scheduled: j!.data.scheduled };
@@ -214,16 +200,17 @@ describe("queueScheduledFactTableColumnsRefreshes", () => {
       id: "ftb_ran",
       organization: "org_1",
     });
-    await agenda._collection.updateMany(
+    await getAgendaJobs().updateMany(
       { name: "refreshFactTableColumns" },
       { $set: { nextRunAt: null } },
     );
     // Old job cleanup deletes the finished job after the sweep has read it
-    const bulkWrite = agenda._collection.bulkWrite.bind(agenda._collection);
+    const collection = getAgendaJobs();
+    const bulkWrite = collection.bulkWrite.bind(collection);
     jest
-      .spyOn(agenda._collection, "bulkWrite")
+      .spyOn(Collection.prototype, "bulkWrite")
       .mockImplementationOnce(async (...args) => {
-        await agenda._collection.deleteMany({
+        await getAgendaJobs().deleteMany({
           name: "refreshFactTableColumns",
         });
         return bulkWrite(...args);
@@ -232,7 +219,7 @@ describe("queueScheduledFactTableColumnsRefreshes", () => {
 
     await queueScheduledFactTableColumnsRefreshes();
 
-    const jobs = await agenda._collection
+    const jobs = await getAgendaJobs()
       .find({ name: "refreshFactTableColumns" })
       .toArray();
     expect(jobs).toHaveLength(1);
@@ -247,7 +234,7 @@ describe("a queued refresh of an archived fact table", () => {
   // Runs the queued job; the table's datasource is gone, so a run that isn't
   // skipped clears the pending status with an error
   async function runQueuedRefresh(factTableId: string) {
-    const job = await agenda._collection.findOne({
+    const job = await getAgendaJobs().findOne({
       name: "refreshFactTableColumns",
       factTableId,
     });
@@ -256,14 +243,6 @@ describe("a queued refresh of an archived fact table", () => {
     });
     return facttables().findOne({ id: factTableId });
   }
-
-  beforeAll(async () => {
-    await connectTestMongo();
-  }, 60000);
-
-  afterAll(async () => {
-    await disconnectTestMongo();
-  });
 
   beforeEach(async () => {
     await addRefreshFactTableColumnsJob(agenda);
@@ -277,10 +256,6 @@ describe("a queued refresh of an archived fact table", () => {
       invites: [],
       settings: {},
     });
-  });
-
-  afterEach(async () => {
-    await mongoose.connection.db!.dropDatabase();
   });
 
   it("still runs when a user asked for it, so the table isn't left pending", async () => {
@@ -312,7 +287,7 @@ describe("a queued refresh of an archived fact table", () => {
       id: "ftb_ran",
       organization: "org_1",
     });
-    await agenda._collection.updateOne(
+    await getAgendaJobs().updateOne(
       { name: "refreshFactTableColumns", factTableId: "ftb_ran" },
       { $set: { nextRunAt: null } },
     );
@@ -329,15 +304,7 @@ describe("a finished refresh", () => {
   const HOUR_MS = 60 * 60 * 1000;
   const facttables = () => mongoose.connection.db!.collection("facttables");
   const storedJob = async () =>
-    (await agenda._collection.findOne({ name: "refreshFactTableColumns" }))!;
-
-  beforeAll(async () => {
-    await connectTestMongo();
-  }, 60000);
-
-  afterAll(async () => {
-    await disconnectTestMongo();
-  });
+    (await getAgendaJobs().findOne({ name: "refreshFactTableColumns" }))!;
 
   beforeEach(async () => {
     await addRefreshFactTableColumnsJob(agenda, 24);
@@ -362,10 +329,6 @@ describe("a finished refresh", () => {
       dateUpdated: new Date(),
     });
     await facttables().insertOne(factTableFactory.build({ id: "ftb_1" }));
-  });
-
-  afterEach(async () => {
-    await mongoose.connection.db!.dropDatabase();
   });
 
   it("keeps a swept table's slot for the next period", async () => {

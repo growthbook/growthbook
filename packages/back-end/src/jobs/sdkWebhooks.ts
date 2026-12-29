@@ -4,6 +4,7 @@ import md5 from "md5";
 import { Promise as BluebirdPromise } from "bluebird";
 import { SDKConnectionInterface } from "shared/types/sdk-connection";
 import { WebhookInterface, WebhookPayloadFormat } from "shared/types/webhook";
+import { onJobFailure } from "back-end/src/services/queueing";
 import { getFeatureDefinitionsWithCache } from "back-end/src/controllers/features";
 import { SecretsReplacer, WEBHOOKS } from "back-end/src/util/secrets";
 import { findSDKConnectionsByIds } from "back-end/src/models/SdkConnectionModel";
@@ -76,33 +77,30 @@ export default function addSdkWebhooksJob(ag: Agenda) {
   agenda = ag;
   // Fire webhooks
   agenda.define(SDK_WEBHOOKS_JOB_NAME, fireWebhooks);
-  agenda.on(
-    "fail:" + SDK_WEBHOOKS_JOB_NAME,
-    async (error: Error, job: SDKWebhookJob) => {
-      if (!job.attrs.data) return;
+  onJobFailure(agenda, SDK_WEBHOOKS_JOB_NAME, async (job: SDKWebhookJob) => {
+    if (!job.attrs.data) return;
 
-      // retry:
-      const retryCount = job.attrs.data.retryCount;
-      let nextRunAt = Date.now();
-      // Wait 30s after the first failure
-      if (retryCount === 0) {
-        nextRunAt += 30000;
-      }
-      // Wait 5m after the second failure
-      else if (retryCount === 1) {
-        nextRunAt += 300000;
-      }
-      // If it failed 3 times, give up
-      else {
-        // TODO: email the organization owner
-        return;
-      }
+    // retry:
+    const retryCount = job.attrs.data.retryCount;
+    let nextRunAt = Date.now();
+    // Wait 30s after the first failure
+    if (retryCount === 0) {
+      nextRunAt += 30000;
+    }
+    // Wait 5m after the second failure
+    else if (retryCount === 1) {
+      nextRunAt += 300000;
+    }
+    // If it failed 3 times, give up
+    else {
+      // TODO: email the organization owner
+      return;
+    }
 
-      job.attrs.data.retryCount++;
-      job.attrs.nextRunAt = new Date(nextRunAt);
-      await job.save();
-    },
-  );
+    job.attrs.data.retryCount++;
+    job.attrs.nextRunAt = new Date(nextRunAt);
+    await job.save();
+  });
 }
 async function queueSingleSdkWebhookJob(webhook: WebhookInterface) {
   const job = agenda.create(SDK_WEBHOOKS_JOB_NAME, {

@@ -1,6 +1,7 @@
 import Agenda, { Job } from "agenda";
 import { AnyBulkWriteOperation, ObjectId } from "mongodb";
 import { ColumnInterface, FactTableInterface } from "shared/types/fact-table";
+import { getAgendaJobs } from "back-end/src/services/queueing";
 import {
   getAllFactTablesForColumnRefresh,
   getFactTable,
@@ -104,7 +105,7 @@ const refreshFactTableColumns = async (
   }
 
   // agenda saves these attrs over the stored job once this returns
-  const queued = await agenda._collection.findOne(
+  const queued = await getAgendaJobs().findOne(
     { _id: job.attrs._id },
     { projection: { nextRunAt: 1, data: 1 } },
   );
@@ -126,7 +127,7 @@ export async function queueScheduledFactTableColumnsRefreshes(
   const periodMs = refreshHours * 60 * 60 * 1000;
   const pending = new Map(
     (
-      await agenda._collection
+      await getAgendaJobs()
         .find({ name: JOB_NAME }, { projection: PENDING_PROJECTION })
         .toArray()
     ).map((j) => [`${j.organization}/${j.factTableId}`, j as PendingRefresh]),
@@ -140,7 +141,7 @@ export async function queueScheduledFactTableColumnsRefreshes(
     );
   });
   if (ops.length) {
-    await agenda._collection.bulkWrite(ops, { ordered: false });
+    await getAgendaJobs().bulkWrite(ops, { ordered: false });
   }
 }
 
@@ -152,7 +153,7 @@ export default async function (
   agenda = ag;
 
   // The sweep's upserts and agenda's unique saves look jobs up by these
-  agenda._collection
+  getAgendaJobs()
     .createIndex({ name: 1, organization: 1, factTableId: 1 })
     .catch((e) => {
       logger.error(e, "Error creating index for refreshFactTableColumns");
@@ -177,12 +178,12 @@ export default async function (
   queueJob.repeatEvery(repeatInterval);
   await queueJob.save();
   // Instances starting at once can each insert a sweep; keep the oldest
-  const [, ...extra] = await agenda._collection
+  const [, ...extra] = await getAgendaJobs()
     .find({ name: QUEUE_JOB_NAME }, { projection: { _id: 1 } })
     .sort({ _id: 1 })
     .toArray();
   if (extra.length) {
-    await agenda._collection.deleteMany({
+    await getAgendaJobs().deleteMany({
       _id: { $in: extra.map((j) => j._id) },
     });
   }
@@ -231,7 +232,7 @@ function refreshAtWrite(
   const insert: AnyBulkWriteOperation = {
     updateOne: {
       filter: { name: JOB_NAME, ...unique },
-      update: { $setOnInsert: { ...props, lastModifiedBy: agenda._name } },
+      update: { $setOnInsert: { ...props, lastModifiedBy: null } },
       upsert: true,
     },
   };
@@ -244,7 +245,7 @@ function refreshAtWrite(
         update: {
           $set: {
             nextRunAt: runAt,
-            lastModifiedBy: agenda._name,
+            lastModifiedBy: null,
             "data.scheduled": true,
           },
         },

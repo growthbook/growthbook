@@ -8,7 +8,7 @@ import { ExperimentModel } from "back-end/src/models/ExperimentModel";
 import { EventModel } from "back-end/src/models/EventModel";
 import { ReqContextClass } from "back-end/src/services/context";
 import { notifySignificance } from "back-end/src/services/experimentNotifications";
-import { getAgendaInstance } from "back-end/src/services/queueing";
+import { getAgendaJobs } from "back-end/src/services/queueing";
 import { hasEventSubscribers } from "back-end/src/events/hasEventSubscribers";
 import { sendExperimentChangesEmail } from "back-end/src/services/email";
 import { metrics, experiments } from "./experimentSignificance.mocks.json";
@@ -31,8 +31,8 @@ it.each([false, true])(
   "preserves history and email, and checks subscriptions once per batch: subscribed=%s",
   async (subscribed) => {
     await isReady;
-    const queue = getAgendaInstance();
-    await queue._collection.deleteMany({});
+    const queue = getAgendaJobs();
+    await queue.deleteMany({});
     const org = await createOrganization({
       email: "significance@example.test",
       userId: "significance-test",
@@ -131,8 +131,8 @@ it.each([false, true])(
         ),
       ),
     );
-    expect(
-      await queue._collection.countDocuments({ name: "eventCreated" }),
-    ).toBe(subscribed ? 3 : 0);
+    expect(await queue.countDocuments({ name: "eventCreated" })).toBe(
+      subscribed ? 3 : 0,
+    );
   },
 );

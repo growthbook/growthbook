@@ -4,9 +4,10 @@ import "./init/dotenv";
 import "./instrumentation";
 import app from "./app";
 import { logger } from "./util/logger";
-import { getAgendaInstance } from "./services/queueing";
+import { shutdownAgenda } from "./services/queueing";
 import { uploadsInit } from "./init/uploads";
 import {
+  APP_KILL_TIMEOUT_MS,
   KEEP_ALIVE_TIMEOUT_MS,
   OAUTH_AS_ENABLED,
   OAUTH_ISSUER,
@@ -57,32 +58,32 @@ process.on("uncaughtException", (err: Error) => {
   logger.error(err, "Uncaught Exception");
 });
 
-process.on("SIGTERM", async () => {
-  logger.info("SIGTERM signal received");
-  onClose();
-});
-process.on("SIGINT", async () => {
-  logger.info("SIGINT signal received");
-  onClose();
-});
-function onClose() {
-  // stop Express server
-  server.close(async () => {
-    logger.info("HTTP server closed");
+process.on("SIGTERM", onClose);
+process.on("SIGINT", onClose);
 
-    // Cleanup GrowthBook client
-    destroyGrowthBookClient();
+let closing = false;
+async function onClose(signal: NodeJS.Signals) {
+  if (closing) return;
+  closing = true;
+  logger.info({ signal }, "Shutting down");
 
-    // Gracefully close Agenda
-    const agenda = getAgendaInstance();
-    await agenda.stop();
-    logger.info("Agenda closed");
-
-    await shutdownIngestorTraces();
-    process.exit(0);
+  const httpClosed = new Promise<void>((resolve) => {
+    server.close(() => {
+      logger.info("HTTP server closed");
+      resolve();
+    });
   });
-
-  // close() only reaps sockets that are already idle; one that goes idle after
-  // its in-flight request finishes would hold the server open for keepAliveTimeout
+  // A connection can become idle after server.close() reaps idle sockets.
   setInterval(() => server.closeIdleConnections(), 250).unref();
+
+  // Reserve time for client cleanup and flushing traces before SIGKILL.
+  const drainMs = Math.floor(APP_KILL_TIMEOUT_MS * 0.8);
+  const agendaClosed = shutdownAgenda(drainMs).catch((err) => {
+    logger.error({ err }, "Failed to drain Agenda");
+    process.exitCode = 1;
+  });
+  await Promise.all([httpClosed, agendaClosed]);
+  destroyGrowthBookClient();
+  await shutdownIngestorTraces();
+  process.exit(process.exitCode ?? 0);
 }

@@ -160,6 +160,7 @@ function start(app) {
     {
       cwd: app.cwd ? path.resolve(rootDir, app.cwd) : rootDir,
       stdio: "inherit",
+      env: { ...process.env, APP_KILL_TIMEOUT_MS: String(KILL_TIMEOUT_MS) },
     },
   );
 
