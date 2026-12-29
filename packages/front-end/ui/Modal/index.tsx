@@ -13,6 +13,7 @@ import {
   ReactNode,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -167,8 +168,11 @@ function Root({
     [],
   );
 
+  const scrollTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(scrollTimer.current), []);
   const scrollBodyToTop = useCallback(() => {
-    setTimeout(() => {
+    window.clearTimeout(scrollTimer.current);
+    scrollTimer.current = window.setTimeout(() => {
       if (bodyRef.current) {
         bodyRef.current.scrollTo({ top: 0, behavior: "smooth" });
       }
