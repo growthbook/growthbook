@@ -263,6 +263,21 @@ function compileParsedSqlTemplate(
   }
 }
 
+// Makes `compileSqlTemplate` print the text unchanged. A `}` left next to the
+// added `}}` would be read as `}}}`.
+export function escapeTemplateSyntax(text: string): string {
+  return text.replace(
+    /(\\*)(\{{2,}\}*)/g,
+    (_, backslashes: string, braces: string) =>
+      // Handlebars drops one of two or more backslashes before `{{`.
+      `${backslashes}${backslashes && "\\"}{{lowercase "${braces}"}}`,
+  );
+}
+
+export function toTemplateCommentText(text: string): string {
+  return escapeTemplateSyntax(text.replace(/[\r\n\u2028\u2029]+/g, " "));
+}
+
 // Compiling compiled SQL again would run template syntax in its substituted values.
 export function withCompiledSqlPlaceholders<Part extends string>(
   compiled: Record<Part, string>,

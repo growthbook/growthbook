@@ -8,7 +8,11 @@ import {
   parseSliceMetricId,
 } from "shared/experiments";
 import type { PhaseSQLVar, SqlDialect } from "shared/types/sql";
-import { compileSqlTemplate } from "back-end/src/util/sql";
+import {
+  compileSqlTemplate,
+  escapeTemplateSyntax,
+  toTemplateCommentText,
+} from "back-end/src/util/sql";
 import type { FactTableMap } from "back-end/src/models/FactTableModel";
 
 import { getMetricColumns } from "back-end/src/integrations/sql/columns/metric-columns";
@@ -40,6 +44,8 @@ export function getMetricCTE(
     customFields?: Record<string, unknown>;
   },
 ): string {
+  const escapeSliceValue = (value: string) =>
+    escapeTemplateSyntax(dialect.escapeStringLiteral(value));
   const cols = getMetricColumns(
     dialect,
     metric,
@@ -120,6 +126,7 @@ export function getMetricCTE(
       factTable,
       columnRef,
       escapeStringLiteral: dialect.escapeStringLiteral,
+      escapeSliceValue,
       stringMatch: dialect.stringMatch,
       jsonExtract: dialect.jsonExtract,
       evalBoolean: dialect.evalBoolean,
@@ -146,7 +153,7 @@ export function getMetricCTE(
   }
 
   return compileSqlTemplate(
-    `-- Metric (${metric.name})
+    `-- Metric (${toTemplateCommentText(metric.name)})
       SELECT
         ${userIdCol} as ${baseIdType},
         ${cols.value} as value,

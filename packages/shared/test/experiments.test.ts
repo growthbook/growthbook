@@ -1571,6 +1571,7 @@ describe("Experiments", () => {
             escapeStringLiteral,
             jsonExtract,
             evalBoolean,
+            escapeSliceValue: escapeStringLiteral,
             sliceInfo: {
               isSliceMetric: true,
               baseMetricId: "fact__abc123",
@@ -1606,6 +1607,7 @@ describe("Experiments", () => {
             escapeStringLiteral,
             jsonExtract,
             evalBoolean,
+            escapeSliceValue: escapeStringLiteral,
             sliceInfo: {
               isSliceMetric: true,
               baseMetricId: "fact__abc123",
@@ -1632,6 +1634,7 @@ describe("Experiments", () => {
             escapeStringLiteral,
             jsonExtract,
             evalBoolean,
+            escapeSliceValue: escapeStringLiteral,
             sliceInfo: {
               isSliceMetric: true,
               baseMetricId: "fact__abc123",
@@ -1670,6 +1673,7 @@ describe("Experiments", () => {
             escapeStringLiteral,
             jsonExtract,
             evalBoolean,
+            escapeSliceValue: escapeStringLiteral,
             sliceInfo: {
               isSliceMetric: true,
               baseMetricId: "fact__abc123",
