@@ -295,6 +295,7 @@ function Header({ children }: { children: ReactNode }) {
       justify="between"
       align="baseline"
       gap="3"
+      wrap={{ initial: "wrap", sm: "nowrap" }}
       style={{ padding: "var(--modal-top) var(--modal-gutter) 0" }}
     >
       {children}

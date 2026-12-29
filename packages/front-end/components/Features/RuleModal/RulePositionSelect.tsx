@@ -1,10 +1,19 @@
 import { Fragment } from "react";
 import { Box, Flex } from "@radix-ui/themes";
-import RulePositionIcon, {
-  RulePosition,
-} from "@/components/Features/RulePositionIcon";
 import SelectField from "@/components/Forms/SelectField";
+import { GBPosition, Position } from "@/components/Icons";
 import Text from "@/ui/Text";
+import styles from "./RulePositionSelect.module.scss";
+
+const ICONS = {
+  "before-original": "before",
+  "after-original": "after",
+  "after-card": "between",
+  first: "first",
+  last: "last",
+} as const satisfies Record<string, Position>;
+
+export type RulePosition = keyof typeof ICONS;
 
 export type RulePositionOption = { value: RulePosition; label: string };
 
@@ -21,7 +30,10 @@ export default function RulePositionSelect({
 }) {
   const renderOption = ({ value, label }: { value: string; label: string }) => (
     <Flex align="baseline" gap="2">
-      <RulePositionIcon position={value as RulePosition} />
+      <GBPosition
+        position={ICONS[value as RulePosition]}
+        className={styles.icon}
+      />
       {label}
     </Flex>
   );
@@ -50,7 +62,7 @@ export default function RulePositionSelect({
           overflow="hidden"
           pl="3"
           pr="7"
-          style={{ visibility: "hidden", whiteSpace: "nowrap" }}
+          className={styles.widthHolder}
         >
           {options.map((o) => (
             <Fragment key={o.value}>{renderOption(o)}</Fragment>

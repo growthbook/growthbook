@@ -49,7 +49,6 @@ import {
 } from "shared/validators";
 import Link from "@/ui/Link";
 import { LockedRowMenu } from "@/components/Features/ScheduleLock";
-import RulePositionIcon from "@/components/Features/RulePositionIcon";
 import Heading from "@/ui/Heading";
 import RampScheduleBadge from "@/components/RampSchedule/RampScheduleBadge";
 import SafeRolloutRuleDashboard from "@/components/RampSchedule/SafeRolloutRuleDashboard";
@@ -121,6 +120,7 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMoveSubMenu,
   DropdownSubMenu,
   MoreMenuTrigger,
 } from "@/ui/DropdownMenu";
@@ -1125,68 +1125,13 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
                           >
                             {rule.enabled ? "Disable" : "Enable"}
                           </DropdownMenuItem>
-                          {(onMoveUp ||
-                            onMoveDown ||
-                            onMoveToTop ||
-                            onMoveToBottom) && (
-                            <DropdownSubMenu trigger="Move rule">
-                              {onMoveToTop && (
-                                <DropdownMenuItem
-                                  onClick={() => {
-                                    onMoveToTop();
-                                    setDropdownOpen(false);
-                                  }}
-                                >
-                                  <Flex align="center" gap="2">
-                                    <RulePositionIcon position="first" /> To top
-                                  </Flex>
-                                </DropdownMenuItem>
-                              )}
-                              <DropdownMenuItem
-                                disabled={!onMoveUp}
-                                onClick={() => {
-                                  onMoveUp?.();
-                                  setDropdownOpen(false);
-                                }}
-                              >
-                                <Flex align="center" gap="2">
-                                  <RulePositionIcon
-                                    position="before-original"
-                                    dimmed={!onMoveUp}
-                                  />{" "}
-                                  Up
-                                </Flex>
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                disabled={!onMoveDown}
-                                onClick={() => {
-                                  onMoveDown?.();
-                                  setDropdownOpen(false);
-                                }}
-                              >
-                                <Flex align="center" gap="2">
-                                  <RulePositionIcon
-                                    position="after-original"
-                                    dimmed={!onMoveDown}
-                                  />{" "}
-                                  Down
-                                </Flex>
-                              </DropdownMenuItem>
-                              {onMoveToBottom && (
-                                <DropdownMenuItem
-                                  onClick={() => {
-                                    onMoveToBottom();
-                                    setDropdownOpen(false);
-                                  }}
-                                >
-                                  <Flex align="center" gap="2">
-                                    <RulePositionIcon position="last" /> To
-                                    bottom
-                                  </Flex>
-                                </DropdownMenuItem>
-                              )}
-                            </DropdownSubMenu>
-                          )}
+                          <DropdownMoveSubMenu
+                            trigger="Move rule"
+                            onMoveToTop={onMoveToTop}
+                            onMoveUp={onMoveUp}
+                            onMoveDown={onMoveDown}
+                            onMoveToBottom={onMoveToBottom}
+                          />
                         </DropdownMenuGroup>
                       )}
                       {canControlRamp &&
