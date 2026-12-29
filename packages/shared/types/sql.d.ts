@@ -1,5 +1,15 @@
 import type { SqlLanguage } from "sql-formatter";
+import type {
+  INTERLEAVING_ITEM_FIELD_COMPETITIVE,
+  INTERLEAVING_ITEM_FIELD_ITEM_ID,
+  INTERLEAVING_ITEM_FIELD_VARIATION,
+} from "shared/validators";
 import type { DataType, FactMetricPercentileData } from "./integrations";
+
+export type InterleavingItemField =
+  | typeof INTERLEAVING_ITEM_FIELD_ITEM_ID
+  | typeof INTERLEAVING_ITEM_FIELD_VARIATION
+  | typeof INTERLEAVING_ITEM_FIELD_COMPETITIVE;
 
 export type StringMatchOperator =
   | "starts_with"
@@ -152,7 +162,7 @@ export interface SqlDialect {
     unnest: (jsonColumn: string, itemAlias: string) => string;
     // Text value of `field` on an element exposed by `unnest`; booleans must
     // render as 'true'/'false'. Usable in SELECT, WHERE, and GROUP BY.
-    fieldText: (itemAlias: string, field: string) => string;
+    fieldText: (itemAlias: string, field: InterleavingItemField) => string;
   };
   evalBoolean: (col: string, value: boolean) => string;
   // Start of the bucket `column` falls in. Weeks start on Monday in every
