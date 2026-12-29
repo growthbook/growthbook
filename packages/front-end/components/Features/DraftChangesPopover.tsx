@@ -7,6 +7,7 @@ import Avatar from "@/ui/Avatar";
 import Badge from "@/ui/Badge";
 import { draftStatusDotColor } from "@/components/Reviews/RevisionStatusBadge";
 import StatusDot from "@/components/Experiment/StatusDot";
+import useMediaQuery from "@/hooks/useMediaQuery";
 import styles from "./DraftChangesPopover.module.scss";
 
 export type DraftChangeSection = {
@@ -71,10 +72,11 @@ export default function DraftChangesPopover({
   sections: DraftChangeSection[];
   children: ReactNode;
 }) {
+  const noHover = useMediaQuery("(hover: none)");
   return (
     <Popover
       openOnHover
-      hoverDelay={350}
+      hoverDelay={noHover ? 0 : 350}
       anchorOnly
       side="top"
       align="start"
@@ -83,7 +85,11 @@ export default function DraftChangesPopover({
       // the hover. As the anchor it's an atomic box an ellipsis around it
       // can't reach, so it shrinks to its room and cuts its own text short.
       trigger={
-        <span style={{ position: "relative", zIndex: 1, maxWidth: "100%" }}>
+        <span
+          style={{ position: "relative", zIndex: 1, maxWidth: "100%" }}
+          // Without hover, the tap that opens this would also act on its row.
+          onClick={noHover ? (e) => e.stopPropagation() : undefined}
+        >
           <span
             style={{
               overflow: "hidden",

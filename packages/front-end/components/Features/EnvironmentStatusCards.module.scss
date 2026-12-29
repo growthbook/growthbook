@@ -231,7 +231,7 @@ $breakdown-column-gap: clamp(var(--space-2), 2vw, var(--space-3));
 
 // On top of the column gap, so labels sit nearer their icon than their value.
 .label {
-  padding-right: var(--space-3);
+  padding-right: clamp(0px, 100vw - 480px, var(--space-3));
 }
 
 .wide {
