@@ -1292,7 +1292,11 @@ export default function RuleModal({
       viewedRules.findIndex((r) => r.id === ruleId) + 1,
     ),
   }[newRulePosition];
-  const first = { value: "first", label: "First" } as const;
+  // A holdout always comes before the rules.
+  const first = {
+    value: "first",
+    label: targetHoldoutId ? "After holdout" : "First",
+  } as const;
   const last = { value: "last", label: "Last" } as const;
   const getPositionOptions = (): RulePositionOption[] => {
     if (rampToNewValue) {
