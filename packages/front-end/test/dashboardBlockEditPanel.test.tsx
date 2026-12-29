@@ -72,5 +72,18 @@ describe("withSavedBlock", () => {
       layout: { x: 12 },
       globalControlSettings: { dateRange: true },
     });
+
+    // The panel's own choice for one filter leaves another, turned on since, enrolled.
+    const enrolled = (globalControlSettings: Record<string, boolean>) =>
+      ({ ...opened, globalControlSettings }) as DashboardBlockInterface;
+    expect(
+      withSavedBlock(
+        [enrolled({ dateRange: true, projects: true })],
+        enrolled({ dateRange: false }),
+        enrolled({ dateRange: true }),
+      )[0],
+    ).toMatchObject({
+      globalControlSettings: { dateRange: false, projects: true },
+    });
   });
 });
