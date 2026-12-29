@@ -1,16 +1,6 @@
 import clsx from "clsx";
-import {
-  FC,
-  ReactElement,
-  useState,
-  Children,
-  isValidElement,
-  cloneElement,
-  ReactNode,
-  CSSProperties,
-} from "react";
+import { FC, ReactElement, useState, ReactNode, CSSProperties } from "react";
 import useGlobalMenu from "@/services/useGlobalMenu";
-import DropdownLink from "./DropdownLink";
 import styles from "./Dropdown.module.scss";
 
 const Dropdown: FC<{
@@ -55,21 +45,6 @@ const Dropdown: FC<{
 
   useGlobalMenu(`.${uuid}`, () => setOpen?.(false));
 
-  const content = Children.map(children, (child) => {
-    if (!isValidElement(child)) return null;
-
-    if (child.type === DropdownLink && child.props.closeOnClick !== false) {
-      return cloneElement(child as ReactElement, {
-        onClick: () => {
-          child.props.onClick();
-          setOpen?.(false);
-        },
-      });
-    }
-
-    return child;
-  });
-
   return (
     <div
       className={clsx("dropdown", uuid, styles.dropdownwrap, toggleClassName, {
@@ -104,7 +79,7 @@ const Dropdown: FC<{
           style={{ width }}
         >
           {header && <div className="dropdown-header">{header}</div>}
-          {content}
+          {children}
         </div>
       )}
     </div>

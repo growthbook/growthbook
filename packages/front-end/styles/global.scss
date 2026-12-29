@@ -13,7 +13,7 @@
 // (components/Layout/PageFrame) and whatever pins under the header or fills
 // the window.
 :root {
-  // Keep in sync with HEADER_HEIGHT_PX in components/Layout/headerHeight.ts.
+  // Keep in sync with STANDALONE_HEADER_HEIGHT_PX in components/Layout/headerHeight.ts.
   --header-height: 56px;
   --sidebar-width: 240px;
   // The header plus any bar pinned under it (--pinned-bar-height,
@@ -701,11 +701,15 @@ pre {
   // The app header's alone. It follows the page's unless a rule below says
   // otherwise.
   --header-bg: var(--page-bg);
-  --agent-panel-bg: var(--color-panel-solid);
+  --agent-panel-bg: var(--slate-2);
   // The dashboard editor's canvas and top bar
   // (DashboardWorkspace.module.scss), which cover the app.
-  --workspace-canvas-bg: var(--color-background);
-  --workspace-bar-bg: var(--surface-background-color);
+  --workspace-canvas-bg: var(--slate-2);
+  --workspace-bar-bg: var(--color-panel-solid);
+  html.dark-theme & {
+    --agent-panel-bg: var(--color-background);
+    --workspace-canvas-bg: var(--color-background);
+  }
   // Experiment and metric pages are the panel color (white, dark in dark mode)
   // from top to bottom, so the header is too.
   &:has(> .main:is(.experiment, .bandit, .holdout, .fact-metrics, .metric)),
@@ -714,13 +718,6 @@ pre {
   }
   html.app-shell & {
     --page-bg: var(--color-panel-solid);
-    --agent-panel-bg: var(--slate-2);
-    --workspace-canvas-bg: var(--slate-2);
-    --workspace-bar-bg: var(--color-panel-solid);
-  }
-  html.app-shell.dark-theme & {
-    --agent-panel-bg: var(--color-background);
-    --workspace-canvas-bg: var(--color-background);
   }
   // A page that keeps its own background but starts with a panel-colored bar
   // running up under the header (DetailsPageHeader.tsx): only the header

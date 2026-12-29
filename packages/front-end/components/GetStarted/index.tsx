@@ -37,6 +37,7 @@ import { DocSection } from "@/components/DocLink";
 import useApi from "@/hooks/useApi";
 import useAgentOnboarding from "@/hooks/useAgentOnboarding";
 import useMediaQuery from "@/hooks/useMediaQuery";
+import { PHONE_QUERY } from "@/components/Layout/constants";
 import styles from "./GetStarted.module.scss";
 
 type AdvancedFeature = (
@@ -200,7 +201,7 @@ const GetStartedAndHomePage = ({
       .slice(0, 3);
   }, []);
 
-  const stacked = useMediaQuery("(max-width: 767px)");
+  const stacked = useMediaQuery(PHONE_QUERY);
   const showCreate =
     !!orgHasConnectedSDK && (canCreateFeature || canCreateExperiment);
   const createMenu = showCreate ? (
@@ -291,7 +292,7 @@ const GetStartedAndHomePage = ({
         >
           {/* A new org's Get Started heading runs across both columns, with
               Create at its end, so the docs card starts with the cards
-              under it, as on main. */}
+              under it. */}
           {!orgIsUsingFeatureOrExperiment && (
             <Flex
               align="center"

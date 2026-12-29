@@ -1,0 +1,19 @@
+.prose.prose {
+  max-width: var(--agent-prose-width, none);
+}
+
+// The AI's tables (Markdown's tableFrameClassName): the frame scrolls, so the
+// table inside is a table again, not Markdown's own scrolling block.
+.tableFrame {
+  overflow-x: auto;
+  margin-bottom: 1em;
+}
+
+// Doubled, to outrank AgentPanel's own table rule.
+.tableFrame.tableFrame > table {
+  display: table;
+  min-width: 350px;
+  max-width: none;
+  overflow: visible;
+  margin-bottom: 0;
+}

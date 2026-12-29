@@ -67,17 +67,14 @@ export type AgentConversationState = ReturnType<typeof useAgentConversation>;
 export function useAgentConversation({
   open,
   scrollEnabled,
-  limit,
+  limit: { limitReached, resetsAt, refreshUsage },
 }: {
   open: boolean;
   /** Whether the scroll container exists; the listeners start once it does. */
   scrollEnabled: boolean;
-  /** Where there's a daily limit: at it, past conversations stay readable. */
-  limit?: AiAssistantLimit;
+  /** At the daily limit, past conversations stay readable. */
+  limit: AiAssistantLimit;
 }) {
-  const limitReached = limit?.limitReached ?? false;
-  const resetsAt = limit?.resetsAt ?? null;
-  const refreshUsage = limit?.refreshUsage;
   const composerRef = useRef<ChatComposerHandle>(null);
   const { userId, organization } = useUser();
   // Preserves each tool-detail disclosure's open/closed state across the
@@ -234,7 +231,7 @@ export function useAgentConversation({
     conversationStorageKey: `${STORAGE_KEY}:${organization.id}:${userId}`,
     // Each answer adds to the usage, and a failed send may be the limit (429).
     onMessageComplete: (info) => {
-      refreshUsage?.();
+      refreshUsage();
       track("AI Assistant Response Completed", {
         model: defaultAIModel,
         durationMs: info.durationMs,
@@ -248,7 +245,7 @@ export function useAgentConversation({
       });
     },
     onMessageError: (info) => {
-      refreshUsage?.();
+      refreshUsage();
       track("AI Assistant Error", {
         errorType: info.errorType,
         httpStatus: info.httpStatus,

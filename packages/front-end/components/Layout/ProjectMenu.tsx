@@ -174,11 +174,7 @@ function ProjectOptionContent({
   return (
     <span ref={optionRef} className={styles.projectOption}>
       <span className={styles.projectOptionAvatar} aria-hidden="true">
-        <LetterAvatar
-          name={id ? label : ""}
-          defaultInitials="ALL"
-          size="small"
-        />
+        <LetterAvatar name={id ? label : ""} defaultInitials="ALL" />
       </span>
       <TruncatedName name={label} current={current} />
       {isDemo ? <DemoBadge /> : null}

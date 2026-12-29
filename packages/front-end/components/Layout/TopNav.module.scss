@@ -100,3 +100,12 @@
   margin-right: calc(-1 * var(--space-2));
   margin-left: var(--space-3);
 }
+
+// Shifted with the profile button (ProfileMenu.module.scss).
+.help {
+  position: relative;
+  left: 6px;
+  display: flex;
+  flex-shrink: 0;
+  margin-left: var(--space-3);
+}

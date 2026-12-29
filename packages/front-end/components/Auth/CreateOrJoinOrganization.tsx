@@ -449,6 +449,11 @@ const CreateOrJoinOrganization: FC<{
               You must be invited by an administrator in order to use
               GrowthBook.
             </Callout>
+            {error && (
+              <Callout status="error" mt="2">
+                {error}
+              </Callout>
+            )}
           </div>
         )}{" "}
       </div>
@@ -468,9 +473,15 @@ const CreateOrJoinOrganization: FC<{
             <Button
               variant="ghost"
               icon={<PiSignOut />}
-              onClick={() => {
+              onClick={async () => {
+                setError(null);
                 setLoading(true);
-                logout();
+                try {
+                  await logout();
+                } catch (e) {
+                  setError(e.message);
+                  setLoading(false);
+                }
               }}
             >
               Sign out
