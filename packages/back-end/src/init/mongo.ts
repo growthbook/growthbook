@@ -32,7 +32,7 @@ async function connect(uri: string, options: ConnectOptions) {
     if (
       !(e instanceof Error) ||
       !e.message.includes("Unsupported mechanism") ||
-      /[?&]authMechanism=/i.test(uri)
+      /[?&]authMechanism=(?!DEFAULT(&|$))/i.test(uri)
     ) {
       throw e;
     }

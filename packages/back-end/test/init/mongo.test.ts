@@ -16,8 +16,12 @@ describe("init/mongo", () => {
     else process.env.MONGO_URL = originalUrl;
   });
 
-  it("retries with SCRAM-SHA-1 when the server rejects the default mechanism", async () => {
-    process.env.MONGO_URL = "mongodb://u:p@h1:27017/growthbook";
+  it.each([
+    "mongodb://u:p@h1:27017/growthbook",
+    "mongodb://u:p@h1:27017/growthbook?authMechanism=DEFAULT",
+    "mongodb://u:p@h1:27017/growthbook?authMechanism=default&w=1",
+  ])("retries %s with SCRAM-SHA-1 when the server rejects it", async (url) => {
+    process.env.MONGO_URL = url;
     connect.mockRejectedValueOnce(unsupported).mockResolvedValueOnce(mongoose);
 
     await initMongo();
