@@ -40,7 +40,6 @@ export type UpdatePowerCalculationBody = z.infer<
   typeof updatePowerCalculationBodyValidator
 >;
 
-// What the routes return: the stored document plus values computed on read.
 export type PowerCalculationResponse = {
   powerCalculation: PowerCalculationInterface;
   results: PowerCalculationResults | null;

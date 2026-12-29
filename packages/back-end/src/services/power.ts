@@ -30,21 +30,16 @@ import {
   PowerCalculationMetricValues,
 } from "shared/types/power-calculation";
 
-// The calculator's starting effect size when nothing else supplies one.
 const DEFAULT_POWER_EFFECT_SIZE = 0.01;
 
 const finiteOrZero = (n: number) => (Number.isFinite(n) ? n : 0);
 
-/** Quantile metrics have no closed-form variance, so power skips them. */
+// Quantile metrics have no closed-form variance, so power skips them.
 export function isPowerCalculationMetric(metric: ExperimentMetricInterface) {
   return quantileMetricType(metric) === "";
 }
 
-/**
- * Turns the sums a population query returns into the traffic and per-metric
- * values the power math needs. A straight port of the front end's
- * `setMetricDataFromPopulationData`; the numbers must not move.
- */
+// Ported from the front end's setMetricDataFromPopulationData; the numbers must match it.
 export function derivePopulationInputs(
   populationData: Pick<
     PopulationDataInterface,
@@ -107,8 +102,7 @@ export function derivePopulationInputs(
     };
   });
 
-  // Average over the lookback window, not the number of week buckets: the
-  // first and last buckets are partial.
+  // The first and last week buckets are partial, so average over the window.
   const lookbackWeeks =
     daysBetween(populationData.startDate, populationData.endDate) / 7;
   const usersPerWeek = Math.round(
@@ -119,11 +113,6 @@ export function derivePopulationInputs(
   return { usersPerWeek: finiteOrZero(usersPerWeek), metrics };
 }
 
-/**
- * Stats settings are inherited, never taken from the request. An
- * experiment-linked calculation resolves them through the experiment and its
- * project; a standalone one stops at the project or organization.
- */
 export function resolveInheritedSettings({
   organization,
   project,
@@ -159,10 +148,6 @@ export function resolveInheritedSettings({
   };
 }
 
-/**
- * Builds the stored settings for one metric. Prior defaults come from the
- * metric, then the organization, exactly as the calculator's modal fills them.
- */
 export function buildPowerCalculationMetric({
   metric,
   organization,
@@ -209,7 +194,6 @@ export function buildPowerCalculationMetric({
   return {
     effectSize: defaultEffectSize ?? DEFAULT_POWER_EFFECT_SIZE,
     ...fromSettings,
-    // What the user chose before, then what this request changes.
     ...(existing
       ? {
           effectSize: existing.effectSize,
@@ -238,13 +222,11 @@ export function buildPowerCalculationMetric({
             input.overridePriorLiftStandardDeviation,
         }
       : {}),
-    // Always taken from the metric as it is now.
     name: metric.name,
     type: isBinomialMetric(metric) ? "binomial" : "mean",
   };
 }
 
-/** Results are computed on read; only the inputs are stored. */
 export function computePowerCalculation(
   calc: PowerCalculationInterface,
 ): PowerCalculationResults | null {

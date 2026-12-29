@@ -53,9 +53,7 @@ export class PopulationDataModel extends BaseClass {
     const lastWeek = new Date();
     lastWeek.setDate(lastWeek.getDate() - lookbackDays);
 
-    // Power calculations store narrowed runs (row filters, one past experiment,
-    // a saved Population) in the same collection; only a run of the whole
-    // source can stand in for another.
+    // A narrowed run cannot stand in for a run of the whole source.
     const populationData = await this._find(
       {
         sourceId,

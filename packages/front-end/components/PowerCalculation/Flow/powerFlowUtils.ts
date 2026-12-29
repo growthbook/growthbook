@@ -36,7 +36,6 @@ export const formatPercent = (v: number) => percentFormatter.format(v);
 export const formatNumber = (v: number) => numberFormatter.format(v);
 export const formatInteger = (v: number) => integerFormatter.format(v);
 
-// Percent shown in an input: 0.05 -> "5", without float noise like 5.000001.
 export const toPercentInput = (v: number) => String(+(v * 100).toFixed(4));
 
 export function parseNumberInput(value: string): number | null {
@@ -54,7 +53,6 @@ export function getDaysToPower(
     : null;
 }
 
-/** Users exposed by the time every goal metric is powered; null if never. */
 export function getUsersToPower(
   results: PowerCalculationResults | null,
 ): number | null {
@@ -93,20 +91,11 @@ export function toDraft(calc: PowerCalculationInterface): RailDraft {
   };
 }
 
-// Whether a rail input still means the stored value it was last synced to,
-// under the same tolerances a save uses, so a value the server normalised
-// (33.33 → 0.3333) still counts as untouched. An input that does not parse is
-// an edit in progress and never counts as untouched.
 const sameFraction = (input: string, stored: number, tolerance = 1e-9) => {
   const parsed = parseNumberInput(input);
   return parsed !== null && Math.abs(parsed / 100 - stored) < tolerance;
 };
 
-/**
- * The draft after a newer calculation arrives: each field takes the stored
- * value unless the user has moved it away from the value it was last synced
- * to, so a save of one field never undoes what is being typed in another.
- */
 export function mergeStoredDraft(
   draft: RailDraft,
   previous: PowerCalculationInterface,
@@ -150,18 +139,13 @@ export function parseDraft(
     "metrics" | "coverage" | "variationWeights"
   >;
   body: UpdatePowerCalculationBody;
-  /** Metric ids whose typed effect size cannot be saved. */
   invalidEffectSizes: string[];
   coverageError: string | null;
   weightsError: string | null;
-  /** Indexes of the variation fields the weights error is about. */
   invalidWeights: number[];
 } {
   const body: UpdatePowerCalculationBody = {};
 
-  // An invalid value is kept out of the edits and the body, so the result
-  // and a save use the stored value meanwhile; it is reported so the rail
-  // can mark it and Attach can wait for it.
   const metrics = { ...calc.metrics };
   const invalidEffectSizes: string[] = [];
   Object.entries(draft.effectSizes).forEach(([id, value]) => {
@@ -229,8 +213,6 @@ export type OutOfSyncRow = {
   setting: string;
   analysis: string;
   experiment: string;
-  // How it is brought back in line: by changing the experiment (or resetting
-  // to it), by running the queries again, or by choosing other inputs.
   resolve: "experiment" | "rerun" | "inputs";
 };
 

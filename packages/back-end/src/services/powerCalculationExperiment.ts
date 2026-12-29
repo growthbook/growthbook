@@ -15,13 +15,9 @@ import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import { isPowerCalculationMetric } from "back-end/src/services/power";
 import { InvalidStatusError } from "back-end/src/util/errors";
 
-// What a calculation takes from the experiment it belongs to. The experiment
-// stays the source of truth for all of it.
 export type PowerCalculationExperimentContext = {
   experiment: ExperimentInterface;
   sync: PowerSyncExperiment;
-  // Where each goal metric's effect size starts: the experiment's target MDE
-  // for the metric if it has one, else the metric's own.
   defaultEffectSizes: Record<string, number>;
 };
 
@@ -30,7 +26,6 @@ export async function getPowerCalculationExperimentContext(
   experimentId: string,
   metricMap: Map<string, ExperimentMetricInterface>,
 ): Promise<PowerCalculationExperimentContext> {
-  // Returns null when the user cannot read the experiment's Project.
   const experiment = await getExperimentById(context, experimentId);
   if (!experiment) {
     return context.throwNotFoundError("Experiment not found");
@@ -56,7 +51,6 @@ export async function getPowerCalculationExperimentContext(
     );
   });
 
-  // Undefined when the Data Source or the assignment query cannot be read.
   const datasource = experiment.datasource
     ? await getDataSourceById(context, experiment.datasource)
     : null;
@@ -97,12 +91,6 @@ export async function getPowerCalculationExperimentContext(
   };
 }
 
-/**
- * Power here assumes units are randomized one by one, which a cluster
- * experiment's are not. Checked where an analysis is created, run or
- * attached; one made before the experiment became a cluster experiment can
- * still be read and removed.
- */
 export function assertNotClusterExperiment(
   context: ReqContext,
   experiment: Pick<ExperimentInterface, "isClusterExperiment">,
@@ -114,11 +102,6 @@ export function assertNotClusterExperiment(
   }
 }
 
-/**
- * A calculation is frozen once its experiment leaves draft: it is the record
- * of what the experiment was planned with. Changing it, or what it wrote to
- * the experiment, takes the same permission as editing the experiment.
- */
 export function assertCanEditLinkedCalculation(
   context: ReqContext,
   experiment: Pick<ExperimentInterface, "status" | "project">,

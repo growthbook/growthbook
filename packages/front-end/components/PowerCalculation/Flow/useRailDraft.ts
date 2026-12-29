@@ -12,8 +12,6 @@ import {
   toDraft,
 } from "./powerFlowUtils";
 
-// The settings rail's draft: what is typed, what of it is valid, and the
-// result those values give. Each change saves on commit.
 export default function useRailDraft(
   calc: PowerCalculationInterface,
   update: (body: UpdatePowerCalculationBody) => Promise<unknown>,
@@ -22,9 +20,6 @@ export default function useRailDraft(
   const [draft, setDraft] = useState<RailDraft>(() => toDraft(calc));
   const [effectSizeEdited, setEffectSizeEdited] = useState(false);
 
-  // Follow the stored calculation whenever a save comes back, but only for
-  // the fields the user has not touched since the last one: a save of one
-  // field must not undo what is being typed into another.
   const [seenCalc, setSeenCalc] = useState(calc);
   if (seenCalc !== calc) {
     setSeenCalc(calc);
@@ -57,8 +52,6 @@ export default function useRailDraft(
     weightsError: parsed.weightsError,
     invalidWeights: parsed.invalidWeights,
     pendingChanges: Object.keys(parsed.body).length > 0,
-    // Typed values the stored calculation does not reflect, so what is
-    // shown is not what an attach would write.
     invalidEdits:
       parsed.invalidEffectSizes.length > 0 ||
       !!parsed.coverageError ||

@@ -66,11 +66,6 @@ export type PopulationDataRunProps = Pick<
   | "populationId"
 > & { metricIds: string[] };
 
-/**
- * Creates a PopulationData document and starts its queries. Shared by the
- * legacy POST /population-data route and power calculations. Whether an
- * earlier result can be reused is the caller's decision.
- */
 export async function startPopulationDataRun(
   context: ReqContext,
   integration: SourceIntegrationInterface,
@@ -168,8 +163,6 @@ export async function startPopulationDataRun(
   return queryRunner;
 }
 
-/* -------------------------------------------------- settings from a request */
-
 type SettingsFields = Pick<
   PowerCalculationInterface,
   | "project"
@@ -200,11 +193,6 @@ function pruneOverrides(
   };
 }
 
-/**
- * Resolves a create or update body into the fields that get stored: checks
- * the population against its data source, fills each metric from its
- * definition, and resolves stats settings on the server.
- */
 export async function buildPowerCalculationSettings(
   context: ReqContext,
   {
@@ -234,12 +222,10 @@ export async function buildPowerCalculationSettings(
 
   const experiment = experimentContext?.experiment;
 
-  // An experiment-linked calculation lives in the experiment's Project.
   const project = experiment
     ? experiment.project || undefined
     : (("project" in body ? body.project : undefined) ?? existing?.project);
 
-  // The data source is the experiment's, or follows from the population.
   if (experiment) {
     if (!experiment.datasource) {
       return context.throwBadRequestError(
@@ -278,8 +264,6 @@ export async function buildPowerCalculationSettings(
           "The Fact Table is not in the selected Data Source",
         );
       }
-      // Column names reach the warehouse unquoted, and this route only
-      // requires runQueries.
       const violations = getRowFilterViolations(
         factTable,
         population.rowFilters,
@@ -314,10 +298,6 @@ export async function buildPowerCalculationSettings(
           `Experiment assignment query "${exposureQuery.name}" does not have identifier type "${population.userIdType}"`,
         );
       }
-      // Without a key the query covers every experiment the assignment
-      // query knows, which a query that filters on {{experimentId}} cannot
-      // do: its template would be filled with a match-all and return no
-      // rows.
       if (
         !population.trackingKey &&
         exposureQueryFiltersByExperiment(exposureQuery)
@@ -326,9 +306,6 @@ export async function buildPowerCalculationSettings(
           `Experiment assignment query "${exposureQuery.name}" filters by experiment. Choose a past experiment to use its units.`,
         );
       }
-      // The key names a past experiment, and it reaches the assignment
-      // query's template verbatim, so it must be one of the org's own that
-      // the caller can read, not free text.
       if (population.trackingKey) {
         const pastExperiment = await getExperimentByTrackingKey(
           context,
@@ -348,7 +325,6 @@ export async function buildPowerCalculationSettings(
       break;
     }
     case "population": {
-      // Returns null when the user cannot read the Population.
       const savedPopulation = await context.models.populations.getById(
         population.populationId,
       );
@@ -356,7 +332,6 @@ export async function buildPowerCalculationSettings(
         return context.throwBadRequestError("Population not found");
       }
       const resolved = resolvePowerPopulation(savedPopulation, {
-        // An experiment's Data Source is fixed; otherwise the Population's is used.
         datasource: experiment?.datasource ?? savedPopulation.datasource,
         userIdType: population.userIdType,
       });
@@ -373,8 +348,6 @@ export async function buildPowerCalculationSettings(
     }
   }
 
-  // Metrics: an experiment's goal metrics, as stored on the experiment now.
-  // Otherwise the ones named in the request, or the existing set.
   let metricIds: string[];
   if (experimentContext) {
     metricIds = experimentContext.sync.goalMetricIds;
@@ -434,8 +407,6 @@ export async function buildPowerCalculationSettings(
     ...(datasourceId ? { datasourceId } : {}),
     population,
     metrics,
-    // Default to the experiment's split; changing it here is a what-if that
-    // is never written back to the experiment.
     variationWeights: body.variationWeights ??
       existing?.variationWeights ??
       experimentContext?.sync.variationWeights ?? [0.5, 0.5],
@@ -458,8 +429,6 @@ export async function buildPowerCalculationSettings(
     }),
   };
 
-  // A query is needed when the population changed, a metric was added that
-  // has never been measured, or the last run did not succeed.
   const needsRun =
     population.type !== "manual" &&
     (!existing ||
@@ -469,10 +438,6 @@ export async function buildPowerCalculationSettings(
       existing.datasourceId !== datasourceId ||
       metricIds.some((id) => !(id in (existing.measured?.metrics ?? {}))));
 
-  // The queries count each metric per unit of the population's identifier
-  // type, so every metric must have it or reach it through an identifier
-  // join. Checked before a run, to name the metrics in place of the query
-  // builder's error.
   if (needsRun && datasourceId) {
     const datasource = await getDataSourceById(context, datasourceId);
     const unjoinable = metricIds
@@ -502,8 +467,6 @@ export async function buildPowerCalculationSettings(
   return { settings, needsRun, metricMap, factTableMap };
 }
 
-/* ------------------------------------------------------------------ running */
-
 type PopulationDataSource = Pick<
   PopulationDataRunProps,
   | "sourceType"
@@ -514,9 +477,6 @@ type PopulationDataSource = Pick<
   | "populationId"
 >;
 
-// What the population queries read from, or null when nothing is queried.
-// A saved Population is resolved here, each time the queries start, so a run
-// uses its definition as it is now and the PopulationData records what ran.
 async function getPopulationDataSource(
   context: ReqContext,
   calc: PowerCalculationInterface,
@@ -566,20 +526,13 @@ async function getPopulationDataSource(
   }
 }
 
-/**
- * Brings a running calculation up to date with its PopulationData. Safe to
- * call any number of times; does nothing unless the queries have finished.
- */
 export async function finalizePowerCalculation(
   context: ReqContext,
   calc: PowerCalculationInterface,
 ): Promise<PowerCalculationInterface> {
   if (calc.status !== "running") return calc;
 
-  // Conditioned on the run it was computed from: a refresh in between swaps
-  // in a new PopulationData, and the old results must not complete it. The
-  // permission gate is skipped because this is bookkeeping for a run that was
-  // authorized when it started, and a reader's GET has to be able to do it.
+  // A reader's GET must be able to complete a run that was authorized when it started.
   const updated = await context.models.powerCalculations.updateWithCas(
     calc.id,
     ["status", "populationDataId"],
@@ -597,8 +550,6 @@ async function getFinalizeChanges(
   if (calc.status !== "running") return null;
 
   if (!calc.populationDataId) {
-    // Created but its queries never started, e.g. the process stopped in
-    // between. Give a request in flight time to get there first.
     if (Date.now() - calc.dateUpdated.getTime() < RUN_START_GRACE_MS) {
       return null;
     }
@@ -635,12 +586,6 @@ async function getFinalizeChanges(
   };
 }
 
-/**
- * Starts the population queries for a calculation and returns it in its new
- * state. The query runner keeps driving the queries after the request has
- * been answered; when they finish the calculation is finalized here, and GET
- * finalizes it too in case this process is gone by then.
- */
 export async function runPowerCalculation(
   context: ReqContext,
   calc: PowerCalculationInterface,
@@ -649,9 +594,6 @@ export async function runPowerCalculation(
     factTableMap?: FactTableMap;
   } = {},
 ): Promise<PowerCalculationInterface> {
-  // Nothing to query: every value comes from the overrides. Conditioned on
-  // the population still being manual, so a concurrent change to a queried
-  // population (which arms a run) is not overwritten with success.
   if (calc.population.type === "manual" || !calc.datasourceId) {
     const updated = await context.models.powerCalculations.updateWithCas(
       calc.id,
@@ -670,9 +612,6 @@ export async function runPowerCalculation(
   }
   const datasourceId = calc.datasourceId;
 
-  // Every write below is for the run this call was asked to start. The
-  // calculation may since have been given a new run (another update, or a
-  // refresh), and that run's state must not be touched by this one.
   const ownsRun = (fresh: PowerCalculationInterface) =>
     fresh.runId === calc.runId &&
     fresh.status === "running" &&
@@ -712,7 +651,6 @@ export async function runPowerCalculation(
       maps,
     );
   } catch (e) {
-    // Record the failure on the calculation so it is not left in running.
     await writeIfOwned({
       status: "error",
       error: e.message || "The queries could not be started",
@@ -729,8 +667,6 @@ export async function runPowerCalculation(
     measured: undefined,
   });
   if (!running) {
-    // Replaced while the queries were starting: they belong to no
-    // calculation now, so stop them and report the run that took over.
     await queryRunner.cancelQueries();
     return latestPowerCalculation(context, calc);
   }
@@ -743,8 +679,7 @@ export async function runPowerCalculation(
       logger.error(e, "Failed to finalize power calculation " + calc.id);
     }
   };
-  // Not awaited. Failures are stored on the PopulationData, which finalize
-  // reads, so both outcomes take the same path.
+  // Not awaited: failures land on the PopulationData, which finalize reads.
   queryRunner.waitForResults().then(finalize, finalize);
 
   // Cached queries can finish before startAnalysis returns.
@@ -759,10 +694,6 @@ async function latestPowerCalculation(
   return latest ? finalizePowerCalculation(context, latest) : calc;
 }
 
-/**
- * Stops the warehouse queries of a population run. Needs the query permission
- * on the Data Source, checked before anything is killed. Writes nothing.
- */
 export async function cancelPopulationDataQueries(
   context: ReqContext,
   populationDataId: string,
@@ -800,11 +731,7 @@ export async function cancelPowerCalculation(
 
   await cancelPopulationDataQueries(context, cancelled);
 
-  // Bookkeeping for the run whose queries were just stopped, and only that
-  // one: a run that replaced it meanwhile is still going. The permission
-  // gate is skipped because the query permission above is what allows a
-  // cancellation; the calculation's own edit permission (experiment edit,
-  // for a linked one) is deliberately not required to stop queries.
+  // Stopping queries takes the query permission checked above, not edit rights on the calculation.
   const updated = await context.models.powerCalculations.updateWithCas(
     calc.id,
     ["status", "populationDataId"],

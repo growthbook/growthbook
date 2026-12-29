@@ -20,33 +20,25 @@ export type PowerEntry = {
   hasFeature: boolean;
   mutateExperiment: () => void;
   calc: PowerCalculationInterface | null;
-  // The calculation could not be fetched; null when it loaded (or there is none).
   loadError: string | null;
   retryLoad: () => void;
   days: number | null;
-  // Why a finished calculation has no result; null when it has one.
   resultError: string | null;
   running: boolean;
   outOfSync: OutOfSyncRow[];
-  // The experiment holds target MDEs this calculation set.
   attachedMDEs: boolean;
-  // Why "Add power analysis" is disabled; null when it can be used.
   blockedReason: string | null;
-  // Unsaved edits on the page, which a re-run saves first.
   unsavedCount: number;
   refresh: () => Promise<unknown>;
   remove: () => Promise<unknown>;
   detach: () => Promise<unknown>;
-  // Puts traffic and variations back to the experiment's; null when nothing differs.
   resetToExperiment: (() => Promise<unknown>) | null;
 };
 
-/** Whether power analysis is offered on this experiment, and licensed. */
 export function usePowerAnalysisGate(
   experiment: Pick<ExperimentInterfaceStringDates, "type">,
 ) {
   const { hasCommercialFeature } = useUser();
-  // Merged ahead of Population support; off until that lands.
   const flagOn = !!useGrowthBook<AppFeatures>()?.isOn(
     "power-analysis-in-experiment",
   );
@@ -81,15 +73,12 @@ export default function usePowerAnalysisEntry({
     remove,
     detach,
   } = usePowerCalculation(experiment.id, { enabled: applies && hasFeature });
-  // Out of Sync is judged by the server against the saved experiment, so a
-  // save of the experiment needs it judged again.
   const enabled = applies && hasFeature;
   const savedAt = experiment.dateUpdated;
   useEffect(() => {
     if (enabled) retryLoad();
   }, [enabled, savedAt, retryLoad]);
 
-  // The queries read the saved experiment, so staged edits are saved first.
   const edits = useExperimentEdits();
   const rerun = async () => {
     if (edits?.dirty) {
@@ -100,8 +89,6 @@ export default function usePowerAnalysisEntry({
   };
 
   if (!applies) return null;
-  // A failed fetch is shown, to editors and viewers alike, rather than
-  // passing for an experiment without an analysis.
   if (!calc && !error && (!editable || loading)) return null;
 
   const hasGoalMetrics = expandMetricGroups(
@@ -111,7 +98,6 @@ export default function usePowerAnalysisEntry({
     const metric = getExperimentMetricById(id);
     return !!metric && quantileMetricType(metric) === "";
   });
-  // The estimate assumes units are randomized one by one.
   const blockedReason = experiment.isClusterExperiment
     ? "Power analysis unavailable for cluster experiments"
     : !experiment.datasource
@@ -130,8 +116,6 @@ export default function usePowerAnalysisEntry({
             coverage: phase.coverage,
           })
       : null;
-  // What Attach recorded, falling back to the overrides for a calculation
-  // attached before that was recorded.
   const attached = calc?.attachedTargetMDEs;
   const attachedMDEs =
     !!calc &&
