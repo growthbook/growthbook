@@ -21,11 +21,23 @@ import {
   isManagedWarehouse,
   withManagedWarehouseColumnPresets,
   isManagedWarehouseNoEventsGuidanceMessage,
+  isManagedWarehouseOutOfMemoryQueryError,
   isManagedWarehousePendingQueryError,
+  ManagedWarehouseOutOfMemoryError,
   MANAGED_WAREHOUSE_NO_EVENTS_MESSAGE,
   MANAGED_WAREHOUSE_PENDING_ERROR_CODE,
   MANAGED_WAREHOUSE_SENDING_EVENTS_DOC_URL,
 } from "../../src/util/managedWarehouse";
+
+describe("isManagedWarehouseOutOfMemoryQueryError", () => {
+  it.each([
+    [new ManagedWarehouseOutOfMemoryError().message, true],
+    ["managed_warehouse_out_of_memory", true],
+    ["Syntax error", false],
+  ])("for %s returns %s", (message, expected) => {
+    expect(isManagedWarehouseOutOfMemoryQueryError(message)).toBe(expected);
+  });
+});
 
 describe("withManagedWarehouseColumnPresets", () => {
   const columns = [

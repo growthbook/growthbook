@@ -1,5 +1,5 @@
 import uniqid from "uniqid";
-import cronParser from "cron-parser";
+import { CronExpressionParser } from "cron-parser";
 import { z } from "zod";
 import { isEqual } from "lodash";
 import uniq from "lodash/uniq";
@@ -1112,7 +1112,7 @@ export function determineNextDate(schedule: ExperimentUpdateSchedule | null) {
   }
   if (schedule?.type === "cron") {
     try {
-      const interval = cronParser.parseExpression(schedule?.cron || "");
+      const interval = CronExpressionParser.parse(schedule?.cron || "");
       const next = interval.next();
 
       hours = (next.getTime() - Date.now()) / 1000 / 60 / 60;
