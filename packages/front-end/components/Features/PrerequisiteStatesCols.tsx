@@ -81,6 +81,49 @@ export function describePrerequisiteState(
   };
 }
 
+const MAX_NAMED_ENVS = 4;
+
+function MoreEnvironments({
+  prereqStates,
+  envs,
+  loading,
+}: {
+  prereqStates?: Record<string, PrerequisiteStateResult>;
+  envs: string[];
+  loading: boolean;
+}) {
+  return (
+    <StateTooltip
+      content={
+        <Flex direction="column" gap="1">
+          {envs.map((env) => {
+            const { state, label } = describePrerequisiteState(
+              prereqStates?.[env],
+            );
+            return (
+              <Flex key={env} align="center" gap="1">
+                <Flex flexShrink="0">
+                  {loading ? <LoadingSpinner /> : <StateIcon state={state} />}
+                </Flex>
+                {loading ? null : (
+                  <VisuallyHidden>{`${label}: `}</VisuallyHidden>
+                )}
+                <Box minWidth="0" style={{ overflowWrap: "anywhere" }}>
+                  {env}
+                </Box>
+              </Flex>
+            );
+          })}
+        </Flex>
+      }
+    >
+      <Box tabIndex={0} flexShrink="0" style={{ outlineOffset: 2 }}>
+        <Text color="text-low">+ {envs.length} more</Text>
+      </Box>
+    </StateTooltip>
+  );
+}
+
 export function PrerequisiteStatesCols({
   prereqStates,
   envs,
@@ -96,12 +139,16 @@ export function PrerequisiteStatesCols({
   colWidth?: number;
   compact?: boolean;
   iconSize?: number;
-  /** Each beside its environment's name, at its own width. */
+  /** Each beside its environment's name, the last few behind "+ N more". */
   named?: boolean;
 }) {
+  const shown =
+    named && envs.length > MAX_NAMED_ENVS
+      ? envs.slice(0, MAX_NAMED_ENVS - 1)
+      : envs;
   return (
     <>
-      {envs.map((env) => {
+      {shown.map((env) => {
         const { state, label, body } = describePrerequisiteState(
           prereqStates?.[env],
         );
@@ -148,6 +195,13 @@ export function PrerequisiteStatesCols({
           </Box>
         );
       })}
+      {shown.length < envs.length ? (
+        <MoreEnvironments
+          prereqStates={prereqStates}
+          envs={envs.slice(shown.length)}
+          loading={loading}
+        />
+      ) : null}
     </>
   );
 }

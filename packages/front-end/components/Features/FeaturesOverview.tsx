@@ -591,20 +591,24 @@ export default function FeaturesOverview({
   );
   const prerequisiteState = (
     prerequisiteId: string,
-    env: string,
+    stateEnvs: string[],
     { named = false, inline = false } = {},
   ) => {
     // A parent the states don't include reaches the SDK as an unknown
     // feature, null, as prerequisiteResult counts it.
     const states = parentStates
-      ? (parentStates[prerequisiteId]?.states ?? {
-          [env]: { state: "deterministic" as const, value: null },
-        })
+      ? (parentStates[prerequisiteId]?.states ??
+        Object.fromEntries(
+          stateEnvs.map((env) => [
+            env,
+            { state: "deterministic" as const, value: null },
+          ]),
+        ))
       : undefined;
     return (
       <PrerequisiteStatesCols
         prereqStates={states}
-        envs={[env]}
+        envs={stateEnvs}
         loading={parentStatesLoading}
         colWidth={inline ? 12 : 20}
         compact

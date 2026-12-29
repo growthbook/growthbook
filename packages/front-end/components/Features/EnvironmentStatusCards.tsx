@@ -48,11 +48,11 @@ import DraftChangesPopover, {
 import { featureStatusColors } from "./featureStatusColors";
 import styles from "./EnvironmentStatusCards.module.scss";
 
-// A prerequisite's state in an environment, with why on hover. Named, it's
+// A prerequisite's state in each environment, with why on hover. Named, it's
 // beside the environment's name; inline, it's sized to sit beside text.
 type PrerequisiteStateRenderer = (
   prerequisiteId: string,
-  environment: string,
+  environments: string[],
   options?: { named?: boolean; inline?: boolean },
 ) => ReactNode;
 
@@ -455,7 +455,7 @@ function Drilldown({
                 <Flex align="start" gap="2" minWidth="0" py="1">
                   {prerequisitesMuted ? null : (
                     <Flex align="center" height="20px">
-                      {prerequisiteState(p.id, card.id, { inline: true })}
+                      {prerequisiteState(p.id, [card.id], { inline: true })}
                     </Flex>
                   )}
                   <Text color={prerequisitesMuted ? "text-low" : "text-mid"}>
@@ -893,11 +893,7 @@ export function PrerequisiteList({
               {p.change ? <DraftChangeMark change={p.change} spelled /> : null}
             </Flex>
             <Flex wrap="wrap" gapX="5" gapY="1" minWidth="0">
-              {environments.map((env) => (
-                <Fragment key={env}>
-                  {prerequisiteState(p.id, env, { named: true })}
-                </Fragment>
-              ))}
+              {prerequisiteState(p.id, environments, { named: true })}
             </Flex>
           </Fragment>
         ))}
