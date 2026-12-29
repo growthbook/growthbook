@@ -1,6 +1,8 @@
 import { FACT_TABLE_IMPORT_DEFAULT_DATE_RANGE } from "shared/saved-group-warehouse-imports";
 import type { FactTablePopulationStep } from "shared/validators";
+import { useDefinitions } from "@/services/DefinitionsContext";
 import DailyBarChart from "@/components/QueryPreview/DailyBarChart";
+import PreviewUnitSelect from "@/components/QueryPreview/PreviewUnitSelect";
 import { formatPreviewHeadline } from "@/components/QueryPreview/previewUtils";
 import {
   getPopulationMemberCounts,
@@ -14,6 +16,7 @@ import PopulationSizeHeadline from "@/components/Populations/PopulationSizeHeadl
 import type {
   PopulationPreviewPlan,
   PopulationPreviewResultProps,
+  PopulationPreviewUnitSelectProps,
   PreviewedPopulation,
 } from "@/components/Populations/sources/populationSource";
 import Text from "@/ui/Text";
@@ -73,6 +76,17 @@ type FactTableStepForPreview = Pick<
   "source" | "aggregateFilter"
 >;
 
+// The Fact Table's columns give the units their display names.
+function FactTableUnitSelect({
+  factTableId,
+  ...select
+}: PopulationPreviewUnitSelectProps & { factTableId: string }) {
+  const { getFactTableById } = useDefinitions();
+  return (
+    <PreviewUnitSelect {...select} factTable={getFactTableById(factTableId)} />
+  );
+}
+
 // The total is the preview's only query.
 function getThresholdPreviewPlan(
   population: PreviewedPopulation,
@@ -86,7 +100,9 @@ function getThresholdPreviewPlan(
       FACT_TABLE_IMPORT_DEFAULT_DATE_RANGE,
     ),
     sizeConfig: null,
-    unitNamesFactTableId: step.source.factTableId,
+    renderUnitSelect: (select) => (
+      <FactTableUnitSelect {...select} factTableId={step.source.factTableId} />
+    ),
     Result: ThresholdMembersTotal,
   };
 }
@@ -107,7 +123,9 @@ function getDailyPreviewPlan(
       unit,
       FACT_TABLE_IMPORT_DEFAULT_DATE_RANGE,
     ),
-    unitNamesFactTableId: step.source.factTableId,
+    renderUnitSelect: (select) => (
+      <FactTableUnitSelect {...select} factTableId={step.source.factTableId} />
+    ),
     Result: MembersPerDayWithTotal,
   };
 }

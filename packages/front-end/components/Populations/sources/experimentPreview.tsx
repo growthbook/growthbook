@@ -2,6 +2,7 @@ import { Box } from "@radix-ui/themes";
 import type { ExplorationDateRange } from "shared/validators";
 import DailyBarChart from "@/components/QueryPreview/DailyBarChart";
 import PreviewHeadline from "@/components/QueryPreview/PreviewHeadline";
+import PreviewUnitSelect from "@/components/QueryPreview/PreviewUnitSelect";
 import { formatPreviewHeadline } from "@/components/QueryPreview/previewUtils";
 import {
   getPopulationMemberCounts,
@@ -60,7 +61,9 @@ export function getExperimentPreviewPlan(
       DATES_REPLACED_BY_PHASE,
     ),
     sizeConfig: null,
-    unitNamesFactTableId: null,
+    renderUnitSelect: (select) => (
+      <PreviewUnitSelect {...select} factTable={null} />
+    ),
     Result: NewMembersPerDay,
   };
 }

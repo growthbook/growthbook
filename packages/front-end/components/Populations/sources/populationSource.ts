@@ -60,11 +60,16 @@ export type PopulationPreviewResultProps = {
   size: PopulationSizeEstimate;
 };
 
+export type PopulationPreviewUnitSelectProps = {
+  units: string[];
+  value: string;
+  setValue: (unit: string) => void;
+};
+
 export type PopulationPreviewPlan = {
   previewConfig: PopulationExplorationConfig;
   /** A second query for the total, when the preview's result can't give it. */
   sizeConfig: PopulationExplorationConfig | null;
-  /** The Fact Table whose columns name the units, when the source has one. */
-  unitNamesFactTableId: string | null;
+  renderUnitSelect: (props: PopulationPreviewUnitSelectProps) => ReactNode;
   Result: ComponentType<PopulationPreviewResultProps>;
 };

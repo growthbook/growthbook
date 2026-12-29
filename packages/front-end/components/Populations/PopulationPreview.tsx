@@ -22,13 +22,18 @@ export default function PopulationPreview({
 }: {
   population: Pick<ApiPopulation, "datasource" | "userIdTypes" | "steps">;
 }) {
-  const { getDatasourceById, getFactTableById } = useDefinitions();
+  const { getDatasourceById } = useDefinitions();
   const permissions = usePermissionsUtil();
   const [selectedUnit, setSelectedUnit] = useState<string | null>(null);
   const unit =
     selectedUnit && population.userIdTypes.includes(selectedUnit)
       ? selectedUnit
       : population.userIdTypes[0];
+  const unitSelect = {
+    units: population.userIdTypes,
+    value: unit,
+    setValue: setSelectedUnit,
+  };
   const plan = useMemo(
     () => getPopulationPreviewPlan(population, unit),
     [population, unit],
@@ -90,16 +95,11 @@ export default function PopulationPreview({
             );
           }}
           controls={
-            <PreviewUnitSelect
-              units={population.userIdTypes}
-              value={unit}
-              setValue={setSelectedUnit}
-              factTable={
-                plan?.unitNamesFactTableId
-                  ? getFactTableById(plan.unitNamesFactTableId)
-                  : null
-              }
-            />
+            plan ? (
+              plan.renderUnitSelect(unitSelect)
+            ) : (
+              <PreviewUnitSelect {...unitSelect} factTable={null} />
+            )
           }
         />
       )}
