@@ -20,8 +20,9 @@ import {
   getPopulationPreviewKind,
 } from "@/components/Populations/populationUtils";
 import {
-  estimateFactTablePopulationSize,
   getFactTablePopulationSizeConfig,
+  type PopulationSizeEstimate,
+  readFactTablePopulationSize,
 } from "@/components/Populations/populationSizeEstimate";
 import usePopulationSizeEstimate from "@/components/Populations/usePopulationSizeEstimate";
 import PopulationSizeHeadline from "@/components/Populations/PopulationSizeHeadline";
@@ -32,16 +33,6 @@ import Text from "@/ui/Text";
 
 // An import's default dates; the server swaps in the phase for an experiment.
 const PREVIEW_DATE_RANGE = FACT_TABLE_IMPORT_DEFAULT_DATE_RANGE;
-
-type PopulationSize = Pick<
-  ReturnType<typeof usePopulationSizeEstimate>,
-  "estimate" | "calculating" | "error"
->;
-const SIZE_NOT_CALCULATED: PopulationSize = {
-  estimate: { type: "notCalculated" },
-  calculating: false,
-  error: null,
-};
 
 function NewMembersChart({
   exploration,
@@ -81,7 +72,7 @@ function MembersChart({
   size,
 }: {
   exploration: ProductAnalyticsExploration;
-  size: PopulationSize;
+  size: PopulationSizeEstimate;
 }) {
   const chart = getPopulationMemberCounts(exploration);
   const average = chart.dailyValues.length
@@ -89,11 +80,7 @@ function MembersChart({
     : null;
   return (
     <>
-      <PopulationSizeHeadline
-        estimate={size.estimate}
-        calculating={size.calculating}
-        error={size.error}
-      >
+      <PopulationSizeHeadline estimate={size}>
         {average !== null && chart.total > 0 && (
           <Text as="div" size="sm" color="text-mid">
             About {formatPreviewHeadline(Math.round(average))} members per day.
@@ -121,11 +108,7 @@ function ThresholdMembersTotal({
   exploration: ProductAnalyticsExploration;
 }) {
   return (
-    <PopulationSizeHeadline
-      estimate={estimateFactTablePopulationSize(exploration)}
-      calculating={false}
-      error={null}
-    >
+    <PopulationSizeHeadline estimate={readFactTablePopulationSize(exploration)}>
       <Text as="div" size="sm" color="text-mid">
         No daily chart: a threshold applies across the whole date range, not
         within each day.
@@ -220,8 +203,8 @@ export default function PopulationPreview({
                         cleanConfigForSubmission(sizeConfig).dataset,
                         submittedExploreState.dataset,
                       )
-                        ? size
-                        : SIZE_NOT_CALCULATED
+                        ? size.estimate
+                        : { type: "notCalculated" }
                     }
                   />
                 );

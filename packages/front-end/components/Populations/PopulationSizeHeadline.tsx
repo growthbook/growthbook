@@ -8,28 +8,33 @@ import { PopulationSizeEstimate } from "@/components/Populations/populationSizeE
 import Callout from "@/ui/Callout";
 import Text from "@/ui/Text";
 
-export default function PopulationSizeHeadline({
+function EstimateBody({
   estimate,
-  calculating,
-  error,
   children,
 }: {
   estimate: PopulationSizeEstimate;
-  calculating: boolean;
-  error: string | null;
-  /** Rendered under the date range of a calculated estimate. */
   children?: ReactNode;
 }) {
-  return (
-    <Box minWidth="0">
-      <Text as="div" color="text-mid">
-        Members
-      </Text>
-      {error ? (
+  switch (estimate.type) {
+    case "failed":
+      return (
         <Callout status="error" size="sm">
-          {error}
+          {estimate.message}
         </Callout>
-      ) : estimate.type === "estimated" ? (
+      );
+    case "calculating":
+      return <LoadingSpinner />;
+    case "notCalculated":
+      return (
+        <>
+          <PreviewHeadline value="—" />
+          <Text as="div" size="sm" color="text-mid">
+            Not calculated yet. Select “Run query” or “Refresh” to calculate it.
+          </Text>
+        </>
+      );
+    case "estimated":
+      return (
         <>
           <PreviewHeadline
             value={`About ${formatPreviewHeadline(estimate.members)}`}
@@ -41,16 +46,24 @@ export default function PopulationSizeHeadline({
           </Text>
           {children}
         </>
-      ) : calculating ? (
-        <LoadingSpinner />
-      ) : (
-        <>
-          <PreviewHeadline value="—" />
-          <Text as="div" size="sm" color="text-mid">
-            Not calculated yet. Select “Run query” or “Refresh” to calculate it.
-          </Text>
-        </>
-      )}
+      );
+  }
+}
+
+export default function PopulationSizeHeadline({
+  estimate,
+  children,
+}: {
+  estimate: PopulationSizeEstimate;
+  /** Rendered under the date range of a calculated estimate. */
+  children?: ReactNode;
+}) {
+  return (
+    <Box minWidth="0">
+      <Text as="div" color="text-mid">
+        Members
+      </Text>
+      <EstimateBody estimate={estimate}>{children}</EstimateBody>
     </Box>
   );
 }

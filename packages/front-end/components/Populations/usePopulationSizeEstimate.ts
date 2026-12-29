@@ -1,16 +1,24 @@
 import type { PopulationExplorationConfig } from "shared/validators";
 import useExploration from "@/enterprise/components/ProductAnalytics/useExploration";
-import { estimateFactTablePopulationSize } from "@/components/Populations/populationSizeEstimate";
+import {
+  type PopulationSizeEstimate,
+  readFactTablePopulationSize,
+} from "@/components/Populations/populationSizeEstimate";
 
 // Reads the cache; only calculate() can start a warehouse query.
 export default function usePopulationSizeEstimate(
   sizeConfig: PopulationExplorationConfig | null,
-) {
+): {
+  estimate: PopulationSizeEstimate;
+  calculate: ReturnType<typeof useExploration>["refresh"];
+} {
   const { data, loading, error, refresh } = useExploration(sizeConfig);
-  return {
-    estimate: estimateFactTablePopulationSize(data),
-    calculating: loading,
-    error,
-    calculate: refresh,
-  };
+  const cached = readFactTablePopulationSize(data);
+  const estimate: PopulationSizeEstimate =
+    error !== null
+      ? { type: "failed", message: error }
+      : cached.type === "notCalculated" && loading
+        ? { type: "calculating" }
+        : cached;
+  return { estimate, calculate: refresh };
 }

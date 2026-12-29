@@ -20,7 +20,7 @@ import {
   toFactTableStep,
   toFormValues,
 } from "@/components/Populations/populationUtils";
-import { estimateFactTablePopulationSize } from "@/components/Populations/populationSizeEstimate";
+import { readFactTablePopulationSize } from "@/components/Populations/populationSizeEstimate";
 
 function column(
   name: string,
@@ -518,14 +518,14 @@ describe("getPopulationPreviewKind", () => {
 
 describe("a Fact Table Population's size estimate", () => {
   it("is not calculated without a cached result", () => {
-    expect(estimateFactTablePopulationSize(null)).toEqual({
+    expect(readFactTablePopulationSize(null)).toEqual({
       type: "notCalculated",
     });
   });
 
   it("is not calculated when the cached result has no count", () => {
     expect(
-      estimateFactTablePopulationSize({
+      readFactTablePopulationSize({
         dateStart: "2026-11-30T00:00:00Z",
         dateEnd: "2026-12-29T10:00:00Z",
         dateUpdated: new Date("2026-12-29T10:00:00Z"),
@@ -537,7 +537,7 @@ describe("a Fact Table Population's size estimate", () => {
   it("reports the members and the dates the cached result covers", () => {
     const dateUpdated = new Date("2026-12-29T10:00:00Z");
     expect(
-      estimateFactTablePopulationSize({
+      readFactTablePopulationSize({
         dateStart: "2026-11-30T00:00:00Z",
         dateEnd: "2026-12-29T10:00:00Z",
         dateUpdated,

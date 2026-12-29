@@ -14,7 +14,9 @@ export type PopulationSizeEstimate =
       /** The dates counted, which can differ from the dates asked for. */
       computedFor: { startDate: string; endDate: string };
     }
-  | { type: "notCalculated" };
+  | { type: "notCalculated" }
+  | { type: "calculating" }
+  | { type: "failed"; message: string };
 
 // No date dimension, so a member counts once, as an import counts them.
 export function getFactTablePopulationSizeConfig(
@@ -28,12 +30,12 @@ export function getFactTablePopulationSizeConfig(
   };
 }
 
-export function estimateFactTablePopulationSize(
+export function readFactTablePopulationSize(
   sizeExploration: Pick<
     ProductAnalyticsExploration,
     "dateStart" | "dateEnd" | "dateUpdated" | "result"
   > | null,
-): PopulationSizeEstimate {
+): Extract<PopulationSizeEstimate, { type: "estimated" | "notCalculated" }> {
   if (!sizeExploration) return { type: "notCalculated" };
   const members =
     sizeExploration.result?.rows?.[0]?.values?.[0]?.numerator ?? null;
