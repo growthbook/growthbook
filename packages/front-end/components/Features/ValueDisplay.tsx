@@ -66,6 +66,8 @@ function getSparseMerge(
 const BOOLEAN_ON = "var(--green-9)";
 const BOOLEAN_OFF = "var(--gray-7)";
 
+export const BOOLEAN_DOT_PX = { sm: 8, md: 10 } as const;
+
 // A boolean's dot: true, false, or true for only some users. Empty is
 // nothing served at all.
 export function BooleanDot({
@@ -73,9 +75,9 @@ export function BooleanDot({
   size = "md",
 }: {
   fill: "on" | "off" | "split" | "empty";
-  size?: "sm" | "md";
+  size?: keyof typeof BOOLEAN_DOT_PX;
 }) {
-  const diameter = size === "sm" ? 8 : 10;
+  const diameter = BOOLEAN_DOT_PX[size];
   return (
     <span
       style={{

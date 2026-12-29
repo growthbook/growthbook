@@ -102,6 +102,7 @@ import {
 import { findOwnDraft, isAtDraftCap } from "@/hooks/useDefaultDraft";
 import EditableValueFrame from "@/components/Features/EditableValueFrame";
 import OverviewSection from "@/components/Features/OverviewSection";
+import { BOOLEAN_DOT_PX } from "@/components/Features/ValueDisplay";
 import { useHoldouts } from "@/hooks/useHoldouts";
 import { EnvironmentToggleChange } from "@/components/Features/FeatureDiffRenders";
 import EnvironmentStatusCards, {
@@ -612,7 +613,7 @@ export default function FeaturesOverview({
         loading={parentStatesLoading}
         colWidth={inline ? 12 : 20}
         compact
-        iconSize={inline ? 12 : undefined}
+        iconSize={inline ? 12 : named ? BOOLEAN_DOT_PX.md : undefined}
         named={named}
       />
     );

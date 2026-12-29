@@ -155,7 +155,7 @@ export function PrerequisiteStatesCols({
         const icon = loading ? (
           <LoadingSpinner />
         ) : (
-          <StateIcon state={state} size={named ? undefined : iconSize} />
+          <StateIcon state={state} size={iconSize} />
         );
         const tooltip = loading ? "Loading prerequisite state..." : body;
 
