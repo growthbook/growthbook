@@ -871,8 +871,8 @@ export default function RuleModal({
         ? "experiment"
         : null;
 
-  // Compute header text and tracking event type - must be before conditional returns
-  const ruleTitle = useMemo(() => {
+  // Apart from the title shown, so rewording that doesn't rename the event.
+  const trackingEventModalType = useMemo(() => {
     let text =
       mode === "duplicate"
         ? rampToNewValue
@@ -901,32 +901,30 @@ export default function RuleModal({
               : ruleType === "safe-rollout"
                 ? "Safe Rollout Rule"
                 : "Rule";
-    return text;
+    return kebabCase(text);
   }, [ruleType, experimentType, mode, rampToNewValue]);
 
-  const headerText = useMemo(() => {
-    let text = ruleTitle;
-    if (ruleType === "safe-rollout") {
-      if (environment) text += ` in ${environment}`;
-    } else if (scopeAllEnvs) {
-      text += ` in All Environments`;
-    } else if (selectedEnvironments.length === 0) {
-      text += ` (no environments)`;
-    } else {
-      text += ` in ${selectedEnvironments[0]}${
-        selectedEnvironments.length > 1
-          ? ` + ${selectedEnvironments.length - 1} more`
-          : ""
-      }`;
-    }
-    return text;
-  }, [ruleTitle, ruleType, environment, scopeAllEnvs, selectedEnvironments]);
-
-  // Without the environments, so changing them doesn't track a new modal.
-  const trackingEventModalType = useMemo(
-    () => kebabCase(ruleTitle),
-    [ruleTitle],
-  );
+  const ruleKind =
+    ruleType === "force"
+      ? "force "
+      : ruleType === "rollout"
+        ? "rollout "
+        : ruleType === "safe-rollout"
+          ? "safe rollout "
+          : experimentType === "bandit"
+            ? "Bandit "
+            : experimentType === "experiment"
+              ? "experiment "
+              : "";
+  const headerText = rampToNewValue
+    ? "Ramp to new value"
+    : `${
+        mode === "create"
+          ? "Add new"
+          : mode === "duplicate"
+            ? "Duplicate"
+            : "Edit"
+      } ${ruleKind}rule`;
 
   const availableTemplates = currentProject
     ? allTemplates.filter((t) =>
@@ -2824,7 +2822,7 @@ export default function RuleModal({
         size="lg"
         header={
           page === "rule-type" ? (
-            "New Rule"
+            "Add new rule"
           ) : ruleType === "experiment-ref-new" ? (
             <>
               {headerText}
