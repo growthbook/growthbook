@@ -12,7 +12,6 @@ import {
 import { useAppearanceUITheme } from "@/services/AppearanceUIThemeProvider";
 import { formatPercent, weeksToDays } from "./powerFlowUtils";
 
-// One colour per metric, shared with the table's row markers.
 export const getMetricColor = (index: number) =>
   CHART_COLORS[index % CHART_COLORS.length];
 
@@ -53,7 +52,6 @@ export default function PowerOverTimeChart({
     }),
   }));
 
-  // In MDE mode each metric's target is its own expected effect, drawn in its colour.
   const dayMark =
     allPoweredDay !== null
       ? [
@@ -91,7 +89,6 @@ export default function PowerOverTimeChart({
             {
               yAxis: effectSizes[i],
               lineStyle: { type: "dashed" as const, color: getMetricColor(i) },
-              // Metrics sharing a target share one label.
               label:
                 effectSizes.indexOf(effectSizes[i]) === i
                   ? {
@@ -144,7 +141,6 @@ export default function PowerOverTimeChart({
           type: "category",
           boundaryGap: false,
           data: days.map(String),
-          // The tooltip's heading: the day and the units exposed by then.
           axisPointer: {
             label: {
               formatter: ({ value }: { value: string | number }) => {

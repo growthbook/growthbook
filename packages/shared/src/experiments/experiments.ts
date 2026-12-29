@@ -656,14 +656,7 @@ export function getRowFilterDateDayEnd(value: string): string {
  */
 export const MATCH_NO_ROWS_SQL = "(1 = 0)";
 
-/**
- * Why each of these row filters may not run as written. `getRowFilterSQL`
- * interpolates `sql_expr` values and column names verbatim, so a caller that
- * is not trusted to write SQL may only reference the fact table's own columns.
- * A saved filter is the fact table owner's SQL, so it only has to exist.
- * `allowSql` is for filters that were authored under a permission that
- * allows SQL, such as a saved Population's; a request's filters never get it.
- */
+// `getRowFilterSQL` interpolates SQL expressions and column names verbatim.
 export function getRowFilterViolations(
   factTable: Pick<FactTableInterface, "columns" | "filters">,
   rowFilters: RowFilter[],

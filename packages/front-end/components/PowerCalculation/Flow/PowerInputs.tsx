@@ -55,8 +55,7 @@ const FIELD_WIDTH = "100px";
 const NAME_COLUMN_WIDTH = 269;
 const PRIOR_COLUMN_WIDTH = 180;
 
-// Decorative: what it marks is said in text beside it (the measured value,
-// or the Override switch), so it needs no tooltip of its own.
+// Decorative: the text beside it says what it marks.
 function EditedDot() {
   return <span aria-hidden="true" className={styles.editedDot} />;
 }
@@ -89,7 +88,6 @@ function ValueField({
   const shown =
     inUse === undefined ? "" : toFieldValue(inUse, percent, integer);
   const [value, setValue] = useState(shown);
-  // Follow the stored value whenever a save changes it.
   const [seenShown, setSeenShown] = useState(shown);
   if (seenShown !== shown) {
     setSeenShown(shown);
@@ -119,7 +117,6 @@ function ValueField({
             if (value === shown) return;
             const parsed = parseNumberInput(value);
             if (parsed === null) {
-              // Cleared: back to the measured value, if there is one.
               if (override !== undefined && measured !== undefined) save(null);
               else setValue(shown);
               return;
@@ -243,7 +240,6 @@ export default function PowerInputs({
                         onChange={(v) =>
                           save({
                             metrics: {
-                              // A prior typed here is always a proper one.
                               [id]: {
                                 overrideMetricLevelSettings: v,
                                 overrideProper: v,

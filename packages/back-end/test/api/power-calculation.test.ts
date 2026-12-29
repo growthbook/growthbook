@@ -25,7 +25,6 @@ const org = {
       limitAccessByEnvironment: false,
       environments: [],
     },
-    // Reads experiments, but may neither edit them nor run queries.
     {
       id: "u_viewer",
       role: "readonly",
@@ -121,7 +120,6 @@ const storedCalculation = () =>
 
 type Handler = (req: never, res: never) => Promise<unknown>;
 
-// Calls a controller the way the router does, as the given org member.
 function call(
   handler: Handler,
   userId: string,
