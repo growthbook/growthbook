@@ -61,7 +61,9 @@ export default function useExploration(
   } | null>(null);
   // False until the first cache read finishes
   const [checked, setChecked] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [runningConfig, setRunningConfig] = useState<ExplorationConfig | null>(
+    null,
+  );
   // A result or error belongs to the config that produced it.
   const current = outcome?.config === config ? outcome : null;
 
@@ -72,13 +74,13 @@ export default function useExploration(
       const run = begin();
       readFor.current = config;
       if (!config) {
-        setLoading(false);
+        setRunningConfig(null);
         return;
       }
       setOutcome((previous) =>
         previous?.config === config ? { ...previous, error: null } : null,
       );
-      if (cache !== "required") setLoading(true);
+      if (cache !== "required") setRunningConfig(config);
       const result = await fetchUntilDone(run, fetchData, config, cache);
       if (!result) return;
       const { data, error } = result;
@@ -90,7 +92,7 @@ export default function useExploration(
           error,
         };
       });
-      setLoading(false);
+      setRunningConfig(null);
       setChecked(true);
     },
     [config, fetchData, begin],
@@ -98,14 +100,14 @@ export default function useExploration(
 
   useEffect(() => {
     // A cache read would cancel a run in flight, so it waits for the run.
-    if (loading || readFor.current === config) return;
+    if (runningConfig !== null || readFor.current === config) return;
     refresh("required");
-  }, [config, loading, refresh]);
+  }, [config, runningConfig, refresh]);
 
   return {
     data: current?.data ?? null,
     checked,
-    loading,
+    loading: runningConfig !== null && runningConfig === config,
     error: current?.error ?? null,
     refresh,
   };

@@ -10,16 +10,18 @@ import Text from "@/ui/Text";
 
 function EstimateBody({
   estimate,
+  noMembersText,
   children,
 }: {
   estimate: PopulationSizeEstimate;
+  noMembersText?: string;
   children?: ReactNode;
 }) {
   switch (estimate.type) {
     case "failed":
       return (
         <Callout status="error" size="sm">
-          {estimate.message}
+          Couldn’t calculate the total members. {estimate.message}
         </Callout>
       );
     case "calculating":
@@ -44,6 +46,11 @@ function EstimateBody({
             {date(estimate.computedFor.startDate, "UTC")} to{" "}
             {date(estimate.computedFor.endDate, "UTC")}
           </Text>
+          {estimate.members === 0 && noMembersText !== undefined && (
+            <Text as="div" size="sm" color="text-mid">
+              {noMembersText}
+            </Text>
+          )}
           {children}
         </>
       );
@@ -52,9 +59,12 @@ function EstimateBody({
 
 export default function PopulationSizeHeadline({
   estimate,
+  noMembersText,
   children,
 }: {
   estimate: PopulationSizeEstimate;
+  /** Shown when the estimate is zero members. */
+  noMembersText?: string;
   /** Rendered under the date range of a calculated estimate. */
   children?: ReactNode;
 }) {
@@ -63,7 +73,9 @@ export default function PopulationSizeHeadline({
       <Text as="div" color="text-mid">
         Members
       </Text>
-      <EstimateBody estimate={estimate}>{children}</EstimateBody>
+      <EstimateBody estimate={estimate} noMembersText={noMembersText}>
+        {children}
+      </EstimateBody>
     </Box>
   );
 }

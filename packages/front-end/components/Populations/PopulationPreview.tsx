@@ -79,7 +79,11 @@ export default function PopulationPreview({
                 exploration={exploration}
                 size={
                   isSizeQueryOfChart(draftSizeConfig, submittedPlan.sizeConfig)
-                    ? sizeEstimateForDaysOfChart(size.estimate, exploration)
+                    ? sizeEstimateForDaysOfChart(
+                        size.estimate,
+                        exploration,
+                        size.calculating,
+                      )
                     : { type: "notCalculated" }
                 }
               />

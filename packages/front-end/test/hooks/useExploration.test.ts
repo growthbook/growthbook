@@ -102,6 +102,19 @@ describe("useExploration", () => {
     );
   });
 
+  it("is not loading for a changed config while another config's run is in flight", async () => {
+    apiCall.mockResolvedValueOnce(NOT_CACHED);
+    const hook = render(configFor("user_id"));
+    await waitFor(() => expect(hook.result.current.checked).toBe(true));
+    const finish = await startUnfinishedRun(hook);
+
+    hook.rerender({ config: configFor("device_id") });
+
+    expect(hook.result.current.loading).toBe(false);
+    apiCall.mockResolvedValueOnce(NOT_CACHED);
+    await act(async () => finish(found("exp_user")));
+  });
+
   it("stops loading when its config is taken away mid-run", async () => {
     apiCall.mockResolvedValueOnce(NOT_CACHED);
     const hook = render(configFor("user_id"));

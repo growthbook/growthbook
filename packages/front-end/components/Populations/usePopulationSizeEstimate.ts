@@ -10,6 +10,8 @@ export default function usePopulationSizeEstimate(
   sizeConfig: PopulationExplorationConfig | null,
 ): {
   estimate: PopulationSizeEstimate;
+  /** A run is in flight, whether or not an earlier total is still shown. */
+  calculating: boolean;
   calculate: ReturnType<typeof useExploration>["refresh"];
 } {
   const { data, loading, error, refresh } = useExploration(sizeConfig);
@@ -20,5 +22,5 @@ export default function usePopulationSizeEstimate(
       : cached.type === "notCalculated" && loading
         ? { type: "calculating" }
         : cached;
-  return { estimate, calculate: refresh };
+  return { estimate, calculating: loading, calculate: refresh };
 }

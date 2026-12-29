@@ -27,19 +27,20 @@ function MembersPerDayWithTotal({
   size,
 }: PopulationPreviewResultProps) {
   const chart = getPopulationMemberCounts(exploration);
-  const average = chart.dailyValues.length
-    ? chart.total / chart.dailyValues.length
-    : null;
+  const averageText =
+    chart.total > 0
+      ? formatPreviewHeadline(chart.total / chart.dailyValues.length)
+      : null;
   return (
     <>
-      <PopulationSizeHeadline estimate={size}>
-        {average !== null && chart.total > 0 && (
-          <Text as="div" size="sm" color="text-mid">
-            About {formatPreviewHeadline(average)} members per day. A member can
-            match on several days, so the bars add up to more than the total.
-          </Text>
-        )}
-      </PopulationSizeHeadline>
+      <PopulationSizeHeadline estimate={size} />
+      {averageText !== null && (
+        <Text as="div" size="sm" color="text-mid">
+          About {averageText} {averageText === "1" ? "member" : "members"} per
+          day. A member can match on several days, so the bars can add up to
+          more than the total.
+        </Text>
+      )}
       <DailyBarChart
         dailyValues={chart.dailyValues}
         seriesName="Members"
@@ -55,7 +56,10 @@ function MembersPerDayWithTotal({
 
 function ThresholdMembersTotal({ exploration }: PopulationPreviewResultProps) {
   return (
-    <PopulationSizeHeadline estimate={readFactTablePopulationSize(exploration)}>
+    <PopulationSizeHeadline
+      estimate={readFactTablePopulationSize(exploration)}
+      noMembersText="No members met the threshold during this period."
+    >
       <Text as="div" size="sm" color="text-mid">
         No daily chart: a threshold applies across the whole date range, not
         within each day.

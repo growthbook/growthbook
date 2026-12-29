@@ -628,22 +628,34 @@ describe("a size estimate shown with a chart", () => {
     },
   };
 
+  const chartFromYesterday = {
+    dateStart: "2026-11-29T00:00:00.000Z",
+    dateEnd: "2026-12-28T16:00:00.000Z",
+  };
+
   it("is kept when the chart covers the same UTC days", () => {
     expect(
-      sizeEstimateForDaysOfChart(estimate, {
-        dateStart: "2026-11-30T00:00:00.000Z",
-        dateEnd: "2026-12-29T10:00:04.000Z",
-      }),
+      sizeEstimateForDaysOfChart(
+        estimate,
+        {
+          dateStart: "2026-11-30T00:00:00.000Z",
+          dateEnd: "2026-12-29T10:00:04.000Z",
+        },
+        false,
+      ),
     ).toBe(estimate);
   });
 
   it("is not calculated when the chart was cached on another day", () => {
     expect(
-      sizeEstimateForDaysOfChart(estimate, {
-        dateStart: "2026-11-29T00:00:00.000Z",
-        dateEnd: "2026-12-28T16:00:00.000Z",
-      }),
+      sizeEstimateForDaysOfChart(estimate, chartFromYesterday, false),
     ).toEqual({ type: "notCalculated" });
+  });
+
+  it("is calculating when another day's total is being replaced", () => {
+    expect(
+      sizeEstimateForDaysOfChart(estimate, chartFromYesterday, true),
+    ).toEqual({ type: "calculating" });
   });
 });
 

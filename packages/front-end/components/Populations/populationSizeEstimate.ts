@@ -88,12 +88,12 @@ function countsDaysOfChart(
 export function sizeEstimateForDaysOfChart(
   estimate: PopulationSizeEstimate,
   chart: ChartDates,
+  calculating: boolean,
 ): PopulationSizeEstimate {
   switch (estimate.type) {
     case "estimated":
-      return countsDaysOfChart(estimate, chart)
-        ? estimate
-        : { type: "notCalculated" };
+      if (countsDaysOfChart(estimate, chart)) return estimate;
+      return calculating ? { type: "calculating" } : { type: "notCalculated" };
     case "notCalculated":
     case "calculating":
     case "failed":
