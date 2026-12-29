@@ -7,6 +7,7 @@ import React from "react";
 import LabelWithHelp from "@/ui/LabelWithHelp";
 import Text from "@/ui/Text";
 import { StateTooltipContent } from "./StateTooltip";
+import styles from "./conditionOperatorOptions.module.scss";
 
 export type OperatorOption = {
   label: string;
@@ -46,8 +47,7 @@ export function formatOperatorLabel(
   }
   if (!opt.help) return opt.shortLabel;
   return (
-    // Above the select's input, which lies over the chosen value.
-    <span style={{ position: "relative", zIndex: 1 }}>
+    <span className={styles.selectedWithHelp}>
       <LabelWithHelp label={opt.shortLabel} help={opt.help} />
     </span>
   );

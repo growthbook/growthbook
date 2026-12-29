@@ -12,6 +12,7 @@ import {
   ResolvableInput,
   resolveConfigBackedValue,
 } from "@/services/configBackedValue";
+import HelperText from "@/ui/HelperText";
 import Text from "@/ui/Text";
 import {
   OptionContext,
@@ -64,9 +65,9 @@ function ConfigBackedDefault({
   );
   if (error) {
     return (
-      <Text as="div" size="sm" color="text-low">
+      <HelperText status="error" size="sm">
         Couldn&apos;t load this Config&apos;s value
-      </Text>
+      </HelperText>
     );
   }
   if (!data) return <LoadingSpinner />;
