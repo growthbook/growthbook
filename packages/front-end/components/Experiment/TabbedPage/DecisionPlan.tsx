@@ -225,6 +225,7 @@ export default function DecisionPlan({
               <InnerRow label="Power">
                 <PowerEntryRow
                   entry={powerEntry}
+                  endType={experiment.statusUpdateSchedule?.endCondition?.type}
                   onEditSchedule={
                     scheduleEditable ? () => setEditing("schedule") : undefined
                   }

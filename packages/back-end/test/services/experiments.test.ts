@@ -2148,16 +2148,10 @@ describe("validateScheduleUpdate", () => {
       run({
         incoming: {
           minRuntime: { value: 7, unit: "days" },
-          endCondition: { type: "sample-size", units: 1000 },
+          endCondition: { type: "powered" },
         },
       }),
     ).not.toThrow();
-  });
-
-  it("refuses a powered end until it is linked to a power analysis", () => {
-    expect(() =>
-      run({ incoming: { endCondition: { type: "powered" } } }),
-    ).toThrow("Ending an experiment when fully powered is not available yet.");
   });
 });
 
