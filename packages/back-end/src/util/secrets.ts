@@ -199,7 +199,7 @@ export const VISUAL_EDITOR_ASSETS_GCS_DOMAIN =
   `https://storage.googleapis.com/${VISUAL_EDITOR_ASSETS_GCS_BUCKET_NAME}/`;
 
 export const JWT_SECRET = process.env.JWT_SECRET || "dev";
-if ((prod || !IS_LOCALHOST) && !IS_CLOUD && JWT_SECRET === "dev") {
+if ((prod || !IS_LOCALHOST) && JWT_SECRET === "dev") {
   throw new Error(
     "Cannot use JWT_SECRET=dev in production. Please set to a long random string.",
   );
