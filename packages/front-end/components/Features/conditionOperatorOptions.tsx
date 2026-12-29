@@ -5,7 +5,7 @@
 
 import React from "react";
 import LabelWithHelp from "@/ui/LabelWithHelp";
-import { EvaluatedValue } from "./PrerequisiteStatesCols";
+import Text from "@/ui/Text";
 import { StateTooltipContent } from "./StateTooltip";
 
 export type OperatorOption = {
@@ -238,6 +238,14 @@ const OP_NOT_IN_GROUP: OperatorOption = {
   value: "$notInGroup",
 };
 
+function CodeValue({ children }: { children: string }) {
+  return (
+    <Text mono size="sm" weight="semibold">
+      {children}
+    </Text>
+  );
+}
+
 // Prerequisite "live" operators
 const OP_LIVE: OperatorOption = {
   label: "is live",
@@ -245,8 +253,9 @@ const OP_LIVE: OperatorOption = {
   value: "$exists",
   help: (
     <StateTooltipContent>
-      Matches any value except <EvaluatedValue value={null} />, including{" "}
-      <EvaluatedValue value={false} />
+      The Feature Flag is ON in the current environment. Matches any value
+      except <CodeValue>null</CodeValue>, including <CodeValue>false</CodeValue>
+      .
     </StateTooltipContent>
   ),
 };
@@ -256,8 +265,8 @@ const OP_NOT_LIVE: OperatorOption = {
   value: "$notExists",
   help: (
     <StateTooltipContent>
-      Matches only <EvaluatedValue value={null} />, such as when the Feature
-      Flag is off in this environment
+      The Feature Flag is OFF in the current environment. Matches only{" "}
+      <CodeValue>null</CodeValue>.
     </StateTooltipContent>
   ),
 };
