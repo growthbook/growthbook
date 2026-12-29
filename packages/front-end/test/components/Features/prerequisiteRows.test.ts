@@ -70,6 +70,22 @@ describe("buildPrerequisiteRows", () => {
     ).toEqual([true, false]);
   });
 
+  it("restores the entry a draft removed, not its twin", () => {
+    const published = [on("a"), on("a", '{"value": false}')];
+    const draft = [published[1]];
+    const rows = buildPrerequisiteRows(draft, published, {});
+    expect(rows.map((r) => [r.prerequisite, r.change])).toEqual([
+      [published[0], "removed"],
+      [published[1], null],
+    ]);
+    const restored = setPrerequisiteRemoved({}, rows[0], false);
+    expect(
+      buildPrerequisiteRows(draft, published, restored).map(
+        (r) => r.prerequisite,
+      ),
+    ).toEqual(published);
+  });
+
   it("drops one added here, rather than listing it as removed", () => {
     const edits = addPrerequisite({}, [], "x");
     const [row] = buildPrerequisiteRows([], [], edits);

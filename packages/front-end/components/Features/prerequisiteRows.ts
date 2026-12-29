@@ -1,3 +1,4 @@
+import countBy from "lodash/countBy";
 import isEqual from "lodash/isEqual";
 import { FeaturePrerequisite } from "shared/types/feature";
 import { getDefaultPrerequisiteCondition } from "shared/util";
@@ -23,12 +24,28 @@ export type PrerequisiteRow = {
 // Nothing stops a stored list from naming the same flag twice.
 const rowKey = (id: string, occurrence: number) => `${id}#${occurrence}`;
 
-function keyed(list: FeaturePrerequisite[]) {
-  const seen = new Map<string, number>();
-  return list.map((prerequisite) => {
-    const occurrence = seen.get(prerequisite.id) ?? 0;
-    seen.set(prerequisite.id, occurrence + 1);
-    return { key: rowKey(prerequisite.id, occurrence), prerequisite };
+type Keyed = { key: string; prerequisite: FeaturePrerequisite };
+
+// Takes over the key of its counterpart in `against`: an identical entry if
+// there is one, else the next for the same flag.
+function keyed(list: FeaturePrerequisite[], against: Keyed[] = []): Keyed[] {
+  const unclaimed = [...against];
+  const claim = (matches: (entry: Keyed) => boolean) => {
+    const at = unclaimed.findIndex(matches);
+    return at === -1 ? null : unclaimed.splice(at, 1)[0].key;
+  };
+  const identical = list.map((p) =>
+    claim((entry) => isEqual(entry.prerequisite, p)),
+  );
+  const occurrences = countBy(against, (entry) => entry.prerequisite.id);
+  return list.map((prerequisite, i) => {
+    const { id } = prerequisite;
+    const claimed =
+      identical[i] ?? claim((entry) => entry.prerequisite.id === id);
+    if (claimed) return { key: claimed, prerequisite };
+    const occurrence = occurrences[id] ?? 0;
+    occurrences[id] = occurrence + 1;
+    return { key: rowKey(id, occurrence), prerequisite };
   });
 }
 
@@ -38,7 +55,7 @@ export function buildPrerequisiteRows(
   edits: PrerequisiteEdits,
 ): PrerequisiteRow[] {
   const publishedEntries = keyed(published);
-  const rows = keyed(current).map((entry) => ({
+  const rows = keyed(current, publishedEntries).map((entry) => ({
     ...entry,
     removed: edits[entry.key]?.removed ?? false,
     stored: true,
