@@ -1138,8 +1138,7 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
                                   }}
                                 >
                                   <Flex align="center" gap="2">
-                                    <RulePositionIcon position="first" /> Move
-                                    to top
+                                    <RulePositionIcon position="first" /> To top
                                   </Flex>
                                 </DropdownMenuItem>
                               )}
@@ -1155,7 +1154,7 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
                                     position="before-original"
                                     dimmed={!onMoveUp}
                                   />{" "}
-                                  Move up
+                                  Up
                                 </Flex>
                               </DropdownMenuItem>
                               <DropdownMenuItem
@@ -1170,7 +1169,7 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
                                     position="after-original"
                                     dimmed={!onMoveDown}
                                   />{" "}
-                                  Move down
+                                  Down
                                 </Flex>
                               </DropdownMenuItem>
                               {onMoveToBottom && (
@@ -1181,7 +1180,7 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
                                   }}
                                 >
                                   <Flex align="center" gap="2">
-                                    <RulePositionIcon position="last" /> Move to
+                                    <RulePositionIcon position="last" /> To
                                     bottom
                                   </Flex>
                                 </DropdownMenuItem>
