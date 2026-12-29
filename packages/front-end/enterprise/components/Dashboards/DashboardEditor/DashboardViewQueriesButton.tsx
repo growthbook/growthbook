@@ -28,7 +28,9 @@ export default function DashboardViewQueriesButton({
   const { allQueries, savedQueriesMap, snapshotError, refreshStatus } =
     useContext(DashboardSnapshotContext);
   const savedQueryIds = [...savedQueriesMap.keys()];
-  const count = (allQueries ?? []).length + savedQueryIds.length;
+  // A query the user can't read has no id to view
+  const queryIds = allQueries.map((q) => q.query).filter(Boolean);
+  const count = queryIds.length + savedQueryIds.length;
   const buttonLabel =
     refreshStatus === "failed" ? "View failed queries" : "View queries";
   return (
@@ -95,7 +97,7 @@ export default function DashboardViewQueriesButton({
         )
       }
       error={snapshotError}
-      queries={allQueries.map((q) => q.query) ?? []}
+      queries={queryIds}
       savedQueries={savedQueryIds}
       icon={null}
       status={refreshStatus}

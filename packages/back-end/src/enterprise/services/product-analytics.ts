@@ -60,7 +60,10 @@ import { ApiReqContext } from "back-end/types/api";
 import { ReqContext } from "back-end/types/request";
 import { APP_ORIGIN } from "back-end/src/util/secrets";
 import { FactMetricModel } from "back-end/src/models/FactMetricModel";
-import { resolveExplorationPopulation } from "./product-analytics-populations";
+import {
+  hideUnreadableExplorationQuery,
+  resolveExplorationPopulation,
+} from "./product-analytics-populations";
 
 // Max time to wait synchronously for an exploration's queries before
 // returning the in-progress model and letting the frontend poll for the
@@ -71,6 +74,7 @@ const PRODUCT_ANALYTICS_SYNC_TIMEOUT_MS = 5000;
 type ExplorationCacheKeys = {
   population: PopulationQueryInput | null;
   populationExperimentIds: string[];
+  populationExposureQueryIds: string[];
   savedFactMetrics: FactMetricInterface[];
   metricDefinitions: Map<string, object>;
 };
@@ -108,6 +112,7 @@ export async function loadExplorationCacheKeys(
     populationExperimentIds: getPopulationSourceExperimentIds(
       population?.sources ?? [],
     ),
+    populationExposureQueryIds: population?.exposureQueryIds ?? [],
     savedFactMetrics,
     metricDefinitions,
   };
@@ -135,7 +140,12 @@ export async function findCachedProductAnalyticsExploration(
           ? journeyMinUnusedLookahead(config.dataset.lookaheadDepth, "one")
           : undefined,
     });
-  return existing ? withRequestedDisplayConfig(existing, config) : null;
+  return existing
+    ? hideUnreadableExplorationQuery(
+        context,
+        withRequestedDisplayConfig(existing, config),
+      )
+    : null;
 }
 
 export async function runProductAnalyticsExploration(
@@ -187,6 +197,7 @@ export async function runProductAnalyticsExploration(
   const {
     population,
     populationExperimentIds,
+    populationExposureQueryIds,
     savedFactMetrics,
     metricDefinitions,
   } = cacheKeys;
@@ -520,6 +531,7 @@ export async function runProductAnalyticsExploration(
     status: "running",
     error: null,
     populationExperimentIds,
+    populationExposureQueryIds,
   });
 
   // Start queries
@@ -586,7 +598,10 @@ export async function runProductAnalyticsExploration(
     if (syncTimer) clearTimeout(syncTimer);
   }
 
-  return withRequestedDisplayConfig(queryRunner.model, config);
+  return hideUnreadableExplorationQuery(
+    context,
+    withRequestedDisplayConfig(queryRunner.model, config),
+  );
 }
 
 const DATASET_TYPE_PATH: Record<

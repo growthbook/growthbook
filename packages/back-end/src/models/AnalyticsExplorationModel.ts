@@ -27,7 +27,7 @@ import {
   getProductAnalyticsExplorationUrl,
   runProductAnalyticsExploration,
 } from "back-end/src/enterprise/services/product-analytics";
-import { canReadExplorationPopulation } from "back-end/src/enterprise/services/product-analytics-populations";
+import { getReadableExploration } from "back-end/src/enterprise/services/product-analytics-populations";
 import analyticsExplorationApiSpec, {
   type makeExplorationEndpoint,
   postMetricExplorationEndpoint,
@@ -167,14 +167,10 @@ const BaseClass = MakeModelClass({
               getById(id: string): Promise<ProductAnalyticsExploration | null>;
             };
           };
-          const exploration = await analyticsExplorations.getById(
-            req.params.id,
-          );
-          if (
-            !exploration ||
-            exploration.config.type === "population" ||
-            !(await canReadExplorationPopulation(req.context, exploration))
-          ) {
+          const stored = await analyticsExplorations.getById(req.params.id);
+          const exploration =
+            stored && (await getReadableExploration(req.context, stored));
+          if (!exploration || exploration.config.type === "population") {
             return req.context.throwNotFoundError();
           }
           const queryId = exploration.queries?.[0]?.query;

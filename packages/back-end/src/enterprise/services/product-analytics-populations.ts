@@ -32,6 +32,7 @@ import { DataSourceInterface } from "shared/types/datasource";
 import { ExperimentInterface } from "shared/types/experiment";
 import { FactTableInterface } from "shared/types/fact-table";
 import { getExperimentsByIds } from "back-end/src/models/ExperimentModel";
+import { canReadExposureQueryId } from "back-end/src/services/dimensions";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import { compileSqlTemplateEscapingValues } from "back-end/src/util/sql";
 import { ApiReqContext } from "back-end/types/api";
@@ -58,6 +59,67 @@ export async function canReadExplorationPopulation(
   return readable.length === experimentIds.length;
 }
 
+export const HIDDEN_EXPLORATION_ERROR =
+  "This query failed. Details are hidden because you can't access the experiment's assignment query. Ask an admin to review it.";
+
+function mayUseExposureQuery({
+  config,
+  populationExperimentIds,
+  populationExposureQueryIds,
+}: ProductAnalyticsExploration): boolean {
+  if (populationExposureQueryIds) return populationExposureQueryIds.length > 0;
+  if (populationExperimentIds) return populationExperimentIds.length > 0;
+  const { dataset } = config;
+  return (
+    getConfigExperimentIds(config).length > 0 ||
+    (dataset.type === "metric" &&
+      !!dataset.population &&
+      isSavedExplorationPopulation(dataset.population))
+  );
+}
+
+function usesUnreadableExposureQuery(
+  context: ReqContext | ApiReqContext,
+  { populationExposureQueryIds }: ProductAnalyticsExploration,
+  datasource: DataSourceInterface,
+): boolean {
+  // Older runs didn't record the query they used, so every one must be readable
+  const ids =
+    populationExposureQueryIds ??
+    (datasource.settings.queries?.exposure ?? []).map((q) => q.id);
+  return ids.some((id) => !canReadExposureQueryId(context, datasource, id));
+}
+
+// Its query's id leads to the SQL, so blanking it hides both from every response
+export async function hideUnreadableExplorationQuery(
+  context: ReqContext | ApiReqContext,
+  exploration: ProductAnalyticsExploration,
+): Promise<ProductAnalyticsExploration> {
+  if (!mayUseExposureQuery(exploration)) return exploration;
+  await context.populateForeignRefs({ datasource: [exploration.datasource] });
+  const datasource = context.foreignRefs.datasource.get(exploration.datasource);
+  if (
+    datasource &&
+    !usesUnreadableExposureQuery(context, exploration, datasource)
+  ) {
+    return exploration;
+  }
+  return {
+    ...exploration,
+    queries: exploration.queries.map((q) => ({ ...q, query: "" })),
+    error: exploration.error && HIDDEN_EXPLORATION_ERROR,
+  };
+}
+
+export async function getReadableExploration(
+  context: ReqContext | ApiReqContext,
+  exploration: ProductAnalyticsExploration,
+): Promise<ProductAnalyticsExploration | null> {
+  return (await canReadExplorationPopulation(context, exploration))
+    ? hideUnreadableExplorationQuery(context, exploration)
+    : null;
+}
+
 function getConfigExperimentIds(config: ExplorationConfig): string[] {
   const { dataset } = config;
   if (dataset.type === "population") {
@@ -74,6 +136,7 @@ export type ResolvedExplorationPopulation = {
   queryInput: PopulationQueryInput;
   /** Where members come from. Stored results are only for readers of its experiments. */
   sources: PopulationSource[];
+  exposureQueryIds: string[];
 };
 
 // Checked before any cache lookup, so a deleted, unreadable, mismatched or
@@ -97,14 +160,31 @@ export async function resolveExplorationPopulation(
   if (!resolved.ok) {
     throw new BadRequestError(resolved.violations.join(" "));
   }
-  return {
-    queryInput: buildPopulationStepQueryInput(
-      resolved.resolved,
-      unit,
-      datasource,
-    ),
-    sources: [step.source],
-  };
+  const exposureQueryIds =
+    resolved.resolved.type === "experimentExposure"
+      ? [resolved.resolved.exposureQuery.id]
+      : [];
+  try {
+    return {
+      queryInput: buildPopulationStepQueryInput(
+        resolved.resolved,
+        unit,
+        datasource,
+      ),
+      sources: [step.source],
+      exposureQueryIds,
+    };
+  } catch (e) {
+    // Template errors quote the SQL
+    if (
+      exposureQueryIds.every((id) =>
+        canReadExposureQueryId(context, datasource, id),
+      )
+    ) {
+      throw e;
+    }
+    throw new BadRequestError(HIDDEN_EXPLORATION_ERROR);
+  }
 }
 
 function assertExplorationStepSourceFound(

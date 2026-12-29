@@ -180,7 +180,7 @@ function DashboardEditor({
   }
   const savedQueryIds = [...savedQueriesMap.keys()];
   const queryStrings = useMemo(() => {
-    return allQueries.map((q) => q.query) ?? [];
+    return allQueries.map((q) => q.query).filter(Boolean);
   }, [allQueries]);
 
   const error = snapshotError;

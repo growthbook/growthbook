@@ -425,10 +425,7 @@ export default function PopulationEditor({
               alignSelf: "start",
             }}
           >
-            <PopulationPreview
-              population={draft}
-              assignmentQueryUnavailable={assignmentQueryUnavailable}
-            />
+            <PopulationPreview population={draft} />
           </Frame>
         </Grid>
       )}
