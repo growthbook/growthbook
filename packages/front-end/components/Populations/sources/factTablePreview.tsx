@@ -35,9 +35,8 @@ function MembersPerDayWithTotal({
       <PopulationSizeHeadline estimate={size}>
         {average !== null && chart.total > 0 && (
           <Text as="div" size="sm" color="text-mid">
-            About {formatPreviewHeadline(Math.round(average))} members per day.
-            A member can match on several days, so the bars add up to more than
-            the total.
+            About {formatPreviewHeadline(average)} members per day. A member can
+            match on several days, so the bars add up to more than the total.
           </Text>
         )}
       </PopulationSizeHeadline>

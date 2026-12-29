@@ -60,9 +60,7 @@ export type PopulationPreviewResultProps = {
   size: PopulationSizeEstimate;
 };
 
-// How one Population is previewed: what to query and how to show the result.
 export type PopulationPreviewPlan = {
-  /** The query the preview runs and refreshes. */
   previewConfig: PopulationExplorationConfig;
   /** A second query for the total, when the preview's result can't give it. */
   sizeConfig: PopulationExplorationConfig | null;

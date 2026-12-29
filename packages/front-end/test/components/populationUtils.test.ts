@@ -22,6 +22,7 @@ import {
 import {
   isSizeQueryOfChart,
   readFactTablePopulationSize,
+  sizeEstimateForDaysOfChart,
 } from "@/components/Populations/populationSizeEstimate";
 import { getPopulationPreviewPlan } from "@/components/Populations/sources/populationPreview";
 
@@ -568,6 +569,24 @@ describe("a Fact Table Population's size estimate", () => {
     ).toEqual({ type: "notCalculated" });
   });
 
+  it("is zero members when the query finished and nobody matched", () => {
+    expect(
+      readFactTablePopulationSize({
+        dateStart: "2026-11-30T00:00:00Z",
+        dateEnd: "2026-12-29T10:00:00Z",
+        dateUpdated: new Date("2026-12-29T10:00:00Z"),
+        result: {
+          rows: [
+            {
+              dimensions: [],
+              values: [{ metricId: "count", numerator: null, denominator: 0 }],
+            },
+          ],
+        },
+      }),
+    ).toMatchObject({ type: "estimated", members: 0 });
+  });
+
   it("reports the members and the dates the cached result covers", () => {
     const dateUpdated = new Date("2026-12-29T10:00:00Z");
     expect(
@@ -595,6 +614,36 @@ describe("a Fact Table Population's size estimate", () => {
         endDate: "2026-12-29T10:00:00Z",
       },
     });
+  });
+});
+
+describe("a size estimate shown with a chart", () => {
+  const estimate = {
+    type: "estimated" as const,
+    members: 12400,
+    computedAt: new Date("2026-12-29T10:00:00Z"),
+    computedFor: {
+      startDate: "2026-11-30T00:00:00.000Z",
+      endDate: "2026-12-29T10:00:00.000Z",
+    },
+  };
+
+  it("is kept when the chart covers the same UTC days", () => {
+    expect(
+      sizeEstimateForDaysOfChart(estimate, {
+        dateStart: "2026-11-30T00:00:00.000Z",
+        dateEnd: "2026-12-29T10:00:04.000Z",
+      }),
+    ).toBe(estimate);
+  });
+
+  it("is not calculated when the chart was cached on another day", () => {
+    expect(
+      sizeEstimateForDaysOfChart(estimate, {
+        dateStart: "2026-11-29T00:00:00.000Z",
+        dateEnd: "2026-12-28T16:00:00.000Z",
+      }),
+    ).toEqual({ type: "notCalculated" });
   });
 });
 

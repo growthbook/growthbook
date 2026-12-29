@@ -9,7 +9,6 @@ import type {
 import { getFactTablePreviewPlan } from "@/components/Populations/sources/factTablePreview";
 import { getExperimentPreviewPlan } from "@/components/Populations/sources/experimentPreview";
 
-/** Null for a Population that isn't a single step. */
 export function getPopulationPreviewPlan(
   population: PreviewedPopulation,
   unit: string,

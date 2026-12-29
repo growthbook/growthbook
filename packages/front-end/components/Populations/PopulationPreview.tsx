@@ -7,7 +7,10 @@ import PreviewExplorer, {
   DisabledPreview,
 } from "@/enterprise/components/ProductAnalytics/PreviewExplorer";
 import PreviewUnitSelect from "@/components/QueryPreview/PreviewUnitSelect";
-import { isSizeQueryOfChart } from "@/components/Populations/populationSizeEstimate";
+import {
+  isSizeQueryOfChart,
+  sizeEstimateForDaysOfChart,
+} from "@/components/Populations/populationSizeEstimate";
 import { getPopulationPreviewPlan } from "@/components/Populations/sources/populationPreview";
 import usePopulationSizeEstimate from "@/components/Populations/usePopulationSizeEstimate";
 import Callout from "@/ui/Callout";
@@ -76,7 +79,7 @@ export default function PopulationPreview({
                 exploration={exploration}
                 size={
                   isSizeQueryOfChart(draftSizeConfig, submittedPlan.sizeConfig)
-                    ? size.estimate
+                    ? sizeEstimateForDaysOfChart(size.estimate, exploration)
                     : { type: "notCalculated" }
                 }
               />

@@ -15,7 +15,6 @@ type ExplorationRun = ReturnType<
 >;
 type FetchData = ReturnType<typeof useExploreData>["fetchData"];
 
-// An equal config is the same config, whatever object holds it.
 function useSameConfigWhileEqual(
   requestedConfig: ExplorationConfig | null,
 ): ExplorationConfig | null {

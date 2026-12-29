@@ -38,13 +38,12 @@ export function readFactTablePopulationSize(
     "dateStart" | "dateEnd" | "dateUpdated" | "result"
   > | null,
 ): Extract<PopulationSizeEstimate, { type: "estimated" | "notCalculated" }> {
-  if (!sizeExploration) return { type: "notCalculated" };
-  const members =
-    sizeExploration.result?.rows?.[0]?.values?.[0]?.numerator ?? null;
-  if (members === null) return { type: "notCalculated" };
+  const total = sizeExploration?.result?.rows?.[0]?.values?.[0] ?? null;
+  if (!sizeExploration || !total) return { type: "notCalculated" };
   return {
     type: "estimated",
-    members,
+    // A warehouse sums no members to NULL.
+    members: total.numerator ?? 0,
     computedAt: sizeExploration.dateUpdated,
     computedFor: {
       startDate: sizeExploration.dateStart,
@@ -63,4 +62,41 @@ export function isSizeQueryOfChart(
     cleanConfigForSubmission(draftSizeConfig).dataset,
     chartSizeConfig.dataset,
   );
+}
+
+type EstimatedPopulationSize = Extract<
+  PopulationSizeEstimate,
+  { type: "estimated" }
+>;
+type ChartDates = Pick<ProductAnalyticsExploration, "dateStart" | "dateEnd">;
+
+function utcDay(isoDate: string): string {
+  return isoDate.slice(0, 10);
+}
+
+function countsDaysOfChart(
+  estimate: EstimatedPopulationSize,
+  chart: ChartDates,
+): boolean {
+  return (
+    utcDay(estimate.computedFor.startDate) === utcDay(chart.dateStart) &&
+    utcDay(estimate.computedFor.endDate) === utcDay(chart.dateEnd)
+  );
+}
+
+// The cache answers the chart and the total separately, each from a run up to a few days old.
+export function sizeEstimateForDaysOfChart(
+  estimate: PopulationSizeEstimate,
+  chart: ChartDates,
+): PopulationSizeEstimate {
+  switch (estimate.type) {
+    case "estimated":
+      return countsDaysOfChart(estimate, chart)
+        ? estimate
+        : { type: "notCalculated" };
+    case "notCalculated":
+    case "calculating":
+    case "failed":
+      return estimate;
+  }
 }
