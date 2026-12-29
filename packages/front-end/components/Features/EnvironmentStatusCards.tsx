@@ -646,11 +646,7 @@ function Card({
                   </Text>
                 )}
               </span>
-              <CardValue
-                status={status}
-                valueType={valueType}
-                listed={listed}
-              />
+              <CardValue status={status} valueType={valueType} />
               {listed ? null : (
                 <Caret
                   size={14}
@@ -685,21 +681,18 @@ function Card({
 function CardValue({
   status,
   valueType,
-  listed,
 }: {
   status: EnvironmentStatus | null;
   valueType: FeatureValueType;
-  listed: boolean;
 }) {
   if (!status) return <Text color="text-low">…</Text>;
   if (status.reason.kind === "disabled") return null;
   return (
     <span className={styles.served}>
-      {listed ? <Text color="text-low">evaluates to</Text> : null}
       {valueType === "boolean" ? null : (
         <BooleanDot fill={servedDot(status, valueType)} />
       )}
-      <ValueText value={status.value} valueType={valueType} brief={!listed} />
+      <ValueText value={status.value} valueType={valueType} brief />
     </span>
   );
 }

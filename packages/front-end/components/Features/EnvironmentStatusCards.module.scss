@@ -78,6 +78,11 @@
   border-top: 1px solid var(--gray-a4);
 }
 
+// A card's height, which counts its border.
+.listed .summary {
+  min-height: 36px;
+}
+
 .summary {
   grid-column: 2;
   display: flex;
@@ -137,7 +142,10 @@
 
 // The environments past the first few, in their dropdown.
 .moreList {
-  width: min(360px, calc(100vw - 2 * var(--space-4)));
+  width: max(
+    var(--radix-popover-trigger-width),
+    min(280px, calc(100vw - 2 * var(--space-4)))
+  );
 }
 
 .line {
