@@ -100,8 +100,7 @@ export const snowflakeDialect: SqlDialect = {
     ).join(" + ");
     return `COALESCE((${sumBelow}) * ${nEventsCol} / ${numQuantiles}.0, 0)`;
   },
-  // The `:path` form is SQL syntax, so it's only kept when every step is
-  // safe there; otherwise every key becomes an escaped bracket literal.
+  // Snowflake parses colon paths as SQL and accepts string keys in brackets.
   jsonExtract: (jsonCol: string, path: string, isNumeric: boolean) => {
     const steps = parseJsonPath(path);
     const access = steps?.every(isSafeSnowflakeStep)

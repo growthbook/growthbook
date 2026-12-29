@@ -1,14 +1,7 @@
-// A JSON field is either a key sampled from warehouse rows (untrusted, may
-// contain any character) or a path someone typed into the column editor
-// (`user.plan`, `items[0].name`, `"a.b"`, `items[*]`). Parse the path so
-// existing syntax is kept as written and only bare keys that can't be written
-// bare get quoted.
-
 export type JsonPathStep =
   | { kind: "member"; raw: string; name: string; quote: "" | '"' | "`" }
   | { kind: "subscript"; raw: string; inner: string };
 
-// Bare members that every engine reads as a plain key (or wildcard).
 const BARE_MEMBER = /^[A-Za-z0-9_$*]+$/;
 
 function readQuoted(path: string, start: number): number {
@@ -20,7 +13,6 @@ function readQuoted(path: string, start: number): number {
   return -1;
 }
 
-// Returns null when the path isn't well-formed member/subscript syntax.
 export function parseJsonPath(path: string): JsonPathStep[] | null {
   const steps: JsonPathStep[] = [];
   let i = 0;
@@ -67,9 +59,7 @@ export function parseJsonPath(path: string): JsonPathStep[] | null {
   return null;
 }
 
-// `$.` + the path for engines that take JSONPath in a string literal, with
-// bare keys that aren't plain quoted as `."x y"` or `["x y"]`. The result
-// still has to be escaped as a SQL string literal.
+// Sampled keys and saved JSONPath expressions share the same field.
 export function quoteJsonPath(path: string, style: "dot" | "bracket"): string {
   const steps = parseJsonPath(path);
   if (!steps) return `$.${path}`;

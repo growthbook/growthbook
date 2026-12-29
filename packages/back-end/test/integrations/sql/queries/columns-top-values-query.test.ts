@@ -115,8 +115,7 @@ function registerSharedTopValuesTests(dialect: SqlDialect) {
       factTable: jsonFactTable,
       columns: [makeColumn("props.x') OR 1=1 --\\")],
     });
-    // ClickHouse's native-JSON branch backtick-quotes the key as an identifier,
-    // with the same backslash escapes as a string literal.
+    // ClickHouse also emits the key as a backtick-quoted identifier.
     const withoutQuotedIdentifiers = sql.replace(/`(?:[^`\\]|\\.|``)*`/g, "");
     expect(withoutQuotedIdentifiers).not.toContain("x') OR");
     expect(sql).toContain(

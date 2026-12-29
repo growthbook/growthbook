@@ -46,9 +46,7 @@ export const databricksDialect: SqlDialect = {
     `HLL_SKETCH_AGG(${databricksDialect.castToString(col)})`,
   hllReaggregate: (col: string) => `HLL_UNION_AGG(${col})`,
   hllCardinality: (col: string) => `HLL_SKETCH_ESTIMATE(${col})`,
-  // The `col:path` form is SQL syntax, so it's only kept when every step is
-  // safe there; otherwise fall back to get_json_object, which takes the path
-  // as a string literal.
+  // Databricks parses colon paths as SQL, while get_json_object takes a literal.
   jsonExtract: (jsonCol: string, path: string, isNumeric: boolean) => {
     const raw = parseJsonPath(path)?.every(isSafeDatabricksStep)
       ? `${jsonCol}:${path}`

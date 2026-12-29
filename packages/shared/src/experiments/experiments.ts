@@ -404,6 +404,8 @@ export function expandVirtualColumnsInSql(
   );
 }
 
+export class InvalidColumnReferenceError extends Error {}
+
 export function getColumnExpression(
   column: string,
   factTable: Pick<FactTableInterface, "columns">,
@@ -435,7 +437,9 @@ export function getColumnExpression(
       const path = parts.slice(1).join(".");
       // Metric queries compile Handlebars after SQL literal escaping.
       if (path.includes("{{")) {
-        throw new Error("JSON field names cannot contain template expressions");
+        throw new InvalidColumnReferenceError(
+          "JSON field names cannot contain template expressions",
+        );
       }
 
       const field = col.jsonFields?.[path];
@@ -450,7 +454,7 @@ export function getColumnExpression(
 
     // A saved JSON path can outlive its column's JSON type.
     if (!parts.every((part) => /^[A-Za-z_][A-Za-z0-9_$]*$/.test(part))) {
-      throw new Error("Invalid dotted column reference");
+      throw new InvalidColumnReferenceError("Invalid dotted column reference");
     }
   }
 
