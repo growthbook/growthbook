@@ -4,12 +4,17 @@
 // shortLabel === label means no override yet for that operator.
 
 import React from "react";
+import LabelWithHelp from "@/ui/LabelWithHelp";
+import { EvaluatedValue } from "./PrerequisiteStatesCols";
+import { StateTooltipContent } from "./StateTooltip";
 
 export type OperatorOption = {
   label: string;
   shortLabel: string;
   icon?: string;
   value: string;
+  // Shown in a tooltip beside the label.
+  help?: React.ReactNode;
 };
 
 const ICON_WIDTH = 20;
@@ -35,11 +40,17 @@ export function formatOperatorLabel(
         >
           {opt.icon ?? ""}
         </span>
-        {opt.label}
+        <LabelWithHelp label={opt.label} help={opt.help} />
       </span>
     );
   }
-  return opt.shortLabel;
+  if (!opt.help) return opt.shortLabel;
+  return (
+    // Above the select's input, which lies over the chosen value.
+    <span style={{ position: "relative", zIndex: 1 }}>
+      <LabelWithHelp label={opt.shortLabel} help={opt.help} />
+    </span>
+  );
 }
 
 // Shared single-operator definitions
@@ -232,11 +243,23 @@ const OP_LIVE: OperatorOption = {
   label: "is live",
   shortLabel: "is live",
   value: "$exists",
+  help: (
+    <StateTooltipContent>
+      Matches any value except <EvaluatedValue value={null} />, including{" "}
+      <EvaluatedValue value={false} />
+    </StateTooltipContent>
+  ),
 };
 const OP_NOT_LIVE: OperatorOption = {
   label: "is not live",
   shortLabel: "is not live",
   value: "$notExists",
+  help: (
+    <StateTooltipContent>
+      Matches only <EvaluatedValue value={null} />, such as when the Feature
+      Flag is off in this environment
+    </StateTooltipContent>
+  ),
 };
 
 // Plain number comparisons, such as a threshold on a unit's total.

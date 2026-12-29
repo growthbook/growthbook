@@ -9,7 +9,7 @@ import EnvironmentStateLabel from "./EnvironmentStateLabel";
 import StateIcon from "./StateIcon";
 import StateTooltip from "./StateTooltip";
 
-function EvaluatedValue({ value }: { value: boolean | null }) {
+export function EvaluatedValue({ value }: { value: boolean | null }) {
   if (value !== null) {
     return <ValueDisplay value={String(value)} type="boolean" size="sm" />;
   }
