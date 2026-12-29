@@ -1,6 +1,7 @@
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import Callout from "@/ui/Callout";
 import Link from "@/ui/Link";
+import { hasAssignmentQueries } from "@/services/datasources";
 import track from "@/services/track";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 
@@ -22,7 +23,7 @@ export default function LinkHashAttributeCallout({
     !datasource ||
     datasource.type === "growthbook_clickhouse" ||
     !permissionsUtil.canUpdateDataSourceSettings(datasource) ||
-    !datasource.settings?.queries?.exposure?.length ||
+    !hasAssignmentQueries(datasource) ||
     (datasource.settings?.userIdTypes || []).some((t) =>
       t.attributes?.includes(hashAttribute),
     )

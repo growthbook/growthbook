@@ -11,6 +11,7 @@ import Field from "@/components/Forms/Field";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { getApiHost, usingSSO } from "@/services/env";
 import { trackPageView } from "@/services/track";
+import { readAuthJson } from "@/services/readAuthJson";
 import Callout from "@/ui/Callout";
 
 function SubmitButton() {
@@ -41,8 +42,10 @@ export default function ResetPasswordPage(): ReactElement {
 
     // Check if token is valid
     fetch(getApiHost() + "/auth/reset/" + token, { credentials: "include" })
-      .then((res) => res.json())
-      .then((json: { status: number; message?: string; email?: string }) => {
+      .then((res) =>
+        readAuthJson<{ status: number; message?: string; email?: string }>(res),
+      )
+      .then((json) => {
         if (json.status > 200) {
           setError(json.message || "Invalid reset token");
           setLoading(false);
@@ -50,6 +53,10 @@ export default function ResetPasswordPage(): ReactElement {
         }
 
         setEmail(json.email || "");
+        setLoading(false);
+      })
+      .catch(() => {
+        setError("An error occurred. Please try again.");
         setLoading(false);
       });
   }, [token, router.isReady]);
@@ -96,7 +103,7 @@ export default function ResetPasswordPage(): ReactElement {
           const json: {
             status: number;
             message?: string;
-          } = await res.json();
+          } = await readAuthJson(res);
           if (json.status > 200) {
             throw new Error(json.message || "An error occurred");
           }
@@ -111,7 +118,12 @@ export default function ResetPasswordPage(): ReactElement {
           {loading ? (
             <LoadingSpinner />
           ) : error ? (
-            <Callout status="error">{error}</Callout>
+            <Callout
+              status="error"
+              action={<Link href="/">Back to log in</Link>}
+            >
+              {error}
+            </Callout>
           ) : success ? (
             <Callout status="success">
               Successfully reset password for <strong>{email}</strong>
