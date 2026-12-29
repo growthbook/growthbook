@@ -2,7 +2,11 @@ export type JsonPathStep =
   | { kind: "member"; raw: string; name: string; quote: "" | '"' | "`" }
   | { kind: "subscript"; raw: string; inner: string };
 
-const BARE_MEMBER = /^[A-Za-z0-9_$*]+$/;
+const BARE_MEMBER = {
+  dot: /^[A-Za-z_][A-Za-z0-9_]*$/,
+  mysql: /^[A-Za-z_$][A-Za-z0-9_$]*$/,
+  bracket: /^[A-Za-z0-9_]+$/,
+};
 
 function readQuoted(path: string, start: number): number {
   const quote = path[start];
@@ -60,17 +64,35 @@ export function parseJsonPath(path: string): JsonPathStep[] | null {
 }
 
 // Sampled keys and saved JSONPath expressions share the same field.
-export function quoteJsonPath(path: string, style: "dot" | "bracket"): string {
+export function quoteJsonPath(
+  path: string,
+  style: keyof typeof BARE_MEMBER,
+): string {
   const steps = parseJsonPath(path);
   if (!steps) return `$.${path}`;
   return (
     "$" +
     steps
-      .map((step) => {
+      .map((step, index) => {
         if (step.kind === "subscript") return step.raw;
-        if (step.quote || BARE_MEMBER.test(step.raw)) return `.${step.raw}`;
+        if (
+          step.quote ||
+          step.raw === "*" ||
+          BARE_MEMBER[style].test(step.raw)
+        ) {
+          return `.${step.raw}`;
+        }
+        // MySQL's recursive wildcard must be followed by another path step.
+        if (
+          style === "mysql" &&
+          index < steps.length - 1 &&
+          step.raw.endsWith("**") &&
+          BARE_MEMBER.mysql.test(step.raw.slice(0, -2))
+        ) {
+          return `.${step.raw}`;
+        }
         const quoted = JSON.stringify(step.name);
-        return style === "dot" ? `.${quoted}` : `[${quoted}]`;
+        return style === "bracket" ? `[${quoted}]` : `.${quoted}`;
       })
       .join("")
   );

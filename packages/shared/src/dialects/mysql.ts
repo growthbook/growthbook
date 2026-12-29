@@ -93,7 +93,7 @@ export const mysqlDialect: SqlDialect = {
     ) t`;
   },
   jsonExtract: (jsonCol: string, path: string, isNumeric: boolean) => {
-    const raw = `JSON_EXTRACT(${jsonCol}, '${mysqlEscapeStringLiteral(quoteJsonPath(path, "dot"))}')`;
+    const raw = `JSON_EXTRACT(${jsonCol}, '${mysqlEscapeStringLiteral(quoteJsonPath(path, "mysql"))}')`;
     // JSON_EXTRACT keeps a string's JSON quotes; unquote so values and filters see plain text
     return isNumeric ? mysqlDialect.castToFloat(raw) : `JSON_UNQUOTE(${raw})`;
   },

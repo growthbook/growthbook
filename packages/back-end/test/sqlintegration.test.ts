@@ -438,6 +438,33 @@ describe("bigquery integration", () => {
       );
     });
 
+    it("quotes numeric MySQL keys while preserving saved wildcards", () => {
+      expect(
+        mysqlDialect.jsonExtract("props", "items.*.2024.1st_visit", false),
+      ).toBe(
+        `JSON_UNQUOTE(JSON_EXTRACT(props, '$.items.*."2024"."1st_visit"'))`,
+      );
+      expect(mysqlDialect.jsonExtract("props", "items**.abc*", false)).toBe(
+        `JSON_UNQUOTE(JSON_EXTRACT(props, '$.items**."abc*"'))`,
+      );
+    });
+
+    it("quotes special keys in SQL Server and BigQuery paths", () => {
+      for (const dialect of [mssqlDialect, bigQueryDialect]) {
+        expect(dialect.jsonExtract("props", "2024.$ref[0].a*b", false)).toBe(
+          `JSON_VALUE(props, '$."2024"."$ref"[0]."a*b"')`,
+        );
+      }
+    });
+
+    it("uses bracket notation for special Presto and Athena keys", () => {
+      for (const dialect of [prestoDialect, athenaDialect]) {
+        expect(dialect.jsonExtract("props", "2024.$ref.abc*", false)).toBe(
+          `json_extract_scalar(props, '$.2024["$ref"]["abc*"]')`,
+        );
+      }
+    });
+
     it("still escapes paths it can't parse", () => {
       expect(mysqlDialect.jsonExtract("props", `"x') OR 1=1 --`, false)).toBe(
         `JSON_UNQUOTE(JSON_EXTRACT(props, '$."x'') OR 1=1 --'))`,
