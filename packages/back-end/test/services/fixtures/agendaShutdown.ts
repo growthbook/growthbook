@@ -34,7 +34,7 @@ async function run() {
   addWebhooksJob(agenda);
 
   const names = ["proxyUpdate", "fireWebhook", "fireWebhooks"];
-  const shutdown = once(process, "SIGTERM");
+  const shutdown = once(process, process.argv[3]);
   const writes = Promise.withResolvers<void>();
   let started = 0;
   let completed = 0;

@@ -257,8 +257,9 @@ const killTimeoutMs = parseEnvInt(process.env.APP_KILL_TIMEOUT_MS, 0, {
   max: 2 ** 31 - 1,
   name: "APP_KILL_TIMEOUT_MS",
 });
+const defaultDrainMs = Math.max(5000, killTimeoutMs - 5000);
 export const SHUTDOWN_DRAIN_TIMEOUT_MS = Math.min(
-  parseEnvInt(process.env.SHUTDOWN_DRAIN_TIMEOUT_MS, 5000, {
+  parseEnvInt(process.env.SHUTDOWN_DRAIN_TIMEOUT_MS, defaultDrainMs, {
     min: 0,
     max: 2 ** 31 - 1 - 5000,
     name: "SHUTDOWN_DRAIN_TIMEOUT_MS",

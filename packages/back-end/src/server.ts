@@ -68,7 +68,10 @@ let closing = false;
 async function onClose(signal: NodeJS.Signals) {
   if (closing) return;
   closing = true;
-  const timeoutMs = signal === "SIGUSR2" ? 0 : SHUTDOWN_DRAIN_TIMEOUT_MS;
+  const timeoutMs =
+    signal === "SIGUSR2"
+      ? Math.min(3000, SHUTDOWN_DRAIN_TIMEOUT_MS)
+      : SHUTDOWN_DRAIN_TIMEOUT_MS;
   logger.info({ signal, timeoutMs }, "Shutting down");
   const result = await drainServer(server, timeoutMs);
   if (result.agendaFailed) process.exitCode = 1;

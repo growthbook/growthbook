@@ -221,7 +221,7 @@ async function stopWorker(
 ) {
   const child = fork(
     path.join(__dirname, "fixtures/agendaShutdown.ts"),
-    [mode],
+    [mode, signal],
     {
       silent: true,
       cwd: __dirname,
@@ -259,7 +259,9 @@ it.each(["SIGTERM", "SIGUSR2"] as const)(
     const output = await stopWorker("blocked", signal);
     expect(output).toContain('"httpPending":true');
     expect(output).toContain('"runningJobs":["blocked"]');
-    expect(output).toContain('"timeoutMs":' + (signal === "SIGTERM" ? 200 : 0));
+    expect(output).toContain(
+      '"timeoutMs":' + (signal === "SIGTERM" ? 200 : 3000),
+    );
     expect(await jobs().findOne({ name: "blocked" })).toMatchObject({
       lockedAt: expect.any(Date),
       nextRunAt: null,
@@ -268,15 +270,19 @@ it.each(["SIGTERM", "SIGUSR2"] as const)(
   60000,
 );
 
-it("persists all webhook and proxy retries before exiting on SIGTERM", async () => {
-  await stopWorker("retry", "SIGTERM");
-  const retries = await jobs().find().toArray();
-  expect(retries).toHaveLength(3);
-  for (const retry of retries) {
-    expect(retry).toMatchObject({
-      data: { retryCount: 1 },
-      nextRunAt: expect.any(Date),
-      lockedAt: null,
-    });
-  }
-}, 60000);
+it.each(["SIGTERM", "SIGUSR2"] as const)(
+  "persists all webhook and proxy retries before exiting on %s",
+  async (signal) => {
+    await stopWorker("retry", signal);
+    const retries = await jobs().find().toArray();
+    expect(retries).toHaveLength(3);
+    for (const retry of retries) {
+      expect(retry).toMatchObject({
+        data: { retryCount: 1 },
+        nextRunAt: expect.any(Date),
+        lockedAt: null,
+      });
+    }
+  },
+  60000,
+);

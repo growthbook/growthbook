@@ -13,6 +13,13 @@ it.each([
     10000,
     8000,
   ],
+  [{ APP_KILL_TIMEOUT_MS: "60000" }, 60000, 55000],
+  [{ PM2_KILL_TIMEOUT: "60000" }, 60000, 55000],
+  [
+    { APP_KILL_TIMEOUT_MS: "60000", SHUTDOWN_DRAIN_TIMEOUT_MS: "4000" },
+    60000,
+    4000,
+  ],
   [{ PM2_KILL_TIMEOUT: "4000" }, 4000, 2000],
   [{ APP_KILL_TIMEOUT_MS: "1500", PM2_KILL_TIMEOUT: "4000" }, 1500, 0],
 ] as const)(
