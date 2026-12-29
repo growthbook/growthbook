@@ -1280,6 +1280,7 @@ export default function RuleModal({
   const chosenInsertAfterRuleIds = {
     first: [],
     last: undefined,
+    "before-original": undefined,
     "after-original": getInsertAfterRuleIds(
       viewedRules,
       viewedRules.findIndex((r) => r.id === ruleId) + 1,
@@ -2846,11 +2847,18 @@ export default function RuleModal({
           )
         }
         headerAction={
-          canChoosePosition ? (
+          rampToNewValue || canChoosePosition ? (
             <RulePositionSelect
-              value={newRulePosition}
+              value={rampToNewValue ? "before-original" : newRulePosition}
               setValue={setNewRulePosition}
-              duplicating={mode === "duplicate"}
+              options={
+                rampToNewValue
+                  ? ["before-original"]
+                  : mode === "duplicate"
+                    ? ["after-original", "first", "last"]
+                    : ["first", "last"]
+              }
+              disabled={rampToNewValue}
             />
           ) : undefined
         }

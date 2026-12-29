@@ -2,16 +2,27 @@ import { Flex } from "@radix-ui/themes";
 import SelectField from "@/components/Forms/SelectField";
 import Text from "@/ui/Text";
 
-export type RulePosition = "first" | "last" | "after-original";
+const LABELS = {
+  "before-original": "Before original",
+  "after-original": "After original",
+  first: "First",
+  last: "Last",
+};
 
-function AfterOriginalIcon() {
+export type RulePosition = keyof typeof LABELS;
+
+function NextToOriginalIcon({ before }: { before: boolean }) {
   return (
     <svg
       width="16"
       height="16"
       viewBox="0 0 16 16"
       aria-hidden
-      style={{ flexShrink: 0, alignSelf: "center" }}
+      style={{
+        flexShrink: 0,
+        alignSelf: "center",
+        transform: before ? "scaleY(-1)" : undefined,
+      }}
     >
       <rect y="1" width="9" height="5" rx="1" fill="var(--gray-a7)" />
       <rect y="9" width="9" height="6" rx="1.5" fill="var(--gray-11)" />
@@ -28,7 +39,9 @@ function AfterOriginalIcon() {
 }
 
 function RulePositionIcon({ position }: { position: RulePosition }) {
-  if (position === "after-original") return <AfterOriginalIcon />;
+  if (position === "before-original" || position === "after-original") {
+    return <NextToOriginalIcon before={position === "before-original"} />;
+  }
   return (
     <svg
       width="16"
@@ -51,12 +64,15 @@ function RulePositionIcon({ position }: { position: RulePosition }) {
 export default function RulePositionSelect({
   value,
   setValue,
-  duplicating,
+  options,
+  disabled = false,
 }: {
   value: RulePosition;
   setValue: (value: RulePosition) => void;
-  duplicating: boolean;
+  options: RulePosition[];
+  disabled?: boolean;
 }) {
+  const wide = options.some((o) => LABELS[o].endsWith("original"));
   return (
     <Flex align="baseline" gap="2">
       <Text as="label" htmlFor="new-rule-position" weight="medium" mb="0">
@@ -67,13 +83,7 @@ export default function RulePositionSelect({
         size="md"
         value={value}
         onChange={(v) => setValue(v as RulePosition)}
-        options={[
-          ...(duplicating
-            ? [{ value: "after-original", label: "After original" }]
-            : []),
-          { value: "first", label: "First" },
-          { value: "last", label: "Last" },
-        ]}
+        options={options.map((o) => ({ value: o, label: LABELS[o] }))}
         formatOptionLabel={(option) => (
           <Flex align="baseline" gap="2">
             <RulePositionIcon position={option.value as RulePosition} />
@@ -82,7 +92,8 @@ export default function RulePositionSelect({
         )}
         sort={false}
         isSearchable={false}
-        containerStyle={{ width: duplicating ? 172 : 116, marginBottom: 0 }}
+        disabled={disabled}
+        containerStyle={{ width: wide ? 176 : 116, marginBottom: 0 }}
       />
     </Flex>
   );
