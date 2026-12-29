@@ -116,7 +116,10 @@ function bigQueryPercentileCapSelectClause(
 }
 
 const bigQueryEscapeStringLiteral = (value: string) =>
-  value.replace(/(['\\])/g, "\\$1");
+  value
+    .replace(/(['\\])/g, "\\$1")
+    .replace(/\r/g, "\\r")
+    .replace(/\n/g, "\\n");
 
 export const bigQueryDialect: SqlDialect = {
   ...baseDialect,

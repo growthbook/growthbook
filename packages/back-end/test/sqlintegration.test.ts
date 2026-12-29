@@ -842,6 +842,51 @@ describe("bigquery integration", () => {
     expect(result).toContain("WHERE region = 'north-america'");
   });
 
+  describe("JSON fields in metric row filters", () => {
+    function buildMetricSql(field: string) {
+      const factTable = factTableFactory.build({
+        sql: "SELECT user_id, timestamp, value, props FROM events",
+        columns: [
+          {
+            column: "props",
+            datatype: "json",
+            jsonFields: { [field]: { datatype: "string" } },
+          },
+        ],
+      });
+      const metric = factMetricFactory.build({
+        numerator: {
+          factTableId: factTable.id,
+          rowFilters: [
+            { column: `props.${field}`, operator: "=", values: ["UK"] },
+          ],
+        },
+      });
+      return getFactMetricCTE(bigQueryDialect, {
+        metricsWithIndices: [{ metric, index: 0 }],
+        factTable,
+        baseIdType: "user_id",
+        idJoinMap: {},
+        startDate: new Date("2023-01-01"),
+        endDate: null,
+        addFiltersToWhere: true,
+      });
+    }
+
+    it("escapes the JSON key in both the metric and the WHERE clause", () => {
+      const sql = buildMetricSql("x'y");
+      const predicate = String.raw`JSON_VALUE(props, '$."x\'y"') = 'UK'`;
+      expect(sql).toContain(`CASE WHEN ((${predicate}))`);
+      expect(sql.slice(sql.indexOf("WHERE"))).toContain(predicate);
+    });
+
+    it("rejects template expressions in JSON field names before compilation", () => {
+      expect(() => buildMetricSql("{{startYear}}")).toThrow(
+        "JSON field names cannot contain template expressions",
+      );
+    });
+  });
+
   it("generates CTE with metric filters in where clause if all metrics have filters", () => {
     const factTableWithFilters = factTableFactory.build({
       filters: [

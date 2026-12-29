@@ -182,6 +182,15 @@ describe("getColumnsTopValuesQuery — JSON field name escaping", () => {
     expect(sql).toContain("'props.x\\'y\\\\'");
   });
 
+  it("keeps line breaks out of single-line BigQuery literals", () => {
+    const sql = buildSql(bigQueryDialect, {
+      factTable: jsonFactTable,
+      columns: [makeColumn("props.first\r\nlast")],
+    });
+    expect(sql).toContain(String.raw`'props.first\r\nlast'`);
+    expect(sql).toContain(String.raw`'$."first\\r\\nlast"'`);
+  });
+
   it("doubles quotes in Postgres path segments", () => {
     const sql = buildJsonSql(postgresDialect);
     expect(sql).toContain("JSON_EXTRACT_PATH_TEXT(props::json, 'x''y\\')");

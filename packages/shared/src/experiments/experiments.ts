@@ -404,8 +404,6 @@ export function expandVirtualColumnsInSql(
   );
 }
 
-// Whether a SQL expression references a given column identifier. String
-
 export function getColumnExpression(
   column: string,
   factTable: Pick<FactTableInterface, "columns">,
@@ -435,6 +433,10 @@ export function getColumnExpression(
     const col = factTable.columns.find((c) => c.column === parts[0]);
     if (col?.datatype === "json") {
       const path = parts.slice(1).join(".");
+      // Metric queries compile Handlebars after SQL literal escaping.
+      if (path.includes("{{")) {
+        throw new Error("JSON field names cannot contain template expressions");
+      }
 
       const field = col.jsonFields?.[path];
       const isNumeric = field?.datatype === "number";
@@ -444,6 +446,11 @@ export function getColumnExpression(
         path,
         isNumeric,
       );
+    }
+
+    // A saved JSON path can outlive its column's JSON type.
+    if (!parts.every((part) => /^[A-Za-z_][A-Za-z0-9_$]*$/.test(part))) {
+      throw new Error("Invalid dotted column reference");
     }
   }
 

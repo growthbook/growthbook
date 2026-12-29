@@ -22,7 +22,7 @@ export type GlobMatchFn = (columnExpr: string, glob: string) => string;
 
 /** One labeled column expanded per base row by {@link SqlDialect.unpivotLabeledPairs}. */
 export type UnpivotLabeledPair = {
-  /** Logical name (unescaped); dialect may quote as a SQL string literal. */
+  /** Escaped by the dialect for insertion between single quotes. */
   keyLiteral: string;
   /** SQL expression evaluated per base row (e.g. cast of a column). */
   valueSql: string;
@@ -138,6 +138,7 @@ export interface SqlDialect {
   escapeStringLiteral: (s: string) => string;
   stringMatch: StringMatchFn;
   globMatch: GlobMatchFn;
+  /** The path is untrusted and must be escaped by the dialect. */
   jsonExtract: (jsonCol: string, path: string, isNumeric: boolean) => string;
   // JSON-array support required for interleaving exposures; absence
   // means the warehouse does not support interleaving analysis yet.
