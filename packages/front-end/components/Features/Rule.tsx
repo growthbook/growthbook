@@ -96,6 +96,9 @@ import RuleCard, {
   RuleIdLine,
   ruleRowMenuClass,
 } from "@/components/Features/RuleCard";
+import AddRuleBelow, {
+  addRuleBelowAreaClass,
+} from "@/components/Features/AddRuleBelow";
 import DraftSelectorForChanges, {
   DraftMode,
 } from "@/components/Features/DraftSelectorForChanges";
@@ -278,6 +281,8 @@ interface SortableProps {
   onMoveDown?: () => void;
   onMoveToTop?: () => void;
   onMoveToBottom?: () => void;
+  // Undefined when rules can't be added.
+  onAddBelow?: () => void;
   // True when the draft intentionally disabled a rule that's enabled in live —
   // publishing would revert a schedule-driven enable (aggressive warning).
   willRevertScheduleEnable?: boolean;
@@ -364,6 +369,7 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
       onMoveToBottom,
       willRevertScheduleEnable,
       draftBehindLiveStale,
+      onAddBelow,
       ...props
     },
     ref,
@@ -834,8 +840,9 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
       );
     }
 
+    const position = holdout ? globalRuleIdx + 2 : globalRuleIdx + 1;
     const contents = (
-      <Box {...props} ref={ref}>
+      <Box {...props} ref={ref} className={addRuleBelowAreaClass}>
         {showDeleteRuleModal && (
           <ModalStandard
             trackingEventModalType="delete-feature-rule"
@@ -887,7 +894,7 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
           </ModalStandard>
         )}
         <RuleCard
-          index={holdout ? globalRuleIdx + 2 : globalRuleIdx + 1}
+          index={position}
           sideColor={info.sideColor}
           dragHandleProps={
             (feature.rules?.length ?? 0) > 1 && canEdit && !locked
@@ -1992,6 +1999,9 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
             )}
           </Box>
         </RuleCard>
+        {onAddBelow ? (
+          <AddRuleBelow position={position} onClick={onAddBelow} />
+        ) : null}
       </Box>
     );
 

@@ -25,6 +25,9 @@ import RuleCard, {
   RuleIdLine,
   ruleRowMenuClass,
 } from "@/components/Features/RuleCard";
+import AddRuleBelow, {
+  addRuleBelowAreaClass,
+} from "@/components/Features/AddRuleBelow";
 import useApi from "@/hooks/useApi";
 import Callout from "@/ui/Callout";
 import {
@@ -55,6 +58,8 @@ interface Props {
   // Per-env tab passes its env id so the badge sorts current env first;
   // omitted in the All-Environments view.
   currentEnvironment?: string;
+  // Undefined when rules can't be added.
+  onAddBelow?: () => void;
 }
 
 // eslint-disable-next-line
@@ -72,6 +77,7 @@ export const HoldoutRule = forwardRef<HTMLDivElement, Props>(
       showRuleIds = false,
       lockedBySchedule = false,
       currentEnvironment,
+      onAddBelow,
       ...props
     },
     ref,
@@ -128,7 +134,12 @@ export const HoldoutRule = forwardRef<HTMLDivElement, Props>(
         : "active";
 
     return (
-      <Box {...props} ref={ref} style={{ margin: -1 }}>
+      <Box
+        {...props}
+        ref={ref}
+        className={addRuleBelowAreaClass}
+        style={{ margin: -1 }}
+      >
         <RuleCard
           index={1}
           sideColor={sideColor}
@@ -283,6 +294,7 @@ export const HoldoutRule = forwardRef<HTMLDivElement, Props>(
             </Box>
           )}
         </RuleCard>
+        {onAddBelow ? <AddRuleBelow position={1} onClick={onAddBelow} /> : null}
         {removeModal && (
           <RemoveFromHoldoutModal
             feature={feature}

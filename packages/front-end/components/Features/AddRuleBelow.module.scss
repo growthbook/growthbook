@@ -1,0 +1,53 @@
+.area {
+  position: relative;
+}
+
+// Spans the space between cards, so pointing at it counts as the card above.
+.gap {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  height: var(--space-5);
+}
+
+// Doubled to outrank the outline button's own background.
+.button.button {
+  position: absolute;
+  top: 0;
+  right: var(--space-3);
+  background-color: var(--color-panel-solid);
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity 0.15s;
+
+  &:hover {
+    background-image: linear-gradient(var(--accent-a2), var(--accent-a2));
+  }
+}
+
+.area:hover .button,
+.area:has(:focus-visible) .button {
+  opacity: 1;
+}
+
+// Touch screens have no hover, so it always shows, in a gap with room for it.
+@media (hover: none) {
+  $extra-room: var(--space-4);
+
+  .area:has(> .gap) {
+    padding-bottom: $extra-room;
+  }
+
+  .gap {
+    top: calc(100% - #{$extra-room});
+    // Cards sit 1px into their margins, above and below.
+    height: calc(var(--space-5) + #{$extra-room} - 2px);
+  }
+
+  .button.button {
+    top: 50%;
+    right: 0;
+    opacity: 1;
+  }
+}

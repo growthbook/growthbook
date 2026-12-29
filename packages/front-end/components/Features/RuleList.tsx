@@ -66,6 +66,9 @@ type CommonProps = {
     mode: "create" | "edit" | "duplicate";
     rampToNewValue?: boolean;
   }) => void;
+  // Adds a rule at this index of feature.rules. Undefined when rules can't be
+  // added.
+  onAddRule?: (index: number) => void;
   version: number;
   setVersion: (version: number) => void;
   locked: boolean;
@@ -114,6 +117,7 @@ export default function RuleList(props: RuleListProps) {
     baseFeature,
     mutate,
     setRuleModal,
+    onAddRule,
     version,
     setVersion,
     locked,
@@ -449,6 +453,10 @@ export default function RuleList(props: RuleListProps) {
 
   const canEdit = permissionsUtil.canEditFeatureDrafts(feature);
 
+  // Not mid-drag, when the cards are moving.
+  const addRuleAt = (index: number) =>
+    onAddRule && !activeId ? () => onAddRule(index) : undefined;
+
   // Optimistic reorder + flat-index API call. Used by both DnD onDragEnd and
   // the per-rule "Move up/down" menu items, so they share the same translation
   // logic between projection-relative and feature.rules-flat indices.
@@ -514,6 +522,7 @@ export default function RuleList(props: RuleListProps) {
             lockedBySchedule={lockedBySchedule}
             currentEnvironment={allEnvsView ? undefined : props.environment}
             showRuleIds={showRuleIds}
+            onAddBelow={addRuleAt(0)}
           />
         )}
         <SortableContext items={items} strategy={verticalListSortingStrategy}>
@@ -593,6 +602,7 @@ export default function RuleList(props: RuleListProps) {
                 isAllEnvsView={allEnvsView}
                 willRevertScheduleEnable={willRevertScheduleEnable}
                 draftBehindLiveStale={draftBehindLiveStale}
+                onAddBelow={addRuleAt(flatIndexOf(rule.id, i) + 1)}
                 onMoveUp={
                   canEdit && prevId
                     ? () => reorderByRuleId(rule.id, prevId)

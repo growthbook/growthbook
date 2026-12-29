@@ -144,6 +144,7 @@ export default function FeatureRules({
     i: number;
     environment: string;
     ruleId?: string;
+    insertBeforeRuleId?: string;
     defaultType?: string;
     mode: "create" | "edit" | "duplicate";
     rampToNewValue?: boolean;
@@ -325,6 +326,22 @@ export default function FeatureRules({
 
   // Into the open tab's environment, or every one from "All Environments".
   const addRuleEnv = env === null ? "" : (activeEnv?.id ?? null);
+  const addRule =
+    canEditDrafts && addRuleEnv !== null
+      ? (index: number) => {
+          setRuleModal({
+            environment: addRuleEnv,
+            i: index,
+            insertBeforeRuleId: feature.rules?.[index]?.id,
+            mode: "create",
+          });
+          track("Viewed Rule Modal", {
+            entity_id_hash: entityTrackingHash(feature.id),
+            source: "add-rule",
+            type: "force",
+          });
+        }
+      : undefined;
 
   const tabs = (
     <Tabs
@@ -489,27 +506,14 @@ export default function FeatureRules({
         bare
         stickyTop={stickyHeaderTop}
         actions={
-          (!isLocked || lockedBySchedule) &&
-          canEditDrafts &&
-          addRuleEnv !== null ? (
+          addRule && (!isLocked || lockedBySchedule) ? (
             <UITooltip
               content={SCHEDULE_EDIT_LOCK_REASON}
               enabled={!!lockedBySchedule}
             >
               <Button
                 disabled={!!lockedBySchedule}
-                onClick={() => {
-                  setRuleModal({
-                    environment: addRuleEnv,
-                    i: (feature.rules ?? []).length,
-                    mode: "create",
-                  });
-                  track("Viewed Rule Modal", {
-                    entity_id_hash: entityTrackingHash(feature.id),
-                    source: "add-rule",
-                    type: "force",
-                  });
-                }}
+                onClick={() => addRule((feature.rules ?? []).length)}
                 icon={<PiPlusBold />}
               >
                 Add rule
@@ -529,6 +533,7 @@ export default function FeatureRules({
                 baseFeature={baseFeature}
                 mutate={mutate}
                 setRuleModal={setRuleModal}
+                onAddRule={isLocked ? undefined : addRule}
                 version={currentVersion}
                 setVersion={setVersion}
                 locked={isLocked}
@@ -567,6 +572,7 @@ export default function FeatureRules({
                 baseFeature={baseFeature}
                 mutate={mutate}
                 setRuleModal={setRuleModal}
+                onAddRule={isLocked ? undefined : addRule}
                 version={currentVersion}
                 setVersion={setVersion}
                 locked={isLocked}
@@ -607,6 +613,7 @@ export default function FeatureRules({
           close={() => setRuleModal(null)}
           i={ruleModal.i}
           ruleId={ruleModal.ruleId}
+          insertBeforeRuleId={ruleModal.insertBeforeRuleId}
           safeRolloutsMap={safeRolloutsMap}
           environment={ruleModal.environment}
           mutate={mutate}
