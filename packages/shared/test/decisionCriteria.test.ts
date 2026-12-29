@@ -2578,8 +2578,6 @@ describe("getExperimentResultStatus schedule-driven states", () => {
       scheduleProgress,
     });
 
-    // The schedule's end condition is the one the progress was computed for
-    // unless a test says otherwise.
     const conditionFor = (
       scheduleProgress: NonNullable<
         ExperimentDataForStatus["analysisSummary"]
@@ -2677,12 +2675,10 @@ describe("getExperimentResultStatus schedule-driven states", () => {
         daysToMax: 20,
         exceedsMax: false,
       };
-      // Same condition: the progress drives the countdown.
       expect(statusFor(progress)).toMatchObject({
         status: "days-left",
         daysLeft: 3,
       });
-      // The target was raised since the refresh: fall back to the stop date.
       expect(
         statusFor(progress, {
           stopAt: hoursFromNow(480),
@@ -2720,7 +2716,6 @@ describe("getExperimentResultStatus schedule-driven states", () => {
         daysToMax: null,
         exceedsMax: false,
       });
-      // Nothing to count down to: falls through to the regular statuses.
       expect(result?.status).not.toBe("days-left");
     });
 

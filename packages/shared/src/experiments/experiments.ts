@@ -3501,8 +3501,6 @@ type ScheduledEndLike = {
   scheduledStopPlan?: { mode?: string } | null;
 };
 
-// A scheduled end is a date, a deferred offset, or a data-driven condition;
-// any of them gives the stop plan something to fire at.
 export function scheduleHasEnd(
   schedule: ScheduledEndLike | null | undefined,
 ): boolean {
@@ -3531,7 +3529,6 @@ export function withScheduledBy<T extends object>(
   return staged;
 }
 
-// Re-stamps who armed a data-driven end, discarding any client-supplied armer.
 export function stampEndConditionArmer<
   T extends { scheduledBy?: string; scheduledByApiKey?: string },
 >(
@@ -3543,9 +3540,6 @@ export function stampEndConditionArmer<
   return withScheduledBy(bare, by);
 }
 
-// `endConditionMetAt` belongs to the server and to one condition: it survives
-// a save only while the condition it was recorded for is unchanged, so a new
-// target starts fresh.
 export function carryEndConditionMetAt<D>(
   stored:
     | {
@@ -3563,9 +3557,6 @@ export function carryEndConditionMetAt<D>(
   return same ? stored.endConditionMetAt : null;
 }
 
-// The stop a met end condition staged belongs to the status job, which fires
-// it within a minute and retries on failure. A save that keeps the condition
-// keeps that stop queued; clearing it would cancel an end that already came.
 export function keepStagedEndConditionStop<S extends { type: string }>(
   staged: S | null | undefined,
 ): S | null {

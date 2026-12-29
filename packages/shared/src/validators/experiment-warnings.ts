@@ -82,8 +82,6 @@ export const underpowered = z
   })
   .strict();
 
-// A data-driven scheduled end (sample size or target power) is not expected
-// to be met before the scheduled stop, or at all, at recent traffic.
 export const scheduleTargetUnlikely = z
   .object({
     type: z.literal("schedule-target-unlikely"),
@@ -91,9 +89,7 @@ export const scheduleTargetUnlikely = z
     ownerEmail: ownerEmailField,
     experimentId: z.string(),
     endConditionType: z.enum(["sample-size", "powered"]),
-    // Null when the estimate is unknown or the target is unreachable.
     estimatedDaysRemaining: z.number().nullable(),
-    // Days until the scheduled stop; null without one.
     daysToMax: z.number().nullable(),
   })
   .strict();

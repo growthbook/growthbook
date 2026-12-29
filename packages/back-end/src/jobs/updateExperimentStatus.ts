@@ -62,9 +62,6 @@ const sameStagedUpdate = (
   !!a.bypassApproval === !!b.bypassApproval &&
   isEqual(a.pinnedDrafts ?? null, b.pinnedDrafts ?? null);
 
-// A stop staged by a met end condition replaced the one for the stop date. If
-// it is given up on, the stop date ahead is still the user's hard cap, so it
-// is staged again instead of being lost.
 export const maxDateStopAfterFailedEnd = (
   experiment: ExperimentInterface,
   failed: StagedUpdate,
