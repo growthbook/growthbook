@@ -287,7 +287,7 @@ function App({
                               </GetStartedProvider>
                             ) : (
                               <div>
-                                <TopNavLite />
+                                <TopNavLite showHelp />
                                 <main className="container">
                                   <Component
                                     {...{ ...pageProps, envReady: ready }}

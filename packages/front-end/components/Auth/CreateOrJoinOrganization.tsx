@@ -1,7 +1,6 @@
 import { FC, useEffect, useState } from "react";
-import { FiLogOut } from "react-icons/fi";
 import { useForm } from "react-hook-form";
-import { PiPlusBold } from "react-icons/pi";
+import { PiPlusBold, PiSignOut } from "react-icons/pi";
 import { useRouter } from "next/router";
 import { OWNER_JOB_TITLES } from "shared/constants";
 import {
@@ -20,6 +19,7 @@ import {
 import useApi from "@/hooks/useApi";
 import Field from "@/components/Forms/Field";
 import LoadingOverlay from "@/components/LoadingOverlay";
+import HelpMenu from "@/components/Layout/HelpMenu";
 import { useProject } from "@/services/DefinitionsContext";
 import SelectField from "@/components/Forms/SelectField";
 import Checkbox from "@/ui/Checkbox";
@@ -178,9 +178,12 @@ const CreateOrJoinOrganization: FC<{
   };
 
   const rightSide = (
-    <div
-      className={`d-flex justify-content-center align-items-center ${style.container}`}
-      style={{ height: "100%" }}
+    <Flex
+      justify="center"
+      align="center"
+      height="100%"
+      py={showFrame ? "6" : undefined}
+      className={style.container}
     >
       <div className={style.panel}>
         {showCreate || showJoin ? (
@@ -449,7 +452,7 @@ const CreateOrJoinOrganization: FC<{
           </div>
         )}{" "}
       </div>
-    </div>
+    </Flex>
   );
 
   if (showFrame) {
@@ -460,17 +463,19 @@ const CreateOrJoinOrganization: FC<{
           loading={loading}
           pathName="/create-org"
         >
-          <a
-            className="logout-link"
-            href="#"
-            onClick={(e) => {
-              e.preventDefault();
-              setLoading(true);
-              logout();
-            }}
-          >
-            <FiLogOut /> log out
-          </a>
+          <Flex position="absolute" top="4" right="5" align="center" gap="5">
+            <HelpMenu />
+            <Button
+              variant="ghost"
+              icon={<PiSignOut />}
+              onClick={() => {
+                setLoading(true);
+                logout();
+              }}
+            >
+              Sign out
+            </Button>
+          </Flex>
           {rightSide}
         </WelcomeFrame>
       </>
