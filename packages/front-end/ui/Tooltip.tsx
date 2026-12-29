@@ -26,6 +26,8 @@ type TooltipProps = Omit<
   minWidth?: string;
   maxWidth?: string;
   enabled?: boolean;
+  // Keeps the trigger mounted, and so its focus, as `enabled` changes.
+  keepTrigger?: boolean;
   // Opens only over the trigger's own box, not a pseudo-element stretched
   // from it (e.g. one that makes a whole row click the trigger).
   confineToTrigger?: boolean;
@@ -105,6 +107,7 @@ const Tooltip = forwardRef<HTMLDivElement, TooltipProps>(
       children,
       content,
       enabled = true,
+      keepTrigger = false,
       confineToTrigger = true,
       touchReveal = true,
       open,
@@ -125,8 +128,9 @@ const Tooltip = forwardRef<HTMLDivElement, TooltipProps>(
   ) => {
     const contextContainer = useContext(TooltipContainerContext);
     const [shown, setShown] = useState(false);
-    const isOpen = open ?? shown;
+    const isOpen = enabled && (open ?? shown);
     const setOpen = (next: boolean) => {
+      if (!enabled) return;
       setShown(next);
       onOpenChange?.(next);
     };
@@ -138,7 +142,7 @@ const Tooltip = forwardRef<HTMLDivElement, TooltipProps>(
     // Otherwise a tooltip disabled while open reopens, unhovered, when enabled.
     if (!enabled && shown) setShown(false);
 
-    if (!enabled) {
+    if (!enabled && !keepTrigger) {
       return <>{children}</>;
     }
 

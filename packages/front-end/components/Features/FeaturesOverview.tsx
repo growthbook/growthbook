@@ -1130,7 +1130,7 @@ export default function FeaturesOverview({
                 const blocked = envBlockedReason(envId);
                 const note = blocked ?? liveSwitchNote;
                 return showsControls && canChangeEnvironments ? (
-                  <UITooltip content={note} enabled={!!note}>
+                  <UITooltip content={note} enabled={!!note} keepTrigger>
                     {/* A DOM trigger, which the switch component isn't; and
                         focusable while the switch is disabled, so the reason
                         reaches the keyboard too. */}
