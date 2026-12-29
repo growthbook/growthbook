@@ -79,11 +79,7 @@ export class OAuthRefreshTokenModel extends BaseClass {
       { $set: { consumedAt: now, dateUpdated: now } },
       { returnDocument: "before" },
     );
-    // mongodb@4 returns ModifyResult `{ value }`; newer drivers may return the doc.
-    if (result && typeof result === "object" && "value" in result) {
-      return (result.value as OAuthRefreshTokenInterface | null) ?? null;
-    }
-    return (result as OAuthRefreshTokenInterface | null) ?? null;
+    return result as OAuthRefreshTokenInterface | null;
   }
 
   /** Tear down every refresh token for one client/user grant in this org. */

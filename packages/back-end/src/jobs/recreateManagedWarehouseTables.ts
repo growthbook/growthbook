@@ -1,4 +1,4 @@
-import Agenda, { Job } from "agenda";
+import { Agenda, Job } from "agenda";
 import {
   advanceManagedWarehouseRecreate,
   countRunningManagedWarehouseRecreates,
@@ -78,16 +78,14 @@ export default async function (ag: Agenda) {
   agenda = ag;
   // Each run is a few quick Mongo reads/writes and at most one license-server
   // call; one at a time keeps the running-count check race-free per instance.
-  agenda.define(
-    RECREATE_JOB,
-    { concurrency: 1, lockLimit: 1, lockLifetime: LOCK_LIFETIME_MS },
-    recreateManagedWarehouseTables,
-  );
-  agenda.define(
-    SWEEP_JOB,
-    { lockLifetime: LOCK_LIFETIME_MS },
-    startManagedWarehouseRecreates,
-  );
+  agenda.define(RECREATE_JOB, recreateManagedWarehouseTables, {
+    concurrency: 1,
+    lockLimit: 1,
+    lockLifetime: LOCK_LIFETIME_MS,
+  });
+  agenda.define(SWEEP_JOB, startManagedWarehouseRecreates, {
+    lockLifetime: LOCK_LIFETIME_MS,
+  });
 
   // Always scheduled; it does nothing when there are no requests.
   const job = agenda.create(SWEEP_JOB, {});

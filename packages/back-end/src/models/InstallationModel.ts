@@ -22,7 +22,7 @@ export const InstallationModel = mongoose.model<InstallationInterface>(
 );
 
 function toInterface(doc: InstallationDocument): InstallationInterface {
-  return doc.toJSON();
+  return doc.toJSON<InstallationInterface>();
 }
 
 export async function getInstallation(): Promise<InstallationInterface> {

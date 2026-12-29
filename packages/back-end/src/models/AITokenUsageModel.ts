@@ -75,7 +75,7 @@ export const updateTokenUsage = async ({
       $inc: { numTokensUsed },
       $setOnInsert: { lastResetAt: now, dailyLimit: DAILY_TOKEN_LIMIT },
     },
-    { new: true, upsert: true },
+    { returnDocument: "after", upsert: true },
   );
 
   return toInterface(tokenUsage);

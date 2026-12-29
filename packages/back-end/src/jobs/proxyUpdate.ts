@@ -1,5 +1,5 @@
 import { createHmac } from "crypto";
-import Agenda, { Job } from "agenda";
+import { Agenda, Job, JobWithId } from "agenda";
 import { SDKConnectionInterface } from "shared/types/sdk-connection";
 import { WEBHOOK_CONSECUTIVE_FAILURES_THRESHOLD } from "shared/constants";
 import { getFeatureDefinitionsWithCache } from "back-end/src/controllers/features";
@@ -243,8 +243,9 @@ export default function addProxyUpdateJob(ag: Agenda) {
   // Fire webhooks
   agenda.define(PROXY_UPDATE_JOB_NAME, proxyUpdate);
   agenda.on(
-    "fail:" + PROXY_UPDATE_JOB_NAME,
-    async (error: Error, job: ProxyUpdateJob) => {
+    `fail:${PROXY_UPDATE_JOB_NAME}`,
+    async (error: Error, failedJob: JobWithId) => {
+      const job = failedJob as ProxyUpdateJob;
       if (!job.attrs.data) return;
 
       if (!isLastAttempt(job)) {

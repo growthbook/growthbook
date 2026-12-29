@@ -46,7 +46,7 @@ export class AIConversationModel extends BaseClass {
     id: string,
   ): Promise<{ isStreaming: boolean } | null> {
     const now = new Date();
-    const { value } = await this._dangerousGetCollection().findOneAndUpdate(
+    const value = await this._dangerousGetCollection().findOneAndUpdate(
       { organization: this.context.org.id, id, userId: this.context.userId },
       { $set: { lastStreamedAt: now, dateUpdated: now } },
       { returnDocument: "after", projection: { isStreaming: 1 } },

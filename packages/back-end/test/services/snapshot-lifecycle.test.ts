@@ -37,6 +37,7 @@ import { ExperimentIncrementalRefreshQueryRunner } from "back-end/src/queryRunne
 import { ExperimentIncrementalRefreshExploratoryQueryRunner } from "back-end/src/queryRunners/ExperimentIncrementalRefreshExploratoryQueryRunner";
 import { FactTableMap } from "back-end/src/models/FactTableModel";
 import { RUN_DAG_TICK } from "back-end/src/services/dagTicks";
+import { findAgendaJobs } from "back-end/test/agenda-helpers";
 import { getAgendaInstance } from "back-end/src/services/queueing";
 import {
   connectTestMongo,
@@ -359,7 +360,7 @@ const makeQueued = (): Pick<
 
 let runFinished: Promise<void> = new Promise(() => {});
 
-const wakeups = () => getAgendaInstance().jobs({ name: RUN_DAG_TICK });
+const wakeups = () => findAgendaJobs({ name: RUN_DAG_TICK });
 
 async function expectWakeup(organization: string) {
   // The runner's completion callback saves its job in the background.

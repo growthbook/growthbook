@@ -1,5 +1,5 @@
 import { createHmac } from "crypto";
-import Agenda, { Job } from "agenda";
+import { Agenda, Job, JobWithId } from "agenda";
 import { ReqContext } from "back-end/types/request";
 import {
   getContextForAgendaJobByOrgId,
@@ -108,8 +108,9 @@ export default function (ag: Agenda) {
   });
 
   agenda.on(
-    "fail:" + WEBHOOK_JOB_NAME,
-    async (error: Error, job: WebhookJob) => {
+    `fail:${WEBHOOK_JOB_NAME}`,
+    async (error: Error, failedJob: JobWithId) => {
+      const job = failedJob as WebhookJob;
       if (!job.attrs.data) return;
 
       // retry:

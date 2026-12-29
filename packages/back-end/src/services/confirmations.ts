@@ -2,7 +2,7 @@ import { createHash, createHmac } from "crypto";
 import { AES, enc } from "crypto-js";
 import isEqual from "lodash/isEqual";
 import omit from "lodash/omit";
-import type { FilterQuery } from "mongoose";
+import type { Document, Filter } from "mongodb";
 import type {
   ContextualBanditInterface,
   InterleavingInterface,
@@ -236,7 +236,7 @@ export function toApiConfirmation(c: ConfirmationInterface): ApiConfirmation {
 // The stored rows that toApiConfirmation reports with this status, as $or branches.
 export function confirmationStatusQuery(
   status: ApiConfirmation["status"],
-): FilterQuery<ConfirmationInterface>[] {
+): Filter<Document>[] {
   const now = new Date();
   const cutOff = new Date(now.getTime() - RUN_CUT_OFF_MS);
   return {

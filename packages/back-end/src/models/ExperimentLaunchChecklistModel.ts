@@ -69,7 +69,6 @@ export async function createExperimentLaunchChecklist(
       dateCreated: new Date(),
       dateUpdated: new Date(),
       updatedByUserId: createdByUserId,
-      createdByUserId,
       tasks,
       projectId,
       hiddenBuiltInItems,

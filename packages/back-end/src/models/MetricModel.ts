@@ -1,4 +1,5 @@
-import mongoose, { FilterQuery } from "mongoose";
+import mongoose from "mongoose";
+import type { Filter } from "mongodb";
 import { evalCondition } from "@growthbook/growthbook";
 import { ExperimentMetricInterface } from "shared/experiments";
 import isEqual from "lodash/isEqual";
@@ -355,7 +356,7 @@ export async function getMetricMap(
 
 async function findMetrics(
   context: ReqContext | ApiReqContext,
-  additionalQuery?: FilterQuery<LegacyMetricInterface>,
+  additionalQuery?: Filter<LegacyMetricInterface>,
   excludeFields?: readonly (keyof MetricInterface)[],
 ): Promise<MetricInterface[]> {
   const metrics: MetricInterface[] = [];
@@ -385,7 +386,7 @@ async function findMetrics(
     projection[f] = 0;
   });
 
-  const docs = await getCollection(COLLECTION)
+  const docs = await getCollection<LegacyMetricInterface>(COLLECTION)
     .find(
       {
         ...additionalQuery,
@@ -455,7 +456,7 @@ export async function getMetricsByOrganization(
     includeArchived?: boolean;
   },
 ) {
-  const query: FilterQuery<LegacyMetricInterface> = {
+  const query: Filter<LegacyMetricInterface> = {
     ...(options?.datasourceId && { datasource: options.datasourceId }),
     ...(options?.projectId && projectFilterQuery(options.projectId)),
     ...(options?.includeArchived === false && {

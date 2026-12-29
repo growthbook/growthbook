@@ -40,7 +40,6 @@ import { useAppearanceUITheme } from "@/services/AppearanceUIThemeProvider";
 import NoticeStack from "@/components/Notices/NoticeStack";
 import useAccountPlanNotices from "@/components/Notices/useAccountPlanNotices";
 import useKeyExpiryNotices from "@/components/Notices/useKeyExpiryNotices";
-import useMongoVersionNotices from "@/components/Notices/useMongoVersionNotices";
 import { usePayloadSizeNotices } from "@/components/Features/SDKConnections/PayloadSizeNotices";
 import { useOpenRevisionCount } from "@/hooks/useRevisions";
 import { useAgentPanel } from "@/components/Agent/AgentPanelContext";
@@ -70,7 +69,6 @@ const TopNav: FC<{
     ...useAccountPlanNotices(),
     ...usePayloadSizeNotices(),
     ...useKeyExpiryNotices(),
-    ...useMongoVersionNotices(),
   ];
 
   const { name, email, organization, hasCommercialFeature } = useUser();

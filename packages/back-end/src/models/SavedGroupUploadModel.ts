@@ -4,6 +4,7 @@ import {
   SavedGroupUploadStatus,
   savedGroupUploadValidator,
 } from "shared/validators";
+import { schemalessUpdate } from "back-end/src/util/mongo.util";
 import { MakeModelClass } from "./BaseModel";
 
 const BaseClass = MakeModelClass({
@@ -90,7 +91,7 @@ export class SavedGroupUploadModel extends BaseClass {
       if (replaced.matchedCount) break;
       const added = await collection.updateOne(
         { ...filter, "loads.storeId": { $ne: load.storeId } },
-        { $push: { loads: load } },
+        schemalessUpdate({ $push: { loads: load } }),
       );
       if (added.matchedCount) break;
     }

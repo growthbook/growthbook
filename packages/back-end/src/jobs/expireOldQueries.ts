@@ -1,4 +1,4 @@
-import Agenda from "agenda";
+import { Agenda } from "agenda";
 import { Queries, QueryInterface } from "shared/types/query";
 import { ExperimentSnapshotInterface } from "shared/types/experiment-snapshot";
 import {

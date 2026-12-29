@@ -1,4 +1,4 @@
-import { FilterQuery } from "mongoose";
+import type { Document, Filter } from "mongodb";
 import { isEqual, omit } from "lodash";
 import {
   DEFAULT_LOSE_RISK_THRESHOLD,
@@ -275,7 +275,7 @@ export class FactMetricModel extends BaseClass<WriteOptions> {
   }) {
     // Both the factTableId filter and projectFilterQuery use a top-level $or,
     // so combine them under $and to keep one from clobbering the other.
-    const andClauses: FilterQuery<FactMetricInterface>[] = [];
+    const andClauses: Filter<Document>[] = [];
     if (options?.factTableId) {
       andClauses.push({
         $or: [
@@ -291,7 +291,7 @@ export class FactMetricModel extends BaseClass<WriteOptions> {
       andClauses.push(projectFilterQuery(options.projectId));
     }
 
-    const filter: FilterQuery<FactMetricInterface> = {
+    const filter: Filter<Document> = {
       ...(options?.datasourceId && { datasource: options.datasourceId }),
       ...(andClauses.length && { $and: andClauses }),
     };

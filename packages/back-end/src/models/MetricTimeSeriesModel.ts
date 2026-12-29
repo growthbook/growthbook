@@ -1,6 +1,6 @@
 import uniqid from "uniqid";
 import { formatISO } from "date-fns";
-import { FilterQuery } from "mongoose";
+import type { Document, Filter } from "mongodb";
 import { getSettingsChangedTags, isValidDataPoint } from "shared/util";
 import { getValidDate } from "shared/dates";
 import {
@@ -191,7 +191,7 @@ export class MetricTimeSeriesModel extends BaseClass {
     metricIds,
   }: Omit<MetricTimeSeriesUniqueFields, "metricId"> & {
     metricIds: MetricTimeSeriesUniqueFields["metricId"][];
-  }): FilterQuery<MetricTimeSeries> {
+  }): Filter<Document> {
     return {
       ...this.getMetricTimeSeriesByMetricIdsQuery({
         source,
@@ -217,8 +217,8 @@ export class MetricTimeSeriesModel extends BaseClass {
     metricIds,
   }: Omit<MetricTimeSeriesUniqueFields, "metricId"> & {
     metricIds: MetricTimeSeriesUniqueFields["metricId"][];
-  }): FilterQuery<MetricTimeSeries> {
-    const query: FilterQuery<MetricTimeSeries> = {
+  }): Filter<Document> {
+    const query: Filter<Document> = {
       source,
       sourceId,
       metricId: { $in: metricIds },

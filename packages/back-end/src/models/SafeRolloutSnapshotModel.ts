@@ -1,4 +1,4 @@
-import { FilterQuery } from "mongoose";
+import type { Document, Filter } from "mongodb";
 import {
   SafeRolloutSnapshotInterface,
   safeRolloutSnapshotInterface,
@@ -81,7 +81,7 @@ export class SafeRolloutSnapshotModel extends BaseClass {
     beforeSnapshot?: SafeRolloutSnapshotInterface;
     withResults?: boolean;
   }): Promise<SafeRolloutSnapshotInterface | undefined> {
-    const query: FilterQuery<SafeRolloutSnapshotInterface> = {
+    const query: Filter<Document> = {
       safeRolloutId,
       dimension: dimension || null,
     };

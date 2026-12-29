@@ -1,4 +1,4 @@
-import Agenda, { Job } from "agenda";
+import { Agenda, Job } from "agenda";
 import { AnyBulkWriteOperation, ObjectId } from "mongodb";
 import { ColumnInterface, FactTableInterface } from "shared/types/fact-table";
 import {
@@ -9,6 +9,8 @@ import {
 } from "back-end/src/models/FactTableModel";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getContextForAgendaJobByOrgId } from "back-end/src/services/organizations";
+import { AGENDA_COLLECTION } from "back-end/src/services/queueing";
+import { getCollection } from "back-end/src/util/mongo.util";
 import { deriveUserIdTypesFromColumns } from "back-end/src/util/factTable";
 import { FACT_TABLE_COLUMNS_REFRESH_FREQUENCY_HOURS } from "back-end/src/util/secrets";
 import { logger } from "back-end/src/util/logger";
@@ -104,8 +106,8 @@ const refreshFactTableColumns = async (
   }
 
   // agenda saves these attrs over the stored job once this returns
-  const queued = await agenda._collection.findOne(
-    { _id: job.attrs._id },
+  const queued = await jobs().findOne(
+    { _id: new ObjectId(job.attrs._id) },
     { projection: { nextRunAt: 1, data: 1 } },
   );
   if (queued?.nextRunAt) {
@@ -126,7 +128,7 @@ export async function queueScheduledFactTableColumnsRefreshes(
   const periodMs = refreshHours * 60 * 60 * 1000;
   const pending = new Map(
     (
-      await agenda._collection
+      await jobs()
         .find({ name: JOB_NAME }, { projection: PENDING_PROJECTION })
         .toArray()
     ).map((j) => [`${j.organization}/${j.factTableId}`, j as PendingRefresh]),
@@ -140,9 +142,11 @@ export async function queueScheduledFactTableColumnsRefreshes(
     );
   });
   if (ops.length) {
-    await agenda._collection.bulkWrite(ops, { ordered: false });
+    await jobs().bulkWrite(ops, { ordered: false });
   }
 }
+
+const jobs = () => getCollection(AGENDA_COLLECTION);
 
 let agenda: Agenda;
 export default async function (
@@ -152,7 +156,7 @@ export default async function (
   agenda = ag;
 
   // The sweep's upserts and agenda's unique saves look jobs up by these
-  agenda._collection
+  jobs()
     .createIndex({ name: 1, organization: 1, factTableId: 1 })
     .catch((e) => {
       logger.error(e, "Error creating index for refreshFactTableColumns");
@@ -162,13 +166,16 @@ export default async function (
     refreshFactTableColumns(job, refreshHours),
   );
   // A sweep over many fact tables can outlast the default 10-minute lock
-  agenda.define(QUEUE_JOB_NAME, { lockLifetime: 60 * 60 * 1000 }, () =>
-    queueScheduledFactTableColumnsRefreshes(refreshHours),
+  agenda.define(
+    QUEUE_JOB_NAME,
+    () => queueScheduledFactTableColumnsRefreshes(refreshHours),
+    { lockLifetime: 60 * 60 * 1000 },
   );
 
   // Restarts keep the sweep's next run; a changed interval replaces the sweep
   const repeatInterval = `${refreshHours} hours`;
-  await agenda.cancel({
+  // agenda.cancel() can't filter on repeatInterval
+  await jobs().deleteMany({
     name: QUEUE_JOB_NAME,
     repeatInterval: { $ne: repeatInterval },
   });
@@ -177,12 +184,12 @@ export default async function (
   queueJob.repeatEvery(repeatInterval);
   await queueJob.save();
   // Instances starting at once can each insert a sweep; keep the oldest
-  const [, ...extra] = await agenda._collection
+  const [, ...extra] = await jobs()
     .find({ name: QUEUE_JOB_NAME }, { projection: { _id: 1 } })
     .sort({ _id: 1 })
     .toArray();
   if (extra.length) {
-    await agenda._collection.deleteMany({
+    await jobs().deleteMany({
       _id: { $in: extra.map((j) => j._id) },
     });
   }
@@ -223,7 +230,7 @@ function refreshAtWrite(
   // A later one is an event forwarder sync waiting for the warehouse
   if (pending?.nextRunAt) return [];
   // Insert-only, so a refresh queued since the read keeps its time
-  const props = createRefreshJob(factTable, runAt, true).toJSON();
+  const props = createRefreshJob(factTable, runAt, true).toJson();
   const unique = props.unique;
   delete props._id;
   delete props.unique;
@@ -231,7 +238,9 @@ function refreshAtWrite(
   const insert: AnyBulkWriteOperation = {
     updateOne: {
       filter: { name: JOB_NAME, ...unique },
-      update: { $setOnInsert: { ...props, lastModifiedBy: agenda._name } },
+      update: {
+        $setOnInsert: { ...props, lastModifiedBy: agenda.attrs.name ?? null },
+      },
       upsert: true,
     },
   };
@@ -244,7 +253,7 @@ function refreshAtWrite(
         update: {
           $set: {
             nextRunAt: runAt,
-            lastModifiedBy: agenda._name,
+            lastModifiedBy: agenda.attrs.name ?? null,
             "data.scheduled": true,
           },
         },

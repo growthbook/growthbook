@@ -169,7 +169,6 @@ export interface UserContextValue {
   sdkPayloadSizeAlerts: SdkPayloadSizeAlert[];
   expiringPersonalAccessTokens: GetOrganizationResponse["expiringPersonalAccessTokens"];
   expiringApiKeys: GetOrganizationResponse["expiringApiKeys"];
-  outdatedMongoVersion: string | null;
 }
 
 interface UserResponse {
@@ -228,7 +227,6 @@ export const UserContext = createContext<UserContextValue>({
   sdkPayloadSizeAlerts: [],
   expiringPersonalAccessTokens: [],
   expiringApiKeys: [],
-  outdatedMongoVersion: null,
   userSuspended: false,
   orgSuspended: false,
 });
@@ -679,7 +677,6 @@ export function UserContextProvider({ children }: { children: ReactNode }) {
         expiringPersonalAccessTokens:
           currentOrg?.expiringPersonalAccessTokens ?? [],
         expiringApiKeys: currentOrg?.expiringApiKeys ?? [],
-        outdatedMongoVersion: currentOrg?.outdatedMongoVersion ?? null,
       }}
     >
       {children}

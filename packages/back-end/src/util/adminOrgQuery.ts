@@ -1,6 +1,7 @@
 import { z } from "zod";
-import type { FilterQuery } from "mongoose";
+import type { QueryFilter } from "mongoose";
 import type { OrganizationInterface } from "shared/types/organization";
+import type { AccountPlan } from "shared/enterprise";
 
 export const adminOrgFiltersValidator = z.object({
   plan: z.enum(["starter", "pro", "enterprise"]).optional(),
@@ -24,7 +25,7 @@ export type AdminOrgFilters = z.infer<typeof adminOrgFiltersValidator>;
 // Starter is everyone without a paid license, so it looks up the paid plans to exclude
 export function getLicensePlansForFilter(
   plan: NonNullable<AdminOrgFilters["plan"]>,
-): string[] {
+): AccountPlan[] {
   if (plan === "enterprise") return ["enterprise"];
   if (plan === "pro") return ["pro", "pro_sso"];
   return ["pro", "pro_sso", "enterprise"];
@@ -56,8 +57,8 @@ export function buildAdminOrgQuery(
     status?: LicenseRefs;
     ssoOrgIds?: string[];
   },
-): FilterQuery<OrganizationInterface> {
-  const and: FilterQuery<OrganizationInterface>[] = [];
+): QueryFilter<OrganizationInterface> {
+  const and: QueryFilter<OrganizationInterface>[] = [];
   const plan = resolved.plan ?? NO_LICENSES;
 
   if (filters.plan === "enterprise") {

@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import omit from "lodash/omit";
-import mongoose, { FilterQuery } from "mongoose";
+import mongoose, { QueryFilter } from "mongoose";
 import { isEqual } from "lodash";
 import {
+  NotificationEventName,
   NotificationEventResource,
   NotificationEvents,
   ResourceEvents,
@@ -104,10 +105,12 @@ const toInterface = <T, V>(
     "_id",
   ]) as BaseEventInterface<T, V>;
 
-export const EventModel = mongoose.model<BaseEventInterface<unknown, unknown>>(
-  "Event",
-  eventSchema,
-);
+export const EventModel = mongoose.model<
+  BaseEventInterface<unknown, unknown> & {
+    object: NotificationEventResource;
+    objectId?: string;
+  }
+>("Event", eventSchema);
 
 export const createEventWithPayload = async <
   Resource extends NotificationEventResource,
@@ -135,7 +138,7 @@ export const createEventWithPayload = async <
     const doc = await EventModel.create({
       id: eventId,
       version: MODEL_VERSION,
-      event: payload.event,
+      event: payload.event as NotificationEventName,
       object: payload.object,
       dateCreated: new Date(),
       organizationId,
@@ -329,7 +332,7 @@ export const getEventsForOrganization = async (
     to?: string;
     sortOrder?: 1 | -1;
   },
-  customFilter?: FilterQuery<BaseEventInterface<unknown, unknown>>,
+  customFilter?: QueryFilter<BaseEventInterface<unknown, unknown>>,
 ): Promise<EventInterface[]> => {
   const query = applyFiltersToQuery(organizationId, filters);
   const docs = await EventModel.find({ ...query, ...customFilter })
@@ -381,7 +384,8 @@ const applyFiltersToQuery = (
     query["dateCreated"] = { $lt: new Date(filters.to) };
   }
 
-  return query;
+  // `eventTypes` are caller-supplied strings
+  return query as QueryFilter<BaseEventInterface<unknown, unknown>>;
 };
 
 /**

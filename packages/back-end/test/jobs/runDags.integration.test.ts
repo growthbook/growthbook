@@ -1,3 +1,4 @@
+import { ObjectId } from "mongodb";
 import mongoose from "mongoose";
 import { clearCache } from "@growthbook/growthbook";
 import {
@@ -26,6 +27,7 @@ import {
 } from "back-end/src/models/ExperimentSnapshotModel";
 import { getContextForAgendaJobByOrgId } from "back-end/src/services/organizations";
 import { getCollection } from "back-end/src/util/mongo.util";
+import { findAgendaJobs } from "back-end/test/agenda-helpers";
 import { snapshotFactory } from "back-end/test/factories/Snapshot.factory";
 import {
   connectTestMongo,
@@ -157,7 +159,7 @@ it.each([
   await sweepDags();
   await sweepDags();
 
-  expect(await getAgendaInstance().jobs(ticks)).toHaveLength(expected);
+  expect(await findAgendaJobs(ticks)).toHaveLength(expected);
 });
 
 it("lets only one of two workers claim a queued breakdown", async () => {
@@ -225,7 +227,7 @@ describe("runDagTick with stored targets", () => {
     }
     const dag = await context.models.dags.create({ status: "active", nodes });
     const pending = () =>
-      getAgendaInstance().jobs({
+      findAgendaJobs({
         name: RUN_DAG_TICK,
         "data.dagId": dag.id,
         nextRunAt: { $ne: null },
@@ -252,7 +254,7 @@ describe("runDagTick with stored targets", () => {
 
     // The sweep gives a tick that is still running a due date again.
     await getCollection("agendaJobs").updateOne(
-      { _id: next[0].attrs._id },
+      { _id: new ObjectId(next[0].attrs._id) },
       { $set: { lockedAt: new Date(), nextRunAt: new Date() } },
     );
     await tick(dag.id);
@@ -337,7 +339,7 @@ describe("runDagTick with stored targets", () => {
       nodes: [snapshotNode("main", snapshot.id), cleanupNode(findings.id)],
     });
     await tick(dag.id);
-    const wakeups = await getAgendaInstance().jobs({
+    const wakeups = await findAgendaJobs({
       name: RUN_DAG_TICK,
       "data.dagId": dag.id,
     });
@@ -400,7 +402,7 @@ it.each([
     const [retry] = await findSnapshotsByIds(context, [
       current.nodes[0].targetId,
     ]);
-    const wakeups = await getAgendaInstance().jobs({
+    const wakeups = await findAgendaJobs({
       name: RUN_DAG_TICK,
       "data.dagId": dag.id,
     });
@@ -488,7 +490,6 @@ it("recovers a reserved retry after a worker crash and waits before starting it"
   const retryId = "snp_retry";
   expect(await dags.reserveRetry(dag.id, dag.nodes[0], retryId)).toBe(true);
 
-  const agenda = getAgendaInstance();
   const data = { organization, dagId: dag.id };
 
   for (let i = 0; i < 2; i++) {
@@ -509,7 +510,7 @@ it("recovers a reserved retry after a worker crash and waits before starting it"
       await DimensionFindingsModel.dangerousFindCompletionByIds([findingsId]),
     ).toEqual([{ id: findingsId, completedAt: null }]);
 
-    const wakeups = await agenda.jobs({
+    const wakeups = await findAgendaJobs({
       name: RUN_DAG_TICK,
       "data.dagId": dag.id,
     });

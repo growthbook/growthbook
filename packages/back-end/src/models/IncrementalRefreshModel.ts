@@ -6,7 +6,10 @@ import {
   IncrementalRefreshInterface,
   incrementalRefreshValidator,
 } from "shared/validators";
-import { isDuplicateKeyError } from "back-end/src/util/mongo.util";
+import {
+  isDuplicateKeyError,
+  schemalessUpdate,
+} from "back-end/src/util/mongo.util";
 import { logger } from "back-end/src/util/logger";
 import { MakeModelClass } from "./BaseModel";
 
@@ -207,7 +210,7 @@ export class IncrementalRefreshModel extends BaseClass {
     try {
       const existingPhase = await collection.updateOne(
         { ...joinable, phase },
-        { $push, $set: { dateUpdated: now } },
+        schemalessUpdate({ $push, $set: { dateUpdated: now } }),
       );
       if (existingPhase.matchedCount > 0) return true;
 
@@ -219,7 +222,7 @@ export class IncrementalRefreshModel extends BaseClass {
           phase: { $exists: false },
           experimentSettingsHash: legacyExperimentSettingsHash,
         },
-        { $push, $set: { phase, dateUpdated: now } },
+        schemalessUpdate({ $push, $set: { phase, dateUpdated: now } }),
       );
       return legacyPhase.matchedCount > 0;
     } catch (error) {
@@ -237,7 +240,7 @@ export class IncrementalRefreshModel extends BaseClass {
     experimentId: string,
     writerId: string,
   ): Promise<string[]> {
-    const { value } = await this._dangerousGetCollection().findOneAndUpdate(
+    const value = await this._dangerousGetCollection().findOneAndUpdate(
       {
         organization: this.context.org.id,
         experimentId,
@@ -320,7 +323,10 @@ export class IncrementalRefreshModel extends BaseClass {
     if (writer.matchedCount > 0) return;
     await collection.updateOne(
       { ...experimentDocs, "readers.snapshotId": snapshotId },
-      { $pull: { readers: { snapshotId } }, $set: { dateUpdated: new Date() } },
+      schemalessUpdate({
+        $pull: { readers: { snapshotId } },
+        $set: { dateUpdated: new Date() },
+      }),
     );
   }
 
