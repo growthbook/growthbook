@@ -884,6 +884,60 @@ describe("snapshot planning", () => {
     expect(snapshotSettings.phase?.key).toBe("ph_holdout");
   });
 
+  it("report settings take a key the report lacks from the experiment phase with the same start", () => {
+    const { datasource, factTableMap, metricMap, settingsForSnapshotMetrics } =
+      makeJoinabilityFixture();
+    const phase = (dateStarted: string) => ({
+      dateStarted: new Date(dateStarted),
+      name: "Main",
+      coverage: 1,
+      variationWeights: [0.5, 0.5],
+    });
+    const report: Pick<
+      ExperimentSnapshotReportInterface,
+      "experimentMetadata"
+    > & {
+      experimentAnalysisSettings: Partial<ExperimentReportAnalysisSettings>;
+    } = {
+      experimentAnalysisSettings: {
+        exposureQueryId: "exposure_user",
+        goalMetrics: [],
+        secondaryMetrics: [],
+        guardrailMetrics: [],
+        metricOverrides: [],
+      },
+      experimentMetadata: {
+        type: "standard",
+        phases: [phase("2026-01-01"), phase("2026-02-01")],
+        variations: [
+          { id: "0", key: "0", name: "Control" },
+          { id: "1", key: "1", name: "Variation" },
+        ],
+      },
+    };
+    // The experiment's first phase was deleted after the report was saved
+    const experiment = makeExperiment({
+      phases: [
+        { ...phase("2026-02-01"), key: "ph_second" },
+      ] as ExperimentInterface["phases"],
+    });
+
+    const snapshotSettings = getReportSnapshotSettings({
+      report: report as ExperimentSnapshotReportInterface,
+      analysisSettings: makeAnalysisSettings(),
+      phaseIndex: 1,
+      orgPriorSettings: undefined,
+      settingsForSnapshotMetrics,
+      metricMap,
+      factTableMap,
+      metricGroups: [],
+      datasource,
+      experiment,
+    });
+
+    expect(snapshotSettings.phase?.key).toBe("ph_second");
+  });
+
   it("report settings analyze cluster-level metrics at the cluster grain", () => {
     // Cluster experiment: randomize on region_id (the cluster), analyze the
     // nested user_id sub-unit. A metric on a user-grain fact table is analyzed

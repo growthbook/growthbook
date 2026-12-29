@@ -1,15 +1,9 @@
 import { ReportInterface } from "shared/types/report";
 import { getMetricForSnapshot } from "back-end/src/services/reports";
 import {
-  createReport,
   isReportSharedForEditing,
   isReportSharedWithUser,
 } from "back-end/src/models/ReportModel";
-import { getLegacyPhaseKey } from "back-end/src/util/migrations";
-import {
-  connectTestMongo,
-  disconnectTestMongo,
-} from "back-end/test/test-helpers";
 import { factMetricFactory } from "back-end/test/factories/FactMetric.factory";
 
 const metric = factMetricFactory.build({
@@ -136,48 +130,5 @@ describe("isReportSharedForEditing", () => {
         report({ type: "experiment-snapshot", editLevel: "private" }),
       ),
     ).toBe(false);
-  });
-});
-
-describe("reading a report saved before phase keys", () => {
-  beforeAll(async () => {
-    await connectTestMongo();
-  }, 60000);
-
-  afterAll(async () => {
-    await disconnectTestMongo();
-  });
-
-  it("gives its phases the keys its experiment computes, and keeps stored keys", async () => {
-    const dateStarted = new Date("2026-01-01T00:00:00Z");
-    const report = await createReport("org_1", {
-      type: "experiment-snapshot",
-      experimentId: "exp_1",
-      snapshot: "snp_1",
-      experimentMetadata: {
-        type: "standard",
-        variations: [],
-        phases: [
-          {
-            name: "Main",
-            dateStarted,
-            coverage: 1,
-            variationWeights: [0.5, 0.5],
-          },
-          {
-            name: "Second",
-            dateStarted,
-            coverage: 1,
-            variationWeights: [0.5, 0.5],
-            key: "ph_stored",
-          },
-        ],
-      },
-    });
-
-    expect(report.experimentMetadata.phases.map((p) => p.key)).toEqual([
-      getLegacyPhaseKey("exp_1", 0, { dateStarted }),
-      "ph_stored",
-    ]);
   });
 });

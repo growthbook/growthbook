@@ -208,6 +208,21 @@ describe("REST phase keys", () => {
       expect(await storedCustomFields()).toEqual([{ release_id: "r-2" }]);
     });
 
+    it("keeps a phase's key when a client without keys removes an earlier phase", async () => {
+      const stored = await experiments().findOne({ id: EXP_ID });
+      const res = await update([
+        {
+          name: "B",
+          dateStarted: stored?.phases[1].dateStarted,
+          customFields: { release_id: "r-2" },
+        },
+      ]);
+
+      expect(res.status).toBe(200);
+      expect(await storedKeys()).toEqual(["ph_b"]);
+      expect(res.headers.deprecation).toBe("true");
+    });
+
     it("rejects a key the experiment doesn't have", async () => {
       const res = await update([
         sent("ph_a", "A", 3),

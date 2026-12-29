@@ -164,7 +164,9 @@ export default function ExperimentDetailsPanel({
               size="sm"
               stacked
               label={
-                experiment.phases.length > 1 ? "Latest phase key" : "Phase key"
+                experiment.phases.length > 1 && experiment.type !== "holdout"
+                  ? "Latest phase key"
+                  : "Phase key"
               }
               value={<CopyableKey value={latestPhaseKey} />}
             />

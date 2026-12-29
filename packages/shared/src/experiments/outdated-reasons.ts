@@ -46,7 +46,7 @@ export const EXPERIMENT_OUTDATED_REASON_LABELS = {
   startDate: "Analysis start date changed",
   regressionAdjustmentEnabled: "CUPED settings changed",
   phaseCustomFields: "Phase custom fields changed",
-  phaseKey: "Phase key changed",
+  phaseKey: "Phase key in the assignment query changed",
 } as const;
 
 // Empty values are dropped because SQL templates treat them as unset.

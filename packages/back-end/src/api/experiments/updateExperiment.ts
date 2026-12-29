@@ -33,7 +33,7 @@ import {
   assertValidClusterExperimentConfig,
   assertCanRunExperimentInAffectedEnvironments,
   assertExperimentKeyFormat,
-  findStoredPhase,
+  matchStoredPhases,
   normalizeStatusUpdateScheduleChanges,
   syncVisualChangesetsAndUrlRedirectsForExperiment,
   toExperimentApiInterface,
@@ -534,7 +534,7 @@ export const updateExperiment = createApiRequestHandler(
     );
   }
 
-  // Omitted phase custom fields carry over by position, which a removal shifts.
+  // Omitted custom fields carry over from a phase matched without a key, which a removal can get wrong.
   if (
     payload.phases &&
     payload.phases.length < experiment.phases.length &&
@@ -548,9 +548,10 @@ export const updateExperiment = createApiRequestHandler(
     );
   }
   const payloadPhases = payload.phases ?? [];
-  const usesPhasePositionFallback = [...payloadPhases.keys()].some(
-    (i) => findStoredPhase(payloadPhases, i, experiment.phases).byPosition,
-  );
+  const usesPhaseMatchFallback = matchStoredPhases(
+    payloadPhases,
+    experiment.phases,
+  ).usesFallback;
 
   const resolvedOwner = await resolveOwnerToUserId(payload.owner, req.context);
   const changes = {
@@ -826,14 +827,8 @@ export const updateExperiment = createApiRequestHandler(
   if (updatedExperiment === null) {
     throw new Error("Error happened during updating experiment.");
   }
-  // A key the position fallback filled in may be another phase's, so only sent keys count
   const phaseMoves = changes.phases
-    ? getPhaseMovesOnReplace(
-        experiment.phases,
-        changes.phases.map((p, i) =>
-          payloadPhases[i]?.key ? p : omit(p, "key"),
-        ),
-      )
+    ? getPhaseMovesOnReplace(experiment.phases, changes.phases)
     : [];
   if (phaseMoves.length) {
     await req.context.models.populations.movePinnedPhases(
@@ -869,7 +864,7 @@ export const updateExperiment = createApiRequestHandler(
     req.context,
   );
   // RFC 8594: matching phases by position instead of by key is deprecated.
-  if (usesPhasePositionFallback) req.res?.setHeader("Deprecation", "true");
+  if (usesPhaseMatchFallback) req.res?.setHeader("Deprecation", "true");
   return {
     experiment: apiExperiment,
     ...started,

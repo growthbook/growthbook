@@ -5981,25 +5981,40 @@ function resolvePhaseVariationsForPayloadPhase({
   return existingPhaseVariations || experimentLevelVariationsForPhase;
 }
 
-/** A phase without a key falls back to its position (deprecated), unless another phase sends that position's key. */
-export function findStoredPhase(
-  payloadPhases: { key?: string }[],
-  index: number,
+/** Matches by key, else (deprecated) by start date, else by position if no phase moved. */
+export function matchStoredPhases(
+  payloadPhases: { key?: string; dateStarted?: string }[],
   storedPhases: ExperimentPhase[],
-): { stored: ExperimentPhase | undefined; byPosition: boolean } {
-  const key = payloadPhases[index]?.key;
-  if (key) {
-    return {
-      stored: storedPhases.find((s) => s.key === key),
-      byPosition: false,
-    };
-  }
-  const atPosition = storedPhases[index];
-  const claimed =
-    !!atPosition?.key && payloadPhases.some((p) => p.key === atPosition.key);
-  return claimed
-    ? { stored: undefined, byPosition: false }
-    : { stored: atPosition, byPosition: !!atPosition };
+): { stored: (ExperimentPhase | undefined)[]; usesFallback: boolean } {
+  const sentKeys = new Set(payloadPhases.map((p) => p.key).filter(Boolean));
+  const unclaimed = storedPhases.filter((s) => !s.key || !sentKeys.has(s.key));
+  const take = (phase: ExperimentPhase | undefined) => {
+    const i = phase ? unclaimed.indexOf(phase) : -1;
+    return i === -1 ? undefined : unclaimed.splice(i, 1)[0];
+  };
+  const startOf = (date: Date | string | undefined) =>
+    date === undefined ? undefined : new Date(date).getTime();
+
+  const byStart = payloadPhases.map((p) =>
+    p.key || p.dateStarted === undefined
+      ? undefined
+      : take(
+          unclaimed.find(
+            (s) => startOf(s.dateStarted) === startOf(p.dateStarted),
+          ),
+        ),
+  );
+  const nothingMoved =
+    payloadPhases.length >= storedPhases.length &&
+    byStart.every((s, i) => !s || s === storedPhases[i]);
+  const stored = payloadPhases.map((p, i) => {
+    if (p.key) return storedPhases.find((s) => s.key === p.key);
+    return byStart[i] ?? (nothingMoved ? take(storedPhases[i]) : undefined);
+  });
+  return {
+    stored,
+    usesFallback: stored.some((s, i) => !!s && !payloadPhases[i].key),
+  };
 }
 
 /**
@@ -6012,7 +6027,7 @@ export function findStoredPhase(
  * `screenshots: []` when omitted and a new `id` via `generateVariationId()` when omitted.
  *
  * **Phase-level `variations` (id + status envelope):**
- * - With a `phases` payload: per phase, keep the matching stored phase’s (see `findStoredPhase`) variation envelope
+ * - With a `phases` payload: per phase, keep the matching stored phase’s (see `matchStoredPhases`) variation envelope
  *   when the request does *not* send top-level `variations`; otherwise replace the envelope
  *   with all top-level experiment variations and set every status to `"active"`. If the
  *   existing phase had no envelope, fall back to that same active list from top-level variations.
@@ -6044,11 +6059,12 @@ function resolveExperimentUpdateVariationsAndPhases(
   let resolvedPhases: ExperimentInterface["phases"] | undefined;
 
   if (hasPhasePayload) {
+    const storedPhases = matchStoredPhases(phases, experiment.phases).stored;
     resolvedPhases = phases.map((p, phaseIndex) => {
       // Accept the GET-response field names as aliases so a GET -> POST
       // round-trip is lossless. The POST-only fields take precedence when set.
       const condition = p.condition || p.targetingCondition || "{}";
-      const { stored } = findStoredPhase(phases, phaseIndex, experiment.phases);
+      const stored = storedPhases[phaseIndex];
 
       // Update phase variations to match new variations payload if it exists
       // otherwise, use the existing phase variations

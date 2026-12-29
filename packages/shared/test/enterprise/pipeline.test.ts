@@ -638,7 +638,7 @@ describe("getIncrementalFullRefreshReasons", () => {
         makeComparable({ phaseKey: "ph_b" }),
         makeComparable({ phaseKey: "ph_a" }),
       ),
-    ).toEqual(["Phase key changed"]);
+    ).toEqual(["Phase key in the assignment query changed"]);
   });
 
   it("treats a phase without custom field values like an older snapshot", () => {

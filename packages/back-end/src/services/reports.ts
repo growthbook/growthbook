@@ -38,6 +38,7 @@ import {
   LegacyExperimentReportArgs,
   ExperimentSnapshotReportInterface,
   MetricSnapshotSettings,
+  ExperimentReportPhase,
   ExperimentReportSSRData,
   ReportInterface,
 } from "shared/types/report";
@@ -603,6 +604,25 @@ export async function createReportSnapshot({
   return snapshot;
 }
 
+/** A report saved before phase keys takes each key from the experiment phase with the same start, then position. */
+function getReportPhaseKeys(
+  reportPhases: ExperimentReportPhase[] | undefined,
+  experiment: ExperimentInterface | null | undefined,
+): { key?: string }[] {
+  const experimentPhases = experiment?.phases ?? [];
+  return (reportPhases ?? []).map((phase, i) => ({
+    key:
+      phase.key ??
+      (
+        experimentPhases.find(
+          (p) =>
+            new Date(p.dateStarted).getTime() ===
+            new Date(phase.dateStarted).getTime(),
+        ) ?? experimentPhases[i]
+      )?.key,
+  }));
+}
+
 export function getReportSnapshotSettings({
   report,
   analysisSettings,
@@ -755,6 +775,13 @@ export function getReportSnapshotSettings({
     : [];
 
   const phase = report.experimentMetadata.phases?.[phaseIndex];
+  const phaseKey = getPhaseTrackingKey(
+    {
+      type: report.experimentMetadata.type,
+      phases: getReportPhaseKeys(report.experimentMetadata.phases, experiment),
+    },
+    phaseIndex,
+  );
   return {
     activationMetric:
       report.experimentAnalysisSettings.activationMetric || null,
@@ -774,9 +801,7 @@ export function getReportSnapshotSettings({
     experimentId: report.experimentAnalysisSettings.trackingKey,
     phase: {
       index: phaseIndex + "",
-      ...(getPhaseTrackingKey(report.experimentMetadata, phaseIndex) && {
-        key: getPhaseTrackingKey(report.experimentMetadata, phaseIndex),
-      }),
+      ...(phaseKey && { key: phaseKey }),
       ...(getPhaseCustomFieldsKey(phase?.customFields) && {
         customFields: phase?.customFields,
       }),
