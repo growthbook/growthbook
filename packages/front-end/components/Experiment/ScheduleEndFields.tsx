@@ -8,8 +8,6 @@ import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 import { EndMode, isDataDrivenEnd, ScheduleEnd } from "./scheduleForm";
 
-// Manually is the default and stays last: the options that plan an end come
-// first.
 const END_OPTIONS: { value: EndMode; label: string }[] = [
   { value: "after", label: "After a number of days" },
   { value: "on-date", label: "On a specific date" },
@@ -18,7 +16,6 @@ const END_OPTIONS: { value: EndMode; label: string }[] = [
   { value: "manual", label: "Manually" },
 ];
 
-// Whole numbers from 1; anything else leaves the field empty.
 const parseCount = (value: string) => {
   const n = Math.floor(parseFloat(value));
   return Number.isFinite(n) && n >= 1 ? n : null;
@@ -106,9 +103,7 @@ export default function ScheduleEndFields({
   now: Date;
   labelWidth: number;
   dateFieldWidth: number;
-  // How the fields compare with the power analysis; informational.
   notes: { end?: string; max?: string };
-  // What a sample size counts, e.g. "anonymous_id"; null when unknown.
   identifierType: string | null;
   offerSampleSize: boolean;
   offerPowered: boolean;
@@ -182,7 +177,6 @@ export default function ScheduleEndFields({
               width={78}
               label={`Number of ${end.after.unit}`}
             />
-            {/* Offered only to a schedule already set in hours. */}
             {end.after.unit === "hours" ? (
               <SelectField
                 label=""

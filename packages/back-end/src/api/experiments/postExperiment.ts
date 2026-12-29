@@ -436,8 +436,6 @@ export const postExperiment = createApiRequestHandler(postExperimentValidator)(
       });
     }
 
-    // Updates stamp who armed a data-driven end as they normalize the
-    // schedule; a create has no such step.
     if (newExperiment.statusUpdateSchedule?.endCondition) {
       newExperiment.statusUpdateSchedule = {
         ...newExperiment.statusUpdateSchedule,

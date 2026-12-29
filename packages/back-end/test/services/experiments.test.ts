@@ -1832,7 +1832,6 @@ describe("normalizeStatusUpdateScheduleChanges", () => {
       minRuntime: { value: 7, unit: "days" },
       scheduledStopPlan: { mode: "stop" },
     });
-    // Nothing is date-staged for the clock job; the refresh evaluates it.
     expect(changes.nextScheduledStatusUpdate ?? null).toBeNull();
   });
 
@@ -1855,7 +1854,6 @@ describe("normalizeStatusUpdateScheduleChanges", () => {
         statusUpdateSchedule: {
           stopAt: maxDate,
           endCondition: { type: "sample-size", units: 5000 },
-          // A client cannot set or move this.
           endConditionMetAt: new Date("2020-01-01T00:00:00Z"),
           scheduledStopPlan: { mode: "stop" },
         },
@@ -2736,7 +2734,6 @@ describe("getExperimentScheduleProgress", () => {
   });
 
   it("counts nothing from a snapshot of a window the phase no longer has", () => {
-    // The phase start was edited in place after the snapshot was taken.
     const progress = getExperimentScheduleProgress(
       experiment(new Date("2026-01-04T00:00:00Z")),
       snapshot,

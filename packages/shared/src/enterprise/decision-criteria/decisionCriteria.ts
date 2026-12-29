@@ -541,8 +541,6 @@ function getScheduleProgressStatus(
   }
 
   if (progress.estimatedDaysRemaining === null) return undefined;
-  // The stop waits for the minimum runtime as well as the target, so the
-  // countdown is to whichever comes later, and never reads 0.
   const daysLeft = Math.max(
     1,
     progress.estimatedDaysRemaining,
@@ -712,8 +710,6 @@ export function getExperimentResultStatus({
   // Past its scheduled end, the experiment is over regardless of power, so
   // render a decision even if the target MDE hasn't been reached.
   const scheduledStopAt = experimentData.statusUpdateSchedule?.stopAt;
-  // A met end condition ends the schedule as a passed stop date does, even
-  // while the stop date (the max) is still ahead.
   const scheduledEndPassed =
     experimentData.status === "running" &&
     ((!!scheduledStopAt && getValidDate(scheduledStopAt) <= new Date()) ||
@@ -927,8 +923,6 @@ export function getExperimentResultStatus({
     };
   }
 
-  // 6a. A data-driven scheduled end counts down to its own estimate, capped by
-  // the scheduled stop; an unknown estimate falls through to the date.
   const scheduleProgress = analysisSummary?.scheduleProgress;
   if (
     experimentData.status === "running" &&

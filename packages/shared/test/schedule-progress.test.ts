@@ -142,7 +142,6 @@ describe("getScheduleProgress", () => {
       metricVariationPowerResults,
     });
 
-    // Worst metric on the worst variation, not the headline's best variation.
     expect(
       getPoweredDaysNeeded(
         success(
@@ -158,8 +157,6 @@ describe("getScheduleProgress", () => {
         3,
       ),
     ).toEqual(9);
-    // A goal metric that never produced a result is unknown, even though the
-    // headline passed its failure threshold.
     expect(
       getPoweredDaysNeeded(success([result("m1", 1, 2)]), ["m1", "m2"], 2),
     ).toBeUndefined();
@@ -265,8 +262,6 @@ describe("scheduleProgressMatches", () => {
 });
 
 describe("snapshotMatchesExperimentPlan", () => {
-  // Shaped the way getSnapshotSettings stores them: goal metrics with the
-  // group expanded, variations by key.
   const snapshot = {
     settings: {
       goalMetrics: ["m1", "m2", "m3"],
@@ -298,7 +293,6 @@ describe("snapshotMatchesExperimentPlan", () => {
     expect(
       snapshotMatchesExperimentPlan(experiment, snapshot, metricGroups),
     ).toBe(true);
-    // A metric with no override on the experiment is not compared.
     expect(
       snapshotMatchesExperimentPlan(
         { ...experiment, decisionFrameworkSettings: {} },
@@ -316,7 +310,6 @@ describe("snapshotMatchesExperimentPlan", () => {
         metricGroups,
       ),
     ).toBe(false);
-    // The group gained a metric since the snapshot.
     expect(
       snapshotMatchesExperimentPlan(experiment, snapshot, [
         { id: "mg_1", metrics: ["m2", "m3", "m4"] },
@@ -360,7 +353,6 @@ describe("snapshotMatchesExperimentWindow", () => {
         snapshot,
       ),
     ).toBe(true);
-    // Dates arrive as strings from the API.
     expect(
       snapshotMatchesExperimentWindow(
         { phases: [{ dateStarted: phaseStart.toISOString() }] },

@@ -441,8 +441,6 @@ export const SCHEDULED_END_CONDITION_TYPES = [
   "powered",
 ] as const;
 
-// Where a data-driven scheduled end stands as of the latest snapshot. Persisted
-// so list views, digests and the API read it without recomputing.
 export const experimentAnalysisSummaryScheduleProgress = z.object({
   type: z.enum(SCHEDULED_END_CONDITION_TYPES),
   target: z.number().nullable(),
@@ -451,11 +449,9 @@ export const experimentAnalysisSummaryScheduleProgress = z.object({
   unreachable: z.boolean(),
   met: z.boolean(),
   minRuntimeMet: z.boolean(),
-  // Summaries written before this field existed have none; read as unknown.
   minRuntimeDaysRemaining: z.number().nullable().optional(),
   daysToMax: z.number().nullable(),
   exceedsMax: z.boolean(),
-  // `powered` only: the target MDE each goal metric was evaluated against.
   targetMDEs: z.record(z.string(), z.number()).optional(),
 });
 export type ExperimentAnalysisSummaryScheduleProgress = z.infer<
@@ -499,13 +495,6 @@ export const scheduleStopAfterValidator = z.object({
 });
 export type ScheduleStopAfter = z.infer<typeof scheduleStopAfterValidator>;
 
-// A data-driven end, checked on every results refresh rather than by the clock.
-// `sample-size` counts the experiment's assignment identifier (whatever the
-// exposure query is keyed on); `powered` waits on mid-experiment power to reach
-// the saved target MDEs. Both are capped by `stopAt`/`stopAfter` when set.
-// Who armed the condition, stamped server-side on every write (client values
-// are discarded); the data-driven stop runs on their authority, like a staged
-// date stop does.
 const endConditionArmer = {
   scheduledBy: z.string().optional(),
   scheduledByApiKey: z.string().optional(),
@@ -566,8 +555,6 @@ export type ScheduledStopPlan = z.infer<typeof scheduledStopPlanValidator>;
 export const scheduleOffsetHours = (o: ScheduleStopAfter) =>
   o.unit === "days" ? o.value * 24 : o.value;
 
-// Both relative, so comparable without a phase start; min vs. an absolute
-// stopAt is checked in validateScheduleUpdate where the start is known.
 const minRuntimeWithinStopAfter = (s: {
   minRuntime?: ScheduleStopAfter | null;
   stopAfter?: ScheduleStopAfter | null;
@@ -588,13 +575,8 @@ const statusUpdateSchedule = <D extends z.ZodTypeAny>(date: D) =>
       startAt: date.optional(),
       stopAt: date.optional(),
       stopAfter: scheduleStopAfterValidator.optional().nullable(),
-      // Guardrail: a data-driven end never fires before phase start + this.
-      // Stays relative; the trigger resolves it against the running phase.
       minRuntime: scheduleStopAfterValidator.optional().nullable(),
       endCondition: scheduledEndConditionValidator.optional().nullable(),
-      // Server-written, once, when the end condition is first met past the
-      // minimum runtime. Like a passed stopAt it marks the scheduled end as
-      // reached; unlike it, the user's stopAt (the max) is left as they set it.
       endConditionMetAt: date.optional().nullable(),
       // The end-of-experiment automation is nested here so a stop plan can
       // only exist alongside the schedule that triggers it.
@@ -1172,8 +1154,6 @@ const apiStatusUpdateScheduleDescription =
   "an absolute `stopAt` or a deferred relative `stopAfter`, but not both, " +
   "and/or a data-driven `endCondition`.";
 
-// As returned: the request fields plus what the server records about a
-// data-driven end.
 const apiStatusUpdateSchedule = z
   .object({
     ...apiStatusUpdateScheduleFields,
@@ -1223,8 +1203,6 @@ const apiStatusUpdateSchedule = z
 
 // Setting a scheduled end via the REST API requires the caller to make an
 // explicit end-of-experiment decision, so a `scheduledStopPlan` (any mode,
-// including `notify`) must accompany any end. Request-only: the Experiment
-// response schema above carries no such refine.
 const requireStopPlanWithEnd = (s: {
   stopAt?: string;
   stopAfter?: unknown;

@@ -2,7 +2,6 @@ import { resolveAnalysisIdentifierType } from "shared/util";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { useDefinitions } from "@/services/DefinitionsContext";
 
-/** The identifier an experiment counts its units by; null when unknown. */
 export default function useExperimentIdentifierType(
   experiment: Pick<
     ExperimentInterfaceStringDates,

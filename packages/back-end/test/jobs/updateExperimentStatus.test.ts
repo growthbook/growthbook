@@ -135,8 +135,6 @@ describe("updateSingleExperimentStatus", () => {
   });
 });
 
-// Pure: the decision of what a given-up stop leaves staged, apart from the
-// job's writes.
 describe("maxDateStopAfterFailedEnd", () => {
   const maxDate = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
   const failedStop = {

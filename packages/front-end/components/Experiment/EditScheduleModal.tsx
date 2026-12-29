@@ -139,8 +139,6 @@ export default function EditScheduleModal({
 
   const defaultValues = {
     startAt: experiment.statusUpdateSchedule?.startAt ?? "",
-    // Beside a data-driven end a stored date is its max run time, not the
-    // "On a specific date" field.
     stopAt: experiment.statusUpdateSchedule?.endCondition
       ? ""
       : (experiment.statusUpdateSchedule?.stopAt ?? ""),
@@ -280,12 +278,10 @@ export default function EditScheduleModal({
 
   const lastPhaseStart =
     experiment.phases[experiment.phases.length - 1]?.dateStarted;
-  // A duration or a max run time counts from here once the experiment runs.
   const runStart =
     experiment.status === "running" && lastPhaseStart
       ? getValidDate(lastPhaseStart)
       : null;
-  // Before it runs, they count from the planned start.
   const plannedStart = startAt ? new Date(startAt) : now;
   const [storedEnd] = useState(() =>
     getStoredScheduleEnd(
@@ -304,8 +300,7 @@ export default function EditScheduleModal({
     setEnd((current) => ({ ...current, mode: next }));
     form.setValue("stopAt", "");
   };
-  // The schedule is not linked to a power analysis yet, so there is no
-  // estimate to compare the End fields with.
+  // The schedule is not linked to a power analysis yet, so there is no estimate to compare with.
   const endNotes = getScheduleEndNotes({
     end,
     stopAt,
@@ -313,14 +308,10 @@ export default function EditScheduleModal({
     base: runStart ?? plannedStart,
   });
   const endError = getScheduleEndError({ end, runStart, now });
-  // Data-driven ends are released with power analysis in the experiment,
-  // behind the same flag. One set elsewhere (the API) stays selectable.
   const dataDrivenEndsOn = !!useGrowthBook<AppFeatures>()?.isOn(
     "power-analysis-in-experiment",
   );
   const offerSampleSize = dataDrivenEndsOn || storedEnd.mode === "sample-size";
-  // A powered end needs a power analysis, which the schedule cannot use yet;
-  // one set elsewhere stays selectable.
   const offerPowered = storedEnd.mode === "powered";
   const poweredDisabledReason = null;
   // Shipping automation is tied to a scheduled end — it never runs on a manual

@@ -110,8 +110,6 @@ describe("toExperimentApiInterface data-driven scheduled end", () => {
       },
       scheduledStopPlan: { mode: "notify" },
     });
-    // The fixture is too sparse for the whole schema; the schedule is the part
-    // under test.
     expect(() =>
       apiExperimentValidator.shape.statusUpdateSchedule.parse(
         api.statusUpdateSchedule,

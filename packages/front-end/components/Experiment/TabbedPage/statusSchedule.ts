@@ -29,7 +29,6 @@ export const runLength = (start: string | Date, end: string | Date) => {
 
 type Schedule = ExperimentInterfaceStringDates["statusUpdateSchedule"];
 
-/** A data-driven end as the schedule states it; null for a date or none. */
 export const endConditionLabel = (schedule: Schedule) => {
   const condition = schedule?.endCondition;
   if (!condition) return null;
@@ -38,10 +37,6 @@ export const endConditionLabel = (schedule: Schedule) => {
     : "When fully powered";
 };
 
-/**
- * When a schedule ends: its data-driven condition, a date, or a span after
- * the start. A date beside a condition is only its latest end.
- */
 export const scheduledEnd = (
   schedule: Schedule,
   formatAt: (value: string | Date) => string = scheduledTime,
@@ -94,8 +89,6 @@ export const upcomingEnd = (
   now: Date,
 ) => {
   const schedule = experiment.statusUpdateSchedule;
-  // Archived, its schedule never fires. A met end condition has ended the
-  // schedule even with its end date still ahead.
   return experiment.status === "stopped" ||
     experiment.archived ||
     schedule?.endConditionMetAt ||
@@ -266,7 +259,6 @@ export const scheduleTimes = (
   };
 };
 
-/** A day as the schedule panel reads it, in the viewer's time. */
 export const scheduleDay = (value: string | Date) =>
   format(new Date(value), "MMM d, yyyy");
 
@@ -274,7 +266,6 @@ const shortDay = (value: string | Date) => format(new Date(value), "MMM d");
 
 const dayCount = (days: number) => `${days} ${days === 1 ? "day" : "days"}`;
 
-// Rounded up like the status pill's countdown, so a partial last day counts.
 const daysUntil = (value: string | Date, now: Date) =>
   Math.max(1, Math.ceil(hoursBetween(now, value) / 24));
 
@@ -285,7 +276,6 @@ type ScheduledExperiment = Pick<
   phases: Pick<ExperimentPhaseStringDates, "dateStarted">[];
 };
 
-/** A running experiment's fixed end while it is still ahead, and how far. */
 export const fixedEndCountdown = (
   experiment: ScheduledExperiment,
   now: Date,
@@ -302,16 +292,10 @@ export const fixedEndCountdown = (
 
 export type DataDrivenEnd = {
   label: string;
-  // The min and max run time around the condition; null with neither.
   limits: string | null;
-  // Set once the condition is met; null while it is still ahead.
   reached: string | null;
 };
 
-/**
- * A data-driven end for the schedule panel: what it waits for, its limits and
- * whether it has been reached. Null for any other end.
- */
 export const dataDrivenEnd = (
   experiment: ScheduledExperiment,
 ): DataDrivenEnd | null => {
@@ -357,8 +341,6 @@ export const dataDrivenEnd = (
     };
   }
   const stored = experiment.analysisSummary?.scheduleProgress;
-  // After an edit the stored progress describes the previous target until
-  // results next update.
   const heldByMinRuntime =
     !!stored &&
     scheduleProgressMatches(stored, condition) &&
