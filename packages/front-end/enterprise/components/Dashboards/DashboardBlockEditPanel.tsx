@@ -18,6 +18,9 @@ type Block = DashboardBlockInterfaceOrData<DashboardBlockInterface>;
 
 const blockId = (block: Block) => ("id" in block ? block.id : undefined);
 
+const enrollmentOf = (block: Block): unknown =>
+  "globalControlSettings" in block ? block.globalControlSettings : undefined;
+
 export function withStagedBlock(
   blocks: Block[],
   staged: Block | null,
@@ -30,19 +33,29 @@ export function withStagedBlock(
     opened && staged.layout && staged.layout.h !== opened.layout?.h
       ? staged.layout.h
       : null;
+  // Turning a dashboard filter on enrolls every block; the panel's copy keeps that unless it set its own.
+  const keepsEnrollment =
+    !!opened && isEqual(enrollmentOf(staged), enrollmentOf(opened));
   return blocks.map((b) =>
     blockId(b) === id
-      ? {
+      ? ({
           ...staged,
+          ...(keepsEnrollment && enrollmentOf(b) !== undefined
+            ? { globalControlSettings: enrollmentOf(b) }
+            : {}),
           layout: h !== null && b.layout ? { ...b.layout, h } : b.layout,
-        }
+        } as Block)
       : b,
   );
 }
 
-// A block's place and results change without anyone editing its settings.
+// A block's place, results and filter enrollment change without anyone editing its settings.
 const settingsOf = (block: Block) =>
-  omit(block, ["layout", ...DASHBOARD_BLOCK_RESULT_KEYS]);
+  omit(block, [
+    "layout",
+    "globalControlSettings",
+    ...DASHBOARD_BLOCK_RESULT_KEYS,
+  ]);
 
 // For a save: a block someone removed meanwhile would otherwise save nothing and still close.
 export function withSavedBlock(

@@ -60,14 +60,17 @@ describe("withSavedBlock", () => {
       withSavedBlock([{ ...opened, title: "theirs" }], staged, opened),
     ).toThrow("changed after you opened");
 
+    // Moved, refreshed, and enrolled in a dashboard filter turned on since.
     const moved = {
       ...opened,
       layout: { x: 12, y: 0, w: 12, h: 4 },
       snapshotId: "snp_new",
+      globalControlSettings: { dateRange: true },
     } as DashboardBlockInterface;
     expect(withSavedBlock([moved], staged, opened)[0]).toMatchObject({
       title: "mine",
       layout: { x: 12 },
+      globalControlSettings: { dateRange: true },
     });
   });
 });
