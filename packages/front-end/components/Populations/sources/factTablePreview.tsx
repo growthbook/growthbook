@@ -65,34 +65,57 @@ function ThresholdMembersTotal({ exploration }: PopulationPreviewResultProps) {
   );
 }
 
-// A threshold per day picks different people from an import's, so a
-// threshold's preview is the total alone, as its only query.
-export function getFactTablePreviewPlan(
+type FactTableStepForPreview = Pick<
+  FactTablePopulationStep,
+  "source" | "aggregateFilter"
+>;
+
+// The total is the preview's only query.
+function getThresholdPreviewPlan(
   population: PreviewedPopulation,
-  step: Pick<FactTablePopulationStep, "source" | "aggregateFilter">,
+  step: FactTableStepForPreview,
   unit: string,
 ): PopulationPreviewPlan {
-  const sizeConfig = getFactTablePopulationSizeConfig(
-    population,
-    unit,
-    FACT_TABLE_IMPORT_DEFAULT_DATE_RANGE,
-  );
-  if (hasThreshold(step)) {
-    return {
-      previewConfig: sizeConfig,
-      sizeConfig: null,
-      unitNamesFactTableId: step.source.factTableId,
-      Result: ThresholdMembersTotal,
-    };
-  }
+  return {
+    previewConfig: getFactTablePopulationSizeConfig(
+      population,
+      unit,
+      FACT_TABLE_IMPORT_DEFAULT_DATE_RANGE,
+    ),
+    sizeConfig: null,
+    unitNamesFactTableId: step.source.factTableId,
+    Result: ThresholdMembersTotal,
+  };
+}
+
+function getDailyPreviewPlan(
+  population: PreviewedPopulation,
+  step: FactTableStepForPreview,
+  unit: string,
+): PopulationPreviewPlan {
   return {
     previewConfig: getPopulationPreviewConfig(
       population,
       unit,
       FACT_TABLE_IMPORT_DEFAULT_DATE_RANGE,
     ),
-    sizeConfig,
+    sizeConfig: getFactTablePopulationSizeConfig(
+      population,
+      unit,
+      FACT_TABLE_IMPORT_DEFAULT_DATE_RANGE,
+    ),
     unitNamesFactTableId: step.source.factTableId,
     Result: MembersPerDayWithTotal,
   };
+}
+
+// A threshold per day picks different people from an import's.
+export function getFactTablePreviewPlan(
+  population: PreviewedPopulation,
+  step: FactTableStepForPreview,
+  unit: string,
+): PopulationPreviewPlan {
+  return hasThreshold(step)
+    ? getThresholdPreviewPlan(population, step, unit)
+    : getDailyPreviewPlan(population, step, unit);
 }
