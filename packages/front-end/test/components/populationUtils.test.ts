@@ -14,13 +14,13 @@ import {
   describePopulationStep,
   getPopulationMemberCounts,
   getPopulationPreviewConfig,
-  getPopulationPreviewKind,
   type FactTableSourceDraft,
   keepSupportedIdTypes,
   toFactTableStep,
   toFormValues,
 } from "@/components/Populations/populationUtils";
 import { readFactTablePopulationSize } from "@/components/Populations/populationSizeEstimate";
+import { getPopulationPreviewPlan } from "@/components/Populations/sources/populationPreview";
 
 function column(
   name: string,
@@ -489,30 +489,61 @@ describe("keepSupportedIdTypes", () => {
   });
 });
 
-describe("getPopulationPreviewKind", () => {
-  it("shows a Fact Table Population's daily chart beside its total", () => {
-    expect(getPopulationPreviewKind(step("ftb_events"))).toBe(
-      "membersPerDayAndTotal",
+describe("getPopulationPreviewPlan", () => {
+  const DAILY = [
+    { dimensionType: "date", column: "date", dateGranularity: "day" },
+  ];
+
+  it("previews a Fact Table Population per day, with a second query for its total", () => {
+    const plan = getPopulationPreviewPlan(
+      { datasource: "ds_main", steps: [step("ftb_events")] },
+      "user_id",
     );
+    expect(plan?.previewConfig.dimensions).toEqual(DAILY);
+    expect(plan?.sizeConfig?.dimensions).toEqual([]);
+    expect(plan?.sizeConfig?.dataset).toEqual(plan?.previewConfig.dataset);
+    expect(plan?.sizeConfig?.dateRange).toEqual(plan?.previewConfig.dateRange);
   });
 
-  it("shows the total alone when a threshold would apply per day in a chart", () => {
-    expect(
-      getPopulationPreviewKind({
-        ...step("ftb_events"),
-        aggregateFilter: ">=3",
-        aggregateFilterColumn: "$$count",
-      }),
-    ).toBe("totalOnly");
+  it("previews a threshold as the total alone, in one query", () => {
+    const plan = getPopulationPreviewPlan(
+      {
+        datasource: "ds_main",
+        steps: [
+          {
+            ...step("ftb_events"),
+            aggregateFilter: ">=3",
+            aggregateFilterColumn: "$$count",
+          },
+        ],
+      },
+      "user_id",
+    );
+    expect(plan?.previewConfig.dimensions).toEqual([]);
+    expect(plan?.sizeConfig).toBeNull();
   });
 
-  it("shows new members per day for an experiment Population", () => {
+  it("previews an experiment Population per day, with no second query", () => {
+    const plan = getPopulationPreviewPlan(
+      {
+        datasource: "ds_main",
+        steps: [
+          {
+            source: { type: "experimentExposure", experimentId: "exp_1" },
+            phase: 0,
+          },
+        ],
+      },
+      "user_id",
+    );
+    expect(plan?.previewConfig.dimensions).toEqual(DAILY);
+    expect(plan?.sizeConfig).toBeNull();
+  });
+
+  it("has no plan until the definition has its step", () => {
     expect(
-      getPopulationPreviewKind({
-        source: { type: "experimentExposure", experimentId: "exp_1" },
-        phase: 0,
-      }),
-    ).toBe("newMembersPerDay");
+      getPopulationPreviewPlan({ datasource: "ds_main", steps: [] }, "user_id"),
+    ).toBeNull();
   });
 });
 

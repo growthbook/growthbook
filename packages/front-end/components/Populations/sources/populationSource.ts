@@ -1,9 +1,13 @@
-import type { ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 import type { PopulationStepWithSource } from "shared/populations";
 import type {
+  ApiPopulation,
   ExperimentExposurePopulationStep,
   FactTablePopulationStep,
+  PopulationExplorationConfig,
+  ProductAnalyticsExploration,
 } from "shared/validators";
+import type { PopulationSizeEstimate } from "@/components/Populations/populationSizeEstimate";
 
 export type CompletePopulationStep =
   | FactTablePopulationStep
@@ -45,4 +49,24 @@ export type PopulationSourceContext = {
   projects: string[];
   /** Called when another fact table or experiment is chosen. */
   onSupportedIdTypesChange: (supportedIdTypes: string[]) => void;
+};
+
+export type PreviewedPopulation = Pick<ApiPopulation, "datasource" | "steps">;
+
+export type PopulationPreviewResultProps = {
+  /** The result of the plan's `previewConfig`. */
+  exploration: ProductAnalyticsExploration;
+  /** The result of the plan's `sizeConfig`; not calculated when it has none. */
+  size: PopulationSizeEstimate;
+};
+
+// How one Population is previewed: what to query and how to show the result.
+export type PopulationPreviewPlan = {
+  /** The query the preview runs and refreshes. */
+  previewConfig: PopulationExplorationConfig;
+  /** A second query for the total, when the preview's result can't give it. */
+  sizeConfig: PopulationExplorationConfig | null;
+  /** The Fact Table whose columns name the units, when the source has one. */
+  unitNamesFactTableId: string | null;
+  Result: ComponentType<PopulationPreviewResultProps>;
 };

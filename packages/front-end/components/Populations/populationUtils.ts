@@ -149,28 +149,7 @@ function describeFactTableStep(
   );
 }
 
-export type PopulationPreviewKind =
-  | "newMembersPerDay"
-  | "membersPerDayAndTotal"
-  | "totalOnly";
-
-function hasThreshold(step: Pick<FactTablePopulationStep, "aggregateFilter">) {
-  return (step.aggregateFilter ?? "") !== "";
-}
-
-// A threshold per day picks different people from an import's.
-export function getPopulationPreviewKind(
-  step: ApiPopulation["steps"][number] | PopulationStep,
-): PopulationPreviewKind {
-  if (hasPopulationSourceType(step, "experimentExposure")) {
-    return "newMembersPerDay";
-  }
-  if (hasPopulationSourceType(step, "factTable")) {
-    return hasThreshold(step) ? "totalOnly" : "membersPerDayAndTotal";
-  }
-  throw new Error("Unknown Population source type");
-}
-
+// The daily member counts query for a Population
 export function getPopulationPreviewConfig(
   population: Pick<ApiPopulation, "datasource" | "steps">,
   unit: string,
