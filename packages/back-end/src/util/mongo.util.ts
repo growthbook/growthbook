@@ -8,6 +8,7 @@ import type {
 } from "mongodb";
 import type { Document as MongooseDocument } from "mongoose";
 import mongoose from "mongoose";
+import { logger } from "./logger";
 import { promiseAllChunks } from "./promise";
 
 /**
@@ -175,6 +176,28 @@ export async function getMaxDocumentSizeBytes(): Promise<number | null> {
     return maxDocumentSize;
   } catch {
     return null;
+  }
+}
+
+// The next driver upgrade refuses servers below this wire version (MongoDB 4.4)
+const NEXT_MIN_WIRE_VERSION = 9;
+
+let outdatedMongoVersion: string | null = null;
+export const getOutdatedMongoVersion = () => outdatedMongoVersion;
+
+export async function checkMongoVersion(): Promise<void> {
+  try {
+    const db = mongoose.connection.db;
+    // isMaster rather than hello, which servers this old may lack
+    const { maxWireVersion } = await db.command({ isMaster: 1 });
+    if (maxWireVersion >= NEXT_MIN_WIRE_VERSION) return;
+    const buildInfo = await db.command({ buildInfo: 1 }).catch(() => null);
+    outdatedMongoVersion = buildInfo?.version || "unknown";
+    logger.warn(
+      `Your MongoDB version (${outdatedMongoVersion}) won't work with an upcoming GrowthBook release, which requires MongoDB 4.4 or later (AWS DocumentDB 5.0 or later).`,
+    );
+  } catch (e) {
+    logger.warn(e, "Failed to check the MongoDB version");
   }
 }
 

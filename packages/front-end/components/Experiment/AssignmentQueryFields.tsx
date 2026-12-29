@@ -19,6 +19,7 @@ import {
   getExposureQueriesInScope,
   getGroupedIdentifierTypeOptions,
   getIdentifierTypeForHashAttribute,
+  hasAssignmentQueries,
   isExposureQueryUnavailable,
   isIdentifierUndeclared,
   SavedAssignmentSelection,
@@ -289,7 +290,7 @@ export function useAssignmentQuerySelection({
     identifierUndeclared,
     unavailable,
     holdoutProjects,
-    hasExposureQueries: !!datasource?.settings?.queries?.exposure?.length,
+    hasExposureQueries: !!datasource && hasAssignmentQueries(datasource),
     setExposureQueryId: selectExposureQueryId,
     changeIdentifierType,
   };

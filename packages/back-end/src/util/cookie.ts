@@ -69,6 +69,12 @@ export const IdTokenCookie = new Cookie("AUTH_ID_TOKEN", minutes(15));
 
 // Per-browser key that OAuth state/PKCE values derive from, so no per-flow storage is needed
 export const AuthSecretCookie = new Cookie("AUTH_SECRET", days(365));
+// Kept through logout: browsers that signed in with a password get their own retry counter
+export const PasswordDeviceCookie = new Cookie(
+  "AUTH_PASSWORD_DEVICE",
+  days(365),
+  "/auth",
+);
 // Hint that this browser was recently sent to an enterprise IdP, for the confirm prompt
 export const PendingSSOConnectionCookie = new Cookie(
   "AUTH_PENDING_SSO",
