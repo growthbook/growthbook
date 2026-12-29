@@ -433,25 +433,6 @@ describe("Holdout phase keys", () => {
     expect(keys[0]).toBe("ph_holdout");
     expect(keys[1]).toMatch(/^ph_/);
     expect(keys[1]).not.toBe("ph_holdout");
-
-    // Analysis queries still filter on the key the held-out people were tracked with.
-    const { getSnapshotSettings } = await import(
-      "back-end/src/services/experiments"
-    );
-    const analysis = await getExperimentById(context, EXP_ID);
-    if (!analysis) throw new Error("Experiment not found");
-    const settings = getSnapshotSettings({
-      experiment: analysis,
-      phaseIndex: 1,
-      dimension: null,
-      regressionAdjustmentEnabled: false,
-      orgPriorSettings: undefined,
-      settingsForSnapshotMetrics: [],
-      metricMap: new Map(),
-      factTableMap: new Map(),
-      metricGroups: [],
-    });
-    expect(settings.phase?.key).toBe("ph_holdout");
   });
 
   it("restores the analysis phase when the holdout write fails", async () => {

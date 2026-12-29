@@ -106,6 +106,7 @@ import {
   getResultsDateEnd,
   overridesPrecomputedSqlDimensions,
   getPhaseCustomFieldsKey,
+  getPhaseKeyForQuery,
   getPhaseTrackingKey,
 } from "shared/experiments";
 import { getValidDate, hoursBetween, resolveScheduledStop } from "shared/dates";
@@ -1001,6 +1002,10 @@ export function getSnapshotSettings({
         }
       : undefined;
 
+  const phaseKey = getPhaseKeyForQuery(
+    getPhaseTrackingKey(experiment, phaseIndex),
+    exposureQuery?.query,
+  );
   return {
     activationMetric: experiment.activationMetric || null,
     attributionModel: experiment.attributionModel || "firstExposure",
@@ -1016,9 +1021,7 @@ export function getSnapshotSettings({
     // Only when set, so settings stay comparable with older snapshots.
     phase: {
       index: phaseIndex + "",
-      ...(getPhaseTrackingKey(experiment, phaseIndex) && {
-        key: getPhaseTrackingKey(experiment, phaseIndex),
-      }),
+      ...(phaseKey && { key: phaseKey }),
       ...(getPhaseCustomFieldsKey(phase.customFields) && {
         customFields: phase.customFields,
       }),

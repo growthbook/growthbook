@@ -510,12 +510,7 @@ export default function AnalysisSettingsSummary({
       experimentId: dimensionless.settings.experimentId,
       startDate: dimensionless.settings.startDate,
       phase: dimensionless.settings.phase,
-      phaseKey: getPhaseKeyForQuery(
-        dimensionless.settings.phase?.key,
-        datasourceSettings?.queries?.exposure?.find(
-          (e) => e.id === baselineExposureQueryId,
-        )?.query,
-      ),
+      phaseKey: dimensionless.settings.phase?.key,
     };
     const reasons = getIncrementalFullRefreshReasons(
       currentComparable,

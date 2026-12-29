@@ -22,6 +22,7 @@ import {
   getFactMetricFactTableIds,
   parseDimensionId,
   getPhaseCustomFieldsKey,
+  getPhaseKeyForQuery,
   getPhaseTrackingKey,
 } from "shared/experiments";
 import {
@@ -774,12 +775,18 @@ export function getReportSnapshotSettings({
     : [];
 
   const phase = report.experimentMetadata.phases?.[phaseIndex];
-  const phaseKey = getPhaseTrackingKey(
-    {
-      type: report.experimentMetadata.type,
-      phases: getReportPhaseKeys(report.experimentMetadata.phases, experiment),
-    },
-    phaseIndex,
+  const phaseKey = getPhaseKeyForQuery(
+    getPhaseTrackingKey(
+      {
+        type: report.experimentMetadata.type,
+        phases: getReportPhaseKeys(
+          report.experimentMetadata.phases,
+          experiment,
+        ),
+      },
+      phaseIndex,
+    ),
+    exposureQuery?.query,
   );
   return {
     activationMetric:

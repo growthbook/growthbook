@@ -199,20 +199,17 @@ describe("getResultsOutdatedReasons", () => {
     expect(reasons(overrides)).toEqual([expected]);
   });
 
-  it("compares phase keys only when the assignment query uses them", () => {
-    const keyed = {
-      experiment: experiment({
-        phases: [
-          {
-            dateStarted: START.toISOString(),
-            dateEnded: END.toISOString(),
-            variations: [],
-            key: "ph_b",
-          },
-        ],
-      }),
-      snapshot: snapshot({ phase: { index: "0", key: "ph_a" } }),
-    };
+  it("compares the key the snapshot ran with to the key the assignment query uses now", () => {
+    const experimentWithKey = experiment({
+      phases: [
+        {
+          dateStarted: START.toISOString(),
+          dateEnded: END.toISOString(),
+          variations: [],
+          key: "ph_b",
+        },
+      ],
+    });
     const query = (sql: string) => [
       {
         id: "user_exposure",
@@ -221,15 +218,37 @@ describe("getResultsOutdatedReasons", () => {
         query: sql,
       },
     ];
+    const usesKey = query("SELECT * FROM viewed WHERE k = '{{phase.key}}'");
+    const ignoresKey = query("SELECT * FROM viewed");
+    const ranWith = (key?: string) =>
+      snapshot({ phase: { index: "0", ...(key && { key }) } });
+
     expect(
-      reasons({ ...keyed, exposureQueries: query("SELECT * FROM viewed") }),
+      reasons({
+        experiment: experimentWithKey,
+        snapshot: ranWith(),
+        exposureQueries: ignoresKey,
+      }),
     ).toEqual([]);
     expect(
       reasons({
-        ...keyed,
-        exposureQueries: query(
-          "SELECT * FROM viewed WHERE k = '{{phase.key}}'",
-        ),
+        experiment: experimentWithKey,
+        snapshot: ranWith("ph_b"),
+        exposureQueries: usesKey,
+      }),
+    ).toEqual([]);
+    expect(
+      reasons({
+        experiment: experimentWithKey,
+        snapshot: ranWith(),
+        exposureQueries: usesKey,
+      }),
+    ).toEqual(["phase_key"]);
+    expect(
+      reasons({
+        experiment: experimentWithKey,
+        snapshot: ranWith("ph_b"),
+        exposureQueries: ignoresKey,
       }),
     ).toEqual(["phase_key"]);
   });

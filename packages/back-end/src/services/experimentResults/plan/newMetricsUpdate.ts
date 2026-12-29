@@ -1,5 +1,4 @@
 import isEqual from "lodash/isEqual";
-import omit from "lodash/omit";
 import omitBy from "lodash/omitBy";
 import {
   getDefinitionMetricId,
@@ -439,14 +438,8 @@ export function getChangedCopiedResultsSettings(
   parent: Pick<ExperimentSnapshotInterface, "settings" | "runnerKind">,
   planned: ExperimentSnapshotSettings,
 ): string[] {
-  // Phase keys are read-only, and older snapshots have none.
   const comparable = (settings: ExperimentSnapshotSettings) =>
-    omitBy(
-      JSON.parse(
-        JSON.stringify({ ...settings, phase: omit(settings.phase, "key") }),
-      ),
-      isEmptySetting,
-    );
+    omitBy(JSON.parse(JSON.stringify(settings)), isEmptySetting);
   const before = comparable(parent.settings);
   const after = comparable(planned);
   const onResultsPipeline = (parent.runnerKind ?? "results") === "results";

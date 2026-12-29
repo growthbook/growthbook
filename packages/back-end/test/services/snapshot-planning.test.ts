@@ -284,6 +284,22 @@ function makeDatasource(
   } as unknown as DataSourceInterface;
 }
 
+function usingPhaseKey(datasource: DataSourceInterface): DataSourceInterface {
+  return {
+    ...datasource,
+    settings: {
+      ...datasource.settings,
+      queries: {
+        ...datasource.settings.queries,
+        exposure: (datasource.settings.queries?.exposure ?? []).map((q) => ({
+          ...q,
+          query: `${q.query} WHERE phase_key = '{{phase.key}}'`,
+        })),
+      },
+    },
+  };
+}
+
 function makeExperiment(
   overrides: Partial<ExperimentInterface> = {},
 ): ExperimentInterface {
@@ -655,6 +671,41 @@ describe("snapshot planning", () => {
     ).toMatchObject({ type: "lookback", windowUnit: "hours", windowValue: 6 });
   });
 
+  it("stores the phase key only when the assignment query uses it", () => {
+    const { datasource, factTableMap, metricMap, settingsForSnapshotMetrics } =
+      makeJoinabilityFixture();
+    const phase = (key: string) => ({
+      dateStarted: new Date("2025-01-01T00:00:00.000Z"),
+      variationWeights: [0.5, 0.5],
+      key,
+    });
+    const experiment = makeExperiment({
+      type: "holdout",
+      exposureQueryId: "exposure_user",
+      metricOverrides: [],
+      phases: [
+        phase("ph_holdout"),
+        phase("ph_analysis"),
+      ] as ExperimentInterface["phases"],
+    });
+    const phaseKeyWith = (source: DataSourceInterface) =>
+      getSnapshotSettings({
+        experiment,
+        phaseIndex: 1,
+        dimension: null,
+        regressionAdjustmentEnabled: false,
+        orgPriorSettings: undefined,
+        settingsForSnapshotMetrics,
+        metricMap,
+        factTableMap,
+        metricGroups: [],
+        datasource: source,
+      }).phase?.key;
+
+    expect(phaseKeyWith(datasource)).toBeUndefined();
+    expect(phaseKeyWith(usingPhaseKey(datasource))).toBe("ph_holdout");
+  });
+
   // Sizing it from the end date instead is a fix that changes results for
   // orgs without a lag, so it ships separately.
   it("still sizes a stopped holdout's analysis window from now", () => {
@@ -878,7 +929,7 @@ describe("snapshot planning", () => {
       metricMap,
       factTableMap,
       metricGroups: [],
-      datasource,
+      datasource: usingPhaseKey(datasource),
     });
 
     expect(snapshotSettings.phase?.key).toBe("ph_holdout");
@@ -930,7 +981,7 @@ describe("snapshot planning", () => {
       metricMap,
       factTableMap,
       metricGroups: [],
-      datasource,
+      datasource: usingPhaseKey(datasource),
       experiment,
     });
 

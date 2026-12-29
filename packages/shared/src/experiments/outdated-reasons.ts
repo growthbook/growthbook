@@ -441,7 +441,7 @@ export function getResultsOutdatedReasons({
   )?.query;
   if (
     getPhaseKeyForQuery(getPhaseTrackingKey(exp, phase), exposureQuerySql) !==
-    getPhaseKeyForQuery(snapshotSettings.phase?.key, exposureQuerySql)
+    (snapshotSettings.phase?.key ?? "")
   ) {
     reasons.push("phase_key");
   }
