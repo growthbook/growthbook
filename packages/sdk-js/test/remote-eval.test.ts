@@ -292,6 +292,42 @@ describe("remote-eval", () => {
     },
   );
 
+  it("doesn't fire network requests before loadFeatures is called", async () => {
+    await clearCache();
+    const [f, cleanup] = mockApi(sdkPayload);
+
+    const growthbook = new GrowthBook({
+      apiHost: "https://fakeapi.sample.io",
+      clientKey: "qwerty1234",
+      remoteEval: true,
+      cacheKeyAttributes: ["uid"],
+    });
+
+    expect(f.mock.calls.length).toEqual(0);
+
+    growthbook.setAttributes({ uid: "5" });
+    await sleep(10);
+    expect(f.mock.calls.length).toEqual(0);
+
+    growthbook.setForcedFeatures(new Map([["bar", "something else"]]));
+    await sleep(10);
+    expect(f.mock.calls.length).toEqual(0);
+
+    growthbook.setForcedVariations({ exp1: 0 });
+    await sleep(10);
+    expect(f.mock.calls.length).toEqual(0);
+
+    growthbook.setURL("https://www.page.io/page2");
+    await sleep(10);
+    expect(f.mock.calls.length).toEqual(0);
+
+    await growthbook.loadFeatures();
+    expect(f.mock.calls.length).toEqual(1);
+
+    growthbook.destroy();
+    cleanup();
+  });
+
   it("requests again only when a cache key dependency changes", async () => {
     useFrozenClock();
     await clearCache();
@@ -381,7 +417,7 @@ describe("remote-eval", () => {
   it("returns remotely evaluated values and local overrides", async () => {
     useFrozenClock();
     await clearCache();
-    const [, cleanup] = mockApi(sdkPayload, false, 0);
+    const [f, cleanup] = mockApi(sdkPayload, false, 0);
     const growthbook = new GrowthBook({
       apiHost: "https://fakeapi.sample.io",
       clientKey: "qwerty1234",
@@ -393,6 +429,7 @@ describe("remote-eval", () => {
 
     try {
       await growthbook.loadFeatures();
+      expect(f).toHaveBeenCalledTimes(1);
       expect(value("foo")).toEqual("initial");
       expect(value("bar")).toEqual("initial");
 
@@ -419,42 +456,6 @@ describe("remote-eval", () => {
       cleanup();
       await clearCache();
     }
-  });
-
-  it("doesn't fire network requests before loadFeatures is called", async () => {
-    await clearCache();
-    const [f, cleanup] = mockApi(sdkPayload);
-
-    const growthbook = new GrowthBook({
-      apiHost: "https://fakeapi.sample.io",
-      clientKey: "qwerty1234",
-      remoteEval: true,
-      cacheKeyAttributes: ["uid"],
-    });
-
-    expect(f.mock.calls.length).toEqual(0);
-
-    growthbook.setAttributes({ uid: "5" });
-    await sleep(10);
-    expect(f.mock.calls.length).toEqual(0);
-
-    growthbook.setForcedFeatures(new Map([["bar", "something else"]]));
-    await sleep(10);
-    expect(f.mock.calls.length).toEqual(0);
-
-    growthbook.setForcedVariations({ exp1: 0 });
-    await sleep(10);
-    expect(f.mock.calls.length).toEqual(0);
-
-    growthbook.setURL("https://www.page.io/page2");
-    await sleep(10);
-    expect(f.mock.calls.length).toEqual(0);
-
-    await growthbook.loadFeatures();
-    expect(f.mock.calls.length).toEqual(1);
-
-    growthbook.destroy();
-    cleanup();
   });
 
   it("triggers remote evaluation based on SSE", async () => {
