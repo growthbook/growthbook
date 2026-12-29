@@ -13,6 +13,10 @@ vi.mock("@/services/DefinitionsContext", () => ({
 
 vi.mock("@/hooks/useOrgSettings");
 
+vi.mock("@/hooks/useSDKConnections", () => ({
+  default: vi.fn(() => ({ data: { connections: [] } })),
+}));
+
 describe("ConditionInput", () => {
   const mockOnChange = vi.fn();
 
@@ -323,5 +327,248 @@ describe("ConditionInput", () => {
       expect(screen.getByText("Type:")).toBeInTheDocument();
       expect(screen.getByText("Identifier")).toBeInTheDocument();
     });
+  });
+
+  it("supports multi-value includes any/none filters and case-insensitivity on string[] attributes", async () => {
+    vi.mocked(useOrgSettings).mockReturnValue({
+      attributeSchema: [
+        {
+          property: "tags",
+          datatype: "string[]",
+          archived: false,
+          projects: [],
+        },
+      ],
+    });
+
+    render(
+      <RadixTheme>
+        <TooltipProvider>
+          <ConditionInput
+            defaultValue="{}"
+            onChange={mockOnChange}
+            project=""
+          />
+        </TooltipProvider>
+      </RadixTheme>,
+    );
+
+    fireEvent.click(await screen.findByText("Add attribute targeting"));
+    await waitFor(() => {
+      expect(screen.getByText("INCLUDE")).toBeInTheDocument();
+    });
+
+    // Adding an array attribute first should seed $includes rather than $eq
+    await waitFor(() => {
+      const lastCall =
+        mockOnChange.mock.calls[mockOnChange.mock.calls.length - 1];
+      expect(JSON.parse(lastCall[0])).toEqual({
+        tags: { $elemMatch: { $eq: "" } },
+      });
+    });
+
+    const comboboxes = screen.getAllByRole("combobox");
+    fireEvent.focus(comboboxes[1]);
+    fireEvent.keyDown(comboboxes[1], { key: "ArrowDown", code: "ArrowDown" });
+    fireEvent.click(
+      await screen.findByRole("option", { name: "includes any of" }),
+    );
+
+    const arrayInput = screen.getAllByRole("combobox")[2];
+    fireEvent.change(arrayInput, { target: { value: "value_1" } });
+    fireEvent.keyDown(arrayInput, { key: "Enter", code: "Enter" });
+    fireEvent.change(arrayInput, { target: { value: "value_2" } });
+    fireEvent.keyDown(arrayInput, { key: "Enter", code: "Enter" });
+
+    await waitFor(() => {
+      const lastCall =
+        mockOnChange.mock.calls[mockOnChange.mock.calls.length - 1];
+      expect(JSON.parse(lastCall[0])).toEqual({
+        tags: { $in: ["value_1", "value_2"] },
+      });
+    });
+
+    // Toggle case-insensitive on ($ini)
+    fireEvent.click(
+      screen.getByRole("button", { name: "Case insensitive: OFF" }),
+    );
+    await waitFor(() => {
+      const lastCall =
+        mockOnChange.mock.calls[mockOnChange.mock.calls.length - 1];
+      expect(JSON.parse(lastCall[0])).toEqual({
+        tags: { $ini: ["value_1", "value_2"] },
+      });
+    });
+
+    // Switch to includes none of while preserving case-insensitivity ($nini)
+    fireEvent.focus(comboboxes[1]);
+    fireEvent.keyDown(comboboxes[1], { key: "ArrowDown", code: "ArrowDown" });
+    fireEvent.click(
+      await screen.findByRole("option", { name: "includes none of" }),
+    );
+    await waitFor(() => {
+      const lastCall =
+        mockOnChange.mock.calls[mockOnChange.mock.calls.length - 1];
+      expect(JSON.parse(lastCall[0])).toEqual({
+        tags: { $nini: ["value_1", "value_2"] },
+      });
+    });
+
+    // Toggle case-insensitive off ($nin)
+    fireEvent.click(
+      screen.getByRole("button", { name: "Case insensitive: ON" }),
+    );
+    await waitFor(() => {
+      const lastCall =
+        mockOnChange.mock.calls[mockOnChange.mock.calls.length - 1];
+      expect(JSON.parse(lastCall[0])).toEqual({
+        tags: { $nin: ["value_1", "value_2"] },
+      });
+    });
+  });
+
+  it("coerces multi-value filters to numbers on number[] and hides case-insensitive toggle", async () => {
+    vi.mocked(useOrgSettings).mockReturnValue({
+      attributeSchema: [
+        {
+          property: "scores",
+          datatype: "number[]",
+          archived: false,
+          projects: [],
+        },
+      ],
+    });
+
+    render(
+      <RadixTheme>
+        <TooltipProvider>
+          <ConditionInput
+            defaultValue="{}"
+            onChange={mockOnChange}
+            project=""
+          />
+        </TooltipProvider>
+      </RadixTheme>,
+    );
+
+    fireEvent.click(await screen.findByText("Add attribute targeting"));
+    await waitFor(() => {
+      expect(screen.getByText("INCLUDE")).toBeInTheDocument();
+    });
+
+    const comboboxes = screen.getAllByRole("combobox");
+    fireEvent.focus(comboboxes[1]);
+    fireEvent.keyDown(comboboxes[1], { key: "ArrowDown", code: "ArrowDown" });
+    fireEvent.click(
+      await screen.findByRole("option", { name: "includes any of" }),
+    );
+
+    expect(
+      screen.queryByRole("button", { name: /Case insensitive/ }),
+    ).not.toBeInTheDocument();
+
+    const arrayInput = screen.getAllByRole("combobox")[2];
+    fireEvent.change(arrayInput, { target: { value: "10" } });
+    fireEvent.keyDown(arrayInput, { key: "Enter", code: "Enter" });
+    fireEvent.change(arrayInput, { target: { value: "25" } });
+    fireEvent.keyDown(arrayInput, { key: "Enter", code: "Enter" });
+
+    await waitFor(() => {
+      const lastCall =
+        mockOnChange.mock.calls[mockOnChange.mock.calls.length - 1];
+      expect(JSON.parse(lastCall[0])).toEqual({
+        scores: { $in: [10, 25] },
+      });
+    });
+  });
+
+  it("supports multi-value filters on secureString[] without case-insensitive toggle", async () => {
+    vi.mocked(useOrgSettings).mockReturnValue({
+      attributeSchema: [
+        {
+          property: "secret_tags",
+          datatype: "secureString[]",
+          archived: false,
+          projects: [],
+        },
+      ],
+    });
+
+    render(
+      <RadixTheme>
+        <TooltipProvider>
+          <ConditionInput
+            defaultValue="{}"
+            onChange={mockOnChange}
+            project=""
+          />
+        </TooltipProvider>
+      </RadixTheme>,
+    );
+
+    fireEvent.click(await screen.findByText("Add attribute targeting"));
+    await waitFor(() => {
+      expect(screen.getByText("INCLUDE")).toBeInTheDocument();
+    });
+
+    const comboboxes = screen.getAllByRole("combobox");
+    fireEvent.focus(comboboxes[1]);
+    fireEvent.keyDown(comboboxes[1], { key: "ArrowDown", code: "ArrowDown" });
+    fireEvent.click(
+      await screen.findByRole("option", { name: "includes any of" }),
+    );
+
+    expect(
+      screen.queryByRole("button", { name: /Case insensitive/ }),
+    ).not.toBeInTheDocument();
+
+    const arrayInput = screen.getAllByRole("combobox")[2];
+    fireEvent.change(arrayInput, { target: { value: "secret_a" } });
+    fireEvent.keyDown(arrayInput, { key: "Enter", code: "Enter" });
+    fireEvent.change(arrayInput, { target: { value: "secret_b" } });
+    fireEvent.keyDown(arrayInput, { key: "Enter", code: "Enter" });
+
+    await waitFor(() => {
+      const lastCall =
+        mockOnChange.mock.calls[mockOnChange.mock.calls.length - 1];
+      expect(JSON.parse(lastCall[0])).toEqual({
+        secret_tags: { $in: ["secret_a", "secret_b"] },
+      });
+    });
+  });
+
+  it("loads saved multi-value array conditions in simple mode with trimmed token values", async () => {
+    vi.mocked(useOrgSettings).mockReturnValue({
+      attributeSchema: [
+        {
+          property: "tags",
+          datatype: "string[]",
+          archived: false,
+          projects: [],
+        },
+      ],
+    });
+
+    render(
+      <RadixTheme>
+        <TooltipProvider>
+          <ConditionInput
+            defaultValue={JSON.stringify({
+              tags: { $in: ["value_1", "value_2"] },
+            })}
+            onChange={mockOnChange}
+            project=""
+          />
+        </TooltipProvider>
+      </RadixTheme>,
+    );
+
+    expect(await screen.findByText("includes any of")).toBeInTheDocument();
+    expect(
+      screen.getByText("value_1", { normalizer: (s) => s }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("value_2", { normalizer: (s) => s }),
+    ).toBeInTheDocument();
   });
 });

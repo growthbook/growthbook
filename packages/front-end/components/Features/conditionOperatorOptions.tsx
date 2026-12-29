@@ -139,7 +139,7 @@ const OP_NOT_EMPTY: OperatorOption = {
   shortLabel: "is not empty",
   value: "$notEmpty",
 };
-// Set operators for enum-constrained array attributes ($in/$nin worded for arrays)
+// Set operators for array attributes ($in/$nin worded for arrays)
 const OP_INCLUDES_ANY: OperatorOption = {
   label: "includes any of",
   shortLabel: "includes any of",
@@ -289,6 +289,8 @@ export function getConditionOperators(
     return [
       OP_INCLUDES,
       OP_NOT_INCLUDES,
+      OP_INCLUDES_ANY,
+      OP_INCLUDES_NONE,
       OP_EMPTY,
       OP_NOT_EMPTY,
       OP_EXISTS,

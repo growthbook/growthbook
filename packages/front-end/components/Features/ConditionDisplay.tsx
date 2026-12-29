@@ -31,11 +31,13 @@ export function operatorToText({
   isPrerequisite,
   hasMultipleSavedGroups,
   isSavedGroupField,
+  isArrayAttribute,
 }: {
   operator: string;
   isPrerequisite?: boolean;
   hasMultipleSavedGroups?: boolean;
   isSavedGroupField?: boolean;
+  isArrayAttribute?: boolean;
 }): string {
   switch (operator) {
     case "$eq":
@@ -69,13 +71,17 @@ export function operatorToText({
     case "$notExists":
       return isPrerequisite ? `is not live` : `is NULL`;
     case "$in":
-      return `is any of`;
+      return isArrayAttribute ? `includes any of` : `is any of`;
     case "$nin":
-      return `is none of`;
+      return isArrayAttribute ? `includes none of` : `is none of`;
     case "$ini":
-      return `is any of (case insensitive)`;
+      return isArrayAttribute
+        ? `includes any of (case insensitive)`
+        : `is any of (case insensitive)`;
     case "$nini":
-      return `is none of (case insensitive)`;
+      return isArrayAttribute
+        ? `includes none of (case insensitive)`
+        : `is none of (case insensitive)`;
     case "$inGroup":
       return `${isSavedGroupField ? "user " : ""}is in ${hasMultipleSavedGroups ? "all" : "the"} saved group${hasMultipleSavedGroups ? "s" : ""}`;
     case "$notInGroup":
@@ -260,6 +266,7 @@ function getConditionOrParts({
   conditions,
   savedGroups,
   attributeIds,
+  arrayAttributeIds,
   initialAnd = false,
   renderPrerequisite = false,
   keyPrefix = "",
@@ -269,6 +276,7 @@ function getConditionOrParts({
   conditions: ConditionWithParentId[][];
   savedGroups?: SavedGroupWithoutValues[];
   attributeIds: Set<string>;
+  arrayAttributeIds?: Set<string>;
   initialAnd?: boolean;
   renderPrerequisite?: boolean;
   keyPrefix?: string;
@@ -281,6 +289,7 @@ function getConditionOrParts({
       conditions: conditions[0],
       savedGroups,
       attributeIds,
+      arrayAttributeIds,
       initialAnd,
       renderPrerequisite,
       keyPrefix,
@@ -319,6 +328,7 @@ function getConditionOrParts({
       conditions: condGroup,
       savedGroups,
       attributeIds,
+      arrayAttributeIds,
       initialAnd: false,
       renderPrerequisite,
       keyPrefix: `${keyPrefix}or-${i}-`,
@@ -355,6 +365,7 @@ function getConditionParts({
   conditions,
   savedGroups,
   attributeIds,
+  arrayAttributeIds,
   initialAnd = false,
   renderPrerequisite = false,
   keyPrefix = "",
@@ -364,6 +375,7 @@ function getConditionParts({
   conditions: ConditionWithParentId[];
   savedGroups?: SavedGroupWithoutValues[];
   attributeIds: Set<string>;
+  arrayAttributeIds?: Set<string>;
   initialAnd?: boolean;
   renderPrerequisite?: boolean;
   keyPrefix?: string;
@@ -451,6 +463,8 @@ function getConditionParts({
             hasMultipleSavedGroups,
             isSavedGroupField:
               field === "$savedGroups" || field === "$notSavedGroups",
+            isArrayAttribute:
+              !renderPrerequisite && !!arrayAttributeIds?.has(field),
           })}
         </Text>
         {field === "$savedGroups" || field === "$notSavedGroups" ? (
@@ -511,6 +525,13 @@ export default function ConditionDisplay({
   const { savedGroups } = useDefinitions();
   const attributes = useAttributeMap();
   const attributeIds = useMemo(() => new Set(attributes.keys()), [attributes]);
+  const arrayAttributeIds = useMemo(
+    () =>
+      new Set(
+        [...attributes.values()].filter((a) => a.array).map((a) => a.attribute),
+      ),
+    [attributes],
+  );
 
   const parts: ReactNode[] = [];
   let partId = 0;
@@ -620,6 +641,7 @@ export default function ConditionDisplay({
       conditions: conds,
       savedGroups,
       attributeIds,
+      arrayAttributeIds,
       keyPrefix: `${partId++}-condition-`,
       initialAnd: prefixUsed,
       prefix: !prefixUsed ? prefix : undefined,
