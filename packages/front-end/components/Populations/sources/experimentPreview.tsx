@@ -1,4 +1,5 @@
 import { Box } from "@radix-ui/themes";
+import { date } from "shared/dates";
 import type { ExplorationDateRange } from "shared/validators";
 import DailyBarChart from "@/components/QueryPreview/DailyBarChart";
 import PreviewHeadline from "@/components/QueryPreview/PreviewHeadline";
@@ -26,14 +27,15 @@ function NewMembersPerDay({ exploration }: PopulationPreviewResultProps) {
     <>
       <Box minWidth="0">
         <Text as="div" color="text-mid">
-          Members
+          Total members
         </Text>
         <PreviewHeadline
           value={formatPreviewHeadline(chart.total)}
           title={chart.total.toLocaleString()}
         />
-        <Text size="sm" color="text-mid">
-          New members per day, by first exposure during the phase.
+        <Text as="div" size="sm" color="text-mid">
+          From {date(exploration.dateStart, "UTC")} to{" "}
+          {date(exploration.dateEnd, "UTC")}
         </Text>
       </Box>
       <DailyBarChart
@@ -42,8 +44,12 @@ function NewMembersPerDay({ exploration }: PopulationPreviewResultProps) {
         integerYAxis
         height={280}
       />
-      {chart.total === 0 && (
+      {chart.total === 0 ? (
         <Text color="text-mid">No members were exposed during this phase.</Text>
+      ) : (
+        <Text as="div" size="sm" color="text-mid">
+          New members per day, by first exposure during the phase.
+        </Text>
       )}
     </>
   );
