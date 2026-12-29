@@ -647,13 +647,7 @@ function Card({
                 )}
               </span>
               <CardValue status={status} valueType={valueType} />
-              {listed ? null : (
-                <Caret
-                  size={14}
-                  color="var(--gray-9)"
-                  className={styles.caret}
-                />
-              )}
+              <Caret size={14} color="var(--gray-9)" className={styles.caret} />
             </span>
           </button>
         }
