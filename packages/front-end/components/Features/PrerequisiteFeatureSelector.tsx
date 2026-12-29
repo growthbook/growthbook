@@ -1,7 +1,7 @@
 import React, { useMemo } from "react";
 import { FaRecycle } from "react-icons/fa";
 import clsx from "clsx";
-import { Box } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import SelectField, {
   GroupedValue,
   SingleValue,
@@ -14,6 +14,7 @@ import {
 } from "@/components/Features/FeatureOptionTooltip";
 import FeatureValueTypeDisplay from "@/components/Features/FeatureValueTypeDisplay";
 import {
+  OPTION_LABEL_MAX_WIDTH,
   OptionLabel,
   OptionProjectsLabel,
 } from "@/components/Features/OptionTooltipShell";
@@ -152,10 +153,32 @@ export default function PrerequisiteFeatureSelector({
               environments={environments}
               context={isSelectedValue ? "value" : "menu"}
             >
-              <OptionLabel
-                label={label}
-                style={{ opacity: meta?.disabled ? 0.5 : 1 }}
-              />
+              <Flex align="center" gap="2" minWidth="0">
+                <Box minWidth="0" maxWidth={`${OPTION_LABEL_MAX_WIDTH}px`}>
+                  <OptionLabel
+                    label={label}
+                    maxWidth="100%"
+                    style={{ opacity: meta?.disabled ? 0.5 : 1 }}
+                  />
+                </Box>
+                {showValueType && foundOption?.valueType && (
+                  <Box
+                    flexShrink={foundOption.configBackingKey ? "1" : "0"}
+                    minWidth="0"
+                    overflow="hidden"
+                    style={{ fontSize: 11 }}
+                  >
+                    <Text size="inherit" color="text-low">
+                      <FeatureValueTypeDisplay
+                        valueType={foundOption.valueType}
+                        configBackingKey={foundOption.configBackingKey}
+                        link={false}
+                        maxWidth={100}
+                      />
+                    </Text>
+                  </Box>
+                )}
+              </Flex>
             </FeatureOptionWithTooltip>
             <div
               style={{
@@ -167,16 +190,6 @@ export default function PrerequisiteFeatureSelector({
                 fontSize: 11,
               }}
             >
-              {showValueType && foundOption?.valueType && (
-                <Text size="inherit" color="text-mid">
-                  <FeatureValueTypeDisplay
-                    valueType={foundOption.valueType}
-                    configBackingKey={foundOption.configBackingKey}
-                    link={false}
-                    maxWidth={100}
-                  />
-                </Text>
-              )}
               <Box style={{ position: "relative", zIndex: 1000 }}>
                 <OptionProjectsLabel
                   names={projectName ? [projectName] : []}

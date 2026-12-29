@@ -36,6 +36,7 @@ import {
 import PrerequisiteFeatureSelector, {
   FeatureOptionMeta,
 } from "@/components/Features/PrerequisiteFeatureSelector";
+import PrerequisiteStatesRow from "@/components/Features/PrerequisiteStatesRow";
 import PrerequisiteAlerts from "@/components/Features/PrerequisiteAlerts";
 import {
   useBatchPrerequisiteStates,
@@ -209,13 +210,14 @@ export default function PrerequisiteInput({
     return [...new Set([...selectedIds, ...dropdownIds])];
   }, [value, featureNames, feature?.id]);
 
-  const { results: batchStates } = useBatchPrerequisiteStates({
-    baseFeatureId: targetFeatureId,
-    featureIds: featureIdsToFetch,
-    environments,
-    isExperiment: !hasTargetFeature,
-    enabled: featureIdsToFetch.length > 0 && environments.length > 0,
-  });
+  const { results: batchStates, loading: batchStatesLoading } =
+    useBatchPrerequisiteStates({
+      baseFeatureId: targetFeatureId,
+      featureIds: featureIdsToFetch,
+      environments,
+      isExperiment: !hasTargetFeature,
+      enabled: featureIdsToFetch.length > 0 && environments.length > 0,
+    });
 
   const featuresStates: Record<
     string,
@@ -904,6 +906,16 @@ export default function PrerequisiteInput({
                           {warningText}
                         </HelperText>
                       )}
+                    </Box>
+                  )}
+
+                  {parentFeature && environments.length > 1 && (
+                    <Box mt="2" mb="3">
+                      <PrerequisiteStatesRow
+                        prereqStates={prereqStates}
+                        environments={environments}
+                        loading={batchStatesLoading}
+                      />
                     </Box>
                   )}
 
