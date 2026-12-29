@@ -466,7 +466,7 @@ const TopNav: FC<{
             </>
           )}
           {renderOrganizationDropDown()}
-          {agentAvailable && (
+          {agentAvailable && pageAssistant?.label !== null && (
             <button
               type="button"
               onClick={toggleAgentPanel}

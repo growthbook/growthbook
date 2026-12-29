@@ -133,9 +133,9 @@ export default function PopulationPreview({
       <Heading as="h2" size="md" mb="0">
         Population Preview
       </Heading>
-      {!datasource ? (
+      {isDefinitionComplete && !datasource ? (
         <Callout status="error">The Data Source is unavailable.</Callout>
-      ) : !permissions.canRunMetricQueries(datasource) ? (
+      ) : datasource && !permissions.canRunMetricQueries(datasource) ? (
         <DisabledPreview description="Daily member counts for the last 7 days appear here">
           <PermissionBlocker>
             You don’t have permission to run queries on this Data Source.
@@ -148,23 +148,26 @@ export default function PopulationPreview({
           emptyDescription="Run the query to see daily member counts"
           incompleteDescription="Complete the definition to preview members"
           warehouseUnavailableText="The preview will be available when the warehouse is ready"
-          renderChart={({ exploration, submittedExploreState }) =>
-            step && hasPopulationSourceType(step, "experimentExposure") ? (
+          renderChart={({ exploration, submittedExploreState }) => {
+            // The result on screen is the submitted step's, which a Source change leaves behind.
+            const submittedStep =
+              submittedExploreState.dataset.type === "population"
+                ? getSinglePopulationStep(submittedExploreState.dataset)
+                : null;
+            return submittedStep &&
+              hasPopulationSourceType(submittedStep, "experimentExposure") ? (
               <NewMembersChart exploration={exploration} />
             ) : (
               <MembersChart
                 exploration={exploration}
                 hasAggregateFilter={
-                  submittedExploreState.dataset.type === "population" &&
-                  submittedExploreState.dataset.steps.some(
-                    (s) =>
-                      hasPopulationSourceType(s, "factTable") &&
-                      !!s.aggregateFilter,
-                  )
+                  !!submittedStep &&
+                  hasPopulationSourceType(submittedStep, "factTable") &&
+                  !!submittedStep.aggregateFilter
                 }
               />
-            )
-          }
+            );
+          }}
           controls={
             <PreviewUnitSelect
               units={population.userIdTypes}
