@@ -2436,7 +2436,7 @@ export default function ReviewScroll({
                 sheet={inline}
                 open={historyOpen}
                 setOpen={setHistoryOpen}
-                title="History"
+                title="Revision history"
                 tools={
                   <Switch
                     id="review-history-comments"
@@ -2448,10 +2448,10 @@ export default function ReviewScroll({
                 }
                 trigger={
                   <ActivityButton
-                    label="History"
+                    label="Revision history"
                     icon={<HistoryIcon />}
                     compact={inline}
-                    tooltip={inline ? undefined : "History"}
+                    tooltip={inline ? undefined : "Revision history"}
                   />
                 }
               >

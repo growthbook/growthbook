@@ -53,13 +53,21 @@ const shown = (
   valueType: FeatureValueType,
   before: FeatureRule | null,
   after: FeatureRule,
+  baseConfig?: string,
 ) =>
   render(
     <Theme>
       <RuleConflictSide
         base={before}
         rule={after}
-        feature={{ id: "f", valueType, defaultValue: "{}" } as FeatureInterface}
+        feature={
+          {
+            id: "f",
+            valueType,
+            defaultValue: "{}",
+            baseConfig,
+          } as FeatureInterface
+        }
         experiments={new Map()}
       />
     </Theme>,
@@ -175,6 +183,16 @@ describe("a rule's change", () => {
     expect(text).toContain("Contextual Banditcb_new");
     expect(text).not.toMatch(/schedule type/i);
     expect(text).not.toContain("unused");
+  });
+
+  it("names the value mode only where a rule can choose it", () => {
+    const full = force('{"a":1}');
+    const sparse = force('{"a":1}', { sparse: true });
+    expect(shown("json", null, sparse)).toContain("Value mode");
+    expect(shown("json", full, sparse)).toContain("Value mode");
+    // A Config flag merges every rule's value.
+    expect(shown("json", null, sparse, "base")).not.toContain("Value mode");
+    expect(shown("json", full, sparse, "base")).not.toContain("Value mode");
   });
 
   it("says when a new Safe Rollout is already decided", () => {

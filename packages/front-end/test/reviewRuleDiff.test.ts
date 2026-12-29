@@ -156,7 +156,7 @@ describe("reviewRows", () => {
         before: side([rule(["staging"])]),
         after: side([rule(["staging", "production"])]),
       },
-      false,
+      { valueType: "boolean" },
     );
     expect(rows[0].status).toBe("changed");
   });
@@ -167,8 +167,10 @@ describe("reviewRows", () => {
       before: side([valued('{"x":1}')]),
       after: side([valued('{"x": 1}')]),
     };
-    expect(reviewRows(sidesOf, false)[0].status).toBe("changed");
-    expect(reviewRows(sidesOf, true)[0].status).toBe("same");
+    expect(reviewRows(sidesOf, { valueType: "string" })[0].status).toBe(
+      "changed",
+    );
+    expect(reviewRows(sidesOf, { valueType: "json" })[0].status).toBe("same");
   });
 });
 
