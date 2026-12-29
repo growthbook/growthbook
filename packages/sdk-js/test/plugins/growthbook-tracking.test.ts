@@ -429,9 +429,9 @@ describe("growthbookTrackingPlugin", () => {
   });
 
   it.each([
-    ["with TextEncoder", TextEncoder],
-    ["without TextEncoder", undefined],
-  ])("limits keepalive by body bytes %s", async (_, encoder) => {
+    { label: "with TextEncoder", encoder: TextEncoder },
+    { label: "without TextEncoder", encoder: undefined },
+  ])("limits keepalive by body bytes $label", async ({ encoder }) => {
     Object.defineProperty(global, "TextEncoder", {
       configurable: true,
       value: encoder,
