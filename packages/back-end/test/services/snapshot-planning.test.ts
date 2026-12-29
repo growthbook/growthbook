@@ -915,7 +915,6 @@ describe("snapshot planning", () => {
         ],
       },
     };
-    // The experiment's first phase was deleted after the report was saved
     const experiment = makeExperiment({
       phases: [
         { ...phase("2026-02-01"), key: "ph_second" },

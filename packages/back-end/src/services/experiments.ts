@@ -5981,7 +5981,6 @@ function resolvePhaseVariationsForPayloadPhase({
   return existingPhaseVariations || experimentLevelVariationsForPhase;
 }
 
-/** Matches by key, else (deprecated) by start date, else by position if no phase moved. */
 export function matchStoredPhases(
   payloadPhases: { key?: string; dateStarted?: string }[],
   storedPhases: ExperimentPhase[],
@@ -6004,12 +6003,9 @@ export function matchStoredPhases(
           ),
         ),
   );
-  const nothingMoved =
-    payloadPhases.length >= storedPhases.length &&
-    byStart.every((s, i) => !s || s === storedPhases[i]);
   const stored = payloadPhases.map((p, i) => {
     if (p.key) return storedPhases.find((s) => s.key === p.key);
-    return byStart[i] ?? (nothingMoved ? take(storedPhases[i]) : undefined);
+    return byStart[i] ?? take(storedPhases[i]);
   });
   return {
     stored,

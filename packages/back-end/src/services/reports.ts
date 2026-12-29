@@ -604,7 +604,6 @@ export async function createReportSnapshot({
   return snapshot;
 }
 
-/** A report saved before phase keys takes each key from the experiment phase with the same start, then position. */
 function getReportPhaseKeys(
   reportPhases: ExperimentReportPhase[] | undefined,
   experiment: ExperimentInterface | null | undefined,

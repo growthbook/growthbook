@@ -234,6 +234,15 @@ describe("REST phase keys", () => {
       expect(await storedKeys()).toEqual(["ph_a", "ph_b"]);
     });
 
+    it("keeps a phase's key when a client without keys removes the last phase and edits a start date", async () => {
+      const res = await update([
+        { ...sent(undefined, "A", 5), customFields: { release_id: "r-1" } },
+      ]);
+
+      expect(res.status).toBe(200);
+      expect(await storedKeys()).toEqual(["ph_a"]);
+    });
+
     it("leaves the experiment unarchived when an archiving update sends a bad key", async () => {
       const res = await request(app)
         .post(`/api/v1/experiments/${EXP_ID}`)
