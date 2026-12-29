@@ -10,6 +10,15 @@ if (!globalThis.crypto) {
   globalThis.crypto = webcrypto as unknown as Crypto;
 }
 
+// SDK streams outlive individual clients and keep Jest workers alive.
+jest.mock("@growthbook/growthbook", () => {
+  const sdk = jest.requireActual<typeof import("@growthbook/growthbook")>(
+    "@growthbook/growthbook",
+  );
+  sdk.configureCache({ backgroundSync: false });
+  return sdk;
+});
+
 // Mock snowflake-sdk to prevent open handles from CustomGC
 jest.mock("snowflake-sdk", () => ({
   createConnection: jest.fn(),

@@ -1,5 +1,4 @@
 import mongoose from "mongoose";
-import { clearCache } from "@growthbook/growthbook";
 import {
   DEFAULT_DIMENSION_FINDINGS_SETTINGS,
   getPendingDimensionFindingsEntry,
@@ -12,7 +11,6 @@ import { SNAPSHOT_CANCELLED_ERROR } from "back-end/src/services/snapshotCancella
 import { ExperimentIncrementalRefreshExploratoryQueryRunner } from "back-end/src/queryRunners/ExperimentIncrementalRefreshExploratoryQueryRunner";
 import { encryptParams } from "back-end/src/services/datasource";
 import { queueDagTick, RUN_DAG_TICK } from "back-end/src/services/dagTicks";
-import { destroyGrowthBookClient } from "back-end/src/services/growthbook";
 import { getAgendaInstance } from "back-end/src/services/queueing";
 import { runDagTick, sweepDags } from "back-end/src/jobs/runDags";
 import { COLLECTION_NAME } from "back-end/src/models/DagModel";
@@ -51,11 +49,7 @@ beforeAll(async () => {
   });
   context = await getContextForAgendaJobByOrgId(organization);
 }, 60000);
-afterAll(async () => {
-  destroyGrowthBookClient();
-  await clearCache();
-  await disconnectTestMongo();
-});
+afterAll(disconnectTestMongo);
 
 function snapshotNode(
   id: string,
