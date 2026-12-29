@@ -1,6 +1,7 @@
 import {
   SAFE_JSON_FIELD_PATH,
   getRowFilterSQL,
+  InvalidColumnReferenceError,
   isValidRowFilterDateValue,
   normalizeRowFilterDateValue,
 } from "shared/experiments";
@@ -299,8 +300,47 @@ export function unwrapParens(sql: string): string {
   return sql.slice(1, -1);
 }
 
-// `standalone` is for one filter shown alone: no source comment, and no
-// parentheses that only keep it whole beside others.
+function getPreviewPredicate(
+  rowFilter: RowFilter,
+  factTable: FactTableDefinition,
+  showSourceComment: boolean,
+): string {
+  const escapeStringLiteral = (s: string) => s.replace(/'/g, "''");
+  try {
+    return (
+      getRowFilterSQL({
+        rowFilter,
+        factTable,
+        escapeStringLiteral,
+        stringMatch: createLikeStringMatchFn({
+          escapeStringLiteral,
+          emitEscapeClause: false,
+        }),
+        evalBoolean: (col, value) => `${col} IS ${value ? "TRUE" : "FALSE"}`,
+        jsonExtract: (col, path) => `${col}.${path}`,
+        showSourceComment,
+      }) ?? ""
+    );
+  } catch (error) {
+    if (!(error instanceof InvalidColumnReferenceError)) throw error;
+    const column = JSON.stringify(rowFilter.column ?? "")
+      .replaceAll("/*", "/ *")
+      .replaceAll("*/", "* /");
+    return `/* Invalid filter column ${column}. Choose another column for this filter. */`;
+  }
+}
+
+export function getPreviewPredicates(
+  rowFilters: RowFilter[] | undefined,
+  factTable: FactTableDefinition,
+  showSourceComment = false,
+): string[] {
+  const predicates = (rowFilters ?? []).map((filter) =>
+    getPreviewPredicate(filter, factTable, showSourceComment),
+  );
+  return [...new Set(predicates.filter(Boolean))];
+}
+
 export function getRowFilterDisplaySQL(
   rowFilter: RowFilter,
   factTable: FactTableDefinition | null,
@@ -315,20 +355,7 @@ export function getRowFilterDisplaySQL(
       .filter(Boolean)
       .join(" ");
   }
-  const escapeStringLiteral = (s: string) => s.replace(/'/g, "''");
-  const sql =
-    getRowFilterSQL({
-      rowFilter,
-      factTable,
-      escapeStringLiteral,
-      stringMatch: createLikeStringMatchFn({
-        escapeStringLiteral,
-        emitEscapeClause: false,
-      }),
-      evalBoolean: (col, value) => `${col} IS ${value ? "TRUE" : "FALSE"}`,
-      jsonExtract: (col, path) => `${col}.${path}`,
-      showSourceComment: !standalone,
-    }) ?? "";
+  const sql = getPreviewPredicate(rowFilter, factTable, !standalone);
   return standalone ? unwrapParens(sql) : sql;
 }
 

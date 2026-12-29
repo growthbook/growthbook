@@ -404,7 +404,6 @@ export function expandVirtualColumnsInSql(
   );
 }
 
-// Most dialects put the path in the SQL unescaped
 export const SAFE_JSON_FIELD_PATH =
   /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$/;
 
@@ -419,6 +418,8 @@ function getJsonFieldRef(
     ? { jsonColumn, path: path.join(".") }
     : null;
 }
+
+export class InvalidColumnReferenceError extends Error {}
 
 export function getColumnExpression(
   column: string,
@@ -447,11 +448,25 @@ export function getColumnExpression(
   const jsonField = getJsonFieldRef(column, factTable);
   if (jsonField) {
     const { jsonColumn, path } = jsonField;
+    // Metric queries compile Handlebars after SQL literal escaping.
+    if (path.includes("{{")) {
+      throw new InvalidColumnReferenceError(
+        "JSON field names cannot contain template expressions",
+      );
+    }
     return jsonExtract(
       alias ? `${alias}.${jsonColumn.column}` : jsonColumn.column,
       path,
       jsonColumn.jsonFields?.[path]?.datatype === "number",
     );
+  }
+
+  // A saved JSON path can outlive its column's JSON type.
+  if (
+    column.includes(".") &&
+    !column.split(".").every((part) => /^[A-Za-z_][A-Za-z0-9_$]*$/.test(part))
+  ) {
+    throw new InvalidColumnReferenceError("Invalid dotted column reference");
   }
 
   return alias ? `${alias}.${column}` : column;
