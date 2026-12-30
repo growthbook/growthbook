@@ -97,7 +97,7 @@ export function readFactTablePopulationSize(
   };
 }
 
-export function readExperimentPopulationSize(
+function readExperimentPopulationSize(
   previewExploration: SizeExploration | null,
 ): PopulationSizeEstimate {
   if (!previewExploration) return { type: "notCalculated" };

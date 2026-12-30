@@ -123,10 +123,10 @@ function SizeOfImport({
       {estimate.type === "estimated" ? (
         <EstimatedSize estimate={estimate} memberLimit={memberLimit} />
       ) : standInDateRange ? (
-        <SizeInDefaultDateRange
+        <SizeInStandInDateRange
           population={population}
           unit={unit}
-          defaultDateRange={standInDateRange}
+          standInDateRange={standInDateRange}
           chosenDays={formatDays(dateRange)}
           onCalculate={calculate}
         />
@@ -171,21 +171,21 @@ function SizeNotCalculated({ onCalculate }: { onCalculate: () => void }) {
   );
 }
 
-function SizeInDefaultDateRange({
+function SizeInStandInDateRange({
   population,
   unit,
-  defaultDateRange,
+  standInDateRange,
   chosenDays,
   onCalculate,
 }: Pick<SizedImport, "population" | "unit"> & {
-  defaultDateRange: ExplorationDateRange;
+  standInDateRange: ExplorationDateRange;
   chosenDays: string;
   onCalculate: () => void;
 }) {
   const { estimate, checkedCache } = useCachedPopulationSize(
     population,
     unit,
-    defaultDateRange,
+    standInDateRange,
   );
   if (!checkedCache) return null;
 
