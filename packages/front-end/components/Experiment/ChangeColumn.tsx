@@ -12,6 +12,7 @@ import {
 } from "@/services/metrics";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useDefinitions } from "@/services/DefinitionsContext";
+import Text from "@/ui/Text";
 import { SSRPolyfills } from "@/hooks/useSSRPolyfills";
 import { useResultPopover } from "./useResultPopover";
 
@@ -134,6 +135,11 @@ export default function ChangeColumn({
         <span className="expected">
           {formatter(expected, formatterOptions)}{" "}
         </span>
+      )}
+      {stats.uplift?.dist === "normal_mixture" && (
+        <Text as="div" size="sm" color="text-mid">
+          Adjusted estimate
+        </Text>
       )}
       {statsEngine === "frequentist" && showPlusMinus ? (
         <span className="plusminus font-weight-normal text-gray ml-1">

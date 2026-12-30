@@ -11,6 +11,7 @@ import {
   DifferenceType,
   RiskType,
   StatsEngine,
+  BayesianTestResult,
   MetricPowerResponseFromStatsEngine,
   RealizedSettings,
   SupplementalResults,
@@ -63,6 +64,7 @@ export interface SnapshotMetric {
     x: number;
     y: number;
   }[];
+  posteriorComponents?: BayesianTestResult["posteriorComponents"];
   chanceToWin?: number;
   errorMessage?: string;
   computeFailed?: boolean;
