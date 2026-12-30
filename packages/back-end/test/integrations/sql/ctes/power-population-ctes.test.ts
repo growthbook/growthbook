@@ -84,6 +84,28 @@ describe("getPowerPopulationCTEs", () => {
       expect(sql).toContain("'O''Brien'");
     });
 
+    it("fails for a filter that can no longer be applied", () => {
+      expect(() =>
+        buildSql({
+          rowFilters: [{ operator: "=", column: "deleted", values: ["x"] }],
+        }),
+      ).toThrow(
+        'This population\'s filters can no longer be applied. Filter 1: unknown column "deleted".',
+      );
+    });
+
+    it("runs a SQL filter only when the caller vouches for it", () => {
+      const rowFilters = [
+        { operator: "sql_expr" as const, values: ["amount > 10"] },
+      ];
+      expect(() => buildSql({ rowFilters, populationId: "pop_1" })).toThrow(
+        "SQL expressions are not allowed here",
+      );
+      expect(buildSql({ rowFilters, rowFiltersMayUseSql: true })).toMatch(
+        /\) ft\s+WHERE \(?amount > 10/,
+      );
+    });
+
     it("feeds the units CTE from the timestamp column", () => {
       const sql = buildSql({});
       expect(sql).toMatch(/__experimentUnits AS \(\s+SELECT\s+user_id/);
@@ -123,6 +145,16 @@ describe("getPowerPopulationCTEs", () => {
     it("escapes the tracking key", () => {
       const sql = buildSql({ ...settings, trackingKey: "it's" }, exposureQuery);
       expect(sql).toContain("e.exp_key = 'it''s'");
+    });
+
+    it("escapes the tracking key once inside the assignment query", () => {
+      const filtered = {
+        ...exposureQuery,
+        query:
+          "SELECT * FROM exposures WHERE a = '{{experimentId}}' OR b = {{sqlstring experimentId}}",
+      };
+      const sql = buildSql({ ...settings, trackingKey: "it's" }, filtered);
+      expect(sql).toContain("a = 'it''s' OR b = 'it''s'");
     });
 
     it("falls back to the canonical column names without a mapping", () => {

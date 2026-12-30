@@ -228,4 +228,7 @@ export type PopulationDataQuerySettings = Pick<
   | "rowFilters"
   | "trackingKey"
   | "populationId"
->;
+> & {
+  // Never stored: set by the code that read the filters from a saved Population
+  rowFiltersMayUseSql?: boolean;
+};

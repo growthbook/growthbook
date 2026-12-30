@@ -8,7 +8,12 @@ import {
   findExperimentExposureQuery,
   resolveAnalysisIdentifierType,
 } from "shared/util";
+import { DataSourceInterface } from "shared/types/datasource";
 import { ExperimentInterface } from "shared/types/experiment";
+import {
+  PowerCalculationAccess,
+  PowerCalculationInterface,
+} from "shared/types/power-calculation";
 import { ReqContext } from "back-end/types/request";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
@@ -17,27 +22,21 @@ import { InvalidStatusError } from "back-end/src/util/errors";
 
 export type PowerCalculationExperimentContext = {
   experiment: ExperimentInterface;
+  datasource: DataSourceInterface | null;
   sync: PowerSyncExperiment;
   defaultEffectSizes: Record<string, number>;
 };
 
-export async function getPowerCalculationExperimentContext(
+const isStandardExperiment = (experiment: ExperimentInterface) =>
+  experiment.type !== "multi-armed-bandit" && experiment.type !== "holdout";
+
+export async function findPowerCalculationExperimentContext(
   context: ReqContext,
   experimentId: string,
   metricMap: Map<string, ExperimentMetricInterface>,
-): Promise<PowerCalculationExperimentContext> {
+): Promise<PowerCalculationExperimentContext | null> {
   const experiment = await getExperimentById(context, experimentId);
-  if (!experiment) {
-    return context.throwNotFoundError("Experiment not found");
-  }
-  if (
-    experiment.type === "multi-armed-bandit" ||
-    experiment.type === "holdout"
-  ) {
-    return context.throwBadRequestError(
-      "Power Calculations are only available for standard experiments",
-    );
-  }
+  if (!experiment || !isStandardExperiment(experiment)) return null;
 
   const metricGroups = await context.models.metricGroups.getAll();
   const goalMetricIds = Array.from(
@@ -78,6 +77,7 @@ export async function getPowerCalculationExperimentContext(
 
   return {
     experiment,
+    datasource,
     sync: {
       goalMetricIds,
       variationWeights: phase?.variationWeights?.length
@@ -91,29 +91,176 @@ export async function getPowerCalculationExperimentContext(
   };
 }
 
-export function assertNotClusterExperiment(
+export async function getPowerCalculationExperimentContext(
   context: ReqContext,
-  experiment: Pick<ExperimentInterface, "isClusterExperiment">,
-) {
-  if (experiment.isClusterExperiment) {
-    context.throwBadRequestError(
-      "Power Calculations are unavailable for cluster experiments",
+  experimentId: string,
+  metricMap: Map<string, ExperimentMetricInterface>,
+): Promise<PowerCalculationExperimentContext> {
+  const found = await findPowerCalculationExperimentContext(
+    context,
+    experimentId,
+    metricMap,
+  );
+  if (found) return found;
+  if (await getExperimentById(context, experimentId)) {
+    return context.throwBadRequestError(
+      "Power analysis is only available for standard experiments.",
     );
   }
+  return context.throwNotFoundError("Experiment not found");
 }
 
-export function assertCanEditLinkedCalculation(
+type Block =
+  | { kind: "permission" | "plan" | "unavailable"; message: string }
+  | { kind: "status"; message: string; status: ExperimentInterface["status"] };
+
+type AccessBlocks = { [K in keyof PowerCalculationAccess]: Block | null };
+
+const NO_BLOCKS: AccessBlocks = {
+  editBlockedReason: null,
+  calculateBlockedReason: null,
+  queriesBlockedReason: null,
+};
+
+const LINKED_PLAN_BLOCK: Block = {
+  kind: "plan",
+  message: "Power analysis in an experiment is a Pro feature.",
+};
+
+function getExperimentAccessBlocks(
   context: ReqContext,
-  experiment: Pick<ExperimentInterface, "status" | "project">,
-) {
-  if (!context.permissions.canUpdateExperiment(experiment, {})) {
-    context.permissions.throwPermissionError();
+  { experiment, datasource, sync }: PowerCalculationExperimentContext,
+  hasCalculation: boolean,
+): AccessBlocks {
+  const hasPlan = context.hasPremiumFeature("historical-power");
+
+  const editBlock: Block | null = !context.permissions.canUpdateExperiment(
+    experiment,
+    {},
+  )
+    ? {
+        kind: "permission",
+        message: "You do not have permission to edit this experiment.",
+      }
+    : experiment.status !== "draft"
+      ? {
+          kind: "status",
+          status: experiment.status,
+          message: hasCalculation
+            ? "This power analysis can no longer be changed because its experiment has started."
+            : "A power analysis can only be added before the experiment starts.",
+        }
+      : null;
+
+  const unavailable = (message: string): Block => ({
+    kind: "unavailable",
+    message,
+  });
+  const calculateBlock: Block | null = !hasPlan
+    ? LINKED_PLAN_BLOCK
+    : experiment.isClusterExperiment
+      ? unavailable("Power analysis is unavailable for cluster experiments.")
+      : !experiment.datasource
+        ? unavailable(
+            "Select a Data Source for the experiment to estimate how long it needs to run.",
+          )
+        : sync.goalMetricIds.length
+          ? null
+          : unavailable(
+              experiment.goalMetrics?.length
+                ? "None of this experiment's goal metrics can be used for power analysis. Quantile metrics and metrics from another Data Source are not supported."
+                : "Add goal metrics to the experiment to estimate how long it needs to run.",
+            );
+
+  return {
+    editBlockedReason: editBlock,
+    calculateBlockedReason: calculateBlock,
+    queriesBlockedReason: !hasPlan
+      ? LINKED_PLAN_BLOCK
+      : datasource &&
+          !context.permissions.canRunPopulationDataQueries(datasource)
+        ? {
+            kind: "permission",
+            message:
+              "You do not have permission to run queries on this experiment's Data Source.",
+          }
+        : null,
+  };
+}
+
+async function getStandaloneAccessBlocks(
+  context: ReqContext,
+  calc: Pick<PowerCalculationInterface, "datasourceId" | "project">,
+): Promise<AccessBlocks> {
+  const datasource = calc.datasourceId
+    ? await getDataSourceById(context, calc.datasourceId)
+    : null;
+  const mayRunQueries = context.permissions.canRunPopulationDataQueries({
+    projects: datasource
+      ? datasource.projects || []
+      : calc.project
+        ? [calc.project]
+        : [],
+  });
+  return {
+    ...NO_BLOCKS,
+    editBlockedReason: mayRunQueries
+      ? null
+      : {
+          kind: "permission",
+          message: "You do not have permission to change this power analysis.",
+        },
+    queriesBlockedReason: !context.hasPremiumFeature("historical-power")
+      ? {
+          kind: "plan",
+          message: "Query-based power analysis is a Pro feature.",
+        }
+      : mayRunQueries
+        ? null
+        : {
+            kind: "permission",
+            message:
+              "You do not have permission to run queries on this Data Source.",
+          },
+  };
+}
+
+export async function getPowerCalculationAccessBlocks(
+  context: ReqContext,
+  {
+    calc,
+    experimentContext,
+  }: {
+    calc: Pick<PowerCalculationInterface, "datasourceId" | "project"> | null;
+    experimentContext: PowerCalculationExperimentContext | null;
+  },
+): Promise<AccessBlocks> {
+  if (experimentContext) {
+    return getExperimentAccessBlocks(context, experimentContext, !!calc);
   }
-  if (experiment.status !== "draft") {
-    throw new InvalidStatusError(
-      "This Power Calculation can no longer be changed because its experiment has started",
-      experiment.status,
-      ["draft"],
-    );
+  return calc ? getStandaloneAccessBlocks(context, calc) : NO_BLOCKS;
+}
+
+export function toPowerCalculationAccess(
+  blocks: AccessBlocks,
+): PowerCalculationAccess {
+  return {
+    editBlockedReason: blocks.editBlockedReason?.message ?? null,
+    calculateBlockedReason: blocks.calculateBlockedReason?.message ?? null,
+    queriesBlockedReason: blocks.queriesBlockedReason?.message ?? null,
+  };
+}
+
+export function throwIfBlocked(context: ReqContext, block: Block | null) {
+  if (!block) return;
+  switch (block.kind) {
+    case "permission":
+      return context.permissions.throwPermissionError();
+    case "plan":
+      return context.throwPlanDoesNotAllowError(block.message);
+    case "status":
+      throw new InvalidStatusError(block.message, block.status, ["draft"]);
+    case "unavailable":
+      return context.throwBadRequestError(block.message);
   }
 }

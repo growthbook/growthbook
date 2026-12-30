@@ -1,7 +1,7 @@
 import { Box, Flex } from "@radix-ui/themes";
 import { ColumnInterface } from "shared/types/fact-table";
 import { DEFAULT_TOP_VALUES_LOOKBACK_VALUE } from "shared/settings";
-import { limitTopValuesLookbackDays } from "shared/util";
+import { limitTopValuesLookbackDays, pluralize } from "shared/util";
 import { useMemo, useState } from "react";
 import { SDKConnectionInterface } from "shared/types/sdk-connection";
 import { PiArrowClockwise, PiInfo } from "react-icons/pi";
@@ -27,7 +27,6 @@ import Tooltip from "@/ui/Tooltip";
 import {
   getColumnTopValues,
   getTopValuesNote,
-  pluralize,
 } from "@/services/factTableColumns";
 import columnStyles from "./FactTableDetailsPage.module.scss";
 

@@ -5,10 +5,11 @@ import {
   PowerCalculationSettings,
   PowerSyncStatus,
 } from "shared/power";
+import { pluralize } from "shared/util";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import {
   PowerCalculationInterface,
-  UpdatePowerCalculationBody,
+  PowerCalculationWithRun,
 } from "shared/types/power-calculation";
 
 export const weeksToDays = (weeks: number) => weeks * 7;
@@ -63,7 +64,7 @@ export function getUsersToPower(
 }
 
 export function getPowerResults(
-  calc: PowerCalculationInterface | null,
+  calc: PowerCalculationWithRun | null,
   edits: Partial<PowerCalculationSettings> = {},
 ): PowerCalculationResults | null {
   if (!calc || calc.status !== "success") return null;
@@ -91,44 +92,12 @@ export function toDraft(calc: PowerCalculationInterface): RailDraft {
   };
 }
 
-const sameFraction = (input: string, stored: number, tolerance = 1e-9) => {
-  const parsed = parseNumberInput(input);
-  return parsed !== null && Math.abs(parsed / 100 - stored) < tolerance;
+// The three settings the rail edits. Every save sends all of them, so the last save wins whole.
+export type WhatIfBody = {
+  metrics: Record<string, { effectSize: number }>;
+  coverage: number;
+  variationWeights: number[];
 };
-
-export function mergeStoredDraft(
-  draft: RailDraft,
-  previous: PowerCalculationInterface,
-  next: PowerCalculationInterface,
-): RailDraft {
-  const stored = toDraft(next);
-  const effectSizes = Object.fromEntries(
-    Object.entries(stored.effectSizes).map(([id, value]) => {
-      const typed = draft.effectSizes[id];
-      const before = previous.metrics[id]?.effectSize;
-      const untouched =
-        typed === undefined ||
-        before === undefined ||
-        sameFraction(typed, before);
-      return [id, untouched ? value : typed];
-    }),
-  );
-  const coverage = sameFraction(draft.coverage, previous.coverage)
-    ? stored.coverage
-    : draft.coverage;
-  const previousTotal =
-    previous.variationWeights.reduce((sum, w) => sum + w, 0) || 1;
-  const weightsUntouched =
-    draft.weights.length === previous.variationWeights.length &&
-    draft.weights.every((w, i) =>
-      sameFraction(w, previous.variationWeights[i] / previousTotal, 1e-4),
-    );
-  return {
-    effectSizes,
-    coverage,
-    weights: weightsUntouched ? stored.weights : draft.weights,
-  };
-}
 
 export function parseDraft(
   calc: PowerCalculationInterface,
@@ -138,70 +107,76 @@ export function parseDraft(
     PowerCalculationSettings,
     "metrics" | "coverage" | "variationWeights"
   >;
-  body: UpdatePowerCalculationBody;
+  // Null while any field is invalid
+  body: WhatIfBody | null;
   invalidEffectSizes: string[];
   coverageError: string | null;
   weightsError: string | null;
   invalidWeights: number[];
 } {
-  const body: UpdatePowerCalculationBody = {};
+  // Text the user has not changed keeps the stored number, not its rounded display value.
+  const stored = toDraft(calc);
 
   const metrics = { ...calc.metrics };
   const invalidEffectSizes: string[] = [];
-  Object.entries(draft.effectSizes).forEach(([id, value]) => {
-    if (!metrics[id]) return;
+  Object.keys(calc.metrics).forEach((id) => {
+    const value = draft.effectSizes[id] ?? stored.effectSizes[id];
+    if (value === stored.effectSizes[id]) return;
     const parsed = parseNumberInput(value);
     if (parsed === null || parsed <= 0) {
       invalidEffectSizes.push(id);
       return;
     }
-    const effectSize = parsed / 100;
-    if (Math.abs(effectSize - metrics[id].effectSize) < 1e-9) return;
-    metrics[id] = { ...metrics[id], effectSize };
-    body.metrics = { ...body.metrics, [id]: { effectSize } };
+    metrics[id] = { ...metrics[id], effectSize: parsed / 100 };
   });
 
   let coverage = calc.coverage;
   let coverageError: string | null = null;
-  const parsedCoverage = parseNumberInput(draft.coverage);
-  if (parsedCoverage !== null && parsedCoverage > 0 && parsedCoverage <= 100) {
-    if (Math.abs(parsedCoverage / 100 - coverage) > 1e-9) {
-      coverage = parsedCoverage / 100;
-      body.coverage = coverage;
+  if (draft.coverage !== stored.coverage) {
+    const parsed = parseNumberInput(draft.coverage);
+    if (parsed !== null && parsed > 0 && parsed <= 100) {
+      coverage = parsed / 100;
+    } else {
+      coverageError = "Traffic included must be above 0% and at most 100%.";
     }
-  } else {
-    coverageError = "Traffic included must be between 0% and 100%.";
   }
 
   let variationWeights = calc.variationWeights;
   let weightsError: string | null = null;
-  const parsedWeights = draft.weights.map(parseNumberInput);
-  const total = parsedWeights.reduce<number>((sum, w) => sum + (w ?? 0), 0);
   let invalidWeights: number[] = [];
-  const outOfRange = parsedWeights.flatMap((w, i) =>
-    w === null || w <= 0 || w >= 100 ? [i] : [],
-  );
-  if (outOfRange.length) {
-    weightsError =
-      "Every variation needs a share of traffic above 0% and below 100%.";
-    invalidWeights = outOfRange;
-  } else if (Math.abs(total - 100) > 0.1) {
-    weightsError = `Variations add up to ${+total.toFixed(2)}%. They must add up to 100%.`;
-    invalidWeights = parsedWeights.map((_, i) => i);
-  } else {
-    const next = parsedWeights.map((w) => (w ?? 0) / 100);
-    const changed =
-      next.length !== variationWeights.length ||
-      next.some((w, i) => Math.abs(w - variationWeights[i]) > 1e-4);
-    if (changed) {
-      variationWeights = next;
-      body.variationWeights = next;
+  if (draft.weights.join("|") !== stored.weights.join("|")) {
+    const parsedWeights = draft.weights.map(parseNumberInput);
+    const total = parsedWeights.reduce<number>((sum, w) => sum + (w ?? 0), 0);
+    const outOfRange = parsedWeights.flatMap((w, i) =>
+      w === null || w <= 0 || w >= 100 ? [i] : [],
+    );
+    if (outOfRange.length) {
+      weightsError =
+        "Every variation needs a share of traffic above 0% and below 100%.";
+      invalidWeights = outOfRange;
+    } else if (Math.abs(total - 100) > 0.1) {
+      weightsError = `Variations add up to ${+total.toFixed(2)}%. They must add up to 100%.`;
+      invalidWeights = parsedWeights.map((_, i) => i);
+    } else {
+      variationWeights = parsedWeights.map((w) => (w ?? 0) / 100);
     }
   }
 
+  const valid = !invalidEffectSizes.length && !coverageError && !weightsError;
   return {
     edits: { metrics, coverage, variationWeights },
-    body,
+    body: valid
+      ? {
+          metrics: Object.fromEntries(
+            Object.entries(metrics).map(([id, m]) => [
+              id,
+              { effectSize: m.effectSize },
+            ]),
+          ),
+          coverage,
+          variationWeights,
+        }
+      : null,
     invalidEffectSizes,
     coverageError,
     weightsError,
@@ -216,8 +191,32 @@ export type OutOfSyncRow = {
   resolve: "experiment" | "rerun" | "inputs";
 };
 
-export const formatSplit = (weights: number[]) =>
-  weights.map((w) => Math.round(w * 100)).join(" / ");
+const MAX_COMPARED_DIGITS = 4;
+
+// Shows two values that differ with enough digits to see the difference.
+function formatDistinct<T>(
+  analysis: T,
+  experiment: T,
+  format: (value: T, digits: number) => string,
+): { analysis: string; experiment: string } {
+  for (let digits = 0; digits < MAX_COMPARED_DIGITS; digits++) {
+    const shown = {
+      analysis: format(analysis, digits),
+      experiment: format(experiment, digits),
+    };
+    if (shown.analysis !== shown.experiment) return shown;
+  }
+  return {
+    analysis: format(analysis, MAX_COMPARED_DIGITS),
+    experiment: format(experiment, MAX_COMPARED_DIGITS),
+  };
+}
+
+const formatShare = (value: number, digits: number) =>
+  `${+(value * 100).toFixed(digits)}%`;
+
+export const formatSplit = (weights: number[], digits = 0) =>
+  weights.map((w) => +(w * 100).toFixed(digits)).join(" / ");
 
 export function getOutOfSyncRows(
   syncStatus: PowerSyncStatus | null,
@@ -229,16 +228,13 @@ export function getOutOfSyncRows(
 ): OutOfSyncRow[] {
   if (!syncStatus) return [];
   const rows: OutOfSyncRow[] = [];
-  const metricCount = Object.keys(calc.metrics).length;
-  if (syncStatus.missingMetricIds.length || syncStatus.extraMetricIds.length) {
-    const onExperiment =
-      metricCount -
-      syncStatus.extraMetricIds.length +
-      syncStatus.missingMetricIds.length;
+  if (syncStatus.unmeasuredMetricIds.length) {
     rows.push({
       setting: "Goal metrics",
-      analysis: String(metricCount),
-      experiment: String(onExperiment),
+      analysis: `Not measured: ${syncStatus.unmeasuredMetricIds
+        .map((id) => calc.metrics[id]?.name ?? id)
+        .join(", ")}`,
+      experiment: pluralize(Object.keys(calc.metrics).length, "goal metric"),
       resolve: "rerun",
     });
   }
@@ -255,8 +251,7 @@ export function getOutOfSyncRows(
   if (syncStatus.coverageDiffers) {
     rows.push({
       setting: "Traffic included",
-      analysis: formatPercent(calc.coverage),
-      experiment: formatPercent(phase.coverage),
+      ...formatDistinct(calc.coverage, phase.coverage, formatShare),
       resolve: "experiment",
     });
   }
@@ -270,15 +265,22 @@ export function getOutOfSyncRows(
   } else if (syncStatus.weightsDiffer) {
     rows.push({
       setting: "Traffic split",
-      analysis: formatSplit(calc.variationWeights),
-      experiment: formatSplit(phase.variationWeights),
+      ...formatDistinct(
+        calc.variationWeights,
+        phase.variationWeights,
+        formatSplit,
+      ),
       resolve: "experiment",
     });
   }
   return rows;
 }
 
-export function describeOutOfSync(rows: OutOfSyncRow[]): {
+// Advice names what an editor can do; a viewer only sees the differences.
+export function describeOutOfSync(
+  rows: OutOfSyncRow[],
+  canEdit: boolean,
+): {
   needsRerun: boolean;
   needsExperiment: boolean;
   needsInputs: boolean;
@@ -287,22 +289,22 @@ export function describeOutOfSync(rows: OutOfSyncRow[]): {
   const needsRerun = rows.some((r) => r.resolve === "rerun");
   const needsExperiment = rows.some((r) => r.resolve === "experiment");
   const needsInputs = rows.some((r) => r.resolve === "inputs");
-  const settingsAdvice =
-    needsRerun && needsExperiment
-      ? "Update the experiment to match, or re-run the analysis."
-      : needsRerun
-        ? "Re-run the analysis to include the new goal metrics."
-        : needsExperiment
-          ? "Update the experiment to match, or reset these settings to the experiment's."
-          : "";
-  const inputsAdvice = needsInputs
-    ? "To measure the experiment's identifier type, open the analysis and select Edit inputs."
-    : "";
+  const advice = [
+    needsRerun ? "Run the analysis again to measure every goal metric." : "",
+    needsExperiment
+      ? "Update the experiment to match, or reset these settings to the experiment's."
+      : "",
+    needsInputs
+      ? "To measure the experiment's identifier type, open the analysis and select Edit inputs."
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
   return {
     needsRerun,
     needsExperiment,
     needsInputs,
-    advice: [settingsAdvice, inputsAdvice].filter(Boolean).join(" "),
+    advice: canEdit ? advice : "",
   };
 }
 
