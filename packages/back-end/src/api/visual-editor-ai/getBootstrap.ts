@@ -14,6 +14,7 @@ import {
 } from "back-end/src/models/ExperimentModel";
 import { createApiRequestHandler } from "back-end/src/util/handler";
 import { logger } from "back-end/src/util/logger";
+import { orgHasAutoExperimentFeature } from "back-end/src/services/autoExperiments";
 import {
   ChangesetOwner,
   ContextualBanditChangesetOwner,
@@ -216,5 +217,6 @@ export const getBootstrap = createApiRequestHandler(validation)(async (req) => {
     })),
     hashAttributes,
     recentExperiments: trimmed,
+    customJsAllowed: orgHasAutoExperimentFeature(context.org, "customJs"),
   };
 });

@@ -15,6 +15,7 @@ import {
   parseFigmaFrameUrl,
   renderFigmaNodeImage,
 } from "back-end/src/services/figma";
+import { orgHasAutoExperimentFeature } from "back-end/src/services/autoExperiments";
 import { requireUserAuth } from "back-end/src/api/visual-editor-ai/requireUserAuth";
 import { scopeCss } from "back-end/src/api/visual-editor-ai/scopeCss";
 import {
@@ -350,6 +351,16 @@ export const postFigmaToVariant = createApiRequestHandler(validation)(async (
   ) {
     return context.throwBadRequestError(
       "Pick a specific container to replace — replacing the contents of <body>/<html> would wipe the page. Use 'Append inside' to add to the page instead.",
+    );
+  }
+
+  // Insert modes are saved as custom JS; refuse before paying for a generation.
+  if (
+    injectionMode !== "set" &&
+    !orgHasAutoExperimentFeature(context.org, "customJs")
+  ) {
+    return context.throwBadRequestError(
+      "Adding new content needs custom JavaScript, which is turned off for this organization. Use 'Replace contents' instead, or ask an admin to turn it on in Settings.",
     );
   }
 
