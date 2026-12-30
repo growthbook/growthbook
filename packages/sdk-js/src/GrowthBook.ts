@@ -1,4 +1,5 @@
 import mutate, { DeclarativeMutation } from "dom-mutator";
+import { guardDOMMutationLoop } from "./dom-mutation-loop-guard";
 import type {
   ApiHost,
   Attributes,
@@ -1252,7 +1253,20 @@ export class GrowthBook<
     }
     if (changes.domMutations) {
       changes.domMutations.forEach((mutation) => {
-        undo.push(mutate.declarative(mutation as DeclarativeMutation).revert);
+        const controller = mutate.declarative(mutation as DeclarativeMutation);
+        // dom-mutator re-applies changes forever when the page keeps reverting
+        // them, so stop the mutation instead of fighting the page
+        const stopGuard = guardDOMMutationLoop(mutation, controller.revert, {
+          onLoopDetected: (info) =>
+            this.log(
+              "Reverted a visual change that the page kept overwriting. The target element is probably re-rendered by a client-side framework, so target a parent or child element instead.",
+              info,
+            ),
+        });
+        undo.push(() => {
+          stopGuard();
+          controller.revert();
+        });
       });
     }
     return () => {
