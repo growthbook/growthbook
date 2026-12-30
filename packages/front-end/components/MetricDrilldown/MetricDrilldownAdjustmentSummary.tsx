@@ -13,6 +13,7 @@ import {
   SupplementalField,
 } from "shared/experiments";
 import { useOrganizationMetricDefaults } from "@/hooks/useOrganizationMetricDefaults";
+import { SSRPolyfills } from "@/hooks/useSSRPolyfills";
 import Badge from "@/ui/Badge";
 import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
@@ -33,6 +34,7 @@ interface MetricDrilldownAdjustmentSummaryProps {
    * detailed comparison table below.
    */
   onAdjustmentClick?: (field: SupplementalField) => void;
+  ssrPolyfills?: SSRPolyfills;
 }
 
 const EFFECT_SIZE_DISPLAY: Record<
@@ -54,8 +56,12 @@ const MetricDrilldownAdjustmentSummary: FC<
   variationFilter,
   significanceThresholds,
   onAdjustmentClick,
+  ssrPolyfills,
 }) => {
-  const { metricDefaults } = useOrganizationMetricDefaults();
+  const { metricDefaults: _metricDefaults } = useOrganizationMetricDefaults();
+  const metricDefaults =
+    ssrPolyfills?.useOrganizationMetricDefaults()?.metricDefaults ||
+    _metricDefaults;
   const { bayesianConfidenceLevels, pValueThreshold } = significanceThresholds;
   const { ciUpper, ciLower } = bayesianConfidenceLevels;
 

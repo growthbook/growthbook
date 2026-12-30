@@ -321,6 +321,7 @@ const MetricDrilldownSlices: FC<MetricDrilldownSlicesProps> = ({
         mutate={() => mutate({ inPlace: true })}
         dimensionId={dimensionInfo?.id}
         dimensionValue={dimensionInfo?.rawValue}
+        ssrPolyfills={ssrPolyfills}
       />
     </Box>
   );

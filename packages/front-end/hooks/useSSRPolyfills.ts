@@ -12,6 +12,7 @@ import { DimensionInterface } from "shared/types/dimension";
 import { ProjectInterface } from "shared/types/project";
 import { getScopedSettings } from "shared/settings";
 import { useDefinitions } from "@/services/DefinitionsContext";
+import { useUser } from "@/services/UserContext";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import useConfidenceLevels from "@/hooks/useConfidenceLevels";
 import usePValueThreshold from "@/hooks/usePValueThreshold";
@@ -51,7 +52,7 @@ export default function useSSRPolyfills(
     getProjectById,
   } = useDefinitions();
 
-  const hasCsrSettings = !!Object.keys(useOrgSettings() || {})?.length;
+  const hasUserOrganization = !!useUser().organization?.id;
 
   const getExperimentMetricByIdSSR = useCallback(
     (metricId: string) =>
@@ -76,7 +77,7 @@ export default function useSSRPolyfills(
 
   const useOrgSettingsSSR = () => {
     const orgSettings = useOrgSettings();
-    return hasCsrSettings ? orgSettings : ssrData?.settings || {};
+    return hasUserOrganization ? orgSettings : ssrData?.settings || {};
   };
   const getProjectByIdSSR = useCallback(
     (id: string) => getProjectById(id) || ssrData?.projects?.[id] || null,
@@ -84,14 +85,14 @@ export default function useSSRPolyfills(
   );
   const useCurrencySSR = () => {
     const currency = useCurrency();
-    if (hasCsrSettings) return currency;
+    if (hasUserOrganization) return currency;
     return (ssrData?.settings?.displayCurrency ?? "") in supportedCurrencies
       ? (ssrData?.settings?.displayCurrency ?? "USD")
       : "USD";
   };
   const usePValueThresholdSSR = (projectId: string | undefined) => {
     const pValueThreshold = usePValueThreshold(projectId);
-    if (hasCsrSettings) return pValueThreshold;
+    if (hasUserOrganization) return pValueThreshold;
     const project =
       projectId && projectId.length > 0
         ? (getProjectByIdSSR(projectId) ?? undefined)
@@ -104,7 +105,7 @@ export default function useSSRPolyfills(
   };
   const useConfidenceLevelsSSR = (projectId: string | undefined) => {
     const confidenceLevels = useConfidenceLevels(projectId);
-    if (hasCsrSettings) return confidenceLevels;
+    if (hasUserOrganization) return confidenceLevels;
     const project =
       projectId && projectId.length > 0
         ? (getProjectByIdSSR(projectId) ?? undefined)
@@ -124,7 +125,7 @@ export default function useSSRPolyfills(
   };
   const useOrganizationMetricDefaultsSSR = () => {
     const organizationMetricDefaults = useOrganizationMetricDefaults();
-    if (hasCsrSettings) return organizationMetricDefaults;
+    if (hasUserOrganization) return organizationMetricDefaults;
     return {
       ...organizationMetricDefaults,
       metricDefaults: {

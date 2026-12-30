@@ -444,6 +444,7 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
                 : undefined
           }
           dimensionInfo={dimensionInfo}
+          ssrPolyfills={ssrPolyfills}
         />
       </TabsContent>
       {isFunnelMetric && (
@@ -572,6 +573,7 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
           pValueCorrection={pValueCorrection}
           sequentialTestingEnabled={sequentialTestingEnabled}
           experimentStatus={experimentStatus}
+          ssrPolyfills={ssrPolyfills}
         />
       </TabsContent>
     </>
