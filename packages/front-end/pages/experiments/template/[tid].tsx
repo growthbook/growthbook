@@ -81,9 +81,13 @@ const TemplatePage: FC = () => {
       />
       <div className="container-fluid pagecontents">
         <Box mb="5" mt="3">
-          <Flex mt="2" mb="1" justify="between" align="center">
-            <h1>{template?.templateMetadata.name}</h1>
-            <div>
+          <Flex mt="2" mb="1" gapX="3" wrap="wrap" align="center">
+            <Box flexGrow="1" flexShrink="1" flexBasis="300px" minWidth="0">
+              <h1 style={{ overflowWrap: "anywhere" }}>
+                {template?.templateMetadata.name}
+              </h1>
+            </Box>
+            <Box flexShrink="0">
               {canEdit && (
                 <Button
                   onClick={() => setOpenTemplateModal(template)}
@@ -97,7 +101,7 @@ const TemplatePage: FC = () => {
                   Create Experiment
                 </Button>
               )}
-            </div>
+            </Box>
           </Flex>
           <Text as="p">
             The experiments listed below are using this template. Some fields

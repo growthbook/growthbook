@@ -92,8 +92,14 @@ const LearningPage = (): React.ReactElement => {
         </Link>
       </Box>
       <Flex justify="between" align="start" gap="3" mb="2">
-        <Flex gap="2" align="center" wrap="wrap">
-          <Heading as="h1" size="xl" weight="medium" mb="0">
+        <Flex gap="2" align="center" wrap="wrap" minWidth="0">
+          <Heading
+            as="h1"
+            size="xl"
+            weight="medium"
+            overflowWrap="anywhere"
+            mb="0"
+          >
             {learning.title}
           </Heading>
           {learning.source === "ai" && (

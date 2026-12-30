@@ -7,7 +7,7 @@ import useMediaQuery from "@/hooks/useMediaQuery";
 import Badge from "@/ui/Badge";
 import Tooltip from "@/ui/Tooltip";
 import { DropdownMenu, MoreMenuTrigger } from "@/ui/DropdownMenu";
-import { Tabs, TabsList } from "@/ui/Tabs";
+import { Tabs, TabsList, TabsValueProps } from "@/ui/Tabs";
 import { PageBleed } from "@/components/Layout/PageFrame";
 import {
   DETAILS_TOGGLE_OVERHANG_PX,
@@ -314,8 +314,6 @@ export function ReviewTabCount({ statuses }: { statuses: string[] }) {
 }
 
 export function DetailsPageTabs({
-  value,
-  onValueChange,
   triggers,
   revisionPicker,
   detailsOpen = false,
@@ -323,9 +321,10 @@ export function DetailsPageTabs({
   panelName,
   leftPanel = null,
   statusBar,
-}: {
-  value: string;
-  onValueChange: (value: string) => void;
+  children,
+  ...tabsProps
+}: TabsValueProps & {
+  onValueChange?: (value: string) => void;
   triggers: ReactNode;
   revisionPicker?: ReactNode;
   // The details panel's toggle; none without a panel.
@@ -340,11 +339,14 @@ export function DetailsPageTabs({
   > | null;
   // The viewed revision's state, fixed under the tabs.
   statusBar?: ReactNode;
+  // Each tab's TabsContent; none when the page renders the open tab itself.
+  children?: ReactNode;
 }) {
   const tabsRowRef = useTabsRow<HTMLDivElement>();
   const showsToggle = setDetailsOpen !== null;
   return (
-    <>
+    // No box of its own, which would stop the sticky row at its end.
+    <Tabs {...tabsProps} style={{ display: "contents" }}>
       <PageBleed className="details-tabs d-print-none">
         <Box position="relative">
           <Flex align="center" className="header-tabs" ref={tabsRowRef}>
@@ -355,15 +357,11 @@ export function DetailsPageTabs({
                 {...leftPanel}
               />
             ) : null}
-            <Tabs
-              value={value}
-              onValueChange={onValueChange}
-              style={{ flex: 1, minWidth: 0 }}
-            >
+            <Box flexGrow="1" flexBasis="0" minWidth="0">
               <TabsList size="lg" style={{ width: "100%" }}>
                 {triggers}
               </TabsList>
-            </Tabs>
+            </Box>
             {/* Beside the tab list, not in it: the list folds tabs that
                 don't fit into its More menu. */}
             {revisionPicker ? (
@@ -390,6 +388,7 @@ export function DetailsPageTabs({
       {statusBar ? (
         <div className="details-status-bar d-print-none">{statusBar}</div>
       ) : null}
-    </>
+      {children}
+    </Tabs>
   );
 }

@@ -155,54 +155,50 @@ const ContextualBanditPage = (): ReactElement => {
         ]}
       />
 
-      <div className="contents container-fluid pagecontents">
-        <ContextualBanditSnapshotProvider cbId={cb.id}>
-          <ContextualBanditDetailPage
-            cb={cb}
-            mutate={mutate}
-            canRun={canRun}
-            canStop={canChangeServing}
-            canArchive={canArchive}
-            canDelete={canDelete}
-            editOverview={
-              canEdit ? () => setOverviewModalOpen(true) : undefined
-            }
-            editAnalysisMetrics={
-              canEdit ? () => setAnalysisMetricsModalOpen(true) : undefined
-            }
-            editVariations={
-              canEditVariations ? () => setVariationsModalOpen(true) : undefined
-            }
-            editTrafficTargeting={
-              canEdit ? () => setTrafficTargetingModalOpen(true) : undefined
-            }
-            editTags={canEdit ? () => setTagsModalOpen(true) : undefined}
-            editProject={canEdit ? () => setProjectModalOpen(true) : undefined}
-            editDescription={
-              canEdit ? () => setDescriptionModalOpen(true) : undefined
-            }
-            duplicate={canEdit ? () => setDuplicateModalOpen(true) : undefined}
-            linkedFeatures={linkedFeatures}
-            linkedChangesMutate={mutateLinkedChanges}
-            setFeatureModal={
-              canAddLinkedChanges
-                ? (open) => setFeatureModalOpen(open)
-                : undefined
-            }
-            visualChangesets={visualChangesets}
-            visualChangesetsLoading={visualChangesetsLoading}
-            visualChangesetsError={visualChangesetsError}
-            canAddLinkedChanges={canAddLinkedChanges}
-            canEditVisualChangesets={canEditVisualChangesets}
-            canRemoveVisualChangesets={canRemoveVisualChangesets}
-            setVisualChangesetModal={
-              canAddVisualChanges
-                ? (open) => setVisualChangesetModalOpen(open)
-                : undefined
-            }
-          />
-        </ContextualBanditSnapshotProvider>
-      </div>
+      <ContextualBanditSnapshotProvider cbId={cb.id}>
+        <ContextualBanditDetailPage
+          cb={cb}
+          mutate={mutate}
+          canRun={canRun}
+          canStop={canChangeServing}
+          canArchive={canArchive}
+          canDelete={canDelete}
+          editOverview={canEdit ? () => setOverviewModalOpen(true) : undefined}
+          editAnalysisMetrics={
+            canEdit ? () => setAnalysisMetricsModalOpen(true) : undefined
+          }
+          editVariations={
+            canEditVariations ? () => setVariationsModalOpen(true) : undefined
+          }
+          editTrafficTargeting={
+            canEdit ? () => setTrafficTargetingModalOpen(true) : undefined
+          }
+          editTags={canEdit ? () => setTagsModalOpen(true) : undefined}
+          editProject={canEdit ? () => setProjectModalOpen(true) : undefined}
+          editDescription={
+            canEdit ? () => setDescriptionModalOpen(true) : undefined
+          }
+          duplicate={canEdit ? () => setDuplicateModalOpen(true) : undefined}
+          linkedFeatures={linkedFeatures}
+          linkedChangesMutate={mutateLinkedChanges}
+          setFeatureModal={
+            canAddLinkedChanges
+              ? (open) => setFeatureModalOpen(open)
+              : undefined
+          }
+          visualChangesets={visualChangesets}
+          visualChangesetsLoading={visualChangesetsLoading}
+          visualChangesetsError={visualChangesetsError}
+          canAddLinkedChanges={canAddLinkedChanges}
+          canEditVisualChangesets={canEditVisualChangesets}
+          canRemoveVisualChangesets={canRemoveVisualChangesets}
+          setVisualChangesetModal={
+            canAddVisualChanges
+              ? (open) => setVisualChangesetModalOpen(open)
+              : undefined
+          }
+        />
+      </ContextualBanditSnapshotProvider>
 
       {overviewModalOpen && (
         <ContextualBanditOverviewModal

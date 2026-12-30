@@ -7,12 +7,8 @@ import {
   interleavingEnvsForChange,
 } from "shared/permissions";
 import { interleavingInSDKPayload } from "shared/util";
-import {
-  DropdownMenu,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  MoreMenuTrigger,
-} from "@/ui/DropdownMenu";
+import { DropdownMenuItem, DropdownMenuSeparator } from "@/ui/DropdownMenu";
+import { DetailsPageMenu } from "@/components/Layout/DetailsPageHeader";
 import { useRestApiCall } from "@/services/restApi";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useEnvironments } from "@/services/features";
@@ -77,19 +73,7 @@ export default function InterleavingMoreMenu({
   const showArchive = canUpdate && (!togglingArchiveServes || canRunChange);
 
   return (
-    <DropdownMenu
-      open={open}
-      onOpenChange={setOpen}
-      trigger={
-        <MoreMenuTrigger
-          label="Interleaving experiment actions"
-          size="lg"
-          ml="2"
-        />
-      }
-      menuPlacement="end"
-      variant="soft"
-    >
+    <DetailsPageMenu open={open} onOpenChange={setOpen}>
       {canEdit && onEditInfo && (
         <DropdownMenuItem
           onClick={() => {
@@ -181,6 +165,6 @@ export default function InterleavingMoreMenu({
           Delete
         </DropdownMenuItem>
       )}
-    </DropdownMenu>
+    </DetailsPageMenu>
   );
 }

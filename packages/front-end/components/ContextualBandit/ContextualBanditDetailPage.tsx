@@ -1,8 +1,7 @@
 import { contextualBanditEndpoints } from "shared/api-endpoints";
 import { Fragment, ReactNode, useMemo, useState } from "react";
 import { useRouter } from "next/router";
-import { Box, Flex, Grid, IconButton } from "@radix-ui/themes";
-import { BsThreeDotsVertical } from "react-icons/bs";
+import { Box, Flex, Grid } from "@radix-ui/themes";
 import { date } from "shared/dates";
 import { getMetricLink } from "shared/experiments";
 import {
@@ -25,6 +24,12 @@ import {
   useAttributeSchema,
 } from "@/services/features";
 import ExperimentStatusIndicator from "@/components/Experiment/TabbedPage/ExperimentStatusIndicator";
+import {
+  DetailsPageMenu,
+  DetailsPageTabs,
+  DetailsPageTitleBar,
+  TabCount,
+} from "@/components/Layout/DetailsPageHeader";
 import Frame from "@/ui/Frame";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
@@ -41,9 +46,8 @@ import { tagLinkProps } from "@/services/search";
 import { AttributeBadge } from "@/components/Features/AttributeBadge";
 import ConditionDisplay from "@/components/Features/ConditionDisplay";
 import SavedGroupTargetingDisplay from "@/components/Features/SavedGroupTargetingDisplay";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/Tabs";
+import { TabsContent, TabsTrigger } from "@/ui/Tabs";
 import {
-  DropdownMenu,
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -60,7 +64,6 @@ import {
   useContextualBanditHealthIssues,
   useContextualBanditStatusHealth,
 } from "@/hooks/useContextualBandits";
-import Avatar from "@/ui/Avatar";
 import { coveragePercentFormatter } from "@/services/utils";
 
 function OverviewSection({
@@ -177,6 +180,8 @@ export default function ContextualBanditDetailPage({
   const metricName = (id: string) => getExperimentMetricById(id)?.name ?? id;
 
   const showResultsTab = cb.status !== "draft";
+  const showStartButton = canRun && cb.status === "draft";
+  const showStopButton = canStop && cb.status === "running";
 
   const coveragePct = coveragePercentFormatter.format(cb.coverage ?? 1);
 
@@ -362,69 +367,25 @@ export default function ContextualBanditDetailPage({
     );
 
   return (
-    <Box>
-      <Flex
-        direction="row"
-        align="start"
-        justify="between"
-        wrap="wrap"
-        gap="5"
-        gapY="3"
-      >
-        <Flex
-          align="center"
-          flexGrow="1"
-          flexShrink="1"
-          flexBasis="300px"
-          minWidth="0"
-        >
-          <Heading
-            as="h1"
-            size="xl"
-            weight="semibold"
-            overflowWrap="anywhere"
-            mb="0"
-          >
-            {cb.name}
-            {/* Inline and centred on the name's last line, so a wrapped name
-                keeps its status beside it rather than at the far edge. */}
-            <Flex
-              as="span"
-              display="inline-flex"
-              align="center"
-              style={{
-                verticalAlign: "top",
-                height: "var(--heading-line-height-6)",
-                lineHeight: 0,
-              }}
-            >
-              {/* Lowered so it sits where it did beside the heading. */}
-              <Box
-                as="span"
-                ml="2"
-                position="relative"
-                top="1px"
-                style={{ userSelect: "none" }}
-              >
-                <ExperimentStatusIndicator
-                  experimentData={contextualBanditStatusIndicatorData(
-                    cb,
-                    statusHealth,
-                  )}
-                />
-              </Box>
-            </Flex>
-          </Heading>
-        </Flex>
-
-        {/* Right-aligned when wrapped below the name. */}
-        <Flex direction="row" align="center" gap="2" flexShrink="0" ml="auto">
-          {canRun && cb.status === "draft" ? (
+    <>
+      <DetailsPageTitleBar
+        title={cb.name}
+        badges={
+          <Box as="span" style={{ userSelect: "none" }}>
+            <ExperimentStatusIndicator
+              experimentData={contextualBanditStatusIndicatorData(
+                cb,
+                statusHealth,
+              )}
+            />
+          </Box>
+        }
+        actions={
+          showStartButton ? (
             <Button onClick={() => setShowStart(true)}>
               Start Contextual Bandit
             </Button>
-          ) : null}
-          {canStop && cb.status === "running" ? (
+          ) : showStopButton ? (
             <Button
               variant="outline"
               color="red"
@@ -432,24 +393,10 @@ export default function ContextualBanditDetailPage({
             >
               Stop Contextual Bandit
             </Button>
-          ) : null}
-          <DropdownMenu
-            trigger={
-              <IconButton
-                variant="ghost"
-                color="gray"
-                radius="full"
-                size="3"
-                highContrast
-                ml="2"
-              >
-                <BsThreeDotsVertical size={18} />
-              </IconButton>
-            }
-            open={dropdownOpen}
-            onOpenChange={(o) => setDropdownOpen(!!o)}
-            menuPlacement="end"
-          >
+          ) : null
+        }
+        menu={
+          <DetailsPageMenu open={dropdownOpen} onOpenChange={setDropdownOpen}>
             {editOverview ? (
               <DropdownMenuGroup>
                 <DropdownMenuItem
@@ -518,111 +465,112 @@ export default function ContextualBanditDetailPage({
                 ) : null}
               </DropdownMenuGroup>
             ) : null}
-          </DropdownMenu>
-        </Flex>
-      </Flex>
-
-      <div className="pb-3">
-        <Flex gap="3" mt="2" mb="1" wrap="wrap" align="center">
+          </DetailsPageMenu>
+        }
+      >
+        <Flex align="baseline" gapX="3" gapY="2" wrap="wrap" mt="3">
           <Metadata
             label="Project"
+            style={{ alignItems: "baseline" }}
             value={
-              <Flex gap="1" align="center">
-                {cb.project ? (
-                  <Text weight="regular" color="text-mid">
-                    {projectName}
-                  </Text>
-                ) : editProject ? (
-                  <Link
-                    onClick={(e) => {
-                      e.preventDefault();
-                      editProject();
-                    }}
-                  >
-                    +Add
-                  </Link>
-                ) : (
-                  <Text weight="regular" color="text-mid">
-                    None
-                  </Text>
-                )}
-              </Flex>
+              cb.project ? (
+                <Text weight="regular" color="text-mid" overflowWrap="anywhere">
+                  {projectName}
+                </Text>
+              ) : editProject ? (
+                <Link
+                  onClick={(e) => {
+                    e.preventDefault();
+                    editProject();
+                  }}
+                >
+                  +Add
+                </Link>
+              ) : (
+                <Text weight="regular" color="text-mid">
+                  None
+                </Text>
+              )
             }
           />
-          <Metadata label="Experiment Key" value={cb.trackingKey || "None"} />
+          <Metadata
+            label="Experiment Key"
+            noWrapLabel
+            style={{ alignItems: "baseline" }}
+            value={
+              <Text weight="regular" color="text-mid" overflowWrap="anywhere">
+                {cb.trackingKey || "None"}
+              </Text>
+            }
+          />
           <Metadata
             label="Owner"
             value={<Owner ownerId={cb.owner} gap="1" textColor="text-mid" />}
           />
           <Metadata label="Created" value={date(cb.dateCreated)} />
         </Flex>
-        <div className="row mt-2">
-          <div className="col-auto">
-            <Metadata
-              label="Tags"
-              value={
-                <Flex gap="1" align="center">
-                  {cb.tags.length ? (
-                    <>
-                      <SortedTags
-                        tags={cb.tags}
-                        useFlex
-                        shouldShowEllipsis={false}
-                        {...tagLinkProps("contextual-bandits")}
-                      />
-                      {editTags ? (
-                        <Link
-                          onClick={(e) => {
-                            e.preventDefault();
-                            editTags();
-                          }}
-                        >
-                          Edit
-                        </Link>
-                      ) : null}
-                    </>
-                  ) : editTags ? (
-                    <Link
-                      onClick={(e) => {
-                        e.preventDefault();
-                        editTags();
-                      }}
-                    >
-                      +Add
-                    </Link>
-                  ) : (
-                    <Text size="sm" color="text-low">
-                      None
-                    </Text>
-                  )}
-                </Flex>
-              }
-            />
-          </div>
-        </div>
-      </div>
+        <Box mt="2">
+          <Metadata
+            label="Tags"
+            value={
+              <Flex gap="1" align="center">
+                {cb.tags.length ? (
+                  <>
+                    <SortedTags
+                      tags={cb.tags}
+                      useFlex
+                      shouldShowEllipsis={false}
+                      {...tagLinkProps("contextual-bandits")}
+                    />
+                    {editTags ? (
+                      <Link
+                        onClick={(e) => {
+                          e.preventDefault();
+                          editTags();
+                        }}
+                      >
+                        Edit
+                      </Link>
+                    ) : null}
+                  </>
+                ) : editTags ? (
+                  <Link
+                    onClick={(e) => {
+                      e.preventDefault();
+                      editTags();
+                    }}
+                  >
+                    +Add
+                  </Link>
+                ) : (
+                  <Text size="sm" color="text-low">
+                    None
+                  </Text>
+                )}
+              </Flex>
+            }
+          />
+        </Box>
+      </DetailsPageTitleBar>
 
-      <Tabs
+      <DetailsPageTabs
         defaultValue={cb.status === "running" ? "results" : "overview"}
-        persistInURL={true}
+        persistInURL
+        triggers={
+          <>
+            <TabsTrigger value="overview">Overview</TabsTrigger>
+            {showResultsTab ? (
+              <>
+                <TabsTrigger value="results">Results</TabsTrigger>
+                <TabsTrigger value="health">
+                  Health
+                  <TabCount count={healthIssues.length} attention />
+                </TabsTrigger>
+              </>
+            ) : null}
+          </>
+        }
       >
-        <TabsList>
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          {showResultsTab ? (
-            <>
-              <TabsTrigger value="results">Results</TabsTrigger>
-              <TabsTrigger value="health">
-                Health
-                {healthIssues.length > 0 ? (
-                  <Avatar size="sm" ml="2" color="red">
-                    {healthIssues.length}
-                  </Avatar>
-                ) : null}
-              </TabsTrigger>
-            </>
-          ) : null}
-        </TabsList>
-
         <TabsContent value="overview">
           <Box pt="4">
             <Frame>
@@ -908,7 +856,7 @@ export default function ContextualBanditDetailPage({
             </Box>
           </TabsContent>
         ) : null}
-      </Tabs>
+      </DetailsPageTabs>
 
       {showStart && cb.status === "draft" ? (
         <StartContextualBanditModal
@@ -997,6 +945,6 @@ export default function ContextualBanditDetailPage({
           onCancel={() => setConfirmDelete(false)}
         />
       ) : null}
-    </Box>
+    </>
   );
 }

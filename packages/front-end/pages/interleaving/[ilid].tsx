@@ -61,9 +61,7 @@ const InterleavingPage = (): ReactElement => {
           { display: interleaving.name },
         ]}
       />
-      <div className="contents container-fluid pagecontents">
-        <InterleavingDetailPage interleaving={interleaving} mutate={mutate} />
-      </div>
+      <InterleavingDetailPage interleaving={interleaving} mutate={mutate} />
     </>
   );
 };

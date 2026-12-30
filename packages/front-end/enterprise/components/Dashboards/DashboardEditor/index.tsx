@@ -305,7 +305,12 @@ function DashboardEditor({
           <Flex
             align={builderOn && !isEditing ? "start" : "center"}
             height={isEditing ? DASHBOARD_TOPBAR_HEIGHT : undefined}
-            gap="1"
+            // Narrow, the name keeps a row to itself, its badges and the
+            // buttons wrapping under it.
+            wrap={isEditing ? undefined : { initial: "wrap", sm: "nowrap" }}
+            justify="end"
+            gapX="1"
+            gapY="2"
           >
             {switchToExperimentView ? (
               <Button
@@ -319,7 +324,11 @@ function DashboardEditor({
               <Flex
                 align={builderOn ? "start" : "center"}
                 gap="2"
+                wrap={isEditing ? undefined : { initial: "wrap", sm: "nowrap" }}
                 flexGrow="1"
+                flexBasis={
+                  isEditing ? undefined : { initial: "100%", sm: "auto" }
+                }
                 minWidth="0"
                 className={builderOn ? styles.firstLine : undefined}
               >

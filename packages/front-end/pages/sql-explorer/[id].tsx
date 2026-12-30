@@ -74,9 +74,13 @@ export default function SqlQueryDetail() {
           { display: savedQuery.name },
         ]}
       />
-      <Flex align="center" gap="3" mb="2">
-        <h1 className="mb-0">{savedQuery.name}</h1>
-        <Box flexGrow="1" />
+      <Flex align="center" gap="3" mb="2" wrap="wrap">
+        {/* Below this width, the actions take a row of their own. */}
+        <Box flexGrow="1" flexShrink="1" flexBasis="300px" minWidth="0">
+          <h1 className="mb-0" style={{ overflowWrap: "anywhere" }}>
+            {savedQuery.name}
+          </h1>
+        </Box>
         <Box>
           <Text color="gray" size="1">
             Refreshed{" "}

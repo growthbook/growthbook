@@ -13,12 +13,16 @@ import { useEnvironments } from "@/services/features";
 import { interleavingStatusIndicatorData } from "@/services/interleaving";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import ExperimentStatusIndicator from "@/components/Experiment/TabbedPage/ExperimentStatusIndicator";
-import Heading from "@/ui/Heading";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import ConfirmDialog from "@/ui/ConfirmDialog";
 import Metadata from "@/ui/Metadata";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/Tabs";
+import Text from "@/ui/Text";
+import { TabsContent, TabsTrigger } from "@/ui/Tabs";
+import {
+  DetailsPageTabs,
+  DetailsPageTitleBar,
+} from "@/components/Layout/DetailsPageHeader";
 import SortedTags from "@/components/Tags/SortedTags";
 import Owner from "@/components/Avatar/Owner";
 import InterleavingForm from "@/enterprise/components/Interleaving/InterleavingForm";
@@ -48,6 +52,7 @@ export default function InterleavingDetailPage({
   const { getDatasourceById, getProjectById } = useDefinitions();
   const [confirmStop, setConfirmStop] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const showResults = il.status !== "draft";
 
   const [infoModal, setInfoModal] = useState(false);
   const [statusModal, setStatusModal] = useState(false);
@@ -85,26 +90,26 @@ export default function InterleavingDetailPage({
     await mutate();
   };
 
+  const showStart = canRun && !il.archived && il.status === "draft";
+  const showStop = canRun && il.status === "running";
+
   return (
-    <Box>
-      <Flex align="start" justify="between" gap="5" mb="3">
-        <Flex align="center" gap="2">
-          <Heading as="h1" size="xl" weight="semibold" mb="0">
-            {il.name}
-          </Heading>
-          <Box style={{ userSelect: "none" }}>
+    <>
+      <DetailsPageTitleBar
+        title={il.name}
+        badges={
+          <Box as="span" style={{ userSelect: "none" }}>
             <ExperimentStatusIndicator
               experimentData={interleavingStatusIndicatorData(il)}
             />
           </Box>
-        </Flex>
-        <Flex align="center" gap="2" flexShrink="0">
-          {canRun && !il.archived && il.status === "draft" && (
+        }
+        actions={
+          showStart ? (
             <Button onClick={start} setError={setError}>
               Start
             </Button>
-          )}
-          {canRun && il.status === "running" && (
+          ) : showStop ? (
             <Button
               variant="outline"
               color="red"
@@ -112,7 +117,9 @@ export default function InterleavingDetailPage({
             >
               Stop
             </Button>
-          )}
+          ) : null
+        }
+        menu={
           <InterleavingMoreMenu
             interleaving={il}
             mutate={mutate}
@@ -121,49 +128,53 @@ export default function InterleavingDetailPage({
             onDuplicate={() => setDuplicateModal(true)}
             onAuditLog={() => setAuditModal(true)}
           />
-        </Flex>
-      </Flex>
-      {error && (
-        <Callout status="error" mb="3">
-          {error}
-        </Callout>
-      )}
-      <Flex gap="5" wrap="wrap" mb="4">
-        <Metadata
-          label="Project"
-          value={
-            il.project
-              ? (getProjectById(il.project)?.name ?? il.project)
-              : "None"
-          }
-        />
-        <Metadata label="Owner" value={<Owner ownerId={il.owner} />} />
-        <Metadata
-          label="Data Source"
-          value={
-            getDatasourceById(il.datasourceId)?.name ||
-            il.datasourceId ||
-            "None"
-          }
-        />
-        {il.tags.length > 0 && (
-          <Metadata
-            label="Tags"
-            value={<SortedTags tags={il.tags} useFlex />}
-          />
+        }
+      >
+        {error && (
+          <Callout status="error" mt="3">
+            {error}
+          </Callout>
         )}
-      </Flex>
+        <Flex align="baseline" gapX="5" gapY="2" wrap="wrap" mt="3">
+          <Metadata
+            label="Project"
+            style={{ alignItems: "baseline" }}
+            value={
+              <Text weight="regular" color="text-mid" overflowWrap="anywhere">
+                {il.project
+                  ? (getProjectById(il.project)?.name ?? il.project)
+                  : "None"}
+              </Text>
+            }
+          />
+          <Metadata label="Owner" value={<Owner ownerId={il.owner} />} />
+          <Metadata
+            label="Data Source"
+            value={
+              getDatasourceById(il.datasourceId)?.name ||
+              il.datasourceId ||
+              "None"
+            }
+          />
+          {il.tags.length > 0 && (
+            <Metadata
+              label="Tags"
+              value={<SortedTags tags={il.tags} useFlex />}
+            />
+          )}
+        </Flex>
+      </DetailsPageTitleBar>
 
-      <Tabs
+      <DetailsPageTabs
         defaultValue={il.status === "running" ? "results" : "overview"}
         persistInURL
+        triggers={
+          <>
+            <TabsTrigger value="overview">Overview</TabsTrigger>
+            {showResults && <TabsTrigger value="results">Results</TabsTrigger>}
+          </>
+        }
       >
-        <TabsList>
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          {il.status !== "draft" && (
-            <TabsTrigger value="results">Results</TabsTrigger>
-          )}
-        </TabsList>
         <TabsContent value="overview">
           <Box pt="4">
             <InterleavingOverview
@@ -185,7 +196,7 @@ export default function InterleavingDetailPage({
             />
           </Box>
         </TabsContent>
-        {il.status !== "draft" && (
+        {showResults && (
           <TabsContent value="results">
             <Box pt="4">
               <InterleavingResults
@@ -197,7 +208,7 @@ export default function InterleavingDetailPage({
             </Box>
           </TabsContent>
         )}
-      </Tabs>
+      </DetailsPageTabs>
 
       {infoModal && (
         <EditInterleavingInfoModal
@@ -277,6 +288,6 @@ export default function InterleavingDetailPage({
           onCancel={() => setConfirmStop(false)}
         />
       )}
-    </Box>
+    </>
   );
 }
