@@ -1,5 +1,6 @@
 import { ColumnInterface, FactTableInterface } from "shared/types/fact-table";
 import { SDKConnectionInterface } from "shared/types/sdk-connection";
+import { pluralize } from "shared/util";
 import { Fragment, ReactNode, useState } from "react";
 import {
   PiArrowClockwise,
@@ -32,7 +33,6 @@ import {
   getColumnRoleLabels,
   getMatchingJsonFields,
   jsonFieldPath,
-  pluralize,
   ROLE_LABELS,
 } from "@/services/factTableColumns";
 import EditColumnModal from "./EditColumnModal";

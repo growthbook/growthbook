@@ -9,7 +9,6 @@ import {
   getMatchingJsonFields,
   getTopValuesNote,
   isRowCountStale,
-  pluralize,
 } from "@/services/factTableColumns";
 import {
   getEventColumns,
@@ -416,8 +415,6 @@ describe("getTopValuesNote", () => {
   });
 
   it("uses the singular for one item", () => {
-    expect(pluralize(1, "event")).toBe("1 event");
-    expect(pluralize(0, "event")).toBe("0 events");
     expect(
       getTopValuesNote({
         ...base,

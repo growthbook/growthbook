@@ -4,6 +4,7 @@ import {
   TopValuesSnapshot,
 } from "shared/types/fact-table";
 import { ProductAnalyticsExploration } from "shared/validators";
+import { pluralize } from "shared/util";
 import { searchTexts } from "@/services/search";
 import {
   ColumnRole,
@@ -107,11 +108,6 @@ export function getColumnRoleLabels(
     );
     return fieldRole ? [`${ROLE_LABELS[fieldRole]}: ${field}`] : [];
   });
-}
-
-// "1 event", "2 events"; nouns here are regular, so "s" is enough
-export function pluralize(count: number, noun: string): string {
-  return `${count} ${count === 1 ? noun : `${noun}s`}`;
 }
 
 // The note under a top values table, shared by the Values panel and the
