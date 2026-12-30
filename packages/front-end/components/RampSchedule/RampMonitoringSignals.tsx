@@ -1,4 +1,4 @@
-import { CSSProperties, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/router";
 import {
   isReadyForApproval,
@@ -16,6 +16,7 @@ import {
 import { getSRMHealthData, getMultipleExposureHealthData } from "shared/health";
 import { expandMetricGroups } from "shared/experiments";
 import { isRampScheduleServing, pValueFormatter } from "shared/util";
+import { Flex } from "@radix-ui/themes";
 import Badge from "@/ui/Badge";
 import Button, { Size as ButtonSize } from "@/ui/Button";
 import { useSafeRolloutSnapshot } from "@/components/SafeRollout/SnapshotProvider";
@@ -974,14 +975,6 @@ export function RampMonitoringCTAs({
   // CTA. A monitored step can be both "ready for approval" (timer elapsed) and
   // failing a guardrail — the user needs to see Rollback, not Approve.
 
-  const pairStyle: CSSProperties = stacked
-    ? {
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "stretch",
-        gap: 8,
-      }
-    : { display: "flex", alignItems: "center", gap: 8 };
   const onMonitored = isOnMonitoredStep(rampSchedule);
   const { signals, actions } = result;
   const conservativeAction = conservativeActionForSignals(signals, actions);
@@ -1032,7 +1025,11 @@ export function RampMonitoringCTAs({
     !signals.includes("awaiting-data")
   ) {
     return (
-      <div style={pairStyle}>
+      <Flex
+        direction={stacked ? "column" : "row"}
+        align={stacked ? "stretch" : "center"}
+        gap="2"
+      >
         <Button
           size={size}
           variant="solid"
@@ -1044,7 +1041,7 @@ export function RampMonitoringCTAs({
           Approve & continue
         </Button>
         {rollbackButton("outline")}
-      </div>
+      </Flex>
     );
   }
 
@@ -1059,12 +1056,16 @@ export function RampMonitoringCTAs({
     conservativeAction === "hold"
   ) {
     return (
-      <div style={pairStyle}>
+      <Flex
+        direction={stacked ? "column" : "row"}
+        align={stacked ? "stretch" : "center"}
+        gap="2"
+      >
         <Button size={size} variant="solid" onClick={onAdvance}>
           Continue
         </Button>
         {rollbackButton("outline")}
-      </div>
+      </Flex>
     );
   }
   if (
