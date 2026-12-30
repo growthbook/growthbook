@@ -3,15 +3,23 @@ import { MetricGroupInterface } from "shared/types/metric-groups";
 import {
   expandMetricGroups,
   getVariationIdsInSnapshotOrder,
+  carryEndConditionMetAt,
+  keepStagedEndConditionStop,
+  stampEndConditionArmer,
   withScheduledBy,
 } from "shared/experiments";
 import { DEFAULT_DECISION_FRAMEWORK_ENABLED } from "shared/constants";
 import {
   ExperimentType,
+  ScheduledEndCondition,
   ScheduledStopPlan,
   ScheduleStopAfter,
 } from "shared/validators";
-import { getValidDate, resolveScheduledStop } from "shared/dates";
+import {
+  getValidDate,
+  resolveScheduledStop,
+  resolveScheduleStopAfter,
+} from "shared/dates";
 import {
   buildTiebreakerLiftMap,
   getCurrentPhaseAnalysisSummary,
@@ -359,8 +367,29 @@ export type ScheduleUpdateInput = {
   startAt?: string | Date | null;
   stopAt?: string | Date | null;
   stopAfter?: ScheduleStopAfter | null;
+  minRuntime?: ScheduleStopAfter | null;
+  endCondition?: ScheduledEndCondition | null;
   scheduledStopPlan?: ScheduledStopPlan | null;
 };
+
+// A `powered` end follows the experiment's power analysis, so every write
+// path requires one. Kept apart from validateScheduleUpdate, which is
+// synchronous.
+export async function assertPoweredEndHasPowerAnalysis(
+  context: Context,
+  experimentId: string | undefined,
+  incoming: { endCondition?: { type: string } | null } | null | undefined,
+): Promise<void> {
+  if (incoming?.endCondition?.type !== "powered") return;
+  const calculation = experimentId
+    ? await context.models.powerCalculations.getByExperimentId(experimentId)
+    : null;
+  if (!calculation) {
+    throw new BadRequestError(
+      "Attach a power analysis to this experiment before ending it when fully powered.",
+    );
+  }
+}
 
 // Shared schedule validation for every write path. Throws BadRequestError on
 // hard errors; returns soft warnings from the stop-plan check. `existingSchedule`
@@ -431,6 +460,26 @@ export function validateScheduleUpdate({
     throw new BadRequestError("stopAt must be after startAt.");
   }
 
+  // A minimum only makes sense as a floor under a data-driven end; alone it
+  // would never be consulted.
+  if (incoming.minRuntime && !incoming.endCondition) {
+    throw new BadRequestError(
+      "minRuntime requires an endCondition (sample-size or powered).",
+    );
+  }
+  // The relative-vs-relative case is a schema refine; here the minimum is
+  // checked against an absolute stop from the same base the trigger will use.
+  if (incoming.minRuntime && resolvedStopAt) {
+    const base =
+      running && phaseStart ? getValidDate(phaseStart) : (startAtDate ?? now);
+    const minEnd = resolveScheduleStopAfter(base, incoming.minRuntime);
+    if (minEnd > resolvedStopAt) {
+      throw new BadRequestError(
+        `minRuntime of ${incoming.minRuntime.value} ${incoming.minRuntime.unit} ends after the scheduled stop. Shorten the minimum or move the end date.`,
+      );
+    }
+  }
+
   // A past stop is never staged. An absolute stopAt is rejected only when newly
   // set or changed, so unrelated edits that resubmit a passed end don't trip; a
   // relative stopAfter resolving into the past is always rejected.
@@ -452,7 +501,11 @@ export function validateScheduleUpdate({
   // Validate the plan against the end this request is setting, not the stored one.
   const warnings: string[] = [];
   if (incoming.scheduledStopPlan) {
-    const hasScheduledEnd = !!(resolvedStopAt || deferredStopAfter);
+    const hasScheduledEnd = !!(
+      resolvedStopAt ||
+      deferredStopAfter ||
+      incoming.endCondition
+    );
     warnings.push(
       ...validateScheduledStopPlan(
         context,
@@ -500,7 +553,7 @@ function validateScheduledStopPlan(
   // Every mode except "notify" only acts at a scheduled end.
   if (mode !== "notify" && !hasScheduledEnd) {
     throw new BadRequestError(
-      `You must set a scheduled end date (stopAt or stopAfter) to use ${mode}.`,
+      `You must set a scheduled end (stopAt, stopAfter or endCondition) to use ${mode}.`,
     );
   }
   // A valid variation must be set when force-shipping (top-level or auto-ship fallback).
@@ -539,6 +592,8 @@ export async function setExperimentSchedule({
   startAt,
   stopAt,
   stopAfter,
+  minRuntime,
+  endCondition,
   scheduledStopPlan,
 }: {
   context: Context;
@@ -546,6 +601,8 @@ export async function setExperimentSchedule({
   startAt?: string | Date | null;
   stopAt?: string | Date | null;
   stopAfter?: ScheduleStopAfter | null;
+  minRuntime?: ScheduleStopAfter | null;
+  endCondition?: ScheduledEndCondition | null;
   scheduledStopPlan?: ScheduledStopPlan | null;
 }): Promise<{ experiment: ExperimentInterface; warnings: string[] }> {
   const running = experiment.status === "running";
@@ -561,7 +618,17 @@ export async function setExperimentSchedule({
     existingSchedule: experiment.statusUpdateSchedule,
     variations: experiment.variations,
     goalMetrics: experiment.goalMetrics,
-    incoming: { startAt, stopAt, stopAfter, scheduledStopPlan },
+    incoming: {
+      startAt,
+      stopAt,
+      stopAfter,
+      minRuntime,
+      endCondition,
+      scheduledStopPlan,
+    },
+  });
+  await assertPoweredEndHasPowerAnalysis(context, experiment.id, {
+    endCondition,
   });
 
   const startAtDate = startAt ? getValidDate(startAt) : null;
@@ -576,12 +643,24 @@ export async function setExperimentSchedule({
     active: running,
   });
 
-  const hasScheduledEnd = !!(resolvedStopAt || deferredStopAfter);
+  const armedEndCondition = stampEndConditionArmer(endCondition, context.armer);
+  const endConditionMetAt = carryEndConditionMetAt(
+    experiment.statusUpdateSchedule,
+    armedEndCondition,
+  );
+  const hasScheduledEnd = !!(
+    resolvedStopAt ||
+    deferredStopAfter ||
+    armedEndCondition
+  );
 
   const scheduleDates = {
     ...(startAtDate ? { startAt: startAtDate } : {}),
     ...(resolvedStopAt ? { stopAt: resolvedStopAt } : {}),
     ...(deferredStopAfter ? { stopAfter: deferredStopAfter } : {}),
+    ...(armedEndCondition ? { endCondition: armedEndCondition } : {}),
+    ...(endConditionMetAt ? { endConditionMetAt } : {}),
+    ...(armedEndCondition && minRuntime ? { minRuntime } : {}),
   };
   // The stop plan is persisted only when there's a scheduled end for it to fire
   // at; a plan on a start-only schedule is inert, so it's dropped.
@@ -599,7 +678,11 @@ export async function setExperimentSchedule({
     statusUpdateSchedule: schedule,
     // Running experiments stage the stop now; drafts stage nothing here. Either
     // way any previously-staged action is reset to match the new schedule.
-    nextScheduledStatusUpdate: withScheduledBy(stagedStop, context.armer),
+    // A met end condition already ended the schedule, so the stop date ahead
+    // is not staged again.
+    nextScheduledStatusUpdate: endConditionMetAt
+      ? keepStagedEndConditionStop(experiment.nextScheduledStatusUpdate)
+      : withScheduledBy(stagedStop, context.armer),
   };
 
   const updated = await updateExperiment({ context, experiment, changes });

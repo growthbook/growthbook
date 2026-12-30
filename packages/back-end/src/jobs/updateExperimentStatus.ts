@@ -62,6 +62,32 @@ const sameStagedUpdate = (
   !!a.bypassApproval === !!b.bypassApproval &&
   isEqual(a.pinnedDrafts ?? null, b.pinnedDrafts ?? null);
 
+// A stop staged by a met end condition replaced the one for the stop date. If
+// it is given up on, the stop date ahead is still the user's hard cap, so it
+// is staged again instead of being lost.
+export const maxDateStopAfterFailedEnd = (
+  experiment: ExperimentInterface,
+  failed: StagedUpdate,
+): StagedUpdate | null => {
+  const schedule = experiment.statusUpdateSchedule;
+  if (
+    failed.type !== "stop" ||
+    !schedule?.endConditionMetAt ||
+    !schedule.stopAt ||
+    schedule.stopAt <= new Date()
+  ) {
+    return null;
+  }
+  return {
+    type: "stop",
+    date: schedule.stopAt,
+    ...(failed.scheduledBy ? { scheduledBy: failed.scheduledBy } : {}),
+    ...(failed.scheduledByApiKey
+      ? { scheduledByApiKey: failed.scheduledByApiKey }
+      : {}),
+  };
+};
+
 export default async function (agenda: Agenda) {
   agenda.define(QUEUE_EXPERIMENT_STATUS_UPDATES, async () => {
     const experiments = await getExperimentsWithScheduledStatusUpdate();
@@ -328,7 +354,10 @@ export const updateSingleExperimentStatus = async (
               },
             }
           : {
-              nextScheduledStatusUpdate: null,
+              nextScheduledStatusUpdate: maxDateStopAfterFailedEnd(
+                latest,
+                scheduled,
+              ),
               scheduledStatusUpdateFailure: {
                 type: scheduled.type,
                 date: new Date(),

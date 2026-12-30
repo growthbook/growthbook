@@ -45,7 +45,10 @@ import {
   assertRegisteredAttributesScoped,
   lazyAttributeScope,
 } from "back-end/src/services/attributes";
-import { validateScheduleUpdate } from "back-end/src/services/experimentScheduling";
+import {
+  assertPoweredEndHasPowerAnalysis,
+  validateScheduleUpdate,
+} from "back-end/src/services/experimentScheduling";
 import { assertLivePayloadChangeAllowed } from "back-end/src/services/experimentLivePayload";
 import {
   assertValidExperimentPrerequisites,
@@ -658,6 +661,11 @@ export const updateExperiment = createApiRequestHandler(
       goalMetrics: changes.goalMetrics ?? experiment.goalMetrics,
       incoming: payload.statusUpdateSchedule,
     });
+    await assertPoweredEndHasPowerAnalysis(
+      req.context,
+      experiment.id,
+      payload.statusUpdateSchedule,
+    );
   }
 
   const isStartingFromDraft =

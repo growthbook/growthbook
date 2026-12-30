@@ -317,8 +317,11 @@ export const notifyExperimentEndingSoon = async ({
   // Rounded up: an experiment ending in 2.5 days has 3 days left, and the
   // window is exactly `windowDays` from now.
   const daysRemaining = Math.max(0, Math.ceil(msRemaining / DAY_MS));
+  // Once an end condition is met the schedule has ended; the stop date ahead
+  // is no longer when this experiment ends.
   const triggered =
     experiment.status === "running" &&
+    !experiment.statusUpdateSchedule?.endConditionMetAt &&
     msRemaining >= 0 &&
     msRemaining <= windowDays * DAY_MS;
 
@@ -702,6 +705,48 @@ export const notifyUnderpowered = async ({
             type: "underpowered",
             experimentId: experiment.id,
             experimentName: experiment.name,
+          },
+        },
+      });
+    },
+  });
+};
+
+export const notifyScheduleTargetUnlikely = async ({
+  context,
+  experiment,
+}: {
+  context: Context;
+  experiment: ExperimentInterface;
+}) => {
+  const progress = experiment.analysisSummary?.scheduleProgress;
+  const triggered =
+    experiment.status === "running" &&
+    !!progress &&
+    !progress.met &&
+    (progress.exceedsMax || progress.unreachable);
+
+  return memoizeNotification({
+    context,
+    experiment,
+    type: "schedule-target-unlikely",
+    triggered,
+    dispatch: async () => {
+      if (!progress) return;
+      await dispatchEvent({
+        context,
+        experiment,
+        event: "warning",
+        data: {
+          object: {
+            type: "schedule-target-unlikely",
+            experimentId: experiment.id,
+            experimentName: experiment.name,
+            endConditionType: progress.type,
+            estimatedDaysRemaining: progress.unreachable
+              ? null
+              : progress.estimatedDaysRemaining,
+            daysToMax: progress.daysToMax,
           },
         },
       });
@@ -1288,6 +1333,14 @@ export const notifyExperimentChange = async ({
     });
     if (triggeredUnderpowered) {
       notificationsTriggered.push("underpowered");
+    }
+
+    const triggeredScheduleTarget = await notifyScheduleTargetUnlikely({
+      context,
+      experiment,
+    });
+    if (triggeredScheduleTarget) {
+      notificationsTriggered.push("schedule-target-unlikely");
     }
 
     const lastStatus = getExperimentResultStatus({

@@ -107,6 +107,7 @@ export type AppFeatures = {
   "papercups-config": Record<string, unknown>;
   "phase-custom-fields": boolean;
   populations: boolean;
+  "power-analysis-in-experiment": boolean;
   "pre-computed-dimensions": boolean;
   "pricing-phase-1-limits": Record<string, unknown>;
   "pro-signup-flow": boolean;
