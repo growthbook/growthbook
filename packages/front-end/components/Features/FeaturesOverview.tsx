@@ -102,7 +102,7 @@ import { findOwnDraft, isAtDraftCap } from "@/hooks/useDefaultDraft";
 import EditableValueFrame from "@/components/Features/EditableValueFrame";
 import OverviewSection from "@/components/Features/OverviewSection";
 import { BOOLEAN_DOT_PX } from "@/components/Features/ValueDisplay";
-import { useHoldouts } from "@/hooks/useHoldouts";
+import { isHoldoutEnabledAnyEnv, useHoldouts } from "@/hooks/useHoldouts";
 import { EnvironmentToggleChange } from "@/components/Features/FeatureDiffRenders";
 import EnvironmentStatusCards, {
   EnvironmentCard,
@@ -964,7 +964,12 @@ export default function FeaturesOverview({
     }
   });
   const seenRuleIds = new Set<string>();
-  const ruleNumberOffset = holdout || viewedHoldout ? 2 : 1;
+  const ruleNumberOffset = isHoldoutEnabledAnyEnv(
+    holdout ?? viewedHoldout,
+    envs,
+  )
+    ? 2
+    : 1;
   environments.forEach((e) => {
     const r = getRules(feature, e.id) || [];
     r.forEach((rule) => {

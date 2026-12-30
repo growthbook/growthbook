@@ -44,7 +44,6 @@ import {
   isReadyForApproval,
   isAwaitingStartApproval,
   SafeRolloutInterface,
-  HoldoutInterface,
   RampScheduleInterface,
 } from "shared/validators";
 import Link from "@/ui/Link";
@@ -257,7 +256,7 @@ interface SortableProps {
   hideInactive?: boolean;
   showRuleIds?: boolean;
   isDraft: boolean;
-  holdout: HoldoutInterface | undefined;
+  firstRuleNumber: number;
   revisionList: MinimalFeatureRevisionInterface[];
   rampSchedule?: RampScheduleInterface;
   // Schedule in ANY environment; `rampSchedule` above is env-filtered.
@@ -352,7 +351,7 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
       hideInactive,
       showRuleIds = false,
       isDraft,
-      holdout,
+      firstRuleNumber,
       revisionList,
       rampSchedule,
       hasAnyEnvRampSchedule,
@@ -459,7 +458,7 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
           <Tooltip
             content={`This is a legacy "inline experiment" feature rule. New experiment rules must be created as references to experiments.`}
           >
-            <span>
+            <span tabIndex={0}>
               <HelperText status="info" size="sm" ml="3">
                 legacy
               </HelperText>
@@ -640,7 +639,7 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
               </>
             }
           >
-            <span>
+            <span tabIndex={0}>
               <Badge
                 label="Ramp needs a Sample by attribute"
                 color="amber"
@@ -800,7 +799,7 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
             key="ramp-restart"
             content="The scheduled end date has already passed. Edit the schedule to remove or update the end date before restarting."
           >
-            <span>
+            <span tabIndex={0}>
               <Button size="sm" variant="solid" disabled>
                 Restart
               </Button>
@@ -842,7 +841,7 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
       );
     }
 
-    const position = holdout ? globalRuleIdx + 2 : globalRuleIdx + 1;
+    const position = globalRuleIdx + firstRuleNumber;
     const contents = (
       <Box {...props} ref={ref} className={addRuleBelowAreaClass}>
         {showDeleteRuleModal && (
