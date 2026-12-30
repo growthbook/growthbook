@@ -3,6 +3,7 @@ from functools import partial
 from unittest import TestCase, main as unittest_main
 
 import numpy as np
+from scipy.integrate import quad
 from scipy.stats import norm
 
 from gbstats.bayesian.tests import (
@@ -372,6 +373,83 @@ class TestEffectMoments(TestCase):
         ).compute_result()
         self.assertIsNotNone(result.errorMessage)
         self.assertIsNone(result.effectMoments)
+
+
+class TestEffectBayesianReferenceValues(TestCase):
+    """Posterior summaries checked against closed forms and numerical
+    integration over the raw data, not against stored outputs."""
+
+    def setUp(self):
+        rng = np.random.default_rng(20261214)
+        a = rng.normal(10, 2, 400)
+        b = rng.normal(10.3, 3, 250)
+        self.stats = [
+            (
+                SampleMeanStatistic(
+                    n=len(a), sum=float(a.sum()), sum_squares=float((a**2).sum())
+                ),
+                SampleMeanStatistic(
+                    n=len(b), sum=float(b.sum()), sum_squares=float((b**2).sum())
+                ),
+            )
+        ]
+        self.data_mean = b.mean() - a.mean()
+        self.data_sd = np.sqrt(a.var(ddof=1) / len(a) + b.var(ddof=1) / len(b))
+
+    def test_flat_prior(self):
+        result = EffectBayesianABTest(
+            self.stats, EffectBayesianConfig(difference_type="absolute")
+        ).compute_result()
+        m, s = self.data_mean, self.data_sd
+        self.assertAlmostEqual(result.expected, m, 10)
+        self.assertAlmostEqual(result.uplift.stddev, s, 10)
+        self.assertAlmostEqual(result.chanceToWin, norm.sf(0, m, s), 10)
+        self.assertAlmostEqual(result.ci[0], norm.ppf(0.025, m, s), 10)
+        self.assertAlmostEqual(result.ci[1], norm.ppf(0.975, m, s), 10)
+        # risk is E[max(X, 0)] and E[max(-X, 0)] for X ~ N(m, s^2)
+        risk_ctrl = m * norm.cdf(m / s) + s * norm.pdf(m / s)
+        risk_trt = -m * norm.cdf(-m / s) + s * norm.pdf(m / s)
+        self.assertAlmostEqual(result.risk[0], risk_ctrl, 8)
+        self.assertAlmostEqual(result.risk[1], risk_trt, 8)
+
+    def test_inverse_metric_flips_chance_to_win_and_risk(self):
+        regular = EffectBayesianABTest(
+            self.stats, EffectBayesianConfig(difference_type="absolute")
+        ).compute_result()
+        inverse = EffectBayesianABTest(
+            self.stats,
+            EffectBayesianConfig(difference_type="absolute", inverse=True),
+        ).compute_result()
+        self.assertAlmostEqual(inverse.chanceToWin, 1 - regular.chanceToWin, 10)
+        self.assertAlmostEqual(inverse.risk[0], regular.risk[1], 10)
+        self.assertAlmostEqual(inverse.risk[1], regular.risk[0], 10)
+
+    def test_proper_prior_matches_numerical_posterior(self):
+        prior = GaussianPrior(mean=-0.1, variance=0.02, proper=True)
+        result = EffectBayesianABTest(
+            self.stats,
+            EffectBayesianConfig(
+                difference_type="absolute", prior_type="absolute", prior_effect=prior
+            ),
+        ).compute_result()
+
+        def density(x):
+            return norm.pdf(self.data_mean, x, self.data_sd) * norm.pdf(
+                x, prior.mean, np.sqrt(prior.variance)
+            )
+
+        lo, hi = -3.0, 3.0
+        total = quad(density, lo, hi, points=[0.0], epsabs=0)[0]
+        post_mean = quad(lambda x: x * density(x), lo, hi, epsabs=0)[0] / total
+        post_var = (
+            quad(lambda x: (x - post_mean) ** 2 * density(x), lo, hi, epsabs=0)[0]
+            / total
+        )
+        above_zero = quad(density, 0.0, hi, epsabs=0)[0] / total
+
+        self.assertAlmostEqual(result.expected, post_mean, 7)
+        self.assertAlmostEqual(result.uplift.stddev, np.sqrt(post_var), 7)
+        self.assertAlmostEqual(result.chanceToWin, above_zero, 7)
 
 
 if __name__ == "__main__":
