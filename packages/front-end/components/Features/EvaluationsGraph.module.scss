@@ -32,8 +32,10 @@
   cursor: pointer;
 }
 
+// Narrows, down to a stub, when its header runs out of room
 .ruleChartGraph {
   width: 124px;
+  min-width: 40px;
   // ECharts sets its own cursor on the canvas; the button around it acts
   pointer-events: none;
 }
@@ -41,6 +43,7 @@
 .ruleChart {
   all: unset;
   display: inline-flex;
+  min-width: 0;
   align-items: center;
   gap: var(--space-2);
   padding: 2px 6px;
@@ -68,15 +71,15 @@
   }
 }
 
-// As tall as the chart; a long legend scrolls
+// 6 rows of 20px plus their gaps; longer lists scroll
+.legendScroll {
+  max-height: calc(6 * 20px + 5 * var(--space-1));
+}
+
 .legendColumn {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  // 10 rows of 20px plus their gaps; longer lists scroll
-  max-height: calc(10 * 20px + 9 * var(--space-1));
-  overflow-x: hidden;
-  overflow-y: auto;
 
   // Long labels truncate instead of widening the column
   > * {
@@ -84,62 +87,26 @@
   }
 }
 
-.legendGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
-  gap: var(--space-2) var(--space-4);
-}
-
 .groupedList {
   max-height: 240px;
   overflow-y: auto;
 }
 
-// Shaded like a pressed toggle; a ghost button keeps its size, unlike "soft"
-
-.narrowControls {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
+.optionsMenu {
+  width: 280px;
 }
 
 .fullWidthSelect {
   width: 100%;
 }
 
+.fullWidthSegments > * {
+  width: 100%;
+}
+
+// The tooltip's trigger fills the segment, not just its icon
 .segmentIcon {
   display: inline-flex;
   padding: 6px 14px;
   margin: -6px -14px;
-}
-
-.controlsIn {
-  animation: controls-in 150ms ease-out;
-}
-
-.controlsOut {
-  animation: controls-out 150ms ease-in forwards;
-}
-
-// Still runs, so the hide waits for its animationend
-.controlsIn,
-.controlsOut {
-  @media (prefers-reduced-motion: reduce) {
-    animation-duration: 1ms;
-  }
-}
-
-@keyframes controls-in {
-  from {
-    opacity: 0;
-    transform: translateX(8px);
-  }
-}
-
-// A separate name, since switching class alone doesn't restart the animation
-@keyframes controls-out {
-  to {
-    opacity: 0;
-    transform: translateX(8px);
-  }
 }

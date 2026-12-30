@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { stemRuleId } from "shared/util";
 import { Popover } from "@/ui/Popover";
+import useMediaQuery from "@/hooks/useMediaQuery";
 import EvaluationsChart from "./EvaluationsChart";
 import EvaluationsSummary from "./EvaluationsSummary";
 import useHoverCard from "./useHoverCard";
@@ -9,24 +10,23 @@ import {
   getBreakdownKey,
   useFeatureUsageGraph,
 } from "./FeatureUsageGraphContext";
-import { getSeries, RANGE_LABELS } from "./featureUsageGraphUtil";
+import { getSeries, percent, RANGE_LABELS } from "./featureUsageGraphUtil";
 import styles from "./EvaluationsGraph.module.scss";
 
 export default function RuleEvaluations({
   ruleId,
   name,
-  ownRow = false,
 }: {
   /** The rule's ID, or DEFAULT_RULE_ID for the default value. */
   ruleId: string;
   /** How the rule is named in the chart's label, such as "rule 2". */
   name: string;
-  /** On a row of its own, aligned right, as under the title on phones. */
-  ownRow?: boolean;
 }) {
   const graph = useFeatureUsageGraph();
-  // Hovering previews the card; a click (or Enter) pins it open, with focus
-  // inside, until a click outside, Escape or another click on the chart.
+  // On touch screens the larger chart is a picture; it has no hover to answer
+  const noHover = useMediaQuery("(hover: none)");
+  // Hovering previews the card; a click (or Enter) pins it open with a larger
+  // chart, and focus inside, until a click outside, Escape or another click.
   const [pinned, setPinned] = useState(false);
   const { open, setOpen, triggerProps, cardProps } = useHoverCard(200, {
     stayOpen: pinned,
@@ -66,8 +66,21 @@ export default function RuleEvaluations({
     ? source.environments.join(", ")
     : "all environments";
   const summary = `${RANGE_LABELS[range]}, ${where}`;
+  const flagTotal = result.rows.reduce((sum, r) => sum + r.evaluations, 0);
+  const share = flagTotal > 0 ? `${percent(total, flagTotal)} of all` : null;
 
-  const popover = (
+  const chart = (
+    <Box className={styles.ruleChartGraph} aria-hidden>
+      <EvaluationsChart
+        result={result}
+        series={series}
+        chartType={chartType}
+        mini
+      />
+    </Box>
+  );
+  const label = `Evaluations served by ${name}, ${summary.toLowerCase()}: ${total.toLocaleString()}${share ? `, ${share}` : ""}`;
+  return (
     <Popover
       open={open}
       onOpenChange={(next) => {
@@ -81,7 +94,11 @@ export default function RuleEvaluations({
       side="bottom"
       align="end"
       // The chart's hover tooltip matches this padding and row layout
-      contentStyle={{ minWidth: 220, maxWidth: 320, padding: "12px 14px" }}
+      contentStyle={
+        pinned
+          ? { width: 440, maxWidth: "90vw", padding: "12px 14px" }
+          : { minWidth: 220, maxWidth: 320, padding: "12px 14px" }
+      }
       maxHeight={480}
       showArrow={false}
       trigger={
@@ -97,34 +114,31 @@ export default function RuleEvaluations({
             setPinned(!pinned);
             setOpen(!pinned);
           }}
-          aria-label={`Evaluations served by ${name}, ${summary.toLowerCase()}: ${total.toLocaleString()}`}
+          aria-label={label}
         >
-          <Box className={styles.ruleChartGraph} aria-hidden>
-            <EvaluationsChart
-              result={result}
-              series={series}
-              chartType={chartType}
-              mini
-            />
-          </Box>
+          {chart}
         </button>
       }
       content={
         <Flex direction="column" gap="2" {...cardProps}>
+          {pinned && (
+            <Box mb="2">
+              <EvaluationsChart
+                result={result}
+                series={series}
+                chartType={chartType}
+                noTooltip={noHover}
+              />
+            </Box>
+          )}
           <EvaluationsSummary
-            title={`Evaluations · ${summary.toLowerCase()}`}
+            title={[`Evaluations · ${summary.toLowerCase()}`, share]
+              .filter(Boolean)
+              .join(" · ")}
             series={series}
           />
         </Flex>
       }
     />
-  );
-  // The row is left out when there's no chart, so it adds no empty space
-  return ownRow ? (
-    <Flex justify="end" mt="2">
-      {popover}
-    </Flex>
-  ) : (
-    popover
   );
 }

@@ -73,6 +73,8 @@ type EvaluationsChartProps = {
   series: Series;
   chartType: ChartType;
   mini?: boolean;
+  /** Without the day tooltip, such as on a touch screen inside a popover. */
+  noTooltip?: boolean;
   /** Rule numbers, when the series are rules. */
   rules?: RuleNumbers;
 };
@@ -86,6 +88,7 @@ function sameChart(a: EvaluationsChartProps, b: EvaluationsChartProps) {
     a.result === b.result &&
     a.chartType === b.chartType &&
     a.mini === b.mini &&
+    a.noTooltip === b.noTooltip &&
     a.rules === b.rules &&
     a.series.length === b.series.length &&
     a.series.every((s, i) => {
@@ -109,6 +112,7 @@ const EvaluationsChart = memo(function EvaluationsChart({
   series,
   chartType,
   mini = false,
+  noTooltip = false,
   rules,
 }: EvaluationsChartProps) {
   const { theme } = useAppearanceUITheme();
@@ -250,52 +254,53 @@ const EvaluationsChart = memo(function EvaluationsChart({
           ? { top: 0, right: 0, bottom: 0, left: 0 }
           : { top: 6, right: 0, bottom: 20, left: 36 },
         // The mini chart's click popover shows the same numbers
-        tooltip: mini
-          ? { show: false }
-          : {
-              appendTo: "body",
-              trigger: "axis",
-              // Styled like the design system's Popover
-              backgroundColor: tooltipTheme.background,
-              borderWidth: 0,
-              padding: [12, 14],
-              textStyle: {
-                color: tooltipTheme.text,
-                fontSize: tooltipTheme.fontSize,
+        tooltip:
+          mini || noTooltip
+            ? { show: false }
+            : {
+                appendTo: "body",
+                trigger: "axis",
+                // Styled like the design system's Popover
+                backgroundColor: tooltipTheme.background,
+                borderWidth: 0,
+                padding: [12, 14],
+                textStyle: {
+                  color: tooltipTheme.text,
+                  fontSize: tooltipTheme.fontSize,
+                },
+                extraCssText: `border-radius: ${tooltipTheme.radius}; box-shadow: ${tooltipTheme.shadow}; min-width: 220px;`,
+                formatter: formatTooltip,
+                // Beside the pointer, but kept on screen: a tall list of
+                // series would otherwise run off the top of the page.
+                position: (
+                  ...args: [
+                    point: [number, number],
+                    params: unknown,
+                    dom: unknown,
+                    rect: unknown,
+                    size: { contentSize: [number, number] },
+                  ]
+                ) => {
+                  const [point, , , , size] = args;
+                  const chart = chartRef.current?.ele?.getBoundingClientRect();
+                  if (!chart) return point;
+                  const [w, h] = size.contentSize;
+                  const gap = 12;
+                  const margin = 8;
+                  const x = chart.left + point[0];
+                  const y = chart.top + point[1];
+                  const left =
+                    x + gap + w <= window.innerWidth - margin
+                      ? x + gap
+                      : Math.max(margin, x - gap - w);
+                  const top = Math.min(
+                    Math.max(margin, y - h - gap),
+                    window.innerHeight - margin - h,
+                  );
+                  return [left - chart.left, Math.max(margin, top) - chart.top];
+                },
+                axisPointer: { type: chartType === "bar" ? "shadow" : "line" },
               },
-              extraCssText: `border-radius: ${tooltipTheme.radius}; box-shadow: ${tooltipTheme.shadow}; min-width: 220px;`,
-              formatter: formatTooltip,
-              // Beside the pointer, but kept on screen: a tall list of
-              // series would otherwise run off the top of the page.
-              position: (
-                ...args: [
-                  point: [number, number],
-                  params: unknown,
-                  dom: unknown,
-                  rect: unknown,
-                  size: { contentSize: [number, number] },
-                ]
-              ) => {
-                const [point, , , , size] = args;
-                const chart = chartRef.current?.ele?.getBoundingClientRect();
-                if (!chart) return point;
-                const [w, h] = size.contentSize;
-                const gap = 12;
-                const margin = 8;
-                const x = chart.left + point[0];
-                const y = chart.top + point[1];
-                const left =
-                  x + gap + w <= window.innerWidth - margin
-                    ? x + gap
-                    : Math.max(margin, x - gap - w);
-                const top = Math.min(
-                  Math.max(margin, y - h - gap),
-                  window.innerHeight - margin - h,
-                );
-                return [left - chart.left, Math.max(margin, top) - chart.top];
-              },
-              axisPointer: { type: chartType === "bar" ? "shadow" : "line" },
-            },
         xAxis: {
           type: "category",
           data: buckets,
@@ -327,6 +332,10 @@ const EvaluationsChart = memo(function EvaluationsChart({
         series: series.map((s) => ({
           name: s.label,
           type: chartType === "bar" ? "bar" : "line",
+          // Hover only drives the axis tooltip; a highlight or hand cursor
+          // would suggest a click does something
+          silent: true,
+          emphasis: { disabled: true },
           ...(stacked && { stack: "evaluations" }),
           ...(chartType === "area"
             ? {

@@ -125,8 +125,7 @@ import {
   MoreMenuTrigger,
 } from "@/ui/DropdownMenu";
 import useSortableItem from "@/hooks/useSortableItem";
-import useMediaQuery from "@/hooks/useMediaQuery";
-import { PHONE_QUERY } from "@/components/Layout/constants";
+import useNarrowerThan from "@/hooks/useNarrowerThan";
 import ForceSummary from "./ForceSummary";
 import RolloutSummary from "./RolloutSummary";
 import RuleField, { TargetingField } from "./RuleField";
@@ -331,6 +330,10 @@ export function isRuleSkipped({
   return false;
 }
 
+// Below this header width, a rule's action buttons stack in a column beside
+// the title instead of sitting in a row
+const STACKED_CONTROLS_WIDTH = 600;
+
 // eslint-disable-next-line
 export const Rule = forwardRef<HTMLDivElement, RuleProps>(
   (
@@ -373,8 +376,6 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
     },
     ref,
   ) => {
-    // On phones the rule chart crowds the title, so it gets its own row
-    const narrow = useMediaQuery(PHONE_QUERY);
     const { apiCall } = useAuth();
     const { hasCommercialFeature } = useUser();
     const canUseRampSchedules = hasCommercialFeature("ramp-schedules");
@@ -392,6 +393,9 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
     const [rampApproveLoading, setRampApproveLoading] = useState(false);
     const [rampRetryLoading, setRampRetryLoading] = useState(false);
     const [rampActionError, setRampActionError] = useState("");
+    const [setHeaderElement, narrowHeader] = useNarrowerThan(
+      STACKED_CONTROLS_WIDTH,
+    );
     useApprovalTimerTick(rampSchedule);
     const rollbackToStart = async (reason = "rolled back to start") => {
       if (!rampSchedule) return;
@@ -847,6 +851,64 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
     }
 
     const position = globalRuleIdx + firstRuleNumber;
+    const showsMonitoringCtas =
+      !!rampSchedule &&
+      !!safeRollout &&
+      canControlRamp &&
+      !rampControlsLocked &&
+      isOnMonitoredStep(rampSchedule);
+    const hasHeaderButtons = showsMonitoringCtas || ruleCtas.length > 0;
+    const stackControls = hasHeaderButtons && narrowHeader;
+    const actionButtons = (
+      <>
+        {showsMonitoringCtas && (
+          <RampMonitoringCTAs
+            rampSchedule={rampSchedule}
+            stacked={stackControls}
+            onRollback={async (reason?: string) => {
+              setRampActionError("");
+              try {
+                await apiCall(
+                  `/ramp-schedule/${rampSchedule.id}/actions/rollback`,
+                  {
+                    method: "POST",
+                    body: JSON.stringify(reason ? { reason } : {}),
+                  },
+                );
+                await mutate();
+              } catch (e) {
+                setRampActionError(e instanceof Error ? e.message : String(e));
+              }
+            }}
+            onAdvance={async () => {
+              setRampActionError("");
+              try {
+                await apiCall(
+                  `/ramp-schedule/${rampSchedule.id}/actions/advance`,
+                  { method: "POST" },
+                );
+                await mutate();
+              } catch (e) {
+                setRampActionError(e instanceof Error ? e.message : String(e));
+              }
+            }}
+            onApproveStep={async () => {
+              setRampActionError("");
+              try {
+                await apiCall(
+                  `/ramp-schedule/${rampSchedule.id}/actions/approve-step`,
+                  { method: "POST" },
+                );
+                await mutate();
+              } catch (e) {
+                setRampActionError(e instanceof Error ? e.message : String(e));
+              }
+            }}
+          />
+        )}
+        {ruleCtas}
+      </>
+    );
     const contents = (
       <Box {...props} ref={ref} className={addRuleBelowAreaClass}>
         {showDeleteRuleModal && (
@@ -914,156 +976,107 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
               : null
           }
           header={(editButton) => (
-            <Box>
-              <Flex
-                justify="between"
-                align="start"
-                gap="8"
-                style={{ maxWidth: "100%" }}
-              >
-                <Box style={{ flex: "0 1 auto", minWidth: 0 }}>
-                  <Flex
-                    align="center"
-                    gap="2"
-                    wrap="wrap"
-                    className={ruleHeaderRowClass}
-                  >
-                    <Heading as="h4" size="sm" weight="medium" mb="0">
-                      {linkedExperiment ? (
-                        <>
-                          {linkedExperiment.type === "multi-armed-bandit"
-                            ? "Bandit"
-                            : "Experiment"}
-                          :{" "}
-                          <Link
-                            href={`/${
-                              linkedExperiment.type === "multi-armed-bandit"
-                                ? "bandit"
-                                : "experiment"
-                            }/${linkedExperiment.id}`}
-                            style={{ marginRight: "var(--space-2)" }}
-                          >
-                            {linkedExperiment.name}
-                          </Link>
-                          {linkedExperiment && (
-                            <span style={{ verticalAlign: "1px" }}>
-                              <ExperimentStatusIndicator
-                                experimentData={linkedExperiment}
-                              />
-                            </span>
-                          )}
-                        </>
-                      ) : rule.type === "contextual-bandit-ref" &&
-                        linkedContextualBandit ? (
-                        <>
-                          Contextual Bandit:{" "}
-                          <Link
-                            href={`/contextual-bandit/${linkedContextualBandit.id}`}
-                            style={{ marginRight: "var(--space-2)" }}
-                          >
-                            {linkedContextualBandit.name}
-                          </Link>
-                          <span style={{ verticalAlign: "1px" }}>
-                            <ExperimentStatusIndicator
-                              experimentData={contextualBanditStatusIndicatorData(
-                                linkedContextualBandit,
-                              )}
-                            />
-                          </span>
-                        </>
-                      ) : rule.type === "safe-rollout" ? (
-                        <span>Safe Rollout</span>
-                      ) : (
-                        <span>{title}</span>
-                      )}
-                    </Heading>
-
-                    {rule.type === "safe-rollout" && (
-                      <SafeRolloutStatusBadge rule={rule} />
-                    )}
-
-                    {ruleTags}
-
-                    {rampSchedule &&
-                      safeRollout &&
-                      isOnMonitoredStep(rampSchedule) && (
-                        <RampMonitoringBadges rampSchedule={rampSchedule} />
-                      )}
-                  </Flex>
-                  {showRuleIds ? <RuleIdLine id={rule.id} /> : null}
-                </Box>
-
+            <Flex
+              ref={setHeaderElement}
+              justify="between"
+              align="start"
+              gap="8"
+              style={{ maxWidth: "100%" }}
+            >
+              <Box style={{ flex: "0 1 auto", minWidth: 0 }}>
                 <Flex
                   align="center"
-                  gap="3"
-                  flexShrink="0"
+                  gap="2"
+                  wrap="wrap"
                   className={ruleHeaderRowClass}
                 >
-                  {!narrow && (
-                    <RuleEvaluations
-                      ruleId={rule.id}
-                      name={`rule ${position}`}
-                    />
+                  <Heading as="h4" size="sm" weight="medium" mb="0">
+                    {linkedExperiment ? (
+                      <>
+                        {linkedExperiment.type === "multi-armed-bandit"
+                          ? "Bandit"
+                          : "Experiment"}
+                        :{" "}
+                        <Link
+                          href={`/${
+                            linkedExperiment.type === "multi-armed-bandit"
+                              ? "bandit"
+                              : "experiment"
+                          }/${linkedExperiment.id}`}
+                          style={{ marginRight: "var(--space-2)" }}
+                        >
+                          {linkedExperiment.name}
+                        </Link>
+                        {linkedExperiment && (
+                          <span style={{ verticalAlign: "1px" }}>
+                            <ExperimentStatusIndicator
+                              experimentData={linkedExperiment}
+                            />
+                          </span>
+                        )}
+                      </>
+                    ) : rule.type === "contextual-bandit-ref" &&
+                      linkedContextualBandit ? (
+                      <>
+                        Contextual Bandit:{" "}
+                        <Link
+                          href={`/contextual-bandit/${linkedContextualBandit.id}`}
+                          style={{ marginRight: "var(--space-2)" }}
+                        >
+                          {linkedContextualBandit.name}
+                        </Link>
+                        <span style={{ verticalAlign: "1px" }}>
+                          <ExperimentStatusIndicator
+                            experimentData={contextualBanditStatusIndicatorData(
+                              linkedContextualBandit,
+                            )}
+                          />
+                        </span>
+                      </>
+                    ) : rule.type === "safe-rollout" ? (
+                      <span>Safe Rollout</span>
+                    ) : (
+                      <span>{title}</span>
+                    )}
+                  </Heading>
+
+                  {rule.type === "safe-rollout" && (
+                    <SafeRolloutStatusBadge rule={rule} />
                   )}
+
+                  {ruleTags}
+
+                  {rampSchedule &&
+                    safeRollout &&
+                    isOnMonitoredStep(rampSchedule) && (
+                      <RampMonitoringBadges rampSchedule={rampSchedule} />
+                    )}
+                </Flex>
+                {showRuleIds ? <RuleIdLine id={rule.id} /> : null}
+              </Box>
+
+              {/* At most half the header, so the chart narrows to fit; on a
+                  wide card, action buttons get the room they need */}
+              <Flex
+                direction={stackControls ? "column" : "row"}
+                align={stackControls ? "stretch" : "center"}
+                gap={stackControls ? "2" : "3"}
+                flexShrink="0"
+                minWidth="0"
+                width={stackControls ? "50%" : undefined}
+                maxWidth={hasHeaderButtons ? undefined : "50%"}
+                className={ruleHeaderRowClass}
+              >
+                <Flex align="center" justify="end" gap="3" minWidth="0">
                   {editButton}
                   <RuleHeaderControls>
-                    {rampSchedule &&
-                      safeRollout &&
-                      canControlRamp &&
-                      !rampControlsLocked &&
-                      isOnMonitoredStep(rampSchedule) && (
-                        <RampMonitoringCTAs
-                          rampSchedule={rampSchedule}
-                          onRollback={async (reason?: string) => {
-                            setRampActionError("");
-                            try {
-                              await apiCall(
-                                `/ramp-schedule/${rampSchedule.id}/actions/rollback`,
-                                {
-                                  method: "POST",
-                                  body: JSON.stringify(
-                                    reason ? { reason } : {},
-                                  ),
-                                },
-                              );
-                              await mutate();
-                            } catch (e) {
-                              setRampActionError(
-                                e instanceof Error ? e.message : String(e),
-                              );
-                            }
-                          }}
-                          onAdvance={async () => {
-                            setRampActionError("");
-                            try {
-                              await apiCall(
-                                `/ramp-schedule/${rampSchedule.id}/actions/advance`,
-                                { method: "POST" },
-                              );
-                              await mutate();
-                            } catch (e) {
-                              setRampActionError(
-                                e instanceof Error ? e.message : String(e),
-                              );
-                            }
-                          }}
-                          onApproveStep={async () => {
-                            setRampActionError("");
-                            try {
-                              await apiCall(
-                                `/ramp-schedule/${rampSchedule.id}/actions/approve-step`,
-                                { method: "POST" },
-                              );
-                              await mutate();
-                            } catch (e) {
-                              setRampActionError(
-                                e instanceof Error ? e.message : String(e),
-                              );
-                            }
-                          }}
-                        />
-                      )}
-                    {ruleCtas}
+                    <Flex align="center" gap="3" minWidth="0">
+                      <RuleEvaluations
+                        ruleId={rule.id}
+                        name={`rule ${position}`}
+                      />
+                      {!stackControls && actionButtons}
+                    </Flex>
 
                     {canEdit && lockedBySchedule && !rampSchedule ? (
                       <LockedRowMenu className={ruleRowMenuClass} />
@@ -1621,15 +1634,15 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
                       )}
                   </RuleHeaderControls>
                 </Flex>
+                {stackControls && (
+                  <RuleHeaderControls>
+                    <Flex direction="column" gap="2" flexGrow="1">
+                      {actionButtons}
+                    </Flex>
+                  </RuleHeaderControls>
+                )}
               </Flex>
-              {narrow && (
-                <RuleEvaluations
-                  ownRow
-                  ruleId={rule.id}
-                  name={`rule ${position}`}
-                />
-              )}
-            </Box>
+            </Flex>
           )}
         >
           {willRevertScheduleEnable ? (

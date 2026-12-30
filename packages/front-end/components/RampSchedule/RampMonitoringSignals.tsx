@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { CSSProperties, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/router";
 import {
   isReadyForApproval,
@@ -928,6 +928,7 @@ export function RampMonitoringCTAs({
   onAdvance,
   size = "sm",
   signalResult,
+  stacked = false,
 }: {
   rampSchedule: RampScheduleInterface;
   onRollback: (reason?: string) => void;
@@ -937,6 +938,8 @@ export function RampMonitoringCTAs({
   onAdvance?: () => void;
   size?: ButtonSize;
   signalResult?: SignalResult;
+  /** Puts paired buttons in a column of equal widths, for narrow headers. */
+  stacked?: boolean;
 }) {
   const computedResult = useRampMonitoringSignals(rampSchedule);
   const result = signalResult ?? computedResult;
@@ -971,6 +974,14 @@ export function RampMonitoringCTAs({
   // CTA. A monitored step can be both "ready for approval" (timer elapsed) and
   // failing a guardrail — the user needs to see Rollback, not Approve.
 
+  const pairStyle: CSSProperties = stacked
+    ? {
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "stretch",
+        gap: 8,
+      }
+    : { display: "flex", alignItems: "center", gap: 8 };
   const onMonitored = isOnMonitoredStep(rampSchedule);
   const { signals, actions } = result;
   const conservativeAction = conservativeActionForSignals(signals, actions);
@@ -1021,7 +1032,7 @@ export function RampMonitoringCTAs({
     !signals.includes("awaiting-data")
   ) {
     return (
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+      <div style={pairStyle}>
         <Button
           size={size}
           variant="solid"
@@ -1048,7 +1059,7 @@ export function RampMonitoringCTAs({
     conservativeAction === "hold"
   ) {
     return (
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+      <div style={pairStyle}>
         <Button size={size} variant="solid" onClick={onAdvance}>
           Continue
         </Button>

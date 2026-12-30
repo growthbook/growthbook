@@ -319,20 +319,21 @@ function useFeatureUsageGraphState(
   >(null);
   if (firstHitsCurrentRules === null && data?.result) {
     setFirstHitsCurrentRules(
-      data.result.rows.some((r) => ruleLabels.has(getBreakdownKey(r, "rule"))),
+      // The default value is logged even by SDKs that send no rule IDs
+      data.result.rows.some((r) => {
+        const key = getBreakdownKey(r, "rule");
+        return key !== DEFAULT_RULE_ID && ruleLabels.has(key);
+      }),
     );
   }
   const hitsCurrentRules = firstHitsCurrentRules ?? true;
+  // JSON values are too long to tell apart in a legend; other values are short
   const defaultBreakdown: Breakdown =
-    feature.valueType === "boolean"
-      ? "value"
-      : feature.valueType === "json" &&
-          breakdowns.includes("rule") &&
-          hitsCurrentRules
-        ? "rule"
-        : breakdowns.includes("source")
-          ? "source"
-          : "value";
+    feature.valueType === "json" &&
+    breakdowns.includes("rule") &&
+    hitsCurrentRules
+      ? "rule"
+      : "value";
   const breakdown =
     pickedBreakdown && breakdowns.includes(pickedBreakdown)
       ? pickedBreakdown

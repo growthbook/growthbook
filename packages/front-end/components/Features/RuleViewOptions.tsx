@@ -4,6 +4,7 @@ import { PiSlidersHorizontal } from "react-icons/pi";
 import StatusDot from "@/components/Experiment/StatusDot";
 import { Popover } from "@/ui/Popover";
 import Switch from "@/ui/Switch";
+import Tooltip from "@/ui/Tooltip";
 import styles from "./RuleViewOptions.module.scss";
 
 type RuleViewOption = {
@@ -15,11 +16,21 @@ type RuleViewOption = {
   disabled?: boolean;
 };
 
-const Trigger = forwardRef<
+export const ViewOptionsTrigger = forwardRef<
   HTMLButtonElement,
-  { changed: boolean } & ComponentPropsWithoutRef<typeof IconButton>
->(function Trigger({ changed, ...props }, ref) {
-  return (
+  {
+    /** Shows a dot, for options that differ from their defaults. */
+    changed?: boolean;
+    /** Names what the options change, such as "View options". */
+    label: string;
+    /** Shows the label on hover. */
+    tooltip?: boolean;
+  } & ComponentPropsWithoutRef<typeof IconButton>
+>(function ViewOptionsTrigger(
+  { changed = false, label, tooltip = false, ...props },
+  ref,
+) {
+  const button = (
     <IconButton
       {...props}
       ref={ref}
@@ -30,7 +41,7 @@ const Trigger = forwardRef<
       size="2"
       highContrast
       className={styles.trigger}
-      aria-label={changed ? "View options, changed" : "View options"}
+      aria-label={changed ? `${label}, changed` : label}
     >
       <PiSlidersHorizontal size={18} />
       {changed ? (
@@ -38,6 +49,7 @@ const Trigger = forwardRef<
       ) : null}
     </IconButton>
   );
+  return tooltip ? <Tooltip content={label}>{button}</Tooltip> : button;
 });
 
 export default function RuleViewOptions({
@@ -54,7 +66,7 @@ export default function RuleViewOptions({
       showArrow={false}
       sideOffset={4}
       aria-label="View options"
-      trigger={<Trigger changed={changed} />}
+      trigger={<ViewOptionsTrigger changed={changed} label="View options" />}
       content={
         <Flex direction="column" gap="3">
           {options.map(({ label, value, onChange, disabled }) => (

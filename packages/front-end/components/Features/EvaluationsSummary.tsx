@@ -16,6 +16,8 @@ export default function EvaluationsSummary({
   rules?: RuleNumbers;
 }) {
   const total = series.reduce((sum, s) => sum + s.total, 0);
+  // A single value's share is always 100%, which reads as a share of all traffic
+  const showShares = series.length > 1;
   return (
     <>
       <Text size="sm" color="text-mid">
@@ -45,11 +47,13 @@ export default function EvaluationsSummary({
               <Text size="sm" weight="semibold">
                 {s.total.toLocaleString()}
               </Text>
-              <Box width="36px">
-                <Text size="sm" color="text-mid" align="right" as="div">
-                  {percent(s.total, total)}
-                </Text>
-              </Box>
+              {showShares && (
+                <Box width="36px">
+                  <Text size="sm" color="text-mid" align="right" as="div">
+                    {percent(s.total, total)}
+                  </Text>
+                </Box>
+              )}
             </Flex>
           </Flex>
         ))

@@ -45,6 +45,7 @@ import ForceSummary from "@/components/Features/ForceSummary";
 import RuleCard, {
   RuleCardSideColor,
   ruleHeaderRowClass,
+  RuleHeaderControls,
 } from "@/components/Features/RuleCard";
 import Heading from "@/ui/Heading";
 import track, { entityTrackingHash } from "@/services/track";
@@ -81,8 +82,6 @@ import {
   FeatureUsageGraphProvider,
 } from "@/components/Features/FeatureUsageGraphContext";
 import RuleEvaluations from "@/components/Features/RuleEvaluations";
-import useMediaQuery from "@/hooks/useMediaQuery";
-import { PHONE_QUERY } from "@/components/Layout/constants";
 import {
   FeatureUsageSparkline,
   useFeatureUsage,
@@ -196,8 +195,6 @@ export default function FeaturesOverview({
   // Where headers stick: under the page's tabs and their status bar.
   stickyTop: number;
 }) {
-  // On phones the rule chart crowds the title, so it gets its own row
-  const narrow = useMediaQuery(PHONE_QUERY);
   const settings = useOrgSettings();
   const namespaces = settings?.namespaces;
   const [edit, setEdit] = useState(false);
@@ -1043,41 +1040,35 @@ export default function FeaturesOverview({
       sideColor={sideColor}
       edit={sectionEdit("Edit default value", () => setEdit(true))}
       header={(editButton) => (
-        <Box>
-          <Flex justify="between" align="start" gap="3">
-            <Flex align="center" gap="3" className={ruleHeaderRowClass}>
-              <Heading as="h4" size="sm" weight="medium" mb="0">
-                Default Value
-              </Heading>
-              {sideColor === "unreachable" ? (
-                <HelperText status="attention" size="sm">
-                  Unreachable
-                </HelperText>
-              ) : null}
-            </Flex>
-            <Flex
-              align="center"
-              gap="3"
-              flexShrink="0"
-              className={ruleHeaderRowClass}
-            >
-              {!narrow && (
-                <RuleEvaluations
-                  ruleId={DEFAULT_RULE_ID}
-                  name="the default value"
-                />
-              )}
-              {editButton}
-            </Flex>
+        <Flex justify="between" align="start" gap="3">
+          <Flex align="center" gap="3" className={ruleHeaderRowClass}>
+            <Heading as="h4" size="sm" weight="medium" mb="0">
+              Default Value
+            </Heading>
+            {sideColor === "unreachable" ? (
+              <HelperText status="attention" size="sm">
+                Unreachable
+              </HelperText>
+            ) : null}
           </Flex>
-          {narrow && (
-            <RuleEvaluations
-              ownRow
-              ruleId={DEFAULT_RULE_ID}
-              name="the default value"
-            />
-          )}
-        </Box>
+          {/* At most half the header; the chart narrows to fit */}
+          <Flex
+            align="center"
+            gap="3"
+            flexShrink="0"
+            minWidth="0"
+            maxWidth="50%"
+            className={ruleHeaderRowClass}
+          >
+            {editButton}
+            <RuleHeaderControls>
+              <RuleEvaluations
+                ruleId={DEFAULT_RULE_ID}
+                name="the default value"
+              />
+            </RuleHeaderControls>
+          </Flex>
+        </Flex>
       )}
     >
       <ForceSummary

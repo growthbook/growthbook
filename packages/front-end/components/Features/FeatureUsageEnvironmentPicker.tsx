@@ -20,11 +20,14 @@ export default function FeatureUsageEnvironmentPicker({
   source,
   size = "sm",
   triggerClassName,
+  label,
   onChange,
 }: {
   source: ReturnType<typeof useFeatureUsageSource>;
   size?: "sm" | "md";
   triggerClassName?: string;
+  /** Shown above it, in place of a tooltip. */
+  label?: string;
   /** Called after the user picks a different environment. */
   onChange?: () => void;
 }) {
@@ -66,42 +69,42 @@ export default function FeatureUsageEnvironmentPicker({
     ? `${datasource.id}:${environments[0]}`
     : datasource.id;
 
-  return (
-    <Tooltip content="Environment">
-      <Select
-        size={size}
-        triggerClassName={triggerClassName}
-        aria-label="Environment"
-        value={value}
-        setValue={(v) => {
-          const picked = options.find((o) => o.value === v);
-          if (!picked || v === value) return;
-          picked.select();
-          onChange?.();
-        }}
-      >
-        {groups.map((g, i) =>
-          showDataSources ? (
-            <Fragment key={g.datasource.id}>
-              {i > 0 && <SelectSeparator />}
-              <SelectGroup>
-                <SelectLabel>{g.datasource.name}</SelectLabel>
-                {g.options.map((o) => (
-                  <SelectItem key={o.value} value={o.value}>
-                    {o.label}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </Fragment>
-          ) : (
-            g.options.map((o) => (
-              <SelectItem key={o.value} value={o.value}>
-                {o.label}
-              </SelectItem>
-            ))
-          ),
-        )}
-      </Select>
-    </Tooltip>
+  const select = (
+    <Select
+      size={size}
+      triggerClassName={triggerClassName}
+      label={label}
+      aria-label={label ? undefined : "Environment"}
+      value={value}
+      setValue={(v) => {
+        const picked = options.find((o) => o.value === v);
+        if (!picked || v === value) return;
+        picked.select();
+        onChange?.();
+      }}
+    >
+      {groups.map((g, i) =>
+        showDataSources ? (
+          <Fragment key={g.datasource.id}>
+            {i > 0 && <SelectSeparator />}
+            <SelectGroup>
+              <SelectLabel>{g.datasource.name}</SelectLabel>
+              {g.options.map((o) => (
+                <SelectItem key={o.value} value={o.value}>
+                  {o.label}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </Fragment>
+        ) : (
+          g.options.map((o) => (
+            <SelectItem key={o.value} value={o.value}>
+              {o.label}
+            </SelectItem>
+          ))
+        ),
+      )}
+    </Select>
   );
+  return label ? select : <Tooltip content="Environment">{select}</Tooltip>;
 }
