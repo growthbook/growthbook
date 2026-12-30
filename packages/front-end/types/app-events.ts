@@ -463,16 +463,14 @@ export type AppEvents = {
     from: string;
     to: string;
   };
-  "Feature Overview Evaluations Graph: Collapsed": NoProps;
   // No environment names: they are the customer's own data
   "Feature Overview Evaluations Graph: Environment Changed": NoProps;
-  "Feature Overview Evaluations Graph: Expanded": {
-    source: "caret" | "small chart";
-  };
+  "Feature Overview Evaluations Graph: Expanded": NoProps;
   "Feature Overview Evaluations Graph: Legend Position Changed": {
     from: string;
     to: string;
   };
+  "Feature Overview Evaluations Graph: Minimized": NoProps;
   "Feature Overview Evaluations Graph: Options Toggled": { open: boolean };
   "Feature Overview Evaluations Graph: Range Changed": {
     from: string;

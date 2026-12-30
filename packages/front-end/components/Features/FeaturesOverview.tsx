@@ -75,7 +75,9 @@ import useApi from "@/hooks/useApi";
 import { useContextualBandits } from "@/hooks/useContextualBandits";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
 import { useUser } from "@/services/UserContext";
-import EvaluationsGraph from "@/components/Features/EvaluationsGraph";
+import EvaluationsGraph, {
+  EvaluationsSmallChart,
+} from "@/components/Features/EvaluationsGraph";
 import {
   DEFAULT_RULE_ID,
   FeatureUsageGraphProvider,
@@ -1137,7 +1139,7 @@ export default function FeaturesOverview({
         {/* Its box brings its own margin; without markdown it renders nothing. */}
         <CustomMarkdown page={"feature"} variables={variables} />
         {featureDiagnostics?.enabled ? (
-          <Box mb="4" minWidth="0">
+          <Box minWidth="0">
             <EvaluationsGraph />
           </Box>
         ) : null}
@@ -1149,6 +1151,7 @@ export default function FeaturesOverview({
               {showFeatureUsage ? (
                 <FeatureUsageSparkline valueType={feature.valueType} />
               ) : null}
+              <EvaluationsSmallChart />
               {environmentActions}
             </Flex>
           }

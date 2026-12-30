@@ -1,6 +1,8 @@
 import {
   AnimationEvent,
   ReactNode,
+  Ref,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -8,28 +10,28 @@ import {
 } from "react";
 import clsx from "clsx";
 import {
+  PiArrowsInSimple,
   PiChartBar,
   PiChartLine,
   PiSquareSplitHorizontal,
   PiSquareSplitVertical,
   PiXSquare,
 } from "react-icons/pi";
-import { Box, Flex } from "@radix-ui/themes";
+import { Box, Flex, IconButton } from "@radix-ui/themes";
 import { ago, datetime } from "shared/dates";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import { useAppearanceUITheme } from "@/services/AppearanceUIThemeProvider";
 import track from "@/services/track";
+import { viewTransitionProps } from "@/services/viewTransition";
 import { Select, SelectItem } from "@/ui/Select";
 import SegmentedControl from "@/ui/SegmentedControl";
 import Frame from "@/ui/Frame";
-import SectionFrame from "@/components/SectionFrame";
 import Text from "@/ui/Text";
 import Button from "@/ui/Button";
 import LinkButton from "@/ui/LinkButton";
 import Link from "@/ui/Link";
 import Callout from "@/ui/Callout";
-import { CollapseTrigger } from "@/ui/Collapse";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { AreaChartIcon } from "@/components/Icons";
 import Tooltip from "@/ui/Tooltip";
@@ -40,6 +42,7 @@ import { FEATURE_USAGE_ANCHOR_ID } from "@/components/Settings/EditDataSource/an
 import {
   Breakdown,
   ChartType,
+  FeatureUsageGraphState,
   useFeatureUsageGraph,
 } from "./FeatureUsageGraphContext";
 import {
@@ -57,15 +60,17 @@ import EvaluationsSummary from "./EvaluationsSummary";
 import FeatureUsageEnvironmentPicker from "./FeatureUsageEnvironmentPicker";
 import SeriesHoverCard from "./SeriesHoverCard";
 import RuleName from "./RuleName";
+import OverviewSection from "./OverviewSection";
 import useHoverCard from "./useHoverCard";
 import styles from "./EvaluationsGraph.module.scss";
 
+// The full graph and the small chart share it, so one morphs into the other
+const GRAPH_TRANSITION = viewTransitionProps("evaluations-graph");
+
 type LegendPosition = "below" | "side" | "hidden";
 
-// The card width at which the Environments cards below lose their third
-// column: three 240px cards and their 12px gaps, plus the card's 24px padding
-// and border
-const NARROW_CARD_WIDTH = 3 * 240 + 2 * 12 + 2 * 24 + 2;
+// Below this width the chart options don't fit beside the title
+const NARROW_WIDTH = 760;
 
 function useNarrowerThan(minWidth: number) {
   const [element, setElement] = useState<HTMLDivElement | null>(null);
@@ -213,12 +218,143 @@ function LegendCardItem({
   );
 }
 
+function useGraphSeries(graph: FeatureUsageGraphState | null) {
+  // Series colors read CSS variables, so a theme change has to rebuild them
+  const { theme } = useAppearanceUITheme();
+  const graphResult = graph?.data?.result ?? null;
+  const allSeries = useMemo(() => {
+    if (!graph) return [];
+    if (graph.breakdown === "value") return graph.valueSeries ?? [];
+    if (!graphResult) return [];
+    return getSeries(
+      graphResult.rows,
+      graphResult.bucket,
+      graph.breakdown,
+      graph.ruleLabels,
+      graph.valueType,
+      {
+        defaultValue: graph.defaultValue,
+        maxSeries: graph.showAllSeries ? Infinity : COLLAPSED_SERIES,
+      },
+    );
+    // theme: colors are resolved when the series are built
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    graph?.breakdown,
+    graph?.valueSeries,
+    graphResult,
+    graph?.ruleLabels,
+    graph?.valueType,
+    graph?.defaultValue,
+    graph?.showAllSeries,
+    theme,
+  ]);
+  // Other's named series, which clicking it splits out
+  const groupedCount =
+    allSeries
+      .find((s) => s.value === OTHER)
+      ?.grouped?.filter((g) => g.key !== OTHER).length ?? 0;
+  // Other is named for what clicking it shows, in the legend and tooltips
+  const series = allSeries.map((s) =>
+    s.value === OTHER && groupedCount > 0
+      ? { ...s, label: `${groupedCount} more` }
+      : s,
+  );
+  return { series, groupedCount };
+}
+
+function environmentsLabel(environments: string[], none: string) {
+  return environments.length ? environments.join(", ") : none;
+}
+
+function getHeadline(graph: FeatureUsageGraphState) {
+  const result = graph.data?.result;
+  return [
+    RANGE_LABELS[graph.range],
+    ...(graph.range === "1h" ? ["Live"] : []),
+    ...(result
+      ? [
+          `${compactNumber.format(getTotal(result))} in ${environmentsLabel(
+            graph.source.environments,
+            "all environments",
+          )}`,
+        ]
+      : []),
+  ].join(" · ");
+}
+
+// Minimizing a prompt, message or error would hide it
+function hasSmallChart(graph: FeatureUsageGraphState) {
+  return (
+    !!graph.source.datasource &&
+    !graph.unavailable &&
+    !graph.data?.error &&
+    !!graph.data?.result?.rows.length
+  );
+}
+
+function isLoading(graph: FeatureUsageGraphState) {
+  return (
+    !!graph.source.datasource &&
+    !graph.unavailable &&
+    !graph.data &&
+    !graph.error
+  );
+}
+
+export function EvaluationsSmallChart() {
+  const graph = useFeatureUsageGraph();
+  const { series } = useGraphSeries(graph);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const shown = !!graph && !graph.open && hasSmallChart(graph);
+  const takeSwitchFocus = graph?.takeSwitchFocus;
+  useEffect(() => {
+    if (shown && takeSwitchFocus?.()) buttonRef.current?.focus();
+  }, [shown, takeSwitchFocus]);
+  if (!shown) return null;
+  const result = graph.data?.result;
+  if (!result) return null;
+  const headline = getHeadline(graph);
+  return (
+    <Flex {...GRAPH_TRANSITION}>
+      <CollapsedChart
+        buttonRef={buttonRef}
+        ariaLabel={`Show the Evaluations graph: ${headline}`}
+        onClick={() => {
+          track("Feature Overview Evaluations Graph: Expanded");
+          graph.switchOpen(true);
+        }}
+        chart={
+          <EvaluationsChart
+            result={result}
+            series={series}
+            chartType={graph.chartType}
+            mini
+          />
+        }
+        card={
+          <EvaluationsSummary
+            title={`Evaluations · ${RANGE_LABELS[graph.range].toLowerCase()}, ${environmentsLabel(
+              graph.source.environments,
+              "all environments",
+            )}`}
+            series={series}
+            rules={graph.breakdown === "rule" ? graph.ruleNumbers : undefined}
+          />
+        }
+      />
+    </Flex>
+  );
+}
+
 function CollapsedChart({
+  buttonRef,
   ariaLabel,
   onClick,
   chart,
   card,
 }: {
+  buttonRef?: Ref<HTMLButtonElement>;
   ariaLabel: string;
   onClick: () => void;
   chart: ReactNode;
@@ -239,6 +375,7 @@ function CollapsedChart({
       showArrow={false}
       trigger={
         <button
+          ref={buttonRef}
           type="button"
           className={styles.ruleChart}
           aria-label={ariaLabel}
@@ -274,7 +411,6 @@ function SegmentIcon({ tip, children }: { tip: string; children: ReactNode }) {
 export default function EvaluationsGraph() {
   const settings = useOrgSettings();
   const graph = useFeatureUsageGraph();
-  const [open, setOpen] = useLocalStorage("evaluations-graph-open", true);
   const [controlsOpen, setControlsOpen] = useLocalStorage(
     "evaluations-graph-controls-open",
     false,
@@ -293,13 +429,19 @@ export default function EvaluationsGraph() {
     "evaluations-graph-legend",
     "below",
   );
-  const [measureCard, narrow] = useNarrowerThan(NARROW_CARD_WIDTH);
+  const [measureSection, narrow] = useNarrowerThan(NARROW_WIDTH);
   // A narrow card has no room beside the chart, so a side legend goes below
   const sideLegend = legendPosition === "side" && !narrow;
   const showLegend = legendPosition !== "hidden";
   const shownLegendPosition = (position: LegendPosition) =>
     narrow && position === "side" ? "below" : position;
   const chartBody = useRef<HTMLDivElement>(null);
+  const minimizeRef = useRef<HTMLButtonElement>(null);
+  const graphOpen = !!graph?.open;
+  const takeSwitchFocus = graph?.takeSwitchFocus;
+  useEffect(() => {
+    if (graphOpen && takeSwitchFocus?.()) minimizeRef.current?.focus();
+  }, [graphOpen, takeSwitchFocus]);
   // Shown on the control while the old layout fades out
   const [pendingLegend, setPendingLegend] = useState<LegendPosition | null>(
     null,
@@ -340,37 +482,10 @@ export default function EvaluationsGraph() {
       // Rejects only when the fade is cancelled
       .catch(() => undefined);
   };
-  // Series colors read CSS variables, so a theme change has to rebuild them
-  const { theme } = useAppearanceUITheme();
-  const graphResult = graph?.data?.result ?? null;
-  const allSeries = useMemo(() => {
-    if (!graph) return [];
-    if (graph.breakdown === "value") return graph.valueSeries ?? [];
-    if (!graphResult) return [];
-    return getSeries(
-      graphResult.rows,
-      graphResult.bucket,
-      graph.breakdown,
-      graph.ruleLabels,
-      graph.valueType,
-      {
-        defaultValue: graph.defaultValue,
-        maxSeries: graph.showAllSeries ? Infinity : COLLAPSED_SERIES,
-      },
-    );
-    // theme: colors are resolved when the series are built
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    graph?.breakdown,
-    graph?.valueSeries,
-    graphResult,
-    graph?.ruleLabels,
-    graph?.valueType,
-    graph?.defaultValue,
-    graph?.showAllSeries,
-    theme,
-  ]);
+  const { series, groupedCount } = useGraphSeries(graph);
   if (!graph) return null;
+  // Minimized, it's drawn in the Environments header instead, once loaded
+  if (!graph.open && (isLoading(graph) || hasSmallChart(graph))) return null;
   const {
     source,
     ranges,
@@ -380,6 +495,7 @@ export default function EvaluationsGraph() {
     setChartType,
     showAllSeries,
     setShowAllSeries,
+    switchOpen,
     breakdowns,
     breakdown,
     setBreakdown,
@@ -409,33 +525,11 @@ export default function EvaluationsGraph() {
     );
   }
 
-  // Other's named series, which clicking it splits out
-  const groupedCount =
-    allSeries
-      .find((s) => s.value === OTHER)
-      ?.grouped?.filter((g) => g.key !== OTHER).length ?? 0;
-  // Other is named for what clicking it shows, in the legend and tooltips
-  const series = allSeries.map((s) =>
-    s.value === OTHER && groupedCount > 0
-      ? { ...s, label: `${groupedCount} more` }
-      : s,
-  );
   const canCollapse =
     showAllSeries &&
     series.filter((s) => s.value !== OTHER).length > COLLAPSED_SERIES;
   const seriesTotal = series.reduce((sum, s) => sum + s.total, 0);
-  const total = result ? getTotal(result) : null;
-  const headline = [
-    RANGE_LABELS[range],
-    ...(range === "1h" ? ["Live"] : []),
-    ...(total !== null
-      ? [
-          `${compactNumber.format(total)} in ${
-            environments.length ? environments.join(", ") : "all environments"
-          }`,
-        ]
-      : []),
-  ].join(" · ");
+  const headline = getHeadline(graph);
   const queryError = data?.error;
 
   // A narrow card is most likely on a phone, so it gets larger touch targets
@@ -521,6 +615,30 @@ export default function EvaluationsGraph() {
       />
     </Tooltip>
   );
+  const minimizeButton = hasSmallChart(graph) ? (
+    <Tooltip content="Minimize">
+      <IconButton
+        ref={minimizeRef}
+        variant="ghost"
+        color="gray"
+        radius="full"
+        size="2"
+        highContrast
+        aria-label="Minimize the Evaluations graph"
+        onClick={() => {
+          // Minimizing unmounts the controls before their fade-out ends
+          if (controlsClosing) {
+            setControlsClosing(false);
+            setControlsOpen(false);
+          }
+          track("Feature Overview Evaluations Graph: Minimized");
+          switchOpen(false);
+        }}
+      >
+        <PiArrowsInSimple size={16} />
+      </IconButton>
+    </Tooltip>
+  ) : null;
   const legendControl = (
     <SegmentedControl<LegendPosition>
       size={controlSize}
@@ -607,111 +725,57 @@ export default function EvaluationsGraph() {
     />
   );
 
+  // Names the range and environments, which the options may hide
+  const headlineText = (
+    <Tooltip
+      content={
+        result?.ranAt
+          ? `${datasource.name} · Updated ${ago(result.ranAt)} (${datetime(result.ranAt)})`
+          : datasource.name
+      }
+    >
+      <span tabIndex={0} aria-label={`${headline}, from ${datasource.name}`}>
+        <Text size="sm" color="text-mid">
+          {headline}
+        </Text>
+      </span>
+    </Tooltip>
+  );
+
   return (
-    <div ref={measureCard}>
-      <SectionFrame
-        title={
-          <CollapseTrigger
-            open={open}
-            onOpenChange={(next) => {
-              // Collapsing unmounts the controls before their fade-out ends
-              if (controlsClosing) {
-                setControlsClosing(false);
-                setControlsOpen(false);
-              }
-              if (next)
-                track("Feature Overview Evaluations Graph: Expanded", {
-                  source: "caret",
-                });
-              else track("Feature Overview Evaluations Graph: Collapsed");
-              setOpen(next);
-            }}
-            caret="start"
-          >
-            Evaluations
-          </CollapseTrigger>
-        }
-        collapsed={!open}
-        titleAddon={
-          // No room beside the title and actions on a narrow card
-          !narrow && (
-            <Tooltip
-              content={
-                result?.ranAt
-                  ? `${datasource.name} · Updated ${ago(result.ranAt)} (${datetime(result.ranAt)})`
-                  : datasource.name
-              }
-            >
-              <span
-                tabIndex={0}
-                aria-label={`${headline}, from ${datasource.name}`}
-              >
-                <Text size="sm" color="text-mid">
-                  {headline}
-                </Text>
-              </span>
-            </Tooltip>
-          )
-        }
+    <div ref={measureSection} {...GRAPH_TRANSITION}>
+      <OverviewSection
+        title="Evaluations"
+        // No room beside the title and actions on a narrow section
+        titleAddon={!narrow && headlineText}
         actions={
-          !open ? (
-            result?.rows.length && !queryError ? (
-              <CollapsedChart
-                ariaLabel={`Show the Evaluations graph: ${headline}`}
-                onClick={() => {
-                  track("Feature Overview Evaluations Graph: Expanded", {
-                    source: "small chart",
-                  });
-                  setOpen(true);
-                }}
-                chart={
-                  <EvaluationsChart
-                    result={result}
-                    series={series}
-                    chartType={chartType}
-                    mini
-                  />
-                }
-                card={
-                  <EvaluationsSummary
-                    title={`Evaluations · ${RANGE_LABELS[range].toLowerCase()}, ${
-                      environments.length
-                        ? environments.join(", ")
-                        : "all environments"
-                    }`}
-                    series={series}
-                    rules={seriesRules}
-                  />
-                }
-              />
-            ) : null
-          ) : (
-            <Flex align="center" gap="2" wrap="wrap" justify="end">
-              {controlsOpen && !narrow && (
-                <Flex
-                  align="center"
-                  gap="2"
-                  wrap="wrap"
-                  justify="end"
-                  className={controlsClass}
-                  onAnimationEnd={onControlsAnimationEnd}
-                >
-                  <Flex align="center" gap="2" wrap="wrap">
-                    {environmentPicker}
-                    {rangeSelect}
-                  </Flex>
-                  <Flex align="center" gap="2" wrap="wrap">
-                    {breakdownSelect}
-                    {chartTypeControl}
-                    {legendControl}
-                  </Flex>
+          <Flex align="center" gap="2" wrap="wrap" justify="end">
+            {controlsOpen && !narrow && (
+              <Flex
+                align="center"
+                gap="2"
+                wrap="wrap"
+                justify="end"
+                className={controlsClass}
+                onAnimationEnd={onControlsAnimationEnd}
+              >
+                <Flex align="center" gap="2" wrap="wrap">
+                  {environmentPicker}
+                  {rangeSelect}
                 </Flex>
-              )}
-              {controlsToggle}
-            </Flex>
-          )
+                <Flex align="center" gap="2" wrap="wrap">
+                  {breakdownSelect}
+                  {chartTypeControl}
+                  {legendControl}
+                </Flex>
+              </Flex>
+            )}
+            {controlsToggle}
+            {minimizeButton}
+          </Flex>
         }
       >
+        {narrow && <Box mb="2">{headlineText}</Box>}
         {narrow && controlsOpen && (
           <Box
             className={`${styles.narrowControls} ${controlsClass}`}
@@ -902,7 +966,7 @@ export default function EvaluationsGraph() {
             ) : null}
           </>
         )}
-      </SectionFrame>
+      </OverviewSection>
     </div>
   );
 }

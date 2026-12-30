@@ -1,4 +1,12 @@
-import { createContext, ReactNode, useContext, useMemo, useState } from "react";
+import {
+  createContext,
+  ReactNode,
+  useCallback,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { FeatureInterface } from "shared/types/feature";
 import { FeatureRevisionInterface } from "shared/types/feature-revision";
 import {
@@ -30,6 +38,7 @@ import { useUser } from "@/services/UserContext";
 import { useAppearanceUITheme } from "@/services/AppearanceUIThemeProvider";
 import { ResolvableInput } from "@/services/configBackedValue";
 import { sdkValueText } from "@/services/environmentStatus";
+import { withViewTransition } from "@/services/viewTransition";
 import useFeatureUsageSource from "./useFeatureUsageSource";
 // The util imports this file's helpers too; both only call each other inside
 // functions, so the cycle is safe
@@ -152,6 +161,22 @@ function useFeatureUsageGraphState(
     "evaluations-graph-chart-type",
     "bar",
   );
+  // Minimized, the graph shows as a small chart in the Environments header
+  const [open, setOpen] = useLocalStorage("evaluations-graph-open", true);
+  const focusAfterSwitch = useRef(false);
+  // The clicked button goes away, so focus moves to the one replacing it
+  const switchOpen = useCallback(
+    (next: boolean) => {
+      focusAfterSwitch.current = true;
+      withViewTransition(() => setOpen(next));
+    },
+    [setOpen],
+  );
+  const takeSwitchFocus = useCallback(() => {
+    const take = focusAfterSwitch.current;
+    focusAfterSwitch.current = false;
+    return take;
+  }, []);
 
   const activeQuery = datasource
     ? getActiveFeatureUsageQuery(datasource.settings?.queries?.featureUsage)
@@ -367,6 +392,9 @@ function useFeatureUsageGraphState(
     setRange,
     chartType,
     setChartType,
+    open,
+    switchOpen,
+    takeSwitchFocus,
     showAllSeries,
     setShowAllSeries,
     breakdowns,
