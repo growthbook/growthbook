@@ -723,7 +723,8 @@ export function displayValue(
   valueType: FeatureValueType,
 ): string | null {
   if (value === null) return "null";
-  if (valueType === "string") return JSON.stringify(value);
+  // Quoted only when it would otherwise look like nothing at all.
+  if (valueType === "string") return value.trim() ? value : `"${value}"`;
   if (valueType !== "json") return value;
   try {
     const parsed: unknown = JSON.parse(value);

@@ -761,7 +761,9 @@ describe("ruleProjectReach", () => {
 describe("displayValue", () => {
   it.each([
     [null, "string", "null"],
-    ["hi", "string", '"hi"'],
+    ["hi", "string", "hi"],
+    ["", "string", '""'],
+    [" ", "string", '" "'],
     ["3.5", "number", "3.5"],
     [null, "json", "null"],
     ["null", "json", "null"],
