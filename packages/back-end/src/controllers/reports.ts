@@ -168,7 +168,6 @@ export async function postReportFromSnapshot(
   }
   if (
     !_experimentAnalysisSettings.dateEnded &&
-    experiment?.status === "stopped" &&
     experiment.phases?.[phaseIndex]?.dateEnded
   ) {
     _experimentAnalysisSettings.dateEnded =
@@ -184,6 +183,7 @@ export async function postReportFromSnapshot(
     snapshot: snapshot.id,
     experimentMetadata: {
       type: experiment.type || "standard",
+      phaseIndex,
       phases: experiment.phases.map((phase) =>
         pick(phase, [
           "dateStarted",
@@ -584,6 +584,7 @@ export async function putReport(
               ...phase,
               ...pick(data.experimentMetadata.phases?.[i] || {}, [
                 "variationWeights",
+                "variations",
                 "coverage",
               ]),
             };

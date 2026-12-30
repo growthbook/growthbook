@@ -5,6 +5,7 @@ import {
   getLatestPhaseVariations,
   getVariationIdsInSnapshotOrder,
   getVariationsInSnapshotOrder,
+  getPhaseWeightsByVariation,
 } from "../src/experiments/variations";
 
 declare const describe: (name: string, fn: () => void) => void;
@@ -220,5 +221,30 @@ describe("getVariationsInSnapshotOrder", () => {
     expect(
       getVariationsInSnapshotOrder([keyless, keyed], snapshotVariations),
     ).toEqual([keyed, null]);
+  });
+});
+
+describe("getPhaseWeightsByVariation", () => {
+  const A = { id: "var_a" };
+  const B = { id: "var_b" };
+  const phase = {
+    variations: [A, B],
+    variationWeights: [0.2, 0.8],
+  };
+
+  it("keeps each variation's weight when the experiment reorders them", () => {
+    // The phase ran A at 0.2 and B at 0.8; the experiment now lists B first.
+    expect(getPhaseWeightsByVariation(phase, [B, A])).toEqual([0.8, 0.2]);
+  });
+
+  it("pairs by position for a phase saved without variations", () => {
+    expect(
+      getPhaseWeightsByVariation({ variationWeights: [0.2, 0.8] }, [A, B]),
+    ).toEqual([0.2, 0.8]);
+  });
+
+  it("gives no weight to a variation the phase never ran", () => {
+    const C = { id: "var_c" };
+    expect(getPhaseWeightsByVariation(phase, [A, B, C])).toEqual([0.2, 0.8, 0]);
   });
 });

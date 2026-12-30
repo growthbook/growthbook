@@ -172,6 +172,13 @@ export const apiReportValidator = namedSchema(
           )
           .describe("Experiment phases")
           .optional(),
+        phaseIndex: z
+          .number()
+          .int()
+          .describe(
+            "Zero-based index into `phases` that this report analyzes. `variations[].weight` and `phases[phaseIndex].coverage` describe that phase. Omitted for older reports whose phase cannot be determined.",
+          )
+          .optional(),
       })
       .optional(),
     results: apiExperimentResultsValidator.optional(),
@@ -226,6 +233,14 @@ export const getReportValidator = {
 const postReportBody = z
   .object({
     experimentId: z.string().describe("The experiment to create a report for"),
+    phase: z
+      .number()
+      .int()
+      .nonnegative()
+      .describe(
+        "Zero-based phase index to analyze, where 0 is the first experiment phase. Defaults to the latest phase.",
+      )
+      .optional(),
     title: z
       .string()
       .describe("Report title (defaults to experiment name)")
@@ -481,7 +496,7 @@ const putReportSettingsBody = z
         }),
       )
       .describe(
-        "Override variation names, keys, or traffic weights used in this report. Weights are merged into the latest phase. Changes take effect on the next refresh.",
+        "Override variation names, keys, or traffic weights used in this report. Weights are merged into the phase this report analyzes (`experimentMetadata.phaseIndex`). Changes take effect on the next refresh.",
       )
       .optional(),
     coverage: z
@@ -489,7 +504,7 @@ const putReportSettingsBody = z
       .min(0)
       .max(1)
       .describe(
-        "Traffic coverage (0–1) for the latest phase. Used when computing scaled impact.",
+        "Traffic coverage (0–1) for the phase this report analyzes (`experimentMetadata.phaseIndex`). Used when computing scaled impact.",
       )
       .optional(),
   })

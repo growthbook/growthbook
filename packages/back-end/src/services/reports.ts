@@ -22,6 +22,7 @@ import {
   getFactMetricFactTableIds,
   parseDimensionId,
   getPhaseCustomFieldsKey,
+  getPhaseWeightsByVariation,
 } from "shared/experiments";
 import {
   assertExposureQueryDeclaresIdentifierType,
@@ -50,6 +51,7 @@ import {
   ExperimentSnapshotInterface,
   ExperimentSnapshotSettings,
   MetricForSnapshot,
+  SnapshotType,
 } from "shared/types/experiment-snapshot";
 import { OrganizationSettings } from "shared/types/organization";
 import { MetricInterface } from "shared/types/metric";
@@ -432,18 +434,22 @@ export async function createReportSnapshot({
       throw new Error(
         "Unable to create snapshot for report: invalid experiment",
       );
+    const recoveryPhase =
+      report.experimentMetadata?.phaseIndex ??
+      Math.max(experiment.phases.length - 1, 0);
     snapshotData =
       (await getLatestSuccessfulSnapshot({
         context,
         experiment: experiment.id,
-        phase: Math.max(experiment.phases.length - 1, 0),
-        type: "standard",
+        phase: recoveryPhase,
+        type: reportBaseSnapshotType(recoveryPhase, experiment.phases.length),
       })) || undefined;
     if (!snapshotData)
       throw new Error("Unable to create snapshot for report: no data");
   }
 
-  const phaseIndex = snapshotData.phase;
+  const phaseIndex =
+    report.experimentMetadata?.phaseIndex ?? snapshotData.phase;
 
   const project = experiment?.project
     ? await context.models.projects.getById(experiment.project)
@@ -602,6 +608,22 @@ export async function createReportSnapshot({
   return snapshot;
 }
 
+// Non-latest phases are stored as "exploratory", so "standard" hides them.
+export function reportBaseSnapshotType(
+  phaseIndex: number,
+  phaseCount: number,
+): SnapshotType | undefined {
+  return phaseIndex === phaseCount - 1 ? "standard" : undefined;
+}
+
+// Reports saved before the index was recorded fall back to their snapshot.
+export function getReportPhaseIndex(
+  report: ExperimentSnapshotReportInterface,
+  snapshot?: ExperimentSnapshotInterface | null,
+): number | undefined {
+  return report.experimentMetadata?.phaseIndex ?? snapshot?.phase;
+}
+
 export function getReportSnapshotSettings({
   report,
   analysisSettings,
@@ -754,6 +776,10 @@ export function getReportSnapshotSettings({
     : [];
 
   const phase = report.experimentMetadata.phases?.[phaseIndex];
+  const phaseWeights = getPhaseWeightsByVariation(
+    phase,
+    report.experimentMetadata.variations,
+  );
   return {
     activationMetric:
       report.experimentAnalysisSettings.activationMetric || null,
@@ -791,7 +817,7 @@ export function getReportSnapshotSettings({
     metricSettings,
     variations: report.experimentMetadata.variations.map((v, i) => ({
       id: v.key || i + "",
-      weight: phase?.variationWeights?.[i] || 0,
+      weight: phaseWeights[i] || 0,
     })),
     coverage: phase?.coverage ?? 1,
   };

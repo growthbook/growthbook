@@ -64,6 +64,8 @@ export interface ExperimentReportMetadata {
   type: ExperimentType;
   phases: ExperimentReportPhase[];
   variations: Omit<Variation, "description" | "screenshots">[];
+  // Index into `phases` this report analyzes; see getReportPhaseIndex.
+  phaseIndex?: number;
 }
 export type ExperimentReportPhase = Pick<
   ExperimentPhase,

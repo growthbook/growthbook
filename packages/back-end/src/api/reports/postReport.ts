@@ -12,7 +12,10 @@ import { getLatestSuccessfulSnapshot } from "back-end/src/models/ExperimentSnaps
 import { getMetricMap } from "back-end/src/models/MetricModel";
 import { getFactTableMap } from "back-end/src/models/FactTableModel";
 import { createReport, updateReport } from "back-end/src/models/ReportModel";
-import { createReportSnapshot } from "back-end/src/services/reports";
+import {
+  createReportSnapshot,
+  reportBaseSnapshotType,
+} from "back-end/src/services/reports";
 import { validateReportDimension } from "back-end/src/services/snapshotDimension";
 import {
   resolveOwnerEmail,
@@ -28,6 +31,7 @@ export const postReport = createApiRequestHandler(postReportValidator)(async (
 
   const {
     experimentId,
+    phase,
     title,
     description,
     owner,
@@ -69,16 +73,27 @@ export const postReport = createApiRequestHandler(postReportValidator)(async (
     (await resolveOwnerToUserId(owner, req.context, { strict: true })) ??
     req.context.actingUserId;
 
-  const phaseIndex = Math.max(experiment.phases.length - 1, 0);
+  if (!experiment.phases.length) {
+    throw new Error(
+      "This experiment has no phases. Add a phase before creating a report.",
+    );
+  }
+  const phaseIndex = phase ?? experiment.phases.length - 1;
+  if (!experiment.phases[phaseIndex]) {
+    throw new Error(
+      `Phase ${phaseIndex} not found. Use a zero-based phase index no higher than ${experiment.phases.length - 1}.`,
+    );
+  }
+
   const latestSnapshot = await getLatestSuccessfulSnapshot({
     context: req.context,
     experiment: experiment.id,
     phase: phaseIndex,
-    type: "standard",
+    type: reportBaseSnapshotType(phaseIndex, experiment.phases.length),
   });
   if (!latestSnapshot) {
     throw new Error(
-      "No existing snapshot found for this experiment. Run the experiment at least once before creating a report.",
+      `No existing snapshot found for phase ${phaseIndex} of this experiment. Create one with POST /experiments/{id}/snapshot and "phase": ${phaseIndex}, wait for it to finish, then create the report.`,
     );
   }
 
@@ -125,10 +140,7 @@ export const postReport = createApiRequestHandler(postReportValidator)(async (
   }
   if (dateEnded) {
     analysisSettings.dateEnded = getValidDate(dateEnded);
-  } else if (
-    experiment?.status === "stopped" &&
-    experiment.phases?.[phaseIndex]?.dateEnded
-  ) {
+  } else if (experiment.phases?.[phaseIndex]?.dateEnded) {
     analysisSettings.dateEnded = experiment.phases?.[phaseIndex]?.dateEnded;
   }
   if (regressionAdjustmentEnabled !== undefined) {
@@ -178,8 +190,9 @@ export const postReport = createApiRequestHandler(postReportValidator)(async (
     snapshot: latestSnapshot.id,
     experimentMetadata: {
       type: experiment.type || "standard",
-      phases: experiment.phases.map((phase) =>
-        pick(phase, [
+      phaseIndex,
+      phases: experiment.phases.map((p) =>
+        pick(p, [
           "dateStarted",
           "dateEnded",
           "name",
