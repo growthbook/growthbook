@@ -893,30 +893,19 @@ export default function FeaturesOverview({
   const listedPrerequisites =
     prerequisites.length + removedPrerequisites.length;
   const offersFirstPrerequisite = canEditDrafts && !listedPrerequisites;
-  const prerequisitesItem = (
-    <DropdownMenuItem
-      // Without the plan, existing ones can still be removed or put back.
-      disabled={!hasPrerequisitesCommercialFeature && !listedPrerequisites}
-      onClick={openPrerequisites}
-    >
-      <PremiumTooltip commercialFeature="prerequisites">
-        {prerequisitesActionLabel(listedPrerequisites)}
-      </PremiumTooltip>
-    </DropdownMenuItem>
-  );
-  const prerequisiteActions =
-    showsControls && canEditDrafts ? (
-      lockReason ? (
-        <LockedRowMenu style={{ margin: 0 }} />
-      ) : (
-        <DropdownMenu
-          trigger={<MoreMenuTrigger label="Prerequisite actions" />}
-          menuPlacement="end"
-          variant="soft"
+  const editButton = (label: string, onClick: () => void) =>
+    canEditDrafts && showsControls ? (
+      <UITooltip content={lockReason} enabled={!!lockReason}>
+        <Button
+          variant="ghost"
+          size="md"
+          aria-label={label}
+          disabled={!!lockReason}
+          onClick={onClick}
         >
-          {prerequisitesItem}
-        </DropdownMenu>
-      )
+          Edit
+        </Button>
+      </UITooltip>
     ) : null;
   const environmentActions =
     showsControls && (offersFirstPrerequisite || canChangeEnvironments) ? (
@@ -928,7 +917,16 @@ export default function FeaturesOverview({
           menuPlacement="end"
           variant="soft"
         >
-          {offersFirstPrerequisite ? prerequisitesItem : null}
+          {offersFirstPrerequisite ? (
+            <DropdownMenuItem
+              disabled={!hasPrerequisitesCommercialFeature}
+              onClick={openPrerequisites}
+            >
+              <PremiumTooltip commercialFeature="prerequisites">
+                {prerequisitesActionLabel(0)}
+              </PremiumTooltip>
+            </DropdownMenuItem>
+          ) : null}
           {offersFirstPrerequisite && canChangeEnvironments ? (
             <DropdownMenuSeparator />
           ) : null}
@@ -1197,7 +1195,7 @@ export default function FeaturesOverview({
             }
             environments={environments.map((en) => en.id)}
             prerequisiteState={prerequisiteState}
-            actions={prerequisiteActions}
+            actions={editButton("Edit prerequisites", openPrerequisites)}
           >
             {hasConditionalState && (
               <PrerequisiteAlerts
@@ -1217,20 +1215,7 @@ export default function FeaturesOverview({
           // Its copy and fullscreen buttons show while it's hovered, as a
           // rule's do.
           className={cornerStyles.hoverActions}
-          actions={
-            canEditDrafts && showsControls ? (
-              <UITooltip content={lockReason} enabled={!!lockReason}>
-                <Button
-                  variant="ghost"
-                  size="md"
-                  disabled={!!lockReason}
-                  onClick={() => setEdit(true)}
-                >
-                  Edit
-                </Button>
-              </UITooltip>
-            ) : null
-          }
+          actions={editButton("Edit default value", () => setEdit(true))}
         >
           {isJson ? (
             <EditableValueFrame code tall framed flush>
