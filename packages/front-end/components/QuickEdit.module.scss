@@ -1,4 +1,4 @@
-@import "../../../styles/hover-highlight";
+@import "../styles/hover-highlight";
 
 // A section's edit button stays out of the way until the section is pointed
 // at, or reached by keyboard.
@@ -39,6 +39,51 @@
 
   .rowTarget {
     @include click-row-target;
+  }
+}
+
+// Not a stretched button, which would cover text to select and scroll.
+.clickBlock {
+  @include hover-highlight(var(--space-2), var(--space-2));
+
+  // Its heading row is taller than its text, which is room enough.
+  margin-top: 0;
+  padding-top: 0;
+  cursor: pointer;
+
+  .rowTarget:hover {
+    background-color: transparent;
+  }
+}
+
+// Over a control with its own click, neither the tint nor the pencil shows.
+.framedBlock {
+  .edit:focus-within {
+    opacity: 1;
+  }
+
+  &:hover:not(
+      :has(
+        :is(:global(a), :global(button), :global([data-quick-edit-skip])):not(
+            .edit *
+          ):hover
+      )
+    ) {
+    .edit {
+      opacity: 1;
+    }
+
+    &.clickable {
+      background: var(--gray-a2);
+    }
+  }
+
+  &.clickable {
+    cursor: pointer;
+  }
+
+  .rowTarget:hover {
+    background-color: transparent;
   }
 }
 

@@ -1,11 +1,13 @@
 import { ReactNode } from "react";
 import { Box, Flex } from "@radix-ui/themes";
+import { QuickEdit, QuickEditBlock } from "@/components/QuickEdit";
 import Heading from "@/ui/Heading";
 
 export default function OverviewSection({
   title,
   titleAddon,
   actions,
+  edit = null,
   headingGap = "1",
   className,
   children,
@@ -14,12 +16,14 @@ export default function OverviewSection({
   /** Beside the title, outside its heading, such as a short summary. */
   titleAddon?: ReactNode;
   actions?: ReactNode;
+  // Opens its editor from anywhere in the section, in place of actions.
+  edit?: QuickEdit | null;
   headingGap?: "1" | "2";
   className?: string;
   children: ReactNode;
 }) {
-  return (
-    <Box mb="6" className={className}>
+  const content = (headingActions: ReactNode) => (
+    <>
       <Flex
         align="center"
         justify="between"
@@ -40,9 +44,18 @@ export default function OverviewSection({
             {title}
           </Heading>
         )}
-        {actions}
+        {headingActions}
       </Flex>
       {children}
+    </>
+  );
+  return (
+    <Box mb="6" className={className}>
+      {edit ? (
+        <QuickEditBlock {...edit}>{content}</QuickEditBlock>
+      ) : (
+        content(actions)
+      )}
     </Box>
   );
 }

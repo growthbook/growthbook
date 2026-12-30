@@ -52,8 +52,7 @@ import { useDefaultDraft } from "@/hooks/useDefaultDraft";
 import { useFeatureRevisions } from "@/hooks/useFeatureRevisions";
 
 export function prerequisitesActionLabel(count: number): string {
-  if (!count) return "Add prerequisite";
-  return count === 1 ? "Manage prerequisite" : "Manage prerequisites";
+  return count ? "Manage prerequisites" : "Add prerequisite";
 }
 
 export default function ManagePrerequisitesModal({

@@ -1,6 +1,6 @@
 import { ReactNode, useState } from "react";
 import { Box } from "@radix-ui/themes";
-import { QuickEditRow } from "@/components/Experiment/TabbedPage/QuickEditButton";
+import { QuickEditRow } from "@/components/QuickEdit";
 import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import AIRichTextField from "@/components/Markdown/AIRichTextField";
 import ModalWarningBanner from "@/components/Modal/ModalWarningBanner";
