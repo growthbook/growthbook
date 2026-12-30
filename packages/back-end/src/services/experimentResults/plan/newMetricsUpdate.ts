@@ -373,6 +373,7 @@ export const COPIED_RESULTS_SETTING_RULES: Record<
   // A manual snapshot's results came from no query.
   manual: "refuses",
   customFields: "refuses_off_results_pipeline",
+  project: "refuses_off_results_pipeline",
   dimensions: "refuses_off_results_pipeline",
   lookbackOverride: "refuses_off_results_pipeline",
   precomputedUnitDimensionIds: "refuses_off_results_pipeline",
