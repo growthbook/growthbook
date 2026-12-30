@@ -297,8 +297,11 @@ export default function EditScheduleModal({
   };
 
   const identifierType = useExperimentIdentifierType(experiment);
-  const { offered: powerOffered, estimate: powerEstimate } =
-    useSchedulePowerEstimate(experiment);
+  const {
+    offered: powerOffered,
+    analysis: powerAnalysis,
+    estimate: powerEstimate,
+  } = useSchedulePowerEstimate(experiment);
   const estimate: PowerEstimate | null =
     powerEstimate && powerEstimate.days !== null
       ? { days: powerEstimate.days, users: powerEstimate.users }
@@ -341,8 +344,14 @@ export default function EditScheduleModal({
         Turn on Run traffic query by default in the{" "}
         <Link href="/settings#exp-health">experiment settings</Link> first.
       </>
-    ) : powerEstimate ? null : (
+    ) : powerAnalysis === "loading" ? (
+      "The power analysis is still loading."
+    ) : powerAnalysis === "failed" ? (
+      "The power analysis could not be loaded. Close this window and try again."
+    ) : powerAnalysis === "present" ? null : experiment.status === "draft" ? (
       "Add a power analysis to this experiment first, from the Power row."
+    ) : (
+      "This experiment has no power analysis, and one can only be added before it starts."
     );
   // Shipping automation is tied to a scheduled end — it never runs on a manual
   // stop — so the "when the experiment ends" controls only apply with an end date.
