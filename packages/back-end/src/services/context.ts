@@ -70,6 +70,7 @@ import {
 import { SegmentModel } from "back-end/src/models/SegmentModel";
 import { MetricGroupModel } from "back-end/src/models/MetricGroupModel";
 import { PopulationDataModel } from "back-end/src/models/PopulationDataModel";
+import { PowerCalculationModel } from "back-end/src/models/PowerCalculationModel";
 import { PopulationModel } from "back-end/src/models/PopulationModel";
 import { ExperimentTemplatesModel } from "back-end/src/models/ExperimentTemplateModel";
 import { SafeRolloutModel } from "back-end/src/models/SafeRolloutModel";
@@ -151,6 +152,7 @@ export type ModelName =
   | "experimentQaOverrides"
   | "metricAnalysis"
   | "populationData"
+  | "powerCalculations"
   | "populations"
   | "savedQueries"
   | "metricGroups"
@@ -224,6 +226,7 @@ export const modelClasses = {
   experimentQaOverrides: ExperimentQaOverrideModel,
   metricAnalysis: MetricAnalysisModel,
   populationData: PopulationDataModel,
+  powerCalculations: PowerCalculationModel,
   populations: PopulationModel,
   savedQueries: SavedQueryDataModel,
   metricGroups: MetricGroupModel,
@@ -430,6 +433,7 @@ export class ReqContextClass {
       experimentQaOverrides: new ExperimentQaOverrideModel(this),
       metricAnalysis: new MetricAnalysisModel(this),
       populationData: new PopulationDataModel(this),
+      powerCalculations: new PowerCalculationModel(this),
       populations: new PopulationModel(this),
       savedQueries: new SavedQueryDataModel(this),
       metricGroups: new MetricGroupModel(this),

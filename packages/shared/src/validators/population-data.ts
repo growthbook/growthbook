@@ -1,9 +1,11 @@
 import { z } from "zod";
 import { queryPointerValidator } from "./queries";
+import { rowFilterValidator } from "./fact-table";
 
 export const populationDataSourceTypeValidator = z.enum([
   "segment",
   "factTable",
+  "exposureQuery",
 ]);
 
 export const populationDataStatusValidator = z.enum([
@@ -16,7 +18,7 @@ export const createPopulationDataPropsValidator = z
   .object({
     metricIds: z.array(z.string()),
     datasourceId: z.string(),
-    sourceType: populationDataSourceTypeValidator,
+    sourceType: z.enum(["segment", "factTable"]),
     sourceId: z.string(),
     userIdType: z.string(),
     force: z.boolean(),
@@ -64,6 +66,9 @@ export const populationDataInterfaceValidator = z
     sourceType: populationDataSourceTypeValidator,
     sourceId: z.string(),
     userIdType: z.string(),
+    rowFilters: z.array(rowFilterValidator).optional(),
+    trackingKey: z.string().optional(),
+    populationId: z.string().optional(),
 
     // data
     units: z.array(

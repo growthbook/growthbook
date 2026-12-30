@@ -1,11 +1,24 @@
 import {
   getFactTableIdColumnExpression,
   getFactTableTimestampColumn,
+  getRowFilterSQL,
+  getRowFilterViolations,
 } from "shared/experiments";
+import {
+  getExposureQueryExperimentIdColumn,
+  getExposureQueryIdentifierColumn,
+  getExposureQueryIdentifierTypes,
+  getExposureQueryTimestampColumn,
+} from "shared/util";
+import type { ExposureQuery } from "shared/types/datasource";
+import type { FactTableInterface, RowFilter } from "shared/types/fact-table";
 import type { PopulationDataQuerySettings } from "shared/types/query";
 import { SegmentInterface } from "shared/types/segment";
 import type { SqlDialect } from "shared/types/sql";
-import { compileSqlTemplate } from "back-end/src/util/sql";
+import {
+  compileSqlTemplate,
+  compileSqlTemplateEscapingValues,
+} from "back-end/src/util/sql";
 import { FactTableMap } from "back-end/src/models/FactTableModel";
 
 import { getSegmentCTE } from "back-end/src/integrations/sql/ctes/segment-cte";
@@ -16,10 +29,12 @@ export function getPowerPopulationSourceCTE(
     settings,
     factTableMap,
     segment,
+    exposureQuery,
   }: {
     settings: PopulationDataQuerySettings;
     factTableMap: FactTableMap;
     segment: SegmentInterface | null;
+    exposureQuery?: ExposureQuery | null;
   },
 ): string {
   switch (settings.sourceType) {
@@ -54,6 +69,12 @@ export function getPowerPopulationSourceCTE(
           settings.userIdType,
           dialect,
         );
+        const filters = getPopulationRowFilterSQL(
+          dialect,
+          factTable,
+          settings.rowFilters ?? [],
+          { allowSql: settings.rowFiltersMayUseSql === true },
+        );
         return compileSqlTemplate(
           `
           __source AS (
@@ -62,7 +83,12 @@ export function getPowerPopulationSourceCTE(
               , ${getFactTableTimestampColumn(factTable)} AS timestamp
             FROM (
               ${sql}
-            ) ft
+            ) ft${
+              filters.length
+                ? `
+            WHERE ${filters.join("\n              AND ")}`
+                : ""
+            }
           )`,
           {
             startDate: settings.startDate,
@@ -75,5 +101,83 @@ export function getPowerPopulationSourceCTE(
         throw new Error("Fact Table not found");
       }
     }
+    case "exposureQuery": {
+      if (!exposureQuery) {
+        throw new Error(
+          `Unknown experiment assignment query: ${settings.sourceId}`,
+        );
+      }
+      if (
+        !getExposureQueryIdentifierTypes(exposureQuery).includes(
+          settings.userIdType,
+        )
+      ) {
+        throw new Error(
+          `Experiment assignment query "${exposureQuery.id}" does not declare identifier type "${settings.userIdType}"`,
+        );
+      }
+      // Qualified, so a column named like a function (`user`) stays a column
+      const idColumn = `e.${getExposureQueryIdentifierColumn(
+        exposureQuery,
+        settings.userIdType,
+      )}`;
+      const timestampColumn = `e.${getExposureQueryTimestampColumn(exposureQuery)}`;
+      const experimentIdColumn = `e.${getExposureQueryExperimentIdColumn(exposureQuery)}`;
+      return `
+          __source AS (
+            SELECT
+              ${idColumn} AS ${settings.userIdType}
+              , ${timestampColumn} AS timestamp
+            FROM (
+              ${compileSqlTemplateEscapingValues(
+                exposureQuery.query,
+                {
+                  startDate: settings.startDate,
+                  endDate: settings.endDate ?? undefined,
+                  experimentId: settings.trackingKey,
+                },
+                dialect,
+              )}
+            ) e${
+              settings.trackingKey
+                ? `
+            WHERE ${experimentIdColumn} = '${dialect.escapeStringLiteral(settings.trackingKey)}'`
+                : ""
+            }
+          )`;
+    }
   }
+}
+
+// An invalid filter fails the run: dropping it would measure a larger population.
+function getPopulationRowFilterSQL(
+  dialect: SqlDialect,
+  factTable: FactTableInterface,
+  rowFilters: RowFilter[],
+  options: { allowSql: boolean },
+): string[] {
+  const violations = getRowFilterViolations(factTable, rowFilters, options);
+  if (violations.length) {
+    throw new Error(
+      `This population's filters can no longer be applied. ${violations.join(". ")}.`,
+    );
+  }
+  return rowFilters.map((rowFilter, i) => {
+    const sql = getRowFilterSQL({
+      rowFilter,
+      factTable,
+      escapeStringLiteral: dialect.escapeStringLiteral,
+      stringMatch: dialect.stringMatch,
+      jsonExtract: dialect.jsonExtract,
+      evalBoolean: dialect.evalBoolean,
+      castToTimestamp: dialect.castToTimestamp,
+      identifierQuote: dialect.identifierQuote,
+    });
+    if (sql === null) {
+      throw new Error(
+        `This population's filters can no longer be applied. Filter ${i + 1} is incomplete.`,
+      );
+    }
+    return sql;
+  });
 }
