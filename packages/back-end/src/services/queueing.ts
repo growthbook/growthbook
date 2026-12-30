@@ -84,8 +84,9 @@ async function releasePrefetchedJobs(agenda: Agenda, deadline: AbortSignal) {
     });
     if (locks.length) {
       // A different worker can own the same job after its original lease expires.
+      // An interrupted one-off has no next run, so only its expiring lock can recover it.
       await getAgendaJobs().updateMany(
-        { $or: locks },
+        { $or: locks, nextRunAt: { $ne: null } },
         { $set: { lockedAt: null } },
       );
     }

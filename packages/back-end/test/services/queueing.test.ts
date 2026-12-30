@@ -171,6 +171,44 @@ it("preserves a renewed lock through timeout and recovers the interrupted job af
   }
 });
 
+it("keeps an interrupted one-off recoverable when the worker that reclaimed it shuts down before starting it", async () => {
+  const finish = Promise.withResolvers<void>();
+  worker.define("push", { concurrency: 1 }, async () => finish.promise);
+  await worker.schedule(new Date(Date.now() - 1000), "push", { id: 1 });
+  await worker.now("push", { id: 2 });
+  await jobs().updateOne(
+    { "data.id": 2 },
+    { $set: { nextRunAt: null, lockedAt: new Date(0) } },
+  );
+  worker.processEvery("0.1 seconds");
+  const started = once(worker, "start:push");
+  await worker.start();
+  await started;
+  const done = once(worker, "complete:push");
+  const reclaimed = { "data.id": 2, lockedAt: { $gt: new Date(0) } };
+  try {
+    while (!(await jobs().countDocuments(reclaimed))) await delay(10);
+    expect(await drainAgenda(worker, AbortSignal.timeout(150))).toBe(false);
+    expect(await jobs().findOne({ "data.id": 2 })).toMatchObject({
+      nextRunAt: null,
+      lockedAt: expect.any(Date),
+    });
+    await jobs().updateOne(
+      { "data.id": 2 },
+      { $set: { lockedAt: new Date(0) } },
+    );
+    replacement.define("push", async () => {});
+    replacement.processEvery("0.1 seconds");
+    const recovered = once(replacement, "complete:push");
+    await replacement.start();
+    const [job] = await recovered;
+    expect(job.attrs.data.id).toBe(2);
+  } finally {
+    finish.resolve();
+    await done;
+  }
+});
+
 it("finishes a recurring job after a failed heartbeat and preserves its next run on restart", async () => {
   const finish = Promise.withResolvers<void>();
   worker.define("sweep", async () => finish.promise);
