@@ -4,10 +4,9 @@
   font: inherit;
   cursor: inherit;
   user-select: text;
-  // The tint reaches 0.5px past the text; the margin takes it back, so the
-  // chip never makes its line taller.
-  padding: 0.5px 2px;
-  margin: -0.5px 0;
+  // Sized to the text, not its line, so the tint never fills or stretches it.
+  line-height: calc(1em + 4px);
+  padding: 0 2px;
   border-radius: var(--radius-1);
   background: var(--violet-3);
   color: var(--violet-11);

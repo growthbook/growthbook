@@ -312,17 +312,17 @@ describe("commentThreads", () => {
       verdict("Carol", "approved", "2026-11-05T07:00:00Z"),
     ],
   };
-  it("nests replies under the first comment, oldest first, items newest first", () => {
+  it("nests replies under the first comment, threads and replies oldest first", () => {
     const shape = commentThreads({ view, history: withRequest }).map((i) =>
       i.kind === "comment"
         ? [i.comment.id, i.replies.map((r) => r.id)]
         : [i.event.id],
     );
     expect(shape).toEqual([
-      ["v1", ["r1", "r2"]],
-      ["p1", []],
-      ["verdict:u_Carol:2026-11-05T07:00:00Z", []],
       ["req"],
+      ["verdict:u_Carol:2026-11-05T07:00:00Z", []],
+      ["p1", []],
+      ["v1", ["r1", "r2"]],
     ]);
   });
 
@@ -433,10 +433,10 @@ describe("commentThreads", () => {
       i.kind === "comment" ? [[i.comment.id, i.withdrawn]] : [],
     );
     expect(flags).toEqual([
-      ["v1", true],
-      ["p1", false],
-      ["verdict:u_Carol:2026-11-05T07:00:00Z", false],
       ["act_1-verdict", true],
+      ["verdict:u_Carol:2026-11-05T07:00:00Z", false],
+      ["p1", false],
+      ["v1", true],
     ]);
   });
 
@@ -459,9 +459,9 @@ describe("commentThreads", () => {
   });
 
   it("finds the thread that shows a reply", () => {
-    const [first] = commentThreads({ view, history: NO_HISTORY });
-    expect(threadHas(first, "r2")).toBe(true);
-    expect(threadHas(first, "p1")).toBe(false);
+    const last = commentThreads({ view, history: NO_HISTORY }).at(-1)!;
+    expect(threadHas(last, "r2")).toBe(true);
+    expect(threadHas(last, "p1")).toBe(false);
   });
 });
 

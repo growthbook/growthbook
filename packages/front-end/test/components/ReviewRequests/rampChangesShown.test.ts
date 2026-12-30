@@ -100,6 +100,21 @@ describe("a ramp's change", () => {
     expect(shown(step1({}), step1({ environments: null }))).toBe("[]");
   });
 
+  it("shows one side of a setting only one version of the step sets", () => {
+    const plain = { steps: [step({})] };
+    const valued = { steps: [step({ force: "now" })] };
+    const part = (before: object, after: object) =>
+      scheduleChanges(ramp(before), ramp(after), "r1", names)
+        .flatMap(({ marks }) =>
+          marks && typeof marks === "object" && "parts" in marks
+            ? marks.parts
+            : [],
+        )
+        .map((p) => [p.before, p.after]);
+    expect(part(plain, valued)).toEqual([[null, "now"]]);
+    expect(part(valued, plain)).toEqual([["now", null]]);
+  });
+
   it("tells two Saved Groups with one name apart", () => {
     const named = { ...names, savedGroup: () => "Same name" };
     const at = (id: string) => ramp({ steps: [step(groups(id))] });

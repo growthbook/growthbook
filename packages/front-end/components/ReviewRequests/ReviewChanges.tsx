@@ -35,6 +35,7 @@ import {
 } from "./utils";
 import { fieldTitle, isRecord, presenceTone } from "./fieldChanges";
 import { useReviewRampDiffs } from "./useReviewFeature";
+import NoChanges from "./NoChanges";
 import SdkConnectionChanges from "./SdkConnectionChanges";
 import { ValueFrame, ReadableValue } from "./FieldValues";
 import {
@@ -502,16 +503,7 @@ export default function ReviewChanges({
     ),
   );
 
-  return (
-    <>
-      {cards}
-      {!cards.length && (
-        <Text size="sm" color="text-low">
-          No changes.
-        </Text>
-      )}
-    </>
-  );
+  return cards.length ? <>{cards}</> : <NoChanges view={view} />;
 }
 
 function useCodeDiffs(view: ReviewRequestView) {
@@ -589,6 +581,7 @@ export function CodeChangeSections({
     return () => observer.disconnect();
   }, [column]);
   const diffs = useCodeDiffs(view);
+  if (!diffs.length) return <NoChanges view={view} />;
   return (
     <Flex ref={setColumn} direction="column">
       {diffs.map((d, i) => (

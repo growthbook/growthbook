@@ -25,7 +25,7 @@ import Link from "@/ui/Link";
 import { Select, SelectItem, SelectSeparator } from "@/ui/Select";
 import Text from "@/ui/Text";
 import { TextField } from "@/ui/TextField";
-import ChoiceMenu from "./ChoiceMenu";
+import ChoiceMenu from "@/components/Search/ChoiceMenu";
 import { UpdateRow } from "./InboxRow";
 import { EmptyList, LoadMore } from "./inboxParts";
 import {
@@ -299,6 +299,17 @@ export default function NotificationList() {
             <CollapsibleFilters
               active={syntaxFilters.length > 0}
               onClear={() => update({ search: searchTerm })}
+              sort={
+                phone &&
+                !isInboxView(view) && (
+                  <ChoiceMenu
+                    label="Sort by"
+                    options={SORT_OPTIONS}
+                    value={state.sort}
+                    setValue={(sort) => update({ sort })}
+                  />
+                )
+              }
             >
               {facet("activity", "Activity", NOTIFICATION_GROUPS)}
               {facet(
@@ -314,14 +325,6 @@ export default function NotificationList() {
                   { id: "me", name: "Me" },
                   ...myTeams.map((t) => ({ id: t.name, name: t.name })),
                 ])}
-              {phone && !isInboxView(view) && (
-                <ChoiceMenu
-                  label="Sort by"
-                  options={SORT_OPTIONS}
-                  value={state.sort}
-                  setValue={(sort) => update({ sort })}
-                />
-              )}
             </CollapsibleFilters>
           }
         />

@@ -1338,6 +1338,7 @@ export default function ReviewScroll({
   publishBlockedReason,
   linkedComment,
   about,
+  otherDrafts,
   notice,
 }: {
   view: ReviewRequestView;
@@ -1367,6 +1368,8 @@ export default function ReviewScroll({
   // What's asked of you, across the top of the heading's box, above what
   // the comments beside the heading line up with.
   notice?: ReactNode;
+  // A strip above that one.
+  otherDrafts?: { content: ReactNode; promoted: boolean } | null;
 }) {
   const { apiCall } = useAuth();
   const { userId } = useUser();
@@ -2398,7 +2401,7 @@ export default function ReviewScroll({
       />
     ) : null;
 
-  const sheetThreads = placed.filter((p) =>
+  const sheetThreads = pageOrder.filter((p) =>
     sheet.thread
       ? p.item.comment.id === sheet.thread
       : p.section === sheet.section,
@@ -2563,14 +2566,24 @@ export default function ReviewScroll({
               <ReviewerList view={view} mutate={refresh} />
             </div>
           </ScrollArea>
-          <div className={styles.outlineHead}>Changes</div>
-          <ScrollArea className={styles.outlineScroll}>
-            <div className={styles.outlineList}>
-              {sections.map(outlineItem)}
-              <Separator size="4" my="2" />
-              {outlineItem({ key: SUMMARY, label: "Summary" }, sections.length)}
-            </div>
-          </ScrollArea>
+          {(sections.length > 0 || active) && (
+            <>
+              <div className={styles.outlineHead}>Changes</div>
+              <ScrollArea className={styles.outlineScroll}>
+                <div className={styles.outlineList}>
+                  {sections.map(outlineItem)}
+                  {sections.length > 0 && active && (
+                    <Separator size="4" my="2" />
+                  )}
+                  {active &&
+                    outlineItem(
+                      { key: SUMMARY, label: "Summary" },
+                      sections.length,
+                    )}
+                </div>
+              </ScrollArea>
+            </>
+          )}
         </nav>
       )}
 
@@ -2579,6 +2592,16 @@ export default function ReviewScroll({
           ref={contentRef}
           className={clsx(styles.content, !active && styles.noDock)}
         >
+          {otherDrafts && (
+            <div
+              className={clsx(
+                styles.headingNotice,
+                !otherDrafts.promoted && styles.quietNotice,
+              )}
+            >
+              {otherDrafts.content}
+            </div>
+          )}
           {notice && <div className={styles.headingNotice}>{notice}</div>}
           <div ref={setHeadingEl} className={styles.heading}>
             {heading(
@@ -2742,65 +2765,74 @@ export default function ReviewScroll({
             </ReviewSectionState.Provider>
           </div>
 
-          <div ref={summaryRef} className={styles.summary}>
-            <Heading as="h3" size="md" mt="6" mb="3">
-              Summary
-            </Heading>
-            <Flex direction="column" gap="4">
-              {/* On a phone the bar carries the verdicts. With no review
+          {active && (
+            <div ref={summaryRef} className={styles.summary}>
+              <Heading as="h3" size="md" mt="6" mb="3">
+                Summary
+              </Heading>
+              <Flex direction="column" gap="4">
+                {/* On a phone the bar carries the verdicts. With no review
                   needed, only for someone asked for one or who gave one. */}
-              {givesVerdict &&
-                !(inline && active) &&
-                (view.publish.requiresReview ||
-                  !!myVerdict ||
-                  view.reviewers.some(
-                    (r) => r.type === "user" && r.userId === userId,
-                  )) && (
-                  <div className={styles.card}>
-                    <Heading as="h4" size="sm" mb="1">
-                      Your Review
-                    </Heading>
-                    <Flex align="center" justify="between" gap="3" wrap="wrap">
+                {givesVerdict &&
+                  !inline &&
+                  (view.publish.requiresReview ||
+                    !!myVerdict ||
+                    view.reviewers.some(
+                      (r) => r.type === "user" && r.userId === userId,
+                    )) && (
+                    <div className={styles.card}>
+                      <Heading as="h4" size="sm" mb="1">
+                        Your Review
+                      </Heading>
                       <Flex
                         align="center"
-                        gap="2"
-                        className={styles.reviewStatus}
+                        justify="between"
+                        gap="3"
+                        wrap="wrap"
                       >
-                        {(myVerdict === "approved" ||
-                          myVerdict === "changes-requested") && (
-                          <ReviewerVerdictIcon status={myVerdict} name="You" />
-                        )}
-                        <Text color="text-low">
-                          {myVerdict === "approved"
-                            ? "You approved this draft"
-                            : myVerdict === "changes-requested"
-                              ? "You requested changes to this draft"
-                              : canApprove && canRequestChanges
-                                ? "Approve this draft, or request changes before it publishes"
-                                : canApprove
-                                  ? "Approve this draft before it publishes"
-                                  : CONTRIBUTOR_APPROVAL_BLOCKED}
-                        </Text>
+                        <Flex
+                          align="center"
+                          gap="2"
+                          className={styles.reviewStatus}
+                        >
+                          {(myVerdict === "approved" ||
+                            myVerdict === "changes-requested") && (
+                            <ReviewerVerdictIcon
+                              status={myVerdict}
+                              name="You"
+                            />
+                          )}
+                          <Text color="text-low">
+                            {myVerdict === "approved"
+                              ? "You approved this draft"
+                              : myVerdict === "changes-requested"
+                                ? "You requested changes to this draft"
+                                : canApprove && canRequestChanges
+                                  ? "Approve this draft, or request changes before it publishes"
+                                  : canApprove
+                                    ? "Approve this draft before it publishes"
+                                    : CONTRIBUTOR_APPROVAL_BLOCKED}
+                          </Text>
+                        </Flex>
+                        <div className={styles.decisions}>
+                          <ReviewDecisions
+                            myVerdict={myVerdict}
+                            reviewPopover={reviewPopover}
+                            onRetract={retractVerdict}
+                            onEdit={editMyReview}
+                            canApprove={canApprove}
+                            canRequestChanges={canRequestChanges}
+                          />
+                        </div>
                       </Flex>
-                      <div className={styles.decisions}>
-                        <ReviewDecisions
-                          myVerdict={myVerdict}
-                          reviewPopover={reviewPopover}
-                          onRetract={retractVerdict}
-                          onEdit={editMyReview}
-                          canApprove={canApprove}
-                          canRequestChanges={canRequestChanges}
-                        />
-                      </div>
-                    </Flex>
-                  </div>
-                )}
-              {active &&
-                publishChecklist({
+                    </div>
+                  )}
+                {publishChecklist({
                   publishPlaceholder: !canReview,
                 })}
-            </Flex>
-          </div>
+              </Flex>
+            </div>
+          )}
 
           {active &&
             dockSlot &&

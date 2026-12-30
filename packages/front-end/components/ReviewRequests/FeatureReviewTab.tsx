@@ -2,9 +2,10 @@ import { useState } from "react";
 import { NO_ENVIRONMENT_BINDING } from "shared/permissions";
 import type { FeatureInterface } from "shared/types/feature";
 import type { FeatureRevisionInterface } from "shared/types/feature-revision";
-import type {
-  MinimalFeatureRevisionInterface,
-  RampScheduleInterface,
+import {
+  isActiveDraftStatus,
+  type MinimalFeatureRevisionInterface,
+  type RampScheduleInterface,
 } from "shared/validators";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useFeatureRevisions } from "@/hooks/useFeatureRevisions";
@@ -74,6 +75,19 @@ export default function FeatureReviewTab({
         refKey={`${feature.id}:${revision.version}`}
         stickyTop={stickyTop}
         stateActions={stateActions}
+        otherDrafts={revisionList
+          .filter(
+            (r) =>
+              isActiveDraftStatus(r.status) && r.version !== revision.version,
+          )
+          .sort((a, b) => b.version - a.version)
+          .map((r) => ({
+            key: String(r.version),
+            version: r.version,
+            title: r.title,
+            badge: { version: r.version, status: r.status },
+            onNavigate: () => setVersion(r.version),
+          }))}
         onChange={mutate}
       />
       {revertOpen && revert && (

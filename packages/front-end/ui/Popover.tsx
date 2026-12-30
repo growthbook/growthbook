@@ -130,6 +130,7 @@ export function Popover({
   const [hoverOpen, setHoverOpen] = useState(false);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const openTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pointerLeft = useRef(false);
   const cancelTimers = () => {
     for (const timer of [closeTimer, openTimer]) {
       if (timer.current) {
@@ -143,6 +144,7 @@ export function Popover({
     ? {
         onMouseEnter: () => {
           cancelTimers();
+          pointerLeft.current = false;
           if (hoverOpen || !hoverDelay) setHoverOpen(true);
           else
             openTimer.current = setTimeout(
@@ -152,7 +154,10 @@ export function Popover({
         },
         onMouseLeave: () => {
           cancelTimers();
-          closeTimer.current = setTimeout(() => setHoverOpen(false), 120);
+          closeTimer.current = setTimeout(() => {
+            pointerLeft.current = true;
+            setHoverOpen(false);
+          }, 120);
         },
       }
     : {};
@@ -264,7 +269,11 @@ export function Popover({
               onOpenAutoFocus={
                 openOnHover ? (e) => e.preventDefault() : onOpenAutoFocus
               }
-              onCloseAutoFocus={onCloseAutoFocus}
+              onCloseAutoFocus={(e) => {
+                // Passing over a trigger isn't using it, so it takes no focus.
+                if (pointerLeft.current) e.preventDefault();
+                onCloseAutoFocus?.(e);
+              }}
               onEscapeKeyDown={
                 disableDismiss ? (e) => e.preventDefault() : onEscapeKeyDown
               }

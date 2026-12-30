@@ -105,6 +105,7 @@ import {
 } from "@/hooks/useFeatureRevisionDiff";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import DiscardDraftModal from "@/components/Reviews/DiscardDraftModal";
+import Tooltip from "@/ui/Tooltip";
 import Button from "@/ui/Button";
 import Text from "@/ui/Text";
 import NoReviewNote, {
@@ -169,6 +170,7 @@ import ReviewCommentPopover from "@/components/Reviews/ReviewCommentPopover";
 import { useRefreshNotifications } from "@/components/Notifications/useRefreshNotifications";
 import ApprovalStatusBand, {
   type ReviewTodoSummary,
+  approvalOwedText,
 } from "@/components/Reviews/ApprovalStatusBand";
 import CommentComposer from "@/components/Comments/CommentComposer";
 import {
@@ -181,6 +183,8 @@ import { previousPublishedFeatureVersion } from "@/components/ReviewRequests/uti
 import {
   checklistReadiness,
   getReviewAndPublishState,
+  publishBlocker,
+  RnPStateInput,
   scheduleToStartLabel,
 } from "@/components/Reviews/reviewAndPublishState";
 import {
@@ -1993,7 +1997,7 @@ export default function ReviewAndPublish({
       ? "approve"
       : "date";
 
-  const state = getReviewAndPublishState({
+  const stateInput: RnPStateInput = {
     // Feature edits demote a changes-requested revision back to `draft`, and the
     // request-review endpoint only accepts `draft`.
     editsResetStatus: true,
@@ -2022,6 +2026,19 @@ export default function ReviewAndPublish({
     checklistBlocked: checklistBlocked || checklistLoading,
     checklistAcknowledged: skipsChecklist,
     governanceCanPublish: governance ? governance.canPublish : true,
+  };
+  const state = getReviewAndPublishState(stateInput);
+  const blocker = publishBlocker(stateInput, {
+    canPublish: hasPublishPermission,
+    approvalOwed: requireReviews
+      ? approvalOwedText({
+          approved: revision.status === "approved",
+          covered: approvalsCoverFootprint,
+          unmet: requiredTeams.satisfied ? [] : requiredTeams.unmet,
+          unmetProjects: requiredProjects.unmet,
+        })
+      : null,
+    mustRebase: governance ? !governance.canPublish : false,
   });
 
   const doSubmit = async () => {
@@ -3310,9 +3327,14 @@ export default function ReviewAndPublish({
                         {scheduling
                           ? scheduleButton
                           : publishPlaceholder && (
-                              <Button disabled className={publishStyles.action}>
-                                Publish
-                              </Button>
+                              <Tooltip content={blocker} enabled={!!blocker}>
+                                <Button
+                                  disabled
+                                  className={publishStyles.action}
+                                >
+                                  Publish
+                                </Button>
+                              </Tooltip>
                             )}
                       </PublishControls>
                     </>
@@ -3419,23 +3441,29 @@ export default function ReviewAndPublish({
                         {scheduling ? (
                           scheduleButton
                         ) : (
-                          <Button
-                            onClick={
-                              primaryFooterEnabled ? doSubmit : undefined
-                            }
-                            loading={
-                              submitting &&
-                              (state.submitAction === "publish" ||
-                                continueToPublish)
-                            }
-                            disabled={!primaryFooterEnabled}
-                            icon={
-                              state.ctaLocked ? <PiLockSimple /> : undefined
-                            }
-                            className={publishStyles.action}
+                          <Tooltip
+                            content={blocker}
+                            enabled={!primaryFooterEnabled && !!blocker}
+                            keepTrigger
                           >
-                            {primaryFooterLabel}
-                          </Button>
+                            <Button
+                              onClick={
+                                primaryFooterEnabled ? doSubmit : undefined
+                              }
+                              loading={
+                                submitting &&
+                                (state.submitAction === "publish" ||
+                                  continueToPublish)
+                              }
+                              disabled={!primaryFooterEnabled}
+                              icon={
+                                state.ctaLocked ? <PiLockSimple /> : undefined
+                              }
+                              className={publishStyles.action}
+                            >
+                              {primaryFooterLabel}
+                            </Button>
+                          </Tooltip>
                         )}
                       </PublishControls>
 

@@ -103,8 +103,13 @@ export type RuleRow<R extends ScopedRule> = {
   status: RuleStatus;
 };
 
+// A rule with no list serves every environment, as SDKs read it.
+export function inEveryEnv(rule: ScopedRule): boolean {
+  return !!rule.allEnvironments || rule.environments === undefined;
+}
+
 export function inEnv(rule: ScopedRule, env: string): boolean {
-  return !!rule.allEnvironments || (rule.environments ?? []).includes(env);
+  return inEveryEnv(rule) || (rule.environments ?? []).includes(env);
 }
 
 // Environment scope is what puts a rule in this card, not part of its body.

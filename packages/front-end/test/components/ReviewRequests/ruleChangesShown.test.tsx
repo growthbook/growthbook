@@ -171,6 +171,23 @@ describe("a rule's change", () => {
     for (const t of texts) expect(text).toContain(t);
   });
 
+  it("says where it ran and where it runs now, even if that's nowhere", () => {
+    const at = (...environments: string[]) =>
+      force("x", { allEnvironments: false, environments });
+    const everywhere = force("x");
+    const row = (before: FeatureRule, after: FeatureRule) =>
+      shown("string", before, after);
+    expect(row(everywhere, at())).toContain("All EnvironmentsNo environments");
+    expect(row(everywhere, at("dev", "qa"))).toContain(
+      "All Environmentsdev, qa",
+    );
+    expect(row(at("dev"), at())).toContain("devNo environments");
+    expect(
+      row(at("dev"), force("x", { allEnvironments: undefined })),
+    ).toContain("devAll Environments");
+    expect(row(at("dev", "qa"), at("qa", "prod"))).toContain("devqaprod");
+  });
+
   it("shows a new rule's settings that no row is written for", () => {
     const text = shown("boolean", null, {
       ...force("true"),

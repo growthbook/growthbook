@@ -110,7 +110,7 @@ export interface Props {
   autoGrow?: boolean;
   /**
    * Where growing stops and the content scrolls. Only applies with `autoGrow`.
-   * Defaults to `2xl` for md text and `lg` for sm.
+   * Defaults to `2xl` for md and `lg` for sm.
    */
   maxHeight?: RichTextHeight;
   autoFocus?: boolean;

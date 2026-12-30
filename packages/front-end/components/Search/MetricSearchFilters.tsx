@@ -1,4 +1,4 @@
-import React, { FC, useMemo } from "react";
+import React, { FC, ReactNode, useMemo } from "react";
 import { MetricTableItem } from "@/components/Metrics/MetricsList";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
@@ -11,8 +11,17 @@ import {
 } from "@/components/Search/SearchFilters";
 
 const MetricSearchFilters: FC<
-  BaseSearchFiltersProps & { combinedMetrics: MetricTableItem[] }
-> = ({ searchInputProps, syntaxFilters, combinedMetrics, setSearchValue }) => {
+  BaseSearchFiltersProps & {
+    combinedMetrics: MetricTableItem[];
+    sortMenu?: ReactNode;
+  }
+> = ({
+  searchInputProps,
+  syntaxFilters,
+  combinedMetrics,
+  setSearchValue,
+  sortMenu,
+}) => {
   const {
     dropdownFilterOpen,
     setDropdownFilterOpen,
@@ -68,7 +77,7 @@ const MetricSearchFilters: FC<
   ];
 
   return (
-    <CollapsibleFilters {...collapsible}>
+    <CollapsibleFilters {...collapsible} sort={sortMenu}>
       <FilterDropdown
         filter="datasource"
         heading="Data Source"

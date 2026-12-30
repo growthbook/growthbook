@@ -71,6 +71,11 @@ import {
   revisionStatusIcon,
   revisionStatusLabel,
 } from "@/components/Reviews/RevisionStatusBadge";
+import {
+  OtherDraftsNav,
+  SwitchToDraftNotice,
+  type ReviewHeaderOtherDraft,
+} from "@/components/Reviews/ReviewHeader";
 import Badge from "@/ui/Badge";
 import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
 import useMediaQuery from "@/hooks/useMediaQuery";
@@ -332,6 +337,8 @@ type HostProps = {
   stateActions?: ReviewStateAction[];
   // Why the host page refuses to publish (e.g. a locked Config).
   publishBlockedReason?: string;
+  // Newest first.
+  otherDrafts?: ReviewHeaderOtherDraft[];
   // The host page's data, refreshed after anything changes here.
   onChange?: () => unknown;
 };
@@ -390,6 +397,7 @@ function ReviewContent({
   stickyTop,
   stateActions: hostActions = [],
   publishBlockedReason,
+  otherDrafts = [],
 }: {
   view: ReviewRequestView;
   engine: ReviewEngine;
@@ -439,6 +447,11 @@ function ReviewContent({
       ? `Revision ${view.versions.draft}`
       : view.name);
   const active = isActiveDraftStatus(view.status);
+  const draftsInReview = otherDrafts.filter((d) =>
+    isInReviewCycle(d.badge.status),
+  );
+  const liveVersion = view.versions.live ?? 0;
+  const promotesDrafts = !active && draftsInReview.length > 0;
   const changesFrom = reviewVersions(view);
 
   const p = view.permissions;
@@ -848,6 +861,25 @@ function ReviewContent({
           linkedComment={linkedComment}
           about={<RevisionAbout view={view} title={title} />}
           notice={askNotice}
+          otherDrafts={
+            otherDrafts.length > 0
+              ? {
+                  promoted: promotesDrafts,
+                  content: promotesDrafts ? (
+                    <SwitchToDraftNotice
+                      drafts={draftsInReview}
+                      liveVersion={liveVersion}
+                    />
+                  ) : (
+                    <OtherDraftsNav
+                      drafts={otherDrafts}
+                      liveVersion={liveVersion}
+                      compact
+                    />
+                  ),
+                }
+              : null
+          }
           heading={(people, comment) => (
             <Box>
               <div className={styles.titleRow}>

@@ -606,6 +606,7 @@ function verdictLines(
   });
 }
 
+// Oldest first, as replies are, so a new thread lands under those beside it.
 // `matches` narrows the top level to an anchor (e.g. one rule's comments),
 // keeping their replies.
 export function commentThreads({
@@ -694,7 +695,7 @@ export function commentThreads({
         }))
       : []),
   ];
-  return items.sort((a, b) => time(b.date) - time(a.date));
+  return items.sort((a, b) => time(a.date) - time(b.date));
 }
 
 // How many comments these threads hold, replies too, but not deleted ones.

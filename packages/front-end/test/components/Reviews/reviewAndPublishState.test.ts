@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   checklistReadiness,
   getReviewAndPublishState,
+  publishBlocker,
   RnPStateInput,
 } from "@/components/Reviews/reviewAndPublishState";
 
@@ -613,5 +614,56 @@ describe("checklistReadiness", () => {
       reports,
     );
     expect([loading, blocked, incomplete]).toEqual(want);
+  });
+});
+
+describe("publishBlocker", () => {
+  const clear = { canPublish: true, approvalOwed: null, mustRebase: false };
+  const reason = (
+    state: Partial<RnPStateInput> = {},
+    facts: Partial<Parameters<typeof publishBlocker>[1]> = {},
+  ) => publishBlocker(base(state), { ...clear, ...facts });
+
+  it("has nothing to say about a draft that can publish", () => {
+    expect(reason()).toBeNull();
+  });
+
+  it("names conflicts ahead of the approval they also hold up", () => {
+    expect(
+      reason({ mergeSuccess: false }, { approvalOwed: "Needs approval" }),
+    ).toBe("Fix conflicts with live first");
+  });
+
+  it("moves on to what an admin bypass can't clear", () => {
+    const toDo = {
+      experimentsStep: true,
+      checklistIncomplete: true,
+      checklistBlocked: true,
+      featureLockedByRamp: true,
+    };
+    const owed = { approvalOwed: "Needs approval", mustRebase: true };
+    expect(reason(toDo, owed)).toBe("Needs approval");
+    expect(reason({ ...toDo, adminPublish: true }, owed)).toBe(
+      "Finish the experiment to-do list first",
+    );
+  });
+
+  // The tooltip shows only on a greyed-out button, so each way of greying it
+  // out needs a reason.
+  it.each<Partial<RnPStateInput>>([
+    { mergeSuccess: false },
+    { hasChanges: false },
+    { featureLockedByRamp: true },
+    { featureLockedBySchedule: true },
+    { experimentsStep: true, checklistIncomplete: true },
+    {
+      experimentsStep: true,
+      checklistIncomplete: true,
+      checklistBlocked: true,
+      checklistAcknowledged: true,
+    },
+  ])("explains a button disabled by %o", (state) => {
+    expect(getReviewAndPublishState(base(state)).ctaEnabled).toBe(false);
+    expect(reason(state)).not.toBeNull();
   });
 });

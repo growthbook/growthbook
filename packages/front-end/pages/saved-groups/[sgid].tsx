@@ -1292,6 +1292,7 @@ export default function EditSavedGroupPage() {
             <GenericReviewTab
               revision={panelRevision}
               allRevisions={allRevisions}
+              onSelectRevision={selectFlow}
               canRevert={
                 permissionsUtil.canRevisionAction(
                   "saved-group",

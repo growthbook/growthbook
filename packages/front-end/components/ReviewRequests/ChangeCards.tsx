@@ -18,6 +18,7 @@ import isEqual from "lodash/isEqual";
 import mapValues from "lodash/mapValues";
 import lowerCase from "lodash/lowerCase";
 import startCase from "lodash/startCase";
+import union from "lodash/union";
 import upperFirst from "lodash/upperFirst";
 import xor from "lodash/xor";
 import {
@@ -84,6 +85,7 @@ import VariationLabel from "@/ui/VariationLabel";
 import {
   followedFields,
   followsRuleEdit,
+  ruleEnvironmentsText,
   runsInNoEnvironments,
   scheduleChanges,
   stepChanges,
@@ -102,6 +104,7 @@ import {
 } from "./SchemaFields";
 import { isReferenceField, ReadableValue, ReferenceName } from "./FieldValues";
 import ListItems from "./ListItems";
+import NoChanges from "./NoChanges";
 import {
   anchorCovers,
   fieldPath,
@@ -121,6 +124,7 @@ import {
   type FeatureReviewSide,
   alignRules,
   inEnv,
+  inEveryEnv,
   type RuleRow,
 } from "./ruleDiff";
 import { listDiff, orderChange, planRules, wordDiff } from "./changePlan";
@@ -672,9 +676,12 @@ export function BeforeAfter({
   aside,
   target,
   conditions,
+  only,
 }: {
   label?: string;
   mono?: boolean;
+  // The one side to show, when the other has no value.
+  only?: "before" | "after";
   before: ReactNode;
   after: ReactNode;
   // What each side's targeting is drawn from: a list too long to show whole
@@ -697,27 +704,34 @@ export function BeforeAfter({
       <ValueDiffProvider>
         <DifferingValues sides={conditions}>
           <div className={styles.ba}>
-            <div className={clsx(styles.box, styles.boxBefore)}>
-              <span
-                className={clsx(styles.mark, styles.markRemoved)}
-                aria-hidden
-              >
-                −
-              </span>
-              <div className={styles.markBody}>
-                <span className="sr-only">{sides.before}: </span>
-                {before}
+            {only !== "after" && (
+              <div className={clsx(styles.box, styles.boxBefore)}>
+                <span
+                  className={clsx(styles.mark, styles.markRemoved)}
+                  aria-hidden
+                >
+                  −
+                </span>
+                <div className={styles.markBody}>
+                  <span className="sr-only">{sides.before}: </span>
+                  {before}
+                </div>
               </div>
-            </div>
-            <div className={clsx(styles.box, styles.boxAfter)}>
-              <span className={clsx(styles.mark, styles.markAdded)} aria-hidden>
-                +
-              </span>
-              <div className={styles.markBody}>
-                <span className="sr-only">{sides.after}: </span>
-                {after}
+            )}
+            {only !== "before" && (
+              <div className={clsx(styles.box, styles.boxAfter)}>
+                <span
+                  className={clsx(styles.mark, styles.markAdded)}
+                  aria-hidden
+                >
+                  +
+                </span>
+                <div className={styles.markBody}>
+                  <span className="sr-only">{sides.after}: </span>
+                  {after}
+                </div>
               </div>
-            </div>
+            )}
           </div>
         </DifferingValues>
       </ValueDiffProvider>
@@ -1194,7 +1208,7 @@ function changedKeys(a: FeatureRule, b: FeatureRule, flag: RuleFlag): string[] {
 
 function sameScope(a: FeatureRule, b: FeatureRule): boolean {
   return (
-    !!a.allEnvironments === !!b.allEnvironments &&
+    inEveryEnv(a) === inEveryEnv(b) &&
     isEqual(a.environments ?? [], b.environments ?? [])
   );
 }
@@ -1210,33 +1224,40 @@ function EnvChips({
 }) {
   // One only this change lists counts, wherever the flag itself reaches.
   const listed = (r: FeatureRule | null) =>
-    r && !r.allEnvironments ? (r.environments ?? []) : [];
+    r && !inEveryEnv(r) ? (r.environments ?? []) : [];
   const shown = new Set([...envIds, ...xor(listed(before), listed(after))]);
-  const scope = (r: FeatureRule) =>
-    r.allEnvironments ? "All Environments" : "Only those listed";
+  const reach = (r: FeatureRule) =>
+    inEveryEnv(r) ? "all" : r.environments?.length ? "some" : "none";
+  if (before && after && reach(before) !== reach(after)) {
+    return (
+      <InlineChange
+        before={ruleEnvironmentsText(before)}
+        after={ruleEnvironmentsText(after)}
+      />
+    );
+  }
+  const rule = after ?? before;
+  if (rule && reach(rule) === "none") {
+    return <Text color="text-low">{ruleEnvironmentsText(rule)}</Text>;
+  }
   return (
-    <Flex align="center" gap="2" wrap="wrap">
-      {before && after && scope(before) !== scope(after) && (
-        <InlineChange before={scope(before)} after={scope(after)} />
-      )}
-      <span className={styles.env}>
-        {[...shown].map((env) => {
-          const was = !!before && inEnv(before, env);
-          const is = !!after && inEnv(after, env);
-          return (
-            <span
-              key={env}
-              className={clsx(
-                is && (before && !was ? styles.envAdded : styles.envOn),
-                was && !is && styles.envRemoved,
-              )}
-            >
-              {env}
-            </span>
-          );
-        })}
-      </span>
-    </Flex>
+    <span className={styles.env}>
+      {[...shown].map((env) => {
+        const was = !!before && inEnv(before, env);
+        const is = !!after && inEnv(after, env);
+        return (
+          <span
+            key={env}
+            className={clsx(
+              is && (before && !was ? styles.envAdded : styles.envOn),
+              was && !is && styles.envRemoved,
+            )}
+          >
+            {env}
+          </span>
+        );
+      })}
+    </span>
   );
 }
 
@@ -1545,13 +1566,15 @@ export function RuleConflictSide({
     );
   }
   const keys = changedKeys(base, rule, feature);
-  const envs = (r: FeatureRule) =>
-    r.allEnvironments ? "All" : (r.environments ?? []).join(", ") || "None";
   return (
     <div>
       {!sameScope(base, rule) && (
         <Row label="Environments">
-          <InlineChange before={envs(base)} after={envs(rule)} />
+          <EnvChips
+            envIds={union(base.environments, rule.environments)}
+            before={base}
+            after={rule}
+          />
         </Row>
       )}
       {RULE_FIELDS.filter((f) => f.keys.some((k) => keys.includes(k))).map(
@@ -3716,18 +3739,12 @@ export function FeatureChangeSections({ ctx }: { ctx: CardContext }) {
       </ChangeSection>,
     ),
   );
-  if (!sections.length) {
-    return (
-      <Text size="sm" color="text-low">
-        No changes
-      </Text>
-    );
-  }
+  if (!sections.length) return <NoChanges view={ctx.view} />;
   return <>{sections}</>;
 }
 
 // A ramp's targeting reads as its rule's does, never as a query.
-function RampSide({ text, on }: { text: string; on?: RampTargeting }) {
+function RampSide({ text, on }: { text: ReactNode; on?: RampTargeting }) {
   return on ? <ConditionDisplay {...on} /> : <>{text}</>;
 }
 
@@ -3737,13 +3754,28 @@ function RampChangeValue({ change: c }: { change: Change }) {
     before,
     after,
     targeting: [was, now] = [undefined, undefined],
-  }: Pick<Change, "before" | "after" | "targeting">) =>
+    only,
+  }: {
+    before: ReactNode;
+    after: ReactNode;
+    targeting?: Change["targeting"];
+    only?: "before" | "after";
+  }) =>
     was || now ? (
       <BeforeAfter
+        only={only}
         conditions={[was, now]}
         before={<RampSide text={before} on={was} />}
         after={<RampSide text={after} on={now} />}
       />
+    ) : only === "before" ? (
+      <span>
+        <del className={clsx(styles.del, styles.side)}>{before}</del>
+      </span>
+    ) : only === "after" ? (
+      <span>
+        <ins className={clsx(styles.ins, styles.side)}>{after}</ins>
+      </span>
     ) : (
       <InlineChange before={before} after={after} />
     );
@@ -3786,8 +3818,15 @@ function RampChangeValue({ change: c }: { change: Change }) {
               <span>
                 <RampSide text={p.after} on={p.targeting?.[1]} />
               </span>
+            ) : p.after === null ? (
+              <span className={styles.stackRemoved}>
+                <span>
+                  <Tag tone="removed">Removed</Tag>
+                </span>
+                {sides({ ...p, only: "before" })}
+              </span>
             ) : (
-              sides(p)
+              sides({ ...p, only: p.before === null ? "after" : undefined })
             )}
           </Fragment>
         ))}

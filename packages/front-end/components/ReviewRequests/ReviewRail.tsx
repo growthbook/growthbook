@@ -357,15 +357,17 @@ export function CommentThread({
   });
   const linkable = copySupported && !c.deleted;
   const actions = (
-    <Flex as="span" gap="4" align="center" className={styles.threadReply}>
+    <Flex as="span" gap="4" align="center">
       {linkable && (
-        <Link
-          size="sm"
-          weight="medium"
-          onClick={() => performCopy(commentLink(c.id))}
-        >
-          {copySuccess ? "Link copied" : "Copy link"}
-        </Link>
+        <span className={styles.threadCopyLink}>
+          <Link
+            size="sm"
+            weight="medium"
+            onClick={() => performCopy(commentLink(c.id))}
+          >
+            {copySuccess ? "Link copied" : "Copy link"}
+          </Link>
+        </span>
       )}
       {replyable && (
         <Link size="sm" weight="medium" onClick={startReply}>

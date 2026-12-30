@@ -249,9 +249,6 @@ function Bell() {
   });
   useRefetchOnReturn(idle, mutate);
 
-  // Stays while open, so resolving the last one doesn't close the panel.
-  if (!count && !open) return null;
-
   return (
     <Popover
       open={open}

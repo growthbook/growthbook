@@ -265,3 +265,47 @@ export function getReviewAndPublishState(input: RnPStateInput): RnPState {
     showChecklistAcknowledgment,
   };
 }
+
+// The first thing keeping this draft from publishing, for the greyed-out button.
+export function publishBlocker(
+  {
+    mergeSuccess,
+    hasChanges,
+    adminPublish,
+    featureLockedByRamp,
+    featureLockedBySchedule,
+    experimentsStep,
+    checklistIncomplete,
+    checklistBlocked,
+    checklistAcknowledged,
+  }: RnPStateInput,
+  {
+    canPublish,
+    approvalOwed,
+    mustRebase,
+  }: {
+    canPublish: boolean;
+    approvalOwed: string | null;
+    mustRebase: boolean;
+  },
+): string | null {
+  if (!canPublish) return "You don't have permission to publish this draft";
+  if (!mergeSuccess) return "Fix conflicts with live first";
+  if (!hasChanges) return "There are no changes to publish";
+  if (!adminPublish) {
+    if (approvalOwed) return approvalOwed;
+    if (mustRebase) return "Rebase with live first";
+    if (featureLockedByRamp) return "Locked by a running ramp schedule";
+    if (featureLockedBySchedule) {
+      return "Locked by another draft's scheduled publish";
+    }
+  }
+  if (
+    experimentsStep &&
+    (checklistBlocked ||
+      (checklistIncomplete && !adminPublish && !checklistAcknowledged))
+  ) {
+    return "Finish the experiment to-do list first";
+  }
+  return null;
+}

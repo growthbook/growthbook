@@ -45,6 +45,7 @@ import { useUser } from "@/services/UserContext";
 import { useEnvironments } from "@/services/features";
 import { useAuth } from "@/services/auth";
 import useURLHash from "@/hooks/useURLHash";
+import Tooltip from "@/ui/Tooltip";
 import Button from "@/ui/Button";
 import Text from "@/ui/Text";
 import Heading from "@/ui/Heading";
@@ -69,6 +70,7 @@ import { useRefreshNotifications } from "@/components/Notifications/useRefreshNo
 import { useResolveNotificationsAbout } from "@/components/Notifications/useResolveNotificationsAbout";
 import ApprovalStatusBand, {
   type ReviewTodoSummary,
+  approvalOwedText,
 } from "@/components/Reviews/ApprovalStatusBand";
 import DivergenceNotice from "@/components/Reviews/DivergenceNotice";
 import { useApprovalCoverage } from "@/components/Reviews/useApprovalCoverage";
@@ -82,7 +84,11 @@ import {
   revisionStatusIcon,
   revisionStatusLabel,
 } from "@/components/Reviews/RevisionStatusBadge";
-import { getReviewAndPublishState } from "@/components/Reviews/reviewAndPublishState";
+import {
+  getReviewAndPublishState,
+  publishBlocker,
+  RnPStateInput,
+} from "@/components/Reviews/reviewAndPublishState";
 import {
   buildAnchoredCommentMapFromReviews,
   REVIEW_SUBTAB_EVENT,
@@ -902,7 +908,7 @@ function ReviewAndPublishRevision<T>({
   // ── CTA state machine (shared with the feature tab). Feature-only inputs
   // are neutralized: no experiments, ramps, scheduled-publish locks, or
   // rebase governance here — conflicts gate publishing via `mergeSuccess`. ──
-  const state = getReviewAndPublishState({
+  const stateInput: RnPStateInput = {
     // The generic engine leaves status alone on edit, so `changes-requested`
     // re-submits rather than dead-ending.
     editsResetStatus: false,
@@ -931,7 +937,21 @@ function ReviewAndPublishRevision<T>({
       !mustRebase &&
       (!requiresApproval ||
         (approvalsCoverFootprint && requiredTeams.satisfied)),
+  };
+  const state = getReviewAndPublishState(stateInput);
+  const blocker = publishBlocker(stateInput, {
+    canPublish: canPublishOrEdit,
+    approvalOwed: requiresApproval
+      ? approvalOwedText({
+          approved: revision.status === "approved",
+          covered: approvalsCoverFootprint,
+          unmet: requiredTeams.satisfied ? [] : requiredTeams.unmet,
+        })
+      : null,
+    mustRebase,
   });
+  const publishEnabled =
+    state.submitAction === "publish" && state.ctaEnabled && canPublishOrEdit;
   // The publish controls (admin-bypass checkbox + Publish button) show only when
   // the revision is publishable or an admin can bypass — mirrors the feature's
   // showPublishSection, so a disabled Publish button isn't shown prematurely on a
@@ -1120,38 +1140,36 @@ function ReviewAndPublishRevision<T>({
         !publishBlockedReason &&
         state.submitAction !== "publish" &&
         !adminBypassAvailable && (
-          <Button disabled className={publishStyles.action}>
-            Publish
-          </Button>
+          <Tooltip content={blocker} enabled={!!blocker}>
+            <Button disabled className={publishStyles.action}>
+              Publish
+            </Button>
+          </Tooltip>
         )}
 
       {!publishBlockedReason &&
         (state.submitAction === "publish" || adminBypassAvailable) && (
-          <Button
-            onClick={
-              state.submitAction === "publish" &&
-              state.ctaEnabled &&
-              canPublishOrEdit
-                ? doSubmit
-                : undefined
-            }
-            loading={submitting && state.submitAction === "publish"}
-            disabled={
-              state.submitAction !== "publish" ||
-              !state.ctaEnabled ||
-              !canPublishOrEdit
-            }
-            icon={state.ctaLocked ? <PiLockSimple /> : undefined}
-            className={publishStyles.action}
+          <Tooltip
+            content={blocker}
+            enabled={!publishEnabled && !!blocker}
+            keepTrigger
           >
-            {/* Until the bypass is checked this is the publish to
+            <Button
+              onClick={publishEnabled ? doSubmit : undefined}
+              loading={submitting && state.submitAction === "publish"}
+              disabled={!publishEnabled}
+              icon={state.ctaLocked ? <PiLockSimple /> : undefined}
+              className={publishStyles.action}
+            >
+              {/* Until the bypass is checked this is the publish to
                         come, not a second Ready for review. */}
-            {scheduledPending
-              ? "Publish immediately"
-              : state.submitAction === "publish"
-                ? state.ctaLabel
-                : "Publish"}
-          </Button>
+              {scheduledPending
+                ? "Publish immediately"
+                : state.submitAction === "publish"
+                  ? state.ctaLabel
+                  : "Publish"}
+            </Button>
+          </Tooltip>
         )}
     </PublishControls>
   );
@@ -1630,13 +1648,7 @@ function ReviewAndPublishRevision<T>({
                       <Button
                         // Outline once publishing is live or armed on a schedule —
                         // either way review is no longer the primary action.
-                        variant={
-                          state.submitAction === "publish" &&
-                          state.ctaEnabled &&
-                          canPublishOrEdit
-                            ? "outline"
-                            : undefined
-                        }
+                        variant={publishEnabled ? "outline" : undefined}
                         className={publishStyles.action}
                         icon={<PiCaretDownBold />}
                         iconPosition="right"

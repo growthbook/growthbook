@@ -60,7 +60,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   margin-bottom: var(--space-5);
   // Its last row as far from the box's bottom rule as from the line above.
   padding-bottom: calc(var(--space-3) + 1px);
-  // As far in from the box's right edge as from its left.
   padding-right: var(--space-3);
 
   &::before {
@@ -70,7 +69,7 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
     top: calc(-1 * var(--review-main-top));
     bottom: 0;
     left: -100vmax;
-    right: calc(-1 * var(--space-3));
+    right: 0;
     background: var(--color-panel-solid);
     border-bottom: 1px solid var(--gray-a5);
     border-right: 1px solid var(--gray-a5);
@@ -179,11 +178,14 @@ button.decisionBox {
 // A ghost button's own padding would hold it off the line's end.
 .groupActions {
   margin-left: auto;
-  margin-right: calc(-1 * var(--space-3));
   align-self: center;
   display: flex;
   align-items: center;
   gap: var(--space-4);
+
+  &:has(button) {
+    margin-right: calc(-1 * var(--space-3));
+  }
 }
 
 // A strip across the box's top, its band reaching the box's edges.
@@ -196,19 +198,23 @@ button.decisionBox {
   gap: var(--space-3);
   min-height: 32px;
   margin-top: calc(-1 * var(--review-main-top));
-  padding: var(--space-1) var(--space-3) var(--space-1) 0;
+  padding: var(--space-2) var(--space-3) var(--space-2) 0;
 
   &::before {
     content: "";
     position: absolute;
     z-index: -1;
-    inset: 0 calc(-1 * var(--space-3)) 0 -100vmax;
+    inset: 0 0 0 -100vmax;
     background:
       linear-gradient(var(--violet-a3), var(--violet-a3)),
       var(--color-panel-solid);
     border-bottom: 1px solid var(--violet-a4);
     // The box's own edge, run up past the strip.
     border-right: 1px solid var(--gray-a5);
+  }
+
+  + .headingNotice {
+    margin-top: 0;
   }
 
   // The heading's box starts under it.
@@ -219,6 +225,12 @@ button.decisionBox {
       top: 0;
     }
   }
+}
+
+.quietNotice::before {
+  background:
+    linear-gradient(var(--gray-a2), var(--gray-a2)), var(--color-panel-solid);
+  border-bottom-color: var(--gray-a4);
 }
 
 .ribbonActions {
@@ -349,9 +361,9 @@ button.decisionBox {
   height: auto;
   margin-bottom: var(--space-3);
 
-  // Its divider stops where the column's content does, short of the
-  // scrollbar's edge.
-  &::after {
+  // Divides it from any changes listed below, stopping where the column's
+  // content does, short of the scrollbar's edge.
+  &:not(:last-child)::after {
     content: "";
     position: absolute;
     left: 0;
@@ -381,8 +393,9 @@ button.decisionBox {
 }
 
 .content {
-  // Below each page: room for its actions, 32px tall.
-  --review-dock-room: calc(32px + var(--space-3) + var(--space-5));
+  // Below each page: room for its actions, 32px tall. What clears them of the
+  // next page is its own top padding.
+  --review-dock-room: calc(32px + var(--space-3));
   container: review / inline-size;
   min-width: 0;
   display: flex;

@@ -17,12 +17,15 @@ export default function CollapsibleFilters({
   active,
   onClear,
   justify,
+  sort,
   children,
 }: {
   active: boolean;
   onClear: () => void;
   // How the row of menus lines up once it wraps.
   justify?: FlexProps["justify"];
+  // Last in the row, first in the sheet.
+  sort?: ReactNode;
   children: ReactNode;
 }) {
   const phone = useMediaQuery(PHONE_QUERY);
@@ -32,6 +35,7 @@ export default function CollapsibleFilters({
     return (
       <Flex gapX="5" gapY="2" align="center" wrap="wrap" justify={justify}>
         {children}
+        {sort}
       </Flex>
     );
   }
@@ -75,6 +79,7 @@ export default function CollapsibleFilters({
               {active && <Link onClick={onClear}>Clear all</Link>}
             </Flex>
             <FiltersLaidOut.Provider value={true}>
+              {sort}
               {children}
             </FiltersLaidOut.Provider>
             <Flex direction="column" className={styles.footer}>

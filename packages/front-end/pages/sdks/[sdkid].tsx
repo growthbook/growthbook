@@ -785,6 +785,7 @@ export default function SDKConnectionPage() {
             <GenericReviewTab
               revision={panelRevision}
               allRevisions={allRevisions}
+              onSelectRevision={selectFlow}
               canRevert={canUpdate}
               revertBlockedReason={stagedBlockedReason ?? undefined}
               publishBlockedReason={stagedBlockedReason ?? undefined}

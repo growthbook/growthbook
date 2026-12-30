@@ -92,7 +92,7 @@ export function DecisionBadge({ comment: c }: { comment: ReviewComment }) {
 export function CommentBody({ comment: c }: { comment: ReviewComment }) {
   if (c.text) {
     return (
-      <Text as="div" size="sm">
+      <Text as="div" size="md">
         <Markdown>{c.text}</Markdown>
       </Text>
     );

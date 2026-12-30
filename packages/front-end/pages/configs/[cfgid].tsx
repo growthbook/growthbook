@@ -2275,6 +2275,7 @@ export default function ConfigDetailPage(): React.ReactElement {
             <GenericReviewTab
               revision={panelRevision}
               allRevisions={allRevisions}
+              onSelectRevision={selectRevision}
               canRevert={canRevertEntity || canDraft}
               publishBlockedReason={
                 config.lock

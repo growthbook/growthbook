@@ -19,18 +19,18 @@ export default function ChoiceMenu<T extends string>({
 }: {
   label: string;
   options: { value: T; label: string }[];
-  value: T;
+  value: T | null;
   setValue: (value: T) => void;
 }) {
   const laidOut = useContext(FiltersLaidOut);
   const [open, setOpen] = useState(false);
-  const heading = options.find((o) => o.value === value)?.label ?? label;
+  const chosen = options.find((o) => o.value === value)?.label;
   if (laidOut) {
     return (
-      <LaidOutFilter label={label} chosen={heading}>
+      <LaidOutFilter label={label} chosen={chosen ?? ""}>
         <RadioGroup
           options={options}
-          value={value}
+          value={value ?? ""}
           setValue={(v) => setValue(v as T)}
         />
       </LaidOutFilter>
@@ -38,7 +38,7 @@ export default function ChoiceMenu<T extends string>({
   }
   return (
     <DropdownMenu
-      trigger={FilterHeading({ heading, open })}
+      trigger={FilterHeading({ heading: chosen ?? label, open })}
       variant="soft"
       open={open}
       onOpenChange={setOpen}

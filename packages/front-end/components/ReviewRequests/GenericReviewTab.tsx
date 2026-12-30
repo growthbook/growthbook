@@ -1,4 +1,5 @@
-import type { Revision } from "shared/enterprise";
+import { getRevisionNumberById, type Revision } from "shared/enterprise";
+import { isActiveDraftStatus } from "shared/validators";
 import ReviewView, { type ReviewStateAction } from "./ReviewView";
 import { mergedNewestFirst, revertChoice } from "./utils";
 
@@ -9,6 +10,7 @@ export default function GenericReviewTab({
   revertBlockedReason,
   publishBlockedReason,
   onRevert,
+  onSelectRevision,
   onChange,
   stickyTop,
 }: {
@@ -18,6 +20,7 @@ export default function GenericReviewTab({
   revertBlockedReason?: string;
   publishBlockedReason?: string;
   onRevert: (revision: Revision) => void;
+  onSelectRevision: (revision: Revision) => void;
   onChange: () => unknown;
   stickyTop?: number;
 }) {
@@ -41,6 +44,22 @@ export default function GenericReviewTab({
         ]
       : []),
   ];
+  const numbers = getRevisionNumberById(allRevisions);
+  const otherDrafts = allRevisions
+    .flatMap((r) => {
+      const { status } = r;
+      if (r.id === revision.id || status === "merged") return [];
+      if (!isActiveDraftStatus(status)) return [];
+      const version = numbers.get(r.id) ?? 0;
+      return {
+        key: r.id,
+        version,
+        title: r.title,
+        badge: { version, status },
+        onNavigate: () => onSelectRevision(r),
+      };
+    })
+    .sort((a, b) => b.version - a.version);
   return (
     <ReviewView
       engine="generic"
@@ -48,6 +67,7 @@ export default function GenericReviewTab({
       stickyTop={stickyTop}
       stateActions={stateActions}
       publishBlockedReason={publishBlockedReason}
+      otherDrafts={otherDrafts}
       onChange={onChange}
     />
   );

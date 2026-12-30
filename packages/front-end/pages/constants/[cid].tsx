@@ -661,6 +661,7 @@ export default function ConstantDetailPage(): React.ReactElement {
             <GenericReviewTab
               revision={panelRevision}
               allRevisions={allRevisions}
+              onSelectRevision={selectRevision}
               canRevert={canRevertEntity || canDraft}
               onRevert={(rev) => {
                 setRevisionToRevert(rev);

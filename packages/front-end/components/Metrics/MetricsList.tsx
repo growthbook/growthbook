@@ -55,6 +55,9 @@ import {
 } from "@/components/FactTables/NewMetricModal";
 import SearchFilterRow from "@/components/Search/SearchFilterRow";
 import MetricSearchFilters from "@/components/Search/MetricSearchFilters";
+import ChoiceMenu from "@/components/Search/ChoiceMenu";
+import { PHONE_QUERY } from "@/components/Layout/constants";
+import useMediaQuery from "@/hooks/useMediaQuery";
 import PremiumCallout from "@/ui/PremiumCallout";
 import { useDemoDataSourceProject } from "@/hooks/useDemoDataSourceProject";
 import useFactMetricFlow from "@/hooks/useFactMetricFlow";
@@ -419,6 +422,7 @@ const MetricsList = (): React.ReactElement => {
 
   const [showArchived, setShowArchived] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
+  const phone = useMediaQuery(PHONE_QUERY);
   const factMetricFlow = useFactMetricFlow("blank-state");
   const combinedMetrics = useCombinedMetrics({
     setMetricModalProps: setModalData,
@@ -674,34 +678,47 @@ const MetricsList = (): React.ReactElement => {
           </Box>
         }
         filters={
-          <Flex gap="5" align="center">
-            <MetricSearchFilters
-              combinedMetrics={combinedMetrics}
-              searchInputProps={searchInputProps}
-              setSearchValue={setSearchValue}
-              syntaxFilters={syntaxFilters}
-            />
-            {usageEnabled ? (
-              <DropdownMenu
-                trigger={FilterHeading({
-                  // Labels imply a direction, so match both; a header sort shows plain "sort"
-                  heading: activeSort ? `sort: ${activeSort.label}` : "sort",
-                  open: sortOpen,
-                })}
-                open={sortOpen}
-                onOpenChange={setSortOpen}
-              >
-                {SORT_OPTIONS.map((o) => (
-                  <DropdownMenuItem
-                    key={o.field}
-                    onClick={() => setSort({ field: o.field, dir: o.dir })}
-                  >
-                    <FilterItem item={o.label} exists={o === activeSort} />
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenu>
-            ) : null}
-          </Flex>
+          <MetricSearchFilters
+            combinedMetrics={combinedMetrics}
+            searchInputProps={searchInputProps}
+            setSearchValue={setSearchValue}
+            syntaxFilters={syntaxFilters}
+            sortMenu={
+              !usageEnabled ? null : phone ? (
+                <ChoiceMenu
+                  label="Sort by"
+                  options={SORT_OPTIONS.map((o) => ({
+                    value: o.field,
+                    label: o.label,
+                  }))}
+                  value={activeSort?.field ?? null}
+                  setValue={(field) => {
+                    const option = SORT_OPTIONS.find((o) => o.field === field);
+                    if (option) setSort({ field, dir: option.dir });
+                  }}
+                />
+              ) : (
+                <DropdownMenu
+                  trigger={FilterHeading({
+                    // Labels imply a direction, so match both; a header sort shows plain "sort"
+                    heading: activeSort ? `sort: ${activeSort.label}` : "sort",
+                    open: sortOpen,
+                  })}
+                  open={sortOpen}
+                  onOpenChange={setSortOpen}
+                >
+                  {SORT_OPTIONS.map((o) => (
+                    <DropdownMenuItem
+                      key={o.field}
+                      onClick={() => setSort({ field: o.field, dir: o.dir })}
+                    >
+                      <FilterItem item={o.label} exists={o === activeSort} />
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenu>
+              )
+            }
+          />
         }
       />
       {metrics.length > 4 && !metricGroups.length ? (

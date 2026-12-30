@@ -69,6 +69,35 @@ function describeProjects(projects: UnmetProjects) {
   ].join(" and ");
 }
 
+function describeOwed(unmet: UnmetTeams, unmetProjects: UnmetProjects) {
+  return [
+    unmet.length > 0 ? describeUnmet(unmet) : null,
+    unmetProjects.length > 0 ? describeProjects(unmetProjects) : null,
+  ]
+    .filter((part): part is string => !!part)
+    .join(" and ");
+}
+
+export function approvalOwedText({
+  approved,
+  covered,
+  unmet,
+  unmetProjects = [],
+}: {
+  approved: boolean;
+  // Some approval reaches everything the draft changes.
+  covered: boolean;
+  unmet: UnmetTeams;
+  unmetProjects?: UnmetProjects;
+}): string | null {
+  const owed = describeOwed(unmet, unmetProjects);
+  if (owed) return `Needs approval from ${owed}`;
+  if (!approved) return "Needs approval";
+  return covered
+    ? null
+    : "Needs an approval that covers everything this draft changes";
+}
+
 // What a publish will take: what the draft reaches, and who must sign off.
 // Both halves are voiced whenever they apply.
 function RequirementLine({
@@ -82,11 +111,7 @@ function RequirementLine({
 }) {
   const envs =
     footprint?.scope === "environments" ? (footprint.environments ?? []) : null;
-  const who = [
-    unmet.length > 0 ? describeUnmet(unmet) : null,
-    unmetProjects.length > 0 ? describeProjects(unmetProjects) : null,
-  ].filter((part): part is string => !!part);
-  const teams = who.length > 0 ? who.join(" and ") : null;
+  const teams = describeOwed(unmet, unmetProjects);
   // Only "everywhere" (a global value change) truly lands in every
   // environment. "unbound" is metadata-only and "any" sanctions nothing, so
   // neither claims reach.

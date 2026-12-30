@@ -25,6 +25,7 @@ import type {
 } from "shared/types/feature";
 import HelperText from "@/ui/HelperText";
 import Text from "@/ui/Text";
+import { inEveryEnv } from "@/components/ReviewRequests/ruleDiff";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { coveragePercentFormatter } from "@/services/utils";
 
@@ -66,8 +67,9 @@ export type MonitoringLines = {
 // A setting of a step that the draft changes, or of a step it adds or removes.
 type StepPart = {
   label: string;
-  before: string;
-  after: string;
+  // Null on a side whose step leaves the setting alone.
+  before: string | null;
+  after: string | null;
   same: boolean;
   targeting?: TargetingSides;
 };
@@ -222,7 +224,6 @@ const yesNo = (v: boolean) => (v ? "Yes" : "No");
 const locked = (s: Pick<RampShape, "lockdownConfig">) =>
   s.lockdownConfig?.mode === "locked";
 
-const NOT_SET = "Not changed";
 const titled = (name: string) => name[0].toUpperCase() + name.slice(1);
 
 type Setting = {
@@ -296,8 +297,8 @@ function settingParts(
     return [
       {
         label,
-        before: b?.text ?? NOT_SET,
-        after: a?.text ?? NOT_SET,
+        before: b?.text ?? null,
+        after: a?.text ?? null,
         same,
         targeting: [b?.targeting, a?.targeting],
       },
@@ -626,16 +627,16 @@ const blank = (v: unknown) =>
     ? null
     : v;
 
+export function ruleEnvironmentsText(rule: FeatureRule): string {
+  return environmentsText({
+    ruleId: rule.id,
+    allEnvironments: inEveryEnv(rule),
+    environments: rule.environments,
+  });
+}
+
 function ruleFieldValue(rule: FeatureRule, k: StartField): unknown {
-  if (k === "environments") {
-    // A rule with no list serves every environment.
-    return environmentsText({
-      ruleId: rule.id,
-      allEnvironments:
-        rule.environments === undefined ? true : rule.allEnvironments,
-      environments: rule.environments,
-    });
-  }
+  if (k === "environments") return ruleEnvironmentsText(rule);
   if (k === "force") return "value" in rule ? rule.value : undefined;
   if (k === "coverage") return "coverage" in rule ? (rule.coverage ?? 1) : 1;
   if (k === "enabled") return applied(k, rule.enabled);

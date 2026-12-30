@@ -18,19 +18,20 @@
   }
 }
 
-// A thread's reply shows while you point at or work in its thread or card.
-.threadReply {
+// A thread's Copy link shows while you point at or work in its thread or card.
+.threadCopyLink {
+  display: inline-flex;
   opacity: 0;
   transition: opacity 0.1s ease-in;
 }
 
-:global([data-thread]):hover .threadReply,
-:global([data-thread]):focus-within .threadReply {
+:global([data-thread]):hover .threadCopyLink,
+:global([data-thread]):focus-within .threadCopyLink {
   opacity: 1;
 }
 
 @media (hover: none) {
-  .threadReply {
+  .threadCopyLink {
     opacity: 1;
   }
 }

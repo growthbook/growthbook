@@ -342,13 +342,18 @@
   white-space: nowrap;
 }
 
-// Sizes. Padding and type scale only: height is the caller's to set.
+// One text size, so what's written reads as it will once it's shown.
+.editable,
+.placeholder {
+  font-size: var(--font-size-2);
+  line-height: var(--line-height-2);
+}
+
+// Sizes. Padding only: height is the caller's to set.
 .md {
   .editable,
   .placeholder {
     padding: var(--space-3);
-    font-size: var(--font-size-2);
-    line-height: var(--line-height-2);
   }
 }
 
@@ -356,8 +361,6 @@
   .editable,
   .placeholder {
     padding: var(--space-2);
-    font-size: var(--font-size-1);
-    line-height: var(--line-height-1);
   }
 }
 
