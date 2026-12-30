@@ -3,6 +3,7 @@ import { daysBetween } from "shared/dates";
 import {
   getMetricResultStatus,
   parseFunnelStepMetricId,
+  parseSliceMetricId,
   getLatestPhaseVariations,
   getVariationsInSnapshotOrder,
   getSnapshotSideEffects,
@@ -804,6 +805,18 @@ type ExperimentSignificanceChange = {
   winning: boolean;
 };
 
+// A slice metric id resolves to its parent metric, so name the slice to keep
+// notifications from reading as the parent reaching significance.
+const getSignificanceMetricName = (metricName: string, metricId: string) => {
+  const { isSliceMetric, sliceLevels } = parseSliceMetricId(metricId);
+  if (!isSliceMetric) return metricName;
+
+  const slices = sliceLevels.map(
+    ({ column, levels }) => `${column}: ${levels[0] ?? "other"}`,
+  );
+  return `${metricName} (${slices.join(", ")})`;
+};
+
 const sendSignificanceEmail = async (
   context: Context,
   experiment: ExperimentInterface,
@@ -964,7 +977,7 @@ export const computeExperimentChanges = async ({
         variationId,
         variationName,
         metricId: m,
-        metricName: metric.name,
+        metricName: getSignificanceMetricName(metric.name, m),
         statsEngine,
         criticalValue,
         winning,
