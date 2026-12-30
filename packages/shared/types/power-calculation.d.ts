@@ -48,11 +48,14 @@ export type UpdatePowerCalculationBody = z.infer<
   typeof updatePowerCalculationBodyValidator
 >;
 
+// Each reason is null when the caller may take that kind of action
 export type PowerCalculationAccess = {
-  canEdit: boolean;
-  canRunQueries: boolean;
-  // Why a power analysis cannot be created or changed here; null when it can
-  blockedReason: string | null;
+  // Any change, including removing the analysis
+  editBlockedReason: string | null;
+  // Creating, changing or running the analysis
+  calculateBlockedReason: string | null;
+  // Starting or stopping its queries
+  queriesBlockedReason: string | null;
 };
 
 export type PowerCalculationResponse = {
