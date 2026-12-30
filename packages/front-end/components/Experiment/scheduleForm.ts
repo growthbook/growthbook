@@ -1,4 +1,5 @@
-import { addDays, addHours, format, startOfDay } from "date-fns";
+import { addDays, format, startOfDay } from "date-fns";
+import { resolveScheduleStopAfter } from "shared/dates";
 import { pluralize } from "shared/util";
 import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
 
@@ -37,11 +38,6 @@ export const isDataDrivenEnd = (mode: EndMode) =>
 
 const offsetDays = (offset: Offset) =>
   offset.unit === "days" ? offset.value : Math.ceil(offset.value / 24);
-
-const resolveOffset = (base: Date, offset: Offset) =>
-  offset.unit === "days"
-    ? addDays(base, offset.value)
-    : addHours(base, offset.value);
 
 export function getStoredScheduleEnd(
   schedule: Schedule | null | undefined,
@@ -125,7 +121,10 @@ export function getScheduleEndError({
     }
     if (
       runStart &&
-      resolveOffset(runStart, { ...end.after, value: end.after.value }) <= now
+      resolveScheduleStopAfter(runStart, {
+        ...end.after,
+        value: end.after.value,
+      }) <= now
     ) {
       return "This duration from the phase start has already elapsed — choose a longer duration or a future end date, or stop the experiment manually";
     }
@@ -145,18 +144,12 @@ export function getScheduleEndError({
   if (
     runStart &&
     end.maxDays !== null &&
-    addDays(runStart, end.maxDays) <= now
+    resolveScheduleStopAfter(runStart, { value: end.maxDays, unit: "days" }) <=
+      now
   ) {
     return "This max run time has already passed — choose a longer one, or stop the experiment manually";
   }
   return null;
-}
-
-export function getEstimatedEndDate(
-  estimate: PowerEstimate | null,
-  base: Date,
-): Date | null {
-  return estimate ? addDays(base, estimate.days) : null;
 }
 
 export function getScheduleEndNotes({
