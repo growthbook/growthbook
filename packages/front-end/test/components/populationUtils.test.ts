@@ -513,7 +513,6 @@ describe("getPopulationSizeQuery", () => {
   function sizeQueryOf(populationStep: PopulationStep) {
     return getPopulationSizeQuery(
       { datasource: "ds_main", steps: [populationStep] },
-      populationStep,
       "user_id",
       dateRange,
     );

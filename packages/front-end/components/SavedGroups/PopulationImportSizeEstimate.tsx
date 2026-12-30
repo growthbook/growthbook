@@ -3,11 +3,7 @@ import { isEqual } from "lodash";
 import { Flex } from "@radix-ui/themes";
 import { calculateProductAnalyticsDateRange } from "shared/enterprise";
 import type { ImportDateRangeRule } from "shared/saved-group-warehouse-imports";
-import type {
-  ApiPopulation,
-  ExplorationDateRange,
-  PopulationStep,
-} from "shared/validators";
+import type { ApiPopulation, ExplorationDateRange } from "shared/validators";
 import {
   getPopulationSizeQuery,
   type PopulationSizeEstimate,
@@ -21,7 +17,6 @@ import Text from "@/ui/Text";
 
 type SizedImport = {
   population: Pick<ApiPopulation, "id" | "datasource" | "steps">;
-  step: PopulationStep;
   unit: string;
   dateRangeRule: ImportDateRangeRule;
   dateRange: ExplorationDateRange;
@@ -58,14 +53,13 @@ export default function PopulationImportSizeEstimate(sized: SizedImport) {
 
 function SizeOfImport({
   population,
-  step,
   unit,
   dateRangeRule,
   dateRange,
   memberLimit,
 }: SizedImport) {
   const [sizeQuery] = useState(() =>
-    getPopulationSizeQuery(population, step, unit, dateRange),
+    getPopulationSizeQuery(population, unit, dateRange),
   );
   const { data, checked, loading, error, refresh } = useExploration(
     sizeQuery.config,
@@ -95,7 +89,6 @@ function SizeOfImport({
       ) : uncachedChosenRangeHasDefault ? (
         <SizeInDefaultDateRange
           population={population}
-          step={step}
           unit={unit}
           defaultDateRange={dateRangeRule.defaultDateRange}
           chosenDays={formatDays(dateRange)}
@@ -145,18 +138,17 @@ function SizeNotCalculated({ onCalculate }: { onCalculate: () => void }) {
 /** What to show while the chosen dates have no size: the default range's, when it is cached. */
 function SizeInDefaultDateRange({
   population,
-  step,
   unit,
   defaultDateRange,
   chosenDays,
   onCalculate,
-}: Pick<SizedImport, "population" | "step" | "unit"> & {
+}: Pick<SizedImport, "population" | "unit"> & {
   defaultDateRange: ExplorationDateRange;
   chosenDays: string;
   onCalculate: () => void;
 }) {
   const [sizeQuery] = useState(() =>
-    getPopulationSizeQuery(population, step, unit, defaultDateRange),
+    getPopulationSizeQuery(population, unit, defaultDateRange),
   );
   const { data, checked } = useExploration(sizeQuery.config);
   if (!checked) return null;

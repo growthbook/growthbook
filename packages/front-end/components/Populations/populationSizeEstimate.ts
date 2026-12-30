@@ -2,9 +2,9 @@ import type {
   ApiPopulation,
   ExplorationDateRange,
   PopulationExplorationConfig,
-  PopulationStep,
   ProductAnalyticsExploration,
 } from "shared/validators";
+import { getSinglePopulationStep } from "shared/populations";
 import {
   getPopulationMemberCounts,
   getPopulationPreviewConfig,
@@ -29,10 +29,13 @@ type SizedPopulation = Pick<ApiPopulation, "datasource" | "steps">;
 
 export function getPopulationSizeQuery(
   population: SizedPopulation,
-  step: PopulationStep,
   unit: string,
   dateRange: ExplorationDateRange,
 ): PopulationSizeQuery {
+  const step = getSinglePopulationStep(population);
+  if (!step) {
+    throw new Error("A Population's size needs a Population with one step");
+  }
   const sourceType = step.source.type;
   switch (sourceType) {
     case "factTable":

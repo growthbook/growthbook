@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { calculateProductAnalyticsDateRange } from "shared/enterprise";
-import { getSinglePopulationStep } from "shared/populations";
 import { SavedGroupInterface } from "shared/types/saved-group";
 import {
   ExplorationDateRange,
@@ -94,9 +93,6 @@ export default function PopulationImportModal({
   const selectedUnit =
     unit !== null && selected?.units.includes(unit) ? unit : selected?.units[0];
   const resolvedDates = calculateProductAnalyticsDateRange(dateRange);
-  const selectedStep = selected
-    ? getSinglePopulationStep(selected.population)
-    : null;
 
   const waitForImport = (
     importId: string,
@@ -266,10 +262,9 @@ export default function PopulationImportModal({
                   members.
                 </Text>
               </Flex>
-              {selectedStep && selectedUnit && (
+              {selectedUnit && (
                 <PopulationImportSizeEstimate
                   population={selected.population}
-                  step={selectedStep}
                   unit={selectedUnit}
                   dateRangeRule={dateRangeRule}
                   dateRange={dateRange}
