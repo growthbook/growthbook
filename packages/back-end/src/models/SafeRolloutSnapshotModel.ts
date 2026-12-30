@@ -123,12 +123,7 @@ export class SafeRolloutSnapshotModel extends BaseClass {
       latestSafeRolloutSnapshot === null ||
       latestSafeRolloutSnapshot?.id === updatedDoc.id;
 
-    if (
-      isLatestSnapshot &&
-      updatedDoc.status === "success" &&
-      findAnalysisComputeFailure(getSafeRolloutSnapshotAnalysis(updatedDoc)) ===
-        null
-    ) {
+    if (isLatestSnapshot && updatedDoc.status === "success") {
       const safeRollout = await this.context.models.safeRollout.getById(
         updatedDoc.safeRolloutId,
       );
@@ -202,7 +197,11 @@ export class SafeRolloutSnapshotModel extends BaseClass {
           ruleId: matchingRule.id,
           feature,
         });
-        if (status === "running") {
+        const hasUnknownGuardrail =
+          findAnalysisComputeFailure(
+            getSafeRolloutSnapshotAnalysis(updatedDoc),
+          ) !== null;
+        if (status === "running" && !hasUnknownGuardrail) {
           await updateRampUpSchedule({
             context: this.context,
             safeRollout,

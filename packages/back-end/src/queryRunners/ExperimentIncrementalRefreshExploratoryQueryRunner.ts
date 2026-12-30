@@ -28,6 +28,7 @@ import {
   findSnapshotById,
   getSnapshotStatusById,
 } from "back-end/src/models/ExperimentSnapshotModel";
+import { getResultMetricIds } from "back-end/src/queryRunners/metricQueryErrors";
 import { getIncrementalRefreshMetricSources } from "back-end/src/queryRunners/ExperimentIncrementalRefreshQueryRunner";
 import {
   hasAnyRegressionAdjustedMetric,
@@ -327,6 +328,7 @@ export const startExperimentIncrementalRefreshExploratoryQueries = async (
           ),
         ),
         metadata: { factTableIds: [group.factTableId] },
+        metricIds: getResultMetricIds(partition.metrics),
         queryType: "experimentIncrementalRefreshStatistics",
       });
       queries.push(statisticsQuery);
@@ -399,6 +401,7 @@ export const startExperimentIncrementalRefreshExploratoryQueries = async (
       metadata: {
         factTableIds: subGroup.pipelines.map((p) => p.group.factTableId),
       },
+      metricIds: getResultMetricIds(subGroup.metrics),
       queryType: "experimentIncrementalRefreshStatistics",
     });
     queries.push(multiSourceStatsQuery);

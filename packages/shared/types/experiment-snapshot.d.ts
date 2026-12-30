@@ -66,6 +66,8 @@ export interface SnapshotMetric {
   chanceToWin?: number;
   errorMessage?: string;
   computeFailed?: boolean;
+  /** Set with computeFailed when the metric's warehouse query is what failed. */
+  queryFailed?: boolean;
   power?: MetricPowerResponseFromStatsEngine;
   realizedSettings?: RealizedSettings;
   supplementalResults?: SupplementalResults;
@@ -451,6 +453,7 @@ export type ExperimentMetricAnalysisContext = {
 export type ExperimentMetricAnalysisData = {
   analysisObj: ExperimentSnapshotAnalysis;
   unknownVariations: string[];
+  queryErrors: ReadonlyMap<string, string>;
 };
 
 export type ExperimentAnalysisParamsContextData = {

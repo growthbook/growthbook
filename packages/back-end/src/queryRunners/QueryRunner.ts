@@ -6,6 +6,7 @@ import {
   QueryRunnerFailureCause,
 } from "shared/types/query";
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
+import { isDependenciesFailedError } from "back-end/src/queryRunners/metricQueryErrors";
 import { getErrorMessage } from "back-end/src/util/errors";
 import { logger } from "back-end/src/util/logger";
 import {
@@ -87,9 +88,7 @@ export function getQueryFailureError(queryMap: QueryMap): string {
   const failed = Array.from(queryMap.values()).filter(
     (q) => q.status === "failed" && q.error,
   );
-  const rootCause = failed.find(
-    (q) => !q.error?.startsWith("Dependencies failed"),
-  );
+  const rootCause = failed.find((q) => !isDependenciesFailedError(q.error));
   return (rootCause ?? failed[0])?.error || GENERIC_QUERY_FAILURE_ERROR;
 }
 

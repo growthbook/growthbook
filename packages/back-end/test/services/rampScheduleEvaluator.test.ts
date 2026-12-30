@@ -578,6 +578,73 @@ describe("rampScheduleEvaluator monitored SafeRollout integration", () => {
     });
   });
 
+  it("rolls back on a losing guardrail even when another guardrail is missing", async () => {
+    const schedule = makeSchedule({
+      monitoringConfig: {
+        datasourceId: "ds_1",
+        exposureQueryId: "exposure_1",
+        guardrailMetricIds: ["m_missing", "m_losing"],
+        signalMetricIds: [],
+        monitoringMode: "auto",
+        autoUpdate: true,
+      },
+    });
+    const baseSafeRollout = makeSafeRollout("srsnp_lost_and_missing");
+    const safeRollout = {
+      ...baseSafeRollout,
+      analysisSummary: {
+        ...baseSafeRollout.analysisSummary!,
+        resultsStatus: {
+          variations: [
+            {
+              variationId: "1",
+              goalMetrics: {},
+              guardrailMetrics: {
+                m_missing: { status: "errored" },
+                m_losing: { status: "lost" },
+              },
+            },
+          ],
+        },
+      },
+    } as SafeRolloutInterface;
+    const failed = {
+      value: 0,
+      cr: 0,
+      users: 0,
+      computeFailed: true,
+      queryFailed: true,
+      errorMessage: "column not found",
+    };
+    const context = makeContext({
+      safeRollout,
+      snapshotDate: new Date("2026-01-01T01:05:00Z"),
+      snapshotAnalysis: {
+        settings: { statsEngine: "bayesian" },
+        dateCreated: new Date("2026-01-01T01:05:00Z"),
+        status: "success",
+        results: [
+          {
+            name: "All",
+            srm: 1,
+            variations: [{ users: 100, metrics: { m_missing: failed } }],
+          },
+        ],
+      },
+    });
+
+    const decision = await evaluateCurrentStep(
+      context as Parameters<typeof evaluateCurrentStep>[0],
+      schedule,
+      new Date("2026-01-01T02:00:00Z"),
+    );
+
+    expect(decision).toEqual({
+      action: "rollback",
+      reason: expect.stringMatching(/Guardrail metric m_losing/),
+    });
+  });
+
   it("ignores non-guardrail lost metrics (signal-only or unrelated)", async () => {
     const schedule = makeSchedule({
       monitoringConfig: {

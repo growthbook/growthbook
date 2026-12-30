@@ -25,7 +25,9 @@ export async function notifySnapshotUpdateFailure({
     return;
   const computeFailed =
     snapshot.status === "success" &&
-    findAnalysisComputeFailure(getSnapshotAnalysis(snapshot)) !== null;
+    findAnalysisComputeFailure(getSnapshotAnalysis(snapshot), {
+      ignoreQueryFailures: true,
+    }) !== null;
   if (snapshot.status !== "error" && !computeFailed) return;
 
   try {

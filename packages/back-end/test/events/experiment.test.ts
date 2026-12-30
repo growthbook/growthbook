@@ -1017,103 +1017,125 @@ describe("experiments events", () => {
     });
   });
 
-  it("dispatches experiment.warning event when a snapshot returns no data", async () => {
-    let rawPayload;
+  const allQueriesFailed = {
+    metrics: { met_1: { computeFailed: true, queryFailed: true } },
+  };
 
-    jest.spyOn(EventModel, "create").mockImplementation(({ data }) => {
-      if (data.event === "experiment.warning") rawPayload = data;
-      return { toJSON: () => "" };
-    });
+  it.each([
+    ["returns no data", []],
+    [
+      "has a failed query for every metric",
+      [allQueriesFailed, allQueriesFailed],
+    ],
+  ])(
+    "dispatches experiment.warning event when a snapshot %s",
+    async (_, variations) => {
+      let rawPayload;
 
-    jest
-      .spyOn(ExperimentModel, "updateOne")
-      .mockImplementation(() => undefined);
+      jest.spyOn(EventModel, "create").mockImplementation(({ data }) => {
+        if (data.event === "experiment.warning") rawPayload = data;
+        return { toJSON: () => "" };
+      });
 
-    const noDataSnapshot = {
-      status: "success",
-      analyses: [{ results: [{ variations: [] }] }],
-    } as unknown as ExperimentSnapshotInterface;
+      jest
+        .spyOn(ExperimentModel, "updateOne")
+        .mockImplementation(() => undefined);
 
-    await notifyNoData({
-      context: {
-        org,
-        userId: "user-aabb",
-        email: "user@email.com",
-        userName: "User Name",
-        auditUser: {
-          type: "dashboard",
-          id: "user-aabb",
+      const noDataSnapshot = {
+        status: "success",
+        analyses: [{ results: [{ variations }] }],
+      } as unknown as ExperimentSnapshotInterface;
+
+      await notifyNoData({
+        context: {
+          org,
+          userId: "user-aabb",
           email: "user@email.com",
-          name: "User Name",
-        },
-      },
-      experiment: experimentSnapshot,
-      snapshot: noDataSnapshot,
-    });
-
-    expect(rawPayload).toEqual(
-      expect.objectContaining({
-        api_version: expect.any(String),
-        containsSecrets: false,
-        created: expect.any(Number),
-        environments: [],
-        event: "experiment.warning",
-        object: "experiment",
-        projects: [],
-        tags: [],
-        data: {
-          object: {
-            experimentId: "exp_dd4gxd4lyel8bwi",
-            experimentName: "Add To Cart",
-            type: "no-data",
+          userName: "User Name",
+          auditUser: {
+            type: "dashboard",
+            id: "user-aabb",
+            email: "user@email.com",
+            name: "User Name",
           },
         },
-        user: {
+        experiment: experimentSnapshot,
+        snapshot: noDataSnapshot,
+      });
+
+      expect(rawPayload).toEqual(
+        expect.objectContaining({
+          api_version: expect.any(String),
+          containsSecrets: false,
+          created: expect.any(Number),
+          environments: [],
+          event: "experiment.warning",
+          object: "experiment",
+          projects: [],
+          tags: [],
+          data: {
+            object: {
+              experimentId: "exp_dd4gxd4lyel8bwi",
+              experimentName: "Add To Cart",
+              type: "no-data",
+            },
+          },
+          user: {
+            email: "user@email.com",
+            id: "user-aabb",
+            name: "User Name",
+            type: "dashboard",
+          },
+        }),
+      );
+    },
+  );
+
+  it.each([
+    ["has data", { met_1: { value: 1 } }],
+    [
+      "has one failed query among metrics with data",
+      { met_1: { value: 1 }, met_2: allQueriesFailed.metrics.met_1 },
+    ],
+  ])(
+    "does not dispatch experiment.warning no-data event when the snapshot %s",
+    async (_, metrics) => {
+      let rawPayload;
+
+      jest.spyOn(EventModel, "create").mockImplementation(({ data }) => {
+        if (data.event === "experiment.warning") rawPayload = data;
+        return { toJSON: () => "" };
+      });
+
+      jest
+        .spyOn(ExperimentModel, "updateOne")
+        .mockImplementation(() => undefined);
+
+      const hasDataSnapshot = {
+        status: "success",
+        analyses: [{ results: [{ variations: [{ metrics }, { metrics }] }] }],
+      } as unknown as ExperimentSnapshotInterface;
+
+      await notifyNoData({
+        context: {
+          org,
+          userId: "user-aabb",
           email: "user@email.com",
-          id: "user-aabb",
-          name: "User Name",
-          type: "dashboard",
+          userName: "User Name",
+          auditUser: {
+            type: "dashboard",
+            id: "user-aabb",
+            email: "user@email.com",
+            name: "User Name",
+          },
         },
-      }),
-    );
-  });
+        experiment: experimentSnapshot,
+        snapshot: hasDataSnapshot,
+      });
 
-  it("does not dispatch experiment.warning no-data event when the snapshot has data", async () => {
-    let rawPayload;
-
-    jest.spyOn(EventModel, "create").mockImplementation(({ data }) => {
-      if (data.event === "experiment.warning") rawPayload = data;
-      return { toJSON: () => "" };
-    });
-
-    jest
-      .spyOn(ExperimentModel, "updateOne")
-      .mockImplementation(() => undefined);
-
-    const hasDataSnapshot = {
-      status: "success",
-      analyses: [{ results: [{ variations: [{}, {}] }] }],
-    } as unknown as ExperimentSnapshotInterface;
-
-    await notifyNoData({
-      context: {
-        org,
-        userId: "user-aabb",
-        email: "user@email.com",
-        userName: "User Name",
-        auditUser: {
-          type: "dashboard",
-          id: "user-aabb",
-          email: "user@email.com",
-          name: "User Name",
-        },
-      },
-      experiment: experimentSnapshot,
-      snapshot: hasDataSnapshot,
-    });
-
-    expect(rawPayload).toEqual(undefined);
-  });
+      expect(rawPayload).toEqual(undefined);
+    },
+  );
 
   it("dispatches decision update when decision to ship", async () => {
     let rawPayload;

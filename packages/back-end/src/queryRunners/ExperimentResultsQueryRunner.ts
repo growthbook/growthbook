@@ -38,6 +38,7 @@ import {
 } from "shared/types/query";
 import { BanditResult } from "shared/types/experiment";
 import { UnrecoverableSnapshotError } from "back-end/src/util/errors";
+import { getResultMetricIds } from "back-end/src/queryRunners/metricQueryErrors";
 import { orgHasPremiumFeature } from "back-end/src/enterprise";
 import { ApiReqContext } from "back-end/types/api";
 import {
@@ -329,6 +330,7 @@ export const startExperimentResultQueries = async (
             queryMetadata,
           ),
         queryType: "experimentMetric",
+        metricIds: getResultMetricIds([m]),
       }),
     );
   }
@@ -370,6 +372,7 @@ export const startExperimentResultQueries = async (
             queryMetadata,
           ),
         metadata: { factTableIds: getFactTableIdsForMetrics(m) },
+        metricIds: getResultMetricIds(m),
         queryType: "experimentMultiMetric",
       }),
     );
@@ -416,6 +419,7 @@ export const startExperimentResultQueries = async (
               queryMetadata,
             ),
           metadata: { factTableIds: getFactTableIdsForMetrics(m) },
+          metricIds: getResultMetricIds(m),
           queryType: "experimentMultiMetric",
         }),
       );
@@ -463,6 +467,7 @@ export const startExperimentResultQueries = async (
               queryMetadata,
             ),
           queryType: "experimentMetric",
+          metricIds: getResultMetricIds([m]),
         }),
       );
     }

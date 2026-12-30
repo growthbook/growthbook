@@ -21,6 +21,30 @@ describe("public share projections", () => {
       queries: [{ name: "results", status: "failed", query: SECRET }],
       analyses: [
         { analysisKey: "a", status: "error", error: SECRET, results: [] },
+        {
+          analysisKey: "b",
+          status: "success",
+          results: [
+            {
+              name: "All",
+              srm: 1,
+              variations: [
+                {
+                  users: 1,
+                  metrics: {
+                    ok: { value: 1, cr: 1, users: 1 },
+                    query: {
+                      computeFailed: true,
+                      queryFailed: true,
+                      errorMessage: SECRET,
+                    },
+                    stats: { computeFailed: true, errorMessage: SECRET },
+                  },
+                },
+              ],
+            },
+          ],
+        },
       ],
       health: {
         traffic: {
@@ -59,7 +83,25 @@ describe("public share projections", () => {
       id: "snp_1",
       error: "Snapshot failed",
       queries: [{ name: "results", status: "failed" }],
-      analyses: [{ analysisKey: "a", status: "error", error: "Failed" }],
+      analyses: [
+        { analysisKey: "a", status: "error", error: "Failed" },
+        {
+          analysisKey: "b",
+          results: [
+            {
+              variations: [
+                {
+                  metrics: {
+                    ok: { value: 1, cr: 1, users: 1 },
+                    query: { errorMessage: "Query failed" },
+                    stats: { errorMessage: "Analysis failed" },
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      ],
       health: {
         traffic: { overall: { srm: 1 }, dimension: {}, error: "Failed" },
         clusterUnits: { clusters: [{ id: "big" }], error: "TOO_MANY_ROWS" },

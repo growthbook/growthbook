@@ -682,8 +682,9 @@ async function writeSnapshot({
     const shouldUpdateExperimentAnalysisSummary =
       experimentSnapshot.type === "standard" &&
       experimentSnapshot.status === "success" &&
-      findAnalysisComputeFailure(getSnapshotAnalysis(experimentSnapshot)) ===
-        null &&
+      findAnalysisComputeFailure(getSnapshotAnalysis(experimentSnapshot), {
+        ignoreQueryFailures: true,
+      }) === null &&
       !superseded;
 
     shouldRunEagerDimensionAnalyses =

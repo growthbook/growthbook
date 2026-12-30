@@ -12,9 +12,11 @@ import {
   analyzeExperimentClusterHealth,
   analyzeExperimentTraffic,
   getAnalysisSettingsForStatsEngine,
+  getMetricsAndQueryDataForStatsEngine,
   parseStatsEngineResult,
   selectAnalysisQueryData,
 } from "back-end/src/services/stats";
+import { factMetricFactory } from "../factories/FactMetric.factory";
 
 const analysisSettings: ExperimentSnapshotAnalysisSettings = {
   dimensions: [""],
@@ -153,6 +155,26 @@ describe("parseStatsEngineResult", () => {
         buckets: [],
         errorMessage: "metric analysis failed",
         computeFailed: true,
+      });
+    });
+  });
+
+  it("attaches the query error to each metric whose query failed", () => {
+    const [result] = parseStatsEngineResult({
+      analysisSettings: [analysisSettings],
+      snapshotSettings: { variations, goalMetrics: [] },
+      queryResults: [],
+      unknownVariations: [],
+      queryErrors: new Map([["broken", "column not found"]]),
+      result: [survivorResult],
+    });
+
+    result.dimensions[0].variations.forEach((variation) => {
+      expect(variation.metrics.survivor.computeFailed).toBeUndefined();
+      expect(variation.metrics.broken).toMatchObject({
+        errorMessage: "column not found",
+        computeFailed: true,
+        queryFailed: true,
       });
     });
   });
@@ -644,6 +666,29 @@ describe("getAnalysisSettingsForStatsEngine", () => {
     expect(postStratFor({ postStratificationEnabled: false }, true)).toBe(
       false,
     );
+  });
+});
+
+describe("getMetricsAndQueryDataForStatsEngine", () => {
+  it("skips a failed query so it cannot be read as a metric without data", () => {
+    const metric = factMetricFactory.build({ id: "met_revenue" });
+    const { queryResults, metricSettings } =
+      getMetricsAndQueryDataForStatsEngine(
+        new Map([
+          [
+            "met_revenue",
+            { id: "qry_1", status: "failed" } as unknown as QueryInterface,
+          ],
+        ]),
+        new Map([["met_revenue", metric]]),
+        {
+          metricSettings: [],
+          variations,
+        } as unknown as ExperimentSnapshotSettings,
+      );
+
+    expect(queryResults).toEqual([]);
+    expect(metricSettings).toEqual({});
   });
 });
 

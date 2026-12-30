@@ -207,6 +207,7 @@ export interface QueryInterface {
   rawResult?: Record<string, any>[];
   error?: string;
   dependencies?: string[]; // must succeed before running query
+  metricIds?: string[]; // metrics whose results this query returns
   runAtEnd?: boolean; // only run when all other queries in model finish
   cachedQueryUsed?: string;
   cacheKey?: string;
