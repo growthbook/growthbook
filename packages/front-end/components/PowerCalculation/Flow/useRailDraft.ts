@@ -77,6 +77,7 @@ export default function useRailDraft(
     invalidWeights: parsed.invalidWeights,
     pendingChanges: !!parsed.body && !isEqual(parsed.body, saved ?? storedBody),
     invalidEdits: !parsed.body,
+    metrics: parsed.edits.metrics,
     results,
     days: getDaysToPower(results),
     effectSizeEdited,
