@@ -289,7 +289,7 @@ describe("markScheduledEndConditionMet", () => {
     ).toEqual(now);
   });
 
-  it("stamps who armed it and sets the stop date from the maximum runtime", async () => {
+  it("ignores a caller-supplied armer and sets the stop date from the maximum runtime", async () => {
     await seedExperiment();
     const context = makeContext();
 
@@ -307,12 +307,7 @@ describe("markScheduledEndConditionMet", () => {
     });
 
     const stored = (await storedExperiment())?.statusUpdateSchedule;
-    expect(stored.endCondition).toMatchObject({
-      type: "sample-size",
-      units: 5000,
-    });
-    expect(stored.endCondition.scheduledBy).not.toBe("u_spoofed");
-    expect(stored.endCondition.scheduledByApiKey).toBe("key_test");
+    expect(stored.endCondition).toEqual({ type: "sample-size", units: 5000 });
     expect(stored.minRuntime).toEqual({ value: 7, unit: "days" });
     expect(stored.maxRuntime).toEqual({ value: 4000, unit: "days" });
     expect(stored.stopAt).toEqual(new Date("2036-12-14T00:00:00Z"));
