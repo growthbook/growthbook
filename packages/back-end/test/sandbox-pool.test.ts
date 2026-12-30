@@ -40,6 +40,7 @@ describe("workerExecArgv", () => {
     expect(argv).toEqual([
       "--require",
       "ts-node/register",
+      "--no-node-snapshot",
       expect.stringMatching(/^--max-old-space-size=\d+$/),
     ]);
   });
@@ -47,7 +48,7 @@ describe("workerExecArgv", () => {
   it("keeps unrelated runtime flags", () => {
     const argv = workerExecArgv(["--enable-source-maps", "--no-node-snapshot"]);
     expect(argv).toContain("--enable-source-maps");
-    expect(argv).toContain("--no-node-snapshot");
+    expect(argv.filter((arg) => arg === "--no-node-snapshot")).toHaveLength(1);
   });
 
   it("replaces the parent's heap cap with the worker's own", () => {

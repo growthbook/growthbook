@@ -100,8 +100,8 @@ export const helpers: Helpers = {
 };
 
 try {
-  if (globalThis.localStorage) {
-    polyfills.localStorage = globalThis.localStorage;
+  if (typeof window !== "undefined") {
+    polyfills.localStorage = window.localStorage;
   }
 } catch (e) {
   // Ignore localStorage errors

@@ -155,6 +155,8 @@ export function workerExecArgv(parent: string[] = process.execArgv): string[] {
     }
     out.push(arg);
   }
+  // isolated-vm requires Node's startup snapshot to be disabled.
+  if (!out.includes("--no-node-snapshot")) out.push("--no-node-snapshot");
   out.push(`--max-old-space-size=${WORKER_HEAP_MB}`);
   return out;
 }
