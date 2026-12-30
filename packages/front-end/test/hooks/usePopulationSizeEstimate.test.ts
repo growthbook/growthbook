@@ -85,6 +85,28 @@ describe("usePopulationSizeEstimate", () => {
     });
   });
 
+  it("keeps a total after the draft moves to a query whose total is also cached", async () => {
+    apiCall.mockResolvedValueOnce(foundWith(120));
+    const hook = render();
+    await waitFor(() => expect(hook.result.current.calculated).toHaveLength(1));
+    const draftBeforeEdit = hook.result.current.calculated[0].sizeConfig;
+
+    apiCall.mockResolvedValueOnce(foundWith(45));
+    hook.rerender({
+      config: {
+        ...sizeConfig(),
+        dataset: { type: "population", unit: "device_id", steps: [] },
+      } as unknown as PopulationExplorationConfig,
+    });
+    await waitFor(() => expect(hook.result.current.calculated).toHaveLength(2));
+
+    expect(
+      hook.result.current.calculated.find(
+        (calculated) => calculated.sizeConfig === draftBeforeEdit,
+      )?.estimate.members,
+    ).toBe(120);
+  });
+
   it("is not calculated, rather than failed, when the cache read on load fails", async () => {
     apiCall.mockRejectedValueOnce(new Error("Network error"));
     const hook = render();

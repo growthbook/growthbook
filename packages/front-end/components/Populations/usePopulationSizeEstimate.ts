@@ -21,27 +21,33 @@ function useSameConfigWhileEqual(
   return config;
 }
 
-// A total outlives the draft it was calculated for.
-function useLastCalculatedSize(
+// A total outlives the draft it was calculated for, and the next draft's total.
+function useCalculatedSizes(
   sizeConfig: PopulationExplorationConfig | null,
   sizeExploration: ProductAnalyticsExploration | null,
-): CalculatedPopulationSize | null {
-  const [last, setLast] = useState<{
-    sizeConfig: PopulationExplorationConfig;
-    sizeExploration: ProductAnalyticsExploration;
-  } | null>(null);
+): CalculatedPopulationSize[] {
+  const [results, setResults] = useState<
+    {
+      sizeConfig: PopulationExplorationConfig;
+      sizeExploration: ProductAnalyticsExploration;
+    }[]
+  >([]);
   if (
     sizeConfig &&
     sizeExploration &&
-    last?.sizeExploration !== sizeExploration
+    !results.some((result) => result.sizeExploration === sizeExploration)
   ) {
-    setLast({ sizeConfig, sizeExploration });
+    setResults([
+      ...results.filter((result) => result.sizeConfig !== sizeConfig),
+      { sizeConfig, sizeExploration },
+    ]);
   }
-  if (!last) return null;
-  const estimate = readFactTablePopulationSize(last.sizeExploration);
-  return estimate.type === "estimated"
-    ? { sizeConfig: last.sizeConfig, estimate }
-    : null;
+  return results.flatMap((result) => {
+    const estimate = readFactTablePopulationSize(result.sizeExploration);
+    return estimate.type === "estimated"
+      ? [{ sizeConfig: result.sizeConfig, estimate }]
+      : [];
+  });
 }
 
 // Reads the cache; only calculate() can start a warehouse query.
@@ -50,12 +56,13 @@ export default function usePopulationSizeEstimate(
 ): {
   /** The total for the size query passed in. */
   estimate: PopulationSizeEstimate;
-  lastCalculated: CalculatedPopulationSize | null;
+  /** Every total calculated since the preview opened, one per size query. */
+  calculated: CalculatedPopulationSize[];
   calculate: (cache: CacheOption) => void;
 } {
   const sizeConfig = useSameConfigWhileEqual(requestedSizeConfig);
   const { data, loading, error, refresh } = useExploration(sizeConfig);
-  const lastCalculated = useLastCalculatedSize(sizeConfig, data);
+  const calculated = useCalculatedSizes(sizeConfig, data);
   const [calculationAskedFor, setCalculationAskedFor] =
     useState<PopulationExplorationConfig | null>(null);
   const calculate = (cache: CacheOption) => {
@@ -74,5 +81,5 @@ export default function usePopulationSizeEstimate(
       : loading
         ? { type: "calculating" }
         : cached;
-  return { estimate, lastCalculated, calculate };
+  return { estimate, calculated, calculate };
 }

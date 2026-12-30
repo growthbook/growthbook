@@ -673,7 +673,7 @@ describe("a size estimate shown with a chart", () => {
       sizeEstimateShownWithChart(
         {
           estimate: { type: "notCalculated" },
-          lastCalculated: { sizeConfig: submittedSizeConfig, estimate },
+          calculated: [{ sizeConfig: submittedSizeConfig, estimate }],
         },
         sizeConfigFor("device_id"),
         submittedSizeConfig,

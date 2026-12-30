@@ -115,7 +115,7 @@ export type CalculatedPopulationSize = {
 export function sizeEstimateShownWithChart(
   size: {
     estimate: PopulationSizeEstimate;
-    lastCalculated: CalculatedPopulationSize | null;
+    calculated: CalculatedPopulationSize[];
   },
   draftSizeConfig: PopulationExplorationConfig | null,
   submittedSizeConfig: PopulationExplorationConfig | null,
@@ -124,11 +124,10 @@ export function sizeEstimateShownWithChart(
   if (isSizeQueryOfChart(draftSizeConfig, submittedSizeConfig)) {
     return sizeEstimateForDaysOfChart(size.estimate, chart);
   }
-  if (
-    size.lastCalculated &&
-    isSizeQueryOfChart(size.lastCalculated.sizeConfig, submittedSizeConfig)
-  ) {
-    return sizeEstimateForDaysOfChart(size.lastCalculated.estimate, chart);
-  }
-  return { type: "notCalculated" };
+  const calculatedForChart = size.calculated.find((calculated) =>
+    isSizeQueryOfChart(calculated.sizeConfig, submittedSizeConfig),
+  );
+  return calculatedForChart
+    ? sizeEstimateForDaysOfChart(calculatedForChart.estimate, chart)
+    : { type: "notCalculated" };
 }
