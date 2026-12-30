@@ -1,9 +1,14 @@
-import { MouseEvent, ReactNode, useRef } from "react";
+import {
+  MouseEvent,
+  PointerEvent as ReactPointerEvent,
+  ReactNode,
+  useRef,
+} from "react";
 import { Flex, IconButton } from "@radix-ui/themes";
 import clsx from "clsx";
 import { PiPencilSimple } from "react-icons/pi";
 import Tooltip from "@/ui/Tooltip";
-import styles from "./QuickEditButton.module.scss";
+import styles from "./QuickEdit.module.scss";
 
 /** Put on whatever should reveal its quick-edit buttons on hover. */
 export const revealsQuickEdit = styles.revealsEdit;
@@ -16,6 +21,20 @@ export const revealedByQuickEdit = styles.edit;
  * `revealsQuickEdit`; its `QuickEditButton` takes `fillsRow`.
  */
 export const editsOnClick = styles.clickFrame;
+
+const OPEN_POPOVERS = ["dialog", "menu", "listbox"]
+  .map(
+    (role) =>
+      `[data-radix-popper-content-wrapper] [role="${role}"][data-state="open"]`,
+  )
+  .join(", ");
+
+const closesPopover = (e: ReactPointerEvent) =>
+  Array.from(document.querySelectorAll(OPEN_POPOVERS)).some(
+    (popover) => !popover.contains(e.currentTarget),
+  );
+
+const OWN_CLICK = "a, button, [data-quick-edit-skip], .rt-ScrollAreaScrollbar";
 
 /** A value edited by clicking anywhere on its row; read-only without `onEdit`. */
 export function QuickEditRow({
@@ -57,42 +76,61 @@ export function QuickEditRow({
   );
 }
 
-export function QuickEditBlock({
-  label,
-  onEdit,
-  blockedReason = null,
-  children,
-}: {
+export type QuickEdit = {
   label: string;
   onEdit: () => void;
   /** Shown on the button; the block isn't clickable. */
   blockedReason?: string | null;
+};
+
+export function QuickEditBlock({
+  label,
+  onEdit,
+  blockedReason = null,
+  framed = false,
+  className,
+  children,
+}: QuickEdit & {
+  /** Tints its own box, and only where a click would edit. */
+  framed?: boolean;
+  className?: string;
+  /** Mark anything else that keeps its own clicks `data-quick-edit-skip`. */
   children: (editButton: ReactNode) => ReactNode;
 }) {
   const pressedRef = useRef<Element | null>(null);
+  const closedPopoverRef = useRef(false);
   const clickable = !blockedReason;
   const onClick = (e: MouseEvent<HTMLDivElement, PointerEvent>) => {
     const target = e.target as Element;
+    const block = e.currentTarget;
     // Portaled popovers bubble here too.
-    if (!e.currentTarget.contains(target)) return;
-    // A drag that ends off the scrollbar still clicks whatever it ends on.
-    if (pressedRef.current?.closest(".rt-ScrollAreaScrollbar")) return;
+    if (!block.contains(target)) return;
+    if (closedPopoverRef.current) return;
     // A tap is also what opens a tooltip.
-    const control = target.closest(
+    const ownClick =
       e.nativeEvent.pointerType === "mouse"
-        ? "a, button"
-        : "a, button, [data-state]",
-    );
-    if (control && e.currentTarget.contains(control)) return;
+        ? OWN_CLICK
+        : `${OWN_CLICK}, [data-state]`;
+    // A drag clicks whatever it ends on, so where it started counts too.
+    const hasOwnClick = [pressedRef.current, target].some((el) => {
+      const control = el?.closest(ownClick);
+      return !!control && block.contains(control);
+    });
+    if (hasOwnClick) return;
     // Dragging across text selects it.
     if (window.getSelection()?.isCollapsed === false) return;
     onEdit();
   };
   return (
     <div
-      className={clsx(styles.revealsEdit, clickable && styles.clickBlock)}
+      className={clsx(
+        framed ? styles.framedBlock : styles.revealsEdit,
+        clickable && (framed ? styles.clickable : styles.clickBlock),
+        className,
+      )}
       onPointerDownCapture={(e) => {
         pressedRef.current = e.target as Element;
+        closedPopoverRef.current = closesPopover(e);
       }}
       onClick={clickable ? onClick : undefined}
     >
@@ -133,6 +171,7 @@ export default function QuickEditButton({
   // Sits in a line of text without making it taller.
   inline?: boolean;
 }) {
+  const closedPopoverRef = useRef(false);
   return (
     <span className={clsx(styles.edit, dimmed && styles.dimmed)}>
       <Tooltip
@@ -151,7 +190,14 @@ export default function QuickEditButton({
           aria-label={label}
           className={fillsRow ? styles.rowTarget : undefined}
           style={inline ? undefined : { margin: 0 }}
-          onClick={onClick}
+          onPointerDownCapture={(e) => {
+            closedPopoverRef.current = fillsRow && closesPopover(e);
+          }}
+          onClick={(e) => {
+            const fromKeyboard = e.detail === 0;
+            if (closedPopoverRef.current && !fromKeyboard) return;
+            onClick();
+          }}
         >
           <PiPencilSimple size={size === "2" ? 16 : 14} />
         </IconButton>

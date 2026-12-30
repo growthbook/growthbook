@@ -1,13 +1,7 @@
 import { ReactNode } from "react";
 import { Box, Flex } from "@radix-ui/themes";
-import { QuickEditBlock } from "@/components/Experiment/TabbedPage/QuickEditButton";
+import { QuickEdit, QuickEditBlock } from "@/components/QuickEdit";
 import Heading from "@/ui/Heading";
-
-export type SectionEdit = {
-  label: string;
-  onEdit: () => void;
-  blockedReason: string | null;
-};
 
 export default function OverviewSection({
   title,
@@ -20,7 +14,7 @@ export default function OverviewSection({
   title: ReactNode;
   actions?: ReactNode;
   // Opens its editor from anywhere in the section, in place of actions.
-  edit?: SectionEdit | null;
+  edit?: QuickEdit | null;
   headingGap?: "1" | "2";
   className?: string;
   children: ReactNode;

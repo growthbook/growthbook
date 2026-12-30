@@ -11,7 +11,7 @@ import ExpandableText, {
 import Markdown from "@/components/Markdown/Markdown";
 import CopyableCode from "@/components/Settings/CopyableCode";
 import Owner from "@/components/Avatar/Owner";
-import QuickEditButton from "@/components/Experiment/TabbedPage/QuickEditButton";
+import QuickEditButton from "@/components/QuickEdit";
 import SortedTags from "@/components/Tags/SortedTags";
 import { tagLinkProps } from "@/services/search";
 import { useDefinitions } from "@/services/DefinitionsContext";

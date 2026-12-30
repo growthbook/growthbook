@@ -12,7 +12,7 @@ import CollapsiblePanelLayout, {
   useSheetClose,
 } from "@/components/CollapsiblePanelLayout";
 import { NARROW_LAYOUT_BREAKPOINT_PX } from "@/components/Layout/constants";
-import { revealsQuickEdit } from "@/components/Experiment/TabbedPage/QuickEditButton";
+import { revealsQuickEdit } from "@/components/QuickEdit";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/Tabs";
 import ScrollArea from "@/ui/ScrollArea";
 import Collapse, { CollapseTrigger } from "@/ui/Collapse";

@@ -12,13 +12,13 @@ import EditScheduleModal from "@/components/Experiment/EditScheduleModal";
 import Frame from "@/ui/Frame";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
+import { QuickEditRow } from "@/components/QuickEdit";
 import { useDecisionMakingSummary } from "./DecisionMakingSettings";
 import {
   useExperimentFieldEdit,
   useHoldEditBases,
   useStagedState,
 } from "./ExperimentEdits";
-import { QuickEditRow } from "./QuickEditButton";
 import SetupFieldRow, { InfoTip } from "./SetupFieldRow";
 import { scheduledEnd, scheduleTimes } from "./statusSchedule";
 

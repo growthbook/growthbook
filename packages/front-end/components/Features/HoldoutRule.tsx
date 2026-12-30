@@ -20,7 +20,6 @@ import Badge from "@/ui/Badge";
 import RuleEnvScopeBadges from "@/components/Features/RuleEnvScopeBadges";
 import RuleCard, {
   RuleCardSideColor,
-  RuleEditButton,
   RuleHeaderControls,
   ruleHeaderRowClass,
   RuleIdLine,
@@ -144,7 +143,12 @@ export const HoldoutRule = forwardRef<HTMLDivElement, Props>(
         <RuleCard
           index={1}
           sideColor={sideColor}
-          header={
+          edit={
+            canEdit && !isLocked && !isDeleted
+              ? { label: "Edit holdout", onEdit: () => setRuleModal() }
+              : null
+          }
+          header={(editButton) => (
             <Flex
               justify="between"
               align="start"
@@ -202,12 +206,7 @@ export const HoldoutRule = forwardRef<HTMLDivElement, Props>(
                   />
                 )}
 
-                {canEdit && !isLocked && !isDeleted ? (
-                  <RuleEditButton
-                    label="Edit holdout"
-                    onClick={() => setRuleModal()}
-                  />
-                ) : null}
+                {editButton}
                 <RuleHeaderControls>
                   {canEdit && lockedBySchedule ? (
                     <LockedRowMenu className={ruleRowMenuClass} />
@@ -262,7 +261,7 @@ export const HoldoutRule = forwardRef<HTMLDivElement, Props>(
                 </RuleHeaderControls>
               </Flex>
             </Flex>
-          }
+          )}
         >
           <RuleField label="Environments">
             <RuleEnvScopeBadges

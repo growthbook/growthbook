@@ -40,9 +40,8 @@ import { useIsOverflowingX } from "@/hooks/useIsOverflowing";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import { PHONE_QUERY } from "@/components/Layout/constants";
 import { PanelSlidingContext } from "@/components/CollapsiblePanelLayout";
-import OverviewSection, {
-  SectionEdit,
-} from "@/components/Features/OverviewSection";
+import OverviewSection from "@/components/Features/OverviewSection";
+import { QuickEdit } from "@/components/QuickEdit";
 import ValueDisplay, { BooleanDot } from "./ValueDisplay";
 import StateIcon from "./StateIcon";
 import DraftChangesPopover, {
@@ -937,7 +936,7 @@ export function PrerequisiteList({
   changes: DraftChangeSection[] | null;
   environments: string[];
   prerequisiteState: PrerequisiteStateRenderer;
-  edit: SectionEdit | null;
+  edit: QuickEdit | null;
   // Follows the list.
   children?: ReactNode;
 }) {

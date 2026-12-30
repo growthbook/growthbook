@@ -38,9 +38,7 @@ import SetupFieldRow, {
   InfoTip,
   stacksSetupRows,
 } from "@/components/Experiment/TabbedPage/SetupFieldRow";
-import QuickEditButton, {
-  revealsQuickEdit,
-} from "@/components/Experiment/TabbedPage/QuickEditButton";
+import QuickEditButton, { revealsQuickEdit } from "@/components/QuickEdit";
 import ExperimentTextValue from "@/components/Experiment/TabbedPage/ExperimentTextValue";
 import {
   getFunnelPreviewSQL,

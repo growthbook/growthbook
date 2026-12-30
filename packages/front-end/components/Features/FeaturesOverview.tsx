@@ -44,7 +44,6 @@ import HelperText from "@/ui/HelperText";
 import ForceSummary from "@/components/Features/ForceSummary";
 import RuleCard, {
   RuleCardSideColor,
-  RuleEditButton,
   ruleHeaderRowClass,
 } from "@/components/Features/RuleCard";
 import Heading from "@/ui/Heading";
@@ -1025,7 +1024,8 @@ export default function FeaturesOverview({
   const renderDefaultValueCard = (sideColor: RuleCardSideColor) => (
     <RuleCard
       sideColor={sideColor}
-      header={
+      edit={sectionEdit("Edit default value", () => setEdit(true))}
+      header={(editButton) => (
         <Flex justify="between" align="start" gap="3">
           <Flex align="center" gap="3" className={ruleHeaderRowClass}>
             <Heading as="h4" size="sm" weight="medium" mb="0">
@@ -1038,17 +1038,10 @@ export default function FeaturesOverview({
             ) : null}
           </Flex>
           <Flex align="center" flexShrink="0" className={ruleHeaderRowClass}>
-            {/* Shown on hover, as a rule's is. */}
-            {canEditDrafts && showsControls ? (
-              <RuleEditButton
-                label="Edit default value"
-                onClick={() => setEdit(true)}
-                disabledReason={lockReason}
-              />
-            ) : null}
+            {editButton}
           </Flex>
         </Flex>
-      }
+      )}
     >
       <ForceSummary
         value={getFeatureDefaultValue(feature)}

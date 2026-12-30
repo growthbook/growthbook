@@ -58,23 +58,11 @@ $index-width: 20px;
     (-$side-bar-width);
   padding: var(--space-2) var(--space-2) var(--space-2)
     calc(var(--space-2) - #{$side-bar-width});
-
-  // Faded, the handle would sit under the pencil's click area.
-  .handle:has(.grab) {
-    position: relative;
-    z-index: 1;
-  }
-
-  // Its pencil covers the header, so another control in it shows no tint.
-  &:has(.edit button:enabled:hover) {
-    background: var(--gray-a2);
-  }
 }
 
 .controls {
-  position: relative;
-  z-index: 1;
   align-self: stretch;
+  cursor: default;
   margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2))
     calc(-1 * var(--space-2)) calc(-1 * var(--space-3));
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);

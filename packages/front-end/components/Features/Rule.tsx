@@ -87,7 +87,6 @@ import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import RuleEnvScopeBadges from "@/components/Features/RuleEnvScopeBadges";
 import RuleProjectScopeBadges from "@/components/Features/RuleProjectScopeBadges";
 import RuleCard, {
-  RuleEditButton,
   RuleHeaderControls,
   ruleHeaderRowClass,
   RuleIdLine,
@@ -905,7 +904,12 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
               : undefined
           }
           ribbon={info.callout}
-          header={
+          edit={
+            canEditRule
+              ? { label: `Edit rule ${position}`, onEdit: editRule }
+              : null
+          }
+          header={(editButton) => (
             <Flex
               justify="between"
               align="start"
@@ -990,12 +994,7 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
                 flexShrink="0"
                 className={ruleHeaderRowClass}
               >
-                {canEditRule ? (
-                  <RuleEditButton
-                    label={`Edit rule ${position}`}
-                    onClick={editRule}
-                  />
-                ) : null}
+                {editButton}
                 <RuleHeaderControls>
                   {rampSchedule &&
                     safeRollout &&
@@ -1594,7 +1593,7 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
                 </RuleHeaderControls>
               </Flex>
             </Flex>
-          }
+          )}
         >
           {willRevertScheduleEnable ? (
             <Callout status="warning" mb="3" size="sm">
