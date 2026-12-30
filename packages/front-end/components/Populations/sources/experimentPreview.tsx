@@ -8,7 +8,7 @@ import {
   getPopulationMemberCounts,
   getPopulationPreviewConfig,
 } from "@/components/Populations/populationUtils";
-import type { PopulationSizeEstimate } from "@/components/Populations/populationSizeEstimate";
+import type { EstimatedPopulationSize } from "@/components/Populations/populationSizeEstimate";
 import PopulationSizeHeadline from "@/components/Populations/PopulationSizeHeadline";
 import type {
   PopulationPreviewPlan,
@@ -25,7 +25,7 @@ const DATES_REPLACED_BY_PHASE: ExplorationDateRange = {
 // Each member is in one day's count, so the days add up to the total.
 function readExperimentPopulationSize(
   exploration: ProductAnalyticsExploration,
-): PopulationSizeEstimate {
+): EstimatedPopulationSize {
   return {
     type: "estimated",
     members: getPopulationMemberCounts(exploration).total,

@@ -55,16 +55,16 @@ export function readFactTablePopulationSize(
 // The chart shows the submitted definition, not the draft being edited.
 export function isSizeQueryOfChart(
   draftSizeConfig: PopulationExplorationConfig | null,
-  chartSizeConfig: PopulationExplorationConfig | null,
+  submittedSizeConfig: PopulationExplorationConfig | null,
 ): boolean {
-  if (!draftSizeConfig || !chartSizeConfig) return false;
+  if (!draftSizeConfig || !submittedSizeConfig) return false;
   return isEqual(
     cleanConfigForSubmission(draftSizeConfig).dataset,
-    chartSizeConfig.dataset,
+    submittedSizeConfig.dataset,
   );
 }
 
-type EstimatedPopulationSize = Extract<
+export type EstimatedPopulationSize = Extract<
   PopulationSizeEstimate,
   { type: "estimated" }
 >;
@@ -104,10 +104,10 @@ export function sizeEstimateForDaysOfChart(
 export function sizeEstimateShownWithChart(
   size: { estimate: PopulationSizeEstimate; calculating: boolean },
   draftSizeConfig: PopulationExplorationConfig | null,
-  chartSizeConfig: PopulationExplorationConfig | null,
+  submittedSizeConfig: PopulationExplorationConfig | null,
   chart: ChartDates,
 ): PopulationSizeEstimate {
-  if (!isSizeQueryOfChart(draftSizeConfig, chartSizeConfig)) {
+  if (!isSizeQueryOfChart(draftSizeConfig, submittedSizeConfig)) {
     return { type: "notCalculated" };
   }
   return sizeEstimateForDaysOfChart(size.estimate, chart, size.calculating);

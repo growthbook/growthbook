@@ -34,14 +34,14 @@ export default function PopulationPreview({
     value: unit,
     setValue: setSelectedUnit,
   };
-  const plan = useMemo(
+  const draftPlan = useMemo(
     () => getPopulationPreviewPlan(population, unit),
     [population, unit],
   );
   const datasource = getDatasourceById(population.datasource);
   const canRunQueries =
     !!datasource && permissions.canRunMetricQueries(datasource);
-  const draftSizeConfig = plan?.sizeConfig ?? null;
+  const draftSizeConfig = draftPlan?.sizeConfig ?? null;
   const size = usePopulationSizeEstimate(
     canRunQueries ? draftSizeConfig : null,
   );
@@ -51,7 +51,7 @@ export default function PopulationPreview({
       <Heading as="h2" size="md" mb="0">
         Population Preview
       </Heading>
-      {plan && !datasource ? (
+      {draftPlan && !datasource ? (
         <Callout status="error">The Data Source is unavailable.</Callout>
       ) : datasource && !canRunQueries ? (
         <DisabledPreview description="Member counts appear here">
@@ -61,7 +61,7 @@ export default function PopulationPreview({
         </DisabledPreview>
       ) : (
         <PreviewExplorer
-          config={plan?.previewConfig ?? null}
+          config={draftPlan?.previewConfig ?? null}
           trackingSource="population-preview"
           emptyDescription="Run the query to see member counts"
           incompleteDescription="Complete the definition to preview members"
@@ -86,8 +86,8 @@ export default function PopulationPreview({
           }}
           controls={
             <Box maxWidth="360px">
-              {plan ? (
-                plan.renderUnitSelect(unitSelect)
+              {draftPlan ? (
+                draftPlan.renderUnitSelect(unitSelect)
               ) : (
                 <PreviewUnitSelect {...unitSelect} factTable={null} />
               )}
