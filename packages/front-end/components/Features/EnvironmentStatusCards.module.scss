@@ -196,6 +196,21 @@
   max-width: 300px;
 }
 
+.exceptionMark {
+  margin-left: calc(-1 * var(--space-1));
+}
+
+.exception {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-1);
+
+  .value {
+    font-size: var(--font-size-1);
+  }
+}
+
 .cause {
   white-space: nowrap;
 }

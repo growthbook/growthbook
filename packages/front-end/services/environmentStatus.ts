@@ -415,6 +415,32 @@ const percentFormatter = new Intl.NumberFormat(undefined, {
   maximumFractionDigits: 2,
 });
 
+// Who a holdout serves something other than the outcome, and what.
+export function holdoutException(
+  status: EnvironmentStatus,
+  isBoolean: boolean,
+): { users: string; value: string } | null {
+  const holdout = status.steps.find(({ step }) => step.kind === "holdout");
+  const served = holdout?.step.traffic?.shares?.[0]?.value;
+  if (!holdout || served === undefined) return null;
+  const share = takes(holdout.step);
+  if (share !== null && share <= EPSILON) return null;
+  const { value } = status;
+  // Serving nothing, a boolean flag reads as false.
+  const outcome =
+    value.kind === "value"
+      ? (value.value ?? (isBoolean ? "false" : null))
+      : null;
+  if (outcome === served) return null;
+  return {
+    users:
+      share === null
+        ? "users in the holdout"
+        : `the ${percentFormatter.format(share)} of users in the holdout`,
+    value: served,
+  };
+}
+
 // Who a step reaches, when that's known.
 export function stepTargets(step: TrafficStep): string | null {
   const participation = step.traffic?.participation ?? null;

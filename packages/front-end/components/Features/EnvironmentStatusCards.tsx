@@ -13,6 +13,7 @@ import { FeatureValueType } from "shared/types/feature";
 import { PiArrowRight, PiCaretDown, PiCaretUp, PiMinus } from "react-icons/pi";
 import {
   displayValue,
+  holdoutException,
   reachedRules,
   EnvironmentStatus,
   EnvironmentValue,
@@ -550,6 +551,14 @@ function Drilldown({
   );
 }
 
+function ExceptionMark() {
+  return (
+    <span className={styles.exceptionMark}>
+      <Text color="text-mid">*</Text>
+    </span>
+  );
+}
+
 function Result({
   status,
   valueType,
@@ -558,6 +567,7 @@ function Result({
   valueType: FeatureValueType;
 }) {
   const { value } = status;
+  const exception = holdoutException(status, valueType === "boolean");
   return (
     <div className={styles.result}>
       <Fields
@@ -577,6 +587,7 @@ function Result({
                 ) : (
                   <ValueText value={value} valueType={valueType} revealable />
                 )}
+                {exception ? <ExceptionMark /> : null}
               </>
             ),
           },
@@ -606,6 +617,24 @@ function Result({
           },
         ]}
       />
+      {exception ? (
+        <div className={styles.exception}>
+          <Text size="sm" color="text-mid" whiteSpace="normal">
+            * Except {exception.users}, who get
+          </Text>
+          {displayValue(exception.value, valueType) === null ? (
+            <Text size="sm" color="text-mid">
+              different JSON
+            </Text>
+          ) : (
+            <ValueText
+              value={{ kind: "value", value: exception.value }}
+              valueType={valueType}
+              revealable
+            />
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -710,6 +739,7 @@ function CardValue({
     <span className={styles.served}>
       {isBoolean ? null : <BooleanDot fill={servedDot(status, valueType)} />}
       <ValueText value={value} valueType={valueType} brief />
+      {holdoutException(status, isBoolean) ? <ExceptionMark /> : null}
     </span>
   );
 }

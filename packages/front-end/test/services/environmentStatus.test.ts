@@ -13,6 +13,7 @@ import {
   reasonCauses,
   servedDot,
   StepStatus,
+  holdoutException,
   holdoutTrafficStep,
   ruleProjectReach,
   ruleTrafficStep,
@@ -788,6 +789,61 @@ describe("reasonCauses", () => {
     [{ kind: "default" }, "Default value"],
   ] as [EnvironmentReason, string][])("says %j as %j", (reason, text) => {
     expect(reasonCauses(reason).join(" + ")).toBe(text);
+  });
+});
+
+describe("holdoutException", () => {
+  const held = (value: string, phase = {}) =>
+    holdoutTrafficStep(value, experiment({}, { coverage: 0.2, ...phase }));
+  const targeted = { condition: '{"country":"US"}' };
+  const unmet = { prerequisites: [{ id: "parent", result: "unmet" as const }] };
+  const everyone = (value: string) => ruleTrafficStep(force(value));
+  const tenPercent = "the 10% of users in the holdout";
+  it.each([
+    ["no holdout", status([everyone("true")]), null],
+    ["the same value", status([held("true"), everyone("true")]), null],
+    [
+      "false where the flag serves nothing",
+      status([held("false")], unmet),
+      null,
+    ],
+    [
+      "no one held",
+      status([held("false", { coverage: 0 }), everyone("true")]),
+      null,
+    ],
+    [
+      "a disabled environment",
+      status([held("true")], { enabled: false }),
+      null,
+    ],
+    [
+      "another value",
+      status([held("false"), everyone("true")]),
+      { users: tenPercent, value: "false" },
+    ],
+    [
+      "a value ahead of an unmet prerequisite",
+      status([held("true")], unmet),
+      { users: tenPercent, value: "true" },
+    ],
+    [
+      "a targeted holdout",
+      status([held("false", targeted), everyone("true")]),
+      { users: "users in the holdout", value: "false" },
+    ],
+  ] as [string, EnvironmentStatus, ReturnType<typeof holdoutException>][])(
+    "with %s",
+    (_, result, expected) => {
+      expect(holdoutException(result, true)).toEqual(expected);
+    },
+  );
+
+  it("names a string held where the flag serves nothing", () => {
+    expect(holdoutException(status([held("OFF")], unmet), false)).toEqual({
+      users: tenPercent,
+      value: "OFF",
+    });
   });
 });
 
