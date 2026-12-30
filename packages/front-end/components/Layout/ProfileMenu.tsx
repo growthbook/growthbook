@@ -6,6 +6,7 @@ import {
   PiBuildingsBold,
   PiCircleHalf,
   PiFileText,
+  PiFingerprint,
   PiHourglassHigh,
   PiKey,
   PiListChecks,
@@ -56,6 +57,7 @@ const SunDimIcon = withOpticalWeight(PiSunDim);
 const ActivityIcon = withOpticalWeight(PiListChecks);
 const TokenIcon = withOpticalWeight(PiKey);
 const LockIcon = withOpticalWeight(PiLock);
+const PasskeyIcon = withOpticalWeight(PiFingerprint);
 const SignOutIcon = withOpticalWeight(PiSignOut);
 
 const THEME_LABELS = { system: "System", light: "Light", dark: "Dark" };
@@ -295,6 +297,11 @@ export default function ProfileMenu({
               setOpen(false);
               setChangePasswordOpen(true);
             },
+          ),
+          item(
+            "passkeys",
+            <MenuItemContent Icon={PasskeyIcon} label="Passkeys" />,
+            () => go("/account/passkeys"),
           ),
         ]),
     item(
