@@ -75,12 +75,10 @@ export type EnvironmentReason =
       result: "unmet" | "cycle";
       // How many aren't met.
       count: number;
-      // The holdout's control group is served ahead of them.
-      holdout?: true;
     }
-  // What decides who gets what, in the SDK's order: any holdout, then the
-  // prerequisite targeting and rules that vary it, else the rule serving
-  // everyone. Several rules count as one entry.
+  // What decides who gets what, in the SDK's order: the prerequisite targeting
+  // and rules that vary it, else the rule serving everyone. Several rules count
+  // as one entry.
   | { kind: "traffic"; labels: string[] }
   | { kind: "default" };
 
@@ -97,9 +95,8 @@ export type StepStatus =
   | "skipped";
 
 export type EnvironmentStatus = {
+  // This and the reason are for everyone outside the holdout.
   value: EnvironmentValue;
-  // What everyone but the holdout's control group is served.
-  outsideHoldout: EnvironmentValue;
   reason: EnvironmentReason;
   environment: "on" | "off";
   prerequisites: StepStatus;
@@ -493,7 +490,6 @@ export function getEnvironmentStatus({
   if (!enabled || archived) {
     return {
       value: { kind: "value", value: null },
-      outsideHoldout: { kind: "value", value: null },
       reason: { kind: enabled ? "archived" : "disabled" },
       environment: "off",
       prerequisites: prerequisites.length ? "skipped" : "none",
@@ -511,23 +507,12 @@ export function getEnvironmentStatus({
     const held = holdout && (takes(holdout) ?? 1) > EPSILON ? holdout : null;
     // The share it holds, unless that depends on who the user is.
     const traffic = held ? decided(held) : null;
-    const served = traffic?.shares[0]?.value;
-    const value: EnvironmentValue = !held
-      ? { kind: "value", value: null }
-      : !traffic || served === undefined
-        ? { kind: "varies" }
-        : // Serving nothing, a boolean flag reads as false already.
-          isBoolean && served === "false"
-          ? { kind: "value", value: null }
-          : { kind: "partial", value: served, percent: traffic.participation };
     return {
-      value,
-      outsideHoldout: { kind: "value", value: null },
+      value: { kind: "value", value: null },
       reason: {
         kind: "prerequisite",
         result: blocking.some((p) => p.result === "cycle") ? "cycle" : "unmet",
         count: blocking.length,
-        ...(value.kind === "value" ? {} : { holdout: true as const }),
       },
       environment: "on",
       prerequisites: "unmet",
@@ -626,7 +611,8 @@ export function getEnvironmentStatus({
         );
     return { taking, variesAt, value };
   };
-  const { taking, variesAt, value } = walk(steps);
+  const beyondHoldout = steps.filter((step) => step.kind !== "holdout");
+  const { taking, variesAt, value } = walk(beyondHoldout);
   // Traffic gets past every step until one takes all of it. One that buckets
   // by an attribute still lets through whoever lacks it.
   let open = true;
@@ -658,7 +644,7 @@ export function getEnvironmentStatus({
     JSON.stringify(a) === JSON.stringify(b);
   // A step whose users would get the same without it isn't a reason. Drop
   // them one at a time, so of two rules that do the same, one keeps it.
-  let credited = steps;
+  let credited = beyondHoldout;
   if (!variesAt) {
     for (const step of taking) {
       const without = credited.filter((s) => s !== step);
@@ -679,15 +665,11 @@ export function getEnvironmentStatus({
 
   return {
     value: varying ? { kind: "varies" } : value,
-    outsideHoldout: varying
-      ? { kind: "varies" }
-      : walk(steps.filter((step) => step.kind !== "holdout")).value,
     reason: (() => {
-      const rules = reasons.filter((step) => step.kind === "rule");
       // What makes the value vary; a rule serving one value to all the
       // traffic left over doesn't, any more than the default does.
       const varyingRules = [
-        ...rules.filter((step) => {
+        ...reasons.filter((step) => {
           const traffic = decided(step);
           return (
             !traffic ||
@@ -701,12 +683,9 @@ export function getEnvironmentStatus({
         ...(varying ? ["Prerequisite targeting"] : []),
         ...(varyingRules.length > 1 ? ["Multiple rules"] : varyingRules),
       ];
-      const chain = [
-        ...reasons
-          .filter((step) => step.kind === "holdout")
-          .map((step) => step.label),
-        ...(sources.length ? sources : rules.map((step) => step.label)),
-      ].filter((label, i, all) => label !== all[i - 1]);
+      const chain = (
+        sources.length ? sources : reasons.map((step) => step.label)
+      ).filter((label, i, all) => label !== all[i - 1]);
       return chain.length
         ? { kind: "traffic" as const, labels: chain }
         : { kind: "default" as const };
@@ -749,8 +728,8 @@ export function displayValue(
 export function servedDot(
   status: EnvironmentStatus,
   valueType: FeatureValueType,
-  value: EnvironmentValue = status.value,
 ): "on" | "split" | "empty" {
+  const { value } = status;
   // A JSON null serves nothing too.
   if (value.kind === "value") {
     return value.value === null ||
@@ -777,8 +756,7 @@ export function reasonCauses(reason: EnvironmentReason): string[] {
           : reason.count > 1
             ? "Prerequisites not met"
             : "Prerequisite not met";
-      // The holdout stacks in front, in the SDK's order.
-      return reason.holdout ? ["Holdout", text] : [text];
+      return [text];
     }
     case "traffic":
       return reason.labels;

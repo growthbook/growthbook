@@ -703,14 +703,12 @@ function CardValue({
   const isBoolean = valueType === "boolean";
   // Beside its share, a cut-short value reads as what everyone gets.
   const value: EnvironmentValue =
-    status.outsideHoldout.kind === "partial" && !isBoolean
+    status.value.kind === "partial" && !isBoolean
       ? { kind: "varies" }
-      : status.outsideHoldout;
+      : status.value;
   return (
     <span className={styles.served}>
-      {isBoolean ? null : (
-        <BooleanDot fill={servedDot(status, valueType, value)} />
-      )}
+      {isBoolean ? null : <BooleanDot fill={servedDot(status, valueType)} />}
       <ValueText value={value} valueType={valueType} brief />
     </span>
   );

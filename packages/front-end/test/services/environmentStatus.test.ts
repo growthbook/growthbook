@@ -398,51 +398,59 @@ describe("getEnvironmentStatus", () => {
     );
   });
 
-  it("serves the holdout's control group ahead of the rules", () => {
-    const holdout = holdoutTrafficStep(
-      "false",
-      experiment({}, { coverage: 0.1, variationWeights: [0.5, 0.5] }),
-    );
-    const result = status([holdout, ruleTrafficStep(force("true"))]);
-    expect(result.value).toEqual({
-      kind: "partial",
-      value: "true",
-      percent: 0.95,
-    });
-    expect(result.reason).toEqual({
-      kind: "traffic",
-      labels: ["Holdout", "Force rule"],
-    });
-    expect(result).toMatchObject({ holdout: "applies", rules: "applies" });
-  });
-
   it.each([
-    ["the default", [], {}, { kind: "value", value: "ON" }],
+    ["the default", [], undefined, { kind: "value", value: "ON" }],
+    [
+      "a force rule",
+      [force("beta")],
+      undefined,
+      { kind: "value", value: "beta" },
+    ],
     [
       "a rollout",
       [rollout("beta", 0.3)],
-      {},
+      undefined,
       { kind: "partial", value: "beta", percent: 0.3 },
     ],
     [
+      "a targeted rule",
+      [force("beta", '{"country":"US"}')],
+      undefined,
+      { kind: "varies" },
+    ],
+    ["prerequisite targeting", [], "varies" as const, { kind: "varies" }],
+    [
       "an unmet prerequisite",
       [],
-      { prerequisites: [{ id: "parent", result: "unmet" as const }] },
+      "unmet" as const,
       { kind: "value", value: null },
     ],
-  ])("gives what's served outside a holdout by %s", (_, rules, over, value) => {
-    const holdout = holdoutTrafficStep(
-      "OFF",
-      experiment({}, { coverage: 0.2 }),
-    );
-    const result = status([holdout, ...rules.map((r) => ruleTrafficStep(r))], {
-      isBoolean: false,
-      defaultValue: "ON",
-      ...over,
-    });
-    expect(result.outsideHoldout).toEqual(value);
-    expect(result.value).not.toEqual(value);
-  });
+  ])(
+    "reads %s the same with a holdout ahead of it",
+    (_, rules, result, value) => {
+      const steps = rules.map((r) => ruleTrafficStep(r));
+      const overrides = {
+        isBoolean: false,
+        defaultValue: "ON",
+        prerequisites: result ? [{ id: "parent", result }] : [],
+      };
+      const without = status(steps, overrides);
+      expect(without.value).toEqual(value);
+      for (const condition of ["{}", '{"country":"US"}']) {
+        const holdout = holdoutTrafficStep(
+          "OFF",
+          experiment({}, { coverage: 0.2, condition }),
+        );
+        const held = status([holdout, ...steps], overrides);
+        expect(held).toMatchObject({
+          value: without.value,
+          reason: without.reason,
+          holdout: condition === "{}" ? "applies" : "varies",
+        });
+        expect(held.steps[0]).toEqual({ step: holdout, reachable: true });
+      }
+    },
+  );
 
   it("serves one non-boolean value over the default for its share", () => {
     expect(
@@ -530,39 +538,6 @@ describe("getEnvironmentStatus", () => {
     }
   });
 
-  it("serves the holdout's control group ahead of an unmet prerequisite", () => {
-    const prerequisites = [{ id: "parent", result: "unmet" as const }];
-    const held = (value: string) =>
-      status(
-        [
-          holdoutTrafficStep(value, experiment({}, { coverage: 0.1 })),
-          ruleTrafficStep(force("true")),
-        ],
-        { prerequisites },
-      );
-    const result = held("true");
-    expect(result).toMatchObject({
-      value: { kind: "partial", value: "true", percent: 0.05 },
-      reason: { kind: "prerequisite", result: "unmet", holdout: true },
-      prerequisites: "unmet",
-      holdout: "applies",
-      rules: "skipped",
-      defaultValue: "skipped",
-    });
-    expect(result.steps.map((s) => s.step.kind)).toEqual(["holdout"]);
-    expect(reasonCauses(result.reason).join(" + ")).toBe(
-      "Holdout + Prerequisite not met",
-    );
-    // Held back to false, a boolean flag reads the same as serving nothing.
-    expect(held("false")).toMatchObject({
-      value: { kind: "value", value: null },
-      holdout: "applies",
-    });
-    expect(reasonCauses(held("false").reason).join(" + ")).toBe(
-      "Prerequisite not met",
-    );
-  });
-
   it.each([
     [
       "the default",
@@ -618,21 +593,6 @@ describe("getEnvironmentStatus", () => {
     ).toEqual({ kind: "varies" });
   });
 
-  it("puts the holdout ahead of prerequisite targeting, as the SDK does", () => {
-    const holdout = holdoutTrafficStep(
-      "false",
-      experiment({}, { coverage: 0.1 }),
-    );
-    expect(
-      status([holdout, ruleTrafficStep(force("true"))], {
-        prerequisites: [{ id: "parent", result: "varies" }],
-      }).reason,
-    ).toEqual({
-      kind: "traffic",
-      labels: ["Holdout", "Prerequisite targeting"],
-    });
-  });
-
   it("names both when prerequisite targeting and a split vary it", () => {
     expect(
       status([ruleTrafficStep(experimentRule, { experiment: experiment() })], {
@@ -660,31 +620,6 @@ describe("getEnvironmentStatus", () => {
     expect(result.reason).toEqual({
       kind: "traffic",
       labels: ["Multiple rules"],
-    });
-  });
-
-  it("names the one rule behind a targeted holdout", () => {
-    const holdout = holdoutTrafficStep(
-      "false",
-      experiment({}, { coverage: 0.1, condition: '{"country":"US"}' }),
-    );
-    expect(status([holdout, ruleTrafficStep(force("true"))]).reason).toEqual({
-      kind: "traffic",
-      labels: ["Holdout", "Force rule"],
-    });
-  });
-
-  it("chains the steps before the one that varies", () => {
-    const holdout = holdoutTrafficStep(
-      "false",
-      experiment({}, { coverage: 0.1 }),
-    );
-    expect(
-      status([holdout, ruleTrafficStep(force("true", '{"country":"US"}'))])
-        .reason,
-    ).toEqual({
-      kind: "traffic",
-      labels: ["Holdout", "Force rule"],
     });
   });
 });
