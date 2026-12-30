@@ -107,6 +107,29 @@ describe("usePopulationSizeEstimate", () => {
     ).toBe(120);
   });
 
+  it("keeps only the newest total for a size query the draft returns to", async () => {
+    const deviceConfig = {
+      ...sizeConfig(),
+      dataset: { type: "population", unit: "device_id", steps: [] },
+    } as unknown as PopulationExplorationConfig;
+    apiCall.mockResolvedValueOnce(foundWith(120));
+    const hook = render();
+    await waitFor(() => expect(hook.result.current.calculated).toHaveLength(1));
+    apiCall.mockResolvedValueOnce(foundWith(45));
+    hook.rerender({ config: deviceConfig });
+    await waitFor(() => expect(hook.result.current.calculated).toHaveLength(2));
+
+    apiCall.mockResolvedValueOnce(foundWith(150));
+    hook.rerender({ config: sizeConfig() });
+    await waitFor(() =>
+      expect(hook.result.current.estimate).toMatchObject({ members: 150 }),
+    );
+
+    expect(
+      hook.result.current.calculated.map(({ estimate }) => estimate.members),
+    ).toEqual([45, 150]);
+  });
+
   it("is not calculated, rather than failed, when the cache read on load fails", async () => {
     apiCall.mockRejectedValueOnce(new Error("Network error"));
     const hook = render();

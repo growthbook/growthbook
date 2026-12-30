@@ -38,7 +38,7 @@ function useCalculatedSizes(
     !results.some((result) => result.sizeExploration === sizeExploration)
   ) {
     setResults([
-      ...results.filter((result) => result.sizeConfig !== sizeConfig),
+      ...results.filter((result) => !isEqual(result.sizeConfig, sizeConfig)),
       { sizeConfig, sizeExploration },
     ]);
   }
