@@ -288,10 +288,6 @@ describe("markScheduledEndConditionMet", () => {
       (await storedExperiment())?.statusUpdateSchedule.endConditionMetAt,
     ).toEqual(now);
   });
-});
-
-describe("setExperimentSchedule with a data-driven end", () => {
-  setupApp();
 
   it("stamps who armed it and sets the stop date from the maximum runtime", async () => {
     await seedExperiment();
