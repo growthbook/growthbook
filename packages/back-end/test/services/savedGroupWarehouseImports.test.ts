@@ -1,7 +1,10 @@
-import mongoose from "mongoose";
-import { MongoMemoryServer } from "mongodb-memory-server";
 import type { DataSourceInterface } from "shared/types/datasource";
 import type { QueryInterface } from "shared/types/query";
+import {
+  connectTestMongo,
+  disconnectTestMongo,
+  clearCollections,
+} from "back-end/test/test-helpers";
 import { ReqContextClass } from "back-end/src/services/context";
 import { waitForIndexes } from "back-end/src/models/BaseModel";
 import { getCollection } from "back-end/src/util/mongo.util";
@@ -55,7 +58,6 @@ jest.mock("back-end/src/util/secrets", () => ({
   UPLOAD_METHOD: "s3",
 }));
 
-let mongo: MongoMemoryServer;
 const makeContext = () =>
   new ReqContextClass({
     org: {
@@ -80,15 +82,13 @@ const stagingKey = "org_1/remote-saved-groups/grp_1/staging/abc.csv";
 const isCloud = process.env.IS_CLOUD;
 beforeAll(async () => {
   process.env.IS_CLOUD = "true";
-  mongo = await MongoMemoryServer.create();
-  await mongoose.connect(mongo.getUri());
+  await connectTestMongo();
 }, 30000);
 afterAll(async () => {
   if (isCloud === undefined) delete process.env.IS_CLOUD;
   else process.env.IS_CLOUD = isCloud;
   await waitForIndexes();
-  await mongoose.disconnect();
-  await mongo?.stop();
+  await disconnectTestMongo();
 });
 beforeEach(async () => {
   jest.clearAllMocks();
@@ -119,19 +119,17 @@ beforeEach(async () => {
   });
 });
 afterEach(async () => {
-  await Promise.all(
-    [
-      "savedgroups",
-      "populations",
-      "savedgroupwarehouseimports",
-      "savedgroupuploads",
-      "queries",
-      "datasources",
-      "experiments",
-      "users",
-      "organizations",
-    ].map((name) => getCollection(name).deleteMany({})),
-  );
+  await clearCollections([
+    "savedgroups",
+    "populations",
+    "savedgroupwarehouseimports",
+    "savedgroupuploads",
+    "queries",
+    "datasources",
+    "experiments",
+    "users",
+    "organizations",
+  ]);
 });
 
 describe("getWarehouseImport", () => {

@@ -38,6 +38,13 @@ export async function connectTestMongo(): Promise<void> {
   await mongoose.connect(testMongoUri());
 }
 
+// One at a time: concurrent deletes can crash mongod's ephemeralForTest engine.
+export async function clearCollections(names: string[]): Promise<void> {
+  for (const name of names) {
+    await mongoose.connection.db.collection(name).deleteMany({});
+  }
+}
+
 export async function disconnectTestMongo(): Promise<void> {
   if (mongoose.connection.readyState === 1) {
     await mongoose.connection.dropDatabase();

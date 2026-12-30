@@ -1,5 +1,3 @@
-import mongoose from "mongoose";
-import { MongoMemoryServer } from "mongodb-memory-server";
 import { ReqContextClass } from "back-end/src/services/context";
 import { waitForIndexes } from "back-end/src/models/BaseModel";
 import { getCollection } from "back-end/src/util/mongo.util";
@@ -11,6 +9,10 @@ import {
   disconnectSlackWorkspace,
   getSlackOAuthAuthorizeUrl,
 } from "back-end/src/services/slackIntegration";
+import {
+  connectTestMongo,
+  disconnectTestMongo,
+} from "back-end/test/test-helpers";
 
 jest.mock("back-end/src/util/http.util", () => ({
   cancellableFetch: jest.fn(),
@@ -22,7 +24,6 @@ jest.mock("back-end/src/util/secrets", () => ({
 }));
 
 const collection = () => getCollection("slackworkspaceconnections");
-let mongo: MongoMemoryServer;
 const makeContext = (id: string) =>
   new ReqContextClass({
     org: {
@@ -38,8 +39,7 @@ const makeContext = (id: string) =>
   });
 
 beforeAll(async () => {
-  mongo = await MongoMemoryServer.create();
-  await mongoose.connect(mongo.getUri());
+  await connectTestMongo();
   // The 1:1 indexes build in the background when the model is first
   // constructed; the concurrent-connect tests need them in place.
   makeContext("setup");
@@ -47,8 +47,7 @@ beforeAll(async () => {
 }, 30000);
 afterAll(async () => {
   await waitForIndexes();
-  await mongoose.disconnect();
-  await mongo?.stop();
+  await disconnectTestMongo();
 });
 beforeEach(async () => {
   jest.clearAllMocks();

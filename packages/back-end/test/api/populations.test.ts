@@ -24,6 +24,7 @@ import { deleteProject } from "back-end/src/routers/project/project.controller";
 import { factTableFactory } from "back-end/test/factories/FactTable.factory";
 import { logger } from "back-end/src/util/logger";
 import { resetRejectionReports } from "back-end/src/util/rejectionReports";
+import { clearCollections } from "back-end/test/test-helpers";
 import { setupApp } from "./api.setup";
 
 const org = {
@@ -155,11 +156,13 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await Promise.all(
-    ["projects", "datasources", "facttables", "populations", "experiments"].map(
-      (name) => collection(name).deleteMany({}),
-    ),
-  );
+  await clearCollections([
+    "projects",
+    "datasources",
+    "facttables",
+    "populations",
+    "experiments",
+  ]);
 });
 
 const population = (

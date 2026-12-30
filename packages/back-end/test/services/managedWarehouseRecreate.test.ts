@@ -1,5 +1,3 @@
-import mongoose from "mongoose";
-import { MongoMemoryServer } from "mongodb-memory-server";
 import type { ManagedWarehouseRecreateRequest } from "shared/validators";
 import { getCollection } from "back-end/src/util/mongo.util";
 import {
@@ -14,6 +12,10 @@ import {
   requestManagedWarehouseRecreates,
   retryFailedManagedWarehouseRecreates,
 } from "back-end/src/services/managedWarehouseRecreate";
+import {
+  connectTestMongo,
+  disconnectTestMongo,
+} from "back-end/test/test-helpers";
 
 jest.mock("back-end/src/services/licenseServerManagedClickhouse", () => ({
   ...jest.requireActual("back-end/src/services/licenseServerManagedClickhouse"),
@@ -21,7 +23,6 @@ jest.mock("back-end/src/services/licenseServerManagedClickhouse", () => ({
 }));
 const recreate = jest.mocked(dangerousRecreateClickhouseTables);
 
-let mongo: MongoMemoryServer;
 const datasources = () => getCollection("datasources");
 
 async function addWarehouse(organization: string, provisioned = true) {
@@ -59,14 +60,8 @@ async function getManagedWarehouseRecreateRequest(organization: string) {
 const statusOf = async (organization: string) =>
   (await getManagedWarehouseRecreateRequest(organization))?.status;
 
-beforeAll(async () => {
-  mongo = await MongoMemoryServer.create();
-  await mongoose.connect(mongo.getUri());
-}, 30000);
-afterAll(async () => {
-  await mongoose.disconnect();
-  await mongo?.stop();
-});
+beforeAll(connectTestMongo);
+afterAll(disconnectTestMongo);
 beforeEach(async () => {
   await datasources().deleteMany({});
   recreate.mockReset();
