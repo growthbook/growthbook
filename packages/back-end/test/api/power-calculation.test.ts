@@ -337,7 +337,7 @@ describe("power calculation routes", () => {
     it("can be changed and removed by an experiment editor who cannot query its Data Source", async () => {
       await collection("datasources").updateOne(
         { id: DATASOURCE_ID },
-        { $set: { projects: ["prj_a", "prj_b"] } },
+        { $set: { projects: ["prj_b"] } },
       );
       await insertExperiment({ project: "prj_a", goalMetrics: [METRIC_ID] });
       await insertCalculation({ experimentId: EXP_ID });
