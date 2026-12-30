@@ -1,4 +1,5 @@
-import { ExperimentInterface } from "shared/types/experiment";
+import isEqual from "lodash/isEqual";
+import { Changeset, ExperimentInterface } from "shared/types/experiment";
 import { MetricGroupInterface } from "shared/types/metric-groups";
 import {
   expandMetricGroups,
@@ -28,7 +29,7 @@ import {
   getHealthSettings,
   resolveScheduledShipDecision,
 } from "shared/enterprise";
-import { getSnapshotAnalysis } from "shared/util";
+import { getSnapshotAnalysis, pluralize } from "shared/util";
 import { orgHasPremiumFeature } from "back-end/src/enterprise";
 import { Context } from "back-end/src/models/BaseModel";
 import { getLatestSuccessfulSnapshot } from "back-end/src/models/ExperimentSnapshotModel";
@@ -368,9 +369,165 @@ export type ScheduleUpdateInput = {
   stopAt?: string | Date | null;
   stopAfter?: ScheduleStopAfter | null;
   minRuntime?: ScheduleStopAfter | null;
+  maxRuntime?: ScheduleStopAfter | null;
   endCondition?: ScheduledEndCondition | null;
   scheduledStopPlan?: ScheduledStopPlan | null;
 };
+
+type StoredSchedule = NonNullable<ExperimentInterface["statusUpdateSchedule"]>;
+type StoredScheduledEnd = Pick<
+  StoredSchedule,
+  | "stopAt"
+  | "stopAfter"
+  | "endCondition"
+  | "endConditionMetAt"
+  | "minRuntime"
+  | "maxRuntime"
+>;
+
+const sameOffset = (
+  a: ScheduleStopAfter | null | undefined,
+  b: ScheduleStopAfter | null | undefined,
+) => !!a && !!b && a.value === b.value && a.unit === b.unit;
+
+const describeOffset = (o: ScheduleStopAfter) =>
+  pluralize(o.value, o.unit === "days" ? "day" : "hour");
+
+// Every write path builds a schedule's end here, so its rules live in one place.
+// A relative end resolves to a date once the experiment is running and stays relative for a draft.
+export function buildScheduledEnd({
+  incoming,
+  stored,
+  running,
+  phaseStart,
+  armer,
+  now = new Date(),
+}: {
+  incoming: Pick<
+    ScheduleUpdateInput,
+    "stopAt" | "stopAfter" | "minRuntime" | "maxRuntime" | "endCondition"
+  >;
+  stored?: StoredScheduledEnd | null;
+  running: boolean;
+  phaseStart?: Date | string | null;
+  armer?: { userId?: string; apiKey?: string };
+  now?: Date;
+}): {
+  end: StoredScheduledEnd;
+  stagedStop: { type: "stop"; date: Date } | null;
+} {
+  const base = phaseStart ? getValidDate(phaseStart) : now;
+  const { stopAt, stopAfter, minRuntime, maxRuntime } = incoming;
+
+  if (!incoming.endCondition) {
+    if (minRuntime || maxRuntime) {
+      throw new BadRequestError(
+        "minRuntime and maxRuntime require an endCondition.",
+      );
+    }
+    const resolved = resolveScheduledStop({
+      stopAt,
+      stopAfter,
+      base,
+      active: running,
+      now,
+    });
+    return {
+      end: {
+        ...(resolved.stopAt ? { stopAt: resolved.stopAt } : {}),
+        ...(resolved.stopAfter ? { stopAfter: resolved.stopAfter } : {}),
+      },
+      stagedStop: resolved.stagedStop,
+    };
+  }
+
+  if (stopAt || stopAfter) {
+    throw new BadRequestError(
+      "With an endCondition, cap the experiment with maxRuntime instead of stopAt or stopAfter.",
+    );
+  }
+  if (
+    minRuntime &&
+    maxRuntime &&
+    resolveScheduleStopAfter(base, minRuntime) >
+      resolveScheduleStopAfter(base, maxRuntime)
+  ) {
+    throw new BadRequestError("minRuntime must not be longer than maxRuntime.");
+  }
+
+  const resolved = resolveScheduledStop({
+    stopAfter: maxRuntime,
+    base,
+    active: running,
+    now,
+  });
+  if (
+    maxRuntime &&
+    resolved.stopAt &&
+    resolved.stopAt <= now &&
+    !sameOffset(maxRuntime, stored?.maxRuntime)
+  ) {
+    throw new BadRequestError(
+      `This experiment has already run longer than a maxRuntime of ${describeOffset(maxRuntime)}. Choose a longer maximum, or stop the experiment manually.`,
+    );
+  }
+
+  const endCondition = stampEndConditionArmer(incoming.endCondition, armer);
+  const endConditionMetAt = carryEndConditionMetAt(stored, endCondition);
+  return {
+    end: {
+      ...(resolved.stopAt ? { stopAt: resolved.stopAt } : {}),
+      ...(endCondition ? { endCondition } : {}),
+      ...(endConditionMetAt ? { endConditionMetAt } : {}),
+      ...(minRuntime ? { minRuntime } : {}),
+      ...(maxRuntime ? { maxRuntime } : {}),
+    },
+    stagedStop: endConditionMetAt ? null : resolved.stagedStop,
+  };
+}
+
+// Builds the whole stored schedule and the stop to stage for it.
+export function buildSchedule({
+  incoming,
+  experiment,
+  armer,
+}: {
+  incoming: ScheduleUpdateInput;
+  experiment: Pick<
+    ExperimentInterface,
+    "status" | "phases" | "statusUpdateSchedule" | "nextScheduledStatusUpdate"
+  >;
+  armer?: { userId?: string; apiKey?: string };
+}): {
+  statusUpdateSchedule: StoredSchedule | null;
+  nextScheduledStatusUpdate: ExperimentInterface["nextScheduledStatusUpdate"];
+} {
+  const { end, stagedStop } = buildScheduledEnd({
+    incoming,
+    stored: experiment.statusUpdateSchedule,
+    running: experiment.status === "running",
+    phaseStart: experiment.phases[experiment.phases.length - 1]?.dateStarted,
+    armer,
+  });
+  const startAt = incoming.startAt ? getValidDate(incoming.startAt) : null;
+  const hasEnd = Object.keys(end).length > 0;
+  return {
+    statusUpdateSchedule:
+      startAt || hasEnd
+        ? {
+            ...(startAt ? { startAt } : {}),
+            ...end,
+            // A stop plan only fires at a scheduled end
+            ...(hasEnd && incoming.scheduledStopPlan
+              ? { scheduledStopPlan: incoming.scheduledStopPlan }
+              : {}),
+          }
+        : null,
+    nextScheduledStatusUpdate: end.endConditionMetAt
+      ? keepStagedEndConditionStop(experiment.nextScheduledStatusUpdate)
+      : withScheduledBy(stagedStop, armer),
+  };
+}
 
 // Shared schedule validation for every write path. Throws BadRequestError on
 // hard errors; returns soft warnings from the stop-plan check. `existingSchedule`
@@ -392,10 +549,7 @@ export function validateScheduleUpdate({
   status: ExperimentInterface["status"];
   archived: boolean;
   phaseStart?: Date | string | null;
-  existingSchedule?: {
-    startAt?: Date | string | null;
-    stopAt?: Date | string | null;
-  } | null;
+  existingSchedule?: ExperimentInterface["statusUpdateSchedule"];
   variations: ExperimentInterface["variations"];
   goalMetrics: string[];
   incoming: ScheduleUpdateInput;
@@ -427,41 +581,17 @@ export function validateScheduleUpdate({
     }
   }
 
-  // Resolve a relative stopAfter now for a running experiment; defer it for a draft.
-  const { stopAt: resolvedStopAt, stopAfter: deferredStopAfter } =
-    resolveScheduledStop({
-      stopAt: incoming.stopAt,
-      stopAfter: incoming.stopAfter,
-      base: phaseStart ? getValidDate(phaseStart) : now,
-      active: running,
-      now,
-    });
+  const { end } = buildScheduledEnd({
+    incoming,
+    stored: existingSchedule,
+    running,
+    phaseStart,
+    now,
+  });
+  const resolvedStopAt = incoming.endCondition ? null : (end.stopAt ?? null);
 
   if (resolvedStopAt && startAtDate && resolvedStopAt <= startAtDate) {
     throw new BadRequestError("stopAt must be after startAt.");
-  }
-
-  // A powered end needs the experiment's power analysis, which is not linked yet.
-  if (incoming.endCondition?.type === "powered") {
-    throw new BadRequestError(
-      "Ending an experiment when fully powered is not available yet.",
-    );
-  }
-
-  if (incoming.minRuntime && !incoming.endCondition) {
-    throw new BadRequestError(
-      "minRuntime requires an endCondition (sample-size or powered).",
-    );
-  }
-  if (incoming.minRuntime && resolvedStopAt) {
-    const base =
-      running && phaseStart ? getValidDate(phaseStart) : (startAtDate ?? now);
-    const minEnd = resolveScheduleStopAfter(base, incoming.minRuntime);
-    if (minEnd > resolvedStopAt) {
-      throw new BadRequestError(
-        `minRuntime of ${incoming.minRuntime.value} ${incoming.minRuntime.unit} ends after the scheduled stop. Shorten the minimum or move the end date.`,
-      );
-    }
   }
 
   // A past stop is never staged. An absolute stopAt is rejected only when newly
@@ -485,11 +615,7 @@ export function validateScheduleUpdate({
   // Validate the plan against the end this request is setting, not the stored one.
   const warnings: string[] = [];
   if (incoming.scheduledStopPlan) {
-    const hasScheduledEnd = !!(
-      resolvedStopAt ||
-      deferredStopAfter ||
-      incoming.endCondition
-    );
+    const hasScheduledEnd = Object.keys(end).length > 0;
     warnings.push(
       ...validateScheduledStopPlan(
         context,
@@ -567,6 +693,51 @@ function validateScheduledStopPlan(
   return warnings;
 }
 
+/**
+ * Normalize `statusUpdateSchedule` / `nextScheduledStatusUpdate` on an in-progress
+ * Changeset:
+ *  - Explicit null clears both the schedule and any staged start.
+ *  - An unchanged schedule is no change: a staged start stays.
+ *  - If `statusUpdateSchedule` is not in the payload but `status` is moving out
+ *    of draft, clear any pending staged start so the agenda job won't fire it.
+ */
+export function normalizeStatusUpdateScheduleChanges(
+  experiment: ExperimentInterface,
+  changes: Changeset,
+  by?: { userId?: string; apiKey?: string },
+): void {
+  if ("statusUpdateSchedule" in changes) {
+    const incoming = changes.statusUpdateSchedule;
+    if (incoming === null) {
+      changes.statusUpdateSchedule = null;
+      changes.nextScheduledStatusUpdate = null;
+    } else {
+      // Built from the stored status: a draft that is starting in this change resolves its end at the real start.
+      const built = buildSchedule({
+        incoming: incoming ?? {},
+        experiment,
+        armer: by,
+      });
+      if (
+        isEqual(built.statusUpdateSchedule, experiment.statusUpdateSchedule)
+      ) {
+        delete changes.statusUpdateSchedule;
+      } else {
+        changes.statusUpdateSchedule = built.statusUpdateSchedule;
+        changes.nextScheduledStatusUpdate = built.nextScheduledStatusUpdate;
+      }
+    }
+  }
+  if (
+    !("statusUpdateSchedule" in changes) &&
+    changes.status &&
+    changes.status !== "draft" &&
+    experiment.nextScheduledStatusUpdate
+  ) {
+    changes.nextScheduledStatusUpdate = null;
+  }
+}
+
 // Full-replace of an experiment's schedule and scheduled-stop plan in a single
 // write; the arguments are the complete desired state, so anything left
 // undefined/null is cleared. Hard config errors throw; soft issues are warnings.
@@ -577,6 +748,7 @@ export async function setExperimentSchedule({
   stopAt,
   stopAfter,
   minRuntime,
+  maxRuntime,
   endCondition,
   scheduledStopPlan,
 }: {
@@ -586,83 +758,36 @@ export async function setExperimentSchedule({
   stopAt?: string | Date | null;
   stopAfter?: ScheduleStopAfter | null;
   minRuntime?: ScheduleStopAfter | null;
+  maxRuntime?: ScheduleStopAfter | null;
   endCondition?: ScheduledEndCondition | null;
   scheduledStopPlan?: ScheduledStopPlan | null;
 }): Promise<{ experiment: ExperimentInterface; warnings: string[] }> {
-  const running = experiment.status === "running";
-  const dateStarted =
-    experiment.phases[experiment.phases.length - 1]?.dateStarted;
-
+  const incoming = {
+    startAt,
+    stopAt,
+    stopAfter,
+    minRuntime,
+    maxRuntime,
+    endCondition,
+    scheduledStopPlan,
+  };
   const warnings = validateScheduleUpdate({
     context,
     experimentType: experiment.type ?? "standard",
     status: experiment.status,
     archived: !!experiment.archived,
-    phaseStart: dateStarted,
+    phaseStart: experiment.phases[experiment.phases.length - 1]?.dateStarted,
     existingSchedule: experiment.statusUpdateSchedule,
     variations: experiment.variations,
     goalMetrics: experiment.goalMetrics,
-    incoming: {
-      startAt,
-      stopAt,
-      stopAfter,
-      minRuntime,
-      endCondition,
-      scheduledStopPlan,
-    },
+    incoming,
   });
 
-  const startAtDate = startAt ? getValidDate(startAt) : null;
-  const {
-    stopAt: resolvedStopAt,
-    stopAfter: deferredStopAfter,
-    stagedStop,
-  } = resolveScheduledStop({
-    stopAt,
-    stopAfter,
-    base: dateStarted ? getValidDate(dateStarted) : new Date(),
-    active: running,
+  const changes: Partial<ExperimentInterface> = buildSchedule({
+    incoming,
+    experiment,
+    armer: context.armer,
   });
-
-  const armedEndCondition = stampEndConditionArmer(endCondition, context.armer);
-  const endConditionMetAt = carryEndConditionMetAt(
-    experiment.statusUpdateSchedule,
-    armedEndCondition,
-  );
-  const hasScheduledEnd = !!(
-    resolvedStopAt ||
-    deferredStopAfter ||
-    armedEndCondition
-  );
-
-  const scheduleDates = {
-    ...(startAtDate ? { startAt: startAtDate } : {}),
-    ...(resolvedStopAt ? { stopAt: resolvedStopAt } : {}),
-    ...(deferredStopAfter ? { stopAfter: deferredStopAfter } : {}),
-    ...(armedEndCondition ? { endCondition: armedEndCondition } : {}),
-    ...(endConditionMetAt ? { endConditionMetAt } : {}),
-    ...(armedEndCondition && minRuntime ? { minRuntime } : {}),
-  };
-  // The stop plan is persisted only when there's a scheduled end for it to fire
-  // at; a plan on a start-only schedule is inert, so it's dropped.
-  const schedule =
-    Object.keys(scheduleDates).length > 0
-      ? {
-          ...scheduleDates,
-          ...(hasScheduledEnd && scheduledStopPlan
-            ? { scheduledStopPlan }
-            : {}),
-        }
-      : null;
-
-  const changes: Partial<ExperimentInterface> = {
-    statusUpdateSchedule: schedule,
-    // Running experiments stage the stop now; drafts stage nothing here. Either
-    // way any previously-staged action is reset to match the new schedule.
-    nextScheduledStatusUpdate: endConditionMetAt
-      ? keepStagedEndConditionStop(experiment.nextScheduledStatusUpdate)
-      : withScheduledBy(stagedStop, context.armer),
-  };
 
   const updated = await updateExperiment({ context, experiment, changes });
   return { experiment: updated, warnings };

@@ -28,7 +28,6 @@ export {
   DecisionFrameworkMetricOverrides,
   ExperimentAnalysisSettings,
   ExperimentAnalysisSummaryResultsStatus,
-  ExperimentAnalysisSummaryScheduleProgress,
   ExperimentAnalysisSummaryVariationStatus,
   ExperimentInterface,
   ExperimentNotification,

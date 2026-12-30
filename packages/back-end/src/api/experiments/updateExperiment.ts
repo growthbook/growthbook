@@ -33,7 +33,6 @@ import {
   assertValidClusterExperimentConfig,
   assertCanRunExperimentInAffectedEnvironments,
   assertExperimentKeyFormat,
-  normalizeStatusUpdateScheduleChanges,
   syncVisualChangesetsAndUrlRedirectsForExperiment,
   toExperimentApiInterface,
   getExperimentAttributeScopeProjects,
@@ -45,7 +44,10 @@ import {
   assertRegisteredAttributesScoped,
   lazyAttributeScope,
 } from "back-end/src/services/attributes";
-import { validateScheduleUpdate } from "back-end/src/services/experimentScheduling";
+import {
+  normalizeStatusUpdateScheduleChanges,
+  validateScheduleUpdate,
+} from "back-end/src/services/experimentScheduling";
 import { assertLivePayloadChangeAllowed } from "back-end/src/services/experimentLivePayload";
 import {
   assertValidExperimentPrerequisites,

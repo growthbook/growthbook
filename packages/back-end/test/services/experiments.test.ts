@@ -1,3 +1,4 @@
+import { resolveScheduleStopAfter } from "shared/dates";
 import { z } from "zod";
 import {
   postExperimentValidator,
@@ -18,6 +19,7 @@ import { addTags } from "back-end/src/models/TagModel";
 import { Context } from "back-end/src/models/BaseModel";
 import {
   ScheduleUpdateInput,
+  normalizeStatusUpdateScheduleChanges,
   validateScheduleUpdate,
 } from "back-end/src/services/experimentScheduling";
 import { FactTableMap } from "back-end/src/models/FactTableModel";
@@ -27,8 +29,7 @@ import {
   assertValidReleasedVariationId,
   createMetric,
   getExperimentMetricById,
-  getExperimentScheduleProgress,
-  normalizeStatusUpdateScheduleChanges,
+  getScheduledEndMeasurement,
   postExperimentApiPayloadToInterface,
   postMetricApiPayloadIsValid,
   postMetricApiPayloadToMetricInterface,
@@ -1837,29 +1838,35 @@ describe("normalizeStatusUpdateScheduleChanges", () => {
 
   describe("a met end condition", () => {
     const metAt = new Date("2026-01-05T00:00:00Z");
-    const maxDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const phaseStart = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const maxRuntime = { value: 8, unit: "days" as const };
+    const maxDate = resolveScheduleStopAfter(phaseStart, maxRuntime);
     const stored = {
       stopAt: maxDate,
+      maxRuntime,
       endCondition: { type: "sample-size" as const, units: 5000 },
       endConditionMetAt: metAt,
       scheduledStopPlan: { mode: "notify" as const },
     };
-
-    it("stays met, and does not re-stage the stop date, when the target is unchanged", () => {
-      const experiment = makeExperiment({
+    const running = (fields: Partial<ExperimentInterface> = {}) =>
+      makeExperiment({
         status: "running",
         statusUpdateSchedule: stored,
+        phases: [{ dateStarted: phaseStart }] as ExperimentInterface["phases"],
+        ...fields,
       });
+
+    it("stays met, and does not re-stage the stop date, when the target is unchanged", () => {
       const changes: Partial<ExperimentInterface> = {
         statusUpdateSchedule: {
-          stopAt: maxDate,
+          maxRuntime,
           endCondition: { type: "sample-size", units: 5000 },
           endConditionMetAt: new Date("2020-01-01T00:00:00Z"),
           scheduledStopPlan: { mode: "stop" },
         },
       };
 
-      normalizeStatusUpdateScheduleChanges(experiment, changes);
+      normalizeStatusUpdateScheduleChanges(running(), changes);
 
       expect(changes.statusUpdateSchedule?.endConditionMetAt).toEqual(metAt);
       expect(changes.nextScheduledStatusUpdate ?? null).toBeNull();
@@ -1867,45 +1874,61 @@ describe("normalizeStatusUpdateScheduleChanges", () => {
 
     it("keeps the stop the met condition staged while the job has not fired it", () => {
       const staged = { type: "stop" as const, date: metAt, scheduledBy: "u_1" };
-      const experiment = makeExperiment({
-        status: "running",
-        statusUpdateSchedule: stored,
-        nextScheduledStatusUpdate: staged,
-      });
       const changes: Partial<ExperimentInterface> = {
         statusUpdateSchedule: {
-          stopAt: maxDate,
+          maxRuntime,
           endCondition: { type: "sample-size", units: 5000 },
           scheduledStopPlan: { mode: "stop" },
         },
       };
 
-      normalizeStatusUpdateScheduleChanges(experiment, changes);
+      normalizeStatusUpdateScheduleChanges(
+        running({ nextScheduledStatusUpdate: staged }),
+        changes,
+      );
 
       expect(changes.nextScheduledStatusUpdate).toEqual(staged);
     });
 
     it("starts fresh when the target changes, staging the stop date again", () => {
-      const experiment = makeExperiment({
-        status: "running",
-        statusUpdateSchedule: stored,
-      });
       const changes: Partial<ExperimentInterface> = {
         statusUpdateSchedule: {
-          stopAt: maxDate,
+          maxRuntime,
           endCondition: { type: "sample-size", units: 20000 },
           scheduledStopPlan: { mode: "notify" },
         },
       };
 
-      normalizeStatusUpdateScheduleChanges(experiment, changes);
+      normalizeStatusUpdateScheduleChanges(running(), changes);
 
       expect(
         changes.statusUpdateSchedule?.endConditionMetAt ?? null,
       ).toBeNull();
+      expect(changes.statusUpdateSchedule?.stopAt).toEqual(maxDate);
       expect(changes.nextScheduledStatusUpdate).toMatchObject({
         type: "stop",
         date: maxDate,
+      });
+    });
+
+    it("keeps a draft's maximum relative until the experiment starts", () => {
+      const changes: Partial<ExperimentInterface> = {
+        statusUpdateSchedule: {
+          maxRuntime,
+          endCondition: { type: "sample-size", units: 5000 },
+          scheduledStopPlan: { mode: "notify" },
+        },
+      };
+
+      normalizeStatusUpdateScheduleChanges(
+        makeExperiment({ status: "draft" }),
+        changes,
+      );
+
+      expect(changes.statusUpdateSchedule).toEqual({
+        maxRuntime,
+        endCondition: { type: "sample-size", units: 5000 },
+        scheduledStopPlan: { mode: "notify" },
       });
     });
   });
@@ -2106,56 +2129,71 @@ describe("validateScheduleUpdate", () => {
     ).not.toThrow();
   });
 
-  it("requires an end condition for a minimum runtime", () => {
+  it("requires an end condition for a minimum or maximum runtime", () => {
     expect(() =>
       run({ incoming: { minRuntime: { value: 7, unit: "days" } } }),
-    ).toThrow("minRuntime requires an endCondition");
+    ).toThrow("minRuntime and maxRuntime require an endCondition.");
+    expect(() =>
+      run({ incoming: { maxRuntime: { value: 7, unit: "days" } } }),
+    ).toThrow("minRuntime and maxRuntime require an endCondition.");
   });
 
-  it("rejects a minimum runtime that ends after the scheduled stop", () => {
-    const start = new Date();
-    const stopAt = new Date(start.getTime() + 3 * 24 * 60 * 60 * 1000);
+  it("rejects a minimum runtime longer than the maximum, on a draft too", () => {
     expect(() =>
       run({
-        status: "running",
-        phaseStart: start,
         incoming: {
-          stopAt,
           minRuntime: { value: 7, unit: "days" },
+          maxRuntime: { value: 72, unit: "hours" },
           endCondition: { type: "sample-size", units: 1000 },
         },
       }),
-    ).toThrow("ends after the scheduled stop");
+    ).toThrow("minRuntime must not be longer than maxRuntime.");
   });
 
-  it("accepts a minimum runtime under the scheduled stop, or with no stop at all", () => {
-    const start = new Date();
-    const stopAt = new Date(start.getTime() + 30 * 24 * 60 * 60 * 1000);
+  it("caps an end condition with a maximum runtime, not a stop date", () => {
     expect(() =>
       run({
-        status: "running",
-        phaseStart: start,
         incoming: {
-          stopAt,
-          minRuntime: { value: 7, unit: "days" },
+          stopAt: "2099-01-01T00:00:00Z",
           endCondition: { type: "sample-size", units: 1000 },
         },
       }),
-    ).not.toThrow();
+    ).toThrow("cap the experiment with maxRuntime");
     expect(() =>
       run({
         incoming: {
           minRuntime: { value: 7, unit: "days" },
+          maxRuntime: { value: 28, unit: "days" },
           endCondition: { type: "sample-size", units: 1000 },
         },
       }),
     ).not.toThrow();
   });
 
-  it("refuses a powered end until it is linked to a power analysis", () => {
+  it("accepts an unchanged maximum on its last day, and rejects a new one that has passed", () => {
+    const phaseStart = new Date(Date.now() - 28.2 * 24 * 60 * 60 * 1000);
+    const endCondition = { type: "sample-size" as const, units: 1000 };
+    const maxRuntime = { value: 28, unit: "days" as const };
     expect(() =>
-      run({ incoming: { endCondition: { type: "powered" } } }),
-    ).toThrow("Ending an experiment when fully powered is not available yet.");
+      validateScheduleUpdate({
+        context,
+        experimentType: "standard",
+        status: "running",
+        archived: false,
+        phaseStart,
+        existingSchedule: { endCondition, maxRuntime },
+        variations: [],
+        goalMetrics: [],
+        incoming: { endCondition, maxRuntime },
+      }),
+    ).not.toThrow();
+    expect(() =>
+      run({
+        status: "running",
+        phaseStart,
+        incoming: { endCondition, maxRuntime: { value: 20, unit: "days" } },
+      }),
+    ).toThrow("has already run longer than a maxRuntime of 20 days");
   });
 });
 
@@ -2691,7 +2729,7 @@ describe("assertClusterExperimentMetricsSupported activation metric", () => {
   });
 });
 
-describe("getExperimentScheduleProgress", () => {
+describe("getScheduledEndMeasurement", () => {
   const phaseStart = new Date("2026-01-01T00:00:00Z");
   const now = new Date("2026-01-10T12:00:00Z");
   const experiment = (dateStarted: Date) =>
@@ -2722,25 +2760,19 @@ describe("getExperimentScheduleProgress", () => {
     analyses: [],
   } as unknown as ExperimentSnapshotInterface;
 
-  it("counts the snapshot's units when it covers the current phase window", () => {
-    const progress = getExperimentScheduleProgress(
-      experiment(phaseStart),
-      snapshot,
-      [],
-      now,
-    );
-    expect(progress?.collected).toBe(1200);
-    expect(progress?.met).toBe(true);
+  it("measures the snapshot's units when it covers the current phase window", () => {
+    expect(
+      getScheduledEndMeasurement(experiment(phaseStart), snapshot, now),
+    ).toEqual({ phase: 0, collected: 1200, dailyExposure: 0 });
   });
 
-  it("counts nothing from a snapshot of a window the phase no longer has", () => {
-    const progress = getExperimentScheduleProgress(
-      experiment(new Date("2026-01-04T00:00:00Z")),
-      snapshot,
-      [],
-      now,
-    );
-    expect(progress?.collected).toBeNull();
-    expect(progress?.met).toBe(false);
+  it("measures nothing from a snapshot of a window the phase no longer has", () => {
+    expect(
+      getScheduledEndMeasurement(
+        experiment(new Date("2026-01-04T00:00:00Z")),
+        snapshot,
+        now,
+      ),
+    ).toEqual({ phase: 0, collected: null, dailyExposure: 0 });
   });
 });
