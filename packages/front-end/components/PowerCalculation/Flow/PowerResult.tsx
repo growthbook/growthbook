@@ -72,6 +72,7 @@ export default function PowerResult({
     results,
     days,
     effectSizeEdited,
+    resetTo,
   } = useRailDraft(calc, update, setError);
 
   const outOfSync = getOutOfSyncRows(syncStatus, calc, experiment);
@@ -105,13 +106,7 @@ export default function PowerResult({
   const phase = experiment.phases[experiment.phases.length - 1];
   const resetAll =
     phase && (syncStatus?.weightsDiffer || syncStatus?.coverageDiffers)
-      ? () => {
-          setError(null);
-          update({
-            variationWeights: phase.variationWeights,
-            coverage: phase.coverage,
-          }).catch((e) => setError(e.message));
-        }
+      ? () => resetTo(phase.coverage, phase.variationWeights)
       : null;
 
   const [refreshing, setRefreshing] = useState(false);
