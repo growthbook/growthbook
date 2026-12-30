@@ -509,7 +509,7 @@ export abstract class QueryRunner<
     try {
       return await this.startAndPersistQueries(params);
     } finally {
-      if (!this.refreshEnabled) this.stopTracking();
+      if (this.status === "pending") this.stopTracking();
     }
   }
 

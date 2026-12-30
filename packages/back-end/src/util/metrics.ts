@@ -14,14 +14,12 @@ export type Gauge = {
 };
 
 type Metrics = {
-  shutdown: () => void | Promise<void>;
   getCounter: (_: string) => Counter;
   getHistogram: (_: string) => Histogram;
   getGauge: (_: string) => Gauge;
 };
 
 export const metrics: Metrics = {
-  shutdown: () => undefined,
   getCounter: (_: string) => ({
     increment: () => undefined,
     decrement: () => undefined,
@@ -39,3 +37,11 @@ export const setMetrics = (newMetrics: Metrics) => {
     <K extends keyof Metrics>(k: K) => (metrics[k] = newMetrics[k]),
   );
 };
+
+let telemetryShutdown: () => void | Promise<void> = () => undefined;
+
+export const setTelemetryShutdown = (shutdown: typeof telemetryShutdown) => {
+  telemetryShutdown = shutdown;
+};
+
+export const shutdownTelemetry = async () => telemetryShutdown();

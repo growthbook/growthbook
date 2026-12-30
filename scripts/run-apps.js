@@ -12,6 +12,8 @@ const path = require("node:path");
 
 // Node treats timeouts beyond a signed 32-bit integer as 1 ms.
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
+const DEFAULT_DRAIN_MS = 5000;
+const CLEANUP_MS = 5000;
 function timeoutMs(value, fallback, min, max) {
   const ms = Math.trunc(Number(value?.trim() || NaN));
   return ms >= min && ms <= max ? ms : fallback;
@@ -19,13 +21,13 @@ function timeoutMs(value, fallback, min, max) {
 
 const drainMs = timeoutMs(
   process.env.SHUTDOWN_DRAIN_TIMEOUT_MS,
-  5000,
+  DEFAULT_DRAIN_MS,
   0,
-  MAX_TIMEOUT_MS - 5000,
+  MAX_TIMEOUT_MS - CLEANUP_MS,
 );
 const KILL_TIMEOUT_MS = timeoutMs(
   process.env.APP_KILL_TIMEOUT_MS || process.env.PM2_KILL_TIMEOUT,
-  drainMs + 5000,
+  drainMs + CLEANUP_MS,
   1,
   MAX_TIMEOUT_MS,
 );

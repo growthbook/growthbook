@@ -37,7 +37,7 @@ import {
 import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-proto";
 import { PeriodicExportingMetricReader } from "@opentelemetry/sdk-metrics";
 import { getBuild } from "./util/build";
-import { setMetrics, Attributes } from "./util/metrics";
+import { setMetrics, setTelemetryShutdown, Attributes } from "./util/metrics";
 
 const envLevel = (process.env.OTEL_LOG_LEVEL ?? "").toUpperCase();
 const logLevel =
@@ -88,8 +88,9 @@ const getCounter = (name: string) => {
   };
 };
 
+setTelemetryShutdown(() => sdk.shutdown());
+
 setMetrics({
-  shutdown: () => sdk.shutdown(),
   getCounter,
   getHistogram: (name: string) =>
     otlMetrics.getMeter(name).createHistogram(name),

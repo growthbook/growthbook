@@ -6,10 +6,11 @@ import { setTimeout as delay } from "node:timers/promises";
 import app from "./app";
 import { logger } from "./util/logger";
 import { drainServer } from "./services/shutdown";
-import { metrics } from "./util/metrics";
+import { metrics, shutdownTelemetry } from "./util/metrics";
 import { uploadsInit } from "./init/uploads";
 import {
   SHUTDOWN_DRAIN_TIMEOUT_MS,
+  TELEMETRY_FLUSH_TIMEOUT_MS,
   KEEP_ALIVE_TIMEOUT_MS,
   OAUTH_AS_ENABLED,
   OAUTH_ISSUER,
@@ -64,13 +65,15 @@ process.on("SIGTERM", onClose);
 process.on("SIGINT", onClose);
 process.on("SIGUSR2", onClose);
 
+const MEMORY_RESTART_DRAIN_MS = 3000;
+
 let closing = false;
 async function onClose(signal: NodeJS.Signals) {
   if (closing) return;
   closing = true;
   const timeoutMs =
     signal === "SIGUSR2"
-      ? Math.min(3000, SHUTDOWN_DRAIN_TIMEOUT_MS)
+      ? Math.min(MEMORY_RESTART_DRAIN_MS, SHUTDOWN_DRAIN_TIMEOUT_MS)
       : SHUTDOWN_DRAIN_TIMEOUT_MS;
   logger.info({ signal, timeoutMs }, "Shutting down");
   const result = await drainServer(server, timeoutMs);
@@ -103,11 +106,11 @@ async function onClose(signal: NodeJS.Signals) {
   destroyGrowthBookClient();
   const flushed = Promise.allSettled([
     shutdownIngestorTraces(),
-    Promise.resolve().then(() => metrics.shutdown()),
+    shutdownTelemetry(),
   ]);
   const results = await Promise.race([
     flushed,
-    delay(1500, null, { ref: false }),
+    delay(TELEMETRY_FLUSH_TIMEOUT_MS, null, { ref: false }),
   ]);
   if (!results) logger.warn("Shutdown telemetry flush timed out");
   for (const result of results ?? []) {
