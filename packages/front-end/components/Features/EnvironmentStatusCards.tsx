@@ -896,7 +896,7 @@ export function PrerequisiteList({
     >
       <div className={styles.prerequisites}>
         {prerequisites.map((p) => (
-          <Fragment key={p.index}>
+          <div key={p.index} className={styles.prerequisite}>
             <Flex align="center" gap="2" minWidth="0">
               <ClampedName name={p.id} href={`/features/${p.id}`} />
               {p.change ? <DraftChangeMark change={p.change} spelled /> : null}
@@ -904,13 +904,15 @@ export function PrerequisiteList({
             <Flex wrap="wrap" gapX="5" gapY="1" minWidth="0">
               {prerequisiteState(p.id, environments, { named: true })}
             </Flex>
-          </Fragment>
+          </div>
         ))}
         {removed.map((id) => (
-          <Flex key={id} align="center" gap="2" minWidth="0" gridColumn="1">
-            <TruncatedText text={id} color="text-low" />
-            <DraftChangeMark change="removed" spelled />
-          </Flex>
+          <div key={id} className={styles.prerequisite}>
+            <Flex align="center" gap="2" minWidth="0">
+              <TruncatedText text={id} color="text-low" />
+              <DraftChangeMark change="removed" spelled />
+            </Flex>
+          </div>
         ))}
       </div>
       {children}
