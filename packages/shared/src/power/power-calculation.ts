@@ -214,6 +214,32 @@ function describeInvalidPowerInputs(
       return;
     }
 
+    const measuredOnly = (key: keyof PowerCalculationMetricValues) =>
+      measuredByQuery &&
+      calc.overrides.metrics?.[metricId]?.[key] === undefined;
+    const nextStep = (field: string) =>
+      `Check the population, set its ${field} in Edit inputs, or remove it from the goal metrics.`;
+    if (
+      keys.includes("conversionRate") &&
+      values.conversionRate === 0 &&
+      measuredOnly("conversionRate")
+    ) {
+      sentences.push(
+        `${name} had no conversions in this population, so power can't be calculated. ${nextStep("conversion rate")}`,
+      );
+      return;
+    }
+    if (
+      keys.includes("standardDeviation") &&
+      values.standardDeviation === 0 &&
+      measuredOnly("standardDeviation")
+    ) {
+      sentences.push(
+        `${name} has the same value for every user in this population, so power can't be calculated. ${nextStep("standard deviation")}`,
+      );
+      return;
+    }
+
     const problems: string[] = [];
     if (keys.includes("effectSize")) {
       problems.push("expected effect size must be greater than 0");
