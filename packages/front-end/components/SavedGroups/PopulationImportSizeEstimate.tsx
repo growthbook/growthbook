@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { isEqual } from "lodash";
+import { isEqual, isNil, omitBy } from "lodash";
 import { Flex } from "@radix-ui/themes";
 import { calculateProductAnalyticsDateRange } from "shared/enterprise";
 import type { ImportDateRangeRule } from "shared/saved-group-warehouse-imports";
@@ -40,11 +40,51 @@ function formatDays(dateRange: ExplorationDateRange) {
   return `${formatDay(startDate, "UTC")} to ${formatDay(endDate, "UTC")}`;
 }
 
+function isSameDateRange(a: ExplorationDateRange, b: ExplorationDateRange) {
+  return isEqual(omitBy(a, isNil), omitBy(b, isNil));
+}
+
+function getStandInDateRange(
+  dateRangeRule: ImportDateRangeRule,
+  dateRange: ExplorationDateRange,
+): ExplorationDateRange | null {
+  switch (dateRangeRule.type) {
+    case "experimentPhase":
+      return null;
+    case "userChosen":
+      return isSameDateRange(dateRange, dateRangeRule.defaultDateRange)
+        ? null
+        : dateRangeRule.defaultDateRange;
+  }
+}
+
+function useCachedPopulationSize(
+  population: SizedImport["population"],
+  unit: string,
+  dateRange: ExplorationDateRange,
+) {
+  // useExploration reads the cache again whenever its config object changes.
+  const [sizeQuery] = useState(() =>
+    getPopulationSizeQuery(population, unit, dateRange),
+  );
+  const { data, checked, loading, error, refresh } = useExploration(
+    sizeQuery.config,
+  );
+  return {
+    estimate: sizeQuery.readSize(data),
+    checkedCache: checked,
+    calculating: loading,
+    error,
+    calculate: () => refresh("preferred"),
+  };
+}
+
 /** Reads its size from the cache only: a query runs when Calculate is selected. */
 export default function PopulationImportSizeEstimate(sized: SizedImport) {
   // useExploration keeps its last result after a cache miss, so each size query gets its own mount.
   const sizeQueryKey = JSON.stringify([
     sized.population.id,
+    sized.population.steps,
     sized.unit,
     sized.dateRange,
   ]);
@@ -58,15 +98,10 @@ function SizeOfImport({
   dateRange,
   memberLimit,
 }: SizedImport) {
-  const [sizeQuery] = useState(() =>
-    getPopulationSizeQuery(population, unit, dateRange),
-  );
-  const { data, checked, loading, error, refresh } = useExploration(
-    sizeQuery.config,
-  );
-  const calculate = () => refresh("preferred");
+  const { estimate, checkedCache, calculating, error, calculate } =
+    useCachedPopulationSize(population, unit, dateRange);
 
-  if (loading) {
+  if (calculating) {
     return (
       <Flex align="center" gap="2">
         <LoadingSpinner />
@@ -76,21 +111,18 @@ function SizeOfImport({
       </Flex>
     );
   }
-  if (!checked) return null;
+  if (!checkedCache) return null;
 
-  const estimate = sizeQuery.readSize(data);
-  const uncachedChosenRangeHasDefault =
-    dateRangeRule.type === "userChosen" &&
-    !isEqual(dateRange, dateRangeRule.defaultDateRange);
+  const standInDateRange = getStandInDateRange(dateRangeRule, dateRange);
   return (
     <Flex direction="column" gap="2">
       {estimate.type === "estimated" ? (
         <EstimatedSize estimate={estimate} memberLimit={memberLimit} />
-      ) : uncachedChosenRangeHasDefault ? (
+      ) : standInDateRange ? (
         <SizeInDefaultDateRange
           population={population}
           unit={unit}
-          defaultDateRange={dateRangeRule.defaultDateRange}
+          defaultDateRange={standInDateRange}
           chosenDays={formatDays(dateRange)}
           onCalculate={calculate}
         />
@@ -147,13 +179,13 @@ function SizeInDefaultDateRange({
   chosenDays: string;
   onCalculate: () => void;
 }) {
-  const [sizeQuery] = useState(() =>
-    getPopulationSizeQuery(population, unit, defaultDateRange),
+  const { estimate, checkedCache } = useCachedPopulationSize(
+    population,
+    unit,
+    defaultDateRange,
   );
-  const { data, checked } = useExploration(sizeQuery.config);
-  if (!checked) return null;
+  if (!checkedCache) return null;
 
-  const estimate = sizeQuery.readSize(data);
   if (estimate.type === "notCalculated") {
     return <SizeNotCalculated onCalculate={onCalculate} />;
   }
