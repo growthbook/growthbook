@@ -393,7 +393,6 @@ const sameOffset = (
 const describeOffset = (o: ScheduleStopAfter) =>
   pluralize(o.value, o.unit === "days" ? "day" : "hour");
 
-// Every write path builds a schedule's end here, so its rules live in one place.
 // A relative end resolves to a date once the experiment is running and stays relative for a draft.
 export function buildScheduledEnd({
   incoming,
@@ -486,7 +485,6 @@ export function buildScheduledEnd({
   };
 }
 
-// Builds the whole stored schedule and the stop to stage for it.
 export function buildSchedule({
   incoming,
   experiment,
@@ -744,33 +742,11 @@ export function normalizeStatusUpdateScheduleChanges(
 export async function setExperimentSchedule({
   context,
   experiment,
-  startAt,
-  stopAt,
-  stopAfter,
-  minRuntime,
-  maxRuntime,
-  endCondition,
-  scheduledStopPlan,
-}: {
+  ...incoming
+}: ScheduleUpdateInput & {
   context: Context;
   experiment: ExperimentInterface;
-  startAt?: string | Date | null;
-  stopAt?: string | Date | null;
-  stopAfter?: ScheduleStopAfter | null;
-  minRuntime?: ScheduleStopAfter | null;
-  maxRuntime?: ScheduleStopAfter | null;
-  endCondition?: ScheduledEndCondition | null;
-  scheduledStopPlan?: ScheduledStopPlan | null;
 }): Promise<{ experiment: ExperimentInterface; warnings: string[] }> {
-  const incoming = {
-    startAt,
-    stopAt,
-    stopAfter,
-    minRuntime,
-    maxRuntime,
-    endCondition,
-    scheduledStopPlan,
-  };
   const warnings = validateScheduleUpdate({
     context,
     experimentType: experiment.type ?? "standard",
