@@ -743,23 +743,25 @@ function MoreCards({
         aria-label="More environments"
         trigger={
           <button type="button" className={styles.trigger}>
-            <span className={styles.summary}>
-              <Text weight="semibold" color="text-mid" whiteSpace="nowrap">
-                {changes.length ? (
-                  <DraftChangesPopover sections={changes}>
-                    <span className={styles.changed}>More</span>
-                  </DraftChangesPopover>
-                ) : (
-                  "More"
-                )}
-              </Text>
-              <Badge
-                label={String(cards.length)}
-                size="xs"
-                color="gray"
-                variant="soft"
-                radius="full"
-              />
+            <span className={clsx(styles.summary, !stacked && styles.compact)}>
+              <Flex as="span" align="center" gap="1">
+                <Text weight="semibold" color="text-mid" whiteSpace="nowrap">
+                  {changes.length ? (
+                    <DraftChangesPopover sections={changes}>
+                      <span className={styles.changed}>More</span>
+                    </DraftChangesPopover>
+                  ) : (
+                    "More"
+                  )}
+                </Text>
+                <Badge
+                  label={String(cards.length)}
+                  size="xs"
+                  color="gray"
+                  variant="soft"
+                  radius="full"
+                />
+              </Flex>
               {stacked ? (
                 <span className={styles.name}>
                   <Text size="sm" color="text-low" truncate>
@@ -797,7 +799,7 @@ function MoreCards({
 
 const CARD_MIN_WIDTH = 248;
 const CARD_MAX_WIDTH = 350;
-const MORE_WIDTH = 104;
+const MORE_WIDTH = 96;
 const STACKED_SLOTS = 4;
 
 export default function EnvironmentStatusCards({

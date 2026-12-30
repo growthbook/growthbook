@@ -100,6 +100,10 @@
   padding-left: var(--space-3);
 }
 
+.trigger:only-child > .compact {
+  padding-left: var(--space-2);
+}
+
 .name {
   display: flex;
   flex: 1 1 auto;
