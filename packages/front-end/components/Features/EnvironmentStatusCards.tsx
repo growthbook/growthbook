@@ -797,7 +797,7 @@ function MoreCards({
 
 const CARD_MIN_WIDTH = 248;
 const CARD_MAX_WIDTH = 350;
-const MORE_WIDTH = 110;
+const MORE_WIDTH = 104;
 const STACKED_SLOTS = 4;
 
 export default function EnvironmentStatusCards({

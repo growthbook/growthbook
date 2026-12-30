@@ -130,14 +130,14 @@
   // leaving room for at least "production".
   &:has(.value) {
     --name-room: max(80px, 40%);
-    --gaps-and-caret: 30px;
+    --gaps-and-caret: 24px;
     max-width: calc(100% - var(--name-room) - var(--gaps-and-caret));
   }
 }
 
 .caret {
   flex-shrink: 0;
-  margin-left: calc(-1 * var(--space-1));
+  margin-inline: -6px calc(-1 * var(--space-1));
 }
 
 // Labels beside their values, in the drilldown.
