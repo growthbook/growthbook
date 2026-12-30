@@ -1,4 +1,4 @@
-import { addDays, addHours } from "date-fns";
+import { resolveScheduleStopAfter } from "shared/dates";
 import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
 
 type Schedule = NonNullable<
@@ -25,11 +25,6 @@ export const isDataDrivenEnd = (mode: EndMode) => mode === "sample-size";
 
 const offsetDays = (offset: Offset) =>
   offset.unit === "days" ? offset.value : Math.ceil(offset.value / 24);
-
-const resolveOffset = (base: Date, offset: Offset) =>
-  offset.unit === "days"
-    ? addDays(base, offset.value)
-    : addHours(base, offset.value);
 
 export function getStoredScheduleEnd(
   schedule: Schedule | null | undefined,
@@ -110,7 +105,10 @@ export function getScheduleEndError({
     }
     if (
       runStart &&
-      resolveOffset(runStart, { ...end.after, value: end.after.value }) <= now
+      resolveScheduleStopAfter(runStart, {
+        ...end.after,
+        value: end.after.value,
+      }) <= now
     ) {
       return "This duration from the phase start has already elapsed — choose a longer duration or a future end date, or stop the experiment manually";
     }
@@ -130,7 +128,8 @@ export function getScheduleEndError({
   if (
     runStart &&
     end.maxDays !== null &&
-    addDays(runStart, end.maxDays) <= now
+    resolveScheduleStopAfter(runStart, { value: end.maxDays, unit: "days" }) <=
+      now
   ) {
     return "This max run time has already passed — choose a longer one, or stop the experiment manually";
   }
