@@ -800,6 +800,57 @@ class TestGetDimensionColumnName(TestCase):
         )
 
 
+class TestDimensionColumnCase(TestCase):
+    VAR_IDS = {"zero": 0, "one": 1}
+
+    def _rows(self, **dimension_columns):
+        return pd.DataFrame(
+            [
+                {
+                    **{col: values[i] for col, values in dimension_columns.items()},
+                    "variation": variation,
+                    "users": users,
+                }
+                for i, users in enumerate((100, 50))
+                for variation in self.VAR_IDS
+            ]
+        )
+
+    def _total_units(self, rows, dimension, post_stratify=False):
+        return {
+            d.dimension: d.total_units
+            for d in get_metric_dfs(
+                rows,
+                self.VAR_IDS,
+                list(self.VAR_IDS),
+                dimension=dimension,
+                post_stratify=post_stratify,
+            )
+        }
+
+    def test_column_lowercased_by_warehouse(self):
+        for column, dimension in (
+            ("dim_exp_country", "exp:Country"),
+            ("dim_exp_country", "precomputed:Country"),
+            ("dim_unit_dim_country", "dim_Country"),
+        ):
+            for post_stratify in (False, True):
+                with self.subTest(dimension=dimension, post_stratify=post_stratify):
+                    rows = self._rows(**{column: ("US", "CA")})
+                    self.assertEqual(
+                        self._total_units(rows, dimension, post_stratify),
+                        {"US": 200, "CA": 100},
+                    )
+
+    def test_quantile_column_lowercased_by_warehouse(self):
+        rows = self._rows(dim_exp_country=("US", "CA")).assign(quantile_n=10)
+        self.assertEqual(self._total_units(rows, "exp:Country"), {"US": 200, "CA": 100})
+
+    def test_exact_match_wins(self):
+        rows = self._rows(dim_exp_country=("US", "CA"), dim_exp_Country=("a", "b"))
+        self.assertEqual(self._total_units(rows, "exp:Country"), {"a": 200, "b": 100})
+
+
 class TestDetectVariations(TestCase):
     def test_unknown_variations(self):
         rows = MULTI_DIMENSION_STATISTICS_DF
