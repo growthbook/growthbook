@@ -10,6 +10,7 @@ import {
 import {
   getExperimentResultStatus,
   getHealthSettings,
+  getScheduledEndStatus,
 } from "shared/enterprise";
 import { ExperimentAnalysisSummary } from "shared/validators";
 import type { QueryRunnerFailureCause } from "shared/types/query";
@@ -717,12 +718,9 @@ export const notifyScheduleTargetUnlikely = async ({
   context: Context;
   experiment: ExperimentInterface;
 }) => {
-  const progress = experiment.analysisSummary?.scheduleProgress;
+  const end = getScheduledEndStatus(experiment);
   const triggered =
-    experiment.status === "running" &&
-    !!progress &&
-    !progress.met &&
-    (progress.exceedsMax || progress.unreachable);
+    experiment.status === "running" && !!end && !end.met && end.exceedsMax;
 
   return memoizeNotification({
     context,
@@ -730,7 +728,7 @@ export const notifyScheduleTargetUnlikely = async ({
     type: "schedule-target-unlikely",
     triggered,
     dispatch: async () => {
-      if (!progress) return;
+      if (!end) return;
       await dispatchEvent({
         context,
         experiment,
@@ -740,11 +738,9 @@ export const notifyScheduleTargetUnlikely = async ({
             type: "schedule-target-unlikely",
             experimentId: experiment.id,
             experimentName: experiment.name,
-            endConditionType: progress.type,
-            estimatedDaysRemaining: progress.unreachable
-              ? null
-              : progress.estimatedDaysRemaining,
-            daysToMax: progress.daysToMax,
+            endConditionType: end.type,
+            estimatedDaysRemaining: end.estimatedDaysRemaining,
+            daysToMax: end.daysToMax,
           },
         },
       });
