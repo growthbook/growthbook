@@ -54,6 +54,7 @@ export default function PowerAnalysisFlow({
   const saveEditsThen = useSaveEditsThen();
   const editBlockedReason = access?.editBlockedReason ?? null;
   const editable = !editBlockedReason;
+  const queriesBlockedReason = access?.queriesBlockedReason ?? null;
 
   const unsavedCount = edits?.staged.length ?? 0;
   const rerun = () => saveEditsThen(refresh);
@@ -123,7 +124,7 @@ export default function PowerAnalysisFlow({
           experiment={experiment}
           initialPopulation={calc?.population}
           unsavedCount={unsavedCount}
-          queriesBlockedReason={access?.queriesBlockedReason ?? null}
+          queriesBlockedReason={queriesBlockedReason}
           run={async (population) => {
             await saveEditsThen(() => create({ population }));
             setView("result");
@@ -145,40 +146,7 @@ export default function PowerAnalysisFlow({
   if (calc.status === "running") {
     return (
       <FlowMessage header={header()} close={close}>
-        <PowerRunning cancel={cancel} />
-      </FlowMessage>
-    );
-  }
-
-  if (calc.status === "error") {
-    return (
-      <FlowMessage
-        header={header()}
-        close={close}
-        actions={
-          editable ? (
-            <>
-              <Button variant="outline" onClick={() => setView("setup")}>
-                Change population
-              </Button>
-              <Button
-                setError={setActionError}
-                onClick={async () => {
-                  await rerun();
-                }}
-              >
-                {unsavedCount ? "Save and run again" : "Run again"}
-              </Button>
-            </>
-          ) : null
-        }
-      >
-        <Flex direction="column" gap="3">
-          <Callout status="error">
-            {calc.error || "The queries for this calculation failed."}
-          </Callout>
-          {actionError ? <Callout status="error">{actionError}</Callout> : null}
-        </Flex>
+        <PowerRunning cancel={cancel} blockedReason={queriesBlockedReason} />
       </FlowMessage>
     );
   }
@@ -209,6 +177,43 @@ export default function PowerAnalysisFlow({
     );
   }
 
+  if (calc.status === "error") {
+    return (
+      <FlowMessage
+        header={header(menu)}
+        close={close}
+        actions={
+          editable ? (
+            <>
+              <Button variant="outline" onClick={() => setView("setup")}>
+                Change population
+              </Button>
+              <Button
+                disabled={!!queriesBlockedReason}
+                setError={setActionError}
+                onClick={async () => {
+                  await rerun();
+                }}
+              >
+                {unsavedCount ? "Save and run again" : "Run again"}
+              </Button>
+            </>
+          ) : null
+        }
+      >
+        <Flex direction="column" gap="3">
+          <Callout status="error">
+            {calc.error || "The queries for this calculation failed."}
+          </Callout>
+          {editable && queriesBlockedReason ? (
+            <Callout status="info">{queriesBlockedReason}</Callout>
+          ) : null}
+          {actionError ? <Callout status="error">{actionError}</Callout> : null}
+        </Flex>
+      </FlowMessage>
+    );
+  }
+
   if (editable && view === "inputs") {
     return (
       <>
@@ -218,6 +223,7 @@ export default function PowerAnalysisFlow({
           update={update}
           refresh={rerun}
           refreshLabel={rerunLabel}
+          queriesBlockedReason={queriesBlockedReason}
           back={() => setView("result")}
         />
       </>
@@ -235,6 +241,7 @@ export default function PowerAnalysisFlow({
         update={update}
         refresh={rerun}
         refreshLabel={rerunLabel}
+        queriesBlockedReason={queriesBlockedReason}
         attach={attach}
         mutateExperiment={mutateExperiment}
         openInputs={() => setView("inputs")}

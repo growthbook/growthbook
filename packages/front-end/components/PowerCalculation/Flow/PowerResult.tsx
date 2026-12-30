@@ -40,6 +40,7 @@ export default function PowerResult({
   update,
   refresh,
   refreshLabel,
+  queriesBlockedReason,
   attach: attachToExperiment,
   mutateExperiment,
   openInputs,
@@ -52,6 +53,7 @@ export default function PowerResult({
   update: (body: UpdatePowerCalculationBody) => Promise<unknown>;
   refresh: () => Promise<unknown>;
   refreshLabel: string;
+  queriesBlockedReason: string | null;
   attach: () => Promise<unknown>;
   mutateExperiment: () => void;
   openInputs: () => void;
@@ -70,6 +72,7 @@ export default function PowerResult({
     invalidWeights,
     pendingChanges,
     invalidEdits,
+    metrics,
     results,
     days,
     effectSizeEdited,
@@ -175,6 +178,7 @@ export default function PowerResult({
               {editable ? (
                 <RefreshButton
                   label={refreshLabel}
+                  blockedReason={queriesBlockedReason}
                   refresh={refresh}
                   setError={setError}
                 />
@@ -229,7 +233,7 @@ export default function PowerResult({
 
           {results?.type === "success" ? (
             <Box className={invalidEdits ? styles.staleResult : undefined}>
-              <PowerResultTable metrics={calc.metrics} results={results} />
+              <PowerResultTable metrics={metrics} results={results} />
             </Box>
           ) : results ? (
             <Callout status="warning">{results.description}</Callout>

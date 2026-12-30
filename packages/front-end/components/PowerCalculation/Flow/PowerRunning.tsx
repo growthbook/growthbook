@@ -8,8 +8,10 @@ import Text from "@/ui/Text";
 
 export default function PowerRunning({
   cancel,
+  blockedReason,
 }: {
   cancel: () => Promise<unknown>;
+  blockedReason: string | null;
 }) {
   const [error, setError] = useState<string | null>(null);
 
@@ -24,6 +26,7 @@ export default function PowerRunning({
       <Button
         variant="ghost"
         color="red"
+        disabled={!!blockedReason}
         setError={setError}
         onClick={async () => {
           await cancel();
@@ -31,6 +34,7 @@ export default function PowerRunning({
       >
         Cancel queries
       </Button>
+      {blockedReason ? <Text color="text-mid">{blockedReason}</Text> : null}
       {error ? <Callout status="error">{error}</Callout> : null}
     </Flex>
   );

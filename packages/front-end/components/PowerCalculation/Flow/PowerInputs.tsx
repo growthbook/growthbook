@@ -50,8 +50,8 @@ const VALUE_COLUMNS: Record<
 };
 
 const FIELD_WIDTH = "100px";
-const NAME_COLUMN_WIDTH = 269;
-const PRIOR_COLUMN_WIDTH = 180;
+const NAME_COLUMN_WIDTH = "269px";
+const PRIOR_COLUMN_WIDTH = "180px";
 
 // Decorative: the text beside it says what it marks.
 function EditedDot() {
@@ -71,6 +71,7 @@ function ValueField({
   integer = false,
   size = "md",
   width = FIELD_WIDTH,
+  positive = false,
   save,
 }: {
   label: string;
@@ -80,6 +81,7 @@ function ValueField({
   integer?: boolean;
   size?: "md" | "lg";
   width?: string;
+  positive?: boolean;
   save: (value: number | null) => void;
 }) {
   const inUse = override ?? measured;
@@ -120,6 +122,10 @@ function ValueField({
               else setValue(shown);
               return;
             }
+            if (positive && parsed <= 0) {
+              setValue(shown);
+              return;
+            }
             save(percent ? parsed / 100 : parsed);
           }}
         />
@@ -147,12 +153,14 @@ export default function PowerInputs({
   update,
   refresh,
   refreshLabel,
+  queriesBlockedReason,
   back,
 }: {
   calc: PowerCalculationWithRun;
   update: (body: UpdatePowerCalculationBody) => Promise<unknown>;
   refresh: () => Promise<unknown>;
   refreshLabel: string;
+  queriesBlockedReason: string | null;
   back: () => void;
 }) {
   const [error, setError] = useState<string | null>(null);
@@ -184,14 +192,14 @@ export default function PowerInputs({
       <Table variant="surface" size="md">
         <TableHeader>
           <TableRow>
-            <TableColumnHeader style={{ width: NAME_COLUMN_WIDTH }}>
+            <TableColumnHeader width={NAME_COLUMN_WIDTH}>
               {title}
             </TableColumnHeader>
             {columns.map((c) => (
               <TableColumnHeader key={c.key}>{c.label}</TableColumnHeader>
             ))}
             {isBayesian ? (
-              <TableColumnHeader style={{ width: PRIOR_COLUMN_WIDTH }}>
+              <TableColumnHeader width={PRIOR_COLUMN_WIDTH}>
                 Prior
               </TableColumnHeader>
             ) : null}
@@ -291,8 +299,9 @@ export default function PowerInputs({
                         percent
                         override={metric.overridePriorLiftStandardDeviation}
                         measured={undefined}
+                        positive
                         save={(value) => {
-                          if (value !== null && value > 0) {
+                          if (value !== null) {
                             save({
                               metrics: {
                                 [id]: {
@@ -326,6 +335,7 @@ export default function PowerInputs({
             </Heading>
             <RefreshButton
               label={refreshLabel}
+              blockedReason={queriesBlockedReason}
               refresh={refresh}
               setError={setError}
             />
