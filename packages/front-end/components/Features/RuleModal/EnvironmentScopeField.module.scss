@@ -40,7 +40,6 @@ $wipe: 200ms;
 // The "All Environments" chip wipes open from its left edge and closes back into it.
 :global(.gb-multi-select__multi-value):has(.wipeIn, .wipeOut) {
   overflow: hidden;
-  white-space: nowrap;
 }
 
 :global(.gb-multi-select__multi-value):has(.wipeIn) {

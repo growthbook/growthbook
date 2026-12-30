@@ -15,7 +15,9 @@ const SAFE_CH_IDENTIFIER = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 // `attributes.\`company id\`` is correct.
 // Native JSON stores a literal `a.b` key and nested `a` → `b` as one path.
 const quoteClickHouseJsonPath = (path: string): string =>
-  SAFE_CH_IDENTIFIER.test(path) ? path : `\`${path.replace(/`/g, "``")}\``;
+  SAFE_CH_IDENTIFIER.test(path)
+    ? path
+    : `\`${path.replace(/\\/g, "\\\\").replace(/`/g, "``")}\``;
 
 // A dotted path reads the literal key when present, else the nested keys
 const clickHouseStringJsonExtract = (

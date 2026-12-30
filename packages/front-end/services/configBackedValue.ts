@@ -1,7 +1,9 @@
 import { ConstantInterface } from "shared/types/constant";
 import {
   deepMergePatch,
+  getConfigBackingKey,
   getConfigBackingPatch,
+  parsePlainJSONObject,
   setConfigBacking,
 } from "shared/util";
 import {
@@ -30,6 +32,17 @@ function toObject(v: unknown): Record<string, unknown> | null {
   return v && typeof v === "object" && !Array.isArray(v)
     ? (v as Record<string, unknown>)
     : null;
+}
+
+// The config a flag's value resolves on, or null. As when serving, only a flag
+// with a base config has one, and an array or scalar replaces it outright.
+export function getValueConfigKey(
+  value: string,
+  baseConfigKey: string | null,
+): string | null {
+  if (baseConfigKey === null) return null;
+  if (value.trim() !== "" && parsePlainJSONObject(value) === null) return null;
+  return getConfigBackingKey(value) ?? baseConfigKey;
 }
 
 // A config-backed value as the SDK receives it: the config, with its

@@ -66,21 +66,26 @@ function getSparseMerge(
 const BOOLEAN_ON = "var(--green-9)";
 const BOOLEAN_OFF = "var(--gray-7)";
 
+export const BOOLEAN_DOT_PX = { sm: 8, md: 10 } as const;
+
 // A boolean's dot: true, false, or true for only some users. Empty is
 // nothing served at all.
 export function BooleanDot({
   fill,
+  size = "md",
 }: {
   fill: "on" | "off" | "split" | "empty";
+  size?: keyof typeof BOOLEAN_DOT_PX;
 }) {
+  const diameter = BOOLEAN_DOT_PX[size];
   return (
     <span
       style={{
         flexShrink: 0,
         alignSelf: "center",
         boxSizing: "border-box",
-        height: 10,
-        width: 10,
+        height: diameter,
+        width: diameter,
         borderRadius: "50%",
         border: fill === "empty" ? "1.5px solid var(--gray-8)" : undefined,
         background:
@@ -95,6 +100,9 @@ export function BooleanDot({
     />
   );
 }
+
+// Longer than any line a clamped value has room for.
+const MAX_CLAMPED_LINE_LENGTH = 200;
 
 export const LISTED_VALUE_STYLE: CSSProperties = {
   maxHeight: 100,
@@ -121,12 +129,16 @@ export default function ValueDisplay({
   lineHeight,
   monochrome,
   split = false,
+  size = "md",
   extraActions,
   multiline = false,
   highlightPaths,
+  maxLines,
 }: {
   value: string;
   type: FeatureValueType;
+  // A boolean's; "sm" suits a tooltip.
+  size?: "sm" | "md";
   full?: boolean;
   additionalStyle?: CSSProperties;
   fullStyle?: CSSProperties;
@@ -161,6 +173,8 @@ export default function ValueDisplay({
   // JSON paths to tint, when the caller already knows what changed (such as
   // a value against the default value).
   highlightPaths?: string[][];
+  // Cut off with an ellipsis after this many lines, instead of scrolling.
+  maxLines?: number;
 }) {
   // Link `@const:` references to their constant by default on every surface that
   // renders a value, unless the caller supplies its own linkify config.
@@ -264,26 +278,26 @@ export default function ValueDisplay({
   if (type === "boolean") {
     const on = !(value === "false" || value === "null" || !value);
     return (
-      <span
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          gap: 6,
-          whiteSpace: "nowrap",
-        }}
+      <Flex
+        as="span"
+        display="inline-flex"
+        align="center"
+        gap="1"
+        wrap="nowrap"
       >
-        <BooleanDot fill={split ? "split" : on ? "on" : "off"} />
+        <BooleanDot fill={split ? "split" : on ? "on" : "off"} size={size} />
         <span
           style={{
             color: on ? "var(--green-11)" : "var(--color-text-low)",
-            fontSize: "var(--font-size-2)",
+            fontSize:
+              size === "sm" ? "var(--font-size-1)" : "var(--font-size-2)",
           }}
         >
           <Text mono size="inherit" weight="semibold">
             {on ? "true" : "false"}
           </Text>
         </span>
-      </span>
+      </Flex>
     );
   }
 
@@ -301,6 +315,19 @@ export default function ValueDisplay({
       >
         {formatted}
       </div>
+    );
+  }
+
+  if (maxLines) {
+    return (
+      <InlineCode
+        language="json"
+        code={formatted.slice(0, maxLines * MAX_CLAMPED_LINE_LENGTH)}
+        linkify={resolvedLinkify}
+        lineHeight={lineHeight}
+        monochrome={monochrome}
+        maxLines={maxLines}
+      />
     );
   }
 

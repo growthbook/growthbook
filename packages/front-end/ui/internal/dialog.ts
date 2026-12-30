@@ -25,7 +25,7 @@ export type TrackingEventModalProps = {
 };
 
 // Radix focuses the first tabbable node, which pops an icon button's tooltip.
-// Prefer the first field to type into, else the dialog itself.
+// Prefer the first field to type into below the header, else the dialog itself.
 export const focusFirstField: NonNullable<
   ComponentProps<typeof Dialog.Content>["onOpenAutoFocus"]
 > = (e) => {
@@ -44,7 +44,8 @@ export const focusFirstField: NonNullable<
     // Skips what keyboard focus skips, such as a dropzone's hidden input.
     if (
       field.getAttribute("tabindex")?.trim().startsWith("-") ||
-      !field.getClientRects().length
+      !field.getClientRects().length ||
+      field.closest("[data-dialog-header]")
     ) {
       continue;
     }

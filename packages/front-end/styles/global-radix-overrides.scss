@@ -365,6 +365,9 @@
 }
 
 .rt-RadioGroupItem {
+  // Contains Radix's hidden input, which otherwise counts as overflow of a
+  // scroll area or modal around it, even from inside a closed section.
+  position: relative;
   cursor: pointer;
   &.disabled {
     cursor: not-allowed;

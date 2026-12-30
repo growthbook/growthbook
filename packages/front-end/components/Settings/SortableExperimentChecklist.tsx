@@ -15,12 +15,12 @@ import {
 import { ChecklistTask } from "shared/types/experimentLaunchChecklist";
 import { Box, Flex } from "@radix-ui/themes";
 import { RiDraggable } from "react-icons/ri";
-import { PiCaretDown, PiCaretUp } from "react-icons/pi";
 import useSortableItem from "@/hooks/useSortableItem";
 import {
   DropdownMenu,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMoveSubMenu,
   RowMenuTrigger,
 } from "@/ui/DropdownMenu";
 import Link from "@/ui/Link";
@@ -77,19 +77,20 @@ function ChecklistTaskRow({
         menuPlacement="end"
         variant="soft"
       >
-        <DropdownMenuItem
-          disabled={index === 0}
-          onClick={() => setTasks(arrayMove(tasks, index, index - 1))}
-        >
-          <PiCaretUp /> Move up
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          disabled={index === tasks.length - 1}
-          onClick={() => setTasks(arrayMove(tasks, index, index + 1))}
-        >
-          <PiCaretDown /> Move down
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
+        <DropdownMoveSubMenu
+          trigger="Move task"
+          onMoveUp={
+            index > 0
+              ? () => setTasks(arrayMove(tasks, index, index - 1))
+              : undefined
+          }
+          onMoveDown={
+            index < tasks.length - 1
+              ? () => setTasks(arrayMove(tasks, index, index + 1))
+              : undefined
+          }
+        />
+        {tasks.length > 1 && <DropdownMenuSeparator />}
         <DropdownMenuItem
           color="red"
           onClick={() => setTasks(tasks.filter((_, i) => i !== index))}

@@ -983,14 +983,6 @@
       "count": 1
     }
   },
-  "packages/front-end/components/Features/FeatureRules.tsx": {
-    "react-hooks/refs": {
-      "count": 2
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
   "packages/front-end/components/Features/FeatureValueField.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -1047,11 +1039,6 @@
       "count": 3
     },
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "packages/front-end/components/Features/PrerequisiteModal.tsx": {
-    "react-hooks/incompatible-library": {
       "count": 1
     }
   },

@@ -21,6 +21,13 @@
     );
   }
 
+  // Widens the 16px track's target to 24px without changing how it looks.
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -4px 0;
+  }
+
   // When disabled, render in gray regardless of checked state.
   &:disabled::before {
     background-image: linear-gradient(

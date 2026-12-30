@@ -6,10 +6,8 @@ import {
   PiArrowLeft,
   PiArrowRight,
   PiArrowUp,
-  PiCaretDown,
-  PiCaretLeft,
-  PiCaretRight,
-  PiCaretUp,
+  PiArrowsDownUp,
+  PiArrowsLeftRight,
   PiEraser,
   PiPlusBold,
   PiTextAlignCenterBold,
@@ -36,6 +34,7 @@ import {
   DropdownMenu,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMoveSubMenu,
 } from "@/ui/DropdownMenu";
 import Tooltip from "@/ui/Tooltip";
 import {
@@ -494,18 +493,23 @@ export default function RichTextEditorTableControls() {
             <InsertIcon Arrow={PiArrowDown} /> Insert row below
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem
-            disabled={controls.firstRow}
-            onClick={() => run((cell) => $moveRow(cell, -1))}
-          >
-            <PiCaretUp /> Move up
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={controls.lastRow}
-            onClick={() => run((cell) => $moveRow(cell, 1))}
-          >
-            <PiCaretDown /> Move down
-          </DropdownMenuItem>
+          <DropdownMoveSubMenu
+            trigger={
+              <Flex align="center" gap="2">
+                <PiArrowsDownUp /> Move row
+              </Flex>
+            }
+            onMoveUp={
+              controls.firstRow
+                ? undefined
+                : () => run((cell) => $moveRow(cell, -1))
+            }
+            onMoveDown={
+              controls.lastRow
+                ? undefined
+                : () => run((cell) => $moveRow(cell, 1))
+            }
+          />
           <DropdownMenuSeparator />
           <DropdownMenuItem
             onClick={() =>
@@ -548,18 +552,24 @@ export default function RichTextEditorTableControls() {
             <InsertIcon Arrow={PiArrowRight} /> Insert column right
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem
-            disabled={controls.firstColumn}
-            onClick={() => run((cell) => $moveColumn(cell, -1))}
-          >
-            <PiCaretLeft /> Move left
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={controls.lastColumn}
-            onClick={() => run((cell) => $moveColumn(cell, 1))}
-          >
-            <PiCaretRight /> Move right
-          </DropdownMenuItem>
+          <DropdownMoveSubMenu
+            trigger={
+              <Flex align="center" gap="2">
+                <PiArrowsLeftRight /> Move column
+              </Flex>
+            }
+            horizontal
+            onMoveUp={
+              controls.firstColumn
+                ? undefined
+                : () => run((cell) => $moveColumn(cell, -1))
+            }
+            onMoveDown={
+              controls.lastColumn
+                ? undefined
+                : () => run((cell) => $moveColumn(cell, 1))
+            }
+          />
           <DropdownMenuSeparator />
           <DropdownMenuItem
             onClick={() =>

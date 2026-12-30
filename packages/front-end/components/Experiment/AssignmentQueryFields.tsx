@@ -19,6 +19,7 @@ import {
   getExposureQueriesInScope,
   getGroupedIdentifierTypeOptions,
   getIdentifierTypeForHashAttribute,
+  hasAssignmentQueries,
   isIdentifierUndeclared,
 } from "@/services/datasources";
 import SelectField, {
@@ -267,7 +268,7 @@ export function useAssignmentQuerySelection({
     outOfScope,
     identifierUndeclared,
     holdoutProjects,
-    hasExposureQueries: !!datasource?.settings?.queries?.exposure?.length,
+    hasExposureQueries: !!datasource && hasAssignmentQueries(datasource),
     setExposureQueryId: selectExposureQueryId,
     changeIdentifierType,
   };

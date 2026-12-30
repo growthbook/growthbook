@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { AIChatMention } from "shared/ai-chat";
 import { useAISettings } from "@/hooks/useOrgSettings";
 import { useAIChat } from "@/enterprise/hooks/useAIChat";
@@ -65,6 +65,7 @@ export function useAssistantChat({
     newChat,
     loadConversation,
     loading,
+    isLoadingConversation,
     isLocalStream,
     error,
     input,
@@ -125,6 +126,13 @@ export function useAssistantChat({
     wasLoading.current = loading;
   }, [loading]);
 
+  // The stored conversation has been read, so `loading` now tells of a run already going.
+  const [loadStarted, setLoadStarted] = useState(false);
+  if (isLoadingConversation && !loadStarted) setLoadStarted(true);
+  // A message sent before that read returned leaves it marked loading for good.
+  const [sent, setSent] = useState(false);
+  if (loadStarted && loading && !sent) setSent(true);
+
   return {
     send,
     // Drops this conversation and starts an empty one.
@@ -132,6 +140,7 @@ export function useAssistantChat({
     conversationId,
     loadConversation,
     loading,
+    ready: loadStarted && (!isLoadingConversation || sent),
     activeTurnItems,
     // Spread onto AssistantRail, which also needs the page's name, adapter and modes.
     rail: {

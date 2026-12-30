@@ -5,6 +5,8 @@ import {
 } from "shared/types/feature";
 import { FeatureRevisionInterface } from "shared/types/feature-revision";
 import { useCallback, useMemo, useState, useEffect, useRef } from "react";
+import omit from "lodash/omit";
+import omitBy from "lodash/omitBy";
 import { PiCaretRightBold, PiCaretDownBold } from "react-icons/pi";
 import {
   evalDeterministicPrereqValue,
@@ -19,7 +21,7 @@ import {
 import { isRevisionEditLockedBySchedule } from "shared/enterprise";
 import { canOfferEnvironmentToggle } from "shared/permissions";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
-import { Box, Flex } from "@radix-ui/themes";
+import { Box, Flex, VisuallyHidden } from "@radix-ui/themes";
 import {
   CONFIG_REF_PATTERN,
   CONSTANT_REF_PATTERN,
@@ -55,7 +57,6 @@ import {
   getFeatureDefaultValue,
   getKillSwitchGatedEnvs,
   useEnvironments,
-  getPrerequisites,
   getRules,
   isRuleInactive,
   useFeatureRulesEnv,
@@ -82,6 +83,10 @@ import {
 import RuleEvaluations from "@/components/Features/RuleEvaluations";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import { PHONE_QUERY } from "@/components/Layout/constants";
+import {
+  FeatureUsageSparkline,
+  useFeatureUsage,
+} from "@/components/Features/FeatureUsageGraph";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import CustomMarkdown from "@/components/Markdown/CustomMarkdown";
@@ -103,28 +108,31 @@ import {
   LockedRowMenu,
   SCHEDULE_EDIT_LOCK_REASON,
 } from "@/components/Features/ScheduleLock";
-import SectionFrame from "@/components/SectionFrame";
-import {
-  FeatureUsageSparkline,
-  useFeatureUsage,
-} from "@/components/Features/FeatureUsageGraph";
+import { findOwnDraft, isAtDraftCap } from "@/hooks/useDefaultDraft";
+import EditableValueFrame from "@/components/Features/EditableValueFrame";
+import OverviewSection from "@/components/Features/OverviewSection";
+import { BOOLEAN_DOT_PX } from "@/components/Features/ValueDisplay";
 import { useHoldouts } from "@/hooks/useHoldouts";
 import { EnvironmentToggleChange } from "@/components/Features/FeatureDiffRenders";
 import EnvironmentStatusCards, {
-  PrerequisiteList,
   EnvironmentCard,
+  PrerequisiteList,
 } from "./EnvironmentStatusCards";
 import { DraftChangeMark } from "./DraftChangesPopover";
-import DeletePrerequisiteModal from "./DeletePrerequisiteModal";
 import { PrerequisiteStatesCols } from "./PrerequisiteStatesCols";
 import { isRuleSkipped } from "./Rule";
 import PrerequisiteAlerts from "./PrerequisiteAlerts";
-import PrerequisiteModal from "./PrerequisiteModal";
+import ManagePrerequisitesModal, {
+  prerequisitesActionLabel,
+} from "./ManagePrerequisitesModal";
 import FeatureRules from "./FeatureRules";
-import { featureStatusColors } from "./featureStatusColors";
+import StateIcon from "./StateIcon";
 import cornerStyles from "./CornerActions.module.scss";
 
-// A changeable environment's switch, its state named after it.
+// `version` is null until the first save starts the draft.
+type FlipDraft = { version: number | null };
+type Flip = { on: boolean; from: number; draft: FlipDraft; saved?: boolean };
+
 function EnvironmentSwitch({
   environment,
   enabled,
@@ -140,35 +148,21 @@ function EnvironmentSwitch({
   changed?: boolean;
 }) {
   return (
-    <Flex align="center" gap="2">
-      <span
-        style={{
-          display: "inline-flex",
-          borderRadius: "var(--radius-thumb)",
-          boxShadow: changed ? "0 0 0 2px var(--amber-9)" : undefined,
-        }}
-      >
-        <Switch
-          color="green"
-          size="lg"
-          ariaLabel={environment}
-          value={enabled}
-          onChange={onToggle}
-          disabled={disabled}
-        />
-      </span>
-      <span
-        style={{
-          color: enabled
-            ? featureStatusColors.on
-            : featureStatusColors.offMuted,
-        }}
-      >
-        <Text size="sm" weight="medium">
-          {enabled ? "On" : "Off"}
-        </Text>
-      </span>
-    </Flex>
+    <span
+      style={{
+        display: "inline-flex",
+        borderRadius: "var(--radius-thumb)",
+        boxShadow: changed ? "0 0 0 2px var(--amber-9)" : undefined,
+      }}
+    >
+      <Switch
+        color="green"
+        ariaLabel={environment}
+        value={enabled}
+        onChange={onToggle}
+        disabled={disabled}
+      />
+    </span>
   );
 }
 
@@ -208,19 +202,30 @@ export default function FeaturesOverview({
   const namespaces = settings?.namespaces;
   const [edit, setEdit] = useState(false);
   const [showInvalidPrereqs, setShowInvalidPrereqs] = useState(false);
-  const [prerequisiteModal, setPrerequisiteModal] = useState<{
-    i: number;
-  } | null>(null);
+  const [managingPrerequisites, setManagingPrerequisites] = useState(false);
   const permissionsUtil = usePermissionsUtil();
 
   const [killSwitchTarget, setKillSwitchTarget] = useState<{
     desiredStates: Record<string, boolean>;
     header: string;
   } | null>(null);
-  // The environment whose switch is saving to the draft. Every switch waits
-  // on it: each save writes the draft's whole environment map, so two at once
-  // would drop one.
-  const [savingEnv, setSavingEnv] = useState<string | null>(null);
+  // Switches flipped but not yet saved, the version each was flipped on, and
+  // the draft it goes to. One flipped on live stays, once saved, until the
+  // page has moved to that draft.
+  const [unsavedFlips, setUnsavedFlips] = useState<Record<string, Flip>>({});
+  // The draft being started from live, which further flips there join.
+  const startingDraft = useRef<FlipDraft | null>(null);
+  // What's on screen by the time a save finishes.
+  const shown = useRef<{ featureId: string; version: number } | null>(null);
+  useEffect(() => {
+    shown.current = { featureId: feature.id, version: revision.version };
+    return () => {
+      shown.current = null;
+    };
+  }, [feature.id, revision.version]);
+  // One at a time: each save writes the draft's whole environment map, so two
+  // at once would drop one.
+  const flipQueue = useRef<Promise<void>>(Promise.resolve());
   // A switch's save the server refused, on the revision it was made on.
   const [envError, setEnvError] = useState<{
     envId: string;
@@ -229,10 +234,12 @@ export default function FeaturesOverview({
   } | null>(null);
   useEffect(() => {
     setEnvError(null);
+    setUnsavedFlips((flips) => omitBy(flips, "saved"));
   }, [revision.version]);
   const { apiCall } = useAuth();
 
-  const { hasCommercialFeature, featureDiagnostics } = useUser();
+  const { hasCommercialFeature, userId, featureDiagnostics } = useUser();
+
   const { showFeatureUsage } = useFeatureUsage();
 
   const allEnvironments = useEnvironments();
@@ -330,11 +337,6 @@ export default function FeaturesOverview({
     });
   // To leave out contextual bandit rules the SDK skips, as the rule list does.
   const { contextualBanditsMap } = useContextualBandits();
-  const [deletingPrerequisite, setDeletingPrerequisite] = useState<{
-    i: number;
-    baseline: FeaturePrerequisite[];
-  } | null>(null);
-
   const prerequisitesSignature = useMemo(
     () =>
       JSON.stringify(
@@ -478,44 +480,97 @@ export default function FeaturesOverview({
   const liveEnabled = (envId: string) =>
     baseFeature.environmentSettings?.[envId]?.enabled ?? false;
 
-  // On a draft, a switch saves to it; on live, it asks which draft to use.
+  const ownDraft = findOwnDraft(revisionList, userId);
+  // Without draft rights, or room for another draft, a modal offers what's left.
+  const asksWhereToSave =
+    !canEditDrafts ||
+    (!isDraft &&
+      ownDraft === null &&
+      isAtDraftCap(revisionList, settings?.maxConcurrentDrafts));
+  const liveSwitchNote =
+    isDraft || asksWhereToSave
+      ? null
+      : ownDraft !== null
+        ? `Changes your draft, Revision ${ownDraft}`
+        : "Starts a new draft";
+
   // A stale switch can't conflict: whoever flipped it first flipped it the
   // same way. Any refusal is shown on the card.
-  const toggleEnvironment = async (envId: string, on: boolean) => {
+  const toggleEnvironment = (envId: string, on: boolean) => {
     setEnvError(null);
-    if (!isDraft || !canEditDrafts) {
+    if (asksWhereToSave) {
       setKillSwitchTarget({
         desiredStates: { [envId]: on },
         header: `${on ? "Enable" : "Disable"} ${envId}`,
       });
       return;
     }
-    setSavingEnv(envId);
-    try {
-      await apiCall(`/feature/${feature.id}/toggle`, {
-        method: "POST",
-        body: JSON.stringify({
-          environments: { [envId]: on },
-          draftVersion: revision.version,
-        }),
-      });
-      track("Feature Environment Toggle", {
-        entity_id_hash: entityTrackingHash(feature.id),
-        environments: { [envId]: on },
-        autoPublish: false,
-      });
-      await mutate();
-    } catch (e) {
-      setEnvError({
-        envId,
-        on,
-        message: e instanceof Error ? e.message : "There was an error",
-      });
-      // The draft may have been published, discarded or locked meanwhile.
-      await mutate();
-    } finally {
-      setSavingEnv(null);
+    let draft: FlipDraft;
+    if (isDraft) {
+      draft = { version: revision.version };
+    } else if (startingDraft.current) {
+      draft = startingDraft.current;
+    } else {
+      draft = { version: ownDraft };
+      if (ownDraft === null) startingDraft.current = draft;
+      else setVersion(ownDraft);
     }
+    const flip: Flip = { on, from: revision.version, draft };
+    setUnsavedFlips((flips) => ({ ...flips, [envId]: flip }));
+    // Unless it's been flipped again since.
+    const settle = (saved: boolean) =>
+      setUnsavedFlips((flips) => {
+        if (flips[envId] !== flip) return flips;
+        return saved && !isDraft && shown.current?.version === flip.from
+          ? { ...flips, [envId]: { ...flip, saved } }
+          : omit(flips, envId);
+      });
+    const save = async () => {
+      const startsDraft = draft.version === null;
+      try {
+        const res = await apiCall<{ draftVersion?: number }>(
+          `/feature/${feature.id}/toggle`,
+          {
+            method: "POST",
+            body: JSON.stringify({
+              environments: { [envId]: on },
+              ...(startsDraft
+                ? { forceNewDraft: true }
+                : { draftVersion: draft.version }),
+            }),
+          },
+        );
+        track("Feature Environment Toggle", {
+          entity_id_hash: entityTrackingHash(feature.id),
+          environments: { [envId]: on },
+          autoPublish: false,
+        });
+        if (startsDraft) draft.version = res.draftVersion ?? null;
+        await mutate();
+        if (
+          startsDraft &&
+          draft.version !== null &&
+          shown.current?.featureId === feature.id
+        ) {
+          setVersion(draft.version);
+        }
+        settle(draft.version !== null);
+      } catch (e) {
+        setEnvError({
+          envId,
+          on,
+          message: e instanceof Error ? e.message : "There was an error",
+        });
+        // The draft may have been published, discarded or locked meanwhile.
+        await mutate();
+        settle(false);
+      } finally {
+        if (startsDraft && startingDraft.current === draft) {
+          startingDraft.current = null;
+        }
+      }
+    };
+    flipQueue.current = flipQueue.current.then(save, save);
   };
   // Switches show when any environment can change; each one is disabled where
   // it can't.
@@ -548,32 +603,29 @@ export default function FeaturesOverview({
   );
   const prerequisiteState = (
     prerequisiteId: string,
-    env: string,
-    { inScrollArea = false, inline = false } = {},
+    stateEnvs: string[],
+    { named = false, inline = false } = {},
   ) => {
     // A parent the states don't include reaches the SDK as an unknown
     // feature, null, as prerequisiteResult counts it.
     const states = parentStates
-      ? (parentStates[prerequisiteId]?.states ?? {
-          [env]: { state: "deterministic" as const, value: null },
-        })
+      ? (parentStates[prerequisiteId]?.states ??
+        Object.fromEntries(
+          stateEnvs.map((env) => [
+            env,
+            { state: "deterministic" as const, value: null },
+          ]),
+        ))
       : undefined;
-    // A boolean parent serving false reads as off, not merely live.
-    const served = states?.[env];
-    const defaultValues =
-      served?.state === "deterministic" && typeof served.value === "boolean"
-        ? { [env]: String(served.value) }
-        : undefined;
     return (
       <PrerequisiteStatesCols
         prereqStates={states}
-        defaultValues={defaultValues}
-        envs={[env]}
+        envs={stateEnvs}
         loading={parentStatesLoading}
         colWidth={inline ? 12 : 20}
         compact
-        iconSize={inline ? 12 : undefined}
-        usePortal={inScrollArea}
+        iconSize={inline ? 12 : named ? BOOLEAN_DOT_PX.md : undefined}
+        named={named}
       />
     );
   };
@@ -825,35 +877,11 @@ export default function FeaturesOverview({
       environmentChanges: environmentChanges(en.id),
     };
   });
-  const canEditPrerequisites = canEditDrafts && showsControls && !isReadOnly;
-  const prerequisiteActions = (i: number) =>
-    !canEditPrerequisites ? null : lockReason ? (
-      <LockedRowMenu style={{ margin: 0 }} />
-    ) : (
-      <DropdownMenu
-        trigger={<MoreMenuTrigger label="Prerequisite actions" size="sm" />}
-        menuPlacement="end"
-        variant="soft"
-      >
-        <DropdownMenuItem onClick={() => setPrerequisiteModal({ i })}>
-          Edit
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          color="red"
-          onClick={() =>
-            setDeletingPrerequisite({ i, baseline: getPrerequisites(feature) })
-          }
-        >
-          Delete
-        </DropdownMenuItem>
-      </DropdownMenu>
-    );
-  const openAddPrerequisite = () => {
-    if (!hasPrerequisitesCommercialFeature) return;
-    setPrerequisiteModal({ i: getPrerequisites(feature).length });
+  const openPrerequisites = () => {
+    setManagingPrerequisites(true);
     track("Viewed prerequisite feature modal", {
       entity_id_hash: entityTrackingHash(feature.id),
-      source: "add-prerequisite",
+      source: "manage-prerequisites",
     });
   };
   const allEnvironmentsOff = envs.every(
@@ -867,8 +895,36 @@ export default function FeaturesOverview({
         .filter(liveEnabled)
         .map(envBlockedReason)
         .find((reason) => reason !== null) ?? null);
+  const listedPrerequisites =
+    prerequisites.length + removedPrerequisites.length;
+  const offersFirstPrerequisite = canEditDrafts && !listedPrerequisites;
+  const prerequisitesItem = (
+    <DropdownMenuItem
+      // Without the plan, existing ones can still be removed or put back.
+      disabled={!hasPrerequisitesCommercialFeature && !listedPrerequisites}
+      onClick={openPrerequisites}
+    >
+      <PremiumTooltip commercialFeature="prerequisites">
+        {prerequisitesActionLabel(listedPrerequisites)}
+      </PremiumTooltip>
+    </DropdownMenuItem>
+  );
+  const prerequisiteActions =
+    showsControls && canEditDrafts ? (
+      lockReason ? (
+        <LockedRowMenu style={{ margin: 0 }} />
+      ) : (
+        <DropdownMenu
+          trigger={<MoreMenuTrigger label="Prerequisite actions" />}
+          menuPlacement="end"
+          variant="soft"
+        >
+          {prerequisitesItem}
+        </DropdownMenu>
+      )
+    ) : null;
   const environmentActions =
-    showsControls && (canEditDrafts || canChangeEnvironments) ? (
+    showsControls && (offersFirstPrerequisite || canChangeEnvironments) ? (
       lockReason ? (
         <LockedRowMenu style={{ margin: 0 }} />
       ) : (
@@ -877,17 +933,8 @@ export default function FeaturesOverview({
           menuPlacement="end"
           variant="soft"
         >
-          {canEditDrafts ? (
-            <DropdownMenuItem
-              disabled={!hasPrerequisitesCommercialFeature}
-              onClick={openAddPrerequisite}
-            >
-              <PremiumTooltip commercialFeature="prerequisites">
-                Add prerequisite
-              </PremiumTooltip>
-            </DropdownMenuItem>
-          ) : null}
-          {canEditDrafts && canChangeEnvironments ? (
+          {offersFirstPrerequisite ? prerequisitesItem : null}
+          {offersFirstPrerequisite && canChangeEnvironments ? (
             <DropdownMenuSeparator />
           ) : null}
           {canChangeEnvironments ? (
@@ -982,6 +1029,16 @@ export default function FeaturesOverview({
   const defaultValueEnv =
     rulesEnv !== null && envs.includes(rulesEnv) ? rulesEnv : undefined;
 
+  // Config-backed values are JSON too.
+  const isJson = feature.valueType === "json";
+  const defaultValueProps = {
+    label: null,
+    value: getFeatureDefaultValue(feature),
+    feature,
+    isDefault: true,
+    environment: defaultValueEnv,
+  };
+
   const renderDefaultValueCard = (sideColor: RuleCardSideColor) => (
     <RuleCard
       sideColor={sideColor}
@@ -989,7 +1046,7 @@ export default function FeaturesOverview({
         <Box>
           <Flex justify="between" align="start" gap="3">
             <Flex align="center" gap="3" className={ruleHeaderRowClass}>
-              <Heading as="h4" size="md" weight="medium" mb="0">
+              <Heading as="h4" size="sm" weight="medium" mb="0">
                 Default Value
               </Heading>
               {sideColor === "unreachable" ? (
@@ -1084,9 +1141,9 @@ export default function FeaturesOverview({
             <EvaluationsGraph />
           </Box>
         ) : null}
-        <SectionFrame
+        <OverviewSection
           title="Environments"
-          mb="4"
+          headingGap="2"
           actions={
             <Flex align="center" gap="5">
               {showFeatureUsage ? (
@@ -1109,11 +1166,17 @@ export default function FeaturesOverview({
               valueType={feature.valueType}
               prerequisiteState={prerequisiteState}
               renderToggle={(envId) => {
+                const flip = unsavedFlips[envId];
                 const enabled =
-                  feature.environmentSettings?.[envId]?.enabled ?? false;
+                  flip &&
+                  (flip.from === currentVersion ||
+                    (!flip.saved && flip.draft.version === currentVersion))
+                    ? flip.on
+                    : (feature.environmentSettings?.[envId]?.enabled ?? false);
                 const blocked = envBlockedReason(envId);
+                const note = blocked ?? liveSwitchNote;
                 return showsControls && canChangeEnvironments ? (
-                  <UITooltip content={blocked} enabled={!!blocked}>
+                  <UITooltip content={note} enabled={!!note} keepTrigger>
                     {/* A DOM trigger, which the switch component isn't; and
                         focusable while the switch is disabled, so the reason
                         reaches the keyboard too. */}
@@ -1125,15 +1188,16 @@ export default function FeaturesOverview({
                         environment={envId}
                         enabled={enabled}
                         onToggle={(on) => toggleEnvironment(envId, on)}
-                        disabled={savingEnv !== null || !!blocked}
+                        disabled={!!blocked}
                         changed={isDraft && enabled !== liveEnabled(envId)}
                       />
                     </span>
                   </UITooltip>
                 ) : (
-                  <Text color={enabled ? "text-high" : "text-low"}>
-                    {enabled ? "On" : "Off"}
-                  </Text>
+                  <>
+                    <StateIcon state={enabled ? "on" : "off"} />
+                    <VisuallyHidden>{enabled ? "On" : "Off"}</VisuallyHidden>
+                  </>
                 );
               }}
             />
@@ -1145,25 +1209,6 @@ export default function FeaturesOverview({
               <Link href="/environments">Manage environments</Link>
             </Callout>
           )}
-          {prerequisites.length || removedPrerequisites.length ? (
-            <PrerequisiteList
-              prerequisites={prerequisites.map((p, index) => ({
-                id: p.id,
-                index,
-                change: prerequisiteChange(p),
-              }))}
-              removed={removedPrerequisites}
-              changes={
-                prerequisiteChangeRows.length
-                  ? [{ title: "Prerequisites", rows: prerequisiteChangeRows }]
-                  : null
-              }
-              environments={environments.map((en) => en.id)}
-              prerequisiteState={prerequisiteState}
-              actions={prerequisiteActions}
-            />
-          ) : null}
-
           {envError ? (
             <HelperText status="error" size="sm" mt="3">
               Couldn&apos;t turn {envError.envId} {envError.on ? "on" : "off"}:{" "}
@@ -1171,20 +1216,40 @@ export default function FeaturesOverview({
               <span style={{ whiteSpace: "pre-line" }}>{envError.message}</span>
             </HelperText>
           ) : null}
-          {hasConditionalState && (
-            <PrerequisiteAlerts
-              environments={envs}
-              type="feature"
-              project={projectId ?? ""}
-              mt="4"
-              mb="0"
-            />
-          )}
-        </SectionFrame>
+        </OverviewSection>
 
-        <SectionFrame
+        {listedPrerequisites ? (
+          <PrerequisiteList
+            prerequisites={prerequisites.map((p, index) => ({
+              id: p.id,
+              index,
+              change: prerequisiteChange(p),
+            }))}
+            removed={removedPrerequisites}
+            changes={
+              prerequisiteChangeRows.length
+                ? [{ title: "Prerequisites", rows: prerequisiteChangeRows }]
+                : null
+            }
+            environments={environments.map((en) => en.id)}
+            prerequisiteState={prerequisiteState}
+            actions={prerequisiteActions}
+          >
+            {hasConditionalState && (
+              <PrerequisiteAlerts
+                environments={envs}
+                type="feature"
+                project={projectId ?? ""}
+                mt="2"
+                mb="0"
+              />
+            )}
+          </PrerequisiteList>
+        ) : null}
+
+        <OverviewSection
           title="Default Value"
-          mt="4"
+          headingGap={isJson ? "2" : "1"}
           // Its copy and fullscreen buttons show while it's hovered, as a
           // rule's do.
           className={cornerStyles.hoverActions}
@@ -1203,15 +1268,20 @@ export default function FeaturesOverview({
             ) : null
           }
         >
-          <ForceSummary
-            // The section's title already says what it is.
-            label={null}
-            value={getFeatureDefaultValue(feature)}
-            feature={feature}
-            isDefault={true}
-            environment={defaultValueEnv}
-          />
-        </SectionFrame>
+          {isJson ? (
+            <EditableValueFrame code tall framed flush>
+              {({ actionsOverlay }) => (
+                <ForceSummary
+                  {...defaultValueProps}
+                  actionsOverlay={actionsOverlay}
+                  fullWidth
+                />
+              )}
+            </EditableValueFrame>
+          ) : (
+            <ForceSummary {...defaultValueProps} />
+          )}
+        </OverviewSection>
 
         {environments.length > 0 ? (
           <FeatureRules
@@ -1238,14 +1308,14 @@ export default function FeaturesOverview({
             renderDefaultValueCard={renderDefaultValueCard}
           />
         ) : (
-          <SectionFrame title="Rules" mt="4">
+          <OverviewSection title="Rules">
             <p>
               You need at least one environment to add rules. Add powerful logic
               on top of your feature. The first rule that matches will be
               applied and override the default value.
             </p>
             {renderDefaultValueCard("active")}
-          </SectionFrame>
+          </OverviewSection>
         )}
 
         {/* Modals */}
@@ -1259,24 +1329,13 @@ export default function FeaturesOverview({
             setVersion={setVersion}
           />
         )}
-        {deletingPrerequisite ? (
-          <DeletePrerequisiteModal
-            i={deletingPrerequisite.i}
+        {managingPrerequisites && (
+          <ManagePrerequisitesModal
             feature={feature}
-            baseline={deletingPrerequisite.baseline}
+            published={livePrerequisites}
             revisionList={revisionList}
             gatedEnvSet={gatedEnvSet}
-            mutate={mutate}
-            setVersion={setVersion}
-            close={() => setDeletingPrerequisite(null)}
-          />
-        ) : null}
-        {prerequisiteModal !== null && (
-          <PrerequisiteModal
-            feature={feature}
-            revisionList={revisionList}
-            close={() => setPrerequisiteModal(null)}
-            i={prerequisiteModal.i}
+            close={() => setManagingPrerequisites(false)}
             mutate={mutate}
             setVersion={setVersion}
           />

@@ -8,10 +8,10 @@ import {
   useRef,
   useCallback,
 } from "react";
+import { createPortal } from "react-dom";
 import { usePopper } from "react-popper";
 import clsx from "clsx";
 import { Box } from "@radix-ui/themes";
-import Portal from "@/components/Modal/Portal";
 import track from "@/services/track";
 import { RadixTheme } from "@/services/RadixTheme";
 import { GBInfo } from "@/components/Icons";
@@ -147,53 +147,42 @@ const Tooltip: FC<Props> = ({
     </span>
   );
 
-  const popper = (
+  const popper =
+    open && body && shouldDisplay ? (
+      <Box style={{ position: "absolute" }}>
+        <RadixTheme flip={flipTheme}>
+          <Box
+            ref={tooltipRef}
+            onMouseEnter={ignoreMouseEvents ? undefined : handleMouseEnter}
+            onMouseLeave={ignoreMouseEvents ? undefined : handleMouseLeave}
+            style={{
+              ...styles.popper,
+              minWidth: tipMinWidth,
+              maxWidth: 400,
+              zIndex: 10000,
+              ...popperStyle,
+            }}
+            {...attributes.popper}
+            className={clsx(
+              "shadow-lg gb-tooltip",
+              fadeIn ? "tooltip-visible" : "tooltip-hidden",
+              popperClassName,
+            )}
+            role="tooltip"
+          >
+            <div className={`body ${innerClassName}`}>{body}</div>
+            <div ref={arrowRef} style={styles.arrow} className="arrow" />
+          </Box>
+        </RadixTheme>
+      </Box>
+    ) : null;
+
+  return (
     <>
-      {open && body && shouldDisplay && (
-        <Box style={{ position: "absolute" }}>
-          <RadixTheme flip={flipTheme}>
-            <Box
-              ref={tooltipRef}
-              onMouseEnter={ignoreMouseEvents ? undefined : handleMouseEnter}
-              onMouseLeave={ignoreMouseEvents ? undefined : handleMouseLeave}
-              style={{
-                ...styles.popper,
-                minWidth: tipMinWidth,
-                maxWidth: 400,
-                zIndex: 10000,
-                ...popperStyle,
-              }}
-              {...attributes.popper}
-              className={clsx(
-                "shadow-lg gb-tooltip",
-                fadeIn ? "tooltip-visible" : "tooltip-hidden",
-                popperClassName,
-              )}
-              role="tooltip"
-            >
-              <div className={`body ${innerClassName}`}>{body}</div>
-              <div ref={arrowRef} style={styles.arrow} className="arrow" />
-            </Box>
-          </RadixTheme>
-        </Box>
-      )}
+      {el}
+      {/* In the body, since dialogs cover anything inside the app's root. */}
+      {popper && usePortal ? createPortal(popper, document.body) : popper}
     </>
   );
-
-  if (!usePortal) {
-    return (
-      <>
-        {el}
-        {popper}
-      </>
-    );
-  } else {
-    return (
-      <>
-        {el}
-        <Portal>{popper}</Portal>
-      </>
-    );
-  }
 };
 export default Tooltip;

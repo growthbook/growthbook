@@ -7,6 +7,7 @@ import Text from "@/ui/Text";
 import CopyableCode from "@/components/Settings/CopyableCode";
 import Tooltip from "@/ui/Tooltip";
 import Button from "@/ui/Button";
+import { AddRuleCardEdge } from "./AddRuleBelow";
 import cornerStyles from "./CornerActions.module.scss";
 import styles from "./RuleCard.module.scss";
 
@@ -115,12 +116,7 @@ export default function RuleCard({
               ) : null}
             </Flex>
             {index !== undefined ? (
-              <Badge
-                label={<>{index}</>}
-                radius="full"
-                color="gray"
-                className={styles.index}
-              />
+              <Badge label={<>{index}</>} radius="full" color="gray" count />
             ) : null}
           </Flex>
           <Flex
@@ -139,6 +135,7 @@ export default function RuleCard({
         )}
         <Box className={styles.body}>{children}</Box>
       </Box>
+      <AddRuleCardEdge />
     </Card>
   );
 }

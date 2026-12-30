@@ -227,6 +227,45 @@ describe("useFeaturePageData", () => {
     ]);
   });
 
+  it("shows a save to a draft that was still loading, refreshed by a callback from before the switch", async () => {
+    const { result } = await renderOnLiveWithDraft9();
+    const refreshFromLive = result.current.refreshData;
+    const respond: ((defaultValue: string) => void)[] = [];
+    const base = apiCall.getMockImplementation();
+    apiCall.mockImplementation((url: string) =>
+      url.includes("/revisions?versions=")
+        ? new Promise((resolve) => {
+            respond.push((defaultValue) =>
+              resolve({
+                status: 200,
+                revisions: [
+                  rev(9, { baseVersion: 3, status: "draft", defaultValue }),
+                  rev(3),
+                ],
+              }),
+            );
+          })
+        : base?.(url),
+    );
+
+    act(() => result.current.setVersion(9));
+    await waitFor(() => expect(respond).toHaveLength(1));
+    let refreshed: Promise<unknown> = Promise.resolve();
+    act(() => {
+      refreshed = refreshFromLive();
+    });
+    await waitFor(() => expect(respond).toHaveLength(2));
+    await act(async () => {
+      respond[1]("after the save");
+      await refreshed;
+    });
+    // The load from before the save answers last
+    await act(async () => respond[0]("before the save"));
+
+    expect(result.current.revision?.version).toBe(9);
+    expect(result.current.revision?.defaultValue).toBe("after the save");
+  });
+
   it("switches straight to a draft another part of the page already loaded", async () => {
     const { result } = await renderOnLiveWithDraft9();
 

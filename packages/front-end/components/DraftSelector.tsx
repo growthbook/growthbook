@@ -116,7 +116,7 @@ export default function DraftSelector({
     ) : mode === "existing" && existingDraftLabel != null ? (
       <>
         {` ${triggerExistingCopy}`}
-        <Text weight="semibold" as="span">
+        <Text weight="semibold" as="span" overflowWrap="anywhere">
           {existingDraftLabel}
         </Text>
       </>
@@ -192,7 +192,7 @@ export default function DraftSelector({
     <Flex
       align={hasAlert ? "start" : "center"}
       justify="between"
-      gap="3"
+      gap="2"
       px="3"
       py={hasAlert ? "3" : "4"}
       style={{
@@ -203,17 +203,10 @@ export default function DraftSelector({
     >
       <Box style={{ flex: 1, minWidth: 0 }}>
         <HelperText status={showsConflict ? "warning" : "info"}>
-          <div
-            className="ml-1"
-            style={{
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            }}
-          >
+          <Box ml="1">
             {triggerPrefix}
             {triggerLabel}
-          </div>
+          </Box>
         </HelperText>
         {alert && (
           <Box mt="1" ml="1">
