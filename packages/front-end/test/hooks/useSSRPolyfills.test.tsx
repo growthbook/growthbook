@@ -5,6 +5,8 @@ import { OrganizationSettings } from "shared/types/organization";
 import useSSRPolyfills from "@/hooks/useSSRPolyfills";
 import { UserContext } from "@/services/UserContext";
 
+const OWNING_ORG = "org_owner";
+
 const ssrData: ExperimentReportSSRData = {
   metrics: {},
   metricGroups: [],
@@ -15,14 +17,30 @@ const ssrData: ExperimentReportSSRData = {
     displayCurrency: "EUR",
     pValueThreshold: 0.01,
     confidenceLevel: 0.99,
+    metricDefaults: { minimumSampleSize: 500 },
   },
 };
 
+const viewerSettings: OrganizationSettings = {
+  displayCurrency: "GBP",
+  pValueThreshold: 0.1,
+  confidenceLevel: 0.9,
+  metricDefaults: { minimumSampleSize: 20 },
+};
+
+const sharedResult = {
+  currency: "EUR",
+  pValueThreshold: 0.01,
+  ciUpper: 0.99,
+  settingsCurrency: "EUR",
+  minSampleSize: 500,
+};
+
 function LoggedIn({
-  settings,
+  organizationId,
   children,
 }: {
-  settings: OrganizationSettings;
+  organizationId: string;
   children: ReactNode;
 }) {
   const loggedOut = useContext(UserContext);
@@ -31,8 +49,8 @@ function LoggedIn({
       value={{
         ...loggedOut,
         userId: "u_1",
-        organization: { id: "org_viewer", settings },
-        settings,
+        organization: { id: organizationId, settings: viewerSettings },
+        settings: viewerSettings,
       }}
     >
       {children}
@@ -40,48 +58,49 @@ function LoggedIn({
   );
 }
 
-function renderStatsSettings(viewerSettings?: OrganizationSettings) {
+function renderStatsSettings(viewerOrganizationId?: string) {
   const { result } = renderHook(
     () => {
-      const polyfills = useSSRPolyfills(ssrData);
+      const polyfills = useSSRPolyfills(ssrData, OWNING_ORG);
       return {
         currency: polyfills.useCurrency(),
         pValueThreshold: polyfills.usePValueThreshold(undefined),
         ciUpper: polyfills.useConfidenceLevels(undefined).ciUpper,
         settingsCurrency: polyfills.useOrgSettings().displayCurrency,
+        minSampleSize: polyfills
+          .useOrganizationMetricDefaults()
+          .getMinSampleSizeForMetric({}),
       };
     },
-    viewerSettings && {
-      wrapper: ({ children }: { children: ReactNode }) => (
-        <LoggedIn settings={viewerSettings}>{children}</LoggedIn>
-      ),
-    },
+    viewerOrganizationId
+      ? {
+          wrapper: ({ children }: { children: ReactNode }) => (
+            <LoggedIn organizationId={viewerOrganizationId}>
+              {children}
+            </LoggedIn>
+          ),
+        }
+      : undefined,
   );
   return result.current;
 }
 
 describe("useSSRPolyfills", () => {
-  it("gives a logged-out viewer the sharing organization's settings", () => {
-    expect(renderStatsSettings()).toEqual({
-      currency: "EUR",
-      pValueThreshold: 0.01,
-      ciUpper: 0.99,
-      settingsCurrency: "EUR",
-    });
+  it("gives a logged-out viewer the owning organization's settings", () => {
+    expect(renderStatsSettings()).toEqual(sharedResult);
   });
 
-  it("gives a logged-in viewer their own organization's settings", () => {
-    expect(
-      renderStatsSettings({
-        displayCurrency: "GBP",
-        pValueThreshold: 0.1,
-        confidenceLevel: 0.9,
-      }),
-    ).toEqual({
+  it("gives a member of another organization the owning organization's settings", () => {
+    expect(renderStatsSettings("org_other")).toEqual(sharedResult);
+  });
+
+  it("gives a member of the owning organization their loaded settings", () => {
+    expect(renderStatsSettings(OWNING_ORG)).toEqual({
       currency: "GBP",
       pValueThreshold: 0.1,
       ciUpper: 0.9,
       settingsCurrency: "GBP",
+      minSampleSize: 20,
     });
   });
 });

@@ -474,6 +474,7 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
               metric={metric}
               results={results}
               variations={variations}
+              ssrPolyfills={ssrPolyfills}
             />
           </Box>
         </TabsContent>

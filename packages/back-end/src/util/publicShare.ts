@@ -296,9 +296,13 @@ export function toPublicMetric(metric: ExperimentMetricInterface) {
 export function toPublicFactTable(
   factTable: FactTableInterface,
   slicedColumns: string[],
+  namedFactTableIds: string[],
 ) {
   return {
     ...pick(factTable, ["id", "userIdTypes", "userIdColumns"]),
+    ...(namedFactTableIds.includes(factTable.id)
+      ? pick(factTable, ["name"])
+      : {}),
     columns: factTable.columns.map((c) => ({
       ...pick(c, [
         "column",
