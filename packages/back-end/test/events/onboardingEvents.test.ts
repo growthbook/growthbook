@@ -21,9 +21,6 @@ import {
 } from "../api/scheduledStart.fixture";
 import { setupApp } from "../api/api.setup";
 
-jest
-  .spyOn(GrowthBookClient.prototype, "init")
-  .mockResolvedValue({ success: true, source: "init" });
 const logEvent = jest
   .spyOn(GrowthBookClient.prototype, "logEvent")
   .mockImplementation(() => undefined);

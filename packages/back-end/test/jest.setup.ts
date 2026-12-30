@@ -16,8 +16,18 @@ jest.mock("@growthbook/growthbook", () => {
     "@growthbook/growthbook",
   );
   sdk.configureCache({ backgroundSync: false });
+  sdk.setPolyfills({
+    fetch: async () => Response.json({ features: {} }),
+  });
   return sdk;
 });
+
+jest.mock("@growthbook/growthbook/plugins", () => ({
+  ...jest.requireActual<typeof import("@growthbook/growthbook/plugins")>(
+    "@growthbook/growthbook/plugins",
+  ),
+  growthbookTrackingPlugin: () => () => undefined,
+}));
 
 // Mock snowflake-sdk to prevent open handles from CustomGC
 jest.mock("snowflake-sdk", () => ({
