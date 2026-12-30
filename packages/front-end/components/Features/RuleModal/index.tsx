@@ -966,9 +966,21 @@ export default function RuleModal({
     scheduleType === "ramp"
       ? getMonitoringValidationError(rampSectionState)
       : null;
+  // An image still uploading would be dropped from the saved hypothesis.
+  const [hypothesisUploading, setHypothesisUploading] = useState(false);
   const canSubmit = useMemo(() => {
-    return !isCyclic && !prerequisiteTargetingSdkIssues && !monitoringError;
-  }, [isCyclic, prerequisiteTargetingSdkIssues, monitoringError]);
+    return (
+      !isCyclic &&
+      !prerequisiteTargetingSdkIssues &&
+      !monitoringError &&
+      !hypothesisUploading
+    );
+  }, [
+    isCyclic,
+    prerequisiteTargetingSdkIssues,
+    monitoringError,
+    hypothesisUploading,
+  ]);
 
   const contestedKeys: string[] = conflict
     ? conflict.merge && !conflict.merge.wholeEntity && conflict.current
@@ -2729,7 +2741,7 @@ export default function RuleModal({
             ? saveBlocked
             : i === 2
               ? isCyclic || prerequisiteTargetingSdkIssues
-              : false,
+              : i === 0 && hypothesisUploading,
         aboveFooterContent: ruleBanner,
         content: withPrefix(
           showNewBandit ? (
@@ -2793,6 +2805,7 @@ export default function RuleModal({
             <ExperimentRefNewFields
               step={i}
               source="rule"
+              onHypothesisUploadingChange={setHypothesisUploading}
               // Experiment start and stop schedules replace rule dates;
               // only a rule that already has them keeps the inputs.
               noSchedule={!defaultHasSchedule}
