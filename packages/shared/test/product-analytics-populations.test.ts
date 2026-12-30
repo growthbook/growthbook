@@ -750,6 +750,7 @@ describe("resolvePowerPopulation", () => {
     );
     expect(result).toEqual({
       ok: false,
+      unsupported: "threshold",
       violations: [
         "Populations with a threshold are not supported for power analysis yet.",
       ],
@@ -773,6 +774,7 @@ describe("resolvePowerPopulation", () => {
     );
     expect(result).toEqual({
       ok: false,
+      unsupported: "experimentSource",
       violations: [
         "Populations defined from an experiment are not supported for power analysis yet.",
       ],
