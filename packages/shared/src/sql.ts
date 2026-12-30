@@ -115,8 +115,7 @@ export function createLikeMatchFns(options: LikeMatchOptions): {
   };
 }
 
-// Makes the back-end's `compileSqlTemplate` print the text unchanged. A `}`
-// left next to the added `}}` would be read as `}}}`.
+// Consume trailing `}` characters so the added `}}` is not read as `}}}`.
 export function escapeTemplateSyntax(text: string): string {
   return text.replace(
     /(\\?)(\{{2,}\}*)/g,
