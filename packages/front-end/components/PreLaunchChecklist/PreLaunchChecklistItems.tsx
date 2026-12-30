@@ -14,7 +14,11 @@ import { ExperimentLaunchChecklistInterface } from "shared/types/experimentLaunc
 import { SDKConnectionInterface } from "shared/types/sdk-connection";
 import { VisualChangesetInterface } from "shared/types/visual-changeset";
 import { URLRedirectInterface } from "shared/types/url-redirect";
-import { hasPendingScheduledStart, startBypassCovers } from "shared/util";
+import {
+  getExperimentSdkConnections,
+  hasPendingScheduledStart,
+  startBypassCovers,
+} from "shared/util";
 import track from "@/services/track";
 import type { AnalysisFormFocus } from "@/components/Experiment/AnalysisForm";
 import { isBypassableStartItem } from "./checklistSummary";
@@ -156,7 +160,12 @@ export function getChecklistItems({
     fn ? { onClick: fn } : undefined;
   const openSettingsOn = (focus: AnalysisFormFocus | null) =>
     onClick(openAnalysisSettings && (() => openAnalysisSettings(focus)));
-  const verifiedConnections = connections.some((c) => c.connected);
+  const servingConnections = getExperimentSdkConnections(
+    connections,
+    experiment.project,
+    linkedFeatures,
+  );
+  const verifiedConnections = servingConnections.some((c) => c.connected);
 
   return getLaunchChecklistItems({
     experiment,
@@ -225,13 +234,16 @@ export function getChecklistItems({
       case "sdkConnection":
         return {
           ...row,
+          // The first-connection form can't fix Projects on existing ones.
           action: (connections.length
             ? undefined
             : onClick(createSdkConnection)) ?? { href: "/sdks" },
           warning:
-            connections.length > 0 && !verifiedConnections
-              ? "An SDK Connection exists, but it has not been verified to be working yet"
-              : undefined,
+            connections.length > 0 && !servingConnections.length
+              ? "None of your SDK Connections serve this experiment's Project or its linked Feature Flags' Projects"
+              : servingConnections.length > 0 && !verifiedConnections
+                ? "An SDK Connection exists, but it has not been verified to be working yet"
+                : undefined,
         };
       case "visualEditorSdk":
       case "urlRedirectSdk":

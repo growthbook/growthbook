@@ -5,7 +5,6 @@ import {
 import { VisualChangesetInterface } from "shared/types/visual-changeset";
 import { URLRedirectInterface } from "shared/types/url-redirect";
 import { ExperimentLaunchChecklistInterface } from "shared/types/experimentLaunchChecklist";
-import { sdkConnectionServesProject } from "shared/experiments";
 import {
   createContext,
   ReactNode,
@@ -50,7 +49,6 @@ export function usePreLaunchChecklist(): PreLaunchChecklistContextValue {
   return ctx;
 }
 
-/** The org's custom checklist and the project's SDK Connections. */
 export function useLaunchChecklistData(
   experiment: ExperimentInterfaceStringDates,
   enabled = true,
@@ -61,13 +59,7 @@ export function useLaunchChecklistData(
     shouldRun: () => enabled,
   });
   const { data: sdkData, error: sdkError } = useSDKConnections();
-  const connections = useMemo(
-    () =>
-      (sdkData?.connections ?? []).filter((connection) =>
-        sdkConnectionServesProject(connection, experiment.project),
-      ),
-    [sdkData, experiment.project],
-  );
+  const connections = useMemo(() => sdkData?.connections ?? [], [sdkData]);
   return {
     checklist: data?.checklist,
     connections,
