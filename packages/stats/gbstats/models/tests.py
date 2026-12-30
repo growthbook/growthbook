@@ -210,6 +210,7 @@ class EffectMoments:
 
         return EffectMomentsResult(
             point_estimate=self.point_estimate,
+            control_mean=self.stat_a.unadjusted_mean,
             standard_error=np.sqrt(self.variance),
             pairwise_sample_size=self.stat_a.n + self.stat_b.n,
             error_message=None,
@@ -1224,6 +1225,7 @@ class PostStratificationSummary:
             return self._default_output(error_message=BASELINE_VARIATION_ZERO_MESSAGE)
         return EffectMomentsResult(
             point_estimate=self.point_estimate,
+            control_mean=self.unadjusted_baseline_mean,
             standard_error=np.sqrt(self.estimated_variance),
             pairwise_sample_size=self.n_total,
             error_message=None,

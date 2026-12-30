@@ -119,6 +119,57 @@ class TestNorm(TestCase):
         result_rounded_dict = round_results_dict(asdict(result))
         self.assertDictEqual(result_rounded_dict, expected_rounded_dict)
 
+    def test_absolute_prior_on_relative_lift(self):
+        stats = [(self.stat_a, self.stat_b)]  # control mean is 10
+        absolute = EffectBayesianConfig(
+            prior_type="absolute",
+            prior_effect=GaussianPrior(mean=1, variance=1, proper=True),
+        )
+        relative = EffectBayesianConfig(
+            prior_type="relative",
+            prior_effect=GaussianPrior(mean=0.1, variance=0.01, proper=True),
+        )
+        result = EffectBayesianABTest(stats, absolute).compute_result()
+        self.assertIsNone(result.errorMessage)
+        self.assertEqual(result, EffectBayesianABTest(stats, relative).compute_result())
+
+    def test_prior_units_follow_realized_strata_weights(self):
+        def arm(n, mean, variance=4):
+            return SampleMeanStatistic(
+                n=n, sum=n * mean, sum_squares=n * mean**2 + (n - 1) * variance
+            )
+
+        for treatment_variance, applied, baseline in [(4, True, 15), (0, False, 11)]:
+            stats = [
+                (arm(90, 10), arm(10, 12)),
+                (arm(10, 20), arm(90, 22, treatment_variance)),
+            ]
+            for view in ["relative", "absolute"]:
+
+                def run(units, mean, variance):
+                    test = EffectBayesianABTest(
+                        stats,
+                        EffectBayesianConfig(
+                            post_stratify=True,
+                            difference_type=view,
+                            prior_type=units,
+                            prior_effect=GaussianPrior(
+                                mean=mean, variance=variance, proper=True
+                            ),
+                        ),
+                    )
+                    self.assertEqual(
+                        test.realized_settings.postStratificationApplied, applied
+                    )
+                    result = test.compute_result()
+                    self.assertIsNone(result.errorMessage)
+                    return result
+
+                absolute = run("absolute", 1, 1)
+                relative = run("relative", 1 / baseline, 1 / baseline**2)
+                self.assertAlmostEqual(absolute.expected, relative.expected)
+                self.assertAlmostEqual(absolute.uplift.stddev, relative.uplift.stddev)
+
     def test_missing_data(self):
         result = EffectBayesianABTest(
             [(SampleMeanStatistic(0, 0, 0), SampleMeanStatistic(0, 0, 0))]
