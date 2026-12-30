@@ -1186,7 +1186,10 @@ export default function FeaturesOverview({
             }
             environments={environments.map((en) => en.id)}
             prerequisiteState={prerequisiteState}
-            edit={sectionEdit("Edit prerequisites", openPrerequisites)}
+            edit={sectionEdit(
+              prerequisitesActionLabel(listedPrerequisites),
+              openPrerequisites,
+            )}
           >
             {hasConditionalState && (
               <PrerequisiteAlerts

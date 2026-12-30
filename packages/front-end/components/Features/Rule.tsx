@@ -77,7 +77,7 @@ import {
   ScheduleDate,
 } from "@/services/scheduleRules";
 import { ConflictBanner, ConflictCallout } from "@/services/rule-conflicts";
-import Tooltip from "@/components/Tooltip/Tooltip";
+import Tooltip from "@/ui/Tooltip";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import { useDefaultDraft } from "@/hooks/useDefaultDraft";
@@ -458,11 +458,13 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
         <div className="d-flex align-items-center">
           {title}
           <Tooltip
-            body={`This is a legacy "inline experiment" feature rule. New experiment rules must be created as references to experiments.`}
+            content={`This is a legacy "inline experiment" feature rule. New experiment rules must be created as references to experiments.`}
           >
-            <HelperText status="info" size="sm" ml="3">
-              legacy
-            </HelperText>
+            <span>
+              <HelperText status="info" size="sm" ml="3">
+                legacy
+              </HelperText>
+            </span>
           </Tooltip>
         </div>
       );
@@ -631,20 +633,21 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
         ruleTags.push(
           <Tooltip
             key="ramp-hash"
-            body={
-              <p>
+            content={
+              <>
                 Neither this rule nor its ramp sets <strong>Sample by</strong>,
                 so the ramp will pause at its first step below 100% traffic. Set
                 it under Ramp-up Schedule in the rule editor.
-              </p>
+              </>
             }
-            style={{ display: "inline-flex", alignItems: "center" }}
           >
-            <Badge
-              label="Ramp needs a Sample by attribute"
-              color="amber"
-              variant="soft"
-            />
+            <span>
+              <Badge
+                label="Ramp needs a Sample by attribute"
+                color="amber"
+                variant="soft"
+              />
+            </span>
           </Tooltip>,
         );
       }
@@ -796,11 +799,13 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
         cutoffPast ? (
           <Tooltip
             key="ramp-restart"
-            body="The scheduled end date has already passed. Edit the schedule to remove or update the end date before restarting."
+            content="The scheduled end date has already passed. Edit the schedule to remove or update the end date before restarting."
           >
-            <Button size="sm" variant="solid" disabled>
-              Restart
-            </Button>
+            <span>
+              <Button size="sm" variant="solid" disabled>
+                Restart
+              </Button>
+            </span>
           </Tooltip>
         ) : (
           <Button
@@ -985,7 +990,12 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
                 flexShrink="0"
                 className={ruleHeaderRowClass}
               >
-                {canEditRule ? <RuleEditButton onClick={editRule} /> : null}
+                {canEditRule ? (
+                  <RuleEditButton
+                    label={`Edit rule ${position}`}
+                    onClick={editRule}
+                  />
+                ) : null}
                 <RuleHeaderControls>
                   {rampSchedule &&
                     safeRollout &&

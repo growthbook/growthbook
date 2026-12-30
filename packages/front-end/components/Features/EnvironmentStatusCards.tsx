@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import clsx from "clsx";
-import { Flex } from "@radix-ui/themes";
+import { Flex, VisuallyHidden } from "@radix-ui/themes";
 import { FeatureValueType } from "shared/types/feature";
 import { PiArrowRight, PiCaretDown, PiCaretUp, PiMinus } from "react-icons/pi";
 import {
@@ -554,7 +554,10 @@ function Drilldown({
 function ExceptionMark() {
   return (
     <span className={styles.exceptionMark}>
-      <Text color="text-mid">*</Text>
+      <Text color="text-mid">
+        <span aria-hidden>*</span>
+        <VisuallyHidden>, except for users in the holdout</VisuallyHidden>
+      </Text>
     </span>
   );
 }
@@ -624,7 +627,7 @@ function Result({
           </Text>
           {displayValue(exception.value, valueType) === null ? (
             <Text size="sm" color="text-mid">
-              different JSON
+              the holdout&apos;s JSON
             </Text>
           ) : (
             <ValueText

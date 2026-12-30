@@ -21,11 +21,11 @@ export const ruleHeaderRowClass = styles.headerRow;
 export const ruleRowMenuClass = styles.rowMenu;
 
 export function RuleEditButton({
-  label = "Edit rule",
+  label,
   onClick,
   disabledReason = null,
 }: {
-  label?: string;
+  label: string;
   onClick: () => void;
   // Shown disabled, with this as its tooltip.
   disabledReason?: string | null;
