@@ -177,6 +177,12 @@ export class ExperimentTemplatesModel extends BaseClass {
     return this.context.hasPremiumFeature("templates");
   }
 
+  // Stored even when off, so changing the org default later leaves it as is.
+  protected override async beforeCreate(doc: ExperimentTemplateInterface) {
+    doc.skipPartialData ??=
+      !!this.context.org.settings?.excludeInProgressConversionsByDefault;
+  }
+
   /** Runs for internal and REST writes. */
   protected override async customValidation(
     doc: ExperimentTemplateInterface,

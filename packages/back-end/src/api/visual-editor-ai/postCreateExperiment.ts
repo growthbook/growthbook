@@ -111,6 +111,8 @@ export const postCreateExperiment = createApiRequestHandler(validation)(async (
     status: "draft",
     hashAttribute,
     trackingKey: "", // createExperiment auto-generates one
+    skipPartialData:
+      !!context.org.settings?.excludeInProgressConversionsByDefault,
     description: description || "",
     hypothesis: hypothesis || "",
     project,

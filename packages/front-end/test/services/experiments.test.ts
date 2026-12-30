@@ -31,6 +31,23 @@ describe("convertExperimentToTemplate", () => {
     });
     expect(template.exposureQueryIdentifierType).toBe("anonymous_id");
   });
+
+  // Left out, the template would take the org default instead.
+  it.each([
+    [true, true],
+    [false, false],
+    [undefined, false],
+  ])("copies skipPartialData: %s as %s", (skipPartialData, expected) => {
+    const experiment = {
+      name: "Checkout",
+      skipPartialData,
+      phases: [{ coverage: 1, condition: "" }],
+    } as unknown as ExperimentInterfaceStringDates;
+
+    expect(
+      convertExperimentToTemplate(experiment, undefined).skipPartialData,
+    ).toBe(expected);
+  });
 });
 
 describe("getUnitDisplayName", () => {

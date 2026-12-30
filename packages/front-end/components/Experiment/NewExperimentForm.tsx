@@ -274,6 +274,10 @@ const NewExperimentForm: FC<NewExperimentFormProps> = ({
         initialValue?.attributionModel ??
         settings?.attributionModel ??
         "firstExposure",
+      // Left unset, the experiment gets the org default; a copy never should.
+      skipPartialData: duplicate
+        ? !!initialValue?.skipPartialData
+        : initialValue?.skipPartialData,
       goalMetrics: initialValue?.goalMetrics || [],
       secondaryMetrics: initialValue?.secondaryMetrics || [],
       tags: initialValue?.tags || [],
@@ -687,14 +691,6 @@ const NewExperimentForm: FC<NewExperimentFormProps> = ({
       const template = templatesMap.get(initialValue.templateId);
       if (!template) return;
       const templateAsExperiment = convertTemplateToExperiment(template);
-
-      if (templateAsExperiment.skipPartialData === true) {
-        // @ts-expect-error Mangled types
-        templateAsExperiment.skipPartialData = "strict";
-      } else if (templateAsExperiment.skipPartialData === false) {
-        // @ts-expect-error Mangled types
-        templateAsExperiment.skipPartialData = "loose";
-      }
 
       form.reset(templateAsExperiment, {
         keepDefaultValues: true,

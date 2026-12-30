@@ -240,6 +240,7 @@ export function SettingsFormProvider({ children }: { children: ReactNode }) {
       sequentialTestingTuningParameter:
         DEFAULT_SEQUENTIAL_TESTING_TUNING_PARAMETER,
       attributionModel: "firstExposure",
+      excludeInProgressConversionsByDefault: false,
       displayCurrency,
       secureAttributeSalt: "",
       killswitchConfirmation: false,

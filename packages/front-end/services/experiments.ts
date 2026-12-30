@@ -1126,11 +1126,6 @@ export function convertTemplateToExperimentRule({
     "targeting",
     "type",
   ]);
-  if ("skipPartialData" in templateWithoutTemplateFields) {
-    // @ts-expect-error Mangled types
-    templateWithoutTemplateFields.skipPartialData =
-      templateWithoutTemplateFields.skipPartialData ? "strict" : "loose";
-  }
   return {
     ...(getDefaultRuleValue({
       defaultValue,
@@ -1172,6 +1167,7 @@ export function convertExperimentToTemplate(
     guardrailMetrics: experiment.guardrailMetrics,
     activationMetric: experiment.activationMetric,
     statsEngine: experiment.statsEngine,
+    skipPartialData: !!experiment.skipPartialData,
     targeting: {
       coverage: latestPhase.coverage,
       savedGroups: latestPhase.savedGroups,
