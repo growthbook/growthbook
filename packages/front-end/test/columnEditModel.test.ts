@@ -37,7 +37,7 @@ describe("getColumnEligibility", () => {
   it("never offers filtering or Auto Slice on a mapped column", () => {
     const uid = column({ column: "uid" });
     expect(getColumnEligibility(factTable([uid]), uid)).toEqual({
-      canFilter: false,
+      canAlwaysInlineFilter: false,
       canAutoSlice: false,
       canHaveTopValues: false,
     });
@@ -45,14 +45,14 @@ describe("getColumnEligibility", () => {
 
   it("judges a column that isn't saved yet", () => {
     expect(getColumnEligibility(factTable([]), column({}))).toEqual({
-      canFilter: true,
+      canAlwaysInlineFilter: true,
       canAutoSlice: true,
       canHaveTopValues: true,
     });
     expect(
       getColumnEligibility(factTable([]), column({ datatype: "number" })),
     ).toEqual({
-      canFilter: false,
+      canAlwaysInlineFilter: false,
       canAutoSlice: false,
       canHaveTopValues: false,
     });
@@ -100,6 +100,58 @@ describe("prepareColumnUpdate", () => {
       },
       loadTopValues: false,
     });
+  });
+
+  it("turns off filtering and Auto Slice when a retype no longer supports them", () => {
+    const country = column({
+      alwaysInlineFilter: true,
+      isAutoSliceColumn: true,
+    });
+    expect(
+      prepareColumnUpdate(factTable([country]), country, { datatype: "number" })
+        .data,
+    ).toEqual({
+      datatype: "number",
+      alwaysInlineFilter: false,
+      conditionalInlineFilters: {},
+      isAutoSliceColumn: false,
+    });
+  });
+
+  it("drops filtering on a retype to boolean, which the server rejects", () => {
+    const country = column({ alwaysInlineFilter: true });
+    expect(
+      prepareColumnUpdate(factTable([country]), country, {
+        datatype: "boolean",
+        alwaysInlineFilter: true,
+      }).data.alwaysInlineFilter,
+    ).toBe(false);
+  });
+
+  it("never turns Auto Slice on for a retype the modal didn't ask for", () => {
+    // Without the metric-slices feature the modal leaves it out, and the server would reject it
+    const country = column({ isAutoSliceColumn: true });
+    expect(
+      prepareColumnUpdate(factTable([country]), country, {
+        datatype: "boolean",
+      }).data,
+    ).toEqual({ datatype: "boolean" });
+  });
+
+  it("reloads top values for a boolean Auto Slice retyped to string", () => {
+    const flag = column({
+      column: "flag",
+      datatype: "boolean",
+      isAutoSliceColumn: true,
+      autoSlices: ["true", "false"],
+    });
+    expect(
+      prepareColumnUpdate(factTable([flag]), flag, {
+        datatype: "string",
+        isAutoSliceColumn: true,
+        autoSlices: [],
+      }).loadTopValues,
+    ).toBe(true);
   });
 
   it("loads top values only for a new string Auto Slice without levels", () => {
