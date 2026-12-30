@@ -524,6 +524,85 @@ export function getExposureQueryProjects(
   return query.projects?.length ? query.projects : (datasourceProjects ?? []);
 }
 
+export function getReadableExposureQueries<
+  Q extends Pick<ExposureQuery, "projects">,
+>(
+  queries: Q[],
+  datasourceProjects: string[] | undefined,
+  canReadProjects: (projects: string[]) => boolean,
+): Q[] {
+  return queries.filter((q) =>
+    canReadProjects(getExposureQueryProjects(q, datasourceProjects)),
+  );
+}
+
+// An unchanged visible list must give back the saved list, order included
+export function withUnreadableExposureQueries<
+  Q extends Pick<ExposureQuery, "id" | "projects">,
+>(
+  saved: Q[],
+  submitted: Q[],
+  datasourceProjects: string[] | undefined,
+  canReadProjects: (projects: string[]) => boolean,
+): Q[] {
+  // The nth query with an id, so repeated ids are told apart.
+  const occurrences = () => {
+    const counts = new Map<string, number>();
+    return (id: string) => {
+      const n = counts.get(id) ?? 0;
+      counts.set(id, n + 1);
+      return `${n}:${id}`;
+    };
+  };
+  const isReadable = (q: Q) =>
+    canReadProjects(getExposureQueryProjects(q, datasourceProjects));
+  const submittedKeys = new Set<string>();
+  const submittedCounts = new Map<string, number>();
+  const nextSubmitted = occurrences();
+  for (const q of submitted) {
+    if (!q.id) continue;
+    submittedKeys.add(nextSubmitted(q.id));
+    submittedCounts.set(q.id, (submittedCounts.get(q.id) ?? 0) + 1);
+  }
+  const readableCounts = new Map<string, number>();
+  for (const q of saved) {
+    if (q.id && isReadable(q)) {
+      readableCounts.set(q.id, (readableCounts.get(q.id) ?? 0) + 1);
+    }
+  }
+  const isNamedBySubmitted = (id: string) =>
+    (submittedCounts.get(id) ?? 0) > (readableCounts.get(id) ?? 0);
+  // Unreadable queries keyed by the occurrence they follow; null means first.
+  const after = new Map<string | null, Q[]>();
+  let anchor: string | null = null;
+  const nextSaved = occurrences();
+  for (const q of saved) {
+    if (isReadable(q)) {
+      const key = q.id ? nextSaved(q.id) : null;
+      if (key !== null && submittedKeys.has(key)) anchor = key;
+      continue;
+    }
+    // Left out so the change checks refuse a submitted query reusing its id
+    if (q.id && isNamedBySubmitted(q.id)) continue;
+    const group = after.get(anchor);
+    if (group) group.push(q);
+    else after.set(anchor, [q]);
+  }
+  if (!after.size) return submitted;
+  const merged = [...(after.get(null) ?? [])];
+  const nextMerged = occurrences();
+  for (const q of submitted) {
+    merged.push(q);
+    if (!q.id) continue;
+    const key = nextMerged(q.id);
+    const group = after.get(key);
+    if (!group) continue;
+    merged.push(...group);
+    after.delete(key);
+  }
+  return merged;
+}
+
 /**
  * For resources spanning several projects (holdouts): the query must be usable
  * by every one of them. A holdout with no projects covers all projects, so only

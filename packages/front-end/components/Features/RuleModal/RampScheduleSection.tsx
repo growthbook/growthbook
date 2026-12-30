@@ -989,11 +989,11 @@ interface Props {
   // Whether the parent rule is a sparse patch. The ramp's value edits inherit
   // this — sparse interpretation belongs to the rule, not the schedule.
   sparse?: boolean;
-  /**
-   * Whether monitoring is already saved, for records without a ruleRampSchedule
-   * to infer it from (e.g. an edited template).
-   */
-  hasSavedMonitoring?: boolean;
+  /** For records with no ruleRampSchedule to read it from, such as templates. */
+  savedMonitoringConfig?: {
+    datasourceId: string;
+    exposureQueryId: string;
+  } | null;
   /** Editing a template, which has no rule or hash attribute of its own. */
   templateEditor?: boolean;
 }
@@ -1069,7 +1069,7 @@ export default function RampScheduleSection({
   ruleId,
   featureId,
   sparse = false,
-  hasSavedMonitoring: hasSavedMonitoringProp = false,
+  savedMonitoringConfig: savedMonitoringConfigProp = null,
   templateEditor = false,
 }: Props) {
   const [open, setOpen] = useState(embedded || state.mode !== "off");
@@ -1161,8 +1161,9 @@ export default function RampScheduleSection({
       (q) => q.id === state.monitoring.exposureQueryId,
     );
   /** Saved monitoring must not be rewritten on load. */
-  const hasSavedMonitoring =
-    hasSavedMonitoringProp || !!ruleRampSchedule?.monitoringConfig;
+  const savedMonitoringConfig =
+    savedMonitoringConfigProp ?? ruleRampSchedule?.monitoringConfig ?? null;
+  const hasSavedMonitoring = !!savedMonitoringConfig;
   const assignmentQuerySelection = useAssignmentQuerySelection({
     datasource: selectedDatasource,
     project: feature?.project,
@@ -1176,7 +1177,12 @@ export default function RampScheduleSection({
     setExposureQueryId: setMonitoringExposureQueryId,
     setIdentifierType: setMonitoringIdentifierType,
     autoRepair: !hasSavedMonitoring && !readOnly,
-    keepCurrentSelection: hasSavedMonitoring,
+    savedSelection: savedMonitoringConfig
+      ? {
+          datasource: savedMonitoringConfig.datasourceId,
+          exposureQueryId: savedMonitoringConfig.exposureQueryId,
+        }
+      : null,
     useHashAttribute: !templateEditor,
   });
   const hashAttributeIdentifierTypeMap = useMemo(

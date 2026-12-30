@@ -691,6 +691,8 @@ export const productAnalyticsExplorationValidator = z.object({
   // The experiments the population used when it ran. A saved Population can
   // change later, so reads check these. Absent on runs before it was recorded.
   populationExperimentIds: z.array(z.string()).optional(),
+  // Reads check these too: an experiment can switch assignment queries later
+  populationExposureQueryIds: z.array(z.string()).optional(),
 });
 
 export const explorationCacheQuerySchema = z.object({

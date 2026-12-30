@@ -141,7 +141,7 @@ function EditModal({ template, onClose, onSave }: EditModalProps) {
         </Flex>
         <RampScheduleSection
           ruleRampSchedule={undefined}
-          hasSavedMonitoring={!!template?.monitoringConfig}
+          savedMonitoringConfig={template?.monitoringConfig}
           state={rampState}
           setState={setRampState}
           embedded

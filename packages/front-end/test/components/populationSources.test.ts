@@ -1,4 +1,5 @@
 import { DELETED_PHASE } from "shared/experiments";
+import { getPopulationRuleViolations } from "shared/populations";
 import type { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import type { RowFilter } from "shared/types/fact-table";
@@ -127,6 +128,7 @@ describe("resolveExperimentSource", () => {
   ];
   const datasourcesFor = (savedDatasourceId: string | null) => ({
     savedDatasourceId,
+    savedExperiment: null,
     getDatasourceById: (id: string) =>
       allDatasources.find((d) => d.id === id) ?? null,
   });
@@ -193,6 +195,74 @@ describe("resolveExperimentSource", () => {
     });
     expect(state.datasourceId).toBe("ds_saved");
     expect(state.chosen?.supportedIdTypes).toEqual([]);
+  });
+
+  describe("when the experiment's assignment query isn't on the Data Source the user sees", () => {
+    const warehouse = {
+      ...datasource("ds_experiment", "user_id"),
+      settings: { queries: { exposure: [] } },
+    } as unknown as DataSourceInterfaceWithParams;
+    const startedExperiment = {
+      ...experiment,
+      phases: [{ dateStarted: "2026-01-01" }, { dateStarted: "2026-02-01" }],
+    } as ExperimentInterfaceStringDates;
+    const resolve = (
+      savedExperimentId: string | null,
+      changes: Partial<SavedExperimentExposurePopulationStep> = {},
+    ) => {
+      const { chosen } = resolveExperimentSource(
+        { ...step, ...changes },
+        {
+          experiments: { status: "loaded", selected: startedExperiment },
+          datasources: {
+            savedDatasourceId: savedExperimentId && "ds_experiment",
+            savedExperiment: savedExperimentId
+              ? {
+                  experimentId: savedExperimentId,
+                  userIdTypes: ["user_id", "device_id"],
+                }
+              : null,
+            getDatasourceById: () => warehouse,
+          },
+        },
+      );
+      if (!chosen) throw new Error("Expected a chosen experiment");
+      return {
+        supportedIdTypes: chosen.supportedIdTypes,
+        violations: getPopulationRuleViolations(
+          {
+            userIdTypes: ["user_id", "device_id"],
+            steps: [chosen.stepWithSource],
+          },
+          warehouse,
+        ),
+      };
+    };
+    const notFound =
+      "The assignment query of experiment exp_1 was not found on the Data Source.";
+
+    it("keeps a saved Population's identifier types and leaves the query to the server", () => {
+      expect(resolve("exp_1")).toEqual({
+        supportedIdTypes: ["user_id", "device_id"],
+        violations: [],
+      });
+    });
+
+    it("still applies the other rules to a saved Population", () => {
+      expect(resolve("exp_1", { phase: 5 }).violations).toEqual([
+        "Experiment exp_1 has no phase 5.",
+      ]);
+    });
+
+    it.each([
+      { name: "a new Population", savedExperimentId: null },
+      { name: "a changed experiment", savedExperimentId: "exp_other" },
+    ])("refuses $name", ({ savedExperimentId }) => {
+      expect(resolve(savedExperimentId)).toEqual({
+        supportedIdTypes: [],
+        violations: [notFound],
+      });
+    });
   });
 
   it("gives no step to save while the pinned phase is deleted", () => {

@@ -1,5 +1,6 @@
 import {
   DataSourceInterfaceWithParams,
+  DataSourceProperties,
   ExposureQuery,
 } from "shared/types/datasource";
 import { describe, expect, it } from "vitest";
@@ -24,6 +25,10 @@ import {
   getMetricJoinIdentifierType,
   getNewExperimentDatasourceDefaults,
   getHashAttributeLinks,
+  getSavedExposureQueryId,
+  getUnavailableDefaultQueryId,
+  omitUnavailableDefaultQuery,
+  isExposureQueryUnavailable,
   resolveAssignmentIdentifier,
   validateSQL,
 } from "@/services/datasources";
@@ -225,17 +230,47 @@ describe("getMetricJoinIdentifierType", () => {
     userIdType: "session_id",
     userIdTypes: ["user_device_id"],
   });
+  const settings = { queries: { exposure: [query] } };
 
   it("uses the identifier the experiment analyzes on over the legacy one", () => {
     expect(
-      getMetricJoinIdentifierType(query, "user_device_id", undefined),
+      getMetricJoinIdentifierType({
+        settings,
+        exposureQueryId: query.id,
+        exposureQueryIdentifierType: "user_device_id",
+      }),
     ).toBe("user_device_id");
   });
 
   it("uses the query's identifier when it isn't a data source assignment query", () => {
-    expect(getMetricJoinIdentifierType(null, undefined, "user_device_id")).toBe(
-      "user_device_id",
-    );
+    expect(
+      getMetricJoinIdentifierType({
+        settings,
+        exposureQueryId: "cbeq_1",
+        exposureQueryIdentifierType: undefined,
+        unitIdentifierType: "user_device_id",
+      }),
+    ).toBe("user_device_id");
+  });
+
+  it("uses the saved identifier when the user can't see the query", () => {
+    expect(
+      getMetricJoinIdentifierType({
+        settings,
+        exposureQueryId: "exq_hidden",
+        exposureQueryIdentifierType: "account_id",
+      }),
+    ).toBe("account_id");
+  });
+
+  it("has no identifier until a query is chosen", () => {
+    expect(
+      getMetricJoinIdentifierType({
+        settings,
+        exposureQueryId: "",
+        exposureQueryIdentifierType: "account_id",
+      }),
+    ).toBeUndefined();
   });
 });
 
@@ -1009,6 +1044,24 @@ describe("assignment identifier binding", () => {
     expect(follow("users", "id")).toBeNull();
     expect(follow("users", "unlinked")).toBeNull();
   });
+
+  it("leaves an unavailable selection for the user to change", () => {
+    const follow = (unavailable: boolean) =>
+      followAssignmentAttribute({
+        queries: [users, visitors, both],
+        hashAttribute: "deviceId",
+        hashAttributeIdentifierTypeMap: links,
+        exposureQueryId: "hidden",
+        identifierType: "anonymous_id",
+        unavailable,
+      });
+    expect(follow(true)).toBeNull();
+    // Out of scope rather than unavailable, it still follows.
+    expect(follow(false)).toEqual({
+      exposureQueryId: "visitors",
+      identifierType: "anonymous_id",
+    });
+  });
 });
 
 describe("getInitialExposureQuery", () => {
@@ -1063,6 +1116,146 @@ describe("getInitialExposureQuery", () => {
 });
 
 // GA4-specific helpers are covered in googleAnalytics4.test.ts.
+
+describe("saved assignment queries the user can't see", () => {
+  const settings = {
+    queries: {
+      exposure: [
+        makeExposureQuery({
+          id: "anon",
+          userIdType: "anonymous_id",
+          userIdTypes: ["anonymous_id"],
+        }),
+        makeExposureQuery({
+          id: "user",
+          userIdType: "user_id",
+          userIdTypes: ["user_id"],
+        }),
+      ],
+    },
+  };
+  const datasource = { id: "ds_a", settings };
+  const saved = (exposureQueryId: string) => ({
+    datasource: "ds_a",
+    exposureQueryId,
+  });
+
+  it("keeps a saved id that isn't in the visible list", () => {
+    expect(getSavedExposureQueryId(settings, "hidden", "user_id")).toBe(
+      "hidden",
+    );
+    expect(
+      isExposureQueryUnavailable(datasource, "hidden", saved("hidden")),
+    ).toBe(true);
+  });
+
+  it("keeps a visible saved id", () => {
+    expect(getSavedExposureQueryId(settings, "anon", "user_id")).toBe("anon");
+    expect(isExposureQueryUnavailable(datasource, "anon", saved("anon"))).toBe(
+      false,
+    );
+  });
+
+  it("matches a legacy record without an id on its identifier", () => {
+    expect(getSavedExposureQueryId(settings, undefined, "user_id")).toBe(
+      "user",
+    );
+    expect(getSavedExposureQueryId(settings, "", "page_id")).toBe("");
+  });
+
+  it("isn't unavailable without an id or before the Data Source loads", () => {
+    expect(isExposureQueryUnavailable(datasource, "", saved(""))).toBe(false);
+    expect(
+      isExposureQueryUnavailable(undefined, "hidden", saved("hidden")),
+    ).toBe(false);
+  });
+
+  it("isn't unavailable for an id left from another Data Source", () => {
+    // Switched from ds_b, whose saved query stayed selected
+    expect(
+      isExposureQueryUnavailable(datasource, "hidden", {
+        datasource: "ds_b",
+        exposureQueryId: "hidden",
+      }),
+    ).toBe(false);
+    // Back on the saved Data Source with another one's query
+    expect(
+      isExposureQueryUnavailable(datasource, "ds_b_query", saved("hidden")),
+    ).toBe(false);
+    // Nothing saved: a new record
+    expect(isExposureQueryUnavailable(datasource, "hidden", null)).toBe(false);
+  });
+});
+
+describe("a legacy record whose default assignment query isn't visible", () => {
+  const makeDatasource = (ids: string[], exposureQueries = true) => ({
+    settings: {
+      queries: {
+        exposure: ids.map((id) =>
+          makeExposureQuery({
+            id,
+            userIdType: "anonymous_id",
+            userIdTypes: ["anonymous_id"],
+          }),
+        ),
+      },
+    },
+    properties: { exposureQueries } as DataSourceProperties,
+  });
+  const record = { datasource: "ds_a", exposureQueryId: "" };
+
+  it("names the default query instead of another one with its identifier", () => {
+    const datasource = makeDatasource(["other"]);
+    expect(getUnavailableDefaultQueryId(datasource, record)).toBe(
+      "anonymous_id",
+    );
+    expect(
+      getUnavailableDefaultQueryId(datasource, {
+        ...record,
+        userIdType: "user",
+      }),
+    ).toBe("user_id");
+  });
+
+  it("is null when the default is visible, an id is saved, or the Data Source has no assignment queries", () => {
+    expect(
+      getUnavailableDefaultQueryId(makeDatasource(["anonymous_id"]), record),
+    ).toBeNull();
+    expect(
+      getUnavailableDefaultQueryId(makeDatasource(["other"]), {
+        ...record,
+        exposureQueryId: "hidden",
+      }),
+    ).toBeNull();
+    expect(
+      getUnavailableDefaultQueryId(makeDatasource([], false), record),
+    ).toBeNull();
+  });
+
+  it("leaves the selection out of a save until the user chooses another", () => {
+    const values = {
+      datasource: "ds_a",
+      exposureQueryId: "anonymous_id",
+      exposureQueryIdentifierType: undefined,
+      segment: "seg_1",
+    };
+    expect(omitUnavailableDefaultQuery(values, record, "anonymous_id")).toEqual(
+      { datasource: "ds_a", segment: "seg_1" },
+    );
+    const chosen = {
+      ...values,
+      exposureQueryId: "other",
+      exposureQueryIdentifierType: "anonymous_id",
+    };
+    expect(omitUnavailableDefaultQuery(chosen, record, "anonymous_id")).toEqual(
+      chosen,
+    );
+    const otherDatasource = { ...values, datasource: "ds_b" };
+    expect(
+      omitUnavailableDefaultQuery(otherDatasource, record, "anonymous_id"),
+    ).toHaveProperty("exposureQueryId", "anonymous_id");
+  });
+});
 
 describe("getHashAttributeLinks", () => {
   it("lists each attribute's selectable links and drops the rest", () => {

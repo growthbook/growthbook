@@ -26,6 +26,8 @@ export type ExperimentExposureStepWithSource<
   type: "experimentExposure";
   step: SavedExperimentExposurePopulationStep;
   experiment: E | null;
+  /** Leaves the assignment query to the server, for a caller that can't read it. */
+  assignmentQueryUnavailable?: boolean;
 };
 
 export function attachExperiment<E extends PopulationRuleExperiment>(
@@ -61,7 +63,11 @@ export type ResolvedExperimentExposureStep<E extends PopulationRuleExperiment> =
 export function resolveExperimentExposureStep<
   E extends PopulationRuleExperiment,
 >(
-  { step, experiment }: ExperimentExposureStepWithSource<E>,
+  {
+    step,
+    experiment,
+    assignmentQueryUnavailable = false,
+  }: ExperimentExposureStepWithSource<E>,
   { datasource, userIdTypes }: PopulationStepRules,
 ): ResolvedStepResult<ResolvedExperimentExposureStep<E>> {
   const { experimentId } = step.source;
@@ -110,9 +116,11 @@ export function resolveExperimentExposureStep<
   }
   const exposureQuery = findExperimentExposureQuery(datasource, experiment);
   if (!exposureQuery) {
-    violations.push(
-      `The assignment query of experiment ${experimentId} was not found on the Data Source.`,
-    );
+    if (!assignmentQueryUnavailable) {
+      violations.push(
+        `The assignment query of experiment ${experimentId} was not found on the Data Source.`,
+      );
+    }
   } else {
     const supported = getExposureQueryIdentifierTypes(exposureQuery);
     const missing = userIdTypes.filter((t) => !supported.includes(t));

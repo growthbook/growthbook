@@ -1,4 +1,4 @@
-import React, { useContext, useMemo, useState } from "react";
+import React, { useContext, useState } from "react";
 import { PiPencilSimpleFill } from "react-icons/pi";
 import {
   DashboardBlockInterfaceOrData,
@@ -156,7 +156,7 @@ function DashboardEditor({
   const { apiCall } = useAuth();
   const { userId } = useUser();
   const permissionsUtil = usePermissionsUtil();
-  const { allQueries, savedQueriesMap, snapshotError } = useContext(
+  const { viewableQueryIds, savedQueriesMap, snapshotError } = useContext(
     DashboardSnapshotContext,
   );
   const isOwner = dashboardOwnerId === userId;
@@ -179,12 +179,9 @@ function DashboardEditor({
     canEdit = false;
   }
   const savedQueryIds = [...savedQueriesMap.keys()];
-  const queryStrings = useMemo(() => {
-    return allQueries.map((q) => q.query) ?? [];
-  }, [allQueries]);
 
   const error = snapshotError;
-  const count = queryStrings.length + savedQueryIds.length;
+  const count = viewableQueryIds.length + savedQueryIds.length;
   const handleViewQueries = () => {
     setQueriesModalOpen(true);
     setDropdownOpen(false);
@@ -434,7 +431,7 @@ function DashboardEditor({
                         Duplicate
                       </DropdownMenuItem>
                     )}
-                    {queryStrings.length > 0 || savedQueryIds.length > 0 ? (
+                    {viewableQueryIds.length > 0 || savedQueryIds.length > 0 ? (
                       <>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem onClick={handleViewQueries}>
@@ -478,10 +475,10 @@ function DashboardEditor({
                   </DropdownMenuGroup>
                 </DropdownMenu>
                 {queriesModalOpen &&
-                  (queryStrings.length > 0 || savedQueryIds.length > 0) && (
+                  (viewableQueryIds.length > 0 || savedQueryIds.length > 0) && (
                     <AsyncQueriesModal
                       close={() => setQueriesModalOpen(false)}
-                      queries={queryStrings}
+                      queries={viewableQueryIds}
                       savedQueries={savedQueryIds}
                       error={error}
                     />

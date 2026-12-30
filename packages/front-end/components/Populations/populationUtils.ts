@@ -14,6 +14,7 @@ import {
 } from "shared/populations";
 import { DELETED_PHASE } from "shared/experiments";
 import { getRowFilterDescription } from "@/components/FactTables/rowFilterUtils";
+import type { SavedPopulationExperiment } from "@/components/Populations/sources/experimentSource";
 import { getDailyBuckets } from "@/components/QueryPreview/activityChart";
 
 export type PopulationStepDescriptionSegment =
@@ -262,6 +263,18 @@ export function toFormValues(
       },
     },
   };
+}
+
+export function getSavedPopulationExperiment(
+  existing: Pick<ApiPopulation, "steps" | "userIdTypes"> | null,
+): SavedPopulationExperiment | null {
+  const step = existing?.steps[0];
+  return existing && step && hasPopulationSourceType(step, "experimentExposure")
+    ? {
+        experimentId: step.source.experimentId,
+        userIdTypes: existing.userIdTypes,
+      }
+    : null;
 }
 
 // A newly chosen fact table or experiment starts with its first identifier

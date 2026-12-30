@@ -25,10 +25,12 @@ import {
   POPULATION_SOURCE_LABELS,
   type PopulationFormValues,
   type PopulationSourceType,
+  getSavedPopulationExperiment,
   keepSupportedIdTypes,
   toFormValues,
 } from "@/components/Populations/populationUtils";
 import {
+  hasUnavailableAssignmentQuery,
   type CompletePopulationStep,
   type PopulationSourceContext,
   type PopulationSourceEditor,
@@ -118,7 +120,7 @@ export default function PopulationEditor({
   const values = form.watch();
   const [showDescription, setShowDescription] = useState(!!values.description);
 
-  const userIdTypes = values.userIdTypes[values.sourceType];
+  const savedExperiment = getSavedPopulationExperiment(existing);
   const getSourceContext = (
     sourceType: PopulationSourceType,
   ): PopulationSourceContext => ({
@@ -141,6 +143,7 @@ export default function PopulationEditor({
       step: values.sources.experimentExposure,
       onChange: (step) => form.setValue("sources.experimentExposure", step),
       userIdTypes: values.userIdTypes.experimentExposure,
+      savedExperiment,
       enabled: values.sourceType === "experimentExposure",
     }),
   };
@@ -148,6 +151,12 @@ export default function PopulationEditor({
   const { datasourceId, chosen: chosenSource } = source.state;
   const datasource = datasourceId ? getDatasourceById(datasourceId) : null;
   const supportedIdTypes = chosenSource?.supportedIdTypes ?? null;
+  const assignmentQueryUnavailable =
+    hasUnavailableAssignmentQuery(chosenSource);
+  const userIdTypes =
+    assignmentQueryUnavailable && savedExperiment
+      ? savedExperiment.userIdTypes
+      : values.userIdTypes[values.sourceType];
 
   // Keep saved identifier types the source no longer supports, so they show
   // up and can be removed.
@@ -380,6 +389,7 @@ export default function PopulationEditor({
                   <MultiSelectField
                     label="Identifier types"
                     value={userIdTypes}
+                    disabled={assignmentQueryUnavailable}
                     options={idTypeOptions.map((t) => ({
                       label: t,
                       value: t,

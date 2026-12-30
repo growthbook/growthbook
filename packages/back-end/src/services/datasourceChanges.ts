@@ -9,6 +9,7 @@ import {
   getEventForwarderDatasourceParams,
   getSavedQueriesSharingId,
   getEventForwarderEventsFactTableId,
+  withUnreadableExposureQueries,
 } from "shared/util";
 import {
   DataSourceInterface,
@@ -16,6 +17,10 @@ import {
   DataSourceSettings,
   DataSourceType,
 } from "shared/types/datasource";
+import {
+  getUnreadableExposureDimensionKeys,
+  withUnreadableExposureDimensionSettings,
+} from "shared/experiments";
 import { GoogleAnalyticsParams } from "shared/types/integrations/googleanalytics";
 import { EventForwarderConfigDraft } from "shared/types/event-forwarder";
 import { QueryInterface } from "shared/types/query";
@@ -190,6 +195,42 @@ export function assertCanUpdateDataSource(
   }
 }
 
+// Run before the permission checks, or a save would look like it deletes them
+export function withSavedUnreadableExposureQueries(
+  context: Context,
+  datasource: DataSourceInterface,
+  settings: DataSourceSettings | undefined,
+): DataSourceSettings | undefined {
+  if (!settings) return settings;
+  const saved = datasource.settings?.queries?.exposure ?? [];
+  const canRead = context.permissions.canReadMultiProjectResource;
+  const submitted = settings.queries?.exposure;
+  const exposure = submitted
+    ? withUnreadableExposureQueries(
+        saved,
+        submitted,
+        datasource.projects,
+        canRead,
+      )
+    : submitted;
+  const dimensionSettings = withUnreadableExposureDimensionSettings(
+    datasource.settings?.exposureDimensionSettings,
+    settings.exposureDimensionSettings,
+    getUnreadableExposureDimensionKeys(saved, datasource.projects, canRead),
+  );
+  if (
+    exposure === submitted &&
+    dimensionSettings === settings.exposureDimensionSettings
+  ) {
+    return settings;
+  }
+  return {
+    ...settings,
+    exposureDimensionSettings: dimensionSettings,
+    ...(exposure ? { queries: { ...settings.queries, exposure } } : {}),
+  };
+}
+
 /**
  * Auto-generated Metrics are always filed in their data source's projects,
  * never ones the request picks, so creating them needs Metric permission
@@ -239,23 +280,27 @@ export async function updateDataSourceWithChecks(
   changes: DataSourceChanges,
 ) {
   const { name, type, params, projects, eventForwarderConfig } = changes;
-  const clientSettings =
-    changes.settings &&
-    keepManagedWarehouseMigrationSettings(datasource, changes.settings);
-  const settings = clientSettings?.queries?.exposure
+  const restored = withSavedUnreadableExposureQueries(
+    context,
+    datasource,
+    changes.settings,
+  );
+  const submitted =
+    restored && keepManagedWarehouseMigrationSettings(datasource, restored);
+  const settings = submitted?.queries?.exposure
     ? {
-        ...clientSettings,
+        ...submitted,
         queries: {
-          ...clientSettings.queries,
+          ...submitted.queries,
           exposure: assignServerIdsToAddedExposureQueries(
             datasource.settings?.queries?.exposure ?? [],
-            clientSettings.queries.exposure,
+            submitted.queries.exposure,
             context.permissions.canUpdateDataSourceSettings(datasource),
             () => uniqid("exq_"),
           ),
         },
       }
-    : clientSettings;
+    : submitted;
 
   assertCanUpdateDataSource(
     context,

@@ -10,8 +10,10 @@ import {
 import { MetricType } from "shared/types/metric";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { OrganizationSettings } from "shared/types/organization";
+import { omit } from "lodash";
 import {
   capitalizeFirstCharacter,
+  getExperimentExposureQueryId,
   resolveAnalysisIdentifierType,
   getExposureQueriesForProject,
   getExposureQueryIdentifierTypes,
@@ -1213,21 +1215,23 @@ export function resolveAssignmentIdentifier({
   };
 }
 
-// Where an assignment attribute leads, preferring the current table; null
-// when it doesn't settle one identifier or the selection already follows it.
+// Null when the selection should stay as it is
 export function followAssignmentAttribute({
   queries,
   hashAttribute,
   hashAttributeIdentifierTypeMap,
   exposureQueryId,
   identifierType,
+  unavailable = false,
 }: {
   queries: ExposureQuery[];
   hashAttribute: string;
   hashAttributeIdentifierTypeMap: Map<string, string[]>;
   exposureQueryId: string;
   identifierType: string;
+  unavailable?: boolean;
 }): { exposureQueryId: string; identifierType: string } | null {
+  if (unavailable) return null;
   const attributeIdentifiers = (
     hashAttributeIdentifierTypeMap.get(hashAttribute) ?? []
   ).filter((t) =>
@@ -1272,15 +1276,96 @@ export function getExposureQuery(
   return queries.find((q) => q.id === exposureQueryId) ?? null;
 }
 
-// Contextual bandit queries aren't in the data source's assignment queries.
-export function getMetricJoinIdentifierType(
-  exposureQuery: ExposureQuery | null | undefined,
-  exposureQueryIdentifierType: string | undefined,
-  unitIdentifierType: string | undefined,
-): string | undefined {
+export const UNAVAILABLE_ASSIGNMENT_QUERY_LABEL =
+  "Unavailable assignment query";
+
+export type SavedAssignmentSelection = {
+  datasource: string | undefined;
+  exposureQueryId: string | undefined;
+};
+
+// An id left over from another Data Source is invalid, not unavailable
+export function isExposureQueryUnavailable(
+  datasource:
+    | Pick<DataSourceInterfaceWithParams, "id" | "settings">
+    | null
+    | undefined,
+  exposureQueryId: string | undefined,
+  saved: SavedAssignmentSelection | null | undefined,
+): boolean {
+  return (
+    !!datasource &&
+    !!exposureQueryId &&
+    !!saved &&
+    datasource.id === saved.datasource &&
+    exposureQueryId === saved.exposureQueryId &&
+    !(datasource.settings?.queries?.exposure ?? []).some(
+      (q) => q.id === exposureQueryId,
+    )
+  );
+}
+
+export function getSavedExposureQueryId(
+  settings: DataSourceSettings | undefined,
+  exposureQueryId: string | undefined,
+  userIdType?: string,
+): string {
+  if (exposureQueryId) return exposureQueryId;
+  return getExposureQuery(settings, undefined, userIdType)?.id ?? "";
+}
+
+type AssignmentRecord = SavedAssignmentSelection & {
+  userIdType?: "anonymous" | "user";
+};
+
+// A record saved without an id is analyzed on this query, so it can be hidden too
+export function getUnavailableDefaultQueryId(
+  datasource:
+    | Pick<DataSourceInterfaceWithParams, "settings" | "properties">
+    | null
+    | undefined,
+  record: AssignmentRecord,
+): string | null {
+  if (record.exposureQueryId || !datasource?.properties?.exposureQueries) {
+    return null;
+  }
+  const id = getExperimentExposureQueryId(record);
+  const queries = datasource.settings?.queries?.exposure ?? [];
+  return queries.some((q) => q.id === id) ? null : id;
+}
+
+// Sending the id would count as choosing a new query, which the server checks
+export function omitUnavailableDefaultQuery<
+  T extends SavedAssignmentSelection & { exposureQueryIdentifierType?: string },
+>(
+  values: T,
+  record: AssignmentRecord,
+  unavailableDefaultQueryId: string | null,
+): T | Omit<T, "exposureQueryId" | "exposureQueryIdentifierType"> {
+  return unavailableDefaultQueryId !== null &&
+    values.datasource === record.datasource &&
+    values.exposureQueryId === unavailableDefaultQueryId
+    ? omit(values, ["exposureQueryId", "exposureQueryIdentifierType"])
+    : values;
+}
+
+// Settings lack contextual bandit queries and ones the user can't access
+export function getMetricJoinIdentifierType({
+  settings,
+  exposureQueryId,
+  exposureQueryIdentifierType,
+  unitIdentifierType,
+}: {
+  settings: DataSourceSettings | undefined;
+  exposureQueryId: string | undefined;
+  exposureQueryIdentifierType: string | undefined;
+  unitIdentifierType?: string;
+}): string | undefined {
+  if (!exposureQueryId) return unitIdentifierType;
+  const exposureQuery = getExposureQuery(settings, exposureQueryId);
   return exposureQuery
     ? resolveAnalysisIdentifierType(exposureQuery, exposureQueryIdentifierType)
-    : unitIdentifierType;
+    : unitIdentifierType || exposureQueryIdentifierType || undefined;
 }
 
 /**

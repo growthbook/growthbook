@@ -57,6 +57,7 @@ import {
   AssignmentQueryCopySource,
   getCopiedAssignmentQueryNotice,
   getCopySourceIdentifierType,
+  SavedAssignmentSelection,
 } from "@/services/datasources";
 import AssignmentQueryFields, {
   useAssignmentQuerySelection,
@@ -120,7 +121,7 @@ export default function ExperimentRefNewFields({
   projectScope,
   onRuleCyclicChange,
   assignmentQueryCopySource,
-  keepAssignmentSelection = false,
+  savedAssignmentSelection = null,
 }: {
   step: number;
   source: "rule" | "experiment";
@@ -167,11 +168,8 @@ export default function ExperimentRefNewFields({
    * explains a change.
    */
   assignmentQueryCopySource?: AssignmentQueryCopySource | null;
-  /**
-   * A saved record being edited: don't rewrite its selection on load, and keep
-   * it listed even if its query no longer declares the identifier.
-   */
-  keepAssignmentSelection?: boolean;
+  /** Set when editing a saved record, whose selection isn't rewritten on load. */
+  savedAssignmentSelection?: SavedAssignmentSelection | null;
 }) {
   const form = useFormContext();
 
@@ -239,8 +237,8 @@ export default function ExperimentRefNewFields({
       assignmentQueryCopySource ?? null,
     ),
     autoRepair:
-      !keepAssignmentSelection && !!datasourceProperties?.exposureQueries,
-    keepCurrentSelection: keepAssignmentSelection,
+      !savedAssignmentSelection && !!datasourceProperties?.exposureQueries,
+    savedSelection: savedAssignmentSelection,
   });
 
   const getMatchingExposureQuery = (

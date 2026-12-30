@@ -5,10 +5,16 @@ import { OrganizationInterface } from "shared/types/organization";
 import type {
   ExperimentExposurePopulationStep,
   ExplorationConfig,
+  ProductAnalyticsExploration,
 } from "shared/validators";
+import type { QueryInterface } from "shared/types/query";
 import { ReqContextClass } from "back-end/src/services/context";
-import { canReadExplorationPopulation } from "back-end/src/enterprise/services/product-analytics-populations";
+import {
+  canReadExplorationPopulation,
+  HIDDEN_EXPLORATION_ERROR,
+} from "back-end/src/enterprise/services/product-analytics-populations";
 import { loadExplorationCacheKeys } from "back-end/src/enterprise/services/product-analytics";
+import Postgres from "back-end/src/integrations/Postgres";
 import { deleteExperimentPhase } from "back-end/src/controllers/experiments";
 import { NotFoundError } from "back-end/src/util/errors";
 import {
@@ -814,6 +820,343 @@ describe("Experiment exposure Populations", () => {
           results(saved.id, [EXP_ID]),
         ),
       ).toBe(true);
+    });
+  });
+
+  describe("runs whose assignment query is in another Project", () => {
+    // Imported here because they load the app before the setup's mocks apply
+    let productAnalytics: typeof import("back-end/src/routers/product-analytics/product-analytics.controller");
+    let dashboards: typeof import("back-end/src/routers/dashboards/dashboards.controller");
+    beforeAll(async () => {
+      productAnalytics = await import(
+        "back-end/src/routers/product-analytics/product-analytics.controller"
+      );
+      dashboards = await import(
+        "back-end/src/routers/dashboards/dashboards.controller"
+      );
+    });
+
+    const HIDDEN_TABLE = "prj_b_assignments";
+    const HIDDEN_SQL = `SELECT * FROM ${HIDDEN_TABLE}`;
+    const preview = {
+      type: "population",
+      datasource: "ds_exp",
+      chartType: "bar",
+      dateRange: { predefined: "last7Days" },
+      dimensions: [
+        { dimensionType: "date", column: "date", dateGranularity: "day" },
+      ],
+      dataset: {
+        type: "population",
+        unit: "user_id",
+        steps: [
+          { source: { type: "experimentExposure", experimentId: EXP_ID } },
+        ],
+      },
+    } as unknown as ExplorationConfig;
+
+    beforeEach(async () => {
+      await insertExperiment({ project: "prj_a" });
+      await collection("datasources").updateOne(
+        { id: "ds_exp" },
+        {
+          $set: {
+            projects: ["prj_a", "prj_b"],
+            "settings.queries.exposure.0.query": HIDDEN_SQL,
+            "settings.queries.exposure.0.projects": ["prj_b"],
+          },
+        },
+      );
+    });
+    afterEach(async () => {
+      spies.splice(0).forEach((spy) => spy.mockRestore());
+      await Promise.all([
+        collection("analyticsexploration").deleteMany({}),
+        collection("queries").deleteMany({}),
+        collection("dashboards").deleteMany({}),
+      ]);
+    });
+
+    const spies: jest.SpyInstance[] = [];
+    const mockWarehouse = (error?: Error) => {
+      const spy = jest.spyOn(Postgres.prototype, "runQuery");
+      if (error) spy.mockRejectedValue(error);
+      else spy.mockResolvedValue({ rows: [] });
+      spies.push(spy);
+    };
+
+    type RunResponse = {
+      exploration: ProductAnalyticsExploration | null;
+      query: QueryInterface | null;
+    };
+    const call = async (
+      handler: (req: never, res: never) => Promise<unknown>,
+      userId: string,
+      request: Record<string, unknown>,
+    ) => {
+      const json = jest.fn();
+      const res = { status: jest.fn().mockReturnThis(), json };
+      await handler(
+        {
+          organization: org,
+          userId,
+          email: `${userId}@example.com`,
+          params: {},
+          query: {},
+          headers: {},
+          body: {},
+          audit: jest.fn(),
+          ...request,
+        } as never,
+        res as never,
+      );
+      return json.mock.calls[0][0];
+    };
+    const run = (
+      userId: string,
+      cache: "never" | "required",
+      config = preview,
+    ): Promise<RunResponse> =>
+      call(productAnalytics.postProductAnalyticsRun, userId, {
+        body: { config },
+        query: { cache },
+      });
+    // Previews cover the experiment's phase, so the stored run has its own dates
+    const cached = (
+      userId: string,
+      stored: ProductAnalyticsExploration | null,
+    ): Promise<RunResponse> =>
+      call(productAnalytics.postProductAnalyticsCached, userId, {
+        body: { config: stored?.config },
+      });
+    const read = (userId: string, id: string): Promise<RunResponse> =>
+      call(productAnalytics.getExplorationById, userId, { params: { id } });
+
+    const expectSql = ({ exploration, query }: RunResponse) => {
+      expect(exploration?.status).toBe("success");
+      expect(query?.query).toContain(HIDDEN_TABLE);
+      expect(exploration?.queries[0].query).toBe(query?.id);
+    };
+    const expectNoSql = (response: RunResponse) => {
+      expect(response.exploration?.status).toBe("success");
+      expect(response.exploration?.result).toBeDefined();
+      expect(response.query).toBeNull();
+      expect(response.exploration?.queries.map((q) => q.query)).toEqual([""]);
+      expect(JSON.stringify(response)).not.toContain(HIDDEN_TABLE);
+    };
+
+    it("return results without the SQL to a user who can't read the query", async () => {
+      mockWarehouse();
+      expectNoSql(await run("u_admin_a", "never"));
+    });
+
+    it("return the SQL to a user who can read the query", async () => {
+      mockWarehouse();
+      expectSql(await run("u_admin", "never"));
+    });
+
+    it("decide by who reads a stored run, not who ran it", async () => {
+      mockWarehouse();
+      const first = await run("u_admin", "never");
+      const id = first.exploration?.id ?? "";
+      expectNoSql(await run("u_admin_a", "required"));
+      expectNoSql(await cached("u_admin_a", first.exploration));
+      expectNoSql(await read("u_admin_a", id));
+
+      await collection("analyticsexploration").deleteMany({});
+      const second = await run("u_admin_a", "never");
+      expectSql(await run("u_admin", "required"));
+      expectSql(await cached("u_admin", second.exploration));
+      expectSql(await read("u_admin", second.exploration?.id ?? ""));
+    });
+
+    it("stay without the SQL after the experiment moves to a query the user can read", async () => {
+      mockWarehouse();
+      const { exploration } = await run("u_admin", "never");
+      await collection("datasources").updateOne(
+        { id: "ds_exp" },
+        {
+          $push: {
+            "settings.queries.exposure": {
+              id: "visible",
+              name: "Visible",
+              userIdType: "user_id",
+              query: "SELECT 1",
+              dimensions: [],
+              projects: ["prj_a"],
+            },
+          } as never,
+        },
+      );
+      await collection("experiments").updateOne(
+        { id: EXP_ID },
+        { $set: { exposureQueryId: "visible" } },
+      );
+      expectNoSql(await read("u_admin_a", exploration?.id ?? ""));
+    });
+
+    it("hide the SQL of a run stored before its query was recorded", async () => {
+      mockWarehouse();
+      const { exploration } = await run("u_admin", "never");
+      await collection("analyticsexploration").updateMany(
+        {},
+        { $unset: { populationExposureQueryIds: "" } },
+      );
+      const id = exploration?.id ?? "";
+      expectNoSql(await read("u_admin_a", id));
+      expectSql(await read("u_admin", id));
+    });
+
+    it("give a generic error in place of one that quotes the SQL", async () => {
+      mockWarehouse(new Error(`Syntax error near ${HIDDEN_SQL}`));
+      const failed = await run("u_admin_a", "never");
+      expect(failed.exploration?.error).toBe(HIDDEN_EXPLORATION_ERROR);
+      expect(JSON.stringify(failed)).not.toContain(HIDDEN_TABLE);
+
+      const { exploration } = await read(
+        "u_admin",
+        failed.exploration?.id ?? "",
+      );
+      expect(exploration?.error).toContain(HIDDEN_SQL);
+    });
+
+    it("give a generic error when the query's template doesn't compile", async () => {
+      await collection("datasources").updateOne(
+        { id: "ds_exp" },
+        {
+          $set: { "settings.queries.exposure.0.query": `${HIDDEN_SQL} {{` },
+        },
+      );
+      await expect(run("u_admin_a", "never")).rejects.toThrow(
+        HIDDEN_EXPLORATION_ERROR,
+      );
+      await expect(run("u_admin", "never")).rejects.toThrow(
+        "Error compiling SQL template",
+      );
+    });
+
+    describe("of a saved Population in a chart", () => {
+      const storeChart = async () => {
+        const saved = await adminContext().models.populations.create(
+          experimentPopulation(["prj_a"]),
+        );
+        const now = new Date();
+        const queryId = "qry_chart";
+        await collection("queries").insertOne({
+          id: queryId,
+          organization: org.id,
+          datasource: "ds_exp",
+          language: "sql",
+          query: HIDDEN_SQL,
+          status: "succeeded",
+          createdAt: now,
+          heartbeat: now,
+        });
+        const dateRange = {
+          predefined: "last7Days",
+          lookbackValue: null,
+          lookbackUnit: null,
+          startDate: null,
+          endDate: null,
+        };
+        const config = {
+          type: "metric",
+          datasource: "ds_exp",
+          chartType: "line",
+          dateRange,
+          dimensions: [],
+          dataset: {
+            type: "metric",
+            values: [],
+            population: { populationId: saved.id, unit: "user_id" },
+          },
+        } as unknown as ExplorationConfig;
+        await collection("analyticsexploration").insertOne({
+          id: "ae_chart",
+          organization: org.id,
+          dateCreated: now,
+          dateUpdated: now,
+          datasource: "ds_exp",
+          configHash: "",
+          valueHashes: [],
+          config,
+          result: { rows: [] },
+          dateStart: now.toISOString(),
+          dateEnd: now.toISOString(),
+          runStarted: now,
+          status: "success",
+          error: null,
+          queries: [
+            {
+              name: "productAnalyticsExploration",
+              query: queryId,
+              status: "succeeded",
+            },
+          ],
+          populationExperimentIds: [EXP_ID],
+          populationExposureQueryIds: ["users"],
+        });
+        return config;
+      };
+
+      it("return the SQL from the REST API only to a user who can read the query", async () => {
+        await storeChart();
+        const get = async (userId: string) => {
+          contextFor(userId);
+          const res = await request(app)
+            .get("/api/v1/product-analytics/explorations/ae_chart")
+            .set("Authorization", "Bearer foo");
+          expect(res.status).toBe(200);
+          return res.body;
+        };
+        const hidden = await get("u_admin_a");
+        expect(hidden.query).toBeNull();
+        expect(JSON.stringify(hidden)).not.toContain(HIDDEN_TABLE);
+        expect((await get("u_admin")).query.query).toBe(HIDDEN_SQL);
+      });
+
+      it("give a dashboard the query's id only for a user who can read the query", async () => {
+        const config = await storeChart();
+        spies.push(
+          jest
+            .spyOn(ReqContextClass.prototype, "hasPremiumFeature")
+            .mockReturnValue(true),
+        );
+        const dashboard = await adminContext().models.dashboards.create({
+          uid: "dash_uid",
+          title: "Members",
+          experimentId: "",
+          projects: ["prj_a"],
+          isDefault: false,
+          isDeleted: false,
+          userId: "u_admin",
+          editLevel: "published",
+          shareLevel: "published",
+          enableAutoUpdates: false,
+          blocks: [
+            {
+              id: "block_1",
+              uid: "block_uid",
+              organization: org.id,
+              type: "metric-exploration",
+              title: "Members",
+              description: "",
+              explorerAnalysisId: "ae_chart",
+              config,
+            },
+          ],
+        } as never);
+        const queryIds = async (userId: string) =>
+          (
+            await call(dashboards.getDashboardSnapshots, userId, {
+              params: { id: dashboard.id },
+            })
+          ).explorations.flatMap((e: ProductAnalyticsExploration) =>
+            e.queries.map((q) => q.query),
+          );
+        expect(await queryIds("u_admin_a")).toEqual([""]);
+        expect(await queryIds("u_admin")).toEqual(["qry_chart"]);
+      });
     });
   });
 

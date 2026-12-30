@@ -1,5 +1,4 @@
 import { ReactNode, useState, useMemo } from "react";
-import { resolveAnalysisIdentifierType } from "shared/util";
 import { FaPlusCircle } from "react-icons/fa";
 import { Text } from "@radix-ui/themes";
 import {
@@ -18,10 +17,7 @@ import {
 import { ExperimentType } from "shared/validators";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { getIsExperimentIncludedInIncrementalRefresh } from "@/services/experiments";
-import {
-  getExposureQuery,
-  getMetricJoinIdentifierType,
-} from "@/services/datasources";
+import { getMetricJoinIdentifierType } from "@/services/datasources";
 import Callout from "@/ui/Callout";
 import MetricsSelector from "./MetricsSelector";
 import SetupFieldRow from "./TabbedPage/SetupFieldRow";
@@ -106,23 +102,18 @@ export function useMetricDisabledInfo(
     experimentId,
     experimentType,
   );
-  // Same rule as the back-end and MetricsSelector: cluster checks need a
-  // subunit and the selected assignment query.
+  // Same rule as the back-end and MetricsSelector
   const clusterSubUnit = getClusterSubUnit({
     isClusterExperiment,
     clusterSubUnitIdentifier,
   });
-  const exposureQuery = getExposureQuery(
-    datasourceObj?.settings,
-    exposureQueryId,
-  );
-  const clusterIdentifier =
-    clusterSubUnit && exposureQuery
-      ? resolveAnalysisIdentifierType(
-          exposureQuery,
-          exposureQueryIdentifierType,
-        )
-      : null;
+  const clusterIdentifier = clusterSubUnit
+    ? getMetricJoinIdentifierType({
+        settings: datasourceObj?.settings,
+        exposureQueryId,
+        exposureQueryIdentifierType,
+      })
+    : undefined;
   const getMetricDisabledInfo = useMemo(
     () => (metricId: string, isGroup: boolean) => {
       // Query generation rejects funnel metrics for bandits.
@@ -322,15 +313,12 @@ export default function ExperimentMetricsSelector({
     }
 
     const datasourceObj = getDatasourceById(datasource);
-    const exposureQuery = getExposureQuery(
-      datasourceObj?.settings,
+    const randomizationUnitUserIdType = getMetricJoinIdentifierType({
+      settings: datasourceObj?.settings,
       exposureQueryId,
-    );
-    const randomizationUnitUserIdType = getMetricJoinIdentifierType(
-      exposureQuery,
       exposureQueryIdentifierType,
       unitIdentifierType,
-    );
+    });
 
     if (!randomizationUnitUserIdType) {
       return false;

@@ -1,14 +1,17 @@
 import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { isResourceAvailableTo } from "shared/util";
 import type { SavedExperimentExposurePopulationStep } from "shared/validators";
+import Callout from "@/ui/Callout";
 import Text from "@/ui/Text";
 import {
   getExperimentSupportedIdTypes,
   resolveExperimentSource,
+  type SavedPopulationExperiment,
 } from "@/components/Populations/sources/experimentSource";
-import type {
-  PopulationSourceContext,
-  PopulationSourceEditor,
+import {
+  hasUnavailableAssignmentQuery,
+  type PopulationSourceContext,
+  type PopulationSourceEditor,
 } from "@/components/Populations/sources/populationSource";
 import ExperimentPopulationFields, {
   EXPERIMENT_MEMBERS_HELP,
@@ -20,6 +23,8 @@ const MESSAGES = {
   experimentHelp: EXPERIMENT_MEMBERS_HELP,
   experimentMissing:
     "This experiment was deleted or you don't have access to it. Choose another experiment.",
+  assignmentQueryUnavailable:
+    "You can't access this experiment's assignment query, or it was deleted. The saved identifier types stay as they are unless you choose another experiment.",
   identifierTypeFix:
     "Choose another experiment or change the identifier types.",
   noPhasesLeft:
@@ -62,12 +67,14 @@ export function useExperimentSource({
   userIdTypes,
   enabled,
   savedDatasourceId,
+  savedExperiment,
   projects,
   onSupportedIdTypesChange,
 }: PopulationSourceContext & {
   step: SavedExperimentExposurePopulationStep;
   onChange: (step: SavedExperimentExposurePopulationStep) => void;
   userIdTypes: string[];
+  savedExperiment: SavedPopulationExperiment | null;
   /** Experiments are only fetched for a Population that uses one. */
   enabled: boolean;
 }): PopulationSourceEditor {
@@ -83,7 +90,11 @@ export function useExperimentSource({
   const selectedExperiment =
     experiments.find((e) => e.id === selectedExperimentId) ?? null;
 
-  const datasources = { savedDatasourceId, getDatasourceById };
+  const datasources = {
+    savedDatasourceId,
+    savedExperiment,
+    getDatasourceById,
+  };
   const datasourceFollowsExperiment = savedDatasourceId === null;
   const getSupportedIdTypes = (experiment: ExperimentInterfaceStringDates) =>
     getExperimentSupportedIdTypes(experiment, datasources);
@@ -123,6 +134,15 @@ export function useExperimentSource({
       ? getDatasourceById(selectedExperiment.datasource)
       : null;
 
+  const state = resolveExperimentSource(step, {
+    experiments: loading
+      ? { status: "loading" }
+      : failed
+        ? { status: "failed" }
+        : { status: "loaded", selected: selectedExperiment },
+    datasources,
+  });
+
   const sourceFields = (
     <>
       <ExperimentPopulationFields
@@ -145,6 +165,9 @@ export function useExperimentSource({
         onRetry={retry}
         onChange={changeStep}
       />
+      {hasUnavailableAssignmentQuery(state.chosen) && (
+        <Callout status="info">{MESSAGES.assignmentQueryUnavailable}</Callout>
+      )}
       {followedDatasource && (
         <Text color="text-mid">Data Source: {followedDatasource.name}</Text>
       )}
@@ -152,14 +175,7 @@ export function useExperimentSource({
   );
 
   return {
-    state: resolveExperimentSource(step, {
-      experiments: loading
-        ? { status: "loading" }
-        : failed
-          ? { status: "failed" }
-          : { status: "loaded", selected: selectedExperiment },
-      datasources,
-    }),
+    state,
     sourceFields,
     conditionFields: null,
   };

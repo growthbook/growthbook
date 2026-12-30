@@ -31,7 +31,11 @@ import {
 } from "shared/util";
 import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
-import { getExposureQuery } from "@/services/datasources";
+import {
+  getSavedExposureQueryId,
+  getUnavailableDefaultQueryId,
+  omitUnavailableDefaultQuery,
+} from "@/services/datasources";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import { useUser } from "@/services/UserContext";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
@@ -123,17 +127,23 @@ export default function ConfigureLegacyReport({
       .filter(isDefined);
   }, [denominatorMetricIds, getMetricById]);
 
+  const unavailableDefaultQueryId = getUnavailableDefaultQueryId(
+    datasource,
+    report.args,
+  );
+  const savedExposureQueryId =
+    unavailableDefaultQueryId ?? report.args.exposureQueryId;
+
   // todo: type this form
   const form = useForm({
     defaultValues: {
       ...report.args,
       differenceType: report.args.differenceType ?? "relative",
-      exposureQueryId:
-        getExposureQuery(
-          datasource?.settings,
-          report.args.exposureQueryId,
-          report.args.userIdType,
-        )?.id || "",
+      exposureQueryId: getSavedExposureQueryId(
+        datasource?.settings,
+        savedExposureQueryId,
+        report.args.userIdType,
+      ),
       attributionModel:
         report.args.attributionModel ||
         orgSettings.attributionModel ||
@@ -218,12 +228,19 @@ export default function ConfigureLegacyReport({
     setExposureQueryId,
     setIdentifierType: setExposureQueryIdentifierType,
     autoRepair: false,
-    keepCurrentSelection: true,
+    savedSelection: {
+      datasource: report.args.datasource,
+      exposureQueryId: savedExposureQueryId,
+    },
   });
 
   const save = form.handleSubmit(async (value) => {
     const args = {
-      ...value,
+      ...omitUnavailableDefaultQuery(
+        value,
+        report.args,
+        unavailableDefaultQueryId,
+      ),
       skipPartialData: !!value.skipPartialData,
     };
 

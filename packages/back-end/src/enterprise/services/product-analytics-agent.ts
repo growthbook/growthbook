@@ -43,6 +43,7 @@ import {
 } from "shared/enterprise";
 import type { ReqContext } from "back-end/types/request";
 import { runProductAnalyticsExploration } from "back-end/src/enterprise/services/product-analytics";
+import { hideUnreadableExplorationQuery } from "back-end/src/enterprise/services/product-analytics-populations";
 import { aiTool } from "back-end/src/enterprise/services/ai";
 import type { ConversationBuffer } from "back-end/src/enterprise/services/conversation-buffer";
 import {
@@ -976,7 +977,7 @@ async function pollExplorationUntilFinished(
     if (!polled) {
       throw new Error("Product analytics exploration not found");
     }
-    latest = polled;
+    latest = await hideUnreadableExplorationQuery(ctx, polled);
   }
   return latest;
 }

@@ -52,6 +52,8 @@ export const DashboardSnapshotContext = React.createContext<{
   refreshError?: string; // Error from hitting the backend to start refreshing snapshots
   snapshotError?: string; // Error from the resulting snapshots after the refresh request succeeded
   allQueries: Queries;
+  // A query the user can't read has no id to view
+  viewableQueryIds: string[];
   // A block points at an exploration that is gone (past retention), so the
   // dashboard needs Update even with no queries to show
   hasMissingExplorations: boolean;
@@ -65,6 +67,7 @@ export const DashboardSnapshotContext = React.createContext<{
   savedQueriesMap: new Map(),
   metricAnalysesMap: new Map(),
   allQueries: [],
+  viewableQueryIds: [],
   hasMissingExplorations: false,
   mutateSnapshot: async () => {},
   mutateSnapshotsMap: async () => {},
@@ -133,6 +136,7 @@ export default function DashboardSnapshotProvider({
     status,
     snapshotsMap,
     allQueries,
+    viewableQueryIds,
     snapshotError,
     hasMissingExplorations,
   } = useMemo(() => {
@@ -168,6 +172,7 @@ export default function DashboardSnapshotProvider({
       .concat(
         allExplorations.flatMap((exploration) => exploration.queries || []),
       );
+    const viewableQueryIds = allQueries.map((q) => q.query).filter(Boolean);
     const snapshotError: string | undefined =
       (allSnapshots.find((snapshot) => snapshot.error)?.error ||
         allMetricAnalyses.find((metricAnalysis) => metricAnalysis.error)
@@ -193,6 +198,7 @@ export default function DashboardSnapshotProvider({
       status,
       snapshotsMap,
       allQueries,
+      viewableQueryIds,
       snapshotError,
       hasMissingExplorations,
     };
@@ -295,6 +301,7 @@ export default function DashboardSnapshotProvider({
         refreshError,
         snapshotError,
         allQueries,
+        viewableQueryIds,
         hasMissingExplorations,
         mutateSnapshot: mutateDefaultSnapshot,
         mutateSnapshotsMap: mutateAllSnapshots,

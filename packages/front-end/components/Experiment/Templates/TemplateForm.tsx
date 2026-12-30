@@ -256,7 +256,14 @@ const TemplateForm: FC<Props> = ({
     <ExperimentRefNewFields
       step={step}
       source="experiment"
-      keepAssignmentSelection={!isNewTemplate && !duplicate}
+      savedAssignmentSelection={
+        !isNewTemplate && !duplicate
+          ? {
+              datasource: initialValue?.datasource,
+              exposureQueryId: initialValue?.exposureQueryId,
+            }
+          : null
+      }
       assignmentQueryCopySource={assignmentQueryCopySource}
       project={form.watch("project")}
       environments={envs}
