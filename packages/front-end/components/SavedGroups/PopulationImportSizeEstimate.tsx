@@ -88,9 +88,12 @@ export default function PopulationImportSizeEstimate(sized: SizedImport) {
     sized.dateRange,
   ]);
   return (
-    <Box role="status">
-      <SizeOfImport key={sizeQueryKey} {...sized} />
-    </Box>
+    <Flex direction="column" gap="1">
+      <Text weight="semibold">Estimated Population size</Text>
+      <Box role="status">
+        <SizeOfImport key={sizeQueryKey} {...sized} />
+      </Box>
+    </Flex>
   );
 }
 
