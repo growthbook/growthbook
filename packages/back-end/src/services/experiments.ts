@@ -3873,10 +3873,13 @@ async function getSnapshotAnalyses(
   const factTableMap = await getFactTableMap(context);
   const metricGroups = await context.models.metricGroups.getAll();
 
-  // get queryMap for all snapshots
-  const queryMap = await getQueryMap(
-    context,
-    params.map((p) => p.snapshot.queries).flat(),
+  const queryMaps = await promiseAllChunks(
+    params.map(
+      ({ snapshot }) =>
+        () =>
+          getQueryMap(context, snapshot.queries),
+    ),
+    10,
   );
 
   const createAnalysisPromises: (() => Promise<void>)[] = [];
@@ -3927,7 +3930,7 @@ async function getSnapshotAnalyses(
     );
 
     const mdat = getMetricsAndQueryDataForStatsEngine(
-      queryMap,
+      queryMaps[i],
       expandedMetricMap,
       snapshot.settings,
     );

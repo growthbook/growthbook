@@ -10,13 +10,18 @@ import {
   ExperimentInterface,
 } from "shared/types/experiment";
 import { ExperimentMetricInterface } from "shared/experiments";
-import { analyzeExperimentResults } from "back-end/src/services/stats";
+import {
+  analyzeExperimentResults,
+  getMetricsAndQueryDataForStatsEngine,
+  runSnapshotAnalyses,
+} from "back-end/src/services/stats";
 import {
   addOrUpdateSnapshotAnalysis,
   addOrUpdateSnapshotMultipleAnalysis,
 } from "back-end/src/models/ExperimentSnapshotModel";
 import { getQueryMap } from "back-end/src/queryRunners/QueryExecutor";
 import {
+  createSnapshotAnalyses,
   createSnapshotAnalysesBatched,
   createSnapshotAnalysis,
   toSnapshotApiInterface,
@@ -41,6 +46,11 @@ jest.mock("back-end/src/queryRunners/QueryRunner", () => ({
 
 jest.mock("back-end/src/queryRunners/QueryExecutor", () => ({
   getQueryMap: jest.fn(),
+}));
+
+jest.mock("back-end/src/models/FactTableModel", () => ({
+  ...jest.requireActual("back-end/src/models/FactTableModel"),
+  getFactTableMap: jest.fn().mockResolvedValue(new Map()),
 }));
 
 jest.mock("back-end/src/models/ExperimentSnapshotModel", () => ({
@@ -1014,5 +1024,52 @@ describe("createSnapshotAnalysis", () => {
     ]);
     expect(queryData.get("met_1")).toBe(parentQuery);
     expect(queryData.get("unitdim:dim_country:met_1")).toBe(unitQuery);
+  });
+});
+
+describe("createSnapshotAnalyses", () => {
+  it("analyzes each snapshot with its own rows when query names repeat", async () => {
+    jest.clearAllMocks();
+    (getQueryMap as jest.Mock).mockImplementation(
+      async (_context, pointers: ExperimentSnapshotInterface["queries"]) =>
+        new Map(pointers.map(({ name, query }) => [name, { id: query }])),
+    );
+    (getMetricsAndQueryDataForStatsEngine as jest.Mock).mockImplementation(
+      (queryMap: Map<string, { id: string }>) => ({
+        queryResults: Array.from(queryMap.values(), ({ id }) => id),
+        metricSettings: {},
+        unknownVariations: [],
+      }),
+    );
+
+    await createSnapshotAnalyses(
+      ["a", "b"].map((key) => ({
+        experiment: { ...makeExperiment(), id: `exp_${key}` },
+        snapshot: {
+          ...makeSnapshot(),
+          id: `snp_${key}`,
+          queries: [
+            { name: "group_0", query: `qry_${key}`, status: "succeeded" },
+          ],
+        },
+        metricMap: new Map(),
+        analysisSettings: makeAnalysisSettings({ differenceType: "scaled" }),
+      })),
+      {
+        org: { id: "org_1" },
+        models: { metricGroups: { getAll: async () => [] } },
+      } as never,
+    );
+
+    expect(runSnapshotAnalyses).toHaveBeenCalledWith([
+      expect.objectContaining({
+        id: "0_exp_a_snp_a",
+        queryResults: ["qry_a"],
+      }),
+      expect.objectContaining({
+        id: "1_exp_b_snp_b",
+        queryResults: ["qry_b"],
+      }),
+    ]);
   });
 });
