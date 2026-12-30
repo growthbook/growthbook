@@ -523,6 +523,16 @@ function getScheduledEndStatusData(
     end.collected !== null
       ? ` ${end.collected.toLocaleString()} collected so far.`
       : "";
+
+  if (end.unreachable) {
+    if (scheduledDaysLeft === null) return undefined;
+    return {
+      status: "days-left",
+      daysLeft: scheduledDaysLeft,
+      scheduleWarning: "unlikely-to-reach-target",
+      tooltip: `At recent traffic levels this experiment is not expected to reach ${target}.`,
+    };
+  }
   if (end.estimatedDaysRemaining === null) return undefined;
   const needs = `about ${pluralize(Math.max(1, end.estimatedDaysRemaining), "more day")}`;
 
