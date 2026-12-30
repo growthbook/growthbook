@@ -18,6 +18,19 @@ function claimWrite(experimentId: string): () => boolean {
   return () => latestWrite.get(experimentId) === sequence;
 }
 
+// One write at a time per experiment, so the server applies them in the order they were made.
+const lastWrite = new Map<string, Promise<unknown>>();
+function inWriteOrder<T>(
+  experimentId: string,
+  write: () => Promise<T>,
+): Promise<T> {
+  const result = (lastWrite.get(experimentId) ?? Promise.resolve())
+    .catch(() => undefined)
+    .then(write);
+  lastWrite.set(experimentId, result);
+  return result;
+}
+
 export default function usePowerCalculation(
   experimentId: string,
   { enabled = true }: { enabled?: boolean } = {},
@@ -38,10 +51,12 @@ export default function usePowerCalculation(
   const send = useCallback(
     async (path: string, method: "POST" | "PUT", body?: unknown) => {
       const isLatest = claimWrite(experimentId);
-      const res = await apiCall<PowerCalculationResponse>(path, {
-        method,
-        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-      });
+      const res = await inWriteOrder(experimentId, () =>
+        apiCall<PowerCalculationResponse>(path, {
+          method,
+          ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        }),
+      );
       if (isLatest()) await mutate(res, { revalidate: false });
       return res;
     },
@@ -78,9 +93,11 @@ export default function usePowerCalculation(
     async ({ clearTargetMDEs }: { clearTargetMDEs: boolean }) => {
       if (!id) return;
       const isLatest = claimWrite(experimentId);
-      await apiCall(
-        `/power-calculation/${id}${clearTargetMDEs ? "?clearTargetMDEs=true" : ""}`,
-        { method: "DELETE" },
+      await inWriteOrder(experimentId, () =>
+        apiCall(
+          `/power-calculation/${id}${clearTargetMDEs ? "?clearTargetMDEs=true" : ""}`,
+          { method: "DELETE" },
+        ),
       );
       if (isLatest()) await mutate();
     },
