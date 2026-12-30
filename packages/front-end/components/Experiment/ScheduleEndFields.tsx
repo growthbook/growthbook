@@ -1,3 +1,4 @@
+import { ReactNode } from "react";
 import { Flex } from "@radix-ui/themes";
 import DatePicker from "@/components/DatePicker";
 import Field from "@/components/Forms/Field";
@@ -106,7 +107,7 @@ export default function ScheduleEndFields({
   identifierType: string | null;
   offerSampleSize: boolean;
   offerPowered: boolean;
-  poweredDisabledReason: string | null;
+  poweredDisabledReason: ReactNode;
 }) {
   const options = END_OPTIONS.filter(
     (o) =>
@@ -115,9 +116,11 @@ export default function ScheduleEndFields({
   );
   const endNote =
     notes.end ??
-    (offerPowered && poweredDisabledReason
-      ? `"When fully powered" is unavailable. ${poweredDisabledReason}`
-      : undefined);
+    (offerPowered && poweredDisabledReason ? (
+      <>
+        &quot;When fully powered&quot; is unavailable. {poweredDisabledReason}
+      </>
+    ) : undefined);
 
   return (
     <>

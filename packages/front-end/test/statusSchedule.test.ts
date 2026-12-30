@@ -505,6 +505,22 @@ describe("a data-driven end", () => {
     ).toBe("Reached. Ends after the min run time, Dec 4");
   });
 
+  it("shows the max run time of a staged edit, which has no stop date yet", () => {
+    expect(
+      dataDrivenEnd(
+        {
+          ...runningSince,
+          statusUpdateSchedule: {
+            endCondition: { type: "sample-size", units: 123600 },
+            minRuntime: { value: 14, unit: "days" as const },
+            maxRuntime: { value: 28, unit: "days" as const },
+          },
+        },
+        now,
+      )?.limits,
+    ).toBe("Runs until at least Dec 4 and no later than Dec 18.");
+  });
+
   it("judges the measurement against the target the schedule has now", () => {
     expect(
       dataDrivenEnd(

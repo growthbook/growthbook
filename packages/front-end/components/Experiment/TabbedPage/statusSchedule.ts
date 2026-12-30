@@ -320,7 +320,11 @@ export const dataDrivenEnd = (
   const minEnd = minRuntime
     ? resolveScheduleStopAfter(getValidDate(phaseStart), minRuntime)
     : null;
-  const maxEnd = schedule.stopAt ? new Date(schedule.stopAt) : null;
+  const maxEnd = maxRuntime
+    ? resolveScheduleStopAfter(getValidDate(phaseStart), maxRuntime)
+    : schedule.stopAt
+      ? new Date(schedule.stopAt)
+      : null;
   const limits = [
     minEnd ? `until at least ${shortDay(minEnd)}` : null,
     maxEnd ? `no later than ${shortDay(maxEnd)}` : null,

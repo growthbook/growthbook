@@ -274,20 +274,23 @@ describe("checkPowerCalculationInputs", () => {
       expect(message).not.toMatch(/Conversion/);
     });
 
-    it("reports a measured conversion rate of zero as out of range, not as no data", () => {
+    it("says what a measured zero means and what to do, apart from no data", () => {
+      const withMeasured = (metrics: Record<string, object>) =>
+        description(settings({ measured: { usersPerWeek: 10000, metrics } }));
       expect(
-        description(
-          settings({
-            measured: {
-              usersPerWeek: 10000,
-              metrics: {
-                met_rev: { mean: 10, standardDeviation: 20 },
-                met_conv: { conversionRate: 0 },
-              },
-            },
-          }),
-        ),
-      ).toBe('"Conversion": conversion rate must be between 0% and 100%.');
+        withMeasured({
+          met_rev: { mean: 10, standardDeviation: 20 },
+          met_conv: { conversionRate: 0 },
+        }),
+      ).toBe(
+        '"Conversion" had no conversions in this population, so power can\'t be calculated. Check the population, set its conversion rate in Edit inputs, or remove it from the goal metrics.',
+      );
+      expect(
+        withMeasured({
+          met_rev: { mean: 10, standardDeviation: 0 },
+          met_conv: { conversionRate: 0.1 },
+        }),
+      ).toMatch(/^"Revenue" has the same value for every user/);
     });
 
     it("names the field when a metric has data but one value is out of range", () => {
