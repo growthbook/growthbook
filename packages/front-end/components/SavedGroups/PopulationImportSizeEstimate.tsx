@@ -158,7 +158,7 @@ function EstimatedSize({
 }) {
   return (
     <>
-      <Flex direction="column">
+      <Flex direction="column" gap="1">
         <Text>About {formatMembers(estimate.members)}</Text>
         <Text size="sm" color="text-low">
           Calculated{" "}
@@ -268,7 +268,7 @@ function SizeInStandInDateRange({
     );
   }
   return (
-    <Flex direction="column">
+    <Flex direction="column" gap="1">
       <Text>About {formatMembers(estimate.members)} in the last 30 days</Text>
       <Text size="sm" color="text-low">
         <Link onClick={onCalculate} disabled={disabled}>
