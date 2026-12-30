@@ -225,11 +225,11 @@ class Bandits(ABC):
         if inverse:
             # counts for number of times each variation was the smallest
             unique_0, counts_0 = np.unique(
-                sorted_indices[:, 1][:, np.newaxis], return_counts=True
+                sorted_indices[:, 0][:, np.newaxis], return_counts=True
             )
             # counts for number of times each variation was the second smallest
             unique_1, counts_1 = np.unique(
-                sorted_indices[:, 2][:, np.newaxis], return_counts=True
+                sorted_indices[:, 1][:, np.newaxis], return_counts=True
             )
         else:
             # counts for number of times each variation was the largest
