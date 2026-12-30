@@ -4,7 +4,7 @@ import {
 } from "shared/experiments";
 import { FactTableInterface } from "shared/types/fact-table";
 import type { SQLVars, SqlDialect } from "shared/types/sql";
-import { compileSqlTemplate } from "back-end/src/util/sql";
+import { compileSqlTemplate, toSingleLine } from "back-end/src/util/sql";
 
 /** Fact Table CTE for segments based on fact tables */
 export function getFactSegmentCTE(
@@ -67,8 +67,7 @@ export function getFactSegmentCTE(
     });
   }
 
-  const baseSql = `-- Fact Table (${factTable.name})
-    SELECT
+  const baseSql = `SELECT
       ${userIdCol} as ${baseIdType},
       ${timestampDateTimeColumn} as date
     FROM(
@@ -77,5 +76,9 @@ export function getFactSegmentCTE(
       ${join}
       ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
   `;
-  return sqlVars ? compileSqlTemplate(baseSql, sqlVars, dialect) : baseSql;
+  const compiledSql = sqlVars
+    ? compileSqlTemplate(baseSql, sqlVars, dialect)
+    : baseSql;
+  return `-- Fact Table (${toSingleLine(factTable.name)})
+    ${compiledSql}`;
 }

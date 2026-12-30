@@ -4,6 +4,7 @@ import { SQLVars, SqlDialect } from "shared/types/sql";
 import { FactTableColumnType, JSONColumnFields } from "shared/types/fact-table";
 import {
   assertSafeReadOnlySQL,
+  escapeTemplateSyntax,
   format,
   getSqlStringRules,
   MAX_USER_SQL_LENGTH,
@@ -261,6 +262,15 @@ function compileParsedSqlTemplate(
     }
     throw new Error(`Error compiling SQL template: ${e.message}`);
   }
+}
+
+// Names from config.yml and older metrics can be missing or numeric.
+export function toSingleLine(name: unknown): string {
+  return String(name ?? "").replace(/[\r\n\u2028\u2029]+/g, " ");
+}
+
+export function toTemplateCommentText(name: unknown): string {
+  return escapeTemplateSyntax(toSingleLine(name));
 }
 
 // Compiling compiled SQL again would run template syntax in its substituted values.

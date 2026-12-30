@@ -305,7 +305,7 @@ export function getBanditStatisticsFactMetricCTE(
           const imputedMissingVariance = (pooledCol: string) =>
             `MAX(vps.${pooledCol}) * ${missingPeriodWeightSqSum}`;
           return `
-      , ${dialect.castToString(`'${data.id}'`)} as ${alias}id
+      , ${dialect.castToString(`'${dialect.escapeStringLiteral(data.id)}'`)} as ${alias}id
       , ${imputedMainMean} * SUM(bps.users) AS ${alias}main_sum
       , SUM(bps.users) * ((SUM(
         ${dialect.ifElse(

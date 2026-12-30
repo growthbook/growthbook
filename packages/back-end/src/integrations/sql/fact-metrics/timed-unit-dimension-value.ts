@@ -10,6 +10,7 @@ import {
 import type { DimensionInterface } from "shared/types/dimension";
 import type { UserDimension } from "shared/types/integrations";
 import type { SqlDialect } from "shared/types/sql";
+import { toSingleLine } from "back-end/src/util/sql";
 import { getDimensionCol } from "back-end/src/integrations/sql/columns/dimension-col";
 import { DIMENSION_MATCHED_COLUMN } from "back-end/src/integrations/sql/ctes/dimension-cte";
 import { getDimensionValuePerUnit } from "back-end/src/integrations/sql/fact-metrics/dimension-value-per-unit";
@@ -164,7 +165,7 @@ export function getUnitDimensionChain(
           (alias) => `u.${alias}`,
         );
         return `, ${i === dimensions.length - 1 ? cteName : `${stepPrefix}${i + 1}`} AS (
-      -- Resolve ${d.dimension.name}${timed ? " against each unit's first exposure" : ""}
+      -- Resolve ${toSingleLine(d.dimension.name)}${timed ? " against each unit's first exposure" : ""}
       SELECT
         ${carried.join("\n        , ")}
         , ${

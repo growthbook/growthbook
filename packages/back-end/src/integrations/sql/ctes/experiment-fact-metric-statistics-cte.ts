@@ -11,6 +11,7 @@ import type {
 import type { FactTableInterface } from "shared/types/fact-table";
 import type { SqlDialect } from "shared/types/sql";
 import { N_STAR_VALUES } from "back-end/src/services/experimentQueries/constants";
+import { toSingleLine } from "back-end/src/util/sql";
 
 import { getQuantileGridColumns } from "back-end/src/integrations/sql/columns/quantile-grid-columns";
 import {
@@ -150,10 +151,10 @@ export function getExperimentFactMetricStatisticsCTE(
             // A funnel emits its own set of statistics
             if (isFactFunnelMetric(data.metric)) {
               return `
-           , ${dialect.castToString(`'${data.id}'`)} as ${data.alias}_id
+           , ${dialect.castToString(`'${dialect.escapeStringLiteral(data.id)}'`)} as ${data.alias}_id
             ${data.metric.funnelSettings.steps
               .map(
-                (step, stepIndex) => `-- ${step.name}
+                (step, stepIndex) => `-- ${toSingleLine(step.name)}
             , SUM(COALESCE(m.${funnelStepValueColumn(data.alias, stepIndex)}, 0)) AS ${funnelStepSumColumn(data.alias, stepIndex)}`,
               )
               .join("\n            ")}
@@ -216,7 +217,7 @@ export function getExperimentFactMetricStatisticsCTE(
                   )
                   .join("");
             return `
-           , ${dialect.castToString(`'${data.id}'`)} as ${data.alias}_id${compoundComponentUnits}
+           , ${dialect.castToString(`'${dialect.escapeStringLiteral(data.id)}'`)} as ${data.alias}_id${compoundComponentUnits}
             ${
               data.computeUncappedMetric
                 ? `

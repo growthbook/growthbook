@@ -16,7 +16,7 @@ import { DimensionInterface } from "shared/types/dimension";
 import { Dimension, UserDimension } from "shared/types/integrations";
 import { SegmentInterface } from "shared/types/segment";
 import { SqlDialect } from "shared/types/sql";
-import { getRowFilterSQL } from "shared/experiments";
+import { getAutoSliceMetrics, getRowFilterSQL } from "shared/experiments";
 import { buildUnitsQuerySettingsFromSnapshot } from "shared/util";
 import {
   bigQueryDialect,
@@ -41,6 +41,7 @@ import { addCaseWhenTimeFilter } from "back-end/src/integrations/sql/clauses/add
 import { getAggregateMetricColumnLegacyMetrics } from "back-end/src/integrations/sql/columns/aggregate-metric-column-legacy-metrics";
 import { getMaxHoursToConvert } from "back-end/src/integrations/sql/dates/max-hours-to-convert";
 import { getFactMetricCTE } from "back-end/src/integrations/sql/ctes/fact-metric-cte";
+import { getMetricCTE } from "back-end/src/integrations/sql/ctes/metric-cte";
 import { getExperimentFactMetricsQuery } from "back-end/src/integrations/sql/queries/experiment-fact-metrics-query";
 import {
   MAX_ROWS_CLUSTER_UNITS_QUERY,
@@ -917,6 +918,213 @@ describe("bigquery integration", () => {
     });
 
     expect(result).toContain("WHERE region = 'north-america'");
+  });
+
+  describe("auto slices in metric queries", () => {
+    const sliceValues = [
+      "US",
+      "{{startDate}}",
+      "{{eventName}}",
+      "it's {{{valueColumn}}}",
+      String.raw`C:\{{name}} \\{{name}}`,
+      "two\nlines {{! note }}",
+      "two\u2028parts {{}}",
+    ];
+    const column = {
+      column: "country",
+      name: "country",
+      description: "",
+      datatype: "string" as const,
+      numberFormat: "" as const,
+      deleted: false,
+      dateCreated: new Date(0),
+      dateUpdated: new Date(0),
+      isAutoSliceColumn: true,
+      autoSlices: sliceValues,
+    };
+    const factTable = factTableFactory.build({
+      sql: "SELECT * FROM events WHERE day >= '{{startDate}}'",
+      columns: [
+        column,
+        {
+          ...column,
+          column: "is_late",
+          isAutoSliceColumn: false,
+          autoSlices: [],
+          isVirtual: true,
+          sql: "day > '{{endDate}}'",
+        },
+      ],
+      filters: [
+        {
+          id: "flt_1",
+          name: "Recent",
+          description: "",
+          value: "saved_day >= '{{startDate}}'",
+          dateCreated: new Date(0),
+          dateUpdated: new Date(0),
+        },
+      ],
+    });
+    const sliceMetrics = getAutoSliceMetrics({
+      metric: factMetricFactory.build({
+        metricAutoSlices: ["country"],
+        numerator: {
+          factTableId: factTable.id,
+          column: "value",
+          aggregation: "sum",
+          rowFilters: [
+            { operator: "=", column: "typed_day", values: ["{{startDate}}"] },
+            { operator: "saved_filter", values: ["flt_1"] },
+            { operator: "sql_expr", values: ["expr_day >= '{{startDate}}'"] },
+            { operator: "=", column: "is_late", values: ["yes"] },
+          ],
+        },
+      }),
+      factTable,
+    });
+    const dates = {
+      baseIdType: "user_id",
+      idJoinMap: {},
+      startDate: new Date("2023-01-01"),
+      endDate: new Date("2023-01-31"),
+    };
+    const builders = {
+      getFactMetricCTE: (dialect: SqlDialect, index: number) =>
+        getFactMetricCTE(dialect, {
+          ...dates,
+          factTable,
+          metricsWithIndices: [{ metric: sliceMetrics[index], index: 0 }],
+          addFiltersToWhere: true,
+        }),
+      getMetricCTE: (dialect: SqlDialect, index: number) =>
+        getMetricCTE(dialect, {
+          ...dates,
+          metric: sliceMetrics[index],
+          factTableMap: new Map([[factTable.id, factTable]]),
+        }),
+    };
+    const dialects = {
+      postgres: postgresDialect,
+      snowflake: snowflakeDialect,
+      bigquery: bigQueryDialect,
+    };
+
+    it.each([
+      ["experiment", undefined],
+      [
+        "bandit",
+        {
+          reweight: true,
+          decisionMetric: "",
+          seed: 1,
+          currentWeights: [0.5, 0.5],
+          historicalWeights: [
+            { date: dates.startDate, weights: [0.5, 0.5], totalUsers: 0 },
+          ],
+        },
+      ],
+    ])("quotes the slice metric id in the %s query", (_, banditSettings) => {
+      const settings = {
+        manual: false,
+        dimensions: [],
+        metricSettings: [],
+        goalMetrics: [],
+        secondaryMetrics: [],
+        guardrailMetrics: [],
+        activationMetric: null,
+        defaultMetricPriorSettings: {
+          override: false,
+          proper: false,
+          mean: 0,
+          stddev: 0,
+        },
+        regressionAdjustmentEnabled: false,
+        attributionModel: "firstExposure" as const,
+        experimentId: "",
+        queryFilter: "",
+        segment: "",
+        skipPartialData: false,
+        datasourceId: "",
+        exposureQueryId: "",
+        startDate: dates.startDate,
+        endDate: dates.endDate,
+        variations: [
+          { id: "0", weight: 0.5 },
+          { id: "1", weight: 0.5 },
+        ],
+        banditSettings,
+      };
+      // @ts-expect-error -- context not needed for test
+      const integration = new BigQuery("", {
+        type: "bigquery",
+        settings: { queries: { exposure: [] } },
+      });
+      const metric =
+        sliceMetrics[sliceValues.indexOf("it's {{{valueColumn}}}")];
+      const sql = getExperimentFactMetricsQuery(
+        bigQueryDialect,
+        integration.datasource,
+        {
+          settings,
+          unitsSource: "exposureQuery",
+          unitsSettings: buildUnitsQuerySettingsFromSnapshot(settings, {
+            query: "SELECT * FROM exposures",
+            identifierType: "user_id",
+          }),
+          activationMetric: null,
+          dimensions: [],
+          segment: null,
+          metrics: [metric],
+          factTableMap: new Map([[factTable.id, factTable]]),
+        },
+      );
+      expect(sql).toContain(
+        `'${bigQueryDialect.escapeStringLiteral(metric.id)}'`,
+      );
+    });
+
+    describe.each(
+      (Object.keys(builders) as (keyof typeof builders)[]).flatMap((builder) =>
+        (Object.keys(dialects) as (keyof typeof dialects)[]).map(
+          (dialect) => [builder, dialect] as const,
+        ),
+      ),
+    )("%s on %s", (builder, dialectName) => {
+      const dialect = dialects[dialectName];
+      const literal = (value: string) =>
+        `'${dialect.escapeStringLiteral(value)}'`;
+
+      it.each(sliceValues.map((value, i) => [value, i] as const).slice(1))(
+        "compares the column to %j as written",
+        (value, i) => {
+          const sql = builders[builder](dialect, i);
+          expect(sql).toContain(`(country = ${literal(value)})`);
+          expect(sql).toContain(
+            `(country: ${value.replace(/[\n\u2028]/, " ")})`,
+          );
+        },
+      );
+
+      it("excludes every value as written from Other", () => {
+        expect(builders[builder](dialect, sliceValues.length)).toContain(
+          `(country NOT IN (\n  ${sliceValues.map(literal).join(",\n  ")}\n))`,
+        );
+      });
+
+      it("still compiles templates written in the metric's filters", () => {
+        const sql = builders[builder](
+          dialect,
+          sliceValues.indexOf("{{startDate}}"),
+        );
+        expect(sql).toContain("(country = '{{startDate}}')");
+        expect(sql).toContain("day >= '2023-01-01 00:00:00'");
+        expect(sql).toContain("(typed_day = '2023-01-01 00:00:00')");
+        expect(sql).toContain("(saved_day >= '2023-01-01 00:00:00')");
+        expect(sql).toContain("(expr_day >= '2023-01-01 00:00:00')");
+        expect(sql).toContain("day > '2023-01-31 00:00:00'");
+      });
+    });
   });
 
   describe("JSON fields in metric row filters", () => {

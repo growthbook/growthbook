@@ -14,7 +14,10 @@ import type {
   FactMetricInterface,
   FactTableInterface,
 } from "shared/types/fact-table";
-import { compileSqlTemplate } from "back-end/src/util/sql";
+import {
+  compileSqlTemplate,
+  toTemplateCommentText,
+} from "back-end/src/util/sql";
 
 import { getFactMetricColumn } from "back-end/src/integrations/sql/columns/fact-metric-column";
 import { funnelStepTimestampColumn } from "back-end/src/integrations/sql/fact-metrics/funnel-columns";
@@ -115,6 +118,7 @@ export function getFactMetricCTE(
   metricsWithIndices.forEach((metricWithIndex) => {
     const m = metricWithIndex.metric;
     const index = metricWithIndex.index;
+    const metricName = toTemplateCommentText(m.name);
 
     if (isFactFunnelMetric(m)) {
       // A funnel has no value column. Each step instead projects the row's
@@ -146,7 +150,7 @@ export function getFactMetricCTE(
           ? `CASE WHEN (${filters.join("\n AND ")}) THEN ${timestampDateTimeColumn} ELSE NULL END`
           : timestampDateTimeColumn;
 
-        metricCols.push(`-- ${m.name} (step ${stepIndex + 1}: ${step.name})
+        metricCols.push(`-- ${metricName} (step ${stepIndex + 1}: ${toTemplateCommentText(step.name)})
         ${column} AS ${funnelStepTimestampColumn(`m${index}`, stepIndex)}`);
 
         allMetricFilters.push(filters);
@@ -182,7 +186,7 @@ export function getFactMetricCTE(
           ? `CASE WHEN (${filters.join("\n AND ")}) THEN 1 ELSE 0 END`
           : "1";
 
-        metricCols.push(`-- ${m.name} (component ${componentIndex + 1})
+        metricCols.push(`-- ${metricName} (component ${componentIndex + 1})
         ${column} AS ${compoundComponentColumn(`m${index}`, componentIndex)}`);
 
         allMetricFilters.push(filters);
@@ -219,7 +223,7 @@ export function getFactMetricCTE(
           ? `CASE WHEN (${filters.join("\n AND ")}) THEN ${value} ELSE NULL END`
           : value;
 
-      metricCols.push(`-- ${m.name}
+      metricCols.push(`-- ${metricName}
         ${column} as m${index}_value`);
 
       // For 'kll merge' metrics, also project the paired event-count
@@ -239,7 +243,7 @@ export function getFactMetricCTE(
           filters.length > 0
             ? `CASE WHEN (${filters.join("\n AND ")}) THEN m.${nEventsSourceCol} ELSE NULL END`
             : `m.${nEventsSourceCol}`;
-        metricCols.push(`-- ${m.name} (paired n_events for kll merge)
+        metricCols.push(`-- ${metricName} (paired n_events for kll merge)
         ${nEventsCol} as m${index}_n_events`);
       }
 
@@ -277,7 +281,7 @@ export function getFactMetricCTE(
         filters.length > 0
           ? `CASE WHEN (${filters.join(" AND ")}) THEN ${value} ELSE NULL END`
           : value;
-      metricCols.push(`-- ${m.name} (denominator)
+      metricCols.push(`-- ${metricName} (denominator)
         ${column} as m${index}_denominator`);
 
       allMetricFilters.push(filters);
@@ -292,7 +296,7 @@ export function getFactMetricCTE(
   }
 
   return compileSqlTemplate(
-    `-- Fact Table (${factTable.name})
+    `-- Fact Table (${toTemplateCommentText(factTable.name)})
       SELECT
         ${castIdToString ? dialect.castToString(userIdCol) : userIdCol} as ${baseIdType},
         ${timestampDateTimeColumn} as timestamp,

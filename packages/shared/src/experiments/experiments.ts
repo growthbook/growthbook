@@ -70,7 +70,11 @@ import {
   TemplateVariables,
 } from "shared/types/sql";
 import { stringToBoolean } from "../util";
-import { DEFAULT_IDENTIFIER_QUOTE, replaceSqlIdentifiers } from "../sql";
+import {
+  DEFAULT_IDENTIFIER_QUOTE,
+  replaceSqlIdentifiers,
+  toTemplateStringLiteral,
+} from "../sql";
 import {
   getCappingTailState,
   isCappableFactMetric,
@@ -516,8 +520,8 @@ export function getColumnRefWhereClause({
             sliceColumn.autoSlices &&
             sliceColumn.autoSlices.length > 0
           ) {
-            const escapedValues = sliceColumn.autoSlices.map(
-              (v: string) => "'" + escapeStringLiteral(v) + "'",
+            const escapedValues = sliceColumn.autoSlices.map((v) =>
+              toTemplateStringLiteral(v, { escapeStringLiteral }),
             );
             where.add(
               `(${columnExpr} NOT IN (\n  ${escapedValues.join(",\n  ")}\n))`,
@@ -532,7 +536,7 @@ export function getColumnRefWhereClause({
           }
 
           where.add(
-            `(${columnExpr} = '${escapeStringLiteral(sliceLevel.levels[0])}')`,
+            `(${columnExpr} = ${toTemplateStringLiteral(sliceLevel.levels[0], { escapeStringLiteral })})`,
           );
         }
       }

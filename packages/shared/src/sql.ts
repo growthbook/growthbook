@@ -93,9 +93,9 @@ export function createGlobMatchFn({
   escapeWildcards = defaultEscapeWildcards,
   emitEscapeClause,
 }: LikeMatchOptions): GlobMatchFn {
-  return (columnExpr, glob) => {
-    const pattern = escapeStringLiteral(
-      globToLikePattern(glob, escapeWildcards),
+  return (columnExpr, glob, escapePattern = (pattern) => pattern) => {
+    const pattern = escapePattern(
+      escapeStringLiteral(globToLikePattern(glob, escapeWildcards)),
     );
     const escapeClause = emitEscapeClause
       ? ` ESCAPE '${escapeStringLiteral("\\")}'`
@@ -113,6 +113,23 @@ export function createLikeMatchFns(options: LikeMatchOptions): {
     stringMatch: createLikeStringMatchFn(options),
     globMatch: createGlobMatchFn(options),
   };
+}
+
+// Consume trailing `}` characters so the added `}}` is not read as `}}}`.
+export function escapeTemplateSyntax(text: string): string {
+  return text.replace(
+    /(\\?)(\{{2,}\}*)/g,
+    (_, backslash: string, braces: string) =>
+      // Handlebars drops one of two or more backslashes before `{{`.
+      `${backslash}${backslash && "\\"}{{lowercase "${braces}"}}`,
+  );
+}
+
+export function toTemplateStringLiteral(
+  value: string,
+  dialect: Pick<SqlDialect, "escapeStringLiteral">,
+): string {
+  return `'${escapeTemplateSyntax(dialect.escapeStringLiteral(value))}'`;
 }
 
 // Wraps a SQL identifier (column, alias) in the dialect's quote character,

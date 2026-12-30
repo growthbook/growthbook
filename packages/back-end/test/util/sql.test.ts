@@ -1,4 +1,4 @@
-import { format } from "shared/sql";
+import { escapeTemplateSyntax, format } from "shared/sql";
 import { FactTableColumnType } from "shared/types/fact-table";
 import { baseDialect } from "shared/dialects";
 import {
@@ -12,6 +12,7 @@ import {
   columnNamesMatch,
   mergeJsonFields,
   getHost,
+  toSingleLine,
 } from "back-end/src/util/sql";
 
 describe("backend", () => {
@@ -284,6 +285,40 @@ describe("backend", () => {
           },
         ),
       ).toEqual(`SELECT * WHERE region = 'foo\\\\''; DROP TABLE users; --'`);
+    });
+  });
+
+  describe("escapeTemplateSyntax", () => {
+    it.each([
+      "{{eventName}}",
+      "{{{valueColumn}}}",
+      "{{{{raw}}}}",
+      "{{! note }}",
+      "{{#if a}}",
+      "{{",
+      "{{}",
+      "{{}}",
+      "{ {",
+      String.raw`\{{a}} \\{{a}} \\\{{a}}`,
+      `"{{a}}" '{{b}}'`,
+    ])("makes a template print %s unchanged", (text) => {
+      expect(
+        compileSqlTemplate(
+          `'${escapeTemplateSyntax(text)}' {{startYear}} '${escapeTemplateSyntax(text)}'`,
+          { startDate: new Date("2023-01-01") },
+        ),
+      ).toEqual(`'${text}' 2023 '${text}'`);
+    });
+  });
+
+  describe("toSingleLine", () => {
+    it.each([
+      ["two\r\nlines", "two lines"],
+      [2026, "2026"],
+      [null, ""],
+      [undefined, ""],
+    ])("prints the name %j as %j", (name, expected) => {
+      expect(toSingleLine(name)).toBe(expected);
     });
   });
 

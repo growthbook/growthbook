@@ -52,10 +52,17 @@ const refundsFactTable = factTableFactory.build({
   sql: "SELECT user_id, timestamp, amount FROM refunds",
 });
 
+const templateNamedFactTable = factTableFactory.build({
+  id: "template_named",
+  name: "Events\n{{cart}}",
+  sql: "SELECT user_id, timestamp FROM events",
+});
+
 const factTableMap = new Map([
   [eventsFactTable.id, eventsFactTable],
   [ordersFactTable.id, ordersFactTable],
   [refundsFactTable.id, refundsFactTable],
+  [templateNamedFactTable.id, templateNamedFactTable],
 ]);
 
 // @ts-expect-error -- context is not needed to read `.datasource`
@@ -240,6 +247,20 @@ describe("funnel fact metric SQL", () => {
     expect(sql).toContain("(event_name = 'view')");
     expect(sql).toContain("(event_name = 'add_to_cart')");
     expect(sql).toContain("(event_name = 'purchase')");
+  });
+
+  it("keeps step and fact table names inside their comments as written", () => {
+    const step = { factTableId: templateNamedFactTable.id, rowFilters: [] };
+    const sql = buildSql([
+      buildFunnelMetric({
+        steps: [buildStep("view", step), buildStep("{{cart}}\nviewed", step)],
+      }),
+    ]);
+
+    expect(sql).toContain("-- Checkout Funnel (step 2: {{cart}} viewed)\n");
+    expect(sql).toMatch(/^-- Fact Table: Events \{\{cart\}\}\n/);
+    expect(sql).toContain("-- Fact Table (Events {{cart}})\n");
+    expect(statisticsSelect(sql)).toContain("-- {{cart}} viewed\n");
   });
 
   it("does not reference a value column the fact table never projects", () => {
