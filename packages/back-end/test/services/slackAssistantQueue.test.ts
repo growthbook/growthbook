@@ -1,4 +1,9 @@
 import type Agenda from "agenda";
+import { Collection } from "mongodb";
+import {
+  connectTestMongo,
+  disconnectTestMongo,
+} from "back-end/test/test-helpers";
 import { SlackThreadBusyError } from "back-end/src/services/slack/slackTaskSafety";
 import { handleSlackAssistantMention } from "back-end/src/services/slack/slackAssistant";
 import { handleSlackAppHomeOpened } from "back-end/src/services/slack/slackAppHome";
@@ -17,13 +22,12 @@ jest.mock("back-end/src/services/slack/slackAssistant", () => ({
   handleSlackAssistantConfirmation: jest.fn(),
 }));
 
-const createIndex = jest.fn(async () => "index");
+const createIndex = jest.spyOn(Collection.prototype, "createIndex");
 const unique = jest.fn();
 const schedule = jest.fn();
 const save = jest.fn(async () => undefined);
 const agenda = {
   define: jest.fn(),
-  _collection: { createIndex },
   create: jest.fn(() => ({ unique, schedule, save })),
 };
 const mention = {
@@ -34,6 +38,8 @@ const mention = {
   text: "hello",
 };
 
+beforeAll(connectTestMongo, 60000);
+afterAll(disconnectTestMongo);
 beforeEach(() => {
   jest.clearAllMocks();
   addSlackAssistantJobs(agenda as unknown as Agenda);

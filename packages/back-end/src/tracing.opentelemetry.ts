@@ -37,7 +37,7 @@ import {
 import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-proto";
 import { PeriodicExportingMetricReader } from "@opentelemetry/sdk-metrics";
 import { getBuild } from "./util/build";
-import { setMetrics, Attributes } from "./util/metrics";
+import { setMetrics, setTelemetryShutdown, Attributes } from "./util/metrics";
 
 const envLevel = (process.env.OTEL_LOG_LEVEL ?? "").toUpperCase();
 const logLevel =
@@ -79,13 +79,6 @@ try {
   );
 }
 
-process.on("SIGTERM", () => {
-  sdk
-    .shutdown()
-    .then(() => diag.debug("OpenTelemetry SDK terminated"))
-    .catch((error) => diag.error("Error terminating OpenTelemetry SDK", error));
-});
-
 const getCounter = (name: string) => {
   const counter = otlMetrics.getMeter(name).createUpDownCounter(name);
 
@@ -94,6 +87,8 @@ const getCounter = (name: string) => {
     decrement: (attributes?: Attributes) => counter.add(-1, attributes),
   };
 };
+
+setTelemetryShutdown(() => sdk.shutdown());
 
 setMetrics({
   getCounter,

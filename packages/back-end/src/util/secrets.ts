@@ -246,6 +246,37 @@ export const NPS_SLACK_WEBHOOK = process.env.NPS_SLACK_WEBHOOK || "";
 const testConn = process.env.POSTGRES_TEST_CONN;
 export const POSTGRES_TEST_CONN = testConn ? JSON.parse(testConn) : {};
 
+export const GB_AGENDA_DEFAULT_LOCK_LIMIT = parseEnvInt(
+  process.env.GB_AGENDA_DEFAULT_LOCK_LIMIT,
+  5,
+  { min: 1, name: "GB_AGENDA_DEFAULT_LOCK_LIMIT" },
+);
+
+// Node treats timeouts beyond a signed 32-bit integer as 1 ms.
+const MAX_TIMEOUT_MS = 2 ** 31 - 1;
+const DEFAULT_DRAIN_MS = 5000;
+const CLEANUP_MS = 5000;
+const LONGEST_DRAIN_MS = MAX_TIMEOUT_MS - CLEANUP_MS;
+export const TELEMETRY_FLUSH_TIMEOUT_MS = 1500;
+const MIN_CLEANUP_MS = TELEMETRY_FLUSH_TIMEOUT_MS + 500;
+
+const killTimeoutMs = parseEnvInt(process.env.APP_KILL_TIMEOUT_MS, 0, {
+  min: 1,
+  max: MAX_TIMEOUT_MS,
+  name: "APP_KILL_TIMEOUT_MS",
+});
+const drainCapMs = killTimeoutMs
+  ? Math.max(0, killTimeoutMs - MIN_CLEANUP_MS)
+  : LONGEST_DRAIN_MS;
+export const SHUTDOWN_DRAIN_TIMEOUT_MS = Math.min(
+  parseEnvInt(
+    process.env.SHUTDOWN_DRAIN_TIMEOUT_MS,
+    Math.max(DEFAULT_DRAIN_MS, killTimeoutMs - CLEANUP_MS),
+    { min: 0, max: LONGEST_DRAIN_MS, name: "SHUTDOWN_DRAIN_TIMEOUT_MS" },
+  ),
+  drainCapMs,
+);
+
 export const JOB_TIMEOUT_MS = parseEnvInt(
   process.env.JOB_TIMEOUT_MS,
   2 * 60 * 60 * 1000,

@@ -37,3 +37,11 @@ export const setMetrics = (newMetrics: Metrics) => {
     <K extends keyof Metrics>(k: K) => (metrics[k] = newMetrics[k]),
   );
 };
+
+let telemetryShutdown: () => void | Promise<void> = () => undefined;
+
+export const setTelemetryShutdown = (shutdown: typeof telemetryShutdown) => {
+  telemetryShutdown = shutdown;
+};
+
+export const shutdownTelemetry = async () => telemetryShutdown();

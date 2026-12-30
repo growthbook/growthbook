@@ -1,6 +1,6 @@
 import "./init/aliases";
 import tracer from "dd-trace";
-import { Attributes, setMetrics } from "./util/metrics";
+import { Attributes, setMetrics, setTelemetryShutdown } from "./util/metrics";
 
 tracer.init({
   logInjection: true,
@@ -46,6 +46,15 @@ class Gauge {
     tracer.dogstatsd.gauge(this.name, v, attributes);
   }
 }
+
+setTelemetryShutdown(() => {
+  // dd-trace supports a delivery callback that its DogStatsD types omit.
+  const flush: (done: () => void) => void = tracer.dogstatsd.flush.bind(
+    tracer.dogstatsd,
+  );
+  if (!flush.length) return tracer.dogstatsd.flush();
+  return new Promise<void>((resolve) => flush(resolve));
+});
 
 setMetrics({
   getCounter: (name: string) => new Counter(name),

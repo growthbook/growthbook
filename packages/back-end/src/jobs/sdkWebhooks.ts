@@ -4,6 +4,7 @@ import md5 from "md5";
 import { Promise as BluebirdPromise } from "bluebird";
 import { SDKConnectionInterface } from "shared/types/sdk-connection";
 import { WebhookInterface, WebhookPayloadFormat } from "shared/types/webhook";
+import { saveJobRetry } from "back-end/src/services/queueing";
 import { getFeatureDefinitionsWithCache } from "back-end/src/controllers/features";
 import { SecretsReplacer, WEBHOOKS } from "back-end/src/util/secrets";
 import { findSDKConnectionsByIds } from "back-end/src/models/SdkConnectionModel";
@@ -100,7 +101,7 @@ export default function addSdkWebhooksJob(ag: Agenda) {
 
       job.attrs.data.retryCount++;
       job.attrs.nextRunAt = new Date(nextRunAt);
-      await job.save();
+      await saveJobRetry(job);
     },
   );
 }

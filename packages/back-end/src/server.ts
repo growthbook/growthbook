@@ -2,11 +2,15 @@ import "./init/aliases";
 import "./init/distrustRoots";
 import "./init/dotenv";
 import "./instrumentation";
+import { setTimeout as delay } from "node:timers/promises";
 import app from "./app";
 import { logger } from "./util/logger";
-import { getAgendaInstance } from "./services/queueing";
+import { drainServer } from "./services/shutdown";
+import { metrics, shutdownTelemetry } from "./util/metrics";
 import { uploadsInit } from "./init/uploads";
 import {
+  SHUTDOWN_DRAIN_TIMEOUT_MS,
+  TELEMETRY_FLUSH_TIMEOUT_MS,
   KEEP_ALIVE_TIMEOUT_MS,
   OAUTH_AS_ENABLED,
   OAUTH_ISSUER,
@@ -57,32 +61,62 @@ process.on("uncaughtException", (err: Error) => {
   logger.error(err, "Uncaught Exception");
 });
 
-process.on("SIGTERM", async () => {
-  logger.info("SIGTERM signal received");
-  onClose();
-});
-process.on("SIGINT", async () => {
-  logger.info("SIGINT signal received");
-  onClose();
-});
-function onClose() {
-  // stop Express server
-  server.close(async () => {
-    logger.info("HTTP server closed");
+process.on("SIGTERM", onClose);
+process.on("SIGINT", onClose);
+process.on("SIGUSR2", onClose);
 
-    // Cleanup GrowthBook client
-    destroyGrowthBookClient();
+const MEMORY_RESTART_DRAIN_MS = 3000;
 
-    // Gracefully close Agenda
-    const agenda = getAgendaInstance();
-    await agenda.stop();
-    logger.info("Agenda closed");
-
-    await shutdownIngestorTraces();
-    process.exit(0);
-  });
-
-  // close() only reaps sockets that are already idle; one that goes idle after
-  // its in-flight request finishes would hold the server open for keepAliveTimeout
-  setInterval(() => server.closeIdleConnections(), 250).unref();
+let closing = false;
+async function onClose(signal: NodeJS.Signals) {
+  if (closing) return;
+  closing = true;
+  const timeoutMs =
+    signal === "SIGUSR2"
+      ? Math.min(MEMORY_RESTART_DRAIN_MS, SHUTDOWN_DRAIN_TIMEOUT_MS)
+      : SHUTDOWN_DRAIN_TIMEOUT_MS;
+  logger.info({ signal, timeoutMs }, "Shutting down");
+  const result = await drainServer(server, timeoutMs);
+  if (result.agendaFailed) process.exitCode = 1;
+  const outcome = result.timedOut
+    ? "timeout"
+    : result.agendaFailed
+      ? "error"
+      : "drained";
+  const summary = {
+    event: "app_shutdown_completed",
+    signal,
+    outcome,
+    timeoutMs,
+    ...result,
+  };
+  if (result.timedOut) {
+    logger.warn(
+      summary,
+      "Shutdown timed out. Interrupted jobs may run again after lock expiry.",
+    );
+  } else {
+    logger.info(summary, "Shutdown drain finished");
+  }
+  try {
+    metrics.getCounter("shutdown.completed").increment({ signal, outcome });
+  } catch (err) {
+    logger.warn({ err }, "Failed to report shutdown metrics");
+  }
+  destroyGrowthBookClient();
+  const flushed = Promise.allSettled([
+    shutdownIngestorTraces(),
+    shutdownTelemetry(),
+  ]);
+  const results = await Promise.race([
+    flushed,
+    delay(TELEMETRY_FLUSH_TIMEOUT_MS, null, { ref: false }),
+  ]);
+  if (!results) logger.warn("Shutdown telemetry flush timed out");
+  for (const result of results ?? []) {
+    if (result.status === "rejected") {
+      logger.warn({ err: result.reason }, "Failed to flush shutdown telemetry");
+    }
+  }
+  process.exit(process.exitCode ?? 0);
 }
