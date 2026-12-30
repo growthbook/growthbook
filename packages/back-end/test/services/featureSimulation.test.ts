@@ -87,6 +87,14 @@ beforeAll(async () => {
     }),
     feature("held", { holdout: { id: "hld_1", value: "held out" } }),
     feature("plain"),
+    feature("archived", { archived: true }),
+    feature("disabled", {
+      environmentSettings: { production: { enabled: false } },
+    }),
+    feature("private", { project: "prj_private" }),
+    feature("unavailable_gated", {
+      prerequisites: ["archived", "disabled", "private", "deleted"].map(gate),
+    }),
     feature("remote_parent", {
       valueType: "boolean",
       defaultValue: "false",
@@ -230,6 +238,20 @@ describe.each([
       expect(res?.result).toMatchObject({ value, source: src });
     },
   );
+
+  it("reports why prerequisites could not be evaluated", async () => {
+    const canRead = jest
+      .spyOn(context.permissions, "canReadTargetingScopedResource")
+      .mockImplementation((entity) => entity.project !== "prj_private");
+    const result = await run("unavailable_gated", "FR");
+    canRead.mockRestore();
+    expect(result?.prerequisites).toEqual([
+      { id: "archived", value: null, unavailable: "archived" },
+      { id: "disabled", value: null, unavailable: "disabled" },
+      { id: "private", value: null, unavailable: "noAccess" },
+      { id: "deleted", value: null, unavailable: "missing" },
+    ]);
+  });
 
   it("reports the values of prerequisites and the holdout", async () => {
     const gated = await run("gated", "US");

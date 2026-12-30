@@ -31,6 +31,7 @@ import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import Button from "@/ui/Button";
 import ScrollArea from "@/ui/ScrollArea";
+import HelperText from "@/ui/HelperText";
 import Text from "@/ui/Text";
 import CornerActions, {
   ActionsOverlay,
@@ -435,6 +436,14 @@ export default function ValueDisplay({
   );
 }
 
+const UNAVAILABLE_PREREQUISITE_TEXT = {
+  noAccess:
+    "You don't have access to this Feature Flag, so this result may be wrong",
+  archived: "Archived",
+  missing: "Feature Flag not found",
+  disabled: "Disabled in this environment",
+};
+
 export function ArchetypeValueDisplay({
   result,
   feature,
@@ -469,13 +478,36 @@ export function ArchetypeValueDisplay({
           <Text as="div" size="sm" color="text-mid">
             Prerequisites
           </Text>
-          {result.prerequisites.map(({ id, value }) => (
-            <Text as="div" size="sm" key={id} overflowWrap="anywhere">
-              <Text mono size="inherit">
+          {result.prerequisites.map(({ id, value, unavailable }) => (
+            <Flex key={id} align="start" gapX="2" wrap="wrap">
+              <Text mono size="sm" overflowWrap="anywhere">
                 {id}
               </Text>
-              : {JSON.stringify(value)}
-            </Text>
+              {unavailable ? (
+                <HelperText
+                  status={unavailable === "noAccess" ? "warning" : "neutral"}
+                  size="sm"
+                >
+                  {UNAVAILABLE_PREREQUISITE_TEXT[unavailable]}
+                </HelperText>
+              ) : (
+                <ValueDisplay
+                  value={
+                    typeof value === "string" ? value : JSON.stringify(value)
+                  }
+                  type={
+                    typeof value === "boolean"
+                      ? "boolean"
+                      : typeof value === "string"
+                        ? "string"
+                        : "json"
+                  }
+                  size="sm"
+                  fullStyle={LISTED_VALUE_STYLE}
+                  showCopyButton={false}
+                />
+              )}
+            </Flex>
           ))}
         </Box>
       )}

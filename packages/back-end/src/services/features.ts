@@ -198,6 +198,7 @@ import { getResolvableValues } from "back-end/src/services/resolvableValues";
 import {
   getAllFeatures,
   getAllFeaturesWithoutEditorFields,
+  getFeatureProjectsByIds,
   loadLiveRevision,
 } from "back-end/src/models/FeatureModel";
 import {
@@ -2762,6 +2763,40 @@ export async function getFeatureDefinitions(
 
 type HoldoutsMap = SDKPayloadRawData["holdoutsMap"];
 
+type SimulatedPrerequisite = NonNullable<
+  FeatureTestResult["prerequisites"]
+>[number];
+type UnavailablePrerequisites = Map<
+  string,
+  SimulatedPrerequisite["unavailable"]
+>;
+
+async function getUnavailablePrerequisites(
+  context: ReqContext | ApiReqContext,
+  features: FeatureInterface[],
+  experimentMap: Map<string, ExperimentInterface>,
+): Promise<UnavailablePrerequisites> {
+  const loaded = new Set(features.map((f) => f.id));
+  const ids = getPrerequisiteIdsInFeatures({
+    features,
+    experimentMap,
+    environment: null,
+  }).filter((id) => !loaded.has(id));
+  if (!ids.length) return new Map();
+  const existing = await getFeatureProjectsByIds(context, ids);
+  const readable = new Set(
+    (await getAllFeatures(context, { ids, includeArchived: true })).map(
+      (f) => f.id,
+    ),
+  );
+  return new Map(
+    ids.map((id) => [
+      id,
+      readable.has(id) ? "archived" : existing.has(id) ? "noAccess" : "missing",
+    ]),
+  );
+}
+
 export async function getFeatureSimulationData(
   context: ReqContext | ApiReqContext,
   liveFeature: FeatureInterface,
@@ -2813,6 +2848,11 @@ export async function getFeatureSimulationData(
     feature,
     revision,
     prerequisiteFeatures: features.filter((f) => f.id !== feature.id),
+    unavailablePrerequisites: await getUnavailablePrerequisites(
+      context,
+      features,
+      experimentMap,
+    ),
     environments,
     experimentMap,
     holdoutsMapByEnv,
@@ -2872,21 +2912,28 @@ function simulateFeature(
   gb: GrowthBook<Record<string, unknown>, Attributes>,
   featureId: string,
   definition: FeatureDefinition,
+  unavailablePrerequisites: UnavailablePrerequisites,
 ): Pick<FeatureTestResult, "result" | "log" | "prerequisites" | "inHoldout"> {
   const rules = definition.rules ?? [];
 
   gb.log = () => {};
-  const prerequisites: NonNullable<FeatureTestResult["prerequisites"]> = [];
+  const prerequisites: SimulatedPrerequisite[] = [];
   let inHoldout: boolean | undefined;
   const parentIds = new Set(
     rules.flatMap((r) => (r.parentConditions ?? []).map((p) => p.id)),
   );
   for (const id of parentIds) {
-    const value = gb.evalFeature(id).value;
+    const { value, source } = gb.evalFeature(id);
     if (id.startsWith(getHoldoutFeatureDefId(""))) {
       inHoldout = value === "holdoutcontrol";
     } else {
-      prerequisites.push({ id, value });
+      prerequisites.push({
+        id,
+        value,
+        ...(source === "unknownFeature" && {
+          unavailable: unavailablePrerequisites.get(id) ?? "disabled",
+        }),
+      });
     }
   }
 
@@ -2904,6 +2951,7 @@ function simulateFeature(
 export function evaluateFeature({
   feature,
   prerequisiteFeatures,
+  unavailablePrerequisites,
   attributes,
   environments,
   holdoutsMapByEnv,
@@ -2953,7 +3001,10 @@ export function evaluateFeature({
         attributes: attributes ?? {},
       });
       gb.debug = true;
-      Object.assign(thisEnvResult, simulateFeature(gb, feature.id, definition));
+      Object.assign(
+        thisEnvResult,
+        simulateFeature(gb, feature.id, definition, unavailablePrerequisites),
+      );
       gb.destroy();
     }
     results.push(thisEnvResult);
@@ -2990,6 +3041,11 @@ export async function evaluateAllFeatures({
   const constants = await getResolvableValues(context);
   // get all features definitions
   const experimentMap = await getAllPayloadExperiments(context);
+  const unavailablePrerequisites = await getUnavailablePrerequisites(
+    context,
+    allFeaturesRaw,
+    experimentMap,
+  );
   // I could loop through the feature's defined environments, but if environments change in the org,
   // the values in the feature will be wrong.
   if (!environments || environments.length === 0) {
@@ -3066,7 +3122,12 @@ export async function evaluateAllFeatures({
         }
         Object.assign(
           thisFeatureEnvResult,
-          simulateFeature(gb, feature.id, featureDefinitions[feature.id]),
+          simulateFeature(
+            gb,
+            feature.id,
+            featureDefinitions[feature.id],
+            unavailablePrerequisites,
+          ),
         );
       }
       results.push({ [feature.id]: thisFeatureEnvResult });

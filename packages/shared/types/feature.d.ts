@@ -130,7 +130,12 @@ export interface FeatureTestResult {
   defaultValue: boolean | string | object;
   log?: [string, any][];
   featureDefinition?: FeatureDefinition;
-  prerequisites?: { id: string; value: unknown }[];
+  prerequisites?: {
+    id: string;
+    value: unknown;
+    // Why there was nothing to evaluate
+    unavailable?: "noAccess" | "archived" | "missing" | "disabled";
+  }[];
   // Unset when no holdout applies in this environment
   inHoldout?: boolean;
 }

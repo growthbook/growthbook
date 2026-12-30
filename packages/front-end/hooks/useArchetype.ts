@@ -71,6 +71,9 @@ export const parseFeatureResult = (
   if (tr?.log) {
     tr.log.forEach((log) => {
       const reason = log[0];
+      const parents: { id: string; gate?: boolean }[] =
+        log[1]?.rule?.parentConditions ?? [];
+      const parentIds = parents.map((p) => p.id).join(", ");
       if (reason === "Skip rule because of condition") {
         debugLog.push(`Skipped because user did not match the rule conditions`);
       } else if (reason === "Skip rule because user not included in rollout") {
@@ -79,19 +82,19 @@ export const parseFeatureResult = (
         );
       } else if (
         reason === "Skip invalid rule" &&
-        log[1]?.rule?.parentConditions?.some((p: { gate?: boolean }) => p.gate)
+        parents.some((p) => p.gate)
       ) {
-        debugLog.push(`Prerequisite passed`);
+        debugLog.push(`Prerequisite ${parentIds} passed`);
       } else if (reason === "Feature blocked by prerequisite") {
-        debugLog.push(`Blocked because a prerequisite did not pass`);
+        debugLog.push(`Blocked because prerequisite ${parentIds} did not pass`);
       } else if (reason === "Skip rule because prerequisite evaluation fails") {
-        const isHoldoutRule = log[1]?.rule?.parentConditions?.some(
-          (p: { id: string }) => p.id.startsWith("$holdout:"),
-        );
+        const isHoldoutRule = parents.some((p) => p.id.startsWith("$holdout:"));
         debugLog.push(
           isHoldoutRule
             ? `Skipped holdout because the user is not in it`
-            : `Skipped rule because a prerequisite did not pass`,
+            : parents.length > 1
+              ? `Skipped rule because not all of its prerequisites passed: ${parentIds}`
+              : `Skipped rule because prerequisite ${parentIds} did not pass`,
         );
       } else if (reason === "In experiment") {
         debugLog.push(`Included user in experiment rule`);
