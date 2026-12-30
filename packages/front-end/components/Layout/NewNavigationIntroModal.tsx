@@ -21,7 +21,6 @@ const IMAGE_SRC = "/images/announcements/new-navigation.webp";
  */
 export default function NewNavigationIntroModal() {
   const router = useRouter();
-  // Already loaded: the new shell only renders once the user is (AppShell).
   const { accountCreatedAt } = useUser();
   const [open, setOpen] = useState(false);
   // Opens with the page: the backdrop is there from the start, and the modal

@@ -140,8 +140,6 @@ export interface UserContextValue {
   licenseError: string;
   commercialFeatures: CommercialFeature[];
   organization: Partial<OrganizationInterface>;
-  // Whether this org gets the new app shell; null until the org loads.
-  newAppShell: boolean | null;
   agreements?: AgreementType[];
   // AI providers with a usable API key, from the org's own stored keys or the
   // host's environment variables.
@@ -202,7 +200,6 @@ export const UserContext = createContext<UserContextValue>({
     // Do nothing
   },
   organization: {},
-  newAppShell: null,
   agreements: [],
   aiKeyProviders: [],
   sttModel: null,
@@ -661,7 +658,6 @@ export function UserContextProvider({ children }: { children: ReactNode }) {
         aiKeyProviders: currentOrg?.aiKeyProviders || [],
         sttModel: currentOrg?.sttModel || null,
         organization: organization || {},
-        newAppShell: currentOrg ? !!currentOrg.newAppShell : null,
         seatsInUse: currentOrg?.seatsInUse || 0,
         teams,
         error: error?.message || orgLoadingError?.message,

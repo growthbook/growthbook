@@ -48,11 +48,7 @@ export default function SidebarProjectSelector({
 
   const avatar = (
     <span className={styles.avatar} aria-hidden="true">
-      <LetterAvatar
-        name={current?.name ?? ""}
-        defaultInitials="ALL"
-        size="small"
-      />
+      <LetterAvatar name={current?.name ?? ""} defaultInitials="ALL" />
     </span>
   );
   const contents = collapsed ? (

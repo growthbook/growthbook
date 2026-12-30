@@ -76,9 +76,10 @@ export default function HelpMenu({
 }) {
   const [open, setOpen] = useState(false);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
-  const { hasCommercialFeature } = useUser();
+  const { organization, hasCommercialFeature } = useUser();
   // Plans with live chat have Pylon's own chat bubble (PylonLoader.tsx).
-  const offerLiveChat = isCloud() && !hasCommercialFeature("livechat");
+  const offerLiveChat =
+    !!organization.id && isCloud() && !hasCommercialFeature("livechat");
   const version = buildVersion(getGrowthBookBuild());
 
   const entries: SidebarMenuEntry[] = [

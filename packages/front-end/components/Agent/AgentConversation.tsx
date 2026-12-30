@@ -50,16 +50,7 @@ import {
   TOOL_STATUS_LABELS,
   type AgentConversationState,
 } from "./useAgentConversation";
-
-/** Each is off unless set. */
-export interface AgentConversationLook {
-  /** Soft user bubbles, in the larger text size. */
-  soft?: boolean;
-  /** On the Markdown of answers. */
-  proseClassName?: string;
-  tableFrameClassName?: string;
-  truncateChartTitles?: boolean;
-}
+import styles from "./AgentConversation.module.scss";
 
 export interface StarterPrompt {
   prompt: string;
@@ -144,12 +135,10 @@ function preWorkToSteps(
 export default function AgentConversation({
   conversation,
   intro,
-  look = {},
   portalZIndex,
 }: {
   conversation: AgentConversationState;
   intro?: React.ReactNode;
-  look?: AgentConversationLook;
   /** Above the panel, for what its feedback opens. */
   portalZIndex: number;
 }) {
@@ -274,7 +263,6 @@ export default function AgentConversation({
               ? collapsedActiveSteps
               : undefined
           }
-          look={look}
           portalZIndex={portalZIndex}
         />
       ))}
@@ -305,7 +293,6 @@ export default function AgentConversation({
                 item={item}
                 displayedTextMap={displayedTextMap}
                 toolDetailsOpenRef={toolDetailsOpenRef}
-                look={look}
               />
             );
             const key = item.kind === "tool-status" ? item.toolCallId : item.id;
@@ -366,12 +353,10 @@ export default function AgentConversation({
 export function AgentComposer({
   conversation,
   quickSuggestions,
-  seamless,
 }: {
   conversation: AgentConversationState;
   /** Complete a draft that starts one of these, until a message is sent. */
   quickSuggestions: string[];
-  seamless?: boolean;
 }) {
   const {
     messages,
@@ -394,7 +379,7 @@ export function AgentComposer({
   return (
     <ChatComposer
       variant="compact"
-      seamless={seamless}
+      seamless
       ref={composerRef}
       autoFocus
       mentionItems={mentionItems}
@@ -508,12 +493,10 @@ function ActiveTurnItemRow({
   item,
   displayedTextMap,
   toolDetailsOpenRef,
-  look,
 }: {
   item: ActiveTurnItem;
   displayedTextMap: Map<string, string>;
   toolDetailsOpenRef: React.MutableRefObject<Record<string, boolean>>;
-  look: AgentConversationLook;
 }) {
   if (item.kind === "tool-status") {
     const chartData = item.toolResultData
@@ -525,7 +508,7 @@ function ActiveTurnItemRow({
           chartData={chartData}
           compact
           showSaveAction={false}
-          truncateTitle={look.truncateChartTitles}
+          truncateTitle
           toolTransparency={
             <ToolUsageDetails
               embedded
@@ -561,10 +544,10 @@ function ActiveTurnItemRow({
         <Markdown
           resolveInternalHref={resolveAgentPanelInternalHref}
           className={clsx(
-            look.proseClassName,
+            styles.prose,
             waitingForLink && aiChatStyles.streamingMarkdown,
           )}
-          tableFrameClassName={look.tableFrameClassName}
+          tableFrameClassName={styles.tableFrame}
         >
           {displayed}
         </Markdown>
@@ -594,7 +577,6 @@ function PersistedTurn({
   onStepsToggle,
   awaitingInteraction,
   liveSteps,
-  look,
   portalZIndex,
 }: {
   turn: MessageTurn;
@@ -610,7 +592,6 @@ function PersistedTurn({
   onStepsToggle?: (expanded: boolean) => void;
   awaitingInteraction: boolean;
   liveSteps?: CollapsedStepItem[];
-  look: AgentConversationLook;
   portalZIndex: number;
 }) {
   const {
@@ -645,7 +626,7 @@ function PersistedTurn({
           animate={false}
           compact
           showSaveAction={false}
-          truncateTitle={look.truncateChartTitles}
+          truncateTitle
           toolTransparency={
             <ToolUsageDetails
               embedded
@@ -665,8 +646,8 @@ function PersistedTurn({
   return (
     <>
       {turn.user && (
-        <UserBubble soft={look.soft}>
-          <Text size={look.soft ? "md" : "sm"}>
+        <UserBubble soft>
+          <Text size="md">
             <MessageTokens
               text={getUserText(turn.user)}
               mentions={
@@ -695,8 +676,8 @@ function PersistedTurn({
         <AssistantBubble>
           <Markdown
             resolveInternalHref={resolveAgentPanelInternalHref}
-            className={look.proseClassName}
-            tableFrameClassName={look.tableFrameClassName}
+            className={styles.prose}
+            tableFrameClassName={styles.tableFrame}
           >
             {replyContent}
           </Markdown>

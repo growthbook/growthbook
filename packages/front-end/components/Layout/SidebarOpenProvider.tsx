@@ -20,7 +20,7 @@ type Context = {
   open: boolean;
   setOpen: React.Dispatch<boolean>;
   memory: MutableRefObject<SidebarMemory>;
-  /** Whether the new sidebar shows collapsed, as it sets on <html>; null until one mounts. */
+  /** Whether the sidebar shows collapsed, as it sets on <html>; null until one mounts. */
   navCollapsed: boolean | null;
   setNavCollapsed: React.Dispatch<boolean>;
 };

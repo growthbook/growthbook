@@ -59,13 +59,9 @@ type ComputedFeaturesAndRevisions = FeaturesAndRevisions & {
 
 const NeedingAttention = ({
   headingAction,
-  flushTop = false,
 }: {
-  /** Beside the first heading, right-aligned (Home's Create, when narrow). */
-  headingAction?: React.ReactNode;
-  /** Opt-in (Home without its "Home" title): no top margin when first. */
-  flushTop?: boolean;
-} = {}): React.ReactElement | null => {
+  headingAction: React.ReactNode;
+}): React.ReactElement | null => {
   const [experimentsPage, setExperimentsPage] = useState<number>(1);
   const [featureFlagsPage, setFeatureFlagsPage] = useState(1);
   const { snapshot: snapshotWithResults } = useSafeRolloutSnapshot();
@@ -319,23 +315,14 @@ const NeedingAttention = ({
       },
     );
 
-    const recentHeading = (
-      <Text size="4" weight="medium" as="div">
-        Recent
-      </Text>
-    );
     return recentFeatures.length > 0 ? (
       <Box className="recent-items-container">
-        {/* The old shell's Home passes none; the new one always passes it,
-          null included. */}
-        {headingAction === undefined ? (
-          recentHeading
-        ) : (
-          <Flex align="center" justify="between" gap="3">
-            {recentHeading}
-            {headingAction}
-          </Flex>
-        )}
+        <Flex align="center" justify="between" gap="3">
+          <Text size="4" weight="medium" as="div">
+            Recent
+          </Text>
+          {headingAction}
+        </Flex>
         <Grid
           columns={{
             initial: "1fr",
@@ -384,8 +371,7 @@ const NeedingAttention = ({
     );
 
     return (
-      // Spaced from Recent, or from the title above.
-      <Box mt={showsRecent || !flushTop ? "8" : undefined}>
+      <Box mt={showsRecent ? "8" : undefined}>
         <Flex direction="row" align="center">
           <Text size="4" weight="medium">
             Experiments requiring attention

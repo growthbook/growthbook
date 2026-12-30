@@ -37,6 +37,7 @@
 // the cards beside it.
 .expanded {
   --agent-column-width: 800px;
+  --agent-prose-width: 640px;
 
   .column {
     width: 100%;
@@ -49,10 +50,6 @@
     width: 100%;
     max-width: calc(var(--agent-column-width) + 48px);
     margin-inline: auto;
-  }
-
-  .prose {
-    max-width: 640px;
   }
 }
 
@@ -70,21 +67,6 @@
   * {
     overflow-wrap: normal !important;
   }
-}
-
-// The AI's tables (Markdown's tableFrameClassName): the frame scrolls, so the
-// table inside is a table again, not Markdown's own scrolling block.
-.tableFrame {
-  overflow-x: auto;
-  margin-bottom: 1em;
-}
-
-.panel .tableFrame > table {
-  display: table;
-  min-width: 350px;
-  max-width: none;
-  overflow: visible;
-  margin-bottom: 0;
 }
 
 .panel :global([data-more-left]),

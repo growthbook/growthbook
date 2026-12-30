@@ -92,7 +92,9 @@ const TopNav: FC<{
           {/* With the sidebar, Help and the profile menu are in it. */}
           {toggleLeftMenu ? null : (
             <>
-              <HelpMenu />
+              <div className={styles.help}>
+                <HelpMenu />
+              </div>
               <ProfileMenu />
             </>
           )}

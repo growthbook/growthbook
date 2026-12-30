@@ -21,7 +21,6 @@ import track from "@/services/track";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
 import { navIntroClaimsThisLoad } from "@/services/nav-intro";
-import { useNewAppShell } from "@/components/Layout/newAppShellContext";
 import styles from "./NPSSurvey.module.scss";
 import {
   inSampledCohort,
@@ -143,7 +142,6 @@ export default function NPSSurvey() {
   // Per-user: the server half of this cooldown is per-account, so a shared key
   // would let one person suppress the next account on the same browser.
   const storageKey = userId ? `${STORAGE_KEY}:${userId}` : STORAGE_KEY;
-  const newShell = useNewAppShell();
   // Staff-gated rather than flag-gated; the server re-checks this before
   // honouring `preview`.
   const isStaff = hasSuperAdminPermission(superAdmin, "view");
@@ -207,7 +205,7 @@ export default function NPSSurvey() {
       return;
     // One prompt per load: the intro modal would leave this card behind its
     // overlay, unclickable, yet recorded as shown. A later load asks instead.
-    if (newShell === true && navIntroClaimsThisLoad(accountCreatedAt)) return;
+    if (navIntroClaimsThisLoad(accountCreatedAt)) return;
     const t = window.setTimeout(() => {
       // A background tab still fires this timer; don't spend the once-per-cycle
       // slot on a card nobody saw.
@@ -223,7 +221,6 @@ export default function NPSSurvey() {
     forceShow,
     orgSuspended,
     storageKey,
-    newShell,
     accountCreatedAt,
   ]);
 
@@ -379,13 +376,7 @@ export default function NPSSurvey() {
   const cat: NpsCategory | null = score !== null ? npsCategoryOf(score) : null;
 
   const card = (
-    <div
-      className={clsx(
-        styles.wrapper,
-        newShell === true && styles.inShell,
-        closing && styles.closing,
-      )}
-    >
+    <div className={clsx(styles.wrapper, closing && styles.closing)}>
       <div
         className={styles.card}
         role="dialog"

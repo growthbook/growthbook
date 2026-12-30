@@ -1,6 +1,6 @@
 import Head from "next/head";
 import Link from "next/link";
-import { Text } from "@radix-ui/themes";
+import { Box, Flex, Text } from "@radix-ui/themes";
 import {
   PiCaretDownFill,
   PiCircleHalf,
@@ -23,9 +23,16 @@ import {
   DropdownMenuSeparator,
   DropdownSubMenu,
 } from "@/ui/DropdownMenu";
+import HelpMenu from "./HelpMenu";
 import styles from "./TopNavLite.module.scss";
 
-export default function TopNavLite({ pageTitle }: { pageTitle?: string }) {
+export default function TopNavLite({
+  pageTitle,
+  showHelp = false,
+}: {
+  pageTitle?: string;
+  showHelp?: boolean;
+}) {
   const { email, name, user } = useUser();
   const { theme, setTheme, preferredTheme } = useAppearanceUITheme();
   const { breadcrumb } = usePageHead();
@@ -170,7 +177,7 @@ export default function TopNavLite({ pageTitle }: { pageTitle?: string }) {
       <Head>
         <title>GrowthBook</title>
       </Head>
-      <div style={{ width: 240 }}>
+      <Box width={{ initial: "auto", xs: "240px" }}>
         <Link href="/">
           {theme === "dark" ? (
             <>
@@ -190,9 +197,10 @@ export default function TopNavLite({ pageTitle }: { pageTitle?: string }) {
             </>
           )}
         </Link>
-      </div>
+      </Box>
       {renderTitleOrBreadCrumb()}
-      <div className="ml-auto">
+      <Flex align="center" gap="3" ml="auto">
+        {showHelp && <HelpMenu />}
         {user ? (
           <DropdownMenu
             variant="solid"
@@ -224,7 +232,7 @@ export default function TopNavLite({ pageTitle }: { pageTitle?: string }) {
         ) : (
           <div className="mr-1">{renderThemeDropDown(true)}</div>
         )}
-      </div>
+      </Flex>
     </div>
   );
 }

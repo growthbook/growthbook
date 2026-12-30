@@ -30,7 +30,6 @@ import AgentChatHistory from "./AgentChatHistory";
 import AgentConversation, {
   AgentComposer,
   StarterPromptGrid,
-  type AgentConversationLook,
   type StarterPrompt,
 } from "./AgentConversation";
 import {
@@ -69,21 +68,6 @@ const STARTER_PROMPTS: StarterPrompt[] = [
   { prompt: "Help me create an experiment", Icon: PiFlask },
 ];
 const STARTER_PROMPT_TEXTS = STARTER_PROMPTS.map((p) => p.prompt);
-
-const CONVERSATION_LOOK: AgentConversationLook = {
-  soft: true,
-  proseClassName: styles.prose,
-  tableFrameClassName: styles.tableFrame,
-  truncateChartTitles: true,
-};
-
-interface AgentPanelProps {
-  open: boolean;
-  /** When true, the panel renders at a wider width to give the chat more focus. */
-  expanded?: boolean;
-  onClose: () => void;
-  onToggleExpanded?: () => void;
-}
 
 // Past the AI Assistant button's fade back in, however slow the frames.
 const FOCUS_RETURN_MAX_MS = 1000;
@@ -153,20 +137,22 @@ function AgentIntro({
 // ---------------------------------------------------------------------------
 
 /**
- * The new shell's AI Assistant panel: docked beside the page, over it below
+ * The AI Assistant panel: docked beside the page, over it below
  * 1024px. What it shows is AgentConversation; this is its placement and motion.
  */
-export default function AgentPanel({
-  open,
-  expanded: expandedWhenDocked = false,
-  onClose,
-  onToggleExpanded,
-}: AgentPanelProps) {
+export default function AgentPanel() {
   // At the limit, past conversations stay readable; nothing new can be sent.
   const limit = useAiAssistantLimit();
   const { userId } = useUser();
 
-  const { docked, presence } = useAgentPanel();
+  const {
+    open,
+    expanded: expandedWhenDocked,
+    docked,
+    presence,
+    closePanel,
+    toggleExpanded,
+  } = useAgentPanel();
   const overlay = !docked;
   // Over the page it already fills the window, with nothing to expand into.
   const expanded = expandedWhenDocked && docked;
@@ -475,9 +461,9 @@ export default function AgentPanel({
         return;
       }
       event.preventDefault();
-      onClose();
+      closePanel();
     },
-    [onClose],
+    [closePanel],
   );
 
   // Tables in answers scroll sideways in their frames (AgentPanel.module.scss);
@@ -590,7 +576,7 @@ export default function AgentPanel({
           width={panelWidth}
           onPreview={previewPanelWidth}
           onCommit={commitPanelWidth}
-          onExpand={() => onToggleExpanded?.()}
+          onExpand={toggleExpanded}
         />
       ) : null}
       {/* The "AI Assistant" title stays for screen readers. */}
@@ -614,7 +600,7 @@ export default function AgentPanel({
           />
         </Flex>
         <Flex align="center" gap="3" flexShrink="0">
-          {onToggleExpanded && docked && (
+          {docked && (
             <Tooltip
               content={expanded ? "Collapse" : "Expand"}
               side="bottom"
@@ -626,7 +612,7 @@ export default function AgentPanel({
                 size="2"
                 style={{ color: "var(--slate-12)" }}
                 onMouseDown={(event) => event.preventDefault()}
-                onClick={onToggleExpanded}
+                onClick={toggleExpanded}
                 aria-label={
                   expanded ? "Collapse agent panel" : "Expand agent panel"
                 }
@@ -649,7 +635,7 @@ export default function AgentPanel({
               color="gray"
               size="2"
               style={{ color: "var(--slate-12)" }}
-              onClick={onClose}
+              onClick={closePanel}
               aria-label="Close agent panel"
             >
               <PiXBold size={16} />
@@ -694,7 +680,6 @@ export default function AgentPanel({
                 onPick={conversation.handleStarterPrompt}
               />
             }
-            look={CONVERSATION_LOOK}
             portalZIndex={AGENT_PANEL_PORTAL_Z_INDEX}
           />
         </Flex>
@@ -714,7 +699,6 @@ export default function AgentPanel({
         <AgentComposer
           conversation={conversation}
           quickSuggestions={STARTER_PROMPT_TEXTS}
-          seamless
         />
       </Box>
     </Box>
