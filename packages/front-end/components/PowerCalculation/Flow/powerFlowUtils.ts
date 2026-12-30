@@ -293,7 +293,7 @@ export function describeOutOfSync(
       ? "Update the experiment to match, or reset these settings to the experiment's."
       : "",
     needsInputs
-      ? "To measure the experiment's identifier type, open the analysis and select Edit inputs."
+      ? "To measure the experiment's identifier type, open the analysis, then select New calculation from its menu."
       : "",
   ]
     .filter(Boolean)

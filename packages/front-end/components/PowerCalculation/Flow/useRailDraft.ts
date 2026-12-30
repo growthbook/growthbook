@@ -7,6 +7,7 @@ import {
   parseDraft,
   RailDraft,
   toDraft,
+  toPercentInput,
   WhatIfBody,
 } from "./powerFlowUtils";
 
@@ -33,9 +34,7 @@ export default function useRailDraft(
   const needsSaving = (body: WhatIfBody | null): body is WhatIfBody =>
     !!body && !isEqual(body, lastSent);
 
-  const commit = (next?: RailDraft) => {
-    const { body } = next ? parseDraft(calc, next) : parsed;
-    if (!needsSaving(body)) return;
+  const save = (body: WhatIfBody) => {
     const effectSizesChanged = !isEqual(body.metrics, lastSent?.metrics);
     setSent(body);
     onError(null);
@@ -43,13 +42,33 @@ export default function useRailDraft(
       .then(() => {
         if (effectSizesChanged) setEffectSizeEdited(true);
       })
-      .catch((e) => onError(e.message));
+      .catch((e) => {
+        setSent((current) => (current === body ? null : current));
+        onError(e.message);
+      });
+  };
+
+  const commit = (next?: RailDraft) => {
+    const { body } = next ? parseDraft(calc, next) : parsed;
+    if (needsSaving(body)) save(body);
+  };
+
+  // Saves the exact numbers, which the fields can only show rounded.
+  const resetTo = (coverage: number, variationWeights: number[]) => {
+    if (!lastSent) return;
+    setDraft({
+      ...draft,
+      coverage: toPercentInput(coverage),
+      weights: variationWeights.map(toPercentInput),
+    });
+    save({ ...lastSent, coverage, variationWeights });
   };
 
   return {
     draft,
     setDraft,
     commit,
+    resetTo,
     invalidEffectSizes: parsed.invalidEffectSizes,
     coverageError: parsed.coverageError,
     weightsError: parsed.weightsError,
