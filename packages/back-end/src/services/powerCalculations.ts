@@ -813,6 +813,9 @@ export async function createPowerCalculation(
   const run = await startRun(context, built, writeContext.metricMap);
 
   try {
+    if (body.experimentId) {
+      await assertLinkedExperimentEditable(context, body.experimentId);
+    }
     const created = await context.models.powerCalculations.create({
       ...built.settings,
       ...(body.experimentId ? { experimentId: body.experimentId } : {}),
