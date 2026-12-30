@@ -3,8 +3,10 @@ import { FiLogOut } from "react-icons/fi";
 import { useForm } from "react-hook-form";
 import { PiPlusBold } from "react-icons/pi";
 import { useRouter } from "next/router";
-import { OWNER_JOB_TITLES } from "shared/constants";
+import { INDUSTRIES, OWNER_JOB_TITLES } from "shared/constants";
+import { useFeatureIsOn } from "@growthbook/growthbook-react";
 import {
+  Industry,
   OwnerJobTitle,
   CreateOrganizationPostBody,
 } from "shared/types/organization";
@@ -43,11 +45,14 @@ const CreateOrJoinOrganization: FC<{
     defaultValues: {
       company: "",
       ownerJobTitle: "" as OwnerJobTitle,
+      industry: "" as Industry,
       ownerFeatureFlagUsageIntent: false,
       ownerExperimentUsageIntent: false,
       ownerProductAnalyticsUsageIntent: false,
     },
   });
+
+  const askIndustry = useFeatureIsOn("onboarding-industry");
 
   const [loading, setLoading] = useState(false);
   const [joiningOrgId, setJoiningOrgId] = useState<string | null>(null);
@@ -270,6 +275,7 @@ const CreateOrJoinOrganization: FC<{
                         demographicData: {
                           ownerJobTitle: value.ownerJobTitle,
                           ownerUsageIntents: [],
+                          ...(askIndustry && { industry: value.industry }),
                         },
                       };
                       if (value.ownerFeatureFlagUsageIntent) {
@@ -359,6 +365,25 @@ const CreateOrJoinOrganization: FC<{
                     }}
                     value={newOrgForm.watch("ownerJobTitle")}
                   />
+                  {askIndustry && (
+                    <SelectField
+                      label="Industry"
+                      labelClassName="font-weight-bold"
+                      markRequired
+                      required
+                      sort={false}
+                      options={Object.entries(INDUSTRIES).map(
+                        ([key, title]) => ({
+                          label: title,
+                          value: key,
+                        }),
+                      )}
+                      onChange={(value: Industry) => {
+                        newOrgForm.setValue("industry", value);
+                      }}
+                      value={newOrgForm.watch("industry")}
+                    />
+                  )}
                   <div className="mt-4 font-weight-bold">
                     How will your team use Growthbook?
                   </div>

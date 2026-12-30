@@ -1,6 +1,7 @@
 import Stripe from "stripe";
 import { z } from "zod";
 import {
+  INDUSTRIES,
   OWNER_JOB_TITLES,
   USAGE_INTENTS,
   attributeDataTypes,
@@ -108,9 +109,12 @@ export type OwnerJobTitle = keyof typeof OWNER_JOB_TITLES;
 
 export type UsageIntent = keyof typeof USAGE_INTENTS;
 
+export type Industry = keyof typeof INDUSTRIES;
+
 export interface DemographicData {
   ownerJobTitle?: OwnerJobTitle;
   ownerUsageIntents?: UsageIntent[];
+  industry?: Industry;
 }
 
 export interface CreateOrganizationPostBody {

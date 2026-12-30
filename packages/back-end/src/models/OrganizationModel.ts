@@ -4,6 +4,7 @@ import escapeRegExp from "lodash/escapeRegExp";
 import { z } from "zod";
 import {
   NEW_ORG_DEFAULT_CONFIDENCE_LEVEL,
+  INDUSTRIES,
   OWNER_JOB_TITLES,
   USAGE_INTENTS,
 } from "shared/constants";
@@ -89,6 +90,10 @@ const organizationSchema = new mongoose.Schema({
         enum: Object.keys(USAGE_INTENTS),
       },
     ],
+    industry: {
+      type: String,
+      enum: Object.keys(INDUSTRIES),
+    },
   },
   restrictLoginMethod: String,
   restrictAuthSubPrefix: String,

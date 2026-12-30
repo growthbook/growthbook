@@ -135,6 +135,20 @@ export const USAGE_INTENTS = {
   productAnalytics: "Product Analytics",
 } as const;
 
+export const INDUSTRIES = {
+  b2bSaas: "B2B SaaS",
+  consumerApps: "Consumer Apps",
+  ecommerce: "E-commerce",
+  education: "Education",
+  financialServices: "Financial Services",
+  gaming: "Gaming",
+  healthcare: "Healthcare",
+  marketplace: "Marketplace",
+  media: "Media",
+  travel: "Travel",
+  other: "Other",
+} as const;
+
 // Health
 export const DEFAULT_MULTIPLE_EXPOSURES_ENOUGH_DATA_THRESHOLD = 10;
 export const DEFAULT_MULTIPLE_EXPOSURES_THRESHOLD = 0.01;

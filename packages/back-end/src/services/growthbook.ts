@@ -464,6 +464,7 @@ export function getTrustedOrgAttributes(
     hasLicenseKey: !!org.licenseKey,
     orgOwnerJobTitle: org.demographicData?.ownerJobTitle,
     orgOwnerUsageIntents: org.demographicData?.ownerUsageIntents,
+    orgIndustry: org.demographicData?.industry,
   };
 }
 

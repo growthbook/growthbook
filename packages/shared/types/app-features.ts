@@ -103,6 +103,7 @@ export type AppFeatures = {
   "nps-survey": Record<string, unknown>;
   "october16-ff": boolean;
   "oe-general-agent-gate": boolean;
+  "onboarding-industry": boolean;
   "optimizely-importer": boolean;
   "papercups-config": Record<string, unknown>;
   "phase-custom-fields": boolean;
@@ -181,6 +182,19 @@ export type AppAttributes = {
   isVercelIntegration?: boolean | null;
   multiOrg?: boolean | null;
   orgDateCreated?: string | null;
+  orgIndustry?:
+    | "b2bSaas"
+    | "consumerApps"
+    | "ecommerce"
+    | "education"
+    | "financialServices"
+    | "gaming"
+    | "healthcare"
+    | "marketplace"
+    | "media"
+    | "travel"
+    | "other"
+    | null;
   orgOwnerJobTitle?:
     | "engineer"
     | "dataScientist"

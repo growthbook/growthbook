@@ -444,6 +444,7 @@ export function UserContextProvider({ children }: { children: ReactNode }) {
         currentOrg?.organization?.demographicData?.ownerJobTitle,
       orgOwnerUsageIntents:
         currentOrg?.organization?.demographicData?.ownerUsageIntents,
+      orgIndustry: currentOrg?.organization?.demographicData?.industry,
     });
   }, [
     data?.superAdmin,
@@ -451,6 +452,7 @@ export function UserContextProvider({ children }: { children: ReactNode }) {
     data?.accountCreatedAt,
     currentOrg?.organization?.demographicData?.ownerJobTitle,
     currentOrg?.organization?.demographicData?.ownerUsageIntents,
+    currentOrg?.organization?.demographicData?.industry,
   ]);
 
   // Org GrowthBook attributes
