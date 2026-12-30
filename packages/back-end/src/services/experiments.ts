@@ -7168,8 +7168,12 @@ export function getScheduledEndMeasurement(
         ) ?? null)
       : null,
     dailyExposure: measuresCurrentPhase
-      ? getDailyExposure(experimentSnapshot.health?.traffic, now)
-      : 0,
+      ? getDailyExposure(
+          experimentSnapshot.health?.traffic,
+          experiment.phases[experiment.phases.length - 1]?.dateStarted,
+          now,
+        )
+      : null,
   };
 }
 

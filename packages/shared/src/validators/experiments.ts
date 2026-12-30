@@ -442,7 +442,7 @@ export const SCHEDULED_END_CONDITION_TYPES = ["sample-size"] as const;
 export const scheduledEndMeasurement = z.object({
   phase: z.number().int(),
   collected: z.number().nullable(),
-  dailyExposure: z.number(),
+  dailyExposure: z.number().nullable(),
 });
 export type ScheduledEndMeasurement = z.infer<typeof scheduledEndMeasurement>;
 
