@@ -70,6 +70,11 @@ backend:
     # targetMemoryUtilizationPercentage: 80
   service:
     port: 3100
+  # Set to false to run background jobs and the stats engine only in the jobs
+  # deployment below. Requires jobs.enabled, otherwise nothing runs them.
+  runJobs: true
+  # Only used when runJobs is false. Defaults to http://<release name>-jobs:3100
+  jobsServerUrl:
   mongodbEnabled: true
   # can be disabled when using UPLOAD_METHOD "s3" or "google-cloud"
   volumeClaim:
@@ -170,6 +175,58 @@ backend:
     # - name: OTEL_SERVICE_NAME
     #   value: ""
     # - name: OTEL_EXPORTER_OTLP_ENDPOINT
+    #   value: ""
+
+# Runs background jobs and the stats engine in their own deployment ("Jobs Server").
+# The backend keeps running them too, unless backend.runJobs is false.
+# Reference: https://docs.growthbook.io/self-host/kubernetes#jobs-server
+jobs:
+  enabled: false
+  replicaCount: 1
+  podAnnotations: {}
+  podLabels: {}
+  podSecurityContext:
+    fsGroup: 1000
+  securityContext:
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+    runAsUser: 1000
+  resources: {}
+  autoscaling:
+    enabled: false
+    minReplicas: 1
+    maxReplicas: 100
+    targetCPUUtilizationPercentage: 80
+    # targetMemoryUtilizationPercentage: 80
+  # Serves the unauthenticated /stats endpoint, so keep it off the ingress
+  service:
+    port: 3100
+  statsServer: true
+  mongodbEnabled: true
+  # For use when providing an existing MongoDB instance
+  # mongodbUri:
+  volumes:
+    - name: tmp
+      emptyDir: {}
+  volumeMounts:
+    - name: tmp
+      mountPath: /tmp
+  command: [/usr/local/bin/node, scripts/run-apps.js, start, ecosystem.config.js, --only, back-end]
+  args: []
+  # Needs the same env vars as the backend (secrets, license, e-mail, uploads)
+  env:
+    - name: JWT_SECRET
+      valueFrom:
+        secretKeyRef:
+          name:
+          key:
+    - name: ENCRYPTION_KEY
+      valueFrom:
+        secretKeyRef:
+          name:
+          key:
+    # Number of vCPUs available to the pod, default: 4
+    # - name: GB_STATS_ENGINE_POOL_SIZE
     #   value: ""
 
 mongodb:

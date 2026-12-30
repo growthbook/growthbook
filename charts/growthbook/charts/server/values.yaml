@@ -26,6 +26,14 @@ env: []
 mongodbEnabled: false
 mongodbUri:
 
+# Run background jobs and the stats engine in this deployment.
+# When false, they are left to the server at jobsServerUrl.
+runJobs: true
+# Defaults to http://<release name>-jobs:3100
+jobsServerUrl:
+# Serve the stats engine to other deployments over HTTP (POST /stats).
+statsServer: false
+
 # This is for the secrets for pulling an image from a private repository more information can be found here: https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/
 imagePullSecrets: []
 # This is to override the chart name.

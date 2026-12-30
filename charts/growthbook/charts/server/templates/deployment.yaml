@@ -73,6 +73,18 @@ spec:
             - name: MONGODB_URI
               value: "mongodb://root:$(MONGODB_PASSWORD)@{{ .Release.Name }}-mongodb:27017/growthbook?authSource=admin"
             {{- end }}
+            {{- if not .Values.runJobs }}
+            - name: CRON_DISABLED
+              value: "true"
+            - name: GB_STATS_ENGINE_MIN_POOL_SIZE
+              value: "0"
+            - name: EXTERNAL_PYTHON_SERVER_URL
+              value: {{ .Values.jobsServerUrl | default (printf "http://%s-jobs:3100" .Release.Name) | quote }}
+            {{- end }}
+            {{- if .Values.statsServer }}
+            - name: PYTHON_SERVER_MODE
+              value: "true"
+            {{- end }}
             {{- with .Values.global.env }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

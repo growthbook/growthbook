@@ -482,6 +482,38 @@ ingress:
   </Tab>
 </Tabs>
 
+## Jobs Server
+
+By default, the `backend` deployment serves requests, runs background jobs, and runs the stats engine. If you run a high volume of experiments, you can add a separate ["Jobs Server"](/self-host/production#growthbook-container) with the `jobs` deployment:
+
+| Where jobs and the stats engine run | `jobs.enabled` | `backend.runJobs` |
+| ----------------------------------- | -------------- | ----------------- |
+| `backend` only (default)            | `false`        | `true`            |
+| `jobs` only                         | `true`         | `false`           |
+| Both                                | `true`         | `true`            |
+
+To run them only in `jobs`:
+
+```yaml
+backend:
+  runJobs: false
+  env: &backendEnv
+    # ...your existing backend env vars
+
+jobs:
+  enabled: true
+  resources:
+    requests:
+      cpu: "2"
+      memory: 4Gi
+  env: *backendEnv
+```
+
+- The `jobs` deployment does not inherit values from `backend`. It needs the same env vars, and the same `mongodbUri` or `mongodbEnabled: false` if you use your own MongoDB.
+- With `runJobs: false`, the backend calls the stats engine at `http://<release name>-jobs:3100`. If you change the name or port of the `jobs` service, set `backend.jobsServerUrl` to match.
+- Some jobs read and write uploaded files. Use `s3` or `google-cloud` as the `UPLOAD_METHOD`. With `local`, both deployments need to mount the same uploads volume.
+- Don't add the `jobs` service to your Ingress. Its `/stats` endpoint has no authentication unless you set `PYTHON_SERVER_AUTH_TOKEN` to the same value on `backend` and `jobs`.
+
 ## Private Registry Mirrors
 
 If your cluster is only allowed to pull from an internal registry, mirror the published image into it rather than building from source. A source build additionally requires the [`docker login dhi.io` step](/self-host#building-from-source) and has to be maintained across upgrades.
@@ -498,7 +530,7 @@ az acr import --name myregistry \
 crane copy growthbook/growthbook:5.0.1 myregistry.example.com/growthbook/growthbook:5.0.1
 ```
 
-Then point the chart at your mirror. Both the `frontend` and `backend` deployments run this image, so set it in both places. Use `image.digest` to pin an exact image — it takes precedence over `image.tag`:
+Then point the chart at your mirror. Both the `frontend` and `backend` deployments run this image, so set it in both places. If you enabled the [Jobs Server](#jobs-server), set it under `jobs` too. Use `image.digest` to pin an exact image — it takes precedence over `image.tag`:
 
 ```yaml
 frontend:
