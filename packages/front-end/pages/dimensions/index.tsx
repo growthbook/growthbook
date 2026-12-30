@@ -17,7 +17,7 @@ import { DocLink } from "@/components/DocLink";
 import Code, { Language } from "@/components/SyntaxHighlighting/Code";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
-import { useSearch } from "@/services/search";
+import { useAddComputedFields, useSearch } from "@/services/search";
 import Callout from "@/ui/Callout";
 import Text from "@/ui/Text";
 import Table, {
@@ -128,13 +128,18 @@ const LegacyDimensionsPage: FC = () => {
 
   const showOfficial = hasOfficialItem(dimensions);
   const nameCellStyle = showOfficial ? officialNameCellStyle : undefined;
+  const dimensionsWithOwners = useAddComputedFields(
+    dimensions,
+    (dimension) => ({ ownerNameDisplay: getOwnerDisplay(dimension.owner) }),
+    [getOwnerDisplay],
+  );
 
   const {
     items: unitDimensionsItems,
     SortableTableColumnHeader: SortableTableColumnHeaderUnit,
     pagination: unitPagination,
   } = useSearch({
-    items: dimensions,
+    items: dimensionsWithOwners,
     localStorageKey: "unitDimensions",
     defaultSortField: "name",
     defaultSortDir: 1,
@@ -311,7 +316,7 @@ const LegacyDimensionsPage: FC = () => {
                 >
                   Name
                 </SortableTableColumnHeaderUnit>
-                <SortableTableColumnHeaderUnit field="owner">
+                <SortableTableColumnHeaderUnit field="ownerNameDisplay">
                   Owner
                 </SortableTableColumnHeaderUnit>
                 <TableColumnHeader className="d-none d-sm-table-cell">
@@ -347,7 +352,7 @@ const LegacyDimensionsPage: FC = () => {
                       {s.name}{" "}
                       {s.description ? <Tooltip body={s.description} /> : null}
                     </TableCell>
-                    <TableCell>{getOwnerDisplay(s.owner)}</TableCell>
+                    <TableCell>{s.ownerNameDisplay}</TableCell>
                     <TableCell className="d-none d-sm-table-cell">
                       {datasource && (
                         <>
