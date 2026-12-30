@@ -73,6 +73,14 @@ export class PowerCalculationModel extends BaseClass {
     updates: UpdateProps<PowerCalculationInterface>,
     newDoc: PowerCalculationInterface,
   ): boolean {
+    // Attach and detach only record what was written to the experiment
+    if (Object.keys(updates).every((key) => key === "attachedTargetMDEs")) {
+      const { experiment } = this.getForeignRefs(existing);
+      return (
+        !!experiment &&
+        this.context.permissions.canUpdateExperiment(experiment, {})
+      );
+    }
     return this.canCreate(existing) && this.canCreate(newDoc);
   }
   protected canDelete(doc: PowerCalculationInterface): boolean {
