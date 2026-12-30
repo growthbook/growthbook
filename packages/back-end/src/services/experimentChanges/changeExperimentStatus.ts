@@ -71,6 +71,8 @@ import {
   RampLockdownError,
 } from "back-end/src/services/rampSchedule";
 import { trackEventForContext } from "back-end/src/services/growthbook";
+import { savePowerCalculationBeforeStart } from "back-end/src/services/powerCalculations";
+import { logger } from "back-end/src/util/logger";
 import { isArmingApiKeyId } from "back-end/src/util/armingApiKeyId";
 import { assertScheduledStartAllowsChange } from "back-end/src/services/experimentChanges/scheduledStartLock";
 
@@ -424,6 +426,16 @@ export async function executeExperimentStart(
     throw new PendingDraftPublishFailedError(
       formatPendingDraftFailureMessage(publishResult.failed),
       publishResult.failed,
+    );
+  }
+
+  // Before the status write: a started experiment's analysis no longer follows it.
+  try {
+    await savePowerCalculationBeforeStart(context, experiment.id);
+  } catch (e) {
+    logger.error(
+      { err: e, experimentId: experiment.id },
+      "Failed to save the power analysis before the experiment started",
     );
   }
 

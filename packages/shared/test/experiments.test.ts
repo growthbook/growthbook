@@ -248,6 +248,15 @@ describe("Experiments", () => {
           ]),
         ).toHaveLength(6);
       });
+
+      it("rejects a value that is not a date on a date column", () => {
+        expect(
+          getRowFilterViolations(factTable, [
+            { operator: ">=", column: "signup_date", values: ["2026-01-15"] },
+            { operator: "=", column: "signup_date", values: ["US"] },
+          ]),
+        ).toEqual(['Filter 2: "US" is not a valid date']);
+      });
     });
 
     describe("canInlineFilterColumn", () => {
