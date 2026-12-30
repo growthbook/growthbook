@@ -398,9 +398,9 @@ export default function PowerPopulationSetup({
                 What Gets Measured
               </Heading>
               <Box>
-                <Text as="div" weight="semibold" mb="1">
+                <Heading as="h4" size="xs" mb="1">
                   Population
-                </Text>
+                </Heading>
                 {population ? (
                   <PopulationSentence
                     population={population}
@@ -411,9 +411,9 @@ export default function PowerPopulationSetup({
                 )}
               </Box>
               <Box>
-                <Text as="div" weight="semibold" mb="1">
-                  Goal metrics
-                </Text>
+                <Heading as="h4" size="xs" mb="1">
+                  Goal Metrics
+                </Heading>
                 <Flex direction="column" gap="1">
                   {goalMetrics.map((m) => (
                     <Text key={m.id} color="text-high">
@@ -430,9 +430,9 @@ export default function PowerPopulationSetup({
                 </Text>
               </Box>
               <Box>
-                <Text as="div" weight="semibold" mb="1">
+                <Heading as="h4" size="xs" mb="1">
                   History
-                </Text>
+                </Heading>
                 <Text color="text-high">
                   Last {POWER_CALCULATION_LOOKBACK_WEEKS} weeks of traffic and
                   metric variance

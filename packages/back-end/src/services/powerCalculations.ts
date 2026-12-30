@@ -50,6 +50,7 @@ import {
 } from "back-end/src/services/populationDataRuns";
 import {
   findPowerCalculationExperimentContext,
+  assertLinkedExperimentEditable,
   getPowerCalculationAccess,
   getPowerCalculationAccessBlocks,
   getPowerCalculationExperimentContext,
@@ -618,7 +619,10 @@ async function saveSettings(
   existing: PowerCalculationInterface,
   body: CreatePowerCalculationBody | UpdatePowerCalculationBody,
   writeContext: WriteContext,
-  { forceRun = false }: { forceRun?: boolean } = {},
+  {
+    forceRun = false,
+    recheckExperiment = false,
+  }: { forceRun?: boolean; recheckExperiment?: boolean } = {},
 ): Promise<PowerCalculationInterface> {
   const build = async (stored: PowerCalculationInterface) =>
     buildPowerCalculationSettings(context, {
@@ -642,6 +646,9 @@ async function saveSettings(
       existing.id,
       [...SETTINGS_KEYS, "populationDataId"],
       async (fresh) => {
+        if (recheckExperiment && existing.experimentId) {
+          await assertLinkedExperimentEditable(context, existing.experimentId);
+        }
         const built = await build(fresh);
         // The queries measure the settings they were started for
         if (run && !isEqual(runInputs(built), runInputs(planned))) return null;
@@ -675,6 +682,22 @@ async function saveSettings(
   return updated;
 }
 
+export async function savePowerCalculationBeforeStart(
+  context: ReqContext,
+  experimentId: string,
+): Promise<void> {
+  const calc =
+    await context.models.powerCalculations.getByExperimentId(experimentId);
+  if (!calc) return;
+  const metricMap = await getMetricMap(context);
+  const experimentContext = await getPowerCalculationExperimentContext(
+    context,
+    experimentId,
+    metricMap,
+  );
+  await saveSettings(context, calc, {}, { metricMap, experimentContext });
+}
+
 async function saveAndRespond(
   context: ReqContext,
   existing: PowerCalculationInterface,
@@ -684,7 +707,10 @@ async function saveAndRespond(
 ): Promise<PowerCalculationResponse> {
   return buildResponse(
     context,
-    await saveSettings(context, existing, body, writeContext, options),
+    await saveSettings(context, existing, body, writeContext, {
+      ...options,
+      recheckExperiment: true,
+    }),
     writeContext,
   );
 }

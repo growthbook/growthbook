@@ -30,6 +30,7 @@ export default function useRailDraft(
     [calc],
   );
   const [sent, setSent] = useState<WhatIfBody | null>(null);
+  const [saved, setSaved] = useState<WhatIfBody | null>(null);
   const lastSent = sent ?? storedBody;
   const needsSaving = (body: WhatIfBody | null): body is WhatIfBody =>
     !!body && !isEqual(body, lastSent);
@@ -40,6 +41,7 @@ export default function useRailDraft(
     onError(null);
     update(body)
       .then(() => {
+        setSaved(body);
         if (effectSizesChanged) setEffectSizeEdited(true);
       })
       .catch((e) => {
@@ -73,8 +75,9 @@ export default function useRailDraft(
     coverageError: parsed.coverageError,
     weightsError: parsed.weightsError,
     invalidWeights: parsed.invalidWeights,
-    pendingChanges: needsSaving(parsed.body),
+    pendingChanges: !!parsed.body && !isEqual(parsed.body, saved ?? storedBody),
     invalidEdits: !parsed.body,
+    metrics: parsed.edits.metrics,
     results,
     days: getDaysToPower(results),
     effectSizeEdited,

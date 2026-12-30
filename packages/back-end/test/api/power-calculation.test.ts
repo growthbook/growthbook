@@ -11,6 +11,8 @@ import {
   putPowerCalculation,
 } from "back-end/src/routers/power-calculation/power-calculation.controller";
 import { ReqContextClass } from "back-end/src/services/context";
+import { getContextFromReq } from "back-end/src/services/organizations";
+import { savePowerCalculationBeforeStart } from "back-end/src/services/powerCalculations";
 import { setupApp } from "./api.setup";
 
 const org = {
@@ -32,6 +34,20 @@ const org = {
       role: "readonly",
       limitAccessByEnvironment: false,
       environments: [],
+    },
+    {
+      id: "u_project_editor",
+      role: "readonly",
+      limitAccessByEnvironment: false,
+      environments: [],
+      projectRoles: [
+        {
+          project: "prj_a",
+          role: "experimenter",
+          limitAccessByEnvironment: false,
+          environments: [],
+        },
+      ],
     },
   ],
   settings: {},
@@ -318,6 +334,57 @@ describe("power calculation routes", () => {
   });
 
   describe("a calculation linked to an experiment", () => {
+    it("can be changed and removed by an experiment editor who cannot query its Data Source", async () => {
+      await collection("datasources").updateOne(
+        { id: DATASOURCE_ID },
+        { $set: { projects: ["prj_a", "prj_b"] } },
+      );
+      await insertExperiment({ project: "prj_a", goalMetrics: [METRIC_ID] });
+      await insertCalculation({ experimentId: EXP_ID });
+
+      const { access } = await byExperiment("u_project_editor");
+      expect(access.editBlockedReason).toBeNull();
+      expect(access.queriesBlockedReason).not.toBeNull();
+
+      await call(putPowerCalculation as Handler, "u_project_editor", {
+        params: { id: CALC_ID },
+        body: { coverage: 0.5 },
+      });
+      expect((await storedCalculation())?.coverage).toBe(0.5);
+
+      await call(deletePowerCalculation as Handler, "u_project_editor", {
+        params: { id: CALC_ID },
+      });
+      expect(await storedCalculation()).toBeNull();
+    });
+
+    it("keeps the metrics it had as a draft once the experiment starts", async () => {
+      await insertExperiment({ goalMetrics: [METRIC_ID] });
+      await createForExperiment("u_admin");
+      await collection("experiments").updateOne(
+        { id: EXP_ID },
+        { $set: { goalMetrics: [] } },
+      );
+
+      await savePowerCalculationBeforeStart(
+        getContextFromReq({
+          organization: org,
+          userId: "u_admin",
+          email: "u_admin@example.com",
+          headers: {},
+          audit: jest.fn(),
+        } as never),
+        EXP_ID,
+      );
+      await collection("experiments").updateOne(
+        { id: EXP_ID },
+        { $set: { status: "running" } },
+      );
+
+      const started = await byExperiment("u_admin");
+      expect(started.powerCalculation.metrics).toEqual({});
+    });
+
     it("cannot be deleted without permission to edit the experiment", async () => {
       await insertExperiment();
       await insertCalculation({ experimentId: EXP_ID });

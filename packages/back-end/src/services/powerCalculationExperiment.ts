@@ -299,6 +299,15 @@ export async function getPowerCalculationAccess(
   };
 }
 
+export async function assertLinkedExperimentEditable(
+  context: ReqContext,
+  experimentId: string,
+): Promise<void> {
+  const experiment = await getExperimentById(context, experimentId);
+  if (!experiment) return context.throwNotFoundError("Experiment not found");
+  throwIfBlocked(context, getEditBlock(context, experiment, true));
+}
+
 export function throwIfBlocked(context: ReqContext, block: Block | null) {
   if (!block) return;
   switch (block.kind) {

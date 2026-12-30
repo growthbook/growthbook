@@ -33,6 +33,7 @@ export default function PowerEntryRow({
     editBlockedReason,
     calculateBlockedReason,
     removeBlockedReason,
+    queriesBlockedReason,
     hasFeature,
     mutateExperiment,
     calc,
@@ -179,7 +180,11 @@ export default function PowerEntryRow({
               rows={outOfSync}
               days={days}
               onView={() => setOpen(true)}
-              onRerun={editable ? () => run(refresh) : undefined}
+              onRerun={
+                editable && !queriesBlockedReason
+                  ? () => run(refresh)
+                  : undefined
+              }
               rerunLabel={rerunLabel}
               onReset={
                 resetToExperiment ? () => run(resetToExperiment) : undefined
@@ -196,7 +201,11 @@ export default function PowerEntryRow({
             {editable ? (
               <>
                 <DropdownMenuItem
-                  disabled={running || !!calculateBlockedReason}
+                  disabled={
+                    running ||
+                    !!calculateBlockedReason ||
+                    !!queriesBlockedReason
+                  }
                   onClick={() => run(refresh)}
                 >
                   {rerunLabel}

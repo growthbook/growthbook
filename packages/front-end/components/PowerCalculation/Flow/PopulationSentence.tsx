@@ -36,9 +36,9 @@ export function usePopulationInfo(
         .map((rf) => getRowFilterDescription(rf, factTable))
         .join(" and ");
       return {
-        name: factTable?.name ?? population.factTableId,
+        name: factTable?.name ?? "Unavailable Fact Table",
         filterCount: population.rowFilters.length,
-        description: `Users in ${factTable?.name ?? population.factTableId}${
+        description: `Users in ${factTable?.name ?? "a Fact Table that is no longer available"}${
           filters ? ` where ${filters}` : ""
         }`,
       };
@@ -49,7 +49,8 @@ export function usePopulationInfo(
       )?.settings?.queries?.exposure?.find(
         (q) => q.id === population.exposureQueryId,
       );
-      const queryName = query?.name ?? population.exposureQueryId;
+      const queryName =
+        query?.name ?? "an assignment query that is no longer available";
       return {
         name: population.trackingKey ?? query?.name ?? "Assignment query",
         filterCount: 0,
