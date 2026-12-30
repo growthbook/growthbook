@@ -27,6 +27,7 @@ import {
   updateSdkWebhookValidator,
 } from "shared/validators";
 import { entityTypes } from "shared/constants";
+import { AuditInterface, EntityType } from "shared/types/audit";
 import { AI_PROVIDERS } from "shared/ai";
 import { UpdateSdkWebhookProps } from "shared/types/webhook";
 import { ApiKeyInterface } from "shared/types/apikey";
@@ -99,6 +100,7 @@ import {
 import { parseDateCursor } from "back-end/src/util/dateCursor";
 import {
   getAllFeatures,
+  getFeatureMetaInfoByIds,
   hasNonDemoFeature,
 } from "back-end/src/models/FeatureModel";
 import { getOutdatedMongoVersion } from "back-end/src/util/mongo.util";
@@ -273,15 +275,40 @@ export async function getActivityFeed(req: AuthRequest, res: Response) {
       });
     }
 
-    const experimentIds = Array.from(new Set(docs.map((d) => d.entity.id)));
-    const experiments = await getExperimentsForActivityFeed(
-      context,
-      experimentIds,
-    );
+    const watchedIds = (object: EntityType) => [
+      ...new Set(
+        docs.flatMap((d) => (d.entity.object === object ? [d.entity.id] : [])),
+      ),
+    ];
+    const [experiments, features] = await Promise.all([
+      getExperimentsForActivityFeed(context, watchedIds("experiment")),
+      getFeatureMetaInfoByIds(context, watchedIds("feature")),
+    ]);
+    const experimentIds = new Set(experiments.map((e) => e.id));
+    const featureCreated = new Map(features.map((f) => [f.id, f.dateCreated]));
+    // A key can be reused, so a deleted Feature Flag is judged by the Projects it had.
+    const isReadable = ({
+      entity,
+      event,
+      details,
+      dateCreated,
+    }: AuditInterface) => {
+      if (entity.object === "experiment") return experimentIds.has(entity.id);
+      if (event === "feature.delete") {
+        return (
+          !!details &&
+          context.permissions.canReadTargetingScopedResource(
+            JSON.parse(details).pre,
+          )
+        );
+      }
+      const created = featureCreated.get(entity.id);
+      return !!created && dateCreated >= created;
+    };
 
     res.status(200).json({
       status: 200,
-      events: docs,
+      events: docs.filter(isReadable),
       experiments,
     });
   } catch (e) {
@@ -1680,7 +1707,6 @@ export async function putOrganization(
     ownerEmail,
     settings,
     connections,
-    externalId,
     licenseKey,
   } = req.body;
 
@@ -1801,10 +1827,6 @@ export async function putOrganization(
       } catch (e) {
         req.log.error(e, "Failed to send owner email change email");
       }
-    }
-    if (externalId !== undefined) {
-      updates.externalId = externalId;
-      orig.externalId = org.externalId;
     }
     if (settings) {
       // Drops rule references to deleted teams, environments, and projects, so

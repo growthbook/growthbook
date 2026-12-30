@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import type { Response, Request } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
 import { ReqContextClass } from "back-end/src/services/context";
+import { postFeatureReviewOrComment } from "back-end/src/controllers/features";
 import { postReview } from "back-end/src/routers/revision/revision.controller";
 import { setupApp } from "../api/api.setup";
 
@@ -199,5 +200,23 @@ describe("a verdict is refused outside the review cycle", () => {
     const row = await stored();
     expect(row?.status).toBe("draft");
     expect(row?.reviews).toEqual([]);
+  });
+
+  it("refuses a Feature Flag verdict that isn't one of the known values", async () => {
+    await expect(
+      postFeatureReviewOrComment(
+        {
+          params: { id: "flag", version: "2" },
+          body: { comment: "", review: "Recall Review" },
+          organization: org,
+          userId: "u_reviewer",
+          email: "r@t.co",
+          name: "R",
+          query: {},
+          headers: {},
+        } as unknown as Parameters<typeof postFeatureReviewOrComment>[0],
+        resSpy().res,
+      ),
+    ).rejects.toThrow("Invalid review");
   });
 });

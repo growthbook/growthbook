@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import uniqid from "uniqid";
 import omit from "lodash/omit";
 import isEqual from "lodash/isEqual";
+import { z } from "zod";
 import {
   checkIfRevisionNeedsReview,
   featureMetadataEnvelope,
@@ -94,7 +95,12 @@ import {
   migrateRampStepTriggers,
 } from "./RampScheduleModel";
 
-export type ReviewSubmittedType = "Comment" | "Approved" | "Requested Changes";
+export const reviewSubmittedTypeSchema = z.enum([
+  "Comment",
+  "Approved",
+  "Requested Changes",
+]);
+export type ReviewSubmittedType = z.infer<typeof reviewSubmittedTypeSchema>;
 
 /** Shared prefix for every feature revision id (minted and legacy-tuple). */
 export const FEATURE_REVISION_ID_PREFIX = "frev_";

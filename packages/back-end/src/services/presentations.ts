@@ -57,8 +57,12 @@ export async function getPresentationSnapshots(
   });
 }
 
-export async function removeExperimentFromPresentations(experiment: string) {
+export async function removeExperimentFromPresentations(
+  organization: string,
+  experiment: string,
+) {
   const presentations = await PresentationModel.find({
+    organization,
     "slides.id": experiment,
   });
 

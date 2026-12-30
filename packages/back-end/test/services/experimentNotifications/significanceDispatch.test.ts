@@ -38,6 +38,24 @@ it.each([false, true])(
       userId: "significance-test",
       name: "Significance test",
     });
+    const restricted = { ...org.members[0], role: "noaccess" };
+    org.members.push({ ...restricted, id: "no-access" });
+    const watchers = ["significance-test", "no-access", "removed"];
+    await mongoose.connection
+      .collection("users")
+      .insertMany(
+        watchers.map((id) => ({ id, email: `${id}@example.test`, name: id })),
+      );
+    await mongoose.connection.collection("watches").insertMany(
+      watchers.map((userId) => ({
+        organization: org.id,
+        userId,
+        features: [],
+        experiments: [experiments[0].id],
+        dateCreated: new Date(),
+        dateUpdated: new Date(),
+      })),
+    );
     const context = new ReqContextClass({
       org,
       role: "admin",
@@ -116,6 +134,12 @@ it.each([false, true])(
 
     expect(hasEventSubscribers).toHaveBeenCalledTimes(1);
     expect(sendExperimentChangesEmail).toHaveBeenCalledTimes(1);
+    expect(sendExperimentChangesEmail).toHaveBeenCalledWith(
+      ["significance-test"],
+      experiment.id,
+      experiment.name,
+      expect.any(Array),
+    );
     const history = await EventModel.find({
       event: "experiment.info.significance",
     });

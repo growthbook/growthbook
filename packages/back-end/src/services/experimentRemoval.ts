@@ -144,7 +144,7 @@ export async function deleteExperimentWithCleanup(args: Args): Promise<void> {
 
   await Promise.all([
     deleteExperimentByIdForOrganization(context, experiment),
-    removeExperimentFromPresentations(experiment.id),
+    removeExperimentFromPresentations(context.org.id, experiment.id),
   ]);
 
   if (experiment.holdoutId) {

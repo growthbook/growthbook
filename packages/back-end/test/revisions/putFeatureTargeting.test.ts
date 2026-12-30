@@ -320,9 +320,9 @@ describe("putFeature targeting", () => {
 });
 
 describe("putOrganization targetingReviewMode", () => {
-  const put = async (targetingReviewMode: unknown[]) => {
+  const put = async (targetingReviewMode: unknown[], extra = {}) => {
     const req = {
-      body: { settings: { targetingReviewMode } },
+      body: { settings: { targetingReviewMode }, ...extra },
       organization: org,
       userId: "u_admin",
       email: "a@t.co",
@@ -362,5 +362,15 @@ describe("putOrganization targetingReviewMode", () => {
   it("drops a rule naming a project that no longer exists instead of refusing the save", async () => {
     const captured = await put([{ projects: ["prj_nope"], mode: "loose" }]);
     expect(captured.status).toBe(200);
+  });
+
+  it("ignores an external id", async () => {
+    const organizations = mongoose.connection.collection("organizations");
+    await organizations.insertOne({ ...org, externalId: "ext_1" });
+    const captured = await put([], { externalId: "ext_2" });
+    expect(captured.status).toBe(200);
+    expect(await organizations.findOne({ id: ORG_ID })).toMatchObject({
+      externalId: "ext_1",
+    });
   });
 });

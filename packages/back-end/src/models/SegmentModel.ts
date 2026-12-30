@@ -2,6 +2,8 @@ import { SegmentInterface } from "shared/types/segment";
 import { segmentValidator } from "shared/validators";
 import { UpdateProps } from "shared/types/base-model";
 import { getConfigSegments, usingFileConfig } from "back-end/src/init/config";
+import { getFactTable } from "back-end/src/models/FactTableModel";
+import { BadRequestError } from "back-end/src/util/errors";
 import { STORE_SEGMENTS_IN_MONGO } from "back-end/src/util/secrets";
 import { MakeModelClass } from "./BaseModel";
 
@@ -188,7 +190,10 @@ export class SegmentModel extends BaseClass {
     return { ...legacySegment, type: legacySegment.type || "SQL" };
   }
 
-  protected async customValidation(segment: SegmentInterface): Promise<void> {
+  protected async customValidation(
+    segment: SegmentInterface,
+    existing?: SegmentInterface,
+  ): Promise<void> {
     if (segment.type === "SQL") {
       if (!segment.sql) {
         throw new Error(
@@ -202,6 +207,18 @@ export class SegmentModel extends BaseClass {
         throw new Error(
           `${segment.name} is a FACT type Segment, but contains no factTableId`,
         );
+      }
+      if (
+        existing?.type !== "FACT" ||
+        segment.factTableId !== existing.factTableId
+      ) {
+        const factTable = await getFactTable(this.context, segment.factTableId);
+        if (!factTable) throw new BadRequestError("Fact Table not found");
+        if (factTable.datasource !== segment.datasource) {
+          throw new BadRequestError(
+            "The Fact Table must use the same Data Source as the segment",
+          );
+        }
       }
     }
   }
