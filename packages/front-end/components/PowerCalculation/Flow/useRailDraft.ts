@@ -1,30 +1,22 @@
 import { useMemo, useState } from "react";
-import {
-  PowerCalculationInterface,
-  UpdatePowerCalculationBody,
-} from "shared/types/power-calculation";
+import isEqual from "lodash/isEqual";
+import { PowerCalculationWithRun } from "shared/types/power-calculation";
 import {
   getDaysToPower,
   getPowerResults,
-  mergeStoredDraft,
   parseDraft,
   RailDraft,
   toDraft,
+  WhatIfBody,
 } from "./powerFlowUtils";
 
 export default function useRailDraft(
-  calc: PowerCalculationInterface,
-  update: (body: UpdatePowerCalculationBody) => Promise<unknown>,
+  calc: PowerCalculationWithRun,
+  update: (body: WhatIfBody) => Promise<unknown>,
   onError: (message: string | null) => void,
 ) {
   const [draft, setDraft] = useState<RailDraft>(() => toDraft(calc));
   const [effectSizeEdited, setEffectSizeEdited] = useState(false);
-
-  const [seenCalc, setSeenCalc] = useState(calc);
-  if (seenCalc !== calc) {
-    setSeenCalc(calc);
-    setDraft(mergeStoredDraft(draft, seenCalc, calc));
-  }
 
   const parsed = useMemo(() => parseDraft(calc, draft), [calc, draft]);
   const results = useMemo(
@@ -32,13 +24,24 @@ export default function useRailDraft(
     [calc, parsed.edits],
   );
 
+  const storedBody = useMemo(
+    () => parseDraft(calc, toDraft(calc)).body,
+    [calc],
+  );
+  const [sent, setSent] = useState<WhatIfBody | null>(null);
+  const lastSent = sent ?? storedBody;
+  const needsSaving = (body: WhatIfBody | null): body is WhatIfBody =>
+    !!body && !isEqual(body, lastSent);
+
   const commit = (next?: RailDraft) => {
     const { body } = next ? parseDraft(calc, next) : parsed;
-    if (!Object.keys(body).length) return;
+    if (!needsSaving(body)) return;
+    const effectSizesChanged = !isEqual(body.metrics, lastSent?.metrics);
+    setSent(body);
     onError(null);
     update(body)
       .then(() => {
-        if (body.metrics) setEffectSizeEdited(true);
+        if (effectSizesChanged) setEffectSizeEdited(true);
       })
       .catch((e) => onError(e.message));
   };
@@ -51,11 +54,8 @@ export default function useRailDraft(
     coverageError: parsed.coverageError,
     weightsError: parsed.weightsError,
     invalidWeights: parsed.invalidWeights,
-    pendingChanges: Object.keys(parsed.body).length > 0,
-    invalidEdits:
-      parsed.invalidEffectSizes.length > 0 ||
-      !!parsed.coverageError ||
-      !!parsed.weightsError,
+    pendingChanges: needsSaving(parsed.body),
+    invalidEdits: !parsed.body,
     results,
     days: getDaysToPower(results),
     effectSizeEdited,

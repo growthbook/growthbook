@@ -1,12 +1,11 @@
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
-import { PowerCalculationInterface } from "shared/types/power-calculation";
+import { PowerCalculationWithRun } from "shared/types/power-calculation";
 import {
   describeOutOfSync,
   getDaysToPower,
   getOutOfSyncRows,
   hasOverrides,
   getPowerResults,
-  mergeStoredDraft,
   parseDraft,
   parseNumberInput,
   toDraft,
@@ -38,7 +37,7 @@ const calc = {
   },
   statsEngineSettings: { type: "frequentist", sequentialTesting: false },
   alpha: 0.05,
-} as unknown as PowerCalculationInterface;
+} as unknown as PowerCalculationWithRun;
 
 describe("powerFlowUtils", () => {
   it("reads numbers typed into an input", () => {
@@ -83,34 +82,44 @@ describe("powerFlowUtils", () => {
     });
   });
 
-  it("saves only the draft fields that changed", () => {
-    const same = parseDraft(calc, toDraft(calc));
-    expect(same.body).toEqual({});
-    expect(same.weightsError).toBeNull();
-
-    const changed = parseDraft(calc, {
+  it("saves all three settings together, keeping stored numbers the user did not retype", () => {
+    const thirds = {
+      ...calc,
+      variationWeights: [1 / 3, 1 / 3, 1 / 3],
+    } as PowerCalculationWithRun;
+    const changed = parseDraft(thirds, {
+      ...toDraft(thirds),
       effectSizes: { conv: "7" },
-      coverage: "50",
-      weights: ["60", "40"],
     });
     expect(changed.body).toEqual({
+      metrics: { conv: { effectSize: 0.07 } },
+      coverage: 1,
+      variationWeights: [1 / 3, 1 / 3, 1 / 3],
+    });
+    expect(changed.edits.metrics.conv.effectSize).toBe(0.07);
+
+    expect(
+      parseDraft(calc, {
+        effectSizes: { conv: "7" },
+        coverage: "50",
+        weights: ["60", "40"],
+      }).body,
+    ).toEqual({
       metrics: { conv: { effectSize: 0.07 } },
       coverage: 0.5,
       variationWeights: [0.6, 0.4],
     });
-    expect(changed.edits.metrics.conv.effectSize).toBe(0.07);
-    expect(changed.edits.coverage).toBe(0.5);
   });
 
   it("keeps the stored split while the typed one is invalid", () => {
     const empty = parseDraft(calc, { ...toDraft(calc), weights: ["50", ""] });
     expect(empty.weightsError).toMatch(/above 0%/);
-    expect(empty.body.variationWeights).toBeUndefined();
+    expect(empty.body).toBeNull();
     expect(empty.edits.variationWeights).toEqual([0.5, 0.5]);
 
     const off = parseDraft(calc, { ...toDraft(calc), weights: ["60", "60"] });
     expect(off.weightsError).toMatch(/add up to 100%/);
-    expect(off.body.variationWeights).toBeUndefined();
+    expect(off.body).toBeNull();
   });
 
   it("names the variation fields a weights error is about", () => {
@@ -136,7 +145,7 @@ describe("powerFlowUtils", () => {
       effectSizes: { conv: "0" },
     });
     expect(zero.invalidEffectSizes).toEqual(["conv"]);
-    expect(zero.body.metrics).toBeUndefined();
+    expect(zero.body).toBeNull();
     expect(zero.edits.metrics.conv.effectSize).toBe(0.05);
 
     const blank = parseDraft(calc, {
@@ -146,44 +155,9 @@ describe("powerFlowUtils", () => {
     expect(blank.invalidEffectSizes).toEqual(["conv"]);
 
     const over = parseDraft(calc, { ...toDraft(calc), coverage: "150" });
-    expect(over.coverageError).toMatch(/between 0% and 100%/);
-    expect(over.body.coverage).toBeUndefined();
+    expect(over.coverageError).toMatch(/at most 100%/);
+    expect(over.body).toBeNull();
     expect(over.edits.coverage).toBe(1);
-  });
-
-  it("follows a newer calculation only for fields the user has not moved", () => {
-    const draft = toDraft(calc);
-    const saved = {
-      ...calc,
-      metrics: { conv: { ...calc.metrics.conv, effectSize: 0.08 } },
-      coverage: 0.5,
-    } as PowerCalculationInterface;
-
-    expect(mergeStoredDraft(draft, calc, saved)).toEqual(toDraft(saved));
-
-    expect(
-      mergeStoredDraft({ ...draft, effectSizes: { conv: "" } }, calc, saved)
-        .effectSizes.conv,
-    ).toBe("");
-    expect(
-      mergeStoredDraft({ ...draft, coverage: "12" }, calc, saved).coverage,
-    ).toBe("12");
-
-    const three = {
-      ...calc,
-      variationWeights: [0.3333, 0.3333, 0.3334],
-    } as PowerCalculationInterface;
-    expect(
-      mergeStoredDraft(
-        { ...draft, weights: ["33.33", "33.33", "33.34"] },
-        three,
-        calc,
-      ).weights,
-    ).toEqual(["50", "50"]);
-    expect(
-      mergeStoredDraft({ ...draft, weights: ["60", "40"] }, calc, saved)
-        .weights,
-    ).toEqual(["60", "40"]);
   });
 
   it("lists what differs from the experiment, and how to resolve it", () => {
@@ -191,9 +165,7 @@ describe("powerFlowUtils", () => {
       phases: [{ coverage: 1, variationWeights: [0.5, 0.5] }],
     } as unknown as ExperimentInterfaceStringDates;
     const inSync = {
-      missingMetricIds: [],
-      extraMetricIds: [],
-      stale: false,
+      unmeasuredMetricIds: [],
       variationCountDiffers: false,
       weightsDiffer: false,
       coverageDiffers: false,
@@ -207,7 +179,7 @@ describe("powerFlowUtils", () => {
     const rows = getOutOfSyncRows(
       {
         ...inSync,
-        missingMetricIds: ["new"],
+        unmeasuredMetricIds: ["conv"],
         coverageDiffers: true,
         variationCountDiffers: true,
         weightsDiffer: true,
@@ -218,8 +190,8 @@ describe("powerFlowUtils", () => {
     expect(rows).toEqual([
       {
         setting: "Goal metrics",
-        analysis: "1",
-        experiment: "2",
+        analysis: "Not measured: Conversion",
+        experiment: "1 goal metric",
         resolve: "rerun",
       },
       {
@@ -249,13 +221,21 @@ describe("powerFlowUtils", () => {
         resolve: "experiment",
       },
     ]);
+
+    const close = getOutOfSyncRows(
+      { ...inSync, weightsDiffer: true, coverageDiffers: true },
+      { ...calc, coverage: 0.999, variationWeights: [0.502, 0.498] },
+      experiment,
+    );
+    expect(close.map((r) => [r.analysis, r.experiment])).toEqual([
+      ["99.9%", "100%"],
+      ["50.2 / 49.8", "50 / 50"],
+    ]);
   });
 
   it("lists an identifier type that differs, resolved through the inputs", () => {
     const status = {
-      missingMetricIds: [],
-      extraMetricIds: [],
-      stale: false,
+      unmeasuredMetricIds: [],
       variationCountDiffers: false,
       weightsDiffer: false,
       coverageDiffers: false,
@@ -272,12 +252,13 @@ describe("powerFlowUtils", () => {
         resolve: "inputs",
       },
     ]);
-    expect(describeOutOfSync(rows)).toMatchObject({
+    expect(describeOutOfSync(rows, true)).toMatchObject({
       needsRerun: false,
       needsExperiment: false,
       needsInputs: true,
     });
-    expect(describeOutOfSync(rows).advice).toMatch(/Edit inputs/);
+    expect(describeOutOfSync(rows, true).advice).toMatch(/Edit inputs/);
+    expect(describeOutOfSync(rows, false).advice).toBe("");
   });
 
   it("says how to resolve what differs", () => {
@@ -293,9 +274,11 @@ describe("powerFlowUtils", () => {
       experiment: "2",
       resolve: "experiment" as const,
     };
-    expect(describeOutOfSync([rerun]).advice).toMatch(/Re-run/);
-    expect(describeOutOfSync([reset]).advice).toMatch(/reset/);
-    expect(describeOutOfSync([rerun, reset])).toMatchObject({
+    expect(describeOutOfSync([rerun], true).advice).toMatch(
+      /Run the analysis again/,
+    );
+    expect(describeOutOfSync([reset], true).advice).toMatch(/reset/);
+    expect(describeOutOfSync([rerun, reset], true)).toMatchObject({
       needsRerun: true,
       needsExperiment: true,
     });
@@ -305,15 +288,5 @@ describe("powerFlowUtils", () => {
     expect(hasOverrides(calc)).toBe(true);
     expect(hasOverrides({ overrides: {} })).toBe(false);
     expect(hasOverrides({ overrides: { metrics: {} } })).toBe(false);
-  });
-
-  it("ignores an effect size that is not a positive number", () => {
-    const draft = toDraft(calc);
-    expect(
-      parseDraft(calc, { ...draft, effectSizes: { conv: "0" } }).body,
-    ).toEqual({});
-    expect(
-      parseDraft(calc, { ...draft, effectSizes: { conv: "x" } }).body,
-    ).toEqual({});
   });
 });

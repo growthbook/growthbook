@@ -1,25 +1,29 @@
-import { useCallback, useRef } from "react";
+import { useCallback } from "react";
 import {
   CreatePowerCalculationBody,
-  PowerCalculationInterface,
+  ExperimentPowerCalculationResponse,
   PowerCalculationResponse,
   UpdatePowerCalculationBody,
 } from "shared/types/power-calculation";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
 
-type Response =
-  | PowerCalculationResponse
-  | { powerCalculation: null; results: null; syncStatus: null };
-
 const POLL_INTERVAL_MS = 2000;
+
+// Shared by every hook instance for an experiment, so an older response never replaces a newer one.
+const latestWrite = new Map<string, number>();
+function claimWrite(experimentId: string): () => boolean {
+  const sequence = (latestWrite.get(experimentId) ?? 0) + 1;
+  latestWrite.set(experimentId, sequence);
+  return () => latestWrite.get(experimentId) === sequence;
+}
 
 export default function usePowerCalculation(
   experimentId: string,
   { enabled = true }: { enabled?: boolean } = {},
 ) {
   const { apiCall } = useAuth();
-  const { data, error, mutate } = useApi<Response>(
+  const { data, error, mutate } = useApi<ExperimentPowerCalculationResponse>(
     `/power-calculation?experimentId=${encodeURIComponent(experimentId)}`,
     {
       shouldRun: () => enabled && !!experimentId,
@@ -28,26 +32,20 @@ export default function usePowerCalculation(
     },
   );
 
-  const powerCalculation: PowerCalculationInterface | null =
-    data?.powerCalculation ?? null;
+  const powerCalculation = data?.powerCalculation ?? null;
   const id = powerCalculation?.id;
 
-  // One write at a time: out-of-order responses would put an older calculation back in the cache.
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
   const send = useCallback(
-    (path: string, method: "POST" | "PUT", body?: unknown) => {
-      const run = queue.current.then(async () => {
-        const res = await apiCall<PowerCalculationResponse>(path, {
-          method,
-          ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-        });
-        await mutate(res, { revalidate: false });
-        return res;
+    async (path: string, method: "POST" | "PUT", body?: unknown) => {
+      const isLatest = claimWrite(experimentId);
+      const res = await apiCall<PowerCalculationResponse>(path, {
+        method,
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
       });
-      queue.current = run.catch(() => undefined);
-      return run;
+      if (isLatest()) await mutate(res, { revalidate: false });
+      return res;
     },
-    [apiCall, mutate],
+    [apiCall, mutate, experimentId],
   );
 
   const create = useCallback(
@@ -64,34 +62,30 @@ export default function usePowerCalculation(
     [send, id],
   );
 
-  const refresh = useCallback(async () => {
-    if (!id) return;
-    return send(`/power-calculation/${id}/refresh`, "POST");
-  }, [send, id]);
+  const post = useCallback(
+    async (action: "refresh" | "cancel" | "attach" | "detach") => {
+      if (!id) return;
+      return send(`/power-calculation/${id}/${action}`, "POST");
+    },
+    [send, id],
+  );
+  const refresh = useCallback(() => post("refresh"), [post]);
+  const cancel = useCallback(() => post("cancel"), [post]);
+  const attach = useCallback(() => post("attach"), [post]);
+  const detach = useCallback(() => post("detach"), [post]);
 
-  const cancel = useCallback(async () => {
-    if (!id) return;
-    return send(`/power-calculation/${id}/cancel`, "POST");
-  }, [send, id]);
-
-  const attach = useCallback(async () => {
-    if (!id) return;
-    return send(`/power-calculation/${id}/attach`, "POST");
-  }, [send, id]);
-
-  const detach = useCallback(async () => {
-    if (!id) return;
-    return send(`/power-calculation/${id}/detach`, "POST");
-  }, [send, id]);
-
-  const remove = useCallback(async () => {
-    if (!id) return;
-    await apiCall(`/power-calculation/${id}`, { method: "DELETE" });
-    await mutate(
-      { powerCalculation: null, results: null, syncStatus: null },
-      { revalidate: false },
-    );
-  }, [apiCall, mutate, id]);
+  const remove = useCallback(
+    async ({ clearTargetMDEs }: { clearTargetMDEs: boolean }) => {
+      if (!id) return;
+      const isLatest = claimWrite(experimentId);
+      await apiCall(
+        `/power-calculation/${id}${clearTargetMDEs ? "?clearTargetMDEs=true" : ""}`,
+        { method: "DELETE" },
+      );
+      if (isLatest()) await mutate();
+    },
+    [apiCall, mutate, id, experimentId],
+  );
 
   return {
     loading: enabled && !data && !error,
@@ -99,6 +93,7 @@ export default function usePowerCalculation(
     powerCalculation,
     results: data?.results ?? null,
     syncStatus: data?.syncStatus ?? null,
+    access: data?.access ?? null,
     mutate,
     create,
     update,
