@@ -29,6 +29,7 @@ import {
   DropdownMenuItem,
   RowMenuTrigger,
 } from "@/ui/DropdownMenu";
+import { docUrl } from "@/components/DocLink";
 
 export const ArchetypeList: FC<{
   archetypes: ArchetypeInterface[];
@@ -62,7 +63,7 @@ export const ArchetypeList: FC<{
           title="Create Reusable Archetypes"
           description="Archetypes are named sets of attributes that help you test your features."
           commercialFeature="archetypes"
-          learnMoreLink="https://docs.growthbook.io/features/rules#archetype"
+          learnMoreLink={docUrl("archetypes")}
         />
       </div>
     );

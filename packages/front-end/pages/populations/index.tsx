@@ -34,9 +34,7 @@ import PopulationMoreMenu from "@/components/Populations/PopulationMoreMenu";
 import { getPopulationSourceLabel } from "@/components/Populations/populationUtils";
 import { ROW_MENU_COLUMN_WIDTH } from "@/ui/DropdownMenu";
 import Custom404 from "@/pages/404";
-
-const CREATE_POPULATION_DOCS =
-  "https://docs.growthbook.io/api/Populations/operation/createPopulation";
+import { docUrl } from "@/components/DocLink";
 
 export default function PopulationsPage() {
   const router = useRouter();
@@ -176,7 +174,7 @@ export default function PopulationsPage() {
           description="Define a group of users by the rows they have in your fact tables or by the experiments they were exposed to."
           leftButton={
             <LinkButton
-              href={CREATE_POPULATION_DOCS}
+              href={docUrl("apiCreatePopulation")}
               variant="outline"
               external
             >
