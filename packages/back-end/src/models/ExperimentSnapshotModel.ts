@@ -1866,6 +1866,8 @@ export async function getLatestSnapshotMultipleExperiments(
             dimension: dimension
               ? { $in: getStoredDimensionIds(dimension) }
               : null,
+            // never include report types: their settings can differ from the experiment's
+            type: { $ne: "report" },
           };
           if (!withResults) {
             return ExperimentSnapshotModel.findOne(query, null, { sort })

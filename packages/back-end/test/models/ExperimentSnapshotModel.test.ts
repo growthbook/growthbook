@@ -833,6 +833,37 @@ describe("ExperimentSnapshotModel", () => {
       expect(snapshots).toEqual([]);
       expect(docsExamined).toBe(0);
     });
+
+    it.each(["standard", "exploratory", undefined] as const)(
+      "returns the experiment's own %s snapshot over a newer custom report",
+      async (type) => {
+        const experiment = `exp_with_report_${type}`;
+        const own = snapshotFactory.build({
+          experiment,
+          type,
+          dateCreated: new Date("2024-01-01"),
+        });
+        const report = snapshotFactory.build({
+          experiment,
+          type: "report",
+          report: "rep_1",
+          dateCreated: new Date("2024-01-02"),
+        });
+        for (const data of [own, report]) {
+          await createExperimentSnapshotModel({
+            data,
+            context: snapshotTestContext,
+          });
+        }
+
+        const snapshots = await getLatestSnapshotMultipleExperiments(
+          snapshotTestContext,
+          new Map([[experiment, 0]]),
+        );
+
+        expect(snapshots.map((s) => s.id)).toEqual([own.id]);
+      },
+    );
   });
 
   describe("updateSnapshot", () => {
