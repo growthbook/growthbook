@@ -573,7 +573,7 @@ export function calculateMidExperimentPower(
   }
 }
 
-export function getAverageExposureOverLastNDays(
+export function getExposureOverLastNDays(
   traffic: ExperimentSnapshotTraffic,
   nDays: number,
   baseDate = new Date(),
@@ -583,16 +583,18 @@ export function getAverageExposureOverLastNDays(
     end: subDays(baseDate, 1),
   }).map((date) => formatISO(date, { representation: "date" }));
 
-  const dailyTraffic = traffic.dimension?.["dim_exposure_date"];
-  if (dailyTraffic) {
-    const totalExposure = dailyTraffic
-      .filter((dim) => lastNDates.includes(dim.name))
-      .map((dim) => dim.variationUnits.reduce((acc, num) => acc + num, 0))
-      .reduce((acc, num) => acc + num, 0);
-    return Math.floor(totalExposure / nDays);
-  }
+  return (traffic.dimension?.["dim_exposure_date"] ?? [])
+    .filter((dim) => lastNDates.includes(dim.name))
+    .map((dim) => dim.variationUnits.reduce((acc, num) => acc + num, 0))
+    .reduce((acc, num) => acc + num, 0);
+}
 
-  return 0;
+export function getAverageExposureOverLastNDays(
+  traffic: ExperimentSnapshotTraffic,
+  nDays: number,
+  baseDate = new Date(),
+): number {
+  return Math.floor(getExposureOverLastNDays(traffic, nDays, baseDate) / nDays);
 }
 
 export function analyzeExperimentPower({

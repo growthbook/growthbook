@@ -525,10 +525,9 @@ function getScheduledEndStatusData(
       : "";
 
   if (end.unreachable) {
-    if (scheduledDaysLeft === null) return undefined;
     return {
       status: "days-left",
-      daysLeft: scheduledDaysLeft,
+      daysLeft: scheduledDaysLeft ?? Infinity,
       scheduleWarning: "unlikely-to-reach-target",
       tooltip: `At recent traffic levels this experiment is not expected to reach ${target}.`,
     };
