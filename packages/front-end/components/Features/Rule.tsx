@@ -639,13 +639,13 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
               </>
             }
           >
-            <span tabIndex={0}>
+            <Flex as="span" display="inline-flex" align="center" tabIndex={0}>
               <Badge
                 label="Ramp needs a Sample by attribute"
                 color="amber"
                 variant="soft"
               />
-            </span>
+            </Flex>
           </Tooltip>,
         );
       }
