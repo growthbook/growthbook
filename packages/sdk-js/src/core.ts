@@ -1148,7 +1148,7 @@ export function getHashAttribute(
 
 // Only strings and numbers identify a user. Anything else, along with "" and
 // 0, counts as missing.
-function isHashable(value: unknown): value is string | number {
+export function isHashable(value: unknown): value is string | number {
   if (typeof value === "string") return value !== "";
   if (typeof value === "number") return value !== 0 && Number.isFinite(value);
   return false;

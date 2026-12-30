@@ -1,11 +1,15 @@
-import { loadSDKVersion } from "../util";
+import { loadSDKVersion, toString } from "../util";
 import type { Attributes, EventProperties } from "../types/growthbook";
 import type { GrowthBook } from "../GrowthBook";
 import type {
   GrowthBookClient,
   UserScopedGrowthBook,
 } from "../GrowthBookClient";
-import { EVENT_EXPERIMENT_VIEWED, EVENT_FEATURE_EVALUATED } from "../core";
+import {
+  EVENT_EXPERIMENT_VIEWED,
+  EVENT_FEATURE_EVALUATED,
+  isHashable,
+} from "../core";
 
 const SDK_VERSION = loadSDKVersion();
 
@@ -44,6 +48,10 @@ type EventPayload = {
 
 function parseString(value: unknown): null | string {
   return typeof value === "string" ? value : null;
+}
+
+function parseIdentifier(value: unknown): null | string {
+  return isHashable(value) ? toString(value) : parseString(value);
 }
 
 function utf8ByteLength(str: string): number {
@@ -86,10 +94,10 @@ function parseAttributes(attributes: Attributes): {
   return {
     nested,
     topLevel: {
-      user_id: parseString(user_id),
-      device_id: parseString(device_id || anonymous_id || id),
-      page_id: parseString(page_id),
-      session_id: parseString(session_id),
+      user_id: parseIdentifier(user_id),
+      device_id: parseIdentifier(device_id || anonymous_id || id),
+      page_id: parseIdentifier(page_id),
+      session_id: parseIdentifier(session_id),
       utm_campaign: parseString(utmCampaign) || undefined,
       utm_content: parseString(utmContent) || undefined,
       utm_medium: parseString(utmMedium) || undefined,
