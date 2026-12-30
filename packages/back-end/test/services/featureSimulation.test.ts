@@ -87,6 +87,17 @@ beforeAll(async () => {
     }),
     feature("held", { holdout: { id: "hld_1", value: "held out" } }),
     feature("plain"),
+    feature("remote_parent", {
+      valueType: "boolean",
+      defaultValue: "false",
+      rules: [
+        rule("m", {
+          value: "true",
+          savedGroups: [{ match: "all", ids: ["grp_remote"] }],
+        }),
+      ],
+    }),
+    feature("remote_gated", { prerequisites: [gate("remote_parent")] }),
   ];
   const db = mongoose.connection.db!;
   await db.collection("features").insertMany(features);
@@ -104,33 +115,61 @@ beforeAll(async () => {
     })),
   );
   context = getContextForAgendaJobByOrgObject(org);
-  jest.spyOn(context.models.holdout, "getAllPayloadHoldouts").mockResolvedValue(
-    new Map([
-      [
-        "hld_1",
+  await db.collection("savedgroups").insertOne({
+    id: "grp_remote",
+    organization: org.id,
+    groupName: "Beta testers",
+    owner: "",
+    type: "remote",
+    attributeKey: "id",
+    projects: [],
+    dateCreated: NOW,
+    dateUpdated: NOW,
+  });
+  const holdout = (id: string, linkedFeatures: Record<string, unknown>) => ({
+    id,
+    organization: org.id,
+    name: id,
+    projects: [],
+    experimentId: `exp_${id}`,
+    linkedExperiments: {},
+    linkedFeatures,
+    environmentSettings: { production: { enabled: true } },
+    dateCreated: NOW,
+    dateUpdated: NOW,
+  });
+  const holdouts = [
+    holdout("hld_1", { held: { id: "held", dateAdded: NOW } }),
+    holdout("hld_unlinked", {}),
+  ];
+  await db.collection("holdouts").insertMany(holdouts);
+  await db.collection("experiments").insertMany(
+    holdouts.map((h) => ({
+      id: h.experimentId,
+      organization: org.id,
+      type: "holdout",
+      name: h.id,
+      trackingKey: h.id,
+      hashAttribute: "id",
+      status: "running",
+      archived: false,
+      variations: [
+        { id: "0", key: "0", name: "Holdout" },
+        { id: "1", key: "1", name: "Treatment" },
+      ],
+      phases: [
         {
-          holdout: {
-            id: "hld_1",
-            environmentSettings: { production: { enabled: true } },
-          },
-          holdoutExperiment: {
-            id: "exp_1",
-            trackingKey: "hld_1",
-            hashAttribute: "id",
-            phases: [
-              {
-                coverage: 1,
-                seed: "s",
-                variationWeights: [1, 0],
-                condition: '{"country":"FR"}',
-              },
-            ],
-          },
+          name: "Main",
+          dateStarted: NOW,
+          coverage: 1,
+          seed: "s",
+          variationWeights: [1, 0],
+          condition: '{"country":"FR"}',
         },
       ],
-    ]) as unknown as Awaited<
-      ReturnType<typeof context.models.holdout.getAllPayloadHoldouts>
-    >,
+      dateCreated: NOW,
+      dateUpdated: NOW,
+    })),
   );
 });
 
@@ -172,9 +211,9 @@ async function simulateList(id: string, country: string) {
 }
 
 describe.each([
-  ["a feature's simulation", simulate],
-  ["the simulation of all features", simulateList],
-])("%s", (_name, run) => {
+  { name: "a feature's simulation", run: simulate },
+  { name: "the simulation of all features", run: simulateList },
+])("$name", ({ run }) => {
   it.each([
     ["gated", "FR", "default", "defaultValue"],
     ["gated", "US", null, "prerequisite"],
@@ -209,4 +248,21 @@ it("evaluates prerequisites a draft adds", async () => {
   expect((await simulate("plain", "US", draft)).result?.source).toBe(
     "prerequisite",
   );
+});
+
+it("evaluates a holdout only a draft uses", async () => {
+  const draft = { holdout: { id: "hld_unlinked", value: "held out" } };
+  expect((await simulate("plain", "FR", draft)).result?.value).toBe("held out");
+  expect((await simulate("plain", "US", draft)).result?.value).toBe("default");
+});
+
+it("lists the remote groups a prerequisite targets", async () => {
+  const live = (await getFeature(context, "remote_gated")) as FeatureInterface;
+  const { remoteGroups } = await getFeatureSimulationData(context, live, {
+    featureId: live.id,
+    version: 1,
+    defaultValue: live.defaultValue,
+    rules: live.rules,
+  } as FeatureRevisionInterface);
+  expect(remoteGroups).toEqual([{ id: "grp_remote", name: "Beta testers" }]);
 });

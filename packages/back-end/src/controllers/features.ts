@@ -5712,7 +5712,11 @@ export async function postFeatureEvaluate(
     { id: string; version: string }
   >,
   res: Response<
-    { status: 200; results: FeatureTestResult[] },
+    {
+      status: 200;
+      results: FeatureTestResult[];
+      remoteGroups: { id: string; name: string }[];
+    },
     EventUserForResponseLocals
   >,
 ) {
@@ -5738,8 +5742,9 @@ export async function postFeatureEvaluate(
   }
   const date = evalDate ? new Date(evalDate) : new Date();
 
+  const simulation = await getFeatureSimulationData(context, feature, revision);
   const results = evaluateFeature({
-    ...(await getFeatureSimulationData(context, feature, revision)),
+    ...simulation,
     attributes,
     date,
   });
@@ -5747,6 +5752,7 @@ export async function postFeatureEvaluate(
   res.status(200).json({
     status: 200,
     results: results,
+    remoteGroups: simulation.remoteGroups,
   });
 }
 

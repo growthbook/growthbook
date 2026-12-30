@@ -649,6 +649,8 @@ export class HoldoutModel extends BaseClass {
 
   public async getAllPayloadHoldouts(
     environment?: string,
+    // Drafts link to their holdout only once published
+    draftHoldoutId?: string,
   ): Promise<
     Map<
       string,
@@ -678,6 +680,7 @@ export class HoldoutModel extends BaseClass {
         if (h.holdoutExperiment.status !== "running") return false;
 
         if (
+          h.holdout.id !== draftHoldoutId &&
           Object.keys(h.holdout.linkedExperiments).length === 0 &&
           Object.keys(h.holdout.linkedFeatures).length === 0
         )

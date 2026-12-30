@@ -470,12 +470,12 @@ export function ArchetypeValueDisplay({
             Prerequisites
           </Text>
           {result.prerequisites.map(({ id, value }) => (
-            <Text
-              as="div"
-              size="sm"
-              key={id}
-              overflowWrap="anywhere"
-            >{`${id}: ${JSON.stringify(value)}`}</Text>
+            <Text as="div" size="sm" key={id} overflowWrap="anywhere">
+              <Text mono size="inherit">
+                {id}
+              </Text>
+              : {JSON.stringify(value)}
+            </Text>
           ))}
         </Box>
       )}

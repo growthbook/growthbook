@@ -2762,8 +2762,6 @@ export async function getFeatureDefinitions(
 
 type HoldoutsMap = SDKPayloadRawData["holdoutsMap"];
 
-// Everything simulating one feature revision reads, including the live
-// prerequisites and holdouts it is gated on.
 export async function getFeatureSimulationData(
   context: ReqContext | ApiReqContext,
   liveFeature: FeatureInterface,
@@ -2792,24 +2790,24 @@ export async function getFeatureSimulationData(
   if (features.some((f) => f.holdout)) {
     for (const env of environments) {
       holdoutsMapByEnv[env.id] =
-        await context.models.holdout.getAllPayloadHoldouts(env.id);
+        await context.models.holdout.getAllPayloadHoldouts(
+          env.id,
+          feature.holdout?.id,
+        );
     }
   }
 
   const experiments = getReferenceIdsInFeatures(features, "experiment-ref")
     .map((id) => experimentMap.get(id))
     .filter(isDefined);
-  const groupMap = await getSavedGroupMap(
-    context,
-    await loadSavedGroupsForDefinitions(context, {
-      features,
-      revisions: [revision],
-      experiments: [
-        ...experiments,
-        ...getPayloadHoldoutExperiments(Object.values(holdoutsMapByEnv)),
-      ],
-    }),
-  );
+  const savedGroups = await loadSavedGroupsForDefinitions(context, {
+    features,
+    revisions: [revision],
+    experiments: [
+      ...experiments,
+      ...getPayloadHoldoutExperiments(Object.values(holdoutsMapByEnv)),
+    ],
+  });
 
   return {
     feature,
@@ -2818,7 +2816,10 @@ export async function getFeatureSimulationData(
     environments,
     experimentMap,
     holdoutsMapByEnv,
-    groupMap,
+    groupMap: await getSavedGroupMap(context, savedGroups),
+    remoteGroups: savedGroups
+      .filter((g) => g.type === "remote")
+      .map((g) => ({ id: g.id, name: g.groupName })),
     safeRolloutMap:
       await context.models.safeRollout.getAllPayloadSafeRollouts(),
     constants: await getResolvableValues(context),
@@ -2826,8 +2827,7 @@ export async function getFeatureSimulationData(
   };
 }
 
-// Unlike an SDK payload, keeps features and rules whose prerequisites always
-// fail, so the simulation can report what blocked them.
+// Keeps what always-failing prerequisites block, so simulations can say why
 function getSimulationDefinitions({
   features,
   revision,
@@ -2890,9 +2890,7 @@ function simulateFeature(
     }
   }
 
-  // The SDK logs a prerequisite's evaluation along with the feature's own.
-  // Experiments log their key in place of the feature id, and condition warnings
-  // log neither.
+  // The SDK logs prerequisites' evaluation too; experiments log their key as id
   const ownIds = new Set([featureId, ...rules.map((r) => r.key)]);
   const log: NonNullable<FeatureTestResult["log"]> = [];
   gb.log = (msg, ctx) => {
