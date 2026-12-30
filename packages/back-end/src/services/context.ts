@@ -310,6 +310,10 @@ export type SkipFamily =
   | "saved-group"
   | "sdk-connection";
 
+// The key as authentication found it. Migrating a stored key drops what marks
+// the visual editor's, so the lookup keeps that separately.
+type AuthenticatedApiKey = ApiKeyInterface & { isVisualEditorKey?: boolean };
+
 export class ReqContextClass {
   // When set, guard evaluators use this as their org-wide scan context instead
   // of minting a fresh one per evaluation. Sharing one context makes the
@@ -552,7 +556,7 @@ export class ReqContextClass {
   public environments: string[];
   public auditUser: EventUser;
   public apiKey?: string;
-  public apiKeyData?: ApiKeyInterface;
+  public apiKeyData?: AuthenticatedApiKey;
   private scopedApiKey = false;
   public req?: Request;
   public logger: pino.BaseLogger;
@@ -609,7 +613,7 @@ export class ReqContextClass {
     };
     apiKey?: string;
     role?: string;
-    apiKeyData?: ApiKeyInterface;
+    apiKeyData?: AuthenticatedApiKey;
     teams?: TeamInterface[];
     auditUser: EventUser;
     req?: Request;
