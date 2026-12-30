@@ -90,7 +90,7 @@ describe("getPowerPopulationCTEs", () => {
           rowFilters: [{ operator: "=", column: "deleted", values: ["x"] }],
         }),
       ).toThrow(
-        'This population\'s filters can no longer be applied. Filter 1: unknown column "deleted".',
+        'This population\'s filters can no longer be applied. Filter 1: unknown column "deleted". Update the filters, then run the analysis again.',
       );
     });
 
