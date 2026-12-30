@@ -13,11 +13,11 @@ import type {
   ApiAssignmentQueryRefInput,
   AssignmentQueryField,
 } from "../validators/assignment-query-field";
+import { usesTemplateVariable } from "../sql";
 import {
   getManagedWarehouseAttributeIdentifierMap,
   isManagedWarehouse,
 } from "./managedWarehouse";
-import { usesTemplateVariable } from "../sql";
 import { isResourceAvailableTo } from "./projects";
 import { isProjectListValidForProject } from ".";
 
