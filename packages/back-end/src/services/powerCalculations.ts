@@ -2,15 +2,14 @@ import isEqual from "lodash/isEqual";
 import {
   ExperimentMetricInterface,
   getRowFilterViolations,
-  isFactMetric,
-  isFactMetricJoinable,
-  isMetricJoinable,
+  getUnjoinableMetricNames,
 } from "shared/experiments";
 import {
   getDetachedTargetMDEOverrides,
   getPowerSyncStatus,
   getTargetMDEsToAttach,
   mergePowerCalculationOverrides,
+  TargetMDEOverride,
 } from "shared/power";
 import { resolvePowerPopulation } from "shared/enterprise";
 import {
@@ -51,11 +50,11 @@ import {
 } from "back-end/src/services/populationDataRuns";
 import {
   findPowerCalculationExperimentContext,
+  getPowerCalculationAccess,
   getPowerCalculationAccessBlocks,
   getPowerCalculationExperimentContext,
   PowerCalculationExperimentContext,
   throwIfBlocked,
-  toPowerCalculationAccess,
 } from "back-end/src/services/powerCalculationExperiment";
 import {
   buildPowerCalculationMetric,
@@ -70,19 +69,6 @@ import { isDuplicateKeyErrorForIndex } from "back-end/src/util/mongo.util";
 
 type MetricMap = Map<string, ExperimentMetricInterface>;
 
-type SettingsFields = Pick<
-  PowerCalculationInterface,
-  | "project"
-  | "datasourceId"
-  | "population"
-  | "metrics"
-  | "variationWeights"
-  | "coverage"
-  | "overrides"
-  | "statsEngineSettings"
-  | "alpha"
->;
-
 const SETTINGS_KEYS = [
   "project",
   "datasourceId",
@@ -93,7 +79,12 @@ const SETTINGS_KEYS = [
   "overrides",
   "statsEngineSettings",
   "alpha",
-] as const satisfies readonly (keyof SettingsFields)[];
+] as const satisfies readonly (keyof PowerCalculationInterface)[];
+
+type SettingsFields = Pick<
+  PowerCalculationInterface,
+  (typeof SETTINGS_KEYS)[number]
+>;
 
 type BuiltSettings = {
   settings: SettingsFields;
@@ -178,6 +169,28 @@ function resolveAgainstExperiment(
     }),
     overrides: pruneOverrides(calc.overrides, metricIds),
   };
+}
+
+async function resolveSavedPopulation(
+  context: ReqContext,
+  population: Extract<
+    PowerCalculationInterface["population"],
+    { type: "population" }
+  >,
+  { datasource, notFound }: { datasource?: string; notFound: string },
+) {
+  const savedPopulation = await context.models.populations.getById(
+    population.populationId,
+  );
+  if (!savedPopulation) return context.throwBadRequestError(notFound);
+  const resolved = resolvePowerPopulation(savedPopulation, {
+    datasource: datasource ?? savedPopulation.datasource,
+    userIdType: population.userIdType,
+  });
+  if (!resolved.ok) {
+    return context.throwBadRequestError(resolved.violations.join(" "));
+  }
+  return { savedPopulation, step: resolved.step };
 }
 
 async function validatePopulation(
@@ -295,20 +308,15 @@ async function validatePopulation(
       break;
     }
     case "population": {
-      const savedPopulation = await context.models.populations.getById(
-        population.populationId,
+      const { savedPopulation, step } = await resolveSavedPopulation(
+        context,
+        population,
+        {
+          datasource: experiment?.datasource,
+          notFound: "Population not found",
+        },
       );
-      if (!savedPopulation) {
-        return context.throwBadRequestError("Population not found");
-      }
-      const resolved = resolvePowerPopulation(savedPopulation, {
-        datasource: experiment?.datasource ?? savedPopulation.datasource,
-        userIdType: population.userIdType,
-      });
-      if (!resolved.ok) {
-        return context.throwBadRequestError(resolved.violations.join(" "));
-      }
-      if (!factTableMap.get(resolved.step.source.factTableId)) {
+      if (!factTableMap.get(step.source.factTableId)) {
         return context.throwBadRequestError(
           "The Population's Fact Table was not found",
         );
@@ -440,26 +448,17 @@ async function buildPowerCalculationSettings(
 
   if (needsRun && datasourceId) {
     const datasource = await getDataSourceById(context, datasourceId);
-    const unjoinable = metricIds
-      .map((id) => metricMap.get(id))
-      .filter((metric): metric is ExperimentMetricInterface => !!metric)
-      .filter((metric) =>
-        isFactMetric(metric)
-          ? !isFactMetricJoinable(
-              metric,
-              population.userIdType,
-              (id) => factTableMap.get(id),
-              datasource?.settings,
-            )
-          : !isMetricJoinable(
-              metric.userIdTypes ?? [],
-              population.userIdType,
-              datasource?.settings,
-            ),
-      );
-    if (datasource && unjoinable.length) {
+    const unjoinable = getUnjoinableMetricNames({
+      metricIds,
+      identifierType: population.userIdType,
+      datasourceSettings: datasource?.settings,
+      metricGroups: [],
+      getMetricById: (id) => metricMap.get(id),
+      getFactTableById: (id) => factTableMap.get(id),
+    });
+    if (unjoinable.length) {
       return context.throwBadRequestError(
-        `${unjoinable.map((m) => `"${m.name}"`).join(", ")} cannot be measured per "${population.userIdType}". Choose another identifier type, or add an identifier join for it to the Data Source.`,
+        `${unjoinable.map((name) => `"${name}"`).join(", ")} cannot be measured per "${population.userIdType}". Choose another identifier type, or add an identifier join for it to the Data Source.`,
       );
     }
   }
@@ -490,26 +489,16 @@ async function getRunProps(
         trackingKey: population.trackingKey,
       };
     case "population": {
-      const savedPopulation = await context.models.populations.getById(
-        population.populationId,
-      );
-      if (!savedPopulation) {
-        return context.throwBadRequestError(
+      const { step } = await resolveSavedPopulation(context, population, {
+        datasource: settings.datasourceId,
+        notFound:
           "The Population this analysis uses was deleted or can no longer be read. Choose another population.",
-        );
-      }
-      const resolved = resolvePowerPopulation(savedPopulation, {
-        datasource: settings.datasourceId ?? savedPopulation.datasource,
-        userIdType: population.userIdType,
       });
-      if (!resolved.ok) {
-        return context.throwBadRequestError(resolved.violations.join(" "));
-      }
       return {
         sourceType: "factTable",
-        sourceId: resolved.step.source.factTableId,
+        sourceId: step.source.factTableId,
         userIdType: population.userIdType,
-        rowFilters: resolved.step.rowFilters,
+        rowFilters: step.rowFilters,
         populationId: population.populationId,
         rowFiltersMayUseSql: true,
       };
@@ -684,6 +673,20 @@ async function saveSettings(
   return updated;
 }
 
+async function saveAndRespond(
+  context: ReqContext,
+  existing: PowerCalculationInterface,
+  body: CreatePowerCalculationBody | UpdatePowerCalculationBody,
+  writeContext: WriteContext,
+  options?: { forceRun?: boolean },
+): Promise<PowerCalculationResponse> {
+  return buildResponse(
+    context,
+    await saveSettings(context, existing, body, writeContext, options),
+    writeContext,
+  );
+}
+
 async function buildResponse(
   context: ReqContext,
   calc: PowerCalculationInterface,
@@ -714,12 +717,10 @@ async function buildResponse(
     syncStatus: experimentContext
       ? getPowerSyncStatus(powerCalculation, experimentContext.sync)
       : null,
-    access: toPowerCalculationAccess(
-      await getPowerCalculationAccessBlocks(context, {
-        calc,
-        experimentContext,
-      }),
-    ),
+    access: await getPowerCalculationAccess(context, {
+      calc,
+      experimentContext,
+    }),
   };
 }
 
@@ -755,12 +756,10 @@ export async function getExperimentPowerCalculationResponse(
     powerCalculation: null,
     results: null,
     syncStatus: null,
-    access: toPowerCalculationAccess(
-      await getPowerCalculationAccessBlocks(context, {
-        calc: null,
-        experimentContext,
-      }),
-    ),
+    access: await getPowerCalculationAccess(context, {
+      calc: null,
+      experimentContext,
+    }),
   };
 }
 
@@ -779,13 +778,7 @@ export async function createPowerCalculation(
         body.experimentId,
       )
     : null;
-  if (existing) {
-    return buildResponse(
-      context,
-      await saveSettings(context, existing, body, writeContext),
-      writeContext,
-    );
-  }
+  if (existing) return saveAndRespond(context, existing, body, writeContext);
 
   const built = await buildPowerCalculationSettings(context, {
     ...writeContext,
@@ -811,49 +804,39 @@ export async function createPowerCalculation(
           )
         : null;
     if (!winner) throw e;
-    return buildResponse(
-      context,
-      await saveSettings(context, winner, body, writeContext),
-      writeContext,
-    );
+    return saveAndRespond(context, winner, body, writeContext);
   }
 }
 
-export async function updatePowerCalculation(
+async function saveExisting(
+  context: ReqContext,
+  id: string,
+  body: UpdatePowerCalculationBody,
+  options?: { forceRun?: boolean },
+): Promise<PowerCalculationResponse> {
+  const existing = await getPowerCalculationOrThrow(context, id);
+  const writeContext = await loadWriteContext(
+    context,
+    existing,
+    existing.experimentId,
+    "calculate",
+  );
+  return saveAndRespond(context, existing, body, writeContext, options);
+}
+
+export function updatePowerCalculation(
   context: ReqContext,
   id: string,
   body: UpdatePowerCalculationBody,
 ): Promise<PowerCalculationResponse> {
-  const existing = await getPowerCalculationOrThrow(context, id);
-  const writeContext = await loadWriteContext(
-    context,
-    existing,
-    existing.experimentId,
-    "calculate",
-  );
-  return buildResponse(
-    context,
-    await saveSettings(context, existing, body, writeContext),
-    writeContext,
-  );
+  return saveExisting(context, id, body);
 }
 
-export async function refreshPowerCalculation(
+export function refreshPowerCalculation(
   context: ReqContext,
   id: string,
 ): Promise<PowerCalculationResponse> {
-  const existing = await getPowerCalculationOrThrow(context, id);
-  const writeContext = await loadWriteContext(
-    context,
-    existing,
-    existing.experimentId,
-    "calculate",
-  );
-  return buildResponse(
-    context,
-    await saveSettings(context, existing, {}, writeContext, { forceRun: true }),
-    writeContext,
-  );
+  return saveExisting(context, id, {}, { forceRun: true });
 }
 
 export async function cancelPowerCalculationRun(
@@ -869,7 +852,6 @@ export async function cancelPowerCalculationRun(
 
 const WRITE_ATTEMPTS = 3;
 
-// Recomputes from a fresh read when another write to the experiment lands first.
 async function writeTargetMDEs(
   context: ReqContext,
   calc: PowerCalculationInterface,
@@ -878,7 +860,7 @@ async function writeTargetMDEs(
     metricMap: MetricMap,
     experimentContext: PowerCalculationExperimentContext,
   ) => {
-    targetMDEOverrides: { id: string; targetMDE?: number }[];
+    targetMDEOverrides: TargetMDEOverride[];
     attachedTargetMDEs: PowerCalculationInterface["attachedTargetMDEs"];
   },
 ): Promise<PowerCalculationInterface> {

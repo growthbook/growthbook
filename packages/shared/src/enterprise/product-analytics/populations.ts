@@ -202,7 +202,11 @@ export function checkSavedPopulation<Step>({
 
 export type ResolvedPowerPopulation =
   | { ok: true; step: FactTablePopulationStep }
-  | { ok: false; violations: string[] };
+  | {
+      ok: false;
+      violations: string[];
+      unsupported?: "experimentSource" | "threshold";
+    };
 
 export function resolvePowerPopulation(
   savedPopulation: Pick<
@@ -222,6 +226,7 @@ export function resolvePowerPopulation(
   if (!hasPopulationSourceType(step, "factTable")) {
     return {
       ok: false,
+      unsupported: "experimentSource",
       violations: [
         "Populations defined from an experiment are not supported for power analysis yet.",
       ],
@@ -230,6 +235,7 @@ export function resolvePowerPopulation(
   if (step.aggregateFilter) {
     return {
       ok: false,
+      unsupported: "threshold",
       violations: [
         "Populations with a threshold are not supported for power analysis yet.",
       ],

@@ -92,7 +92,7 @@ export function toDraft(calc: PowerCalculationInterface): RailDraft {
   };
 }
 
-// The three settings the rail edits. Every save sends all of them, so the last save wins whole.
+// Every save sends all three settings, so the last save wins whole.
 export type WhatIfBody = {
   metrics: Record<string, { effectSize: number }>;
   coverage: number;
@@ -107,7 +107,6 @@ export function parseDraft(
     PowerCalculationSettings,
     "metrics" | "coverage" | "variationWeights"
   >;
-  // Null while any field is invalid
   body: WhatIfBody | null;
   invalidEffectSizes: string[];
   coverageError: string | null;
@@ -193,7 +192,6 @@ export type OutOfSyncRow = {
 
 const MAX_COMPARED_DIGITS = 4;
 
-// Shows two values that differ with enough digits to see the difference.
 function formatDistinct<T>(
   analysis: T,
   experiment: T,

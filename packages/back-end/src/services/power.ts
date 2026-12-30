@@ -12,6 +12,7 @@ import {
   StatsEngineSettings,
 } from "shared/power";
 import { getScopedSettings } from "shared/settings";
+import { powerCalculationMetricInputValidator } from "shared/validators";
 import {
   DEFAULT_CONFIDENCE_LEVEL,
   DEFAULT_P_VALUE_THRESHOLD,
@@ -26,6 +27,7 @@ import {
   PowerCalculationInterface,
   PowerCalculationMeasured,
   PowerCalculationMetric,
+  PowerCalculationMetricInput,
   PowerCalculationRunState,
   PowerCalculationWithRun,
 } from "shared/types/power-calculation";
@@ -144,7 +146,6 @@ export type PowerCalculationPrior = {
   stddev: number;
 };
 
-// The prior the experiment's analysis will use for this metric
 export function resolvePowerCalculationPrior({
   metric,
   organization,
@@ -168,35 +169,18 @@ export function resolvePowerCalculationPrior({
   };
 }
 
-type PowerCalculationMetricChoices = Pick<
-  PowerCalculationMetric,
-  | "effectSize"
-  | "overrideMetricLevelSettings"
-  | "overrideProper"
-  | "overridePriorLiftMean"
-  | "overridePriorLiftStandardDeviation"
->;
+const METRIC_INPUT_KEYS = Object.keys(
+  powerCalculationMetricInputValidator.shape,
+) as (keyof PowerCalculationMetricInput)[];
 
-const pickChoices = (
-  from: Partial<PowerCalculationMetricChoices> | undefined,
-): Partial<PowerCalculationMetricChoices> => ({
-  ...(from?.effectSize !== undefined ? { effectSize: from.effectSize } : {}),
-  ...(from?.overrideMetricLevelSettings !== undefined
-    ? { overrideMetricLevelSettings: from.overrideMetricLevelSettings }
-    : {}),
-  ...(from?.overrideProper !== undefined
-    ? { overrideProper: from.overrideProper }
-    : {}),
-  ...(from?.overridePriorLiftMean !== undefined
-    ? { overridePriorLiftMean: from.overridePriorLiftMean }
-    : {}),
-  ...(from?.overridePriorLiftStandardDeviation !== undefined
-    ? {
-        overridePriorLiftStandardDeviation:
-          from.overridePriorLiftStandardDeviation,
-      }
-    : {}),
-});
+const pickMetricInput = (
+  from: PowerCalculationMetricInput | undefined,
+): PowerCalculationMetricInput =>
+  Object.fromEntries(
+    METRIC_INPUT_KEYS.flatMap((key) =>
+      from?.[key] === undefined ? [] : [[key, from[key]]],
+    ),
+  );
 
 export function buildPowerCalculationMetric({
   metric,
@@ -207,7 +191,7 @@ export function buildPowerCalculationMetric({
 }: {
   metric: ExperimentMetricInterface;
   prior: PowerCalculationPrior;
-  input?: Partial<PowerCalculationMetricChoices>;
+  input?: PowerCalculationMetricInput;
   existing?: PowerCalculationMetric;
   defaultEffectSize?: number;
 }): PowerCalculationMetric {
@@ -217,8 +201,8 @@ export function buildPowerCalculationMetric({
     overrideProper: prior.proper,
     overridePriorLiftMean: prior.mean,
     overridePriorLiftStandardDeviation: prior.stddev,
-    ...pickChoices(existing),
-    ...pickChoices(input),
+    ...pickMetricInput(existing),
+    ...pickMetricInput(input),
     metricProper: prior.proper,
     metricPriorLiftMean: prior.mean,
     metricPriorLiftStandardDeviation: prior.stddev,

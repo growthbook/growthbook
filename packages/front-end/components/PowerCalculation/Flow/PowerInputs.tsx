@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { Box, Flex, IconButton } from "@radix-ui/themes";
-import { PiArrowClockwise, PiArrowLeft } from "react-icons/pi";
+import { Box, Flex } from "@radix-ui/themes";
 import {
   PowerCalculationWithRun,
   PowerCalculationMetricValues,
@@ -12,7 +11,6 @@ import Drawer from "@/ui/Drawer";
 import Frame from "@/ui/Frame";
 import Heading from "@/ui/Heading";
 import LabelWithHelp from "@/ui/LabelWithHelp";
-import Link from "@/ui/Link";
 import Switch from "@/ui/Switch";
 import Table, {
   TableBody,
@@ -23,8 +21,8 @@ import Table, {
 } from "@/ui/Table";
 import Text from "@/ui/Text";
 import TextField from "@/ui/TextField";
-import Tooltip from "@/ui/Tooltip";
 import TruncatedText from "@/ui/TruncatedText";
+import { BackLink, ResetAllLink } from "./FlowLinks";
 import { MeasuredOnBadge, PopulationSourceBadge } from "./PopulationBadges";
 import {
   formatInteger,
@@ -33,6 +31,7 @@ import {
   hasOverrides,
   parseNumberInput,
 } from "./powerFlowUtils";
+import RefreshButton from "./RefreshButton";
 import styles from "./PowerFlow.module.scss";
 
 type ValueKey = keyof PowerCalculationMetricValues;
@@ -158,7 +157,6 @@ export default function PowerInputs({
   back: () => void;
 }) {
   const [error, setError] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
 
   const save = (body: UpdatePowerCalculationBody) => {
     setError(null);
@@ -166,7 +164,6 @@ export default function PowerInputs({
   };
 
   const isBayesian = calc.statsEngineSettings.type === "bayesian";
-  const edited = hasOverrides(calc);
 
   const resetAll = () =>
     save({
@@ -328,24 +325,11 @@ export default function PowerInputs({
             <Heading as="h3" size="md" mb="0">
               Traffic and Metric Inputs
             </Heading>
-            <Tooltip content={refreshLabel}>
-              <IconButton
-                variant="outline"
-                color="gray"
-                size="2"
-                aria-label={refreshLabel}
-                loading={refreshing}
-                onClick={() => {
-                  setError(null);
-                  setRefreshing(true);
-                  refresh()
-                    .catch((e) => setError(e.message))
-                    .finally(() => setRefreshing(false));
-                }}
-              >
-                <PiArrowClockwise />
-              </IconButton>
-            </Tooltip>
+            <RefreshButton
+              label={refreshLabel}
+              refresh={refresh}
+              setError={setError}
+            />
           </Flex>
 
           <Flex align="center" justify="between">
@@ -353,15 +337,7 @@ export default function PowerInputs({
               <PopulationSourceBadge calc={calc} />
               <MeasuredOnBadge />
             </Flex>
-            {edited ? (
-              <Link size="sm" onClick={resetAll}>
-                Reset all
-              </Link>
-            ) : (
-              <Text size="sm" color="text-disabled">
-                Reset all
-              </Text>
-            )}
+            <ResetAllLink onClick={hasOverrides(calc) ? resetAll : null} />
           </Flex>
 
           {error ? <Callout status="error">{error}</Callout> : null}
@@ -390,12 +366,7 @@ export default function PowerInputs({
         </Flex>
       </Drawer.Body>
       <Drawer.Footer justify="between">
-        <Link onClick={back}>
-          <Flex align="center" gap="1">
-            <PiArrowLeft />
-            Back
-          </Flex>
-        </Link>
+        <BackLink onClick={back} />
         <Button onClick={back}>Done</Button>
       </Drawer.Footer>
     </>

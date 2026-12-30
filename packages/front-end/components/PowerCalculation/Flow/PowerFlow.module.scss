@@ -2,7 +2,6 @@
   box-shadow: inset -1px 0 0 var(--gray-a5);
 }
 
-// Marks a measured value the user replaced, hanging in the gutter left of it.
 .editedDot {
   width: 6px;
   height: 6px;
@@ -41,13 +40,11 @@
   text-align: right;
 }
 
-// A result that does not reflect what is typed in the settings.
 .staleResult {
   opacity: 0.5;
 }
 
-// Focusable wrapper that makes a badge a tooltip trigger.
-.badgeTrigger {
+.tooltipTrigger {
   display: inline-flex;
   border-radius: var(--radius-2);
 

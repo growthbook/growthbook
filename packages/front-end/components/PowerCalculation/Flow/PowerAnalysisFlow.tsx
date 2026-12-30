@@ -1,6 +1,5 @@
 import { ReactNode, useState } from "react";
 import { Flex } from "@radix-ui/themes";
-import { PiArrowLeft } from "react-icons/pi";
 import { pluralize } from "shared/util";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { PopulationDataInterface } from "shared/types/population-data";
@@ -13,12 +12,12 @@ import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Drawer from "@/ui/Drawer";
 import Heading from "@/ui/Heading";
-import Link from "@/ui/Link";
 import {
   DropdownMenu,
   DropdownMenuItem,
   MoreMenuTrigger,
 } from "@/ui/DropdownMenu";
+import { BackLink } from "./FlowLinks";
 import FlowMessage from "./FlowMessage";
 import PowerInputs from "./PowerInputs";
 import PowerPopulationSetup from "./PowerPopulationSetup";
@@ -204,12 +203,7 @@ export default function PowerAnalysisFlow({
           </Flex>
         </Drawer.Body>
         <Drawer.Footer justify="start">
-          <Link onClick={() => setView("result")}>
-            <Flex align="center" gap="1">
-              <PiArrowLeft />
-              Back
-            </Flex>
-          </Link>
+          <BackLink onClick={() => setView("result")} />
         </Drawer.Footer>
       </>
     );
@@ -221,9 +215,7 @@ export default function PowerAnalysisFlow({
         {header(menu)}
         <PowerInputs
           calc={calc}
-          update={async (body) => {
-            await update(body);
-          }}
+          update={update}
           refresh={rerun}
           refreshLabel={rerunLabel}
           back={() => setView("result")}
@@ -240,14 +232,10 @@ export default function PowerAnalysisFlow({
         calc={calc}
         syncStatus={syncStatus}
         editBlockedReason={editBlockedReason}
-        update={async (body) => {
-          await update(body);
-        }}
+        update={update}
         refresh={rerun}
         refreshLabel={rerunLabel}
-        attach={async () => {
-          await attach();
-        }}
+        attach={attach}
         mutateExperiment={mutateExperiment}
         openInputs={() => setView("inputs")}
         close={close}

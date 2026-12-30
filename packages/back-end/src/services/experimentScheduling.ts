@@ -374,7 +374,6 @@ export type ScheduleUpdateInput = {
   scheduledStopPlan?: ScheduledStopPlan | null;
 };
 
-// A powered end is judged by the experiment's power analysis and by mid-experiment power, which needs the health traffic query.
 export async function assertPoweredEndPrerequisites(
   context: Context,
   experimentId: string | undefined,

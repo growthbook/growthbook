@@ -528,11 +528,10 @@ function getScheduledEndStatusData(
       : "";
 
   if (end.unreachable) {
-    const daysLeft = scheduledDaysLeft ?? null;
-    if (daysLeft === null) return undefined;
+    if (scheduledDaysLeft === null) return undefined;
     return {
       status: "days-left",
-      daysLeft,
+      daysLeft: scheduledDaysLeft,
       scheduleWarning: "unlikely-to-reach-target",
       tooltip: `At recent traffic levels this experiment is not expected to reach ${target}.`,
     };

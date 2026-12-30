@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { upperFirst } from "lodash";
-import { Box, Flex, IconButton } from "@radix-ui/themes";
-import { PiArrowClockwise, PiChartBar } from "react-icons/pi";
+import { Box, Flex } from "@radix-ui/themes";
+import { PiChartBar } from "react-icons/pi";
 import { ago, datetime } from "shared/dates";
 import { PowerSyncStatus } from "shared/power";
 import { pluralize } from "shared/util";
@@ -16,10 +16,11 @@ import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
 import Drawer from "@/ui/Drawer";
 import Text from "@/ui/Text";
-import Tooltip from "@/ui/Tooltip";
+import { FocusableTooltip } from "./PopulationBadges";
 import PopulationSummary from "./PopulationSummary";
 import PowerResultTable from "./PowerResultTable";
 import PowerSettingsRail, { RAIL_WIDTH } from "./PowerSettingsRail";
+import RefreshButton from "./RefreshButton";
 import {
   describeOutOfSync,
   formatPercent,
@@ -114,20 +115,9 @@ export default function PowerResult({
         }
       : null;
 
-  const [refreshing, setRefreshing] = useState(false);
-  const runAgain = () => {
-    setError(null);
-    setRefreshing(true);
-    refresh()
-      .catch((e) => setError(e.message))
-      .finally(() => setRefreshing(false));
-  };
-
   return (
     <>
-      {/* Two columns that scroll on their own, in place of a Drawer.Body.
-          Below md they stack and the whole thing scrolls, so the rail
-          cannot push the result out of a narrow viewport. */}
+      {/* In place of a Drawer.Body: each column scrolls on its own, and below md they stack. */}
       <Flex
         flexGrow="1"
         minHeight="0"
@@ -182,26 +172,17 @@ export default function PowerResult({
               </Heading>
             </Flex>
             <Flex align="center" gap="3" flexShrink="0">
-              <Tooltip content={datetime(calc.dateUpdated)}>
-                <span tabIndex={0}>
-                  <Text size="sm" color="text-low">
-                    {upperFirst(ago(calc.dateUpdated))}
-                  </Text>
-                </span>
-              </Tooltip>
+              <FocusableTooltip content={datetime(calc.dateUpdated)}>
+                <Text size="sm" color="text-low">
+                  {upperFirst(ago(calc.dateUpdated))}
+                </Text>
+              </FocusableTooltip>
               {editable ? (
-                <Tooltip content={refreshLabel}>
-                  <IconButton
-                    variant="outline"
-                    color="gray"
-                    size="2"
-                    aria-label={refreshLabel}
-                    loading={refreshing}
-                    onClick={runAgain}
-                  >
-                    <PiArrowClockwise />
-                  </IconButton>
-                </Tooltip>
+                <RefreshButton
+                  label={refreshLabel}
+                  refresh={refresh}
+                  setError={setError}
+                />
               ) : null}
             </Flex>
           </Flex>
