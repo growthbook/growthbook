@@ -17,6 +17,7 @@ import {
   validateCappingSettingsOrdering,
 } from "shared/validators";
 import {
+  getColumnRefNumberFormat,
   getInlineFilterPromptColumns,
   ExperimentMetricDefinition,
   isEmptyInlineFilterPlaceholder,
@@ -661,26 +662,6 @@ export function getNumberFormatFormatter(
 }
 
 type NumberFormatFactTable = Pick<FactTableDefinition, "columns">;
-
-/** A column ref's number format; "" (a plain number) for counts. */
-export function getColumnRefNumberFormat(
-  columnRef: ColumnRef | null,
-  getFactTableById: (id: string) => NumberFormatFactTable | null,
-): NumberFormat {
-  if (
-    !columnRef ||
-    columnRef.column === "$$count" ||
-    columnRef.column === "$$distinctUsers" ||
-    columnRef.column === "$$distinctDates" ||
-    columnRef.aggregation === "count distinct"
-  ) {
-    return "";
-  }
-  const column = getFactTableById(columnRef.factTableId)?.columns?.find(
-    (c) => c.column === columnRef.column,
-  );
-  return column?.numberFormat ?? "";
-}
 
 export function getColumnRefFormatter(
   columnRef: ColumnRef | null,

@@ -182,6 +182,9 @@ export type AggregatedFactTableSettings = z.infer<
 
 export type ColumnRef = z.infer<typeof columnRefValidator>;
 
+// Public share pages get the column's number format in place of its name.
+export type PublicColumnRef = ColumnRef & { numberFormat?: NumberFormat };
+
 export type FactMetricType = z.infer<typeof metricTypeValidator>;
 
 export type ColumnAggregation = z.infer<typeof columnAggregationValidator>;

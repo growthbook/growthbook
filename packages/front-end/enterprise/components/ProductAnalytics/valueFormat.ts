@@ -7,13 +7,13 @@ import type {
   ExplorationRenderOpts,
   ValueAxis,
 } from "shared/enterprise";
+import { getColumnRefNumberFormat } from "shared/experiments";
 import { datasetHasValues } from "shared/validators";
 import type { ExplorationConfig } from "shared/validators";
 import {
   formatCurrency,
   formatNumber,
   formatPercent,
-  getColumnRefNumberFormat,
   getFactMetricValueNumberFormat,
   getNumberFormatFormatter,
   type MetricValueNumberFormat,

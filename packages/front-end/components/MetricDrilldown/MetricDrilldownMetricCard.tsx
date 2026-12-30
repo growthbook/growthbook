@@ -89,7 +89,7 @@ function buildNumeratorData(
     });
   }
 
-  if (!isBinomialMetric(factMetric)) {
+  if (!isBinomialMetric(factMetric) && numerator.column) {
     data.push({
       label: "Value",
       value: perUser ? (

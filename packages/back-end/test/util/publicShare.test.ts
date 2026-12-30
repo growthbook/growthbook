@@ -1,9 +1,15 @@
 import { ExperimentSnapshotInterface } from "shared/types/experiment-snapshot";
-import { FactTableInterface } from "shared/types/fact-table";
+import {
+  FactMetricInterface,
+  FactTableInterface,
+} from "shared/types/fact-table";
+import { ExperimentInterface } from "shared/types/experiment";
 import { DimensionInterface } from "shared/types/dimension";
 import {
   toPublicDimension,
+  toPublicExperiment,
   toPublicFactTable,
+  toPublicMetric,
   toPublicSnapshot,
 } from "back-end/src/util/publicShare";
 
@@ -74,32 +80,104 @@ describe("public share projections", () => {
     });
   });
 
-  it("drops fact table and dimension SQL and sampled column values", () => {
+  it("says a data source is set without naming it", () => {
+    const experiment = { variations: [], phases: [] };
+    const publicDatasource = (datasource: string) =>
+      toPublicExperiment({
+        ...experiment,
+        datasource,
+      } as unknown as ExperimentInterface).datasource;
+
+    expect(publicDatasource(SECRET)).toBe("hidden");
+    expect(publicDatasource("")).toBe("");
+  });
+
+  it("keeps only the fact table columns the shared metrics slice on", () => {
     const factTable = {
       id: "ftb_1",
       userIdTypes: ["user_id"],
+      userIdColumns: { user_id: "SECRET_uid" },
       sql: SECRET,
       eventName: SECRET,
       datasource: SECRET,
       filters: [{ id: "flt_1", value: SECRET }],
       columns: [
         {
-          column: "country",
-          datatype: "string",
+          column: "SECRET_amount",
+          datatype: "number",
+          numberFormat: "currency",
           topValues: [SECRET],
           sql: SECRET,
-          autoSlices: ["US"],
         },
+        { column: "country", datatype: "string", autoSlices: ["US"] },
         { column: "plan", datatype: "string", autoSlices: [SECRET] },
+        { column: "SECRET_unused", datatype: "string" },
+        { column: "SECRET_uid", datatype: "string" },
       ],
     } as unknown as FactTableInterface;
-    const result = toPublicFactTable(factTable, ["country"]);
-    expect(leaks(result)).toBe(false);
-    expect(result.columns).toEqual([
-      { column: "country", datatype: "string", autoSlices: ["US"] },
-      { column: "plan", datatype: "string" },
-    ]);
+    const metric = {
+      id: "fact__1",
+      metricType: "mean",
+      numerator: {
+        factTableId: "ftb_1",
+        column: "SECRET_amount",
+        aggregation: "sum",
+        aggregateFilterColumn: "SECRET_amount",
+      },
+      denominator: { factTableId: "ftb_1", column: "$$count" },
+      metricAutoSlices: ["country"],
+    } as unknown as FactMetricInterface;
 
+    const result = toPublicFactTable(
+      factTable,
+      [metric],
+      [
+        { slices: [{ column: "plan", levels: ["pro"] }] },
+        { slices: [{ column: "SECRET_uid", levels: ["1"] }] },
+      ],
+    );
+    expect(leaks(result)).toBe(false);
+    expect(result).toEqual({
+      id: "ftb_1",
+      userIdTypes: ["user_id"],
+      columns: [
+        { column: "country", datatype: "string", autoSlices: ["US"] },
+        { column: "plan", datatype: "string" },
+      ],
+    });
+
+    const publicMetric = toPublicMetric(metric, () => factTable);
+    expect(leaks(publicMetric)).toBe(false);
+    expect(publicMetric).toMatchObject({
+      numerator: { column: "", aggregation: "sum", numberFormat: "currency" },
+      denominator: { column: "$$count", numberFormat: "" },
+    });
+  });
+
+  it("drops a same-named column on a fact table no shared metric slices on", () => {
+    const factTable = {
+      id: "ftb_2",
+      userIdTypes: [],
+      columns: [
+        { column: "country", datatype: "string", autoSlices: [SECRET] },
+      ],
+    } as unknown as FactTableInterface;
+    const metrics = [
+      {
+        metricType: "mean",
+        numerator: { factTableId: "ftb_1", column: "amount" },
+        metricAutoSlices: ["country"],
+      },
+      {
+        metricType: "mean",
+        numerator: { factTableId: "ftb_2", column: "country" },
+      },
+    ] as unknown as FactMetricInterface[];
+
+    expect(toPublicFactTable(factTable, metrics).columns).toEqual([]);
+  });
+
+  it("drops dimension SQL", () => {
     const dimension = {
       id: "dim_1",
       name: "Country",
