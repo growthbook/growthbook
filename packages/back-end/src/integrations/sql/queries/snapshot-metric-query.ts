@@ -13,6 +13,7 @@ import type { ExperimentMetricQueryParams } from "shared/types/integrations";
 import type { MetricInterface } from "shared/types/metric";
 import type { SqlDialect } from "shared/types/sql";
 import { getSnapshotCutoffDate } from "shared/util";
+import { toSingleLine } from "back-end/src/util/sql";
 import { applyMetricOverrides } from "back-end/src/util/integration";
 
 import { addCaseWhenTimeFilter } from "back-end/src/integrations/sql/clauses/add-case-when-time-filter";
@@ -253,7 +254,7 @@ export function getSnapshotMetricQuery(
     : "";
 
   return format(
-    `-- ${dimensionLabel}${metric.name} (${metric.type})
+    `-- ${toSingleLine(`${dimensionLabel}${metric.name}`)} (${metric.type})
 WITH
   ${idJoinSQL}
   ${

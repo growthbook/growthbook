@@ -264,8 +264,12 @@ function compileParsedSqlTemplate(
   }
 }
 
+export function toSingleLine(text: string): string {
+  return text.replace(/[\r\n\u2028\u2029]+/g, " ");
+}
+
 export function toTemplateCommentText(text: string): string {
-  return escapeTemplateSyntax(text.replace(/[\r\n\u2028\u2029]+/g, " "));
+  return escapeTemplateSyntax(toSingleLine(text));
 }
 
 // Compiling compiled SQL again would run template syntax in its substituted values.

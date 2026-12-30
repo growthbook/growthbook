@@ -4,6 +4,7 @@ import {
 } from "shared/experiments";
 import { DimensionInterface } from "shared/types/dimension";
 import type { SqlDialect } from "shared/types/sql";
+import { toSingleLine } from "back-end/src/util/sql";
 
 // Marks a timed dimension's rows so a LEFT JOIN can tell a hit from a miss.
 // ClickHouse fills a miss with type defaults rather than NULLs (epoch, '', 0),
@@ -33,7 +34,7 @@ export function getDimensionCTE(
 
   // Need to use an identity join table
   if (userIdType !== baseIdType) {
-    return `-- Dimension (${dimension.name})
+    return `-- Dimension (${toSingleLine(dimension.name)})
       SELECT
         i.${baseIdType},
         d.value${extraCols}
@@ -46,7 +47,7 @@ export function getDimensionCTE(
   }
 
   if (timestampColumns.length > 0) {
-    return `-- Dimension (${dimension.name})
+    return `-- Dimension (${toSingleLine(dimension.name)})
       SELECT
         d.${userIdType},
         d.value${extraCols}
@@ -57,7 +58,7 @@ export function getDimensionCTE(
       `;
   }
 
-  return `-- Dimension (${dimension.name})
+  return `-- Dimension (${toSingleLine(dimension.name)})
     ${dimension.sql}
     `;
 }

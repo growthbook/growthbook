@@ -1,7 +1,7 @@
 import { SegmentInterface } from "shared/types/segment";
 import type { SQLVars, SqlDialect } from "shared/types/sql";
 import { FactTableMap } from "back-end/src/models/FactTableModel";
-import { compileSqlTemplate } from "back-end/src/util/sql";
+import { compileSqlTemplate, toSingleLine } from "back-end/src/util/sql";
 
 import { getFactSegmentCTE } from "back-end/src/integrations/sql/ctes/fact-segment-cte";
 
@@ -45,7 +45,7 @@ export function getSegmentCTE(
       sqlVars,
     });
 
-    return `-- Segment (${segment.name})
+    return `-- Segment (${toSingleLine(segment.name)})
         SELECT * FROM (\n${segmentSql}\n) s `;
   }
 
@@ -55,7 +55,7 @@ export function getSegmentCTE(
 
   // Need to use an identity join table
   if (userIdType !== baseIdType) {
-    return `-- Segment (${segment.name})
+    return `-- Segment (${toSingleLine(segment.name)})
       SELECT
         i.${baseIdType},
         ${dateCol} as date
@@ -68,7 +68,7 @@ export function getSegmentCTE(
   }
 
   if (dateCol !== "s.date") {
-    return `-- Segment (${segment.name})
+    return `-- Segment (${toSingleLine(segment.name)})
       SELECT
         s.${userIdType},
         ${dateCol} as date
@@ -77,7 +77,7 @@ export function getSegmentCTE(
           ${segmentSql}
         ) s`;
   }
-  return `-- Segment (${segment.name})
+  return `-- Segment (${toSingleLine(segment.name)})
     ${segmentSql}
     `;
 }

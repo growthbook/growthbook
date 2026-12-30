@@ -70,7 +70,11 @@ import {
   TemplateVariables,
 } from "shared/types/sql";
 import { stringToBoolean } from "../util";
-import { DEFAULT_IDENTIFIER_QUOTE, replaceSqlIdentifiers } from "../sql";
+import {
+  DEFAULT_IDENTIFIER_QUOTE,
+  replaceSqlIdentifiers,
+  toTemplateStringLiteral,
+} from "../sql";
 import {
   getCappingTailState,
   isCappableFactMetric,
@@ -471,7 +475,6 @@ export function getColumnRefWhereClause({
   castToTimestamp,
   showSourceComment = false,
   sliceInfo,
-  escapeSliceValue,
   identifierQuote = DEFAULT_IDENTIFIER_QUOTE,
 }: {
   factTable: Pick<FactTableInterface, "columns" | "filters" | "userIdTypes">;
@@ -482,11 +485,9 @@ export function getColumnRefWhereClause({
   evalBoolean: (col: string, value: boolean) => string;
   castToTimestamp?: (column: string) => string;
   showSourceComment?: boolean;
+  sliceInfo?: SliceMetricInfo;
   identifierQuote?: SqlIdentifierQuote;
-} & (
-  | { sliceInfo: SliceMetricInfo; escapeSliceValue: (s: string) => string }
-  | { sliceInfo?: undefined; escapeSliceValue?: undefined }
-)): string[] {
+}): string[] {
   const where = new Set<string>();
 
   // First add slice filters if this is a slice metric
@@ -519,8 +520,8 @@ export function getColumnRefWhereClause({
             sliceColumn.autoSlices &&
             sliceColumn.autoSlices.length > 0
           ) {
-            const escapedValues = sliceColumn.autoSlices.map(
-              (v: string) => "'" + escapeSliceValue(v) + "'",
+            const escapedValues = sliceColumn.autoSlices.map((v) =>
+              toTemplateStringLiteral(v, { escapeStringLiteral }),
             );
             where.add(
               `(${columnExpr} NOT IN (\n  ${escapedValues.join(",\n  ")}\n))`,
@@ -535,7 +536,7 @@ export function getColumnRefWhereClause({
           }
 
           where.add(
-            `(${columnExpr} = '${escapeSliceValue(sliceLevel.levels[0])}')`,
+            `(${columnExpr} = ${toTemplateStringLiteral(sliceLevel.levels[0], { escapeStringLiteral })})`,
           );
         }
       }

@@ -7,7 +7,6 @@ import {
   isFactMetric,
   parseSliceMetricId,
 } from "shared/experiments";
-import { escapeTemplateSyntax } from "shared/sql";
 import type { PhaseSQLVar, SqlDialect } from "shared/types/sql";
 import {
   compileSqlTemplate,
@@ -44,8 +43,6 @@ export function getMetricCTE(
     customFields?: Record<string, unknown>;
   },
 ): string {
-  const escapeSliceValue = (value: string) =>
-    escapeTemplateSyntax(dialect.escapeStringLiteral(value));
   const cols = getMetricColumns(
     dialect,
     metric,
@@ -126,7 +123,6 @@ export function getMetricCTE(
       factTable,
       columnRef,
       escapeStringLiteral: dialect.escapeStringLiteral,
-      escapeSliceValue,
       stringMatch: dialect.stringMatch,
       jsonExtract: dialect.jsonExtract,
       evalBoolean: dialect.evalBoolean,

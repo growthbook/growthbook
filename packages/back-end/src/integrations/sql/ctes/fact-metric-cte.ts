@@ -8,7 +8,7 @@ import {
   isRatioMetric,
   parseSliceMetricId,
 } from "shared/experiments";
-import { buildMinimalOrCondition, escapeTemplateSyntax } from "shared/sql";
+import { buildMinimalOrCondition } from "shared/sql";
 import type { PhaseSQLVar, SqlDialect } from "shared/types/sql";
 import type {
   FactMetricInterface,
@@ -62,8 +62,6 @@ export function getFactMetricCTE(
     castIdToString?: boolean;
   },
 ): string {
-  const escapeSliceValue = (value: string) =>
-    escapeTemplateSyntax(dialect.escapeStringLiteral(value));
   // Determine if a join is required to match up id types
   let join = "";
   let userIdCol = "";
@@ -140,7 +138,6 @@ export function getFactMetricCTE(
             rowFilters: step.rowFilters,
           },
           escapeStringLiteral: dialect.escapeStringLiteral,
-          escapeSliceValue,
           stringMatch: dialect.stringMatch,
           jsonExtract: dialect.jsonExtract,
           evalBoolean: dialect.evalBoolean,
@@ -153,7 +150,7 @@ export function getFactMetricCTE(
           ? `CASE WHEN (${filters.join("\n AND ")}) THEN ${timestampDateTimeColumn} ELSE NULL END`
           : timestampDateTimeColumn;
 
-        metricCols.push(`-- ${metricName} (step ${stepIndex + 1}: ${step.name})
+        metricCols.push(`-- ${metricName} (step ${stepIndex + 1}: ${toTemplateCommentText(step.name)})
         ${column} AS ${funnelStepTimestampColumn(`m${index}`, stepIndex)}`);
 
         allMetricFilters.push(filters);
@@ -177,7 +174,6 @@ export function getFactMetricCTE(
             rowFilters: component.rowFilters,
           },
           escapeStringLiteral: dialect.escapeStringLiteral,
-          escapeSliceValue,
           stringMatch: dialect.stringMatch,
           jsonExtract: dialect.jsonExtract,
           evalBoolean: dialect.evalBoolean,
@@ -214,7 +210,6 @@ export function getFactMetricCTE(
         factTable,
         columnRef: m.numerator,
         escapeStringLiteral: dialect.escapeStringLiteral,
-        escapeSliceValue,
         stringMatch: dialect.stringMatch,
         jsonExtract: dialect.jsonExtract,
         evalBoolean: dialect.evalBoolean,
@@ -275,7 +270,6 @@ export function getFactMetricCTE(
         factTable,
         columnRef: m.denominator,
         escapeStringLiteral: dialect.escapeStringLiteral,
-        escapeSliceValue,
         stringMatch: dialect.stringMatch,
         jsonExtract: dialect.jsonExtract,
         evalBoolean: dialect.evalBoolean,
@@ -302,7 +296,7 @@ export function getFactMetricCTE(
   }
 
   return compileSqlTemplate(
-    `-- Fact Table (${factTable.name})
+    `-- Fact Table (${toTemplateCommentText(factTable.name)})
       SELECT
         ${castIdToString ? dialect.castToString(userIdCol) : userIdCol} as ${baseIdType},
         ${timestampDateTimeColumn} as timestamp,

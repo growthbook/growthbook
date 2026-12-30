@@ -13,6 +13,7 @@ import type {
   ExperimentFactMetricsQueryParams,
 } from "shared/types/integrations";
 import type { SqlDialect } from "shared/types/sql";
+import { toSingleLine } from "back-end/src/util/sql";
 import { applyMetricOverrides } from "back-end/src/util/integration";
 
 import { addCaseWhenTimeFilter } from "back-end/src/integrations/sql/clauses/add-case-when-time-filter";
@@ -600,7 +601,7 @@ export function getExperimentFactMetricsQuery(
   ].filter((name) => !funnelWorkingColumnNames.has(name));
 
   return format(
-    `-- ${queryName}
+    `-- ${toSingleLine(queryName)}
   WITH
     ${idJoinSQL}
     ${

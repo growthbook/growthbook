@@ -6,6 +6,7 @@ import type { FactMetricInterface } from "shared/types/fact-table";
 import type { MetricAnalysisParams } from "shared/types/integrations";
 import type { SqlDialect } from "shared/types/sql";
 
+import { toSingleLine } from "back-end/src/util/sql";
 import { capCoalesceValue } from "back-end/src/integrations/sql/primitives/cap-coalesce-value";
 import { getFactMetricCTE } from "back-end/src/integrations/sql/ctes/fact-metric-cte";
 import { getIdentitiesCTE } from "back-end/src/integrations/sql/ctes/identities-cte";
@@ -113,7 +114,7 @@ export function getMetricAnalysisQuery(
   });
 
   return format(
-    `-- ${metric.name} Metric Analysis
+    `-- ${toSingleLine(metric.name)} Metric Analysis
       WITH
         ${idJoinSQL}
         ${populationSQL}

@@ -119,10 +119,10 @@ export function createLikeMatchFns(options: LikeMatchOptions): {
 // left next to the added `}}` would be read as `}}}`.
 export function escapeTemplateSyntax(text: string): string {
   return text.replace(
-    /(\\*)(\{{2,}\}*)/g,
-    (_, backslashes: string, braces: string) =>
+    /(\\?)(\{{2,}\}*)/g,
+    (_, backslash: string, braces: string) =>
       // Handlebars drops one of two or more backslashes before `{{`.
-      `${backslashes}${backslashes && "\\"}{{lowercase "${braces}"}}`,
+      `${backslash}${backslash && "\\"}{{lowercase "${braces}"}}`,
   );
 }
 

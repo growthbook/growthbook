@@ -17,6 +17,20 @@ const base: DimensionInterface = {
 const idJoinMap = { user_id: "__identities0" };
 
 describe("getDimensionCTE", () => {
+  it.each([
+    ["static", {}, "user_id"],
+    ["timed", { timing: "rowTimestamp" as const }, "user_id"],
+    ["identity-joined", {}, "anonymous_id"],
+  ])("keeps the name of a %s dimension on one line", (_, overrides, idType) => {
+    const sql = getDimensionCTE(
+      { ...base, ...overrides, name: "Plan\ntier" },
+      idType,
+      idJoinMap,
+      postgresDialect,
+    );
+    expect(sql).toMatch(/^-- Dimension \(Plan tier\)\n/);
+  });
+
   it("passes static dimension SQL through untouched", () => {
     const sql = getDimensionCTE(base, "user_id", idJoinMap, postgresDialect);
     expect(sql).toContain(base.sql);

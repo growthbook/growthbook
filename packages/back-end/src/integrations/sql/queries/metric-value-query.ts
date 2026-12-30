@@ -3,6 +3,7 @@ import type { DataSourceInterface } from "shared/types/datasource";
 import type { MetricValueParams } from "shared/types/integrations";
 import type { SqlDialect } from "shared/types/sql";
 
+import { toSingleLine } from "back-end/src/util/sql";
 import { getAggregateMetricColumnLegacyMetrics } from "back-end/src/integrations/sql/columns/aggregate-metric-column-legacy-metrics";
 import { getIdentitiesCTE } from "back-end/src/integrations/sql/ctes/identities-cte";
 import { getMetricCTE } from "back-end/src/integrations/sql/ctes/metric-cte";
@@ -41,7 +42,7 @@ export function getMetricValueQuery(
   });
 
   return format(
-    `-- ${params.name} - ${params.metric.name} Metric
+    `-- ${toSingleLine(`${params.name} - ${params.metric.name}`)} Metric
       WITH
         ${idJoinSQL}
         ${
