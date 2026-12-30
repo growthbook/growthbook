@@ -49,7 +49,6 @@ export class PowerCalculationModel extends BaseClass {
         datasource.projects || [],
       );
     }
-    // Manual calculations have no datasource to inherit projects from.
     return this.context.permissions.canReadSingleProjectResource(doc.project);
   }
   protected canCreate(doc: PowerCalculationInterface): boolean {
@@ -73,8 +72,10 @@ export class PowerCalculationModel extends BaseClass {
     updates: UpdateProps<PowerCalculationInterface>,
     newDoc: PowerCalculationInterface,
   ): boolean {
-    // Attach and detach only record what was written to the experiment
-    if (Object.keys(updates).every((key) => key === "attachedTargetMDEs")) {
+    const onlyRecordsAttachedTargets = Object.keys(updates).every(
+      (key) => key === "attachedTargetMDEs",
+    );
+    if (onlyRecordsAttachedTargets) {
       const { experiment } = this.getForeignRefs(existing);
       return (
         !!experiment &&
