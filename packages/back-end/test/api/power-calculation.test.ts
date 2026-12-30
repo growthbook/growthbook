@@ -334,6 +334,15 @@ describe("power calculation routes", () => {
 
   describe("a calculation linked to an experiment", () => {
     it("can be changed and removed by an experiment editor who cannot query its Data Source", async () => {
+      await collection("projects").insertMany(
+        ["prj_a", "prj_b"].map((id) => ({
+          id,
+          organization: org.id,
+          name: id,
+          dateCreated: new Date(),
+          dateUpdated: new Date(),
+        })),
+      );
       await collection("datasources").updateOne(
         { id: DATASOURCE_ID },
         { $set: { projects: ["prj_b"] } },
