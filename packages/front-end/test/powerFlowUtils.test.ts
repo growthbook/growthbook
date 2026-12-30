@@ -257,7 +257,7 @@ describe("powerFlowUtils", () => {
       needsExperiment: false,
       needsInputs: true,
     });
-    expect(describeOutOfSync(rows, true).advice).toMatch(/Edit inputs/);
+    expect(describeOutOfSync(rows, true).advice).toMatch(/New calculation/);
     expect(describeOutOfSync(rows, false).advice).toBe("");
   });
 

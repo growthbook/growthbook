@@ -6,7 +6,6 @@ import {
   PowerCalculationMetricValues,
   UpdatePowerCalculationBody,
 } from "shared/types/power-calculation";
-import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Drawer from "@/ui/Drawer";
 import Frame from "@/ui/Frame";
@@ -389,14 +388,13 @@ export default function PowerInputs({
           {metricsTable("mean", "Mean metrics")}
         </Flex>
       </Drawer.Body>
-      <Drawer.Footer justify="between">
+      <Drawer.Footer>
         <Link onClick={back}>
           <Flex align="center" gap="1">
             <PiArrowLeft />
             Back
           </Flex>
         </Link>
-        <Button onClick={back}>Done</Button>
       </Drawer.Footer>
     </>
   );
