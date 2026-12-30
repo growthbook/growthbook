@@ -51,14 +51,20 @@ export default function usePowerCalculation(
   const send = useCallback(
     async (path: string, method: "POST" | "PUT", body?: unknown) => {
       const isLatest = claimWrite(experimentId);
-      const res = await inWriteOrder(experimentId, () =>
-        apiCall<PowerCalculationResponse>(path, {
-          method,
-          ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-        }),
-      );
-      if (isLatest()) await mutate(res, { revalidate: false });
-      return res;
+      try {
+        const res = await inWriteOrder(experimentId, () =>
+          apiCall<PowerCalculationResponse>(path, {
+            method,
+            ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+          }),
+        );
+        if (isLatest()) await mutate(res, { revalidate: false });
+        return res;
+      } catch (e) {
+        // An earlier write's response may have been skipped, so the cache can be behind the server.
+        if (isLatest()) await mutate();
+        throw e;
+      }
     },
     [apiCall, mutate, experimentId],
   );
