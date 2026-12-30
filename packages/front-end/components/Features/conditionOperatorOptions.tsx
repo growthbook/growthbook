@@ -4,12 +4,18 @@
 // shortLabel === label means no override yet for that operator.
 
 import React from "react";
+import LabelWithHelp from "@/ui/LabelWithHelp";
+import Text from "@/ui/Text";
+import { StateTooltipContent } from "./StateTooltip";
+import styles from "./conditionOperatorOptions.module.scss";
 
 export type OperatorOption = {
   label: string;
   shortLabel: string;
   icon?: string;
   value: string;
+  // Shown in a tooltip beside the label.
+  help?: React.ReactNode;
 };
 
 const ICON_WIDTH = 20;
@@ -35,11 +41,16 @@ export function formatOperatorLabel(
         >
           {opt.icon ?? ""}
         </span>
-        {opt.label}
+        <LabelWithHelp label={opt.label} help={opt.help} />
       </span>
     );
   }
-  return opt.shortLabel;
+  if (!opt.help) return opt.shortLabel;
+  return (
+    <span className={styles.selectedWithHelp}>
+      <LabelWithHelp label={opt.shortLabel} help={opt.help} />
+    </span>
+  );
 }
 
 // Shared single-operator definitions
@@ -227,16 +238,37 @@ const OP_NOT_IN_GROUP: OperatorOption = {
   value: "$notInGroup",
 };
 
+function CodeValue({ children }: { children: string }) {
+  return (
+    <Text mono size="sm" weight="semibold">
+      {children}
+    </Text>
+  );
+}
+
 // Prerequisite "live" operators
 const OP_LIVE: OperatorOption = {
   label: "is live",
   shortLabel: "is live",
   value: "$exists",
+  help: (
+    <StateTooltipContent>
+      The Feature Flag is ON in the current environment. Matches any value
+      except <CodeValue>null</CodeValue>, including <CodeValue>false</CodeValue>
+      .
+    </StateTooltipContent>
+  ),
 };
 const OP_NOT_LIVE: OperatorOption = {
   label: "is not live",
   shortLabel: "is not live",
   value: "$notExists",
+  help: (
+    <StateTooltipContent>
+      The Feature Flag is OFF in the current environment. Matches only{" "}
+      <CodeValue>null</CodeValue>.
+    </StateTooltipContent>
+  ),
 };
 
 // Plain number comparisons, such as a threshold on a unit's total.

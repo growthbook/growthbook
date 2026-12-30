@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { PiCaretDown, PiCaretUp } from "react-icons/pi";
 import {
   DropdownMenu,
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMoveSubMenu,
   RowMenuTrigger,
 } from "@/ui/DropdownMenu";
 
@@ -66,6 +66,14 @@ export default function CustomFieldRowMenu({
             {isActive ? "Disable" : "Enable"}
           </DropdownMenuItem>
         )}
+        <DropdownMoveSubMenu
+          trigger="Move field"
+          onMoveUp={canMoveUp ? onMoveUp : undefined}
+          onMoveDown={canMoveDown ? onMoveDown : undefined}
+        />
+        {canDelete && (canEdit || canMoveUp || canMoveDown) && (
+          <DropdownMenuSeparator />
+        )}
         {canDelete && (
           <DropdownMenuItem
             color="red"
@@ -80,29 +88,6 @@ export default function CustomFieldRowMenu({
             Delete
           </DropdownMenuItem>
         )}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          disabled={!canMoveUp}
-          onClick={() => {
-            if (canMoveUp) {
-              onMoveUp();
-              setOpen(false);
-            }
-          }}
-        >
-          <PiCaretUp /> Move up
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          disabled={!canMoveDown}
-          onClick={() => {
-            if (canMoveDown) {
-              onMoveDown();
-              setOpen(false);
-            }
-          }}
-        >
-          <PiCaretDown /> Move down
-        </DropdownMenuItem>
       </DropdownMenuGroup>
     </DropdownMenu>
   );

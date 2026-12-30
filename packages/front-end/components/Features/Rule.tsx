@@ -34,11 +34,7 @@ import {
   PiArrowUUpLeft,
   PiArrowUUpRight,
   PiTrash,
-  PiCaretUp,
-  PiCaretDown,
   PiLockSimple,
-  PiCaretDoubleUp,
-  PiCaretDoubleDown,
   PiSpinnerGapBold,
 } from "react-icons/pi";
 import { format as formatTimeZone } from "date-fns-tz";
@@ -96,6 +92,9 @@ import RuleCard, {
   RuleIdLine,
   ruleRowMenuClass,
 } from "@/components/Features/RuleCard";
+import AddRuleBelow, {
+  addRuleBelowAreaClass,
+} from "@/components/Features/AddRuleBelow";
 import DraftSelectorForChanges, {
   DraftMode,
 } from "@/components/Features/DraftSelectorForChanges";
@@ -121,6 +120,7 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMoveSubMenu,
   DropdownSubMenu,
   MoreMenuTrigger,
 } from "@/ui/DropdownMenu";
@@ -278,6 +278,8 @@ interface SortableProps {
   onMoveDown?: () => void;
   onMoveToTop?: () => void;
   onMoveToBottom?: () => void;
+  // Undefined when rules can't be added.
+  onAddBelow?: (cardNumber: number) => void;
   // True when the draft intentionally disabled a rule that's enabled in live —
   // publishing would revert a schedule-driven enable (aggressive warning).
   willRevertScheduleEnable?: boolean;
@@ -364,6 +366,7 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
       onMoveToBottom,
       willRevertScheduleEnable,
       draftBehindLiveStale,
+      onAddBelow,
       ...props
     },
     ref,
@@ -834,8 +837,9 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
       );
     }
 
+    const position = holdout ? globalRuleIdx + 2 : globalRuleIdx + 1;
     const contents = (
-      <Box {...props} ref={ref}>
+      <Box {...props} ref={ref} className={addRuleBelowAreaClass}>
         {showDeleteRuleModal && (
           <ModalStandard
             trackingEventModalType="delete-feature-rule"
@@ -887,7 +891,7 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
           </ModalStandard>
         )}
         <RuleCard
-          index={holdout ? globalRuleIdx + 2 : globalRuleIdx + 1}
+          index={position}
           sideColor={info.sideColor}
           dragHandleProps={
             (feature.rules?.length ?? 0) > 1 && canEdit && !locked
@@ -909,7 +913,7 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
                   wrap="wrap"
                   className={ruleHeaderRowClass}
                 >
-                  <Heading as="h4" size="md" weight="medium" mb="0">
+                  <Heading as="h4" size="sm" weight="medium" mb="0">
                     {linkedExperiment ? (
                       <>
                         {linkedExperiment.type === "multi-armed-bandit"
@@ -1121,62 +1125,15 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
                           >
                             {rule.enabled ? "Disable" : "Enable"}
                           </DropdownMenuItem>
+                          <DropdownMoveSubMenu
+                            trigger="Move rule"
+                            onMoveToTop={onMoveToTop}
+                            onMoveUp={onMoveUp}
+                            onMoveDown={onMoveDown}
+                            onMoveToBottom={onMoveToBottom}
+                          />
                         </DropdownMenuGroup>
                       )}
-                      {canEdit &&
-                        !locked &&
-                        (onMoveUp ||
-                          onMoveDown ||
-                          onMoveToTop ||
-                          onMoveToBottom) && (
-                          <>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuGroup>
-                              {onMoveToTop && (
-                                <DropdownMenuItem
-                                  onClick={() => {
-                                    onMoveToTop();
-                                    setDropdownOpen(false);
-                                  }}
-                                >
-                                  <PiCaretDoubleUp /> Move to top
-                                </DropdownMenuItem>
-                              )}
-                              <DropdownMenuItem
-                                disabled={!onMoveUp}
-                                onClick={() => {
-                                  if (onMoveUp) {
-                                    onMoveUp();
-                                    setDropdownOpen(false);
-                                  }
-                                }}
-                              >
-                                <PiCaretUp /> Move up
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                disabled={!onMoveDown}
-                                onClick={() => {
-                                  if (onMoveDown) {
-                                    onMoveDown();
-                                    setDropdownOpen(false);
-                                  }
-                                }}
-                              >
-                                <PiCaretDown /> Move down
-                              </DropdownMenuItem>
-                              {onMoveToBottom && (
-                                <DropdownMenuItem
-                                  onClick={() => {
-                                    onMoveToBottom();
-                                    setDropdownOpen(false);
-                                  }}
-                                >
-                                  <PiCaretDoubleDown /> Move to bottom
-                                </DropdownMenuItem>
-                              )}
-                            </DropdownMenuGroup>
-                          </>
-                        )}
                       {canControlRamp &&
                         isSimpleSchedule &&
                         !!rampSchedule.cutoffDate &&
@@ -1992,6 +1949,9 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
             )}
           </Box>
         </RuleCard>
+        {onAddBelow ? (
+          <AddRuleBelow position={position} onClick={onAddBelow} />
+        ) : null}
       </Box>
     );
 

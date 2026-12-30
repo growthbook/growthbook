@@ -76,10 +76,6 @@ $index-width: 20px;
   opacity: 0.25;
 }
 
-.index {
-  min-width: $index-width;
-}
-
 // A header's title row and actions row, each a header's height, so a line
 // under the title (a rule's id) doesn't move them.
 .headerRow {

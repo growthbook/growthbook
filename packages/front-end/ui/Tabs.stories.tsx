@@ -63,18 +63,22 @@ export default function TabsStories() {
 
       <Box>
         Tabs that don&apos;t fit fold into a More menu, keeping the selected one
-        in view
-        <Box style={{ width: 360 }}>
-          <Tabs defaultValue="production">
-            <TabsList>
-              {OVERFLOW_TABS.map((tab) => (
-                <TabsTrigger key={tab} value={tab}>
-                  {tab}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-        </Box>
+        in view. With five or more in it, the menu has a search.
+        <Flex direction="column" gap="4">
+          {[360, 240].map((width) => (
+            <Box key={width} style={{ width }}>
+              <Tabs defaultValue="production">
+                <TabsList>
+                  {OVERFLOW_TABS.map((tab) => (
+                    <TabsTrigger key={tab} value={tab}>
+                      {tab}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </Tabs>
+            </Box>
+          ))}
+        </Flex>
       </Box>
 
       <Box>

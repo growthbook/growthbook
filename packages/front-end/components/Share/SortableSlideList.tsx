@@ -14,7 +14,6 @@ import {
 } from "@dnd-kit/sortable";
 import { Box, Flex } from "@radix-ui/themes";
 import { RiDraggable } from "react-icons/ri";
-import { PiCaretDown, PiCaretUp } from "react-icons/pi";
 import { PresentationSlide } from "shared/types/presentation";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import useSortableItem from "@/hooks/useSortableItem";
@@ -22,6 +21,7 @@ import {
   DropdownMenu,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMoveSubMenu,
   RowMenuTrigger,
 } from "@/ui/DropdownMenu";
 import Text from "@/ui/Text";
@@ -74,19 +74,20 @@ function SlideRow({
         menuPlacement="end"
         variant="soft"
       >
-        <DropdownMenuItem
-          disabled={index === 0}
-          onClick={() => setSlides(arrayMove(slides, index, index - 1))}
-        >
-          <PiCaretUp /> Move up
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          disabled={index === slides.length - 1}
-          onClick={() => setSlides(arrayMove(slides, index, index + 1))}
-        >
-          <PiCaretDown /> Move down
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
+        <DropdownMoveSubMenu
+          trigger="Move slide"
+          onMoveUp={
+            index > 0
+              ? () => setSlides(arrayMove(slides, index, index - 1))
+              : undefined
+          }
+          onMoveDown={
+            index < slides.length - 1
+              ? () => setSlides(arrayMove(slides, index, index + 1))
+              : undefined
+          }
+        />
+        {slides.length > 1 && <DropdownMenuSeparator />}
         <DropdownMenuItem
           color="red"
           onClick={() => setSlides(slides.filter((_, i) => i !== index))}

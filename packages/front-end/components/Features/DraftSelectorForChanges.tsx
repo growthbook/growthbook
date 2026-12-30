@@ -2,22 +2,11 @@ import { useMemo } from "react";
 import { FeatureInterface } from "shared/types/feature";
 import { MinimalFeatureRevisionInterface } from "shared/types/feature-revision";
 import { isActiveDraftStatus } from "shared/validators";
-import {
-  getDraftAffectedEnvironments,
-  liveRevisionFromFeature,
-  getReviewSetting,
-  buildEffectiveDraft,
-  filterEnvironmentsByFeature,
-} from "shared/util";
 import { revisionLabelText } from "@/components/Reviews/RevisionLabel";
 import { isRampGenerated } from "@/components/Reviews/RevisionStatusBadge";
 import RevisionDropdown from "@/components/Features/RevisionDropdown";
-import AffectedEnvironmentsBadges from "@/components/Features/AffectedEnvironmentsBadges";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
-import { useEnvironments } from "@/services/features";
-import { useFeatureRevisionsContext } from "@/contexts/FeatureRevisionsContext";
-import { useFeatureRevisions } from "@/hooks/useFeatureRevisions";
 import { DraftMode } from "@/components/DraftSelector";
 import SharedDraftSelectorForChanges from "@/components/DraftSelectorForChanges";
 
@@ -25,7 +14,6 @@ export type { DraftMode };
 
 export default function DraftSelectorForChanges({
   feature,
-  baseFeature,
   revisionList,
   mode,
   setMode,
@@ -43,8 +31,6 @@ export default function DraftSelectorForChanges({
   alertActive,
 }: {
   feature: FeatureInterface;
-  // Un-merged live feature doc; fallback for env state on old sparse live revisions.
-  baseFeature?: FeatureInterface;
   revisionList: MinimalFeatureRevisionInterface[];
   mode: DraftMode;
   setMode: (m: DraftMode) => void;
@@ -84,61 +70,6 @@ export default function DraftSelectorForChanges({
   const settings = useOrgSettings();
   const maxDrafts = settings?.maxConcurrentDrafts || 0;
 
-  const ctx = useFeatureRevisionsContext();
-  const targetDraftVersion =
-    mode === "existing"
-      ? (selectedDraft ?? activeDrafts[0]?.version ?? null)
-      : null;
-  const targetRevisions = useFeatureRevisions(
-    feature.id,
-    targetDraftVersion !== null ? [feature.version, targetDraftVersion] : [],
-  );
-
-  // Org-level approval scope for badge coloring; independent of this action's gating.
-  const approvalScopedEnvSet = useMemo<Set<string> | "all" | "none">(() => {
-    const raw = settings?.requireReviews;
-    if (!raw) return "none";
-    if (raw === true) return "all";
-    if (!Array.isArray(raw)) return "none";
-    const reviewSetting = getReviewSetting(raw, feature);
-    if (!reviewSetting?.requireReviewOn) return "none";
-    const envs = reviewSetting.environments ?? [];
-    return envs.length === 0 ? "all" : new Set(envs);
-  }, [settings?.requireReviews, feature]);
-
-  const allEnvironments = useEnvironments();
-  const affectedEnvs = useMemo<string[] | "all" | null>(() => {
-    if (mode !== "existing") return null;
-    if (targetDraftVersion === null) return null;
-
-    const liveRevision = targetRevisions.get(feature.version);
-    const draftRevision = targetRevisions.get(targetDraftVersion);
-    if (!liveRevision || !draftRevision) return null;
-
-    const allEnvIds = filterEnvironmentsByFeature(allEnvironments, feature).map(
-      (e) => e.id,
-    );
-    const liveDoc = baseFeature ?? ctx?.baseFeature ?? feature;
-    const filledLive = liveRevisionFromFeature(liveRevision, liveDoc);
-    const effectiveDraft = buildEffectiveDraft(draftRevision, filledLive);
-
-    const result = getDraftAffectedEnvironments(
-      effectiveDraft,
-      filledLive,
-      allEnvIds,
-    );
-    if (Array.isArray(result) && result.length === 0) return null;
-    return result;
-  }, [
-    mode,
-    targetDraftVersion,
-    targetRevisions,
-    ctx?.baseFeature,
-    feature,
-    baseFeature,
-    allEnvironments,
-  ]);
-
   const selectedRevision =
     mode === "existing"
       ? revisionList.find(
@@ -170,26 +101,13 @@ export default function DraftSelectorForChanges({
     : revisionList;
 
   const revisionDropdown = (
-    <>
-      <RevisionDropdown
-        feature={feature}
-        revisions={selectableRevisions}
-        version={selectedDraft ?? activeDrafts[0]?.version ?? null}
-        setVersion={setSelectedDraft}
-        draftsOnly
-      />
-      {!!affectedEnvs && (
-        <AffectedEnvironmentsBadges
-          label="Affected in this draft:"
-          affectedEnvs={affectedEnvs}
-          allEnvironments={filterEnvironmentsByFeature(
-            allEnvironments,
-            feature,
-          )}
-          gatedEnvSet={approvalScopedEnvSet}
-        />
-      )}
-    </>
+    <RevisionDropdown
+      feature={feature}
+      revisions={selectableRevisions}
+      version={selectedDraft ?? activeDrafts[0]?.version ?? null}
+      setVersion={setSelectedDraft}
+      draftsOnly
+    />
   );
 
   return (

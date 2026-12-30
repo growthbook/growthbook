@@ -1,6 +1,7 @@
 import { setConfigBacking } from "shared/util";
 import {
   ResolvableInput,
+  getValueConfigKey,
   resolveConfigBackedValue,
 } from "@/services/configBackedValue";
 
@@ -42,5 +43,27 @@ describe("resolveConfigBackedValue", () => {
       a: 5,
       b: { c: 3, d: 4 },
     });
+  });
+});
+
+describe("getValueConfigKey", () => {
+  it.each([
+    ["a patch", '{"a":1}', "base", "base"],
+    ["no value", "", "base", "base"],
+    [
+      "a layer over the base",
+      '{"$extends":["@config:layer"]}',
+      "base",
+      "layer",
+    ],
+    ["an array, which replaces the config", "[1]", "base", null],
+    [
+      "a config typed into a plain flag",
+      '{"$extends":["@config:x"]}',
+      null,
+      null,
+    ],
+  ])("resolves %s", (_, value, base, expected) => {
+    expect(getValueConfigKey(value, base)).toBe(expected);
   });
 });

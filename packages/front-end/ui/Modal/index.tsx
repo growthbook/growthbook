@@ -294,10 +294,12 @@ function Root({
 function Header({ children }: { children: ReactNode }) {
   return (
     <Flex
+      data-dialog-header=""
       flexShrink="0"
       justify="between"
-      align="center"
+      align="baseline"
       gap="3"
+      wrap={{ initial: "wrap", sm: "nowrap" }}
       style={{ padding: "var(--modal-top) var(--modal-gutter) 0" }}
     >
       {children}
@@ -307,7 +309,12 @@ function Header({ children }: { children: ReactNode }) {
 
 function Title({ children }: { children: ReactNode }) {
   return (
-    <Dialog.Title size="5" mb="0" style={{ color: "var(--color-text-high)" }}>
+    <Dialog.Title
+      size="5"
+      mb="0"
+      className={styles.title}
+      style={{ color: "var(--color-text-high)" }}
+    >
       {children}
     </Dialog.Title>
   );

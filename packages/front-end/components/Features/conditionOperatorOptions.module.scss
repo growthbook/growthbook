@@ -1,0 +1,5 @@
+// Above the select's input, which lies over the chosen value.
+.selectedWithHelp {
+  position: relative;
+  z-index: 1;
+}

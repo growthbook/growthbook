@@ -4,11 +4,13 @@ import { PiInfo } from "react-icons/pi";
 import Button from "./Button";
 import Checkbox from "./Checkbox";
 import Link from "./Link";
+import Switch from "./Switch";
 import Text from "./Text";
 import Tooltip from "./Tooltip";
 
 export default function TooltipStories() {
   const [checked, setChecked] = useState(false);
+  const [on, setOn] = useState(false);
   return (
     <Flex direction="column" gap="4" align="start">
       <Text>
@@ -48,6 +50,15 @@ export default function TooltipStories() {
           </Link>
         </Tooltip>
       </Flex>
+      <Text>
+        With keepTrigger, a control keeps its focus when its tooltip turns off,
+        as this one does once the switch is on.
+      </Text>
+      <Tooltip content="Saves to a new draft" enabled={!on} keepTrigger>
+        <span>
+          <Switch value={on} onChange={setOn} label="Keeps its focus" />
+        </span>
+      </Tooltip>
     </Flex>
   );
 }
