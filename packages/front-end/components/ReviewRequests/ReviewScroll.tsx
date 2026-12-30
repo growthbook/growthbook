@@ -135,6 +135,11 @@ type Draft = {
   plain?: boolean;
   // The thread it was started under, which holds still above it.
   under?: string;
+  // The page actions it was started from; its bottom edge sits level with
+  // theirs.
+  foot?: Element | null;
+  // Once it's sent, the threads there were before it.
+  sentAfter?: ReadonlySet<string>;
 };
 type Mode = "full" | "mid" | "phone";
 export type RibbonTools = {
@@ -857,7 +862,9 @@ function DraftCard({
     box.current
       ?.querySelector<HTMLElement>("[contenteditable='true'], textarea")
       ?.focus({ preventScroll: true });
-  }, [placed]);
+    // Its button can be too near the top for the card to fit above it.
+    if (draft.foot) box.current?.scrollIntoView({ block: "nearest" });
+  }, [placed, draft.foot]);
   const touchPhone = useMediaQuery(TOUCH_PHONE_QUERY);
   const title = "New Comment";
   const about = (label || canRequestChanges) && (
@@ -959,6 +966,7 @@ function useRailLayout({
   anchors,
   focusId,
   focusTop,
+  focusFoot,
 }: {
   rail: RefObject<HTMLDivElement | null>;
   ids: string[];
@@ -966,30 +974,41 @@ function useRailLayout({
   focusId: string | null;
   // Where the one in focus sits, when not level with its line.
   focusTop: number | null;
+  // The page actions its bottom edge sits level with instead, if any.
+  focusFoot: Element | null;
 }) {
   const cards = useRef(new Map<string, HTMLDivElement>());
   const [layout, setLayout] = useState<{
     tops: Record<string, number>;
     height: number;
   }>({ tops: {}, height: 0 });
-  const state = useRef({ ids, anchors, focusId, focusTop });
+  const state = useRef({ ids, anchors, focusId, focusTop, focusFoot });
 
   const relayout = useCallback(() => {
     const el = rail.current;
     if (!el) return;
-    const { ids, anchors, focusId, focusTop } = state.current;
+    const { ids, anchors, focusId, focusTop, focusFoot } = state.current;
     const base = el.getBoundingClientRect().top;
     const GAP = 8;
     const rows = ids
       .map((id) => {
         const anchor = anchors.get(id);
+        const h = cards.current.get(id)?.offsetHeight ?? 0;
+        if (id === focusId && focusFoot) {
+          const foot =
+            focusFoot.getBoundingClientRect().bottom -
+            parseFloat(getComputedStyle(focusFoot).paddingBottom) -
+            base;
+          return { id, line: foot, floor: 0, want: foot - h, h };
+        }
         const line = anchor ? anchor.getBoundingClientRect().top - base : 0;
         return {
           id,
           line,
+          floor: line,
           // In line order still, wherever the one in focus is held.
           want: id === focusId && focusTop !== null ? focusTop : line,
-          h: cards.current.get(id)?.offsetHeight ?? 0,
+          h,
         };
       })
       .sort((a, b) => a.line - b.line);
@@ -1007,7 +1026,7 @@ function useRailLayout({
     // Nothing above the first line anything is anchored to, so what sits
     // over the heading stays clear: those that would be give way downward,
     // and only as far as they must.
-    const first = Math.max(0, rows[0]?.line ?? 0);
+    const first = Math.max(0, rows[0]?.floor ?? 0);
     for (let i = 0; i < rows.length; i++) {
       const floor = i ? tops[i - 1] + rows[i - 1].h + GAP : first;
       if (tops[i] < floor) tops[i] = floor;
@@ -1053,14 +1072,14 @@ function useRailLayout({
 
   const idKey = ids.join("|");
   useLayoutEffect(() => {
-    state.current = { ids, anchors, focusId, focusTop };
+    state.current = { ids, anchors, focusId, focusTop, focusFoot };
     // The rail comes and goes with its comments; watch its grid while it's here.
     const grid = rail.current?.parentElement;
     if (grid) observer.current?.observe(grid);
     relayout();
     // ids is new each render; its key says when it changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [relayout, idKey, focusId, focusTop, anchors]);
+  }, [relayout, idKey, focusId, focusTop, focusFoot, anchors]);
 
   const cardRef = useCallback(
     (id: string) => (node: HTMLDivElement | null) => {
@@ -1084,9 +1103,17 @@ function PublishChecklist({ children }: { children: ReactNode }) {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    return readOnChange(el, ["data-met", "data-check-shut"], () => {
-      const rows = [...el.querySelectorAll<HTMLElement>("[data-publish-todo]")];
-      const met = rows.filter((r) => r.dataset.met === "1").length;
+    const watched = ["data-met", "data-publish-list-met", "data-check-shut"];
+    return readOnChange(el, watched, () => {
+      // An experiment's to-do list counts as one check, however long it is.
+      const rows = [
+        ...el.querySelectorAll<HTMLElement>(
+          "[data-publish-todo], [data-publish-list-met]",
+        ),
+      ];
+      const met = rows.filter(
+        (r) => (r.dataset.met ?? r.dataset.publishListMet) === "1",
+      ).length;
       // Checks sort done, then cautions, then owed, above the controls: the
       // wrappers around them step aside (see .publishCard) so CSS can order
       // them. The last one is ruled off from the controls.
@@ -1644,15 +1671,25 @@ export default function ReviewScroll({
   // and leaves it.
   const [activeThread, setActiveThread] = useState<string | null>(null);
   const [hoveredThread, setHoveredThread] = useState<string | null>(null);
+  // The one you just wrote from a page's Comment button stays where you wrote
+  // it, until you leave it.
+  const [justPosted, setJustPosted] = useState<{
+    id: string;
+    foot: Element;
+  } | null>(null);
+  if (justPosted && justPosted.id !== activeThread) setJustPosted(null);
+  const postedFoot = justPosted?.foot ?? null;
   useEffect(() => {
     if (!activeThread) return;
     const el =
+      postedFoot ??
       document.querySelector(
         `[data-comment-ids~="${CSS.escape(activeThread)}"]`,
-      ) ?? placed.find((p) => p.item.comment.id === activeThread)?.el;
+      ) ??
+      placed.find((p) => p.item.comment.id === activeThread)?.el;
     if (!el) return;
     return onceOutOfView([el], () => setActiveThread(null));
-  }, [activeThread, placed]);
+  }, [activeThread, placed, postedFoot]);
   // General threads, at the heading, close once the changes scroll into place,
   // making room for those beside them. Opening one opens them all in their
   // place, closing the change's, until both the heading and the one opened
@@ -1725,6 +1762,20 @@ export default function ReviewScroll({
     setOpenOverride((o) => ({ ...o, [p.item.comment.id]: true }));
   };
   const [draft, setDraft] = useState<Draft | null>(null);
+  // The posted comment takes over from its draft in the render it arrives in,
+  // so its card never shows anywhere else first.
+  const posted = placed.find(
+    ({ item: { comment: c } }) =>
+      draft?.sentAfter && !draft.sentAfter.has(c.id) && c.author?.id === userId,
+  );
+  if (draft && posted) {
+    setDraft(null);
+    if (!inline) {
+      const { id } = posted.item.comment;
+      setActiveThread(id);
+      if (draft.foot) setJustPosted({ id, foot: draft.foot });
+    }
+  }
   // On a phone, the page whose threads the sheet shows, or the one thread you
   // picked; still them as it slides away.
   const [sheet, setSheet] = useState<{
@@ -1991,6 +2042,12 @@ export default function ReviewScroll({
     anchors: railAnchors,
     focusId,
     focusTop: generalFocus?.id === focusId ? generalFocus.top : null,
+    focusFoot:
+      focusId === "draft"
+        ? (draft?.foot ?? null)
+        : focusId === justPosted?.id
+          ? postedFoot
+          : null,
   });
   // A card takes its place before it may glide, so it appears at its line
   // rather than sliding down from the rail's top.
@@ -2125,7 +2182,11 @@ export default function ReviewScroll({
       plain,
     });
   };
-  const startComment = (requestChanges = false, key = current) => {
+  const startComment = (
+    requestChanges = false,
+    key = current,
+    foot?: Element | null,
+  ) => {
     // From the summary, one on the revision as a whole, at its top.
     if (key === SUMMARY || key === OVERVIEW) {
       commentOnRevision(requestChanges, key === SUMMARY);
@@ -2142,6 +2203,7 @@ export default function ReviewScroll({
       anchor: sections.find((s) => s.key === key)?.anchor ?? null,
       section: key,
       requestChanges,
+      foot,
     });
   };
 
@@ -2239,8 +2301,11 @@ export default function ReviewScroll({
       onMode={setDraftMode}
       onCancel={() => setDraft(null)}
       onPost={async (text) => {
+        const sentAfter = new Set(placed.map((p) => p.item.comment.id));
+        setDraft((now) => now && { ...now, sentAfter });
         await post(text, d.anchor, d.requestChanges);
-        setDraft(null);
+        // Not one started since this one's comment arrived.
+        setDraft((now) => (now?.sentAfter === sentAfter ? null : now));
       }}
     />
   );
@@ -2752,7 +2817,7 @@ export default function ReviewScroll({
                     color="red"
                     size="md"
                     icon={revisionStatusIcon("changes-requested")}
-                    onClick={() => startComment(true)}
+                    onClick={() => startComment(true, current, dockSlot)}
                   >
                     Request changes
                   </Button>
@@ -2762,7 +2827,7 @@ export default function ReviewScroll({
                     variant="outline"
                     size="md"
                     icon={<CommentPlusIcon />}
-                    onClick={() => startComment()}
+                    onClick={() => startComment(false, current, dockSlot)}
                   >
                     Comment…
                   </Button>

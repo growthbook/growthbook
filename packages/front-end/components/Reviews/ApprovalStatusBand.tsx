@@ -171,6 +171,12 @@ export default function ApprovalStatusBand({
       <div style={{ color: "var(--red-11)" }}>(admin bypassed)</div>
     );
     const owedColor = todo.tone === "approved" ? "amber" : "gray";
+    // Only its own row's teams can meet a team rule, so naming everyone asked
+    // would offer approvals that don't unblock the publish.
+    const detail =
+      todo.tone === "waiting" && teamRules.some((rule) => !rule.met)
+        ? null
+        : todo.detail;
     return (
       <>
         <NoticeBanner
@@ -186,7 +192,7 @@ export default function ApprovalStatusBand({
           }
           body={
             <>
-              {!blocked && todo.detail && <div>{todo.detail}</div>}
+              {!blocked && detail && <div>{detail}</div>}
               {coverageNote}
               {selfApprovalNote}
               {(blocked || todo.tone !== "approved") && bypassNote}

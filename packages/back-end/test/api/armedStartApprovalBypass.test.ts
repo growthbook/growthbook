@@ -550,6 +550,30 @@ describe("a flag draft set to start its experiment when it publishes", () => {
     });
   });
 
+  it("leaves a reviewer who sets it free to approve", async () => {
+    const [rule] = reviewOrg.settings?.requireReviews as object[];
+    const orgDoc = {
+      ...reviewOrg,
+      settings: {
+        ...reviewOrg.settings,
+        requireReviews: [{ ...rule, blockSelfApproval: true }],
+      },
+    } as OrganizationInterface;
+    await seed({ schedule: false, orgDoc });
+    setReqContext(asUser("u_exp", orgDoc));
+    expect((await auth(request(app).put(startPath)).send({})).status).toBe(200);
+
+    const approval = await auth(
+      request(app).post(`/api/v2/features/${FLAG}/revisions/2/submit-review`),
+    ).send({ action: "approve" });
+
+    expect(approval.body.message).toBeUndefined();
+    expect(await draft()).toMatchObject({
+      status: "approved",
+      experimentActions: starts,
+    });
+  });
+
   it("lets only someone who can start it skip its checklist", async () => {
     await seed({ draftStatus: "approved", schedule: false });
     setReqContext(asKey(engineerKey, reviewOrg));

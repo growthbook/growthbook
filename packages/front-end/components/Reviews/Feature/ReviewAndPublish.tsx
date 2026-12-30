@@ -2714,17 +2714,24 @@ export default function ReviewAndPublish({
     experiment: ExperimentInterfaceStringDates,
   ) => {
     const scheduledStartDate = getFutureScheduledStartDate(experiment);
+    const { loading, blocked, incomplete } = checklistReadiness(
+      [experiment.id],
+      checklistStatuses,
+    );
+    const met =
+      !incomplete || (!loading && !blocked && (skipsChecklist || adminPublish));
     return (
-      <Box>
+      <Box
+        data-publish-list-met={
+          selectedExperiments.has(experiment.id) ? (met ? "1" : "0") : undefined
+        }
+      >
         <Flex align="center" gap="3" mb="2">
           <NoticeIcon color="violet">
             <PiFlaskBold />
           </NoticeIcon>
           <Text size="md" weight="semibold">
-            {checklistStatuses[experiment.id]?.hasHardBlockers
-              ? "Resolve"
-              : "Check"}{" "}
-            before starting{" "}
+            {blocked ? "Resolve" : "Check"} before starting{" "}
             <Link href={`/experiment/${experiment.id}`}>{experiment.name}</Link>
           </Text>
         </Flex>

@@ -1818,8 +1818,14 @@ export async function updateRevision(
   // Track contributors by identity, and the key behind an edit in either mode,
   // via atomic $addToSet, sent only for new values: FerretDB 2.x duplicates the
   // field on a no-op $addToSet beside $set.
-  const contributorId = eventUserIdentity(log.user);
-  const editorKey = log.user?.type === "api_key" ? log.user.apiKey : "";
+  // Choosing which experiments start isn't editing the draft, so a reviewer who
+  // does can still approve it.
+  const editsDraft = Object.keys(changes).some(
+    (k) => k !== "experimentActions",
+  );
+  const contributorId = editsDraft ? eventUserIdentity(log.user) : null;
+  const editorKey =
+    editsDraft && log.user?.type === "api_key" ? log.user.apiKey : "";
   const addToSet = {
     ...(contributorId !== null &&
     !revision.contributors?.includes(contributorId)
