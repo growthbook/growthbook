@@ -6,6 +6,11 @@ import {
   explorationConfigValidator,
   internalExplorationConfigValidator,
 } from "shared/validators";
+import {
+  bigQueryDialect,
+  postgresDialect,
+  snowflakeDialect,
+} from "shared/dialects";
 import { attachPopulationStepSource } from "shared/populations";
 import {
   FactMetricInterface,
@@ -304,6 +309,164 @@ describe("runProductAnalyticsExploration funnel validation", () => {
     );
 
     expect(sql).toContain("e.experiment_id = 'checkout-{{startDate}}'");
+  });
+
+  describe("values picked in an exploration", () => {
+    const factTable = {
+      id: "ft_1",
+      name: "Events",
+      datasource: "ds_1",
+      userIdTypes: ["user_id"],
+      sql: "SELECT * FROM events",
+      filters: [],
+      columns: [
+        { column: "timestamp", datatype: "date" },
+        { column: "user_id", datatype: "string" },
+        { column: "country", datatype: "string" },
+        { column: "page", datatype: "string" },
+      ],
+    } as unknown as FactTableInterface;
+    const dialects = {
+      postgres: postgresDialect,
+      bigquery: bigQueryDialect,
+      snowflake: snowflakeDialect,
+    };
+    const pinned = (value: string): ExplorationConfig["dimensions"] => [
+      { dimensionType: "static", column: "country", values: [value] },
+    ];
+    const slice = (
+      name: string,
+      filterValue: string,
+    ): ExplorationConfig["dimensions"] => [
+      {
+        dimensionType: "slice",
+        slices: [
+          {
+            name,
+            filters: [
+              { operator: "=", column: "country", values: [filterValue] },
+            ],
+          },
+        ],
+      },
+    ];
+    const factTableConfig = (
+      dimensions: ExplorationConfig["dimensions"],
+    ): ExplorationConfig => ({
+      ...makeConfig(),
+      type: "fact_table",
+      dimensions,
+      dataset: {
+        type: "fact_table",
+        factTableId: "ft_1",
+        values: [
+          {
+            type: "fact_table",
+            name: "Events",
+            valueType: "count",
+            valueColumn: null,
+            unit: null,
+            rowFilters: [],
+          },
+        ],
+      },
+    });
+    const funnelConfig = (
+      dimensions: ExplorationConfig["dimensions"],
+    ): ExplorationConfig => {
+      const step = {
+        name: "Step",
+        factTableId: "ft_1",
+        rowFilters: [],
+        optional: false,
+        conversionWindow: null,
+      };
+      return { ...makeConfig({ steps: [step, step] }), dimensions };
+    };
+    const journeyConfig = (
+      dataset: Partial<
+        Extract<ExplorationConfig["dataset"], { type: "journey" }>
+      >,
+      dimensions: ExplorationConfig["dimensions"] = [],
+    ): ExplorationConfig => ({
+      ...makeConfig(),
+      type: "journey",
+      dimensions,
+      dataset: {
+        type: "journey",
+        factTableId: "ft_1",
+        unit: "user_id",
+        stepColumns: ["page"],
+        anchorStepValues: ["home"],
+        direction: "forward",
+        rowFilters: [],
+        path: [],
+        lookaheadDepth: 1,
+        optionsPerStep: [5],
+        ...dataset,
+      },
+    });
+    const getSql = (type: keyof typeof dialects, config: ExplorationConfig) =>
+      (
+        getSourceIntegrationObject(context, {
+          id: "ds_1",
+          type,
+          settings: {},
+        } as DataSourceInterface) as SqlIntegration
+      ).getProductAnalyticsQuery(config, {
+        factTableMap: new Map([[factTable.id, factTable]]),
+        metricMap: new Map(),
+        population: null,
+      }).sql;
+
+    const configs: Record<string, (value: string) => ExplorationConfig> = {
+      "pinned value": (value) => factTableConfig(pinned(value)),
+      "slice name": (value) => factTableConfig(slice(value, "US")),
+      "funnel pinned value": (value) => funnelConfig(pinned(value)),
+      "journey pinned value": (value) => journeyConfig({}, pinned(value)),
+      "journey starting step": (value) =>
+        journeyConfig({ anchorStepValues: [value] }),
+      "journey path step": (value) => journeyConfig({ path: [{ value }] }),
+      "journey step group": (value) =>
+        journeyConfig({ stepGroups: [{ column: "page", pattern: value }] }),
+    };
+    const values = ["{{startDate}}", "{{name}}", "it's {{}}", "a\\{{{b}}} \\"];
+
+    describe.each(Object.keys(dialects) as (keyof typeof dialects)[])(
+      "on %s",
+      (type) => {
+        const dialect = dialects[type];
+
+        it.each(
+          Object.keys(configs).flatMap((place) =>
+            values.map((value) => [place, value]),
+          ),
+        )("keeps a %s of %j as written", (place, value) => {
+          expect(getSql(type, configs[place](value))).toContain(
+            `'${dialect.escapeStringLiteral(value)}'`,
+          );
+        });
+
+        it.each(values)(
+          "matches a journey step group of %j as written",
+          (v) => {
+            const sql = getSql(type, configs["journey step group"](`${v}/*`));
+            expect(sql).toContain(dialect.globMatch("", `${v}/*`).trim());
+          },
+        );
+      },
+    );
+
+    it("still compiles templates written in filters", () => {
+      const config = factTableConfig(slice("Recent", "{{startYear}}"));
+      config.dateRange = {
+        ...config.dateRange,
+        predefined: "customDateRange",
+        startDate: "2026-01-01T00:00:00.000Z",
+        endDate: "2026-01-31T00:00:00.000Z",
+      };
+      expect(getSql("postgres", config)).toContain("country = '2026'");
+    });
   });
 
   it("records an error on the exploration when its queries fail to start", async () => {

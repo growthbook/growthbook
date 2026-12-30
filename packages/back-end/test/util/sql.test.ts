@@ -1,11 +1,10 @@
-import { format } from "shared/sql";
+import { escapeTemplateSyntax, format } from "shared/sql";
 import { FactTableColumnType } from "shared/types/fact-table";
 import { baseDialect } from "shared/dialects";
 import {
   getBaseIdTypeAndJoins,
   compileSqlTemplate,
   compileSqlTemplateEscapingValues,
-  escapeTemplateSyntax,
   expandDenominatorMetrics,
   replaceCountStar,
   determineColumnTypes,

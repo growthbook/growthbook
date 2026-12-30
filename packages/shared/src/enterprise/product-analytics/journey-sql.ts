@@ -1,4 +1,8 @@
-import { format } from "shared/sql";
+import {
+  escapeTemplateSyntax,
+  format,
+  toTemplateStringLiteral,
+} from "shared/sql";
 import { SqlDialect } from "shared/types/sql";
 import { FactTableInterface, FactTableMap } from "shared/types/fact-table";
 import { DataSourceType } from "shared/types/datasource";
@@ -57,7 +61,7 @@ function toJourneyFactTable(factTable: FactTableInterface): JourneyFactTable {
 }
 
 function lit(dialect: SqlDialect, value: string): string {
-  return `'${dialect.escapeStringLiteral(value)}'`;
+  return toTemplateStringLiteral(value, dialect);
 }
 
 function parseStringValue(value: unknown): string | null {
@@ -113,7 +117,7 @@ function groupedColumnExpr(
   if (!rules.length) return raw;
   const whens = rules.map(
     (rule) =>
-      `WHEN ${dialect.globMatch(raw, rule.pattern)} THEN ${lit(dialect, rule.pattern)}`,
+      `WHEN ${dialect.globMatch(raw, rule.pattern, escapeTemplateSyntax)} THEN ${lit(dialect, rule.pattern)}`,
   );
   return `CASE ${whens.join("\n             ")} ELSE ${raw} END`;
 }

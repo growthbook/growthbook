@@ -8,7 +8,7 @@ import {
   isRatioMetric,
   parseSliceMetricId,
 } from "shared/experiments";
-import { buildMinimalOrCondition } from "shared/sql";
+import { buildMinimalOrCondition, escapeTemplateSyntax } from "shared/sql";
 import type { PhaseSQLVar, SqlDialect } from "shared/types/sql";
 import type {
   FactMetricInterface,
@@ -16,7 +16,6 @@ import type {
 } from "shared/types/fact-table";
 import {
   compileSqlTemplate,
-  escapeTemplateSyntax,
   toTemplateCommentText,
 } from "back-end/src/util/sql";
 

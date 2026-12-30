@@ -28,7 +28,11 @@ export type StringMatchFn = (
 /**
  * Matches `columnExpr` against a wildcard pattern (`*` any run, `?` one char).
  */
-export type GlobMatchFn = (columnExpr: string, glob: string) => string;
+export type GlobMatchFn = (
+  columnExpr: string,
+  glob: string,
+  escapePattern?: (escapedPattern: string) => string,
+) => string;
 
 /** One labeled column expanded per base row by {@link SqlDialect.unpivotLabeledPairs}. */
 export type UnpivotLabeledPair = {

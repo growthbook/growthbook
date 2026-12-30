@@ -7,10 +7,10 @@ import {
   isFactMetric,
   parseSliceMetricId,
 } from "shared/experiments";
+import { escapeTemplateSyntax } from "shared/sql";
 import type { PhaseSQLVar, SqlDialect } from "shared/types/sql";
 import {
   compileSqlTemplate,
-  escapeTemplateSyntax,
   toTemplateCommentText,
 } from "back-end/src/util/sql";
 import type { FactTableMap } from "back-end/src/models/FactTableModel";

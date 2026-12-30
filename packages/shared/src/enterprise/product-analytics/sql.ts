@@ -6,6 +6,7 @@ import {
   SQL_ROW_LIMIT,
   stripTrailingSemicolon,
   getSqlStringRules,
+  toTemplateStringLiteral,
 } from "shared/sql";
 import {
   buildPrevResolvedExpr,
@@ -822,7 +823,7 @@ function getStaticDimensionFilters(
       helpers.jsonExtract,
     );
     const valueList = d.values
-      .map((v) => `'${helpers.escapeStringLiteral(v)}'`)
+      .map((v) => toTemplateStringLiteral(v, helpers))
       .join(", ");
     return `${castDimensionValueToString(
       columnExpr,
@@ -903,7 +904,7 @@ export function generateDimensionExpression(
     case "slice": {
       const cases = dimension.slices.map(
         (slice) =>
-          `WHEN (${generateRowFilterSQL(slice.filters, factTable, helpers).join(" AND ")}) THEN '${helpers.escapeStringLiteral(slice.name)}'`,
+          `WHEN (${generateRowFilterSQL(slice.filters, factTable, helpers).join(" AND ")}) THEN ${toTemplateStringLiteral(slice.name, helpers)}`,
       );
       return `CASE
         ${cases.join("\n  ")}
@@ -2006,7 +2007,7 @@ export function buildFunnelSql(
   const staticDimensionFilter =
     dimension?.dimensionType === "static" && dimension.values.length > 0
       ? `dimension_1 IN (${dimension.values
-          .map((v) => `'${dialect.escapeStringLiteral(v)}'`)
+          .map((v) => toTemplateStringLiteral(v, dialect))
           .join(", ")})`
       : null;
 
