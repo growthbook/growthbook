@@ -34,9 +34,7 @@ export default function useRailDraft(
   const needsSaving = (body: WhatIfBody | null): body is WhatIfBody =>
     !!body && !isEqual(body, lastSent);
 
-  const commit = (next?: RailDraft) => {
-    const { body } = next ? parseDraft(calc, next) : parsed;
-    if (!needsSaving(body)) return;
+  const save = (body: WhatIfBody) => {
     const effectSizesChanged = !isEqual(body.metrics, lastSent?.metrics);
     setSent(body);
     onError(null);
@@ -50,14 +48,20 @@ export default function useRailDraft(
       });
   };
 
+  const commit = (next?: RailDraft) => {
+    const { body } = next ? parseDraft(calc, next) : parsed;
+    if (needsSaving(body)) save(body);
+  };
+
+  // Saves the exact numbers, which the fields can only show rounded.
   const resetTo = (coverage: number, variationWeights: number[]) => {
-    const next = {
+    if (!lastSent) return;
+    setDraft({
       ...draft,
       coverage: toPercentInput(coverage),
       weights: variationWeights.map(toPercentInput),
-    };
-    setDraft(next);
-    commit(next);
+    });
+    save({ ...lastSent, coverage, variationWeights });
   };
 
   return {
