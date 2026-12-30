@@ -60,7 +60,6 @@ type ScheduledEndExperiment = {
   > | null;
 };
 
-// Where a data-driven end stands, from the stored measurement, the current schedule and the clock.
 export function getScheduledEndStatus(
   experiment: ScheduledEndExperiment,
   now: Date = new Date(),
