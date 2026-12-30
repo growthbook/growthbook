@@ -42,7 +42,6 @@ export interface Props {
   close: () => void;
   onSave?: (property: string) => void;
   attribute?: string;
-  // Adds or edits an identifier: only data types that can be one are offered.
   identifier?: boolean;
   defaultProjects?: string[];
   // Shown when adding, for attributes that should be identifiers instead.
@@ -188,15 +187,19 @@ export default function AttributeModal({
         ? STRING_FORMATS.find((f) => f.value === format)?.label
         : undefined;
 
-  const noun = identifier ? "Identifier" : "Attribute";
-
   return (
     <ModalStandard
       trackingEventModalType={attribute ? "edit-attribute" : "add-attribute"}
       open={true}
       close={close}
-      header={`${attribute ? "Edit" : "Add"} ${noun}`}
-      cta={attribute ? "Save" : `Add ${noun}`}
+      header={`${attribute ? "Edit" : "Add"} ${identifier ? "Identifier Type" : "Attribute"}`}
+      cta={
+        attribute
+          ? "Save"
+          : identifier
+            ? "Add identifier type"
+            : "Add Attribute"
+      }
       size="xl"
       ctaEnabled={!!property.trim() && hasProjectPermission}
       submit={validatedSubmit(form, async (value) => {

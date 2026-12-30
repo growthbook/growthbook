@@ -36,14 +36,9 @@ vi.mock("@/services/DefinitionsContext", () => ({
     getProjectById: () => null,
   }),
 }));
-vi.mock("@/hooks/useOrgSettings", () => ({ default: () => ({}) }));
 vi.mock("@/hooks/useAttributeReferences", () => ({
   useAttributeReferences: () => ({ references: {} }),
 }));
-vi.mock("@/hooks/useReconciledCustomFields", () => ({
-  useReconciledCustomFields: () => ({ availableFields: [], value: {} }),
-}));
-vi.mock("@/hooks/useProjectOptions", () => ({ default: () => [] }));
 vi.mock("@/hooks/usePermissionsUtils", () => ({
   default: () => ({
     canCreateAttribute: () => true,
@@ -110,7 +105,7 @@ describe("Add identifier type", () => {
       key: "Enter",
     });
     fireEvent.click(
-      await screen.findByRole("button", { name: "Add Identifier" }),
+      await screen.findByRole("button", { name: "Add identifier type" }),
     );
     await waitFor(() => expect(apiCall).toHaveBeenCalled());
     const [url, { body }] = apiCall.mock.calls[0];
