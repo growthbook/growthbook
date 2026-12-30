@@ -128,70 +128,99 @@ const LINKED_PLAN_BLOCK: Block = {
   message: "Power analysis in an experiment is a Pro feature.",
 };
 
+const unavailable = (message: string): Block => ({
+  kind: "unavailable",
+  message,
+});
+
+function getEditBlock(
+  context: ReqContext,
+  experiment: ExperimentInterface,
+  hasCalculation: boolean,
+): Block | null {
+  if (!context.permissions.canUpdateExperiment(experiment, {})) {
+    return {
+      kind: "permission",
+      message: "You do not have permission to edit this experiment.",
+    };
+  }
+  if (experiment.status !== "draft") {
+    return {
+      kind: "status",
+      status: experiment.status,
+      message: hasCalculation
+        ? "This power analysis can no longer be changed because its experiment has started."
+        : "A power analysis can only be added before the experiment starts.",
+    };
+  }
+  if (hasPendingScheduledStart(experiment)) {
+    return unavailable(
+      "This experiment is scheduled to start. Cancel the scheduled start to change its power analysis.",
+    );
+  }
+  return null;
+}
+
+function getCalculateBlock(
+  hasPlan: boolean,
+  { experiment, sync }: PowerCalculationExperimentContext,
+): Block | null {
+  if (!hasPlan) return LINKED_PLAN_BLOCK;
+  if (experiment.isClusterExperiment) {
+    return unavailable(
+      "Power analysis is unavailable for cluster experiments.",
+    );
+  }
+  if (!experiment.datasource) {
+    return unavailable(
+      "Select a Data Source for the experiment to estimate how long it needs to run.",
+    );
+  }
+  if (sync.goalMetricIds.length) return null;
+  return unavailable(
+    experiment.goalMetrics?.length
+      ? "None of this experiment's goal metrics can be used for power analysis. Quantile metrics and metrics from another Data Source are not supported."
+      : "Add goal metrics to the experiment to estimate how long it needs to run.",
+  );
+}
+
+function getQueriesBlock(
+  context: ReqContext,
+  hasPlan: boolean,
+  datasource: DataSourceInterface | null,
+): Block | null {
+  if (!hasPlan) return LINKED_PLAN_BLOCK;
+  if (
+    datasource &&
+    !context.permissions.canRunPopulationDataQueries(datasource)
+  ) {
+    return {
+      kind: "permission",
+      message:
+        "You do not have permission to run queries on this experiment's Data Source.",
+    };
+  }
+  return null;
+}
+
 function getExperimentAccessBlocks(
   context: ReqContext,
-  { experiment, datasource, sync }: PowerCalculationExperimentContext,
+  experimentContext: PowerCalculationExperimentContext,
   hasCalculation: boolean,
 ): AccessBlocks {
   const hasPlan = context.hasPremiumFeature("historical-power");
-
-  const editBlock: Block | null = !context.permissions.canUpdateExperiment(
-    experiment,
-    {},
-  )
-    ? {
-        kind: "permission",
-        message: "You do not have permission to edit this experiment.",
-      }
-    : experiment.status !== "draft"
-      ? {
-          kind: "status",
-          status: experiment.status,
-          message: hasCalculation
-            ? "This power analysis can no longer be changed because its experiment has started."
-            : "A power analysis can only be added before the experiment starts.",
-        }
-      : hasPendingScheduledStart(experiment)
-        ? {
-            kind: "unavailable",
-            message:
-              "This experiment is scheduled to start. Cancel the scheduled start to change its power analysis.",
-          }
-        : null;
-
-  const unavailable = (message: string): Block => ({
-    kind: "unavailable",
-    message,
-  });
-  const calculateBlock: Block | null = !hasPlan
-    ? LINKED_PLAN_BLOCK
-    : experiment.isClusterExperiment
-      ? unavailable("Power analysis is unavailable for cluster experiments.")
-      : !experiment.datasource
-        ? unavailable(
-            "Select a Data Source for the experiment to estimate how long it needs to run.",
-          )
-        : sync.goalMetricIds.length
-          ? null
-          : unavailable(
-              experiment.goalMetrics?.length
-                ? "None of this experiment's goal metrics can be used for power analysis. Quantile metrics and metrics from another Data Source are not supported."
-                : "Add goal metrics to the experiment to estimate how long it needs to run.",
-            );
-
   return {
-    editBlockedReason: editBlock,
-    calculateBlockedReason: calculateBlock,
-    queriesBlockedReason: !hasPlan
-      ? LINKED_PLAN_BLOCK
-      : datasource &&
-          !context.permissions.canRunPopulationDataQueries(datasource)
-        ? {
-            kind: "permission",
-            message:
-              "You do not have permission to run queries on this experiment's Data Source.",
-          }
-        : null,
+    editBlockedReason: getEditBlock(
+      context,
+      experimentContext.experiment,
+      hasCalculation,
+    ),
+    calculateBlockedReason: getCalculateBlock(hasPlan, experimentContext),
+    queriesBlockedReason: getQueriesBlock(
+      context,
+      hasPlan,
+      experimentContext.datasource,
+    ),
   };
 }
 
@@ -248,9 +277,10 @@ export async function getPowerCalculationAccessBlocks(
   return calc ? getStandaloneAccessBlocks(context, calc) : NO_BLOCKS;
 }
 
-export function toPowerCalculationAccess(
-  blocks: AccessBlocks,
-): PowerCalculationAccess {
+export async function getPowerCalculationAccess(
+  ...args: Parameters<typeof getPowerCalculationAccessBlocks>
+): Promise<PowerCalculationAccess> {
+  const blocks = await getPowerCalculationAccessBlocks(...args);
   return {
     editBlockedReason: blocks.editBlockedReason?.message ?? null,
     calculateBlockedReason: blocks.calculateBlockedReason?.message ?? null,
