@@ -28,6 +28,7 @@ import { notifyAutoUpdate } from "back-end/src/services/experimentNotifications"
 import { EXPERIMENT_REFRESH_FREQUENCY } from "back-end/src/util/secrets";
 import { logger } from "back-end/src/util/logger";
 import { getFactTableMap } from "back-end/src/models/FactTableModel";
+import { CasConflictError } from "back-end/src/models/BaseModel";
 
 // Time between experiment result updates (default 6 hours)
 const UPDATE_EVERY = EXPERIMENT_REFRESH_FREQUENCY * 60 * 60 * 1000;
@@ -268,19 +269,43 @@ export const updateSingleExperiment = async (job: UpdateSingleExpJob) => {
     );
 
     if (experiment.type === "multi-armed-bandit") {
+      // Re-read: the user may have edited the experiment while the queries ran.
+      const latest = await getExperimentById(context, experimentId);
+      if (!latest) {
+        logger.info(
+          `Skipping bandit update for experiment ${experimentId}: experiment no longer exists`,
+        );
+        return;
+      }
+      // phaseIndex and the snapshot belong to the phase that was analyzed.
+      if (latest.phases.length !== experiment.phases.length) {
+        logger.info(
+          `Skipping bandit update for experiment ${experimentId}: a phase was added during the analysis`,
+        );
+        return;
+      }
       const changes = updateExperimentBanditSettings({
-        experiment,
+        experiment: latest,
         snapshot: currentSnapshot,
         reweight:
           currentSnapshot?.banditResult?.reweight &&
-          experiment.banditStage === "exploit",
+          latest.banditStage === "exploit",
         isScheduled: true,
       });
-      await updateExperiment({
-        context,
-        experiment,
-        changes,
-      });
+      try {
+        await updateExperiment({
+          context,
+          experiment: latest,
+          changes,
+          guard: { dateUpdated: latest.dateUpdated },
+        });
+      } catch (e) {
+        if (!(e instanceof CasConflictError)) throw e;
+        // The next scheduled run retries with the newer experiment.
+        logger.info(
+          `Skipping bandit update for experiment ${experimentId}: it was edited while the update was being applied`,
+        );
+      }
     }
   } catch (e) {
     // Lock contention is transient so we don't disable auto-updates
