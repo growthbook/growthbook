@@ -1,5 +1,6 @@
 import { FeatureRule } from "shared/types/feature";
 import {
+  insertRuleAfter,
   insertRuleBefore,
   moveRuleInEnv,
   projectRulesForEnv,
@@ -166,6 +167,25 @@ describe("stampRuleForEnvs", () => {
     const stamped = stampRuleForEnvs(r, ["dev"]);
     expect(stamped.allEnvironments).toBe(false);
     expect(stamped.environments).toEqual(["dev"]);
+  });
+});
+
+describe("insertRuleAfter", () => {
+  const rules = [allEnvRule("a"), allEnvRule("b"), allEnvRule("c")];
+  const insert = (anchors: string[]) =>
+    insertRuleAfter(rules, allEnvRule("new"), anchors).map((r) => r.id);
+
+  it("inserts directly below the nearest rule", () => {
+    expect(insert(["b", "a"])).toEqual(["a", "b", "new", "c"]);
+  });
+
+  it("falls back to the next rule up when the nearest is gone", () => {
+    expect(insert(["gone", "a"])).toEqual(["a", "new", "b", "c"]);
+  });
+
+  it("goes to the top when nothing above it is left", () => {
+    expect(insert(["gone"])).toEqual(["new", "a", "b", "c"]);
+    expect(insert([])).toEqual(["new", "a", "b", "c"]);
   });
 });
 

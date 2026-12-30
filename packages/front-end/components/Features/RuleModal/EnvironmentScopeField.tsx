@@ -325,7 +325,9 @@ export default function RuleEnvironmentScopeField({
                   wipe === "out" && styles.wipeOut,
                 )}
               >
-                <Text weight="semibold">{option.label}</Text>
+                <Text weight="semibold" whiteSpace="nowrap">
+                  {option.label}
+                </Text>
               </span>
             ) : (
               envValue(option.value)

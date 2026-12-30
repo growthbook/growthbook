@@ -13,6 +13,11 @@
   }
 }
 
+// Radix trims the title with a table, whose edge browsers take as its baseline.
+.title.title::before {
+  display: block;
+}
+
 // The inset of the header, body and footer.
 .content {
   --modal-gutter: var(--space-7);

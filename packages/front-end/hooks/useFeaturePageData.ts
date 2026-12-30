@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState, useMemo } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useMemo,
+} from "react";
 import { FeatureInterface, FeatureRule } from "shared/types/feature";
 import { FeatureRevisionInterface } from "shared/types/feature-revision";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
@@ -125,7 +132,9 @@ export function useFeaturePageData(
   // response: the version on screen, and whatever modals or the compare view
   // ask for through the page context. All of it lands in the same cache.
   const { apiCall } = useAuth();
-  const inFlight = useRef<Set<number>>(new Set());
+  // Each version's latest request, the only one whose response counts.
+  const inFlight = useRef<Map<number, number>>(new Map());
+  const lastRequest = useRef(0);
   const [loadingVersions, setLoadingVersions] = useState<Set<number>>(
     new Set(),
   );
@@ -152,7 +161,8 @@ export function useFeaturePageData(
       if (!fid || fid !== currentFid.current) return;
       const toFetch = [...new Set(versions)].filter(
         (v) =>
-          v > 0 && !inFlight.current.has(v) && (force || !loadedRef.current(v)),
+          v > 0 &&
+          (force || (!inFlight.current.has(v) && !loadedRef.current(v))),
       );
       if (!toFetch.length) return;
       const update =
@@ -162,7 +172,10 @@ export function useFeaturePageData(
           return next;
         };
       const gen = generation.current;
-      toFetch.forEach((v) => inFlight.current.add(v));
+      const request = ++lastRequest.current;
+      const latest = () =>
+        toFetch.filter((v) => inFlight.current.get(v) === request);
+      toFetch.forEach((v) => inFlight.current.set(v, request));
       setLoadingVersions(update(toFetch, true));
       setUnavailableVersions(update(toFetch, false));
       try {
@@ -170,8 +183,9 @@ export function useFeaturePageData(
           `/feature/${fid}/revisions?versions=${toFetch.join(",")}`,
         );
         if (gen !== generation.current) return;
+        const answered = latest();
         const returned = (res.revisions ?? []).filter(
-          (r) => r.featureId === fid,
+          (r) => r.featureId === fid && answered.includes(r.version),
         );
         setCachedRevisions((prev) => {
           const next = { ...prev };
@@ -182,19 +196,20 @@ export function useFeaturePageData(
         });
         setUnavailableVersions(
           update(
-            toFetch.filter((v) => !returned.some((r) => r.version === v)),
+            answered.filter((v) => !returned.some((r) => r.version === v)),
             true,
           ),
         );
         setLoadError(null);
       } catch (e) {
         if (gen !== generation.current) return;
-        setUnavailableVersions(update(toFetch, true));
+        setUnavailableVersions(update(latest(), true));
         setLoadError(e instanceof Error ? e : new Error(String(e)));
       } finally {
         if (gen === generation.current) {
-          toFetch.forEach((v) => inFlight.current.delete(v));
-          setLoadingVersions(update(toFetch, false));
+          const answered = latest();
+          answered.forEach((v) => inFlight.current.delete(v));
+          setLoadingVersions(update(answered, false));
         }
       }
     },
@@ -208,7 +223,7 @@ export function useFeaturePageData(
     setCachedRevisions({});
     setUnavailableVersions(new Set());
     setLoadingVersions(new Set());
-    inFlight.current = new Set();
+    inFlight.current = new Map();
     baseVersions.current = new Set();
     generation.current += 1;
   }, [fid]);
@@ -234,7 +249,7 @@ export function useFeaturePageData(
 
   // Also reloads what was loaded beyond the initial response and can still
   // change: the version on screen and any open drafts, so edits show up
-  const refreshData = async () => {
+  const refreshNow = async () => {
     const changeable = loadedDrafts();
     const onScreen = [targetVersion, targetBaseVersion].filter(
       (v): v is number => v !== null && !inBaseSet(v),
@@ -263,6 +278,13 @@ export function useFeaturePageData(
       await loadRevisions([...new Set(dropped)], { force: true });
     }
   };
+
+  // A save that outlives the render it started in refreshes what's there now.
+  const refreshRef = useRef(refreshNow);
+  useLayoutEffect(() => {
+    refreshRef.current = refreshNow;
+  });
+  const refreshData = useCallback(() => refreshRef.current(), []);
 
   // The initial response revalidates when the tab regains focus; the drafts
   // loaded beyond it do too, so edits made elsewhere show up.

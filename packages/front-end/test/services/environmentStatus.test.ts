@@ -10,7 +10,7 @@ import {
   servesNull,
   prerequisitesSummary,
   reachedRules,
-  reasonText,
+  reasonCauses,
   servedDot,
   StepStatus,
   holdoutTrafficStep,
@@ -151,9 +151,9 @@ describe("getEnvironmentStatus", () => {
       { kind: "traffic", labels: ["Rollout"] },
     ],
     [
-      "nothing when two rollouts both vary it",
+      "several rules together when two rollouts both vary it",
       [rollout("true", 0.5), rollout("false", 0.5)],
-      { kind: "mixed" },
+      { kind: "traffic", labels: ["Multiple rules"] },
     ],
   ])("names %s", (_, rules, reason) => {
     expect(status(rules.map((r) => ruleTrafficStep(r))).reason).toEqual(reason);
@@ -522,13 +522,17 @@ describe("getEnvironmentStatus", () => {
       defaultValue: "skipped",
     });
     expect(result.steps.map((s) => s.step.kind)).toEqual(["holdout"]);
-    expect(reasonText(result.reason)).toBe("Holdout + Prerequisite not met");
+    expect(reasonCauses(result.reason).join(" + ")).toBe(
+      "Holdout + Prerequisite not met",
+    );
     // Held back to false, a boolean flag reads the same as serving nothing.
     expect(held("false")).toMatchObject({
       value: { kind: "value", value: null },
       holdout: "applies",
     });
-    expect(reasonText(held("false").reason)).toBe("Prerequisite not met");
+    expect(reasonCauses(held("false").reason).join(" + ")).toBe(
+      "Prerequisite not met",
+    );
   });
 
   it.each([
@@ -601,20 +605,23 @@ describe("getEnvironmentStatus", () => {
     });
   });
 
-  it("names nothing when prerequisite targeting and a split both vary it", () => {
+  it("names both when prerequisite targeting and a split vary it", () => {
     expect(
       status([ruleTrafficStep(experimentRule, { experiment: experiment() })], {
         prerequisites: [{ id: "parent", result: "varies" }],
       }),
     ).toMatchObject({
       value: { kind: "varies" },
-      reason: { kind: "mixed" },
+      reason: {
+        kind: "traffic",
+        labels: ["Prerequisite targeting", "Experiment"],
+      },
       prerequisites: "varies",
       rules: "applies",
     });
   });
 
-  it("names nothing when rules after a targeted one take over the rest", () => {
+  it("counts the rules after a targeted one that take over the rest", () => {
     const result = status(
       [
         force("true", '{"country":"US"}'),
@@ -622,7 +629,21 @@ describe("getEnvironmentStatus", () => {
         force("x"),
       ].map((r) => ruleTrafficStep(r)),
     );
-    expect(result.reason).toEqual({ kind: "mixed" });
+    expect(result.reason).toEqual({
+      kind: "traffic",
+      labels: ["Multiple rules"],
+    });
+  });
+
+  it("names the one rule behind a targeted holdout", () => {
+    const holdout = holdoutTrafficStep(
+      "false",
+      experiment({}, { coverage: 0.1, condition: '{"country":"US"}' }),
+    );
+    expect(status([holdout, ruleTrafficStep(force("true"))]).reason).toEqual({
+      kind: "traffic",
+      labels: ["Holdout", "Force rule"],
+    });
   });
 
   it("chains the steps before the one that varies", () => {
@@ -778,7 +799,7 @@ describe("servedDot", () => {
   });
 });
 
-describe("reasonText", () => {
+describe("reasonCauses", () => {
   it.each([
     [{ kind: "disabled" }, "Environment OFF"],
     [{ kind: "archived" }, "Feature Flag archived"],
@@ -802,13 +823,9 @@ describe("reasonText", () => {
       "Rollout + Experiment",
     ],
     [{ kind: "default" }, "Default value"],
-    [{ kind: "mixed" }, null],
-  ] as [EnvironmentReason, string | null][])(
-    "says %j as %j",
-    (reason, text) => {
-      expect(reasonText(reason)).toBe(text);
-    },
-  );
+  ] as [EnvironmentReason, string][])("says %j as %j", (reason, text) => {
+    expect(reasonCauses(reason).join(" + ")).toBe(text);
+  });
 });
 
 describe("servesNull", () => {

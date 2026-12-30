@@ -6,3 +6,11 @@
   font-size: 11px;
   line-height: 16px;
 }
+
+.opaque:global(.rt-BaseButton) {
+  background-color: var(--color-panel-solid);
+
+  &:hover {
+    background-image: linear-gradient(var(--accent-a2), var(--accent-a2));
+  }
+}

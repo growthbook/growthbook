@@ -1,7 +1,7 @@
 import { NO_ENVIRONMENT_BINDING } from "shared/permissions";
 import React, { useEffect, useMemo, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
-import { PiPlusBold, PiCaretDown, PiCaretUp } from "react-icons/pi";
+import { PiPlusBold } from "react-icons/pi";
 import { RiDraggable } from "react-icons/ri";
 import { HiBadgeCheck } from "react-icons/hi";
 import {
@@ -48,6 +48,7 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMoveSubMenu,
   ROW_MENU_COLUMN_WIDTH,
   RowMenuTrigger,
 } from "@/ui/DropdownMenu";
@@ -199,6 +200,14 @@ function TemplateRowMenu({
             Edit
           </DropdownMenuItem>
         )}
+        <DropdownMoveSubMenu
+          trigger="Move template"
+          onMoveUp={canMoveUp ? onMoveUp : undefined}
+          onMoveDown={canMoveDown ? onMoveDown : undefined}
+        />
+        {canDelete && (canEdit || canMoveUp || canMoveDown) && (
+          <DropdownMenuSeparator />
+        )}
         {canDelete && (
           <DropdownMenuItem
             color="red"
@@ -212,33 +221,6 @@ function TemplateRowMenu({
           >
             Delete
           </DropdownMenuItem>
-        )}
-        {(canMoveUp || canMoveDown) && <DropdownMenuSeparator />}
-        {(canMoveUp || canMoveDown) && (
-          <>
-            <DropdownMenuItem
-              disabled={!canMoveUp}
-              onClick={() => {
-                if (canMoveUp) {
-                  onMoveUp();
-                  setOpen(false);
-                }
-              }}
-            >
-              <PiCaretUp /> Move up
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              disabled={!canMoveDown}
-              onClick={() => {
-                if (canMoveDown) {
-                  onMoveDown();
-                  setOpen(false);
-                }
-              }}
-            >
-              <PiCaretDown /> Move down
-            </DropdownMenuItem>
-          </>
         )}
       </DropdownMenuGroup>
     </DropdownMenu>

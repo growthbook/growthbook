@@ -21,6 +21,7 @@ import React, {
   useContext,
 } from "react";
 import { createPortal } from "react-dom";
+import { GBPosition, Position } from "@/components/Icons";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import Button from "@/ui/Button";
 import Tooltip from "@/ui/Tooltip";
@@ -509,6 +510,57 @@ export function DropdownMenuItem({
         menuItem
       )}
     </>
+  );
+}
+
+type MoveAction = () => void | Promise<void>;
+
+/**
+ * Reorders an item in its list. "Up" and "Down" are disabled without a handler;
+ * "To top" and "To bottom" are left out.
+ */
+export function DropdownMoveSubMenu({
+  trigger,
+  horizontal = false,
+  onMoveToTop,
+  onMoveUp,
+  onMoveDown,
+  onMoveToBottom,
+}: {
+  trigger: AllowedChildren;
+  // The list runs left to right.
+  horizontal?: boolean;
+  onMoveToTop?: MoveAction;
+  onMoveUp?: MoveAction;
+  onMoveDown?: MoveAction;
+  onMoveToBottom?: MoveAction;
+}) {
+  if (!onMoveToTop && !onMoveUp && !onMoveDown && !onMoveToBottom) return null;
+
+  const item = (position: Position, label: string, onMove?: MoveAction) => (
+    <DropdownMenuItem disabled={!onMove} onClick={onMove}>
+      <Flex align="center" gap="2">
+        <GBPosition
+          position={position}
+          horizontal={horizontal}
+          dimmed={!onMove}
+        />
+        {label}
+      </Flex>
+    </DropdownMenuItem>
+  );
+
+  return (
+    <DropdownSubMenu trigger={trigger}>
+      {onMoveToTop
+        ? item("first", horizontal ? "To start" : "To top", onMoveToTop)
+        : null}
+      {item("before", horizontal ? "Left" : "Up", onMoveUp)}
+      {item("after", horizontal ? "Right" : "Down", onMoveDown)}
+      {onMoveToBottom
+        ? item("last", horizontal ? "To end" : "To bottom", onMoveToBottom)
+        : null}
+    </DropdownSubMenu>
   );
 }
 

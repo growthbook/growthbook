@@ -11,6 +11,8 @@ type Props = {
   variant?: "solid" | "soft" | "outline";
   radius?: "none" | "small" | "medium" | "large" | "full";
   size?: Size;
+  // Its label is a number, tight enough that two digits stay in a circle.
+  count?: boolean;
   style?: CSSProperties;
   className?: string;
   tabIndex?: number;
@@ -38,7 +40,7 @@ const ROUND_MIN_WIDTH: Record<Size, string> = {
 };
 
 export default forwardRef<HTMLDivElement, Props>(function Badge(
-  { label, title, size = "sm", style, ...props }: Props,
+  { label, title, size = "sm", count = false, style, ...props }: Props,
   ref,
 ) {
   const resolvedSize = size === "xs" ? "1" : radixSize(size);
@@ -46,12 +48,13 @@ export default forwardRef<HTMLDivElement, Props>(function Badge(
     props.radius === "full"
       ? { minWidth: ROUND_MIN_WIDTH[size], justifyContent: "center" }
       : {};
+  const tight: CSSProperties = count ? { paddingInline: "2px" } : {};
   // Center the badge against adjacent text when rendered inline (e.g. next to a
   // tab label). No-op for flex/grid children, which ignore vertical-align.
   const resolvedStyle: CSSProperties =
     size === "xs"
-      ? { verticalAlign: "middle", ...xsStyle, ...round, ...style }
-      : { verticalAlign: "middle", ...round, ...style };
+      ? { verticalAlign: "middle", ...xsStyle, ...round, ...tight, ...style }
+      : { verticalAlign: "middle", ...round, ...tight, ...style };
 
   return (
     <RadixBadge

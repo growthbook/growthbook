@@ -18,6 +18,7 @@ import FeatureDiagnostics from "@/components/Features/FeatureDiagnostics";
 import FeatureValidationTab from "@/components/Features/FeatureValidationTab";
 import CompareRevisionsModal from "@/components/Reviews/Feature/CompareRevisionsModal";
 import { useFeaturePageData } from "@/hooks/useFeaturePageData";
+import { useFeatureVersionUrl } from "@/hooks/useFeatureVersionUrl";
 import { useFeatureDependents } from "@/hooks/useFeatureDependents";
 import Callout from "@/ui/Callout";
 import { FeatureRevisionsContext } from "@/contexts/FeatureRevisionsContext";
@@ -76,43 +77,12 @@ export default function FeaturePage() {
   const liveVersionRef = useRef<number | null>(null);
   liveVersionRef.current = baseFeature?.version ?? null;
 
-  const queryV = router.query.v;
-  useEffect(() => {
-    if (!router.isReady || queryV === undefined) return;
-    const parsed = parseInt(String(queryV), 10);
-    if (isNaN(parsed) || parsed === version) return;
-    if (data?.revisionList?.some((r) => r.version === parsed)) {
-      setVersion(parsed);
-    }
-  }, [queryV, data?.revisionList]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    if (version === null || !router.isReady) return;
-    if (queryV === String(version)) return;
-    const isCorrection =
-      queryV !== undefined &&
-      !data?.revisionList?.some(
-        (r) => r.version === parseInt(String(queryV), 10),
-      );
-    const method =
-      queryV === undefined || isCorrection ? router.replace : router.push;
-    // Read the live hash rather than router.asPath: review sub-tab changes
-    // update the hash via replaceState (useURLHash), which the Next router
-    // doesn't observe — asPath would resurrect a stale hash here.
-    const hash =
-      (typeof window !== "undefined"
-        ? window.location.hash.slice(1)
-        : new URL(router.asPath, "http://x").hash.slice(1)) || undefined;
-    void method(
-      {
-        pathname: router.pathname,
-        query: { ...router.query, v: version },
-        hash,
-      },
-      undefined,
-      { shallow: true },
-    );
-  }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
+  useFeatureVersionUrl({
+    featureId: String(fid),
+    version,
+    setVersion,
+    revisionList: data?.revisionList,
+  });
 
   const experiments = data?.experiments;
   const safeRollouts = data?.safeRollouts;

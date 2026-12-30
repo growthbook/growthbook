@@ -59,6 +59,10 @@ import {
 import { withStagedTargeting } from "shared/permissions";
 import Button from "@/ui/Button";
 import Text from "@/ui/Text";
+import RulePositionSelect, {
+  RulePosition,
+  RulePositionOption,
+} from "@/components/Features/RuleModal/RulePositionSelect";
 import {
   NewExperimentRefRule,
   getDefaultRuleValue,
@@ -66,6 +70,7 @@ import {
   useAttributeSchema,
   useEnvironments,
   validateFeatureRule,
+  getInsertAfterRuleIds,
 } from "@/services/features";
 import track, { entityTrackingHash } from "@/services/track";
 import useOrgSettings from "@/hooks/useOrgSettings";
@@ -280,6 +285,9 @@ export interface Props {
   environment: string;
   // Required for edit/duplicate.
   ruleId?: string;
+  // The card a new rule was added below, and the rules above that spot, nearest
+  // first (none when the card is a holdout).
+  insertAfter?: { cardNumber: number; ruleIds: string[] };
   defaultType?: string;
   mode: "create" | "edit" | "duplicate";
   // "Ramp to new value" flow (duplicate mode only): ramp pre-attached, clone
@@ -353,6 +361,7 @@ export default function RuleModal({
   mutate,
   environment,
   ruleId,
+  insertAfter,
   defaultType = "",
   setVersion,
   mode,
@@ -867,8 +876,8 @@ export default function RuleModal({
         ? "experiment"
         : null;
 
-  // Compute header text and tracking event type - must be before conditional returns
-  const ruleTitle = useMemo(() => {
+  // Apart from the title shown, so rewording that doesn't rename the event.
+  const trackingEventModalType = useMemo(() => {
     let text =
       mode === "duplicate"
         ? rampToNewValue
@@ -897,32 +906,30 @@ export default function RuleModal({
               : ruleType === "safe-rollout"
                 ? "Safe Rollout Rule"
                 : "Rule";
-    return text;
+    return kebabCase(text);
   }, [ruleType, experimentType, mode, rampToNewValue]);
 
-  const headerText = useMemo(() => {
-    let text = ruleTitle;
-    if (ruleType === "safe-rollout") {
-      if (environment) text += ` in ${environment}`;
-    } else if (scopeAllEnvs) {
-      text += ` in All Environments`;
-    } else if (selectedEnvironments.length === 0) {
-      text += ` (no environments)`;
-    } else {
-      text += ` in ${selectedEnvironments[0]}${
-        selectedEnvironments.length > 1
-          ? ` + ${selectedEnvironments.length - 1} more`
-          : ""
-      }`;
-    }
-    return text;
-  }, [ruleTitle, ruleType, environment, scopeAllEnvs, selectedEnvironments]);
-
-  // Without the environments, so changing them doesn't track a new modal.
-  const trackingEventModalType = useMemo(
-    () => kebabCase(ruleTitle),
-    [ruleTitle],
-  );
+  const ruleKind =
+    ruleType === "force"
+      ? "force "
+      : ruleType === "rollout"
+        ? "rollout "
+        : ruleType === "safe-rollout"
+          ? "safe rollout "
+          : experimentType === "bandit"
+            ? "Bandit "
+            : experimentType === "experiment"
+              ? "experiment "
+              : "";
+  const headerText = rampToNewValue
+    ? "Ramp to new value"
+    : `${
+        mode === "create"
+          ? "Add new"
+          : mode === "duplicate"
+            ? "Duplicate"
+            : "Edit"
+      } ${ruleKind}rule`;
 
   const availableTemplates = currentProject
     ? allTemplates.filter((t) =>
@@ -1261,6 +1268,58 @@ export default function RuleModal({
         JSON.stringify(value) !== JSON.stringify(originalValue);
       return isDifferent;
     });
+  };
+
+  const [newRulePosition, setNewRulePosition] = useState<RulePosition>(
+    mode === "duplicate"
+      ? "after-original"
+      : insertAfter
+        ? "after-card"
+        : "last",
+  );
+  const canChoosePosition =
+    mode !== "edit" &&
+    !rampToNewValue &&
+    ((targetRevision ?? feature).rules ?? []).length > 0;
+  const viewedRules = feature.rules ?? [];
+  const chosenInsertAfterRuleIds = {
+    first: [],
+    last: undefined,
+    "before-original": undefined,
+    "after-card": insertAfter?.ruleIds,
+    "after-original": getInsertAfterRuleIds(
+      viewedRules,
+      viewedRules.findIndex((r) => r.id === ruleId) + 1,
+    ),
+  }[newRulePosition];
+  // A holdout always comes before the rules.
+  const first = {
+    value: "first",
+    label: targetHoldoutId ? "After holdout" : "First",
+  } as const;
+  const last = { value: "last", label: "Last" } as const;
+  const getPositionOptions = (): RulePositionOption[] => {
+    if (rampToNewValue) {
+      return [{ value: "before-original", label: "Before original" }];
+    }
+    if (mode === "duplicate") {
+      return [
+        { value: "after-original", label: "After original" },
+        first,
+        last,
+      ];
+    }
+    if (!insertAfter) return [first, last];
+    return insertAfter.ruleIds.length
+      ? [
+          {
+            value: "after-card",
+            label: `After rule ${insertAfter.cardNumber}`,
+          },
+          first,
+          last,
+        ]
+      : [{ value: "after-card", label: "After holdout" }, last];
   };
 
   const submit = form.handleSubmit(async (values) => {
@@ -2126,6 +2185,9 @@ export default function RuleModal({
               // Land the clone directly above its source rule.
               insertBeforeRuleId:
                 mode === "duplicate" && rampToNewValue ? ruleId : undefined,
+              insertAfterRuleIds: canChoosePosition
+                ? chosenInsertAfterRuleIds
+                : insertAfter?.ruleIds,
               allowUnscopedRules,
             } as PostFeatureRuleBody),
           },
@@ -2809,7 +2871,7 @@ export default function RuleModal({
         size="lg"
         header={
           page === "rule-type" ? (
-            "New Rule"
+            "Add new rule"
           ) : ruleType === "experiment-ref-new" ? (
             <>
               {headerText}
@@ -2818,6 +2880,16 @@ export default function RuleModal({
           ) : (
             headerText
           )
+        }
+        headerAction={
+          rampToNewValue || canChoosePosition ? (
+            <RulePositionSelect
+              value={rampToNewValue ? "before-original" : newRulePosition}
+              setValue={setNewRulePosition}
+              options={getPositionOptions()}
+              disabled={rampToNewValue}
+            />
+          ) : undefined
         }
         page={page}
         setPage={setPage}
