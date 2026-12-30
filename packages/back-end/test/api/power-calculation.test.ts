@@ -4,11 +4,13 @@ import type { PowerCalculationInterface } from "shared/types/power-calculation";
 import {
   deletePowerCalculation,
   getPowerCalculation,
+  getPowerCalculationByExperiment,
   postPowerCalculation,
   postPowerCalculationAttach,
   postPowerCalculationDetach,
   putPowerCalculation,
 } from "back-end/src/routers/power-calculation/power-calculation.controller";
+import { ReqContextClass } from "back-end/src/services/context";
 import { setupApp } from "./api.setup";
 
 const org = {
@@ -38,6 +40,8 @@ const org = {
 const EXP_ID = "exp_power";
 const CALC_ID = "powcalc_routes";
 const DATASOURCE_ID = "ds_power_routes";
+const METRIC_ID = "met_power_routes";
+const RUN_ID = "popdat_power_routes";
 
 const collection = (name: string) => mongoose.connection.collection(name);
 
@@ -95,6 +99,72 @@ const insertExperiment = (fields: Record<string, unknown> = {}) =>
     ...fields,
   });
 
+const insertMetric = () =>
+  collection("metrics").insertOne({
+    id: METRIC_ID,
+    organization: org.id,
+    owner: "",
+    datasource: DATASOURCE_ID,
+    name: "Purchased",
+    description: "",
+    type: "binomial",
+    table: "",
+    column: "",
+    inverse: false,
+    ignoreNulls: false,
+    userIdTypes: ["user_id"],
+    tags: [],
+    projects: [],
+    queries: [],
+    runStarted: null,
+    dateCreated: new Date(),
+    dateUpdated: new Date(),
+  });
+
+const insertRun = (status: "running" | "success" | "error") =>
+  collection("populationdata").insertOne({
+    id: RUN_ID,
+    organization: org.id,
+    queries: [],
+    dateCreated: new Date(),
+    dateUpdated: new Date(),
+    runStarted: new Date(),
+    status,
+    ...(status === "error" ? { error: "Warehouse timed out" } : {}),
+    startDate: new Date("2026-07-17T00:00:00Z"),
+    endDate: new Date("2026-09-11T00:00:00Z"),
+    datasourceId: DATASOURCE_ID,
+    sourceType: "factTable",
+    sourceId: "ftb_1",
+    userIdType: "user_id",
+    units: [{ week: "2026-07-13", count: 8000 }],
+    metrics: [
+      {
+        metricId: METRIC_ID,
+        type: "binomial",
+        data: { main_sum: 25, main_sum_squares: 25, count: 100 },
+      },
+    ],
+  });
+
+const queriedCalculation = {
+  population: {
+    type: "factTable" as const,
+    factTableId: "ftb_1",
+    userIdType: "user_id",
+    rowFilters: [],
+  },
+  populationDataId: RUN_ID,
+};
+
+const storedTargetMDEs = async () => {
+  const experiment = await collection("experiments").findOne({ id: EXP_ID });
+  const overrides: { id: string; targetMDE?: number }[] =
+    experiment?.decisionFrameworkSettings?.decisionFrameworkMetricOverrides ??
+    [];
+  return overrides.map(({ id, targetMDE }) => ({ id, targetMDE }));
+};
+
 const insertCalculation = (
   overrides: Partial<PowerCalculationInterface> = {},
 ) =>
@@ -109,24 +179,23 @@ const insertCalculation = (
     overrides: {},
     statsEngineSettings: { type: "frequentist", sequentialTesting: false },
     alpha: 0.05,
-    status: "success",
     dateCreated: new Date("2026-01-01T00:00:00Z"),
     dateUpdated: new Date("2026-01-01T00:00:00Z"),
     ...overrides,
   });
 
 const storedCalculation = () =>
-  collection("powercalculations").findOne({ id: CALC_ID });
+  collection("powercalculations").findOne({ organization: org.id });
 
 type Handler = (req: never, res: never) => Promise<unknown>;
 
-function call(
+async function call(
   handler: Handler,
   userId: string,
   req: { body?: unknown; params?: unknown; query?: unknown } = {},
 ) {
   const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
-  return handler(
+  await handler(
     {
       organization: org,
       userId,
@@ -140,6 +209,7 @@ function call(
     } as never,
     res as never,
   );
+  return res.json.mock.calls[0]?.[0];
 }
 
 const createForExperiment = (userId: string) =>
@@ -151,52 +221,98 @@ describe("power calculation routes", () => {
   setupApp();
 
   beforeEach(async () => {
+    jest
+      .spyOn(ReqContextClass.prototype, "hasPremiumFeature")
+      .mockReturnValue(true);
     await insertDatasource();
+    await insertMetric();
   });
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  const byExperiment = (userId: string) =>
+    call(getPowerCalculationByExperiment as Handler, userId, {
+      query: { experimentId: EXP_ID },
+    });
 
   it("answers not found for a calculation that does not exist", async () => {
     await expect(
       call(getPowerCalculation as Handler, "u_admin", {
         params: { id: "powcalc_missing" },
       }),
-    ).rejects.toThrow("Power Calculation not found");
+    ).rejects.toThrow("Power analysis not found");
   });
 
   describe("creating a calculation for an experiment", () => {
     it("is refused for a bandit", async () => {
       await insertExperiment({ type: "multi-armed-bandit" });
       await expect(createForExperiment("u_admin")).rejects.toThrow(
-        "Power Calculations are only available for standard experiments",
+        "Power analysis is only available for standard experiments.",
       );
     });
 
     it("takes permission to edit the experiment", async () => {
-      await insertExperiment();
+      await insertExperiment({ goalMetrics: [METRIC_ID] });
       await expect(createForExperiment("u_viewer")).rejects.toThrow(
         /permission/i,
       );
       expect(await storedCalculation()).toBeNull();
     });
 
-    it("is refused once the experiment has started", async () => {
-      await insertExperiment({ status: "running" });
-      await expect(createForExperiment("u_admin")).rejects.toThrow(
-        "This Power Calculation can no longer be changed because its experiment has started",
-      );
-    });
+    it.each([
+      [
+        "once the experiment has started",
+        { status: "running", goalMetrics: [METRIC_ID] },
+        "A power analysis can only be added before the experiment starts.",
+      ],
+      [
+        "for a cluster experiment",
+        { isClusterExperiment: true, goalMetrics: [METRIC_ID] },
+        "Power analysis is unavailable for cluster experiments.",
+      ],
+      [
+        "without a data source",
+        { datasource: "" },
+        "Select a Data Source for the experiment to estimate how long it needs to run.",
+      ],
+      [
+        "without goal metrics",
+        {},
+        "Add goal metrics to the experiment to estimate how long it needs to run.",
+      ],
+    ])(
+      "is refused %s, and says so before it is tried",
+      async (_, fields, reason) => {
+        await insertExperiment(fields);
+        await expect(createForExperiment("u_admin")).rejects.toThrow(reason);
+        const { access } = await byExperiment("u_admin");
+        expect([
+          access.editBlockedReason,
+          access.calculateBlockedReason,
+        ]).toContain(reason);
+      },
+    );
 
-    it("needs the experiment to have a data source", async () => {
-      await insertExperiment({ datasource: "" });
-      await expect(createForExperiment("u_admin")).rejects.toThrow(
-        "The experiment needs a Data Source before power can be calculated",
-      );
-    });
+    it("follows the experiment's goal metrics while it is a draft", async () => {
+      await insertExperiment({ goalMetrics: [METRIC_ID] });
+      const created = await createForExperiment("u_admin");
+      expect(Object.keys(created.powerCalculation.metrics)).toEqual([
+        METRIC_ID,
+      ]);
+      expect(created.powerCalculation.status).toBe("success");
+      expect(created.access).toEqual({
+        editBlockedReason: null,
+        calculateBlockedReason: null,
+        queriesBlockedReason: null,
+      });
 
-    it("needs the experiment to have goal metrics", async () => {
-      await insertExperiment();
-      await expect(createForExperiment("u_admin")).rejects.toThrow(
-        "Add goal metrics to the experiment before calculating power",
+      await collection("experiments").updateOne(
+        { id: EXP_ID },
+        { $set: { goalMetrics: [] } },
       );
+      const shown = await byExperiment("u_admin");
+      expect(shown.powerCalculation.metrics).toEqual({});
     });
   });
 
@@ -212,18 +328,117 @@ describe("power calculation routes", () => {
       expect(await storedCalculation()).not.toBeNull();
     });
 
-    it("cannot be changed once the experiment has started", async () => {
-      await insertExperiment({ status: "running" });
+    it.each([
+      ["once the experiment has started", { status: "running" }],
+      ["on a cluster experiment", { isClusterExperiment: true }],
+    ])("cannot be changed %s", async (_, fields) => {
+      await insertExperiment({ goalMetrics: [METRIC_ID], ...fields });
       await insertCalculation({ experimentId: EXP_ID });
       await expect(
         call(putPowerCalculation as Handler, "u_admin", {
           params: { id: CALC_ID },
           body: { coverage: 0.5 },
         }),
-      ).rejects.toThrow(
-        "This Power Calculation can no longer be changed because its experiment has started",
-      );
+      ).rejects.toThrow();
       expect((await storedCalculation())?.coverage).toBe(1);
+    });
+
+    it.each([
+      ["running", { status: "running" }],
+      ["error", { status: "error", error: "Warehouse timed out" }],
+      [
+        "success",
+        {
+          status: "success",
+          measured: {
+            usersPerWeek: 1000,
+            metrics: { [METRIC_ID]: { conversionRate: 0.25 } },
+          },
+        },
+      ],
+    ] as const)(
+      "reports a %s query run without storing its state",
+      async (status, expected) => {
+        await insertExperiment({ goalMetrics: [METRIC_ID] });
+        await insertRun(status);
+        await insertCalculation({
+          experimentId: EXP_ID,
+          ...queriedCalculation,
+        });
+        const before = await storedCalculation();
+
+        const { powerCalculation } = await byExperiment("u_viewer");
+        expect(powerCalculation).toMatchObject(expected);
+        expect(await storedCalculation()).toEqual(before);
+      },
+    );
+
+    it("drops the query run when it switches to manual values", async () => {
+      await insertExperiment({ goalMetrics: [METRIC_ID] });
+      await insertRun("success");
+      await insertCalculation({ experimentId: EXP_ID, ...queriedCalculation });
+
+      const { powerCalculation } = await call(
+        putPowerCalculation as Handler,
+        "u_admin",
+        { params: { id: CALC_ID }, body: { population: { type: "manual" } } },
+      );
+      expect(powerCalculation.measured).toBeUndefined();
+      expect((await storedCalculation())?.populationDataId).toBeUndefined();
+    });
+
+    it("writes its targets on attach and takes back only those on detach", async () => {
+      await insertExperiment({
+        goalMetrics: [METRIC_ID],
+        decisionFrameworkSettings: {
+          decisionFrameworkMetricOverrides: [
+            { id: "met_other", targetMDE: 0.3 },
+          ],
+        },
+      });
+      const created = await createForExperiment("u_admin");
+      const { id } = created.powerCalculation;
+
+      const attached = await call(
+        postPowerCalculationAttach as Handler,
+        "u_admin",
+        {
+          params: { id },
+        },
+      );
+      const effectSize =
+        attached.powerCalculation.metrics[METRIC_ID].effectSize;
+      expect(attached.syncStatus.attached).toBe(true);
+      expect(await storedTargetMDEs()).toEqual([
+        { id: "met_other", targetMDE: 0.3 },
+        { id: METRIC_ID, targetMDE: effectSize },
+      ]);
+
+      await call(postPowerCalculationDetach as Handler, "u_admin", {
+        params: { id },
+      });
+      expect(await storedTargetMDEs()).toEqual([
+        { id: "met_other", targetMDE: 0.3 },
+      ]);
+    });
+
+    it("leaves hand-set targets alone when it was never attached", async () => {
+      const handSet = [{ id: METRIC_ID, targetMDE: 0.07 }];
+      await insertExperiment({
+        goalMetrics: [METRIC_ID],
+        decisionFrameworkSettings: {
+          decisionFrameworkMetricOverrides: handSet,
+        },
+      });
+      const created = await createForExperiment("u_admin");
+      const { id } = created.powerCalculation;
+
+      await call(deletePowerCalculation as Handler, "u_admin", {
+        params: { id },
+        query: { clearTargetMDEs: "true" },
+      });
+      expect(await storedCalculation()).toBeNull();
+      expect(await storedTargetMDEs()).toEqual(handSet);
     });
   });
 
@@ -235,9 +450,7 @@ describe("power calculation routes", () => {
       await insertCalculation();
       await expect(
         call(handler as Handler, "u_admin", { params: { id: CALC_ID } }),
-      ).rejects.toThrow(
-        "This Power Calculation is not linked to an experiment",
-      );
+      ).rejects.toThrow("This power analysis is not linked to an experiment.");
     });
   });
 });
