@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { isEqual, isNil, omitBy } from "lodash";
 import { Box, Flex } from "@radix-ui/themes";
-import { ago, date, datetime } from "shared/dates";
+import { formatDistanceStrict } from "date-fns";
+import { date, datetime } from "shared/dates";
 import { calculateProductAnalyticsDateRange } from "shared/enterprise";
 import type { ImportDateRangeRule } from "shared/saved-group-warehouse-imports";
 import type { ApiPopulation, ExplorationDateRange } from "shared/validators";
@@ -160,7 +161,11 @@ function EstimatedSize({
       <Text size="sm" color="text-low">
         About {formatMembers(estimate.members)}. Calculated{" "}
         <Tooltip content={datetime(estimate.computedAt)}>
-          <span tabIndex={0}>{ago(estimate.computedAt)}</span>
+          <span tabIndex={0}>
+            {formatDistanceStrict(estimate.computedAt, new Date(), {
+              addSuffix: true,
+            })}
+          </span>
         </Tooltip>
         .
       </Text>
