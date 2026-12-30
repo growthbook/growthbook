@@ -13,7 +13,6 @@ import VariationLabel from "@/ui/VariationLabel";
 import Frame from "@/ui/Frame";
 import { ResetAllLink } from "./FlowLinks";
 import { parseNumberInput, RailDraft, toPercentInput } from "./powerFlowUtils";
-import styles from "./PowerFlow.module.scss";
 
 export const RAIL_WIDTH = "364px";
 const FIELD_WIDTH = "76px";
@@ -64,7 +63,7 @@ function PercentField({
         onChange={(e) => onChange(e.target.value)}
         onBlur={onBlur}
         append="%"
-        inputClassName={styles.alignRight}
+        align="end"
       />
     </Box>
   );

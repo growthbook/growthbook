@@ -57,9 +57,7 @@ export default function OutOfSyncPopover({
       content={
         <Flex direction="column" gap="3">
           <Flex align="center" gap="2">
-            <Flex style={{ color: "var(--amber-11)" }}>
-              <PiWarning size={18} />
-            </Flex>
+            <PiWarning size={18} color="var(--amber-11)" />
             <Heading as="h3" size="sm" mb="0">
               Power Analysis vs. Experiment Configuration
             </Heading>

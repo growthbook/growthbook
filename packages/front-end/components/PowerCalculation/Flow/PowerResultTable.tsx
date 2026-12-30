@@ -26,8 +26,6 @@ import PowerOverTimeChart, {
 import { formatCompact, formatPercent, weeksToDays } from "./powerFlowUtils";
 import styles from "./PowerFlow.module.scss";
 
-const HIGHLIGHT = "var(--violet-a3)";
-
 export default function PowerResultTable({
   metrics,
   results,
@@ -91,11 +89,7 @@ export default function PowerResultTable({
                 <TableColumnHeader
                   key={i}
                   justify="end"
-                  className={styles.nowrap}
-                  style={{
-                    background:
-                      allPoweredWeek === i + 1 ? HIGHLIGHT : undefined,
-                  }}
+                  highlighted={allPoweredWeek === i + 1}
                 >
                   <FocusableTooltip
                     content={`Day ${weeksToDays(i + 1)}: ${week.users.toLocaleString()} units`}
@@ -136,10 +130,7 @@ export default function PowerResultTable({
                       <TableCell
                         key={i}
                         justify="end"
-                        style={{
-                          background:
-                            allPoweredWeek === i + 1 ? HIGHLIGHT : undefined,
-                        }}
+                        highlighted={allPoweredWeek === i + 1}
                       >
                         <Text
                           weight={isFirstPowered ? "semibold" : "regular"}

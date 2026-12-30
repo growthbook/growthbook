@@ -38,6 +38,13 @@ export default function TextFieldStories() {
           onChange={(e) => setValue(e.target.value)}
         />
         <TextField
+          label="Aligned to the end"
+          align="end"
+          type="number"
+          append="%"
+          placeholder="50"
+        />
+        <TextField
           label="Size lg"
           size="lg"
           placeholder="Text input"

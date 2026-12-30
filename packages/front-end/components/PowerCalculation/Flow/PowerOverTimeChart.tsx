@@ -10,6 +10,7 @@ import {
   getChartThemeColors,
 } from "@/components/DataViz/chart-theme";
 import { useAppearanceUITheme } from "@/services/AppearanceUIThemeProvider";
+import styles from "./PowerFlow.module.scss";
 import { formatPercent, weeksToDays } from "./powerFlowUtils";
 
 export const getMetricColor = (index: number) =>
@@ -177,7 +178,7 @@ export default function PowerOverTimeChart({
         },
         series: withMarks,
       }}
-      style={{ width: "100%", height: 320 }}
+      className={styles.chart}
     />
   );
 }

@@ -115,7 +115,6 @@ export default function PowerResult({
 
   return (
     <>
-      {/* In place of a Drawer.Body: each column scrolls on its own, and below md they stack. */}
       <Flex
         flexGrow="1"
         minHeight="0"
@@ -158,9 +157,11 @@ export default function PowerResult({
         >
           <Flex align="center" justify="between" gap="3">
             <Flex align="center" gap="2" minWidth="0">
-              <Flex flexShrink="0" style={{ color: "var(--color-text-high)" }}>
-                <PiChartBar size={18} />
-              </Flex>
+              <PiChartBar
+                size={18}
+                color="var(--color-text-high)"
+                className={styles.noShrink}
+              />
               <Heading as="h3" size="lg" mb="0">
                 {results?.type !== "success"
                   ? "Power Could Not Be Calculated"
