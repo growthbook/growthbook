@@ -406,7 +406,11 @@ describe("runProductAnalyticsExploration funnel validation", () => {
         ...dataset,
       },
     });
-    const getSql = (type: keyof typeof dialects, config: ExplorationConfig) =>
+    const getSql = (
+      type: keyof typeof dialects,
+      config: ExplorationConfig,
+      table = factTable,
+    ) =>
       (
         getSourceIntegrationObject(context, {
           id: "ds_1",
@@ -414,7 +418,7 @@ describe("runProductAnalyticsExploration funnel validation", () => {
           settings: {},
         } as DataSourceInterface) as SqlIntegration
       ).getProductAnalyticsQuery(config, {
-        factTableMap: new Map([[factTable.id, factTable]]),
+        factTableMap: new Map([[table.id, table]]),
         metricMap: new Map(),
         population: null,
       }).sql;
@@ -453,6 +457,37 @@ describe("runProductAnalyticsExploration funnel validation", () => {
             const sql = getSql(type, configs["journey step group"](`${v}/*`));
             expect(sql).toContain(dialect.globMatch("", `${v}/*`).trim());
           },
+        );
+      },
+    );
+
+    it.each([
+      ["CONCAT(`region_vc`, '-x')", "(CONCAT((UPPER(country)), '-x'))"],
+      [
+        `IF(country = "us", "region_vc", "other")`,
+        `(IF(country = "us", "region_vc", "other"))`,
+      ],
+    ])(
+      "filters a pinned virtual column %s with the warehouse's quotes",
+      (sql, expression) => {
+        const table = {
+          ...factTable,
+          columns: [
+            ...factTable.columns,
+            {
+              column: "region_vc",
+              datatype: "string",
+              isVirtual: true,
+              sql: "UPPER(country)",
+            },
+            { column: "label_vc", datatype: "string", isVirtual: true, sql },
+          ],
+        } as FactTableInterface;
+        const config = factTableConfig([
+          { dimensionType: "static", column: "label_vc", values: ["a"] },
+        ]);
+        expect(getSql("bigquery", config, table)).toContain(
+          `${expression} IN ('a')`,
         );
       },
     );

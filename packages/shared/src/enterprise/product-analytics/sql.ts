@@ -821,6 +821,8 @@ function getStaticDimensionFilters(
       d.column,
       factTable,
       helpers.jsonExtract,
+      "",
+      helpers.identifierQuote,
     );
     const valueList = d.values
       .map((v) => toTemplateStringLiteral(v, helpers))
