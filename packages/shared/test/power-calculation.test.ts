@@ -492,6 +492,29 @@ describe("getPowerSyncStatus", () => {
     ]);
   });
 
+  it("keeps owning a target it wrote for a goal metric since removed, while it is unchanged", () => {
+    const { attachedTargetMDEs } = getTargetMDEsToAttach(
+      settings({ attachedTargetMDEs: { met_rev: 0.05, met_conv: 0.05 } }),
+      {
+        goalMetricIds: ["met_rev"],
+        targetMDEOverrides: [
+          { id: "met_rev", targetMDE: 0.05 },
+          { id: "met_conv", targetMDE: 0.05 },
+        ],
+      },
+    );
+    expect(attachedTargetMDEs).toEqual({ met_rev: 0.05, met_conv: 0.05 });
+    expect(
+      getTargetMDEsToAttach(
+        settings({ attachedTargetMDEs: { met_rev: 0.05, met_conv: 0.05 } }),
+        {
+          goalMetricIds: ["met_rev"],
+          targetMDEOverrides: [{ id: "met_conv", targetMDE: 0.2 }],
+        },
+      ).attachedTargetMDEs,
+    ).toEqual({ met_rev: 0.05 });
+  });
+
   it("leaves hand-set targets alone when nothing was attached", () => {
     const handSet = [{ id: "met_rev", targetMDE: 0.05 }];
     expect(getDetachedTargetMDEOverrides({}, handSet)).toEqual(handSet);
