@@ -100,10 +100,9 @@ describe("public share projections", () => {
       { column: "plan", datatype: "string" },
     ]);
 
-    expect(
-      toPublicFactTable({ ...factTable, name: "Orders" }, [], [factTable.id])
-        .name,
-    ).toBe("Orders");
+    const named = { ...factTable, name: "Orders" };
+    expect(toPublicFactTable(named, [], [factTable.id]).name).toBe("Orders");
+    expect(toPublicFactTable(named, [], [])).not.toHaveProperty("name");
 
     const dimension = {
       id: "dim_1",
