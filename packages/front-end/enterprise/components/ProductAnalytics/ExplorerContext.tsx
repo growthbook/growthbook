@@ -280,6 +280,11 @@ export function ExplorerProvider({
   const skipNextAutoSubmitRef = useRef(false);
   const consumeFunnelAutoSubmitRef = useRef(autoSubmitOnLoad);
   const funnelAnalyzeCollapseRef = useRef<(() => void) | null>(null);
+  // A new callback from a parent re-render must not restart an in-flight run.
+  const onRunCompleteRef = useRef(onRunComplete);
+  useEffect(() => {
+    onRunCompleteRef.current = onRunComplete;
+  }, [onRunComplete]);
 
   const draftExploreState: ExplorerDraftConfig = explorerState.draftState;
 
@@ -639,7 +644,7 @@ export function ExplorerProvider({
         setComparisonComputed(resultComparisonComputed);
         setComparisonError(comparison?.error ?? null);
         if (result && !resultError) {
-          onRunComplete?.(
+          onRunCompleteRef.current?.(
             result,
             resultComparison,
             previousForRequest,
@@ -808,7 +813,6 @@ export function ExplorerProvider({
       setSubmittedExploreState,
       fetchData,
       beginRun,
-      onRunComplete,
       isManagedWarehouse,
       managedWarehouseUnavailable,
       trackingSource,
