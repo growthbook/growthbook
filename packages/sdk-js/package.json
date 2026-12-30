@@ -64,9 +64,6 @@
     "bump-version": "node scripts/bump-version.js"
   },
   "author": "Jeremy Dorn",
-  "dependencies": {
-    "dom-mutator": "^0.6.0"
-  },
   "devDependencies": {
     "@babel/cli": "^7.28.3",
     "@babel/core": "^7.28.5",
