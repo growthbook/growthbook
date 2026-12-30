@@ -3,5 +3,5 @@ components/
 .claude
 docs-slug-map*.json
 *.py
-# Generated and deleted by scripts/check-doclink-registry.mjs
+# Generated and deleted by scripts/check-doc-links.mjs
 /doclink-targets.mdx

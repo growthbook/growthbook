@@ -7,6 +7,7 @@ import {
   windowSettingsValidator,
 } from "./fact-table";
 import { statsEnginesValidator } from "./projects";
+import { legacyMetricTypeEnum } from "./metrics";
 
 const metricStatsObject = z.object({
   users: z.number(),
@@ -154,7 +155,7 @@ const metricForSnapshotObject = z.object({
       cappingSettings: cappingSettingsValidator,
       denominator: z.string().optional(),
       userIdTypes: z.array(z.string()).optional(),
-      type: z.enum(["binomial", "count", "duration", "revenue"]),
+      type: legacyMetricTypeEnum,
     })
     .optional(),
   computedSettings: z
