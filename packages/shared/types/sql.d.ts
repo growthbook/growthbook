@@ -1,5 +1,15 @@
 import type { SqlLanguage } from "sql-formatter";
+import type {
+  INTERLEAVING_ITEM_FIELD_COMPETITIVE,
+  INTERLEAVING_ITEM_FIELD_ITEM_ID,
+  INTERLEAVING_ITEM_FIELD_VARIATION,
+} from "shared/validators";
 import type { DataType, FactMetricPercentileData } from "./integrations";
+
+export type InterleavingItemField =
+  | typeof INTERLEAVING_ITEM_FIELD_ITEM_ID
+  | typeof INTERLEAVING_ITEM_FIELD_VARIATION
+  | typeof INTERLEAVING_ITEM_FIELD_COMPETITIVE;
 
 export type StringMatchOperator =
   | "starts_with"
@@ -22,7 +32,7 @@ export type GlobMatchFn = (columnExpr: string, glob: string) => string;
 
 /** One labeled column expanded per base row by {@link SqlDialect.unpivotLabeledPairs}. */
 export type UnpivotLabeledPair = {
-  /** Logical name (unescaped); dialect may quote as a SQL string literal. */
+  /** Escaped by the dialect for insertion between single quotes. */
   keyLiteral: string;
   /** SQL expression evaluated per base row (e.g. cast of a column). */
   valueSql: string;
@@ -138,6 +148,7 @@ export interface SqlDialect {
   escapeStringLiteral: (s: string) => string;
   stringMatch: StringMatchFn;
   globMatch: GlobMatchFn;
+  /** The path is untrusted and must be escaped by the dialect. */
   jsonExtract: (jsonCol: string, path: string, isNumeric: boolean) => string;
   // JSON-array support required for interleaving exposures; absence
   // means the warehouse does not support interleaving analysis yet.
@@ -151,7 +162,7 @@ export interface SqlDialect {
     unnest: (jsonColumn: string, itemAlias: string) => string;
     // Text value of `field` on an element exposed by `unnest`; booleans must
     // render as 'true'/'false'. Usable in SELECT, WHERE, and GROUP BY.
-    fieldText: (itemAlias: string, field: string) => string;
+    fieldText: (itemAlias: string, field: InterleavingItemField) => string;
   };
   evalBoolean: (col: string, value: boolean) => string;
   // Start of the bucket `column` falls in. Weeks start on Monday in every

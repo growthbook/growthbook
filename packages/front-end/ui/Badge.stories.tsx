@@ -56,6 +56,9 @@ export default function BadgeStories() {
             />
           ))}
           <Badge radius="full" color="gray" label="12" />
+          <Badge radius="full" color="gray" count label="7" />
+          <Badge radius="full" color="gray" count label="12" />
+          <Badge radius="full" color="gray" count label="128" />
           <Badge radius="full" color="gray" label="Draft" />
         </Flex>
       </Flex>

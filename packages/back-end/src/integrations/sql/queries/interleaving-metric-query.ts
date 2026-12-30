@@ -30,7 +30,7 @@ import type {
   FactMetricInterface,
   FactTableInterface,
 } from "shared/types/fact-table";
-import type { SqlDialect } from "shared/types/sql";
+import type { InterleavingItemField, SqlDialect } from "shared/types/sql";
 import { compileSqlTemplate } from "back-end/src/util/sql";
 import { getFactMetricColumn } from "back-end/src/integrations/sql/columns/fact-metric-column";
 import { getAggregationMetadata } from "back-end/src/integrations/sql/fact-metrics/aggregation-metadata";
@@ -224,7 +224,8 @@ export function getInterleavingMetricQuery(
   const dateFilter = (col: string) =>
     `${col} >= ${dialect.toTimestamp(startDate)}` +
     ` AND ${col} <= ${dialect.toTimestamp(endDate)}`;
-  const item = (field: string) => jsonArray.fieldText("item", field);
+  const item = (field: InterleavingItemField) =>
+    jsonArray.fieldText("item", field);
   const cols = (parts: string[]) => parts.join(",\n        ");
 
   // 1 for treatment picks, 0 for control picks. Both arms are explicit so a

@@ -1892,3 +1892,15 @@ export function getKillSwitchGatedEnvs(
 export function getHoldoutRuleId(featureId: string, holdoutId: string) {
   return `holdout_${md5(featureId + holdoutId)}`;
 }
+
+// Where a rule goes when placed below the first `count` rules, nearest first:
+// the draft it lands in may be missing some of them.
+export function getInsertAfterRuleIds(
+  rules: FeatureRule[],
+  count: number,
+): string[] {
+  return rules
+    .slice(0, count)
+    .map((r) => r.id)
+    .reverse();
+}

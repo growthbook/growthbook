@@ -1,7 +1,6 @@
 import { forwardRef, useEffect, useState } from "react";
 import { Box, Flex, Grid } from "@radix-ui/themes";
 import { RiDraggable } from "react-icons/ri";
-import { PiCaretDown, PiCaretUp } from "react-icons/pi";
 import {
   ExperimentValue,
   FeatureInterface,
@@ -23,6 +22,7 @@ import {
   DropdownMenu,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMoveSubMenu,
   MoreMenuTrigger,
 } from "@/ui/DropdownMenu";
 import Text from "@/ui/Text";
@@ -336,19 +336,14 @@ export const VariationRow = forwardRef<HTMLDivElement, VariationProps>(
                 variant="soft"
               >
                 {/* Weights follow their variation, so a reorder never rebalances. */}
-                <DropdownMenuItem
-                  disabled={i === 0}
-                  onClick={() => move(i - 1)}
-                >
-                  <PiCaretUp /> Move up
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  disabled={i === variations.length - 1}
-                  onClick={() => move(i + 1)}
-                >
-                  <PiCaretDown /> Move down
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
+                <DropdownMoveSubMenu
+                  trigger="Move variation"
+                  onMoveUp={i > 0 ? () => move(i - 1) : undefined}
+                  onMoveDown={
+                    i < variations.length - 1 ? () => move(i + 1) : undefined
+                  }
+                />
+                {variations.length > 1 && <DropdownMenuSeparator />}
                 <DropdownMenuItem
                   disabled={variations.length <= 2}
                   color={variations.length > 2 ? "red" : undefined}

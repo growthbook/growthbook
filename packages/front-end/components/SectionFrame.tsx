@@ -19,7 +19,7 @@ export default function SectionFrame({
   stickyTop,
   footnote,
   className,
-  bareOnPhone = false,
+  bare = false,
   flushOnPhone = false,
   collapsed = false,
   compact = false,
@@ -40,8 +40,8 @@ export default function SectionFrame({
   // A small note at the card's foot, right-aligned under its content.
   footnote?: ReactNode;
   className?: string;
-  // On a phone, no card: its content takes the page's width.
-  bareOnPhone?: boolean;
+  // No card: its content takes the page's width.
+  bare?: boolean;
   // On a phone, the card spans the window, with no sides of its own.
   flushOnPhone?: boolean;
   // Header only: no rule under it and no body.
@@ -74,11 +74,11 @@ export default function SectionFrame({
       mt={mt}
       mb={mb}
       flushOnPhone={flushOnPhone}
-      className={clsx(className, bareOnPhone && styles.bare)}
+      className={clsx(className, bare && styles.bare)}
     >
       {sticky ? <div ref={sentinel} aria-hidden /> : null}
       <Box
-        className={clsx(sticky && styles.stickyHead)}
+        className={clsx(sticky && styles.stickyHead, stuck && styles.stuck)}
         style={{
           // Its rule stays when stuck, as the page's tabs keep theirs.
           boxShadow: collapsed ? undefined : "inset 0 -1px 0 0 var(--gray-a5)",

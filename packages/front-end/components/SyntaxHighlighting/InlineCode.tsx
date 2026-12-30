@@ -105,6 +105,8 @@ export interface Props {
   // `code` is one slice of a longer value (see VirtualizedCode).
   firstLineNumber?: number;
   monochrome?: boolean;
+  // Cut off with an ellipsis after this many lines.
+  maxLines?: number;
 }
 
 export default function InlineCode({
@@ -118,6 +120,7 @@ export default function InlineCode({
   lineHeight = CODE_LINE_HEIGHT,
   firstLineNumber = 1,
   monochrome = false,
+  maxLines,
 }: Props) {
   const { theme } = useAppearanceUITheme();
 
@@ -128,6 +131,14 @@ export default function InlineCode({
   style['code[class*="language-"]'].whiteSpace = "pre-wrap";
   style['pre[class*="language-"]'].whiteSpace = "pre-wrap";
   style['code[class*="language-"]'].overflowWrap = "anywhere";
+  if (maxLines) {
+    Object.assign(style['pre[class*="language-"]'], {
+      display: "-webkit-box",
+      WebkitBoxOrient: "vertical",
+      WebkitLineClamp: maxLines,
+      overflow: "hidden",
+    });
+  }
   if (monochrome) {
     Object.values(style).forEach((s) => {
       if (s.color) s.color = "inherit";

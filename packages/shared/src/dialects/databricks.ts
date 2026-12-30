@@ -6,10 +6,17 @@ import {
   approxTopKCapacity,
   eligibleTopValueExpr,
 } from "./clauses/approx-top-values";
+import { JsonPathStep, parseJsonPath } from "./clauses/json-path";
 import { baseDialect } from "./base";
 
 const databricksEscapeStringLiteral = (value: string) =>
   value.replace(/(['\\])/g, "\\$1");
+
+const isSafeDatabricksStep = (step: JsonPathStep) =>
+  step.kind === "member"
+    ? /^[A-Za-z_][A-Za-z0-9_]*$/.test(step.raw) ||
+      (step.quote === "`" && /^[^`]*$/.test(step.name))
+    : /^(\d+|\*|'[^'\\]*')$/.test(step.inner);
 
 export const databricksDialect: SqlDialect = {
   ...baseDialect,
@@ -39,8 +46,18 @@ export const databricksDialect: SqlDialect = {
     `HLL_SKETCH_AGG(${databricksDialect.castToString(col)})`,
   hllReaggregate: (col: string) => `HLL_UNION_AGG(${col})`,
   hllCardinality: (col: string) => `HLL_SKETCH_ESTIMATE(${col})`,
+  // Databricks parses colon paths as SQL, while get_json_object takes a literal.
   jsonExtract: (jsonCol: string, path: string, isNumeric: boolean) => {
-    const raw = `${jsonCol}:${path}`;
+    const steps = parseJsonPath(path);
+    const jsonPath =
+      steps && path.startsWith("[")
+        ? `$${steps
+            .map(({ raw }) => (raw.includes("'") ? `["${raw}"]` : `['${raw}']`))
+            .join("")}`
+        : `$.${path}`;
+    const raw = steps?.every(isSafeDatabricksStep)
+      ? `${jsonCol}:${path}`
+      : `get_json_object(${jsonCol}, '${databricksEscapeStringLiteral(jsonPath)}')`;
     return isNumeric ? databricksDialect.castToFloat(raw) : raw;
   },
   // from_json with an array<string> schema keeps each element as its raw

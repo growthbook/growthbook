@@ -28,6 +28,7 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMoveSubMenu,
   RowMenuTrigger,
 } from "@/ui/DropdownMenu";
 import Table, {
@@ -255,16 +256,13 @@ const EnvironmentsPage: FC = () => {
                             Edit
                           </DropdownMenuItem>
                         )}
-                        {canMoveUp && (
-                          <DropdownMenuItem onClick={() => moveTo(i - 1)}>
-                            Move up
-                          </DropdownMenuItem>
-                        )}
-                        {canMoveDown && (
-                          <DropdownMenuItem onClick={() => moveTo(i + 1)}>
-                            Move down
-                          </DropdownMenuItem>
-                        )}
+                        <DropdownMoveSubMenu
+                          trigger="Move environment"
+                          onMoveUp={canMoveUp ? () => moveTo(i - 1) : undefined}
+                          onMoveDown={
+                            canMoveDown ? () => moveTo(i + 1) : undefined
+                          }
+                        />
                         {canShowDelete &&
                           (deleteBlocked ? (
                             <Tooltip

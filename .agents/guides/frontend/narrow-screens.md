@@ -18,7 +18,7 @@ Most of this is already handled by the shared components. Use them, and the narr
 
 ## Pages
 
-- **Cards and sections:** `Frame` and `SectionFrame` take `flushOnPhone` (the card spans the window edge to edge) or, on `SectionFrame`, `bareOnPhone` (no card at all). Use these instead of overriding padding or borders.
+- **Cards and sections:** `Frame` and `SectionFrame` take `flushOnPhone` (the card spans the window edge to edge). `SectionFrame` also takes `bare` (no card at any width). Use these instead of overriding padding or borders.
 - **Full-bleed content:** wrap something that should run past the page padding in `PageBleed` from `components/Layout/PageFrame`.
 - **Details page title bars:** `DetailsPageHeader` stacks its own buttons under the name once they would wrap (`useStackedTitleBar`). On a phone the buttons share their row evenly, while links, ghost buttons and a split button's menu segment keep their size. Don't hand-build a title row.
 - **Header actions that don't fit:** shorten the labels below `SMALL_PHONE_QUERY` (for example "Add items" becomes "Add"), and let the row wrap. Don't hide actions behind a phone-only menu.
