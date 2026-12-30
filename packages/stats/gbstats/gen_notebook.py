@@ -67,6 +67,29 @@ def create_notebook(data: DataForStatsEngine, params: NotebookParams):
     elif analysis.stats_engine == "frequentist":
         summary_cols.append("pValue")
 
+    # gbstats 0.8.0 is both the version declared in pyproject.toml and the newest
+    # release on PyPI, but the PyPI wheel predates the wide-to-long result change,
+    # so check_gbstats_compatibility cannot tell the two apart. Emit the columns of
+    # the old wide format as a fallback so the notebook works with either wheel.
+    fallback_summary_cols = [
+        "dimension",
+        "baseline_name",
+        "baseline_users",
+        "baseline_cr",
+    ]
+    for i in range(1, len(analysis.var_names)):
+        fallback_summary_cols += [
+            f"v{i}_name",
+            f"v{i}_users",
+            f"v{i}_cr",
+            f"v{i}_expected",
+            f"v{i}_ci",
+        ]
+        if analysis.stats_engine == "bayesian":
+            fallback_summary_cols.append(f"v{i}_prob_beat_baseline")
+        elif analysis.stats_engine == "frequentist":
+            fallback_summary_cols.append(f"v{i}_p_value")
+
     cells = [
         nbf.new_markdown_cell(
             f"# {params.name}\n"
@@ -88,12 +111,32 @@ def create_notebook(data: DataForStatsEngine, params: NotebookParams):
             "    MetricSettingsForStatsEngine,\n"
             ")\n"
             "import pandas as pd\n\n"
+            "# The gbstats 0.8.0 wheel on PyPI still returns a single wide-format\n"
+            "# DataFrame from process_analysis, while newer code returns a list of\n"
+            "# per-dimension results. Both report version 0.8.0, so adapt to the shape\n"
+            "# the installed package actually returns.\n"
+            "def notebook_result_df(result, summary_cols, fallback_summary_cols):\n"
+            "    if isinstance(result, pd.DataFrame):\n"
+            "        df = result\n"
+            "    else:\n"
+            "        df = pd.concat([x.to_df() for x in result])\n"
+            "    if all(c in df.columns for c in summary_cols):\n"
+            "        cols = summary_cols\n"
+            "    elif all(c in df.columns for c in fallback_summary_cols):\n"
+            "        cols = fallback_summary_cols\n"
+            "    else:\n"
+            "        raise ValueError(\n"
+            "            f'Unrecognized gbstats result columns: {list(df.columns)}. '\n"
+            "            'Upgrade gbstats with pip install --upgrade gbstats.'\n"
+            "        )\n"
+            "    return df[cols]\n\n"
             "# Mapping of variation id to index\n"
             f"var_id_map = {str(var_id_map)}\n\n"
             "# Analysis settings\n"
             f"analysis = {repr(analysis)}\n\n"
             f"# Columns to show in the result summary\n"
-            f"summary_cols = {str(summary_cols)}"
+            f"summary_cols = {str(summary_cols)}\n"
+            f"fallback_summary_cols = {str(fallback_summary_cols)}"
         ),
         nbf.new_code_cell("# User defined runQuery function\n" f"{params.run_query}"),
     ]
@@ -169,8 +212,10 @@ def create_notebook(data: DataForStatsEngine, params: NotebookParams):
                         f"    analysis=analysis,\n"
                         f"    var_id_map=var_id_map,\n"
                         f")\n"
-                        f"{metric_prefix}_result_df = pd.concat([x.to_df() for x in {metric_prefix}_result])\n"
-                        f"display({metric_prefix}_result_df[summary_cols].T)"
+                        f"{metric_prefix}_result_df = notebook_result_df(\n"
+                        f"    {metric_prefix}_result, summary_cols, fallback_summary_cols\n"
+                        f")\n"
+                        f"display({metric_prefix}_result_df.T)"
                     ),
                 )
             )
