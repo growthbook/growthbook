@@ -48,8 +48,6 @@ export interface Props {
   onAddIdentifier?: () => void;
 }
 
-const PLACEHOLDER_NAME = "country";
-
 function exampleValue(
   datatype: SDKAttributeType,
   format: string,
@@ -187,6 +185,8 @@ export default function AttributeModal({
         ? STRING_FORMATS.find((f) => f.value === format)?.label
         : undefined;
 
+  const exampleName = identifier ? "userId" : "country";
+
   return (
     <ModalStandard
       trackingEventModalType={attribute ? "edit-attribute" : "add-attribute"}
@@ -264,7 +264,7 @@ export default function AttributeModal({
         panel={
           <Flex direction="column" gap="2">
             <AddAttributeSnippet
-              property={property.trim() || PLACEHOLDER_NAME}
+              property={property.trim() || exampleName}
               value={exampleValue(datatype, format, enumOptions)}
               projects={selectedProjects}
               nested
@@ -310,7 +310,7 @@ export default function AttributeModal({
           required
           markRequired
           autoFocus={!attribute}
-          placeholder="e.g. country"
+          placeholder={`e.g. ${exampleName}`}
           value={property}
           onChange={(e) => form.setValue("property", e.target.value)}
           helpText="Must match the key your SDK passes in."
@@ -320,13 +320,18 @@ export default function AttributeModal({
             references={refs}
             hasJsonManagedWarehouse={hasJsonManagedWarehouse}
             secure={isSecureDatatype(current?.datatype)}
+            identifier={identifier}
           />
         )}
 
         <DescriptionField
           value={form.watch("description") || ""}
           setValue={(value) => form.setValue("description", value)}
-          placeholder="What this value means, e.g. the visitor's country from an IP lookup"
+          placeholder={
+            identifier
+              ? "Where this value comes from, e.g. set at login from the account ID"
+              : "What this value means, e.g. the visitor's country from an IP lookup"
+          }
         />
 
         <Flex direction="column" gap="2">

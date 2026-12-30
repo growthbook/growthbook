@@ -97,7 +97,7 @@ describe("Add identifier type", () => {
   });
 
   it("saves the attribute as an identifier", async () => {
-    fireEvent.change(await screen.findByPlaceholderText("e.g. country"), {
+    fireEvent.change(await screen.findByPlaceholderText("e.g. userId"), {
       target: { value: "accountId" },
     });
     await openDataTypes();
