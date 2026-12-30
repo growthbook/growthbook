@@ -1041,6 +1041,7 @@ export default function FeaturesOverview({
             {/* Shown on hover, as a rule's is. */}
             {canEditDrafts && showsControls ? (
               <RuleEditButton
+                label="Edit default value"
                 onClick={() => setEdit(true)}
                 disabledReason={lockReason}
               />

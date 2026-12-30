@@ -5,8 +5,11 @@ import { PiDotsSixVertical } from "react-icons/pi";
 import Badge from "@/ui/Badge";
 import Text from "@/ui/Text";
 import CopyableCode from "@/components/Settings/CopyableCode";
-import Button from "@/ui/Button";
 import Tooltip from "@/ui/Tooltip";
+import QuickEditButton, {
+  editsOnClick,
+  revealsQuickEdit,
+} from "@/components/Experiment/TabbedPage/QuickEditButton";
 import { AddRuleCardEdge } from "./AddRuleBelow";
 import cornerStyles from "./CornerActions.module.scss";
 import styles from "./RuleCard.module.scss";
@@ -14,32 +17,46 @@ import styles from "./RuleCard.module.scss";
 // A header's title or actions row.
 export const ruleHeaderRowClass = styles.headerRow;
 
-// A rule card's ⋮, shown on hover with the card's other actions.
-export const ruleRowMenuClass = clsx(cornerStyles.actions, styles.rowMenu);
+// A rule card's ⋮. Always shown: appearing on hover beside the pencil, it would
+// read as what a click on the header opens.
+export const ruleRowMenuClass = styles.rowMenu;
 
-// A rule card's Edit, in its header and shown on hover, as its ⋮ is.
+// A rule card's pencil, clicked from anywhere in its header. It shows only
+// where a click reaches it, so not over the header's other controls.
 export function RuleEditButton({
+  label = "Edit rule",
   onClick,
   disabledReason = null,
 }: {
+  label?: string;
   onClick: () => void;
   // Shown disabled, with this as its tooltip.
   disabledReason?: string | null;
 }) {
   return (
-    <Tooltip content={disabledReason} enabled={!!disabledReason}>
-      <Button
-        variant="ghost"
-        size="sm"
-        className={cornerStyles.actions}
-        // Wider than its label, so it's an easier target.
-        style={{ minWidth: "var(--space-7)" }}
-        disabled={!!disabledReason}
+    <span className={clsx(revealsQuickEdit, styles.edit)}>
+      <QuickEditButton
+        label={label}
         onClick={onClick}
-      >
-        Edit
-      </Button>
-    </Tooltip>
+        blockedReason={disabledReason}
+        labelTooltip={false}
+        fillsRow
+      />
+    </span>
+  );
+}
+
+// The controls after a header's pencil. The space around them isn't part of its
+// click area, so moving between them doesn't flash the pencil.
+export function RuleHeaderControls({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <Flex align="center" gap="3" className={styles.controls}>
+      {children}
+    </Flex>
   );
 }
 
@@ -98,7 +115,11 @@ export default function RuleCard({
     >
       <div className={clsx(styles.sideBar, styles[sideColor])} />
       <Box px="2" pt="2" pb="4">
-        <Flex align="start" gap="2" mb="2">
+        <Flex
+          align="start"
+          gap="2"
+          className={clsx(styles.headerBar, editsOnClick)}
+        >
           <Flex align="center" gap="1" className={styles.leading}>
             <Flex
               align="center"

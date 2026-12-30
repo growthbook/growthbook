@@ -52,6 +52,39 @@ $index-width: 20px;
   background-color: var(--red-7);
 }
 
+// Fills the card's top, up to its side bar and divider.
+.headerBar {
+  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) 0
+    (-$side-bar-width);
+  padding: var(--space-2) var(--space-2) var(--space-2)
+    calc(var(--space-2) - #{$side-bar-width});
+
+  // Faded, the handle would sit under the pencil's click area.
+  .handle:has(.grab) {
+    position: relative;
+    z-index: 1;
+  }
+
+  // Its pencil covers the header, so another control in it shows no tint.
+  &:has(.edit button:enabled:hover) {
+    background: var(--gray-a2);
+  }
+}
+
+// Out to the header's edges, and back to its pencil.
+.controls {
+  position: relative;
+  z-index: 1;
+  align-self: stretch;
+  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2))
+    calc(-1 * var(--space-2)) calc(-1 * var(--space-3));
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+
+  &:empty {
+    display: none;
+  }
+}
+
 .leading {
   height: $header-height;
 }
