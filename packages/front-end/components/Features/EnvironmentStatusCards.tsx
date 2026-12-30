@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import clsx from "clsx";
 import { Flex } from "@radix-ui/themes";
 import { FeatureValueType } from "shared/types/feature";
 import { PiArrowRight, PiCaretDown, PiCaretUp, PiMinus } from "react-icons/pi";
@@ -134,6 +135,7 @@ function ValueText({
       <ValueCode
         text={text}
         muted={muted || value.value === null}
+        prose={valueType === "string" && value.value !== null}
         revealable={revealable}
       />
     );
@@ -179,10 +181,13 @@ function ClampedName({
 function ValueCode({
   text,
   muted,
+  prose = false,
   revealable = false,
 }: {
   text: string;
   muted: boolean;
+  // In the page's own font, which fits more of a string.
+  prose?: boolean;
   revealable?: boolean;
 }) {
   const ref = useRef<HTMLElement>(null);
@@ -191,7 +196,7 @@ function ValueCode({
     <Tooltip content={text} enabled={revealable && truncated}>
       <code
         ref={ref}
-        className={styles.value}
+        className={clsx(styles.value, prose && styles.prose)}
         tabIndex={revealable && truncated ? 0 : undefined}
         style={{
           color: muted ? "var(--color-text-low)" : "var(--color-text-high)",
@@ -788,7 +793,7 @@ function MoreCards({
   );
 }
 
-const CARD_MIN_WIDTH = 216;
+const CARD_MIN_WIDTH = 248;
 const CARD_MAX_WIDTH = 350;
 const STACKED_SLOTS = 4;
 
