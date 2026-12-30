@@ -48,12 +48,13 @@ type DatedExperiment = Pick<
 
 export type LabeledDate = { label: string; value: string };
 
-/** How long its one phase ran, or has so far while it runs; null if unknown. */
-const soloRun = (experiment: DatedExperiment, now: Date) => {
+type Run = { ended: boolean; length: string };
+
+/** How long its latest phase ran, or has so far while it runs; null if unknown. */
+const latestRun = (experiment: DatedExperiment, now: Date): Run | null => {
   const { phases, status } = experiment;
   if (status === "draft" || experiment.type === "holdout") return null;
-  if (phases.length !== 1) return null;
-  const [{ dateStarted, dateEnded }] = phases;
+  const { dateStarted, dateEnded } = phases.at(-1) ?? {};
   if (!dateStarted) return null;
   if (dateEnded) {
     return { ended: true, length: runLength(dateStarted, dateEnded) };
@@ -62,6 +63,12 @@ const soloRun = (experiment: DatedExperiment, now: Date) => {
     ? { ended: false, length: runLength(dateStarted, now) }
     : null;
 };
+
+const startedOn = (value: string | Date, run: Run | null) =>
+  run && !run.ended ? `${day(value)} (${run.length})` : day(value);
+
+const endedOn = (value: string | Date, run: Run | null) =>
+  run?.ended ? `${day(value)} (ran ${run.length})` : day(value);
 
 /** When it's set to end, while that's still ahead. */
 export const upcomingEnd = (
@@ -82,7 +89,8 @@ export const upcomingEnd = (
 
 /**
  * The dates the header reads: created until it starts, then started; and when
- * it ended, or will. A passed end that kept it running is its banner's to say.
+ * it ended, or will; with how long it ran. A passed end that kept it running is
+ * its banner's to say.
  */
 export const headerDates = (
   experiment: DatedExperiment,
@@ -98,6 +106,7 @@ export const headerDates = (
       : undefined;
   const ended = status === "stopped" ? latest?.dateEnded : undefined;
   const ends = upcomingEnd(experiment, now);
+  const run = latestRun(experiment, now);
   return [
     started
       ? {
@@ -105,10 +114,10 @@ export const headerDates = (
             phases.length > 1 && !isHoldout
               ? "Latest phase started"
               : "Started",
-          value: day(started),
+          value: startedOn(started, run),
         }
       : { label: "Created", value: day(experiment.dateCreated) },
-    ...(ended ? [{ label: "Ended", value: day(ended) }] : []),
+    ...(ended ? [{ label: "Ended", value: endedOn(ended, run) }] : []),
     ...(ends ? [{ label: "Ends", value: ends }] : []),
   ];
 };
@@ -134,15 +143,18 @@ export const allDates = (
     }
   } else if (phases.length === 1 && !isHoldout) {
     const [{ dateStarted, dateEnded }] = phases;
-    // How long it ran, beside the date it's measured to.
-    const run = soloRun(experiment, now);
+    const run = latestRun(experiment, now);
     if (dateStarted) {
-      const running = run && !run.ended ? ` (running ${run.length})` : "";
-      dates.push({ label: "Started", value: day(dateStarted) + running });
+      dates.push({
+        label: "Started",
+        value: startedOn(dateStarted, run),
+      });
     }
     if (dateEnded) {
-      const ran = run?.ended ? ` (ran ${run.length})` : "";
-      dates.push({ label: "Ended", value: day(dateEnded) + ran });
+      dates.push({
+        label: "Ended",
+        value: endedOn(dateEnded, run),
+      });
     }
   } else {
     phases.forEach(({ dateStarted, dateEnded }, i) => {
@@ -174,13 +186,14 @@ export const allDates = (
 };
 
 /**
- * What the header's tooltip adds to its line, and nothing the line already
- * shows: how long it has run, then the rest of its dates.
+ * The dates the header's line leaves out, for its tooltip; and how long its one
+ * phase ran, for a phase's label, which has only dates.
  */
 export const headerDetails = (experiment: DatedExperiment, now: Date) => {
   const shown = headerDates(experiment, now);
   const ends = shown.find(({ label }) => label === "Ends")?.value;
-  const run = soloRun(experiment, now);
+  const run =
+    experiment.phases.length === 1 ? latestRun(experiment, now) : null;
   return {
     runtime: run ? `${run.ended ? "Ran" : "Running"} for ${run.length}` : null,
     dates: allDates(experiment, now).filter(
