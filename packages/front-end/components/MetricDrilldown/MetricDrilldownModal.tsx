@@ -59,6 +59,10 @@ import {
   useSnapshot,
   LocalSnapshotProvider,
 } from "@/components/Experiment/SnapshotProvider";
+import ExpandableText, {
+  ExpandableTextBody,
+} from "@/components/ExpandableText";
+import Markdown from "@/components/Markdown/Markdown";
 import { MetricDrilldownOwnerTags } from "./MetricDrilldownOwnerTags";
 import styles from "./MetricDrilldownModal.module.scss";
 import MetricDrilldownOverview from "./MetricDrilldownOverview";
@@ -800,19 +804,27 @@ const MetricDrilldownModal = ({
               </Text>
             ) : null}
             {metric.description ? (
-              <Text
-                mt="2"
-                size="2"
-                style={{
-                  color: "var(--color-text-mid)",
-                  display: "block",
-                  whiteSpace: "nowrap",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                }}
+              // The padding fits ExpandableTextBody's bleed, so it adds no scrollbar.
+              <Box
+                mt="1"
+                mx="-2"
+                px="2"
+                py="1"
+                maxHeight="30vh"
+                overflowY="auto"
               >
-                {metric.description}
-              </Text>
+                <ExpandableText>
+                  <ExpandableTextBody lines={3}>
+                    <Text
+                      as="div"
+                      size="2"
+                      style={{ color: "var(--color-text-mid)" }}
+                    >
+                      <Markdown>{metric.description}</Markdown>
+                    </Text>
+                  </ExpandableTextBody>
+                </ExpandableText>
+              </Box>
             ) : null}
 
             <Flex gap="5" mt="2">
