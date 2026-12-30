@@ -277,9 +277,15 @@ function getDetailedRunningStatusIndicatorData(
       return {
         color: "indigo",
         status: "Running",
-        detailedStatus: `${
-          decisionData.daysLeft !== cappedPowerAdditionalDaysNeeded ? ">" : ""
-        }${cappedPowerAdditionalDaysNeeded} days left`,
+        detailedStatus:
+          decisionData.scheduleWarning &&
+          !Number.isFinite(decisionData.daysLeft)
+            ? "Target unlikely"
+            : `${
+                decisionData.daysLeft !== cappedPowerAdditionalDaysNeeded
+                  ? ">"
+                  : ""
+              }${cappedPowerAdditionalDaysNeeded} days left`,
         tooltip: decisionData.tooltip
           ? decisionData.tooltip
           : `The experiment needs more data to reliably detect the target minimum detectable effect for all goal metrics. At recent traffic levels, the experiment will take ~${decisionData.daysLeft} more days to collect enough data.`,
