@@ -428,6 +428,7 @@ export async function processJWT(
         buildVersion: build.lastVersion,
         orgOwnerJobTitle: org?.demographicData?.ownerJobTitle,
         orgOwnerUsageIntents: org?.demographicData?.ownerUsageIntents,
+        orgIndustry: org?.demographicData?.industry,
         // Checks every key here; without it, only the value types are checked
       } satisfies AppAttributes;
 
