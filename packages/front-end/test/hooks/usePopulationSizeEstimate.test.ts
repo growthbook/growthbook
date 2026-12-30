@@ -71,7 +71,9 @@ describe("usePopulationSizeEstimate", () => {
     act(() => {
       hook.result.current.calculate("preferred");
     });
-    await waitFor(() => expect(hook.result.current.calculating).toBe(true));
+    await waitFor(() =>
+      expect(hook.result.current.estimate.type).toBe("calculating"),
+    );
 
     hook.rerender({ config: sizeConfig() });
     await act(async () => finish(foundWith(120)));
@@ -79,7 +81,29 @@ describe("usePopulationSizeEstimate", () => {
     expect(hook.result.current.estimate).toMatchObject({
       type: "estimated",
       members: 120,
+      recalculating: false,
     });
-    expect(hook.result.current.calculating).toBe(false);
+  });
+
+  it("is not calculated, rather than failed, when the cache read on load fails", async () => {
+    apiCall.mockRejectedValueOnce(new Error("Network error"));
+    const hook = render();
+    await waitFor(() => expect(apiCall).toHaveBeenCalledTimes(1));
+    await act(async () => {});
+
+    expect(hook.result.current.estimate).toEqual({ type: "notCalculated" });
+  });
+
+  it("fails when a calculation that was asked for fails", async () => {
+    apiCall.mockResolvedValueOnce(NOT_CACHED);
+    const hook = render();
+    await waitFor(() => expect(apiCall).toHaveBeenCalledTimes(1));
+    apiCall.mockRejectedValueOnce(new Error("Warehouse error"));
+
+    await act(async () => hook.result.current.calculate("preferred"));
+
+    await waitFor(() =>
+      expect(hook.result.current.estimate.type).toBe("failed"),
+    );
   });
 });

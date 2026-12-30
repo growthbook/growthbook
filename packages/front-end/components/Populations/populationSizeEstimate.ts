@@ -13,6 +13,8 @@ export type PopulationSizeEstimate =
       type: "estimated";
       members: number;
       computedAt: Date;
+      /** A run is replacing this total. */
+      recalculating: boolean;
       /** The dates counted, which can differ from the dates asked for. */
       computedFor: { startDate: string; endDate: string };
     }
@@ -45,6 +47,7 @@ export function readFactTablePopulationSize(
     // A warehouse sums no members to NULL.
     members: total.numerator ?? 0,
     computedAt: sizeExploration.dateUpdated,
+    recalculating: false,
     computedFor: {
       startDate: sizeExploration.dateStart,
       endDate: sizeExploration.dateEnd,
@@ -88,12 +91,13 @@ function countsDaysOfChart(
 export function sizeEstimateForDaysOfChart(
   estimate: PopulationSizeEstimate,
   chart: ChartDates,
-  calculating: boolean,
 ): PopulationSizeEstimate {
   switch (estimate.type) {
     case "estimated":
       if (countsDaysOfChart(estimate, chart)) return estimate;
-      return calculating ? { type: "calculating" } : { type: "notCalculated" };
+      return estimate.recalculating
+        ? { type: "calculating" }
+        : { type: "notCalculated" };
     case "notCalculated":
     case "calculating":
     case "failed":
@@ -101,14 +105,30 @@ export function sizeEstimateForDaysOfChart(
   }
 }
 
+/** A total kept with the size query that produced it. */
+export type CalculatedPopulationSize = {
+  sizeConfig: PopulationExplorationConfig;
+  estimate: EstimatedPopulationSize;
+};
+
+// An edit leaves the chart on screen, so its total stays with it.
 export function sizeEstimateShownWithChart(
-  size: { estimate: PopulationSizeEstimate; calculating: boolean },
+  size: {
+    estimate: PopulationSizeEstimate;
+    lastCalculated: CalculatedPopulationSize | null;
+  },
   draftSizeConfig: PopulationExplorationConfig | null,
   submittedSizeConfig: PopulationExplorationConfig | null,
   chart: ChartDates,
 ): PopulationSizeEstimate {
-  if (!isSizeQueryOfChart(draftSizeConfig, submittedSizeConfig)) {
-    return { type: "notCalculated" };
+  if (isSizeQueryOfChart(draftSizeConfig, submittedSizeConfig)) {
+    return sizeEstimateForDaysOfChart(size.estimate, chart);
   }
-  return sizeEstimateForDaysOfChart(size.estimate, chart, size.calculating);
+  if (
+    size.lastCalculated &&
+    isSizeQueryOfChart(size.lastCalculated.sizeConfig, submittedSizeConfig)
+  ) {
+    return sizeEstimateForDaysOfChart(size.lastCalculated.estimate, chart);
+  }
+  return { type: "notCalculated" };
 }

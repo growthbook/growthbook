@@ -39,7 +39,9 @@ function MembersPerDayWithTotal({
         height={280}
       />
       {chart.total === 0 ? (
-        <Text color="text-mid">No members matched during this period.</Text>
+        <Text as="div" size="sm" color="text-mid">
+          No members matched during this period.
+        </Text>
       ) : (
         <Text as="div" size="sm" color="text-mid">
           A member can match on several days, so the bars can add up to more

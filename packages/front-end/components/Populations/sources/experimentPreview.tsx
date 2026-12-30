@@ -30,6 +30,7 @@ function readExperimentPopulationSize(
     type: "estimated",
     members: getPopulationMemberCounts(exploration).total,
     computedAt: exploration.dateUpdated,
+    recalculating: false,
     computedFor: {
       startDate: exploration.dateStart,
       endDate: exploration.dateEnd,
@@ -51,7 +52,9 @@ function NewMembersPerDay({ exploration }: PopulationPreviewResultProps) {
         height={280}
       />
       {chart.total === 0 ? (
-        <Text color="text-mid">No members were exposed during this phase.</Text>
+        <Text as="div" size="sm" color="text-mid">
+          No members were exposed during this phase.
+        </Text>
       ) : (
         <Text as="div" size="sm" color="text-mid">
           New members per day, by first exposure during this phase.

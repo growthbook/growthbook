@@ -23,6 +23,7 @@ import {
   isSizeQueryOfChart,
   readFactTablePopulationSize,
   sizeEstimateForDaysOfChart,
+  sizeEstimateShownWithChart,
 } from "@/components/Populations/populationSizeEstimate";
 import { getPopulationPreviewPlan } from "@/components/Populations/sources/populationPreview";
 
@@ -609,6 +610,7 @@ describe("a Fact Table Population's size estimate", () => {
       type: "estimated",
       members: 12400,
       computedAt: dateUpdated,
+      recalculating: false,
       computedFor: {
         startDate: "2026-11-30T00:00:00Z",
         endDate: "2026-12-29T10:00:00Z",
@@ -622,6 +624,7 @@ describe("a size estimate shown with a chart", () => {
     type: "estimated" as const,
     members: 12400,
     computedAt: new Date("2026-12-29T10:00:00Z"),
+    recalculating: false,
     computedFor: {
       startDate: "2026-11-30T00:00:00.000Z",
       endDate: "2026-12-29T10:00:00.000Z",
@@ -635,27 +638,51 @@ describe("a size estimate shown with a chart", () => {
 
   it("is kept when the chart covers the same UTC days", () => {
     expect(
-      sizeEstimateForDaysOfChart(
-        estimate,
-        {
-          dateStart: "2026-11-30T00:00:00.000Z",
-          dateEnd: "2026-12-29T10:00:04.000Z",
-        },
-        false,
-      ),
+      sizeEstimateForDaysOfChart(estimate, {
+        dateStart: "2026-11-30T00:00:00.000Z",
+        dateEnd: "2026-12-29T10:00:04.000Z",
+      }),
     ).toBe(estimate);
   });
 
   it("is not calculated when the chart was cached on another day", () => {
-    expect(
-      sizeEstimateForDaysOfChart(estimate, chartFromYesterday, false),
-    ).toEqual({ type: "notCalculated" });
+    expect(sizeEstimateForDaysOfChart(estimate, chartFromYesterday)).toEqual({
+      type: "notCalculated",
+    });
   });
 
   it("is calculating when another day's total is being replaced", () => {
     expect(
-      sizeEstimateForDaysOfChart(estimate, chartFromYesterday, true),
+      sizeEstimateForDaysOfChart(
+        { ...estimate, recalculating: true },
+        chartFromYesterday,
+      ),
     ).toEqual({ type: "calculating" });
+  });
+
+  it("stays with its chart after the draft moves to another unit", () => {
+    const sizeConfigFor = (unit: string) =>
+      getPopulationPreviewPlan(
+        { datasource: "ds_main", steps: [step("ftb_events")] },
+        unit,
+      )?.sizeConfig ?? null;
+    const submittedSizeConfig = sizeConfigFor("user_id");
+    if (!submittedSizeConfig) throw new Error("expected a size query");
+
+    expect(
+      sizeEstimateShownWithChart(
+        {
+          estimate: { type: "notCalculated" },
+          lastCalculated: { sizeConfig: submittedSizeConfig, estimate },
+        },
+        sizeConfigFor("device_id"),
+        submittedSizeConfig,
+        {
+          dateStart: "2026-11-30T00:00:00.000Z",
+          dateEnd: "2026-12-29T10:00:04.000Z",
+        },
+      ),
+    ).toBe(estimate);
   });
 });
 
