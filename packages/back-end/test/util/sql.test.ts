@@ -12,6 +12,7 @@ import {
   columnNamesMatch,
   mergeJsonFields,
   getHost,
+  toSingleLine,
 } from "back-end/src/util/sql";
 
 describe("backend", () => {
@@ -307,6 +308,17 @@ describe("backend", () => {
           { startDate: new Date("2023-01-01") },
         ),
       ).toEqual(`'${text}' 2023 '${text}'`);
+    });
+  });
+
+  describe("toSingleLine", () => {
+    it.each([
+      ["two\r\nlines", "two lines"],
+      [2026, "2026"],
+      [null, ""],
+      [undefined, ""],
+    ])("prints the name %j as %j", (name, expected) => {
+      expect(toSingleLine(name)).toBe(expected);
     });
   });
 

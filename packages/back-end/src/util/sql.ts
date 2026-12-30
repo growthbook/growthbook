@@ -264,12 +264,13 @@ function compileParsedSqlTemplate(
   }
 }
 
-export function toSingleLine(text: string): string {
-  return text.replace(/[\r\n\u2028\u2029]+/g, " ");
+// Names from config.yml and older metrics can be missing or numeric.
+export function toSingleLine(name: unknown): string {
+  return String(name ?? "").replace(/[\r\n\u2028\u2029]+/g, " ");
 }
 
-export function toTemplateCommentText(text: string): string {
-  return escapeTemplateSyntax(toSingleLine(text));
+export function toTemplateCommentText(name: unknown): string {
+  return escapeTemplateSyntax(toSingleLine(name));
 }
 
 // Compiling compiled SQL again would run template syntax in its substituted values.
