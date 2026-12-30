@@ -1,0 +1,212 @@
+import mongoose from "mongoose";
+import type { FeatureInterface } from "shared/types/feature";
+import type { FeatureRevisionInterface } from "shared/types/feature-revision";
+import type { OrganizationInterface } from "shared/types/organization";
+import { waitForIndexes } from "back-end/src/models/BaseModel";
+import { getFeature } from "back-end/src/models/FeatureModel";
+import { getContextForAgendaJobByOrgObject } from "back-end/src/services/organizations";
+import {
+  evaluateAllFeatures,
+  evaluateFeature,
+  getFeatureSimulationData,
+  getSavedGroupMap,
+} from "back-end/src/services/features";
+import {
+  connectTestMongo,
+  disconnectTestMongo,
+} from "back-end/test/test-helpers";
+
+jest.setTimeout(60000);
+
+const NOW = new Date("2026-01-01T00:00:00.000Z");
+const org = {
+  id: "org_feature_simulation",
+  name: "Feature simulation",
+  ownerEmail: "owner@example.com",
+  url: "",
+  dateCreated: NOW,
+  members: [],
+  invites: [],
+  settings: { environments: [{ id: "production", description: "" }] },
+} as unknown as OrganizationInterface;
+
+const gate = (id: string) => ({ id, condition: '{"value": true}' });
+
+function feature(id: string, extra: Record<string, unknown> = {}) {
+  return {
+    id,
+    organization: org.id,
+    owner: "",
+    description: "",
+    project: "",
+    valueType: "string",
+    defaultValue: "default",
+    version: 1,
+    archived: false,
+    tags: [],
+    prerequisites: [],
+    environmentSettings: { production: { enabled: true } },
+    rules: [],
+    dateCreated: NOW,
+    dateUpdated: NOW,
+    ...extra,
+  };
+}
+
+const rule = (id: string, extra: Record<string, unknown>) => ({
+  id,
+  description: "",
+  enabled: true,
+  allEnvironments: true,
+  type: "force",
+  ...extra,
+});
+
+const frenchOnly = {
+  valueType: "boolean",
+  defaultValue: "false",
+  rules: [rule("fr", { value: "true", condition: '{"country":"FR"}' })],
+};
+
+let context: ReturnType<typeof getContextForAgendaJobByOrgObject>;
+
+beforeAll(async () => {
+  await connectTestMongo();
+  const features = [
+    feature("grandparent", frenchOnly),
+    feature("parent", {
+      valueType: "boolean",
+      defaultValue: "true",
+      prerequisites: [gate("grandparent")],
+    }),
+    feature("off", { valueType: "boolean", defaultValue: "false" }),
+    feature("gated", { prerequisites: [gate("parent")] }),
+    feature("gated_off", { prerequisites: [gate("off")] }),
+    feature("rule_gated", {
+      rules: [rule("r", { value: "ruled", prerequisites: [gate("parent")] })],
+    }),
+    feature("held", { holdout: { id: "hld_1", value: "held out" } }),
+    feature("plain"),
+  ];
+  const db = mongoose.connection.db!;
+  await db.collection("features").insertMany(features);
+  await db.collection("featurerevisions").insertMany(
+    features.map((f) => ({
+      organization: org.id,
+      featureId: f.id,
+      version: 1,
+      baseVersion: 0,
+      status: "published",
+      defaultValue: f.defaultValue,
+      rules: f.rules,
+      dateCreated: NOW,
+      dateUpdated: NOW,
+    })),
+  );
+  context = getContextForAgendaJobByOrgObject(org);
+  jest.spyOn(context.models.holdout, "getAllPayloadHoldouts").mockResolvedValue(
+    new Map([
+      [
+        "hld_1",
+        {
+          holdout: {
+            id: "hld_1",
+            environmentSettings: { production: { enabled: true } },
+          },
+          holdoutExperiment: {
+            id: "exp_1",
+            trackingKey: "hld_1",
+            hashAttribute: "id",
+            phases: [
+              {
+                coverage: 1,
+                seed: "s",
+                variationWeights: [1, 0],
+                condition: '{"country":"FR"}',
+              },
+            ],
+          },
+        },
+      ],
+    ]) as unknown as Awaited<
+      ReturnType<typeof context.models.holdout.getAllPayloadHoldouts>
+    >,
+  );
+});
+
+afterAll(async () => {
+  await waitForIndexes();
+  await disconnectTestMongo();
+});
+
+async function simulate(
+  id: string,
+  country: string,
+  draft?: Partial<FeatureRevisionInterface>,
+) {
+  const live = (await getFeature(context, id)) as FeatureInterface;
+  const revision = {
+    featureId: id,
+    version: draft ? 2 : 1,
+    defaultValue: live.defaultValue,
+    rules: live.rules,
+    ...draft,
+  } as FeatureRevisionInterface;
+  const [result] = evaluateFeature({
+    ...(await getFeatureSimulationData(context, live, revision)),
+    attributes: { id: "u1", country },
+  });
+  return result;
+}
+
+async function simulateList(id: string, country: string) {
+  const results = await evaluateAllFeatures({
+    context,
+    features: [(await getFeature(context, id)) as FeatureInterface],
+    attributeValues: { id: "u1", country },
+    environments: org.settings?.environments,
+    groupMap: await getSavedGroupMap(context),
+    safeRolloutMap: new Map(),
+  });
+  return results?.[0][id];
+}
+
+describe.each([
+  ["a feature's simulation", simulate],
+  ["the simulation of all features", simulateList],
+])("%s", (_name, run) => {
+  it.each([
+    ["gated", "FR", "default", "defaultValue"],
+    ["gated", "US", null, "prerequisite"],
+    ["gated_off", "FR", null, "prerequisite"],
+    ["rule_gated", "FR", "ruled", "force"],
+    ["rule_gated", "US", "default", "defaultValue"],
+    ["held", "FR", "held out", "force"],
+    ["held", "US", "default", "defaultValue"],
+  ])(
+    "evaluates what %s is gated on for %s",
+    async (id, country, value, src) => {
+      const res = await run(id, country);
+      expect(res?.enabled).toBe(true);
+      expect(res?.result).toMatchObject({ value, source: src });
+    },
+  );
+
+  it("reports the values of prerequisites and the holdout", async () => {
+    const gated = await run("gated", "US");
+    expect(gated?.prerequisites).toEqual([{ id: "parent", value: null }]);
+    expect(gated?.log?.map(([msg]) => msg)).toEqual([
+      "Feature blocked by prerequisite",
+    ]);
+    expect((await run("held", "FR"))?.inHoldout).toBe(true);
+    expect((await run("held", "US"))?.inHoldout).toBe(false);
+  });
+});
+
+it("evaluates prerequisites a draft adds", async () => {
+  const draft = { prerequisites: [gate("parent")] };
+  expect((await simulate("plain", "FR", draft)).result?.value).toBe("default");
+  expect((await simulate("plain", "US", draft)).result?.source).toBe(
+    "prerequisite",
+  );
+});

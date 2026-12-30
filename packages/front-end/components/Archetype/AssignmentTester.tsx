@@ -39,7 +39,6 @@ import Table, {
   TableRow,
 } from "@/ui/Table";
 import Collapse, { CollapseTrigger } from "@/ui/Collapse";
-import Switch from "@/ui/Switch";
 
 export interface Props {
   feature: FeatureInterface;
@@ -62,8 +61,6 @@ export default function AssignmentTester({
   const [showRaw, setShowRaw] = useState(false);
   const [openArchetypeModal, setOpenArchetypeModal] =
     useState<null | Partial<ArchetypeInterface>>(null);
-  const [skipRulesWithPrerequisites, setSkipRulesWithPrerequisites] =
-    useState(false);
   const [evalDate, setEvalDate] = useState<Date | undefined>(new Date());
   const [selectedEnvs, setSelectedEnvs] = useState<string[]>([]);
   const [allEnvs, setAllEnvs] = useState(true);
@@ -120,18 +117,10 @@ export default function AssignmentTester({
     feature,
     version,
     project,
-    skipRulesWithPrerequisites,
     remoteGroupIds,
   });
 
   const { apiCall } = useAuth();
-
-  const hasPrerequisites = useMemo(() => {
-    if (feature?.prerequisites?.length) return true;
-    if ((feature?.rules ?? []).some((rule) => !!rule?.prerequisites?.length))
-      return true;
-    return false;
-  }, [feature]);
 
   const hasScheduled = useMemo(() => {
     return (feature?.rules ?? []).some(
@@ -150,7 +139,6 @@ export default function AssignmentTester({
         attributes: remoteGroupIds
           ? { ...formValues, [REMOTE_GROUP_IDS_ATTRIBUTE]: remoteGroupIds }
           : formValues,
-        skipRulesWithPrerequisites,
         evalDate: evalDate?.toISOString() ?? new Date().toISOString(),
       }),
     })
@@ -158,15 +146,7 @@ export default function AssignmentTester({
         setResults(data.results);
       })
       .catch((e) => console.error(e));
-  }, [
-    formValues,
-    apiCall,
-    feature,
-    version,
-    skipRulesWithPrerequisites,
-    evalDate,
-    remoteGroupIds,
-  ]);
+  }, [formValues, apiCall, feature, version, evalDate, remoteGroupIds]);
 
   const showResults = () => {
     if (!results) {
@@ -293,11 +273,10 @@ export default function AssignmentTester({
         </Heading>
         <Text as="p">
           Test how your rules will apply to users{" "}
-          <Tooltip body="Enter attributes and see how Growthbook would evaluate this feature for the different environments. Will use draft rules."></Tooltip>
+          <Tooltip body="Enter attributes and see how GrowthBook would evaluate this Feature Flag for the different environments. Will use draft rules. Prerequisites use their live versions."></Tooltip>
         </Text>
       </Box>
       {(featureEnvironments.length > 1 ||
-        hasPrerequisites ||
         hasScheduled ||
         remoteGroups.length > 0) && (
         <SectionFrame title="Evaluation Settings" compact mb="5">
@@ -344,21 +323,6 @@ export default function AssignmentTester({
                   groups={remoteGroups}
                   value={pickedRemoteGroupIds}
                   setValue={setPickedRemoteGroupIds}
-                />
-              </SetupFieldRow>
-            )}
-            {hasPrerequisites && (
-              <SetupFieldRow
-                label="Prerequisites"
-                content="control"
-                labelAlign="center"
-                tooltip="Prerequisite Feature Flags aren't evaluated here. This Feature Flag's own prerequisites are treated as passing, and so are its rules' prerequisites unless you skip those rules"
-              >
-                <Switch
-                  label="Skip rules with prerequisite targeting"
-                  id="skipRulesWithPrerequisites"
-                  value={skipRulesWithPrerequisites}
-                  onChange={(c) => setSkipRulesWithPrerequisites(c)}
                 />
               </SetupFieldRow>
             )}

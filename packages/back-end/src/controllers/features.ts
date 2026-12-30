@@ -47,7 +47,6 @@ import {
   liveRevisionFromFeature,
   mergeResultHasChanges,
   mergeRevision,
-  namespacesToMap,
   normalizeTargetingInUpdates,
   computeFeatureHealth,
   FeatureHealthStateEntry,
@@ -167,7 +166,7 @@ import {
   getFeatureDefinitions,
   getMergeResultPublishEnvs,
   getSavedGroupMap,
-  getSavedGroupMapForFeatureRevision,
+  getFeatureSimulationData,
   getLiveAndBaseRevisionsForFeature,
   getFeatureReviewFootprint,
   getFeatureReviewApproverProjects,
@@ -192,7 +191,6 @@ import {
   assertRevertLandingGuards,
   assertRevertValuesReadable,
 } from "back-end/src/services/revertGuards";
-import { getResolvableValues } from "back-end/src/services/resolvableValues";
 import {
   assertConfigBackedFeatureValuesValid,
   configCheckedRuleValues,
@@ -284,7 +282,6 @@ import {
   removePendingFeatureDraftFromExperiment,
   removeLinkedFeatureFromExperiment,
   unlinkFeatureFromAllExperiments,
-  getAllPayloadExperiments,
   getExperimentById,
   getExperimentsByIds,
   getExperimentsByTrackingKeys,
@@ -5710,8 +5707,6 @@ export async function postFeatureEvaluate(
   req: AuthRequest<
     {
       attributes: Record<string, boolean | string | number | object>;
-      scrubPrerequisites?: boolean;
-      skipRulesWithPrerequisites?: boolean;
       evalDate?: string;
     },
     { id: string; version: string }
@@ -5724,12 +5719,7 @@ export async function postFeatureEvaluate(
   const { id, version } = req.params;
   const context = getContextFromReq(req);
   const { org } = context;
-  const {
-    attributes,
-    scrubPrerequisites,
-    skipRulesWithPrerequisites,
-    evalDate,
-  } = req.body;
+  const { attributes, evalDate } = req.body;
 
   const feature = await getFeature(context, id);
   if (!feature) {
@@ -5748,32 +5738,10 @@ export async function postFeatureEvaluate(
   }
   const date = evalDate ? new Date(evalDate) : new Date();
 
-  const experimentMap = await getAllPayloadExperiments(context);
-  const groupMap = await getSavedGroupMapForFeatureRevision(
-    context,
-    feature,
-    revision,
-    experimentMap,
-  );
-  const allEnvironments = getEnvironments(org);
-  const environments = filterEnvironmentsByFeature(allEnvironments, feature);
-  const safeRolloutMap =
-    await context.models.safeRollout.getAllPayloadSafeRollouts();
-  const constants = await getResolvableValues(context);
   const results = evaluateFeature({
-    feature,
-    revision,
+    ...(await getFeatureSimulationData(context, feature, revision)),
     attributes,
-    groupMap,
-    experimentMap,
-    environments,
-    scrubPrerequisites,
-    skipRulesWithPrerequisites,
     date,
-    safeRolloutMap,
-    namespaces: namespacesToMap(org.settings?.namespaces),
-    organization: org,
-    constants,
   });
 
   res.status(200).json({

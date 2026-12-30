@@ -464,6 +464,21 @@ export function ArchetypeValueDisplay({
           </Text>
         </Box>
       )}
+      {!!result.prerequisites?.length && (
+        <Box>
+          <Text as="div" size="sm" color="text-mid">
+            Prerequisites
+          </Text>
+          {result.prerequisites.map(({ id, value }) => (
+            <Text
+              as="div"
+              size="sm"
+              key={id}
+              overflowWrap="anywhere"
+            >{`${id}: ${JSON.stringify(value)}`}</Text>
+          ))}
+        </Box>
+      )}
       {debugLog.length > 0 && (
         <Flex direction="column" gap="1">
           {debugLog.map((log, i) => {
@@ -488,7 +503,9 @@ export function ArchetypeValueDisplay({
               ? result.result.value
               : JSON.stringify(result.result?.value ?? null)
           }
-          type={feature.valueType}
+          type={
+            (result.result?.value ?? null) === null ? "json" : feature.valueType
+          }
           full={true}
           showCopyButton={false}
         />

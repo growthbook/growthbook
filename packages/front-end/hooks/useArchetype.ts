@@ -6,13 +6,11 @@ export const useArchetype = ({
   feature,
   version,
   project,
-  skipRulesWithPrerequisites = false,
   remoteGroupIds = null,
 }: {
   feature: FeatureInterface;
   version: number;
   project?: string;
-  skipRulesWithPrerequisites?: boolean;
   // The remote groups the simulated users are in; null leaves them unset
   remoteGroupIds?: string[] | null;
 }) =>
@@ -21,9 +19,7 @@ export const useArchetype = ({
     archetype: ArchetypeInterface[];
     featureResults: Record<string, FeatureTestResult[]>;
   }>(
-    `/archetype/eval/${feature.id}/${version}?skipRulesWithPrerequisites=${
-      skipRulesWithPrerequisites ? 1 : 0
-    }&project=${project ?? ""}${
+    `/archetype/eval/${feature.id}/${version}?project=${project ?? ""}${
       remoteGroupIds
         ? `&remoteGroupIds=${encodeURIComponent(remoteGroupIds.join(","))}`
         : ""
@@ -47,7 +43,16 @@ export const parseFeatureResult = (
   }
   let matchedRuleName = "";
   let brief = "";
-  if (tr?.result?.source === "experiment") {
+  if (tr?.inHoldout) {
+    matchedRuleName = "Holdout";
+    brief = "In holdout";
+  } else if (tr?.result?.source === "prerequisite") {
+    matchedRuleName = "None - Blocked by a prerequisite";
+    brief = "Blocked by prerequisite";
+  } else if (tr?.result?.source === "cyclicPrerequisite") {
+    matchedRuleName = "None - Prerequisites form a cycle";
+    brief = "Cyclic prerequisite";
+  } else if (tr?.result?.source === "experiment") {
     const expName =
       tr.result?.experimentResult?.name || tr?.result?.experiment?.key || null;
     matchedRuleName = "Experiment" + (expName ? " (" + expName + ")" : "");
@@ -71,6 +76,17 @@ export const parseFeatureResult = (
       } else if (reason === "Skip rule because user not included in rollout") {
         debugLog.push(
           `Skipped rule because the user is not included in rollout`,
+        );
+      } else if (reason === "Feature blocked by prerequisite") {
+        debugLog.push(`Blocked because a prerequisite did not pass`);
+      } else if (reason === "Skip rule because prerequisite evaluation fails") {
+        const isHoldoutRule = log[1]?.rule?.parentConditions?.some(
+          (p: { id: string }) => p.id.startsWith("$holdout:"),
+        );
+        debugLog.push(
+          isHoldoutRule
+            ? `Skipped holdout because the user is not in it`
+            : `Skipped rule because a prerequisite did not pass`,
         );
       } else if (reason === "In experiment") {
         debugLog.push(`Included user in experiment rule`);

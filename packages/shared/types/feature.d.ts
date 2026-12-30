@@ -130,6 +130,9 @@ export interface FeatureTestResult {
   defaultValue: boolean | string | object;
   log?: [string, any][];
   featureDefinition?: FeatureDefinition;
+  prerequisites?: { id: string; value: unknown }[];
+  // Unset when no holdout applies in this environment
+  inHoldout?: boolean;
 }
 export type FeatureUsageDataPoint = {
   t: number;

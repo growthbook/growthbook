@@ -158,6 +158,7 @@ import {
   governingReviewProjectsForFeature,
   getRevisionReviewRequirement,
   liveRevisionFromFeature,
+  mergeRevision,
   type ReviewAuthorityFootprint,
   getEnvsForRampTarget,
   HOLDOUT_HASH_VERSION,
@@ -1033,31 +1034,6 @@ export async function loadSavedGroupsForDefinitions(
   return loadSavedGroupsWithNested(
     getSavedGroupIdsForFeatureDefinitions(sources),
     (ids) => context.models.savedGroups.getByIdsWithValues(ids),
-  );
-}
-
-// Groups for evaluating one feature revision: what its rules and the
-// experiments they reference can read.
-export async function getSavedGroupMapForFeatureRevision(
-  context: ReqContext | ApiReqContext,
-  feature: FeatureInterface,
-  revision: FeatureRevisionInterface,
-  experimentMap: Map<string, ExperimentInterface>,
-): Promise<GroupMap> {
-  const experiments = [...(feature.rules ?? []), ...(revision.rules ?? [])]
-    .map((rule) =>
-      rule?.type === "experiment-ref"
-        ? experimentMap.get(rule.experimentId)
-        : undefined,
-    )
-    .filter((e): e is ExperimentInterface => !!e);
-  return getSavedGroupMap(
-    context,
-    await loadSavedGroupsForDefinitions(context, {
-      features: [feature],
-      revisions: [revision],
-      experiments,
-    }),
   );
 }
 
@@ -2598,18 +2574,21 @@ async function loadMissingPrerequisites({
   features,
   seedIds = [],
   environment,
+  experimentMap,
 }: {
   context: ReqContext | ApiReqContext;
   features: FeatureInterface[];
   seedIds?: string[];
-  environment: string;
+  // null follows prerequisites in every environment
+  environment: string | null;
+  experimentMap?: Map<string, ExperimentInterface>;
 }): Promise<FeatureInterface[]> {
   const present = new Set(features.map((f) => f.id));
   const out = [...features];
 
   let wanted = [
     ...new Set([
-      ...getPrerequisiteIdsInFeatures({ features, environment }),
+      ...getPrerequisiteIdsInFeatures({ features, environment, experimentMap }),
       ...seedIds,
     ]),
   ].filter((id) => !present.has(id));
@@ -2628,6 +2607,7 @@ async function loadMissingPrerequisites({
     wanted = getPrerequisiteIdsInFeatures({
       features: loaded,
       environment,
+      experimentMap,
     }).filter((id) => !present.has(id));
   }
 
@@ -2780,44 +2760,164 @@ export async function getFeatureDefinitions(
   });
 }
 
-export function evaluateFeature({
-  feature,
-  attributes,
-  environments,
-  groupMap,
-  experimentMap,
+type HoldoutsMap = SDKPayloadRawData["holdoutsMap"];
+
+// Everything simulating one feature revision reads, including the live
+// prerequisites and holdouts it is gated on.
+export async function getFeatureSimulationData(
+  context: ReqContext | ApiReqContext,
+  liveFeature: FeatureInterface,
+  revision: FeatureRevisionInterface,
+) {
+  const { org } = context;
+  const allEnvironments = getEnvironments(org);
+  const feature =
+    revision.version === liveFeature.version
+      ? liveFeature
+      : mergeRevision(
+          liveFeature,
+          revision,
+          allEnvironments.map((e) => e.id),
+        );
+  const environments = filterEnvironmentsByFeature(allEnvironments, feature);
+  const experimentMap = await getAllPayloadExperiments(context);
+  const features = await loadMissingPrerequisites({
+    context,
+    features: [feature],
+    environment: null,
+    experimentMap,
+  });
+
+  const holdoutsMapByEnv: Record<string, HoldoutsMap> = {};
+  if (features.some((f) => f.holdout)) {
+    for (const env of environments) {
+      holdoutsMapByEnv[env.id] =
+        await context.models.holdout.getAllPayloadHoldouts(env.id);
+    }
+  }
+
+  const experiments = getReferenceIdsInFeatures(features, "experiment-ref")
+    .map((id) => experimentMap.get(id))
+    .filter(isDefined);
+  const groupMap = await getSavedGroupMap(
+    context,
+    await loadSavedGroupsForDefinitions(context, {
+      features,
+      revisions: [revision],
+      experiments: [
+        ...experiments,
+        ...getPayloadHoldoutExperiments(Object.values(holdoutsMapByEnv)),
+      ],
+    }),
+  );
+
+  return {
+    feature,
+    revision,
+    prerequisiteFeatures: features.filter((f) => f.id !== feature.id),
+    environments,
+    experimentMap,
+    holdoutsMapByEnv,
+    groupMap,
+    safeRolloutMap:
+      await context.models.safeRollout.getAllPayloadSafeRollouts(),
+    constants: await getResolvableValues(context),
+    organization: org,
+  };
+}
+
+// Unlike an SDK payload, keeps features and rules whose prerequisites always
+// fail, so the simulation can report what blocked them.
+function getSimulationDefinitions({
+  features,
   revision,
-  scrubPrerequisites = true,
-  skipRulesWithPrerequisites = true,
-  date = new Date(),
-  safeRolloutMap,
-  namespaces,
-  organization,
+  environment,
   constants,
+  holdoutsMap = new Map(),
+  ...lookups
 }: {
-  feature: FeatureInterface;
-  attributes: ArchetypeAttributeValues;
+  features: FeatureInterface[];
+  revision?: FeatureRevisionInterface;
+  environment: string;
+  constants?: ConstantInterface[];
+  holdoutsMap?: HoldoutsMap;
   groupMap: GroupMap;
   experimentMap: Map<string, ExperimentInterface>;
-  environments: Environment[];
-  revision: FeatureRevisionInterface;
-  scrubPrerequisites?: boolean;
-  skipRulesWithPrerequisites?: boolean;
-  date?: Date;
   safeRolloutMap: Map<string, SafeRolloutInterface>;
-  namespaces?: Map<
-    string,
-    { hashAttribute?: string; seed?: string; format?: "legacy" | "multiRange" }
-  >;
-  // Drives project-scoping intersect inside `getFeatureDefinition`; omitting
-  // it leaks `allEnvironments: true` rules into project-scoped-out envs.
-  organization?: OrganizationInterface;
-  // When provided, `@const:` references are resolved so preview/test results
-  // match what the SDK payload actually serves (same as generateFeaturesPayload).
-  constants?: ConstantInterface[];
+  organization: OrganizationInterface;
+  date?: Date;
+}): Record<string, FeatureDefinition> {
+  const constantMap = constants?.length
+    ? buildConstantValueMap(constants, environment)
+    : undefined;
+  const definitions = generateHoldoutsPayload({
+    holdoutsMap,
+    groupMap: lookups.groupMap,
+  });
+  for (const feature of features) {
+    const definition = getFeatureDefinition({
+      ...lookups,
+      feature,
+      revision: revision?.featureId === feature.id ? revision : undefined,
+      environment,
+      holdoutsMap,
+      constantMap,
+    });
+    if (definition) definitions[feature.id] = definition;
+  }
+  return definitions;
+}
+
+function simulateFeature(
+  gb: GrowthBook<Record<string, unknown>, Attributes>,
+  featureId: string,
+  definition: FeatureDefinition,
+): Pick<FeatureTestResult, "result" | "log" | "prerequisites" | "inHoldout"> {
+  const rules = definition.rules ?? [];
+
+  gb.log = () => {};
+  const prerequisites: NonNullable<FeatureTestResult["prerequisites"]> = [];
+  let inHoldout: boolean | undefined;
+  const parentIds = new Set(
+    rules.flatMap((r) => (r.parentConditions ?? []).map((p) => p.id)),
+  );
+  for (const id of parentIds) {
+    const value = gb.evalFeature(id).value;
+    if (id.startsWith(getHoldoutFeatureDefId(""))) {
+      inHoldout = value === "holdoutcontrol";
+    } else {
+      prerequisites.push({ id, value });
+    }
+  }
+
+  // The SDK logs a prerequisite's evaluation along with the feature's own.
+  // Experiments log their key in place of the feature id, and condition warnings
+  // log neither.
+  const ownIds = new Set([featureId, ...rules.map((r) => r.key)]);
+  const log: NonNullable<FeatureTestResult["log"]> = [];
+  gb.log = (msg, ctx) => {
+    const id = ctx?.id;
+    const isOwn = typeof id === "string" ? ownIds.has(id) : !parentIds.size;
+    if (isOwn) log.push([msg, ctx]);
+  };
+  return { result: gb.evalFeature(featureId), log, prerequisites, inHoldout };
+}
+
+export function evaluateFeature({
+  feature,
+  prerequisiteFeatures,
+  attributes,
+  environments,
+  holdoutsMapByEnv,
+  revision,
+  date = new Date(),
+  ...lookups
+}: Awaited<ReturnType<typeof getFeatureSimulationData>> & {
+  attributes: ArchetypeAttributeValues;
+  date?: Date;
 }) {
   const results: FeatureTestResult[] = [];
-  const savedGroups = getSavedGroupsValuesFromGroupMap(groupMap);
+  const savedGroups = getSavedGroupsValuesFromGroupMap(lookups.groupMap);
 
   // change the NODE ENV so that we can get the debug log information:
   let switchEnv = false;
@@ -2834,85 +2934,29 @@ export function evaluateFeature({
     const thisEnvResult: FeatureTestResult = {
       env: env.id,
       result: null,
-      enabled: false,
+      enabled: feature.environmentSettings[env.id]?.enabled ?? false,
       defaultValue: revision.defaultValue,
     };
-    const settings = feature.environmentSettings[env.id] ?? null;
-    if (settings) {
-      thisEnvResult.enabled = settings.enabled;
-      const envConstantMap = constants?.length
-        ? buildConstantValueMap(constants, env.id)
-        : null;
-      const definition = getFeatureDefinition({
-        feature,
-        groupMap,
-        experimentMap,
-        environment: env.id,
-        revision,
-        date,
-        safeRolloutMap,
-        namespaces: namespaces,
-        organization,
-        // Resolves `@const:` references so the preview matches the served
-        // payload. Cycles are left unresolved (rendered as-is), same as payload
-        // generation — no logging needed in this preview-only path.
-        constantMap: envConstantMap ?? undefined,
+    const definitions = getSimulationDefinitions({
+      ...lookups,
+      features: [feature, ...prerequisiteFeatures],
+      revision,
+      environment: env.id,
+      holdoutsMap: holdoutsMapByEnv[env.id],
+      date,
+    });
+    const definition = definitions[feature.id];
+    if (definition) {
+      thisEnvResult.featureDefinition = definition;
+      // Evaluates a customer's feature, so opt out of our own registered types
+      const gb = new GrowthBook<Record<string, unknown>, Attributes>({
+        features: definitions,
+        savedGroups,
+        attributes: attributes ?? {},
       });
-
-      if (definition) {
-        // Prerequisite scrubbing:
-        const rulesWithPrereqs: FeatureDefinitionRule[] = [];
-        if (scrubPrerequisites) {
-          definition.rules = definition.rules
-            ? definition?.rules
-                ?.map((rule) => {
-                  if (rule?.parentConditions?.length) {
-                    rulesWithPrereqs.push(rule);
-                    if (rule.parentConditions.some((pc) => !!pc.gate)) {
-                      return null;
-                    }
-                    if (skipRulesWithPrerequisites) {
-                      // make rule invalid so it is skipped
-                      delete rule.force;
-                      delete rule.variations;
-                    }
-                    delete rule.parentConditions;
-                  }
-                  return rule;
-                })
-                .filter(isDefined)
-            : undefined;
-        }
-
-        thisEnvResult.featureDefinition = definition;
-
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const log: [string, any][] = [];
-        // Evaluates a customer's feature, so opt out of our own registered types
-        const gb = new GrowthBook<Record<string, unknown>, Attributes>({
-          features: {
-            [feature.id]: definition,
-          },
-          savedGroups: savedGroups,
-          attributes: attributes ? attributes : {},
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          log: (msg: string, ctx: any) => {
-            const ruleId = ctx?.rule?.id ?? null;
-            if (ruleId && rulesWithPrereqs.find((r) => r.id === ruleId)) {
-              if (skipRulesWithPrerequisites) {
-                msg = "Skip rule with prerequisite targeting";
-              } else {
-                msg += " (prerequisite targeting passed)";
-              }
-            }
-            log.push([msg, ctx]);
-          },
-        });
-        gb.debug = true;
-        thisEnvResult.result = gb.evalFeature(feature.id);
-        thisEnvResult.log = log;
-        gb.destroy();
-      }
+      gb.debug = true;
+      Object.assign(thisEnvResult, simulateFeature(gb, feature.id, definition));
+      gb.destroy();
     }
     results.push(thisEnvResult);
   });
@@ -2946,15 +2990,6 @@ export async function evaluateAllFeatures({
 
   const allFeaturesRaw = await getAllFeatures(context);
   const constants = await getResolvableValues(context);
-  const allFeatures: Record<string, FeatureDefinition> = {};
-  if (allFeaturesRaw.length) {
-    allFeaturesRaw.map((f) => {
-      allFeatures[f.id] = {
-        ...f,
-        project: f.project,
-      } as unknown as FeatureDefinition;
-    });
-  }
   // get all features definitions
   const experimentMap = await getAllPayloadExperiments(context);
   // I could loop through the feature's defined environments, but if environments change in the org,
@@ -2981,13 +3016,12 @@ export async function evaluateAllFeatures({
       env.id,
     );
 
-    const featureDefinitions = generateFeaturesPayload({
+    const featureDefinitions = getSimulationDefinitions({
       features: allFeaturesRaw,
       environment: env.id,
       experimentMap,
       groupMap,
       constants,
-      prereqStateCache: {},
       safeRolloutMap,
       holdoutsMap,
       organization: context.org,
@@ -3032,14 +3066,10 @@ export async function evaluateAllFeatures({
         if (settings) {
           thisFeatureEnvResult.enabled = settings.enabled;
         }
-        const log: [string, Record<string, unknown>][] = [];
-        // set the log for this feature so to avoid overwriting the log from other features
-        gb.log = (msg, ctx) => {
-          log.push([msg, ctx]);
-        };
-        // eval the feature
-        thisFeatureEnvResult.result = gb.evalFeature(feature.id);
-        thisFeatureEnvResult.log = log;
+        Object.assign(
+          thisFeatureEnvResult,
+          simulateFeature(gb, feature.id, featureDefinitions[feature.id]),
+        );
       }
       results.push({ [feature.id]: thisFeatureEnvResult });
     }
