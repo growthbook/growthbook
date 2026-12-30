@@ -1,6 +1,7 @@
 import { ReactNode, useState } from "react";
 import { Flex } from "@radix-ui/themes";
 import { PiArrowLeft } from "react-icons/pi";
+import { pluralize } from "shared/util";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { PopulationDataInterface } from "shared/types/population-data";
 import { useExperimentEdits } from "@/components/Experiment/TabbedPage/ExperimentEdits";
@@ -23,17 +24,16 @@ import PowerInputs from "./PowerInputs";
 import PowerPopulationSetup from "./PowerPopulationSetup";
 import PowerResult from "./PowerResult";
 import PowerRunning from "./PowerRunning";
+import useSaveEditsThen from "./useSaveEditsThen";
 
 type View = "result" | "setup" | "inputs" | "queries";
 
 export default function PowerAnalysisFlow({
   experiment,
-  editable,
   mutateExperiment,
   close,
 }: {
   experiment: ExperimentInterfaceStringDates;
-  editable: boolean;
   mutateExperiment: () => void;
   close: () => void;
 }) {
@@ -42,6 +42,7 @@ export default function PowerAnalysisFlow({
     error,
     powerCalculation: calc,
     syncStatus,
+    access,
     create,
     update,
     refresh,
@@ -51,19 +52,14 @@ export default function PowerAnalysisFlow({
   const [view, setView] = useState<View>("result");
   const [actionError, setActionError] = useState<string | null>(null);
   const edits = useExperimentEdits();
+  const saveEditsThen = useSaveEditsThen();
+  const editBlockedReason = access?.editBlockedReason ?? null;
+  const editable = !editBlockedReason;
 
   const unsavedCount = edits?.staged.length ?? 0;
-  const rerun = async () => {
-    if (edits?.dirty) {
-      const refusal = await edits.saveAll();
-      if (refusal) throw new Error(refusal.message);
-    }
-    return refresh();
-  };
+  const rerun = () => saveEditsThen(refresh);
   const rerunLabel = unsavedCount
-    ? `Save ${unsavedCount} unsaved ${
-        unsavedCount === 1 ? "change" : "changes"
-      } to the experiment and run the queries again`
+    ? `Save ${pluralize(unsavedCount, "unsaved change")} to the experiment and run the queries again`
     : "Run the queries again";
 
   const { data: populationData } = useApi<{
@@ -128,12 +124,9 @@ export default function PowerAnalysisFlow({
           experiment={experiment}
           initialPopulation={calc?.population}
           unsavedCount={unsavedCount}
+          queriesBlockedReason={access?.queriesBlockedReason ?? null}
           run={async (population) => {
-            if (edits?.dirty) {
-              const refusal = await edits.saveAll();
-              if (refusal) throw new Error(refusal.message);
-            }
-            await create({ population });
+            await saveEditsThen(() => create({ population }));
             setView("result");
           }}
           close={calc ? () => setView("result") : close}
@@ -210,14 +203,13 @@ export default function PowerAnalysisFlow({
             />
           </Flex>
         </Drawer.Body>
-        <Drawer.Footer justify="between">
+        <Drawer.Footer justify="start">
           <Link onClick={() => setView("result")}>
             <Flex align="center" gap="1">
               <PiArrowLeft />
               Back
             </Flex>
           </Link>
-          <Button onClick={() => setView("result")}>Done</Button>
         </Drawer.Footer>
       </>
     );
@@ -247,7 +239,7 @@ export default function PowerAnalysisFlow({
         experiment={experiment}
         calc={calc}
         syncStatus={syncStatus}
-        editable={editable}
+        editBlockedReason={editBlockedReason}
         update={async (body) => {
           await update(body);
         }}

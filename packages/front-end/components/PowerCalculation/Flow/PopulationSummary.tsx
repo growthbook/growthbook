@@ -1,7 +1,7 @@
 import { ReactNode } from "react";
 import { Flex } from "@radix-ui/themes";
 import { getEffectivePowerInputs } from "shared/power";
-import { PowerCalculationInterface } from "shared/types/power-calculation";
+import { PowerCalculationWithRun } from "shared/types/power-calculation";
 import Badge from "@/ui/Badge";
 import {
   BadgeWithTooltip,
@@ -15,10 +15,12 @@ export default function PopulationSummary({
   calc,
   action,
 }: {
-  calc: PowerCalculationInterface;
+  calc: PowerCalculationWithRun;
   action?: ReactNode;
 }) {
   const { usersPerWeek } = getEffectivePowerInputs(calc);
+  const unitsPerWeek =
+    usersPerWeek === undefined ? "Not set" : formatInteger(usersPerWeek);
   const edited = hasOverrides(calc);
 
   return (
@@ -29,16 +31,10 @@ export default function PopulationSummary({
           <BadgeWithTooltip
             content={`Measured ${formatInteger(calc.measured.usersPerWeek)}`}
           >
-            <LabelValueBadge
-              label="Units/week"
-              value={formatInteger(usersPerWeek)}
-            />
+            <LabelValueBadge label="Units/week" value={unitsPerWeek} />
           </BadgeWithTooltip>
         ) : (
-          <LabelValueBadge
-            label="Units/week"
-            value={formatInteger(usersPerWeek)}
-          />
+          <LabelValueBadge label="Units/week" value={unitsPerWeek} />
         )}
         <MeasuredOnBadge />
         {edited ? <Badge color="amber" label="Edited" /> : null}

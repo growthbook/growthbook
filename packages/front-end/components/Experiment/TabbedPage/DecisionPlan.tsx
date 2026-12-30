@@ -5,7 +5,6 @@ import {
   ExperimentInterfaceStringDates,
 } from "shared/types/experiment";
 import { ExperimentAnalysisSettingsDraft } from "shared/validators";
-import { hasPendingScheduledStart } from "shared/util";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import DecisionCriteriaModal from "@/components/DecisionCriteria/DecisionCriteriaModal";
 import DecisionCriteriaSelectorModal from "@/components/DecisionCriteria/DecisionCriteriaSelectorModal";
@@ -121,8 +120,6 @@ export default function DecisionPlan({
   const scheduled = !!(times.starts || times.ends);
   const powerEntry = usePowerAnalysisEntry({
     experiment: plan,
-    editable:
-      canEdit && plan.status === "draft" && !hasPendingScheduledStart(plan),
     mutate,
   });
   const asRows = scheduled || !!powerEntry;
@@ -204,12 +201,7 @@ export default function DecisionPlan({
             </QuickEditRow>
             {powerEntry ? (
               <InnerRow label="Power">
-                <PowerEntryRow
-                  entry={powerEntry}
-                  onEditSchedule={
-                    scheduleEditable ? () => setEditing("schedule") : undefined
-                  }
-                />
+                <PowerEntryRow entry={powerEntry} />
               </InnerRow>
             ) : null}
           </Flex>

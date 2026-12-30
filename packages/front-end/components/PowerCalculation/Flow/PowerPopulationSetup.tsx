@@ -1,3 +1,4 @@
+import { resolvePowerPopulation } from "shared/enterprise";
 import { useMemo, useState } from "react";
 import { Box, Flex, Grid } from "@radix-ui/themes";
 import { useGrowthBook } from "@growthbook/growthbook-react";
@@ -8,10 +9,7 @@ import {
   isMetricJoinable,
   quantileMetricType,
 } from "shared/experiments";
-import {
-  POWER_CALCULATION_LOOKBACK_WEEKS,
-  resolvePowerPopulation,
-} from "shared/power";
+import { POWER_CALCULATION_LOOKBACK_WEEKS } from "shared/power";
 import {
   exposureQueryFiltersByExperiment,
   findExperimentExposureQuery,
@@ -23,7 +21,6 @@ import type { AppFeatures } from "shared/types/app-features";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { PowerCalculationPopulation } from "shared/types/power-calculation";
 import { useExperiments } from "@/hooks/useExperiments";
-import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { usePopulations } from "@/hooks/usePopulations";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import Button from "@/ui/Button";
@@ -53,12 +50,14 @@ export default function PowerPopulationSetup({
   experiment,
   initialPopulation,
   unsavedCount = 0,
+  queriesBlockedReason,
   run,
   close,
 }: {
   experiment: ExperimentInterfaceStringDates;
   initialPopulation?: PowerCalculationPopulation;
   unsavedCount?: number;
+  queriesBlockedReason: string | null;
   run: (population: PowerCalculationPopulation) => Promise<void>;
   close: () => void;
 }) {
@@ -68,12 +67,9 @@ export default function PowerPopulationSetup({
     getExperimentMetricById,
     getFactTableById,
   } = useDefinitions();
-  const permissionsUtil = usePermissionsUtil();
   const { experiments } = useExperiments(experiment.project, false, "standard");
 
   const datasource = getDatasourceById(experiment.datasource);
-  const canRunQueries =
-    !!datasource && permissionsUtil.canRunPopulationDataQueries(datasource);
 
   const [choice, setChoice] = useState<PopulationChoice>(
     initialChoice(initialPopulation),
@@ -250,24 +246,14 @@ export default function PowerPopulationSetup({
   return (
     <>
       <Drawer.Body>
-        {!canRunQueries ? (
+        {queriesBlockedReason ? (
           <Callout status="warning" mb="4">
-            Running the analysis needs permission to run queries on{" "}
-            {datasource
-              ? `the ${datasource.name} Data Source`
-              : "a Data Source"}
-            . Ask an admin for the <strong>runQueries</strong> permission, or
-            have someone with it run the analysis.
+            {queriesBlockedReason} Ask an admin for access, or have someone who
+            can run queries run the analysis.
           </Callout>
         ) : null}
         <Grid columns={{ initial: "1", md: "3fr 2fr" }} gap="6">
           <Flex direction="column" gap="4">
-            <Text color="text-mid">
-              Pick the population that best represents the users this experiment
-              will reach. Its traffic and metric values are measured over the
-              last {POWER_CALCULATION_LOOKBACK_WEEKS} weeks.
-            </Text>
-
             <Box>
               <Text as="div" weight="semibold" mb="2">
                 Population type
@@ -487,7 +473,9 @@ export default function PowerPopulationSetup({
           </Button>
           <Button
             disabled={
-              !population || !canRunQueries || unjoinableMetrics.length > 0
+              !population ||
+              !!queriesBlockedReason ||
+              unjoinableMetrics.length > 0
             }
             setError={setError}
             onClick={async () => {

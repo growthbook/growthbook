@@ -10,8 +10,8 @@ import Text from "@/ui/Text";
 import TextField from "@/ui/TextField";
 import TruncatedText from "@/ui/TruncatedText";
 import VariationLabel from "@/ui/VariationLabel";
-import FlowCard from "./FlowCard";
-import { parseNumberInput, RailDraft } from "./powerFlowUtils";
+import Frame from "@/ui/Frame";
+import { parseNumberInput, RailDraft, toPercentInput } from "./powerFlowUtils";
 import styles from "./PowerFlow.module.scss";
 
 export const RAIL_WIDTH = "364px";
@@ -125,123 +125,133 @@ export default function PowerSettingsRail({
         )}
       </Flex>
 
-      <FlowCard gap="3">
-        <Heading as="h4" size="xs" mb="0">
-          Expected Effect Size
-        </Heading>
-        {Object.entries(calc.metrics).map(([id, metric]) => (
-          <Row
-            key={id}
-            label={<TruncatedText text={metric.name} color="text-high" />}
-          >
-            <PercentField
-              label={`Expected effect size for ${metric.name}`}
-              value={draft.effectSizes[id] ?? ""}
-              disabled={disabled}
-              invalid={invalidEffectSizes.includes(id)}
-              onChange={(value) =>
-                setDraft({
-                  ...draft,
-                  effectSizes: { ...draft.effectSizes, [id]: value },
-                })
-              }
-              onBlur={() => commit()}
-            />
-          </Row>
-        ))}
-        {invalidEffectSizes.length ? (
-          <HelperText status="error">
-            Expected effect sizes must be greater than 0%.
-          </HelperText>
-        ) : null}
-      </FlowCard>
-
-      <FlowCard gap="3">
-        <Heading as="h4" size="xs" mb="0">
-          Traffic Included
-        </Heading>
-        <Flex align="center" gap="3">
-          <Box flexGrow="1">
-            <Slider
-              size="1"
-              min={1}
-              max={100}
-              step={1}
-              disabled={disabled}
-              value={[Math.min(Math.max(coverage ?? 100, 1), 100)]}
-              onValueChange={([v]) =>
-                setDraft({ ...draft, coverage: String(v) })
-              }
-              onValueCommit={([v]) => commit({ ...draft, coverage: String(v) })}
-              aria-label="Traffic included"
-            />
-          </Box>
-          <PercentField
-            label="Traffic included"
-            value={draft.coverage}
-            disabled={disabled}
-            invalid={!!coverageError}
-            max={100}
-            onChange={(value) => setDraft({ ...draft, coverage: value })}
-            onBlur={() => commit()}
-          />
-        </Flex>
-        {coverageError ? (
-          <HelperText status="error">{coverageError}</HelperText>
-        ) : null}
-
-        <Separator size="4" my="1" />
-
-        <Flex align="center" justify="between">
+      <Frame p="4" mb="0">
+        <Flex direction="column" gap="3">
           <Heading as="h4" size="xs" mb="0">
-            Variations
+            Expected Effect Size
           </Heading>
-          {!disabled ? (
-            <Link
-              size="sm"
-              onClick={() =>
-                setWeights(evenSplit(draft.weights.length + 1), true)
-              }
+          {Object.entries(calc.metrics).map(([id, metric]) => (
+            <Row
+              key={id}
+              label={<TruncatedText text={metric.name} color="text-high" />}
             >
-              + Add variation
-            </Link>
-          ) : null}
-        </Flex>
-        {draft.weights.map((weight, i) => {
-          const name = i === 0 ? "Control" : `Variation ${i}`;
-          return (
-            <Row key={i} label={<VariationLabel number={i} name={name} />}>
-              {!disabled && draft.weights.length > 2 ? (
-                <IconButton
-                  variant="ghost"
-                  color="gray"
-                  size="1"
-                  aria-label={`Remove ${name}`}
-                  onClick={() =>
-                    setWeights(evenSplit(draft.weights.length - 1), true)
-                  }
-                >
-                  <PiX />
-                </IconButton>
-              ) : null}
               <PercentField
-                label={`Traffic to ${name}`}
-                value={weight}
+                label={`Expected effect size for ${metric.name}`}
+                value={
+                  draft.effectSizes[id] ?? toPercentInput(metric.effectSize)
+                }
                 disabled={disabled}
-                invalid={invalidWeights.includes(i)}
-                max={100}
+                invalid={invalidEffectSizes.includes(id)}
                 onChange={(value) =>
-                  setWeights(draft.weights.map((w, j) => (j === i ? value : w)))
+                  setDraft({
+                    ...draft,
+                    effectSizes: { ...draft.effectSizes, [id]: value },
+                  })
                 }
                 onBlur={() => commit()}
               />
             </Row>
-          );
-        })}
-        {weightsError ? (
-          <HelperText status="error">{weightsError}</HelperText>
-        ) : null}
-      </FlowCard>
+          ))}
+          {invalidEffectSizes.length ? (
+            <HelperText status="error">
+              Expected effect sizes must be greater than 0%.
+            </HelperText>
+          ) : null}
+        </Flex>
+      </Frame>
+
+      <Frame p="4" mb="0">
+        <Flex direction="column" gap="3">
+          <Heading as="h4" size="xs" mb="0">
+            Traffic Included
+          </Heading>
+          <Flex align="center" gap="3">
+            <Box flexGrow="1">
+              <Slider
+                size="1"
+                min={1}
+                max={100}
+                step={1}
+                disabled={disabled}
+                value={[Math.min(Math.max(coverage ?? 100, 1), 100)]}
+                onValueChange={([v]) =>
+                  setDraft({ ...draft, coverage: String(v) })
+                }
+                onValueCommit={([v]) =>
+                  commit({ ...draft, coverage: String(v) })
+                }
+                aria-label="Traffic included"
+              />
+            </Box>
+            <PercentField
+              label="Traffic included"
+              value={draft.coverage}
+              disabled={disabled}
+              invalid={!!coverageError}
+              max={100}
+              onChange={(value) => setDraft({ ...draft, coverage: value })}
+              onBlur={() => commit()}
+            />
+          </Flex>
+          {coverageError ? (
+            <HelperText status="error">{coverageError}</HelperText>
+          ) : null}
+
+          <Separator size="4" my="1" />
+
+          <Flex align="center" justify="between">
+            <Heading as="h4" size="xs" mb="0">
+              Variations
+            </Heading>
+            {!disabled ? (
+              <Link
+                size="sm"
+                onClick={() =>
+                  setWeights(evenSplit(draft.weights.length + 1), true)
+                }
+              >
+                + Add variation
+              </Link>
+            ) : null}
+          </Flex>
+          {draft.weights.map((weight, i) => {
+            const name = i === 0 ? "Control" : `Variation ${i}`;
+            return (
+              <Row key={i} label={<VariationLabel number={i} name={name} />}>
+                {!disabled && draft.weights.length > 2 ? (
+                  <IconButton
+                    variant="ghost"
+                    color="gray"
+                    size="1"
+                    aria-label={`Remove ${name}`}
+                    onClick={() =>
+                      setWeights(evenSplit(draft.weights.length - 1), true)
+                    }
+                  >
+                    <PiX />
+                  </IconButton>
+                ) : null}
+                <PercentField
+                  label={`Traffic to ${name}`}
+                  value={weight}
+                  disabled={disabled}
+                  invalid={invalidWeights.includes(i)}
+                  max={100}
+                  onChange={(value) =>
+                    setWeights(
+                      draft.weights.map((w, j) => (j === i ? value : w)),
+                    )
+                  }
+                  onBlur={() => commit()}
+                />
+              </Row>
+            );
+          })}
+          {weightsError ? (
+            <HelperText status="error">{weightsError}</HelperText>
+          ) : null}
+        </Flex>
+      </Frame>
     </Flex>
   );
 }
