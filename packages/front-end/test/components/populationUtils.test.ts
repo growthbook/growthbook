@@ -540,11 +540,18 @@ describe("getPopulationSizeQuery", () => {
     ).toMatchObject({ type: "estimated", members: 0 });
   });
 
-  it("adds up an experiment Population's daily rows", () => {
-    const sizeQuery = sizeQueryOf({
+  it("reads an experiment Population's size from its preview query, adding up the days", () => {
+    const exposed: PopulationStep = {
       source: { type: "experimentExposure", experimentId: "exp_1" },
-    });
-    expect(sizeQuery.config.dimensions).toHaveLength(1);
+    };
+    const sizeQuery = sizeQueryOf(exposed);
+    expect(sizeQuery.config).toEqual(
+      getPopulationPreviewConfig(
+        { datasource: "ds_main", steps: [exposed] },
+        "user_id",
+        dateRange,
+      ),
+    );
     expect(
       sizeQuery.readSize(
         sizeExploration([

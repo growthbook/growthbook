@@ -19,7 +19,7 @@ type SizeExploration = Pick<
   "dateStart" | "dateEnd" | "dateUpdated" | "result"
 >;
 
-/** The exploration that holds a Population's total, and how to read the total from its result. */
+/** The exploration holding a Population's total, and how to read it. */
 export type PopulationSizeQuery = {
   config: PopulationExplorationConfig;
   readSize: (sizeExploration: SizeExploration | null) => PopulationSizeEstimate;
@@ -60,7 +60,7 @@ function getFactTablePopulationSizeQuery(
   };
 }
 
-// A member is exposed once, so the days of the preview chart add up to the total.
+// A member is exposed once, so the preview's days add up to the total.
 function getExperimentPopulationSizeQuery(
   population: SizedPopulation,
   unit: string,
@@ -72,7 +72,7 @@ function getExperimentPopulationSizeQuery(
   };
 }
 
-// No date dimension, so a member counts once, as an import counts them.
+// No date dimension, so each member counts once, as in an import.
 export function getFactTablePopulationSizeConfig(
   population: SizedPopulation,
   unit: string,
@@ -93,7 +93,7 @@ export function readFactTablePopulationSize(
     type: "estimated",
     // A warehouse sums no members to NULL.
     members: total.numerator ?? 0,
-    computedAt: sizeExploration.dateUpdated,
+    computedAt: new Date(sizeExploration.dateUpdated),
   };
 }
 
@@ -104,6 +104,6 @@ export function readExperimentPopulationSize(
   return {
     type: "estimated",
     members: getPopulationMemberCounts(previewExploration).total,
-    computedAt: previewExploration.dateUpdated,
+    computedAt: new Date(previewExploration.dateUpdated),
   };
 }

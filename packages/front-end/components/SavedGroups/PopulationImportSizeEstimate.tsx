@@ -23,8 +23,12 @@ type SizedImport = {
   memberLimit: number;
 };
 
+function formatCount(count: number) {
+  return count.toLocaleString("en-US");
+}
+
 function formatMembers(members: number) {
-  return members.toLocaleString("en-US");
+  return `${formatCount(members)} ${members === 1 ? "member" : "members"}`;
 }
 
 function formatDay(date: Date, timeZone?: "UTC") {
@@ -79,9 +83,9 @@ function useCachedPopulationSize(
   };
 }
 
-/** Reads its size from the cache only: a query runs when Calculate is selected. */
+/** A size query runs only when Calculate is selected. */
 export default function PopulationImportSizeEstimate(sized: SizedImport) {
-  // useExploration keeps its last result after a cache miss, so each size query gets its own mount.
+  // useExploration keeps its last result after a cache miss.
   const sizeQueryKey = JSON.stringify([
     sized.population.id,
     sized.population.steps,
@@ -144,14 +148,14 @@ function EstimatedSize({
   return (
     <>
       <Text size="sm" color="text-low">
-        About {formatMembers(estimate.members)} members. Calculated{" "}
-        {formatDay(new Date(estimate.computedAt))}.
+        About {formatMembers(estimate.members)}. Calculated{" "}
+        {formatDay(estimate.computedAt)}.
       </Text>
       {estimate.members > memberLimit && (
         <Callout status="warning">
           The selected date range includes about{" "}
-          {formatMembers(estimate.members)} members, and an import is limited to{" "}
-          {formatMembers(memberLimit)}. Choose a shorter date range to import
+          {formatMembers(estimate.members)}, and an import is limited to{" "}
+          {formatCount(memberLimit)}. Choose a shorter date range to import
           fewer members.
         </Callout>
       )}
@@ -167,7 +171,6 @@ function SizeNotCalculated({ onCalculate }: { onCalculate: () => void }) {
   );
 }
 
-/** What to show while the chosen dates have no size: the default range's, when it is cached. */
 function SizeInDefaultDateRange({
   population,
   unit,
@@ -191,7 +194,7 @@ function SizeInDefaultDateRange({
   }
   return (
     <Text size="sm" color="text-low">
-      About {formatMembers(estimate.members)} members in the last 30 days.{" "}
+      About {formatMembers(estimate.members)} in the last 30 days.{" "}
       <Link onClick={onCalculate}>Calculate for {chosenDays}</Link>
     </Text>
   );
