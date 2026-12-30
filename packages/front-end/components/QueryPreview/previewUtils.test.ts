@@ -4,11 +4,11 @@ import {
   getPreviewUnitLabel,
 } from "./previewUtils";
 
-it("uses seven complete UTC days, including across month boundaries", () => {
+it("uses seven complete UTC days plus today, including across month boundaries", () => {
   expect(getPreviewDateRange(new Date("2026-10-03T13:15:00Z"))).toEqual({
     predefined: "customDateRange",
     startDate: "2026-09-26",
-    endDate: "2026-10-02",
+    endDate: "2026-10-03",
   });
 });
 

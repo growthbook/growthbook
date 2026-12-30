@@ -317,9 +317,12 @@ describe("getPopulationPreviewConfig", () => {
 });
 
 describe("getPopulationMemberCounts", () => {
-  it("orders daily counts, fills empty days, and totals the full range", () => {
+  afterEach(() => vi.useRealTimers());
+  it("orders daily counts, fills empty days, and averages only complete days", () => {
+    vi.useFakeTimers({ now: new Date("2026-09-04T00:01:00Z") });
     expect(
       getPopulationMemberCounts({
+        dateCreated: new Date("2026-09-03T12:00:00Z"),
         dateStart: "2026-09-01T00:00:00Z",
         dateEnd: "2026-09-03T12:00:00Z",
         result: {
@@ -342,6 +345,7 @@ describe("getPopulationMemberCounts", () => {
         { day: "2026-09-03", value: 12 },
       ],
       total: 20,
+      dailyAverage: 4,
     });
   });
 });

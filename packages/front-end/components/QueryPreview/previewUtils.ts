@@ -7,13 +7,11 @@ export function getPreviewDateRange(
   now = new Date(),
 ): ExplorationConfig["dateRange"] {
   const start = new Date(now);
-  const end = new Date(now);
   start.setUTCDate(start.getUTCDate() - 7);
-  end.setUTCDate(end.getUTCDate() - 1);
   return {
     predefined: "customDateRange",
     startDate: start.toISOString().slice(0, 10),
-    endDate: end.toISOString().slice(0, 10),
+    endDate: now.toISOString().slice(0, 10),
   };
 }
 

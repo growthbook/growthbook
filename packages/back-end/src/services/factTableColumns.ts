@@ -1,6 +1,7 @@
 import chunk from "lodash/chunk";
 import cloneDeep from "lodash/cloneDeep";
 import {
+  SAFE_JSON_FIELD_PATH,
   canInlineFilterColumn,
   getFactTableTimestampColumn,
 } from "shared/experiments";
@@ -11,9 +12,12 @@ import {
   DEFAULT_TOP_VALUES_LOOKBACK_UNIT,
 } from "shared/constants";
 import {
+  MANAGED_WAREHOUSE_EVENTS_SAMPLE_SIZE,
   isManagedWarehouse,
+  isManagedWarehouseEventsFactTable,
   limitTopValuesLookbackDays,
   ManagedWarehouseOutOfMemoryError,
+  sampleManagedWarehouseEventsSql,
   withManagedWarehouseColumnPresets,
 } from "shared/util";
 import { OrganizationSettings } from "shared/types/organization";
@@ -45,8 +49,6 @@ import { logger } from "back-end/src/util/logger";
 export const MAX_COLUMNS_WITH_TOP_VALUES = 50;
 export const MAX_TOP_VALUE_LENGTH = 100;
 export const MAX_PRIMARY_TOP_VALUES = 500;
-const SAFE_JSON_FIELD_PATH =
-  /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$/;
 export const TOP_VALUES_CHUNK_SIZE = 25;
 
 type TopValuesLookbackUnit = NonNullable<
@@ -273,6 +275,10 @@ export async function runColumnDetectionQuery(
 
   const timestampColumn = getFactTableTimestampColumn(factTable);
 
+  const samplesEvents = isManagedWarehouseEventsFactTable(
+    datasource.type,
+    factTable.id,
+  );
   const testDays =
     context.org.settings?.testQueryDays ?? DEFAULT_TEST_QUERY_DAYS;
   // JSON fields can only be detected from rows, so rare events get the full window
@@ -285,12 +291,14 @@ export async function runColumnDetectionQuery(
   let result: TestQueryResult = { results: [], duration: 0 };
   for (const lookbackDays of lookbacks) {
     const sql = integration.getTestQuery({
-      query: factTable.sql,
+      query: samplesEvents
+        ? sampleManagedWarehouseEventsSql(factTable.sql)
+        : factTable.sql,
       templateVariables: {
         eventName: factTable.eventName,
       },
       testDays: lookbackDays,
-      limit: 20,
+      limit: samplesEvents ? MANAGED_WAREHOUSE_EVENTS_SAMPLE_SIZE : 200,
       timestampColumn,
     });
 

@@ -34,7 +34,12 @@ export function RowFilterFields({
     isSqlExpr: boolean;
   }) => ReactNode;
 }) {
-  const columnOptions = getRowFilterColumnOptions(columnSource, filter);
+  const [typedText, setTypedText] = useState("");
+  const columnOptions = getRowFilterColumnOptions(
+    columnSource,
+    filter,
+    typedText,
+  );
   const firstSelectOptions = getRowFilterSelectOptions({
     columnOptions,
     savedFilters: columnSource.savedFilters,
@@ -69,6 +74,7 @@ export function RowFilterFields({
         )
       }
       options={firstSelectOptions}
+      onInputChange={setTypedText}
       autoFocus={autoFocus}
       sort={false}
       placeholder="Filter by..."

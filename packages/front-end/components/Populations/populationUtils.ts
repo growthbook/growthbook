@@ -1,3 +1,5 @@
+import meanBy from "lodash/meanBy";
+import sumBy from "lodash/sumBy";
 import type {
   ApiPopulation,
   SavedExperimentExposurePopulationStep,
@@ -14,7 +16,10 @@ import {
 } from "shared/populations";
 import { DELETED_PHASE } from "shared/experiments";
 import { getRowFilterDescription } from "@/components/FactTables/rowFilterUtils";
-import { getDailyBuckets } from "@/components/QueryPreview/activityChart";
+import {
+  getDailyBuckets,
+  wasDayComplete,
+} from "@/components/QueryPreview/activityChart";
 
 export type PopulationStepDescriptionSegment =
   | string
@@ -170,7 +175,7 @@ export function getPopulationPreviewConfig(
 export function getPopulationMemberCounts(
   exploration: Pick<
     ProductAnalyticsExploration,
-    "dateStart" | "dateEnd" | "result"
+    "dateCreated" | "dateStart" | "dateEnd" | "result"
   >,
 ) {
   const byDay = new Map(
@@ -183,9 +188,13 @@ export function getPopulationMemberCounts(
     day,
     value: byDay.get(day) ?? 0,
   }));
+  const completeDays = dailyValues.filter(({ day }) =>
+    wasDayComplete(day, exploration.dateCreated),
+  );
   return {
     dailyValues,
-    total: dailyValues.reduce((sum, { value }) => sum + value, 0),
+    total: sumBy(dailyValues, "value"),
+    dailyAverage: completeDays.length ? meanBy(completeDays, "value") : null,
   };
 }
 

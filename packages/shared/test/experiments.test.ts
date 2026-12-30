@@ -4,6 +4,7 @@ import {
   FactMetricInterface,
   ColumnInterface,
   FactFilterInterface,
+  RowFilter,
 } from "shared/types/fact-table";
 import { IndexedPValue } from "shared/types/stats";
 import { MetricGroupInterface } from "shared/types/metric-groups";
@@ -683,21 +684,25 @@ describe("Experiments", () => {
             }
           }
         });
-        it("can detect column types for JSON fields", () => {
-          expect(
-            getRowFilterSQL({
-              factTable,
-              rowFilter: {
-                column: `${jsonColumn.column}.bool`,
-                operator: "=",
-                values: ["true"],
-              },
-              escapeStringLiteral,
-              jsonExtract,
-              evalBoolean,
-              stringMatch,
-            }),
-          ).toStrictEqual(`(${jsonColumn.column}:'bool' IS TRUE)`);
+        it("compares boolean JSON fields as text", () => {
+          const filters: [RowFilter, string][] = [
+            [{ operator: "is_true" }, "true"],
+            [{ operator: "is_false" }, "false"],
+            [{ operator: "=", values: ["true"] }, "true"],
+            [{ operator: "=", values: ["false"] }, "false"],
+          ];
+          for (const [filter, text] of filters) {
+            expect(
+              getRowFilterSQL({
+                factTable,
+                rowFilter: { ...filter, column: `${jsonColumn.column}.bool` },
+                escapeStringLiteral,
+                jsonExtract,
+                evalBoolean,
+                stringMatch,
+              }),
+            ).toStrictEqual(`(${jsonColumn.column}:'bool' = '${text}')`);
+          }
         });
         it("handles direct operators for strings", () => {
           const operators = [">", "<", ">=", "<=", "!=", "="] as const;

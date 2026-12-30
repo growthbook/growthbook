@@ -53,7 +53,7 @@ export default function MetricPreviewChart({
     return (
       <PreviewEmptyState
         title="No data"
-        description="Nothing matched this metric in the last 7 complete days"
+        description="Nothing matched this metric in the last 7 days"
         placeholder={false}
       />
     );
@@ -66,7 +66,11 @@ export default function MetricPreviewChart({
   if (!metric) return null;
 
   const parts = getMetricPreviewPartLabels(metric.metricType);
-  const summary = getMetricPreviewSummary(rows, metric);
+  const summary = getMetricPreviewSummary(
+    rows,
+    metric,
+    exploration.dateCreated,
+  );
   const renderOpts = getExplorationRenderOpts(
     submittedExploreState,
     getFactMetricById,
@@ -88,64 +92,71 @@ export default function MetricPreviewChart({
 
   return (
     <Flex direction="column" minWidth="0" width="100%">
-      <Box pb="2" minWidth="0">
+      {!summary ? (
         <Text as="div" color="text-mid">
-          {summary?.label}
-          {summary?.date && (
-            <>
-              {" · "}
-              <Tooltip content={datetime(summary.date)}>
-                <span>{ago(summary.date)}</span>
-              </Tooltip>
-            </>
-          )}
+          No complete days yet
         </Text>
-        <PreviewHeadline
-          value={
-            (summary?.value ?? null) === null
-              ? "—"
-              : formatPreviewHeadline(summary?.value ?? 0)
-          }
-          title={summary?.value?.toLocaleString()}
-        >
-          <InfoTip
-            content={
-              <Box>
-                <Text as="div" size="sm">
-                  {summary?.label}
-                </Text>
-                {parts && (
-                  <Text as="div" size="sm">
-                    {parts.numerator} / {parts.denominatorTotal}
-                  </Text>
-                )}
-                {metric.metricType === "proportion" && (
-                  <Text as="div" size="sm">
-                    Units matching the metric’s conditions each day, not an
-                    experiment conversion rate. A unit may appear on multiple
-                    days.
-                  </Text>
-                )}
-              </Box>
-            }
-          />
-        </PreviewHeadline>
-        {parts && summary && summary.denominator !== null && (
+      ) : (
+        <Box pb="2" minWidth="0">
           <Text as="div" color="text-mid">
-            ={" "}
-            {summary.numerator.toLocaleString(undefined, {
-              maximumFractionDigits: 2,
-            })}{" "}
-            /{" "}
-            {summary.denominator.toLocaleString(undefined, {
-              maximumFractionDigits: 2,
-            })}
+            {summary.label}
+            {summary.date && (
+              <>
+                {" · "}
+                <Tooltip content={datetime(summary.date)}>
+                  <span>{ago(summary.date)}</span>
+                </Tooltip>
+              </>
+            )}
           </Text>
-        )}
-      </Box>
+          <PreviewHeadline
+            value={
+              summary.value === null
+                ? "—"
+                : formatPreviewHeadline(summary.value)
+            }
+            title={summary.value?.toLocaleString()}
+          >
+            <InfoTip
+              content={
+                <Box>
+                  <Text as="div" size="sm">
+                    {summary.label}
+                  </Text>
+                  {parts && (
+                    <Text as="div" size="sm">
+                      {parts.numerator} / {parts.denominatorTotal}
+                    </Text>
+                  )}
+                  {metric.metricType === "proportion" && (
+                    <Text as="div" size="sm">
+                      Units matching the metric’s conditions each day, not an
+                      experiment conversion rate. A unit may appear on multiple
+                      days.
+                    </Text>
+                  )}
+                </Box>
+              }
+            />
+          </PreviewHeadline>
+          {parts && summary.denominator !== null && (
+            <Text as="div" color="text-mid">
+              ={" "}
+              {summary.numerator.toLocaleString(undefined, {
+                maximumFractionDigits: 2,
+              })}{" "}
+              /{" "}
+              {summary.denominator.toLocaleString(undefined, {
+                maximumFractionDigits: 2,
+              })}
+            </Text>
+          )}
+        </Box>
+      )}
       <DailyBarChart
         height={CHART_HEIGHT_PX}
         dailyValues={days.map((day) => ({ day, value: dailyValue(day) }))}
+        ranAt={exploration.dateCreated}
         seriesName={metric.name}
         tooltipLines={(day, value) => {
           const cell = cellsByDay.get(day);

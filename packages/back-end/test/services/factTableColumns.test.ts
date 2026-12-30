@@ -588,6 +588,28 @@ describe("runColumnDetectionQuery", () => {
     expect(other.disableTopValues).toBeUndefined();
   });
 
+  it("samples every event only for the managed warehouse events table", async () => {
+    const result = { columns: [], results: [], duration: 1 };
+    const sampleParams = async (managedWarehouse: boolean) => {
+      await refreshColumns({
+        column: makeCol("country"),
+        result,
+        managedWarehouse,
+      });
+      const integration = getSourceIntegrationObjectMock.mock.results.at(-1);
+      return integration?.value.getTestQuery.mock.calls[0][0];
+    };
+
+    expect(await sampleParams(true)).toMatchObject({
+      query: expect.stringContaining("LIMIT 5 BY event_name"),
+      limit: 1000,
+    });
+    expect(await sampleParams(false)).toMatchObject({
+      query: "SELECT * FROM fact_table",
+      limit: 200,
+    });
+  });
+
   it("backfills a missing warehouse datatype from query metadata", async () => {
     const columns = await refreshColumns({
       column: makeCol("payload", {

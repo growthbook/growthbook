@@ -1,7 +1,11 @@
 import EChartsReact from "echarts-for-react";
 import { date } from "shared/dates";
 import { useAppearanceUITheme } from "@/services/AppearanceUIThemeProvider";
-import { formatUtcWeekday } from "@/components/QueryPreview/activityChart";
+import {
+  formatUtcWeekday,
+  isUtcToday,
+  wasDayComplete,
+} from "@/components/QueryPreview/activityChart";
 import {
   cssColorToHex,
   getChartThemeColors,
@@ -10,12 +14,14 @@ import {
 // One bar per UTC day, shared by the metric and population previews.
 export default function DailyBarChart({
   dailyValues,
+  ranAt,
   seriesName,
   integerYAxis = false,
   tooltipLines,
   height,
 }: {
   dailyValues: { day: string; value: number }[];
+  ranAt: Date | string;
   seriesName: string;
   /** Show a y-axis with whole-number ticks; hidden by default. */
   integerYAxis?: boolean;
@@ -27,6 +33,12 @@ export default function DailyBarChart({
   const { theme } = useAppearanceUITheme();
   const { textColor, tooltipBackgroundColor } = getChartThemeColors(theme);
   const axisLabelColor = cssColorToHex("var(--gray-10)");
+  const barColor = cssColorToHex("var(--violet-9)");
+  const partialDayBarStyle = {
+    color: cssColorToHex("var(--violet-5)"),
+    borderColor: barColor,
+    borderWidth: 1,
+  };
 
   return (
     <EChartsReact
@@ -57,7 +69,9 @@ export default function DailyBarChart({
               `${seriesName}: ${value.toLocaleString()}`,
             ];
             return [
-              `<strong>${date(new Date(`${day}T00:00:00Z`), "UTC")}</strong>`,
+              `<strong>${date(new Date(`${day}T00:00:00Z`), "UTC")}${
+                wasDayComplete(day, ranAt) ? "" : " (UTC), so far"
+              }</strong>`,
               ...lines,
             ].join("<br/>");
           },
@@ -70,7 +84,9 @@ export default function DailyBarChart({
           splitLine: { show: false },
           axisLabel: {
             color: axisLabelColor,
-            formatter: (day: string) => formatUtcWeekday(day, "short"),
+            showMaxLabel: true,
+            formatter: (day: string) =>
+              isUtcToday(day) ? "Today" : formatUtcWeekday(day, "short"),
           },
         },
         yAxis: integerYAxis
@@ -88,9 +104,13 @@ export default function DailyBarChart({
             name: seriesName,
             type: "bar",
             barCategoryGap: "15%",
-            data: dailyValues.map(({ value }) => value),
+            data: dailyValues.map(({ day, value }) =>
+              wasDayComplete(day, ranAt)
+                ? value
+                : { value, itemStyle: partialDayBarStyle },
+            ),
             itemStyle: {
-              color: cssColorToHex("var(--violet-9)"),
+              color: barColor,
               borderRadius: [2, 2, 0, 0],
             },
           },

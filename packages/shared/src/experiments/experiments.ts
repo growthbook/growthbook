@@ -404,6 +404,21 @@ export function expandVirtualColumnsInSql(
   );
 }
 
+export const SAFE_JSON_FIELD_PATH =
+  /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$/;
+
+function getJsonFieldRef(
+  column: string,
+  factTable: Pick<FactTableInterface, "columns">,
+): { jsonColumn: ColumnInterface; path: string } | null {
+  const [base, ...path] = column.split(".");
+  if (!path.length) return null;
+  const jsonColumn = factTable.columns.find((c) => c.column === base);
+  return jsonColumn?.datatype === "json"
+    ? { jsonColumn, path: path.join(".") }
+    : null;
+}
+
 export class InvalidColumnReferenceError extends Error {}
 
 export function getColumnExpression(
@@ -430,32 +445,28 @@ export function getColumnExpression(
     )})`;
   }
 
-  const parts = column.split(".");
-  if (parts.length > 1) {
-    const col = factTable.columns.find((c) => c.column === parts[0]);
-    if (col?.datatype === "json") {
-      const path = parts.slice(1).join(".");
-      // Metric queries compile Handlebars after SQL literal escaping.
-      if (path.includes("{{")) {
-        throw new InvalidColumnReferenceError(
-          "JSON field names cannot contain template expressions",
-        );
-      }
-
-      const field = col.jsonFields?.[path];
-      const isNumeric = field?.datatype === "number";
-
-      return jsonExtract(
-        alias ? `${alias}.${parts[0]}` : parts[0],
-        path,
-        isNumeric,
+  const jsonField = getJsonFieldRef(column, factTable);
+  if (jsonField) {
+    const { jsonColumn, path } = jsonField;
+    // Metric queries compile Handlebars after SQL literal escaping.
+    if (path.includes("{{")) {
+      throw new InvalidColumnReferenceError(
+        "JSON field names cannot contain template expressions",
       );
     }
+    return jsonExtract(
+      alias ? `${alias}.${jsonColumn.column}` : jsonColumn.column,
+      path,
+      jsonColumn.jsonFields?.[path]?.datatype === "number",
+    );
+  }
 
-    // A saved JSON path can outlive its column's JSON type.
-    if (!parts.every((part) => /^[A-Za-z_][A-Za-z0-9_$]*$/.test(part))) {
-      throw new InvalidColumnReferenceError("Invalid dotted column reference");
-    }
+  // A saved JSON path can outlive its column's JSON type.
+  if (
+    column.includes(".") &&
+    !column.split(".").every((part) => /^[A-Za-z_][A-Za-z0-9_$]*$/.test(part))
+  ) {
+    throw new InvalidColumnReferenceError("Invalid dotted column reference");
   }
 
   return alias ? `${alias}.${column}` : column;
@@ -756,11 +767,12 @@ export function getRowFilterSQL({
   if (operator === "not_null") {
     return `(${columnExpr} IS NOT NULL)`;
   }
-  if (operator === "is_true") {
-    return `(${evalBoolean(columnExpr, true)})`;
-  }
-  if (operator === "is_false") {
-    return `(${evalBoolean(columnExpr, false)})`;
+  if (operator === "is_true" || operator === "is_false") {
+    const value = operator === "is_true";
+    // Every dialect extracts JSON booleans as text
+    return getJsonFieldRef(rowFilter.column, factTable)
+      ? `(${columnExpr} = '${value}')`
+      : `(${evalBoolean(columnExpr, value)})`;
   }
 
   if (!rowFilter.values?.length) {
