@@ -16,6 +16,7 @@ import {
 } from "shared/enterprise";
 import { isEqual } from "lodash";
 import { ComparisonMode, ExplorationConfig } from "shared/validators";
+import { PRODUCT_ANALYTICS_RESULT_RETENTION_DAYS } from "shared/constants";
 import { isManagedWarehousePendingQueryError } from "shared/util";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { isTableChartType } from "@/enterprise/components/ProductAnalytics/util";
@@ -31,6 +32,8 @@ import Button from "@/ui/Button";
 import { BLOCK_TYPE_INFO } from "@/enterprise/components/Dashboards/DashboardEditor/dashboardBlockTypes";
 import { TileResult, useTileResult } from "./useTileResult";
 import { BlockProps } from ".";
+
+const RESULTS_REMOVED_MESSAGE = `Results are removed after ${PRODUCT_ANALYTICS_RESULT_RETENTION_DAYS} days.`;
 
 type ExplorationBlockInterface = Extract<
   DashboardBlockInterface,
@@ -116,6 +119,9 @@ export default function ProductAnalyticsExplorerBlock({
     readCache: selfUpdate,
   });
 
+  const expired = state.status === "miss" && state.expired;
+  const emptyMessage = expired ? RESULTS_REMOVED_MESSAGE : "No results yet.";
+
   const needsRun = (message: string) => (
     <TilePrompt status={datasource ? "info" : "warning"}>
       {message}{" "}
@@ -180,7 +186,12 @@ export default function ProductAnalyticsExplorerBlock({
           result={state.status === "ready" ? state.result : null}
           emptyState={
             selfUpdate ? (
-              needsRun("No results yet.")
+              needsRun(emptyMessage)
+            ) : expired ? (
+              <TilePrompt>
+                {RESULTS_REMOVED_MESSAGE} Click <strong>Update</strong> to run
+                this block again.
+              </TilePrompt>
             ) : (
               <TilePrompt>
                 Click <strong>Update</strong> to generate the necessary data.
@@ -264,8 +275,8 @@ function TileBody({
   // computeExplorationComparisonPayload (densified rows + trends). Recreate
   // that payload here with the same shared helper so the dashboard matches the
   // Explorer: empty previous periods get a row per bucket instead of
-  // triggering the "no data, nothing to compare" message, and big-number /
-  // table trends are computed identically.
+  // triggering the "no data, nothing to compare" message, and table trends are
+  // computed identically.
   const comparisonPayload = useMemo(() => {
     if (
       !compareEnabled ||
@@ -340,7 +351,6 @@ function TileBody({
           compareEnabled={compareEnabled}
           submittedPreviousTimeFrame={submittedPreviousTimeFrame}
           submittedComparisonMode={compareEnabled ? comparisonMode : null}
-          serverBigNumberTrends={comparisonPayload?.bigNumberTrends ?? null}
           error={error}
           loading={false}
           submittedExploreState={submittedConfig ?? exploration.config}

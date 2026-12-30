@@ -51,13 +51,13 @@ import {
 } from "back-end/src/util/errors";
 import {
   assertCanChangeSdkWebhooks,
-  assertNoLockingScheduledDraft,
   sdkConnectionReviewRules,
   isSdkConnectionGated,
 } from "back-end/src/services/sdkConnectionApprovals";
 import {
   createOrUpdateRevision,
   applyPatchToSnapshot,
+  assertNoLockingScheduledDraft,
   ensureLiveRevisionExists,
 } from "back-end/src/revisions/util";
 import { getAdapter } from "back-end/src/revisions";
@@ -480,7 +480,10 @@ export const putSDKConnection = async (
   // Another draft's "lock other drafts" schedule blocks this landing unless the
   // caller can bypass.
   if (wantsMerge && !canBypass) {
-    await assertNoLockingScheduledDraft(context, connection.id);
+    await assertNoLockingScheduledDraft(context, {
+      type: "sdk-connection",
+      id: connection.id,
+    });
   }
 
   const entityWithWebhooks = { ...connection, _webhooks: liveWebhooks };

@@ -64,7 +64,8 @@ export function getSeededCustomFieldDefaultValue(
 }
 
 /**
- * Drops values for fields that no longer apply. When enabled, seeds defaults
+ * Drops values for fields that no longer apply, unless keepUnavailableValues
+ * is set. When seedMissingValues is set, seeds defaults
  * for fields with no entry. A present-but-empty value counts as set —
  * re-seeding it would make a field with a default impossible to clear.
  */
@@ -72,9 +73,12 @@ export function reconcileCustomFieldValues(
   availableFields: CustomField[] | undefined,
   currentValues: Record<string, unknown> | string | null | undefined,
   seedMissingValues = true,
+  keepUnavailableValues = false,
 ): Record<string, string> {
   const normalized = normalizeCustomFieldValues(currentValues);
-  const reconciled: Record<string, string> = {};
+  const reconciled: Record<string, string> = keepUnavailableValues
+    ? { ...normalized }
+    : {};
   if (!availableFields) return reconciled;
 
   for (const v of availableFields) {

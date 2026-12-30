@@ -6,6 +6,7 @@ import { Flex, Box } from "@radix-ui/themes";
 import track from "@/services/track";
 import Text from "@/ui/Text";
 import { getApiHost } from "@/services/env";
+import { readAuthJson } from "@/services/readAuthJson";
 import Field from "@/components/Forms/Field";
 import Button, { WhiteButton } from "@/ui/Button";
 import Heading from "@/ui/Heading";
@@ -37,7 +38,7 @@ function getSubmitLabel(state: WelcomeState): string | null {
     case "register":
       return "Create Account";
     case "forgot":
-      return "Look up";
+      return "Send reset link";
     case "firsttime":
       return "Sign up";
     case "forgotSuccess":
@@ -107,7 +108,7 @@ export default function Welcome({
             token: string;
             message?: string;
             projectId?: string;
-          } = await res.json();
+          } = await readAuthJson(res);
           if (json.status > 200) {
             throw new Error(
               json.message || "An error occurred. Please try again.",
@@ -297,10 +298,15 @@ export default function Welcome({
           {state === "forgotSuccess" && (
             <div>
               <h3 className="h2">Forgot Password</h3>
-              <Callout status="success" mb="3">
-                Password reset link sent to <strong>{email}</strong>.
+              <Callout status="info" mb="3">
+                If an account exists for <strong>{email}</strong>, a password
+                reset link has been sent to it.
               </Callout>
-              <p>Click the link in the email to reset your password.</p>
+              <p>
+                Click the link in the email to reset your password. If it
+                doesn&apos;t arrive within a few minutes, check your spam
+                folder.
+              </p>
               <p>
                 Sent to the wrong email or need to resend?{" "}
                 <a

@@ -134,6 +134,25 @@ describe("applyIncrementalSuppression", () => {
     ).resolves.toEqual({ errorSuppressed: true, warnings: [] });
   });
 
+  it.each([
+    { proposed: true, prior: true },
+    { proposed: true, prior: false },
+    { proposed: false, prior: true },
+  ])("never suppresses a sandbox failure: %o", async ({ proposed, prior }) => {
+    const error = "Custom hook: sandbox is overloaded, please try again";
+    mockRunInSandbox.mockResolvedValueOnce(
+      fail(error, [], { sandboxFailure: prior }),
+    );
+
+    await expect(
+      applyIncrementalSuppression(
+        "code",
+        fail(error, [], { sandboxFailure: proposed }),
+        { feature: {} },
+      ),
+    ).resolves.toEqual({ errorSuppressed: false, warnings: [] });
+  });
+
   it("does not suppress an error that the prior state did not produce", async () => {
     mockRunInSandbox.mockResolvedValueOnce(fail("different"));
 

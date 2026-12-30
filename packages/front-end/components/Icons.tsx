@@ -829,3 +829,86 @@ export function AreaChartIcon() {
     </svg>
   );
 }
+
+// Where an item sits, or would sit, in a list: at an end, between two others,
+// or right next to one.
+export type Position = "first" | "last" | "between" | "before" | "after";
+
+const POSITION_LIGHT = "var(--gray-a7)";
+const POSITION_DARK = "var(--gray-11)";
+
+function PositionNextToOne() {
+  return (
+    <>
+      <rect y="1" width="9" height="5" rx="1" fill={POSITION_LIGHT} />
+      <rect y="9" width="9" height="6" rx="1.5" fill={POSITION_DARK} />
+      <path
+        d="M11.25 2.5C15.75 5.5 15.75 10 11.25 13.5M11.25 9.75v3.75H15"
+        fill="none"
+        stroke={POSITION_DARK}
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </>
+  );
+}
+
+function PositionInStack({ between }: { between: boolean }) {
+  return (
+    <>
+      <rect width="11" height="4" rx="1" fill={POSITION_LIGHT} />
+      <rect
+        y={between ? 12 : 5.25}
+        width="11"
+        height="4"
+        rx="1"
+        fill={POSITION_LIGHT}
+      />
+      <rect
+        x="4"
+        y={between ? 4.5 : 9}
+        width="12"
+        height="7"
+        rx="1.5"
+        fill={POSITION_DARK}
+      />
+    </>
+  );
+}
+
+export function GBPosition({
+  position,
+  horizontal = false,
+  dimmed = false,
+  className = "",
+}: {
+  position: Position;
+  // The list runs left to right.
+  horizontal?: boolean;
+  dimmed?: boolean;
+  className?: string;
+}): React.ReactElement {
+  const flipped = position === "first" || position === "before";
+  const turn = horizontal ? "rotate(-90 8 8)" : "";
+  const flip = flipped ? "matrix(1 0 0 -1 0 16)" : "";
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden
+      className={className}
+      opacity={dimmed ? 0.5 : undefined}
+    >
+      <g transform={`${turn} ${flip}`}>
+        {position === "before" || position === "after" ? (
+          <PositionNextToOne />
+        ) : (
+          <PositionInStack between={position === "between"} />
+        )}
+      </g>
+    </svg>
+  );
+}

@@ -22,9 +22,7 @@ import ExperimentCarouselModal from "@/components/Experiment/ExperimentCarouselM
 import useOrgSettings from "@/hooks/useOrgSettings";
 import Metadata from "@/ui/Metadata";
 import VariationLabel from "@/ui/VariationLabel";
-import QuickEditButton, {
-  revealsQuickEdit,
-} from "@/components/Experiment/TabbedPage/QuickEditButton";
+import QuickEditButton, { revealsQuickEdit } from "@/components/QuickEdit";
 import styles from "./VariationsTable.module.scss";
 
 // A small marker, so an empty variation doesn't reserve screenshot-sized space.

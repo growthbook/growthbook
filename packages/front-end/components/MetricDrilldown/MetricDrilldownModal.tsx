@@ -5,6 +5,7 @@ import {
   getMetricLink,
   ExperimentMetricDefinition,
   ExperimentSortBy,
+  getEffectivePrecomputedSqlDimensionIds,
   isDimensionPrecomputed,
   isFactFunnelMetric,
 } from "shared/experiments";
@@ -19,7 +20,11 @@ import {
   LookbackOverride,
   MetricOverride,
 } from "shared/types/experiment";
-import { ExperimentSnapshotInterface } from "shared/types/experiment-snapshot";
+import {
+  ExperimentSnapshotAnalysis,
+  ExperimentSnapshotInterface,
+} from "shared/types/experiment-snapshot";
+import { getSnapshotAnalysis } from "shared/util";
 import {
   ExperimentReportResultDimension,
   ExperimentReportVariation,
@@ -28,15 +33,18 @@ import {
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import {
   ExperimentTableRow,
+  getFindingsAnalysis,
+  getFindingsSnapshot,
   getHonoredPrecomputedUnitDimensionIds,
 } from "@/services/experiments";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/ui/Tabs";
+import useDimensionFindings from "@/hooks/useDimensionFindings";
+import { useResultsRedesign } from "@/components/Experiment/ResultsRedesign";
+import MetricDrilldownFindings from "@/components/MetricDrilldown/MetricDrilldownFindings";
+import { ResolvedDimensionFindings } from "@/types/dimension-findings";
 import { OfficialBadge } from "@/components/Metrics/MetricName";
 import Link from "@/ui/Link";
-import {
-  revealedByQuickEdit,
-  revealsQuickEdit,
-} from "@/components/Experiment/TabbedPage/QuickEditButton";
+import { revealedByQuickEdit, revealsQuickEdit } from "@/components/QuickEdit";
 import { useBodyScrollLock } from "@/hooks/useBodyScrollLock";
 import PaidFeatureBadge from "@/components/GetStarted/PaidFeatureBadge";
 import { useAuth } from "@/services/auth";
@@ -116,6 +124,9 @@ interface MetricDrilldownModalProps {
   // Dimension info
   dimensionInfo?: DrilldownDimensionInfo;
 
+  resultsFrom?: "findings";
+  findingsDimensionId?: string;
+
   // When true, timeseries is unavailable and a message is shown instead
   isReportContext?: boolean;
 
@@ -170,10 +181,24 @@ interface MetricDrilldownContentProps {
   initialSliceSearchTerm?: string;
   initialTab?: MetricDrilldownTab;
   dimensionInfo?: DrilldownDimensionInfo;
+  resultsFrom?: "findings";
+  findingsDimensionId?: string;
   isReportContext: boolean;
+  findings?: ResolvedDimensionFindings | null;
+  findingsEnabled?: boolean;
+  findingsLoading?: boolean;
+  findingsError?: Error;
+  snapshot?: ExperimentSnapshotInterface;
+  analysis?: ExperimentSnapshotAnalysis;
 }
 
 const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
+  findings,
+  findingsEnabled,
+  findingsLoading,
+  findingsError,
+  snapshot: findingsSnapshot,
+  analysis: findingsAnalysis,
   row,
   metric,
   initialResults,
@@ -208,21 +233,61 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
   initialSliceSearchTerm,
   initialTab,
   dimensionInfo,
+  resultsFrom,
+  findingsDimensionId,
   isReportContext,
 }) => {
   const { isAuthenticated } = useAuth();
-  const { hasCommercialFeature } = useUser();
-  const { getDatasourceById } = useDefinitions();
-  const { analysis, experiment } = useSnapshot();
+  const { hasCommercialFeature, settings: orgSettings } = useUser();
+  const { getDatasourceById, dimensions } = useDefinitions();
+  const {
+    analysis,
+    analysisSettings,
+    snapshot: localSnapshot,
+    experiment,
+  } = useSnapshot();
+  const experimentDatasource = experiment?.datasource
+    ? getDatasourceById(experiment.datasource)
+    : undefined;
 
   const liveResults = useMemo(() => {
-    if (!dimensionInfo) {
+    if (resultsFrom === "findings" && findingsSnapshot) {
+      // An analysis added by a change made inside the modal lands only in the
+      // local copy, so that is the one to read when it holds the same snapshot.
+      const source =
+        localSnapshot?.id === findingsSnapshot.id
+          ? localSnapshot
+          : findingsSnapshot;
+      const dimensionless = analysisSettings
+        ? getSnapshotAnalysis(source, {
+            ...analysisSettings,
+            dimensions: [],
+          })
+        : null;
+      const fallback =
+        findingsAnalysis?.settings?.baselineVariationIndex ===
+          analysisSettings?.baselineVariationIndex &&
+        findingsAnalysis?.settings?.differenceType ===
+          analysisSettings?.differenceType
+          ? findingsAnalysis
+          : undefined;
+      return (dimensionless ?? fallback)?.results?.[0];
+    }
+    if (!dimensionInfo || resultsFrom === "findings") {
       return analysis?.results?.[0];
     }
     return analysis?.results?.find(
       (result) => result.name === dimensionInfo.rawValue,
     );
-  }, [analysis?.results, dimensionInfo]);
+  }, [
+    analysis?.results,
+    localSnapshot,
+    findingsSnapshot,
+    findingsAnalysis,
+    analysisSettings,
+    dimensionInfo,
+    resultsFrom,
+  ]);
 
   // Re-resolve the selected slice on every render against the latest
   // analysis results. If the slice disappears after a refresh, keep showing
@@ -271,10 +336,15 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
     isDimensionPrecomputed(
       dimensionInfo.id,
       getHonoredPrecomputedUnitDimensionIds(
-        experiment?.precomputedUnitDimensionIds,
-        experiment?.datasource
-          ? getDatasourceById(experiment.datasource)
-          : undefined,
+        experiment
+          ? getEffectivePrecomputedSqlDimensionIds(
+              experiment,
+              experimentDatasource,
+              dimensions,
+              orgSettings,
+            )
+          : [],
+        experimentDatasource,
         hasCommercialFeature("pipeline-mode"),
       ),
     );
@@ -370,7 +440,7 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
             isReportContext
               ? "Time series data is not available for custom reports."
               : !hasDimensionTimeSeries
-                ? "Configure 'Always computed unit-dimensions' in Analysis Settings to generate time series for this dimension."
+                ? "Configure 'Pre-computed SQL Dimensions' in Analysis Settings to generate time series for this dimension."
                 : undefined
           }
           dimensionInfo={dimensionInfo}
@@ -405,6 +475,43 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
               variations={variations}
             />
           </Box>
+        </TabsContent>
+      )}
+      {findingsSnapshot && findingsAnalysis && (
+        <TabsContent value="findings">
+          <MetricDrilldownFindings
+            metric={metric}
+            experimentId={experimentId}
+            findings={findings ?? null}
+            enabled={!!findingsEnabled}
+            isLoading={!!findingsLoading}
+            loadError={findingsError}
+            snapshot={findingsSnapshot}
+            analysis={findingsAnalysis}
+            overallResult={findingsAnalysis.results?.[0]}
+            variations={variations}
+            variationFilter={localVariationFilter}
+            setVariationFilter={setLocalVariationFilter}
+            baselineRow={localBaselineRow}
+            goalMetrics={goalMetrics}
+            secondaryMetrics={secondaryMetrics}
+            guardrailMetrics={guardrailMetrics}
+            metricOverrides={metricOverrides}
+            settingsForSnapshotMetrics={settingsForSnapshotMetrics}
+            significanceThresholds={significanceThresholds}
+            statsEngine={statsEngine}
+            pValueCorrection={pValueCorrection}
+            sequentialTestingEnabled={sequentialTestingEnabled}
+            differenceType={localDifferenceType}
+            status={experimentStatus}
+            phase={phase}
+            isLatestPhase={isLatestPhase}
+            startDate={startDate}
+            endDate={endDate}
+            reportDate={reportDate}
+            isTabActive
+            findingsDimensionId={findingsDimensionId}
+          />
         </TabsContent>
       )}
       <TabsContent value="slices">
@@ -509,6 +616,8 @@ const MetricDrilldownModal = ({
   initialSliceSearchTerm,
   // Dimension info
   dimensionInfo,
+  resultsFrom,
+  findingsDimensionId,
   // Report context
   isReportContext: isReportContextProp,
   // Snapshot for report context (no parent SnapshotProvider)
@@ -527,6 +636,7 @@ const MetricDrilldownModal = ({
   // Get snapshot from global snapshot context, to initialize LocalSnapshotProvider
   const {
     snapshot: parentSnapshot,
+    dimensionless: parentDimensionless,
     experiment,
     phase: contextPhase,
     dimension: contextDimension,
@@ -542,6 +652,33 @@ const MetricDrilldownModal = ({
   const effectivePhase = parentSnapshot ? contextPhase : phase;
 
   const isReportContext = isReportContextProp ?? false;
+  const resultsRedesign = useResultsRedesign();
+
+  const findingsSnapshot = getFindingsSnapshot(
+    parentDimensionless,
+    effectiveSnapshot,
+  );
+  const findingsAnalysis = getFindingsAnalysis(findingsSnapshot) ?? undefined;
+
+  const {
+    hasFeature: findingsEnabled,
+    findings,
+    isLoading: findingsLoading,
+    error: findingsError,
+  } = useDimensionFindings({
+    experimentId: experiment?.id,
+    snapshotId: findingsSnapshot?.id,
+    enabled: resultsRedesign,
+  });
+  const metricFindingCount = (findings?.rows ?? []).filter(
+    (r) => r.metricId === metric.id,
+  ).length;
+  // The panel needs both, and in report context there is no analysis.
+  const showFindingsTab =
+    resultsRedesign &&
+    metricFindingCount > 0 &&
+    !!findingsSnapshot &&
+    !!findingsAnalysis;
 
   // Filters are initialized with parent values but then managed locally
   const [localBaselineRow, setLocalBaselineRow] = useState(baselineRow);
@@ -554,6 +691,12 @@ const MetricDrilldownModal = ({
   const localSortDirection = initialSortDirection ?? null;
 
   const contentProps: MetricDrilldownContentProps = {
+    findings,
+    findingsEnabled,
+    findingsLoading,
+    findingsError,
+    snapshot: findingsSnapshot,
+    analysis: findingsAnalysis,
     row,
     metric,
     initialResults: results,
@@ -588,6 +731,8 @@ const MetricDrilldownModal = ({
     initialSliceSearchTerm,
     initialTab,
     dimensionInfo,
+    resultsFrom,
+    findingsDimensionId,
     isReportContext,
   };
 
@@ -645,7 +790,7 @@ const MetricDrilldownModal = ({
                   display: "block",
                 }}
               >
-                Unit dimension:{" "}
+                Dimension:{" "}
                 <span style={{ color: "var(--color-text-mid)" }}>
                   {dimensionInfo.name}={dimensionInfo.value}
                 </span>
@@ -678,6 +823,14 @@ const MetricDrilldownModal = ({
               )}
               {hasCompoundComponentUnits(metric, results) && (
                 <TabsTrigger value="components">Components</TabsTrigger>
+              )}
+              {showFindingsTab && (
+                <TabsTrigger value="findings">
+                  <Flex align="center" gap="1">
+                    Findings
+                    <Text color="gray">{metricFindingCount}</Text>
+                  </Flex>
+                </TabsTrigger>
               )}
               <TabsTrigger value="slices">
                 <Flex align="center" gap="1">

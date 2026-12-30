@@ -159,6 +159,18 @@ export function insertRuleBefore(
   return [...rules.slice(0, idx), rule, ...rules.slice(idx)];
 }
 
+// Insert directly below the first of these rules still in the list, or at the
+// top when none are.
+export function insertRuleAfter(
+  rules: FeatureRule[],
+  rule: FeatureRule,
+  anchorRuleIds: string[],
+): FeatureRule[] {
+  const anchorId = anchorRuleIds.find((id) => rules.some((r) => r.id === id));
+  const idx = rules.findIndex((r) => r.id === anchorId) + 1;
+  return [...rules.slice(0, idx), rule, ...rules.slice(idx)];
+}
+
 // Remove a rule by its stable id. Removes globally regardless of scope,
 // including pending rules (`environments: []`).
 export function removeRuleById(

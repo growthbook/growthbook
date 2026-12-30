@@ -44,16 +44,16 @@ module.exports = {
   transform: {
     "^.+\\.(ts|tsx|js|mjs)$": "@swc/jest",
   },
-  // uuid@14+ ships ESM-only. Let swc transpile it for the Jest CJS runtime.
-  transformIgnorePatterns: ["node_modules/(?!\\.pnpm/uuid@|uuid/)"],
+  // These ship ESM-only. Let swc transpile them for the Jest CJS runtime.
+  transformIgnorePatterns: [
+    "node_modules/(?!(\\.pnpm/)?(uuid|parse5|css-what|entities)[@/])",
+  ],
   testMatch: ["**/test/**/*.test.(ts|js)"],
   // Pinned rather than left in the OS temp dir so CI can cache it between runs.
   cacheDirectory: "<rootDir>/.jest-cache",
   moduleNameMapper: {
     ...driverStubs,
     "^axios$": "axios/dist/axios.js",
-    "^@typespec/ts-http-runtime/internal/(.*)$":
-      "<rootDir>/../../node_modules/.pnpm/@typespec+ts-http-runtime@0.3.1/node_modules/@typespec/ts-http-runtime/dist/commonjs/$1/internal.js",
   },
   setupFilesAfterEnv: ["<rootDir>/test/jest.setup.ts"],
   globalSetup: "<rootDir>/test/globalSetup.ts",

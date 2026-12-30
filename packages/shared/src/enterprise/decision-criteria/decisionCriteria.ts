@@ -1,4 +1,4 @@
-import { addDays, differenceInHours, differenceInMinutes } from "date-fns";
+import { addMinutes, differenceInHours, differenceInMinutes } from "date-fns";
 import {
   expandMetricGroups,
   getLatestPhaseVariations,
@@ -954,27 +954,47 @@ export function getContextualBanditResultStatus({
   return undefined;
 }
 
+const MINUTES_PER_DURATION_UNIT: Record<
+  SafeRolloutInterface["maxDuration"]["unit"],
+  number
+> = {
+  weeks: 7 * 1440,
+  days: 1440,
+  hours: 60,
+  minutes: 1,
+};
+
+export function maxDurationMinutes({
+  amount,
+  unit,
+}: SafeRolloutInterface["maxDuration"]): number {
+  return amount * MINUTES_PER_DURATION_UNIT[unit];
+}
+
+// Measures from the latest snapshot unless `now` is given.
 export function getSafeRolloutDaysLeft({
   safeRollout,
   snapshotWithResults,
+  now,
 }: {
   safeRollout: SafeRolloutInterface;
   snapshotWithResults?: SafeRolloutSnapshotInterface;
+  now?: Date;
 }) {
-  // Use latest snapshot date and safe rollout start date plus maxDurationDays to determine days left
+  const durationMinutes = maxDurationMinutes(safeRollout.maxDuration);
   const startDate = safeRollout.startedAt
     ? new Date(safeRollout.startedAt)
     : new Date();
-  const endDate = addDays(startDate, safeRollout?.maxDuration?.amount); // TODO: Add unit
-  const latestSnapshotDate = snapshotWithResults?.runStarted
-    ? new Date(snapshotWithResults?.runStarted)
-    : null;
+  const endDate = addMinutes(startDate, durationMinutes);
+  const from =
+    now ??
+    (snapshotWithResults?.runStarted
+      ? new Date(snapshotWithResults.runStarted)
+      : null);
 
-  const daysLeft = latestSnapshotDate
-    ? differenceInMinutes(endDate, latestSnapshotDate) / 1440
-    : safeRollout?.maxDuration?.amount; // TODO: Add unit
-
-  return daysLeft;
+  return from
+    ? differenceInMinutes(endDate, from) / 1440
+    : durationMinutes / 1440;
 }
 
 export function getSafeRolloutResultStatus({

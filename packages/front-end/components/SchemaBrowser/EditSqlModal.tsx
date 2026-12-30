@@ -289,7 +289,8 @@ export default function EditSqlModal({
         </>
       }
       close={close}
-      size="fill"
+      size="max"
+      fillOnPhone
       flushBody
       trackingEventModalType=""
       closeCta="Back"

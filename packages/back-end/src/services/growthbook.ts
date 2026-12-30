@@ -462,6 +462,8 @@ export function getTrustedOrgAttributes(
       : "",
     accountPlan: getEffectiveAccountPlan(org),
     hasLicenseKey: !!org.licenseKey,
+    orgOwnerJobTitle: org.demographicData?.ownerJobTitle,
+    orgOwnerUsageIntents: org.demographicData?.ownerUsageIntents,
   };
 }
 
@@ -520,6 +522,16 @@ export function trackEventForContext<K extends AppEventName>(
   logAppEvent(eventName, properties, {
     ...userContext,
     attributes: { ...userContext.attributes, ...extraAttributes },
+  });
+}
+
+// For background jobs, which have no org or user
+export function trackSystemEvent<K extends AppEventName>(
+  eventName: K,
+  properties: AppEvents[K],
+): void {
+  logAppEvent(eventName, properties, {
+    attributes: { requestSource: "system" },
   });
 }
 

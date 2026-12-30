@@ -8,7 +8,6 @@ import type {
   FactTableValue,
   DataSourceValue,
   SqlValue,
-  PopulationValue,
   ProductAnalyticsValue,
   DatasetType,
   ExplorationDataset,
@@ -29,6 +28,7 @@ import {
   SqlDataset,
   MAX_JOURNEY_STEP_COLUMNS,
   datasetHasValues,
+  isSavedExplorationPopulation,
   omitRenderOnlyFields,
 } from "shared/validators";
 import {
@@ -58,6 +58,7 @@ import {
   getAnnotatedName,
   getExplorationRenderOpts,
   getValueName,
+  resolveDateDimensions,
 } from "shared/enterprise";
 import type {
   DimensionFactTable,
@@ -519,13 +520,7 @@ export function createEmptyValue(type: DatasetType): ProductAnalyticsValue {
         unit: null,
       } as SqlValue;
     case "population":
-      return {
-        ...base,
-        name: generateUniqueValueName("Population", []),
-        type: "population",
-        unit: null,
-        source: { type: "factTable", factTableId: "" },
-      } as PopulationValue;
+      throw new Error("Populations do not use values");
     case "funnel":
       // The funnel sidebar manages steps directly; nothing in the codebase
       // should ask for a "value" on a funnel dataset.
@@ -851,10 +846,16 @@ export function removeIncompleteInputs(
   dataset: ExplorationDataset,
 ): ExplorationDataset {
   if (dataset.type === "metric") {
-    return {
+    const cleaned = {
       ...dataset,
       values: dataset.values.filter((v) => v.metricId).map(cleanRowFilters),
     };
+    // An ad-hoc population with no experiment chosen yet isn't applied.
+    return dataset.population &&
+      !isSavedExplorationPopulation(dataset.population) &&
+      dataset.population.steps.some((step) => !step.source.experimentId)
+      ? omit(cleaned, "population")
+      : cleaned;
   } else if (dataset.type === "fact_table") {
     return {
       ...dataset,
@@ -924,10 +925,6 @@ function cleanChartSettings(
   // Only persist the non-default: one shared chart is the default.
   if (chartSettings.separateValueCharts) {
     next.separateValueCharts = true;
-  }
-  // Only persist the non-default: Cards is the default.
-  if (chartSettings.bigNumberStyle === "tiles") {
-    next.bigNumberStyle = "tiles";
   }
   return Object.keys(next).length ? next : undefined;
 }
@@ -1217,7 +1214,8 @@ export function toFetchKey(
       ? stripExplorerDraftFields(config)
       : config;
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { showAs, chartSettings, ...rest } = base;
+  const { showAs, chartSettings, ...unresolved } = base;
+  const rest = { ...unresolved, dimensions: resolveDateDimensions(base) };
   if (base.dataset.type === "sql" && base.chartType === "rawTable") {
     return {
       ...rest,
@@ -1260,6 +1258,13 @@ export function toFetchKey(
       ...rest,
       chartType: getChartCategory(base.chartType),
       dataset: omit(base.dataset, "heightScale"),
+    };
+  }
+  if (base.dataset.type === "population") {
+    return {
+      ...rest,
+      chartType: getChartCategory(base.chartType),
+      dataset: base.dataset,
     };
   }
   return {
@@ -1370,6 +1375,7 @@ export function hasUnsatisfiedInlineFilters(
  *  - data_source: also needs a table + timestamp column
  *  - funnel: needs ≥2 steps with fact tables, a `unit`, and the unit must
  *    exist as a userIdType on every step's fact table.
+ *  - population: needs a step
  */
 export function isSubmittableConfig(
   cleanedConfig: ExplorationConfig,
@@ -1402,6 +1408,8 @@ export function isSubmittableConfig(
       if (!ft) return false;
       if (!ft.userIdTypes?.includes(dataset.unit)) return false;
     }
+  } else if (cleanedConfig.dataset.type === "population") {
+    if (!cleanedConfig.dataset.steps.length) return false;
   } else if (
     cleanedConfig.dataset.type !== "sql" ||
     cleanedConfig.chartType !== "rawTable"
@@ -1753,6 +1761,9 @@ export function hasSubmittablePayload(
   }
   if (config.dataset.type === "journey") {
     return isJourneyDatasetRunnable(config.dataset, config.dimensions[0]);
+  }
+  if (config.dataset.type === "population") {
+    return config.dataset.steps.length > 0;
   }
   if (config.dataset.type === "sql" && config.chartType === "rawTable") {
     return (

@@ -1,5 +1,6 @@
 import { MANAGED_WAREHOUSE_EVENTS_FACT_TABLE_ID } from "shared/constants";
 import {
+  applyManagedWarehouseColumnPresets,
   buildManagedWarehouseEventsFactTableSql,
   buildManagedWarehouseExposureQueries,
   getManagedWarehouseEventsFactTableColumns,
@@ -341,7 +342,7 @@ export async function syncManagedWarehouseIdentifiers(
   const desiredColumnNames = new Set(desiredColumns.map((c) => c.column));
 
   // Copy each column: editing ft's in place makes the sync's no-op check skip the write.
-  const newColumns: ColumnInterface[] = ft.columns.map((c) => ({ ...c }));
+  let newColumns: ColumnInterface[] = ft.columns.map((c) => ({ ...c }));
   newColumns.forEach((col) => {
     if (col.numberFormat === undefined) {
       col.numberFormat = "";
@@ -372,6 +373,13 @@ export async function syncManagedWarehouseIdentifiers(
       columnsMutated = true;
     }
   });
+
+  // Preset columns whose top values setting was never saved turn it off
+  const presetColumns = applyManagedWarehouseColumnPresets(newColumns);
+  if (presetColumns.some((c, i) => c !== newColumns[i])) {
+    newColumns = presetColumns;
+    columnsMutated = true;
+  }
 
   // Mark removed custom identifiers as deleted. Only ever delete former
   // identifier aliases, never real columns: a custom identifier is guaranteed

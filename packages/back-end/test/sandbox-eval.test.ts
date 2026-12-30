@@ -1,9 +1,20 @@
+import { once } from "events";
+import { createServer } from "http";
+import type { AddressInfo } from "net";
 import { sandboxEval } from "../src/enterprise/sandbox/sandbox-core";
 
 describe("sandboxEval", () => {
   it("should evaluate a function in a sandboxed environment", async () => {
     const result = await sandboxEval("return num + 1", { num: 2 });
     expect(result).toEqual({ ok: true, returnVal: 3, log: "", warnings: [] });
+  });
+
+  it("lets a hook declare a variable named like a context argument", async () => {
+    const result = await sandboxEval(
+      "const prerequisites = feature.prerequisites; return [prerequisites, dependents];",
+      { feature: { prerequisites: ["own"] }, prerequisites: [], dependents: 1 },
+    );
+    expect(result).toMatchObject({ ok: true, returnVal: [["own"], 1] });
   });
 
   it("should return an error for invalid code", async () => {
@@ -87,6 +98,7 @@ describe("sandboxEval", () => {
     const result = await sandboxEval("await fetch('not-a-url')", {});
     expect(result.ok).toBe(false);
     expect(result.rejected).toBeUndefined();
+    expect(result.sandboxFailure).toBeUndefined();
   });
 
   it("treats a rethrown fetch failure with the author's message as a rejection", async () => {
@@ -105,6 +117,7 @@ describe("sandboxEval", () => {
     expect(result).toEqual({
       ok: false,
       error: expect.stringContaining("Script execution timed out"),
+      sandboxFailure: true,
       stack: expect.any(String),
       log: "",
       warnings: [],
@@ -129,10 +142,45 @@ describe("sandboxEval", () => {
     expect(result).toMatchObject({
       ok: false,
       error: expect.stringContaining("Array buffer allocation failed"),
+      sandboxFailure: true,
       log: "",
       warnings: [],
     });
     expect(result.rejected).toBeUndefined();
+  });
+
+  it("marks a hook that fills the heap as a sandbox failure", async () => {
+    const result = await sandboxEval(
+      "const s = []; while (true) s.push({ a: [1, 2, 3] });",
+      {},
+      { memoryLimitMB: 8, cpuTimeoutMS: 10000, wallTimeoutMS: 10000 },
+    );
+    expect(result).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("memory limit"),
+      sandboxFailure: true,
+    });
+  });
+
+  it("marks a hanging fetch as a sandbox failure", async () => {
+    const server = createServer(() => undefined).listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const { port } = server.address() as AddressInfo;
+    try {
+      const result = await sandboxEval(
+        `await fetch("http://127.0.0.1:${port}")`,
+        {},
+        { wallTimeoutMS: 200 },
+      );
+      expect(result).toMatchObject({
+        ok: false,
+        error: expect.stringContaining("timed out"),
+        sandboxFailure: true,
+      });
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
   });
 
   it("should collect warnings raised via addWarning", async () => {
@@ -197,6 +245,7 @@ describe("sandboxEval", () => {
       );
       expect(result.ok).toBe(false);
       expect(result.error).toEqual(expect.stringContaining("timed out"));
+      expect(result.sandboxFailure).toBe(true);
       expect(result.log.length).toBeLessThanOrEqual(64 * 1024 + 64);
     });
   });

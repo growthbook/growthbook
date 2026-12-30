@@ -1,3 +1,4 @@
+import { Readable } from "stream";
 import { SnowflakeConnectionParams } from "shared/types/integrations/snowflake";
 
 jest.mock("snowflake-sdk", () => ({
@@ -16,6 +17,7 @@ const loadModule = (isCloud: boolean, webhookProxy = "") => {
   let buildSnowflakeConnection:
     | SnowflakeModule["buildSnowflakeConnection"]
     | undefined;
+  let streamSnowflakeQuery: SnowflakeModule["streamSnowflakeQuery"] | undefined;
   let createConnection: jest.Mock | undefined;
   jest.isolateModules(() => {
     jest.doMock("back-end/src/util/secrets", () => ({
@@ -23,15 +25,15 @@ const loadModule = (isCloud: boolean, webhookProxy = "") => {
       IS_CLOUD: isCloud,
       WEBHOOK_PROXY: webhookProxy,
     }));
-    ({ buildSnowflakeConnection } = jest.requireActual<SnowflakeModule>(
-      "back-end/src/services/snowflake",
-    ));
+    ({ buildSnowflakeConnection, streamSnowflakeQuery } =
+      jest.requireActual<SnowflakeModule>("back-end/src/services/snowflake"));
     ({ createConnection } = jest.requireMock<{ createConnection: jest.Mock }>(
       "snowflake-sdk",
     ));
   });
   return {
     buildSnowflakeConnection: buildSnowflakeConnection!,
+    streamSnowflakeQuery: streamSnowflakeQuery!,
     createConnection: createConnection!,
   };
 };
@@ -220,5 +222,104 @@ describe("snowflakeMonitoringToStatistics", () => {
     );
     expect(snowflakeMonitoringToStatistics({ success: false })).toBe(undefined);
     expect(snowflakeMonitoringToStatistics(null)).toBe(undefined);
+  });
+});
+
+describe("streamSnowflakeQuery", () => {
+  const { streamSnowflakeQuery, createConnection } = loadModule(false);
+
+  const mockConnection = (rows: Readable) => {
+    const connection = {
+      connect: (cb: () => void) => cb(),
+      isUp: () => true,
+      destroy: jest.fn((cb: () => void) => cb()),
+      execute: ({
+        complete,
+      }: {
+        complete: (err: undefined, stmt: unknown) => void;
+      }) => complete(undefined, { getQueryId: () => "query_1" }),
+      getResultsFromQueryId: jest.fn(
+        async ({
+          complete,
+        }: {
+          complete: (
+            err: undefined,
+            stmt: unknown,
+            rows: undefined,
+            monitoringData: unknown,
+          ) => void;
+        }) =>
+          complete(undefined, { streamRows: () => rows }, undefined, {
+            data: { queries: [{ clusterNumber: 1, stats: { xpExecTime: 5 } }] },
+          }),
+      ),
+    };
+    createConnection.mockReturnValue(connection);
+    return connection;
+  };
+
+  it("registers the query, yields lowercased rows in chunks and returns statistics", async () => {
+    const connection = mockConnection(
+      Readable.from(Array.from({ length: 2500 }, (_, i) => ({ UNIT_ID: i }))),
+    );
+    const setExternalId = jest.fn();
+    const iter = streamSnowflakeQuery(
+      baseParams,
+      "SELECT unit_id",
+      setExternalId,
+      {},
+    );
+    const chunks: Record<string, unknown>[][] = [];
+    let result = await iter.next();
+    while (!result.done) {
+      chunks.push(result.value);
+      result = await iter.next();
+    }
+
+    expect(chunks.map((chunk) => chunk.length)).toEqual([1000, 1000, 500]);
+    expect(chunks.flat().map((row) => row.unit_id)).toEqual(
+      Array.from({ length: 2500 }, (_, i) => i),
+    );
+    expect(result.value).toMatchObject({ executionDurationMs: 5 });
+    // Registered so cancelling the import cancels the Snowflake query.
+    expect(setExternalId).toHaveBeenCalledWith("query_1");
+    // Without this the SDK loads every row into memory first.
+    expect(connection.getResultsFromQueryId).toHaveBeenCalledWith(
+      expect.objectContaining({ queryId: "query_1", streamResult: true }),
+    );
+    expect(connection.destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops the download and closes the connection when the caller stops early", async () => {
+    const rows = Readable.from(
+      Array.from({ length: 2500 }, (_, i) => ({ UNIT_ID: i })),
+    );
+    const connection = mockConnection(rows);
+    for await (const chunk of streamSnowflakeQuery(
+      baseParams,
+      "SELECT",
+      undefined,
+      {},
+    )) {
+      expect(chunk).toHaveLength(1000);
+      break;
+    }
+    expect(rows.destroyed).toBe(true);
+    expect(connection.destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it("fails and closes the connection when the result stream breaks midway", async () => {
+    const connection = mockConnection(
+      Readable.from(
+        (function* () {
+          yield { UNIT_ID: 1 };
+          throw new Error("chunk download failed");
+        })(),
+      ),
+    );
+    await expect(
+      streamSnowflakeQuery(baseParams, "SELECT", undefined, {}).next(),
+    ).rejects.toThrow("chunk download failed");
+    expect(connection.destroy).toHaveBeenCalledTimes(1);
   });
 });

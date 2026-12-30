@@ -5,7 +5,7 @@ import { PiCaretDown, PiCaretRight } from "react-icons/pi";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Collapse from "@/ui/Collapse";
-import { revealedByQuickEdit, revealsQuickEdit } from "./QuickEditButton";
+import { revealedByQuickEdit, revealsQuickEdit } from "@/components/QuickEdit";
 
 type Props = {
   headline: ReactNode;

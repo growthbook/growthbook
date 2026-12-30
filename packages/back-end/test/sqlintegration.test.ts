@@ -7,7 +7,11 @@ import {
   MetricCappingSettings,
   RowFilter,
 } from "shared/types/fact-table";
-import { ExposureQuery } from "shared/types/datasource";
+import {
+  DataSourceInterface,
+  DataSourceType,
+  ExposureQuery,
+} from "shared/types/datasource";
 import { DimensionInterface } from "shared/types/dimension";
 import { Dimension, UserDimension } from "shared/types/integrations";
 import { SegmentInterface } from "shared/types/segment";
@@ -26,8 +30,11 @@ import {
   prestoDialect,
   verticaDialect,
   adobeExperiencePlatformQueryServiceDialect,
+  athenaDialect,
 } from "shared/dialects";
 import { getInformationSchemaColumns } from "back-end/src/services/informationSchema";
+import { getSourceIntegrationObject } from "back-end/src/services/datasource";
+import type SqlIntegration from "back-end/src/integrations/SqlIntegration";
 import Snowflake from "back-end/src/integrations/Snowflake";
 import BigQuery from "back-end/src/integrations/BigQuery";
 import { addCaseWhenTimeFilter } from "back-end/src/integrations/sql/clauses/add-case-when-time-filter";
@@ -333,6 +340,221 @@ describe("bigquery integration", () => {
     it("escapes backticks within a key", () => {
       const sql = clickHouseDialect.jsonExtract("attributes", "a`b", false);
       expect(sql).toContain("attributes.`a``b`::Nullable(String)");
+    });
+  });
+
+  describe("jsonExtract escapes JSON keys from warehouse rows", () => {
+    const hostileKey = "x') OR 1=1 --";
+
+    it.each([
+      { name: "BigQuery", dialect: bigQueryDialect },
+      { name: "MySQL", dialect: mysqlDialect },
+      { name: "Snowflake", dialect: snowflakeDialect },
+      { name: "Redshift", dialect: redshiftDialect },
+      { name: "Databricks", dialect: databricksDialect },
+      { name: "MSSQL", dialect: mssqlDialect },
+      { name: "Postgres", dialect: postgresDialect },
+      { name: "Presto", dialect: prestoDialect },
+      { name: "Athena", dialect: athenaDialect },
+      { name: "Vertica", dialect: verticaDialect },
+      { name: "Adobe", dialect: adobeExperiencePlatformQueryServiceDialect },
+    ])("$name keeps the key inside a string literal", ({ dialect }) => {
+      for (const isNumeric of [false, true]) {
+        const sql = dialect.jsonExtract("props", hostileKey, isNumeric);
+        expect(sql).not.toContain("x') OR");
+        expect(sql).toContain(dialect.escapeStringLiteral("x') OR 1=1 --"));
+      }
+    });
+
+    it("ClickHouse escapes backslashes in the native-JSON identifier", () => {
+      const sql = clickHouseDialect.jsonExtract(
+        "props",
+        "x\\`, 1) AS v --",
+        false,
+      );
+      expect(sql).toContain("props.`x\\\\``, 1) AS v --`::Nullable(String)");
+    });
+
+    it("ClickHouse escapes the string-column fallback literal", () => {
+      const sql = clickHouseDialect.jsonExtract("props", "x'y", false);
+      expect(sql).toContain("props.`x'y`::Nullable(String)");
+      expect(sql).toContain("JSONExtractString(props, 'x''y')");
+    });
+
+    it("keeps the existing path syntax for identifier keys", () => {
+      expect(snowflakeDialect.jsonExtract("props", "user.plan", false)).toBe(
+        "PARSE_JSON(props):user.plan::string",
+      );
+      expect(databricksDialect.jsonExtract("props", "user.plan", false)).toBe(
+        "props:user.plan",
+      );
+      expect(bigQueryDialect.jsonExtract("props", "user.plan", false)).toBe(
+        "JSON_VALUE(props, '$.user.plan')",
+      );
+    });
+
+    it("keeps array steps in plain paths", () => {
+      expect(
+        snowflakeDialect.jsonExtract("props", "items[0].name", false),
+      ).toBe("PARSE_JSON(props):items[0].name::string");
+      expect(
+        databricksDialect.jsonExtract("props", "items[0].name", false),
+      ).toBe("props:items[0].name");
+      expect(mysqlDialect.jsonExtract("props", "items[0].name", false)).toBe(
+        "JSON_UNQUOTE(JSON_EXTRACT(props, '$.items[0].name'))",
+      );
+      expect(prestoDialect.jsonExtract("props", "items[0].name", false)).toBe(
+        "json_extract_scalar(props, '$.items[0].name')",
+      );
+    });
+
+    it("keeps saved JSON path syntax as written", () => {
+      expect(mysqlDialect.jsonExtract("props", '"a.b"', false)).toBe(
+        `JSON_UNQUOTE(JSON_EXTRACT(props, '$."a.b"'))`,
+      );
+      expect(mysqlDialect.jsonExtract("props", "items[*].name", false)).toBe(
+        "JSON_UNQUOTE(JSON_EXTRACT(props, '$.items[*].name'))",
+      );
+      expect(bigQueryDialect.jsonExtract("props", '"a.b".c', false)).toBe(
+        `JSON_VALUE(props, '$."a.b".c')`,
+      );
+      expect(prestoDialect.jsonExtract("props", 'a["b c"]', false)).toBe(
+        `json_extract_scalar(props, '$.a["b c"]')`,
+      );
+      expect(mysqlDialect.jsonExtract("props", "$current_url", false)).toBe(
+        "JSON_UNQUOTE(JSON_EXTRACT(props, '$.$current_url'))",
+      );
+      expect(snowflakeDialect.jsonExtract("props", '"a.b".c', false)).toBe(
+        `PARSE_JSON(props):"a.b".c::string`,
+      );
+      expect(snowflakeDialect.jsonExtract("props", "a['b c']", false)).toBe(
+        "PARSE_JSON(props):a['b c']::string",
+      );
+      expect(
+        databricksDialect.jsonExtract("props", "items[*].name", false),
+      ).toBe("props:items[*].name");
+      expect(databricksDialect.jsonExtract("props", "a.`b c`", false)).toBe(
+        "props:a.`b c`",
+      );
+    });
+
+    it("quotes numeric MySQL keys while preserving saved wildcards", () => {
+      expect(
+        mysqlDialect.jsonExtract("props", "items.*.2024.1st_visit", false),
+      ).toBe(
+        `JSON_UNQUOTE(JSON_EXTRACT(props, '$.items.*."2024"."1st_visit"'))`,
+      );
+      expect(mysqlDialect.jsonExtract("props", "items**.abc*", false)).toBe(
+        `JSON_UNQUOTE(JSON_EXTRACT(props, '$.items**."abc*"'))`,
+      );
+    });
+
+    it("quotes special keys in SQL Server and BigQuery paths", () => {
+      for (const dialect of [mssqlDialect, bigQueryDialect]) {
+        expect(dialect.jsonExtract("props", "2024.$ref[0].a*b", false)).toBe(
+          `JSON_VALUE(props, '$."2024"."$ref"[0]."a*b"')`,
+        );
+      }
+    });
+
+    it("uses bracket notation for special Presto and Athena keys", () => {
+      for (const dialect of [prestoDialect, athenaDialect]) {
+        expect(dialect.jsonExtract("props", "2024.$ref.abc*", false)).toBe(
+          `json_extract_scalar(props, '$.2024["$ref"]["abc*"]')`,
+        );
+      }
+    });
+
+    it("still escapes paths it can't parse", () => {
+      expect(mysqlDialect.jsonExtract("props", `"x') OR 1=1 --`, false)).toBe(
+        `JSON_UNQUOTE(JSON_EXTRACT(props, '$."x'') OR 1=1 --'))`,
+      );
+      expect(
+        snowflakeDialect.jsonExtract("props", `"x" OR 1=1 --`, false),
+      ).toBe(`PARSE_JSON(props)['"x" OR 1=1 --']::string`);
+      expect(
+        databricksDialect.jsonExtract("props", "a.`b` OR 1=1", false),
+      ).toBe("get_json_object(props, '$.a.`b` OR 1=1')");
+    });
+
+    it("quotes other keys inside the JSON path", () => {
+      expect(mysqlDialect.jsonExtract("props", "a.x'y[1]", false)).toBe(
+        `JSON_UNQUOTE(JSON_EXTRACT(props, '$.a."x''y"[1]'))`,
+      );
+      expect(mssqlDialect.jsonExtract("props", 'x "y"', false)).toBe(
+        `JSON_VALUE(props, '$."x \\"y\\""')`,
+      );
+      expect(prestoDialect.jsonExtract("props", "x'y", false)).toBe(
+        `json_extract_scalar(props, '$["x''y"]')`,
+      );
+      expect(athenaDialect.jsonExtract("props", "page-url", false)).toBe(
+        `json_extract_scalar(props, '$["page-url"]')`,
+      );
+    });
+
+    it("Snowflake uses bracket notation for other keys", () => {
+      expect(snowflakeDialect.jsonExtract("props", "x'y.page-url", true)).toBe(
+        "PARSE_JSON(props)['x''y']['page-url']::float",
+      );
+      expect(snowflakeDialect.jsonExtract("props", "x y[0].name", false)).toBe(
+        "PARSE_JSON(props)['x y'][0]['name']::string",
+      );
+    });
+
+    it.each([
+      ["items[ 0 ].plan", ":items[ 0 ].plan"],
+      ["items[ 0 ].page-url", "['items'][ 0 ]['page-url']"],
+      ["a['O''Brien']", ":a['O''Brien']"],
+      ["a['O''Brien'].page-url", "['a']['O''Brien']['page-url']"],
+    ])("Snowflake keeps the meaning of the saved path %s", (path, access) => {
+      expect(snowflakeDialect.jsonExtract("props", path, false)).toBe(
+        `PARSE_JSON(props)${access}::string`,
+      );
+    });
+
+    it.each([
+      [bigQueryDialect, `JSON_VALUE(props, '$."[Amplitude] Device Type".id')`],
+      [mssqlDialect, `JSON_VALUE(props, '$."[Amplitude] Device Type".id')`],
+      [
+        mysqlDialect,
+        `JSON_UNQUOTE(JSON_EXTRACT(props, '$."[Amplitude] Device Type".id'))`,
+      ],
+      [
+        athenaDialect,
+        `json_extract_scalar(props, '$["[Amplitude] Device Type"].id')`,
+      ],
+      [
+        prestoDialect,
+        `json_extract_scalar(props, '$["[Amplitude] Device Type"].id')`,
+      ],
+      [
+        snowflakeDialect,
+        "PARSE_JSON(props)['[Amplitude] Device Type']['id']::string",
+      ],
+      [
+        databricksDialect,
+        "get_json_object(props, '$[\\'[Amplitude] Device Type\\'][\\'id\\']')",
+      ],
+    ])("reads a key that starts with a bracket (%#)", (dialect, sql) => {
+      expect(
+        dialect.jsonExtract("props", "[Amplitude] Device Type.id", false),
+      ).toBe(sql);
+    });
+
+    it("Databricks double-quotes a bracket key that has an apostrophe", () => {
+      expect(
+        databricksDialect.jsonExtract(
+          "props",
+          "[Amplitude] User's plan",
+          false,
+        ),
+      ).toBe(`get_json_object(props, '$["[Amplitude] User\\'s plan"]')`);
+    });
+
+    it("Databricks falls back to get_json_object for other keys", () => {
+      expect(databricksDialect.jsonExtract("props", "x'y", false)).toBe(
+        "get_json_object(props, '$.x\\'y')",
+      );
     });
   });
 
@@ -695,6 +917,51 @@ describe("bigquery integration", () => {
     });
 
     expect(result).toContain("WHERE region = 'north-america'");
+  });
+
+  describe("JSON fields in metric row filters", () => {
+    function buildMetricSql(field: string) {
+      const factTable = factTableFactory.build({
+        sql: "SELECT user_id, timestamp, value, props FROM events",
+        columns: [
+          {
+            column: "props",
+            datatype: "json",
+            jsonFields: { [field]: { datatype: "string" } },
+          },
+        ],
+      });
+      const metric = factMetricFactory.build({
+        numerator: {
+          factTableId: factTable.id,
+          rowFilters: [
+            { column: `props.${field}`, operator: "=", values: ["UK"] },
+          ],
+        },
+      });
+      return getFactMetricCTE(bigQueryDialect, {
+        metricsWithIndices: [{ metric, index: 0 }],
+        factTable,
+        baseIdType: "user_id",
+        idJoinMap: {},
+        startDate: new Date("2023-01-01"),
+        endDate: null,
+        addFiltersToWhere: true,
+      });
+    }
+
+    it("escapes the JSON key in both the metric and the WHERE clause", () => {
+      const sql = buildMetricSql("x'y");
+      const predicate = String.raw`JSON_VALUE(props, '$."x\'y"') = 'UK'`;
+      expect(sql).toContain(`CASE WHEN ((${predicate}))`);
+      expect(sql.slice(sql.indexOf("WHERE"))).toContain(predicate);
+    });
+
+    it("rejects template expressions in JSON field names before compilation", () => {
+      expect(() => buildMetricSql("{{startYear}}")).toThrow(
+        "JSON field names cannot contain template expressions",
+      );
+    });
   });
 
   it("generates CTE with metric filters in where clause if all metrics have filters", () => {
@@ -3607,4 +3874,175 @@ describe("getInformationSchemaColumns", () => {
       { columnName: "dt", dataType: "DATE", isPartition: true },
     ]);
   });
+});
+
+describe("getTableData", () => {
+  // Per warehouse: the table it reads the columns of "db"."sch" from.
+  const warehouses: [DataSourceType, string][] = [
+    ["bigquery", "`db.sch.INFORMATION_SCHEMA.COLUMNS`"],
+    ["snowflake", "db.information_schema.columns"],
+    ["databricks", "db.information_schema.columns"],
+    ["athena", "db.information_schema.columns"],
+    ["presto", "db.information_schema.columns"],
+    ["mssql", "db.information_schema.columns"],
+    ["vertica", "db.v_catalog.columns"],
+    ["redshift", "SVV_COLUMNS"],
+    ["postgres", "information_schema.columns"],
+    ["mysql", "information_schema.columns"],
+    ["clickhouse", "information_schema.columns"],
+    ["adobe_experience_platform_query_service", "information_schema.columns"],
+  ];
+  const unquotedPathWarehouses = warehouses.filter(([, from]) =>
+    from.startsWith("db."),
+  );
+
+  function setup(type: DataSourceType) {
+    const integration = getSourceIntegrationObject(
+      // @ts-expect-error -- context not needed for test
+      "",
+      { type } as DataSourceInterface,
+    ) as SqlIntegration;
+    const runQuery = jest
+      .spyOn(integration, "runQuery")
+      .mockResolvedValue({ rows: [] });
+    return { integration, runQuery };
+  }
+
+  async function lookupSql(
+    type: DataSourceType,
+    database: string,
+    schema: string,
+    table: string,
+  ) {
+    const { integration, runQuery } = setup(type);
+    await integration.getTableData(database, schema, table);
+    return runQuery.mock.calls[0][0].replace(/\s+/g, " ");
+  }
+
+  it.each(warehouses)(
+    "%s puts ordinary names into the query as given",
+    async (type, from) => {
+      expect(await lookupSql(type, "db", "sch", "tbl")).toContain(
+        `FROM ${from} WHERE table_name = 'tbl' AND table_schema = 'sch' AND table_catalog = 'db'`,
+      );
+    },
+  );
+
+  async function expectRejectedInAnyName(type: DataSourceType, bad: string) {
+    const { integration, runQuery } = setup(type);
+    await expect(integration.getTableData(bad, "sch", "tbl")).rejects.toThrow();
+    await expect(integration.getTableData("db", bad, "tbl")).rejects.toThrow();
+    await expect(integration.getTableData("db", "sch", bad)).rejects.toThrow();
+    expect(runQuery).not.toHaveBeenCalled();
+  }
+
+  // These read a backslash inside a string as a backslash.
+  const literalBackslashWarehouses: DataSourceType[] = ["mssql", "presto"];
+
+  it.each(warehouses)("%s rejects a single quote in any name", async (type) => {
+    await expectRejectedInAnyName(type, "a'b");
+  });
+
+  it.each(
+    warehouses.filter(([type]) => !literalBackslashWarehouses.includes(type)),
+  )("%s rejects a backslash in any name", async (type) => {
+    await expectRejectedInAnyName(type, "a\\b");
+    await expectRejectedInAnyName(type, "a\\");
+  });
+
+  it.each(literalBackslashWarehouses)(
+    "%s puts a backslash in a schema into the query as given",
+    async (type) => {
+      expect(await lookupSql(type, "db", "CORP\\alice", "tbl")).toContain(
+        "table_name = 'tbl' AND table_schema = 'CORP\\alice' AND table_catalog = 'db'",
+      );
+    },
+  );
+
+  it.each(unquotedPathWarehouses)(
+    "%s rejects a database that is not one name in its table path",
+    async (type) => {
+      const { integration, runQuery } = setup(type);
+      for (const bad of [
+        "db x",
+        "db.other",
+        "db--",
+        "db;",
+        "db/*",
+        'db"',
+        "(db)",
+        "$db",
+      ]) {
+        await expect(
+          integration.getTableData(bad, "sch", "tbl"),
+        ).rejects.toThrow();
+      }
+      expect(runQuery).not.toHaveBeenCalled();
+    },
+  );
+
+  it("rejects a BigQuery project or dataset that ends the quoted table path", async () => {
+    const { integration, runQuery } = setup("bigquery");
+    await expect(
+      integration.getTableData("d`b", "sch", "tbl"),
+    ).rejects.toThrow();
+    await expect(
+      integration.getTableData("db", "s`ch", "tbl"),
+    ).rejects.toThrow();
+    expect(runQuery).not.toHaveBeenCalled();
+  });
+
+  it("rejects a backslash in the BigQuery datasets it lists columns for", () => {
+    const { integration } = setup("bigquery");
+    expect(() => integration.getInformationSchemaTable("sch\\")).toThrow();
+  });
+
+  it("accepts a BigQuery project that only works in the quoted table path", async () => {
+    expect(
+      await lookupSql("bigquery", "example.com:my-proj", "my_dataset", "tbl"),
+    ).toContain(
+      "FROM `example.com:my-proj.my_dataset.INFORMATION_SCHEMA.COLUMNS`",
+    );
+  });
+
+  it.each([
+    ["snowflake", "ANALYTICS$PROD"],
+    ["mssql", "Sales$EU"],
+    ["mssql", "Sales#2025"],
+    ["mssql", "Sales@EU"],
+    ["mssql", "Ventas_España"],
+  ] as const)("%s accepts %s as a database", async (type, database) => {
+    expect(await lookupSql(type, database, "sch", "tbl")).toContain(
+      `FROM ${database}.information_schema.columns`,
+    );
+  });
+
+  it("vertica accepts a dollar sign in a database", async () => {
+    expect(await lookupSql("vertica", "sales$eu", "sch", "tbl")).toContain(
+      "FROM sales$eu.v_catalog.columns",
+    );
+  });
+
+  it.each([
+    ["snowflake", "db#1"],
+    ["databricks", "db$1"],
+    ["athena", "db$1"],
+    ["presto", "db$1"],
+    ["vertica", "db#1"],
+  ] as const)("%s rejects %s as a database", async (type, database) => {
+    const { integration, runQuery } = setup(type);
+    await expect(
+      integration.getTableData(database, "sch", "tbl"),
+    ).rejects.toThrow();
+    expect(runQuery).not.toHaveBeenCalled();
+  });
+
+  it.each(["postgres", "redshift"] as const)(
+    "%s accepts any database and schema, which its table path leaves out",
+    async (type) => {
+      expect(await lookupSql(type, "my-db", "My Schema", "tbl")).toContain(
+        "table_schema = 'My Schema' AND table_catalog = 'my-db'",
+      );
+    },
+  );
 });

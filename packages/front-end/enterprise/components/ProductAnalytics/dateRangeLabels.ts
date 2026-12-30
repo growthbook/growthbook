@@ -1,4 +1,5 @@
 import {
+  getComparisonShiftDays,
   getInclusiveUtcCalendarDayCount,
   getPrimaryUtcDayBounds,
 } from "shared/enterprise";
@@ -96,14 +97,12 @@ const WINDOW_UNIT_ABBREVIATIONS: Record<(typeof lookbackUnit)[number], string> =
 // same number of days, which is the same calendar length.
 function getWindowMonths(dateRange: ExplorationDateRange): number | null {
   if (dateRange.predefined === "last12Months") return 12;
-  if (
-    dateRange.predefined === "customLookback" &&
+  const months = dateRange.lookbackValue ?? 0;
+  return dateRange.predefined === "customLookback" &&
     dateRange.lookbackUnit === "month" &&
-    (dateRange.lookbackValue ?? 0) > 0
-  ) {
-    return dateRange.lookbackValue ?? null;
-  }
-  return null;
+    months > 0
+    ? months
+    : null;
 }
 
 const same = (text: string) => ({ short: text, long: text });
@@ -151,7 +150,7 @@ export function getBigNumberComparisonText(
 
   // Matching day of week shifts back by whole weeks, so only a whole-week
   // window still compares with the window right before it.
-  if (mode === "previousPeriodMatchDayOfWeek" && days % 7 !== 0) {
+  if (getComparisonShiftDays(mode, days) !== days) {
     if (days === 1) return same("vs same day last week");
     if (days < 7) return same("vs same period last week");
     return fallback;

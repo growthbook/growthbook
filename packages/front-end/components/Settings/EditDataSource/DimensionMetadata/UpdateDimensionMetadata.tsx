@@ -73,7 +73,7 @@ export const UpdateDimensionMetadataModal: FC<
           close();
         }}
         size="lg"
-        header={"Configure Experiment Dimensions"}
+        header={"Configure Exposure Dimensions"}
       >
         <Flex direction="column" gap="4">
           <Flex direction="column" gap="2">

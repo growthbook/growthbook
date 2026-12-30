@@ -57,6 +57,7 @@ export function RowFilterFields({
   const columnSelect = isSqlExpr ? null : (
     <SelectField
       size="md"
+      aria-label="Filter column"
       value={getRowFilterSelectValue(filter)}
       onChange={(v) =>
         onUpdate(
@@ -79,6 +80,7 @@ export function RowFilterFields({
     firstSelectCompleted && (
       <SelectField
         size="md"
+        aria-label="Filter operator"
         value={state.displayOperator}
         onChange={(v: RowFilter["operator"]) =>
           onUpdate(getRowFilterOperatorChange(v, filter, state.isDateColumn))

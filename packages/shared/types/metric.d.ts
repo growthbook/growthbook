@@ -144,3 +144,10 @@ export type InsertMetricProps = Pick<
   | "managedBy"
   | "projects"
 >;
+
+export type MetricUsageSummary = {
+  metricId: string;
+  usageCount: number;
+  // ISO date of the latest snapshot attempt among the experiments
+  lastUsed: string | null;
+};

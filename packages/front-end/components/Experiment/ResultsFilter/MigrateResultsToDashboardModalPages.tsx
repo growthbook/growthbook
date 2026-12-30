@@ -376,7 +376,7 @@ export function SelectDashboardAndBlockPage({
         </Heading>
 
         <Flex direction="column" gap="1">
-          <Metadata label="Unit Dimension" value={dimensionName} />
+          <Metadata label="Dimension" value={dimensionName} />
           {sliceTagsCount > 0 || metricsCount > 0 || metricTagCount > 0 ? (
             <Box my="1">
               <Text>

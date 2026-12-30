@@ -18,6 +18,7 @@ type RadixProps = Omit<RadixLinkProps, "color" | "href" | "size"> & {
   // `target`. When true, opens in a new tab with the safe rel attributes;
   // when omitted, behavior is unchanged for existing callers.
   external?: boolean;
+  block?: boolean;
 };
 
 type NextProps = Omit<
@@ -52,6 +53,7 @@ const Link = forwardRef<HTMLAnchorElement, Props>(
       size,
       type = "button",
       external,
+      block,
       disabled,
       ...props
     },
@@ -106,6 +108,7 @@ const Link = forwardRef<HTMLAnchorElement, Props>(
         className={clsx(styles.link, className, {
           [styles.darkLink]: isCustomDarkColor,
           [styles.inheritLink]: inheritsColor,
+          [styles.block]: block,
         })}
         color={isCustomDarkColor || inheritsColor ? undefined : color}
         size={size !== undefined ? radixSize(size) : undefined}

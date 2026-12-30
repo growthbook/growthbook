@@ -4,8 +4,10 @@ import { mkdtemp, readFile, rm, writeFile } from "fs/promises";
 import https from "https";
 import os from "os";
 import path from "path";
-import { createClient } from "@clickhouse/client";
+import { ClickHouseError, createClient } from "@clickhouse/client";
 import { ClickHouseConnectionParams } from "shared/types/integrations/clickhouse";
+import { DataSourceType } from "shared/types/datasource";
+import { QueryType } from "shared/types/query";
 import ClickHouse, {
   getClickHouseTLSOptions,
   getClickHouseUrl,
@@ -466,6 +468,78 @@ describe("ClickHouse password with TLS", () => {
   });
 });
 
+describe("ClickHouse query memory cap", () => {
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it.each<[DataSourceType, QueryType, string | undefined]>([
+    ["growthbook_clickhouse", "factTableValidation", "8589934592"],
+    ["growthbook_clickhouse", "columnTopValues", "8589934592"],
+    ["growthbook_clickhouse", "factTableTest", "8589934592"],
+    ["growthbook_clickhouse", "experimentResults", undefined],
+    ["clickhouse", "factTableValidation", undefined],
+  ])("on %s, sets %s's cap to %s", async (type, queryType, expected) => {
+    mockCreateClient.mockReturnValue({
+      query: jest.fn().mockResolvedValue({ json: async () => ({ data: [] }) }),
+      close: jest.fn().mockResolvedValue(undefined),
+    } as unknown as ReturnType<typeof createClient>);
+    // @ts-expect-error -- only the datasource type is needed here
+    const integration = new ClickHouse("", { type });
+    integration.params = {
+      url: "https://clickhouse.local",
+      port: 8443,
+      username: "growthbook",
+      password: "secret",
+      database: "analytics",
+    };
+
+    await integration.runQuery("SELECT 1", undefined, { queryType });
+
+    expect(
+      mockCreateClient.mock.lastCall?.[0]?.clickhouse_settings
+        ?.max_memory_usage,
+    ).toBe(expected);
+  });
+});
+
+describe("ClickHouse out-of-memory error", () => {
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("tells the user what to do, without blaming the timestamp column", async () => {
+    mockCreateClient.mockReturnValue({
+      query: jest.fn().mockRejectedValue(
+        new ClickHouseError({
+          message: "memory limit exceeded",
+          code: "241",
+          type: "MEMORY_LIMIT_EXCEEDED",
+        }),
+      ),
+      close: jest.fn().mockResolvedValue(undefined),
+    } as unknown as ReturnType<typeof createClient>);
+    // @ts-expect-error -- only the datasource type is needed here
+    const integration = new ClickHouse("", { type: "growthbook_clickhouse" });
+    integration.params = {
+      url: "https://clickhouse.local",
+      port: 8443,
+      username: "growthbook",
+      password: "secret",
+      database: "analytics",
+    };
+
+    await expect(
+      integration.runTestQuery(
+        "SELECT 1",
+        ["timestamp", "ts", "time", "date"],
+        "factTableTest",
+        null,
+      ),
+    ).rejects.toThrow(/^The Managed Warehouse ran out of memory/);
+  });
+});
+
 describe("ClickHouse streamQuery", () => {
   const params = {
     url: "https://clickhouse.local",
@@ -493,6 +567,7 @@ describe("ClickHouse streamQuery", () => {
       (async () => {
         for await (const chunk of clickhouse.streamQuery!(
           "SELECT 1; SELECT 2",
+          undefined,
           { queryType: "connectionTest" },
         )) {
           rows.push(chunk);
@@ -521,7 +596,7 @@ describe("ClickHouse streamQuery", () => {
     } as unknown as ReturnType<typeof createClient>);
 
     const clickhouse = integration();
-    const iter = clickhouse.streamQuery!("SELECT unit_id", {
+    const iter = clickhouse.streamQuery!("SELECT unit_id", undefined, {
       queryType: "connectionTest",
     })[Symbol.asyncIterator]();
     await expect(iter.next()).resolves.toEqual({
@@ -551,7 +626,9 @@ describe("ClickHouse streamQuery", () => {
 
     const iter = integration({
       models: { queryLogs: { create } },
-    }).streamQuery!("SELECT unit_id", { queryType: "connectionTest" });
+    }).streamQuery!("SELECT unit_id", undefined, {
+      queryType: "connectionTest",
+    });
     await iter.next();
     await iter.return(undefined);
 
@@ -592,7 +669,9 @@ describe("ClickHouse streamQuery", () => {
 
     for await (const chunk of integration({
       models: { queryLogs: { create } },
-    }).streamQuery!("SELECT unit_id", { queryType: "connectionTest" })) {
+    }).streamQuery!("SELECT unit_id", undefined, {
+      queryType: "connectionTest",
+    })) {
       expect(chunk.length).toBeGreaterThan(0);
     }
 
@@ -630,7 +709,7 @@ describe("ClickHouse streamQuery", () => {
       close: jest.fn().mockResolvedValue(undefined),
     } as unknown as ReturnType<typeof createClient>);
 
-    const iter = integration().streamQuery!("SELECT unit_id", {
+    const iter = integration().streamQuery!("SELECT unit_id", undefined, {
       queryType: "connectionTest",
     });
     await expect(iter.next()).resolves.toEqual({
@@ -671,9 +750,13 @@ describe("ClickHouse streamQuery", () => {
     const rows: Record<string, unknown>[][] = [];
     await expect(
       (async () => {
-        for await (const chunk of integration().streamQuery!("SELECT unit_id", {
-          queryType: "connectionTest",
-        })) {
+        for await (const chunk of integration().streamQuery!(
+          "SELECT unit_id",
+          undefined,
+          {
+            queryType: "connectionTest",
+          },
+        )) {
           rows.push(chunk);
         }
       })(),
@@ -712,9 +795,13 @@ describe("ClickHouse streamQuery", () => {
     const rows: Record<string, unknown>[][] = [];
     await expect(
       (async () => {
-        for await (const chunk of integration().streamQuery!("SELECT unit_id", {
-          queryType: "connectionTest",
-        })) {
+        for await (const chunk of integration().streamQuery!(
+          "SELECT unit_id",
+          undefined,
+          {
+            queryType: "connectionTest",
+          },
+        )) {
           rows.push(chunk);
         }
       })(),

@@ -4,6 +4,7 @@ import {
   DatasetType,
   FactTableValue,
   ExplorationConfig,
+  datasetHasValues,
 } from "shared/validators";
 import { PiArrowsClockwise } from "react-icons/pi";
 import {
@@ -115,7 +116,7 @@ export default function ExplorerSideBar({
         ? hasJourneyInputs
         : isRawTable && dataset?.type === "sql"
           ? Object.keys(dataset.columnTypes).length > 0
-          : (dataset?.values?.length ?? 0) > 0;
+          : datasetHasValues(dataset) && dataset.values.length > 0;
   const dateRangeValue: DateRangeCompareValue = {
     dateRange: draftExploreState.dateRange,
     comparison: compareEnabled
@@ -348,6 +349,7 @@ export default function ExplorerSideBar({
           </Text>
           <SelectField
             size="legacy"
+            aria-label="Fact table"
             value={factTableDataset.factTableId ?? ""}
             disabled={
               !permissionsUtil.canRunFactQueries({ projects: [project] }) &&

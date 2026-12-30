@@ -9,6 +9,7 @@ export async function listFeatureKeys(
 ) {
   return getAllFeatureIds(context, {
     projects: projectId ? [projectId] : undefined,
+    includeCodeRefsWritable: true,
   });
 }
 

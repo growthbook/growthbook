@@ -161,6 +161,30 @@ describe("ExperimentModel", () => {
     beforeAll(connectTestMongo);
     afterAll(disconnectTestMongo);
 
+    it("stores a phase's custom fields", async () => {
+      await ExperimentModel.create({
+        ...experiment,
+        id: "exp_phase_fields",
+        phases: [
+          {
+            name: "Main",
+            dateStarted: new Date("2024-01-01T00:00:00Z"),
+            reason: "",
+            coverage: 1,
+            condition: "",
+            variationWeights: [0.5, 0.5],
+            variations: [],
+            customFields: { releaseId: "r-482" },
+          },
+        ],
+      });
+
+      const raw = await ExperimentModel.collection.findOne({
+        id: "exp_phase_fields",
+      });
+      expect(raw?.phases[0].customFields).toEqual({ releaseId: "r-482" });
+    });
+
     it("unsets a cleared assignment query identifier rather than keeping it", async () => {
       /** A holdout skips the event log, which needs a full request context. */
       const stored: ExperimentInterface = {
@@ -188,6 +212,64 @@ describe("ExperimentModel", () => {
       const raw = await ExperimentModel.collection.findOne({ id: stored.id });
       expect(raw).toMatchObject({ exposureQueryId: "eq_b" });
       expect(raw).not.toHaveProperty("exposureQueryIdentifierType");
+    });
+
+    it("keeps an older experiment overriding after it clears its SQL dimensions", async () => {
+      // Saved before the flag existed, which is derived on read
+      const stored = { ...experiment, id: "exp_old", type: "holdout" as const };
+      await ExperimentModel.collection.insertOne({
+        ...stored,
+        precomputedUnitDimensionIds: ["dim_a"],
+      });
+
+      await updateExperiment({
+        context: {
+          org: { id: stored.organization },
+          models: { projects: { getById: async () => null } },
+        } as unknown as ReqContext,
+        experiment: {
+          ...stored,
+          precomputedUnitDimensionIds: ["dim_a"],
+          overridePrecomputedUnitDimensions: true,
+        },
+        changes: { precomputedUnitDimensionIds: [] },
+        bypassWebhooks: true,
+      });
+
+      const raw = await ExperimentModel.collection.findOne({ id: "exp_old" });
+      expect(raw).toMatchObject({
+        precomputedUnitDimensionIds: [],
+        overridePrecomputedUnitDimensions: true,
+      });
+    });
+
+    it("clears the SQL dimensions when the override is turned off", async () => {
+      const stored = {
+        ...experiment,
+        id: "exp_override",
+        type: "holdout" as const,
+        precomputedUnitDimensionIds: ["dim_a"],
+        overridePrecomputedUnitDimensions: true,
+      };
+      await ExperimentModel.collection.insertOne({ ...stored });
+
+      await updateExperiment({
+        context: {
+          org: { id: stored.organization },
+          models: { projects: { getById: async () => null } },
+        } as unknown as ReqContext,
+        experiment: stored,
+        changes: { overridePrecomputedUnitDimensions: false },
+        bypassWebhooks: true,
+      });
+
+      const raw = await ExperimentModel.collection.findOne({
+        id: "exp_override",
+      });
+      expect(raw).toMatchObject({
+        precomputedUnitDimensionIds: [],
+        overridePrecomputedUnitDimensions: false,
+      });
     });
   });
 });

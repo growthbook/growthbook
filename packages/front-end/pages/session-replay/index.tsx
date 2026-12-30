@@ -16,6 +16,7 @@ import Avatar from "@/ui/Avatar";
 import Badge from "@/ui/Badge";
 import Callout from "@/ui/Callout";
 import Button from "@/ui/Button";
+import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import { Tabs, TabsList, TabsTrigger } from "@/ui/Tabs";
 import useApi from "@/hooks/useApi";
@@ -605,9 +606,9 @@ export default function SessionReplayPage() {
           {/* Header */}
           <Flex justify="between" align="start">
             <Box>
-              <Text size="lg" weight="semibold" color="text-high">
+              <Heading as="h1" size="sm" color="text-high">
                 Recorded Sessions
-              </Text>
+              </Heading>
               <Text color="text-mid" size="sm" as="div">
                 Select a session to begin playback
               </Text>

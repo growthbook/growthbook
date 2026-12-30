@@ -66,6 +66,9 @@ type CommonProps = {
     mode: "create" | "edit" | "duplicate";
     rampToNewValue?: boolean;
   }) => void;
+  // Adds a rule at this index of feature.rules. Undefined when rules can't be
+  // added.
+  onAddRule?: (below: { index: number; cardNumber: number }) => void;
   version: number;
   setVersion: (version: number) => void;
   locked: boolean;
@@ -114,6 +117,7 @@ export default function RuleList(props: RuleListProps) {
     baseFeature,
     mutate,
     setRuleModal,
+    onAddRule,
     version,
     setVersion,
     locked,
@@ -362,14 +366,17 @@ export default function RuleList(props: RuleListProps) {
     savedGroupConflictMap,
   ]);
 
+  const showsHoldout = !!holdout || holdoutIsDeleted || holdoutIsPendingAdd;
+  // The holdout's card is number 1.
+  const firstRuleNumber = showsHoldout ? 2 : 1;
+
   // Per-rule conflict banners. Multi-project features add "…for project X" when a
-  // status is confined to some projects. "rule number" = 1-based position (+1 for holdout).
+  // status is confined to some projects.
   const bannersByRule = useMemo<Map<string, ConflictBanner[]>>(() => {
     const flat = feature.rules ?? [];
-    const offset = holdout || holdoutIsPendingAdd ? 2 : 1;
     const ruleNumber = (id: string) => {
       const idx = flat.findIndex((r) => r.id === id);
-      return idx === -1 ? undefined : idx + offset;
+      return idx === -1 ? undefined : idx + firstRuleNumber;
     };
     const projectLabel = (id: string) => getProjectById(id)?.name ?? id;
     const out = new Map<string, ConflictBanner[]>();
@@ -390,8 +397,7 @@ export default function RuleList(props: RuleListProps) {
     allEnvsView,
     multiProject,
     feature.rules,
-    holdout,
-    holdoutIsPendingAdd,
+    firstRuleNumber,
     getProjectById,
   ]);
 
@@ -401,7 +407,7 @@ export default function RuleList(props: RuleListProps) {
     isUnreachable(DEFAULT_VALUE_RULE.id) ? "unreachable" : "active",
   );
 
-  if (!items.length && !holdout && !holdoutIsDeleted && !holdoutIsPendingAdd) {
+  if (!items.length && !showsHoldout) {
     return (
       <Flex direction="column" gap="5">
         <Box px="3">
@@ -448,6 +454,12 @@ export default function RuleList(props: RuleListProps) {
   const activeRule = activeId ? items[getRuleIndex(activeId)] : null;
 
   const canEdit = permissionsUtil.canEditFeatureDrafts(feature);
+
+  // Not mid-drag, when the cards are moving.
+  const addRuleAt = (index: number) =>
+    onAddRule && !activeId
+      ? (cardNumber: number) => onAddRule({ index, cardNumber })
+      : undefined;
 
   // Optimistic reorder + flat-index API call. Used by both DnD onDragEnd and
   // the per-rule "Move up/down" menu items, so they share the same translation
@@ -501,7 +513,7 @@ export default function RuleList(props: RuleListProps) {
             <em>No Active Rules</em>
           </div>
         )}
-        {(holdout || holdoutIsDeleted || holdoutIsPendingAdd) && (
+        {showsHoldout && (
           <HoldoutRule
             feature={holdoutIsDeleted ? baseFeature : feature}
             isDeleted={holdoutIsDeleted}
@@ -514,6 +526,7 @@ export default function RuleList(props: RuleListProps) {
             lockedBySchedule={lockedBySchedule}
             currentEnvironment={allEnvsView ? undefined : props.environment}
             showRuleIds={showRuleIds}
+            onAddBelow={addRuleAt(0)}
           />
         )}
         <SortableContext items={items} strategy={verticalListSortingStrategy}>
@@ -581,7 +594,7 @@ export default function RuleList(props: RuleListProps) {
                 showRuleIds={showRuleIds}
                 isDraft={isDraft}
                 safeRolloutsMap={safeRolloutsMap}
-                holdout={holdout}
+                firstRuleNumber={firstRuleNumber}
                 revisionList={revisionList}
                 rampSchedule={rampSchedulesMap.get(rule.id ?? "")}
                 hasAnyEnvRampSchedule={anyEnvRampSchedulesMap.has(
@@ -593,6 +606,7 @@ export default function RuleList(props: RuleListProps) {
                 isAllEnvsView={allEnvsView}
                 willRevertScheduleEnable={willRevertScheduleEnable}
                 draftBehindLiveStale={draftBehindLiveStale}
+                onAddBelow={addRuleAt(flatIndexOf(rule.id, i) + 1)}
                 onMoveUp={
                   canEdit && prevId
                     ? () => reorderByRuleId(rule.id, prevId)
@@ -640,7 +654,7 @@ export default function RuleList(props: RuleListProps) {
               conflictBanners={ruleConflictBanners(activeId as string)}
               isDraft={isDraft}
               safeRolloutsMap={safeRolloutsMap}
-              holdout={holdout}
+              firstRuleNumber={firstRuleNumber}
               revisionList={revisionList}
               rampSchedule={rampSchedulesMap.get(activeRule.id ?? "")}
               hasAnyEnvRampSchedule={anyEnvRampSchedulesMap.has(

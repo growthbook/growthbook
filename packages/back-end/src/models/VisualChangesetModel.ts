@@ -22,6 +22,7 @@ import type {
   OwnerVariation,
 } from "back-end/src/services/changesetOwner";
 import { ApiReqContext } from "back-end/types/api";
+import { trackExperimentImplementation } from "back-end/src/events/experimentActivityTracking";
 import { NotFoundError } from "back-end/src/util/errors";
 import { assertNoInjectedJs } from "back-end/src/util/visualChanges";
 import { assertVisualChangesAllowed } from "back-end/src/services/autoExperiments";
@@ -165,7 +166,7 @@ export async function findVisualChangesetsByExperiment(
   experiment: string,
   organization: string,
 ): Promise<VisualChangesetInterface[]> {
-  if (experiment && typeof experiment !== "string") return [];
+  if (typeof experiment !== "string") return [];
   const visualChangesets = await VisualChangesetModel.find({
     experiment,
     organization,
@@ -314,6 +315,7 @@ export async function createVisualChange(
   );
 
   await onVisualChangesetUpdate({
+    context,
     oldVisualChangeset: visualChangeset,
     newVisualChangeset: { ...visualChangeset, visualChanges },
     owner,
@@ -397,6 +399,7 @@ export async function updateVisualChange({
   );
 
   await onVisualChangesetUpdate({
+    context,
     oldVisualChangeset: visualChangeset,
     newVisualChangeset: { ...visualChangeset, visualChanges },
     owner,
@@ -568,6 +571,7 @@ export const updateVisualChangeset = async ({
   };
 
   await onVisualChangesetUpdate({
+    context,
     oldVisualChangeset: visualChangeset,
     newVisualChangeset: updatedVisualChangeset,
     owner,
@@ -589,16 +593,26 @@ const onVisualChangesetCreate = async ({
 };
 
 const onVisualChangesetUpdate = async ({
+  context,
   oldVisualChangeset,
   newVisualChangeset,
   owner,
   bypassWebhooks = false,
 }: {
+  context: ReqContext | ApiReqContext;
   oldVisualChangeset: VisualChangesetInterface;
   newVisualChangeset: VisualChangesetInterface;
   owner: ChangesetOwner | null;
   bypassWebhooks?: boolean;
 }) => {
+  if (
+    owner?.kind === "experiment" &&
+    !hasVisualChanges(oldVisualChangeset.visualChanges) &&
+    hasVisualChanges(newVisualChangeset.visualChanges)
+  ) {
+    trackExperimentImplementation(context, owner, "visual");
+  }
+
   if (bypassWebhooks) return;
 
   if (!visualChangesetsHaveChanges({ oldVisualChangeset, newVisualChangeset }))

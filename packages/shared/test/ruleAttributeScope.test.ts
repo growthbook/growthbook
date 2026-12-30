@@ -64,4 +64,19 @@ describe("getRuleAttributeScopeProjectIds", () => {
       ),
     ).toBeNull();
   });
+
+  // A draft copies the flag's Projects when created, so it can predate a live one.
+  it("keeps a live Project that an older draft does not list", () => {
+    expect(
+      getRuleAttributeScopeProjectIds(
+        { project: "prj_a", targetingProjects: ["prj_b"] },
+        {
+          project: "prj_a",
+          targetingAllProjects: false,
+          targetingProjects: [],
+        },
+        { allProjects: true },
+      ),
+    ).toEqual(["prj_a", "prj_b"]);
+  });
 });

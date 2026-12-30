@@ -66,15 +66,19 @@ export function useMenuTriggerTooltip({
       <SidebarTooltip
         content={label}
         delayDuration={BOTTOM_TOOLTIP_DELAY_MS}
-        open={open && !menuOpen}
-        onOpenChange={setOpen}
+        open={open}
+        // Nothing closes a tooltip opened unseen behind the menu, so it would
+        // show once the menu closed.
+        onOpenChange={(next) => setOpen(next && !menuOpen)}
       >
         <span className={styles.anchor} aria-hidden="true" />
       </SidebarTooltip>
     ),
     triggerProps: {
       onFocus: (e) => {
-        if (e.currentTarget.matches(":focus-visible")) setOpen(true);
+        if (!menuOpen && e.currentTarget.matches(":focus-visible")) {
+          setOpen(true);
+        }
       },
       onBlur: () => setOpen(false),
     },

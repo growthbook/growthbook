@@ -1,0 +1,214 @@
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-4);
+  max-width: 1280px;
+  margin: 0 auto;
+
+  @media (max-width: 1180px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.full {
+  grid-column: 1 / -1;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.cardHeader {
+  padding: var(--space-3) var(--space-3) var(--space-2);
+
+  // A header with no body below: the card's own border closes it.
+  &:not(:last-child) {
+    border-bottom: 1px solid var(--gray-a4);
+  }
+}
+
+$row-height: 46px;
+
+.row {
+  display: flex;
+  align-items: center;
+  min-height: $row-height;
+  padding: var(--space-1) var(--space-3);
+  border-bottom: 1px solid var(--gray-a4);
+}
+
+.rows {
+  flex: 1;
+
+  &.paged {
+    min-height: calc(var(--page-size) * #{$row-height});
+  }
+}
+
+.naRow,
+.recentRow {
+  &:hover,
+  :focus-visible > & {
+    background: var(--gray-a2);
+  }
+}
+
+.naRow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-2);
+
+  &.withProject {
+    grid-template-columns: auto minmax(0, 1fr) 56px auto;
+  }
+}
+
+.recentRow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-3);
+}
+
+.typeIcon {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  color: var(--color-text-mid);
+}
+
+.pager {
+  padding: var(--space-2) var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.caughtUpIcon {
+  width: 24px;
+  height: 24px;
+  color: var(--green-11);
+}
+
+// Indigo 4 in the dark theme What's New sits in, the closest step to the brand navy.
+$whats-new-navy: var(--indigo-4);
+$slide-duration: 500ms;
+
+.whatsNew {
+  position: relative;
+  overflow: hidden;
+  min-height: 220px;
+  border-radius: var(--radius-4);
+  background: $whats-new-navy;
+}
+
+.slideTrack {
+  display: flex;
+  height: 100%;
+  transform: translateX(calc(var(--slide) * -100%));
+  transition: transform $slide-duration ease;
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+.slide {
+  flex: 0 0 100%;
+  padding: var(--space-4) var(--space-4) var(--space-8);
+  visibility: hidden;
+  transition: visibility 0s $slide-duration;
+
+  &.active {
+    visibility: visible;
+    transition: none;
+  }
+}
+
+.eyebrow {
+  color: var(--mint-11);
+}
+
+.slideControls {
+  position: absolute;
+  inset: auto 0 0;
+  padding: var(--space-2) var(--space-3);
+  background: linear-gradient(to top, $whats-new-navy 40%, transparent);
+}
+
+// The tab is the hit area: at least 24x24 (WCAG 2.5.8) around a 6px dot.
+.dotTab {
+  min-width: 24px;
+  min-height: 24px;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--gray-a9);
+  transition: width 200ms ease;
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
+  &.active {
+    width: 18px;
+    background: var(--mint-11);
+  }
+}
+
+.pickerList {
+  max-height: 320px;
+  overflow-y: auto;
+  padding-bottom: var(--space-1);
+}
+
+.pickerOption {
+  min-height: 40px;
+  padding: var(--space-1) var(--space-3);
+  cursor: pointer;
+
+  &.active {
+    background: var(--violet-a3);
+  }
+}
+
+.pickerGroupLabel {
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  font-size: var(--font-size-1);
+  letter-spacing: 0.04em;
+}
+
+.pickerIcon {
+  flex-shrink: 0;
+  color: var(--color-text-low);
+}
+
+.pickerCheck {
+  flex-shrink: 0;
+  color: var(--violet-11);
+}
+
+.pickerFooter {
+  border-top: 1px solid var(--gray-a4);
+}
+
+.quickLinks {
+  margin: 0;
+  list-style: none;
+}
+
+.quickLinkIcon {
+  margin-right: var(--space-1);
+  vertical-align: -2px;
+}
+
+.metaIcon {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  color: var(--color-text-low);
+}

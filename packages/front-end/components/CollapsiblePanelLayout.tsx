@@ -71,8 +71,14 @@ export interface Props {
   top?: string;
   // Fixed so the panel does not stretch on wide screens.
   width?: number;
+  minWidth?: number;
+  // Two thirds of the layout unless given.
+  maxWidth?: number;
   onWidthChange: (width: number) => void;
+  // Double-clicking the panel's edge.
+  onWidthReset?: () => void;
   // A drag well past the minimum width closes the panel.
+  collapsible?: boolean;
   onCollapse: () => void;
   onFloatChange?: (floats: boolean) => void;
   // Takes no input in the content, while the footer stays usable.
@@ -94,7 +100,11 @@ export default function CollapsiblePanelLayout({
   open,
   top = "0px",
   width = PANEL_WIDTH_PX,
+  minWidth = MIN_PANEL_WIDTH_PX,
+  maxWidth,
   onWidthChange,
+  onWidthReset,
+  collapsible = true,
   onCollapse,
   onFloatChange,
   busy = false,
@@ -165,19 +175,28 @@ export default function CollapsiblePanelLayout({
   // Clamped at render rather than stored, so widening the window restores the
   // dragged width. Docked, it also leaves the content minContentWidth, so
   // dragging it wider never flips it to floating.
+  const minPanelWidth = narrowWindow ? MIN_PANEL_WIDTH_PX : minWidth;
+  const maxShare = Math.round(room * MAX_PANEL_SHARE);
   const maxPanelWidth = room
     ? Math.max(
-        MIN_PANEL_WIDTH_PX,
-        Math.min(
-          Math.round(room * MAX_PANEL_SHARE),
-          narrowWindow ? Infinity : room - minContentWidth,
-        ),
+        minPanelWidth,
+        narrowWindow
+          ? maxShare
+          : Math.min(maxWidth ?? maxShare, room - minContentWidth),
       )
     : Infinity;
-  const panelWidth = Math.min(dragWidth ?? width, maxPanelWidth);
+  const panelWidth = Math.max(
+    minPanelWidth,
+    Math.min(dragWidth ?? width, maxPanelWidth),
+  );
   // Without a drag in progress, which commits its width only on release.
-  const panelWidthAtRest = Math.min(width, maxPanelWidth);
-  const collapseBelow = MIN_PANEL_WIDTH_PX - COLLAPSE_DELTA_PX;
+  const panelWidthAtRest = Math.max(
+    minPanelWidth,
+    Math.min(width, maxPanelWidth),
+  );
+  const collapseBelow = collapsible
+    ? minPanelWidth - COLLAPSE_DELTA_PX
+    : -Infinity;
   // Floats on a narrow window, or when even the narrowest panel would squeeze
   // the content. The layout's own width holds still as the panel docks or
   // floats, so it can't flip back and forth.
@@ -201,7 +220,7 @@ export default function CollapsiblePanelLayout({
     let rawDrag = panelWidth;
 
     const clamp = (value: number) =>
-      Math.round(Math.min(maxPanelWidth, Math.max(MIN_PANEL_WIDTH_PX, value)));
+      Math.round(Math.min(maxPanelWidth, Math.max(minPanelWidth, value)));
 
     const onMove = (move: PointerEvent) => {
       rawDrag =
@@ -239,7 +258,7 @@ export default function CollapsiblePanelLayout({
       (left && MIRRORED_KEYS[e.key]) || e.key,
       e.shiftKey,
       maxPanelWidth,
-      MIN_PANEL_WIDTH_PX,
+      minPanelWidth,
     );
     // Not finite: End before the layout is measured.
     if (next === null || !Number.isFinite(next)) return;
@@ -368,7 +387,8 @@ export default function CollapsiblePanelLayout({
             ? "1px 0 2px -1px var(--lift-shadow-near), 4px 0 4px -2px var(--lift-shadow-far)"
             : "-1px 0 2px -1px var(--lift-shadow-near), -4px 0 4px -2px var(--lift-shadow-far)",
         }
-      : {};
+      : // Over a pinned section header (10), whose bar runs under the panel.
+        { zIndex: 11 };
   // Matches the tab row's underline.
   const edge = shown ? "1px solid var(--gray-a5)" : "none";
 
@@ -403,16 +423,27 @@ export default function CollapsiblePanelLayout({
       }}
     >
       {sheet ? null : (
-        <RailResizeHandle
-          label={`Resize ${side} panel`}
-          min={MIN_PANEL_WIDTH_PX}
-          max={maxPanelWidth}
-          value={panelWidth}
-          dragging={dragWidth !== null}
-          onRight={left}
-          onKeyDown={resizeByKey}
-          onPointerDown={startDrag}
-        />
+        <Tooltip
+          content="Double-click to reset"
+          side={left ? "right" : "left"}
+          // Closing and reopening a panel resets it too, where it can close.
+          enabled={!!onWidthReset && !collapsible}
+          // Disabling it mid-drag would remount the handle.
+          open={dragWidth === null ? undefined : false}
+          touchReveal={false}
+        >
+          <RailResizeHandle
+            label={`Resize ${side} panel`}
+            min={minPanelWidth}
+            max={maxPanelWidth}
+            value={panelWidth}
+            dragging={dragWidth !== null}
+            onRight={left}
+            onKeyDown={resizeByKey}
+            onPointerDown={startDrag}
+            onDoubleClick={onWidthReset}
+          />
+        </Tooltip>
       )}
       {/* Clips the contents mid-slide, pinned to the panel's inner edge so
           they slide off the page's. The handle sits outside to straddle the

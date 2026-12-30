@@ -1,10 +1,16 @@
 import {
   ExplorationConfig,
+  FactTablePopulationStep,
+  PopulationStep,
   draftExplorationMetricValidator,
   explorationConfigValidator,
   internalExplorationConfigValidator,
 } from "shared/validators";
-import { FactTableInterface } from "shared/types/fact-table";
+import { attachPopulationStepSource } from "shared/populations";
+import {
+  FactMetricInterface,
+  FactTableInterface,
+} from "shared/types/fact-table";
 import { DataSourceInterface } from "shared/types/datasource";
 import { ReqContext } from "back-end/types/request";
 import { getSourceIntegrationObject } from "back-end/src/services/datasource";
@@ -88,6 +94,19 @@ const makeFactTable = (
     datasource: "ds_1",
     userIdTypes,
   }) as FactTableInterface;
+
+// Every Fact Table a Population names exists, so only the check under test fails.
+const populationSources = {
+  loadFactTables: async (steps: FactTablePopulationStep[]) =>
+    steps.map((step) => makeFactTable(step.source.factTableId)),
+  loadStepSources: async (steps: PopulationStep[]) =>
+    steps.map((step) =>
+      attachPopulationStepSource(step, {
+        getFactTable: makeFactTable,
+        getExperiment: () => null,
+      }),
+    ),
+};
 
 describe("runProductAnalyticsExploration funnel validation", () => {
   const create = jest.fn();
@@ -209,6 +228,84 @@ describe("runProductAnalyticsExploration funnel validation", () => {
     ).toThrow("INTO");
   });
 
+  it("keeps template syntax in an experiment Population's SQL as text in the query", () => {
+    const integration = getSourceIntegrationObject(context, {
+      id: "ds_1",
+      type: "postgres",
+    } as DataSourceInterface);
+
+    const factTable = {
+      id: "ft_1",
+      name: "Events",
+      datasource: "ds_1",
+      userIdTypes: ["user_id"],
+      sql: "SELECT * FROM events",
+      filters: [],
+      columns: [
+        { column: "timestamp", datatype: "date" },
+        { column: "user_id", datatype: "string" },
+      ],
+    } as unknown as FactTableInterface;
+    const metric = {
+      id: "fact__purchasers",
+      datasource: "ds_1",
+      name: "Purchasers",
+      metricType: "proportion",
+      numerator: {
+        factTableId: factTable.id,
+        column: "$$distinctUsers",
+        rowFilters: [],
+      },
+      denominator: null,
+      cappingSettings: { type: "", value: 0 },
+      quantileSettings: null,
+    } as unknown as FactMetricInterface;
+    const config: ExplorationConfig = {
+      ...makeConfig(),
+      type: "metric",
+      chartType: "bigNumber",
+      showAs: "total",
+      dataset: {
+        type: "metric",
+        values: [
+          {
+            type: "metric",
+            metricId: metric.id,
+            name: metric.name,
+            unit: "user_id",
+            denominatorUnit: null,
+            rowFilters: [],
+          },
+        ],
+      },
+    };
+
+    const { sql } = (integration as SqlIntegration).getProductAnalyticsQuery(
+      config,
+      {
+        factTableMap: new Map([[factTable.id, factTable]]),
+        metricMap: new Map([[metric.id, metric]]),
+        population: {
+          membership: "sinceQualified",
+          source: { type: "experimentExposure", experimentId: "exp_1" },
+          unit: "user_id",
+          exposuresSql: "SELECT * FROM exposures",
+          membersSql:
+            "SELECT e.user_id AS gb_member_unit_id FROM _population_exposures e WHERE e.experiment_id = 'checkout-{{startDate}}'",
+          cacheKey: {},
+          phase: {
+            index: 0,
+            name: "Main",
+            startDate: "2026-08-30T00:00:00.000Z",
+            endDate: null,
+          },
+        },
+      },
+    );
+
+    expect(sql).toContain("e.experiment_id = 'checkout-{{startDate}}'");
+  });
+
   it("records an error on the exploration when its queries fail to start", async () => {
     const exploration = {
       id: "ae_1",
@@ -319,6 +416,7 @@ describe("draft metric explorations", () => {
     models: {
       factMetrics: { getByIds },
       populations: {
+        ...populationSources,
         getById: jest.fn(async () => ({
           id: "pop_1",
           datasource: "ds_1",
@@ -481,7 +579,10 @@ describe("metric dataset population validation", () => {
     permissions,
     models: {
       factMetrics: { getByIds: jest.fn(async () => [metric]) },
-      populations: { getById: getPopulationById },
+      populations: {
+        getById: getPopulationById,
+        ...populationSources,
+      },
       analyticsExplorations: { findLatestByConfig, create },
     },
   } as unknown as ReqContext;
@@ -504,7 +605,7 @@ describe("metric dataset population validation", () => {
     await expect(run()).resolves.toBeNull();
     expect(findLatestByConfig.mock.calls[0][0]).toEqual(config);
     expect(findLatestByConfig.mock.calls[0][1]).toMatchObject({
-      savedPopulation,
+      population: { ...savedPopulation.steps[0], unit: "user_id" },
     });
     const testConfig = structuredClone(config);
     if (testConfig.dataset.type !== "metric")

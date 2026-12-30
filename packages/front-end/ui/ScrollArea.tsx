@@ -79,6 +79,7 @@ const ScrollArea = forwardRef<
   ref,
 ) {
   const viewport = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
   useImperativeHandle(ref, () => viewport.current as HTMLDivElement, []);
 
   const vertical = direction !== "horizontal";
@@ -112,10 +113,13 @@ const ScrollArea = forwardRef<
     };
     update();
     el.addEventListener("scroll", update, { passive: true });
-    // The viewport's own child grows with the content.
+    // The viewport's own child grows taller with the content, but not wider.
     const observer = new ResizeObserver(update);
     observer.observe(el);
     if (el.firstElementChild) observer.observe(el.firstElementChild);
+    for (const child of content.current?.children ?? []) {
+      observer.observe(child);
+    }
     return () => {
       el.removeEventListener("scroll", update);
       observer.disconnect();
@@ -280,6 +284,7 @@ const ScrollArea = forwardRef<
       data-under-pinned={underPinned.join(" ") || undefined}
     >
       <div
+        ref={content}
         style={{
           width: "100%",
           ...(gutter && vertical && { paddingRight: "var(--space-3)" }),

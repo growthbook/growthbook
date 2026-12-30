@@ -5,7 +5,7 @@ import type {
   autoMetricToCreateValidator,
   InterleavingAnalysis,
   InterleavingVariationRole,
-  ResolvedExplorationPopulation,
+  PopulationQueryInput,
 } from "shared/validators";
 import { MetricAnalysisSettings } from "shared/types/metric-analysis";
 import { DimensionInterface } from "shared/types/dimension";
@@ -695,8 +695,8 @@ export type MetricAnalysisParams = {
 export type ProductAnalyticsExplorationParams = {
   factTableMap: FactTableMap;
   factMetricMap: Map<string, FactMetricInterface>;
-  /** The saved Population behind a metric dataset's `population`, if any. */
-  population: ResolvedExplorationPopulation | null;
+  /** Null when the config has no population. */
+  population: PopulationQueryInput | null;
 };
 
 export type DimensionColumnData = {
@@ -901,6 +901,8 @@ export type DimensionSlicesQueryResponseRows = {
   dimension_name: string;
   units: number;
   total_units: number;
+  // How many values the dimension has, top 20 or not
+  total_values?: number;
 }[];
 
 export type ContextualBanditSrmQueryResponseRows = {
@@ -951,6 +953,12 @@ export type QueryResponse<Rows = Record<string, any>[]> = {
   columns?: QueryResponseColumnData[];
   statistics?: QueryStatistics;
 };
+
+// Chunks of rows, then the query's statistics if the warehouse reports them.
+export type QueryRowStream = AsyncGenerator<
+  Record<string, unknown>[],
+  QueryStatistics | undefined
+>;
 
 export type MetricValueQueryResponse =
   QueryResponse<MetricValueQueryResponseRows>;

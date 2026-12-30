@@ -41,7 +41,8 @@ export const EditJupyterNotebookQueryRunner: FC<
       open={true}
       submit={handleSubmit}
       close={onCancel}
-      size="fill"
+      size="max"
+      fillOnPhone
       header="Edit Jupyter Notebook Query Runner"
       subheader="Used when exporting experiment results to a Jupyter notebook"
       cta="Save"
@@ -51,7 +52,7 @@ export const EditJupyterNotebookQueryRunner: FC<
           columns={{ initial: "1", md: "minmax(0, 3fr) minmax(0, 2fr)" }}
           gap="4"
         >
-          <Box height={wide ? "calc(100dvh - 232px)" : undefined}>
+          <Box height={wide ? "calc(95vh - 232px)" : undefined}>
             <CodeTextArea
               label="Python runQuery definition"
               language="python"

@@ -7,6 +7,7 @@ import { PiX } from "react-icons/pi";
 import { RadixTheme } from "@/services/RadixTheme";
 import Button from "./Button";
 import ScrollArea from "./ScrollArea";
+import { focusFirstField } from "./internal/dialog";
 import styles from "./Popover.module.scss";
 
 type AllowedChildren = string | React.ReactNode;
@@ -43,6 +44,8 @@ type PopoverProps = (ControlledPopoverProps | UncontrolledPopoverProps) & {
   anchorOnly?: boolean;
   contentStyle?: React.CSSProperties;
   contentClassName?: string;
+  /** Accessible name for the popover's dialog. */
+  "aria-label"?: string;
   /** Past this height, or the room on screen, the content scrolls. */
   maxHeight?: number | string;
   /** Called when focus moves outside — call e.preventDefault() to keep the popover open. */
@@ -97,10 +100,11 @@ export function Popover({
   anchorOnly = false,
   contentStyle,
   contentClassName,
+  "aria-label": ariaLabel,
   maxHeight,
   onFocusOutside,
   onInteractOutside,
-  onOpenAutoFocus,
+  onOpenAutoFocus = focusFirstField,
   onCloseAutoFocus,
   onEscapeKeyDown,
   openOnHover = false,
@@ -254,6 +258,9 @@ export function Popover({
                 contentClassName,
               )}
               style={appliedContentStyle}
+              aria-label={ariaLabel}
+              // Not one a click elsewhere is meant to close.
+              data-passive={openOnHover || disableDismiss ? "" : undefined}
               {...hoverHandlers}
               onAnimationStart={openOnHover ? fitBridge : undefined}
               onOpenAutoFocus={
@@ -285,6 +292,7 @@ export function Popover({
                     color="gray"
                     size="1"
                     radius="full"
+                    aria-label="Close"
                   >
                     <PiX />
                   </IconButton>

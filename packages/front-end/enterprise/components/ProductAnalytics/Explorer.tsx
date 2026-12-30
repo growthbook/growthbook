@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/router";
+import Router, { useRouter } from "next/router";
 import { Flex, Box, AlertDialog } from "@radix-ui/themes";
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { PiDotsSix } from "react-icons/pi";
@@ -439,6 +439,40 @@ function ExplorerInner({
   height?: string;
 }) {
   const router = useRouter();
+  // The explorer's own URL writes are shallow; arming on start skips the navigation that mounted it.
+  // Back/Forward opens an entry with its own explorer state, even when Next marks it shallow.
+  const [navigationKey, setNavigationKey] = useState(0);
+  useEffect(() => {
+    let fromOutside = false;
+    let fromHistory = false;
+    const onStart = (url: string, { shallow }: { shallow: boolean }) => {
+      // Back from an in-page #anchor reopens the URL already on screen.
+      fromOutside = fromHistory ? url !== Router.asPath : !shallow;
+      fromHistory = false;
+    };
+    const onComplete = () => {
+      if (fromOutside) setNavigationKey((n) => n + 1);
+      fromOutside = false;
+    };
+    // A hash-only pop never reaches routeChangeStart, so it must not arm the next write.
+    const onHashChangeStart = () => {
+      fromHistory = false;
+    };
+    // Next keeps one beforePopState callback app-wide; nothing else may set it while an explorer is mounted.
+    Router.beforePopState(() => {
+      fromHistory = true;
+      return true;
+    });
+    router.events.on("routeChangeStart", onStart);
+    router.events.on("routeChangeComplete", onComplete);
+    router.events.on("hashChangeStart", onHashChangeStart);
+    return () => {
+      Router.beforePopState(() => true);
+      router.events.off("routeChangeStart", onStart);
+      router.events.off("routeChangeComplete", onComplete);
+      router.events.off("hashChangeStart", onHashChangeStart);
+    };
+  }, [router.events]);
   const defaultDataSourceId = useDefaultDataSourceId();
   const {
     ready,
@@ -476,13 +510,14 @@ function ExplorerInner({
   const datasourceId =
     lockedDatasourceId ?? getQueryParam(router.query.datasourceId);
   const funnelMetricId = getQueryParam(router.query.funnelMetricId);
+  // The explorer writes ?funnelMetricId= itself, so keying on it remounts on save.
   const seedId =
     type === "metric"
       ? metricId
       : type === "fact_table"
         ? factTableId
         : type === "funnel"
-          ? funnelMetricId
+          ? null
           : datasourceId;
 
   const configError = deriveConfigError(
@@ -651,7 +686,7 @@ function ExplorerInner({
         </AlertDialog.Root>
       )}
       <ExplorerProvider
-        key={`${type}:${seedId ?? ""}`}
+        key={`${type}:${seedId ?? ""}:${navigationKey}`}
         initialConfig={initialConfig}
         // Read even when `?config=` wins for the funnel definition: a shared
         // link must reproduce the sender's steps *and* remember which metric

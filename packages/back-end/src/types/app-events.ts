@@ -16,6 +16,22 @@ export type AppEvents = {
     usedOwnKey: boolean;
     outcome: string;
   };
+  // An org admin turned a data retention policy on or off
+  "Data Retention Policy Changed": {
+    policy: string;
+    enabled: boolean;
+  };
+  // One per step of each daily data retention run
+  "Data Retention Step": {
+    step: string;
+    outcome: string;
+    orgs: number;
+    batches: number;
+    durationMs: number;
+    deleted: number;
+    chunksDeleted?: number;
+    oldestAgeDays?: number;
+  };
   // The num*Flagged counts are metrics where that adjustment's impact is large
   "Experiment Adjustment Impact": {
     numMetrics: number;
@@ -23,6 +39,12 @@ export type AppEvents = {
     numCupedFlagged: number;
     numPriorFlagged: number;
     numCappingFlagged: number;
+  };
+  // A visual changeset counts once it has a change in it
+  "Experiment Implementation Added": {
+    type: "feature" | "visual" | "redirect";
+    experiment_status: string;
+    entity_id_hash: string;
   };
   "Experiment Started": {
     source: string;
@@ -53,6 +75,16 @@ export type AppEvents = {
     reqContentSize?: number;
     resContentSize: number;
   };
+  // Error text stays out: it can hold a customer's SQL or table names.
+  "Saved Group Import Ended":
+    | { outcome: "refused"; datasourceType: string }
+    | {
+        outcome: "success" | "error" | "expired" | "timeLimit";
+        datasourceType: string;
+        durationMs: number;
+        members: number | null;
+        bytes: number | null;
+      };
   // One event per revision action, e.g. "Revision Review Requested"
   [name: `Revision ${string}`]: {
     resource: string;
@@ -61,6 +93,8 @@ export type AppEvents = {
     entity_id_hash?: string;
     revision_id_hash?: string;
     revision_version?: number;
+    // Only on a feature's "Revision Published"
+    sdk_connected?: boolean;
   };
 };
 

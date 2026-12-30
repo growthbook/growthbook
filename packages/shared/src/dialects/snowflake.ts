@@ -7,10 +7,24 @@ import {
   approxTopKCapacity,
   eligibleTopValueExpr,
 } from "./clauses/approx-top-values";
+import { JsonPathStep, bareMember, parseJsonPath } from "./clauses/json-path";
 import { baseDialect } from "./base";
 
 const snowflakeEscapeStringLiteral = (value: string) =>
   value.replace(/\\/g, "\\\\").replace(/'/g, "''");
+
+const isSafeSnowflakeStep = (step: JsonPathStep) =>
+  step.kind === "member"
+    ? /^[A-Za-z_][A-Za-z0-9_$]*$/.test(step.raw) ||
+      (step.quote === '"' && /^[^"\\]*$/.test(step.name))
+    : /^(\s*\d+\s*|'(?:[^'\\]|'')*')$/.test(step.inner);
+
+const stepKey = (step: JsonPathStep) =>
+  step.kind === "member"
+    ? step.name
+    : step.inner.replace(/^(['"])(.*)\1$/, (_match, quote, key) =>
+        quote === "'" ? key.replace(/''/g, "'") : key,
+      );
 
 export const snowflakeDialect: SqlDialect = {
   ...baseDialect,
@@ -81,8 +95,20 @@ export const snowflakeDialect: SqlDialect = {
     ).join(" + ");
     return `COALESCE((${sumBelow}) * ${nEventsCol} / ${numQuantiles}.0, 0)`;
   },
-  jsonExtract: (jsonCol: string, path: string, isNumeric: boolean) =>
-    `PARSE_JSON(${jsonCol}):${path}::${isNumeric ? "float" : "string"}`,
+  // Snowflake parses colon paths as SQL and accepts string keys in brackets.
+  jsonExtract: (jsonCol: string, path: string, isNumeric: boolean) => {
+    const steps = parseJsonPath(path);
+    const access = steps?.every(isSafeSnowflakeStep)
+      ? `:${path}`
+      : (steps ?? path.split(".").map(bareMember))
+          .map((step) =>
+            step.kind === "subscript" && /^\s*\d+\s*$/.test(step.inner)
+              ? step.raw
+              : `['${snowflakeEscapeStringLiteral(stepKey(step))}']`,
+          )
+          .join("");
+    return `PARSE_JSON(${jsonCol})${access}::${isNumeric ? "float" : "string"}`;
+  },
   // ::string first so a VARIANT column round-trips through its JSON text
   // instead of failing PARSE_JSON's VARCHAR input requirement
   jsonArray: {

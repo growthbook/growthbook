@@ -20,6 +20,7 @@ import {
   FeatureUsageAggregateRow,
   FeatureUsageLookback,
   QueryResponse,
+  QueryRowStream,
 } from "shared/types/integrations";
 import { ClickHouseConnectionParams } from "shared/types/integrations/clickhouse";
 import {
@@ -28,7 +29,8 @@ import {
   ManagedWarehouseOutOfMemoryError,
   ManagedWarehousePendingError,
 } from "shared/util";
-import { QueryStatistics, RunQueryMetadata } from "shared/types/query";
+import { QueryType, RunQueryMetadata } from "shared/types/query";
+import { testQueryTypeValidator } from "shared/validators";
 import { decryptDataSourceParams } from "back-end/src/services/datasource";
 import { createGuardedAgent } from "back-end/src/util/egressGuard";
 import { getHost } from "back-end/src/util/sql";
@@ -49,6 +51,17 @@ const NAIVE_CLICKHOUSE_DATETIME_TYPE =
 
 /** ClickHouse MEMORY_LIMIT_EXCEEDED — the per-query and server-total caps both raise it. */
 const CLICKHOUSE_MEMORY_LIMIT_EXCEEDED_CODE = "241";
+
+// These run customer SQL only to inspect it, so one must not exhaust a replica other customers share.
+const MEMORY_CAPPED_QUERY_TYPES: QueryType[] = [
+  ...testQueryTypeValidator.options,
+  "dimensionValidation",
+  "exposureQueryValidation",
+  "factTableValidation",
+  "featureUsageQueryValidation",
+  "columnTopValues",
+];
+const CAPPED_QUERY_MAX_MEMORY_BYTES = String(8 * 1024 ** 3);
 
 // Managed warehouse DateTime/DateTime64 columns carry no explicit timezone,
 // so ClickHouse renders them as bare "YYYY-MM-DD HH:mm:ss[.ffffff]" strings
@@ -275,7 +288,7 @@ export default class ClickHouse extends SqlIntegration {
     setExternalId: ExternalIdCallback | undefined,
     metadata: RunQueryMetadata,
   ): Promise<QueryResponse> {
-    const client = await this.createQueryClient();
+    const client = await this.createQueryClient(metadata.queryType);
     try {
       const results = await client.query({ query: sql, format: "JSON" });
       // eslint-disable-next-line
@@ -308,9 +321,10 @@ export default class ClickHouse extends SqlIntegration {
 
   async *streamQuery(
     sql: string,
+    setExternalId: ExternalIdCallback | undefined,
     metadata: RunQueryMetadata,
-  ): AsyncGenerator<Record<string, unknown>[], QueryStatistics | undefined> {
-    const client = await this.createQueryClient();
+  ): QueryRowStream {
+    const client = await this.createQueryClient(metadata.queryType);
     const startedAt = Date.now();
     let progress: ProgressRow["progress"] | undefined;
     try {
@@ -353,7 +367,7 @@ export default class ClickHouse extends SqlIntegration {
     }
   }
 
-  private async createQueryClient() {
+  private async createQueryClient(queryType: QueryType) {
     // Block queries until provisioned; the pending error makes existing UI
     // surfaces show the managed-warehouse callout.
     if (isManagedWarehouseAwaitingProvisioning(this.datasource)) {
@@ -394,6 +408,9 @@ export default class ClickHouse extends SqlIntegration {
               join_algorithm: "auto",
               // Bucket size after that switch; the 1GB default is itself too large an allocation under pressure.
               max_bytes_in_join: "268435456",
+              ...(MEMORY_CAPPED_QUERY_TYPES.includes(queryType) && {
+                max_memory_usage: CAPPED_QUERY_MAX_MEMORY_BYTES,
+              }),
             }
           : {}),
       },

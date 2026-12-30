@@ -10,6 +10,7 @@ import TagsInput from "@/components/Tags/TagsInput";
 import useProjectOptions from "@/hooks/useProjectOptions";
 import useExperimentKeyFieldProps from "@/hooks/useExperimentKeyFieldProps";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
+import useCanChangeHoldoutServing from "@/hooks/useCanChangeHoldoutServing";
 import Callout from "@/ui/Callout";
 import MultiSelectField from "@/ui/MultiSelectField";
 import { useAuth } from "@/services/auth";
@@ -81,10 +82,15 @@ export default function EditExperimentInfoModal({
     (project) => canUpdateExperimentProject(project),
     experiment.project ? [experiment.project] : [],
   );
+  const canChangeHoldoutServing = useCanChangeHoldoutServing(
+    experiment,
+    holdout,
+  );
   const holdoutProjectOptions = useProjectOptions(
     (project) =>
       !!holdout &&
-      permissionsUtil.canUpdateHoldout(holdout, { projects: [project] }),
+      permissionsUtil.canUpdateHoldout(holdout, { projects: [project] }) &&
+      canChangeHoldoutServing({ updatedProjects: [project] }),
     holdout?.projects ?? [],
   );
 
@@ -194,7 +200,7 @@ export default function EditExperimentInfoModal({
                 <Text weight="semibold">Projects</Text>
                 <Tooltip
                   className="pl-1"
-                  body="The dropdown below has been filtered to only include projects where you have permission to update Holdouts"
+                  body="Only includes Projects where you have permission to update Holdouts. While this Holdout is running or scheduled, you also need permission to run experiments there."
                 />
               </>
             }

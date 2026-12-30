@@ -544,6 +544,20 @@ const redactUrl = (raw: string): string => {
   return url.origin + url.pathname;
 };
 
+// node-fetch's FetchError quotes the full request URL in its message and stack.
+const stripUrlQueries = (text: string): string =>
+  text.replace(/(https?:\/\/[^\s?#]+)(?:[?#]\S*)?/g, "$1");
+
+const redactFetchError = (e: unknown) =>
+  e instanceof Error
+    ? {
+        name: e.name,
+        code: (e as NodeJS.ErrnoException).code,
+        message: stripUrlQueries(e.message),
+        stack: e.stack && stripUrlQueries(e.stack),
+      }
+    : { message: "(non-Error thrown)" };
+
 export const buildDigestFromEditorUrl = async (
   editorUrl: string,
 ): Promise<DomDigest | null> => {
@@ -601,7 +615,7 @@ export const buildDigestFromEditorUrl = async (
     return digest;
   } catch (e) {
     logger.info(
-      { err: e, url: redactUrl(url.href) },
+      { err: redactFetchError(e), url: redactUrl(url.href) },
       "[visual-editor-ai] server digest build failed; continuing without a digest",
     );
     return null;

@@ -20,7 +20,8 @@ type MetricTypeShowAs = {
   options: readonly ShowAs[];
   /**
    * Modes a population adds after `options`. Each divides by the row's
-   * population member count.
+   * population member count, and takes the place of its `POPULATION_SWAP`
+   * counterpart.
    */
   populationOptions: readonly ShowAs[];
   /**
@@ -33,6 +34,13 @@ type MetricTypeShowAs = {
    * members is what a population is for. Null keeps `getDefaultShowAs`.
    */
   populationDefaultShowAs: ShowAs | null;
+};
+
+// With a population, an average is over its members rather than over the
+// units with events, so only one of each pair is offered at a time.
+const POPULATION_SWAP: Partial<Record<ShowAs, ShowAs>> = {
+  per_unit: "per_population_member",
+  per_population_member: "per_unit",
 };
 
 const NO_SHOW_AS: MetricTypeShowAs = {
@@ -54,8 +62,8 @@ const NO_SHOW_AS: MetricTypeShowAs = {
  */
 const SHOW_AS_BY_METRIC_TYPE: Record<FactMetricType, MetricTypeShowAs> = {
   // The numerator sums each unit's value, so dividing by the unit count gives
-  // a real per-unit average. With a population, its total averages over every
-  // member, counting members without events as 0.
+  // a real per-unit average. With a population, the average is over every
+  // member instead, counting members without events as 0.
   mean: {
     options: ["total", "per_unit"],
     populationOptions: ["per_population_member"],
@@ -106,7 +114,29 @@ export function getShowAsOptions(
 ): readonly ShowAs[] {
   if (!metricType) return [];
   const { options, populationOptions } = SHOW_AS_BY_METRIC_TYPE[metricType];
-  return hasPopulation ? [...options, ...populationOptions] : options;
+  if (!hasPopulation) return options;
+  return [
+    ...options.filter((option) => {
+      const swap = POPULATION_SWAP[option];
+      return !swap || !populationOptions.includes(swap);
+    }),
+    ...populationOptions,
+  ];
+}
+
+/**
+ * A chosen mode as the options offer it: itself, or the average it swaps with
+ * when a population was added or removed since it was chosen.
+ */
+function getOfferedShowAs(
+  showAs: ShowAs | undefined,
+  options: readonly ShowAs[],
+): ShowAs | undefined {
+  if (showAs === undefined) return undefined;
+  return [showAs, POPULATION_SWAP[showAs]].find(
+    (candidate): candidate is ShowAs =>
+      candidate !== undefined && options.includes(candidate),
+  );
 }
 
 /** Whether a mode divides by the row's population member count. */
@@ -207,20 +237,22 @@ export function getShowAsChoice(
   const options = getShowAsOptions(metric.metricType, hasPopulation);
   if (!options.length) return NO_SHOW_AS_CHOICE;
   const showAs =
-    [value.showAs, legacyShowAs, inferShowAs(metric, hasPopulation)].find(
-      (candidate): candidate is ShowAs =>
-        candidate !== undefined &&
-        candidate !== null &&
-        options.includes(candidate),
-    ) ?? options[0];
+    getOfferedShowAs(value.showAs, options) ??
+    getOfferedShowAs(legacyShowAs, options) ??
+    getOfferedShowAs(
+      inferShowAs(metric, hasPopulation) ?? undefined,
+      options,
+    ) ??
+    options[0];
   return { options, showAs };
 }
 
 /**
  * Write-time counterpart to `getShowAsChoice`: moves the deprecated
- * config-level `showAs` onto the metric values that offer it as an option and
- * strips `showAs` that isn't one of the value's options, so a stored config
- * never claims a mode that won't render. Values whose metric isn't found keep
+ * config-level `showAs` onto the metric values that offer it as an option,
+ * swaps an average for the one its population state offers, and strips
+ * `showAs` that isn't one of the value's options, so a stored config never
+ * claims a mode that won't render. Values whose metric isn't found keep
  * theirs, since their options are unknown. Call it alongside the other
  * write-time normalizers (validateDimensions, fillMissingUnits).
  *
@@ -236,27 +268,28 @@ export function normalizeShowAs<T extends ExplorationConfig>(
 
   const legacyShowAs = config.showAs;
   const hasLegacyShowAs = legacyShowAs !== undefined;
-  // Removing the population strips its modes from its values.
+  // Removing the population swaps or strips its modes from its values.
   const hasPopulation = configHasPopulation(config);
   let valuesChanged = false;
 
   const values = config.dataset.values.map((value): MetricValue => {
-    const showAs = value.showAs ?? legacyShowAs;
-    if (showAs === undefined) return value;
+    const chosen = value.showAs ?? legacyShowAs;
+    if (chosen === undefined) return value;
 
     const metric = getDraftOrSavedMetric(value, getFactMetricById);
     // No metric (not picked, or its id isn't found): its options are
     // unknown, so keep the choice rather than lose it.
-    const optionsAreUnknown = metric === null;
-    const metricOffersShowAs =
-      metric !== null &&
-      getShowAsOptions(metric.metricType, hasPopulation).includes(showAs);
-    const keepShowAs = optionsAreUnknown || metricOffersShowAs;
-    const alreadyStored = value.showAs === showAs;
+    const showAs =
+      metric === null
+        ? chosen
+        : getOfferedShowAs(
+            chosen,
+            getShowAsOptions(metric.metricType, hasPopulation),
+          );
 
-    if (keepShowAs && alreadyStored) return value;
+    if (showAs !== undefined && value.showAs === showAs) return value;
     valuesChanged = true;
-    if (keepShowAs) return { ...value, showAs };
+    if (showAs !== undefined) return { ...value, showAs };
     return omit(value, "showAs");
   });
 

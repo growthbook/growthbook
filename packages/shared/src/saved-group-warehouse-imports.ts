@@ -1,6 +1,6 @@
 import type {
+  ExplorationDateRange,
   PopulationInterface,
-  ResolvedExplorationPopulation,
 } from "shared/validators";
 import type {
   DataSourceInterface,
@@ -8,10 +8,13 @@ import type {
   DataSourceType,
 } from "shared/types/datasource";
 import {
-  getPopulationRuleViolations,
+  resolvePopulationStep,
+  type PopulationRuleExperiment,
   type PopulationRuleFactTable,
+  type PopulationStepWithSource,
+  type ResolvedPopulationStep,
 } from "./populations";
-import { resolveSavedPopulation } from "./enterprise/product-analytics/populations";
+import { checkSavedPopulation } from "./enterprise/product-analytics/populations";
 import { getDataSourceUserIdTypesForAttribute } from "./util/managedWarehouse";
 
 // Importing a Population's members into a remote Saved Group. Its own module
@@ -49,8 +52,11 @@ export function getWarehouseImportMemberLimit(
     : MAX_IN_MEMORY_IMPORT_MEMBERS;
 }
 
-export type ResolvedWarehouseImportPopulation =
-  | { ok: true; population: ResolvedExplorationPopulation }
+export type WarehouseImportCheck<
+  FT extends PopulationRuleFactTable = PopulationRuleFactTable,
+  E extends PopulationRuleExperiment = PopulationRuleExperiment,
+> =
+  | { ok: true; resolved: ResolvedPopulationStep<FT, E> }
   | { ok: false; message: string };
 
 /**
@@ -59,25 +65,25 @@ export type ResolvedWarehouseImportPopulation =
  * picker lists only the units that pass. Query permission is the caller's to
  * check, first, so the message can't reveal a Data Source's links.
  */
-export function resolveWarehouseImportPopulation({
+export function checkWarehouseImportPopulation<
+  FT extends PopulationRuleFactTable,
+  E extends PopulationRuleExperiment,
+>({
   population,
   unit,
   datasource,
   attributeKey,
-  factTables,
 }: {
-  population: Pick<
-    PopulationInterface,
-    "id" | "datasource" | "userIdTypes" | "steps"
-  >;
+  population: Pick<PopulationInterface, "datasource" | "userIdTypes"> & {
+    // A missing source breaks its definition.
+    steps: PopulationStepWithSource<FT, E>[];
+  };
   unit: string;
   datasource: Pick<DataSourceInterface, "id" | "type" | "settings"> & {
     properties?: DataSourceProperties;
   };
   attributeKey: string;
-  /** The Fact Tables its steps read. A missing one breaks its definition. */
-  factTables: PopulationRuleFactTable[];
-}): ResolvedWarehouseImportPopulation {
+}): WarehouseImportCheck<FT, E> {
   if (!isWarehouseImportSupported(datasource.type, datasource.properties)) {
     return {
       ok: false,
@@ -96,23 +102,50 @@ export function resolveWarehouseImportPopulation({
       message: `The identifier type "${unit}" isn't linked to the "${attributeKey}" attribute on this Data Source. Link them in the Data Source's identifier types.`,
     };
   }
-  const resolved = resolveSavedPopulation({
-    population: { populationId: population.id, unit },
+  const checked = checkSavedPopulation({
     savedPopulation: population,
+    unit,
     datasource: datasource.id,
   });
+  if (!checked.ok) {
+    return { ok: false, message: checked.violations.join(" ") };
+  }
   // A Population can break after it's saved, e.g. when a Saved Filter it uses
   // is deleted, and the SQL would then drop that filter and widen the group.
-  const violations = resolved.ok
-    ? getPopulationRuleViolations({
-        datasource: datasource.id,
-        userIdTypes: [unit],
-        steps: [resolved.population],
-        factTables,
-      })
-    : resolved.violations;
-  if (!resolved.ok || violations.length) {
-    return { ok: false, message: violations.join(" ") };
+  const resolved = resolvePopulationStep(checked.step, {
+    userIdTypes: [unit],
+    datasource,
+  });
+  if (!resolved.ok) {
+    return { ok: false, message: resolved.violations.join(" ") };
   }
   return resolved;
+}
+
+/** Who sets an import's date range: the user, or the phase an experiment Population pins. */
+export type ImportDateRangeRule =
+  | { type: "userChosen"; defaultDateRange: ExplorationDateRange }
+  | { type: "experimentPhase"; dateRange: ExplorationDateRange };
+
+export function getImportDateRangeRule(
+  population: ResolvedPopulationStep,
+  now: Date,
+): ImportDateRangeRule {
+  switch (population.type) {
+    case "factTable":
+      return {
+        type: "userChosen",
+        defaultDateRange: { predefined: "last30Days" },
+      };
+    // Its period holds every member, however long ago it ended.
+    case "experimentExposure":
+      return {
+        type: "experimentPhase",
+        dateRange: {
+          predefined: "customDateRange",
+          startDate: population.period.startDate.toISOString(),
+          endDate: (population.period.endDate ?? now).toISOString(),
+        },
+      };
+  }
 }

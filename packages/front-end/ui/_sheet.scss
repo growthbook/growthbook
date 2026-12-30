@@ -1,3 +1,11 @@
+// The phone layout, where dialogs become sheets. Matches PHONE_QUERY in
+// components/Layout/constants.ts.
+@mixin phone {
+  @media (max-width: 767px) {
+    @content;
+  }
+}
+
 // A dialog across the bottom of the screen, over the dimmed page that still
 // shows above it. BottomSheet always; a modal on a phone (Modal.module.scss).
 // The keyboard vars come from useVisibleViewport (BottomSheet.tsx).
@@ -33,6 +41,14 @@
       transform: translateY(100%);
     }
   }
+}
+
+// The whole screen, on top of bottom-sheet: a takeover modal, or a large
+// drawer, on a phone.
+@mixin full-screen-sheet {
+  height: var(--sheet-viewport-height, 100dvh);
+  max-height: none;
+  border-radius: 0;
 }
 
 // A panel down the left edge, leaving a strip of the dimmed page to tap away.
@@ -75,6 +91,11 @@
 // At the root: Radix centers a dialog in a padded scroll layer, while a sheet
 // scrolls itself and meets the bottom edge.
 @mixin sheet-layers($sheet) {
+  // The page under a sheet neither scrolls nor shows its scrollbar.
+  :global(html):has(#{$sheet}) {
+    overflow: hidden;
+  }
+
   :global(.rt-BaseDialogScroll):has(#{$sheet}) {
     overflow: hidden;
   }

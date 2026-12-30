@@ -5,6 +5,8 @@ import SDKCapabilityWarning from "./SDKCapabilityWarning";
 interface Props {
   environments: string[];
   type?: "feature" | "prerequisite";
+  // The prerequisites it's about, where there can be several.
+  prerequisiteIds?: string[];
   project: string;
   size?: "small" | "medium";
   mt?: string;
@@ -14,14 +16,21 @@ interface Props {
 export default function PrerequisiteAlerts({
   environments,
   type = "prerequisite",
+  prerequisiteIds,
   project,
   size,
   mt = "0",
   mb = "4",
 }: Props) {
+  const several = (prerequisiteIds?.length ?? 0) > 1;
   const prefix = (
     <>
-      This {type} is in a{" "}
+      {prerequisiteIds ? (
+        <strong>{prerequisiteIds.join(", ")}</strong>
+      ) : (
+        `This ${type}`
+      )}{" "}
+      {several ? "are" : "is"} in a{" "}
       <span className="text-warning-orange font-weight-bold">
         Schrödinger state
       </span>{" "}
@@ -49,7 +58,7 @@ export default function PrerequisiteAlerts({
           However, none of your SDK Connections in this project support
           prerequisite evaluation. Either upgrade your SDKs or{" "}
           {type === "prerequisite"
-            ? "remove this prerequisite"
+            ? `remove ${several ? "these prerequisites" : "this prerequisite"}`
             : "remove Schrödinger prerequisites"}
           .
         </>

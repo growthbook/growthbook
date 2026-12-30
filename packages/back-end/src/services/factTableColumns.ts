@@ -6,9 +6,16 @@ import {
 } from "shared/experiments";
 import {
   DEFAULT_MAX_METRIC_SLICE_LEVELS,
+  DEFAULT_TEST_QUERY_DAYS,
   DEFAULT_TOP_VALUES_LOOKBACK_VALUE,
   DEFAULT_TOP_VALUES_LOOKBACK_UNIT,
 } from "shared/constants";
+import {
+  isManagedWarehouse,
+  limitTopValuesLookbackDays,
+  ManagedWarehouseOutOfMemoryError,
+  withManagedWarehouseColumnPresets,
+} from "shared/util";
 import { OrganizationSettings } from "shared/types/organization";
 import {
   ColumnInterface,
@@ -16,6 +23,7 @@ import {
   TopValuesSnapshot,
 } from "shared/types/fact-table";
 import { DataSourceInterface } from "shared/types/datasource";
+import { TestQueryResult } from "shared/types/integrations";
 import { ReqContext } from "back-end/types/request";
 import {
   columnNamesMatch,
@@ -29,6 +37,7 @@ import {
 } from "back-end/src/util/factTable";
 import {
   canHaveTopValues,
+  topValuesDisabled,
   type TopValuesUpdate,
 } from "back-end/src/util/topValues";
 import { logger } from "back-end/src/util/logger";
@@ -92,7 +101,10 @@ export function selectColumnsForTopValues({
 
   // String JSON fields go after plain columns; unescaped keys or virtual bases would break the chunk's SQL
   const jsonFieldColumns: ColumnInterface[] = columns.flatMap((col) =>
-    col.datatype === "json" && !col.deleted && !col.isVirtual
+    col.datatype === "json" &&
+    !col.deleted &&
+    !col.isVirtual &&
+    !col.disableTopValues
       ? Object.entries(col.jsonFields ?? {})
           .filter(
             ([field, info]) =>
@@ -143,7 +155,7 @@ export async function runColumnsTopValueCountsQuery(
     // null only when the SQL isn't a saved fact table
     id: string | null;
   },
-  columns: ColumnInterface[],
+  requestedColumns: ColumnInterface[],
   options?: {
     limit?: number;
     searchTerm?: string;
@@ -162,6 +174,21 @@ export async function runColumnsTopValueCountsQuery(
     throw new Error("Top values not supported on this data source");
   }
 
+  // Saved settings count too, since callers may build their own columns
+  const savedColumns = withManagedWarehouseColumnPresets(
+    datasource.type,
+    factTable.id,
+    factTable.columns,
+  );
+  const columns = requestedColumns.filter(
+    (c) =>
+      !c.disableTopValues &&
+      !topValuesDisabled(
+        savedColumns,
+        c.column,
+        integration.columnNamesAreCaseSensitive,
+      ),
+  );
   if (columns.length === 0) {
     return {};
   }
@@ -181,11 +208,14 @@ export async function runColumnsTopValueCountsQuery(
     factTable,
     columns,
     limit: options?.limit ?? primaryLimit,
-    lookbackDays: getTopValuesLookbackDays(
-      context.org.settings?.topValuesLookbackValue ??
-        DEFAULT_TOP_VALUES_LOOKBACK_VALUE,
-      context.org.settings?.topValuesLookbackUnit ??
-        DEFAULT_TOP_VALUES_LOOKBACK_UNIT,
+    lookbackDays: limitTopValuesLookbackDays(
+      datasource,
+      getTopValuesLookbackDays(
+        context.org.settings?.topValuesLookbackValue ??
+          DEFAULT_TOP_VALUES_LOOKBACK_VALUE,
+        context.org.settings?.topValuesLookbackUnit ??
+          DEFAULT_TOP_VALUES_LOOKBACK_UNIT,
+      ),
     ),
     maxValueLength: MAX_TOP_VALUE_LENGTH,
     searchTerm: options?.searchTerm,
@@ -214,6 +244,8 @@ export async function runColumnsTopValueCountsQuery(
   return columnValues;
 }
 
+const MANAGED_WAREHOUSE_DETECTION_DAYS = 3;
+
 export async function runColumnDetectionQuery(
   context: ReqContext,
   datasource: DataSourceInterface,
@@ -241,22 +273,43 @@ export async function runColumnDetectionQuery(
 
   const timestampColumn = getFactTableTimestampColumn(factTable);
 
-  const sql = integration.getTestQuery({
-    query: factTable.sql,
-    templateVariables: {
-      eventName: factTable.eventName,
-    },
-    testDays: context.org.settings?.testQueryDays,
-    limit: 20,
-    timestampColumn,
-  });
+  const testDays =
+    context.org.settings?.testQueryDays ?? DEFAULT_TEST_QUERY_DAYS;
+  // JSON fields can only be detected from rows, so rare events get the full window
+  const lookbacks =
+    isManagedWarehouse(datasource) &&
+    testDays > MANAGED_WAREHOUSE_DETECTION_DAYS
+      ? [MANAGED_WAREHOUSE_DETECTION_DAYS, testDays]
+      : [testDays];
 
-  const result = await integration.runTestQuery(
-    sql,
-    [timestampColumn],
-    "factTableValidation",
-    factTable.id,
-  );
+  let result: TestQueryResult = { results: [], duration: 0 };
+  for (const lookbackDays of lookbacks) {
+    const sql = integration.getTestQuery({
+      query: factTable.sql,
+      templateVariables: {
+        eventName: factTable.eventName,
+      },
+      testDays: lookbackDays,
+      limit: 20,
+      timestampColumn,
+    });
+
+    try {
+      result = await integration.runTestQuery(
+        sql,
+        [timestampColumn],
+        "factTableValidation",
+        factTable.id,
+      );
+    } catch (e) {
+      // The shorter window already returned every column's name and type
+      if (e instanceof ManagedWarehouseOutOfMemoryError && result.columns) {
+        break;
+      }
+      throw e;
+    }
+    if (result.results.length) break;
+  }
 
   const { jsonMap, warehouseTypeMap, datatypes } = buildColumnTypeMaps(result);
 
@@ -353,7 +406,12 @@ export async function runColumnDetectionQuery(
     Object.assign(col, normalizePersistedColumn(col));
   }
 
-  return columns;
+  // Existing managed warehouses get new presets on their next refresh
+  return withManagedWarehouseColumnPresets(
+    datasource.type,
+    factTable.id,
+    columns,
+  );
 }
 
 /**

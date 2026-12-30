@@ -1,29 +1,38 @@
-// One size for every value type: as many as fit at the minimum, stretched to
-// fill the row. A long value wraps or cuts short inside it.
 .grid {
   display: grid;
-  gap: var(--space-3);
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--space-2);
 }
 
-.card {
+// The switch and the button beside it can't nest, so they share a grid: the
+// button spans it, and lays its contents out past the switch's column.
+.card,
+.listed {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  min-width: 0;
+  isolation: isolate;
+}
+
+.toggle {
+  grid-area: 1 / 1;
+  z-index: 1;
+  display: flex;
+  align-self: center;
+  // A margin, so clicks beside the switch land on the button.
+  margin-left: var(--space-3);
+}
+
+.trigger {
   all: unset;
   box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+  grid-area: 1 / 1 / auto / -1;
+  display: grid;
+  grid-template-columns: subgrid;
   min-width: 0;
-  // Less below: the value's line already leaves room under its text.
-  padding: 10px var(--space-3) 7px;
-  border: 1px solid var(--gray-a5);
-  border-radius: var(--radius-3);
   background: var(--color-panel-solid);
   cursor: pointer;
 
-  // As the rule modal's option cards: tinted on hover, and outlined over
-  // their edge while open.
   &:hover {
-    border-color: var(--gray-a7);
     background:
       linear-gradient(var(--violet-a2), var(--violet-a2)),
       var(--color-panel-solid);
@@ -31,6 +40,20 @@
 
   &:focus-visible {
     outline: 2px solid var(--violet-8);
+  }
+}
+
+// As the rule modal's option cards: tinted on hover, and outlined over their
+// edge while open.
+.card > .trigger {
+  border: 1px solid var(--gray-a5);
+  border-radius: var(--radius-3);
+
+  &:hover {
+    border-color: var(--gray-a7);
+  }
+
+  &:focus-visible {
     outline-offset: 2px;
   }
 
@@ -40,24 +63,102 @@
   }
 }
 
-// What it serves and why, each beside its label. The labels' column is one
-// width on every card, so their values line up across the row.
+.listed > .trigger {
+  &:focus-visible {
+    outline-offset: -2px;
+  }
+
+  &[data-state="open"] {
+    background:
+      linear-gradient(var(--violet-a3), var(--violet-a3)),
+      var(--color-panel-solid);
+  }
+}
+
+.listed + .listed {
+  border-top: 1px solid var(--gray-a4);
+}
+
+// A card's height, which counts its border.
+.listed .summary {
+  min-height: 36px;
+}
+
+.summary {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 34px;
+  padding-inline: var(--space-2) var(--space-3);
+}
+
+// With no switch ahead of it, it starts at the card's own padding.
+.trigger:only-child > .summary {
+  grid-column: 1 / -1;
+  padding-left: var(--space-3);
+}
+
+.trigger:only-child > .compact {
+  padding-left: var(--space-2);
+}
+
+.name {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+
+  > * {
+    min-width: 0;
+  }
+}
+
+.fullWidth {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// The name gives way first.
+.served {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: var(--space-1);
+  margin-left: var(--space-1);
+  white-space: nowrap;
+
+  // Values get cut at the same width on every card, however short its name,
+  // leaving room for at least "production".
+  &:has(.value) {
+    --name-room: max(80px, 40%);
+    --gaps-and-caret: 24px;
+    max-width: calc(100% - var(--name-room) - var(--gaps-and-caret));
+  }
+}
+
+.caret {
+  flex-shrink: 0;
+  margin-inline: -6px calc(-1 * var(--space-1));
+}
+
+// Labels beside their values, in the drilldown.
 .fields {
   display: grid;
-  grid-template-columns: 52px minmax(0, 1fr);
   align-items: baseline;
-  column-gap: var(--space-2);
+  column-gap: var(--space-4);
   row-gap: 2px;
   min-width: 0;
 }
 
 // The environments past the first few, in their dropdown.
 .moreList {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  width: 284px;
-  padding: var(--space-3);
+  width: max(
+    var(--radix-popover-trigger-width),
+    min(280px, calc(100vw - 2 * var(--space-4)))
+  );
 }
 
 .line {
@@ -66,6 +167,11 @@
   gap: var(--space-2);
   min-width: 0;
   white-space: nowrap;
+}
+
+// Short enough to never be cut.
+.boolean {
+  flex-shrink: 0;
 }
 
 // The value keeps its room.
@@ -80,14 +186,37 @@
   white-space: nowrap;
 }
 
-// In the drilldown, a long value is cut short rather than widening it.
-.rows .value {
-  max-width: 200px;
+.prose {
+  font-family: inherit;
 }
 
-.reason {
+// In the drilldown, a long value is cut short rather than widening it.
+.result .value,
+.rows .value {
+  max-width: 300px;
+}
+
+.exceptionMark {
+  margin-left: calc(-1 * var(--space-1));
+}
+
+.exception {
   display: flex;
-  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-1);
+
+  .value {
+    font-size: var(--font-size-1);
+  }
+}
+
+.cause {
+  white-space: nowrap;
+}
+
+.summaryText {
+  text-wrap: balance;
 }
 
 // An attribute's name in a reason, set apart from the words around it.
@@ -104,15 +233,24 @@
   text-underline-offset: 3px;
 }
 
+// Leaves the popover its padding and a margin beside the window's edges.
+$breakdown-max-width: min(600px, 100vw - 72px);
+$breakdown-column-gap: clamp(var(--space-2), 2vw, var(--space-3));
+
+.title {
+  max-width: $breakdown-max-width;
+  margin-bottom: var(--space-2);
+}
+
 .rows {
   display: grid;
   grid-template-columns: 20px max-content minmax(0, 1fr);
   // A value over several lines keeps its icon and label by its first.
   align-items: start;
-  column-gap: var(--space-3);
+  column-gap: $breakdown-column-gap;
   row-gap: var(--space-1);
-  min-width: 320px;
-  max-width: 440px;
+  min-width: min(320px, 100vw - 72px);
+  max-width: $breakdown-max-width;
 }
 
 // One step of the evaluation, spanning the grid's columns.
@@ -132,35 +270,20 @@
   justify-content: center;
 }
 
+// On top of the column gap, so labels sit nearer their icon than their value.
+.label {
+  padding-right: clamp(0px, 100vw - 480px, var(--space-3));
+}
+
 .wide {
   grid-column: 2 / -1;
-}
-
-// One prerequisite, under the Prerequisites row.
-.subRow {
-  // In line with the values beside the labels.
-  grid-column: 3 / -1;
-  padding-left: var(--space-3);
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  min-height: 28px;
-}
-
-// A long id truncates rather than widening the pinned column.
-.prerequisiteName {
-  min-width: 0;
-  max-width: 180px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 // A name of any length, cut short with an ellipsis.
 .clamped {
   display: inline-block;
-  max-width: 160px;
+  // Leaves its status room for two lines on a phone.
+  max-width: min(300px, 100vw - 240px);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -172,7 +295,7 @@
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: $breakdown-column-gap;
   margin-top: var(--space-2);
 
   .icon {
@@ -208,8 +331,32 @@
   padding-block: 4px;
 }
 
-// A prerequisite's menu, at the end of its name's cell.
-.actions {
-  display: flex;
-  margin-left: auto;
+// The outcome, set apart from the steps under it that explain it.
+.result {
+  max-width: $breakdown-max-width;
+  margin-bottom: var(--space-3);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-3);
+  background: var(--violet-a2);
+}
+
+// Names and their statuses, each column lined up across the rows.
+.prerequisites {
+  display: grid;
+  grid-template-columns: fit-content(min(300px, 50%)) minmax(0, 1fr);
+  // Wider than the gap between statuses, so the names stay a column apart.
+  column-gap: var(--space-6);
+}
+
+.prerequisite {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: start;
+
+  & + & {
+    margin-top: var(--space-2);
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--gray-a3);
+  }
 }

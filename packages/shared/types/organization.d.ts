@@ -301,6 +301,8 @@ export interface OrganizationSettings {
   runHealthTrafficQuery?: boolean;
   srmThreshold?: number;
   aiEnabled?: boolean;
+  // Opt-in: removes Product Analytics query results 30 days after they run.
+  productAnalyticsResultRetentionEnabled?: boolean;
   aiAskDataEnabled?: boolean;
   /** Inline suggestions in the AI Assistant composer. Unset means on. */
   aiAutocompleteEnabled?: boolean;
@@ -404,6 +406,8 @@ export interface OrganizationSettings {
   requireRegisteredAttributes?:
     | boolean
     | { isOn: boolean; requireProjectScoping: boolean };
+  // A scoped attribute must be in every Project a rule reaches, not just one.
+  matchAttributesToAllProjects?: boolean;
   featureListMarkdown?: string;
   featurePageMarkdown?: string;
   experimentListMarkdown?: string;
@@ -609,6 +613,8 @@ export type GetOrganizationResponse = {
   >[];
   // The organization's API keys in the same state, for members who manage API keys
   expiringApiKeys: GetOrganizationResponse["expiringPersonalAccessTokens"];
+  // Set for self-hosted admins when the next driver upgrade will refuse their database
+  outdatedMongoVersion: string | null;
   // Providers with a usable key, stored or inherited from the environment.
   // Non-secret, and rides along here so AI gating needs no separate request.
   aiKeyProviders: AIProvider[];

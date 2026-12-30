@@ -38,11 +38,9 @@ const preparedEntry: Omit<DimensionFindingsEntry, "status"> = {
       variationId: "1",
       value: "US",
       unitShare: 0.4,
-      z: 2.5,
       gap: 0.01,
-      lift: 0.05,
-      ciLower: 0.01,
-      ciUpper: 0.09,
+      sliceVsRest: { z: 2.5 },
+      slice: { lift: 0.05, ciLower: 0.01, ciUpper: 0.09 },
     },
   ],
 };

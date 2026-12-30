@@ -2,10 +2,11 @@ import { ProductAnalyticsExplorationParams } from "shared/types/integrations";
 import {
   ProductAnalyticsExploration,
   ProductAnalyticsResult,
-  ResolvedExplorationPopulation,
+  PopulationQueryInput,
 } from "shared/validators";
 import { FactMetricInterface, FactTableMap } from "shared/types/fact-table";
 import { Queries, QueryStatus } from "shared/types/query";
+import { hasPopulationSourceType } from "shared/populations";
 import { transformProductAnalyticsRowsToResult } from "shared/enterprise";
 import { UpdateProps } from "shared/types/base-model";
 import { SQL_ROW_LIMIT } from "shared/sql";
@@ -20,7 +21,7 @@ export class ProductAnalyticsExplorationQueryRunner extends QueryRunner<
 > {
   private factTableMap?: FactTableMap;
   private factMetricMap?: Map<string, FactMetricInterface>;
-  private population: ResolvedExplorationPopulation | null = null;
+  private population: PopulationQueryInput | null = null;
 
   checkPermissions(): boolean {
     const datasetType = this.model.config?.dataset?.type;
@@ -97,6 +98,10 @@ export class ProductAnalyticsExplorationQueryRunner extends QueryRunner<
     );
     return {
       rows: resp.rows,
+      ...(this.population &&
+      hasPopulationSourceType(this.population, "experimentExposure")
+        ? { populationPhase: this.population.phase }
+        : {}),
     };
   }
   async getLatestModel(): Promise<ProductAnalyticsExploration> {

@@ -174,7 +174,8 @@ Render identifiers, keys, and other machine-facing strings with `<Text mono>`. T
 ## Modals
 
 - `ModalStandard` for a form or a confirm, `ModalPaged` for steps or a submit followed by a done screen. Compose `Modal.*` primitives only for a layout neither covers.
-- A large IDE-like workspace (a big code editor, or a large viewer or diff that people work in for a while) is a full takeover: `size="fill"`, usually with `flushBody` so its panes run edge to edge. A form that only contains a small code field stays a normal modal.
+- A large IDE-like workspace (a big code editor, or a large viewer or diff that people work in for a while) is `size="max"` with `fillOnPhone`, usually with `flushBody` so its panes run edge to edge. It floats over the dimmed page on desktop and takes over the screen on a phone. A form that only contains a small code field stays a normal modal.
+- `size="fill"`, a takeover at every width, is only for a view someone opened with a fullscreen button.
 - Fields stack in a `Flex direction="column" gap="4"`, each with `containerStyle={{ marginBottom: 0 }}`. Sections sit `gap="6"` apart. No Bootstrap layout classes.
 - A tab bar or fixed strip above the scrolling body goes in `aboveBody`. `closeCta={null}` removes the Close button when the CTA is the only way on.
 

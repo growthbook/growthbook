@@ -11,7 +11,7 @@ import {
   getDefaultPrerequisiteCondition,
 } from "shared/util";
 import { getConnectionsSDKCapabilities } from "shared/sdk-versioning";
-import { PiXBold, PiPlusCircleBold, PiCaretRightFill } from "react-icons/pi";
+import { PiXBold, PiPlusCircleBold } from "react-icons/pi";
 import { RxInfoCircled } from "react-icons/rx";
 import {
   Box,
@@ -20,7 +20,6 @@ import {
   Tooltip as RadixTooltip,
   Separator,
 } from "@radix-ui/themes";
-import Collapsible from "react-collapsible";
 import { useFeatureMetaInfo } from "@/hooks/useFeatureMetaInfo";
 import { useArrayIncrementer } from "@/hooks/useIncrementer";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -37,15 +36,13 @@ import {
 import PrerequisiteFeatureSelector, {
   FeatureOptionMeta,
 } from "@/components/Features/PrerequisiteFeatureSelector";
-import PrerequisiteStatesTable, {
-  MinimalFeatureInfo,
-} from "@/components/Features/PrerequisiteStatesTable";
+import PrerequisiteStatesRow from "@/components/Features/PrerequisiteStatesRow";
 import PrerequisiteAlerts from "@/components/Features/PrerequisiteAlerts";
 import {
   useBatchPrerequisiteStates,
   PrerequisiteStateResult,
 } from "@/hooks/usePrerequisiteStates";
-import { condToJson, jsonToConds } from "@/services/features";
+import { condToJson, hasAtMostOneRow, jsonToConds } from "@/services/features";
 import SelectField, {
   FormatOptionLabelType,
 } from "@/components/Forms/SelectField";
@@ -59,6 +56,12 @@ import Tooltip from "@/components/Tooltip/Tooltip";
 import CaseInsensitiveToggle from "@/components/Features/CaseInsensitiveToggle";
 import FormatJsonAction from "@/components/Features/FormatJsonAction";
 import Callout from "@/ui/Callout";
+import HelperText from "@/ui/HelperText";
+import {
+  describeJsonWarning,
+  describeRowWarning,
+  getPrerequisiteWarnings,
+} from "@/services/conditionWarnings";
 import {
   datatypeSupportsCaseInsensitive,
   getDisplayOperator,
@@ -138,6 +141,8 @@ export default function PrerequisiteInput({
   );
 
   useEffect(() => {
+    // Until the flags load, every condition looks too complex to edit simply.
+    if (!featureNames.length) return;
     if (advancedMode.length !== value.length) {
       const parentValueMaps = value.map((v) => {
         const parentFeatureMeta = featureNames.find((f) => f.id === v.id);
@@ -156,9 +161,7 @@ export default function PrerequisiteInput({
       });
 
       setAdvancedMode(
-        value.map(
-          (v, i) => jsonToConds(v.condition, parentValueMaps[i]) === null,
-        ),
+        value.map((v, i) => !hasAtMostOneRow(v.condition, parentValueMaps[i])),
       );
     }
   }, [value.length, featureNames, value, advancedMode.length]);
@@ -322,19 +325,7 @@ export default function PrerequisiteInput({
         : false;
       const wouldBeCyclic = wouldBeCyclicStates[f.id] || false;
 
-      const states = targetEnv
-        ? [featureStates[targetEnv]].filter(Boolean)
-        : [];
-      const allDeterministic =
-        states.length > 0 && states.every((s) => s.state === "deterministic");
-
-      const deterministicLive =
-        allDeterministic &&
-        states.every((s) => s.value !== null && s.value !== "false");
-      const deterministicNotLive =
-        allDeterministic && states.every((s) => s.value === null);
-      const deterministicFalse =
-        allDeterministic && states.every((s) => s.value === "false");
+      const target = targetEnv ? featureStates[targetEnv] : undefined;
 
       const disabled =
         (!hasSDKWithPrerequisites && conditional) || cyclic || wouldBeCyclic;
@@ -351,9 +342,7 @@ export default function PrerequisiteInput({
           cyclic,
           wouldBeCyclic,
           disabled,
-          deterministicLive,
-          deterministicNotLive,
-          deterministicFalse,
+          evaluated: target?.state === "deterministic" ? target : undefined,
         } as FeatureOptionMeta,
         project: projectId,
         projectName,
@@ -361,6 +350,7 @@ export default function PrerequisiteInput({
         targetingAllProjects: !!f.targetingAllProjects,
         valueType: f.valueType,
         configBackingKey: f.configBackingKey,
+        defaultValue: f.defaultValue,
         tags: f.tags,
         description: f.description,
         states: featuresStates[f.id],
@@ -393,6 +383,11 @@ export default function PrerequisiteInput({
       return map;
     });
   }, [value, featureNames]);
+
+  const prerequisiteWarnings = useMemo(
+    () => getPrerequisiteWarnings(value, parentValueMaps),
+    [value, parentValueMaps],
+  );
 
   const updateCondition = (i: number, newCondition: string) => {
     setValue([
@@ -485,7 +480,8 @@ export default function PrerequisiteInput({
           slimMode={slimMode}
           advancedToggle={
             value.length > 0 &&
-            featureNames.find((f) => f.id === value[0].id) ? (
+            featureNames.find((f) => f.id === value[0].id) &&
+            hasAtMostOneRow(value[0].condition, parentValueMaps[0]) ? (
               <Switch
                 value={advancedMode[0]}
                 onChange={(checked) => {
@@ -520,13 +516,10 @@ export default function PrerequisiteInput({
         >
           {value.map((v, i) => {
             const parentFeatureMeta = featureNames.find((f) => f.id === v.id);
-            const parentFeature: MinimalFeatureInfo | undefined =
+            const parentFeature =
               parentFeatureMeta && parentFeatureMeta.defaultValue !== undefined
                 ? {
-                    id: parentFeatureMeta.id,
                     project: parentFeatureMeta.project,
-                    valueType: parentFeatureMeta.valueType,
-                    defaultValue: parentFeatureMeta.defaultValue,
                   }
                 : undefined;
             const prereqStates = prereqStatesArr[i];
@@ -536,7 +529,17 @@ export default function PrerequisiteInput({
 
             const parentValueMap = parentValueMaps[i];
             const conds = jsonToConds(v.condition, parentValueMap) || [];
-            const isAdvanced = advancedMode[i];
+            const fitsSimpleEditor = hasAtMostOneRow(
+              v.condition,
+              parentValueMap,
+            );
+            const isAdvanced = advancedMode[i] || !fitsSimpleEditor;
+            const warning = prerequisiteWarnings.get(i);
+            const warningText = !warning
+              ? undefined
+              : warning.otherIndex === i
+                ? describeJsonWarning(warning, "condition")
+                : describeRowWarning(warning, i, `${v.id} prerequisite`);
 
             return (
               <React.Fragment key={`${i}-${v.id}-${conditionKeys[i] ?? 0}`}>
@@ -554,7 +557,7 @@ export default function PrerequisiteInput({
                     <ConditionRowHeader
                       label="AND"
                       advancedToggle={
-                        parentFeature ? (
+                        parentFeature && fitsSimpleEditor ? (
                           <Switch
                             value={isAdvanced}
                             onChange={(checked) => {
@@ -598,8 +601,11 @@ export default function PrerequisiteInput({
                             featureProject={featureProject}
                             environments={environments}
                             hasSDKWithPrerequisites={hasSDKWithPrerequisites}
+                            showValueType
+                            outlineStyle={warning ? "warning" : undefined}
                           />
                         }
+                        warning={warningText}
                         operatorSlot={
                           !v.id ? null : (
                             <SelectField
@@ -811,6 +817,8 @@ export default function PrerequisiteInput({
                             featureProject={featureProject}
                             environments={environments}
                             hasSDKWithPrerequisites={hasSDKWithPrerequisites}
+                            showValueType
+                            outlineStyle={warning ? "warning" : undefined}
                           />
                         }
                         operatorSlot={null}
@@ -895,29 +903,21 @@ export default function PrerequisiteInput({
                           </Tooltip>
                         </Text>
                       </Box>
+                      {warningText && (
+                        <HelperText status="warning" mt="2">
+                          {warningText}
+                        </HelperText>
+                      )}
                     </Box>
                   )}
 
-                  {parentFeature && (
-                    <Box my="3">
-                      <Collapsible
-                        trigger={
-                          <Link>
-                            <Text color="text-low">
-                              <PiCaretRightFill className="chevron mr-1" />
-                              Details
-                            </Text>
-                          </Link>
-                        }
-                        transitionTime={100}
-                      >
-                        <PrerequisiteStatesTable
-                          parentFeature={parentFeature}
-                          prereqStates={prereqStates}
-                          environments={environments}
-                          loading={batchStatesLoading}
-                        />
-                      </Collapsible>
+                  {parentFeature && environments.length > 1 && (
+                    <Box mt="2" mb="3">
+                      <PrerequisiteStatesRow
+                        prereqStates={prereqStates}
+                        environments={environments}
+                        loading={batchStatesLoading}
+                      />
                     </Box>
                   )}
 

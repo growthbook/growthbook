@@ -33,3 +33,13 @@ export function isProjectDefaultDashboard(
     isDashboardEligibleAsProjectDefault(dashboard, project.id)
   );
 }
+
+// The dashboard that counts as a Project's default, if any.
+export function findProjectDefaultDashboard<
+  D extends Parameters<typeof isProjectDefaultDashboard>[1],
+>(
+  project: Pick<ProjectInterface, "id" | "defaultDashboardId">,
+  dashboards: readonly D[],
+): D | null {
+  return dashboards.find((d) => isProjectDefaultDashboard(project, d)) ?? null;
+}

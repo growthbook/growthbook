@@ -751,6 +751,10 @@ function sqlStringLiteral(value: string | number): string {
   return `'${String(value).replace(/'/g, "''")}'`;
 }
 
+// Feature flag and rollout experiment for the Dimensions page revamp, hashed on
+// the org.
+export const DIMENSION_CONFIG_FLAG = "dimension-config-revamp";
+
 // GrowthBook assignments are stamped on LLM traces as tags shaped
 // `gb.exp:<experimentKey>=<variationKey>` (emitted by the SDK `tracing` plugin).
 // Experiment keys may contain ":", so the queries split on the first "=".
@@ -1129,6 +1133,12 @@ export function applyGoogleAnalytics4Settings(
   };
 }
 
+export function hasAssignmentQueries(
+  datasource: Pick<DataSourceInterfaceWithParams, "settings">,
+): boolean {
+  return !!datasource.settings?.queries?.exposure?.length;
+}
+
 // Splits assignment queries by whether one of their identifier types is linked
 // to `hashAttribute`. With no attribute links at all, every query is `other`.
 export function getExposureQueriesForAttribute(
@@ -1260,6 +1270,17 @@ export function getExposureQuery(
     );
   }
   return queries.find((q) => q.id === exposureQueryId) ?? null;
+}
+
+// Contextual bandit queries aren't in the data source's assignment queries.
+export function getMetricJoinIdentifierType(
+  exposureQuery: ExposureQuery | null | undefined,
+  exposureQueryIdentifierType: string | undefined,
+  unitIdentifierType: string | undefined,
+): string | undefined {
+  return exposureQuery
+    ? resolveAnalysisIdentifierType(exposureQuery, exposureQueryIdentifierType)
+    : unitIdentifierType;
 }
 
 /**

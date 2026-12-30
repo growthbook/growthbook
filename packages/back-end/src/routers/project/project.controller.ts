@@ -234,6 +234,17 @@ export const deleteProject = async (
       });
     }
 
+    if (await context.models.populations.projectHasPopulations(id)) {
+      requirePermission(
+        context.permissions.canDeletePopulation({ projects: [id] }),
+      );
+      resourceDeletes.push({
+        label: "populations",
+        run: () =>
+          context.models.populations.deleteAllPopulationsForAProject(id),
+      });
+    }
+
     if (await projectHasFeatures(context, id)) {
       // Deleting a live feature drops it from the SDK payload in the
       // environments it is enabled in, so this cascade owes the same delete +

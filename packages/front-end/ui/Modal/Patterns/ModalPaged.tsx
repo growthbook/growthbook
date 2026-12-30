@@ -26,6 +26,7 @@ export type Props = TrackingEventModalProps & {
   open: boolean;
   close: () => void;
   header: ReactNode;
+  headerAction?: ReactNode;
   subheader?: ReactNode;
   size?: Size;
   pages: ModalPage[];
@@ -173,6 +174,7 @@ export default function ModalPaged({
     return (
       <ModalBase
         {...props}
+        headerAction={undefined}
         subheader={undefined}
         header={done.header}
         close={close}

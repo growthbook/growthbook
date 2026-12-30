@@ -2,11 +2,14 @@ import { decodeSQLResults, encodeSQLResults } from "shared/sql";
 import { sqlResultChunkValidator } from "shared/validators";
 import { QueryInterface, SqlResultChunkInterface } from "shared/types/query";
 import { promiseAllChunks } from "back-end/src/util/promise";
+import { getCollection } from "back-end/src/util/mongo.util";
 import { MakeModelClass } from "./BaseModel";
+
+const COLLECTION_NAME = "sqlresultchunks";
 
 const BaseClass = MakeModelClass({
   schema: sqlResultChunkValidator,
-  collectionName: "sqlresultchunks",
+  collectionName: COLLECTION_NAME,
   idPrefix: "sqlres_",
   globallyUniquePrimaryKeys: true,
   additionalIndexes: [
@@ -15,6 +18,19 @@ const BaseClass = MakeModelClass({
 });
 
 export class SqlResultChunkModel extends BaseClass {
+  // For the retention job, which has no request context
+  public static async dangerousDeleteByQueryIds(
+    organization: string,
+    queryIds: string[],
+  ): Promise<number> {
+    if (!queryIds.length) return 0;
+    const res = await getCollection(COLLECTION_NAME).deleteMany({
+      organization,
+      queryId: { $in: queryIds },
+    });
+    return res.deletedCount;
+  }
+
   protected canRead() {
     return true;
   }

@@ -13,9 +13,9 @@ import {
   FaRegCircleCheck,
   FaRegCircleXmark,
 } from "react-icons/fa6";
+import EnvironmentStateLabel from "@/components/Features/EnvironmentStateLabel";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { Popover } from "@/ui/Popover";
-import Tooltip from "@/ui/Tooltip";
 import Text from "@/ui/Text";
 import Link from "@/ui/Link";
 
@@ -156,20 +156,11 @@ export default function EnvironmentStatesGrid({ environmentStates }: Props) {
         >
           {environmentStates.map(({ env, isActive, tooltip }) => (
             <Box key={env} minWidth="0">
-              <Tooltip content={tooltip} side="top" maxWidth="300px">
-                <Flex
-                  gap="2"
-                  align="center"
-                  minWidth="0"
-                  display="inline-flex"
-                  maxWidth="100%"
-                >
-                  <EnvironmentStateIcon isActive={isActive} />
-                  <Box className="text-ellipsis" title={env} minWidth="0">
-                    <Text weight="medium">{env}</Text>
-                  </Box>
-                </Flex>
-              </Tooltip>
+              <EnvironmentStateLabel
+                env={env}
+                icon={<EnvironmentStateIcon isActive={isActive} />}
+                tooltip={tooltip}
+              />
             </Box>
           ))}
         </Grid>
