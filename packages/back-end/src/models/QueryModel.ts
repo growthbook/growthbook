@@ -49,6 +49,7 @@ const querySchema = new mongoose.Schema({
   error: String,
   statistics: {},
   dependencies: [String],
+  metricIds: { type: [String], default: undefined },
   runAtEnd: Boolean,
   cachedQueryUsed: String,
   cacheKey: String,
@@ -467,6 +468,7 @@ export async function createNewQuery({
   running = false,
   queryType = "unknown",
   runAtEnd = false,
+  metricIds,
 }: {
   organization: string;
   datasource: string;
@@ -477,6 +479,7 @@ export async function createNewQuery({
   running: boolean;
   queryType: QueryType;
   runAtEnd?: boolean;
+  metricIds?: string[];
 }): Promise<QueryInterface> {
   const data: QueryInterface = {
     createdAt: new Date(),
@@ -492,6 +495,7 @@ export async function createNewQuery({
     dependencies: dependencies,
     runAtEnd: runAtEnd,
     queryType,
+    metricIds,
   };
   const doc = await QueryModel.create(data);
   return toInterface(doc);
@@ -501,10 +505,12 @@ export async function createNewQueryFromCached({
   existing,
   dependencies,
   runAtEnd,
+  metricIds = existing.metricIds,
 }: {
   existing: QueryInterface;
   dependencies: string[];
   runAtEnd?: boolean;
+  metricIds?: string[];
 }): Promise<QueryInterface> {
   const data: QueryInterface = {
     createdAt: new Date(),
@@ -525,6 +531,7 @@ export async function createNewQueryFromCached({
     statistics: existing.statistics,
     dependencies: dependencies,
     runAtEnd: runAtEnd,
+    metricIds,
     cachedQueryUsed: existing.cachedQueryUsed || existing.id,
     hasChunkedResults: existing.hasChunkedResults,
   };

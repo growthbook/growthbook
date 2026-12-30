@@ -27,6 +27,7 @@ import {
   cancelExternalJobsForQueries,
   cancelQueryAndConfirm,
 } from "back-end/src/services/queryCancellation";
+import { getDependenciesFailedError } from "back-end/src/queryRunners/metricQueryErrors";
 import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
 
@@ -60,6 +61,7 @@ export type StartQueryParams<Rows, ProcessedRows> = {
   queryType: QueryType;
   runAtEnd?: boolean;
   metadata?: InMemoryQueryMetadata;
+  metricIds?: string[];
 };
 
 /** Timing and retry knobs for executing queries. */
@@ -196,6 +198,7 @@ export class QueryExecutor {
       onSuccess,
       queryType,
       metadata,
+      metricIds,
     } = params;
     // Re-use recent identical query if it exists
     if (this.useCache) {
@@ -269,6 +272,7 @@ export class QueryExecutor {
             existing: existing,
             dependencies: dependencies,
             runAtEnd: runAtEnd,
+            metricIds,
           });
           return {
             name,
@@ -297,6 +301,7 @@ export class QueryExecutor {
       dependencies: dependencies,
       running: readyToRun,
       runAtEnd: runAtEnd,
+      metricIds,
     });
 
     logger.debug("Created new query " + doc.id + " for " + name);
@@ -364,9 +369,9 @@ export class QueryExecutor {
         await updateQuery(this.context, query, {
           finishedAt: new Date(),
           status: "failed",
-          error: `Dependencies failed: ${failedDependencies.map(
-            (q) => q.query,
-          )}`,
+          error: getDependenciesFailedError(
+            failedDependencies.map((q) => q.query),
+          ),
         });
         this.onQueryFinish();
         continue;

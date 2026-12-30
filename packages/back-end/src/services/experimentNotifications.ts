@@ -721,9 +721,13 @@ export const notifyNoData = async ({
   // Mirror the front-end "No data yet" check: the snapshot ran successfully but
   // the default analysis returned no variation rows.
   const analysis = getSnapshotAnalysis(snapshot);
+  const variations = analysis?.results?.[0]?.variations ?? [];
   const triggered =
     snapshot.status === "success" &&
-    (analysis?.results?.[0]?.variations?.length ?? 0) === 0;
+    variations.every(({ metrics }) => {
+      const results = Object.values(metrics);
+      return results.length > 0 && results.every((m) => m.queryFailed);
+    });
 
   return memoizeNotification({
     context,

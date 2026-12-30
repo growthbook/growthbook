@@ -181,7 +181,8 @@ export default function ResultsTable({
         }
         if (
           queryStatusData?.status === "partially-succeeded" &&
-          queryStatusData?.failedNames?.includes(row.metric.id)
+          queryStatusData?.failedNames?.includes(row.metric.id) &&
+          !getComputeErrorMessage(row.variations[v.index])
         ) {
           rr[i].push("query error");
           return;

@@ -2081,6 +2081,45 @@ describe("updateExperimentBanditSettings", () => {
     expect(experiment.phases[0].variationWeights).toEqual([0.5, 0.5]);
     expect(experiment.phases[0].banditEvents).toBeUndefined();
   });
+
+  it("still reweights when only another metric's query failed", () => {
+    const experiment = {
+      phases: [{ variationWeights: [0.5, 0.5] }],
+      variations: [{ id: "0" }, { id: "1" }],
+      banditStage: "exploit",
+      banditStageDateStarted: new Date(),
+      banditBurnInValue: 1,
+      banditBurnInUnit: "days",
+      banditScheduleValue: 1,
+      banditScheduleUnit: "days",
+    } as unknown as ExperimentInterface;
+    const snapshot = {
+      analyses: [
+        {
+          results: [
+            {
+              variations: [
+                {
+                  metrics: {
+                    secondary: { computeFailed: true, queryFailed: true },
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      banditResult: { updatedWeights: [0.2, 0.8], singleVariationResults: [] },
+    } as unknown as ExperimentSnapshotInterface;
+
+    const changes = updateExperimentBanditSettings({
+      experiment,
+      snapshot,
+      reweight: true,
+    });
+
+    expect(changes.phases?.[0].variationWeights).toEqual([0.2, 0.8]);
+  });
 });
 
 describe("assertValidBucketVersions", () => {

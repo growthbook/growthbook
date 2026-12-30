@@ -67,6 +67,7 @@ import {
 } from "shared/types/experiment-snapshot";
 import { BanditResult } from "shared/types/experiment";
 import { checkSrm, chi2pvalue } from "back-end/src/util/stats";
+import { getMetricQueryErrors } from "back-end/src/queryRunners/metricQueryErrors";
 import { promiseAllChunks } from "back-end/src/util/promise";
 import { logger } from "back-end/src/util/logger";
 import { QueryMap } from "back-end/src/queryRunners/QueryExecutor";
@@ -445,6 +446,7 @@ export function getMetricsAndQueryDataForStatsEngine(
       if (parseUnitDimQueryName(key)) {
         return;
       }
+      if (query.status === "failed") return;
       // Multi-metric query
       if (
         key.match(/group_/) ||
@@ -545,7 +547,10 @@ const getFormattedCI = (
   return [ci[0] ?? -Infinity, ci[1] ?? Infinity];
 };
 
-const getFailedMetricResult = (errorMessage: string): SnapshotMetric => ({
+const getFailedMetricResult = (
+  errorMessage: string,
+  { queryFailed }: { queryFailed?: true } = {},
+): SnapshotMetric => ({
   users: 0,
   value: 0,
   cr: 0,
@@ -555,6 +560,7 @@ const getFailedMetricResult = (errorMessage: string): SnapshotMetric => ({
   // per-variation errorMessage gbstats stamps on successful snapshots.
   // TODO: change how we handle expected vs unexpected errors so we can remove this flag
   computeFailed: true,
+  ...(queryFailed ? { queryFailed } : {}),
 });
 
 export function parseStatsEngineResult({
@@ -562,6 +568,7 @@ export function parseStatsEngineResult({
   snapshotSettings,
   queryResults,
   unknownVariations,
+  queryErrors,
   result: metricResults,
 }: {
   analysisSettings: ExperimentSnapshotAnalysisSettings[];
@@ -571,6 +578,7 @@ export function parseStatsEngineResult({
   >;
   queryResults: QueryResultsForStatsEngine[];
   unknownVariations: string[];
+  queryErrors?: ReadonlyMap<string, string>;
   result: ExperimentMetricAnalysis;
 }): ExperimentReportResults[] {
   let unknownVariationsCopy = [...unknownVariations];
@@ -596,6 +604,11 @@ export function parseStatsEngineResult({
     const dimensionMap: Map<string, ExperimentReportResultDimension> =
       new Map();
     const failedMetrics: SnapshotVariation["metrics"] = {};
+    queryErrors?.forEach((error, metric) => {
+      failedMetrics[metric] = getFailedMetricResult(error, {
+        queryFailed: true,
+      });
+    });
     for (const { metric, analyses } of metricResults) {
       // each result can have multiple analyses (a set of computations that
       // use the same snapshot)
@@ -758,7 +771,7 @@ export async function writeSnapshotAnalyses(
 
     const { snapshot, snapshotSettings } = params.context;
     const { analyses, queryResults } = params.params;
-    const { analysisObj, unknownVariations } = params.data;
+    const { analysisObj, unknownVariations, queryErrors } = params.data;
 
     if (result.error) {
       analysisObj.results = [];
@@ -771,6 +784,7 @@ export async function writeSnapshotAnalyses(
           snapshotSettings,
           queryResults,
           unknownVariations,
+          queryErrors,
           result: result.results,
         });
 
@@ -874,6 +888,7 @@ export async function analyzeExperimentResults({
     snapshotSettings,
     queryResults,
     unknownVariations,
+    queryErrors: getMetricQueryErrors(analysisQueryData, queryData),
     result: analysis,
   });
   return { results, banditResult };

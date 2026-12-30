@@ -1,9 +1,10 @@
-import { maxBy, pick } from "lodash";
+import { mapValues, maxBy, pick } from "lodash";
 import { ExperimentMetricInterface, isFactMetric } from "shared/experiments";
 import { ExperimentInterface } from "shared/types/experiment";
 import {
   ExperimentSnapshotInterface,
   ExperimentSnapshotTraffic,
+  SnapshotMetric,
 } from "shared/types/experiment-snapshot";
 import { ExperimentSnapshotReportInterface } from "shared/types/report";
 import { ColumnRef, FactTableInterface } from "shared/types/fact-table";
@@ -89,6 +90,14 @@ const publicError = (error: string | undefined) =>
 const withPublicError = <T extends { error?: string }>(value: T | undefined) =>
   value ? { ...value, error: publicError(value.error) } : undefined;
 
+const toPublicMetricResult = (metric: SnapshotMetric): SnapshotMetric =>
+  metric.computeFailed
+    ? {
+        ...metric,
+        errorMessage: metric.queryFailed ? "Query failed" : "Analysis failed",
+      }
+    : metric;
+
 // The per-dimension breakdown names warehouse values and no public page reads it.
 const toPublicTraffic = (traffic: ExperimentSnapshotTraffic | undefined) =>
   traffic
@@ -114,13 +123,14 @@ export function toPublicSnapshot(snapshot: ExperimentSnapshotInterface) {
     ]),
     error: snapshot.error ? "Snapshot failed" : undefined,
     analyses: snapshot.analyses.map((a) => ({
-      ...pick(a, [
-        "analysisKey",
-        "settings",
-        "dateCreated",
-        "status",
-        "results",
-      ]),
+      ...pick(a, ["analysisKey", "settings", "dateCreated", "status"]),
+      results: a.results.map((dimension) => ({
+        ...dimension,
+        variations: dimension.variations.map((variation) => ({
+          ...variation,
+          metrics: mapValues(variation.metrics, toPublicMetricResult),
+        })),
+      })),
       error: publicError(a.error),
     })),
     health: health

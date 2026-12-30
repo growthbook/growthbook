@@ -106,6 +106,28 @@ describe("findAnalysisComputeFailure", () => {
     expect(findAnalysisComputeFailure(analysis)).toBeNull();
   });
 
+  it("can look past query failures to a failure in the analysis itself", () => {
+    const metric = { value: 0, cr: 0, users: 0, computeFailed: true };
+    const queryFailed = { ...metric, queryFailed: true, errorMessage: "query" };
+    const statsFailed = { ...metric, errorMessage: "stats" };
+    const ignoreQueryFailures = true;
+
+    expect(findAnalysisComputeFailure(makeAnalysis({ queryFailed }))).toEqual({
+      metricId: "queryFailed",
+      errorMessage: "query",
+    });
+    expect(
+      findAnalysisComputeFailure(makeAnalysis({ queryFailed }), {
+        ignoreQueryFailures,
+      }),
+    ).toBeNull();
+    expect(
+      findAnalysisComputeFailure(makeAnalysis({ queryFailed, statsFailed }), {
+        ignoreQueryFailures,
+      }),
+    ).toEqual({ metricId: "statsFailed", errorMessage: "stats" });
+  });
+
   it("accepts a missing analysis", () => {
     expect(findAnalysisComputeFailure(null)).toBeNull();
   });

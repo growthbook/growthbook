@@ -199,6 +199,7 @@ import {
   getHealthSettings,
 } from "shared/enterprise";
 import { ExperimentChangesetOwner } from "back-end/src/services/changesetOwner";
+import { getMetricQueryErrors } from "back-end/src/queryRunners/metricQueryErrors";
 import { generateId } from "back-end/src/util/uuid";
 import { orgHasPremiumFeature } from "back-end/src/enterprise";
 import { updateExperiment } from "back-end/src/models/ExperimentModel";
@@ -1391,7 +1392,9 @@ export function updateExperimentBanditSettings({
   isScheduled?: boolean;
 }): Changeset {
   const computeFailure = snapshot
-    ? findAnalysisComputeFailure(getSnapshotAnalysis(snapshot))
+    ? findAnalysisComputeFailure(getSnapshotAnalysis(snapshot), {
+        ignoreQueryFailures: true,
+      })
     : null;
   if (computeFailure !== null) {
     throw new Error(
@@ -3962,6 +3965,7 @@ async function getSnapshotAnalyses(
       },
       data: {
         unknownVariations: unknownVariations,
+        queryErrors: getMetricQueryErrors(queryMap, queryMap),
         analysisObj: analysis,
       },
     });
@@ -7378,6 +7382,21 @@ export async function computeResultsStatus({
         if (!currentMetric || !baselineMetric) continue;
         const metric = metricMap.get(m);
         if (!metric) continue;
+        if (currentMetric.computeFailed || baselineMetric.computeFailed) {
+          if (goalMetric) {
+            variationStatus.goalMetrics = {
+              ...variationStatus.goalMetrics,
+              [metric.id]: { status: "errored", superStatSigStatus: "errored" },
+            };
+          }
+          if (guardrailMetric) {
+            variationStatus.guardrailMetrics = {
+              ...variationStatus.guardrailMetrics,
+              [metric.id]: { status: "errored" },
+            };
+          }
+          continue;
+        }
         const resultsStatus = getMetricResultStatus({
           metric,
           metricDefaults,

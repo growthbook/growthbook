@@ -173,6 +173,83 @@ describe("SafeRolloutSnapshotModel ramp integration", () => {
     expect(mockGetFeature).not.toHaveBeenCalled();
   });
 
+  const snapshotWithGuardrail = (guardrail: object) =>
+    makeSnapshot({
+      analyses: [
+        {
+          results: [
+            {
+              name: "All",
+              srm: 1,
+              variations: [{ users: 100, metrics: { m_guard: guardrail } }],
+            },
+          ],
+        },
+      ] as unknown as SafeRolloutSnapshotInterface["analyses"],
+    });
+  const failedGuardrail = { computeFailed: true, queryFailed: true };
+
+  it("still evaluates the ramp when a guardrail's query failed, so another one can roll it back", async () => {
+    const safeRollout = { id: "sr_1", rampScheduleId: "rs_1" };
+    const context = {
+      logger: { error: jest.fn() },
+      models: {
+        safeRollout: {
+          getById: jest.fn().mockResolvedValue(safeRollout),
+          updateById: jest.fn().mockResolvedValue(safeRollout),
+        },
+      },
+    };
+    const model = new TestSafeRolloutSnapshotModel(
+      context as unknown as ConstructorParameters<
+        typeof SafeRolloutSnapshotModel
+      >[0],
+    );
+    const snapshot = snapshotWithGuardrail(failedGuardrail);
+    model.latestSnapshot = snapshot;
+
+    await model.exposeAfterUpdate(snapshot, { status: "success" }, snapshot);
+
+    expect(
+      mockEvaluateRampScheduleAfterSafeRolloutSnapshot,
+    ).toHaveBeenCalledWith(context, safeRollout);
+  });
+
+  it.each([
+    ["checks for rollback but does not advance", failedGuardrail, 0],
+    ["advances", { value: 1 }, 1],
+  ])(
+    "%s a standalone safe rollout whose guardrail is %j",
+    async (_, guardrail, advanceCalls) => {
+      const safeRollout = { id: "sr_1", featureId: "feat_1" };
+      const context = {
+        logger: { error: jest.fn() },
+        models: {
+          safeRollout: {
+            getById: jest.fn().mockResolvedValue(safeRollout),
+            updateById: jest.fn().mockResolvedValue(safeRollout),
+          },
+        },
+      };
+      mockGetFeature.mockResolvedValue({
+        rules: [{ id: "fr_1", type: "safe-rollout", safeRolloutId: "sr_1" }],
+      } as Awaited<ReturnType<typeof getFeature>>);
+      mockCheckAndRollbackSafeRollout.mockResolvedValue("running");
+      const model = new TestSafeRolloutSnapshotModel(
+        context as unknown as ConstructorParameters<
+          typeof SafeRolloutSnapshotModel
+        >[0],
+      );
+      const snapshot = snapshotWithGuardrail(guardrail);
+      model.latestSnapshot = snapshot;
+
+      await model.exposeAfterUpdate(snapshot, { status: "success" }, snapshot);
+
+      expect(mockCheckAndRollbackSafeRollout).toHaveBeenCalledTimes(1);
+      expect(mockUpdateRampUpSchedule).toHaveBeenCalledTimes(advanceCalls);
+    },
+  );
+
   it("does not evaluate the ramp for stale snapshot updates", async () => {
     const context = {
       logger: { error: jest.fn() },

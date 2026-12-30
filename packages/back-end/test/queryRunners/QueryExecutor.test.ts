@@ -120,6 +120,23 @@ describe("QueryExecutor", () => {
     entries: { pointer: Queries[number]; doc: QueryInterface }[],
   ): QueryMap => new Map(entries.map((e) => [e.pointer.name, e.doc]));
 
+  it("records the metrics a query covers, for its error to reach them", async () => {
+    await executor
+      .startQuery({
+        name: "group_0",
+        query: "SELECT 1",
+        dependencies: ["qry_dep"],
+        metricIds: ["met_a", "met_b"],
+        queryType: "experimentMultiMetric",
+        run: jest.fn(),
+      })
+      .catch(() => undefined);
+
+    expect(createNewQuery).toHaveBeenCalledWith(
+      expect.objectContaining({ metricIds: ["met_a", "met_b"] }),
+    );
+  });
+
   describe("startReadyQueries", () => {
     it("starts a query whose dependencies all succeeded", async () => {
       const dep = settled("dep", "succeeded");

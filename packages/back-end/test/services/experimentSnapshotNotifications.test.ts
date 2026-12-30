@@ -68,9 +68,27 @@ it("treats metric compute failures as analysis failures even when the snapshot s
 it.each([
   { status: "running" },
   { status: "success" },
+  {
+    status: "success",
+    analyses: [
+      {
+        results: [
+          {
+            variations: [
+              {
+                metrics: {
+                  revenue: { computeFailed: true, queryFailed: true },
+                },
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  },
   { report: "report" },
   { type: "exploratory" },
-] as Partial<ExperimentSnapshotInterface>[])(
+] as unknown as Partial<ExperimentSnapshotInterface>[])(
   "ignores ineligible snapshots %j",
   async (overrides) => {
     await notifySnapshotUpdateFailure({

@@ -188,13 +188,17 @@ export function getSnapshotCutoffDate(
 
 export function findAnalysisComputeFailure(
   analysis: ExperimentSnapshotAnalysis | SafeRolloutSnapshotAnalysis | null,
+  { ignoreQueryFailures = false }: { ignoreQueryFailures?: boolean } = {},
 ): { metricId: string; errorMessage: string | null } | null {
   for (const dimension of analysis?.results ?? []) {
     for (const variation of dimension.variations ?? []) {
       for (const [metricId, metric] of Object.entries(
         variation.metrics ?? {},
       )) {
-        if (metric?.computeFailed) {
+        if (
+          metric?.computeFailed &&
+          !(ignoreQueryFailures && metric.queryFailed)
+        ) {
           return { metricId, errorMessage: metric.errorMessage ?? null };
         }
       }
