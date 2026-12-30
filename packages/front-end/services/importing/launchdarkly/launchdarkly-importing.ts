@@ -1,3 +1,4 @@
+import { SavedGroupForDefinitions } from "shared/types/saved-group";
 import { ProjectInterface } from "shared/types/project";
 import { Environment } from "shared/types/organization";
 import {
@@ -62,6 +63,7 @@ export const transformLDEnvironmentsToGBEnvironment = (
 };
 
 export type LDOperator =
+  | "segmentMatch"
   | "in"
   | "endsWith"
   | "startsWith"
@@ -164,11 +166,19 @@ export type LDListFeatureFlagsResponse = {
   }[];
 };
 
+type SegmentGroup = Pick<
+  SavedGroupForDefinitions,
+  "id" | "groupName" | "type" | "attributeKey"
+>;
+
+class SegmentMatchError extends Error {}
+
 function transformLDClause(
   key: string,
   op: LDOperator,
   values: unknown[],
   negate: boolean,
+  savedGroups: SegmentGroup[],
 ): null | ConditionInterface {
   if (!values.length) {
     throw new Error("No values in rule clause");
@@ -274,13 +284,18 @@ function transformLDClause(
         },
       });
     } else if (op === "segmentMatch") {
-      ors.push({
-        // Attribute is also set to `segmentMatch`, which isn't very useful
-        // Default to `id` instead
-        id: {
-          $inGroup: value,
-        },
-      });
+      const matches = savedGroups.filter(
+        (group) =>
+          group.groupName === value &&
+          group.type === "list" &&
+          group.attributeKey === "id",
+      );
+      if (matches.length !== 1) {
+        throw new SegmentMatchError(
+          `Segment "${value}" requires exactly one saved group named "${value}" with an ID list for the id attribute.`,
+        );
+      }
+      ors.push({ id: { $inGroup: matches[0].id } });
     } else {
       throw new Error(`Unknown LD operator: ${op}`);
     }
@@ -339,6 +354,7 @@ export const transformLDFeatureFlag = (
   data: LDListFeatureFlagsResponse["items"][0],
   project: string,
   featureVarMap: FeatureVariationsMap = new Map(),
+  savedGroups: SegmentGroup[] = [],
 ): Omit<
   FeatureInterface,
   "dateCreated" | "dateUpdated" | "version" | "organization"
@@ -470,6 +486,7 @@ export const transformLDFeatureFlag = (
             clause.op,
             clause.values,
             clause.negate,
+            savedGroups,
           );
           if (cond) {
             ands.push(cond);
@@ -519,6 +536,7 @@ export const transformLDFeatureFlag = (
           savedGroups: [],
         });
       } catch (e) {
+        if (e instanceof SegmentMatchError) throw e;
         console.error("Error transforming rule", e, {
           envKey,
           rule,
@@ -589,6 +607,7 @@ export type FeatureVariationsMap = Map<
 export const transformLDFeatureFlagToGBFeature = (
   data: LDListFeatureFlagsResponse,
   project: string,
+  savedGroups: SegmentGroup[] = [],
 ): Omit<
   FeatureInterface,
   "organization" | "dateUpdated" | "dateCreated" | "version"
@@ -616,7 +635,12 @@ export const transformLDFeatureFlagToGBFeature = (
     }
     alreadyImported.add(item.key);
 
-    const feature = transformLDFeatureFlag(item, project, featureVarMap);
+    const feature = transformLDFeatureFlag(
+      item,
+      project,
+      featureVarMap,
+      savedGroups,
+    );
     features.push(feature);
   });
   return features;
