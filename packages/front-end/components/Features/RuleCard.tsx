@@ -5,8 +5,8 @@ import { PiDotsSixVertical } from "react-icons/pi";
 import Badge from "@/ui/Badge";
 import Text from "@/ui/Text";
 import CopyableCode from "@/components/Settings/CopyableCode";
-import Button from "@/ui/Button";
 import Tooltip from "@/ui/Tooltip";
+import { QuickEdit, QuickEditBlock } from "@/components/QuickEdit";
 import { AddRuleCardEdge } from "./AddRuleBelow";
 import cornerStyles from "./CornerActions.module.scss";
 import styles from "./RuleCard.module.scss";
@@ -14,32 +14,24 @@ import styles from "./RuleCard.module.scss";
 // A header's title or actions row.
 export const ruleHeaderRowClass = styles.headerRow;
 
-// A rule card's ⋮, shown on hover with the card's other actions.
-export const ruleRowMenuClass = clsx(cornerStyles.actions, styles.rowMenu);
+// Always shown: appearing on hover, it would read as what a header click opens.
+export const ruleRowMenuClass = styles.rowMenu;
 
-// A rule card's Edit, in its header and shown on hover, as its ⋮ is.
-export function RuleEditButton({
-  onClick,
-  disabledReason = null,
+// Outside the header's click area, so moving between them doesn't flash it.
+export function RuleHeaderControls({
+  children,
 }: {
-  onClick: () => void;
-  // Shown disabled, with this as its tooltip.
-  disabledReason?: string | null;
+  children: React.ReactNode;
 }) {
   return (
-    <Tooltip content={disabledReason} enabled={!!disabledReason}>
-      <Button
-        variant="ghost"
-        size="sm"
-        className={cornerStyles.actions}
-        // Wider than its label, so it's an easier target.
-        style={{ minWidth: "var(--space-7)" }}
-        disabled={!!disabledReason}
-        onClick={onClick}
-      >
-        Edit
-      </Button>
-    </Tooltip>
+    <Flex
+      align="center"
+      gap="3"
+      className={styles.controls}
+      data-quick-edit-skip=""
+    >
+      {children}
+    </Flex>
   );
 }
 
@@ -73,7 +65,9 @@ interface Props {
   // listeners). When omitted, the column stays reserved but empty so
   // rule cards align in the same column whether draggable or not.
   dragHandleProps?: React.HTMLAttributes<HTMLDivElement>;
-  header: React.ReactNode;
+  // Opened by clicking the header.
+  edit?: QuickEdit | null;
+  header: (editButton: React.ReactNode) => React.ReactNode;
   // Callouts shown as a full-width strip under the header.
   ribbon?: React.ReactNode;
   children: React.ReactNode;
@@ -83,10 +77,46 @@ export default function RuleCard({
   index,
   sideColor,
   dragHandleProps,
+  edit = null,
   header,
   ribbon,
   children,
 }: Props) {
+  const headerBar = (editButton: React.ReactNode) => (
+    <Flex align="start" gap="2">
+      <Flex align="center" gap="1" className={styles.leading}>
+        <Flex
+          align="center"
+          className={clsx(cornerStyles.actions, styles.handle)}
+        >
+          {dragHandleProps ? (
+            <Tooltip
+              content="Drag and drop to re-order rules"
+              touchReveal={false}
+            >
+              <div
+                {...dragHandleProps}
+                className={styles.grab}
+                data-quick-edit-skip=""
+              >
+                <PiDotsSixVertical size={16} />
+              </div>
+            </Tooltip>
+          ) : index !== undefined ? (
+            <Box aria-hidden className={styles.idleHandle}>
+              <PiDotsSixVertical size={16} />
+            </Box>
+          ) : null}
+        </Flex>
+        {index !== undefined ? (
+          <Badge label={<>{index}</>} radius="full" color="gray" count />
+        ) : null}
+      </Flex>
+      <Flex align="center" flexGrow="1" minWidth="0" className={styles.header}>
+        <Box width="100%">{header(editButton)}</Box>
+      </Flex>
+    </Flex>
+  );
   // Its values' copy and fullscreen buttons show while it's hovered.
   return (
     <Card
@@ -98,40 +128,13 @@ export default function RuleCard({
     >
       <div className={clsx(styles.sideBar, styles[sideColor])} />
       <Box px="2" pt="2" pb="4">
-        <Flex align="start" gap="2" mb="2">
-          <Flex align="center" gap="1" className={styles.leading}>
-            <Flex
-              align="center"
-              className={clsx(cornerStyles.actions, styles.handle)}
-            >
-              {dragHandleProps ? (
-                <Tooltip
-                  content="Drag and drop to re-order rules"
-                  touchReveal={false}
-                >
-                  <div {...dragHandleProps} className={styles.grab}>
-                    <PiDotsSixVertical size={16} />
-                  </div>
-                </Tooltip>
-              ) : index !== undefined ? (
-                <Box aria-hidden className={styles.idleHandle}>
-                  <PiDotsSixVertical size={16} />
-                </Box>
-              ) : null}
-            </Flex>
-            {index !== undefined ? (
-              <Badge label={<>{index}</>} radius="full" color="gray" count />
-            ) : null}
-          </Flex>
-          <Flex
-            align="center"
-            flexGrow="1"
-            minWidth="0"
-            className={styles.header}
-          >
-            <Box width="100%">{header}</Box>
-          </Flex>
-        </Flex>
+        {edit ? (
+          <QuickEditBlock {...edit} framed className={styles.headerBar}>
+            {headerBar}
+          </QuickEditBlock>
+        ) : (
+          <div className={styles.headerBar}>{headerBar(null)}</div>
+        )}
         {ribbon ? (
           <div className={styles.ribbon}>{ribbon}</div>
         ) : (

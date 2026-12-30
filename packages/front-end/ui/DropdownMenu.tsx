@@ -168,9 +168,11 @@ export function DropdownMenu({
   useEffect(() => {
     if (isHidden) {
       setIsHiddenWithDelay(true);
-    } else {
-      setTimeout(() => setIsHiddenWithDelay(false), 500);
+      return;
     }
+    if (!isHiddenWithDelay) return;
+    const timer = setTimeout(() => setIsHiddenWithDelay(false), 500);
+    return () => clearTimeout(timer);
   }, [isHidden, isHiddenWithDelay]);
 
   const hideDropdown = () => setIsHidden(true);

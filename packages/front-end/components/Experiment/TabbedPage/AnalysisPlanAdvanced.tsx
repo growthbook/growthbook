@@ -46,8 +46,8 @@ import Link from "@/ui/Link";
 import HelperText from "@/ui/HelperText";
 import Tooltip from "@/ui/Tooltip";
 import { POST_STRATIFICATION_CLUSTER_MESSAGE } from "@/components/Experiment/AssignmentQueryFields";
+import { QuickEditRow } from "@/components/QuickEdit";
 import SetupFieldRow from "./SetupFieldRow";
-import { QuickEditRow } from "./QuickEditButton";
 import { useExperimentEdits } from "./ExperimentEdits";
 
 /** The Custom SQL filter's note: what it is and which columns it can use. */

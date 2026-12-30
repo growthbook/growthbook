@@ -25,7 +25,7 @@ import QuickEditButton, {
   editsOnClick,
   revealedByQuickEdit,
   revealsQuickEdit,
-} from "@/components/Experiment/TabbedPage/QuickEditButton";
+} from "@/components/QuickEdit";
 
 type MetricWithStringColumns = FactMetricInterface & {
   stringColumns: Array<{

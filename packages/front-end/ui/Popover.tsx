@@ -259,6 +259,8 @@ export function Popover({
               )}
               style={appliedContentStyle}
               aria-label={ariaLabel}
+              // Not one a click elsewhere is meant to close.
+              data-passive={openOnHover || disableDismiss ? "" : undefined}
               {...hoverHandlers}
               onAnimationStart={openOnHover ? fitBridge : undefined}
               onOpenAutoFocus={

@@ -10,9 +10,7 @@ import {
   useStagedState,
 } from "@/components/Experiment/TabbedPage/ExperimentEdits";
 import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
-import QuickEditButton, {
-  revealsQuickEdit,
-} from "@/components/Experiment/TabbedPage/QuickEditButton";
+import QuickEditButton, { revealsQuickEdit } from "@/components/QuickEdit";
 import ExperimentTextValue, {
   EXPERIMENT_TEXT_FIELDS,
   ExperimentTextFieldKey,

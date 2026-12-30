@@ -100,6 +100,10 @@
   padding-left: var(--space-3);
 }
 
+.trigger:only-child > .compact {
+  padding-left: var(--space-2);
+}
+
 .name {
   display: flex;
   flex: 1 1 auto;
@@ -117,19 +121,27 @@
   white-space: nowrap;
 }
 
-// The name gives way first, but keeps some room beside a long value.
+// The name gives way first.
 .served {
   display: flex;
   align-items: center;
   flex-shrink: 0;
   gap: var(--space-1);
-  max-width: 60%;
+  margin-left: var(--space-1);
   white-space: nowrap;
+
+  // Values get cut at the same width on every card, however short its name,
+  // leaving room for at least "production".
+  &:has(.value) {
+    --name-room: max(80px, 40%);
+    --gaps-and-caret: 24px;
+    max-width: calc(100% - var(--name-room) - var(--gaps-and-caret));
+  }
 }
 
 .caret {
   flex-shrink: 0;
-  margin-left: calc(-1 * var(--space-1));
+  margin-inline: -6px calc(-1 * var(--space-1));
 }
 
 // Labels beside their values, in the drilldown.
@@ -174,10 +186,29 @@
   white-space: nowrap;
 }
 
+.prose {
+  font-family: inherit;
+}
+
 // In the drilldown, a long value is cut short rather than widening it.
 .result .value,
 .rows .value {
   max-width: 300px;
+}
+
+.exceptionMark {
+  margin-left: calc(-1 * var(--space-1));
+}
+
+.exception {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-1);
+
+  .value {
+    font-size: var(--font-size-1);
+  }
 }
 
 .cause {
