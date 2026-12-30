@@ -269,6 +269,7 @@ export default function PopulationImportModal({
                   dateRangeRule={dateRangeRule}
                   dateRange={dateRange}
                   memberLimit={selected.memberLimit}
+                  disabled={disabled}
                 />
               )}
             </Flex>

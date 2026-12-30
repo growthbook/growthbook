@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { isEqual, isNil, omitBy } from "lodash";
-import { Flex } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
+import { ago, date, datetime } from "shared/dates";
 import { calculateProductAnalyticsDateRange } from "shared/enterprise";
 import type { ImportDateRangeRule } from "shared/saved-group-warehouse-imports";
 import type { ApiPopulation, ExplorationDateRange } from "shared/validators";
@@ -10,10 +11,12 @@ import {
 } from "@/components/Populations/populationSizeEstimate";
 import useExploration from "@/enterprise/components/ProductAnalytics/useExploration";
 import LoadingSpinner from "@/components/LoadingSpinner";
+import { asSentence } from "@/components/SavedGroups/NewVersionModal";
 import Callout from "@/ui/Callout";
 import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
+import Tooltip from "@/ui/Tooltip";
 
 type SizedImport = {
   population: Pick<ApiPopulation, "id" | "datasource" | "steps">;
@@ -21,6 +24,7 @@ type SizedImport = {
   dateRangeRule: ImportDateRangeRule;
   dateRange: ExplorationDateRange;
   memberLimit: number;
+  disabled: boolean;
 };
 
 function formatCount(count: number) {
@@ -31,17 +35,9 @@ function formatMembers(members: number) {
   return `${formatCount(members)} ${members === 1 ? "member" : "members"}`;
 }
 
-function formatDay(date: Date, timeZone?: "UTC") {
-  return date.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    timeZone,
-  });
-}
-
 function formatDays(dateRange: ExplorationDateRange) {
   const { startDate, endDate } = calculateProductAnalyticsDateRange(dateRange);
-  return `${formatDay(startDate, "UTC")} to ${formatDay(endDate, "UTC")}`;
+  return `${date(startDate, "UTC")} – ${date(endDate, "UTC")}`;
 }
 
 function isSameDateRange(a: ExplorationDateRange, b: ExplorationDateRange) {
@@ -91,7 +87,11 @@ export default function PopulationImportSizeEstimate(sized: SizedImport) {
     sized.unit,
     sized.dateRange,
   ]);
-  return <SizeOfImport key={sizeQueryKey} {...sized} />;
+  return (
+    <Box role="status">
+      <SizeOfImport key={sizeQueryKey} {...sized} />
+    </Box>
+  );
 }
 
 function SizeOfImport({
@@ -100,6 +100,7 @@ function SizeOfImport({
   dateRangeRule,
   dateRange,
   memberLimit,
+  disabled,
 }: SizedImport) {
   const { estimate, checkedCache, calculating, error, calculate } =
     useCachedPopulationSize(population, unit, dateRange);
@@ -114,7 +115,7 @@ function SizeOfImport({
       </Flex>
     );
   }
-  if (!checkedCache) return null;
+  if (!checkedCache) return <CheckingForSize />;
 
   const standInDateRange = getStandInDateRange(dateRangeRule, dateRange);
   return (
@@ -132,11 +133,12 @@ function SizeOfImport({
           standInDateRange={standInDateRange}
           chosenDays={formatDays(dateRange)}
           onCalculate={calculate}
+          disabled={disabled}
         />
       ) : (
-        <SizeNotCalculated onCalculate={calculate} />
+        <SizeNotCalculated onCalculate={calculate} disabled={disabled} />
       )}
-      {error && <HelperText status="error">{error}</HelperText>}
+      {error && <SizeEstimateError error={error} />}
     </Flex>
   );
 }
@@ -154,8 +156,14 @@ function EstimatedSize({
     <>
       <Text size="sm" color="text-low">
         About {formatMembers(estimate.members)}. Calculated{" "}
-        {formatDay(estimate.computedAt)}.
+        <Tooltip content={datetime(estimate.computedAt)}>
+          <span tabIndex={0}>{ago(estimate.computedAt)}</span>
+        </Tooltip>
+        .
       </Text>
+      {estimate.members === 0 && (
+        <Callout status="warning">{describeNoMembers(dateRangeRule)}</Callout>
+      )}
       {estimate.members > memberLimit && (
         <Callout status="warning">
           {describeOverLimit(dateRangeRule, estimate.members, memberLimit)}
@@ -175,14 +183,48 @@ function describeOverLimit(
     case "userChosen":
       return `The selected date range ${overLimit} Choose a shorter date range to import fewer members.`;
     case "experimentPhase":
-      return `The experiment's phase ${overLimit}`;
+      return `The experiment's phase ${overLimit} Select a different Population to import fewer members.`;
   }
 }
 
-function SizeNotCalculated({ onCalculate }: { onCalculate: () => void }) {
+function describeNoMembers(dateRangeRule: ImportDateRangeRule): string {
+  switch (dateRangeRule.type) {
+    case "userChosen":
+      return "No members were found in the selected date range, so the import is likely to fail. Choose a different date range.";
+    case "experimentPhase":
+      return "No members were found in the experiment's phase, so the import is likely to fail. Select a different Population.";
+  }
+}
+
+function CheckingForSize() {
   return (
     <Text size="sm" color="text-low">
-      Size not calculated. <Link onClick={onCalculate}>Calculate</Link>
+      Checking for a size estimate...
+    </Text>
+  );
+}
+
+function SizeEstimateError({ error }: { error: string }) {
+  return (
+    <HelperText status="error">
+      Could not get the size estimate: {asSentence(error)} You can still import.
+    </HelperText>
+  );
+}
+
+function SizeNotCalculated({
+  onCalculate,
+  disabled,
+}: {
+  onCalculate: () => void;
+  disabled: boolean;
+}) {
+  return (
+    <Text size="sm" color="text-low">
+      Size not calculated.{" "}
+      <Link onClick={onCalculate} disabled={disabled}>
+        Calculate
+      </Link>
     </Text>
   );
 }
@@ -193,7 +235,8 @@ function SizeInStandInDateRange({
   standInDateRange,
   chosenDays,
   onCalculate,
-}: Pick<SizedImport, "population" | "unit"> & {
+  disabled,
+}: Pick<SizedImport, "population" | "unit" | "disabled"> & {
   standInDateRange: ExplorationDateRange;
   chosenDays: string;
   onCalculate: () => void;
@@ -203,20 +246,22 @@ function SizeInStandInDateRange({
     unit,
     standInDateRange,
   );
-  if (!checkedCache) return null;
+  if (!checkedCache) return <CheckingForSize />;
 
   if (estimate.type === "notCalculated") {
     return (
       <>
-        <SizeNotCalculated onCalculate={onCalculate} />
-        {error && <HelperText status="error">{error}</HelperText>}
+        <SizeNotCalculated onCalculate={onCalculate} disabled={disabled} />
+        {error && <SizeEstimateError error={error} />}
       </>
     );
   }
   return (
     <Text size="sm" color="text-low">
       About {formatMembers(estimate.members)} in the last 30 days.{" "}
-      <Link onClick={onCalculate}>Calculate for {chosenDays}</Link>
+      <Link onClick={onCalculate} disabled={disabled}>
+        Calculate for {chosenDays}
+      </Link>
     </Text>
   );
 }
