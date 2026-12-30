@@ -304,7 +304,22 @@ describe("trackMcpRequestCompletion", () => {
     );
   });
 
-  it("attributes OAuth (JWT) calls to the user without using `req.gb`", () => {
+  it("attributes OAuth access token calls to the user as oauth", () => {
+    run(
+      makeReq({
+        user: { id: "u_1" },
+        context: { apiKeyData: { oauthClientId: "client_1" } },
+      }),
+    );
+
+    expect(mockOrgClientLogEvent).toHaveBeenCalledWith(
+      "MCP Request",
+      expect.objectContaining({ authType: "oauth", apiKeyId: "key_abc" }),
+      { attributes: expect.objectContaining({ id: "u_1", user_id: "u_1" }) },
+    );
+  });
+
+  it("attributes JWT calls to the user without using `req.gb`", () => {
     // req.gb carries the resolved path and full URL; it must not be used here
     const scopedLogEvent = jest.fn();
     run(
