@@ -445,9 +445,11 @@ async function recoverStrandedMerge({
         entityType: revision.target.type,
         root: {
           preImage: entity as Record<string, unknown> & { id: string },
-          persistedKeys: Object.keys(desiredState).filter((k) =>
-            updatableFields.has(k),
-          ),
+          persistedKeys: [
+            ...Object.keys(desiredState).filter((k) => updatableFields.has(k)),
+            // Also what the adapter wrote on its own, such as a dashboard's first-publish isDraft.
+            ...applied.persistedKeys,
+          ],
           written: applied.written,
         },
         cascade: applied.cascade ?? [],
@@ -1068,9 +1070,13 @@ async function publishRevisionInner(
           ? null
           : {
               preImage: entity as Record<string, unknown> & { id: string },
-              persistedKeys: Object.keys(desiredState).filter((k) =>
-                updatableFields.has(k),
-              ),
+              persistedKeys: [
+                ...Object.keys(desiredState).filter((k) =>
+                  updatableFields.has(k),
+                ),
+                // Also what the adapter wrote on its own, such as a dashboard's first-publish isDraft.
+                ...(applied?.persistedKeys ?? []),
+              ],
               written,
             },
       cascade: applied?.cascade ?? [],

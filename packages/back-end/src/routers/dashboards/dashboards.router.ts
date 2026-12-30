@@ -228,11 +228,6 @@ router.post(
   validateRequestMiddleware({ params: dashboardParams }),
   dashboardsController.summarizeDashboardDraft,
 );
-router.get(
-  "/:id/versions",
-  validateRequestMiddleware({ params: dashboardParams }),
-  dashboardsController.getDashboardVersions,
-);
 router.post(
   "/:id/draft/restore",
   validateRequestMiddleware({
@@ -250,11 +245,6 @@ router.post(
   dashboardsController.revertDashboardDraftChange,
 );
 router.post(
-  "/:id/draft/undo",
-  validateRequestMiddleware({ params: dashboardParams }),
-  dashboardsController.undoDashboardDraft,
-);
-router.post(
   "/:id/draft/publish",
   validateRequestMiddleware({
     body: publishDashboardDraftBody,
@@ -262,10 +252,4 @@ router.post(
   }),
   dashboardsController.publishDashboardDraft,
 );
-router.delete(
-  "/:id/draft",
-  validateRequestMiddleware({ params: dashboardParams }),
-  dashboardsController.discardDashboardDraft,
-);
-
 export { router as dashboardsRouter };

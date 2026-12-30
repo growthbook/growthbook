@@ -2,6 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import type { DashboardBlockInterface } from "shared/enterprise";
 import {
   useStagedBlock,
+  withSavedBlock,
   withStagedBlock,
 } from "@/enterprise/components/Dashboards/DashboardBlockEditPanel";
 
@@ -48,5 +49,41 @@ describe("withStagedBlock", () => {
     });
     // Resized in the grid while the settings left the height alone.
     expect(withStagedBlock([at(6)], opened, opened)[0].layout?.h).toBe(6);
+  });
+});
+
+describe("withSavedBlock", () => {
+  it("refuses to put the opened copy over a block someone changed since, but not over a move or new results", () => {
+    const opened = { ...block("a"), layout: { x: 0, y: 0, w: 12, h: 4 } };
+    const staged = { ...opened, title: "mine" };
+    expect(() =>
+      withSavedBlock([{ ...opened, title: "theirs" }], staged, opened),
+    ).toThrow("changed after you opened");
+
+    // Moved, refreshed, and enrolled in a dashboard filter turned on since.
+    const moved = {
+      ...opened,
+      layout: { x: 12, y: 0, w: 12, h: 4 },
+      snapshotId: "snp_new",
+      globalControlSettings: { dateRange: true },
+    } as DashboardBlockInterface;
+    expect(withSavedBlock([moved], staged, opened)[0]).toMatchObject({
+      title: "mine",
+      layout: { x: 12 },
+      globalControlSettings: { dateRange: true },
+    });
+
+    // The panel's own choice for one filter leaves another, turned on since, enrolled.
+    const enrolled = (globalControlSettings: Record<string, boolean>) =>
+      ({ ...opened, globalControlSettings }) as DashboardBlockInterface;
+    expect(
+      withSavedBlock(
+        [enrolled({ dateRange: true, projects: true })],
+        enrolled({ dateRange: false }),
+        enrolled({ dateRange: true }),
+      )[0],
+    ).toMatchObject({
+      globalControlSettings: { dateRange: false, projects: true },
+    });
   });
 });

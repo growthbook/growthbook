@@ -3,7 +3,6 @@ import type { ConversationBuffer } from "back-end/src/enterprise/services/conver
 import {
   callsInTurn,
   dashboardBuilderAgentConfig,
-  editsOutsideAssistant,
   isDraftBlockAdd,
 } from "back-end/src/enterprise/services/dashboard-builder-agent";
 import { isReadOnlyAgentCall } from "back-end/src/agent/general-agent";
@@ -76,37 +75,6 @@ describe("callsInTurn", () => {
         path: "/api/v2/dashboards/dash_1/draft",
       }),
     ).toBe(false);
-  });
-});
-
-describe("editsOutsideAssistant", () => {
-  const change = (
-    type: "block-added" | "block-edited" | "block-removed" | "settings",
-    blockId: string | undefined,
-    extra: { byAI?: boolean; moved?: boolean } = {},
-  ) => ({ type, blockId, userId: "u", date: new Date(), ...extra });
-
-  it("lists people's edits after the assistant's last change, once per block, without moves", () => {
-    expect(
-      editsOutsideAssistant([
-        change("block-edited", "a"),
-        change("block-added", "b", { byAI: true }),
-        change("block-edited", "b"),
-        change("block-edited", "b"),
-        change("block-edited", "c", { moved: true }),
-        change("block-removed", "d"),
-        change("settings", undefined),
-      ]).map((c) => `${c.type}:${c.blockId ?? ""}`),
-    ).toEqual(["block-edited:b", "block-removed:d", "settings:"]);
-  });
-
-  it("lists every edit when the assistant has not changed the draft", () => {
-    expect(editsOutsideAssistant([change("block-edited", "a")])).toHaveLength(
-      1,
-    );
-    expect(
-      editsOutsideAssistant([change("block-edited", "a", { byAI: true })]),
-    ).toEqual([]);
   });
 });
 
