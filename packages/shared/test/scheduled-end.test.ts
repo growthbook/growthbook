@@ -230,6 +230,7 @@ describe("a powered end", () => {
             collected: 1200,
             dailyExposure: 100,
             targetMDEs: { m1: 0.05 },
+            targetMDEOverrides: { m1: 0.05 },
             ...measurement,
           },
         }
@@ -273,6 +274,12 @@ describe("a powered end", () => {
     expect(getScheduledEndStatus(experiment({}), now)).toMatchObject(unknown);
     expect(
       getScheduledEndStatus(experiment({ daysToPower: 0 }, {}, 0.1), now),
+    ).toMatchObject(unknown);
+    expect(
+      getScheduledEndStatus(
+        { ...experiment({ daysToPower: 0 }), decisionFrameworkSettings: {} },
+        now,
+      ),
     ).toMatchObject(unknown);
   });
 
@@ -357,18 +364,32 @@ describe("snapshotMatchesExperimentPlan", () => {
       decisionFrameworkMetricOverrides: [{ id: "m1", targetMDE: 0.05 }],
     },
   } as unknown as Parameters<typeof snapshotMatchesExperimentPlan>[0];
+  const metrics = new Map([
+    ["m1", { targetMDE: 0.2 }],
+    ["m2", {}],
+    ["m3", { targetMDE: 0.1 }],
+  ]);
 
   it("accepts the plan the snapshot was computed for", () => {
     expect(
-      snapshotMatchesExperimentPlan(experiment, snapshot, metricGroups),
+      snapshotMatchesExperimentPlan(
+        experiment,
+        snapshot,
+        metricGroups,
+        metrics,
+      ),
     ).toBe(true);
+  });
+
+  it("rejects a snapshot measured against an override that has been removed", () => {
     expect(
       snapshotMatchesExperimentPlan(
         { ...experiment, decisionFrameworkSettings: {} },
         snapshot,
         metricGroups,
+        metrics,
       ),
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it("rejects a snapshot from before the plan changed", () => {
@@ -377,12 +398,18 @@ describe("snapshotMatchesExperimentPlan", () => {
         { ...experiment, goalMetrics: ["mg_1", "m1", "m4"] },
         snapshot,
         metricGroups,
+        metrics,
       ),
     ).toBe(false);
     expect(
-      snapshotMatchesExperimentPlan(experiment, snapshot, [
-        { id: "mg_1", metrics: ["m2", "m3", "m4"] },
-      ] as unknown as typeof metricGroups),
+      snapshotMatchesExperimentPlan(
+        experiment,
+        snapshot,
+        [
+          { id: "mg_1", metrics: ["m2", "m3", "m4"] },
+        ] as unknown as typeof metricGroups,
+        metrics,
+      ),
     ).toBe(false);
     expect(
       snapshotMatchesExperimentPlan(
@@ -395,6 +422,7 @@ describe("snapshotMatchesExperimentPlan", () => {
         },
         snapshot,
         metricGroups,
+        metrics,
       ),
     ).toBe(false);
     expect(
@@ -407,6 +435,7 @@ describe("snapshotMatchesExperimentPlan", () => {
         },
         snapshot,
         metricGroups,
+        metrics,
       ),
     ).toBe(false);
   });

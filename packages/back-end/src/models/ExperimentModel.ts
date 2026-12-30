@@ -494,6 +494,7 @@ const experimentSchema = new mongoose.Schema({
       dailyExposure: Number,
       daysToPower: Number,
       targetMDEs: {},
+      targetMDEOverrides: {},
     },
   },
   dismissedWarnings: [String],

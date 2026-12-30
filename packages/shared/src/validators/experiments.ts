@@ -450,6 +450,7 @@ export const scheduledEndMeasurement = z.object({
   // Powered ends: days until every goal metric is powered; null when recent traffic never gets there
   daysToPower: z.number().nullable().optional(),
   targetMDEs: z.record(z.string(), z.number()).optional(),
+  targetMDEOverrides: z.record(z.string(), z.number()).optional(),
 });
 export type ScheduledEndMeasurement = z.infer<typeof scheduledEndMeasurement>;
 

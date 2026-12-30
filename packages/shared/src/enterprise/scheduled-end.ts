@@ -1,4 +1,6 @@
 import { differenceInCalendarDays } from "date-fns";
+import isEqual from "lodash/isEqual";
+import { DEFAULT_TARGET_MDE } from "shared/constants";
 import { hoursBetween, resolveScheduleStopAfter } from "shared/dates";
 import {
   ExperimentAnalysisSummary,
@@ -94,14 +96,17 @@ export type ScheduledEndStatus = {
   exceedsMax: boolean;
 };
 
-type ScheduledEndExperiment = {
+type TargetMDEOverrides = {
+  decisionFrameworkSettings?: {
+    decisionFrameworkMetricOverrides?: { id: string; targetMDE?: number }[];
+  } | null;
+};
+
+type ScheduledEndExperiment = TargetMDEOverrides & {
   statusUpdateSchedule?: {
     endCondition?: ScheduledEndCondition | null;
     minRuntime?: ScheduleStopAfter | null;
     stopAt?: Date | string | null;
-  } | null;
-  decisionFrameworkSettings?: {
-    decisionFrameworkMetricOverrides?: { id: string; targetMDE?: number }[];
   } | null;
   phases: { dateStarted?: Date | string | null }[];
   analysisSummary?: Pick<
@@ -148,7 +153,10 @@ export function getScheduledEndStatus(
     }
   } else if (
     measurement &&
-    measuredTargetMDEsAreCurrent(measurement.targetMDEs, experiment)
+    isEqual(
+      measurement.targetMDEOverrides ?? {},
+      getTargetMDEOverrideMap(experiment),
+    )
   ) {
     unreachable = measurement.daysToPower === null;
     if (typeof measurement.daysToPower === "number") {
@@ -177,20 +185,16 @@ export function getScheduledEndStatus(
   };
 }
 
-// A target MDE changed since the results were measured makes that power estimate stale.
-function measuredTargetMDEsAreCurrent(
-  measured: Record<string, number> | undefined,
-  experiment: ScheduledEndExperiment,
-): boolean {
-  const overrides =
-    experiment.decisionFrameworkSettings?.decisionFrameworkMetricOverrides ??
-    [];
-  return overrides.every(
-    (o) =>
-      o.targetMDE === undefined ||
-      measured?.[o.id] === undefined ||
-      measured[o.id] === o.targetMDE,
+export function getTargetMDEOverrideMap(
+  experiment: TargetMDEOverrides,
+): Record<string, number> {
+  const overrides: Record<string, number> = {};
+  experiment.decisionFrameworkSettings?.decisionFrameworkMetricOverrides?.forEach(
+    ({ id, targetMDE }) => {
+      if (targetMDE !== undefined) overrides[id] = targetMDE;
+    },
   );
+  return overrides;
 }
 
 export const scheduledEndShouldStop = (status: ScheduledEndStatus | null) =>
@@ -210,12 +214,8 @@ export function snapshotMatchesExperimentWindow(
 }
 
 export function snapshotMatchesExperimentPlan(
-  experiment: Parameters<typeof getLatestPhaseVariations>[0] & {
-    goalMetrics: string[];
-    decisionFrameworkSettings?: {
-      decisionFrameworkMetricOverrides?: { id: string; targetMDE?: number }[];
-    };
-  },
+  experiment: Parameters<typeof getLatestPhaseVariations>[0] &
+    TargetMDEOverrides & { goalMetrics: string[] },
   snapshot: {
     settings: {
       goalMetrics: string[];
@@ -227,6 +227,7 @@ export function snapshotMatchesExperimentPlan(
     };
   },
   metricGroups: MetricGroupInterface[],
+  metrics: Map<string, { targetMDE?: number }>,
 ): boolean {
   const sameSet = (a: string[], b: string[]) =>
     a.length === b.length && a.every((id) => b.includes(id));
@@ -245,15 +246,15 @@ export function snapshotMatchesExperimentPlan(
   ) {
     return false;
   }
-  const overrides =
-    experiment.decisionFrameworkSettings?.decisionFrameworkMetricOverrides ??
-    [];
+  const overrides = getTargetMDEOverrideMap(experiment);
   return goalMetrics.every((metricId) => {
-    const override = overrides.find((o) => o.id === metricId);
-    if (override?.targetMDE === undefined) return true;
+    const target =
+      overrides[metricId] ??
+      metrics.get(metricId)?.targetMDE ??
+      DEFAULT_TARGET_MDE;
     const evaluated = snapshot.settings.metricSettings.find(
       (m) => m.id === metricId,
     )?.computedSettings?.targetMDE;
-    return evaluated !== undefined && evaluated === override.targetMDE;
+    return evaluated === target;
   });
 }

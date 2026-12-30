@@ -202,6 +202,7 @@ import {
   getPoweredDaysNeeded,
   getScheduledEndStatus,
   snapshotMatchesExperimentPlan,
+  getTargetMDEOverrideMap,
   snapshotMatchesExperimentWindow,
 } from "shared/enterprise";
 import { ExperimentChangesetOwner } from "back-end/src/services/changesetOwner";
@@ -7153,8 +7154,11 @@ export async function getExperimentAnalysisSummary({
     experiment,
     experimentSnapshot,
     experiment.statusUpdateSchedule?.endCondition?.type === "powered"
-      ? await context.models.metricGroups.getAll()
-      : [],
+      ? {
+          metricGroups: await context.models.metricGroups.getAll(),
+          metrics: await getMetricMapForExperiment(context, experiment),
+        }
+      : null,
   );
   if (scheduledEndMeasurement) {
     analysisSummary.scheduledEndMeasurement = scheduledEndMeasurement;
@@ -7166,7 +7170,10 @@ export async function getExperimentAnalysisSummary({
 export function getScheduledEndMeasurement(
   experiment: ExperimentInterface,
   experimentSnapshot: ExperimentSnapshotInterface,
-  metricGroups: MetricGroupInterface[],
+  plan: {
+    metricGroups: MetricGroupInterface[];
+    metrics: Map<string, ExperimentMetricInterface>;
+  } | null,
   now = new Date(),
 ): ScheduledEndMeasurement | null {
   const endCondition = experiment.statusUpdateSchedule?.endCondition;
@@ -7191,11 +7198,16 @@ export function getScheduledEndMeasurement(
         )
       : null,
   };
-  if (endCondition.type !== "powered") return measurement;
+  if (endCondition.type !== "powered" || !plan) return measurement;
 
   const daysNeeded =
     measuresCurrentPhase &&
-    snapshotMatchesExperimentPlan(experiment, experimentSnapshot, metricGroups)
+    snapshotMatchesExperimentPlan(
+      experiment,
+      experimentSnapshot,
+      plan.metricGroups,
+      plan.metrics,
+    )
       ? getPoweredDaysNeeded(
           experimentSnapshot.health?.power,
           experimentSnapshot.settings.goalMetrics,
@@ -7209,6 +7221,7 @@ export function getScheduledEndMeasurement(
       ? { daysToPower: Number.isFinite(daysNeeded) ? daysNeeded : null }
       : {}),
     ...(targetMDEs ? { targetMDEs } : {}),
+    targetMDEOverrides: getTargetMDEOverrideMap(experiment),
   };
 }
 

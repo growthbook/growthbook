@@ -2822,7 +2822,7 @@ describe("getScheduledEndMeasurement", () => {
 
   it("measures the snapshot's units when it covers the current phase window", () => {
     expect(
-      getScheduledEndMeasurement(experiment(phaseStart), snapshot, [], now),
+      getScheduledEndMeasurement(experiment(phaseStart), snapshot, null, now),
     ).toEqual({ phase: 0, collected: 1200, dailyExposure: 0 });
   });
 
@@ -2831,7 +2831,7 @@ describe("getScheduledEndMeasurement", () => {
       getScheduledEndMeasurement(
         experiment(new Date("2026-01-04T00:00:00Z")),
         snapshot,
-        [],
+        null,
         now,
       ),
     ).toEqual({ phase: 0, collected: null, dailyExposure: null });
@@ -2842,8 +2842,13 @@ describe("getScheduledEndMeasurement", () => {
       ...experiment(phaseStart),
       statusUpdateSchedule: { endCondition: { type: "powered" } },
     } as unknown as ExperimentInterface;
+    const plan = { metricGroups: [], metrics: new Map() };
     const withPower = {
       ...snapshot,
+      settings: {
+        ...snapshot.settings,
+        metricSettings: [{ id: "m1", computedSettings: { targetMDE: 0.1 } }],
+      },
       health: {
         ...snapshot.health,
         power: {
@@ -2856,13 +2861,45 @@ describe("getScheduledEndMeasurement", () => {
       },
     } as unknown as ExperimentSnapshotInterface;
     expect(
-      getScheduledEndMeasurement(powered, withPower, [], now),
-    ).toMatchObject({ daysToPower: 6 });
+      getScheduledEndMeasurement(powered, withPower, plan, now),
+    ).toMatchObject({ daysToPower: 6, targetMDEOverrides: {} });
     expect(
       getScheduledEndMeasurement(
         { ...powered, goalMetrics: ["m1", "m2"] },
         withPower,
-        [],
+        plan,
+        now,
+      ),
+    ).not.toHaveProperty("daysToPower");
+  });
+
+  it("measures no days to power from results that used a target MDE override since removed", () => {
+    const powered = {
+      ...experiment(phaseStart),
+      statusUpdateSchedule: { endCondition: { type: "powered" } },
+    } as unknown as ExperimentInterface;
+    const measuredWithOverride = {
+      ...snapshot,
+      settings: {
+        ...snapshot.settings,
+        metricSettings: [{ id: "m1", computedSettings: { targetMDE: 0.3 } }],
+      },
+      health: {
+        ...snapshot.health,
+        power: {
+          type: "success",
+          isLowPowered: false,
+          metricVariationPowerResults: [
+            { metricId: "m1", variation: 1, additionalDaysNeeded: 0 },
+          ],
+        },
+      },
+    } as unknown as ExperimentSnapshotInterface;
+    expect(
+      getScheduledEndMeasurement(
+        powered,
+        measuredWithOverride,
+        { metricGroups: [], metrics: new Map() },
         now,
       ),
     ).not.toHaveProperty("daysToPower");
