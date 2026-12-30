@@ -6,13 +6,12 @@ Before changing front-end code, read the relevant detailed guide:
 
 - UI components, icons, layout, accessibility, and UI states: `../../.agents/guides/frontend/ui-components.md`
 - Design principles for a new or redesigned screen, flow, or component: `../../.agents/guides/frontend/design-principles.md`
+- Phones and narrow windows (breakpoints, tables, modals, panels, touch): `../../.agents/guides/frontend/narrow-screens.md`
 - UI review checklist, for reviewing a pull request: `../../.agents/guides/frontend/ui-review.md`
 - Adding or changing a component in `ui/`: `../../.agents/guides/frontend/design-system-authoring.md`
 - Data fetching, mutations, cache refresh, and error handling: `../../.agents/guides/frontend/data-fetching.md`
 - Permissions and commercial-feature gates: `../../.agents/guides/permissions.md`
 - Copy and casing for labels, headings, buttons, and body copy: `../../.agents/guides/ui-copy-style.md`
-
-Use the design-system components in `@/ui/` before Radix Themes or custom UI. Do not introduce new Bootstrap usage.
 
 Permission controls must:
 

@@ -1,0 +1,8 @@
+---
+description: "How revisions become live state in both engines: landing, recovery, authority"
+globs: packages/back-end/src/revisions/**/*.ts,packages/back-end/src/models/casLoop.ts
+alwaysApply: false
+---
+# Revisions
+
+Before changing how a revision is published, landed, recovered or authorized, read and follow `.agents/guides/revisions-architecture.md`.

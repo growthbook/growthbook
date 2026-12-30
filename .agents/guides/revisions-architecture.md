@@ -23,8 +23,8 @@ paths.
 
 The rules live in one place: `landAuthority.ts` (who may discard / advance /
 rebase / land — the feature engine reaches it through `featureDraftAuthority.ts`),
-`reviewCycle.ts` (which round of review a verdict belongs to), and `casLoop.ts`
-(the compare-and-swap skeleton). The landing mechanics are NOT shared — the two
+`shared/src/enterprise/reviewCycle.ts` (which round of review a verdict belongs
+to), and `back-end/src/models/casLoop.ts` (the compare-and-swap skeleton). The landing mechanics are NOT shared — the two
 engines put the claim at opposite ends of the sequence, so what a crash leaves
 behind and how it heals differ per engine. Sections 2 and 5 describe the generic
 engine; the feature engine's differences are called out where they matter.
@@ -235,7 +235,7 @@ stranded-merge recovery.
 
 1. `revisionActions.ts` — `publishRevision` is the spine; everything else hangs off it.
 2. `landingSequence.ts` — the fences and the compensation ordering.
-3. `casLoop.ts` — every guarded write goes through it.
+3. `models/casLoop.ts` — every guarded write goes through it.
 4. `landAuthority.ts` — the shared authority rules. `revisionAuthority.ts`
    wraps them for the generic engine, `featureDraftAuthority.ts` for the feature
    engine; read the wrapper for the engine you are in.

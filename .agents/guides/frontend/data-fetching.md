@@ -110,6 +110,7 @@ After mutations, call `mutate()` to refresh the cached data:
 function MyComponent() {
   const { apiCall } = useAuth();
   const { data, mutate } = useApi<{ items: ItemInterface[] }>("/items");
+  const [error, setError] = useState<string | null>(null);
 
   const handleCreate = async (formData: CreateItemData) => {
     try {
@@ -120,8 +121,7 @@ function MyComponent() {
       // Revalidate the list after creation
       await mutate();
     } catch (e) {
-      // Handle error
-      console.error(e);
+      setError(e instanceof Error ? e.message : String(e));
     }
   };
 }
@@ -194,7 +194,7 @@ When using the `Modal` component, errors thrown in `submit` are automatically di
 const { data, error } = useApi<DataResponse>("/endpoint");
 
 if (error) {
-  return <div className="alert alert-danger">{error.message}</div>;
+  return <Callout status="error">{error.message}</Callout>;
 }
 
 if (!data) {
@@ -205,17 +205,6 @@ return <MyContent data={data} />;
 ```
 
 ## Common Patterns
-
-### Fetch with Loading State
-
-```typescript
-const { data, error } = useApi<{ features: FeatureInterface[] }>("/features");
-
-if (error) return <ErrorDisplay error={error} />;
-if (!data) return <LoadingOverlay />;
-
-return <FeatureList features={data.features} />;
-```
 
 ### Optimistic Updates
 

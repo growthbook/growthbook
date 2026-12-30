@@ -53,7 +53,9 @@ to match a configured name against a warehouse-returned one.
 - **Matching configured vs returned names.** Default is case-insensitive (both
   sides folded to lowercase); case-sensitive engines compare exactly. Integrations
   expose this choice via the `columnNamesAreCaseSensitive` flag (`true` on
-  ClickHouse, `false` by default). Stored names keep the casing we persisted —
+  ClickHouse, `false` by default). Compare through `columnNamesMatch` or
+  `getColumnByName` in `back-end/src/util/sql.ts`, passing that flag; do not
+  use `===` or `includes` on column names. Stored names keep the casing we persisted —
   GrowthBook does not fold on write.
 - **JSON sub-fields are their own case rule.** Keys read from actual JSON values
   are literally case-sensitive regardless of the engine; only sub-fields

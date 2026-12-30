@@ -53,12 +53,14 @@ pnpm --filter back-end test path/to/test.ts
 
 ### Monorepo Structure (pnpm workspaces)
 
-- **`packages/front-end`** — Next.js 14 app (pages router), Vitest for tests, port 3000
+- **`packages/front-end`** — Next.js 16 app (pages router), Vitest for tests, port 3000
 - **`packages/back-end`** — Express API server, Jest for tests, MongoDB via Mongoose, port 3100
 - **`packages/shared`** — Types, Zod validators, utilities shared between front-end and back-end
 - **`packages/sdk-js`** — Published as `@growthbook/growthbook`, zero-dependency JS SDK
 - **`packages/sdk-react`** — Published as `@growthbook/growthbook-react`, zero-dependency React SDK
 - **`packages/stats`** — Python (Poetry) statistical engine for A/B testing
+
+The `enterprise/` directories (`packages/front-end/enterprise/`, `packages/back-end/src/enterprise/`, `packages/shared/src/enterprise/`) hold non-open-source code and do not take outside contributions.
 
 ### Import Boundaries (ESLint-enforced)
 
@@ -86,7 +88,7 @@ New routers go in `src/routers/`, not in `src/app.ts` (legacy pattern).
 
 ### Back-end: BaseModel Pattern
 
-New data models use `MakeModelClass()` in `src/models/`. Define a Zod schema in shared, configure collection name and ID prefix, extend with permission methods (`canRead`, `canCreate`, `canUpdate`, `canDelete`). Register on `RequestContext` in `src/services/context.ts` for access via `req.context.myResources`.
+New data models use `MakeModelClass()` in `src/models/`. Define a Zod schema in shared, configure collection name and ID prefix, extend with permission methods (`canRead`, `canCreate`, `canUpdate`, `canDelete`). Register on `RequestContext` in `src/services/context.ts` for access via `context.models.myResources`.
 
 ### Front-end: Data Fetching
 
@@ -115,11 +117,21 @@ Three tiers: global (`manageTeam`, `manageBilling`), project-scoped (`manageFeat
 - **Environment variables** — only reference `process.env` in `back-end/src/util/secrets.ts` or `front-end/pages/api/init.ts`. Standalone CLIs (such as `packages/dbt`) read theirs in their entry point only.
 - **Logging** — back-end uses `import { logger } from "util/logger"`, not `console.log`.
 - **Zod as source of truth** — infer types from schemas (`z.infer<typeof mySchema>`); do not duplicate type definitions.
-- **ESLint suppression** — never suppress lint errors by prefixing variables, params, or imports with `_`; remove unused code.
+- **ESLint suppression** — never suppress lint errors by prefixing variables, params, or imports with `_`; remove unused code. Do not use `eslint-disable` comments to get around a type error.
 - **Comments** — code should read without them. Comment only what the code cannot say: why it must be this way, or a rule set outside our code (vendor, warehouse, browser, protocol). No narration, no function or component summaries, no change history (`previously`, `no longer`, `fix for`). Keep the ones that remain to one short line.
 - **A comment is not a fix** — when a comment would explain or justify confusing code of ours, rename, extract, type or refactor instead. If that is out of scope, say so in the PR and leave one line at most. A comment that keeps two places in sync or guards an invariant belongs in a shared constant, a type or a test.
 - **Stale comments** — when you change code, fix or delete the comments it makes wrong.
 - **Nullish comparisons** — use strict `===`/`!==`, never loose `==`/`!=`. When both `null` and `undefined` mean absent, normalize first: `(x ?? null) !== null`. Use `null`, not `undefined`, as the explicit “no value” sentinel in state and APIs when possible.
+
+## Domain Rules
+
+Existing code breaks each of these somewhere, so do not copy a neighbouring line that does. The guide named in each rule has the detail.
+
+- **Copy** — sentence case, except `<Heading>`. Named GrowthBook resources are Title Case everywhere, including mid-sentence and in back-end error messages: Project, Data Source, Saved Group, Feature Flag, SDK Connection, Fact Metric, Config, Constant ("Select one or more Projects", not "projects"). Common nouns (experiment, metric, segment, environment) stay lowercase. Full glossary: `.agents/guides/ui-copy-style.md`.
+- **Front-end UI** — icons come from Phosphor (`react-icons/pi`) or `@/components/Icons`; never add `react-icons/fa` or `react-icons/bs`, even in a file that already imports them. No Bootstrap utility classes (`d-flex`, `mb-2`, `ml-1`); use `Flex`/`Box` props. Colours are tokens (`var(--red-11)`), never hex. See `.agents/guides/frontend/ui-components.md`.
+- **Front-end REST resources** — `useApi()`/`apiCall()` are for the internal API only. A resource served only by the public REST API (interleavings, populations, contextual bandits) is read with `useRestApi()` and written with `useRestApiCall()` from `@/services/restApi`, passing an endpoint object from `shared/api-endpoints`. See `.agents/guides/frontend/data-fetching.md`.
+- **Warehouse column names** — engines fold identifier case differently, so never compare a configured column name to a returned one with `===` or `includes`. Use `columnNamesMatch` or `getColumnByName` from `back-end/src/util/sql`, passing `integration.columnNamesAreCaseSensitive`. See `.agents/guides/backend/warehouse-column-casing.md`.
+- **REST API on a BaseModel** — add query or body fields through `crudValidatorOverrides` in the model's spec file. An overridden `handleApi*` returns through `resolveOwnerEmail(s)`. Every write declares `confirmation: [...]`. See `.agents/guides/backend/api-patterns.md`.
 
 ## Testing
 
@@ -135,9 +147,6 @@ Three tiers: global (`manageTeam`, `manageBilling`), project-scoped (`manageFeat
 
 The detailed reference material lives under `.agents/guides/`. Read the relevant guide before changing that area:
 
-- Project structure: `.agents/guides/project-overview.md`
-- General development practices: `.agents/guides/development-guidelines.md`
-- Package import boundaries: `.agents/guides/package-boundaries.md`
 - Permissions: `.agents/guides/permissions.md`
 - Flag-family authority (Feature Flags, Configs, Constants, Saved Groups): `.agents/guides/flag-family-authority.md`
 - How revisions become live state (both engines, landing, recovery): `.agents/guides/revisions-architecture.md`
@@ -152,5 +161,6 @@ The detailed reference material lives under `.agents/guides/`. Read the relevant
 - Back-end APIs: `.agents/guides/backend/api-patterns.md`
 - Back-end models: `.agents/guides/backend/model-patterns.md`
 - Legacy model migrations: `.agents/guides/backend/legacy-model-migration-patterns.md`
+- Warehouse column-name casing (engine folding vs GrowthBook matching): `.agents/guides/backend/warehouse-column-casing.md`
 - Docs (Mintlify MDX): `.agents/guides/docs.md`
 - Backport (patch) releases: `.agents/guides/backport-releases.md`
