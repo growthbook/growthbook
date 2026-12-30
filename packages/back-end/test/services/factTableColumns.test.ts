@@ -600,7 +600,6 @@ describe("runColumnDetectionQuery", () => {
       return integration?.value.getTestQuery.mock.calls[0][0];
     };
 
-    // 5 rows for each of 200 events, so the outer limit drops none of them
     expect(await sampleParams(true)).toMatchObject({
       query: expect.stringContaining("LIMIT 5 BY event_name"),
       limit: 1000,

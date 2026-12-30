@@ -3,7 +3,6 @@ import { startCase } from "lodash";
 import { FactTableDefinition } from "shared/types/fact-table";
 import { ExplorationConfig } from "shared/validators";
 
-// 7 complete UTC days, plus today so far
 export function getPreviewDateRange(
   now = new Date(),
 ): ExplorationConfig["dateRange"] {
