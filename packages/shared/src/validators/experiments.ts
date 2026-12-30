@@ -1,4 +1,5 @@
 import { z } from "zod";
+import omit from "lodash/omit";
 import {
   statsEngines,
   MAX_PRECOMPUTED_UNIT_DIMENSIONS,
@@ -509,6 +510,20 @@ export const scheduledEndConditionValidator = z.discriminatedUnion("type", [
 export type ScheduledEndCondition = z.infer<
   typeof scheduledEndConditionValidator
 >;
+
+// Who armed an end condition stays on the server.
+export function withoutEndConditionArmer<
+  T extends { endCondition?: ScheduledEndCondition | null },
+>(schedule: T): T {
+  if (!schedule.endCondition) return schedule;
+  return {
+    ...schedule,
+    endCondition: omit(schedule.endCondition, [
+      "scheduledBy",
+      "scheduledByApiKey",
+    ]),
+  };
+}
 
 // Enforced in the schema so every write path rejects an incomplete config,
 // not just the dedicated scheduled-stop-plan service.

@@ -253,6 +253,30 @@ describe("markScheduledEndConditionMet", () => {
     });
   });
 
+  it("judges the stored schedule, not the copy the refresh read before an edit", async () => {
+    await seedExperiment();
+    const readBeforeEdit = await loadExperiment();
+
+    await mongoose.connection
+      .collection("experiments")
+      .updateOne(
+        { id: EXPERIMENT_ID },
+        { $set: { "statusUpdateSchedule.endCondition.units": 5000 } },
+      );
+
+    expect(
+      await markScheduledEndConditionMet({
+        context: makeContext(),
+        experiment: readBeforeEdit,
+        now,
+      }),
+    ).toBe(false);
+
+    const stored = await storedExperiment();
+    expect(stored?.statusUpdateSchedule.endCondition.units).toEqual(5000);
+    expect(stored?.statusUpdateSchedule.endConditionMetAt).toBeUndefined();
+  });
+
   it("yields when another refresh recorded the end first", async () => {
     await seedExperiment();
     const experiment = await loadExperiment();

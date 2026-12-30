@@ -140,6 +140,7 @@ import {
   ScheduleStopAfter,
   resolveSavedGroupsInput,
   DagNode,
+  withoutEndConditionArmer,
 } from "shared/validators";
 import { ComboConstituent, Dimension } from "shared/types/integrations";
 import {
@@ -4388,23 +4389,16 @@ export async function toExperimentApiInterface(
     defaultDashboardId: experiment.defaultDashboardId,
     templateId: experiment.templateId || undefined,
     statusUpdateSchedule: (() => {
-      const s = experiment.statusUpdateSchedule;
-      if (!s) return s === undefined ? undefined : null;
+      const stored = experiment.statusUpdateSchedule;
+      if (!stored) return stored === undefined ? undefined : null;
+      const s = withoutEndConditionArmer(stored);
       const scheduleProgress = experiment.analysisSummary?.scheduleProgress;
       const out = {
         ...(s.startAt ? { startAt: s.startAt.toISOString() } : {}),
         ...(s.stopAt ? { stopAt: s.stopAt.toISOString() } : {}),
         ...(s.stopAfter ? { stopAfter: s.stopAfter } : {}),
         ...(s.minRuntime ? { minRuntime: s.minRuntime } : {}),
-        // Who armed it is the server's record, not part of the schedule.
-        ...(s.endCondition
-          ? {
-              endCondition:
-                s.endCondition.type === "sample-size"
-                  ? { type: s.endCondition.type, units: s.endCondition.units }
-                  : { type: s.endCondition.type },
-            }
-          : {}),
+        ...(s.endCondition ? { endCondition: s.endCondition } : {}),
         ...(s.endConditionMetAt
           ? { endConditionMetAt: s.endConditionMetAt.toISOString() }
           : {}),
