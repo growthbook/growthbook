@@ -19,9 +19,9 @@ export const postFactTableFilter = createApiRequestHandler(
     req.context.permissions.throwPermissionError();
   }
 
-  if (req.body.managedBy === "api" && !factTable.managedBy) {
+  if (req.body.managedBy && !factTable.managedBy) {
     throw new Error(
-      "Cannot set filter to be managed by api unless Fact Table is also managed by api",
+      "A filter can only be managed by the API or Terraform when its Fact Table is too.",
     );
   }
 
