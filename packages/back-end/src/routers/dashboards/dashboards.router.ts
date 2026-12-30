@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   blockComparisonValidator,
   createDashboardBlockInterface,
+  dashboardAnnotationInput,
   dashboardBlockInterface,
   dashboardDraftOpInput,
   dashboardGlobalControlsValidator,
@@ -79,8 +80,11 @@ export const saveDashboardDraftBody = updateDashboardBody
     globalControls: true,
     comparison: true,
   })
-  // The draft the blocks were edited from, or null for none; one changed since is refused.
-  .extend({ dateUpdated: z.iso.datetime().nullable().optional() });
+  .extend({
+    annotations: z.array(dashboardAnnotationInput).optional(),
+    // The draft the blocks or annotations were edited from, or null for none; one changed since is refused.
+    dateUpdated: z.iso.datetime().nullable().optional(),
+  });
 
 export const revertDashboardDraftBody = z
   .object({

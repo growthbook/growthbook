@@ -8,6 +8,7 @@ import {
   DashboardInterface,
   DashboardBlockInterface,
   DashboardBlockInterfaceOrData,
+  DashboardAnnotationInput,
   DashboardVersionInterface,
   DASHBOARD_REVISION_FIELDS,
   applyTopLevelPatchOps,
@@ -53,7 +54,10 @@ import {
   DOCKED_PANEL_WIDTH,
   useDockedPanels,
 } from "@/enterprise/components/AIChat/AssistantRail";
-import { DashboardAssistantContext } from "@/enterprise/components/Dashboards/DashboardBlockAskAI";
+import {
+  DashboardBlockActionsProvider,
+  SaveDashboardAnnotations,
+} from "@/enterprise/components/Dashboards/DashboardAnnotations";
 
 import { useAISettings } from "@/hooks/useOrgSettings";
 import DashboardBuilderView from "@/enterprise/components/Dashboards/DashboardBuilderView";
@@ -154,10 +158,15 @@ function SingleDashboardPage() {
   const saveQueue = useRef<Promise<unknown>>(Promise.resolve());
   // The draft's blocks as the last save or load left them, ahead of the render.
   const draftBlocks = useRef<DashboardBlockInterface[] | undefined>(undefined);
+  // The same for its annotations; a draft with none still replaces the published ones.
+  const draftAnnotations = useRef<DashboardInterface["annotations"]>(undefined);
   useEffect(() => {
     if (String(draft?.dateUpdated) === String(draftSeen.current)) return;
     draftSeen.current = draft?.dateUpdated;
     draftBlocks.current = draft?.content.blocks;
+    draftAnnotations.current = draft
+      ? (draft.content.annotations ?? [])
+      : undefined;
     draftChanges.current++;
     // The draft is one of the revisions the dropdown and the review tab read.
     void mutateRevisions();
@@ -263,6 +272,7 @@ function SingleDashboardPage() {
         globalControls: undefined,
         comparison: undefined,
         grid: undefined,
+        annotations: undefined,
         ...preview.content,
       };
     }
@@ -273,6 +283,7 @@ function SingleDashboardPage() {
           globalControls: undefined,
           comparison: undefined,
           grid: undefined,
+          annotations: undefined,
           ...draft.content,
         }
       : dashboard;
@@ -339,6 +350,10 @@ function SingleDashboardPage() {
         userId?: string;
         globalControls?: DashboardInterface["globalControls"];
         comparison?: DashboardInterface["comparison"];
+        // Built inside the queued save, from the annotations the saves ahead of it left.
+        annotations?: (
+          draft: DashboardInterface["annotations"],
+        ) => DashboardAnnotationInput[];
       };
     }) => {
       // An unknown draft could be overwritten by a live save.
@@ -351,6 +366,7 @@ function SingleDashboardPage() {
           title: data.title,
           blocks: data.blocks,
           globalControls: data.globalControls,
+          annotations: data.annotations,
           // Undefined drops out of the body and reads as "leave alone".
           ...("comparison" in data
             ? { comparison: data.comparison ?? { enabled: false } }
@@ -363,14 +379,11 @@ function SingleDashboardPage() {
         };
         const has = (o: object) =>
           Object.values(o).some((v) => v !== undefined);
+        // Blocks and annotations are saved as whole lists, taken from one reading of the draft.
+        const lists = !!content.blocks || !!content.annotations;
         if (has(content)) {
-          // A draft not read yet is unknown too: blocks saved now would replace it unseen.
-          if (
-            content.blocks &&
-            versioned &&
-            canEdit &&
-            draftData === undefined
-          ) {
+          // A draft not read yet is unknown too: lists saved now would replace it unseen.
+          if (lists && versioned && canEdit && draftData === undefined) {
             throw new Error("The draft is still loading. Try again shortly.");
           }
           // The draft these blocks were taken from, before any wait in the queue; null when there was none.
@@ -388,9 +401,10 @@ function SingleDashboardPage() {
                 method: "PUT",
                 body: JSON.stringify({
                   ...content,
-                  // Whole-block saves say which draft they started from; one edited since is refused.
-                  // Follows this page's earlier block saves, but not a change these blocks never saw.
-                  ...(content.blocks
+                  annotations: content.annotations?.(draftAnnotations.current),
+                  // Whole-list saves say which draft they started from; one edited since is refused.
+                  // Follows this page's earlier saves, but not a change these lists never saw.
+                  ...(lists
                     ? {
                         dateUpdated:
                           draftChanges.current === taken.at
@@ -404,6 +418,7 @@ function SingleDashboardPage() {
             // This page's own saves, settings included, move it, so a queued block save follows them.
             draftSeen.current = res.draft.dateUpdated;
             draftBlocks.current = res.draft.content.blocks;
+            draftAnnotations.current = res.draft.content.annotations ?? [];
             return res;
           });
           // A refused save reloads the draft, so the next try starts from what it holds now.
@@ -592,6 +607,15 @@ function SingleDashboardPage() {
     });
     void viewDraft((await mutateDraft())?.draft);
   };
+  // Onto the draft's annotations: on screen may be the published ones.
+  const saveAnnotations: SaveDashboardAnnotations = (edit) =>
+    submitDashboard({
+      method: "PUT",
+      dashboardId: dashboard.id,
+      data: {
+        annotations: (draft) => edit(draft ?? dashboard.annotations ?? []),
+      },
+    });
   const liveRevision = getLiveRevision(allRevisions) ?? null;
   const published = liveRevision?.version ?? 1;
   // Blocks the draft dropped, listed where they can be put back.
@@ -770,8 +794,12 @@ function SingleDashboardPage() {
           {actionError}
         </Callout>
       ) : null}
-      <DashboardAssistantContext.Provider
-        value={
+      <DashboardBlockActionsProvider
+        annotations={builderOn ? (shown ?? dashboard).annotations : undefined}
+        saveAnnotations={
+          versioned && canEdit && !preview ? saveAnnotations : undefined
+        }
+        assistant={
           assistantAvailable
             ? {
                 name: "the AI Assistant",
@@ -1050,7 +1078,7 @@ function SingleDashboardPage() {
             ))}
           </Flex>
         ) : null}
-      </DashboardAssistantContext.Provider>
+      </DashboardBlockActionsProvider>
     </div>
   );
 }

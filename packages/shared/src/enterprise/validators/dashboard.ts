@@ -67,6 +67,37 @@ export type DashboardGlobalControls = z.infer<
   typeof dashboardGlobalControlsValidator
 >;
 
+export const DASHBOARD_ANNOTATION_TEXT_MAX = 80;
+const annotationShape = {
+  id: z.string(),
+  date: z.iso.date(),
+  endDate: z.iso.date().optional(), // Set when the note covers a range of days
+  text: z.string().min(1).max(DASHBOARD_ANNOTATION_TEXT_MAX),
+  userId: z.string(),
+  blockId: z.string().optional(), // Absent: every chart over time on the dashboard shows it
+};
+// ISO days compare as text.
+const endsAfterStart = (a: { date: string; endDate?: string }) =>
+  !a.endDate || a.endDate > a.date;
+const END_BEFORE_START = {
+  message: "End date must be after the date",
+  path: ["endDate"],
+};
+// A dated note on the dashboard's charts over time.
+export const dashboardAnnotation = z
+  .strictObject(annotationShape)
+  .refine(endsAfterStart, END_BEFORE_START);
+export type DashboardAnnotation = z.infer<typeof dashboardAnnotation>;
+// What a client sends: the server gives a new note its id and records who added it.
+export const dashboardAnnotationInput = z
+  .strictObject({
+    ...annotationShape,
+    id: annotationShape.id.optional(),
+    userId: annotationShape.userId.optional(),
+  })
+  .refine(endsAfterStart, END_BEFORE_START);
+export type DashboardAnnotationInput = z.infer<typeof dashboardAnnotationInput>;
+
 export const dashboardInterface = z
   .object({
     id: z.string(),
@@ -90,6 +121,7 @@ export const dashboardInterface = z
     // and is honored on refresh and render.
     comparison: blockComparisonValidator.optional(),
     grid: dashboardGridConfig.optional(),
+    annotations: z.array(dashboardAnnotation).optional(),
     projects: z.array(z.string()).optional(), // General dashboards only, experiment dashboards use the experiment's projects
     nextUpdate: z.date().optional(),
     lastUpdated: z.date().optional(),

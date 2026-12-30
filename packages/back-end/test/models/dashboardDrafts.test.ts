@@ -1,4 +1,5 @@
 import omit from "lodash/omit";
+import sortBy from "lodash/sortBy";
 import mongoose from "mongoose";
 import type { Request } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
@@ -12,6 +13,7 @@ import {
   getDashboardVersion,
   getOrCreateDashboardDraft,
   publishDashboardDraft,
+  restoreDashboardVersion,
   saveDashboardDraftContent,
 } from "back-end/src/enterprise/services/dashboardVersions";
 import { reviewAuthorityOnRow } from "back-end/src/revisions/revisionAuthority";
@@ -124,7 +126,13 @@ const live = async () => {
   if (!dashboard) throw new Error("no dashboard");
   return dashboard;
 };
-const ids = (blocks: DashboardBlockInterface[]) => blocks.map((b) => b.id);
+const ids = (items: { id: string }[]) => items.map((b) => b.id);
+const note = (id: string, userId: string, text = id) => ({
+  id,
+  date: "2026-09-01",
+  text,
+  userId,
+});
 
 describe("dashboard drafts as revisions", () => {
   setupApp();
@@ -175,6 +183,65 @@ describe("dashboard drafts as revisions", () => {
       "merged",
       "merged",
     ]);
+  });
+
+  it("keeps the annotation each of two editors added in their own draft", async () => {
+    await insertDashboard();
+    const alice = contextFor(ALICE);
+    const bob = contextFor(BOB);
+    await saveDashboardDraftContent(alice, DASH_ID, {
+      annotations: [note("ann_alice", ALICE)],
+    });
+    await saveDashboardDraftContent(bob, DASH_ID, {
+      annotations: [note("ann_bob", BOB)],
+    });
+    await publishDashboardDraft(alice, DASH_ID);
+
+    // Bob's draft shows Alice's beside his; saving his own leaves hers the dashboard's.
+    const bobs = await getDashboardDraft(bob, DASH_ID);
+    expect(ids(bobs?.content.annotations ?? []).sort()).toEqual([
+      "ann_alice",
+      "ann_bob",
+    ]);
+    await saveDashboardDraftContent(bob, DASH_ID, {
+      annotations: [note("ann_alice", ALICE), note("ann_bob", BOB, "Bob's")],
+    });
+    await saveDashboardDraftContent(alice, DASH_ID, {
+      annotations: [note("ann_alice", ALICE, "Alice's")],
+    });
+    await publishDashboardDraft(alice, DASH_ID);
+    await publishDashboardDraft(bob, DASH_ID);
+
+    expect(sortBy((await live()).annotations, "id")).toEqual([
+      note("ann_alice", ALICE, "Alice's"),
+      note("ann_bob", BOB, "Bob's"),
+    ]);
+  });
+
+  it("keeps a removed block's annotations in the draft and drops them on publish", async () => {
+    const everywhere = note("ann_all", ALICE);
+    await insertDashboard({
+      annotations: [
+        { ...note("ann_block", ALICE), blockId: published.id },
+        everywhere,
+      ],
+    });
+    const alice = contextFor(ALICE);
+    const draft = await editDashboardDraft(alice, DASH_ID, {
+      op: "remove-block",
+      blockId: published.id,
+    });
+    expect(draft.content.annotations).toHaveLength(2);
+
+    const { dashboard, version } = await publishDashboardDraft(alice, DASH_ID);
+    expect(dashboard.annotations).toEqual([everywhere]);
+    // The version's record still lists the dropped one; restoring it does not bring it back.
+    const restored = await restoreDashboardVersion(
+      alice,
+      DASH_ID,
+      version.version,
+    );
+    expect(restored.content.annotations).toEqual([everywhere]);
   });
 
   it("publishes over a results refresh of the live dashboard", async () => {

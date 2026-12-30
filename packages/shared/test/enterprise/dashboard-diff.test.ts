@@ -104,4 +104,40 @@ describe("diffDashboardContent", () => {
       },
     ]);
   });
+  it("reports annotations added, changed and removed, but not those a removed block takes with it", () => {
+    const note = (id: string, extra: Record<string, unknown> = {}) => ({
+      id,
+      date: "2026-09-01",
+      text: id,
+      userId: "u_1",
+      ...extra,
+    });
+    const summaries = (
+      before: Partial<DashboardVersionContent>,
+      after: Partial<DashboardVersionContent>,
+    ) =>
+      diffDashboardContent(content([], before), content([], after)).map((c) => [
+        c.setting,
+        c.summary,
+      ]);
+    expect(summaries({}, { annotations: [note("Launch")] })).toEqual([
+      ["annotations", 'Added the annotation "Launch"'],
+    ]);
+    expect(
+      summaries(
+        { annotations: [note("a"), note("b")] },
+        { annotations: [note("a", { text: "edited" }), note("c")] },
+      ),
+    ).toEqual([
+      ["annotations", "Changed annotations (1 added, 1 changed, 1 removed)"],
+    ]);
+    expect(
+      diffDashboardContent(
+        content([block("a")], { annotations: [note("n", { blockId: "a" })] }),
+        content([], {
+          annotations: [note("n", { blockId: "a", text: "edited" })],
+        }),
+      ).map((c) => c.type),
+    ).toEqual(["block-removed"]);
+  });
 });

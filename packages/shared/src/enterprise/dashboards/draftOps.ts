@@ -131,5 +131,33 @@ export function diffDashboardContent(
       summary: `Removed "${blockLabel(block)}"`,
     });
   }
+
+  const was = new Map((before.annotations ?? []).map((a) => [a.id, a]));
+  const kept = new Map((after.annotations ?? []).map((a) => [a.id, a]));
+  // A removed block takes its notes off screen with it; its own row says so.
+  const notes = [...kept.values()].filter(
+    (a) => !a.blockId || !removed.has(a.blockId),
+  );
+  const noteChanges = [
+    { verb: "Added", list: notes.filter((a) => !was.has(a.id)) },
+    {
+      verb: "Changed",
+      list: notes.filter((a) => was.has(a.id) && !isEqual(a, was.get(a.id))),
+    },
+    { verb: "Removed", list: [...was.values()].filter((a) => !kept.has(a.id)) },
+  ].filter(({ list }) => list.length);
+  const only =
+    noteChanges.length === 1 && noteChanges[0].list.length === 1
+      ? noteChanges[0]
+      : null;
+  settings(
+    "annotations",
+    noteChanges.length > 0,
+    only
+      ? `${only.verb} the annotation "${only.list[0].text}"`
+      : `Changed annotations (${noteChanges
+          .map(({ verb, list }) => `${list.length} ${verb.toLowerCase()}`)
+          .join(", ")})`,
+  );
   return changes;
 }

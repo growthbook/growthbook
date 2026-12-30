@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "async_hooks";
 import cloneDeep from "lodash/cloneDeep";
 import findLast from "lodash/findLast";
+import isEmpty from "lodash/isEmpty";
 import isEqual from "lodash/isEqual";
 import omit from "lodash/omit";
 import omitBy from "lodash/omitBy";
@@ -96,11 +97,11 @@ const TYPE = "dashboard";
 const FIELDS: ReadonlySet<string> = new Set(DASHBOARD_REVISION_FIELDS);
 const GONE = "This draft was published or discarded.";
 
-// A patch clears a field with null; content leaves it out.
+// A patch clears a field with null; content leaves it out, as it does an empty list of annotations.
 const toContent = (state: Record<string, unknown>) =>
   omitBy(
     contentOf(state as DashboardInterface),
-    (v) => (v ?? null) === null,
+    (v, key) => (v ?? null) === null || (key === "annotations" && isEmpty(v)),
   ) as DashboardVersionContent;
 
 const ownContent = (row: Revision) =>
@@ -248,6 +249,19 @@ export async function getOrCreateDashboardDraft(
   return toVersion(await getOrCreateDraftRow(context, dashboard), dashboard);
 }
 
+// An untouched item is the draft's copy of it, or left out when only the dashboard has it.
+function heldItems<T extends { id: string }>(
+  own: T[] = [],
+  before: T[] = [],
+  after: T[] = [],
+): T[] {
+  const was = new Map(before.map((item) => [item.id, item]));
+  const held = new Map(own.map((item) => [item.id, item]));
+  return after.flatMap((item) =>
+    isEqual(item, was.get(item.id)) ? (held.get(item.id) ?? []) : item,
+  );
+}
+
 // What the edit left alone stays as the draft held it, so the dashboard's later changes still show through.
 function toDraftOps(
   row: Revision,
@@ -255,20 +269,23 @@ function toDraftOps(
   after: DashboardVersionContent,
 ): JsonPatchOperation[] {
   const own = ownContent(row);
-  const was = new Map(before.blocks.map((b) => [b.id, b]));
-  const held = new Map(own.blocks.map((b) => [b.id, b]));
   const next: Record<string, unknown> = { ...own };
   for (const key of DASHBOARD_REVISION_FIELDS) {
-    if (key !== "blocks" && !isEqual(after[key], before[key])) {
+    if (
+      key !== "blocks" &&
+      key !== "annotations" &&
+      !isEqual(after[key], before[key])
+    ) {
       next[key] = after[key];
     }
   }
-  next.blocks = after.blocks.flatMap((block) =>
-    isEqual(block, was.get(block.id))
-      ? // Untouched: the draft's copy, or none when only the dashboard has it.
-        (held.get(block.id) ?? [])
-      : block,
+  next.blocks = heldItems(own.blocks, before.blocks, after.blocks);
+  const annotations = heldItems(
+    own.annotations,
+    before.annotations,
+    after.annotations,
   );
+  next.annotations = annotations.length ? annotations : undefined;
   const base = row.target.snapshot as Record<string, unknown>;
   return DASHBOARD_REVISION_FIELDS.filter(
     (key) => !isEqual(next[key] ?? null, base[key] ?? null),
@@ -279,10 +296,11 @@ function toDraftOps(
   }));
 }
 
-// A merge lists the dashboard's blocks first, so the same content can come in another order.
+// A merge lists the dashboard's blocks and annotations first, so the same content can come in another order.
 const unordered = (content: DashboardVersionContent) => ({
   ...content,
   blocks: sortBy(content.blocks, "id"),
+  annotations: sortBy(content.annotations, "id"),
 });
 
 // Saves what `edit` makes of the draft. `edit` runs again on the latest draft when another save lands first,
@@ -298,7 +316,7 @@ async function writeDraft(
 ): Promise<DashboardVersionInterface> {
   const derive = (current: Revision) => {
     const before = draftContent(current, dashboard);
-    const after = edit(before, current);
+    const after = toContent(edit(before, current));
     return { after, ops: toDraftOps(current, before, after) };
   };
   const { after, ops } = derive(row);
@@ -308,7 +326,7 @@ async function writeDraft(
   );
   try {
     // An edit the old starting point cannot hold, like removing a block published since: start again from live.
-    if (!isEqual(unordered(shows), unordered(toContent(after)))) {
+    if (!isEqual(unordered(shows), unordered(after))) {
       const live = contentOf(dashboard);
       const rebased = await context.models.revisions.rebase(
         row.id,
@@ -622,6 +640,11 @@ export async function restoreDashboardVersion(
     comparison: undefined,
     grid: undefined,
     ...source.content,
+    // Publishing dropped the annotations of blocks the version had removed; its record still lists them.
+    annotations: source.content.annotations?.filter(
+      (a) =>
+        !a.blockId || source.content.blocks.some((b) => b.id === a.blockId),
+    ),
   });
 }
 
