@@ -105,7 +105,7 @@ export default function EditScheduleModal({
 }) {
   const { hasCommercialFeature } = useUser();
   const { getExperimentMetricById } = useDefinitions();
-  const { decisionFrameworkEnabled } = useOrgSettings();
+  const { decisionFrameworkEnabled, runHealthTrafficQuery } = useOrgSettings();
   const permissionsUtil = usePermissionsUtil();
   const { getDecisionCriteria } = useRunningExperimentStatus();
 
@@ -336,9 +336,14 @@ export default function EditScheduleModal({
   const offerSampleSize = dataDrivenEndsOn || storedEnd.mode === "sample-size";
   const offerPowered = powerOffered || storedEnd.mode === "powered";
   const poweredDisabledReason =
-    powerEstimate || storedEnd.mode === "powered"
-      ? null
-      : "Add a power analysis to this experiment first, from the Power row.";
+    storedEnd.mode === "powered" ? null : !runHealthTrafficQuery ? (
+      <>
+        Turn on Run traffic query by default in the{" "}
+        <Link href="/settings#exp-health">experiment settings</Link> first.
+      </>
+    ) : powerEstimate ? null : (
+      "Add a power analysis to this experiment first, from the Power row."
+    );
   // Shipping automation is tied to a scheduled end — it never runs on a manual
   // stop — so the "when the experiment ends" controls only apply with an end date.
   const hasEndDate = endMode !== "manual";
