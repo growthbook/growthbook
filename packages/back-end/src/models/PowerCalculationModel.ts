@@ -53,11 +53,11 @@ export class PowerCalculationModel extends BaseClass {
   }
   protected canCreate(doc: PowerCalculationInterface): boolean {
     const { datasource, experiment } = this.getForeignRefs(doc);
-    if (
-      experiment &&
-      !this.context.permissions.canUpdateExperiment(experiment, {})
-    ) {
-      return false;
+    if (doc.experimentId) {
+      return (
+        !!experiment &&
+        this.context.permissions.canUpdateExperiment(experiment, {})
+      );
     }
     return this.context.permissions.canRunPopulationDataQueries({
       projects: datasource
@@ -72,16 +72,6 @@ export class PowerCalculationModel extends BaseClass {
     updates: UpdateProps<PowerCalculationInterface>,
     newDoc: PowerCalculationInterface,
   ): boolean {
-    const onlyRecordsAttachedTargets = Object.keys(updates).every(
-      (key) => key === "attachedTargetMDEs",
-    );
-    if (onlyRecordsAttachedTargets) {
-      const { experiment } = this.getForeignRefs(existing);
-      return (
-        !!experiment &&
-        this.context.permissions.canUpdateExperiment(experiment, {})
-      );
-    }
     return this.canCreate(existing) && this.canCreate(newDoc);
   }
   protected canDelete(doc: PowerCalculationInterface): boolean {
