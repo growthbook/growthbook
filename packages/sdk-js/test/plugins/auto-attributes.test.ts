@@ -94,38 +94,46 @@ describe("autoAttributesPlugin", () => {
 
     gb.destroy();
   });
-  it("should update attributes on URL change", async () => {
-    setWindowURL("http://localhost/test?hello=world");
 
-    const plugin = autoAttributesPlugin();
-    const gb = new GrowthBook({
-      plugins: [plugin],
-    });
+  it("updates URL attributes when the browser URL changes", async () => {
+    jest.useFakeTimers();
+    const listeners = jest.spyOn(document, "addEventListener");
+    setWindowURL("http://localhost/first?hello=world");
+    const gb = new GrowthBook({ plugins: [autoAttributesPlugin()] });
 
-    expect(gb.getUrl()).toBe("http://localhost/test?hello=world");
-    expect(gb.getAttributes()).toEqual({
-      id: expect.any(String),
-      ...baseAttributes,
-      url: "http://localhost/test?hello=world",
-      path: "/test",
-      query: "?hello=world",
-    });
+    try {
+      const initialAttributes = gb.getAttributes();
+      expect(gb.getUrl()).toBe("http://localhost/first?hello=world");
+      expect(initialAttributes).toEqual({
+        ...baseAttributes,
+        id: expect.any(String),
+        url: "http://localhost/first?hello=world",
+        path: "/first",
+        query: "?hello=world",
+      });
 
-    // Change URL
-    setWindowURL("http://localhost/new");
+      setWindowURL("http://localhost/second");
+      await jest.advanceTimersByTimeAsync(499);
+      expect(gb.getUrl()).toBe("http://localhost/first?hello=world");
+      await jest.advanceTimersByTimeAsync(1);
 
-    // Wait for update
-    await new Promise((r) => setTimeout(r, 600));
-
-    expect(gb.getUrl()).toBe("http://localhost/new");
-    expect(gb.getAttributes()).toEqual({
-      id: expect.any(String),
-      ...baseAttributes,
-      url: "http://localhost/new",
-      path: "/new",
-    });
-
-    gb.destroy();
+      expect(gb.getUrl()).toBe("http://localhost/second");
+      expect(gb.getAttributes()).toEqual({
+        ...baseAttributes,
+        id: initialAttributes.id,
+        url: "http://localhost/second",
+        path: "/second",
+      });
+    } finally {
+      gb.destroy();
+      // The persist listener belongs to the plugin factory and outlives the instance.
+      for (const [type, listener] of listeners.mock.calls) {
+        if (type === "growthbookpersist")
+          document.removeEventListener(type, listener);
+      }
+      listeners.mockRestore();
+      jest.useRealTimers();
+    }
   });
 
   it("detects mobile device", () => {

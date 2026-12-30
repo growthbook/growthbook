@@ -157,6 +157,14 @@ const cases: [name: string, rows: Row[], expected: Expected][] = [
     { 1: ["partial", 0, ["1"]] },
   ],
   [
+    "a string range excludes 1 but allows 10 under numeric comparison",
+    [
+      ["id", "$gte", "5"],
+      ["id", "$in", "1, 5, 10"],
+    ],
+    { 1: ["partial", 0, ["1"]] },
+  ],
+  [
     "a list attribute with a listed value excluded",
     [
       ["tags", "$in", "a, b"],

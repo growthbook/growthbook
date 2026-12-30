@@ -1,3 +1,4 @@
+import { TextEncoder } from "util";
 import { growthbookTrackingPlugin } from "../../src/plugins/growthbook-tracking";
 import {
   EVENT_EXPERIMENT_VIEWED,
@@ -7,20 +8,55 @@ import {
   GrowthBookClient,
 } from "../../src";
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const flush = () => jest.advanceTimersByTimeAsync(100);
 
 describe("growthbookTrackingPlugin", () => {
+  const originalFetch = global.fetch;
+  const originalEncoder = Object.getOwnPropertyDescriptor(
+    global,
+    "TextEncoder",
+  );
+  const originalEvents = window.gbEvents;
+  const originalBeacon = Object.getOwnPropertyDescriptor(
+    navigator,
+    "sendBeacon",
+  );
   let fetchMock: jest.SpyInstance;
+  let windowListeners: jest.SpyInstance;
+  let documentListeners: jest.SpyInstance;
+
   beforeEach(() => {
+    jest.useFakeTimers();
+    windowListeners = jest.spyOn(window, "addEventListener");
+    documentListeners = jest.spyOn(document, "addEventListener");
+    Reflect.deleteProperty(navigator, "sendBeacon");
     fetchMock = global.fetch = jest.fn();
   });
+
   afterEach(() => {
+    // GrowthBookClient has no onDestroy hook for its page listeners.
+    for (const [type, listener] of windowListeners.mock.calls) {
+      if (type === "pagehide") window.removeEventListener(type, listener);
+    }
+    for (const [type, listener] of documentListeners.mock.calls) {
+      if (type === "visibilitychange")
+        document.removeEventListener(type, listener);
+    }
+    jest.useRealTimers();
     jest.restoreAllMocks();
-    // eslint-disable-next-line
-    delete (global as any).fetch;
+    if (originalFetch) global.fetch = originalFetch;
+    else Reflect.deleteProperty(global, "fetch");
+    if (originalEncoder)
+      Object.defineProperty(global, "TextEncoder", originalEncoder);
+    else Reflect.deleteProperty(global, "TextEncoder");
+    if (originalEvents) window.gbEvents = originalEvents;
+    else delete window.gbEvents;
+    if (originalBeacon)
+      Object.defineProperty(navigator, "sendBeacon", originalBeacon);
+    else Reflect.deleteProperty(navigator, "sendBeacon");
   });
 
-  it("Logs events to the server", async () => {
+  it("sends both events 100 ms after the first one", async () => {
     const plugin = growthbookTrackingPlugin();
 
     const gb = new GrowthBook({
@@ -37,17 +73,18 @@ describe("growthbookTrackingPlugin", () => {
     });
 
     gb.logEvent("test");
-    await sleep(50);
+    await jest.advanceTimersByTimeAsync(50);
 
     gb.updateAttributes({
       page_id: "b",
     });
     gb.logEvent("another");
 
-    // Should not have been called yet
+    await jest.advanceTimersByTimeAsync(49);
     expect(fetchMock).not.toHaveBeenCalled();
 
-    await sleep(75);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
 
     expect(fetchMock).toHaveBeenCalledWith(
       `https://us-east-1.gb-ingest.com/track?client_key=test`,
@@ -91,31 +128,32 @@ describe("growthbookTrackingPlugin", () => {
     gb.destroy();
   });
 
-  it("Can track multiple events without a race condition", async () => {
-    // Make the fetch call take 100ms
-    fetchMock.mockImplementation(async () => {
-      await sleep(100);
-    });
-
-    const plugin = growthbookTrackingPlugin({
-      queueFlushInterval: 100,
-    });
+  it("sends a second batch while the first request is pending", async () => {
+    fetchMock.mockImplementationOnce(
+      () => new Promise((resolve) => setTimeout(resolve, 45)),
+    );
     const gb = new GrowthBook({
       clientKey: "test",
-      plugins: [plugin],
+      plugins: [growthbookTrackingPlugin({ queueFlushInterval: 30 })],
     });
 
-    gb.logEvent("test");
-    await sleep(150);
+    const first = gb.logEvent("first");
+    await jest.advanceTimersByTimeAsync(30);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
 
-    // By now, the first fetch should be in-flight
-    // New events should get queued for the next fetch
-    gb.logEvent("test2");
+    const second = gb.logEvent("second");
+    await jest.advanceTimersByTimeAsync(29);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(
+      fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body)),
+    ).toEqual([
+      [expect.objectContaining({ event_name: "first" })],
+      [expect.objectContaining({ event_name: "second" })],
+    ]);
 
-    // Wait for both fetches to finish
-    await sleep(225);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-
+    await jest.advanceTimersByTimeAsync(15);
+    await Promise.all([first, second]);
     gb.destroy();
   });
 
@@ -155,7 +193,7 @@ describe("growthbookTrackingPlugin", () => {
     });
 
     // Should NOT have been sent to the server
-    await sleep(150);
+    await flush();
     expect(fetchMock).not.toHaveBeenCalled();
 
     gb.destroy();
@@ -190,17 +228,20 @@ describe("growthbookTrackingPlugin", () => {
     });
     user.logEvent("Custom Event");
 
-    await sleep(150);
+    await flush();
     const body = JSON.parse(fetchMock.mock.calls[0][1].body);
     expect(
       body.map((event: { event_name: string }) => event.event_name),
     ).toEqual([EVENT_EXPERIMENT_VIEWED, "Custom Event"]);
-    expect(eventFilter).toHaveBeenCalledTimes(2);
+    expect(eventFilter.mock.calls).toEqual([
+      [expect.objectContaining({ eventName: EVENT_EXPERIMENT_VIEWED })],
+      [expect.objectContaining({ eventName: "Custom Event" })],
+    ]);
 
     gb.destroy();
   });
 
-  it("Skips logging duplicate Feature Evaluated events", async () => {
+  it("deduplicates feature evaluations and experiment views separately", async () => {
     const plugin = growthbookTrackingPlugin();
 
     const gb = new GrowthBook({
@@ -217,9 +258,12 @@ describe("growthbookTrackingPlugin", () => {
     gb.logEvent(EVENT_FEATURE_EVALUATED, { foo: "bar" });
     gb.logEvent(EVENT_FEATURE_EVALUATED, { foo: "baz" });
 
-    await sleep(150);
+    await flush();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     let body = JSON.parse(fetchMock.mock.calls[0][1].body);
     expect(body.length).toBe(2);
+    expect(body[0].event_name).toBe(EVENT_FEATURE_EVALUATED);
+    expect(body[1].event_name).toBe(EVENT_FEATURE_EVALUATED);
     expect(body[0].properties_json).toEqual({ foo: "bar" });
     expect(body[1].properties_json).toEqual({ foo: "baz" });
 
@@ -228,66 +272,74 @@ describe("growthbookTrackingPlugin", () => {
     gb.logEvent(EVENT_EXPERIMENT_VIEWED, { foo: "bar" });
     gb.logEvent(EVENT_EXPERIMENT_VIEWED, { foo: "baz" });
 
-    await sleep(150);
+    await flush();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     body = JSON.parse(fetchMock.mock.calls[1][1].body);
     expect(body.length).toBe(2);
+    expect(body[0].event_name).toBe(EVENT_EXPERIMENT_VIEWED);
+    expect(body[1].event_name).toBe(EVENT_EXPERIMENT_VIEWED);
     expect(body[0].properties_json).toEqual({ foo: "bar" });
     expect(body[1].properties_json).toEqual({ foo: "baz" });
 
     // Skips the fetch entirely if there are no new events to log
     gb.logEvent(EVENT_FEATURE_EVALUATED, { foo: "bar" });
-    await sleep(150);
+    gb.logEvent(EVENT_EXPERIMENT_VIEWED, { foo: "bar" });
+    await flush();
     expect(fetchMock).toHaveBeenCalledTimes(2);
 
     // De-dupe ignores url and attribute changes by default
     gb.updateAttributes({ foo: "baz" });
     gb.setURL("http://localhost:3001");
     gb.logEvent(EVENT_FEATURE_EVALUATED, { foo: "bar" });
-    await sleep(150);
+    gb.logEvent(EVENT_EXPERIMENT_VIEWED, { foo: "bar" });
+    await flush();
     expect(fetchMock).toHaveBeenCalledTimes(2);
 
     gb.destroy();
   });
 
-  it("uses key attributes when de-duping events", async () => {
-    const plugin = growthbookTrackingPlugin({
-      dedupeKeyAttributes: ["foo"],
-    });
+  it.each([EVENT_FEATURE_EVALUATED, EVENT_EXPERIMENT_VIEWED])(
+    "uses key attributes when de-duping %s",
+    async (kind) => {
+      const plugin = growthbookTrackingPlugin({
+        dedupeKeyAttributes: ["foo"],
+      });
 
-    const gb = new GrowthBook({
-      clientKey: "test",
-      plugins: [plugin],
-      url: "http://localhost:3000",
-      attributes: {
-        foo: "bar",
-        bar: "baz",
-      },
-    });
+      const gb = new GrowthBook({
+        clientKey: "test",
+        plugins: [plugin],
+        url: "http://localhost:3000",
+        attributes: {
+          foo: "bar",
+          bar: "baz",
+        },
+      });
 
-    gb.logEvent(EVENT_FEATURE_EVALUATED);
-    await sleep(150);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+      gb.logEvent(kind);
+      await flush();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
 
-    // If a key attribute changes, it should not be considered a duplicate
-    gb.updateAttributes({ foo: "baz" });
-    gb.logEvent(EVENT_FEATURE_EVALUATED);
-    await sleep(150);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+      // If a key attribute changes, it should not be considered a duplicate
+      gb.updateAttributes({ foo: "baz" });
+      gb.logEvent(kind);
+      await flush();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
 
-    // If a non-key attribute changes, it should be considered a duplicate
-    gb.updateAttributes({ bar: "qux" });
-    gb.logEvent(EVENT_FEATURE_EVALUATED);
-    await sleep(150);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+      // If a non-key attribute changes, it should be considered a duplicate
+      gb.updateAttributes({ bar: "qux" });
+      gb.logEvent(kind);
+      await flush();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
 
-    // If a key attribute changes back, it should be considered a duplicate again
-    gb.updateAttributes({ foo: "bar" });
-    gb.logEvent(EVENT_FEATURE_EVALUATED);
-    await sleep(150);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+      // If a key attribute changes back, it should be considered a duplicate again
+      gb.updateAttributes({ foo: "bar" });
+      gb.logEvent(kind);
+      await flush();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
 
-    gb.destroy();
-  });
+      gb.destroy();
+    },
+  );
 
   it("Picks up events logged to window.gbEvents", async () => {
     // Events logged before the plugin
@@ -309,7 +361,7 @@ describe("growthbookTrackingPlugin", () => {
       },
     });
 
-    await sleep(150);
+    await flush();
     const body = JSON.parse(fetchMock.mock.calls[0][1].body);
     expect(body.length).toBe(2);
     expect(body[0].event_name).toBe("test");
@@ -318,7 +370,7 @@ describe("growthbookTrackingPlugin", () => {
 
     // Picks up events after the plugin is initialized
     window.gbEvents.push("test3");
-    await sleep(150);
+    await flush();
     const body2 = JSON.parse(fetchMock.mock.calls[1][1].body);
     expect(body2.length).toBe(1);
     expect(body2[0].event_name).toBe("test3");
@@ -333,13 +385,13 @@ describe("growthbookTrackingPlugin", () => {
       },
     });
 
-    await sleep(150);
+    await flush();
     expect(fetchMock).toHaveBeenCalledTimes(2);
 
     // New events will now be routed to the new instance
     // De-duped by plugin instance, so same event name should still be fired
     window.gbEvents.push("test");
-    await sleep(150);
+    await flush();
 
     expect(fetchMock.mock.calls[2][0]).toBe(
       "https://us-east-1.gb-ingest.com/track?client_key=test2",
@@ -369,33 +421,35 @@ describe("growthbookTrackingPlugin", () => {
     gb.logEvent("custom", { foo: "bar" });
     gb.logEvent("custom", { foo: "bar" });
 
-    await sleep(150);
+    await flush();
     const body = JSON.parse(fetchMock.mock.calls[0][1].body);
     expect(body.length).toBe(4);
 
     gb.destroy();
   });
 
-  it("skips keepalive for batches over the 64KB keepalive quota", async () => {
+  it.each([
+    { label: "with TextEncoder", encoder: TextEncoder },
+    { label: "without TextEncoder", encoder: undefined },
+  ])("limits keepalive by body bytes $label", async ({ encoder }) => {
+    Object.defineProperty(global, "TextEncoder", {
+      configurable: true,
+      value: encoder,
+    });
     const gb = new GrowthBook({
       clientKey: "test",
       plugins: [growthbookTrackingPlugin()],
     });
 
-    gb.logEvent("small");
-    await sleep(150);
-    expect(fetchMock.mock.calls[0][1].keepalive).toBe(true);
-
-    gb.logEvent("big", { data: "x".repeat(70000) });
-    await sleep(150);
-    expect(fetchMock.mock.calls[1][1].keepalive).toBe(false);
-
-    // The quota is in BYTES: this payload is under 60k characters but each
-    // character is 3 bytes in UTF-8
-    gb.logEvent("multibyte", { data: "あ".repeat(25000) });
-    await sleep(150);
-    expect(fetchMock.mock.calls[2][1].keepalive).toBe(false);
-
+    for (const data of ["small", "x".repeat(70000), "あ".repeat(25000)]) {
+      gb.logEvent("custom", { data });
+      await flush();
+    }
+    expect(fetchMock.mock.calls.map(([, init]) => init.keepalive)).toEqual([
+      true,
+      false,
+      false,
+    ]);
     gb.destroy();
   });
 
@@ -408,12 +462,12 @@ describe("growthbookTrackingPlugin", () => {
     gb.logEvent("a");
     // Unload flush fires before the 100ms timer would have
     window.dispatchEvent(new Event("pagehide"));
-    await sleep(10);
+    await jest.advanceTimersByTimeAsync(0);
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     // Later events must still be flushed by the normal timer
     gb.logEvent("b");
-    await sleep(150);
+    await flush();
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)[0].event_name).toBe("b");
 
@@ -427,12 +481,17 @@ describe("growthbookTrackingPlugin", () => {
       clientKey: "test",
       plugins: [growthbookTrackingPlugin()],
     });
-    gb.destroy();
-    expect(removeWin).toHaveBeenCalledWith("pagehide", expect.any(Function));
-    expect(removeDoc).toHaveBeenCalledWith(
-      "visibilitychange",
-      expect.any(Function),
+    const pageHide = windowListeners.mock.calls.find(
+      ([type]) => type === "pagehide",
     );
+    const visibility = documentListeners.mock.calls.find(
+      ([type]) => type === "visibilitychange",
+    );
+    expect(pageHide).toBeDefined();
+    expect(visibility).toBeDefined();
+    gb.destroy();
+    expect(removeWin.mock.calls).toContainEqual(pageHide);
+    expect(removeDoc.mock.calls).toContainEqual(visibility);
   });
 
   describe("transport", () => {
@@ -445,10 +504,6 @@ describe("growthbookTrackingPlugin", () => {
         writable: true,
       });
     };
-    afterEach(() => {
-      // eslint-disable-next-line
-      delete (global.navigator as any).sendBeacon;
-    });
 
     it("flushes with sendBeacon on pagehide before the timer fires", async () => {
       installBeacon(true);
@@ -459,7 +514,7 @@ describe("growthbookTrackingPlugin", () => {
 
       gb.logEvent("test");
       window.dispatchEvent(new Event("pagehide"));
-      await sleep(10);
+      await jest.advanceTimersByTimeAsync(0);
 
       expect(sendBeaconMock).toHaveBeenCalledTimes(1);
       const [url, blob] = sendBeaconMock.mock.calls[0];
@@ -477,7 +532,7 @@ describe("growthbookTrackingPlugin", () => {
       expect(fetchMock).not.toHaveBeenCalled();
 
       // Queue was drained - the flush timer must not re-send
-      await sleep(150);
+      await flush();
       expect(sendBeaconMock).toHaveBeenCalledTimes(1);
       expect(fetchMock).not.toHaveBeenCalled();
 
@@ -496,7 +551,7 @@ describe("growthbookTrackingPlugin", () => {
         .spyOn(document, "visibilityState", "get")
         .mockReturnValue("hidden");
       document.dispatchEvent(new Event("visibilitychange"));
-      await sleep(10);
+      await jest.advanceTimersByTimeAsync(0);
       visibilityState.mockRestore();
 
       expect(sendBeaconMock).toHaveBeenCalledTimes(1);
@@ -514,7 +569,7 @@ describe("growthbookTrackingPlugin", () => {
 
       gb.logEvent("test");
       window.dispatchEvent(new Event("pagehide"));
-      await sleep(10);
+      await jest.advanceTimersByTimeAsync(0);
 
       expect(sendBeaconMock).toHaveBeenCalledTimes(1);
       expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -532,7 +587,7 @@ describe("growthbookTrackingPlugin", () => {
 
       gb.logEvent("test");
       window.dispatchEvent(new Event("pagehide"));
-      await sleep(10);
+      await jest.advanceTimersByTimeAsync(0);
 
       expect(sendBeaconMock).not.toHaveBeenCalled();
       expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -549,7 +604,7 @@ describe("growthbookTrackingPlugin", () => {
       });
 
       gb.logEvent("test");
-      await sleep(150);
+      await flush();
 
       expect(sendBeaconMock).toHaveBeenCalledTimes(1);
       expect(fetchMock).not.toHaveBeenCalled();
@@ -573,24 +628,24 @@ describe("growthbookTrackingPlugin", () => {
     // Global logged event with user context
     gb.logEvent(EVENT_FEATURE_EVALUATED, {}, userContext);
 
-    await sleep(150);
+    await flush();
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     // De-dupe
     gb.logEvent(EVENT_FEATURE_EVALUATED, {}, userContext);
-    await sleep(150);
+    await flush();
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     // User-scoped logged event
     const gb2 = gb.createScopedInstance({ attributes: { id: "456" } });
     gb2.logEvent(EVENT_FEATURE_EVALUATED);
 
-    await sleep(150);
+    await flush();
     expect(fetchMock).toHaveBeenCalledTimes(2);
 
     // De-dupe
     gb2.logEvent(EVENT_FEATURE_EVALUATED);
-    await sleep(150);
+    await flush();
     expect(fetchMock).toHaveBeenCalledTimes(2);
 
     gb.destroy();
@@ -620,31 +675,33 @@ describe("growthbookTrackingPlugin", () => {
     user1.evalFeature("feature");
     user1.runInlineExperiment(experiment);
 
-    await sleep(150);
+    await flush();
     let body = JSON.parse(fetchMock.mock.calls[0][1].body);
     expect(body.map((e: { event_name: string }) => e.event_name)).toEqual([
       EVENT_FEATURE_EVALUATED,
       EVENT_EXPERIMENT_VIEWED,
     ]);
     expect(body[0].user_id).toBe("1");
+    expect(body[1].user_id).toBe("1");
 
     // Identical evaluations by a different user are not duplicates
     const user2 = gb.createScopedInstance({ attributes: { user_id: "2" } });
     user2.evalFeature("feature");
     user2.runInlineExperiment(experiment);
 
-    await sleep(150);
+    await flush();
     body = JSON.parse(fetchMock.mock.calls[1][1].body);
     expect(body.map((e: { event_name: string }) => e.event_name)).toEqual([
       EVENT_FEATURE_EVALUATED,
       EVENT_EXPERIMENT_VIEWED,
     ]);
     expect(body[0].user_id).toBe("2");
+    expect(body[1].user_id).toBe("2");
 
     // Repeat evaluations by the same user are still de-duped
     user1.evalFeature("feature");
     user1.runInlineExperiment(experiment);
-    await sleep(150);
+    await flush();
     expect(fetchMock).toHaveBeenCalledTimes(2);
 
     gb.destroy();
@@ -670,7 +727,7 @@ describe("growthbookTrackingPlugin", () => {
       );
     }
 
-    await sleep(150);
+    await flush();
     const body = JSON.parse(fetchMock.mock.calls[0][1].body);
     expect(
       body.map((e: { context_json: { spaceId: string } }) => e.context_json),
@@ -680,7 +737,7 @@ describe("growthbookTrackingPlugin", () => {
     gb.createScopedInstance({ attributes: { spaceId: "a" } }).evalFeature(
       "feature",
     );
-    await sleep(150);
+    await flush();
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     gb.destroy();
@@ -714,7 +771,7 @@ describe("growthbookTrackingPlugin", () => {
       scoped.runInlineExperiment(experiment);
     }
 
-    await sleep(150);
+    await flush();
     const body = JSON.parse(fetchMock.mock.calls[0][1].body);
 
     // One exposure for the account, but feature usage for each user

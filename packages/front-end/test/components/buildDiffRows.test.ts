@@ -1,3 +1,4 @@
+import { vi } from "vitest";
 import {
   buildDiffRows,
   DiffRow,
@@ -51,10 +52,26 @@ describe("buildDiffRows", () => {
     expect(shape(rows)).toEqual(["~", "=", "=", "=", "~"]);
   });
 
-  it("gives up past the time limit, and compares anyway without one", () => {
-    const before = lines(3000, "a");
-    const after = lines(3000, "b");
-    expect(buildDiffRows(before, after, 1)).toBeNull();
-    expect(buildDiffRows(before, after, null)).not.toBeNull();
+  describe("time budget", () => {
+    beforeEach(() => {
+      let now = 0;
+      vi.spyOn(Date, "now").mockImplementation(() => (now += 10));
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("gives up when the budget elapses, unless there is none", () => {
+      const before = "a\nb\nc\n";
+      const after = "a\nB\nc\nd\n";
+
+      expect(buildDiffRows(before, after, 1)).toBeNull();
+      expect(shape(buildDiffRows(before, after, null))).toEqual([
+        "=",
+        "~",
+        "=",
+        "+",
+      ]);
+    });
   });
 });

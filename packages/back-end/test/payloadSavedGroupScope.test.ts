@@ -23,7 +23,6 @@ import {
   isSDKConnectionAffectedByPayloadKey,
 } from "back-end/src/services/features";
 import { getSavedGroupPayloadKeys } from "back-end/src/services/savedGroups";
-import type { ReqContext } from "back-end/types/request";
 import {
   connectTestMongo,
   disconnectTestMongo,
@@ -1163,26 +1162,22 @@ describe("saved-group refresh scope", () => {
 
   it("selects every connection whose payload a saved-group change alters", async () => {
     const collection = mongoose.connection.db!.collection("savedgroups");
-    const before = Object.fromEntries(
-      await Promise.all(
-        FORMATS.map(
-          async (f) => [f, (await buildPayload(f, "scoped")).payload] as const,
-        ),
-      ),
-    );
+    // Load every group so a missed reference cannot hide a payload change.
+    const before = new Map<SavedGroupFormat, Payload>();
+    for (const format of FORMATS) {
+      before.set(format, (await buildPayload(format, "all")).payload);
+    }
     const misses: string[] = [];
-    const overreach: string[] = [];
+    const unchanged: string[] = [];
+    const noRefresh: string[] = [];
     for (const group of savedGroups) {
       await collection.updateOne({ id: group.id }, { $set: probe(group) });
       try {
-        const keys = await getSavedGroupPayloadKeys(
-          context as unknown as ReqContext,
-          group.id,
-        );
+        const keys = await getSavedGroupPayloadKeys(context, group.id);
         const changed: SavedGroupFormat[] = [];
-        for (const format of FORMATS) {
-          const after = (await buildPayload(format, "scoped")).payload;
-          if (payloadDiff(before[format], after).length) changed.push(format);
+        for (const [format, baseline] of before) {
+          const after = (await buildPayload(format, "all")).payload;
+          if (payloadDiff(baseline, after).length) changed.push(format);
         }
         const selects = (format: SavedGroupFormat) =>
           keys === null ||
@@ -1191,9 +1186,8 @@ describe("saved-group refresh scope", () => {
           );
         const missed = changed.filter((format) => !selects(format));
         if (missed.length) misses.push(`${group.id}: ${missed.join(", ")}`);
-        if (!changed.length && keys !== null && keys.length) {
-          overreach.push(group.id);
-        }
+        if (!changed.length) unchanged.push(group.id);
+        if (keys?.length === 0) noRefresh.push(group.id);
       } finally {
         await collection.updateOne(
           { id: group.id },
@@ -1207,12 +1201,8 @@ describe("saved-group refresh scope", () => {
       }
     }
     expect(misses).toEqual([]);
-    // Over-selection only costs a rebuild, but a group nothing reads should
-    // not refresh anything.
-    expect(
-      overreach.filter((id) =>
-        ["grp_huge", "grp_unused_condition"].includes(id),
-      ),
-    ).toEqual([]);
+    const unused = ["grp_huge", "grp_unused_condition"];
+    expect(unchanged.sort()).toEqual(unused);
+    expect(noRefresh.sort()).toEqual(unused);
   });
 });

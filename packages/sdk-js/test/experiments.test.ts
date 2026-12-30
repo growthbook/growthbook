@@ -3,6 +3,7 @@ import {
   AutoExperiment,
   Options,
   Experiment,
+  TrackingCallback,
   TrackingData,
 } from "../src/types/growthbook";
 
@@ -21,15 +22,6 @@ const mockCallback = (options: Options) => {
     return a;
   });
   options.trackingCallback = onExperimentViewed;
-  return onExperimentViewed.mock;
-};
-
-const mockAsyncCallback = (options: Options) => {
-  const onExperimentViewed = jest.fn();
-  options.trackingCallback = async (experiment, result, user) => {
-    await sleep(500);
-    onExperimentViewed(experiment, result, user);
-  };
   return onExperimentViewed.mock;
 };
 
@@ -79,45 +71,40 @@ describe("experiments", () => {
     growthbook.destroy();
   });
 
-  it("async tracking", async () => {
-    const options: Options = { user: { id: "1" } };
+  it("tracks with an asynchronous callback", async () => {
+    const completed: Parameters<TrackingCallback>[] = [];
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const trackingCallback = jest.fn(
+      async (...call: Parameters<TrackingCallback>) => {
+        await released;
+        completed.push(call);
+      },
+    );
+    const options: Options = { user: { id: "1" }, trackingCallback };
     const growthbook = new GrowthBook(options);
-    const mock = mockAsyncCallback(options);
 
-    const exp1: Experiment<number> = {
-      key: "my-tracked-test",
-      variations: [0, 1],
-    };
-    const exp2: Experiment<number> = {
-      key: "my-other-tracked-test",
-      variations: [0, 1],
-    };
+    const expA: Experiment<number> = { key: "async-a", variations: [0, 1] };
+    const expB: Experiment<number> = { key: "async-b", variations: [0, 1] };
 
-    const res1 = growthbook.run(exp1);
-    growthbook.run(exp1);
-    growthbook.run(exp1);
-    const res4 = growthbook.run(exp2);
+    const resA1 = growthbook.run(expA);
+    growthbook.run(expA);
+    growthbook.run(expA);
+    const resB1 = growthbook.run(expB);
     options.user = { id: "2" };
-    const res5 = growthbook.run(exp2);
+    const resB2 = growthbook.run(expB);
 
-    expect(mock.calls.length).toEqual(0);
+    expect(completed).toEqual([]);
 
-    await sleep(1000);
-    expect(mock.calls.length).toEqual(3);
-    expect(mock.calls[0]).toEqual([
-      exp1,
-      res1,
-      { attributes: { id: "1" }, url: "" },
-    ]);
-    expect(mock.calls[1]).toEqual([
-      exp2,
-      res4,
-      { attributes: { id: "1" }, url: "" },
-    ]);
-    expect(mock.calls[2]).toEqual([
-      exp2,
-      res5,
-      { attributes: { id: "2" }, url: "" },
+    release();
+    await Promise.all(trackingCallback.mock.results.map((r) => r.value));
+
+    expect(completed).toEqual([
+      [expA, resA1, { attributes: { id: "1" }, url: "" }],
+      [expB, resB1, { attributes: { id: "1" }, url: "" }],
+      [expB, resB2, { attributes: { id: "2" }, url: "" }],
     ]);
 
     growthbook.destroy();

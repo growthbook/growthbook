@@ -2041,7 +2041,8 @@ describe("feature-repo", () => {
   });
 
   it("loads features from a hydrated payload", async () => {
-    // Value from api is "initial"
+    useFrozenClock();
+    await seedLocalStorage();
     const apiFeatures = {
       foo: {
         defaultValue: "api",
@@ -2072,7 +2073,7 @@ describe("feature-repo", () => {
     expect(f.mock.calls.length).toEqual(0);
 
     // Once cache expires, subsequent refreshFeatures() calls will pull from the API
-    await sleep(2100);
+    advanceClock(2100);
     await growthbook.refreshFeatures();
     expect(growthbook.evalFeature("foo").value).toEqual("api");
     expect(f.mock.calls.length).toEqual(1);

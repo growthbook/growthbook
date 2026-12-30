@@ -8,7 +8,7 @@ import {
 const PERMISSIONS: Permission[] = [
   "publishFeatures",
   "runExperiments",
-  "manageFeatures",
+  "editFeatureDrafts",
   "readData",
   "manageTeam",
 ];
@@ -148,7 +148,7 @@ describe("intersectUserPermissions", () => {
     };
     const both = intersectUserPermissions(user, key);
     expect(hasPermission(both, "readData", "prj_a")).toBe(true);
-    expect(hasPermission(both, "manageFeatures", "prj_a")).toBe(false);
+    expect(hasPermission(both, "editFeatureDrafts", "prj_a")).toBe(false);
     expect(hasPermission(both, "readData", "prj_b")).toBe(false);
   });
 });

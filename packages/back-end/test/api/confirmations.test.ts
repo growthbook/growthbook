@@ -1,4 +1,6 @@
-import { setTimeout as delay } from "timers/promises";
+import { once } from "events";
+import type { ServerResponse } from "http";
+import timers from "timers/promises";
 import request from "supertest";
 import mongoose from "mongoose";
 import type { NextFunction, Request, Response } from "express";
@@ -7,6 +9,7 @@ import type { ApiKeyInterface } from "shared/types/apikey";
 import type { FeatureInterface } from "shared/types/feature";
 import type { FeatureRevisionInterface } from "shared/types/feature-revision";
 import type { decideConfirmation as Decide } from "back-end/src/services/confirmationDecisions";
+import { ConfirmationModel } from "back-end/src/models/ConfirmationModel";
 import { ReqContextClass } from "back-end/src/services/context";
 import { findAuditByEntity } from "back-end/src/models/AuditModel";
 import { factMetricFactory } from "../factories/FactMetric.factory";
@@ -520,6 +523,93 @@ describe("confirmations", () => {
         user: expect.objectContaining({ id: "u_torres" }),
       }),
     );
+  });
+
+  describe("waiting for a decision", () => {
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    // Only advance poll delays so MongoDB and HTTP keep their real timers.
+    async function openPoll(id: string) {
+      const realNow = Date.now.bind(Date);
+      let polledMs = 0;
+      jest.spyOn(Date, "now").mockImplementation(() => realNow() + polledMs);
+
+      let resume!: () => void;
+      const resumed = new Promise<void>((resolve) => {
+        resume = resolve;
+      });
+      const waiting = new Promise<void>((resolve) => {
+        jest
+          .spyOn(timers, "setTimeout")
+          .mockImplementation(async (ms, value) => {
+            resolve();
+            await resumed;
+            polledMs += ms ?? 0;
+            return value;
+          });
+      });
+
+      const received = once(app, "request");
+      const req = poll(id).query({ wait: 10 });
+      const response: Promise<{
+        status: number;
+        body: { confirmation: { status: string } };
+      }> = Promise.resolve(req);
+      const serverRes: ServerResponse = (await received)[1];
+      await Promise.race([
+        waiting,
+        response.then((res) => {
+          throw new Error(`Answered ${res.status} without waiting`);
+        }),
+      ]);
+      return { req, response, serverRes, resume, polledMs: () => polledMs };
+    }
+
+    it("answers an open poll soon after the decision", async () => {
+      await seed("production");
+      setReqContext(asKey(pat));
+      const id = (await publish()).body.confirmation.id;
+      const { response, resume, polledMs } = await openPoll(id);
+
+      try {
+        await decideConfirmation(asUser("u_torres"), id, "reject");
+      } finally {
+        resume();
+      }
+
+      expect((await response).body.confirmation.status).toBe("rejected");
+      expect(polledMs()).toBeLessThan(5000);
+    });
+
+    it("stops reading the hold once the client disconnects", async () => {
+      await seed("production");
+      setReqContext(asKey(pat));
+      const id = (await publish()).body.confirmation.id;
+      const reads = jest.spyOn(ConfirmationModel.prototype, "getById");
+      const { req, response, serverRes, resume } = await openPoll(id);
+      expect(reads).toHaveBeenCalled();
+
+      const aborted = expect(response).rejects.toThrow(/abort/i);
+      const disconnected = once(serverRes, "close");
+      req.abort();
+      await Promise.all([aborted, disconnected]);
+
+      // The handler ends its response when it gives up, or at the deadline.
+      const handlerDone = new Promise<void>((resolve) => {
+        const end = serverRes.end.bind(serverRes);
+        jest.spyOn(serverRes, "end").mockImplementation((...args) => {
+          resolve();
+          return end(...args);
+        });
+      });
+      reads.mockClear();
+      resume();
+      await handlerDone;
+
+      expect(reads.mock.calls.length).toBeLessThanOrEqual(1);
+    });
   });
 
   it("lets anyone in the org decide for a key that names no one, once", async () => {
@@ -1902,41 +1992,6 @@ describe("confirmations", () => {
     expect(held.body.confirmation.actions).toEqual([
       { action: "constant.archive", environments: [] },
     ]);
-  });
-
-  it("answers a waiting poll as soon as the hold is decided", async () => {
-    await seed("production");
-    setReqContext(asKey(pat));
-    const id = (await publish()).body.confirmation.id;
-    const started = Date.now();
-    const waiting = auth(
-      request(app).get(`/api/v1/confirmations/${id}?wait=10`),
-    ).then((res) => res.body.confirmation.status);
-    // Long enough for the poll to see it pending first.
-    await delay(1500);
-    await decideConfirmation(asUser("u_torres"), id, "reject");
-    expect(await waiting).toBe("rejected");
-    expect(Date.now() - started).toBeLessThan(5000);
-  });
-
-  it("stops a waiting poll once its client hangs up", async () => {
-    await seed("production");
-    setReqContext(asKey(pat));
-    const id = (await publish()).body.confirmation.id;
-    const { ConfirmationModel } = await import(
-      "back-end/src/models/ConfirmationModel"
-    );
-    const reads = jest.spyOn(ConfirmationModel.prototype, "getById");
-    await expect(
-      auth(request(app).get(`/api/v1/confirmations/${id}?wait=10`)).timeout(
-        1500,
-      ),
-    ).rejects.toThrow();
-    const atHangUp = reads.mock.calls.length;
-    await delay(3000);
-    const after = reads.mock.calls.length;
-    reads.mockRestore();
-    expect(after - atHangUp).toBeLessThanOrEqual(1);
   });
 
   it("leaves an org key without rules alone", async () => {

@@ -13,7 +13,7 @@ import {
 /* eslint-disable */
 const { webcrypto } = require("node:crypto");
 import { TextEncoder, TextDecoder } from "util";
-import { ApiHost, ClientKey } from "../src/types/growthbook";
+import { ApiHost, ClientKey, FeatureRule } from "../src/types/growthbook";
 import { evaluateFeatures, remoteEvalRedis } from "./helpers/evaluateFeatures";
 global.TextEncoder = TextEncoder;
 (global as any).TextDecoder = TextDecoder;
@@ -650,260 +650,103 @@ describe("sticky-buckets", () => {
     remoteEvalRedis.flushall();
   });
 
-  it("resets sticky bucketing when the bucketVersion changes", async () => {
-    await clearCache();
+  describe("live feature updates", () => {
+    const device = { deviceId: "d123", country: "USA" };
+    const user = { id: "12345", country: "USA" };
+    const clients: GrowthBook[] = [];
+    let cleanupApi: () => void;
+    let event: InstanceType<typeof MockEvent>;
+    let connected: Promise<void>;
 
-    const [, cleanup] = mockApi(sdkPayload, true);
-
-    // SSE update will block variation 1 "red"
-    const newPayload = {
-      ...sdkPayload,
-      features: {
-        exp1: {
-          ...sdkPayload?.features?.exp1,
-          rules: [
-            {
-              key: "feature-exp",
-              seed: "feature-exp",
-              hashAttribute: "id",
-              fallbackAttribute: "deviceId",
-              hashVersion: 2,
-              bucketVersion: 1, // <---------------- changed
-              condition: { country: "USA" },
-              variations: ["control", "red", "blue"],
-              meta: [{ key: "0" }, { key: "1" }, { key: "2" }],
-              coverage: 1,
-              weights: [0.3334, 0.3333, 0.3333],
-              phase: "0",
-            },
-          ],
-        },
-      },
-    };
-    const event = new MockEvent({
-      url: "https://fakeapi.sample.io/sub/qwerty1234",
-      setInterval: 200,
-      responses: [
-        {
-          type: "features",
-          data: JSON.stringify(newPayload),
-        },
-      ],
+    beforeEach(async () => {
+      await clearCache();
+      localStorage.clear();
+      [, cleanupApi] = mockApi(sdkPayload, true, 0);
+      connected = new Promise((resolve) => {
+        event = new MockEvent({
+          url: "https://fakeapi.sample.io/sub/qwerty1234",
+          response: () => resolve(),
+        });
+      });
     });
 
-    // evaluate based on fallbackAttribute "deviceId"
-    const growthbook1 = new GrowthBook({
-      apiHost: "https://fakeapi.sample.io",
-      clientKey: "qwerty1234",
-      stickyBucketService: new LocalStorageStickyBucketService(),
-      attributes: {
-        deviceId: "d123",
-        foo: "bar",
-        country: "USA",
-      },
-      subscribeToChanges: true,
+    afterEach(async () => {
+      clients.splice(0).forEach((client) => client.destroy());
+      event.clear();
+      cleanupApi();
+      await clearCache();
+      localStorage.clear();
     });
 
-    await growthbook1.loadFeatures();
-    await sleep(10);
+    async function startClient(attributes: Record<string, string>) {
+      const client = new GrowthBook({
+        apiHost: "https://fakeapi.sample.io",
+        clientKey: "qwerty1234",
+        stickyBucketService: new LocalStorageStickyBucketService(),
+        attributes,
+      });
+      clients.push(client);
+      await client.init({ streaming: true });
+      return client;
+    }
 
-    const result1 = growthbook1.evalFeature("exp1");
-    expect(result1?.experimentResult?.stickyBucketUsed).toBe(false);
-    await sleep(10);
+    async function streamRule(
+      client: GrowthBook,
+      changes: Pick<
+        FeatureRule,
+        "bucketVersion" | "minBucketVersion" | "disableStickyBucketing"
+      >,
+    ) {
+      const payload = cloneDeep(sdkPayload);
+      const rule = payload.features?.exp1.rules?.[0];
+      if (!rule) throw new Error("Missing exp1 rule");
+      Object.assign(rule, changes);
+      await connected;
+      const updated = new Promise<void>((resolve) =>
+        client.setRenderer(resolve),
+      );
+      event.dispatchEvent({ type: "features", data: JSON.stringify(payload) });
+      await updated;
+    }
 
-    const result2 = growthbook1.evalFeature("exp1");
-    expect(result2?.experimentResult?.stickyBucketUsed).toBe(true);
-    await sleep(800);
+    const usesStickyBucket = (client: GrowthBook) =>
+      client.evalFeature("exp1").experimentResult?.stickyBucketUsed;
 
-    const result3 = growthbook1.evalFeature("exp1");
-    expect(result3?.experimentResult?.stickyBucketUsed).toBe(false);
+    it("assigns afresh when the bucket version changes", async () => {
+      const client = await startClient(device);
+      expect(usesStickyBucket(client)).toBe(false);
+      expect(usesStickyBucket(client)).toBe(true);
 
-    growthbook1.destroy();
-    cleanup();
-    event.clear();
-
-    localStorage.clear();
-  });
-
-  it("stops test enrollment when an existing sticky bucket is blocked by version", async () => {
-    await clearCache();
-
-    const [, cleanup] = mockApi(sdkPayload, true);
-
-    // SSE update will increment the bucketVersion and block the previous versions
-    const newPayload = {
-      ...sdkPayload,
-      features: {
-        exp1: {
-          ...sdkPayload?.features?.exp1,
-          rules: [
-            {
-              key: "feature-exp",
-              seed: "feature-exp",
-              hashAttribute: "id",
-              fallbackAttribute: "deviceId",
-              hashVersion: 2,
-              bucketVersion: 1, // <---------------- changed
-              minBucketVersion: 1, // <---------------- changed
-              condition: { country: "USA" },
-              variations: ["control", "red", "blue"],
-              meta: [{ key: "0" }, { key: "1" }, { key: "2" }],
-              coverage: 1,
-              weights: [0.3334, 0.3333, 0.3333],
-              phase: "0",
-            },
-          ],
-        },
-      },
-    };
-    const event = new MockEvent({
-      url: "https://fakeapi.sample.io/sub/qwerty1234",
-      setInterval: 200,
-      responses: [
-        {
-          type: "features",
-          data: JSON.stringify(newPayload),
-        },
-      ],
+      await streamRule(client, { bucketVersion: 1 });
+      expect(usesStickyBucket(client)).toBe(false);
     });
 
-    // evaluate based on fallbackAttribute "deviceId"
-    const growthbook1 = new GrowthBook({
-      apiHost: "https://fakeapi.sample.io",
-      clientKey: "qwerty1234",
-      stickyBucketService: new LocalStorageStickyBucketService(),
-      attributes: {
-        deviceId: "d123",
-        foo: "bar",
-        country: "USA",
-      },
-      subscribeToChanges: true,
+    it("excludes users enrolled before the minimum bucket version", async () => {
+      const client = await startClient(device);
+      expect(client.evalFeature("exp1").value).toBe("red");
+
+      await streamRule(client, { bucketVersion: 1, minBucketVersion: 1 });
+      expect(client.evalFeature("exp1")).toMatchObject({
+        value: "control",
+        source: "defaultValue",
+      });
     });
 
-    await growthbook1.loadFeatures();
-    await sleep(10);
+    it("hashes the primary identity once sticky bucketing is disabled", async () => {
+      const deviceClient = await startClient(device);
+      expect(deviceClient.evalFeature("exp1").value).toBe("red");
+      deviceClient.destroy();
 
-    const result1 = growthbook1.evalFeature("exp1");
-    expect(result1.value).toBe("red");
-    await sleep(800);
+      const bothClient = await startClient({ ...device, ...user });
+      expect(bothClient.evalFeature("exp1").value).toBe("red");
+      bothClient.destroy();
 
-    const result2 = growthbook1.evalFeature("exp1");
-    expect(result2.value).toBe("control");
+      const userClient = await startClient(user);
+      expect(userClient.evalFeature("exp1").value).toBe("red");
 
-    growthbook1.destroy();
-    cleanup();
-    event.clear();
-
-    localStorage.clear();
-  });
-
-  it("disables sticky bucketing when disabled by experiment", async () => {
-    await clearCache();
-
-    const [, cleanup] = mockApi(sdkPayload, true);
-
-    // SSE update will disable sticky bucketing
-    const newPayload = {
-      ...sdkPayload,
-      features: {
-        exp1: {
-          ...sdkPayload?.features?.exp1,
-          rules: [
-            {
-              key: "feature-exp",
-              seed: "feature-exp",
-              hashAttribute: "id",
-              fallbackAttribute: "deviceId",
-              hashVersion: 2,
-              bucketVersion: 0,
-              disableStickyBucketing: true, // <---------------- changed
-              condition: { country: "USA" },
-              variations: ["control", "red", "blue"],
-              meta: [{ key: "0" }, { key: "1" }, { key: "2" }],
-              coverage: 1,
-              weights: [0.3334, 0.3333, 0.3333],
-              phase: "0",
-            },
-          ],
-        },
-      },
-    };
-    const event = new MockEvent({
-      url: "https://fakeapi.sample.io/sub/qwerty1234",
-      setInterval: 200,
-      responses: [
-        {
-          type: "features",
-          data: JSON.stringify(newPayload),
-        },
-      ],
+      await streamRule(userClient, { disableStickyBucketing: true });
+      expect(userClient.evalFeature("exp1").value).toBe("blue");
     });
-
-    // evaluate based on fallbackAttribute "deviceId"
-    const growthbook1 = new GrowthBook({
-      apiHost: "https://fakeapi.sample.io",
-      clientKey: "qwerty1234",
-      stickyBucketService: new LocalStorageStickyBucketService(),
-      attributes: {
-        deviceId: "d123",
-        foo: "bar",
-        country: "USA",
-      },
-      subscribeToChanges: true,
-    });
-    await growthbook1.loadFeatures();
-    await sleep(10);
-    const result1 = growthbook1.evalFeature("exp1");
-    expect(result1.value).toBe("red");
-
-    growthbook1.destroy();
-
-    const growthbook2 = new GrowthBook({
-      apiHost: "https://fakeapi.sample.io",
-      clientKey: "qwerty1234",
-      stickyBucketService: new LocalStorageStickyBucketService(),
-      attributes: {
-        deviceId: "d123",
-        foo: "bar",
-        country: "USA",
-        id: "12345",
-      },
-      subscribeToChanges: true,
-    });
-    await growthbook2.loadFeatures();
-    await sleep(10);
-    const result2 = growthbook2.evalFeature("exp1");
-    expect(result2.value).toBe("red");
-
-    growthbook2.destroy();
-
-    const growthbook3 = new GrowthBook({
-      apiHost: "https://fakeapi.sample.io",
-      clientKey: "qwerty1234",
-      stickyBucketService: new LocalStorageStickyBucketService(),
-      attributes: {
-        foo: "bar",
-        country: "USA",
-        id: "12345",
-      },
-      subscribeToChanges: true,
-    });
-    await growthbook3.loadFeatures();
-    await sleep(10);
-    const result3 = growthbook3.evalFeature("exp1");
-    expect(result3.value).toBe("red");
-
-    await sleep(800);
-
-    const result4 = growthbook3.evalFeature("exp1");
-    // no more sticky bucketing, new hash attribute (id) should evaluate to "blue"
-    expect(result4.value).toBe("blue");
-
-    growthbook3.destroy();
-    cleanup();
-    event.clear();
-
-    localStorage.clear();
   });
 
   describe("getKey", () => {
