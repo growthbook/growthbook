@@ -448,6 +448,15 @@ describe("a data-driven end", () => {
     expect(
       headerDates({ ...running, statusUpdateSchedule }, now).at(-1),
     ).toEqual({ label: "Ends", value: "At 123,600 units" });
+    expect(
+      scheduleTimes({
+        ...runningSince,
+        statusUpdateSchedule: {
+          ...statusUpdateSchedule,
+          endCondition: { ...sampleSize, units: 1 },
+        },
+      }).ends,
+    ).toBe("At 1 unit");
   });
 
   it("gives a draft its limits as durations", () => {

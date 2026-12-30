@@ -32,9 +32,9 @@ type Schedule = ExperimentInterfaceStringDates["statusUpdateSchedule"];
 export const endConditionLabel = (schedule: Schedule) => {
   const condition = schedule?.endCondition;
   if (!condition) return null;
-  return condition.type === "sample-size"
-    ? `At ${condition.units.toLocaleString()} units`
-    : "When fully powered";
+  if (condition.type === "powered") return "When fully powered";
+  const noun = condition.units === 1 ? "unit" : "units";
+  return `At ${condition.units.toLocaleString()} ${noun}`;
 };
 
 export const scheduledEnd = (

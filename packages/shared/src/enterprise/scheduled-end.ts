@@ -12,7 +12,7 @@ import type { MetricGroupInterface } from "shared/types/metric-groups";
 import { expandMetricGroups } from "../experiments/experiments";
 import { getLatestPhaseVariations } from "../experiments/variations";
 import {
-  getAverageExposureOverLastNDays,
+  getExposureOverLastNDays,
   MidExperimentPowerCalculationResult,
 } from "./power";
 
@@ -32,7 +32,7 @@ export function getDailyExposure(
   );
   return fullDays < 1
     ? null
-    : getAverageExposureOverLastNDays(traffic, fullDays, now);
+    : getExposureOverLastNDays(traffic, fullDays, now) / fullDays;
 }
 
 export function estimateDaysToUnits({

@@ -24,8 +24,7 @@ const traffic: ExperimentSnapshotTraffic = {
 
 describe("scheduled end helpers", () => {
   it("averages exposure over a full week once the phase has run one", () => {
-    // 220 units over a 7-day window, floored.
-    expect(getDailyExposure(traffic, phaseStart, now)).toEqual(31);
+    expect(getDailyExposure(traffic, phaseStart, now)).toBeCloseTo(220 / 7);
   });
 
   it("averages over only the days the phase has fully run", () => {
@@ -33,6 +32,18 @@ describe("scheduled end helpers", () => {
     expect(
       getDailyExposure(traffic, new Date("2026-01-07T09:00:00Z"), now),
     ).toEqual(110);
+  });
+
+  it("keeps a low rate instead of rounding it to no traffic", () => {
+    const trickle = {
+      ...traffic,
+      dimension: {
+        dim_exposure_date: [
+          { name: "2026-01-08", srm: 1, variationUnits: [1, 0] },
+        ],
+      },
+    };
+    expect(getDailyExposure(trickle, phaseStart, now)).toBeCloseTo(1 / 7);
   });
 
   it("is unknown before the phase has run a full day, or without traffic data", () => {

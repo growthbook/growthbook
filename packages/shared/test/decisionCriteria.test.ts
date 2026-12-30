@@ -2639,6 +2639,31 @@ describe("getExperimentResultStatus schedule-driven states", () => {
       expect(result?.tooltip).toContain("not expected to reach");
     });
 
+    it("warns without a day count when there is no scheduled end to count down to", () => {
+      const result = statusFor({ analysisSummary: measured(1000, 0) });
+      expect(result).toMatchObject({
+        status: "days-left",
+        daysLeft: Infinity,
+        scheduleWarning: "unlikely-to-reach-target",
+      });
+      expect(result?.tooltip).toContain("not expected to reach");
+      expect(
+        getStatusIndicatorData({
+          experimentData: makeExperimentData({
+            endCondition: { type: "sample-size", units: 5000 },
+            analysisSummary: measured(1000, 0),
+          }),
+          skipArchived: false,
+          healthSettings: {
+            ...baseHealthSettings,
+            decisionFrameworkEnabled: false,
+          },
+          decisionCriteria: PRESET_DECISION_CRITERIA,
+          metricGroups: [],
+        }).detailedStatus,
+      ).toBe("Target unlikely");
+    });
+
     it("follows a target or stop date edited since the results were measured", () => {
       const analysisSummary = measured(1000, 1000);
       expect(
