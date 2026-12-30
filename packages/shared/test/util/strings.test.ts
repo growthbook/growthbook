@@ -1,4 +1,4 @@
-import { stringToBoolean } from "../../src/util";
+import { pluralize, stringToBoolean } from "../../src/util";
 
 describe("stringToBoolean", () => {
   it("should return true for truthy string values", () => {
@@ -32,5 +32,13 @@ describe("stringToBoolean", () => {
 
   it("should have a default value of false if not specified", () => {
     expect(stringToBoolean("foo")).toBe(false);
+  });
+});
+
+describe("pluralize", () => {
+  it("uses the singular only for one", () => {
+    expect(pluralize(1, "event")).toBe("1 event");
+    expect(pluralize(0, "event")).toBe("0 events");
+    expect(pluralize(2, "event")).toBe("2 events");
   });
 });
