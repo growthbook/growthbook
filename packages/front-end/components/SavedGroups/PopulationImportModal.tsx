@@ -14,6 +14,7 @@ import NewVersionModal, {
   NewVersionContext,
 } from "@/components/SavedGroups/NewVersionModal";
 import { usePopulationImportOptions } from "@/components/SavedGroups/usePopulationImportOptions";
+import PopulationImportSizeEstimate from "@/components/SavedGroups/PopulationImportSizeEstimate";
 import { Select, SelectItem } from "@/ui/Select";
 import Text from "@/ui/Text";
 import Callout from "@/ui/Callout";
@@ -261,6 +262,16 @@ export default function PopulationImportModal({
                   members.
                 </Text>
               </Flex>
+              {selectedUnit && (
+                <PopulationImportSizeEstimate
+                  population={selected.population}
+                  unit={selectedUnit}
+                  dateRangeRule={dateRangeRule}
+                  dateRange={dateRange}
+                  memberLimit={selected.memberLimit}
+                  disabled={disabled}
+                />
+              )}
             </Flex>
           )}
         </>

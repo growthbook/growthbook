@@ -127,6 +127,10 @@ export type ImportDateRangeRule =
   | { type: "userChosen"; defaultDateRange: ExplorationDateRange }
   | { type: "experimentPhase"; dateRange: ExplorationDateRange };
 
+export const FACT_TABLE_IMPORT_DEFAULT_DATE_RANGE: ExplorationDateRange = {
+  predefined: "last30Days",
+};
+
 export function getImportDateRangeRule(
   population: ResolvedPopulationStep,
   now: Date,
@@ -135,7 +139,7 @@ export function getImportDateRangeRule(
     case "factTable":
       return {
         type: "userChosen",
-        defaultDateRange: { predefined: "last30Days" },
+        defaultDateRange: FACT_TABLE_IMPORT_DEFAULT_DATE_RANGE,
       };
     // Its period holds every member, however long ago it ended.
     case "experimentExposure":

@@ -1,8 +1,10 @@
 import { DELETED_PHASE } from "shared/experiments";
 import type {
   SavedExperimentExposurePopulationStep,
+  ExplorationDateRange,
   FactTablePopulationStep,
   PopulationStep,
+  ProductAnalyticsExploration,
 } from "shared/validators";
 import type {
   ColumnInterface,
@@ -19,6 +21,11 @@ import {
   toFactTableStep,
   toFormValues,
 } from "@/components/Populations/populationUtils";
+import { getPopulationSizeQuery } from "@/components/Populations/populationSizeEstimate";
+
+type ProductAnalyticsExplorationRows = NonNullable<
+  ProductAnalyticsExploration["result"]
+>["rows"];
 
 function column(
   name: string,
@@ -484,5 +491,98 @@ describe("keepSupportedIdTypes", () => {
 
   it("selects nothing when the new choice supports no identifier type", () => {
     expect(keepSupportedIdTypes(["user_id"], [])).toEqual([]);
+  });
+});
+
+describe("getPopulationSizeQuery", () => {
+  const dateRange: ExplorationDateRange = {
+    predefined: "customDateRange",
+    startDate: "2026-09-01",
+    endDate: "2026-09-03",
+  };
+  const count = (numerator: number | null) => [
+    { metricId: "count", numerator, denominator: null },
+  ];
+  const sizeExploration = (rows: ProductAnalyticsExplorationRows) => ({
+    dateStart: "2026-09-01T00:00:00Z",
+    dateEnd: "2026-09-03T12:00:00Z",
+    dateUpdated: new Date("2026-09-04T00:00:00Z"),
+    result: { rows },
+  });
+
+  function sizeQueryOf(populationStep: PopulationStep) {
+    return getPopulationSizeQuery(
+      { datasource: "ds_main", steps: [populationStep] },
+      "user_id",
+      dateRange,
+    );
+  }
+
+  it("counts a Fact Table Population's members once, with no date dimension", () => {
+    const sizeQuery = sizeQueryOf(step("ftb_events"));
+    expect(sizeQuery.config.dimensions).toEqual([]);
+    expect(
+      sizeQuery.readSize(
+        sizeExploration([{ dimensions: [], values: count(12400) }]),
+      ),
+    ).toEqual({
+      type: "estimated",
+      members: 12400,
+      computedAt: new Date("2026-09-04T00:00:00Z"),
+      computedFor: {
+        startDate: new Date("2026-09-01T00:00:00Z"),
+        endDate: new Date("2026-09-03T12:00:00Z"),
+      },
+    });
+  });
+
+  it("reads a Fact Table Population with no members as 0, not as not calculated", () => {
+    expect(
+      sizeQueryOf(step("ftb_events")).readSize(
+        sizeExploration([{ dimensions: [], values: count(null) }]),
+      ),
+    ).toMatchObject({ type: "estimated", members: 0 });
+  });
+
+  it("reads an experiment Population's size from its preview query, adding up the days", () => {
+    const exposed: PopulationStep = {
+      source: { type: "experimentExposure", experimentId: "exp_1" },
+    };
+    const sizeQuery = sizeQueryOf(exposed);
+    expect(sizeQuery.config).toEqual(
+      getPopulationPreviewConfig(
+        { datasource: "ds_main", steps: [exposed] },
+        "user_id",
+        dateRange,
+      ),
+    );
+    expect(
+      sizeQuery.readSize(
+        sizeExploration([
+          { dimensions: ["2026-09-01"], values: count(8) },
+          { dimensions: ["2026-09-03"], values: count(12) },
+        ]),
+      ),
+    ).toMatchObject({
+      type: "estimated",
+      members: 20,
+      computedFor: {
+        startDate: new Date("2026-09-01T00:00:00Z"),
+        endDate: new Date("2026-09-03T12:00:00Z"),
+      },
+    });
+  });
+
+  it("is not calculated for either source type when nothing is cached", () => {
+    for (const populationStep of [
+      step("ftb_events"),
+      {
+        source: { type: "experimentExposure" as const, experimentId: "exp_1" },
+      },
+    ]) {
+      expect(sizeQueryOf(populationStep).readSize(null)).toEqual({
+        type: "notCalculated",
+      });
+    }
   });
 });
