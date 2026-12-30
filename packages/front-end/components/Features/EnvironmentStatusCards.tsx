@@ -760,11 +760,13 @@ function MoreCards({
                 variant="soft"
                 radius="full"
               />
-              <span className={styles.name}>
-                <Text size="sm" color="text-low" truncate>
-                  {cards.map((card) => card.id).join(", ")}
-                </Text>
-              </span>
+              {stacked ? (
+                <span className={styles.name}>
+                  <Text size="sm" color="text-low" truncate>
+                    {cards.map((card) => card.id).join(", ")}
+                  </Text>
+                </span>
+              ) : null}
               <Caret size={14} color="var(--gray-9)" className={styles.caret} />
             </span>
           </button>
@@ -795,6 +797,7 @@ function MoreCards({
 
 const CARD_MIN_WIDTH = 248;
 const CARD_MAX_WIDTH = 350;
+const MORE_WIDTH = 110;
 const STACKED_SLOTS = 4;
 
 export default function EnvironmentStatusCards({
@@ -811,6 +814,7 @@ export default function EnvironmentStatusCards({
   const sliding = useContext(PanelSlidingContext);
   const ref = useRef<HTMLDivElement>(null);
   const [fits, setFits] = useState(1);
+  const [fitsBesideMore, setFitsBesideMore] = useState(1);
   useLayoutEffect(() => {
     const grid = ref.current;
     // Held while the details panel slides, so cards don't regroup each frame.
@@ -823,6 +827,9 @@ export default function EnvironmentStatusCards({
           Math.floor((grid.clientWidth + gap) / (CARD_MIN_WIDTH + gap)),
         ),
       );
+      setFitsBesideMore(
+        Math.floor((grid.clientWidth - MORE_WIDTH) / (CARD_MIN_WIDTH + gap)),
+      );
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -831,9 +838,12 @@ export default function EnvironmentStatusCards({
   }, [sliding]);
   // One row or a full stack, never a part-filled second row.
   const stacked = fits < 3 && cards.length > fits;
-  const slots = stacked ? STACKED_SLOTS : fits;
-  const shown = cards.length > slots ? slots - 1 : cards.length;
-  const drawn = Math.min(cards.length, slots);
+  const hasMore = cards.length > (stacked ? STACKED_SLOTS : fits);
+  const shown = !hasMore
+    ? cards.length
+    : stacked
+      ? STACKED_SLOTS - 1
+      : fitsBesideMore;
   return (
     <div
       ref={ref}
@@ -841,7 +851,7 @@ export default function EnvironmentStatusCards({
       style={{
         gridTemplateColumns: stacked
           ? "minmax(0, 1fr)"
-          : `repeat(${drawn}, minmax(0, ${CARD_MAX_WIDTH}px))`,
+          : `repeat(${shown}, minmax(0, ${CARD_MAX_WIDTH}px))${hasMore ? " max-content" : ""}`,
       }}
     >
       {cards.slice(0, shown).map((card) => (
@@ -853,7 +863,7 @@ export default function EnvironmentStatusCards({
           prerequisiteState={prerequisiteState}
         />
       ))}
-      {shown < cards.length ? (
+      {hasMore ? (
         <MoreCards
           cards={cards.slice(shown)}
           valueType={valueType}
