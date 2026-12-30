@@ -939,7 +939,7 @@ export default function FinishSettingUp({
       {attributeModal && (
         <AttributeModal
           attribute={attributeModal.attribute ?? undefined}
-          defaultHashAttribute
+          identifier
           defaultProjects={dataSource.projects ?? []}
           close={() => {
             setAttributeModal(null);
