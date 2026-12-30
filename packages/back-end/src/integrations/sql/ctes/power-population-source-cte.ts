@@ -159,7 +159,7 @@ function getPopulationRowFilterSQL(
   const violations = getRowFilterViolations(factTable, rowFilters, options);
   if (violations.length) {
     throw new Error(
-      `This population's filters can no longer be applied. ${violations.join(". ")}.`,
+      `This population's filters can no longer be applied. ${violations.join(". ")}. Update the filters, then run the analysis again.`,
     );
   }
   return rowFilters.map((rowFilter, i) => {
@@ -175,7 +175,7 @@ function getPopulationRowFilterSQL(
     });
     if (sql === null) {
       throw new Error(
-        `This population's filters can no longer be applied. Filter ${i + 1} is incomplete.`,
+        `This population's filters can no longer be applied. Filter ${i + 1} is incomplete. Update the filters, then run the analysis again.`,
       );
     }
     return sql;
