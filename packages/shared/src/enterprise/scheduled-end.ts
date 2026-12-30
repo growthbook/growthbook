@@ -6,7 +6,7 @@ import {
   ScheduleStopAfter,
 } from "shared/validators";
 import { ExperimentSnapshotTraffic } from "shared/types/experiment-snapshot";
-import { getAverageExposureOverLastNDays } from "./power";
+import { getExposureOverLastNDays } from "./power";
 
 export const SCHEDULED_END_EXPOSURE_DAYS = 7;
 
@@ -24,7 +24,7 @@ export function getDailyExposure(
   );
   return fullDays < 1
     ? null
-    : getAverageExposureOverLastNDays(traffic, fullDays, now);
+    : getExposureOverLastNDays(traffic, fullDays, now) / fullDays;
 }
 
 export function estimateDaysToUnits({
