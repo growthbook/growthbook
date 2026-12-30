@@ -789,6 +789,7 @@ function MoreCards({
 }
 
 const CARD_MIN_WIDTH = 216;
+const CARD_MAX_WIDTH = 350;
 const STACKED_SLOTS = 4;
 
 export default function EnvironmentStatusCards({
@@ -827,12 +828,15 @@ export default function EnvironmentStatusCards({
   const stacked = fits < 3 && cards.length > fits;
   const slots = stacked ? STACKED_SLOTS : fits;
   const shown = cards.length > slots ? slots - 1 : cards.length;
+  const drawn = Math.min(cards.length, slots);
   return (
     <div
       ref={ref}
       className={styles.grid}
       style={{
-        gridTemplateColumns: `repeat(${stacked ? 1 : fits}, minmax(0, 1fr))`,
+        gridTemplateColumns: stacked
+          ? "minmax(0, 1fr)"
+          : `repeat(${drawn}, minmax(0, ${CARD_MAX_WIDTH}px))`,
       }}
     >
       {cards.slice(0, shown).map((card) => (
