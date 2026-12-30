@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Theme } from "@radix-ui/themes";
 import { QuickEditBlock, QuickEditRow } from "@/components/QuickEdit";
+import { Popover } from "@/ui/Popover";
 
 function click(element: Element, pointerType = "mouse") {
   fireEvent.pointerDown(element);
@@ -11,14 +12,6 @@ function click(element: Element, pointerType = "mouse") {
       pointerType,
     }),
   );
-}
-
-function openPopover() {
-  const popover = document.createElement("div");
-  popover.setAttribute("data-radix-popper-content-wrapper", "");
-  popover.innerHTML = '<div role="dialog" data-state="open"></div>';
-  document.body.append(popover);
-  return popover;
 }
 
 describe("QuickEditBlock", () => {
@@ -88,31 +81,54 @@ describe("QuickEditBlock", () => {
   });
 });
 
-describe("a click that closes a popover", () => {
-  it.each(["block", "row"])("doesn't open a %s's editor", (kind) => {
-    const onEdit = vi.fn();
-    render(
-      <Theme>
-        {kind === "block" ? (
-          <QuickEditBlock label="Edit" onEdit={onEdit}>
-            {() => <span>Target</span>}
-          </QuickEditBlock>
-        ) : (
-          <QuickEditRow label="Edit" onEdit={onEdit}>
-            <span>Value</span>
-          </QuickEditRow>
-        )}
-      </Theme>,
-    );
-    const target =
-      kind === "block"
-        ? screen.getByText("Target")
-        : screen.getByRole("button");
-    const popover = openPopover();
-    click(target);
-    expect(onEdit).not.toHaveBeenCalled();
-    popover.remove();
-    click(target);
-    expect(onEdit).toHaveBeenCalledTimes(1);
-  });
+describe("a click while a popover is open", () => {
+  it.each([
+    { popover: "clicked open", kind: "block", props: {}, times: 0 },
+    { popover: "clicked open", kind: "row", props: {}, times: 0 },
+    {
+      popover: "opened on hover",
+      kind: "block",
+      props: { openOnHover: true },
+      times: 1,
+    },
+    {
+      popover: "never dismissed",
+      kind: "block",
+      props: { disableDismiss: true },
+      times: 1,
+    },
+  ])(
+    "with one $popover, opens a $kind's editor $times times",
+    async ({ kind, props, times }) => {
+      const onEdit = vi.fn();
+      render(
+        <Theme>
+          <Popover
+            trigger={<span>Trigger</span>}
+            content="Content"
+            {...props}
+          />
+          {kind === "block" ? (
+            <QuickEditBlock label="Edit" onEdit={onEdit}>
+              {() => <span>Target</span>}
+            </QuickEditBlock>
+          ) : (
+            <QuickEditRow label="Edit" onEdit={onEdit}>
+              <span>Value</span>
+            </QuickEditRow>
+          )}
+        </Theme>,
+      );
+      const target =
+        kind === "block"
+          ? screen.getByText("Target")
+          : screen.getByRole("button", { name: "Edit" });
+      const trigger = screen.getByText("Trigger");
+      if ("openOnHover" in props) fireEvent.mouseEnter(trigger);
+      else fireEvent.click(trigger);
+      await screen.findByRole("dialog");
+      click(target);
+      expect(onEdit).toHaveBeenCalledTimes(times);
+    },
+  );
 });

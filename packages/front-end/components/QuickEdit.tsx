@@ -25,7 +25,7 @@ export const editsOnClick = styles.clickFrame;
 const OPEN_POPOVERS = ["dialog", "menu", "listbox"]
   .map(
     (role) =>
-      `[data-radix-popper-content-wrapper] [role="${role}"][data-state="open"]`,
+      `[data-radix-popper-content-wrapper] [role="${role}"][data-state="open"]:not([data-passive])`,
   )
   .join(", ");
 
@@ -46,7 +46,7 @@ export function QuickEditRow({
 }: {
   label: string;
   onEdit?: (() => void) | null;
-  /** Shown on the row instead of opening the editor. */
+  /** Shown on the button; the row isn't clickable. */
   blockedReason?: string | null;
   align?: "start" | "center";
   children: ReactNode;
@@ -177,8 +177,6 @@ export default function QuickEditButton({
       <Tooltip
         content={blockedReason ?? label}
         enabled={!!blockedReason || labelTooltip}
-        // Why it can't be clicked shows wherever its row is pointed at.
-        confineToTrigger={!blockedReason}
       >
         <IconButton
           type="button"
