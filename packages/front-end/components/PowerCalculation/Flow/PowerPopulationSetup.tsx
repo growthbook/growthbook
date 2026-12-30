@@ -4,9 +4,7 @@ import { Box, Flex, Grid } from "@radix-ui/themes";
 import { useGrowthBook } from "@growthbook/growthbook-react";
 import {
   expandMetricGroups,
-  isFactMetric,
-  isFactMetricJoinable,
-  isMetricJoinable,
+  getUnjoinableMetricNames,
   quantileMetricType,
 } from "shared/experiments";
 import { POWER_CALCULATION_LOOKBACK_WEEKS } from "shared/power";
@@ -15,6 +13,7 @@ import {
   findExperimentExposureQuery,
   getExposureQueryIdentifierTypes,
   isProjectListValidForProject,
+  pluralize,
   resolveAnalysisIdentifierType,
 } from "shared/util";
 import type { AppFeatures } from "shared/types/app-features";
@@ -98,7 +97,11 @@ export default function PowerPopulationSetup({
           });
           return {
             population: p,
-            problem: resolved.ok ? null : resolved.violations[0],
+            problem: resolved.ok
+              ? null
+              : resolved.unsupported === "threshold"
+                ? "has a threshold"
+                : "not supported",
           };
         }),
     [populations, experiment.datasource, experiment.project],
@@ -224,24 +227,16 @@ export default function PowerPopulationSetup({
         .filter((m) => !!m),
     [experiment.goalMetrics, metricGroups, getExperimentMetricById],
   );
-  const unjoinableMetrics = userIdType
-    ? goalMetrics.filter(
-        (m) =>
-          quantileMetricType(m) === "" &&
-          !(isFactMetric(m)
-            ? isFactMetricJoinable(
-                m,
-                userIdType,
-                getFactTableById,
-                datasource?.settings,
-              )
-            : isMetricJoinable(
-                m.userIdTypes ?? [],
-                userIdType,
-                datasource?.settings,
-              )),
-      )
-    : [];
+  const unjoinableMetrics = getUnjoinableMetricNames({
+    metricIds: goalMetrics
+      .filter((m) => quantileMetricType(m) === "")
+      .map((m) => m.id),
+    identifierType: userIdType,
+    datasourceSettings: datasource?.settings,
+    metricGroups: [],
+    getMetricById: getExperimentMetricById,
+    getFactTableById,
+  });
 
   return (
     <>
@@ -295,9 +290,7 @@ export default function PowerPopulationSetup({
               >
                 {populationOptions.map(({ population: p, problem }) => (
                   <SelectItem key={p.id} value={p.id} disabled={!!problem}>
-                    {problem
-                      ? `${p.name} (${problem.includes("threshold") ? "has a threshold" : "not supported"})`
-                      : p.name}
+                    {problem ? `${p.name} (${problem})` : p.name}
                   </SelectItem>
                 ))}
               </Select>
@@ -386,9 +379,9 @@ export default function PowerPopulationSetup({
             </Select>
             {unjoinableMetrics.length ? (
               <HelperText status="error">
-                {unjoinableMetrics.map((m) => m.name).join(", ")} cannot be
-                measured per {userIdType}. Choose another identifier type, or
-                add an identifier join for it to the Data Source.
+                {unjoinableMetrics.join(", ")} cannot be measured per{" "}
+                {userIdType}. Choose another identifier type, or add an
+                identifier join for it to the Data Source.
               </HelperText>
             ) : identifierDiffers ? (
               <HelperText status="warning">
@@ -461,9 +454,8 @@ export default function PowerPopulationSetup({
         <Box>
           {unsavedCount ? (
             <Text size="sm" color="text-mid">
-              Saves {unsavedCount} unsaved{" "}
-              {unsavedCount === 1 ? "change" : "changes"} to the experiment,
-              then runs the analysis.
+              Saves {pluralize(unsavedCount, "unsaved change")} to the
+              experiment, then runs the analysis.
             </Text>
           ) : null}
         </Box>

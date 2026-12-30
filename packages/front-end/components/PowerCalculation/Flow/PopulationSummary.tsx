@@ -4,7 +4,7 @@ import { getEffectivePowerInputs } from "shared/power";
 import { PowerCalculationWithRun } from "shared/types/power-calculation";
 import Badge from "@/ui/Badge";
 import {
-  BadgeWithTooltip,
+  FocusableTooltip,
   LabelValueBadge,
   MeasuredOnBadge,
   PopulationSourceBadge,
@@ -28,11 +28,11 @@ export default function PopulationSummary({
       <Flex align="center" gap="2" wrap="wrap">
         <PopulationSourceBadge calc={calc} />
         {calc.overrides.usersPerWeek !== undefined && calc.measured ? (
-          <BadgeWithTooltip
+          <FocusableTooltip
             content={`Measured ${formatInteger(calc.measured.usersPerWeek)}`}
           >
             <LabelValueBadge label="Units/week" value={unitsPerWeek} />
-          </BadgeWithTooltip>
+          </FocusableTooltip>
         ) : (
           <LabelValueBadge label="Units/week" value={unitsPerWeek} />
         )}

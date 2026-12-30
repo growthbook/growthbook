@@ -14,8 +14,8 @@ import {
 import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
-import Tooltip from "@/ui/Tooltip";
 import OutOfSyncPopover from "./OutOfSyncPopover";
+import { FocusableTooltip } from "./PopulationBadges";
 import PowerAnalysisDrawer from "./PowerAnalysisDrawer";
 import { MAX_POWER_DAYS } from "./powerFlowUtils";
 import { PowerEntry } from "./usePowerAnalysisEntry";
@@ -146,13 +146,13 @@ export default function PowerEntryRow({ entry }: { entry: PowerEntry }) {
             {running ? (
               "Calculating power…"
             ) : calc.status === "error" ? (
-              <Tooltip content={calc.error || "The queries failed."}>
-                <span tabIndex={0}>Power analysis failed</span>
-              </Tooltip>
+              <FocusableTooltip content={calc.error || "The queries failed."}>
+                Power analysis failed
+              </FocusableTooltip>
             ) : resultError ? (
-              <Tooltip content={resultError}>
-                <span tabIndex={0}>Power could not be calculated</span>
-              </Tooltip>
+              <FocusableTooltip content={resultError}>
+                Power could not be calculated
+              </FocusableTooltip>
             ) : days !== null ? (
               <>
                 Estimated{" "}

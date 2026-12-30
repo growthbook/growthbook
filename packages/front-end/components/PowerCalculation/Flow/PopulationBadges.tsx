@@ -1,6 +1,7 @@
 import { ReactNode } from "react";
 import { Flex } from "@radix-ui/themes";
 import { POWER_CALCULATION_LOOKBACK_WEEKS } from "shared/power";
+import { pluralize } from "shared/util";
 import { PowerCalculationInterface } from "shared/types/power-calculation";
 import Badge from "@/ui/Badge";
 import Text from "@/ui/Text";
@@ -31,7 +32,7 @@ export function LabelValueBadge({
 }
 
 // The tooltip hands hover and focus to its child, and a badge is not a tab stop.
-export function BadgeWithTooltip({
+export function FocusableTooltip({
   content,
   children,
 }: {
@@ -40,7 +41,7 @@ export function BadgeWithTooltip({
 }) {
   return (
     <Tooltip content={content}>
-      <span tabIndex={0} className={styles.badgeTrigger}>
+      <span tabIndex={0} className={styles.tooltipTrigger}>
         {children}
       </span>
     </Tooltip>
@@ -57,7 +58,7 @@ export function PopulationSourceBadge({
     calc.datasourceId,
   );
   return (
-    <BadgeWithTooltip content={description}>
+    <FocusableTooltip content={description}>
       <LabelValueBadge
         label="Source"
         value={
@@ -66,13 +67,13 @@ export function PopulationSourceBadge({
             {filterCount ? (
               <Text color="text-low" weight="regular">
                 {" "}
-                {filterCount} {filterCount === 1 ? "filter" : "filters"}
+                {pluralize(filterCount, "filter")}
               </Text>
             ) : null}
           </>
         }
       />
-    </BadgeWithTooltip>
+    </FocusableTooltip>
   );
 }
 

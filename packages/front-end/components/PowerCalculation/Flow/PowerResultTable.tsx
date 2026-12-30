@@ -15,14 +15,16 @@ import Table, {
 } from "@/ui/Table";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
-import Tooltip from "@/ui/Tooltip";
 import TruncatedText from "@/ui/TruncatedText";
 import Frame from "@/ui/Frame";
-import PowerOverTimeChart, { getMetricColor } from "./PowerOverTimeChart";
+import { FocusableTooltip } from "./PopulationBadges";
+import PowerOverTimeChart, {
+  getMetricColor,
+  getWeekValue,
+  ResultMode,
+} from "./PowerOverTimeChart";
 import { formatCompact, formatPercent, weeksToDays } from "./powerFlowUtils";
 import styles from "./PowerFlow.module.scss";
-
-type Mode = "power" | "mde";
 
 const HIGHLIGHT = "var(--violet-a3)";
 
@@ -33,7 +35,7 @@ export default function PowerResultTable({
   metrics: PowerCalculationInterface["metrics"];
   results: PowerCalculationSuccessResults;
 }) {
-  const [mode, setMode] = useState<Mode>("power");
+  const [mode, setMode] = useState<ResultMode>("power");
   const target = formatPercent(POWER_CALCULATION_TARGET_POWER);
   const allPoweredWeek = results.weekThreshold;
 
@@ -95,18 +97,16 @@ export default function PowerResultTable({
                       allPoweredWeek === i + 1 ? HIGHLIGHT : undefined,
                   }}
                 >
-                  <Tooltip
+                  <FocusableTooltip
                     content={`Day ${weeksToDays(i + 1)}: ${week.users.toLocaleString()} units`}
                   >
-                    <span tabIndex={0} className={styles.badgeTrigger}>
-                      <Flex direction="column" align="end">
-                        <Box>{weeksToDays(i + 1)}</Box>
-                        <Text size="sm" color="text-low" weight="regular">
-                          {formatCompact(week.users)}
-                        </Text>
-                      </Flex>
-                    </span>
-                  </Tooltip>
+                    <Flex direction="column" align="end">
+                      <Box>{weeksToDays(i + 1)}</Box>
+                      <Text size="sm" color="text-low" weight="regular">
+                        {formatCompact(week.users)}
+                      </Text>
+                    </Flex>
+                  </FocusableTooltip>
                 </TableColumnHeader>
               ))}
             </TableRow>
@@ -130,9 +130,7 @@ export default function PowerResultTable({
                     </Flex>
                   </TableCell>
                   {results.weeks.map((week, i) => {
-                    const cell = week.metrics[id];
-                    const value =
-                      mode === "power" ? cell?.power : cell?.effectSize;
+                    const value = getWeekValue(week, id, mode);
                     const isFirstPowered = firstPowered === i + 1;
                     return (
                       <TableCell
@@ -147,9 +145,7 @@ export default function PowerResultTable({
                           weight={isFirstPowered ? "semibold" : "regular"}
                           color={isFirstPowered ? "text-high" : "text-mid"}
                         >
-                          {typeof value === "number" && Number.isFinite(value)
-                            ? formatPercent(value)
-                            : "–"}
+                          {value === null ? "–" : formatPercent(value)}
                         </Text>
                       </TableCell>
                     );

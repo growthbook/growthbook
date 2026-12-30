@@ -11,6 +11,7 @@ import TextField from "@/ui/TextField";
 import TruncatedText from "@/ui/TruncatedText";
 import VariationLabel from "@/ui/VariationLabel";
 import Frame from "@/ui/Frame";
+import { ResetAllLink } from "./FlowLinks";
 import { parseNumberInput, RailDraft, toPercentInput } from "./powerFlowUtils";
 import styles from "./PowerFlow.module.scss";
 
@@ -33,7 +34,7 @@ function Row({ label, children }: { label: ReactNode; children: ReactNode }) {
 }
 
 function PercentField({
-  label,
+  ariaLabel,
   value,
   onChange,
   onBlur,
@@ -41,8 +42,7 @@ function PercentField({
   invalid = false,
   max,
 }: {
-  // Names the field for assistive tech; the visible name is the Row's.
-  label: string;
+  ariaLabel: string;
   value: string;
   onChange: (value: string) => void;
   onBlur: () => void;
@@ -53,7 +53,7 @@ function PercentField({
   return (
     <Box width={FIELD_WIDTH}>
       <TextField
-        aria-label={label}
+        aria-label={ariaLabel}
         type="number"
         min={0}
         max={max}
@@ -114,15 +114,7 @@ export default function PowerSettingsRail({
           }
           help="Changing these recalculates the result right away. Nothing here queries your warehouse or changes the experiment."
         />
-        {disabled ? null : resetAll ? (
-          <Link size="sm" onClick={resetAll}>
-            Reset all
-          </Link>
-        ) : (
-          <Text size="sm" color="text-disabled">
-            Reset all
-          </Text>
-        )}
+        {disabled ? null : <ResetAllLink onClick={resetAll} />}
       </Flex>
 
       <Frame p="4" mb="0">
@@ -136,7 +128,7 @@ export default function PowerSettingsRail({
               label={<TruncatedText text={metric.name} color="text-high" />}
             >
               <PercentField
-                label={`Expected effect size for ${metric.name}`}
+                ariaLabel={`Expected effect size for ${metric.name}`}
                 value={
                   draft.effectSizes[id] ?? toPercentInput(metric.effectSize)
                 }
@@ -184,7 +176,7 @@ export default function PowerSettingsRail({
               />
             </Box>
             <PercentField
-              label="Traffic included"
+              ariaLabel="Traffic included"
               value={draft.coverage}
               disabled={disabled}
               invalid={!!coverageError}
@@ -232,7 +224,7 @@ export default function PowerSettingsRail({
                   </IconButton>
                 ) : null}
                 <PercentField
-                  label={`Traffic to ${name}`}
+                  ariaLabel={`Traffic to ${name}`}
                   value={weight}
                   disabled={disabled}
                   invalid={invalidWeights.includes(i)}

@@ -15,6 +15,18 @@ import { formatPercent, weeksToDays } from "./powerFlowUtils";
 export const getMetricColor = (index: number) =>
   CHART_COLORS[index % CHART_COLORS.length];
 
+export type ResultMode = "power" | "mde";
+
+export function getWeekValue(
+  week: PowerCalculationSuccessResults["weeks"][number],
+  metricId: string,
+  mode: ResultMode,
+): number | null {
+  const metric = week.metrics[metricId];
+  const value = mode === "power" ? metric?.power : metric?.effectSize;
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
 export default function PowerOverTimeChart({
   metrics,
   results,
@@ -22,7 +34,7 @@ export default function PowerOverTimeChart({
 }: {
   metrics: PowerCalculationInterface["metrics"];
   results: PowerCalculationSuccessResults;
-  mode: "power" | "mde";
+  mode: ResultMode;
 }) {
   const { theme } = useAppearanceUITheme();
   const { textColor, tooltipBackgroundColor } = getChartThemeColors(theme);
@@ -43,13 +55,7 @@ export default function PowerOverTimeChart({
     symbolSize: 5,
     lineStyle: { width: 1.5 },
     itemStyle: { color: getMetricColor(index) },
-    data: results.weeks.map((week) => {
-      const value =
-        mode === "power"
-          ? week.metrics[id]?.power
-          : week.metrics[id]?.effectSize;
-      return typeof value === "number" && Number.isFinite(value) ? value : null;
-    }),
+    data: results.weeks.map((week) => getWeekValue(week, id, mode)),
   }));
 
   const dayMark =
