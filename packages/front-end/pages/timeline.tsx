@@ -2,15 +2,14 @@ import React, { useCallback, useState, useEffect } from "react";
 import { useRouter } from "next/router";
 import { useSearchParams } from "next/navigation";
 import { getValidDate } from "shared/dates";
-import { Box, Flex, Heading } from "@radix-ui/themes";
+import { Box } from "@radix-ui/themes";
 import { ComputedExperimentInterface } from "shared/types/experiment";
+import ListPageTitle from "@/components/Layout/ListPageTitle";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import { useDefinitions } from "@/services/DefinitionsContext";
-import Field from "@/components/Forms/Field";
 import { useExperiments } from "@/hooks/useExperiments";
 import ExperimentTimeline from "@/enterprise/components/Insights/ExperimentTimeline";
-import ExperimentSearchFilters from "@/components/Search/ExperimentSearchFilters";
-import DatePicker from "@/components/DatePicker";
+import ExperimentRangeFilters from "@/components/Search/ExperimentRangeFilters";
 import EmptyState from "@/components/EmptyState";
 import { useExperimentSearch, experimentDate } from "@/services/experiments";
 import LinkButton from "@/ui/LinkButton";
@@ -83,9 +82,9 @@ const ExperimentTimelinePage = (): React.ReactElement => {
     <>
       <div className="contents experiments container-fluid pagecontents">
         <div className="mb-3">
-          <Heading size="7" style={{ fontWeight: 500 }} mb="4">
+          <ListPageTitle size="2xl" weight="medium" mb="4">
             Experiment Timeline
-          </Heading>
+          </ListPageTitle>
 
           {allExperiments.length === 0 ? (
             <EmptyState
@@ -98,63 +97,19 @@ const ExperimentTimelinePage = (): React.ReactElement => {
             />
           ) : (
             <>
-              <Flex align="center" gap="2" className="mb-3" justify="between">
-                <Box flexBasis="60%" flexShrink="1" flexGrow="0">
-                  <Field
-                    size="legacy"
-                    placeholder="Search..."
-                    type="search"
-                    {...searchInputProps}
-                  />
-                </Box>
-                <Box>
-                  <Flex
-                    align="center"
-                    gap="4"
-                    justify="end"
-                    flexBasis="100%"
-                    style={{
-                      fontSize: "0.8rem",
-                    }}
-                  >
-                    <Flex align="center">
-                      <label className="mb-0 mr-2">From</label>
-                      <DatePicker
-                        date={startDate}
-                        setDate={(sd) => {
-                          if (sd) {
-                            setStartDate(sd);
-                          }
-                        }}
-                        scheduleEndDate={endDate}
-                        precision="date"
-                        containerClassName=""
-                      />
-                    </Flex>
-                    <Flex align="center">
-                      <label className="mb-0 mr-2">To</label>
-                      <DatePicker
-                        date={endDate}
-                        setDate={(ed) => {
-                          if (ed) setEndDate(ed);
-                        }}
-                        scheduleStartDate={startDate}
-                        precision="date"
-                        containerClassName=""
-                      />
-                    </Flex>
-                  </Flex>
-                </Box>
-              </Flex>
-              <Box p="2">
-                <ExperimentSearchFilters
-                  experiments={allExperiments}
-                  syntaxFilters={syntaxFilters}
-                  searchInputProps={searchInputProps}
-                  setSearchValue={setSearchValue}
-                  allowDrafts={false}
-                />
-              </Box>
+              <ExperimentRangeFilters
+                experiments={allExperiments}
+                syntaxFilters={syntaxFilters}
+                searchInputProps={searchInputProps}
+                setSearchValue={setSearchValue}
+                allowDrafts={false}
+                range={{
+                  startDate,
+                  endDate,
+                  setStartDate: (sd) => sd && setStartDate(sd),
+                  setEndDate: (ed) => ed && setEndDate(ed),
+                }}
+              />
               <Box pt="5">
                 <ExperimentTimeline
                   experiments={items}

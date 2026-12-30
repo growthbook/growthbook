@@ -21,7 +21,7 @@ import styles from "@/components/Metrics/DateGraph.module.scss";
 import { formatPercent } from "@/services/metrics";
 import EmptyState from "@/components/EmptyState";
 
-const margin = { top: 20, right: 20, bottom: 50, left: 250 }; // Increased left margin for experiment names
+const MARGIN = { top: 20, right: 20, bottom: 50, left: 250 };
 
 const getPhaseColor = (
   experiment: ExperimentInterfaceStringDates,
@@ -81,6 +81,8 @@ const ExperimentTimeline: React.FC<{
   }, [endDate, experiments, startDate]);
   const [width, setWidth] = useState(800); // Default width
   const rowHeight = 30;
+  // The names give way to the bars when there's little room for both.
+  const margin = { ...MARGIN, left: Math.min(MARGIN.left, width * 0.38) };
   const height =
     margin.top + margin.bottom + filteredExperiments.length * rowHeight;
 
@@ -201,6 +203,7 @@ const ExperimentTimeline: React.FC<{
                   left: 0,
                   right: 0,
                   top: (yScale(experiment.name) ?? 0) - margin.top,
+                  overflow: "hidden",
                   textOverflow: "ellipsis",
                   whiteSpace: "nowrap",
                   fontWeight: 500,

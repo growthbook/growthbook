@@ -3,7 +3,7 @@ import { PresentationInterface } from "shared/types/presentation";
 import { date } from "shared/dates";
 import { Box, Flex } from "@radix-ui/themes";
 import { PiPlayFill } from "react-icons/pi";
-import Heading from "@/ui/Heading";
+import ListPageTitle from "@/components/Layout/ListPageTitle";
 import useApi from "@/hooks/useApi";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import ShareModal from "@/components/Share/ShareModal";
@@ -102,16 +102,20 @@ const PresentationPage = (): React.ReactElement => {
   return (
     <>
       <Box className="container-fluid pagecontents">
-        <Flex justify="between" align="start" gap="3" mt="3" mb="4">
-          <Heading as="h1" size="lg">
-            Presentations
-          </Heading>
-          {canCreatePresentation && (
-            <Button onClick={() => setOpenNewPresentationModal(true)}>
-              New Presentation
-            </Button>
-          )}
-        </Flex>
+        <ListPageTitle
+          size="lg"
+          mt="3"
+          mb="4"
+          actions={
+            canCreatePresentation && (
+              <Button onClick={() => setOpenNewPresentationModal(true)}>
+                New Presentation
+              </Button>
+            )
+          }
+        >
+          Presentations
+        </ListPageTitle>
         <Table
           variant="list"
           stickyHeader

@@ -42,6 +42,7 @@ import {
   logConfigUpdatedEvent,
   logConfigDeletedEvent,
 } from "back-end/src/services/configEvents";
+import { watchCreatedItem } from "back-end/src/services/watching";
 import { MakeModelClass } from "./BaseModel";
 
 const BaseClass = MakeModelClass({
@@ -384,6 +385,7 @@ export class ConfigModel extends BaseClass {
         );
       },
     );
+    await watchCreatedItem(this.context, { type: "config", id: doc.id });
     await logConfigCreatedEvent(this.context, this.toApiInterface(doc));
   }
 

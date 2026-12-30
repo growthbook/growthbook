@@ -30,7 +30,8 @@ import {
   getReviewSetting,
 } from "shared/util";
 import { isActiveDraftStatus } from "shared/validators";
-import { Box, Flex } from "@radix-ui/themes";
+import { Box } from "@radix-ui/themes";
+import WatchMenu from "@/components/Notifications/WatchMenu";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -39,7 +40,9 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useEnvironments } from "@/services/features";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import PageHead from "@/components/Layout/PageHead";
-import ValueDisplay from "@/components/Features/ValueDisplay";
+import ConstantValueDisplay, {
+  ConstantEnvironmentValues,
+} from "@/components/Constants/ConstantValueDisplay";
 import Text from "@/ui/Text";
 import Badge from "@/ui/Badge";
 import ArchiveStateCallout from "@/components/Revision/ArchiveStateCallout";
@@ -56,6 +59,8 @@ import {
 } from "@/ui/DropdownMenu";
 import RevisionDropdown from "@/components/Revision/RevisionDropdown";
 import ReviewAndPublishTab from "@/components/Revision/ReviewAndPublishTab";
+import GenericReviewTab from "@/components/ReviewRequests/GenericReviewTab";
+import { useNotificationCenter } from "@/components/Notifications/useNotificationCenter";
 import RevisionStatusBar, {
   hasRevisionStatus,
 } from "@/components/Revision/RevisionStatusBar";
@@ -74,7 +79,7 @@ import {
   DetailsPageMenu,
   DetailsPageTabs,
   DetailsPageTitleBar,
-  ReviewTabCount,
+  ReviewTabDot,
 } from "@/components/Layout/DetailsPageHeader";
 import { useTabsBottom } from "@/components/Layout/pageTopOffset";
 import AuditHistoryExplorerModal from "@/components/AuditHistoryExplorer/AuditHistoryExplorerModal";
@@ -96,35 +101,6 @@ import ConstantRevertModal from "@/components/Constants/ConstantRevertModal";
 import ConstantDetailsPanel from "@/components/Constants/ConstantDetailsPanel";
 import { useConstantReferences } from "@/hooks/useConstantReferences";
 import { ConstantRevisionContext } from "@/components/Constants/useConstantDraftTarget";
-
-// Renders a constant value with the same formatter as feature flag values
-// (JSON syntax highlighting, overflow-truncated with copy + fullscreen). Shows
-// "(empty)" for an empty value so an intentional empty reads as such rather than
-// looking like a render bug.
-function ConstantValueDisplay({
-  value,
-  type,
-}: {
-  value: string | undefined;
-  type: ConstantInterface["type"];
-}) {
-  if (!value) {
-    return (
-      <Text color="text-low">
-        <em>(empty)</em>
-      </Text>
-    );
-  }
-  return (
-    <ValueDisplay
-      value={value}
-      type={type === "string" ? "string" : "json"}
-      full
-      showFullscreenButton
-      fullscreenHeader="Constant Value"
-    />
-  );
-}
 
 const constantTabs = ["overview", "review"] as const;
 type ConstantTab = (typeof constantTabs)[number];
@@ -214,6 +190,9 @@ export default function ConstantDetailPage(): React.ReactElement {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
+  // Behind the notification center flag, the tab is the revision's review.
+  const reviewsEnabled = useNotificationCenter();
+
   const details = useDetailsPanel({
     openKey: `constant-details-panel-open__${constantKey}`,
     widthKey: "constant-details-panel-width",
@@ -228,6 +207,12 @@ export default function ConstantDetailPage(): React.ReactElement {
     [allRevisions],
   );
   const panelRevision = selectedRevision ?? liveRevision;
+  // The synthetic first revision has no review to show.
+  const hostsReview =
+    reviewsEnabled &&
+    tab === "review" &&
+    !!panelRevision &&
+    panelRevision.id !== "__initial__";
 
   // The environments the pending change actually touches. A base-value change
   // carries no footprint, but a per-environment override does — calling this
@@ -579,9 +564,15 @@ export default function ConstantDetailPage(): React.ReactElement {
         badges={
           constant.archived ? <Badge label="Archived" color="gray" /> : null
         }
-        // A draft's way to review is on the status bar under the tabs.
-        actions={isDraft ? null : newDraft}
-        menu={menu}
+        // A draft's way to review is on the status bar under the tabs;
+        // other tabs aren't about a revision.
+        actions={tab === "overview" && !isDraft ? newDraft : null}
+        menu={
+          <>
+            <WatchMenu type="constant" id={constant.id} />
+            {menu}
+          </>
+        }
       >
         <ArchiveStateCallout
           noun="Constant"
@@ -598,9 +589,12 @@ export default function ConstantDetailPage(): React.ReactElement {
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="review">
               Review &amp; Publish
-              <ReviewTabCount statuses={allRevisions.map((r) => r.status)} />
+              <ReviewTabDot status={selectedRevision?.status ?? null} />
             </TabsTrigger>
           </>
+        }
+        onCompareRevisions={
+          allRevisions.length >= 2 ? () => setCompareOpen(true) : null
         }
         revisionPicker={
           <Tooltip content={EDITS_BLOCKED_REASON} enabled={renaming}>
@@ -617,8 +611,8 @@ export default function ConstantDetailPage(): React.ReactElement {
             </div>
           </Tooltip>
         }
-        detailsOpen={details.open}
-        setDetailsOpen={details.toggle}
+        detailsOpen={hostsReview || details.open}
+        setDetailsOpen={hostsReview ? null : details.toggle}
         statusBar={
           showsStatusBar ? (
             <div ref={setStatusBarEl}>
@@ -645,42 +639,59 @@ export default function ConstantDetailPage(): React.ReactElement {
         details={details}
         stickyTop={stickyTop}
         panel={
-          <ConstantDetailsPanel
-            constant={displayedConstant}
-            onEditInfo={
-              canEditNow ? (focus) => setEditInfoOpen(focus ?? "info") : null
-            }
-            editInfoBlockedReason={editLockReason}
-            references={{
-              rows: constantReferenceSections(references ?? {}),
-              loading: referencesLoading,
-              error: !!referencesError,
-            }}
-            revision={panelRevision}
-            allRevisions={allRevisions}
-            isLive={!selectedRevision}
-            requiresApproval={approvalRequired}
-            canEditRevision={canDraft}
-            onRenameRevision={async (title) => {
-              if (!selectedRevision) return;
-              await apiCall(`/revision/${selectedRevision.id}/title`, {
-                method: "PATCH",
-                body: JSON.stringify({ title }),
-              });
-              await mutateRevisions();
-            }}
-            onDescribeRevision={async (description) => {
-              if (!selectedRevision) return;
-              await apiCall(`/revision/${selectedRevision.id}/description`, {
-                method: "PATCH",
-                body: JSON.stringify({ description }),
-              });
-              await mutateRevisions();
-            }}
-          />
+          hostsReview ? null : (
+            <ConstantDetailsPanel
+              constant={displayedConstant}
+              onEditInfo={
+                canEditNow ? (focus) => setEditInfoOpen(focus ?? "info") : null
+              }
+              editInfoBlockedReason={editLockReason}
+              references={{
+                rows: constantReferenceSections(references ?? {}),
+                loading: referencesLoading,
+                error: !!referencesError,
+              }}
+              revision={panelRevision}
+              allRevisions={allRevisions}
+              isLive={!selectedRevision}
+              requiresApproval={approvalRequired}
+              canEditRevision={canDraft}
+              onRenameRevision={async (title) => {
+                if (!selectedRevision) return;
+                await apiCall(`/revision/${selectedRevision.id}/title`, {
+                  method: "PATCH",
+                  body: JSON.stringify({ title }),
+                });
+                await mutateRevisions();
+              }}
+              onDescribeRevision={async (description) => {
+                if (!selectedRevision) return;
+                await apiCall(`/revision/${selectedRevision.id}/description`, {
+                  method: "PATCH",
+                  body: JSON.stringify({ description }),
+                });
+                await mutateRevisions();
+              }}
+            />
+          )
         }
       >
         <div className="details-column">
+          {/* Not in the tab's container, so it sits where the Feature Flag
+              page's does. */}
+          {hostsReview && panelRevision && (
+            <GenericReviewTab
+              revision={panelRevision}
+              allRevisions={allRevisions}
+              canRevert={canRevertEntity || canDraft}
+              onRevert={(rev) => {
+                setRevisionToRevert(rev);
+                setConfirmRevert(true);
+              }}
+              onChange={() => Promise.all([mutateRevisions(), mutate()])}
+              stickyTop={stickyTop}
+            />
+          )}
           <Box className="contents container-fluid pagecontents">
             {tab === "overview" && (
               <SectionFrame
@@ -711,31 +722,16 @@ export default function ConstantDetailPage(): React.ReactElement {
                     <Text as="div" weight="semibold" mt="5" mb="3">
                       Environment overrides
                     </Text>
-                    <Flex direction="column" gap="4">
-                      {environmentValues.map(([env, value]) => (
-                        <Box key={env}>
-                          <Text
-                            as="div"
-                            size="sm"
-                            weight="medium"
-                            color="text-mid"
-                            mb="1"
-                          >
-                            {env}
-                          </Text>
-                          <ConstantValueDisplay
-                            value={value}
-                            type={displayedConstant.type}
-                          />
-                        </Box>
-                      ))}
-                    </Flex>
+                    <ConstantEnvironmentValues
+                      values={environmentValues}
+                      type={displayedConstant.type}
+                    />
                   </>
                 )}
               </SectionFrame>
             )}
 
-            {tab === "review" && (
+            {tab === "review" && !hostsReview && (
               <ReviewAndPublishTab<ConstantInterface>
                 revision={panelRevision}
                 allRevisions={allRevisions}

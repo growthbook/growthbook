@@ -13,3 +13,15 @@ export function stripLeadingUtf8ByteOrderMark(text: string): string {
     ? text.slice(UTF8_BYTE_ORDER_MARK.length)
     : text;
 }
+
+// Every word of `search`, in any order, somewhere in `texts`.
+export function matchesWords(
+  search: string,
+  texts: (string | null | undefined)[],
+): boolean {
+  const haystack = texts.filter(Boolean).join("\n").toLowerCase();
+  return search
+    .toLowerCase()
+    .split(/\s+/)
+    .every((word) => haystack.includes(word));
+}

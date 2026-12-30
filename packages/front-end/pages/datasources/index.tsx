@@ -1,6 +1,7 @@
 import { FC } from "react";
 import { isProjectListValidForProject } from "shared/util";
 import { useRouter } from "next/router";
+import ListPageTitle from "@/components/Layout/ListPageTitle";
 import DataSources from "@/components/Settings/DataSources";
 import { useDemoDataSourceProject } from "@/hooks/useDemoDataSourceProject";
 import Tooltip from "@/components/Tooltip/Tooltip";
@@ -36,28 +37,35 @@ const DataSourcesPage: FC = () => {
 
   return (
     <div className="container-fluid pagecontents">
-      <div className="d-flex align-items-center mb-3">
-        <h1>Data Sources</h1>
-        <div className="ml-auto" />
-        {!hasFileConfig() && (
-          <Tooltip
-            body="You don't have permission to add data sources in this project."
-            shouldDisplay={
-              !permissionsUtil.canViewCreateDataSourceModal(project, projects)
-            }
-          >
-            <Button
-              disabled={
+      <ListPageTitle
+        size="xl"
+        mb="3"
+        actions={
+          !hasFileConfig() && (
+            <Tooltip
+              body="You don't have permission to add data sources in this project."
+              shouldDisplay={
                 !permissionsUtil.canViewCreateDataSourceModal(project, projects)
               }
-              onClick={() => router.push("/datasources/new")}
-              ml="2"
             >
-              Add Data Source
-            </Button>
-          </Tooltip>
-        )}
-      </div>
+              <Button
+                disabled={
+                  !permissionsUtil.canViewCreateDataSourceModal(
+                    project,
+                    projects,
+                  )
+                }
+                onClick={() => router.push("/datasources/new")}
+                ml="2"
+              >
+                Add Data Source
+              </Button>
+            </Tooltip>
+          )
+        }
+      >
+        Data Sources
+      </ListPageTitle>
       <DataSources />
     </div>
   );

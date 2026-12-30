@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { date, datetime } from "shared/dates";
 import { eventUserCredit } from "shared/validators";
-import { Box, Flex } from "@radix-ui/themes";
+import { Flex } from "@radix-ui/themes";
 import { useAddComputedFields, useSearch } from "@/services/search";
 import useApi from "@/hooks/useApi";
 import Field from "@/components/Forms/Field";
@@ -19,6 +19,8 @@ import {
   draftStatusDotColor,
   revisionStatusLabel,
 } from "@/components/Reviews/RevisionStatusBadge";
+import SearchFilterRow from "@/components/Search/SearchFilterRow";
+import CollapsibleFilters from "@/components/Search/CollapsibleFilters";
 import Text from "@/ui/Text";
 import Table, {
   TableHeader,
@@ -131,16 +133,20 @@ export default function FeaturesDraftTable() {
     return Array.from(set) as string[];
   }, [revisions]);
 
-  const { dropdownFilterOpen, setDropdownFilterOpen, updateQuery } =
-    useSearchFiltersBase({
-      searchInputProps,
-      syntaxFilters,
-      setSearchValue,
-    });
+  const {
+    dropdownFilterOpen,
+    setDropdownFilterOpen,
+    updateQuery,
+    collapsible,
+  } = useSearchFiltersBase({
+    searchInputProps,
+    syntaxFilters,
+    setSearchValue,
+  });
 
   const statusFilterItems = [
     {
-      name: "Pending review",
+      name: "Ready for review",
       id: "pending-review",
       searchValue: "pending-review",
     },
@@ -160,8 +166,10 @@ export default function FeaturesDraftTable() {
   const renderFeaturesTableDrafts = () => {
     return revisions.length > 0 ? (
       <div>
-        <Flex gap="4" align="center" justify="between" mb="4" wrap="wrap">
-          <Box style={{ flexBasis: 300, flexShrink: 0 }}>
+        <SearchFilterRow
+          mb="4"
+          searchMaxWidth="300px"
+          search={
             <Field
               size="legacy"
               placeholder="Search..."
@@ -169,32 +177,34 @@ export default function FeaturesDraftTable() {
               containerClassName="mb-0"
               {...searchInputProps}
             />
-          </Box>
-          <Flex gap="5" align="center">
-            <FilterDropdown
-              filter="user"
-              heading="Author"
-              syntaxFilters={syntaxFilters}
-              open={dropdownFilterOpen}
-              setOpen={setDropdownFilterOpen}
-              items={creators.map((c) => ({
-                name: c,
-                id: c,
-                searchValue: c,
-              }))}
-              updateQuery={updateQuery}
-            />
-            <FilterDropdown
-              filter="status"
-              heading="Status"
-              syntaxFilters={syntaxFilters}
-              open={dropdownFilterOpen}
-              setOpen={setDropdownFilterOpen}
-              items={statusFilterItems}
-              updateQuery={updateQuery}
-            />
-          </Flex>
-        </Flex>
+          }
+          filters={
+            <CollapsibleFilters {...collapsible}>
+              <FilterDropdown
+                filter="user"
+                heading="Author"
+                syntaxFilters={syntaxFilters}
+                open={dropdownFilterOpen}
+                setOpen={setDropdownFilterOpen}
+                items={creators.map((c) => ({
+                  name: c,
+                  id: c,
+                  searchValue: c,
+                }))}
+                updateQuery={updateQuery}
+              />
+              <FilterDropdown
+                filter="status"
+                heading="Status"
+                syntaxFilters={syntaxFilters}
+                open={dropdownFilterOpen}
+                setOpen={setDropdownFilterOpen}
+                items={statusFilterItems}
+                updateQuery={updateQuery}
+              />
+            </CollapsibleFilters>
+          }
+        />
 
         <Table variant="list" stickyHeader roundedCorners>
           <TableHeader>

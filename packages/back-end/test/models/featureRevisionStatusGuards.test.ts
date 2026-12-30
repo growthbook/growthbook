@@ -366,6 +366,18 @@ describe("feature revision status guards", () => {
     },
   );
 
+  it("keeps a draft's saved auto-publish and its armer when asked to", async () => {
+    await seed("draft");
+    await setAutoPublishOnApproval(asRead("draft"), true, "u_armer");
+    await markRevisionAsReviewRequested(context, asRead("draft"), user, "go", {
+      keepAutoPublish: true,
+    });
+    const doc = await stored();
+    expect(doc?.status).toBe("pending-review");
+    expect(doc?.autoPublishOnApproval).toBe(true);
+    expect(doc?.autoPublishEnabledBy).toBe("u_armer");
+  });
+
   /**
    * The positive half. Without these, deleting the whole method body would pass the
    * four cases above, and a guard that refuses everything would look correct.

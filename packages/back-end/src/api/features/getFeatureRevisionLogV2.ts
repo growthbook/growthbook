@@ -47,6 +47,7 @@ export const getFeatureRevisionLogV2 = createApiRequestHandler(
       action: entry.action,
       subject: entry.subject,
       value: entry.value,
+      ...(entry.deleted ? { deleted: true } : {}),
     })),
   ];
 

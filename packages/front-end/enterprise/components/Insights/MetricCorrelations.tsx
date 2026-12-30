@@ -36,9 +36,7 @@ import MetricCorrelationsExperimentTable from "@/enterprise/components/Insights/
 import { useCurrency } from "@/hooks/useCurrency";
 import useApi from "@/hooks/useApi";
 import { useExperimentSearch } from "@/services/experiments";
-import ExperimentSearchFilters from "@/components/Search/ExperimentSearchFilters";
-import Field from "@/components/Forms/Field";
-import Link from "@/ui/Link";
+import InsightsFilterRow from "@/components/Search/InsightsFilterRow";
 import LoadingOverlay from "@/components/LoadingOverlay";
 
 export const filterExperimentsByMetrics = (
@@ -211,37 +209,14 @@ const MetricCorrelations = (): React.ReactElement => {
     );
   }
 
-  const showClearFilters = syntaxFilters.length > 0 || !!searchInputProps.value;
-
   return (
     <Box>
-      <Flex gap="4" align="start" justify="between" mb="4" wrap="wrap">
-        <Flex align="center" gap="3">
-          <Box flexBasis="300px" flexShrink="0">
-            <Field
-              placeholder="Search..."
-              type="search"
-              {...searchInputProps}
-            />
-          </Box>
-          {showClearFilters && (
-            <Link
-              size="sm"
-              onClick={() => setSearchValue("")}
-              style={{ whiteSpace: "nowrap" }}
-            >
-              Clear filters
-            </Link>
-          )}
-        </Flex>
-        <ExperimentSearchFilters
-          searchInputProps={searchInputProps}
-          syntaxFilters={syntaxFilters}
-          setSearchValue={setSearchValue}
-          experiments={allExperiments}
-          showStatusFilter={false}
-        />
-      </Flex>
+      <InsightsFilterRow
+        searchInputProps={searchInputProps}
+        syntaxFilters={syntaxFilters}
+        setSearchValue={setSearchValue}
+        experiments={allExperiments}
+      />
       <MetricCorrelationCard
         filteredExperiments={filteredExperiments}
         allExperiments={allExperiments}

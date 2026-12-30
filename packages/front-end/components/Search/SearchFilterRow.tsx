@@ -1,15 +1,22 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { Box, Flex, FlexProps } from "@radix-ui/themes";
+import { PHONE_QUERY } from "@/components/Layout/constants";
+import useMediaQuery from "@/hooks/useMediaQuery";
+import styles from "./SearchFilterRow.module.scss";
 
 export default function SearchFilterRow({
   search,
   filters,
+  searchMaxWidth = "40%",
   mb,
 }: {
   search: ReactNode;
   filters: ReactNode;
+  // Beside the filters, on anything wider than a phone.
+  searchMaxWidth?: string;
   mb?: FlexProps["mb"];
 }) {
+  const phone = useMediaQuery(PHONE_QUERY);
   const searchRef = useRef<HTMLDivElement>(null);
   const filtersRef = useRef<HTMLDivElement>(null);
   const [wrapped, setWrapped] = useState(false);
@@ -30,7 +37,16 @@ export default function SearchFilterRow({
     observer.observe(filtersEl);
     if (searchEl.parentElement) observer.observe(searchEl.parentElement);
     return () => observer.disconnect();
-  }, []);
+  }, [phone]);
+
+  if (phone) {
+    return (
+      <Box mb={mb} className={styles.embedded}>
+        {search}
+        <div className={styles.controls}>{filters}</div>
+      </Box>
+    );
+  }
 
   return (
     <Flex align="center" justify="between" gap="3" wrap="wrap" mb={mb}>
@@ -41,7 +57,7 @@ export default function SearchFilterRow({
           // row wraps is decided at its 160px minimum.
           flex: "1 1 0",
           minWidth: 160,
-          maxWidth: wrapped ? "100%" : "40%",
+          maxWidth: wrapped ? "100%" : searchMaxWidth,
         }}
       >
         {search}

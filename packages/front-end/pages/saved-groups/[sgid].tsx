@@ -26,6 +26,7 @@ import { isActiveDraftStatus } from "shared/validators";
 import { PiPlus } from "react-icons/pi";
 import { isIdListSupportedAttribute, restoredProjectScope } from "shared/util";
 import { Box, Flex } from "@radix-ui/themes";
+import WatchMenu from "@/components/Notifications/WatchMenu";
 import Link from "@/ui/Link";
 import Field from "@/components/Forms/Field";
 import PageHead from "@/components/Layout/PageHead";
@@ -75,6 +76,8 @@ import {
   DropdownMenuSeparator,
 } from "@/ui/DropdownMenu";
 import ReviewAndPublishTab from "@/components/Revision/ReviewAndPublishTab";
+import GenericReviewTab from "@/components/ReviewRequests/GenericReviewTab";
+import { useNotificationCenter } from "@/components/Notifications/useNotificationCenter";
 import SavedGroupRevertModal from "@/components/Revision/SavedGroupRevertModal";
 import RevisionDropdown from "@/components/Revision/RevisionDropdown";
 import RevisionStatusBar, {
@@ -117,7 +120,7 @@ import {
   DetailsPageMenu,
   DetailsPageTabs,
   DetailsPageTitleBar,
-  ReviewTabCount,
+  ReviewTabDot,
   TabCount,
 } from "@/components/Layout/DetailsPageHeader";
 import { useTabsBottom } from "@/components/Layout/pageTopOffset";
@@ -241,6 +244,9 @@ export default function EditSavedGroupPage() {
     );
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
+
+  // Behind the notification center flag, the tab is the revision's review.
+  const reviewsEnabled = useNotificationCenter();
 
   const details = useDetailsPanel({
     openKey: `saved-group-details-panel-open__${sgid}`,
@@ -442,6 +448,12 @@ export default function EditSavedGroupPage() {
     [allRevisions],
   );
   const panelRevision = selectedRevision ?? liveRevision;
+  // The synthetic first revision has no review to show.
+  const hostsReview =
+    reviewsEnabled &&
+    tab === "review" &&
+    !!panelRevision &&
+    panelRevision.id !== "__initial__";
 
   if (error) {
     return (
@@ -1181,9 +1193,15 @@ export default function EditSavedGroupPage() {
         badges={
           savedGroup.archived ? <Badge label="Archived" color="gray" /> : null
         }
-        // A draft's way to review is on the status bar under the tabs.
-        actions={isDraft ? null : newDraft}
-        menu={menu}
+        // A draft's way to review is on the status bar under the tabs;
+        // other tabs aren't about a revision.
+        actions={tab === "overview" && !isDraft ? newDraft : null}
+        menu={
+          <>
+            <WatchMenu type="saved-group" id={savedGroup.id} />
+            {menu}
+          </>
+        }
       >
         <ArchiveStateCallout
           noun="Saved Group"
@@ -1200,9 +1218,14 @@ export default function EditSavedGroupPage() {
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="review">
               Review &amp; Publish
-              <ReviewTabCount statuses={allRevisions.map((r) => r.status)} />
+              <ReviewTabDot status={selectedRevision?.status ?? null} />
             </TabsTrigger>
           </>
+        }
+        onCompareRevisions={
+          allRevisions.length >= 2
+            ? () => setCompareRevisionsModalOpen(true)
+            : null
         }
         revisionPicker={
           <Tooltip content={EDITS_BLOCKED_REASON} enabled={renaming}>
@@ -1219,8 +1242,8 @@ export default function EditSavedGroupPage() {
             </div>
           </Tooltip>
         }
-        detailsOpen={details.open}
-        setDetailsOpen={details.toggle}
+        detailsOpen={hostsReview || details.open}
+        setDetailsOpen={hostsReview ? null : details.toggle}
         statusBar={
           showsStatusBar ? (
             <div ref={setStatusBarEl}>
@@ -1249,42 +1272,81 @@ export default function EditSavedGroupPage() {
         details={details}
         stickyTop={stickyTop}
         panel={
-          <SavedGroupDetailsPanel
-            savedGroup={displayedSavedGroup ?? savedGroup}
-            onEditInfo={editInfo}
-            editInfoBlockedReason={editInfoBlockedReason}
-            references={{
-              rows: savedGroupReferenceSections(references ?? {}),
-              loading: referencesLoading,
-              error: !!referencesError,
-            }}
-            revision={panelRevision}
-            allRevisions={allRevisions}
-            isLive={isLive}
-            requiresApproval={approvalRequired}
-            canEditRevision={canDraft}
-            onRenameRevision={async (title) => {
-              if (!selectedRevision) return;
-              await apiCall(`/revision/${selectedRevision.id}/title`, {
-                method: "PATCH",
-                body: JSON.stringify({ title }),
-              });
-              await mutateRevisions();
-            }}
-            onDescribeRevision={async (description) => {
-              if (!selectedRevision) return;
-              await apiCall(`/revision/${selectedRevision.id}/description`, {
-                method: "PATCH",
-                body: JSON.stringify({ description }),
-              });
-              await mutateRevisions();
-            }}
-          />
+          hostsReview ? null : (
+            <SavedGroupDetailsPanel
+              savedGroup={displayedSavedGroup ?? savedGroup}
+              onEditInfo={editInfo}
+              editInfoBlockedReason={editInfoBlockedReason}
+              references={{
+                rows: savedGroupReferenceSections(references ?? {}),
+                loading: referencesLoading,
+                error: !!referencesError,
+              }}
+              revision={panelRevision}
+              allRevisions={allRevisions}
+              isLive={isLive}
+              requiresApproval={approvalRequired}
+              canEditRevision={canDraft}
+              onRenameRevision={async (title) => {
+                if (!selectedRevision) return;
+                await apiCall(`/revision/${selectedRevision.id}/title`, {
+                  method: "PATCH",
+                  body: JSON.stringify({ title }),
+                });
+                await mutateRevisions();
+              }}
+              onDescribeRevision={async (description) => {
+                if (!selectedRevision) return;
+                await apiCall(`/revision/${selectedRevision.id}/description`, {
+                  method: "PATCH",
+                  body: JSON.stringify({ description }),
+                });
+                await mutateRevisions();
+              }}
+            />
+          )
         }
       >
         <div className="details-column">
+          {/* Not in the tab's container, so it sits where the Feature Flag
+              page's does. */}
+          {hostsReview && panelRevision && (
+            <GenericReviewTab
+              revision={panelRevision}
+              allRevisions={allRevisions}
+              canRevert={
+                permissionsUtil.canRevisionAction(
+                  "saved-group",
+                  "revert",
+                  savedGroup,
+                ) ||
+                permissionsUtil.canRevisionAction(
+                  "saved-group",
+                  "draft",
+                  savedGroup,
+                )
+              }
+              revertBlockedReason={
+                remoteLocked ? REMOTE_LOCKED_REASON : undefined
+              }
+              publishBlockedReason={
+                remoteLocked &&
+                !isSavedGroupRevisionArchiveOnly(
+                  panelRevision.target.proposedChanges,
+                )
+                  ? REMOTE_LOCKED_REASON
+                  : undefined
+              }
+              onRevert={(rev) => {
+                setRevisionToRevert(rev);
+                setConfirmRevert(true);
+              }}
+              onChange={() => Promise.all([mutateRevisions(), mutate()])}
+              stickyTop={stickyTop}
+            />
+          )}
           <Box className="contents container-fluid pagecontents">
-            {tab === "review" && (
+            {tab === "review" && !hostsReview && (
               <ReviewAndPublishTab<SavedGroupInterface>
                 // When viewing "live" (no explicit selection) fall back to the
                 // live revision — the latest merged one — so the tab renders its

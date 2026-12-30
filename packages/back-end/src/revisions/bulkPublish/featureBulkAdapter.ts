@@ -40,6 +40,11 @@ import { addTagsDiff } from "back-end/src/models/TagModel";
 import { settleFeatureRemovalsAfterPublish } from "back-end/src/util/featureExperimentSync";
 import { auditDetailsUpdate } from "back-end/src/services/audit";
 import {
+  applyExperimentStarts,
+  ExperimentStartPlan,
+  planExperimentStarts,
+} from "back-end/src/services/experimentStartsOnPublish";
+import {
   claimFeatureRevisionAsPublished,
   emitFeatureRevisionPublishedSideEffects,
   featureRevisionId,
@@ -117,6 +122,7 @@ const publishRebase = (desired: FeatureDesiredState) => ({
 });
 
 type FeatureDesiredState = {
+  experimentStartPlan?: ExperimentStartPlan;
   mergeResult: MergeResultChanges;
   plan: FeatureMergePlan;
   createdRampScheduleIds?: string[];
@@ -452,6 +458,12 @@ export const featureBulkAdapter: BulkPublishableAdapter = {
     const raw = rawRevision(revision);
     const desired = desiredState as unknown as FeatureDesiredState;
     const { mergeResult } = desired;
+    // Sorted against the flag as it is live now, before this draft lands.
+    desired.experimentStartPlan = await planExperimentStarts(
+      context,
+      feature,
+      raw,
+    );
 
     // Recheck holdout validity before mutation to close planning-time drift.
     if (mergeResult.holdout !== undefined) {
@@ -963,6 +975,20 @@ export const featureBulkAdapter: BulkPublishableAdapter = {
           desired.mergeResult,
           desired.revertRampDetaches ?? [],
         ),
+      );
+    }
+
+    if (desired.experimentStartPlan) {
+      const plan = desired.experimentStartPlan;
+      await bestEffort("experiment starts", () =>
+        applyExperimentStarts({
+          context,
+          feature: updated,
+          revision: finalRevision,
+          plan,
+          adminBypass: false,
+          audit: (data) => context.auditLog(data),
+        }),
       );
     }
   },

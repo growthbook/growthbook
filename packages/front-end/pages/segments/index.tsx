@@ -3,6 +3,7 @@ import { SegmentInterface } from "shared/types/segment";
 import { IdeaInterface } from "shared/types/idea";
 import { MetricInterface } from "shared/types/metric";
 import { ago } from "shared/dates";
+import ListPageTitle from "@/components/Layout/ListPageTitle";
 import Link from "@/ui/Link";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import Button from "@/ui/Button";
@@ -221,13 +222,12 @@ const SegmentPage: FC = () => {
       {segmentForm && (
         <SegmentForm close={() => setSegmentForm(null)} current={segmentForm} />
       )}
-      <div className="row mb-3" style={{ alignItems: "center" }}>
-        <div className="col-auto d-flex">
-          <h1>Segments</h1>
-        </div>
-        <div style={{ flex: 1 }}></div>
-        {hasCreatePermission && canStoreSegmentsInMongo && (
-          <div className="col-auto">
+      <ListPageTitle
+        size="xl"
+        mb="3"
+        actions={
+          hasCreatePermission &&
+          canStoreSegmentsInMongo && (
             <Button
               onClick={() => {
                 setSegmentForm({});
@@ -235,9 +235,11 @@ const SegmentPage: FC = () => {
             >
               Add Segment
             </Button>
-          </div>
-        )}
-      </div>
+          )
+        }
+      >
+        Segments
+      </ListPageTitle>
       {segmentsError && (
         <Callout status="error">
           There was an error loading the list of segments

@@ -3,9 +3,9 @@ import { z } from "zod";
 import omit from "lodash/omit";
 import md5 from "md5";
 import mongoose from "mongoose";
-import { NotificationEventName } from "shared/types/events/base-types";
+import { EventName } from "shared/types/events/base-types";
 import {
-  zodNotificationEventNamesEnum,
+  zodEventNamesEnum,
   eventWebHookPayloadTypes,
   eventWebHookMethods,
   notificationSettingsSchema,
@@ -141,7 +141,7 @@ const eventWebHookSchema = new mongoose.Schema({
               .string()
               .refine(
                 (val) =>
-                  zodNotificationEventNamesEnum.includes(val as never) ||
+                  zodEventNamesEnum.includes(val as never) ||
                   isEventWebhookWildcard(val),
               ),
           )
@@ -510,7 +510,7 @@ export const getAllEventWebHooksForEvent = async ({
   enabled,
 }: {
   organizationId: string;
-  eventName: NotificationEventName;
+  eventName: EventName;
   enabled: boolean;
 }): Promise<EventWebHookInterface[]> => {
   const docs = await EventWebHookModel.find({

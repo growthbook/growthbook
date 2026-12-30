@@ -606,7 +606,7 @@ export default function Admin() {
         persistInURL={true}
       >
         <Box mb="4">
-          <TabsList>
+          <TabsList narrowSize="sm">
             {!isCloud() && <TabsTrigger value="license">License</TabsTrigger>}
             <TabsTrigger value="organizations">Organizations</TabsTrigger>
             <TabsTrigger value="members">Members</TabsTrigger>

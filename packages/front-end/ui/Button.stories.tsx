@@ -45,6 +45,9 @@ export default function ButtonStories() {
         <Button size={size} color="red" variant="outline">
           Danger outline
         </Button>
+        <Button size={size} color="green">
+          Approve
+        </Button>
         <Button size={size} variant="ghost">
           Primary ghost
         </Button>

@@ -35,6 +35,7 @@ import {
   apiFeatureHoldout,
   revisionStatusFilterSchema,
   apiRevisionRampAction,
+  revisionExperimentAction,
   deprecatedScheduleRules,
 } from "./features";
 import { namedSchema } from "./openapi-helpers";
@@ -276,6 +277,12 @@ export const apiFeatureRevisionV2Validator = namedSchema(
         .array(apiRevisionRampAction)
         .describe(
           "Pending ramp schedule actions that will be applied when this draft is published",
+        )
+        .optional(),
+      experimentActions: z
+        .array(revisionExperimentAction)
+        .describe(
+          "Draft experiments this revision starts when it is published. A publish skips any that no longer apply.",
         )
         .optional(),
       autoPublishOnApproval: z

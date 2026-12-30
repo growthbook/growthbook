@@ -6,6 +6,7 @@ import { Box, Flex } from "@radix-ui/themes";
 import Text from "@/ui/Text";
 import RadixTooltip from "@/ui/Tooltip";
 import { useAttributeSchema } from "@/services/features";
+import ListPageTitle from "@/components/Layout/ListPageTitle";
 import AttributeModal from "@/components/Features/AttributeModal";
 import IdentifierModal from "@/components/Features/IdentifierModal";
 import AttributeRowMenu from "@/components/Features/AttributeRowMenu";
@@ -57,6 +58,7 @@ import {
   customFieldValueToText,
   renderCustomFieldValue,
 } from "@/components/CustomFields/renderCustomFieldValue";
+import SearchFilterRow from "@/components/Search/SearchFilterRow";
 import { ROW_MENU_COLUMN_WIDTH } from "@/ui/DropdownMenu";
 
 // Built-in `key:value` filters. A custom field with one of these ids keeps its
@@ -804,9 +806,9 @@ const FeatureAttributesPage = (): React.ReactElement => {
     <>
       <Box className="contents container-fluid pagecontents">
         <Box mb="5">
-          <Heading as="h1" size="xl" mb="2">
+          <ListPageTitle size="xl" mb="2">
             Attributes
-          </Heading>
+          </ListPageTitle>
           <Text as="div" color="text-low">
             The user properties your SDK passes in: identifiers for experiment
             assignment, and attributes for targeting.
@@ -835,8 +837,8 @@ const FeatureAttributesPage = (): React.ReactElement => {
             </Flex>
             {identifiers.length > 0 ? (
               <>
-                <Flex justify="between" gap="3" align="center">
-                  <Box style={{ width: "40%", minWidth: 240 }}>
+                <SearchFilterRow
+                  search={
                     <TextField
                       placeholder="Search identifiers"
                       type="search"
@@ -844,16 +846,18 @@ const FeatureAttributesPage = (): React.ReactElement => {
                       prepend={<PiMagnifyingGlass aria-hidden="true" />}
                       {...identifierSearchInputProps}
                     />
-                  </Box>
-                  <AttributeSearchFilters
-                    attributes={identifiers}
-                    searchInputProps={identifierSearchInputProps}
-                    setSearchValue={setIdentifierSearchValue}
-                    syntaxFilters={identifierSyntaxFilters}
-                    customFields={filterableCustomFields}
-                    noun="identifiers"
-                  />
-                </Flex>
+                  }
+                  filters={
+                    <AttributeSearchFilters
+                      attributes={identifiers}
+                      searchInputProps={identifierSearchInputProps}
+                      setSearchValue={setIdentifierSearchValue}
+                      syntaxFilters={identifierSyntaxFilters}
+                      customFields={filterableCustomFields}
+                      noun="identifiers"
+                    />
+                  }
+                />
                 <AttributeColumnsTable
                   storageKey="identifiers"
                   columnDefs={identifierColumns}
@@ -912,8 +916,8 @@ const FeatureAttributesPage = (): React.ReactElement => {
             {targetingAttributes.length > 0 ? (
               <Box>
                 <Box mb="3">
-                  <Flex justify="between" gap="3" align="center">
-                    <Box style={{ width: "40%", minWidth: 240 }}>
+                  <SearchFilterRow
+                    search={
                       <TextField
                         placeholder="Search attributes"
                         type="search"
@@ -921,15 +925,17 @@ const FeatureAttributesPage = (): React.ReactElement => {
                         prepend={<PiMagnifyingGlass aria-hidden="true" />}
                         {...searchInputProps}
                       />
-                    </Box>
-                    <AttributeSearchFilters
-                      attributes={targetingAttributes}
-                      searchInputProps={searchInputProps}
-                      setSearchValue={setSearchValue}
-                      syntaxFilters={syntaxFilters}
-                      customFields={filterableCustomFields}
-                    />
-                  </Flex>
+                    }
+                    filters={
+                      <AttributeSearchFilters
+                        attributes={targetingAttributes}
+                        searchInputProps={searchInputProps}
+                        setSearchValue={setSearchValue}
+                        syntaxFilters={syntaxFilters}
+                        customFields={filterableCustomFields}
+                      />
+                    }
+                  />
                 </Box>
                 <AttributeColumnsTable
                   storageKey="attributes"

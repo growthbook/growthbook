@@ -1,4 +1,4 @@
-import type { NotificationEvent } from "shared/types/events/notification-events";
+import type { EventEnvelope } from "shared/types/events/notification-events";
 
 // A card plus the plain-text metadata deliveries need, derived from the card
 // data and the event in buildNotificationCard.
@@ -15,7 +15,7 @@ export interface NotificationCard {
 
 // Producers turn an immutable event payload into card data.
 export type NotificationCardProducer = (
-  event: NotificationEvent,
+  event: EventEnvelope,
 ) => CardData | null;
 
 // How a card reads at a glance. Producers map their own outcome onto a tone (a

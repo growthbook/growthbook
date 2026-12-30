@@ -18,6 +18,7 @@ import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { ReqContext } from "back-end/types/request";
 import type { ApiRequestLocals } from "back-end/types/api";
 import {
+  GB_DEV_FORCED_FEATURES,
   GB_SDK_ID,
   IS_CLOUD,
   IS_MULTI_ORG,
@@ -38,6 +39,7 @@ function createGrowthBookClient(): GrowthBookClient {
   const client = new GrowthBookClient({
     apiHost: "https://cdn.growthbook.io",
     clientKey: GB_SDK_ID,
+    forcedFeatureValues: GB_DEV_FORCED_FEATURES,
     globalAttributes: {
       cloud: IS_CLOUD,
       multiOrg: IS_MULTI_ORG,

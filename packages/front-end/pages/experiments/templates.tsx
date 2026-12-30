@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { isEmpty } from "lodash";
 import { ExperimentTemplateInterface } from "shared/types/experiment";
-import { Box, Flex, Heading } from "@radix-ui/themes";
+import { Box } from "@radix-ui/themes";
+import ListPageTitle from "@/components/Layout/ListPageTitle";
 import { TemplatesPage } from "@/components/Experiment/Templates/TemplatesPage";
 import TemplateForm from "@/components/Experiment/Templates/TemplateForm";
 import Button from "@/ui/Button";
@@ -28,17 +29,20 @@ const ExperimentTemplatesPage: React.FC = () => {
   return (
     <>
       <Box className="contents experiments container-fluid pagecontents">
-        <Flex mb="4" mt="2" align="center" justify="between">
-          <Heading as="h1" mb="2">
-            Experiment Templates
-          </Heading>
-          <Button
-            onClick={() => setOpenTemplateModal({})}
-            disabled={!hasTemplatesFeature || !canAddTemplate}
-          >
-            Add Template
-          </Button>
-        </Flex>
+        <ListPageTitle
+          mt="2"
+          mb="5"
+          actions={
+            <Button
+              onClick={() => setOpenTemplateModal({})}
+              disabled={!hasTemplatesFeature || !canAddTemplate}
+            >
+              Add Template
+            </Button>
+          }
+        >
+          Experiment Templates
+        </ListPageTitle>
         <TemplatesPage
           setOpenTemplateModal={setOpenTemplateModal}
           setOpenDuplicateTemplateModal={setOpenDuplicateTemplateModal}

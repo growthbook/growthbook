@@ -11,7 +11,7 @@ import {
   SlackIntegrationInterface,
   SlackOAuthIntegrationInterface,
 } from "shared/types/slack-integration";
-import { NotificationEventName } from "shared/types/events/base-types";
+import { EventName } from "shared/types/events/base-types";
 import {
   buildSlackSettingsPreview,
   sendSlackSettingsTest,
@@ -40,6 +40,13 @@ import {
   type SlackChannelOption,
   updateSlackOAuthIntegration,
 } from "back-end/src/services/slackIntegration";
+import {
+  completeSlackNotificationsInstall,
+  disconnectSlackNotifications,
+  getSlackNotificationsAuthorizeUrl,
+  isSlackNotificationsConfigured,
+  listSlackNotificationsConnections,
+} from "back-end/src/services/slackNotificationsApp";
 
 // region GET /integrations/slack
 
@@ -468,7 +475,7 @@ type CreateSlackIntegrationRequest = AuthRequest<{
   description: string;
   projects: string[];
   environments: string[];
-  events: NotificationEventName[];
+  events: EventName[];
   tags: string[];
   slackAppId: string;
   slackSigningKey: string;
@@ -534,7 +541,7 @@ type PutSlackIntegrationRequest = AuthRequest<
     description: string;
     projects: string[];
     environments: string[];
-    events: NotificationEventName[];
+    events: EventName[];
     tags: string[];
     slackAppId: string;
     slackSigningKey: string;
@@ -669,3 +676,73 @@ export const postSlackTest = async (
   );
   res.json(result);
 };
+
+// region /integrations/slack/notifications (separate notifications app)
+
+function assertCanManageIntegrations(req: AuthRequest) {
+  const context = getContextFromReq(req);
+  if (!context.permissions.canManageIntegrations()) {
+    context.permissions.throwPermissionError();
+  }
+  return context;
+}
+
+export const getSlackNotificationsApp = async (
+  req: AuthRequest,
+  res: Response,
+) => {
+  const context = assertCanManageIntegrations(req);
+  return res.json({
+    configured: isSlackNotificationsConfigured(),
+    connections: await listSlackNotificationsConnections(context),
+  });
+};
+
+export const postSlackNotificationsConnect = async (
+  req: AuthRequest<{ teamId?: string }>,
+  res: Response,
+) => {
+  const context = assertCanManageIntegrations(req);
+  return res.json({
+    url: getSlackNotificationsAuthorizeUrl(context, req.body.teamId),
+  });
+};
+
+export const postSlackNotificationsOAuthCallback = async (
+  req: AuthRequest<{ code: string; state: string }>,
+  res: Response,
+) => {
+  const context = assertCanManageIntegrations(req);
+  return res.json({
+    slackConnection: await completeSlackNotificationsInstall({
+      context,
+      code: req.body.code,
+      state: req.body.state,
+    }),
+  });
+};
+
+export const postSlackNotificationsOAuthInstall = async (
+  req: AuthRequest<{ code: string }>,
+  res: Response,
+) => {
+  const context = assertCanManageIntegrations(req);
+  return res.json({
+    slackConnection: await completeSlackNotificationsInstall({
+      context,
+      code: req.body.code,
+    }),
+  });
+};
+
+export const deleteSlackNotificationsConnection = async (
+  req: AuthRequest<unknown, { teamId: string }>,
+  res: Response,
+) => {
+  const context = assertCanManageIntegrations(req);
+  return res.json({
+    deleted: await disconnectSlackNotifications(context, req.params.teamId),
+  });
+};
+
+// endregion /integrations/slack/notifications

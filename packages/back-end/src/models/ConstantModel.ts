@@ -26,6 +26,7 @@ import {
   logConstantUpdatedEvent,
   logConstantDeletedEvent,
 } from "back-end/src/services/constantEvents";
+import { watchCreatedItem } from "back-end/src/services/watching";
 import { MakeModelClass } from "./BaseModel";
 
 const BaseClass = MakeModelClass({
@@ -232,6 +233,7 @@ export class ConstantModel extends BaseClass {
         );
       },
     );
+    await watchCreatedItem(this.context, { type: "constant", id: doc.id });
     await logConstantCreatedEvent(this.context, this.toApiInterface(doc));
   }
 

@@ -28,8 +28,9 @@ export default function StagedEditsBar({
   target?: ReactNode;
   saving: boolean;
   saveDisabled?: boolean;
-  // On Settings pages: pinned to the window's bottom, across the Settings nav.
-  pinned?: boolean;
+  // Pinned to the window's bottom: across the Settings nav on Settings pages,
+  // or "centered" on a page that sets --centered-column-width.
+  pinned?: boolean | "centered";
   onDiscard: () => void;
   onSave: () => void;
 }) {
@@ -44,6 +45,7 @@ export default function StagedEditsBar({
         className={clsx(
           styles.bar,
           pinned && styles.pinned,
+          pinned === "centered" && styles.centered,
           newShell && styles.followsSidebar,
         )}
         role="region"
@@ -57,12 +59,16 @@ export default function StagedEditsBar({
             gapX="3"
             gapY="1"
             minWidth="0"
-            style={{ flex: "1 1 240px" }}
+            className={styles.summary}
           >
             {changes}
-            <Box flexGrow="1" />
             {/* Set apart from the controls it sits beside, and read out when a save fails. */}
-            <Flex align="center" gap="3" mr="3" aria-live="polite">
+            <Flex
+              align="center"
+              gap="3"
+              className={styles.notes}
+              aria-live="polite"
+            >
               {notes}
             </Flex>
           </Flex>

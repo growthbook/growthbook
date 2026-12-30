@@ -1,7 +1,7 @@
-import React, { FC } from "react";
-import { Flex } from "@radix-ui/themes";
+import React, { FC, ReactNode } from "react";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import Tag from "@/components/Tags/Tag";
+import CollapsibleFilters from "@/components/Search/CollapsibleFilters";
 import {
   BaseSearchFiltersProps,
   FilterDropdown,
@@ -15,6 +15,8 @@ const ExperimentSearchFilters: FC<
     allowDrafts?: boolean;
     showStatusFilter?: boolean;
     includeTempRollouts?: boolean;
+    // More filters, before these.
+    children?: ReactNode;
   }
 > = ({
   searchInputProps,
@@ -24,6 +26,7 @@ const ExperimentSearchFilters: FC<
   allowDrafts = true,
   showStatusFilter = true,
   includeTempRollouts = false,
+  children,
 }) => {
   const {
     dropdownFilterOpen,
@@ -31,6 +34,7 @@ const ExperimentSearchFilters: FC<
     project,
     projects,
     updateQuery,
+    collapsible,
   } = useSearchFiltersBase({
     searchInputProps,
     syntaxFilters,
@@ -53,7 +57,8 @@ const ExperimentSearchFilters: FC<
   });
 
   return (
-    <Flex gapX="5" gapY="2" align="center" wrap="wrap">
+    <CollapsibleFilters {...collapsible}>
+      {children}
       {!project && projects.length > 0 && (
         <FilterDropdown
           filter="project"
@@ -140,28 +145,7 @@ const ExperimentSearchFilters: FC<
         items={healthItems}
         updateQuery={updateQuery}
       />
-      {/*<DropdownMenu*/}
-      {/*  trigger={FilterHeading({*/}
-      {/*    heading: "created",*/}
-      {/*    open: dropdownFilterOpen === "created",*/}
-      {/*  })}*/}
-      {/*  open={dropdownFilterOpen === "created"}*/}
-      {/*  onOpenChange={(o) => {*/}
-      {/*    setDropdownFilterOpen(o ? "created" : "");*/}
-      {/*  }}*/}
-      {/*>*/}
-      {/*  <Box px="2" py="1" mb="1">*/}
-      {/*    <Heading as="h4" size="2" weight="bold" mb="0">*/}
-      {/*      Filter by creation date*/}
-      {/*    </Heading>*/}
-      {/*  </Box>*/}
-      {/*  <Box className="">*/}
-      {/*    <Box pl="4">*/}
-      {/*      From <DatePicker date={createdDate} setDate={setCreatedDate} />*/}
-      {/*    </Box>*/}
-      {/*  </Box>*/}
-      {/*</DropdownMenu>*/}
-    </Flex>
+    </CollapsibleFilters>
   );
 };
 

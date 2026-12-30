@@ -11,6 +11,9 @@ import { FeatureInterface, FeatureMetaInfo } from "shared/types/feature";
 import { date, datetime } from "shared/dates";
 import { featureHasEnvironment } from "shared/util";
 import { getDemoDatasourceProjectIdForOrganization } from "shared/demo-datasource";
+import { useNotificationCenter } from "@/components/Notifications/useNotificationCenter";
+import WatchToggle from "@/components/Notifications/WatchToggle";
+import ListPageTitle from "@/components/Layout/ListPageTitle";
 import Link from "@/ui/Link";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import LoadingSpinner from "@/components/LoadingSpinner";
@@ -108,6 +111,7 @@ const FEATURE_TABLE_COLUMN_WIDTH = {
 } as const;
 
 export default function FeaturesPage() {
+  const notificationCenter = useNotificationCenter();
   const router = useRouter();
   const { organization } = useUser();
   const { data: sdkConnectionData } = useSDKConnections();
@@ -353,9 +357,11 @@ export default function FeaturesPage() {
           <Table variant="list" stickyHeader roundedCorners>
             <TableHeader>
               <TableRow>
-                <TableColumnHeader
-                  style={{ width: FEATURE_TABLE_COLUMN_WIDTH.WATCHING }}
-                />
+                {!notificationCenter && (
+                  <TableColumnHeader
+                    style={{ width: FEATURE_TABLE_COLUMN_WIDTH.WATCHING }}
+                  />
+                )}
                 <SortableTableColumnHeader field="id" style={{ width: "20%" }}>
                   Feature Key
                 </SortableTableColumnHeader>
@@ -403,34 +409,45 @@ export default function FeaturesPage() {
                       color: feature.archived ? "var(--gray-11)" : undefined,
                     }}
                   >
-                    <TableCell className="watching">
-                      <WatchButton
-                        item={feature.id}
-                        itemType="feature"
-                        type="icon"
-                      />
-                    </TableCell>
+                    {!notificationCenter && (
+                      <TableCell className="watching">
+                        <WatchButton
+                          item={feature.id}
+                          itemType="feature"
+                          type="icon"
+                        />
+                      </TableCell>
+                    )}
                     <TableCell
                       style={{
                         padding: "var(--space-0)",
                       }}
                     >
-                      <Link
-                        href={`/features/${feature.id}`}
-                        className="featurename"
-                        style={{
-                          padding: "var(--space-3)",
-                          display: "block",
-                          // On one line: too wide, the table scrolls sideways
-                          // instead (Table).
-                          whiteSpace: "nowrap",
-                          color: feature.archived
-                            ? "var(--gray-11)"
-                            : undefined,
-                        }}
-                      >
-                        {feature.id}
-                      </Link>
+                      <Flex align="center" pr="3">
+                        <Link
+                          href={`/features/${feature.id}`}
+                          className="featurename"
+                          style={{
+                            padding: "var(--space-3)",
+                            paddingRight: "var(--space-2)",
+                            display: "block",
+                            flexGrow: notificationCenter ? 0 : 1,
+                            // On one line: too wide, the table scrolls sideways
+                            // instead (Table).
+                            whiteSpace: "nowrap",
+                            color: feature.archived
+                              ? "var(--gray-11)"
+                              : undefined,
+                          }}
+                        >
+                          {feature.id}
+                        </Link>
+                        <WatchToggle
+                          type="feature"
+                          id={feature.id}
+                          name={feature.id}
+                        />
+                      </Flex>
                     </TableCell>
                     {showProjectColumn && (
                       <TableCell>
@@ -684,31 +701,35 @@ export default function FeaturesPage() {
           }}
         />
       )}
-      <Flex align="center" justify="between" gap="3" mt="4" mb="2">
-        <Box style={{ flex: 1 }}>
-          <h1>Feature Flags</h1>
-        </Box>
-        {!showSetUpFlow && (
-          <Box>
-            <Tooltip
-              body="You don't have permission to add features in this project."
-              shouldDisplay={!canViewFeatureModal || !canCreateFeatures}
-            >
-              <Button
-                disabled={!canViewFeatureModal || !canCreateFeatures}
-                onClick={() => {
-                  setModalOpen(true);
-                  track("Viewed Feature Modal", {
-                    source: "feature-list",
-                  });
-                }}
+      <ListPageTitle
+        size="xl"
+        mt="4"
+        mb="2"
+        actions={
+          !showSetUpFlow && (
+            <Box>
+              <Tooltip
+                body="You don't have permission to add features in this project."
+                shouldDisplay={!canViewFeatureModal || !canCreateFeatures}
               >
-                Add Feature
-              </Button>
-            </Tooltip>
-          </Box>
-        )}
-      </Flex>
+                <Button
+                  disabled={!canViewFeatureModal || !canCreateFeatures}
+                  onClick={() => {
+                    setModalOpen(true);
+                    track("Viewed Feature Modal", {
+                      source: "feature-list",
+                    });
+                  }}
+                >
+                  Add Feature
+                </Button>
+              </Tooltip>
+            </Box>
+          )
+        }
+      >
+        Feature Flags
+      </ListPageTitle>
       <Box mt="3">
         <CustomMarkdown page={"featureList"} />
       </Box>
@@ -761,7 +782,7 @@ export default function FeaturesPage() {
       ) : (
         <Tabs defaultValue="all-features" persistInURL={true}>
           <Box mb="3">
-            <TabsList>
+            <TabsList narrowSize="sm">
               <TabsTrigger value="all-features">All Features</TabsTrigger>
               <TabsTrigger value="drafts">Drafts</TabsTrigger>
             </TabsList>

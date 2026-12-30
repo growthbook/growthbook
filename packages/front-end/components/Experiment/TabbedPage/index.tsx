@@ -23,6 +23,7 @@ import {
   getAvailableMetricTags,
   getAvailableSliceTags,
 } from "@/services/experiments";
+import { useNotificationCenter } from "@/components/Notifications/useNotificationCenter";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import { DetailsPanelLayout, useDetailsPanel } from "@/components/DetailsPanel";
@@ -554,9 +555,12 @@ function TabbedPageContents({
     setHealthNotificationCount(0);
   }, []);
 
+  const notificationCenter = useNotificationCenter();
   const { data, mutate: mutateWatchers } = useApi<{
     userIds: string[];
-  }>(`/experiment/${experiment.id}/watchers`);
+  }>(`/experiment/${experiment.id}/watchers`, {
+    shouldRun: () => !notificationCenter,
+  });
   const { users, organization } = useUser();
 
   // Get name or email of all active users watching this experiment

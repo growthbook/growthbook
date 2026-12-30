@@ -6,13 +6,16 @@ import { IconType } from "react-icons";
  */
 export const OPTICAL_STROKE = 2.84;
 
-export function withOpticalWeight(Icon: IconType): IconType {
+export function withOpticalWeight(
+  Icon: IconType,
+  strokeWidth = OPTICAL_STROKE,
+): IconType {
   return function OpticalWeightIcon(props) {
     return (
       <Icon
         {...props}
         stroke="currentColor"
-        strokeWidth={OPTICAL_STROKE}
+        strokeWidth={strokeWidth}
         strokeLinejoin="round"
       />
     );

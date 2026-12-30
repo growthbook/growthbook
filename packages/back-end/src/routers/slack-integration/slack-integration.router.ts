@@ -3,10 +3,11 @@ import {
   slackLinkBodySchema,
   slackAccountLinkSchema,
   slackNotificationSettingsBodySchema,
-  zodNotificationEventNamesEnum,
+  zodEventNamesEnum,
 } from "shared/validators";
 import express from "express";
 import { z } from "zod";
+import { requireNotificationCenter } from "back-end/src/middleware/requireNotificationCenter";
 import { wrapController } from "back-end/src/routers/wrapController";
 import { validateRequestMiddleware } from "back-end/src/routers/utils/validateRequestMiddleware";
 import * as rawSlackIntegrationController from "./slack-integration.controller";
@@ -29,6 +30,47 @@ router.post(
     body: slackNotificationPreviewBodySchema,
   }),
   slackIntegrationController.postSlackTest,
+);
+
+// The notifications app installs only with the notification center. Listing
+// and disconnecting stay open, so an organization that loses the flag can
+// still remove the app.
+router.get(
+  "/notifications",
+  slackIntegrationController.getSlackNotificationsApp,
+);
+router.post(
+  "/notifications/connect",
+  requireNotificationCenter,
+  validateRequestMiddleware({
+    body: z.object({ teamId: z.string().optional() }).strict(),
+  }),
+  slackIntegrationController.postSlackNotificationsConnect,
+);
+router.post(
+  "/notifications/oauth-callback",
+  requireNotificationCenter,
+  validateRequestMiddleware({
+    body: z
+      .object({ code: z.string().min(1), state: z.string().min(1) })
+      .strict(),
+  }),
+  slackIntegrationController.postSlackNotificationsOAuthCallback,
+);
+router.post(
+  "/notifications/oauth-install",
+  requireNotificationCenter,
+  validateRequestMiddleware({
+    body: z.object({ code: z.string().min(1) }).strict(),
+  }),
+  slackIntegrationController.postSlackNotificationsOAuthInstall,
+);
+router.delete(
+  "/notifications/:teamId",
+  validateRequestMiddleware({
+    params: z.object({ teamId: z.string().min(1) }).strict(),
+  }),
+  slackIntegrationController.deleteSlackNotificationsConnection,
 );
 
 router.get("/", slackIntegrationController.getSlackIntegrations);
@@ -176,7 +218,7 @@ router.post(
         description: z.string(),
         projects: z.array(z.string()),
         environments: z.array(z.string()),
-        events: z.array(z.enum(zodNotificationEventNamesEnum)),
+        events: z.array(z.enum(zodEventNamesEnum)),
         tags: z.array(z.string()),
         slackAppId: z.string(),
         slackSigningKey: z.string(),
@@ -204,7 +246,7 @@ router.put(
         description: z.string(),
         projects: z.array(z.string()),
         environments: z.array(z.string()),
-        events: z.array(z.enum(zodNotificationEventNamesEnum)),
+        events: z.array(z.enum(zodEventNamesEnum)),
         tags: z.array(z.string()),
         slackAppId: z.string(),
         slackSigningKey: z.string(),

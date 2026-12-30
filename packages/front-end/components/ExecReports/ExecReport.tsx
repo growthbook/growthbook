@@ -17,8 +17,7 @@ import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
 import Callout from "@/ui/Callout";
 import ExecExperimentImpact from "@/enterprise/components/ExecReports/ExecExperimentImpact";
 import { formatDateForURL, parseDateFromURL } from "@/utils/date";
-import ExperimentSearchFilters from "@/components/Search/ExperimentSearchFilters";
-import Field from "@/components/Forms/Field";
+import InsightsFilterRow from "@/components/Search/InsightsFilterRow";
 import ExperimentWinRate from "./ExperimentWinRate";
 import ExecExperimentsGraph from "./ExecExperimentsGraph";
 import { experimentDateRanges as dateRanges } from "./dateRanges";
@@ -279,33 +278,12 @@ export default function ExecReport() {
           </Flex>
         </Flex>
       )}
-      <Flex gap="4" align="start" justify="between" mb="4" wrap="wrap">
-        <Flex align="center" gap="3" minWidth="0">
-          <Box flexBasis="300px" flexShrink="1" minWidth="0">
-            <Field
-              placeholder="Search..."
-              type="search"
-              {...searchInputProps}
-            />
-          </Box>
-          {(syntaxFilters.length > 0 || !!searchInputProps.value) && (
-            <Link
-              size="sm"
-              onClick={() => setSearchValue("")}
-              style={{ whiteSpace: "nowrap" }}
-            >
-              Clear filters
-            </Link>
-          )}
-        </Flex>
-        <ExperimentSearchFilters
-          searchInputProps={searchInputProps}
-          syntaxFilters={syntaxFilters}
-          setSearchValue={setSearchValue}
-          experiments={allExperiments}
-          showStatusFilter={false}
-        />
-      </Flex>
+      <InsightsFilterRow
+        searchInputProps={searchInputProps}
+        syntaxFilters={syntaxFilters}
+        setSearchValue={setSearchValue}
+        experiments={allExperiments}
+      />
       {items.length > 0 ? (
         <>
           {hasCommercialFeature("experiment-impact") ? (

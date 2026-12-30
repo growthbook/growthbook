@@ -25,7 +25,7 @@ import {
 export const startContextualBanditEndpoint = {
   pathFragment: "/:id/start",
   verb: "post" as const,
-  confirmation: ["experiment.start", ...FEATURE_LANDING_ACTIONS] as const,
+  confirmation: FEATURE_LANDING_ACTIONS,
   confirmationInHandler: true,
   operationId: "startContextualBandit",
   validator: apiContextualBanditStartValidator,

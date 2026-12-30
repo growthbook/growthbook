@@ -140,6 +140,7 @@ export const postReleasePublishRevisionsValidator = {
     "config.archive",
     "rampSchedule.start",
     "rampSchedule.edit",
+    "experiment.start",
     ...PUBLISH_OVERRIDE_ACTIONS,
   ] as const,
   confirmationInHandler: true,

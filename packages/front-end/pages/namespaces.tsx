@@ -1,6 +1,6 @@
 import { useState, FC } from "react";
-import { Flex } from "@radix-ui/themes";
 import { Namespaces, NamespaceUsage } from "shared/types/organization";
+import ListPageTitle from "@/components/Layout/ListPageTitle";
 import useApi from "@/hooks/useApi";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import NamespaceModal from "@/components/Experiment/NamespaceModal";
@@ -9,7 +9,6 @@ import { useUser } from "@/services/UserContext";
 import NamespaceTableRow from "@/components/Settings/NamespaceTableRow";
 import { useAuth } from "@/services/auth";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
-import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import Button from "@/ui/Button";
 import { ROW_MENU_COLUMN_WIDTH } from "@/ui/DropdownMenu";
@@ -64,14 +63,17 @@ const NamespacesPage: FC = () => {
           }}
         />
       )}
-      <Flex align="center" justify="between" mb="1">
-        <Heading as="h1" size="xl" mb="2">
-          Experiment Namespaces
-        </Heading>
-        {canCreate && (
-          <Button onClick={() => setModalOpen(true)}>Add Namespace</Button>
-        )}
-      </Flex>
+      <ListPageTitle
+        size="xl"
+        mb="2"
+        actions={
+          canCreate && (
+            <Button onClick={() => setModalOpen(true)}>Add Namespace</Button>
+          )
+        }
+      >
+        Experiment Namespaces
+      </ListPageTitle>
       <Text as="div" color="text-mid" mt="3" mb="6">
         Namespaces allow you to run mutually exclusive experiments.{" "}
         {namespaces.length > 0 &&

@@ -8,6 +8,7 @@ import React, {
 import { date, datetime } from "shared/dates";
 import Link from "next/link";
 import { Box, Flex } from "@radix-ui/themes";
+import ListPageTitle from "@/components/Layout/ListPageTitle";
 import {
   ComputedContextualBanditInterface,
   contextualBanditStatusIndicatorData,
@@ -25,6 +26,9 @@ import Switch from "@/ui/Switch";
 import { useContextualBandits } from "@/hooks/useContextualBandits";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import ContextualBanditSearchFilters from "@/components/Search/ContextualBanditSearchFilters";
+import SearchFilterRow from "@/components/Search/SearchFilterRow";
+import { PHONE_QUERY } from "@/components/Layout/constants";
+import useMediaQuery from "@/hooks/useMediaQuery";
 import { useWatching } from "@/services/WatchProvider";
 import ExperimentStatusIndicator from "@/components/Experiment/TabbedPage/ExperimentStatusIndicator";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
@@ -73,6 +77,7 @@ const ContextualBanditsPage = (): React.ReactElement => {
     "contextual-bandits-list-tab",
     "all",
   );
+  const phone = useMediaQuery(PHONE_QUERY);
   const [didInitializeTab, setDidInitializeTab] = useState(false);
   const activeTab: ContextualBanditListTab =
     !hasInitialValidHash && !didInitializeTab ? storedTab : tab;
@@ -195,37 +200,57 @@ const ContextualBanditsPage = (): React.ReactElement => {
     );
   }
 
+  const search = (
+    <Field placeholder="Search..." type="search" {...searchInputProps} />
+  );
+  const filters = (
+    <ContextualBanditSearchFilters
+      searchInputProps={searchInputProps}
+      syntaxFilters={syntaxFilters}
+      setSearchValue={setSearchValue}
+      contextualBandits={contextualBandits}
+    />
+  );
+  const mineOnlySwitch = (
+    <Switch
+      id="my-contextual-bandits-toggle"
+      label="My Contextual Bandits Only"
+      value={showMineOnly}
+      onChange={setShowMineOnly}
+    />
+  );
+
   return (
     <>
       <Box className="contents experiments container-fluid pagecontents">
         <Box mb="3" mt="2">
-          <Flex
-            className="filters md-form"
-            align="center"
-            mb="3"
-            gap="3"
-            wrap="wrap"
-          >
-            <Flex align="center" flexGrow="1" gap="3" mb="2">
-              <h1 className="mb-0">Contextual Bandits</h1>
+          <ListPageTitle
+            size="xl"
+            mb="4"
+            beside={
               <Badge color="indigo" label="Beta" variant="solid" size="lg" />
-            </Flex>
-            {canAdd && hasExperiments && (
-              <PremiumTooltip
-                tipPosition="left"
-                commercialFeature="contextual-bandits"
-              >
-                <Button
-                  onClick={() => {
-                    setOpenNewModal(true);
-                  }}
-                  disabled={!hasContextualBanditFeature}
+            }
+            actions={
+              canAdd &&
+              hasExperiments && (
+                <PremiumTooltip
+                  tipPosition="left"
+                  commercialFeature="contextual-bandits"
                 >
-                  Add Contextual Bandit
-                </Button>
-              </PremiumTooltip>
-            )}
-          </Flex>
+                  <Button
+                    onClick={() => {
+                      setOpenNewModal(true);
+                    }}
+                    disabled={!hasContextualBanditFeature}
+                  >
+                    Add Contextual Bandit
+                  </Button>
+                </PremiumTooltip>
+              )
+            }
+          >
+            Contextual Bandits
+          </ListPageTitle>
           <CustomMarkdown page={"experimentList"} />
           {!hasExperiments ? (
             <ContextualBanditEmptyState
@@ -244,7 +269,7 @@ const ContextualBanditsPage = (): React.ReactElement => {
               }}
             >
               <Box mb="3">
-                <TabsList>
+                <TabsList narrowSize="sm">
                   <TabsTrigger value="all">All Contextual Bandits</TabsTrigger>
                   {(["running", "drafts", "stopped", "archived"] as const).map(
                     (tabValue) => {
@@ -274,31 +299,18 @@ const ContextualBanditsPage = (): React.ReactElement => {
                   )}
                 </TabsList>
               </Box>
-              <Flex align="center" mb="3" gap="3" wrap="wrap">
-                <Box>
-                  <Field
-                    placeholder="Search..."
-                    type="search"
-                    {...searchInputProps}
-                  />
-                </Box>
-                <ContextualBanditSearchFilters
-                  searchInputProps={searchInputProps}
-                  syntaxFilters={syntaxFilters}
-                  setSearchValue={setSearchValue}
-                  contextualBandits={contextualBandits}
-                />
-                <Box style={{ marginLeft: "auto" }}>
-                  <Switch
-                    id="my-contextual-bandits-toggle"
-                    label="My Contextual Bandits Only"
-                    value={showMineOnly}
-                    onChange={(value) => {
-                      setShowMineOnly(value);
-                    }}
-                  />
-                </Box>
-              </Flex>
+              {phone ? (
+                <Flex direction="column" gap="3" mb="3">
+                  <SearchFilterRow search={search} filters={filters} />
+                  {mineOnlySwitch}
+                </Flex>
+              ) : (
+                <Flex align="center" mb="3" gap="3" wrap="wrap">
+                  <Box>{search}</Box>
+                  {filters}
+                  <Box style={{ marginLeft: "auto" }}>{mineOnlySwitch}</Box>
+                </Flex>
+              )}
               <TabsContent value={activeTab}>
                 <table className="appbox table experiment-table gbtable responsive-table">
                   <thead>

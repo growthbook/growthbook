@@ -1,15 +1,12 @@
 import React, { FC, useMemo } from "react";
-import { Flex } from "@radix-ui/themes";
 import { MetricTableItem } from "@/components/Metrics/MetricsList";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
 import Tag from "@/components/Tags/Tag";
-import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
+import CollapsibleFilters from "@/components/Search/CollapsibleFilters";
 import {
   BaseSearchFiltersProps,
   FilterDropdown,
-  FilterHeading,
-  FilterItem,
   useSearchFiltersBase,
 } from "@/components/Search/SearchFilters";
 
@@ -21,7 +18,7 @@ const MetricSearchFilters: FC<
     setDropdownFilterOpen,
     projects,
     updateQuery,
-    doesFilterExist,
+    collapsible,
   } = useSearchFiltersBase({
     searchInputProps,
     syntaxFilters,
@@ -71,7 +68,7 @@ const MetricSearchFilters: FC<
   ];
 
   return (
-    <Flex gapX="5" gapY="2" align="center" wrap="wrap">
+    <CollapsibleFilters {...collapsible}>
       <FilterDropdown
         filter="datasource"
         heading="Data Source"
@@ -132,79 +129,45 @@ const MetricSearchFilters: FC<
         updateQuery={updateQuery}
       />
 
-      <DropdownMenu
-        trigger={FilterHeading({
-          heading: "More",
-          open: dropdownFilterOpen === "more",
-        })}
-        open={dropdownFilterOpen === "more"}
-        onOpenChange={(o) => {
-          setDropdownFilterOpen(o ? "more" : "");
-        }}
-      >
-        <DropdownMenuItem
-          onClick={() => {
-            updateQuery({
-              field: "is",
-              values: ["official"],
-              operator: "",
-              negated: false,
-            });
-          }}
-        >
-          <FilterItem
-            item="Official metrics"
-            exists={doesFilterExist("is", "official", "")}
-          />
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          disabled={!hasArchivedMetrics}
-          onClick={() => {
-            updateQuery({
-              field: "is",
-              values: ["archived"],
-              operator: "",
-              negated: false,
-            });
-          }}
-        >
-          <FilterItem
-            item="Archived metrics"
-            exists={doesFilterExist("is", "archived", "")}
-          />
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={() => {
-            updateQuery({
-              field: "is",
-              values: ["fact"],
-              operator: "",
-              negated: false,
-            });
-          }}
-        >
-          <FilterItem
-            item="Fact metric"
-            exists={doesFilterExist("is", "fact", "", false)}
-          />
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={() => {
-            updateQuery({
-              field: "is",
-              values: ["fact"],
-              operator: "",
-              negated: true,
-            });
-          }}
-        >
-          <FilterItem
-            item="Non-fact metric"
-            exists={doesFilterExist("is", "fact", "", true)}
-          />
-        </DropdownMenuItem>
-      </DropdownMenu>
-    </Flex>
+      <FilterDropdown
+        filter="more"
+        heading="More"
+        menuLabel={null}
+        syntaxFilters={syntaxFilters}
+        open={dropdownFilterOpen}
+        setOpen={setDropdownFilterOpen}
+        items={[
+          {
+            id: "official",
+            name: "Official metrics",
+            filter: "is",
+            searchValue: "official",
+          },
+          {
+            id: "archived",
+            name: "Archived metrics",
+            filter: "is",
+            searchValue: "archived",
+            disabled: !hasArchivedMetrics,
+          },
+          {
+            id: "fact",
+            name: "Fact metric",
+            filter: "is",
+            searchValue: "fact",
+            negated: false,
+          },
+          {
+            id: "non-fact",
+            name: "Non-fact metric",
+            filter: "is",
+            searchValue: "fact",
+            negated: true,
+          },
+        ]}
+        updateQuery={updateQuery}
+      />
+    </CollapsibleFilters>
   );
 };
 

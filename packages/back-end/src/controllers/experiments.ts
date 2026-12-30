@@ -174,6 +174,7 @@ import {
 } from "back-end/src/queryRunners/PastExperimentsQueryRunner";
 import { getFactTableMap } from "back-end/src/models/FactTableModel";
 import { ReqContext } from "back-end/types/request";
+import { watchEditedExperiment } from "back-end/src/services/watching";
 import { logger } from "back-end/src/util/logger";
 import { assumeUtc } from "back-end/src/util/dates";
 import {
@@ -2530,11 +2531,7 @@ export async function postExperimentPhase(
       details: auditDetailsUpdate(experiment, updated),
     });
 
-    await context.models.watch.upsertWatch({
-      userId,
-      item: experiment.id,
-      type: "experiments",
-    });
+    await watchEditedExperiment(context, userId, experiment.id);
 
     res.status(200).json({
       status: 200,
@@ -2557,10 +2554,10 @@ export async function getWatchingUsers(
   if (!(await getExperimentById(context, id))) {
     throw new NotFoundError("Experiment not found");
   }
-  const watchers = await context.models.watch.getExperimentWatchers(id);
+  const watchers = await context.models.watch.getWatchers("experiments", id);
   res.status(200).json({
     status: 200,
-    userIds: watchers,
+    userIds: watchers.map((w) => w.userId),
   });
 }
 
@@ -3115,11 +3112,7 @@ export async function addScreenshot(
     }),
   });
 
-  await context.models.watch.upsertWatch({
-    userId,
-    item: experiment.id,
-    type: "experiments",
-  });
+  await watchEditedExperiment(context, userId, experiment.id);
 
   res.status(200).json({
     status: 200,

@@ -8,11 +8,24 @@ import {
 } from "shared/permissions";
 import { eventUserIdentity } from "shared/validators";
 import { FeatureInterface } from "shared/types/feature";
+import type { ReviewAnchor } from "shared/validators";
+import {
+  assertAnchorFor,
+  assertReaction,
+} from "back-end/src/notifications/anchors";
 import {
   FeatureRevisionLogInterface,
   featureRevisionLogValidator,
 } from "back-end/src/validators/feature-revision-log";
 import { NotFoundError } from "back-end/src/util/errors";
+import { logPayload } from "back-end/src/models/featureRevisionLogValue";
+import {
+  featureVerdictStands,
+  isCommentDeletedLogEntry,
+  isVerdictLogEntry,
+  planCommentRemoval,
+  STANDING_VERDICT_MESSAGE,
+} from "back-end/src/reviews/commentRemoval";
 import { MakeModelClass } from "./BaseModel";
 
 export const COLLECTION_NAME = "featurerevisionlog";
@@ -28,8 +41,8 @@ const EDITABLE_AUTHOR_ACTIONS = new Set([
 ]);
 
 // Author-deletable entries: deletion is restricted to plain "Comment"
-// entries to preserve the audit trail. Deleting a verdict would orphan its
-// effect on the revision's status — use `undoReview` for that.
+// entries to preserve the audit trail. A verdict's card is deleted by marking
+// its entry instead (see `deleteOwnedEntry`).
 const DELETABLE_AUTHOR_ACTIONS = new Set(["Comment"]);
 
 const BaseClass = MakeModelClass({
@@ -118,6 +131,11 @@ export class FeatureRevisionLogModel extends BaseClass {
     return this.isOwnedEntry(existing);
   }
 
+  // Minted ahead of a fire-and-forget create so callers can reference the entry.
+  public newId() {
+    return this._generateId();
+  }
+
   public async getAllByFeatureIdAndVersion({
     featureId,
     version,
@@ -126,6 +144,18 @@ export class FeatureRevisionLogModel extends BaseClass {
     version: number;
   }) {
     return await this._find({ featureId, version });
+  }
+
+  // Review-thread entries for many revisions in one query, for list counts.
+  public async getReviewEntriesForRevisions(
+    pairs: { featureId: string; version: number }[],
+  ) {
+    if (!pairs.length) return [];
+    return await this._find({
+      $or: pairs.map((p) => ({ featureId: p.featureId, version: p.version })),
+      action: { $in: ["Comment", "Approved", "Requested Changes"] },
+      deleted: { $ne: true },
+    } as Parameters<typeof this._find>[0]);
   }
 
   // The route addresses an entry as feature/version/logId, but the document
@@ -151,37 +181,98 @@ export class FeatureRevisionLogModel extends BaseClass {
     id: string,
     newComment: string,
     scope: { featureId: string; version: number },
+    anchor?: ReviewAnchor | null,
+  ) {
+    assertAnchorFor(anchor, "feature");
+    const existing = await this.getById(id);
+    if (!existing) {
+      throw new NotFoundError("Could not find revision log entry");
+    }
+    this.assertEntryInScope(existing, scope);
+    if (isCommentDeletedLogEntry(existing)) {
+      throw new NotFoundError("Could not find revision log entry");
+    }
+    assertReaction(
+      anchor === undefined ? existing.anchor : anchor,
+      true,
+      newComment,
+    );
+    const payload = logPayload(existing.value);
+    payload.comment = newComment;
+    return await this.updateById(id, {
+      value: JSON.stringify(payload),
+      ...(anchor !== undefined ? { anchor: anchor ?? undefined } : {}),
+    });
+  }
+
+  // Mark the caller's own change request resolved. Only `value.resolved`
+  // changes; withdrawing the verdict it carried is the caller's to do.
+  public async markChangeRequestResolved(
+    id: string,
+    scope: { featureId: string; version: number },
   ) {
     const existing = await this.getById(id);
     if (!existing) {
       throw new NotFoundError("Could not find revision log entry");
     }
     this.assertEntryInScope(existing, scope);
-    let payload: Record<string, unknown> = {};
-    try {
-      const parsed = JSON.parse(existing.value);
-      if (parsed && typeof parsed === "object") {
-        payload = parsed as Record<string, unknown>;
-      }
-    } catch {
-      // The value wasn't structured JSON; treat as bare comment.
+    if (existing.action !== "Requested Changes") {
+      throw new Error("Only a change request can be resolved");
     }
-    payload.comment = newComment;
-    return await this.updateById(id, {
-      value: JSON.stringify(payload),
-    });
+    if (!this.isOwnedEntry(existing)) {
+      this.context.permissions.throwPermissionError();
+    }
+    const payload = logPayload(existing.value);
+    // Already resolved: nothing to write, but the caller may still owe the
+    // retraction a failed attempt left undone.
+    if (payload.resolved === true) return existing;
+    payload.resolved = true;
+    return await this.updateById(id, { value: JSON.stringify(payload) });
   }
 
-  // Delete an owned plain-comment entry. Verdict entries are not deletable
-  // here — to retract a verdict, callers should use the `undoReview` flow.
+  // Delete an owned plain comment, or the card of an owned verdict that no
+  // longer counts. A verdict entry is the review's history, so it stays,
+  // marked: the review view shows it as a placeholder while it has replies,
+  // and not at all once it has none. `active` is the revision's verdicts.
   public async deleteOwnedEntry(
     id: string,
     scope: { featureId: string; version: number },
+    active: readonly { userId: string; status: string }[],
   ) {
     const existing = await this.getById(id);
     if (!existing) return undefined;
     this.assertEntryInScope(existing, scope);
-    await this.delete(existing);
+    const thread = await this.getAllByFeatureIdAndVersion(scope);
+    const plan = planCommentRemoval(thread, id, isVerdictLogEntry);
+    if (isVerdictLogEntry(existing)) {
+      if (!this.isOwnedEntry(existing)) {
+        this.context.permissions.throwPermissionError();
+      }
+      if (featureVerdictStands(existing, thread, active)) {
+        throw new Error(STANDING_VERDICT_MESSAGE);
+      }
+      await this.updateById(id, {
+        value: JSON.stringify({
+          ...logPayload(existing.value),
+          commentDeleted: true,
+        }),
+      });
+    } else if (plan.placeholder) {
+      await this._updateOne(existing, {
+        user: null,
+        value: "{}",
+        deleted: true,
+      });
+    } else {
+      await this.delete(existing);
+    }
+    // Emptied placeholders and others' reactions go with it; neither has an
+    // author who could pass `canDelete`.
+    for (const entry of thread) {
+      if (entry.id !== id && plan.remove.includes(entry.id)) {
+        await this._deleteOne(entry, undefined, true);
+      }
+    }
     return existing;
   }
 

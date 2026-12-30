@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { SLACK_BOT_SCOPES } from "shared/slack-integration";
-import { defaultSlackNotificationEvents } from "shared/notifications";
+import { defaultSlackNotificationEvents } from "shared/events";
 import {
   DEFAULT_NOTIFICATION_SETTINGS,
   parseNotificationSettings,
@@ -43,8 +43,8 @@ import {
   encryptSlackBotToken,
 } from "back-end/src/util/slackToken";
 
-const SLACK_AUTHORIZE_URL = "https://slack.com/oauth/v2/authorize";
-const SLACK_OAUTH_ACCESS_URL = "https://slack.com/api/oauth.v2.access";
+export const SLACK_AUTHORIZE_URL = "https://slack.com/oauth/v2/authorize";
+export const SLACK_OAUTH_ACCESS_URL = "https://slack.com/api/oauth.v2.access";
 const SLACK_OAUTH_SCOPE = SLACK_BOT_SCOPES.join(",");
 const SLACK_OAUTH_STATE_MAX_AGE_MS = 10 * 60 * 1000;
 
@@ -109,12 +109,14 @@ const slackOAuthAccessErrorSchema = z
   })
   .passthrough();
 
-const slackOAuthAccessResponseSchema = z.union([
+export const slackOAuthAccessResponseSchema = z.union([
   slackOAuthAccessSuccessSchema,
   slackOAuthAccessErrorSchema,
 ]);
 
-type SlackOAuthAccessSuccess = z.infer<typeof slackOAuthAccessSuccessSchema>;
+export type SlackOAuthAccessSuccess = z.infer<
+  typeof slackOAuthAccessSuccessSchema
+>;
 
 export const isSlackOAuthConfigured = () =>
   !!SLACK_CLIENT_ID && !!SLACK_CLIENT_SECRET;
@@ -122,7 +124,7 @@ export const isSlackOAuthConfigured = () =>
 export const getSlackOAuthRedirectUri = () =>
   `${APP_ORIGIN}/integrations/slack`;
 
-const encodeSlackOAuthState = ({
+export const encodeSlackOAuthState = ({
   orgId,
   userId,
   teamId,
@@ -139,7 +141,7 @@ const encodeSlackOAuthState = ({
     createdAt: Date.now(),
   });
 
-const assertSlackOAuthState = ({
+export const assertSlackOAuthState = ({
   state,
   context,
 }: {
@@ -247,10 +249,11 @@ const getSlackMetadata = (slackOAuthResponse: SlackOAuthAccessSuccess) => ({
   configurationUrl: slackOAuthResponse.incoming_webhook?.configuration_url,
 });
 
-const slackWorkspaceConnectionToFrontEnd = (
+export const slackWorkspaceConnectionToFrontEnd = (
   connection: SlackWorkspaceConnectionInterface,
 ): SlackWorkspaceConnectionFrontEndInterface => ({
   teamId: connection.teamId,
+  purpose: connection.purpose,
   dateCreated: connection.dateCreated,
   dateUpdated: connection.dateUpdated,
   appId: connection.appId,
@@ -262,6 +265,7 @@ const slackWorkspaceConnectionToFrontEnd = (
   scope: connection.scope,
   isEnterpriseInstall: connection.isEnterpriseInstall,
   assistantEnabled: connection.assistantEnabled,
+  installedByUserId: connection.installedByUserId,
 });
 
 const upsertSlackWorkspaceConnection = async ({

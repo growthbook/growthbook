@@ -1,0 +1,50 @@
+import { Box, Flex } from "@radix-ui/themes";
+import { ConstantInterface } from "shared/types/constant";
+import ValueDisplay from "@/components/Features/ValueDisplay";
+import Text from "@/ui/Text";
+
+export default function ConstantValueDisplay({
+  value,
+  type,
+}: {
+  value: string | undefined;
+  type: ConstantInterface["type"];
+}) {
+  if (!value) {
+    return (
+      <Text color="text-low">
+        <em>(empty)</em>
+      </Text>
+    );
+  }
+  return (
+    <ValueDisplay
+      value={value}
+      type={type === "string" ? "string" : "json"}
+      full
+      showFullscreenButton
+      fullscreenHeader="Constant Value"
+    />
+  );
+}
+
+export function ConstantEnvironmentValues({
+  values,
+  type,
+}: {
+  values: [string, string][];
+  type: ConstantInterface["type"];
+}) {
+  return (
+    <Flex direction="column" gap="4">
+      {values.map(([env, value]) => (
+        <Box key={env}>
+          <Text as="div" size="sm" weight="medium" color="text-mid" mb="1">
+            {env}
+          </Text>
+          <ConstantValueDisplay value={value} type={type} />
+        </Box>
+      ))}
+    </Flex>
+  );
+}

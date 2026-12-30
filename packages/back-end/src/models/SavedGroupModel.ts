@@ -33,6 +33,7 @@ import {
   logSavedGroupUpdatedEvent,
   logSavedGroupDeletedEvent,
 } from "back-end/src/services/savedGroupEvents";
+import { watchCreatedItem } from "back-end/src/services/watching";
 import { touchDefinitionsVersion } from "./DefinitionsVersionModel";
 import { MakeModelClass } from "./BaseModel";
 
@@ -193,6 +194,7 @@ export class SavedGroupModel extends BaseClass<WriteOptions> {
   }
 
   protected async afterCreate(doc: SavedGroupInterface) {
+    await watchCreatedItem(this.context, { type: "saved-group", id: doc.id });
     await logSavedGroupCreatedEvent(this.context, this.toApiInterface(doc));
   }
 

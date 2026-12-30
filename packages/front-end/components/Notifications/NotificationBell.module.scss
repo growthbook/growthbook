@@ -1,0 +1,151 @@
+.trigger {
+  display: inline-grid;
+  place-items: center;
+  position: relative;
+  width: 24px;
+  height: 24px;
+  // Clear of the AI Assistant button's label, which reaches into its margin.
+  margin-left: var(--space-3);
+  // Room for the count, which hangs off the top right.
+  margin-right: 8px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-2);
+  background: transparent;
+  color: var(--gray-11);
+  cursor: pointer;
+
+  &:hover,
+  &[data-state="open"] {
+    background: var(--gray-a3);
+    color: var(--gray-12);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--violet-9);
+    outline-offset: 2px;
+  }
+
+  // The icon on the content's edge, as the menu button's is.
+  @media (max-width: 767px) {
+    margin-right: -4px;
+  }
+}
+
+// Clear of the bell, so its outline still reads underneath.
+.count {
+  position: absolute;
+  top: -6px;
+  right: -8px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--red-9);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--color-panel-solid);
+}
+
+.panel {
+  outline: none;
+  display: flex;
+  flex-direction: column;
+  max-height: min(560px, calc(100vh - 72px));
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--gray-a4);
+}
+
+.list {
+  overflow: auto;
+  flex: 1;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  padding: 10px 16px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--violet-a2);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--violet-9);
+    outline-offset: -2px;
+  }
+}
+
+.title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 18px;
+
+  b {
+    font-weight: 600;
+  }
+}
+
+.when {
+  font-size: 12px;
+  color: var(--gray-9);
+  white-space: nowrap;
+}
+
+.settled {
+  .title {
+    color: var(--gray-11);
+  }
+}
+
+.section {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4) var(--space-1);
+}
+
+// The dismiss button beside the row's, not inside it.
+.workRow {
+  position: relative;
+
+  .row {
+    padding-right: 44px;
+  }
+}
+
+.dismiss {
+  position: absolute !important;
+  // Radix's negative margin would lift it off the row's center.
+  margin-block: 0 !important;
+  top: 50%;
+  right: 16px;
+  transform: translateY(-50%);
+}
+
+.divider {
+  margin: 4px 16px;
+  border-top: 1px solid var(--gray-a4);
+}

@@ -6,7 +6,7 @@ import {
   EventWebHookLogInterface,
 } from "shared/types/event-webhook-log";
 import { EventWebHookMethod } from "shared/types/event-webhook";
-import { NotificationEventName } from "shared/types/events/event";
+import { EventName } from "shared/types/events/event";
 
 const eventWebHookLogSchema = new mongoose.Schema({
   id: {
@@ -81,7 +81,7 @@ const EventWebHookLogModel = mongoose.model<EventWebHookLogInterface>(
 type CreateEventWebHookLogOptions = {
   organizationId: string;
   eventWebHookId: string;
-  event: NotificationEventName;
+  event: EventName;
   url: string;
   method: EventWebHookMethod;
   payload: Record<string, unknown>;

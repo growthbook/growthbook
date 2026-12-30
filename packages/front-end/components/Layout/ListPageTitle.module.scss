@@ -1,0 +1,26 @@
+@media (max-width: 767px) {
+  .row {
+    justify-content: flex-end;
+    margin-top: calc(var(--space-2) - var(--page-top-padding)) !important;
+    margin-bottom: var(--space-2) !important;
+
+    // With no buttons, what's next starts just under the header.
+    &:not(:has(> :not(.title))) {
+      margin-bottom: 0 !important;
+    }
+
+    & + * {
+      margin-top: 0 !important;
+    }
+  }
+
+  // Read out, but not seen: the header already shows this name.
+  .title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

@@ -5,6 +5,9 @@ import { date, datetime } from "shared/dates";
 import { Box, Flex } from "@radix-ui/themes";
 import { ConstantWithoutValue } from "shared/types/constant";
 import { isProjectListValidForProject, truncateString } from "shared/util";
+import WatchToggle from "@/components/Notifications/WatchToggle";
+import { useWatching } from "@/services/WatchProvider";
+import ListPageTitle from "@/components/Layout/ListPageTitle";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
@@ -15,7 +18,6 @@ import LinkButton from "@/ui/LinkButton";
 import Link from "@/ui/Link";
 import Badge from "@/ui/Badge";
 import Text from "@/ui/Text";
-import Heading from "@/ui/Heading";
 import EmptyState from "@/components/EmptyState";
 import ProjectBadges from "@/components/ProjectBadges";
 import { useAddComputedFields, useSearch } from "@/services/search";
@@ -109,6 +111,7 @@ export default function ConstantsPage(): React.ReactElement {
   );
 
   const draftHook = useConstantDraftStates();
+  const { isWatching } = useWatching();
 
   const {
     items,
@@ -131,11 +134,12 @@ export default function ConstantsPage(): React.ReactElement {
       : undefined,
     // The `has:draft` filter reads async-loaded draft states; declare the dep so
     // results recompute when they arrive (even when `filterResults` is stable).
-    searchTermFilterDeps: [draftHook.draftStates],
+    searchTermFilterDeps: [draftHook.draftStates, isWatching],
     searchTermFilters: {
       is: (item) => {
         const is: string[] = [];
         if (item.archived) is.push("archived");
+        if (isWatching("constant", item.id)) is.push("watched");
         return is;
       },
       has: (item) => {
@@ -201,12 +205,14 @@ export default function ConstantsPage(): React.ReactElement {
   return (
     <>
       <Box className="contents container-fluid pagecontents" mb="3" mt="2">
-        <Flex align="center" justify="between" mb="3" mt="2">
-          <Heading as="h1" size="2xl">
-            Constants
-          </Heading>
-          {hasConstants && canAdd && addButton}
-        </Flex>
+        <ListPageTitle
+          size="2xl"
+          mt="2"
+          mb="3"
+          actions={hasConstants && canAdd && addButton}
+        >
+          Constants
+        </ListPageTitle>
         <Text as="p" mb="3" color="text-mid">
           Define a value once and reference it across your Feature Flags. Change
           it in one place and every consumer updates.
@@ -240,7 +246,7 @@ export default function ConstantsPage(): React.ReactElement {
               );
             }}
           >
-            <TabsList>
+            <TabsList narrowSize="sm">
               <TabsTrigger value="all">
                 All Constants
                 <span className="ml-2 round-text-background text-main">
@@ -318,6 +324,11 @@ export default function ConstantsPage(): React.ReactElement {
                               >
                                 {c.name}
                               </Link>
+                              <WatchToggle
+                                type="constant"
+                                id={c.id}
+                                name={c.name}
+                              />
                               {c.archived && (
                                 <Badge label="Archived" color="gray" />
                               )}

@@ -51,6 +51,7 @@ import {
   RevisionDiffConfig,
 } from "@/components/Revision/useRevisionDiff";
 import { getStatusBadge } from "@/components/Revision/revisionUtils";
+import { mergedNewestFirst } from "@/components/ReviewRequests/utils";
 import { buildPerEntryDiffSnapshots } from "@/components/Revision/revisionActivityDiff";
 import {
   GripResizeHandle,
@@ -232,15 +233,17 @@ type ActivityTimelineItem =
 
 function buildActivityTimeline(revision: Revision): ActivityTimelineItem[] {
   const items: ActivityTimelineItem[] = [
-    ...revision.reviews.map((r) => ({
-      type: "review" as const,
-      id: r.id,
-      userId: r.userId,
-      user: r.user,
-      createdAt: new Date(r.dateCreated),
-      decision: r.decision,
-      comment: r.comment ?? null,
-    })),
+    ...revision.reviews
+      .filter((r) => !r.deleted)
+      .map((r) => ({
+        type: "review" as const,
+        id: r.id,
+        userId: r.userId,
+        user: r.user,
+        createdAt: new Date(r.dateCreated),
+        decision: r.decision,
+        comment: r.comment ?? null,
+      })),
     ...revision.activityLog
       .filter(
         (a) =>
@@ -411,15 +414,10 @@ export default function CompareRevisionsModal<
   initialMode,
   requiresApproval = true,
 }: Props<T>) {
-  // Find the live revision (most recent merged)
-  const liveRevision = useMemo(() => {
-    return [...allRevisions]
-      .filter((r) => r.status === "merged")
-      .sort(
-        (a, b) =>
-          new Date(b.dateUpdated).getTime() - new Date(a.dateUpdated).getTime(),
-      )[0];
-  }, [allRevisions]);
+  const liveRevision = useMemo(
+    () => mergedNewestFirst(allRevisions)[0],
+    [allRevisions],
+  );
 
   const liveRevisionId = liveRevision?.id || null;
 

@@ -1,0 +1,21 @@
+// The verdict's icon in the form's title. Outlined: a filled circle reads as
+// a verdict already given.
+.verdict {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: 10px;
+  color: var(--accent-11);
+}
+
+// Round already.
+.comment {
+  flex-shrink: 0;
+  font-size: 18px;
+  color: var(--accent-11);
+}

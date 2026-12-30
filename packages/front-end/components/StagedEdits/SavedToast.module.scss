@@ -1,0 +1,27 @@
+.slot {
+  position: sticky;
+  bottom: var(--space-4);
+  z-index: 30;
+  margin-top: var(--space-4);
+  pointer-events: none;
+}
+
+.toast {
+  padding: 12px 24px;
+  border-radius: 8px;
+  background: var(--indigo-12);
+  color: var(--indigo-1);
+  box-shadow: var(--shadow-4);
+  animation: toastIn 160ms ease-out;
+}
+
+.icon {
+  color: var(--green-9);
+}
+
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}

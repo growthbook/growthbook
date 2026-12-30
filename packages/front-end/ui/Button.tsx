@@ -13,7 +13,7 @@ import styles from "./Button.module.scss";
 
 // "inherit" drops the forced accent color so the button inherits the
 // surrounding Radix accent context (e.g. a Callout's status color).
-export type Color = "violet" | "red" | "gray" | "inherit";
+export type Color = "violet" | "red" | "green" | "gray" | "inherit";
 export type Variant = "solid" | "soft" | "outline" | "ghost";
 export type Size = SharedSize<"xs" | "sm" | "md" | "lg" | "xl">;
 

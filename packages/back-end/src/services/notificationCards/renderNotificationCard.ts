@@ -1,6 +1,6 @@
-import type { NotificationEvent } from "shared/types/events/notification-events";
-import type { CardNotificationEventName } from "shared/notifications";
-import type { NotificationEventName } from "shared/types/events/base-types";
+import type { EventEnvelope } from "shared/types/events/notification-events";
+import type { CardEventName } from "shared/events";
+import type { EventName } from "shared/types/events/base-types";
 import type { NotificationCardFormat } from "shared/validators";
 import { logger } from "back-end/src/util/logger";
 import { LruCache } from "back-end/src/services/cache";
@@ -13,18 +13,16 @@ import { buildExperimentSrmCard } from "back-end/src/services/notificationCards/
 import { buildExperimentStartedCard } from "back-end/src/services/notificationCards/producers/experimentStartedCard";
 import { buildExperimentStoppedCard } from "back-end/src/services/notificationCards/producers/experimentStoppedCard";
 
-const PRODUCERS: Partial<
-  Record<NotificationEventName, NotificationCardProducer>
-> = {
+const PRODUCERS: Partial<Record<EventName, NotificationCardProducer>> = {
   "experiment.warning": buildExperimentSrmCard,
   "experiment.status.started": buildExperimentStartedCard,
   "experiment.status.stopped": buildExperimentStoppedCard,
-} satisfies Record<CardNotificationEventName, NotificationCardProducer>;
+} satisfies Record<CardEventName, NotificationCardProducer>;
 
 export const notificationCardEventNames = Object.keys(PRODUCERS);
 
 export function buildNotificationCard(
-  event: NotificationEvent,
+  event: EventEnvelope,
 ): NotificationCard | null {
   const data = PRODUCERS[event.event]?.(event);
   if (!data) return null;
@@ -57,7 +55,7 @@ const renderCache = new LruCache<
 >(50);
 
 async function render(
-  event: NotificationEvent,
+  event: EventEnvelope,
   format: NotificationCardFormat,
 ): Promise<RenderedNotificationCard | null> {
   const card = buildNotificationCard(event);
@@ -72,7 +70,7 @@ async function render(
 }
 
 export async function renderNotificationCard(
-  event: NotificationEvent,
+  event: EventEnvelope,
   format: NotificationCardFormat,
   // The stored event's id; renders without one are not cached.
   { eventId }: { eventId?: string } = {},

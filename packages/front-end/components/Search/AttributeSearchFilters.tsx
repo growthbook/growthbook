@@ -1,16 +1,13 @@
 import React, { FC, useMemo } from "react";
-import { Flex } from "@radix-ui/themes";
 import { SDKAttribute } from "shared/types/organization";
 import { CustomField } from "shared/types/custom-fields";
 import { attributeDataTypes } from "shared/constants";
+import CollapsibleFilters from "@/components/Search/CollapsibleFilters";
 import {
   BaseSearchFiltersProps,
   FilterDropdown,
-  FilterItem,
-  FilterHeading,
   useSearchFiltersBase,
 } from "@/components/Search/SearchFilters";
-import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
 import Tag from "@/components/Tags/Tag";
 import { customFieldFilterValue } from "@/components/CustomFields/renderCustomFieldValue";
 
@@ -40,7 +37,7 @@ const AttributeSearchFilters: FC<
     project,
     projects,
     updateQuery,
-    doesFilterExist,
+    collapsible,
   } = useSearchFiltersBase({
     searchInputProps,
     syntaxFilters,
@@ -124,7 +121,7 @@ const AttributeSearchFilters: FC<
   return (
     // Wraps within itself rather than dropping the whole group below the
     // search field: a custom field adds a dropdown, so this row is unbounded.
-    <Flex gapX="5" gapY="2" align="center" wrap="wrap" justify="end">
+    <CollapsibleFilters {...collapsible} justify="end">
       {!project && availableProjects.length > 0 && (
         <FilterDropdown
           filter="project"
@@ -181,33 +178,24 @@ const AttributeSearchFilters: FC<
         />
       ))}
       {/* Always offered: with nothing archived it is still the way to undo the filter. */}
-      <DropdownMenu
-        trigger={FilterHeading({
-          heading: "More",
-          open: dropdownFilterOpen === "more",
-        })}
-        open={dropdownFilterOpen === "more"}
-        onOpenChange={(o) => {
-          setDropdownFilterOpen(o ? "more" : "");
-        }}
-      >
-        <DropdownMenuItem
-          onClick={() => {
-            updateQuery({
-              field: "is",
-              values: ["archived"],
-              operator: "",
-              negated: false,
-            });
-          }}
-        >
-          <FilterItem
-            item={`Archived ${noun}`}
-            exists={doesFilterExist("is", "archived", "")}
-          />
-        </DropdownMenuItem>
-      </DropdownMenu>
-    </Flex>
+      <FilterDropdown
+        filter="more"
+        heading="More"
+        menuLabel={null}
+        syntaxFilters={syntaxFilters}
+        open={dropdownFilterOpen}
+        setOpen={setDropdownFilterOpen}
+        items={[
+          {
+            id: "archived",
+            name: `Archived ${noun}`,
+            filter: "is",
+            searchValue: "archived",
+          },
+        ]}
+        updateQuery={updateQuery}
+      />
+    </CollapsibleFilters>
   );
 };
 
