@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   createPowerCalculationBodyValidator,
+  powerCalculationMetricInputValidator,
   powerCalculationMetricValidator,
   powerCalculationMetricValuesValidator,
   powerCalculationOverridesInputValidator,
@@ -19,6 +20,9 @@ export type PowerCalculationPopulation = z.infer<
 >;
 export type PowerCalculationMetric = z.infer<
   typeof powerCalculationMetricValidator
+>;
+export type PowerCalculationMetricInput = z.infer<
+  typeof powerCalculationMetricInputValidator
 >;
 export type PowerCalculationMetricValues = z.infer<
   typeof powerCalculationMetricValuesValidator
@@ -54,7 +58,6 @@ export type PowerCalculationAccess = {
   editBlockedReason: string | null;
   // Creating, changing or running the analysis
   calculateBlockedReason: string | null;
-  // Starting or stopping its queries
   queriesBlockedReason: string | null;
 };
 

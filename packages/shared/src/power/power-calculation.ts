@@ -250,10 +250,8 @@ export function mergePowerCalculationOverrides(
   existing: PowerCalculationOverrides,
   input: PowerCalculationOverridesInput,
 ): PowerCalculationOverrides {
-  const result: PowerCalculationOverrides = {
-    ...existing,
-    metrics: { ...existing.metrics },
-  };
+  const metrics = { ...existing.metrics };
+  const result: PowerCalculationOverrides = { ...existing, metrics };
 
   if (input.usersPerWeek === null) {
     delete result.usersPerWeek;
@@ -262,12 +260,11 @@ export function mergePowerCalculationOverrides(
   }
 
   Object.entries(input.metrics ?? {}).forEach(([id, values]) => {
-    if (!result.metrics) return;
     if (values === null) {
-      delete result.metrics[id];
+      delete metrics[id];
       return;
     }
-    const merged: PowerCalculationMetricValues = { ...result.metrics[id] };
+    const merged: PowerCalculationMetricValues = { ...metrics[id] };
     (["mean", "standardDeviation", "conversionRate"] as const).forEach((k) => {
       const v = values[k];
       if (v === null) {
@@ -277,25 +274,26 @@ export function mergePowerCalculationOverrides(
       }
     });
     if (Object.keys(merged).length) {
-      result.metrics[id] = merged;
+      metrics[id] = merged;
     } else {
-      delete result.metrics[id];
+      delete metrics[id];
     }
   });
 
   return result;
 }
 
+export type TargetMDEOverride = { id: string; targetMDE?: number };
+
 export type PowerSyncExperiment = {
   goalMetricIds: string[];
   variationWeights: number[];
   coverage: number;
-  targetMDEOverrides: { id: string; targetMDE?: number }[];
+  targetMDEOverrides: TargetMDEOverride[];
   identifierType?: string;
 };
 
 export type PowerSyncStatus = {
-  // Goal metrics the last query run has no values for
   unmeasuredMetricIds: string[];
   variationCountDiffers: boolean;
   weightsDiffer: boolean;
@@ -365,8 +363,6 @@ export function getPowerSyncStatus(
     attached: calcIds.length > 0 && targetMDEChanges.length === 0,
   };
 }
-
-type TargetMDEOverride = { id: string; targetMDE?: number };
 
 export function getTargetMDEsToAttach(
   calc: Pick<PowerCalculationInterface, "metrics">,
