@@ -142,16 +142,48 @@ export class ConfigModel extends BaseClass {
     );
   }
 
+  // A base you can't read must not be composable: resolving it would expose its
+  // fields. It is reported as unknown, like a missing one, before anything else
+  // resolves the lineage. Only NEWLY-referenced bases are gated, so an existing
+  // lineage set up with access stays editable; a project-less base is readable.
+  public async assertBasesKnown(
+    doc: Pick<ConfigInterface, "key" | "parent" | "extends">,
+    priorBaseKeys: string[],
+  ): Promise<void> {
+    // Self-references get their own structural error.
+    const baseKeys = getConfigBaseKeys(doc).filter((k) => k !== doc.key);
+    if (!baseKeys.length) return;
+    const byKey = new Map(
+      (await this.getAllForReconcile()).map((c) => [c.key, c]),
+    );
+    const prior = new Set(priorBaseKeys);
+    const unknown = baseKeys.filter((k) => {
+      const base = byKey.get(k);
+      if (!base) return true;
+      return (
+        !prior.has(k) &&
+        !this.context.permissions.canReadSingleProjectResource(
+          base.project || "",
+        )
+      );
+    });
+    if (unknown.length) {
+      throw new BadRequestError(
+        `Unknown Config(s) in lineage: ${unknown.join(", ")}.`,
+      );
+    }
+  }
+
   // The lineage checks a live write runs, for a draft that changes `parent` or
   // `extends`, so a cycle or clashing bases show when saved, not at publish.
   public async assertValidLineage(
     doc: ConfigInterface,
     priorBaseKeys: string[],
   ): Promise<void> {
+    await this.assertBasesKnown(doc, priorBaseKeys);
     await this.assertNoCycle(doc);
     await this.assertValidComposition(doc, {
       lineageChanged: true,
-      priorBaseKeys,
     });
   }
 
@@ -165,10 +197,10 @@ export class ConfigModel extends BaseClass {
   }
 
   protected async beforeCreate(doc: ConfigInterface) {
+    await this.assertBasesKnown(doc, []);
     await this.assertNoCycle(doc);
     await this.assertValidComposition(doc, {
       lineageChanged: true,
-      priorBaseKeys: [],
     });
   }
 
@@ -209,6 +241,9 @@ export class ConfigModel extends BaseClass {
         { armed: false },
       );
     }
+    if (updates.parent !== undefined || updates.extends !== undefined) {
+      await this.assertBasesKnown(newDoc, getConfigBaseKeys(existing));
+    }
     // Lineage/value reference-cycle detection: skipped while a bulk commit is
     // applying (the cycle gate validated the acyclic END-state at plan; the
     // sequential apply can transiently form a cycle the end-state doesn't have).
@@ -230,7 +265,6 @@ export class ConfigModel extends BaseClass {
       await this.assertValidComposition(newDoc, {
         lineageChanged:
           updates.parent !== undefined || updates.extends !== undefined,
-        priorBaseKeys: getConfigBaseKeys(existing),
       });
     }
   }
@@ -254,10 +288,7 @@ export class ConfigModel extends BaseClass {
   // schema check below always runs (a schema change can newly create one).
   private async assertValidComposition(
     doc: ConfigInterface,
-    {
-      lineageChanged,
-      priorBaseKeys,
-    }: { lineageChanged: boolean; priorBaseKeys: string[] },
+    { lineageChanged }: { lineageChanged: boolean },
   ): Promise<void> {
     const baseKeys = getConfigBaseKeys(doc);
     if (!baseKeys.length) return;
@@ -288,33 +319,6 @@ export class ConfigModel extends BaseClass {
     byKey.set(doc.key, doc);
 
     if (lineageChanged) {
-      const missing = baseKeys.filter((k) => !byKey.has(k));
-      if (missing.length) {
-        throw new BadRequestError(
-          `Unknown Config(s) in lineage: ${missing.join(", ")}.`,
-        );
-      }
-
-      // A base you can't read must not be composable: resolving this config
-      // would expose that base's field values (and its existence). Gate only
-      // NEWLY-referenced bases so an existing lineage set up with access stays
-      // editable; a global (project-less) base is readable by everyone.
-      const prior = new Set(priorBaseKeys);
-      const unreadable = baseKeys.filter(
-        (k) =>
-          !prior.has(k) &&
-          !this.context.permissions.canReadSingleProjectResource(
-            byKey.get(k)?.project || "",
-          ),
-      );
-      if (unreadable.length) {
-        throw new BadRequestError(
-          `Cannot compose Config(s) you don't have access to: ${unreadable.join(
-            ", ",
-          )}.`,
-        );
-      }
-
       // A base listed after one of its own descendants would resolve with
       // opposite precedence in the lineage chain vs. the SDK payload.
       const inversions = findBasePrecedenceInversions(doc, byKey);
