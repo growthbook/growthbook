@@ -20,7 +20,7 @@ import Badge from "@/ui/Badge";
 import RuleEnvScopeBadges from "@/components/Features/RuleEnvScopeBadges";
 import RuleCard, {
   RuleCardSideColor,
-  RuleEditButton,
+  RuleHeaderControls,
   ruleHeaderRowClass,
   RuleIdLine,
   ruleRowMenuClass,
@@ -143,7 +143,12 @@ export const HoldoutRule = forwardRef<HTMLDivElement, Props>(
         <RuleCard
           index={1}
           sideColor={sideColor}
-          header={
+          edit={
+            canEdit && !isLocked && !isDeleted
+              ? { label: "Edit holdout", onEdit: () => setRuleModal() }
+              : null
+          }
+          header={(editButton) => (
             <Flex
               justify="between"
               align="start"
@@ -201,53 +206,62 @@ export const HoldoutRule = forwardRef<HTMLDivElement, Props>(
                   />
                 )}
 
-                {/* Shown on hover, as the menu is. */}
-                {canEdit && !isLocked && !isDeleted ? (
-                  <RuleEditButton onClick={() => setRuleModal()} />
-                ) : null}
-                {canEdit && lockedBySchedule ? (
-                  <LockedRowMenu className={ruleRowMenuClass} />
-                ) : null}
-                {canEdit && !isLocked && (
-                  <DropdownMenu
-                    trigger={
-                      <MoreMenuTrigger
-                        label="Holdout actions"
-                        className={ruleRowMenuClass}
-                      />
-                    }
-                    open={dropdownOpen}
-                    onOpenChange={setDropdownOpen}
-                    menuPlacement="end"
-                    variant="soft"
-                  >
-                    <DropdownMenuGroup>
-                      {isDeleted ? (
-                        <DropdownMenuItem
-                          onClick={() => {
-                            setDropdownOpen(false);
-                            setReEnableModal(true);
-                          }}
-                        >
-                          Re-enable holdout
-                        </DropdownMenuItem>
-                      ) : (
-                        <DropdownMenuItem
-                          color="red"
-                          onClick={() => {
-                            setDropdownOpen(false);
-                            setRemoveModal(true);
-                          }}
-                        >
-                          Remove from holdout
-                        </DropdownMenuItem>
-                      )}
-                    </DropdownMenuGroup>
-                  </DropdownMenu>
-                )}
+                {editButton}
+                <RuleHeaderControls>
+                  {canEdit && lockedBySchedule ? (
+                    <LockedRowMenu className={ruleRowMenuClass} />
+                  ) : null}
+                  {canEdit && !isLocked && (
+                    <DropdownMenu
+                      trigger={
+                        <MoreMenuTrigger
+                          label="Holdout actions"
+                          className={ruleRowMenuClass}
+                        />
+                      }
+                      open={dropdownOpen}
+                      onOpenChange={setDropdownOpen}
+                      menuPlacement="end"
+                      variant="soft"
+                    >
+                      <DropdownMenuGroup>
+                        {!isDeleted ? (
+                          <DropdownMenuItem
+                            onClick={() => {
+                              setDropdownOpen(false);
+                              setRuleModal();
+                            }}
+                          >
+                            Edit holdout
+                          </DropdownMenuItem>
+                        ) : null}
+                        {isDeleted ? (
+                          <DropdownMenuItem
+                            onClick={() => {
+                              setDropdownOpen(false);
+                              setReEnableModal(true);
+                            }}
+                          >
+                            Re-enable holdout
+                          </DropdownMenuItem>
+                        ) : (
+                          <DropdownMenuItem
+                            color="red"
+                            onClick={() => {
+                              setDropdownOpen(false);
+                              setRemoveModal(true);
+                            }}
+                          >
+                            Remove from holdout
+                          </DropdownMenuItem>
+                        )}
+                      </DropdownMenuGroup>
+                    </DropdownMenu>
+                  )}
+                </RuleHeaderControls>
               </Flex>
             </Flex>
-          }
+          )}
         >
           <RuleField label="Environments">
             <RuleEnvScopeBadges

@@ -7,11 +7,13 @@ import {
   useRef,
   useState,
 } from "react";
-import { Flex } from "@radix-ui/themes";
+import clsx from "clsx";
+import { Flex, VisuallyHidden } from "@radix-ui/themes";
 import { FeatureValueType } from "shared/types/feature";
 import { PiArrowRight, PiCaretDown, PiCaretUp, PiMinus } from "react-icons/pi";
 import {
   displayValue,
+  holdoutException,
   reachedRules,
   EnvironmentStatus,
   EnvironmentValue,
@@ -39,6 +41,7 @@ import useMediaQuery from "@/hooks/useMediaQuery";
 import { PHONE_QUERY } from "@/components/Layout/constants";
 import { PanelSlidingContext } from "@/components/CollapsiblePanelLayout";
 import OverviewSection from "@/components/Features/OverviewSection";
+import { QuickEdit } from "@/components/QuickEdit";
 import ValueDisplay, { BooleanDot } from "./ValueDisplay";
 import StateIcon from "./StateIcon";
 import DraftChangesPopover, {
@@ -134,6 +137,7 @@ function ValueText({
       <ValueCode
         text={text}
         muted={muted || value.value === null}
+        prose={valueType === "string" && value.value !== null}
         revealable={revealable}
       />
     );
@@ -179,10 +183,13 @@ function ClampedName({
 function ValueCode({
   text,
   muted,
+  prose = false,
   revealable = false,
 }: {
   text: string;
   muted: boolean;
+  // In the page's own font, which fits more of a string.
+  prose?: boolean;
   revealable?: boolean;
 }) {
   const ref = useRef<HTMLElement>(null);
@@ -191,7 +198,7 @@ function ValueCode({
     <Tooltip content={text} enabled={revealable && truncated}>
       <code
         ref={ref}
-        className={styles.value}
+        className={clsx(styles.value, prose && styles.prose)}
         tabIndex={revealable && truncated ? 0 : undefined}
         style={{
           color: muted ? "var(--color-text-low)" : "var(--color-text-high)",
@@ -543,6 +550,17 @@ function Drilldown({
   );
 }
 
+function ExceptionMark() {
+  return (
+    <span className={styles.exceptionMark}>
+      <Text color="text-mid">
+        <span aria-hidden>*</span>
+        <VisuallyHidden>, except for users in the holdout</VisuallyHidden>
+      </Text>
+    </span>
+  );
+}
+
 function Result({
   status,
   valueType,
@@ -551,6 +569,7 @@ function Result({
   valueType: FeatureValueType;
 }) {
   const { value } = status;
+  const exception = holdoutException(status, valueType === "boolean");
   return (
     <div className={styles.result}>
       <Fields
@@ -570,6 +589,7 @@ function Result({
                 ) : (
                   <ValueText value={value} valueType={valueType} revealable />
                 )}
+                {exception ? <ExceptionMark /> : null}
               </>
             ),
           },
@@ -599,6 +619,24 @@ function Result({
           },
         ]}
       />
+      {exception ? (
+        <div className={styles.exception}>
+          <Text size="sm" color="text-mid" whiteSpace="normal">
+            * Except {exception.users}, who get
+          </Text>
+          {displayValue(exception.value, valueType) === null ? (
+            <Text size="sm" color="text-mid">
+              the holdout&apos;s JSON
+            </Text>
+          ) : (
+            <ValueText
+              value={{ kind: "value", value: exception.value }}
+              valueType={valueType}
+              revealable
+            />
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -693,12 +731,17 @@ function CardValue({
 }) {
   if (!status) return <Text color="text-low">…</Text>;
   if (status.reason.kind === "disabled") return null;
+  const isBoolean = valueType === "boolean";
+  // Beside its share, a cut-short value reads as what everyone gets.
+  const value: EnvironmentValue =
+    status.value.kind === "partial" && !isBoolean
+      ? { kind: "varies" }
+      : status.value;
   return (
     <span className={styles.served}>
-      {valueType === "boolean" ? null : (
-        <BooleanDot fill={servedDot(status, valueType)} />
-      )}
-      <ValueText value={status.value} valueType={valueType} brief />
+      {isBoolean ? null : <BooleanDot fill={servedDot(status, valueType)} />}
+      <ValueText value={value} valueType={valueType} brief />
+      {holdoutException(status, isBoolean) ? <ExceptionMark /> : null}
     </span>
   );
 }
@@ -738,28 +781,32 @@ function MoreCards({
         aria-label="More environments"
         trigger={
           <button type="button" className={styles.trigger}>
-            <span className={styles.summary}>
-              <Text weight="semibold" color="text-mid" whiteSpace="nowrap">
-                {changes.length ? (
-                  <DraftChangesPopover sections={changes}>
-                    <span className={styles.changed}>More</span>
-                  </DraftChangesPopover>
-                ) : (
-                  "More"
-                )}
-              </Text>
-              <Badge
-                label={String(cards.length)}
-                size="xs"
-                color="gray"
-                variant="soft"
-                radius="full"
-              />
-              <span className={styles.name}>
-                <Text size="sm" color="text-low" truncate>
-                  {cards.map((card) => card.id).join(", ")}
+            <span className={clsx(styles.summary, !stacked && styles.compact)}>
+              <Flex as="span" align="center" gap="1">
+                <Text weight="semibold" color="text-mid" whiteSpace="nowrap">
+                  {changes.length ? (
+                    <DraftChangesPopover sections={changes}>
+                      <span className={styles.changed}>More</span>
+                    </DraftChangesPopover>
+                  ) : (
+                    "More"
+                  )}
                 </Text>
-              </span>
+                <Badge
+                  label={String(cards.length)}
+                  size="xs"
+                  color="gray"
+                  variant="soft"
+                  radius="full"
+                />
+              </Flex>
+              {stacked ? (
+                <span className={styles.name}>
+                  <Text size="sm" color="text-low" truncate>
+                    {cards.map((card) => card.id).join(", ")}
+                  </Text>
+                </span>
+              ) : null}
               <Caret size={14} color="var(--gray-9)" className={styles.caret} />
             </span>
           </button>
@@ -788,7 +835,9 @@ function MoreCards({
   );
 }
 
-const CARD_MIN_WIDTH = 216;
+const CARD_MIN_WIDTH = 248;
+const CARD_MAX_WIDTH = 350;
+const MORE_WIDTH = 96;
 const STACKED_SLOTS = 4;
 
 export default function EnvironmentStatusCards({
@@ -805,6 +854,7 @@ export default function EnvironmentStatusCards({
   const sliding = useContext(PanelSlidingContext);
   const ref = useRef<HTMLDivElement>(null);
   const [fits, setFits] = useState(1);
+  const [fitsBesideMore, setFitsBesideMore] = useState(1);
   useLayoutEffect(() => {
     const grid = ref.current;
     // Held while the details panel slides, so cards don't regroup each frame.
@@ -817,6 +867,9 @@ export default function EnvironmentStatusCards({
           Math.floor((grid.clientWidth + gap) / (CARD_MIN_WIDTH + gap)),
         ),
       );
+      setFitsBesideMore(
+        Math.floor((grid.clientWidth - MORE_WIDTH) / (CARD_MIN_WIDTH + gap)),
+      );
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -825,14 +878,20 @@ export default function EnvironmentStatusCards({
   }, [sliding]);
   // One row or a full stack, never a part-filled second row.
   const stacked = fits < 3 && cards.length > fits;
-  const slots = stacked ? STACKED_SLOTS : fits;
-  const shown = cards.length > slots ? slots - 1 : cards.length;
+  const hasMore = cards.length > (stacked ? STACKED_SLOTS : fits);
+  const shown = !hasMore
+    ? cards.length
+    : stacked
+      ? STACKED_SLOTS - 1
+      : fitsBesideMore;
   return (
     <div
       ref={ref}
       className={styles.grid}
       style={{
-        gridTemplateColumns: `repeat(${stacked ? 1 : fits}, minmax(0, 1fr))`,
+        gridTemplateColumns: stacked
+          ? "minmax(0, 1fr)"
+          : `repeat(${shown}, minmax(0, ${CARD_MAX_WIDTH}px))${hasMore ? " max-content" : ""}`,
       }}
     >
       {cards.slice(0, shown).map((card) => (
@@ -844,7 +903,7 @@ export default function EnvironmentStatusCards({
           prerequisiteState={prerequisiteState}
         />
       ))}
-      {shown < cards.length ? (
+      {hasMore ? (
         <MoreCards
           cards={cards.slice(shown)}
           valueType={valueType}
@@ -863,7 +922,7 @@ export function PrerequisiteList({
   changes,
   environments,
   prerequisiteState,
-  actions,
+  edit,
   children,
 }: {
   prerequisites: {
@@ -877,7 +936,7 @@ export function PrerequisiteList({
   changes: DraftChangeSection[] | null;
   environments: string[];
   prerequisiteState: PrerequisiteStateRenderer;
-  actions: ReactNode;
+  edit: QuickEdit | null;
   // Follows the list.
   children?: ReactNode;
 }) {
@@ -892,7 +951,7 @@ export function PrerequisiteList({
           "Prerequisites"
         )
       }
-      actions={actions}
+      edit={edit}
     >
       <div className={styles.prerequisites}>
         {prerequisites.map((p) => (

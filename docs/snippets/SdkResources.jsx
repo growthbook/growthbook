@@ -1602,7 +1602,7 @@ export const SdkResources = ({ sdk }) => {
     },
     ruby: {
       name: "Ruby SDK",
-      version: "2.1.1",
+      version: "2.1.2",
       github: "https://github.com/growthbook/growthbook-ruby",
       examples: [
         {
@@ -1663,7 +1663,7 @@ export const SdkResources = ({ sdk }) => {
     },
     python: {
       name: "Python SDK",
-      version: "4.1.1",
+      version: "4.1.3",
       github: "https://github.com/growthbook/growthbook-python",
       examples: [],
       packageRepos: [
@@ -1728,7 +1728,7 @@ export const SdkResources = ({ sdk }) => {
     },
     go: {
       name: "Go SDK",
-      version: "0.8.0",
+      version: "0.9.0",
       github: "https://github.com/growthbook/growthbook-golang",
       examples: [
         {
@@ -1748,6 +1748,9 @@ export const SdkResources = ({ sdk }) => {
         },
         {
           experimentation: "All versions",
+        },
+        {
+          interleaving: "≥ v0.9.0",
         },
         {
           savedGroupReferencesRemote: "≥ v0.8.0",
@@ -1856,7 +1859,7 @@ export const SdkResources = ({ sdk }) => {
     },
     java: {
       name: "Java SDK",
-      version: "0.13.0",
+      version: "0.13.2",
       github: "https://github.com/growthbook/growthbook-sdk-java",
       examples: [
         {
@@ -1935,7 +1938,7 @@ export const SdkResources = ({ sdk }) => {
     },
     csharp: {
       name: "C# SDK",
-      version: "2.2.0",
+      version: "2.2.1",
       github: "https://github.com/growthbook/growthbook-c-sharp",
       examples: [
         {
@@ -2596,7 +2599,7 @@ export const SdkResources = ({ sdk }) => {
     },
     flutter: {
       name: "Flutter SDK",
-      version: "5.1.1",
+      version: "5.1.2",
       github: "https://github.com/growthbook/growthbook-flutter",
       examples: [],
       packageRepos: [

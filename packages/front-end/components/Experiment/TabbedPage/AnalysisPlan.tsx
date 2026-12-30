@@ -65,6 +65,7 @@ import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
+import { QuickEditRow } from "@/components/QuickEdit";
 import {
   useExperimentFieldEdit,
   useHoldEditBases,
@@ -75,7 +76,6 @@ import { RestrictedValue } from "./ProjectTagBar";
 import { useDecisionFrameworkApplies } from "./DecisionMakingSettings";
 import AnalysisPlanAdvanced from "./AnalysisPlanAdvanced";
 import DecisionPlan from "./DecisionPlan";
-import { QuickEditRow } from "./QuickEditButton";
 import type { TargetingDraft } from "./TrafficAllocationFunnel";
 
 type MetricField = "goalMetrics" | "secondaryMetrics" | "guardrailMetrics";

@@ -31,9 +31,7 @@ import CornerActions, {
   FullscreenCornerButton,
 } from "@/components/Features/CornerActions";
 import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
-import QuickEditButton, {
-  revealsQuickEdit,
-} from "@/components/Experiment/TabbedPage/QuickEditButton";
+import QuickEditButton, { revealsQuickEdit } from "@/components/QuickEdit";
 import { SettingsCard } from "@/components/Experiment/TabbedPage/AnalysisPlanAdvanced";
 import { useUnsavedChanges } from "@/components/FactTables/MetricEditor/metricChanges";
 import {

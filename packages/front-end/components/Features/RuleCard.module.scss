@@ -52,6 +52,26 @@ $index-width: 20px;
   background-color: var(--red-7);
 }
 
+// Fills the card's top, up to its side bar and divider.
+.headerBar {
+  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) 0
+    (-$side-bar-width);
+  padding: var(--space-2) var(--space-2) var(--space-2)
+    calc(var(--space-2) - #{$side-bar-width});
+}
+
+.controls {
+  align-self: stretch;
+  cursor: default;
+  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2))
+    calc(-1 * var(--space-2)) calc(-1 * var(--space-3));
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+
+  &:empty {
+    display: none;
+  }
+}
+
 .leading {
   height: $header-height;
 }

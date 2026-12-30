@@ -87,9 +87,7 @@ import SetupFieldRow, {
   InfoTip,
 } from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import ExperimentTextValue from "@/components/Experiment/TabbedPage/ExperimentTextValue";
-import QuickEditButton, {
-  revealsQuickEdit,
-} from "@/components/Experiment/TabbedPage/QuickEditButton";
+import QuickEditButton, { revealsQuickEdit } from "@/components/QuickEdit";
 import StagedEditsBar, {
   EDITS_BLOCKED_REASON,
 } from "@/components/StagedEdits/StagedEditsBar";

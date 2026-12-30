@@ -62,9 +62,7 @@ import {
   useRebaseActionHost,
 } from "@/components/Reviews/rebaseAction";
 import { TextField } from "@/ui/TextField";
-import QuickEditButton, {
-  revealsQuickEdit,
-} from "@/components/Experiment/TabbedPage/QuickEditButton";
+import QuickEditButton, { revealsQuickEdit } from "@/components/QuickEdit";
 import {
   revisionStatusBadgeVariant,
   revisionStatusColor,

@@ -65,6 +65,7 @@ import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 import Text from "@/ui/Text";
 import Checkbox from "@/ui/Checkbox";
 import AdvancedSection from "@/components/AdvancedSection";
+import { QuickEditRow } from "@/components/QuickEdit";
 import MetricAnalysisWindowSelector from "./MetricAnalysisWindowSelector";
 import MetricsOverridesSelector from "./MetricsOverridesSelector";
 import CustomMetricSlicesSelector from "./CustomMetricSlicesSelector";
@@ -81,7 +82,6 @@ import {
   SettingsCard,
 } from "./TabbedPage/AnalysisPlanAdvanced";
 import SetupFieldRow, { SetupFieldGroup } from "./TabbedPage/SetupFieldRow";
-import { QuickEditRow } from "./TabbedPage/QuickEditButton";
 import BanditDecisionMetricSettings from "./BanditDecisionMetricSettings";
 import ExperimentMetricsSelector from "./ExperimentMetricsSelector";
 

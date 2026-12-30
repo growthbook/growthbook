@@ -11,7 +11,7 @@ import { PiArrowElbowDownLeftBold } from "react-icons/pi";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import TextField from "@/ui/TextField";
-import QuickEditButton from "@/components/Experiment/TabbedPage/QuickEditButton";
+import QuickEditButton from "@/components/QuickEdit";
 import UnsavedDot from "@/components/UnsavedDot";
 import styles from "./EditableTitle.module.scss";
 

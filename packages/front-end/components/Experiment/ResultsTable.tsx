@@ -55,7 +55,7 @@ import { useOrganizationMetricDefaults } from "@/hooks/useOrganizationMetricDefa
 import { useCurrency } from "@/hooks/useCurrency";
 import PValueColumn from "@/components/Experiment/PValueColumn";
 import ChangeColumn from "@/components/Experiment/ChangeColumn";
-import QuickEditButton from "@/components/Experiment/TabbedPage/QuickEditButton";
+import QuickEditButton from "@/components/QuickEdit";
 import OverflowText from "@/components/Experiment/TabbedPage/OverflowText";
 import TimeSeriesButton from "@/components/TimeSeriesButton";
 import { QueryStatusData } from "@/components/Queries/RunQueriesButton";

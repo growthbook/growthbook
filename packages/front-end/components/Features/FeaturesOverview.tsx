@@ -42,7 +42,6 @@ import HelperText from "@/ui/HelperText";
 import ForceSummary from "@/components/Features/ForceSummary";
 import RuleCard, {
   RuleCardSideColor,
-  RuleEditButton,
   ruleHeaderRowClass,
 } from "@/components/Features/RuleCard";
 import Heading from "@/ui/Heading";
@@ -101,7 +100,7 @@ import { findOwnDraft, isAtDraftCap } from "@/hooks/useDefaultDraft";
 import EditableValueFrame from "@/components/Features/EditableValueFrame";
 import OverviewSection from "@/components/Features/OverviewSection";
 import { BOOLEAN_DOT_PX } from "@/components/Features/ValueDisplay";
-import { useHoldouts } from "@/hooks/useHoldouts";
+import { isHoldoutEnabledAnyEnv, useHoldouts } from "@/hooks/useHoldouts";
 import { EnvironmentToggleChange } from "@/components/Features/FeatureDiffRenders";
 import EnvironmentStatusCards, {
   EnvironmentCard,
@@ -308,10 +307,17 @@ export default function FeaturesOverview({
     { shouldRun: () => needsResolvables },
   );
   // The holdout's own experiment says how much of the traffic it holds back.
-  const { experimentsMap: holdoutExperiments, loading: holdoutsLoading } =
-    useHoldouts(undefined, false, {
-      enabled: !!holdout,
-    });
+  const {
+    holdoutsMap,
+    experimentsMap: holdoutExperiments,
+    loading: holdoutsLoading,
+  } = useHoldouts(undefined, false, {
+    enabled: !!feature.holdout,
+  });
+  // `holdout` is live's, which a draft can add, swap or remove.
+  const viewedHoldout = feature.holdout
+    ? holdoutsMap.get(feature.holdout.id)
+    : undefined;
   // To leave out contextual bandit rules the SDK skips, as the rule list does.
   const { contextualBanditsMap } = useContextualBandits();
   const prerequisitesSignature = useMemo(
@@ -703,17 +709,16 @@ export default function FeaturesOverview({
     };
     // The holdout's control group, then the live rules.
     // The payload holds back traffic only while the holdout's experiment runs.
-    const holdoutExperiment = holdout
-      ? holdoutExperiments.get(holdout.experimentId)
+    const holdoutExperiment = viewedHoldout
+      ? holdoutExperiments.get(viewedHoldout.experimentId)
       : undefined;
     const holdoutRunning =
       holdoutExperiment?.status === "running" && !holdoutExperiment.archived;
     const namespaceDefinitions = namespacesToMap(namespaces);
     const trafficSteps = (env: string): TrafficStep[] => [
-      ...(holdout &&
+      ...(feature.holdout &&
       holdoutRunning &&
-      feature.holdout?.id === holdout.id &&
-      holdout.environmentSettings?.[env]?.enabled
+      viewedHoldout?.environmentSettings?.[env]?.enabled
         ? [
             holdoutTrafficStep(
               servedValue(feature.holdout.value, env),
@@ -807,7 +812,7 @@ export default function FeaturesOverview({
     experimentsMap,
     contextualBanditsMap,
     safeRolloutsMap,
-    holdout,
+    viewedHoldout,
     holdoutExperiments,
     holdoutsLoading,
     namespaces,
@@ -875,31 +880,10 @@ export default function FeaturesOverview({
   const listedPrerequisites =
     prerequisites.length + removedPrerequisites.length;
   const offersFirstPrerequisite = canEditDrafts && !listedPrerequisites;
-  const prerequisitesItem = (
-    <DropdownMenuItem
-      // Without the plan, existing ones can still be removed or put back.
-      disabled={!hasPrerequisitesCommercialFeature && !listedPrerequisites}
-      onClick={openPrerequisites}
-    >
-      <PremiumTooltip commercialFeature="prerequisites">
-        {prerequisitesActionLabel(listedPrerequisites)}
-      </PremiumTooltip>
-    </DropdownMenuItem>
-  );
-  const prerequisiteActions =
-    showsControls && canEditDrafts ? (
-      lockReason ? (
-        <LockedRowMenu style={{ margin: 0 }} />
-      ) : (
-        <DropdownMenu
-          trigger={<MoreMenuTrigger label="Prerequisite actions" />}
-          menuPlacement="end"
-          variant="soft"
-        >
-          {prerequisitesItem}
-        </DropdownMenu>
-      )
-    ) : null;
+  const sectionEdit = (label: string, onEdit: () => void) =>
+    canEditDrafts && showsControls
+      ? { label, onEdit, blockedReason: lockReason ?? null }
+      : null;
   const environmentActions =
     showsControls && (offersFirstPrerequisite || canChangeEnvironments) ? (
       lockReason ? (
@@ -910,7 +894,16 @@ export default function FeaturesOverview({
           menuPlacement="end"
           variant="soft"
         >
-          {offersFirstPrerequisite ? prerequisitesItem : null}
+          {offersFirstPrerequisite ? (
+            <DropdownMenuItem
+              disabled={!hasPrerequisitesCommercialFeature}
+              onClick={openPrerequisites}
+            >
+              <PremiumTooltip commercialFeature="prerequisites">
+                {prerequisitesActionLabel(0)}
+              </PremiumTooltip>
+            </DropdownMenuItem>
+          ) : null}
           {offersFirstPrerequisite && canChangeEnvironments ? (
             <DropdownMenuSeparator />
           ) : null}
@@ -959,7 +952,12 @@ export default function FeaturesOverview({
     }
   });
   const seenRuleIds = new Set<string>();
-  const ruleNumberOffset = holdout ? 2 : 1;
+  const ruleNumberOffset = isHoldoutEnabledAnyEnv(
+    holdout ?? viewedHoldout,
+    envs,
+  )
+    ? 2
+    : 1;
   environments.forEach((e) => {
     const r = getRules(feature, e.id) || [];
     r.forEach((rule) => {
@@ -1019,7 +1017,8 @@ export default function FeaturesOverview({
   const renderDefaultValueCard = (sideColor: RuleCardSideColor) => (
     <RuleCard
       sideColor={sideColor}
-      header={
+      edit={sectionEdit("Edit default value", () => setEdit(true))}
+      header={(editButton) => (
         <Flex justify="between" align="start" gap="3">
           <Flex align="center" gap="3" className={ruleHeaderRowClass}>
             <Heading as="h4" size="sm" weight="medium" mb="0">
@@ -1032,16 +1031,10 @@ export default function FeaturesOverview({
             ) : null}
           </Flex>
           <Flex align="center" flexShrink="0" className={ruleHeaderRowClass}>
-            {/* Shown on hover, as a rule's is. */}
-            {canEditDrafts && showsControls ? (
-              <RuleEditButton
-                onClick={() => setEdit(true)}
-                disabledReason={lockReason}
-              />
-            ) : null}
+            {editButton}
           </Flex>
         </Flex>
-      }
+      )}
     >
       <ForceSummary
         value={getFeatureDefaultValue(feature)}
@@ -1179,7 +1172,10 @@ export default function FeaturesOverview({
             }
             environments={environments.map((en) => en.id)}
             prerequisiteState={prerequisiteState}
-            actions={prerequisiteActions}
+            edit={sectionEdit(
+              prerequisitesActionLabel(listedPrerequisites),
+              openPrerequisites,
+            )}
           >
             {hasConditionalState && (
               <PrerequisiteAlerts
@@ -1199,20 +1195,7 @@ export default function FeaturesOverview({
           // Its copy and fullscreen buttons show while it's hovered, as a
           // rule's do.
           className={cornerStyles.hoverActions}
-          actions={
-            canEditDrafts && showsControls ? (
-              <UITooltip content={lockReason} enabled={!!lockReason}>
-                <Button
-                  variant="ghost"
-                  size="md"
-                  disabled={!!lockReason}
-                  onClick={() => setEdit(true)}
-                >
-                  Edit
-                </Button>
-              </UITooltip>
-            ) : null
-          }
+          edit={sectionEdit("Edit default value", () => setEdit(true))}
         >
           {isJson ? (
             <EditableValueFrame code tall framed flush>

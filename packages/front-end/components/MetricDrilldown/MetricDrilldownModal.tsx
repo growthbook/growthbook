@@ -44,10 +44,7 @@ import MetricDrilldownFindings from "@/components/MetricDrilldown/MetricDrilldow
 import { ResolvedDimensionFindings } from "@/types/dimension-findings";
 import { OfficialBadge } from "@/components/Metrics/MetricName";
 import Link from "@/ui/Link";
-import {
-  revealedByQuickEdit,
-  revealsQuickEdit,
-} from "@/components/Experiment/TabbedPage/QuickEditButton";
+import { revealedByQuickEdit, revealsQuickEdit } from "@/components/QuickEdit";
 import { useBodyScrollLock } from "@/hooks/useBodyScrollLock";
 import PaidFeatureBadge from "@/components/GetStarted/PaidFeatureBadge";
 import { useAuth } from "@/services/auth";

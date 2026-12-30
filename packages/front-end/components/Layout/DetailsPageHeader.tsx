@@ -17,7 +17,7 @@ import {
 } from "@/components/CollapsiblePanelLayout";
 import { revisionStatusLabel } from "@/components/Reviews/RevisionStatusBadge";
 import { useTabsRow } from "@/components/Layout/pageTopOffset";
-import { revealsQuickEdit } from "@/components/Experiment/TabbedPage/QuickEditButton";
+import { revealsQuickEdit } from "@/components/QuickEdit";
 import EditableTitle, { TitleBadges } from "@/components/Layout/EditableTitle";
 import { SMALL_PHONE_QUERY } from "@/components/Layout/constants";
 import styles from "./DetailsPageHeader.module.scss";
