@@ -158,6 +158,7 @@ import {
   governingReviewProjectsForFeature,
   getRevisionReviewRequirement,
   liveRevisionFromFeature,
+  includeExperimentInPayload,
   mergeRevision,
   type ReviewAuthorityFootprint,
   getEnvsForRampTarget,
@@ -206,6 +207,7 @@ import {
   getAllPayloadExperiments,
   getAllURLRedirectExperiments,
   getAllVisualExperiments,
+  getExperimentsByIds,
 } from "back-end/src/models/ExperimentModel";
 import {
   getAllCbVisualExperiments,
@@ -2575,21 +2577,18 @@ async function loadMissingPrerequisites({
   features,
   seedIds = [],
   environment,
-  experimentMap,
 }: {
   context: ReqContext | ApiReqContext;
   features: FeatureInterface[];
   seedIds?: string[];
-  // null follows prerequisites in every environment
-  environment: string | null;
-  experimentMap?: Map<string, ExperimentInterface>;
+  environment: string;
 }): Promise<FeatureInterface[]> {
   const present = new Set(features.map((f) => f.id));
   const out = [...features];
 
   let wanted = [
     ...new Set([
-      ...getPrerequisiteIdsInFeatures({ features, environment, experimentMap }),
+      ...getPrerequisiteIdsInFeatures({ features, environment }),
       ...seedIds,
     ]),
   ].filter((id) => !present.has(id));
@@ -2608,7 +2607,6 @@ async function loadMissingPrerequisites({
     wanted = getPrerequisiteIdsInFeatures({
       features: loaded,
       environment,
-      experimentMap,
     }).filter((id) => !present.has(id));
   }
 
@@ -2771,30 +2769,91 @@ type UnavailablePrerequisites = Map<
   SimulatedPrerequisite["unavailable"]
 >;
 
-async function getUnavailablePrerequisites(
+async function loadSimulationSources(
   context: ReqContext | ApiReqContext,
-  features: FeatureInterface[],
-  experimentMap: Map<string, ExperimentInterface>,
-): Promise<UnavailablePrerequisites> {
-  const loaded = new Set(features.map((f) => f.id));
-  const ids = getPrerequisiteIdsInFeatures({
+  simulated: FeatureInterface[],
+) {
+  const features = [...simulated];
+  const experimentMap = new Map<string, ExperimentInterface>();
+  const unavailablePrerequisites: UnavailablePrerequisites = new Map();
+  const requestedFeatures = new Set(simulated.map((f) => f.id));
+  const requestedExperiments = new Set<string>();
+
+  let added = simulated;
+  while (added.length) {
+    const experimentIds = getReferenceIdsInFeatures(
+      added,
+      "experiment-ref",
+    ).filter((id) => !requestedExperiments.has(id));
+    experimentIds.forEach((id) => requestedExperiments.add(id));
+    (await getExperimentsByIds(context, experimentIds))
+      .filter((e) => includeExperimentInPayload(e))
+      .forEach((e) => experimentMap.set(e.id, e));
+
+    const ids = getPrerequisiteIdsInFeatures({
+      features: added,
+      experimentMap,
+      environment: null,
+    }).filter((id) => !requestedFeatures.has(id));
+    ids.forEach((id) => requestedFeatures.add(id));
+    const loaded = new Map(
+      (await getAllFeatures(context, { ids, includeArchived: true })).map(
+        (f) => [f.id, f],
+      ),
+    );
+
+    const unreadable = ids.filter((id) => !loaded.has(id));
+    const existing = await getFeatureProjectsByIds(context, unreadable);
+    unreadable.forEach((id) =>
+      unavailablePrerequisites.set(
+        id,
+        existing.has(id) ? "noAccess" : "missing",
+      ),
+    );
+
+    added = [];
+    for (const feature of loaded.values()) {
+      if (feature.archived) {
+        unavailablePrerequisites.set(feature.id, "archived");
+      } else {
+        added.push(feature);
+      }
+    }
+    features.push(...added);
+  }
+
+  const holdoutsMap = await context.models.holdout.getRunningHoldoutsByIds([
+    ...new Set(features.map((f) => f.holdout?.id).filter(isDefined)),
+  ]);
+  const savedGroups = await loadSavedGroupsForDefinitions(context, {
     features,
+    // Definitions read an experiment's last phase and a holdout's first
+    experiments: [
+      ...[...experimentMap.values()].map((e) => ({
+        phases: e.phases.slice(-1),
+      })),
+      ...[...holdoutsMap.values()].map(({ holdoutExperiment }) => ({
+        phases: holdoutExperiment.phases.slice(0, 1),
+      })),
+    ],
+  });
+  const safeRollouts = await context.models.safeRollout.getByIds(
+    getSafeRolloutIdsForFeatureDefinitions({ features }),
+  );
+
+  return {
+    features,
+    unavailablePrerequisites,
     experimentMap,
-    environment: null,
-  }).filter((id) => !loaded.has(id));
-  if (!ids.length) return new Map();
-  const existing = await getFeatureProjectsByIds(context, ids);
-  const readable = new Set(
-    (await getAllFeatures(context, { ids, includeArchived: true })).map(
-      (f) => f.id,
-    ),
-  );
-  return new Map(
-    ids.map((id) => [
-      id,
-      readable.has(id) ? "archived" : existing.has(id) ? "noAccess" : "missing",
-    ]),
-  );
+    holdoutsMap,
+    groupMap: await getSavedGroupMap(context, savedGroups),
+    remoteGroups: savedGroups
+      .filter((g) => g.type === "remote")
+      .map((g) => ({ id: g.id, name: g.groupName })),
+    safeRolloutMap: new Map(safeRollouts.map((r) => [r.id, r])),
+    constants: await getResolvableValues(context),
+    organization: context.org,
+  };
 }
 
 export async function getFeatureSimulationData(
@@ -2802,8 +2861,7 @@ export async function getFeatureSimulationData(
   liveFeature: FeatureInterface,
   revision: FeatureRevisionInterface,
 ) {
-  const { org } = context;
-  const allEnvironments = getEnvironments(org);
+  const allEnvironments = getEnvironments(context.org);
   const feature =
     revision.version === liveFeature.version
       ? liveFeature
@@ -2812,58 +2870,11 @@ export async function getFeatureSimulationData(
           revision,
           allEnvironments.map((e) => e.id),
         );
-  const environments = filterEnvironmentsByFeature(allEnvironments, feature);
-  const experimentMap = await getAllPayloadExperiments(context);
-  const features = await loadMissingPrerequisites({
-    context,
-    features: [feature],
-    environment: null,
-    experimentMap,
-  });
-
-  const holdoutsMapByEnv: Record<string, HoldoutsMap> = {};
-  if (features.some((f) => f.holdout)) {
-    for (const env of environments) {
-      holdoutsMapByEnv[env.id] =
-        await context.models.holdout.getAllPayloadHoldouts(
-          env.id,
-          feature.holdout?.id,
-        );
-    }
-  }
-
-  const experiments = getReferenceIdsInFeatures(features, "experiment-ref")
-    .map((id) => experimentMap.get(id))
-    .filter(isDefined);
-  const savedGroups = await loadSavedGroupsForDefinitions(context, {
-    features,
-    revisions: [revision],
-    experiments: [
-      ...experiments,
-      ...getPayloadHoldoutExperiments(Object.values(holdoutsMapByEnv)),
-    ],
-  });
-
   return {
+    ...(await loadSimulationSources(context, [feature])),
     feature,
     revision,
-    prerequisiteFeatures: features.filter((f) => f.id !== feature.id),
-    unavailablePrerequisites: await getUnavailablePrerequisites(
-      context,
-      features,
-      experimentMap,
-    ),
-    environments,
-    experimentMap,
-    holdoutsMapByEnv,
-    groupMap: await getSavedGroupMap(context, savedGroups),
-    remoteGroups: savedGroups
-      .filter((g) => g.type === "remote")
-      .map((g) => ({ id: g.id, name: g.groupName })),
-    safeRolloutMap:
-      await context.models.safeRollout.getAllPayloadSafeRollouts(),
-    constants: await getResolvableValues(context),
-    organization: org,
+    environments: filterEnvironmentsByFeature(allEnvironments, feature),
   };
 }
 
@@ -2873,14 +2884,14 @@ function getSimulationDefinitions({
   revision,
   environment,
   constants,
-  holdoutsMap = new Map(),
+  holdoutsMap,
   ...lookups
 }: {
   features: FeatureInterface[];
   revision?: FeatureRevisionInterface;
   environment: string;
   constants?: ConstantInterface[];
-  holdoutsMap?: HoldoutsMap;
+  holdoutsMap: HoldoutsMap;
   groupMap: GroupMap;
   experimentMap: Map<string, ExperimentInterface>;
   safeRolloutMap: Map<string, SafeRolloutInterface>;
@@ -2916,24 +2927,34 @@ function simulateFeature(
 ): Pick<FeatureTestResult, "result" | "log" | "prerequisites" | "inHoldout"> {
   const rules = definition.rules ?? [];
 
-  gb.log = () => {};
   const prerequisites: SimulatedPrerequisite[] = [];
   let inHoldout: boolean | undefined;
   const parentIds = new Set(
     rules.flatMap((r) => (r.parentConditions ?? []).map((p) => p.id)),
   );
+  const parentValues = new Map<string, unknown>();
   for (const id of parentIds) {
+    let readsNoAccess = false;
+    gb.log = (msg, ctx) => {
+      if (
+        msg === "Unknown feature" &&
+        unavailablePrerequisites.get(String(ctx?.id)) === "noAccess"
+      ) {
+        readsNoAccess = true;
+      }
+    };
     const { value, source } = gb.evalFeature(id);
+    if (source !== "cyclicPrerequisite") parentValues.set(id, value);
     if (id.startsWith(getHoldoutFeatureDefId(""))) {
       inHoldout = value === "holdoutcontrol";
     } else {
-      prerequisites.push({
-        id,
-        value,
-        ...(source === "unknownFeature" && {
-          unavailable: unavailablePrerequisites.get(id) ?? "disabled",
-        }),
-      });
+      const unavailable =
+        source === "unknownFeature"
+          ? (unavailablePrerequisites.get(id) ?? "disabled")
+          : readsNoAccess
+            ? "dependsOnNoAccess"
+            : undefined;
+      prerequisites.push({ id, value, ...(unavailable && { unavailable }) });
     }
   }
 
@@ -2945,16 +2966,19 @@ function simulateFeature(
     const isOwn = typeof id === "string" ? ownIds.has(id) : !parentIds.size;
     if (isOwn) log.push([msg, ctx]);
   };
-  return { result: gb.evalFeature(featureId), log, prerequisites, inHoldout };
+  // An experiment's steps look the same whichever feature runs it, so
+  // prerequisites must not run again here
+  gb.setForcedFeatures(parentValues);
+  const result = gb.evalFeature(featureId);
+  gb.setForcedFeatures(new Map());
+  return { result, log, prerequisites, inHoldout };
 }
 
 export function evaluateFeature({
   feature,
-  prerequisiteFeatures,
   unavailablePrerequisites,
   attributes,
   environments,
-  holdoutsMapByEnv,
   revision,
   date = new Date(),
   ...lookups
@@ -2985,10 +3009,8 @@ export function evaluateFeature({
     };
     const definitions = getSimulationDefinitions({
       ...lookups,
-      features: [feature, ...prerequisiteFeatures],
       revision,
       environment: env.id,
-      holdoutsMap: holdoutsMapByEnv[env.id],
       date,
     });
     const definition = definitions[feature.id];
@@ -3024,33 +3046,24 @@ export async function evaluateAllFeatures({
   context,
   attributeValues,
   environments,
-  groupMap,
-  safeRolloutMap,
 }: {
   features: FeatureInterface[];
   context: ReqContext | ApiReqContext;
   attributeValues: ArchetypeAttributeValues;
-  groupMap: GroupMap;
   environments?: (Environment | undefined)[];
-  safeRolloutMap: Map<string, SafeRolloutInterface>;
 }) {
   const results: { [key: string]: FeatureTestResult }[] = [];
-  const savedGroups = getSavedGroupsValuesFromGroupMap(groupMap);
-
-  const allFeaturesRaw = await getAllFeatures(context);
-  const constants = await getResolvableValues(context);
-  // get all features definitions
-  const experimentMap = await getAllPayloadExperiments(context);
-  const unavailablePrerequisites = await getUnavailablePrerequisites(
-    context,
-    allFeaturesRaw,
-    experimentMap,
-  );
   // I could loop through the feature's defined environments, but if environments change in the org,
   // the values in the feature will be wrong.
   if (!environments || environments.length === 0) {
     return;
   }
+
+  const { unavailablePrerequisites, ...sources } = await loadSimulationSources(
+    context,
+    features,
+  );
+  const savedGroups = getSavedGroupsValuesFromGroupMap(sources.groupMap);
 
   // change the NODE ENV so that we can get the debug log information:
   let switchEnv = false;
@@ -3066,19 +3079,9 @@ export async function evaluateAllFeatures({
     if (!env) {
       continue;
     }
-    const holdoutsMap = await context.models.holdout.getAllPayloadHoldouts(
-      env.id,
-    );
-
     const featureDefinitions = getSimulationDefinitions({
-      features: allFeaturesRaw,
+      ...sources,
       environment: env.id,
-      experimentMap,
-      groupMap,
-      constants,
-      safeRolloutMap,
-      holdoutsMap,
-      organization: context.org,
     });
 
     // now we have all the definitions, lets evaluate them. These are a
@@ -3092,28 +3095,11 @@ export async function evaluateAllFeatures({
 
     // now loop through all features to eval them:
     for (const feature of features) {
-      const revision = await getRevision({
-        context,
-        organization: context.org.id,
-        featureId: feature.id,
-        feature,
-        version: parseInt(feature.version.toString()),
-      });
-      if (!revision) {
-        if (switchEnv) {
-          // change the NODE ENV back
-          process.env = {
-            ...process.env,
-            NODE_ENV: "production",
-          };
-        }
-        throw new Error("Could not find feature revision");
-      }
       const thisFeatureEnvResult: FeatureTestResult = {
         env: env.id,
         result: null,
         enabled: false,
-        defaultValue: revision.defaultValue,
+        defaultValue: feature.defaultValue,
       };
       if (featureDefinitions[feature.id]) {
         const settings = feature.environmentSettings[env.id] ?? null;

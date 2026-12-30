@@ -165,7 +165,6 @@ import {
   FeatureDefinitionSDKPayload,
   getFeatureDefinitions,
   getMergeResultPublishEnvs,
-  getSavedGroupMap,
   getFeatureSimulationData,
   getLiveAndBaseRevisionsForFeature,
   getFeatureReviewFootprint,
@@ -5793,15 +5792,11 @@ export async function postFeaturesEvaluate(
     environment !== ""
       ? [allEnvironments.find((obj) => obj.id === environment)]
       : getEnvironments(context.org);
-  const safeRolloutMap =
-    await context.models.safeRollout.getAllPayloadSafeRollouts();
   const featureResults = await evaluateAllFeatures({
     features,
     context,
     attributeValues: attributes,
-    groupMap: await getSavedGroupMap(context),
     environments: environments,
-    safeRolloutMap,
   });
   res.status(200).json({
     status: 200,

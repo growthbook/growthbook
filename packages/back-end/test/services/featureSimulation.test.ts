@@ -9,7 +9,6 @@ import {
   evaluateAllFeatures,
   evaluateFeature,
   getFeatureSimulationData,
-  getSavedGroupMap,
 } from "back-end/src/services/features";
 import {
   connectTestMongo,
@@ -62,6 +61,16 @@ const rule = (id: string, extra: Record<string, unknown>) => ({
   ...extra,
 });
 
+const experimentRule = (id: string, value: string) =>
+  rule(id, {
+    type: "experiment-ref",
+    experimentId: "exp_shared",
+    variations: [
+      { variationId: "0", value },
+      { variationId: "1", value },
+    ],
+  });
+
 const frenchOnly = {
   valueType: "boolean",
   defaultValue: "false",
@@ -104,6 +113,21 @@ beforeAll(async () => {
           savedGroups: [{ match: "all", ids: ["grp_remote"] }],
         }),
       ],
+    }),
+    feature("reads_private", {
+      valueType: "boolean",
+      defaultValue: "true",
+      prerequisites: [gate("private")],
+    }),
+    feature("reads_private_child", { prerequisites: [gate("reads_private")] }),
+    feature("experiment_parent", {
+      valueType: "boolean",
+      defaultValue: "false",
+      rules: [experimentRule("p", "true")],
+    }),
+    feature("experiment_child", {
+      prerequisites: [gate("experiment_parent"), gate("off")],
+      rules: [experimentRule("c", "tested")],
     }),
     feature("remote_gated", { prerequisites: [gate("remote_parent")] }),
   ];
@@ -149,6 +173,7 @@ beforeAll(async () => {
   const holdouts = [
     holdout("hld_1", { held: { id: "held", dateAdded: NOW } }),
     holdout("hld_unlinked", {}),
+    holdout("hld_remote", { other: { id: "other", dateAdded: NOW } }),
   ];
   await db.collection("holdouts").insertMany(holdouts);
   await db.collection("experiments").insertMany(
@@ -173,12 +198,42 @@ beforeAll(async () => {
           seed: "s",
           variationWeights: [1, 0],
           condition: '{"country":"FR"}',
+          ...(h.id === "hld_remote" && {
+            savedGroups: [{ match: "all", ids: ["grp_remote"] }],
+          }),
         },
       ],
       dateCreated: NOW,
       dateUpdated: NOW,
     })),
   );
+  await db.collection("experiments").insertOne({
+    id: "exp_shared",
+    organization: org.id,
+    type: "standard",
+    name: "Shared",
+    trackingKey: "shared",
+    hashAttribute: "id",
+    status: "running",
+    archived: false,
+    linkedFeatures: ["experiment_parent", "experiment_child"],
+    variations: [
+      { id: "0", key: "0", name: "Control" },
+      { id: "1", key: "1", name: "Treatment" },
+    ],
+    phases: [
+      {
+        name: "Main",
+        dateStarted: NOW,
+        coverage: 1,
+        seed: "s",
+        variationWeights: [0.5, 0.5],
+        condition: "{}",
+      },
+    ],
+    dateCreated: NOW,
+    dateUpdated: NOW,
+  });
 });
 
 afterAll(async () => {
@@ -212,8 +267,6 @@ async function simulateList(id: string, country: string) {
     features: [(await getFeature(context, id)) as FeatureInterface],
     attributeValues: { id: "u1", country },
     environments: org.settings?.environments,
-    groupMap: await getSavedGroupMap(context),
-    safeRolloutMap: new Map(),
   });
   return results?.[0][id];
 }
@@ -253,6 +306,26 @@ describe.each([
     ]);
   });
 
+  it("reports a prerequisite that depends on one it can't read", async () => {
+    const canRead = jest
+      .spyOn(context.permissions, "canReadTargetingScopedResource")
+      .mockImplementation((entity) => entity.project !== "prj_private");
+    const result = await run("reads_private_child", "FR");
+    canRead.mockRestore();
+    expect(result?.prerequisites).toEqual([
+      { id: "reads_private", value: null, unavailable: "dependsOnNoAccess" },
+    ]);
+  });
+
+  it("leaves out a prerequisite's own steps when they share an experiment", async () => {
+    const result = await run("experiment_child", "FR");
+    expect(result?.prerequisites?.[0].value).toBe(true);
+    expect(result?.log?.map(([msg]) => msg)).toEqual([
+      "Skip invalid rule",
+      "Feature blocked by prerequisite",
+    ]);
+  });
+
   it("reports the values of prerequisites and the holdout", async () => {
     const gated = await run("gated", "US");
     expect(gated?.prerequisites).toEqual([{ id: "parent", value: null }]);
@@ -287,4 +360,15 @@ it("lists the remote groups a prerequisite targets", async () => {
     rules: live.rules,
   } as FeatureRevisionInterface);
   expect(remoteGroups).toEqual([{ id: "grp_remote", name: "Beta testers" }]);
+});
+
+it("lists no remote groups of holdouts the feature isn't in", async () => {
+  const live = (await getFeature(context, "held")) as FeatureInterface;
+  const { remoteGroups } = await getFeatureSimulationData(context, live, {
+    featureId: live.id,
+    version: 1,
+    defaultValue: live.defaultValue,
+    rules: live.rules,
+  } as FeatureRevisionInterface);
+  expect(remoteGroups).toEqual([]);
 });

@@ -649,55 +649,53 @@ export class HoldoutModel extends BaseClass {
 
   public async getAllPayloadHoldouts(
     environment?: string,
-    // Drafts link to their holdout only once published
-    draftHoldoutId?: string,
   ): Promise<
     Map<
       string,
       { holdout: HoldoutInterface; holdoutExperiment: ExperimentInterface }
     >
   > {
-    const holdouts = await this._find({});
+    const holdouts = await this.withRunningExperiments(await this._find({}));
+
+    const filteredHoldouts = holdouts.filter((h) => {
+      if (
+        Object.keys(h.holdout.linkedExperiments).length === 0 &&
+        Object.keys(h.holdout.linkedFeatures).length === 0
+      )
+        return false;
+      if (environment && !h.holdout.environmentSettings[environment]?.enabled) {
+        return false;
+      }
+      return true;
+    });
+    if (!filteredHoldouts || filteredHoldouts.length === 0) {
+      return new Map();
+    }
+    return new Map(filteredHoldouts.map((h) => [h.holdout.id, h]));
+  }
+
+  // Unlike the payload's, these may have nothing published linked to them yet
+  public async getRunningHoldoutsByIds(ids: string[]) {
+    const holdouts = await this.withRunningExperiments(
+      await this.getByIds(ids),
+    );
+    return new Map(holdouts.map((h) => [h.holdout.id, h]));
+  }
+
+  private async withRunningExperiments(holdouts: HoldoutInterface[]) {
     const experiments = await getExperimentsByIds(
       this.context,
       holdouts.map((h) => h.experimentId),
     );
     const experimentsById = new Map(experiments.map((e) => [e.id, e]));
-    const holdoutsWithExperiments = holdouts.map((h) => ({
-      holdout: h,
-      holdoutExperiment: experimentsById.get(h.experimentId),
-    }));
-
-    const filteredHoldouts = holdoutsWithExperiments.filter(
-      (
-        h,
-      ): h is {
-        holdout: HoldoutInterface;
-        holdoutExperiment: ExperimentInterface;
-      } => {
-        if (!h.holdoutExperiment) return false;
-        if (h.holdoutExperiment.archived) return false;
-        if (h.holdoutExperiment.status !== "running") return false;
-
-        if (
-          h.holdout.id !== draftHoldoutId &&
-          Object.keys(h.holdout.linkedExperiments).length === 0 &&
-          Object.keys(h.holdout.linkedFeatures).length === 0
-        )
-          return false;
-        if (
-          environment &&
-          !h.holdout.environmentSettings[environment]?.enabled
-        ) {
-          return false;
-        }
-        return true;
-      },
-    );
-    if (!filteredHoldouts || filteredHoldouts.length === 0) {
-      return new Map();
-    }
-    return new Map(filteredHoldouts.map((h) => [h.holdout.id, h]));
+    return holdouts.flatMap((holdout) => {
+      const holdoutExperiment = experimentsById.get(holdout.experimentId);
+      return holdoutExperiment &&
+        !holdoutExperiment.archived &&
+        holdoutExperiment.status === "running"
+        ? [{ holdout, holdoutExperiment }]
+        : [];
+    });
   }
 
   public async removeExperimentFromHoldout(

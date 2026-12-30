@@ -133,8 +133,13 @@ export interface FeatureTestResult {
   prerequisites?: {
     id: string;
     value: unknown;
-    // Why there was nothing to evaluate
-    unavailable?: "noAccess" | "archived" | "missing" | "disabled";
+    // Why there was nothing to evaluate, or the value may be wrong
+    unavailable?:
+      | "noAccess"
+      | "dependsOnNoAccess"
+      | "archived"
+      | "missing"
+      | "disabled";
   }[];
   // Unset when no holdout applies in this environment
   inHoldout?: boolean;
