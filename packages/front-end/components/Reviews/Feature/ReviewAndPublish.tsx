@@ -105,7 +105,6 @@ import {
 } from "@/hooks/useFeatureRevisionDiff";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import DiscardDraftModal from "@/components/Reviews/DiscardDraftModal";
-import Tooltip from "@/ui/Tooltip";
 import Button from "@/ui/Button";
 import Text from "@/ui/Text";
 import NoReviewNote, {
@@ -158,6 +157,7 @@ import Collapse from "@/ui/Collapse";
 import ScheduledPublishSummary from "@/components/Reviews/ScheduledPublishSummary";
 import PublishControls, {
   AdminCheckbox,
+  PublishButton,
   PublishOption,
 } from "@/components/Reviews/PublishControls";
 import HelperText from "@/ui/HelperText";
@@ -3327,14 +3327,9 @@ export default function ReviewAndPublish({
                         {scheduling
                           ? scheduleButton
                           : publishPlaceholder && (
-                              <Tooltip content={blocker} enabled={!!blocker}>
-                                <Button
-                                  disabled
-                                  className={publishStyles.action}
-                                >
-                                  Publish
-                                </Button>
-                              </Tooltip>
+                              <PublishButton blocker={blocker} disabled>
+                                Publish
+                              </PublishButton>
                             )}
                       </PublishControls>
                     </>
@@ -3441,29 +3436,23 @@ export default function ReviewAndPublish({
                         {scheduling ? (
                           scheduleButton
                         ) : (
-                          <Tooltip
-                            content={blocker}
-                            enabled={!primaryFooterEnabled && !!blocker}
-                            keepTrigger
+                          <PublishButton
+                            blocker={blocker}
+                            onClick={
+                              primaryFooterEnabled ? doSubmit : undefined
+                            }
+                            loading={
+                              submitting &&
+                              (state.submitAction === "publish" ||
+                                continueToPublish)
+                            }
+                            disabled={!primaryFooterEnabled}
+                            icon={
+                              state.ctaLocked ? <PiLockSimple /> : undefined
+                            }
                           >
-                            <Button
-                              onClick={
-                                primaryFooterEnabled ? doSubmit : undefined
-                              }
-                              loading={
-                                submitting &&
-                                (state.submitAction === "publish" ||
-                                  continueToPublish)
-                              }
-                              disabled={!primaryFooterEnabled}
-                              icon={
-                                state.ctaLocked ? <PiLockSimple /> : undefined
-                              }
-                              className={publishStyles.action}
-                            >
-                              {primaryFooterLabel}
-                            </Button>
-                          </Tooltip>
+                            {primaryFooterLabel}
+                          </PublishButton>
                         )}
                       </PublishControls>
 

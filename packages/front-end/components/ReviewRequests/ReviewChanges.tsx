@@ -21,6 +21,8 @@ import type {
   ChangeSet,
   ReviewRequestView,
 } from "@/components/Notifications/types";
+import LoadingSpinner from "@/components/LoadingSpinner";
+import Callout from "@/ui/Callout";
 import Text from "@/ui/Text";
 import {
   schemaFieldPath,
@@ -34,7 +36,7 @@ import {
   sideLabels,
 } from "./utils";
 import { fieldTitle, isRecord, presenceTone } from "./fieldChanges";
-import { useReviewRampDiffs } from "./useReviewFeature";
+import { useFeatureSides, useReviewRampDiffs } from "./useReviewFeature";
 import NoChanges from "./NoChanges";
 import SdkConnectionChanges from "./SdkConnectionChanges";
 import { ValueFrame, ReadableValue } from "./FieldValues";
@@ -530,6 +532,7 @@ export function ReviewCopyDiff({
   return (
     <CopyDiffButton
       variant="ghost"
+      size="sm"
       entityName={entityName}
       entityNoun={entityNoun}
       diffs={diffs.map((d) => ({ title: d.label, a: d.a, b: d.b }))}
@@ -548,8 +551,11 @@ export function FeatureCodeChangeSections({
   onComment?: (anchor: ReviewAnchor) => void;
 }) {
   const rules = useRuleSectionLabels(view);
+  const loaded = useFeatureSides(view);
+  if ("loading" in loaded) return <LoadingSpinner />;
   return (
     <CodeChangeSections
+      error={"error" in loaded ? loaded.error : null}
       view={view}
       onComment={onComment}
       labelFor={(scope) =>
@@ -563,11 +569,14 @@ export function CodeChangeSections({
   view,
   onComment,
   labelFor,
+  error = null,
 }: {
   view: ReviewRequestView;
   onComment?: (anchor: ReviewAnchor) => void;
   // Names as the cards give them, where they know better.
   labelFor?: (scope: DiffSectionScope | null) => string | undefined;
+  // Some changes couldn't load, so those shown may not be all of them.
+  error?: string | null;
 }) {
   // Side by side only once the column leaves each half room for a line.
   const [column, setColumn] = useState<HTMLDivElement | null>(null);
@@ -581,9 +590,14 @@ export function CodeChangeSections({
     return () => observer.disconnect();
   }, [column]);
   const diffs = useCodeDiffs(view);
-  if (!diffs.length) return <NoChanges view={view} />;
+  if (!diffs.length && !error) return <NoChanges view={view} />;
   return (
     <Flex ref={setColumn} direction="column">
+      {error && (
+        <Callout status="error" mt="4">
+          {error}
+        </Callout>
+      )}
       {diffs.map((d, i) => (
         <ChangeSection
           key={`${i}:${d.label}`}

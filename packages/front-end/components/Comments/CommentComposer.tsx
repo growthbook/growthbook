@@ -6,7 +6,7 @@ import BottomSheet from "@/ui/BottomSheet";
 import Button from "@/ui/Button";
 import Heading from "@/ui/Heading";
 import HelperText from "@/ui/HelperText";
-import { PHONE_QUERY, TOUCH_PHONE_QUERY } from "@/components/Layout/constants";
+import { TOUCH_PHONE_QUERY } from "@/components/Layout/constants";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
@@ -40,8 +40,8 @@ export interface CommentComposerProps {
   onChange?: (value: string) => void;
   /**
    * On a touch phone, writes in a tall sheet, under this title and what the
-   * comment is about. Closing a phone's sheet keeps what's written for next
-   * time, under `draftKey`.
+   * comment is about. What's written is kept under `draftKey` until it's sent
+   * or cancelled.
    */
   phoneSheet?: { title: string; about?: ReactNode; draftKey: string };
 }
@@ -88,14 +88,12 @@ export default function CommentComposer({
   phoneSheet,
 }: CommentComposerProps) {
   const touchPhone = useMediaQuery(TOUCH_PHONE_QUERY);
-  const phone = useMediaQuery(PHONE_QUERY);
   const tall = touchPhone && !!phoneSheet;
   const { orgId } = useAuth();
   const { userId } = useUser();
-  const draftKey =
-    phone && phoneSheet
-      ? `${orgId}:${userId}:${phoneSheet.draftKey}`
-      : undefined;
+  const draftKey = phoneSheet
+    ? `${orgId}:${userId}:${phoneSheet.draftKey}`
+    : undefined;
   const buttonSize = compact && !tall ? "sm" : "md";
   const [value, setValue] = useState(() => readDraft(draftKey) ?? initialValue);
   const [loading, setLoading] = useState(false);

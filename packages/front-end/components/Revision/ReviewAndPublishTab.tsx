@@ -45,7 +45,6 @@ import { useUser } from "@/services/UserContext";
 import { useEnvironments } from "@/services/features";
 import { useAuth } from "@/services/auth";
 import useURLHash from "@/hooks/useURLHash";
-import Tooltip from "@/ui/Tooltip";
 import Button from "@/ui/Button";
 import Text from "@/ui/Text";
 import Heading from "@/ui/Heading";
@@ -104,6 +103,7 @@ import RevisionDescription from "@/components/Reviews/RevisionDescription";
 import { mergedNewestFirst } from "@/components/ReviewRequests/utils";
 import PublishControls, {
   AdminCheckbox,
+  PublishButton,
 } from "@/components/Reviews/PublishControls";
 import publishStyles from "@/components/Reviews/PublishCard.module.scss";
 import {
@@ -1140,36 +1140,28 @@ function ReviewAndPublishRevision<T>({
         !publishBlockedReason &&
         state.submitAction !== "publish" &&
         !adminBypassAvailable && (
-          <Tooltip content={blocker} enabled={!!blocker}>
-            <Button disabled className={publishStyles.action}>
-              Publish
-            </Button>
-          </Tooltip>
+          <PublishButton blocker={blocker} disabled>
+            Publish
+          </PublishButton>
         )}
 
       {!publishBlockedReason &&
         (state.submitAction === "publish" || adminBypassAvailable) && (
-          <Tooltip
-            content={blocker}
-            enabled={!publishEnabled && !!blocker}
-            keepTrigger
+          <PublishButton
+            blocker={blocker}
+            onClick={publishEnabled ? doSubmit : undefined}
+            loading={submitting && state.submitAction === "publish"}
+            disabled={!publishEnabled}
+            icon={state.ctaLocked ? <PiLockSimple /> : undefined}
           >
-            <Button
-              onClick={publishEnabled ? doSubmit : undefined}
-              loading={submitting && state.submitAction === "publish"}
-              disabled={!publishEnabled}
-              icon={state.ctaLocked ? <PiLockSimple /> : undefined}
-              className={publishStyles.action}
-            >
-              {/* Until the bypass is checked this is the publish to
+            {/* Until the bypass is checked this is the publish to
                         come, not a second Ready for review. */}
-              {scheduledPending
-                ? "Publish immediately"
-                : state.submitAction === "publish"
-                  ? state.ctaLabel
-                  : "Publish"}
-            </Button>
-          </Tooltip>
+            {scheduledPending
+              ? "Publish immediately"
+              : state.submitAction === "publish"
+                ? state.ctaLabel
+                : "Publish"}
+          </PublishButton>
         )}
     </PublishControls>
   );

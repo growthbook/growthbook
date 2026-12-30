@@ -235,8 +235,12 @@ export function CollapsedSection({
 
 export function CopyDiffButton({
   variant = "outline",
+  size = "md",
   ...diff
-}: Parameters<typeof diffText>[0] & { variant?: "outline" | "ghost" }) {
+}: Parameters<typeof diffText>[0] & {
+  variant?: "outline" | "ghost";
+  size?: "sm" | "md";
+}) {
   const { performCopy, copySuccess, copySupported } = useCopyToClipboard({
     timeout: 2000,
   });
@@ -244,7 +248,7 @@ export function CopyDiffButton({
   return (
     <Button
       variant={variant}
-      size="md"
+      size={size}
       icon={copySuccess ? <PiCheckBold /> : <PiCopy />}
       onClick={() => performCopy(diffText(diff))}
     >

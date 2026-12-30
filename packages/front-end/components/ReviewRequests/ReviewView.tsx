@@ -745,68 +745,48 @@ function ReviewContent({
     );
   };
 
+  const formatSwitch = (
+    <>
+      <Box className={styles.formatWords}>
+        <SegmentedControl
+          size="sm"
+          aria-label="Show changes as"
+          value={formatValue}
+          setValue={setDiffFormat}
+          options={[
+            { value: "formatted", label: "Changes" },
+            { value: "json", label: "Raw diff" },
+          ]}
+        />
+      </Box>
+      <Box className={styles.formatIcons}>
+        <SegmentedControl
+          size="sm"
+          aria-label="Show changes as"
+          narrow
+          cycle
+          value={formatValue}
+          setValue={setDiffFormat}
+          options={[
+            {
+              value: "formatted",
+              ariaLabel: "Changes",
+              label: <PiCards size={16} />,
+            },
+            {
+              value: "json",
+              ariaLabel: "Raw diff",
+              label: <PiGitDiff size={16} />,
+            },
+          ]}
+        />
+      </Box>
+    </>
+  );
+
   // The revision picker above already states the revision's status.
   const ribbonActions = (tools: RibbonTools) => (
     <>
-      <Box mr="auto">
-        {!phone && (
-          <Box className={styles.formatSegments}>
-            <SegmentedControl
-              aria-label="Show changes as"
-              borderless
-              value={formatValue}
-              setValue={setDiffFormat}
-              options={[
-                {
-                  value: "formatted",
-                  ariaLabel: "Changes",
-                  label: "Changes",
-                },
-                {
-                  value: "json",
-                  ariaLabel: "Raw diff",
-                  label: "Raw diff",
-                },
-              ]}
-            />
-          </Box>
-        )}
-        {/* On a phone, or short of room, the same choice as icons, over the
-            name of the one picked. */}
-        <Box
-          className={clsx(styles.formatIcons, !phone && styles.formatNarrow)}
-        >
-          <SegmentedControl
-            aria-label="Show changes as"
-            borderless
-            narrow
-            cycle
-            value={formatValue}
-            setValue={setDiffFormat}
-            options={[
-              {
-                value: "formatted",
-                ariaLabel: "Changes",
-                label: <PiCards size={20} />,
-              },
-              {
-                value: "json",
-                ariaLabel: "Raw diff",
-                label: <PiGitDiff size={20} />,
-              },
-            ]}
-          />
-          <div
-            className={styles.formatLabel}
-            aria-hidden
-            onClick={() =>
-              setDiffFormat(formatValue === "json" ? "formatted" : "json")
-            }
-          >
-            {formatValue === "json" ? "Raw diff" : "Changes"}
-          </div>
-        </Box>
-      </Box>
       {canReview &&
         (tools.verdictMenu ??
           reviewPopover(
@@ -852,6 +832,7 @@ function ReviewContent({
               entityNoun={noun}
             />
           }
+          formatSwitch={formatSwitch}
           ribbonActions={ribbonActions}
           reviewPopover={reviewPopover}
           canReview={canReview}

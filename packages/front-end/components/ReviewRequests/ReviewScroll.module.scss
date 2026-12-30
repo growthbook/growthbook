@@ -167,24 +167,38 @@ button.decisionBox {
 
 // A group's name over its line.
 .groupHead {
+  container: group-head / inline-size;
   min-height: 32px;
   display: flex;
-  align-items: center;
+  align-items: flex-end;
+  justify-content: space-between;
   gap: var(--space-2);
   margin-top: var(--space-4);
   margin-bottom: var(--space-2);
 }
 
-// A ghost button's own padding would hold it off the line's end.
+.groupLabel {
+  display: flex;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+}
+
 .groupActions {
-  margin-left: auto;
-  align-self: center;
   display: flex;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-2);
+}
 
-  &:has(button) {
-    margin-right: calc(-1 * var(--space-3));
+@container group-head (max-width: 560px) {
+  .groupLabel {
+    flex-direction: column;
+  }
+}
+
+@container group-head (max-width: 310px) {
+  .groupCount,
+  .groupVersionsWord {
+    display: none;
   }
 }
 
@@ -239,6 +253,7 @@ button.decisionBox {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--space-2);
   container: ribbon / inline-size;
 }
@@ -571,13 +586,6 @@ button.decisionBox {
 .dockIcon {
   width: calc(var(--base-button-height) * 1.5);
   padding: 0;
-}
-
-// The versions alone, where "Revision" would wrap them.
-@container review (max-width: 560px) {
-  .groupVersionsWord {
-    display: none;
-  }
 }
 
 // Too narrow to spell out beside the bar's buttons.

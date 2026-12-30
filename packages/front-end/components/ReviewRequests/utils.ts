@@ -573,6 +573,25 @@ export function supersededVerdicts(comments: ReviewComment[]): Set<string> {
   );
 }
 
+// The card a standing verdict was given in: the newest, where a reviewer has
+// several open change requests.
+export function verdictThread<T extends { item: CommentItem }>(
+  threads: T[],
+  verdict: ReviewRequestView["verdicts"][number],
+): T | undefined {
+  const decision =
+    verdict.decision === "approved" ? "approve" : "request-changes";
+  return threads
+    .filter(
+      ({ item }) =>
+        item.comment.author?.id === verdict.userId &&
+        item.comment.decision === decision &&
+        !item.comment.resolved &&
+        !item.superseded,
+    )
+    .sort((a, b) => time(b.item.date) - time(a.item.date))[0];
+}
+
 // A verdict without a comment isn't a comment on the generic engine; it
 // still belongs in the timeline as a single line.
 function verdictLines(

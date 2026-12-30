@@ -30,6 +30,7 @@ import {
   sideLabels,
   supersededVerdicts,
   threadHas,
+  verdictThread,
   type ReviewEvent,
 } from "@/components/ReviewRequests/utils";
 import { revisionTimelineLogs } from "@/components/Revision/revisionTimelineLogs";
@@ -493,6 +494,47 @@ describe("supersededVerdicts", () => {
       comment("c1", "Carol", "request-changes", at(3)),
     ]);
     expect(ids.size).toBe(0);
+  });
+});
+
+describe("verdictThread", () => {
+  const at = (h: number) => `2026-11-05T0${h}:00:00Z`;
+  const standing = (
+    decision: "approved" | "changes-requested",
+    comments: ReviewComment[],
+  ) => {
+    const author = comments[0].author;
+    const verdict = {
+      userId: author?.id ?? "",
+      name: author?.name ?? "",
+      decision,
+      dateCreated: comments[comments.length - 1].dateCreated,
+      stale: false,
+    };
+    const threads = commentThreads({
+      view: { verdicts: [verdict], comments },
+      history: NO_HISTORY,
+    }).flatMap((item) => (item.kind === "comment" ? [{ item }] : []));
+    return verdictThread(threads, verdict)?.item.comment.id;
+  };
+
+  it("skips an approval the reviewer has since gone back on", () => {
+    expect(
+      standing("approved", [
+        comment("a1", "Bob", "approve", at(1)),
+        comment("c1", "Bob", "request-changes", at(2)),
+        comment("a2", "Bob", "approve", at(3)),
+      ]),
+    ).toBe("a2");
+  });
+
+  it("takes the newest of several open change requests", () => {
+    expect(
+      standing("changes-requested", [
+        comment("c1", "Bob", "request-changes", at(1)),
+        comment("c2", "Bob", "request-changes", at(2)),
+      ]),
+    ).toBe("c2");
   });
 });
 

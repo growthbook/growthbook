@@ -93,6 +93,7 @@ import {
   threadHas,
   type ReviewHistory,
   type CommentItem,
+  verdictThread,
 } from "./utils";
 import {
   CommentCount,
@@ -339,18 +340,6 @@ function SectionGlyph({
     <span className={styles.glyph}>
       <span className={clsx(styles.dot, current && styles.dotCurrent)} />
     </span>
-  );
-}
-
-function isVerdictOf(
-  c: ReviewComment,
-  v: ReviewRequestView["verdicts"][number],
-) {
-  return (
-    c.author?.id === v.userId &&
-    c.decision ===
-      (v.decision === "approved" ? "approve" : "request-changes") &&
-    !c.resolved
   );
 }
 
@@ -1328,6 +1317,7 @@ export default function ReviewScroll({
   history,
   stickyTop,
   heading,
+  formatSwitch,
   ribbonActions,
   copyDiff,
   versions,
@@ -1349,6 +1339,7 @@ export default function ReviewScroll({
   // Given whether to name who else wrote it, which the outline does when
   // shown, and the way to comment on the revision as a whole, to place.
   heading: (people: boolean, comment: ReactNode) => ReactNode;
+  formatSwitch: ReactNode;
   ribbonActions: (tools: RibbonTools) => ReactNode;
   // Copies the changes; beside their label, not on the ribbon.
   copyDiff?: ReactNode;
@@ -2095,7 +2086,7 @@ export default function ReviewScroll({
     .filter((v) => !v.stale)
     .map((v) => ({
       verdict: v,
-      thread: placed.find((p) => isVerdictOf(p.item.comment, v)),
+      thread: verdictThread(placed, v),
     }));
 
   // Which change is under review. On a phone, the page you're on. Wider,
@@ -2306,7 +2297,17 @@ export default function ReviewScroll({
       onPost={async (text) => {
         const sentAfter = new Set(placed.map((p) => p.item.comment.id));
         setDraft((now) => now && { ...now, sentAfter });
-        await post(text, d.anchor, d.requestChanges);
+        try {
+          await post(text, d.anchor, d.requestChanges);
+        } catch (e) {
+          // Still a draft, so no later comment may take over from it.
+          setDraft((now) =>
+            now?.sentAfter === sentAfter
+              ? { ...now, sentAfter: undefined }
+              : now,
+          );
+          throw e;
+        }
         // Not one started since this one's comment arrived.
         setDraft((now) => (now?.sentAfter === sentAfter ? null : now));
       }}
@@ -2732,29 +2733,34 @@ export default function ReviewScroll({
             </Flex>
           )}
           <div className={styles.groupHead}>
-            <Heading as="h2" size="lg" mb="0">
-              Changes
-            </Heading>
-            {sections.length > 0 && (
-              <Badge
-                label={String(sections.length)}
-                color="gray"
-                variant="soft"
-                radius="full"
-                size="sm"
-              />
-            )}
-            {(versions || copyDiff) && (
-              <div className={styles.groupActions}>
-                {versions && (
-                  <Text size="md" color="text-low" whiteSpace="nowrap">
-                    <span className={styles.groupVersionsWord}>Revision </span>
-                    {versions}
-                  </Text>
+            <div className={styles.groupLabel}>
+              <Flex align="center" gap="2">
+                <Heading as="h2" size="lg" mb="0">
+                  Changes
+                </Heading>
+                {sections.length > 0 && (
+                  <div className={styles.groupCount}>
+                    <Badge
+                      label={String(sections.length)}
+                      color="gray"
+                      variant="soft"
+                      radius="full"
+                      size="sm"
+                    />
+                  </div>
                 )}
-                {copyDiff}
-              </div>
-            )}
+              </Flex>
+              {versions && (
+                <Text size="sm" color="text-low" whiteSpace="nowrap">
+                  <span className={styles.groupVersionsWord}>Revision </span>
+                  {versions}
+                </Text>
+              )}
+            </div>
+            <div className={styles.groupActions}>
+              {copyDiff}
+              {formatSwitch}
+            </div>
           </div>
           {/* The first change's own room above it is the gap. */}
           <Separator size="4" />
