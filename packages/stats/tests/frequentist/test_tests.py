@@ -4,6 +4,7 @@ from typing import Optional
 from unittest import TestCase, main as unittest_main
 
 import numpy as np
+from scipy.stats import ttest_ind
 
 from gbstats.messages import ZERO_NEGATIVE_VARIANCE_MESSAGE
 
@@ -742,6 +743,47 @@ class TestEffectMoments(TestCase):
         unscalable = self._result("scaled")
         self.assertIsNotNone(unscalable.errorMessage)
         self.assertIsNone(unscalable.effectMoments)
+
+
+class TestSmallPValues(TestCase):
+    """Clear effects have p-values far below float64 epsilon. They must stay
+    positive and match scipy's Welch t-test instead of rounding to 0."""
+
+    def setUp(self):
+        rng = np.random.default_rng(20261215)
+        self.a = rng.normal(10, 2, 400)
+        noise = rng.normal(0, 3, 250)
+        # reference p-values of about 1e-13 and 1e-30
+        self.treatments = [12 + noise, 13 + noise]
+        self.config = FrequentistConfig(difference_type="absolute")
+
+    def check(self, test_class, alternative, flip=False):
+        for b in self.treatments:
+            a, b = (b, self.a) if flip else (self.a, b)
+            result = test_class(self.stats_for(a, b), self.config).compute_result()
+            expected = ttest_ind(b, a, equal_var=False, alternative=alternative)
+            self.assertGreater(result.pValue, 0)
+            self.assertAlmostEqual(result.pValue / expected.pvalue, 1, 6)
+
+    @staticmethod
+    def stats_for(a, b):
+        return [
+            tuple(
+                SampleMeanStatistic(
+                    n=len(x), sum=float(x.sum()), sum_squares=float((x**2).sum())
+                )
+                for x in (a, b)
+            )
+        ]
+
+    def test_two_sided(self):
+        self.check(TwoSidedTTest, "two-sided")
+
+    def test_one_sided_greater(self):
+        self.check(OneSidedTreatmentGreaterTTest, "greater")
+
+    def test_one_sided_lesser(self):
+        self.check(OneSidedTreatmentLesserTTest, "less", flip=True)
 
 
 if __name__ == "__main__":
