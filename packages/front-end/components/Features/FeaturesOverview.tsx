@@ -893,20 +893,10 @@ export default function FeaturesOverview({
   const listedPrerequisites =
     prerequisites.length + removedPrerequisites.length;
   const offersFirstPrerequisite = canEditDrafts && !listedPrerequisites;
-  const editButton = (label: string, onClick: () => void) =>
-    canEditDrafts && showsControls ? (
-      <UITooltip content={lockReason} enabled={!!lockReason}>
-        <Button
-          variant="ghost"
-          size="md"
-          aria-label={label}
-          disabled={!!lockReason}
-          onClick={onClick}
-        >
-          Edit
-        </Button>
-      </UITooltip>
-    ) : null;
+  const sectionEdit = (label: string, onEdit: () => void) =>
+    canEditDrafts && showsControls
+      ? { label, onEdit, blockedReason: lockReason ?? null }
+      : null;
   const environmentActions =
     showsControls && (offersFirstPrerequisite || canChangeEnvironments) ? (
       lockReason ? (
@@ -1195,7 +1185,7 @@ export default function FeaturesOverview({
             }
             environments={environments.map((en) => en.id)}
             prerequisiteState={prerequisiteState}
-            actions={editButton("Edit prerequisites", openPrerequisites)}
+            edit={sectionEdit("Edit prerequisites", openPrerequisites)}
           >
             {hasConditionalState && (
               <PrerequisiteAlerts
@@ -1215,7 +1205,7 @@ export default function FeaturesOverview({
           // Its copy and fullscreen buttons show while it's hovered, as a
           // rule's do.
           className={cornerStyles.hoverActions}
-          actions={editButton("Edit default value", () => setEdit(true))}
+          edit={sectionEdit("Edit default value", () => setEdit(true))}
         >
           {isJson ? (
             <EditableValueFrame code tall framed flush>

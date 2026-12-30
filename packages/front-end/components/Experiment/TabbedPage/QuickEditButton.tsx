@@ -1,7 +1,8 @@
-import { ReactNode } from "react";
+import { MouseEvent, ReactNode } from "react";
 import { Flex, IconButton } from "@radix-ui/themes";
 import clsx from "clsx";
 import { PiPencilSimple } from "react-icons/pi";
+import useMediaQuery from "@/hooks/useMediaQuery";
 import Tooltip from "@/ui/Tooltip";
 import styles from "./QuickEditButton.module.scss";
 
@@ -57,6 +58,55 @@ export function QuickEditRow({
   );
 }
 
+/**
+ * A section edited by clicking anywhere in it. Its links and buttons still
+ * work, long values scroll, and text can be selected.
+ */
+export function QuickEditBlock({
+  label,
+  onEdit,
+  blockedReason = null,
+  children,
+}: {
+  label: string;
+  onEdit: () => void;
+  /** Shown on the button; the block isn't clickable. */
+  blockedReason?: string | null;
+  children: (editButton: ReactNode) => ReactNode;
+}) {
+  const noHover = useMediaQuery("(hover: none)");
+  const clickable = !blockedReason;
+  const onClick = (e: MouseEvent<HTMLDivElement>) => {
+    const target = e.target as Element;
+    // Portaled popovers bubble here too.
+    if (!e.currentTarget.contains(target)) return;
+    // Without hover, a tap is also what opens a tooltip.
+    const control = target.closest(
+      noHover ? "a, button, [data-state]" : "a, button",
+    );
+    if (control && e.currentTarget.contains(control)) return;
+    // Dragging across text selects it.
+    if (window.getSelection()?.isCollapsed === false) return;
+    onEdit();
+  };
+  return (
+    <div
+      className={clsx(styles.revealsEdit, clickable && styles.clickBlock)}
+      onClick={clickable ? onClick : undefined}
+    >
+      {children(
+        <QuickEditButton
+          label={label}
+          onClick={onEdit}
+          blockedReason={blockedReason}
+          labelTooltip={false}
+          fillsRow={clickable}
+        />,
+      )}
+    </div>
+  );
+}
+
 export default function QuickEditButton({
   label,
   onClick,
@@ -73,7 +123,8 @@ export default function QuickEditButton({
   size?: "1" | "2";
   // Off where what it edits is plain; a blocked reason still shows.
   labelTooltip?: boolean;
-  // Clicked from anywhere in its `QuickEditRow` or `editsOnClick` block.
+  // Clicked from anywhere in its `QuickEditRow`, `QuickEditBlock` or
+  // `editsOnClick` block, which has the hover state for both.
   fillsRow?: boolean;
   // Rests at half strength instead of hidden, where nothing reveals it.
   dimmed?: boolean;

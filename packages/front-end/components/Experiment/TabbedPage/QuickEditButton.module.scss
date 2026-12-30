@@ -42,6 +42,21 @@
   }
 }
 
+// Clicked by a handler, not a stretched button, which would cover text to
+// select and values to scroll.
+.clickBlock {
+  @include hover-highlight(var(--space-2), var(--space-2));
+
+  // Its heading row is taller than its text, which is room enough.
+  margin-top: 0;
+  padding-top: 0;
+  cursor: pointer;
+
+  .rowTarget:hover {
+    background-color: transparent;
+  }
+}
+
 // Already framed as a field is, so it takes no row tint.
 .clickFrame {
   @include click-row;

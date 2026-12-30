@@ -39,7 +39,9 @@ import { useIsOverflowingX } from "@/hooks/useIsOverflowing";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import { PHONE_QUERY } from "@/components/Layout/constants";
 import { PanelSlidingContext } from "@/components/CollapsiblePanelLayout";
-import OverviewSection from "@/components/Features/OverviewSection";
+import OverviewSection, {
+  SectionEdit,
+} from "@/components/Features/OverviewSection";
 import ValueDisplay, { BooleanDot } from "./ValueDisplay";
 import StateIcon from "./StateIcon";
 import DraftChangesPopover, {
@@ -884,7 +886,7 @@ export function PrerequisiteList({
   changes,
   environments,
   prerequisiteState,
-  actions,
+  edit,
   children,
 }: {
   prerequisites: {
@@ -898,7 +900,7 @@ export function PrerequisiteList({
   changes: DraftChangeSection[] | null;
   environments: string[];
   prerequisiteState: PrerequisiteStateRenderer;
-  actions: ReactNode;
+  edit: SectionEdit | null;
   // Follows the list.
   children?: ReactNode;
 }) {
@@ -913,7 +915,7 @@ export function PrerequisiteList({
           "Prerequisites"
         )
       }
-      actions={actions}
+      edit={edit}
     >
       <div className={styles.prerequisites}>
         {prerequisites.map((p) => (
