@@ -6,7 +6,10 @@ import {
 } from "back-end/src/revisions/landingSequence";
 import type { Context } from "back-end/src/models/BaseModel";
 import type { DeferredEventBuffer } from "back-end/src/events/bulkPublishCorrelation";
-import { entityKey } from "back-end/src/events/bulkPublishCorrelation";
+import {
+  drainPendingEmits,
+  entityKey,
+} from "back-end/src/events/bulkPublishCorrelation";
 import { getContextForAgendaJobByOrgObject } from "back-end/src/services/organizations";
 import {
   BadRequestError,
@@ -469,6 +472,7 @@ export async function commitBulkPublish(
       claimedSoFar: PlannedItemPublish[],
       e: unknown,
     ): Promise<never> => {
+      await drainPendingEmits(eventBuffer);
       const durable = eventBuffer.entries;
       eventBuffer.closed = true;
       context.bulkPublishDeferredEvents = null;
@@ -579,6 +583,7 @@ export async function commitBulkPublish(
         }
       }
     } catch (e) {
+      await drainPendingEmits(eventBuffer);
       const applyBuffer = context.sdkPayloadRefreshBuffer;
       // Refreshes use a fresh restore-phase buffer; events retain the original buffer.
       if (applyBuffer) applyBuffer.closed = true;
@@ -622,6 +627,7 @@ export async function commitBulkPublish(
             : ("not-applied" as const),
       }));
       // Emit only events whose owning document was not restored, including late entries.
+      await drainPendingEmits(eventBuffer);
       const survivingEvents = eventBuffer.entries.filter(
         (e) => !eventBuffer.restored.has(e.owner),
       );
@@ -684,6 +690,7 @@ export async function commitBulkPublish(
     // End guard suppression, detach buffers, then flush effects for the committed release.
     context.bulkPublishApplying = false;
 
+    await drainPendingEmits(eventBuffer);
     const deferredEvents = eventBuffer.entries;
     eventBuffer.closed = true;
     context.bulkPublishDeferredEvents = null;

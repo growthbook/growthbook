@@ -37,6 +37,7 @@ import {
   dependentsReach,
   refreshThenReport,
 } from "back-end/src/events/relatedEntities";
+import { trackPendingEmit } from "back-end/src/events/bulkPublishCorrelation";
 import { getResolvableValues, ResolvableValue } from "./resolvableValues";
 import { queueSDKPayloadRefresh } from "./features";
 import { getContextForAgendaJobByOrgObject } from "./organizations";
@@ -93,7 +94,7 @@ export async function resolvableValueChanged(
     environments?: string[] | null;
   } = {},
 ) {
-  await refreshThenReport(
+  const work = refreshThenReport(
     baseContext.org,
     () =>
       refreshResolvablePayloads(
@@ -105,6 +106,8 @@ export async function resolvableValueChanged(
       ),
     onReach,
   );
+  trackPendingEmit(baseContext, work);
+  await work;
 }
 
 async function refreshResolvablePayloads(
