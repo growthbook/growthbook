@@ -1,5 +1,6 @@
 import { maxBy, pick } from "lodash";
 import { ExperimentMetricInterface, isFactMetric } from "shared/experiments";
+import { withoutEndConditionArmer } from "shared/validators";
 import { ExperimentInterface } from "shared/types/experiment";
 import {
   ExperimentSnapshotInterface,
@@ -45,7 +46,6 @@ export function toPublicExperiment(experiment: ExperimentInterface) {
       "customMetricSlices",
       "regressionAdjustmentEnabled",
       "decisionFrameworkSettings",
-      "statusUpdateSchedule",
       "dismissedWarnings",
       "banditStage",
       "banditStageDateStarted",
@@ -56,6 +56,9 @@ export function toPublicExperiment(experiment: ExperimentInterface) {
       "banditConversionWindowValue",
       "banditConversionWindowUnit",
     ]),
+    statusUpdateSchedule: experiment.statusUpdateSchedule
+      ? withoutEndConditionArmer(experiment.statusUpdateSchedule)
+      : experiment.statusUpdateSchedule,
     nextScheduledStatusUpdate: experiment.nextScheduledStatusUpdate
       ? pick(experiment.nextScheduledStatusUpdate, ["type", "date"])
       : undefined,
