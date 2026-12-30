@@ -8,6 +8,7 @@ import {
 import { getContextFromReq } from "back-end/src/services/organizations";
 import * as powerCalculations from "back-end/src/services/powerCalculations";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
+import { ReqContext } from "back-end/types/request";
 
 type ResponseBody = { status: 200 } & PowerCalculationResponse;
 type IdRequest = AuthRequest<null, { id: string }>;
@@ -32,17 +33,6 @@ export const getPowerCalculationByExperiment = async (
       getContextFromReq(req),
       req.query.experimentId,
     );
-  res.status(200).json({ status: 200, ...response });
-};
-
-export const getPowerCalculation = async (
-  req: IdRequest,
-  res: Response<ResponseBody>,
-) => {
-  const response = await powerCalculations.getPowerCalculationResponse(
-    getContextFromReq(req),
-    req.params.id,
-  );
   res.status(200).json({ status: 200, ...response });
 };
 
@@ -72,46 +62,30 @@ export const deletePowerCalculation = async (
   res.status(200).json({ status: 200 });
 };
 
-export const postPowerCalculationRefresh = async (
-  req: IdRequest,
-  res: Response<ResponseBody>,
-) => {
-  const response = await powerCalculations.refreshPowerCalculation(
-    getContextFromReq(req),
-    req.params.id,
-  );
-  res.status(200).json({ status: 200, ...response });
-};
+const respondWith =
+  (
+    action: (
+      context: ReqContext,
+      id: string,
+    ) => Promise<PowerCalculationResponse>,
+  ) =>
+  async (req: IdRequest, res: Response<ResponseBody>) => {
+    const response = await action(getContextFromReq(req), req.params.id);
+    res.status(200).json({ status: 200, ...response });
+  };
 
-export const postPowerCalculationCancel = async (
-  req: IdRequest,
-  res: Response<ResponseBody>,
-) => {
-  const response = await powerCalculations.cancelPowerCalculationRun(
-    getContextFromReq(req),
-    req.params.id,
-  );
-  res.status(200).json({ status: 200, ...response });
-};
-
-export const postPowerCalculationAttach = async (
-  req: IdRequest,
-  res: Response<ResponseBody>,
-) => {
-  const response = await powerCalculations.attachPowerCalculation(
-    getContextFromReq(req),
-    req.params.id,
-  );
-  res.status(200).json({ status: 200, ...response });
-};
-
-export const postPowerCalculationDetach = async (
-  req: IdRequest,
-  res: Response<ResponseBody>,
-) => {
-  const response = await powerCalculations.detachPowerCalculation(
-    getContextFromReq(req),
-    req.params.id,
-  );
-  res.status(200).json({ status: 200, ...response });
-};
+export const getPowerCalculation = respondWith(
+  powerCalculations.getPowerCalculationResponse,
+);
+export const postPowerCalculationRefresh = respondWith(
+  powerCalculations.refreshPowerCalculation,
+);
+export const postPowerCalculationCancel = respondWith(
+  powerCalculations.cancelPowerCalculationRun,
+);
+export const postPowerCalculationAttach = respondWith(
+  powerCalculations.attachPowerCalculation,
+);
+export const postPowerCalculationDetach = respondWith(
+  powerCalculations.detachPowerCalculation,
+);

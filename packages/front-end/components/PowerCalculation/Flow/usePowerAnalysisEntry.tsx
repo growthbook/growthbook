@@ -2,7 +2,10 @@ import { useEffect } from "react";
 import { useGrowthBook } from "@growthbook/growthbook-react";
 import type { AppFeatures } from "shared/types/app-features";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
-import { PowerCalculationWithRun } from "shared/types/power-calculation";
+import {
+  PowerCalculationAccess,
+  PowerCalculationWithRun,
+} from "shared/types/power-calculation";
 import { useExperimentEdits } from "@/components/Experiment/TabbedPage/ExperimentEdits";
 import usePowerCalculation from "@/hooks/usePowerCalculation";
 import { useUser } from "@/services/UserContext";
@@ -13,7 +16,13 @@ import {
 } from "./powerFlowUtils";
 import useSaveEditsThen from "./useSaveEditsThen";
 
-export type PowerEntry = {
+const NOT_BLOCKED: PowerCalculationAccess = {
+  editBlockedReason: null,
+  calculateBlockedReason: null,
+  queriesBlockedReason: null,
+};
+
+export type PowerEntry = PowerCalculationAccess & {
   experiment: ExperimentInterfaceStringDates;
   hasFeature: boolean;
   mutateExperiment: () => void;
@@ -26,9 +35,6 @@ export type PowerEntry = {
   running: boolean;
   outOfSync: OutOfSyncRow[];
   attachedMDEs: boolean;
-  editBlockedReason: string | null;
-  calculateBlockedReason: string | null;
-  queriesBlockedReason: string | null;
   unsavedCount: number;
   refresh: () => Promise<unknown>;
   remove: (options: { clearTargetMDEs: boolean }) => Promise<unknown>;
@@ -81,7 +87,7 @@ export default function usePowerAnalysisEntry({
   const saveEditsThen = useSaveEditsThen();
 
   if (!applies) return null;
-  const editBlockedReason = access?.editBlockedReason ?? null;
+  const { editBlockedReason } = access ?? NOT_BLOCKED;
   if (!calc && !error && !loading && editBlockedReason) return null;
 
   const outOfSync = calc ? getOutOfSyncRows(syncStatus, calc, experiment) : [];
@@ -117,9 +123,7 @@ export default function usePowerAnalysisEntry({
     running: calc?.status === "running",
     outOfSync,
     attachedMDEs,
-    editBlockedReason,
-    calculateBlockedReason: access?.calculateBlockedReason ?? null,
-    queriesBlockedReason: access?.queriesBlockedReason ?? null,
+    ...(access ?? NOT_BLOCKED),
     unsavedCount: edits?.staged.length ?? 0,
     refresh: () => saveEditsThen(refresh),
     remove,
