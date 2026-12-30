@@ -155,7 +155,7 @@ function getEditBlock(
   }
   if (hasPendingScheduledStart(experiment)) {
     return unavailable(
-      "This experiment is scheduled to start. Cancel the scheduled start to change its power analysis.",
+      "This experiment is scheduled to start. Unschedule the start to change its power analysis.",
     );
   }
   return null;
@@ -292,7 +292,7 @@ export function throwIfBlocked(context: ReqContext, block: Block | null) {
   if (!block) return;
   switch (block.kind) {
     case "permission":
-      return context.permissions.throwPermissionError();
+      return context.permissions.throwPermissionError(block.message);
     case "plan":
       return context.throwPlanDoesNotAllowError(block.message);
     case "status":

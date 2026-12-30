@@ -522,7 +522,9 @@ async function startRun(
   if (
     !context.permissions.canRunPopulationDataQueries(integration.datasource)
   ) {
-    context.permissions.throwPermissionError();
+    context.permissions.throwPermissionError(
+      "You do not have permission to run queries on this Data Source.",
+    );
   }
   return startPopulationDataRun(
     context,

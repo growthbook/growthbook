@@ -148,7 +148,9 @@ export async function cancelPopulationDataQueries(
     );
   }
   if (!context.permissions.canRunPopulationDataQueries(datasource)) {
-    context.permissions.throwPermissionError();
+    context.permissions.throwPermissionError(
+      "You do not have permission to run queries on this Data Source.",
+    );
   }
   const queryRunner = new PopulationDataQueryRunner(
     context,
