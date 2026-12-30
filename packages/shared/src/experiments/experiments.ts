@@ -683,14 +683,21 @@ export function getRowFilterViolations(
       violations.push(`${label}: a column is required`);
       return;
     }
-    if (
-      getSelectedColumnDatatype({
-        factTable,
-        column: f.column,
-        excludeDeleted: true,
-      }) === undefined
-    ) {
+    const datatype = getSelectedColumnDatatype({
+      factTable,
+      column: f.column,
+      excludeDeleted: true,
+    });
+    if (datatype === undefined) {
       violations.push(`${label}: unknown column "${f.column}"`);
+      return;
+    }
+    const invalidDate =
+      datatype === "date"
+        ? f.values?.find((v) => v.trim() && !isValidRowFilterDateValue(v))
+        : undefined;
+    if (invalidDate !== undefined) {
+      violations.push(`${label}: "${invalidDate}" is not a valid date`);
     }
   });
   return violations;
