@@ -529,6 +529,10 @@ describe("getPopulationSizeQuery", () => {
       type: "estimated",
       members: 12400,
       computedAt: new Date("2026-09-04T00:00:00Z"),
+      computedFor: {
+        startDate: new Date("2026-09-01T00:00:00Z"),
+        endDate: new Date("2026-09-03T12:00:00Z"),
+      },
     });
   });
 
@@ -559,7 +563,14 @@ describe("getPopulationSizeQuery", () => {
           { dimensions: ["2026-09-03"], values: count(12) },
         ]),
       ),
-    ).toMatchObject({ type: "estimated", members: 20 });
+    ).toMatchObject({
+      type: "estimated",
+      members: 20,
+      computedFor: {
+        startDate: new Date("2026-09-01T00:00:00Z"),
+        endDate: new Date("2026-09-03T12:00:00Z"),
+      },
+    });
   });
 
   it("is not calculated for either source type when nothing is cached", () => {

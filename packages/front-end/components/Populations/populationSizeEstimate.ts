@@ -11,7 +11,12 @@ import {
 } from "@/components/Populations/populationUtils";
 
 export type PopulationSizeEstimate =
-  | { type: "estimated"; members: number; computedAt: Date }
+  | {
+      type: "estimated";
+      members: number;
+      computedAt: Date;
+      computedFor: { startDate: Date; endDate: Date };
+    }
   | { type: "notCalculated" };
 
 type SizeExploration = Pick<
@@ -83,6 +88,13 @@ export function getFactTablePopulationSizeConfig(
   };
 }
 
+function getDatesComputedFor(sizeExploration: SizeExploration) {
+  return {
+    startDate: new Date(sizeExploration.dateStart),
+    endDate: new Date(sizeExploration.dateEnd),
+  };
+}
+
 export function readFactTablePopulationSize(
   sizeExploration: SizeExploration | null,
 ): PopulationSizeEstimate {
@@ -93,6 +105,7 @@ export function readFactTablePopulationSize(
     // A warehouse sums no members to NULL.
     members: total.numerator ?? 0,
     computedAt: new Date(sizeExploration.dateUpdated),
+    computedFor: getDatesComputedFor(sizeExploration),
   };
 }
 
@@ -104,5 +117,6 @@ function readExperimentPopulationSize(
     type: "estimated",
     members: getPopulationMemberCounts(previewExploration).total,
     computedAt: new Date(previewExploration.dateUpdated),
+    computedFor: getDatesComputedFor(previewExploration),
   };
 }

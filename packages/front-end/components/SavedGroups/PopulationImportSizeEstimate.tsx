@@ -36,9 +36,18 @@ function formatMembers(members: number) {
   return `${formatCount(members)} ${members === 1 ? "member" : "members"}`;
 }
 
-function formatDays(dateRange: ExplorationDateRange) {
-  const { startDate, endDate } = calculateProductAnalyticsDateRange(dateRange);
+function formatDays({
+  startDate,
+  endDate,
+}: {
+  startDate: Date;
+  endDate: Date;
+}) {
   return `${date(startDate, "UTC")} – ${date(endDate, "UTC")}`;
+}
+
+function formatChosenDays(dateRange: ExplorationDateRange) {
+  return formatDays(calculateProductAnalyticsDateRange(dateRange));
 }
 
 function isSameDateRange(a: ExplorationDateRange, b: ExplorationDateRange) {
@@ -122,11 +131,13 @@ function SizeOfImport({
   if (!checkedCache) return <CheckingForSize />;
 
   const standInDateRange = getStandInDateRange(dateRangeRule, dateRange);
+  const chosenDays = formatChosenDays(dateRange);
   return (
     <Flex direction="column" gap="2">
       {estimate.type === "estimated" ? (
         <EstimatedSize
           estimate={estimate}
+          chosenDays={chosenDays}
           memberLimit={memberLimit}
           dateRangeRule={dateRangeRule}
         />
@@ -135,7 +146,7 @@ function SizeOfImport({
           population={population}
           unit={unit}
           standInDateRange={standInDateRange}
-          chosenDays={formatDays(dateRange)}
+          chosenDays={chosenDays}
           onCalculate={calculate}
           disabled={disabled}
         />
@@ -149,17 +160,24 @@ function SizeOfImport({
 
 function EstimatedSize({
   estimate,
+  chosenDays,
   memberLimit,
   dateRangeRule,
 }: {
   estimate: Extract<PopulationSizeEstimate, { type: "estimated" }>;
+  chosenDays: string;
   memberLimit: number;
   dateRangeRule: ImportDateRangeRule;
 }) {
+  const computedForDays = formatDays(estimate.computedFor);
+  const coversOtherDays = computedForDays !== chosenDays;
   return (
     <>
       <Flex direction="column" gap="1">
-        <Text>About {formatMembers(estimate.members)}</Text>
+        <Text>
+          About {formatMembers(estimate.members)}
+          {coversOtherDays && ` from ${computedForDays}`}
+        </Text>
         <Text size="sm" color="text-low">
           Calculated{" "}
           <Tooltip content={datetime(estimate.computedAt)}>
