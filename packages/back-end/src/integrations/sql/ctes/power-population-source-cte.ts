@@ -3,7 +3,6 @@ import {
   getFactTableTimestampColumn,
   getRowFilterSQL,
   getRowFilterViolations,
-  MATCH_NO_ROWS_SQL,
 } from "shared/experiments";
 import {
   getExposureQueryExperimentIdColumn,
@@ -16,7 +15,10 @@ import type { FactTableInterface, RowFilter } from "shared/types/fact-table";
 import type { PopulationDataQuerySettings } from "shared/types/query";
 import { SegmentInterface } from "shared/types/segment";
 import type { SqlDialect } from "shared/types/sql";
-import { compileSqlTemplate } from "back-end/src/util/sql";
+import {
+  compileSqlTemplate,
+  compileSqlTemplateEscapingValues,
+} from "back-end/src/util/sql";
 import { FactTableMap } from "back-end/src/models/FactTableModel";
 
 import { getSegmentCTE } from "back-end/src/integrations/sql/ctes/segment-cte";
@@ -71,8 +73,7 @@ export function getPowerPopulationSourceCTE(
           dialect,
           factTable,
           settings.rowFilters ?? [],
-          // Only a saved Population's filters may contain SQL.
-          { allowSql: !!settings.populationId },
+          { allowSql: settings.rowFiltersMayUseSql === true },
         );
         return compileSqlTemplate(
           `
@@ -128,15 +129,12 @@ export function getPowerPopulationSourceCTE(
               ${idColumn} AS ${settings.userIdType}
               , ${timestampColumn} AS timestamp
             FROM (
-              ${compileSqlTemplate(
+              ${compileSqlTemplateEscapingValues(
                 exposureQuery.query,
                 {
                   startDate: settings.startDate,
                   endDate: settings.endDate ?? undefined,
-                  // Interpolated verbatim into the assignment query's template.
-                  experimentId: settings.trackingKey
-                    ? dialect.escapeStringLiteral(settings.trackingKey)
-                    : undefined,
+                  experimentId: settings.trackingKey,
                 },
                 dialect,
               )}
@@ -151,19 +149,21 @@ export function getPowerPopulationSourceCTE(
   }
 }
 
-// An invalid filter matches nothing: dropping it would measure a larger population.
+// An invalid filter fails the run: dropping it would measure a larger population.
 function getPopulationRowFilterSQL(
   dialect: SqlDialect,
   factTable: FactTableInterface,
   rowFilters: RowFilter[],
   options: { allowSql: boolean },
 ): string[] {
-  if (!rowFilters.length) return [];
-  if (getRowFilterViolations(factTable, rowFilters, options).length) {
-    return [MATCH_NO_ROWS_SQL];
+  const violations = getRowFilterViolations(factTable, rowFilters, options);
+  if (violations.length) {
+    throw new Error(
+      `This population's filters can no longer be applied. ${violations.join(". ")}.`,
+    );
   }
-  const compiled = rowFilters.map((rowFilter) =>
-    getRowFilterSQL({
+  return rowFilters.map((rowFilter, i) => {
+    const sql = getRowFilterSQL({
       rowFilter,
       factTable,
       escapeStringLiteral: dialect.escapeStringLiteral,
@@ -172,9 +172,12 @@ function getPopulationRowFilterSQL(
       evalBoolean: dialect.evalBoolean,
       castToTimestamp: dialect.castToTimestamp,
       identifierQuote: dialect.identifierQuote,
-    }),
-  );
-  return compiled.every((sql): sql is string => sql !== null)
-    ? compiled
-    : [MATCH_NO_ROWS_SQL];
+    });
+    if (sql === null) {
+      throw new Error(
+        `This population's filters can no longer be applied. Filter ${i + 1} is incomplete.`,
+      );
+    }
+    return sql;
+  });
 }

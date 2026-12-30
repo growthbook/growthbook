@@ -4,12 +4,10 @@ import PowerAnalysisFlow from "./PowerAnalysisFlow";
 
 export default function PowerAnalysisDrawer({
   experiment,
-  editable,
   mutateExperiment,
   close,
 }: {
   experiment: ExperimentInterfaceStringDates;
-  editable: boolean;
   mutateExperiment: () => void;
   close: () => void;
 }) {
@@ -26,7 +24,6 @@ export default function PowerAnalysisDrawer({
     >
       <PowerAnalysisFlow
         experiment={experiment}
-        editable={editable}
         mutateExperiment={mutateExperiment}
         close={close}
       />

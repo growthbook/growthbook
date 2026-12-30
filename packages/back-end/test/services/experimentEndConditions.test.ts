@@ -4,6 +4,7 @@ import type { OrganizationInterface } from "shared/types/organization";
 import { ReqContextClass } from "back-end/src/services/context";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import { markScheduledEndConditionMet } from "back-end/src/services/experimentEndConditions";
+import { setExperimentSchedule } from "back-end/src/services/experimentScheduling";
 import { setupApp } from "../api/api.setup";
 
 const ORG = {
@@ -23,18 +24,7 @@ const EXPERIMENT_ID = "exp_end_conditions";
 const now = new Date("2026-01-10T12:00:00Z");
 const maxDate = new Date("2026-01-20T00:00:00Z");
 
-const progress = {
-  type: "sample-size",
-  target: 1000,
-  collected: 1000,
-  estimatedDaysRemaining: 0,
-  unreachable: false,
-  met: true,
-  minRuntimeMet: true,
-  minRuntimeDaysRemaining: 0,
-  daysToMax: 10,
-  exceedsMax: false,
-};
+const measurement = { phase: 0, collected: 1000, dailyExposure: 100 };
 
 function makeContext() {
   return new ReqContextClass({
@@ -48,7 +38,7 @@ function makeContext() {
 async function seedExperiment(
   overrides: {
     schedule?: Record<string, unknown>;
-    scheduleProgress?: Record<string, unknown>;
+    measurement?: Record<string, unknown>;
     status?: string;
   } = {},
 ) {
@@ -108,7 +98,7 @@ async function seedExperiment(
     },
     analysisSummary: {
       snapshotId: "snap_1",
-      scheduleProgress: { ...progress, ...overrides.scheduleProgress },
+      scheduledEndMeasurement: { ...measurement, ...overrides.measurement },
     },
     dateCreated: new Date("2026-01-01T00:00:00Z"),
     dateUpdated: new Date("2026-01-10T11:00:00Z"),
@@ -155,7 +145,9 @@ describe("markScheduledEndConditionMet", () => {
   });
 
   it("holds a met condition until the minimum runtime has passed", async () => {
-    await seedExperiment({ scheduleProgress: { minRuntimeMet: false } });
+    await seedExperiment({
+      schedule: { minRuntime: { value: 14, unit: "days" } },
+    });
     const experiment = await loadExperiment();
 
     expect(
@@ -170,7 +162,7 @@ describe("markScheduledEndConditionMet", () => {
     ).toBeUndefined();
   });
 
-  it("ignores a progress record computed for a previous end condition", async () => {
+  it("judges the measurement against the current target", async () => {
     await seedExperiment({
       schedule: {
         endCondition: { type: "sample-size", units: 5000, scheduledBy: "u_1" },
@@ -253,6 +245,30 @@ describe("markScheduledEndConditionMet", () => {
     });
   });
 
+  it("judges the stored schedule, not the copy the refresh read before an edit", async () => {
+    await seedExperiment();
+    const readBeforeEdit = await loadExperiment();
+
+    await mongoose.connection
+      .collection("experiments")
+      .updateOne(
+        { id: EXPERIMENT_ID },
+        { $set: { "statusUpdateSchedule.endCondition.units": 5000 } },
+      );
+
+    expect(
+      await markScheduledEndConditionMet({
+        context: makeContext(),
+        experiment: readBeforeEdit,
+        now,
+      }),
+    ).toBe(false);
+
+    const stored = await storedExperiment();
+    expect(stored?.statusUpdateSchedule.endCondition.units).toEqual(5000);
+    expect(stored?.statusUpdateSchedule.endConditionMetAt).toBeUndefined();
+  });
+
   it("yields when another refresh recorded the end first", async () => {
     await seedExperiment();
     const experiment = await loadExperiment();
@@ -271,5 +287,38 @@ describe("markScheduledEndConditionMet", () => {
     expect(
       (await storedExperiment())?.statusUpdateSchedule.endConditionMetAt,
     ).toEqual(now);
+  });
+});
+
+describe("setExperimentSchedule with a data-driven end", () => {
+  setupApp();
+
+  it("stamps who armed it and sets the stop date from the maximum runtime", async () => {
+    await seedExperiment();
+    const context = makeContext();
+
+    await setExperimentSchedule({
+      context,
+      experiment: await loadExperiment(),
+      endCondition: {
+        type: "sample-size",
+        units: 5000,
+        scheduledBy: "u_spoofed",
+      },
+      minRuntime: { value: 7, unit: "days" },
+      maxRuntime: { value: 4000, unit: "days" },
+      scheduledStopPlan: { mode: "notify" },
+    });
+
+    const stored = (await storedExperiment())?.statusUpdateSchedule;
+    expect(stored.endCondition).toMatchObject({
+      type: "sample-size",
+      units: 5000,
+    });
+    expect(stored.endCondition.scheduledBy).not.toBe("u_spoofed");
+    expect(stored.endCondition.scheduledByApiKey).toBe("key_test");
+    expect(stored.minRuntime).toEqual({ value: 7, unit: "days" });
+    expect(stored.maxRuntime).toEqual({ value: 4000, unit: "days" });
+    expect(stored.stopAt).toEqual(new Date("2036-12-14T00:00:00Z"));
   });
 });

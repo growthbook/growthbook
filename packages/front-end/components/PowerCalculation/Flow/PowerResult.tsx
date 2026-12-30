@@ -4,12 +4,12 @@ import { Box, Flex, IconButton } from "@radix-ui/themes";
 import { PiArrowClockwise, PiChartBar } from "react-icons/pi";
 import { ago, datetime } from "shared/dates";
 import { PowerSyncStatus } from "shared/power";
+import { pluralize } from "shared/util";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import {
-  PowerCalculationInterface,
+  PowerCalculationWithRun,
   UpdatePowerCalculationBody,
 } from "shared/types/power-calculation";
-import { useExperimentEdits } from "@/components/Experiment/TabbedPage/ExperimentEdits";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Heading from "@/ui/Heading";
@@ -28,13 +28,14 @@ import {
   weeksToDays,
 } from "./powerFlowUtils";
 import useRailDraft from "./useRailDraft";
+import useSaveEditsThen from "./useSaveEditsThen";
 import styles from "./PowerFlow.module.scss";
 
 export default function PowerResult({
   experiment,
   calc,
   syncStatus,
-  editable,
+  editBlockedReason,
   update,
   refresh,
   refreshLabel,
@@ -44,9 +45,9 @@ export default function PowerResult({
   close,
 }: {
   experiment: ExperimentInterfaceStringDates;
-  calc: PowerCalculationInterface;
+  calc: PowerCalculationWithRun;
   syncStatus: PowerSyncStatus | null;
-  editable: boolean;
+  editBlockedReason: string | null;
   update: (body: UpdatePowerCalculationBody) => Promise<unknown>;
   refresh: () => Promise<unknown>;
   refreshLabel: string;
@@ -55,7 +56,8 @@ export default function PowerResult({
   openInputs: () => void;
   close: () => void;
 }) {
-  const edits = useExperimentEdits();
+  const saveEditsThen = useSaveEditsThen();
+  const editable = !editBlockedReason;
   const [error, setError] = useState<string | null>(null);
   const {
     draft,
@@ -73,8 +75,10 @@ export default function PowerResult({
   } = useRailDraft(calc, update, setError);
 
   const outOfSync = getOutOfSyncRows(syncStatus, calc, experiment);
-  const { needsRerun, needsExperiment, needsInputs } =
-    describeOutOfSync(outOfSync);
+  const { needsRerun, needsExperiment, needsInputs } = describeOutOfSync(
+    outOfSync,
+    editable,
+  );
   const storedSettings = [
     weightsError ? `a ${formatSplit(calc.variationWeights)} split` : "",
     coverageError ? `${formatPercent(calc.coverage)} of traffic` : "",
@@ -93,9 +97,7 @@ export default function PowerResult({
         : null;
 
   const attach = async () => {
-    const refusal = await edits?.saveAll();
-    if (refusal) throw new Error(refusal.message);
-    await attachToExperiment();
+    await saveEditsThen(attachToExperiment);
     mutateExperiment();
     close();
   };
@@ -215,11 +217,8 @@ export default function PowerResult({
             }
           />
 
-          {!editable ? (
-            <Callout status="info">
-              This is the power analysis the experiment was planned with. It can
-              no longer be changed.
-            </Callout>
+          {editBlockedReason ? (
+            <Callout status="info">{editBlockedReason}</Callout>
           ) : null}
 
           {outOfSync.length ? (
@@ -233,7 +232,7 @@ export default function PowerResult({
                 .join("; ")}
               .
               {needsRerun && editable
-                ? " Run the queries again to include the experiment's goal metrics."
+                ? " Run the queries again to measure every goal metric."
                 : ""}
               {needsExperiment
                 ? " Attaching does not change traffic or variations; edit the experiment to match, or reset them here."
@@ -271,9 +270,9 @@ export default function PowerResult({
             </Text>
           ) : effectSizeEdited ? (
             <Text size="sm" color="text-mid">
-              Attaching {attachVerb} the target MDE for {changes.length}{" "}
-              {changes.length === 1 ? "metric" : "metrics"} on this experiment.
-              Nothing else here changes the experiment.
+              Attaching {attachVerb} the target MDE for{" "}
+              {pluralize(changes.length, "metric")} on this experiment. Nothing
+              else here changes the experiment.
             </Text>
           ) : null}
         </Box>

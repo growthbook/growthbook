@@ -33,7 +33,6 @@ import {
   assertValidClusterExperimentConfig,
   assertCanRunExperimentInAffectedEnvironments,
   assertExperimentKeyFormat,
-  normalizeStatusUpdateScheduleChanges,
   syncVisualChangesetsAndUrlRedirectsForExperiment,
   toExperimentApiInterface,
   getExperimentAttributeScopeProjects,
@@ -46,7 +45,7 @@ import {
   lazyAttributeScope,
 } from "back-end/src/services/attributes";
 import {
-  assertPoweredEndHasPowerAnalysis,
+  normalizeStatusUpdateScheduleChanges,
   validateScheduleUpdate,
 } from "back-end/src/services/experimentScheduling";
 import { assertLivePayloadChangeAllowed } from "back-end/src/services/experimentLivePayload";
@@ -661,11 +660,6 @@ export const updateExperiment = createApiRequestHandler(
       goalMetrics: changes.goalMetrics ?? experiment.goalMetrics,
       incoming: payload.statusUpdateSchedule,
     });
-    await assertPoweredEndHasPowerAnalysis(
-      req.context,
-      experiment.id,
-      payload.statusUpdateSchedule,
-    );
   }
 
   const isStartingFromDraft =

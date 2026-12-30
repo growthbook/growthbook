@@ -655,7 +655,7 @@ export function getRowFilterDateDayEnd(value: string): string {
  * it instead would silently widen the result set, which is the more dangerous
  * failure for an analytics query (see `getRowFilterSQL`).
  */
-export const MATCH_NO_ROWS_SQL = "(1 = 0)";
+const MATCH_NO_ROWS_SQL = "(1 = 0)";
 
 // `getRowFilterSQL` interpolates SQL expressions and column names verbatim.
 export function getRowFilterViolations(

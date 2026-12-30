@@ -1,4 +1,5 @@
 import { z } from "zod";
+import omit from "lodash/omit";
 import {
   statsEngines,
   MAX_PRECOMPUTED_UNIT_DIMENSIONS,
@@ -436,27 +437,15 @@ export type ExperimentAnalysisSummaryResultsStatus = z.infer<
   typeof experimentAnalysisSummaryResultsStatus
 >;
 
-export const SCHEDULED_END_CONDITION_TYPES = [
-  "sample-size",
-  "powered",
-] as const;
+export const SCHEDULED_END_CONDITION_TYPES = ["sample-size"] as const;
 
-export const experimentAnalysisSummaryScheduleProgress = z.object({
-  type: z.enum(SCHEDULED_END_CONDITION_TYPES),
-  target: z.number().nullable(),
+// What a results update measured for a data-driven end. Targets and countdowns are derived from the schedule when read.
+export const scheduledEndMeasurement = z.object({
+  phase: z.number().int(),
   collected: z.number().nullable(),
-  estimatedDaysRemaining: z.number().nullable(),
-  unreachable: z.boolean(),
-  met: z.boolean(),
-  minRuntimeMet: z.boolean(),
-  minRuntimeDaysRemaining: z.number().nullable().optional(),
-  daysToMax: z.number().nullable(),
-  exceedsMax: z.boolean(),
-  targetMDEs: z.record(z.string(), z.number()).optional(),
+  dailyExposure: z.number(),
 });
-export type ExperimentAnalysisSummaryScheduleProgress = z.infer<
-  typeof experimentAnalysisSummaryScheduleProgress
->;
+export type ScheduledEndMeasurement = z.infer<typeof scheduledEndMeasurement>;
 
 export const experimentAnalysisSummary = z
   .object({
@@ -467,7 +456,7 @@ export const experimentAnalysisSummary = z
     health: experimentAnalysisSummaryHealth.optional(),
     resultsStatus: experimentAnalysisSummaryResultsStatus.optional(),
     precomputedDimensions: z.array(z.string()).optional(),
-    scheduleProgress: experimentAnalysisSummaryScheduleProgress.optional(),
+    scheduledEndMeasurement: scheduledEndMeasurement.optional(),
   })
   .strict();
 
@@ -505,11 +494,24 @@ export const scheduledEndConditionValidator = z.discriminatedUnion("type", [
     units: z.number().int().positive(),
     ...endConditionArmer,
   }),
-  z.object({ type: z.literal("powered"), ...endConditionArmer }),
 ]);
 export type ScheduledEndCondition = z.infer<
   typeof scheduledEndConditionValidator
 >;
+
+// Who armed an end condition stays on the server.
+export function withoutEndConditionArmer<
+  T extends { endCondition?: ScheduledEndCondition | null },
+>(schedule: T): T {
+  if (!schedule.endCondition) return schedule;
+  return {
+    ...schedule,
+    endCondition: omit(schedule.endCondition, [
+      "scheduledBy",
+      "scheduledByApiKey",
+    ]),
+  };
+}
 
 // Enforced in the schema so every write path rejects an incomplete config,
 // not just the dedicated scheduled-stop-plan service.
@@ -552,23 +554,6 @@ export const scheduledStopPlanValidator = z
   .refine(forceShipCriteriaHasVariation, forceShipVariationRefine);
 export type ScheduledStopPlan = z.infer<typeof scheduledStopPlanValidator>;
 
-export const scheduleOffsetHours = (o: ScheduleStopAfter) =>
-  o.unit === "days" ? o.value * 24 : o.value;
-
-const minRuntimeWithinStopAfter = (s: {
-  minRuntime?: ScheduleStopAfter | null;
-  stopAfter?: ScheduleStopAfter | null;
-}) =>
-  !(
-    s.minRuntime &&
-    s.stopAfter &&
-    scheduleOffsetHours(s.minRuntime) > scheduleOffsetHours(s.stopAfter)
-  );
-const minRuntimeRefine = {
-  message: "minRuntime must not exceed stopAfter.",
-  path: ["minRuntime"] as string[],
-};
-
 const statusUpdateSchedule = <D extends z.ZodTypeAny>(date: D) =>
   z
     .object({
@@ -576,6 +561,7 @@ const statusUpdateSchedule = <D extends z.ZodTypeAny>(date: D) =>
       stopAt: date.optional(),
       stopAfter: scheduleStopAfterValidator.optional().nullable(),
       minRuntime: scheduleStopAfterValidator.optional().nullable(),
+      maxRuntime: scheduleStopAfterValidator.optional().nullable(),
       endCondition: scheduledEndConditionValidator.optional().nullable(),
       endConditionMetAt: date.optional().nullable(),
       // The end-of-experiment automation is nested here so a stop plan can
@@ -587,8 +573,7 @@ const statusUpdateSchedule = <D extends z.ZodTypeAny>(date: D) =>
     .refine((s) => !(s.stopAt && s.stopAfter), {
       message: "Provide either stopAt or stopAfter, not both.",
       path: ["stopAfter"],
-    })
-    .refine(minRuntimeWithinStopAfter, minRuntimeRefine);
+    });
 
 export const statusUpdateScheduleValidator = statusUpdateSchedule(z.date());
 // As a request carries it, with its dates as strings.
@@ -1078,16 +1063,21 @@ export const apiScheduledStopPlanValidator = namedSchema(
     ),
 );
 
-const apiScheduleMinRuntime = z
-  .object({
-    value: z.number().int().positive(),
-    unit: z.enum(SCHEDULE_STOP_AFTER_UNITS),
-  })
-  .describe(
-    "Minimum runtime, measured from the start of the running phase. An " +
-      "`endCondition` never ends the experiment before it has passed. It does " +
-      "not delay `stopAt`/`stopAfter`.",
-  );
+const apiScheduleRuntime = z.object({
+  value: z.number().int().positive(),
+  unit: z.enum(SCHEDULE_STOP_AFTER_UNITS),
+});
+const apiScheduleMinRuntime = apiScheduleRuntime.describe(
+  "Minimum runtime, measured from the start of the running phase. An " +
+    "`endCondition` never ends the experiment before it has passed. Only " +
+    "valid with an `endCondition`.",
+);
+const apiScheduleMaxRuntime = apiScheduleRuntime.describe(
+  "Maximum runtime, measured from the start of the running phase. The " +
+    "experiment ends then even if the `endCondition` has not been met. Only " +
+    "valid with an `endCondition`; the server sets `stopAt` from it once the " +
+    "experiment is running.",
+);
 
 const apiScheduledEndCondition = z
   .discriminatedUnion("type", [
@@ -1102,15 +1092,12 @@ const apiScheduledEndCondition = z
             "experiment's assignment identifier.",
         ),
     }),
-    z.object({ type: z.literal("powered") }),
   ])
   .describe(
     "A data-driven end, checked on every results update. `sample-size` ends " +
-      "once `units` have been collected. `powered` ends once every goal " +
-      "metric is expected to detect its target minimum detectable effect. " +
-      "When it is met (and any `minRuntime` has passed) the " +
-      "`scheduledStopPlan` is applied once, as it is at a scheduled end date. " +
-      "A `stopAt`/`stopAfter` set alongside it is a hard cap that still applies.",
+      "once `units` have been collected. When it is met (and any `minRuntime` " +
+      "has passed) the `scheduledStopPlan` is applied once, as it is at a " +
+      "scheduled end date. Cap it with `maxRuntime`, not `stopAt` or `stopAfter`.",
   );
 
 const apiStatusUpdateScheduleFields = {
@@ -1129,10 +1116,12 @@ const apiStatusUpdateScheduleFields = {
     .optional()
     .describe(
       "ISO datetime when the experiment should stop. Resolved from `stopAfter` " +
-        "at start when a relative end was set.",
+        "at start when a relative end was set, or from `maxRuntime` when there " +
+        "is an `endCondition`.",
     ),
   stopAfter: apiScheduleStopAfter.optional(),
   minRuntime: apiScheduleMinRuntime.optional(),
+  maxRuntime: apiScheduleMaxRuntime.optional(),
   endCondition: apiScheduledEndCondition.optional(),
   scheduledStopPlan: apiScheduledStopPlanValidator
     .optional()
@@ -1170,11 +1159,10 @@ const apiStatusUpdateSchedule = z
         collected: z
           .number()
           .nullable()
-          .describe("Units collected so far. null for `powered`."),
-        target: z
-          .number()
-          .nullable()
-          .describe("Units to collect. null for `powered`."),
+          .describe(
+            "Units collected so far. null until results for the running phase have been measured.",
+          ),
+        target: z.number().describe("Units to collect."),
         estimatedDaysRemaining: z
           .number()
           .nullable()
@@ -1184,18 +1172,12 @@ const apiStatusUpdateSchedule = z
         unlikelyToReachTarget: z
           .boolean()
           .describe(
-            "The condition is not expected to be met before `stopAt`, or at all, at recent traffic.",
-          ),
-        targetMDEs: z
-          .record(z.string(), z.number())
-          .optional()
-          .describe(
-            "`powered` only: the target minimum detectable effect each goal metric is evaluated against, by metric id.",
+            "The condition is not expected to be met before `stopAt` at recent traffic.",
           ),
       })
       .optional()
       .describe(
-        "Where the `endCondition` stands as of the latest results update.",
+        "Where the `endCondition` stands: the latest results update measured against the current schedule.",
       ),
   })
   .refine(stopAtOrStopAfter, stopAtOrStopAfterRefine)
@@ -3086,6 +3068,7 @@ const putExperimentScheduleBody = z
           "experiment's actual start (or now, if already running).",
       ),
     minRuntime: apiScheduleMinRuntime.optional(),
+    maxRuntime: apiScheduleMaxRuntime.optional(),
     endCondition: apiScheduledEndCondition.optional(),
     scheduledStopPlan: apiScheduledStopPlanValidator
       .optional()

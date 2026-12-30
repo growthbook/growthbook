@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { addDays, startOfMinute } from "date-fns";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import isEqual from "lodash/isEqual";
 import { useGrowthBook } from "@growthbook/growthbook-react";
@@ -35,18 +36,14 @@ import DecisionCriteriaModal from "@/components/DecisionCriteria/DecisionCriteri
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
 import Callout from "@/ui/Callout";
 import { RUN_PERMISSION_REASON } from "@/components/Experiment/TabbedPage/useStartExperiment";
-import useSchedulePowerEstimate from "@/components/PowerCalculation/Flow/useSchedulePowerEstimate";
 import ScheduleEndFields from "./ScheduleEndFields";
-import SchedulePowerSummary from "./SchedulePowerSummary";
 import {
   buildScheduleEnd,
+  DEFAULT_END_AFTER_DAYS,
   EndMode,
-  getEstimatedEndDate,
   getScheduleEndError,
-  getScheduleEndNotes,
   getStoredScheduleEnd,
   isDataDrivenEnd,
-  PowerEstimate,
   ScheduleEnd,
 } from "./scheduleForm";
 import styles from "./EditScheduleModal.module.scss";
@@ -286,77 +283,33 @@ export default function EditScheduleModal({
     experiment.status === "running" && lastPhaseStart
       ? getValidDate(lastPhaseStart)
       : null;
-  const plannedStart = startAt ? new Date(startAt) : now;
   const [storedEnd] = useState(() =>
-    getStoredScheduleEnd(
-      experiment.statusUpdateSchedule,
-      runStart ?? plannedStart,
-    ),
+    getStoredScheduleEnd(experiment.statusUpdateSchedule),
   );
   const [end, setEnd] = useState<ScheduleEnd>(storedEnd);
   const endMode = end.mode;
-  const touched = useRef({ after: false, sampleSize: false });
   const updateEnd = (changes: Partial<ScheduleEnd>) => {
-    if ("after" in changes) touched.current.after = true;
-    if ("sampleSize" in changes) touched.current.sampleSize = true;
     setEnd((current) => ({ ...current, ...changes }));
   };
 
-  const { offered: powerOffered, estimate: powerEstimate } =
-    useSchedulePowerEstimate(experiment);
   const identifierType = useExperimentIdentifierType(experiment);
-  const estimateDays = powerEstimate?.days ?? null;
-  const estimateUsers = powerEstimate?.users ?? null;
-  const estimate: PowerEstimate | null =
-    estimateDays !== null ? { days: estimateDays, users: estimateUsers } : null;
-  const estimateBase = runStart ?? plannedStart;
-  const estimatedDate = getEstimatedEndDate(estimate, estimateBase);
-  useEffect(() => {
-    if (estimateDays === null) return;
-    setEnd((current) => ({
-      ...current,
-      after:
-        storedEnd.mode !== "after" &&
-        !touched.current.after &&
-        current.after.value === null
-          ? { value: estimateDays, unit: "days" }
-          : current.after,
-      sampleSize:
-        storedEnd.mode !== "sample-size" &&
-        !touched.current.sampleSize &&
-        current.sampleSize === null
-          ? estimateUsers
-          : current.sampleSize,
-    }));
-  }, [estimateDays, estimateUsers, storedEnd.mode]);
-
   const changeEndMode = (next: EndMode) => {
     setEnd((current) => ({ ...current, mode: next }));
-    const suggested = next === "on-date" ? estimatedDate : null;
-    if (suggested && suggested > now) {
-      suggested.setSeconds(0, 0);
-      form.setValue("stopAt", suggested.toISOString());
-    } else {
-      form.setValue("stopAt", "");
-    }
+    form.setValue(
+      "stopAt",
+      next === "on-date"
+        ? addDays(
+            startOfMinute(new Date()),
+            DEFAULT_END_AFTER_DAYS,
+          ).toISOString()
+        : "",
+    );
   };
-  const endNotes = getScheduleEndNotes({
-    end,
-    stopAt,
-    estimate,
-    base: estimateBase,
-    unitsPerDay: runStart ? null : (powerEstimate?.usersPerDay ?? null),
-  });
   const endError = getScheduleEndError({ end, runStart, now });
   const dataDrivenEndsOn = !!useGrowthBook<AppFeatures>()?.isOn(
     "power-analysis-in-experiment",
   );
   const offerSampleSize = dataDrivenEndsOn || storedEnd.mode === "sample-size";
-  const offerPowered = powerOffered || storedEnd.mode === "powered";
-  const poweredDisabledReason =
-    powerEstimate || storedEnd.mode === "powered"
-      ? null
-      : "Attach a power analysis to this experiment first";
   // Shipping automation is tied to a scheduled end — it never runs on a manual
   // stop — so the "when the experiment ends" controls only apply with an end date.
   const hasEndDate = endMode !== "manual";
@@ -382,7 +335,6 @@ export default function EditScheduleModal({
       end,
       stopAt: data.stopAt,
       stored: experiment.statusUpdateSchedule,
-      storedEnd,
     });
     const hasEndDate = Object.keys(scheduledEnd).length > 0;
     if (!data.startAt && !hasEndDate) return null;
@@ -597,16 +549,6 @@ export default function EditScheduleModal({
 
             <Separator size="4" my="3" />
 
-            {powerEstimate ? (
-              <ScheduleRow
-                label="Power analysis"
-                labelColor="text-high"
-                labelWidth={LABEL_WIDTH}
-              >
-                <SchedulePowerSummary estimate={powerEstimate} />
-              </ScheduleRow>
-            ) : null}
-
             <ScheduleEndFields
               end={end}
               updateEnd={updateEnd}
@@ -617,11 +559,8 @@ export default function EditScheduleModal({
               now={now}
               labelWidth={LABEL_WIDTH}
               dateFieldWidth={DATE_FIELD_WIDTH}
-              notes={endNotes}
               identifierType={identifierType}
               offerSampleSize={offerSampleSize}
-              offerPowered={offerPowered}
-              poweredDisabledReason={poweredDisabledReason}
             />
           </Flex>
 

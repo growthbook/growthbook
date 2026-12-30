@@ -1307,3 +1307,7 @@ export function sqlReferencesColumnAllowingQualified(
     matchQualified: true,
   });
 }
+
+export function usesTemplateVariable(sql: string, variableName: string) {
+  return sql.match(new RegExp(`{{[^}]*${variableName}`, "g"));
+}

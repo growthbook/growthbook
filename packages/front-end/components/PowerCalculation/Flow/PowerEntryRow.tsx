@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { pluralize } from "shared/util";
 import { Flex } from "@radix-ui/themes";
 import { PiChartBar } from "react-icons/pi";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
@@ -19,21 +20,12 @@ import PowerAnalysisDrawer from "./PowerAnalysisDrawer";
 import { MAX_POWER_DAYS } from "./powerFlowUtils";
 import { PowerEntry } from "./usePowerAnalysisEntry";
 
-const POWERED_END_BLOCKS_REMOVAL =
-  "This experiment ends when fully powered. Change how it ends before removing the power analysis.";
-
-export default function PowerEntryRow({
-  entry,
-  endType,
-  onEditSchedule,
-}: {
-  entry: PowerEntry;
-  endType?: "sample-size" | "powered";
-  onEditSchedule?: () => void;
-}) {
+export default function PowerEntryRow({ entry }: { entry: PowerEntry }) {
   const {
     experiment,
-    editable,
+    loading,
+    editBlockedReason,
+    calculateBlockedReason,
     hasFeature,
     mutateExperiment,
     calc,
@@ -44,18 +36,16 @@ export default function PowerEntryRow({
     outOfSync,
     attachedMDEs,
     resultError,
-    blockedReason,
     unsavedCount,
     refresh,
     remove,
-    detach,
     resetToExperiment,
   } = entry;
   const [open, setOpen] = useState(false);
   const [confirmingRemove, setConfirmingRemove] = useState(false);
   const [clearMDEs, setClearMDEs] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [removalBlocked, setRemovalBlocked] = useState(false);
+  const editable = !editBlockedReason;
   const rerunLabel = unsavedCount
     ? "Save changes and re-run analysis"
     : "Re-run analysis";
@@ -67,11 +57,18 @@ export default function PowerEntryRow({
   const drawer = open ? (
     <PowerAnalysisDrawer
       experiment={experiment}
-      editable={editable}
       mutateExperiment={mutateExperiment}
       close={() => setOpen(false)}
     />
   ) : null;
+
+  if (loading) {
+    return (
+      <Text size="sm" color="text-mid">
+        Loading power analysis…
+      </Text>
+    );
+  }
 
   if (!calc && loadError) {
     return (
@@ -94,15 +91,15 @@ export default function PowerEntryRow({
               variant="outline"
               size="sm"
               icon={<PiChartBar />}
-              disabled={!hasFeature || !!blockedReason}
+              disabled={!hasFeature || !!calculateBlockedReason}
               onClick={() => setOpen(true)}
             >
               Add power analysis
             </Button>
           </PremiumTooltip>
-          {hasFeature && blockedReason ? (
+          {hasFeature && calculateBlockedReason ? (
             <Text size="sm" color="text-mid">
-              {blockedReason}
+              {calculateBlockedReason}
             </Text>
           ) : null}
         </Flex>
@@ -136,8 +133,7 @@ export default function PowerEntryRow({
           yesText="Remove"
           color="red"
           onConfirm={async () => {
-            if (clearMDEs) await detach();
-            await remove();
+            await remove({ clearTargetMDEs: clearMDEs });
             mutateExperiment();
             setConfirmingRemove(false);
           }}
@@ -159,7 +155,8 @@ export default function PowerEntryRow({
               </Tooltip>
             ) : days !== null ? (
               <>
-                Estimated <Text weight="semibold">{days} days</Text> to power
+                Estimated{" "}
+                <Text weight="semibold">{pluralize(days, "day")}</Text> to power
               </>
             ) : (
               <>
@@ -191,7 +188,7 @@ export default function PowerEntryRow({
             {editable ? (
               <>
                 <DropdownMenuItem
-                  disabled={running}
+                  disabled={running || !!calculateBlockedReason}
                   onClick={() => run(refresh)}
                 >
                   {rerunLabel}
@@ -199,10 +196,6 @@ export default function PowerEntryRow({
                 <DropdownMenuItem
                   color="red"
                   onClick={() => {
-                    if (endType === "powered") {
-                      setRemovalBlocked(true);
-                      return;
-                    }
                     setClearMDEs(false);
                     setConfirmingRemove(true);
                   }}
@@ -216,14 +209,6 @@ export default function PowerEntryRow({
             <HelperText status="error">{actionError}</HelperText>
           ) : null}
         </Flex>
-        {removalBlocked && endType === "powered" ? (
-          <HelperText status="warning">
-            {POWERED_END_BLOCKS_REMOVAL}{" "}
-            {onEditSchedule ? (
-              <Link onClick={onEditSchedule}>Edit schedule</Link>
-            ) : null}
-          </HelperText>
-        ) : null}
       </Flex>
     </>
   );

@@ -425,18 +425,10 @@ describe("a data-driven end", () => {
     status: "running" as const,
     phases: [{ dateStarted: "2026-11-20T09:00:00" }],
   };
-  const progress = {
-    type: "sample-size" as const,
-    target: 123600,
-    collected: 52400,
-    estimatedDaysRemaining: 12,
-    unreachable: false,
-    met: false,
-    minRuntimeMet: false,
-    minRuntimeDaysRemaining: 5,
-    daysToMax: 19,
-    exceedsMax: false,
-  };
+  const measured = (collected: number) => ({
+    snapshotId: "s",
+    scheduledEndMeasurement: { phase: 0, collected, dailyExposure: 5000 },
+  });
 
   it("reads as its condition, not as the date that caps it", () => {
     const statusUpdateSchedule = {
@@ -446,13 +438,6 @@ describe("a data-driven end", () => {
     expect(scheduleTimes({ ...runningSince, statusUpdateSchedule }).ends).toBe(
       "At 123,600 units",
     );
-    expect(
-      scheduleTimes({
-        status: "draft",
-        phases: [],
-        statusUpdateSchedule: { endCondition: { type: "powered" } },
-      }).ends,
-    ).toBe("When fully powered");
     expect(
       headerDates({ ...running, statusUpdateSchedule }, now).at(-1),
     ).toEqual({ label: "Ends", value: "At 123,600 units" });
@@ -466,7 +451,7 @@ describe("a data-driven end", () => {
         statusUpdateSchedule: {
           endCondition: sampleSize,
           minRuntime: { value: 14, unit: "days" },
-          stopAfter: { value: 28, unit: "days" },
+          maxRuntime: { value: 28, unit: "days" },
         },
       }),
     ).toEqual({
@@ -478,15 +463,18 @@ describe("a data-driven end", () => {
 
   it("gives a running one its limits as dates, and no forecast", () => {
     expect(
-      dataDrivenEnd({
-        ...runningSince,
-        statusUpdateSchedule: {
-          endCondition: sampleSize,
-          minRuntime: { value: 14, unit: "days" as const },
-          stopAt: "2026-12-18T09:00:00",
+      dataDrivenEnd(
+        {
+          ...runningSince,
+          statusUpdateSchedule: {
+            endCondition: sampleSize,
+            minRuntime: { value: 14, unit: "days" as const },
+            stopAt: "2026-12-18T09:00:00",
+          },
+          analysisSummary: measured(52400),
         },
-        analysisSummary: { snapshotId: "s", scheduleProgress: progress },
-      }),
+        now,
+      ),
     ).toEqual({
       label: "At 123,600 units",
       limits: "Runs until at least Dec 4 and no later than Dec 18.",
@@ -496,33 +484,34 @@ describe("a data-driven end", () => {
 
   it("says when the target is reached but the min run time holds the end", () => {
     expect(
-      dataDrivenEnd({
-        ...runningSince,
-        statusUpdateSchedule: {
-          endCondition: sampleSize,
-          minRuntime: { value: 14, unit: "days" as const },
+      dataDrivenEnd(
+        {
+          ...runningSince,
+          statusUpdateSchedule: {
+            endCondition: sampleSize,
+            minRuntime: { value: 14, unit: "days" as const },
+          },
+          analysisSummary: measured(123600),
         },
-        analysisSummary: {
-          snapshotId: "s",
-          scheduleProgress: { ...progress, met: true },
-        },
-      })?.reached,
+        now,
+      )?.reached,
     ).toBe("Reached. Ends after the min run time, Dec 4");
   });
 
-  it("ignores stored progress that is for another target", () => {
+  it("judges the measurement against the target the schedule has now", () => {
     expect(
-      dataDrivenEnd({
-        ...runningSince,
-        statusUpdateSchedule: {
-          endCondition: { type: "sample-size", units: 50000 },
+      dataDrivenEnd(
+        {
+          ...runningSince,
+          statusUpdateSchedule: {
+            endCondition: { type: "sample-size", units: 200000 },
+            minRuntime: { value: 14, unit: "days" as const },
+          },
+          analysisSummary: measured(123600),
         },
-        analysisSummary: {
-          snapshotId: "s",
-          scheduleProgress: { ...progress, met: true },
-        },
-      }),
-    ).toEqual({ label: "At 50,000 units", limits: null, reached: null });
+        now,
+      )?.reached,
+    ).toBeNull();
   });
 
   it("says when it was reached", () => {
@@ -572,7 +561,7 @@ describe("fixedEndCountdown", () => {
         {
           ...experiment,
           statusUpdateSchedule: {
-            endCondition: { type: "powered" },
+            endCondition: { type: "sample-size", units: 100 },
             stopAt: "2026-12-11T09:00:00",
           },
         },

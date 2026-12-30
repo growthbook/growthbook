@@ -2,13 +2,14 @@ import { useState } from "react";
 import { Box, Flex, IconButton } from "@radix-ui/themes";
 import { PiArrowClockwise, PiArrowLeft } from "react-icons/pi";
 import {
-  PowerCalculationInterface,
+  PowerCalculationWithRun,
   PowerCalculationMetricValues,
   UpdatePowerCalculationBody,
 } from "shared/types/power-calculation";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Drawer from "@/ui/Drawer";
+import Frame from "@/ui/Frame";
 import Heading from "@/ui/Heading";
 import LabelWithHelp from "@/ui/LabelWithHelp";
 import Link from "@/ui/Link";
@@ -24,7 +25,6 @@ import Text from "@/ui/Text";
 import TextField from "@/ui/TextField";
 import Tooltip from "@/ui/Tooltip";
 import TruncatedText from "@/ui/TruncatedText";
-import FlowCard from "./FlowCard";
 import { MeasuredOnBadge, PopulationSourceBadge } from "./PopulationBadges";
 import {
   formatInteger,
@@ -111,6 +111,7 @@ function ValueField({
           min={0}
           size={size}
           value={value}
+          placeholder={inUse === undefined ? "Not set" : undefined}
           append={percent ? "%" : undefined}
           onChange={(e) => setValue(e.target.value)}
           onBlur={() => {
@@ -150,7 +151,7 @@ export default function PowerInputs({
   refreshLabel,
   back,
 }: {
-  calc: PowerCalculationInterface;
+  calc: PowerCalculationWithRun;
   update: (body: UpdatePowerCalculationBody) => Promise<unknown>;
   refresh: () => Promise<unknown>;
   refreshLabel: string;
@@ -365,7 +366,7 @@ export default function PowerInputs({
 
           {error ? <Callout status="error">{error}</Callout> : null}
 
-          <FlowCard p="5">
+          <Frame p="5" mb="0">
             <Flex align="center" gap="4" wrap="wrap">
               <Text size="lg" weight="semibold" color="text-high">
                 Estimated units per week
@@ -382,7 +383,7 @@ export default function PowerInputs({
                 />
               </Box>
             </Flex>
-          </FlowCard>
+          </Frame>
 
           {metricsTable("binomial", "Conversion metrics")}
           {metricsTable("mean", "Mean metrics")}

@@ -1,35 +1,35 @@
 import { ExperimentInterface } from "shared/types/experiment";
 import {
-  scheduleProgressMatches,
-  scheduleProgressShouldStop,
+  getScheduledEndStatus,
+  scheduledEndShouldStop,
 } from "shared/enterprise";
 import { CasConflictError, Context } from "back-end/src/models/BaseModel";
-import { updateExperiment } from "back-end/src/models/ExperimentModel";
+import {
+  getExperimentById,
+  updateExperiment,
+} from "back-end/src/models/ExperimentModel";
 import { logger } from "back-end/src/util/logger";
 
+// Reads the experiment itself: the copy a caller holds after writing the summary still has the schedule it read before.
 export async function markScheduledEndConditionMet({
   context,
-  experiment,
+  experiment: { id },
   now = new Date(),
 }: {
   context: Context;
-  experiment: ExperimentInterface;
+  experiment: Pick<ExperimentInterface, "id">;
   now?: Date;
 }): Promise<boolean> {
-  const schedule = experiment.statusUpdateSchedule;
+  const experiment = await getExperimentById(context, id);
+  const schedule = experiment?.statusUpdateSchedule;
   if (
+    !experiment ||
     experiment.status !== "running" ||
     experiment.archived ||
     !schedule?.endCondition ||
     schedule.endConditionMetAt ||
     (schedule.stopAt && schedule.stopAt <= now) ||
-    !scheduleProgressMatches(
-      experiment.analysisSummary?.scheduleProgress,
-      schedule.endCondition,
-    ) ||
-    !scheduleProgressShouldStop(
-      experiment.analysisSummary?.scheduleProgress ?? null,
-    )
+    !scheduledEndShouldStop(getScheduledEndStatus(experiment, now))
   ) {
     return false;
   }
@@ -48,7 +48,6 @@ export async function markScheduledEndConditionMet({
           ...(scheduledByApiKey ? { scheduledByApiKey } : {}),
         },
       },
-      // A changed `dateUpdated` means the experiment was written since the summary.
       guard: {
         status: "running",
         "statusUpdateSchedule.endConditionMetAt": null,
@@ -64,7 +63,7 @@ export async function markScheduledEndConditionMet({
 
 export async function evaluateScheduledEndCondition(args: {
   context: Context;
-  experiment: ExperimentInterface;
+  experiment: Pick<ExperimentInterface, "id">;
 }): Promise<void> {
   try {
     if (await markScheduledEndConditionMet(args)) {

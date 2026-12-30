@@ -1,15 +1,20 @@
 import { OrganizationInterface } from "shared/types/organization";
 import { ExperimentInterface } from "shared/types/experiment";
 import { PopulationDataInterface } from "shared/types/population-data";
-import { PowerCalculationInterface } from "shared/types/power-calculation";
+import {
+  PowerCalculationInterface,
+  PowerCalculationWithRun,
+} from "shared/types/power-calculation";
 import { ExperimentMetricInterface } from "shared/experiments";
 import { powerMetricWeeks } from "shared/power";
 import {
   buildPowerCalculationMetric,
   computePowerCalculation,
-  derivePopulationInputs,
+  getMeasuredInputs,
+  getPowerCalculationRunState,
   isPowerCalculationMetric,
   resolveInheritedSettings,
+  resolvePowerCalculationPrior,
 } from "back-end/src/services/power";
 
 function populationData(
@@ -26,96 +31,107 @@ function populationData(
   } as unknown as PopulationDataInterface;
 }
 
-describe("derivePopulationInputs", () => {
-  it("stores a standard deviation for mean metrics", () => {
-    const { metrics } = derivePopulationInputs(
-      populationData([
-        {
-          metricId: "mean_metric",
-          type: "mean",
-          data: { main_sum: 10, main_sum_squares: 30, count: 4 },
-        },
-      ]),
-      { mean_metric: "mean" },
-    );
-
-    // variance = (30 - 10^2 / 4) / 3 = 5 / 3
-    expect(metrics.mean_metric.mean).toBeCloseTo(2.5, 10);
-    expect(metrics.mean_metric.standardDeviation).toBeCloseTo(
-      Math.sqrt(5 / 3),
-      10,
-    );
-  });
-
-  it("stores a standard deviation for ratio metrics", () => {
-    const { metrics } = derivePopulationInputs(
-      populationData([
-        {
-          metricId: "ratio_metric",
-          type: "ratio",
-          data: {
-            main_sum: 4,
-            main_sum_squares: 10,
-            denominator_sum: 4,
-            denominator_sum_squares: 8,
-            main_denominator_sum_product: 8,
-            count: 2,
-          },
-        },
-      ]),
-      { ratio_metric: "mean" },
-    );
-
-    // Numerator variance 2, denominator variance 0, means 2: delta method variance 2 / 2^2 = 0.5.
-    expect(metrics.ratio_metric.mean).toBeCloseTo(1, 10);
-    expect(metrics.ratio_metric.standardDeviation).toBeCloseTo(
-      Math.sqrt(0.5),
-      10,
-    );
-  });
-
-  it("stores a conversion rate for binomial metrics", () => {
-    const { metrics } = derivePopulationInputs(
+describe("getMeasuredInputs", () => {
+  it("leaves out a metric with no units or no usable values", () => {
+    const measured = getMeasuredInputs(
       populationData([
         {
           metricId: "conv",
           type: "binomial",
           data: { main_sum: 25, main_sum_squares: 25, count: 100 },
         },
+        {
+          metricId: "empty",
+          type: "mean",
+          data: { main_sum: 0, main_sum_squares: 0, count: 0 },
+        },
+        {
+          metricId: "zero_denominator",
+          type: "ratio",
+          data: {
+            main_sum: 4,
+            main_sum_squares: 10,
+            denominator_sum: 0,
+            denominator_sum_squares: 8,
+            main_denominator_sum_product: 8,
+            count: 2,
+          },
+        },
       ]),
-      { conv: "binomial" },
+      {
+        conv: "binomial",
+        empty: "mean",
+        zero_denominator: "mean",
+        not_returned: "mean",
+      },
     );
-    expect(metrics.conv).toEqual({ conversionRate: 0.25 });
+    expect(measured.metrics).toEqual({ conv: { conversionRate: 0.25 } });
+  });
+});
+
+describe("getPowerCalculationRunState", () => {
+  const calc = {
+    population: {
+      type: "factTable",
+      factTableId: "ftb_1",
+      userIdType: "user_id",
+      rowFilters: [],
+    },
+    datasourceId: "ds_1",
+    populationDataId: "popdat_1",
+    metrics: { conv: { type: "binomial" } },
+  } as unknown as PowerCalculationInterface;
+  const run = (status: string, error?: string) =>
+    ({
+      ...populationData([
+        {
+          metricId: "conv",
+          type: "binomial",
+          data: { main_sum: 25, main_sum_squares: 25, count: 100 },
+        },
+      ]),
+      status,
+      error,
+    }) as unknown as PopulationDataInterface;
+
+  it("follows the query run the calculation points to", () => {
+    expect(getPowerCalculationRunState(calc, run("running"))).toEqual({
+      status: "running",
+    });
+    expect(getPowerCalculationRunState(calc, run("error", "boom"))).toEqual({
+      status: "error",
+      error: "boom",
+    });
+    expect(getPowerCalculationRunState(calc, run("success"))).toEqual({
+      status: "success",
+      measured: {
+        usersPerWeek: 1000,
+        metrics: { conv: { conversionRate: 0.25 } },
+      },
+    });
   });
 
-  it("zeroes metrics the query returned nothing for", () => {
-    const { metrics } = derivePopulationInputs(populationData([]), {
-      a: "mean",
-      b: "binomial",
-    });
-    expect(metrics).toEqual({
-      a: { mean: 0, standardDeviation: 0 },
-      b: { conversionRate: 0 },
-    });
-  });
-
-  it("averages users over the lookback window, not the number of week buckets", () => {
-    const units = [
-      { week: "2026-07-13", count: 800 },
-      { week: "2026-07-20", count: 900 },
-      { week: "2026-07-27", count: 900 },
-      { week: "2026-08-03", count: 900 },
-      { week: "2026-08-10", count: 900 },
-      { week: "2026-08-17", count: 900 },
-      { week: "2026-08-24", count: 900 },
-      { week: "2026-08-31", count: 900 },
-      { week: "2026-09-07", count: 900 },
-    ];
-
-    // 8000 users over 8 weeks, not over 9 buckets
+  it("is an error when the run cannot be found", () => {
+    expect(getPowerCalculationRunState(calc, null).status).toBe("error");
     expect(
-      derivePopulationInputs(populationData([], units), {}).usersPerWeek,
-    ).toBe(1000);
+      getPowerCalculationRunState(
+        { ...calc, populationDataId: undefined },
+        null,
+      ).status,
+    ).toBe("error");
+  });
+
+  it("needs no run for manual values", () => {
+    expect(
+      getPowerCalculationRunState(
+        {
+          ...calc,
+          population: { type: "manual" },
+          populationDataId: undefined,
+        },
+        null,
+      ),
+    ).toEqual({ status: "success" });
   });
 });
 
@@ -138,9 +154,9 @@ describe("resolveInheritedSettings", () => {
     });
   });
 
-  it("uses one minus the confidence level for the Bayesian engine", () => {
+  it("uses the two-sided equivalent of the chance-to-win threshold for the Bayesian engine", () => {
     const { statsEngineSettings, alpha } = resolveInheritedSettings({
-      organization: org({ statsEngine: "bayesian", confidenceLevel: 0.9 }),
+      organization: org({ statsEngine: "bayesian", confidenceLevel: 0.95 }),
     });
     expect(statsEngineSettings.type).toBe("bayesian");
     expect(alpha).toBeCloseTo(0.1, 10);
@@ -178,11 +194,10 @@ describe("buildPowerCalculationMetric", () => {
     metricType: "proportion",
     priorSettings: { override: true, proper: true, mean: 0.02, stddev: 0.1 },
   } as unknown as ExperimentMetricInterface;
+  const prior = { proper: true, mean: 0.02, stddev: 0.1 };
 
-  it("fills type, name and prior defaults from the metric", () => {
-    expect(
-      buildPowerCalculationMetric({ metric, organization: org({}) }),
-    ).toEqual({
+  it("fills type, name and prior from what it is given", () => {
+    expect(buildPowerCalculationMetric({ metric, prior })).toEqual({
       name: "Purchases",
       type: "binomial",
       effectSize: 0.01,
@@ -196,41 +211,15 @@ describe("buildPowerCalculationMetric", () => {
     });
   });
 
-  it("falls back to organization prior defaults", () => {
-    const built = buildPowerCalculationMetric({
-      metric: {
-        id: "fact__2",
-        name: "Revenue",
-        metricType: "mean",
-        priorSettings: { override: false, proper: false, mean: 0, stddev: 1 },
-      } as unknown as ExperimentMetricInterface,
-      organization: org({
-        metricDefaults: {
-          priorSettings: {
-            override: false,
-            proper: true,
-            mean: 0,
-            stddev: 0.5,
-          },
-        },
-      }),
-    });
-    expect(built).toMatchObject({
-      type: "mean",
-      metricProper: true,
-      metricPriorLiftStandardDeviation: 0.5,
-    });
-  });
-
   it("keeps earlier choices and applies the request on top", () => {
     const existing = buildPowerCalculationMetric({
       metric,
-      organization: org({}),
+      prior,
       input: { effectSize: 0.08, overrideMetricLevelSettings: true },
     });
     const next = buildPowerCalculationMetric({
       metric,
-      organization: org({}),
+      prior,
       existing,
       input: { effectSize: 0.03 },
       defaultEffectSize: 0.5,
@@ -241,12 +230,51 @@ describe("buildPowerCalculationMetric", () => {
 
   it("starts from the default effect size it is given", () => {
     expect(
-      buildPowerCalculationMetric({
-        metric,
-        organization: org({}),
-        defaultEffectSize: 0.1,
-      }).effectSize,
+      buildPowerCalculationMetric({ metric, prior, defaultEffectSize: 0.1 })
+        .effectSize,
     ).toBe(0.1);
+  });
+
+  describe("resolvePowerCalculationPrior", () => {
+    const orgDefault = org({
+      metricDefaults: {
+        priorSettings: { override: false, proper: true, mean: 0, stddev: 0.5 },
+      },
+    });
+    const noOverride = {
+      ...metric,
+      priorSettings: { override: false, proper: false, mean: 0, stddev: 1 },
+    } as unknown as ExperimentMetricInterface;
+
+    it("uses the metric's prior, then the organization's", () => {
+      expect(
+        resolvePowerCalculationPrior({ metric, organization: orgDefault }),
+      ).toEqual(prior);
+      expect(
+        resolvePowerCalculationPrior({
+          metric: noOverride,
+          organization: orgDefault,
+        }),
+      ).toEqual({ proper: true, mean: 0, stddev: 0.5 });
+    });
+
+    it("lets the experiment's override for the metric win", () => {
+      expect(
+        resolvePowerCalculationPrior({
+          metric,
+          organization: orgDefault,
+          metricOverrides: [
+            {
+              id: "fact__1",
+              properPriorOverride: true,
+              properPriorEnabled: true,
+              properPriorMean: 0.05,
+              properPriorStdDev: 0.2,
+            },
+          ],
+        }),
+      ).toEqual({ proper: true, mean: 0.05, stddev: 0.2 });
+    });
   });
 
   it("leaves quantile metrics out", () => {
@@ -286,7 +314,7 @@ describe("computePowerCalculation", () => {
     },
     statsEngineSettings: { type: "frequentist", sequentialTesting: false },
     alpha: 0.05,
-  } as unknown as PowerCalculationInterface;
+  } as unknown as PowerCalculationWithRun;
 
   it("returns the same numbers as calling the math directly", () => {
     expect(computePowerCalculation(calc)).toEqual(

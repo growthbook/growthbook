@@ -1,12 +1,13 @@
-import { daysBetween } from "shared/dates";
 import {
   ExperimentMetricInterface,
+  getMetricSnapshotSettings,
   isBinomialMetric,
   quantileMetricType,
 } from "shared/experiments";
 import {
+  chanceToWinThresholdToAlpha,
   computePowerCalculationResults,
-  config,
+  getPopulationInputs,
   PowerCalculationResults,
   StatsEngineSettings,
 } from "shared/power";
@@ -14,12 +15,10 @@ import { getScopedSettings } from "shared/settings";
 import {
   DEFAULT_CONFIDENCE_LEVEL,
   DEFAULT_P_VALUE_THRESHOLD,
-  DEFAULT_PROPER_PRIOR_STDDEV,
   DEFAULT_SEQUENTIAL_TESTING_TUNING_PARAMETER,
   DEFAULT_STATS_ENGINE,
 } from "shared/constants";
-import { meanVarianceFromSums, ratioVarianceFromSums } from "shared/util";
-import { ExperimentInterface } from "shared/types/experiment";
+import { ExperimentInterface, MetricOverride } from "shared/types/experiment";
 import { OrganizationInterface } from "shared/types/organization";
 import { ProjectInterface } from "shared/types/project";
 import { PopulationDataInterface } from "shared/types/population-data";
@@ -27,90 +26,79 @@ import {
   PowerCalculationInterface,
   PowerCalculationMeasured,
   PowerCalculationMetric,
-  PowerCalculationMetricValues,
+  PowerCalculationRunState,
+  PowerCalculationWithRun,
 } from "shared/types/power-calculation";
 
 const DEFAULT_POWER_EFFECT_SIZE = 0.01;
-
-const finiteOrZero = (n: number) => (Number.isFinite(n) ? n : 0);
 
 // Quantile metrics have no closed-form variance, so power skips them.
 export function isPowerCalculationMetric(metric: ExperimentMetricInterface) {
   return quantileMetricType(metric) === "";
 }
 
-// Ported from the front end's setMetricDataFromPopulationData; the numbers must match it.
-export function derivePopulationInputs(
+export function getMeasuredInputs(
   populationData: Pick<
     PopulationDataInterface,
     "metrics" | "units" | "startDate" | "endDate"
   >,
   metricTypes: Record<string, "mean" | "binomial">,
 ): PowerCalculationMeasured {
-  const metrics: Record<string, PowerCalculationMetricValues> = {};
-
-  Object.entries(metricTypes).forEach(([id, type]) => {
-    const queryMetric = populationData.metrics.find((m) => m.metricId === id);
-    if (!queryMetric) {
-      metrics[id] =
-        type === "binomial"
-          ? { conversionRate: 0 }
-          : { mean: 0, standardDeviation: 0 };
-      return;
-    }
-
-    const mdata = queryMetric.data;
-
-    const isRatioMetric =
-      mdata.denominator_sum ||
-      mdata.denominator_sum_squares ||
-      mdata.main_denominator_sum_product;
-
-    if (isRatioMetric && type === "mean") {
-      const mean = mdata.main_sum / (mdata.denominator_sum ?? 0);
-      const variance = ratioVarianceFromSums({
-        numerator_sum: mdata.main_sum,
-        numerator_sum_squares: mdata.main_sum_squares,
-        denominator_sum: mdata.denominator_sum ?? 0,
-        denominator_sum_squares: mdata.denominator_sum_squares ?? 0,
-        numerator_denominator_sum_product:
-          mdata.main_denominator_sum_product ?? 0,
-        n: mdata.count,
-      });
-      metrics[id] = {
-        mean: finiteOrZero(mean),
-        standardDeviation: finiteOrZero(Math.sqrt(variance)),
-      };
-      return;
-    }
-
-    const mean = (mdata.count ?? 0) === 0 ? 0 : mdata.main_sum / mdata.count;
-
-    if (type === "binomial") {
-      metrics[id] = { conversionRate: finiteOrZero(mean) };
-      return;
-    }
-
-    const variance = meanVarianceFromSums(
-      mdata.main_sum,
-      mdata.main_sum_squares,
-      mdata.count,
-    );
-    metrics[id] = {
-      mean: finiteOrZero(mean),
-      standardDeviation: finiteOrZero(Math.sqrt(variance)),
-    };
-  });
-
-  // The first and last week buckets are partial, so average over the window.
-  const lookbackWeeks =
-    daysBetween(populationData.startDate, populationData.endDate) / 7;
-  const usersPerWeek = Math.round(
-    populationData.units.reduce((r, u) => r + u.count, 0) /
-      (lookbackWeeks || 1),
+  const hasUnits = (id: string) =>
+    (populationData.metrics.find((m) => m.metricId === id)?.data.count ?? 0) >
+    0;
+  const { usersPerWeek, metrics } = getPopulationInputs(
+    populationData,
+    Object.fromEntries(
+      Object.entries(metricTypes).filter(([id]) => hasUnits(id)),
+    ),
   );
+  return {
+    usersPerWeek,
+    metrics: Object.fromEntries(
+      Object.entries(metrics).filter(([, values]) =>
+        Object.values(values).every(Number.isFinite),
+      ),
+    ),
+  };
+}
 
-  return { usersPerWeek: finiteOrZero(usersPerWeek), metrics };
+export function getPowerCalculationRunState(
+  calc: Pick<
+    PowerCalculationInterface,
+    "population" | "datasourceId" | "populationDataId" | "metrics"
+  >,
+  populationData: Pick<
+    PopulationDataInterface,
+    "status" | "error" | "metrics" | "units" | "startDate" | "endDate"
+  > | null,
+): PowerCalculationRunState {
+  if (calc.population.type === "manual" || !calc.datasourceId) {
+    return { status: "success" };
+  }
+  if (!calc.populationDataId || !populationData) {
+    return {
+      status: "error",
+      error:
+        "The query results for this analysis could not be found. Run it again.",
+    };
+  }
+  if (populationData.status === "running") return { status: "running" };
+  if (populationData.status === "error") {
+    return {
+      status: "error",
+      error: populationData.error || "Error running one or more queries",
+    };
+  }
+  return {
+    status: "success",
+    measured: getMeasuredInputs(
+      populationData,
+      Object.fromEntries(
+        Object.entries(calc.metrics).map(([id, m]) => [id, m.type]),
+      ),
+    ),
+  };
 }
 
 export function resolveInheritedSettings({
@@ -144,91 +132,103 @@ export function resolveInheritedSettings({
     alpha:
       type === "frequentist"
         ? (settings.pValueThreshold.value ?? DEFAULT_P_VALUE_THRESHOLD)
-        : 1 - (settings.confidenceLevel.value || DEFAULT_CONFIDENCE_LEVEL),
+        : chanceToWinThresholdToAlpha(
+            settings.confidenceLevel.value || DEFAULT_CONFIDENCE_LEVEL,
+          ),
   };
 }
 
-export function buildPowerCalculationMetric({
+export type PowerCalculationPrior = {
+  proper: boolean;
+  mean: number;
+  stddev: number;
+};
+
+// The prior the experiment's analysis will use for this metric
+export function resolvePowerCalculationPrior({
   metric,
   organization,
+  metricOverrides,
+}: {
+  metric: ExperimentMetricInterface;
+  organization: Pick<OrganizationInterface, "settings">;
+  metricOverrides?: MetricOverride[];
+}): PowerCalculationPrior {
+  const { metricSnapshotSettings } = getMetricSnapshotSettings({
+    metric,
+    denominatorMetrics: [],
+    experimentRegressionAdjustmentEnabled: false,
+    organizationSettings: organization.settings,
+    metricOverrides,
+  });
+  return {
+    proper: metricSnapshotSettings.properPrior,
+    mean: metricSnapshotSettings.properPriorMean,
+    stddev: metricSnapshotSettings.properPriorStdDev,
+  };
+}
+
+type PowerCalculationMetricChoices = Pick<
+  PowerCalculationMetric,
+  | "effectSize"
+  | "overrideMetricLevelSettings"
+  | "overrideProper"
+  | "overridePriorLiftMean"
+  | "overridePriorLiftStandardDeviation"
+>;
+
+const pickChoices = (
+  from: Partial<PowerCalculationMetricChoices> | undefined,
+): Partial<PowerCalculationMetricChoices> => ({
+  ...(from?.effectSize !== undefined ? { effectSize: from.effectSize } : {}),
+  ...(from?.overrideMetricLevelSettings !== undefined
+    ? { overrideMetricLevelSettings: from.overrideMetricLevelSettings }
+    : {}),
+  ...(from?.overrideProper !== undefined
+    ? { overrideProper: from.overrideProper }
+    : {}),
+  ...(from?.overridePriorLiftMean !== undefined
+    ? { overridePriorLiftMean: from.overridePriorLiftMean }
+    : {}),
+  ...(from?.overridePriorLiftStandardDeviation !== undefined
+    ? {
+        overridePriorLiftStandardDeviation:
+          from.overridePriorLiftStandardDeviation,
+      }
+    : {}),
+});
+
+export function buildPowerCalculationMetric({
+  metric,
+  prior,
   input,
   existing,
   defaultEffectSize,
 }: {
   metric: ExperimentMetricInterface;
-  organization: OrganizationInterface;
-  input?: Partial<PowerCalculationMetric>;
+  prior: PowerCalculationPrior;
+  input?: Partial<PowerCalculationMetricChoices>;
   existing?: PowerCalculationMetric;
   defaultEffectSize?: number;
 }): PowerCalculationMetric {
-  const orgSettings = organization.settings ?? {};
-  const prior = metric.priorSettings;
-
-  const settingDefault = (key: keyof typeof config) => {
-    const c = config[key];
-    return c.defaultSettingsValue?.(prior, orgSettings) ?? c.defaultValue;
-  };
-  const numberDefault = (key: keyof typeof config, fallback: number) => {
-    const v = settingDefault(key);
-    return typeof v === "number" ? v : fallback;
-  };
-  const booleanDefault = (key: keyof typeof config) =>
-    settingDefault(key) === true;
-
-  const fromSettings = {
-    overrideMetricLevelSettings: booleanDefault("overrideMetricLevelSettings"),
-    overrideProper: booleanDefault("overrideProper"),
-    overridePriorLiftMean: numberDefault("overridePriorLiftMean", 0),
-    overridePriorLiftStandardDeviation: numberDefault(
-      "overridePriorLiftStandardDeviation",
-      DEFAULT_PROPER_PRIOR_STDDEV,
-    ),
-    metricProper: booleanDefault("metricProper"),
-    metricPriorLiftMean: numberDefault("metricPriorLiftMean", 0),
-    metricPriorLiftStandardDeviation: numberDefault(
-      "metricPriorLiftStandardDeviation",
-      DEFAULT_PROPER_PRIOR_STDDEV,
-    ),
-  };
-
   return {
     effectSize: defaultEffectSize ?? DEFAULT_POWER_EFFECT_SIZE,
-    ...fromSettings,
-    ...(existing
-      ? {
-          effectSize: existing.effectSize,
-          overrideMetricLevelSettings: existing.overrideMetricLevelSettings,
-          overrideProper: existing.overrideProper,
-          overridePriorLiftMean: existing.overridePriorLiftMean,
-          overridePriorLiftStandardDeviation:
-            existing.overridePriorLiftStandardDeviation,
-        }
-      : {}),
-    ...(input?.effectSize !== undefined
-      ? { effectSize: input.effectSize }
-      : {}),
-    ...(input?.overrideMetricLevelSettings !== undefined
-      ? { overrideMetricLevelSettings: input.overrideMetricLevelSettings }
-      : {}),
-    ...(input?.overrideProper !== undefined
-      ? { overrideProper: input.overrideProper }
-      : {}),
-    ...(input?.overridePriorLiftMean !== undefined
-      ? { overridePriorLiftMean: input.overridePriorLiftMean }
-      : {}),
-    ...(input?.overridePriorLiftStandardDeviation !== undefined
-      ? {
-          overridePriorLiftStandardDeviation:
-            input.overridePriorLiftStandardDeviation,
-        }
-      : {}),
+    overrideMetricLevelSettings: false,
+    overrideProper: prior.proper,
+    overridePriorLiftMean: prior.mean,
+    overridePriorLiftStandardDeviation: prior.stddev,
+    ...pickChoices(existing),
+    ...pickChoices(input),
+    metricProper: prior.proper,
+    metricPriorLiftMean: prior.mean,
+    metricPriorLiftStandardDeviation: prior.stddev,
     name: metric.name,
     type: isBinomialMetric(metric) ? "binomial" : "mean",
   };
 }
 
 export function computePowerCalculation(
-  calc: PowerCalculationInterface,
+  calc: PowerCalculationWithRun,
 ): PowerCalculationResults | null {
   if (calc.status !== "success") return null;
   return computePowerCalculationResults(calc);

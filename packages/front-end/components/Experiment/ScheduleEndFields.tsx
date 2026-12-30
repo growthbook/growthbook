@@ -1,18 +1,15 @@
-import { Box, Flex } from "@radix-ui/themes";
+import { Flex } from "@radix-ui/themes";
 import DatePicker from "@/components/DatePicker";
 import Field from "@/components/Forms/Field";
 import SelectField from "@/components/Forms/SelectField";
 import ScheduleRow from "@/components/Schedule/ScheduleRow";
-import HelperText from "@/ui/HelperText";
 import Text from "@/ui/Text";
-import Tooltip from "@/ui/Tooltip";
 import { EndMode, isDataDrivenEnd, ScheduleEnd } from "./scheduleForm";
 
 const END_OPTIONS: { value: EndMode; label: string }[] = [
   { value: "after", label: "After a number of days" },
   { value: "on-date", label: "On a specific date" },
   { value: "sample-size", label: "After a sample size" },
-  { value: "powered", label: "When fully powered" },
   { value: "manual", label: "Manually" },
 ];
 
@@ -52,24 +49,18 @@ function RunTimeRow({
   days,
   onChange,
   help,
-  note,
 }: {
   label: string;
   labelWidth: number;
   days: number | null;
   onChange: (days: number | null) => void;
   help: (days: number) => string;
-  note?: string;
 }) {
   return (
     <ScheduleRow label={label} labelColor="text-high" labelWidth={labelWidth}>
       <CountField value={days} onChange={onChange} width={78} label={label} />
       <Text color="text-mid">days</Text>
-      {note ? (
-        <HelperText status="info" size="sm">
-          {note}
-        </HelperText>
-      ) : days !== null ? (
+      {days !== null ? (
         <Text color="text-mid" size="sm">
           {help(days)}
         </Text>
@@ -88,11 +79,8 @@ export default function ScheduleEndFields({
   now,
   labelWidth,
   dateFieldWidth,
-  notes,
   identifierType,
   offerSampleSize,
-  offerPowered,
-  poweredDisabledReason,
 }: {
   end: ScheduleEnd;
   updateEnd: (changes: Partial<ScheduleEnd>) => void;
@@ -103,54 +91,22 @@ export default function ScheduleEndFields({
   now: Date;
   labelWidth: number;
   dateFieldWidth: number;
-  notes: { end?: string; max?: string };
   identifierType: string | null;
   offerSampleSize: boolean;
-  offerPowered: boolean;
-  poweredDisabledReason: string | null;
 }) {
   const options = END_OPTIONS.filter(
-    (o) =>
-      (o.value !== "sample-size" || offerSampleSize) &&
-      (o.value !== "powered" || offerPowered),
+    (o) => o.value !== "sample-size" || offerSampleSize,
   );
 
   return (
     <>
-      <ScheduleRow
-        label="End"
-        labelColor="text-high"
-        labelWidth={labelWidth}
-        footer={
-          notes.end ? (
-            <HelperText status="info" size="sm">
-              {notes.end}
-            </HelperText>
-          ) : null
-        }
-      >
+      <ScheduleRow label="End" labelColor="text-high" labelWidth={labelWidth}>
         <SelectField
           label=""
+          aria-label="End"
           value={end.mode}
           sort={false}
           options={options}
-          isOptionDisabled={(o) =>
-            "value" in o && o.value === "powered" && !!poweredDisabledReason
-          }
-          containerStyles={{
-            option: (base) => ({ ...base, opacity: 1 }),
-          }}
-          formatOptionLabel={(o) =>
-            o.value === "powered" && poweredDisabledReason ? (
-              <Tooltip content={poweredDisabledReason}>
-                <Box>
-                  <Text color="text-disabled">{o.label}</Text>
-                </Box>
-              </Tooltip>
-            ) : (
-              <>{o.label}</>
-            )
-          }
           onChange={(v) => changeMode(v as EndMode)}
           containerStyle={{ width: 220 }}
         />
@@ -211,11 +167,6 @@ export default function ScheduleEndFields({
             </Text>
           </Flex>
         )}
-        {end.mode === "powered" && (
-          <Text color="text-mid" size="sm">
-            Uses live data. May end sooner or later than estimated.
-          </Text>
-        )}
       </ScheduleRow>
 
       {isDataDrivenEnd(end.mode) && (
@@ -237,7 +188,6 @@ export default function ScheduleEndFields({
             help={(days) =>
               `If not reached by day ${days}, that becomes the end date.`
             }
-            note={notes.max}
           />
         </>
       )}

@@ -7,6 +7,7 @@ import {
   format,
   getSqlStringRules,
   MAX_USER_SQL_LENGTH,
+  usesTemplateVariable,
 } from "shared/sql";
 import { escapeSqlStringLiteral, helpers } from "./handlebarsHelpers";
 
@@ -60,10 +61,6 @@ export function getBaseIdTypeAndJoins(
     baseIdType,
     joinsRequired: Array.from(joinsRequired),
   };
-}
-
-function usesTemplateVariable(sql: string, variableName: string) {
-  return sql.match(new RegExp(`{{[^}]*${variableName}`, "g"));
 }
 
 // Compile sql template with handlebars, replacing vars (e.g. '{{startDate}}') and evaluating helpers (e.g. '{{camelcase eventName}}')

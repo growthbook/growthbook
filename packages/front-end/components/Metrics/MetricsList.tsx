@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { flushSync } from "react-dom";
 import { date, datetime } from "shared/dates";
-import { isProjectListValidForProject } from "shared/util";
+import { isProjectListValidForProject, pluralize } from "shared/util";
 import {
   getFactMetricPrimaryFactTableId,
   getMetricLink,
@@ -37,7 +37,6 @@ import {
   RowMenuTrigger,
 } from "@/ui/DropdownMenu";
 import { useAuth } from "@/services/auth";
-import { pluralize } from "@/services/factTableColumns";
 import AutoGenerateMetricsModal from "@/components/AutoGenerateMetricsModal";
 import AutoGenerateMetricsButton from "@/components/AutoGenerateMetricsButton";
 import {

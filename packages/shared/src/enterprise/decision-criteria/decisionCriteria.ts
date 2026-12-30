@@ -12,7 +12,6 @@ import {
   DecisionFrameworkExperimentRecommendationStatus,
   DecisionFrameworkVariation,
   ExperimentAnalysisSummaryResultsStatus,
-  ExperimentAnalysisSummaryScheduleProgress,
   ExperimentAnalysisSummaryVariationStatus,
   ExperimentDataForStatus,
   ExperimentDataForStatusStringDates,
@@ -42,7 +41,8 @@ import {
   getMultipleExposureHealthData,
   getSRMHealthData,
 } from "../../health";
-import { scheduleProgressMatches } from "../schedule-progress";
+import { getScheduledEndStatus, ScheduledEndStatus } from "../scheduled-end";
+import { pluralize } from "../../util/strings";
 import {
   PRESET_DECISION_CRITERIA,
   PRESET_DECISION_CRITERIAS,
@@ -514,51 +514,39 @@ export function getDecisionFrameworkStatus({
   }
 }
 
-function getScheduleProgressStatus(
-  progress: ExperimentAnalysisSummaryScheduleProgress,
+function getScheduledEndStatusData(
+  end: ScheduledEndStatus,
   scheduledDaysLeft: number | null,
 ): ExperimentResultStatusData | undefined {
-  const target =
-    progress.type === "sample-size"
-      ? `the target of ${progress.target?.toLocaleString() ?? "?"} units`
-      : "the target power for all goal metrics";
+  const target = `the target of ${end.target.toLocaleString()} units`;
   const collected =
-    progress.type === "sample-size" && progress.collected !== null
-      ? ` ${progress.collected.toLocaleString()} collected so far.`
+    end.collected !== null
+      ? ` ${end.collected.toLocaleString()} collected so far.`
       : "";
+  if (end.estimatedDaysRemaining === null) return undefined;
+  const needs = `about ${pluralize(Math.max(1, end.estimatedDaysRemaining), "more day")}`;
 
-  if (progress.exceedsMax || progress.unreachable) {
-    const daysLeft = scheduledDaysLeft ?? progress.estimatedDaysRemaining;
-    if (daysLeft === null) return undefined;
+  if (end.exceedsMax && scheduledDaysLeft !== null) {
     return {
       status: "days-left",
-      daysLeft: Math.max(1, daysLeft),
+      daysLeft: scheduledDaysLeft,
       scheduleWarning: "unlikely-to-reach-target",
-      tooltip: progress.unreachable
-        ? `At recent traffic levels this experiment is not expected to reach ${target}.${collected}`
-        : `At recent traffic levels this experiment needs about ${progress.estimatedDaysRemaining} more days to reach ${target}, past its scheduled end in ${scheduledDaysLeft} days.${collected}`,
+      tooltip: `At recent traffic levels this experiment needs ${needs} to reach ${target}, past its scheduled end in ${pluralize(scheduledDaysLeft, "day")}.${collected}`,
     };
   }
 
-  if (progress.estimatedDaysRemaining === null) return undefined;
-  const daysLeft = Math.max(
-    1,
-    progress.estimatedDaysRemaining,
-    progress.minRuntimeDaysRemaining ?? 0,
-  );
-  const heldByMinRuntime =
-    (progress.minRuntimeDaysRemaining ?? 0) > progress.estimatedDaysRemaining;
-  const minRuntimeNote = heldByMinRuntime
-    ? ` Its minimum runtime ends in ${daysLeft} ${daysLeft === 1 ? "day" : "days"}.`
-    : "";
+  const minRuntimeDays = end.minRuntimeDaysRemaining ?? 0;
+  const daysLeft = Math.max(1, end.estimatedDaysRemaining, minRuntimeDays);
+  const minRuntimeNote =
+    minRuntimeDays > end.estimatedDaysRemaining
+      ? ` Its minimum runtime ends in ${pluralize(daysLeft, "day")}.`
+      : "";
   return {
     status: "days-left",
     daysLeft,
-    tooltip: progress.met
+    tooltip: end.met
       ? `This experiment has reached ${target} and will end once its minimum runtime has passed.${minRuntimeNote}${collected}`
-      : `At recent traffic levels this experiment will take about ${Math.max(1, progress.estimatedDaysRemaining)} more ${
-          progress.estimatedDaysRemaining <= 1 ? "day" : "days"
-        } to reach ${target}.${minRuntimeNote}${collected}`,
+      : `At recent traffic levels this experiment will take ${needs} to reach ${target}.${minRuntimeNote}${collected}`,
   };
 }
 
@@ -923,19 +911,12 @@ export function getExperimentResultStatus({
     };
   }
 
-  const scheduleProgress = analysisSummary?.scheduleProgress;
-  if (
-    experimentData.status === "running" &&
-    scheduleProgress &&
-    scheduleProgressMatches(
-      scheduleProgress,
-      experimentData.statusUpdateSchedule?.endCondition,
-    )
-  ) {
-    const status = getScheduleProgressStatus(
-      scheduleProgress,
-      scheduledDaysLeft,
-    );
+  const scheduledEnd =
+    experimentData.status === "running"
+      ? getScheduledEndStatus(experimentData)
+      : null;
+  if (scheduledEnd) {
+    const status = getScheduledEndStatusData(scheduledEnd, scheduledDaysLeft);
     if (status) return status;
   }
 

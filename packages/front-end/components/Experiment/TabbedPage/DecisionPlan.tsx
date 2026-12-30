@@ -5,7 +5,6 @@ import {
   ExperimentInterfaceStringDates,
 } from "shared/types/experiment";
 import { ExperimentAnalysisSettingsDraft } from "shared/validators";
-import { hasPendingScheduledStart } from "shared/util";
 import useExperimentIdentifierType from "@/hooks/useExperimentIdentifierType";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import DecisionCriteriaModal from "@/components/DecisionCriteria/DecisionCriteriaModal";
@@ -23,8 +22,8 @@ import {
   useStagedState,
 } from "./ExperimentEdits";
 import { QuickEditRow } from "./QuickEditButton";
-import ScheduleEnd from "./ScheduleEnd";
 import SetupFieldRow, { InfoTip } from "./SetupFieldRow";
+import ScheduleEnd from "./ScheduleEnd";
 import { scheduleDay, scheduledEnd, scheduleTimes } from "./statusSchedule";
 
 const INNER_LABEL_WIDTH = "128px";
@@ -127,8 +126,6 @@ export default function DecisionPlan({
       : undefined;
   const powerEntry = usePowerAnalysisEntry({
     experiment: plan,
-    editable:
-      canEdit && plan.status === "draft" && !hasPendingScheduledStart(plan),
     mutate,
   });
   const asRows = scheduled || !!powerEntry;
@@ -219,13 +216,7 @@ export default function DecisionPlan({
             </QuickEditRow>
             {powerEntry ? (
               <InnerRow label="Power">
-                <PowerEntryRow
-                  entry={powerEntry}
-                  endType={experiment.statusUpdateSchedule?.endCondition?.type}
-                  onEditSchedule={
-                    scheduleEditable ? () => setEditing("schedule") : undefined
-                  }
-                />
+                <PowerEntryRow entry={powerEntry} />
               </InnerRow>
             ) : null}
           </Flex>

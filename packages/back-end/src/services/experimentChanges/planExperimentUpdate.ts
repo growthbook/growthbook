@@ -41,7 +41,6 @@ import {
   assertValidExperimentPhases,
   determineNextBanditSchedule,
   getExperimentAttributeScopeProjects,
-  normalizeStatusUpdateScheduleChanges,
   resetExperimentBanditSettings,
   syncVisualChangesetsAndUrlRedirectsForExperiment,
   validateVariationIds,
@@ -51,7 +50,7 @@ import {
   lazyAttributeScope,
 } from "back-end/src/services/attributes";
 import {
-  assertPoweredEndHasPowerAnalysis,
+  normalizeStatusUpdateScheduleChanges,
   validateScheduleUpdate,
 } from "back-end/src/services/experimentScheduling";
 import { validateExperimentChange } from "back-end/src/services/experimentChanges/changeExperimentStatus";
@@ -545,11 +544,6 @@ export async function planExperimentUpdate(
       goalMetrics: changes.goalMetrics ?? experiment.goalMetrics,
       incoming: data.statusUpdateSchedule,
     });
-    await assertPoweredEndHasPowerAnalysis(
-      context,
-      experiment.id,
-      data.statusUpdateSchedule,
-    );
   }
 
   if (changes.lookbackOverride?.type === "date") {

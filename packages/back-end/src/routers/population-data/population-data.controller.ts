@@ -10,7 +10,7 @@ import { getContextFromReq } from "back-end/src/services/organizations";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { PopulationDataQueryRunner } from "back-end/src/queryRunners/PopulationDataQueryRunner";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
-import { startPopulationDataRun } from "back-end/src/services/powerCalculations";
+import { startPopulationDataRun } from "back-end/src/services/populationDataRuns";
 import { PrivateApiErrorResponse } from "back-end/types/api";
 
 type CreatePopulationDataProps = z.infer<

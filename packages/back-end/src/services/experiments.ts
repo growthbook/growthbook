@@ -96,10 +96,6 @@ import {
   areVariationWeightsValid,
   scheduleWriteNeedsRunPermission,
   sdkConnectionServesProject,
-  carryEndConditionMetAt,
-  keepStagedEndConditionStop,
-  stampEndConditionArmer,
-  withScheduledBy,
   isExperimentResultsUpdateDisabled,
   EXPERIMENT_RESULTS_UPDATE_DISABLED_MESSAGE,
   getSnapshotDataAsOfDate,
@@ -109,7 +105,7 @@ import {
   overridesPrecomputedSqlDimensions,
   getPhaseCustomFieldsKey,
 } from "shared/experiments";
-import { getValidDate, hoursBetween, resolveScheduledStop } from "shared/dates";
+import { getValidDate, hoursBetween } from "shared/dates";
 import { buildAnalysisKey } from "shared/snapshot-analysis-chunks";
 import { v4 as uuidv4 } from "uuid";
 import { differenceInMinutes } from "date-fns";
@@ -135,11 +131,11 @@ import {
   ApiExperimentMetric,
   ApiExperimentResults,
   ApiMetric,
-  ScheduledEndCondition,
+  ScheduledEndMeasurement,
   ScheduledStopPlan,
-  ScheduleStopAfter,
   resolveSavedGroupsInput,
   DagNode,
+  withoutEndConditionArmer,
 } from "shared/validators";
 import { ComboConstituent, Dimension } from "shared/types/integrations";
 import {
@@ -203,11 +199,8 @@ import {
   resolveDecisionCriteria,
   getHealthSettings,
   getDailyExposure,
-  getPoweredDaysNeeded,
-  snapshotMatchesExperimentPlan,
+  getScheduledEndStatus,
   snapshotMatchesExperimentWindow,
-  getScheduleProgress,
-  ScheduleProgress,
 } from "shared/enterprise";
 import { ExperimentChangesetOwner } from "back-end/src/services/changesetOwner";
 import { generateId } from "back-end/src/util/uuid";
@@ -4388,39 +4381,27 @@ export async function toExperimentApiInterface(
     defaultDashboardId: experiment.defaultDashboardId,
     templateId: experiment.templateId || undefined,
     statusUpdateSchedule: (() => {
-      const s = experiment.statusUpdateSchedule;
-      if (!s) return s === undefined ? undefined : null;
-      const scheduleProgress = experiment.analysisSummary?.scheduleProgress;
+      const stored = experiment.statusUpdateSchedule;
+      if (!stored) return stored === undefined ? undefined : null;
+      const s = withoutEndConditionArmer(stored);
+      const endStatus = getScheduledEndStatus(experiment);
       const out = {
         ...(s.startAt ? { startAt: s.startAt.toISOString() } : {}),
         ...(s.stopAt ? { stopAt: s.stopAt.toISOString() } : {}),
         ...(s.stopAfter ? { stopAfter: s.stopAfter } : {}),
         ...(s.minRuntime ? { minRuntime: s.minRuntime } : {}),
-        // Who armed it is the server's record, not part of the schedule.
-        ...(s.endCondition
-          ? {
-              endCondition:
-                s.endCondition.type === "sample-size"
-                  ? { type: s.endCondition.type, units: s.endCondition.units }
-                  : { type: s.endCondition.type },
-            }
-          : {}),
+        ...(s.maxRuntime ? { maxRuntime: s.maxRuntime } : {}),
+        ...(s.endCondition ? { endCondition: s.endCondition } : {}),
         ...(s.endConditionMetAt
           ? { endConditionMetAt: s.endConditionMetAt.toISOString() }
           : {}),
-        ...(s.endCondition && scheduleProgress
+        ...(endStatus
           ? {
               endConditionProgress: {
-                collected: scheduleProgress.collected,
-                target: scheduleProgress.target,
-                estimatedDaysRemaining: scheduleProgress.unreachable
-                  ? null
-                  : scheduleProgress.estimatedDaysRemaining,
-                unlikelyToReachTarget:
-                  scheduleProgress.exceedsMax || scheduleProgress.unreachable,
-                ...(scheduleProgress.targetMDEs
-                  ? { targetMDEs: scheduleProgress.targetMDEs }
-                  : {}),
+                collected: endStatus.collected,
+                target: endStatus.target,
+                estimatedDaysRemaining: endStatus.estimatedDaysRemaining,
+                unlikelyToReachTarget: endStatus.exceedsMax,
               },
             }
           : {}),
@@ -5536,8 +5517,6 @@ function apiScheduleToInterface(
         startAt?: string;
         stopAt?: string;
         stopAfter?: { value: number; unit: "hours" | "days" };
-        minRuntime?: ScheduleStopAfter;
-        endCondition?: ScheduledEndCondition;
         scheduledStopPlan?: ScheduledStopPlan;
       }
     | null
@@ -5549,13 +5528,11 @@ function apiScheduleToInterface(
     ...(s.startAt ? { startAt: getValidDate(s.startAt) } : {}),
     ...(s.stopAt ? { stopAt: getValidDate(s.stopAt) } : {}),
     ...(s.stopAfter ? { stopAfter: s.stopAfter } : {}),
-    ...(s.endCondition ? { endCondition: s.endCondition } : {}),
-    ...(s.endCondition && s.minRuntime ? { minRuntime: s.minRuntime } : {}),
   };
   if (Object.keys(dates).length === 0) return null;
   // The stop plan only fires at a scheduled end, so keep it only when there is
   // one; an inert plan on a start-only schedule is dropped.
-  const hasScheduledEnd = !!(s.stopAt || s.stopAfter || s.endCondition);
+  const hasScheduledEnd = !!(s.stopAt || s.stopAfter);
   return {
     ...dates,
     ...(hasScheduledEnd && s.scheduledStopPlan
@@ -6083,96 +6060,6 @@ function resolveExperimentUpdateVariationsAndPhases(
     ...(resolvedVariations ? { variations: resolvedVariations } : {}),
     ...(resolvedPhases ? { phases: resolvedPhases } : {}),
   };
-}
-
-/**
- * Normalize `statusUpdateSchedule` / `nextScheduledStatusUpdate` on an in-progress
- * Changeset:
- *  - Explicit null clears both the schedule and any staged start.
- *  - An object resolves `startAt` via getValidDate; missing startAt is treated
- *    as "clear the schedule"; any existing staged start is reset so the schedule
- *    must be re-staged. An unchanged schedule is no change: a staged start stays.
- *  - If `statusUpdateSchedule` is not in the payload but `status` is moving out
- *    of draft, clear any pending staged start so the agenda job won't fire it.
- */
-export function normalizeStatusUpdateScheduleChanges(
-  experiment: ExperimentInterface,
-  changes: Changeset,
-  by?: { userId?: string; apiKey?: string },
-): void {
-  if ("statusUpdateSchedule" in changes) {
-    const incoming = changes.statusUpdateSchedule;
-    if (incoming === null) {
-      changes.statusUpdateSchedule = null;
-      changes.nextScheduledStatusUpdate = null;
-    } else {
-      const startAt = incoming?.startAt
-        ? getValidDate(incoming.startAt)
-        : undefined;
-      // Key off the ACTUAL current status, not `changes.status`: a draft→running
-      // transition must NOT resolve/stage here — executeExperimentStart resolves
-      // a relative stopAfter off the real start time. Resolving off the pre-start
-      // draft (stale/absent dateStarted) would produce a wrong stopAt.
-      const running = experiment.status === "running";
-      const dateStarted =
-        experiment.phases[experiment.phases.length - 1]?.dateStarted;
-      const { stopAt, stopAfter, stagedStop } = resolveScheduledStop({
-        stopAt: incoming?.stopAt,
-        stopAfter: incoming?.stopAfter,
-        base: dateStarted ? getValidDate(dateStarted) : new Date(),
-        active: running,
-      });
-
-      // Past stopAts (whether absolute or a stopAfter that resolves into the
-      // past) are never staged for the scheduler; validateScheduleUpdate
-      // rejects them up front, so here we just build the normalized schedule.
-      // The stop plan only fires at a scheduled end, so it's kept only when
-      // there is one; an inert plan on a start-only schedule is dropped.
-      const endCondition = stampEndConditionArmer(incoming?.endCondition, by);
-      const endConditionMetAt = carryEndConditionMetAt(
-        experiment.statusUpdateSchedule,
-        endCondition,
-      );
-      const hasEnd = !!(stopAt || stopAfter || endCondition);
-      changes.statusUpdateSchedule =
-        startAt || hasEnd
-          ? {
-              ...(startAt ? { startAt } : {}),
-              ...(stopAt ? { stopAt } : {}),
-              ...(stopAfter ? { stopAfter } : {}),
-              ...(endCondition ? { endCondition } : {}),
-              ...(endConditionMetAt ? { endConditionMetAt } : {}),
-              ...(endCondition && incoming?.minRuntime
-                ? { minRuntime: incoming.minRuntime }
-                : {}),
-              ...(hasEnd && incoming?.scheduledStopPlan
-                ? { scheduledStopPlan: incoming.scheduledStopPlan }
-                : {}),
-            }
-          : null;
-      if (
-        isEqual(changes.statusUpdateSchedule, experiment.statusUpdateSchedule)
-      ) {
-        // An echoed schedule is no change, and leaves an armed start armed.
-        delete changes.statusUpdateSchedule;
-      } else {
-        // Re-stage the single pending action from the new schedule:
-        //  - running experiment: (re)stage the stop from the resolved stopAt
-        //  - otherwise (draft): clear any staged start; it must be re-approved
-        changes.nextScheduledStatusUpdate = endConditionMetAt
-          ? keepStagedEndConditionStop(experiment.nextScheduledStatusUpdate)
-          : withScheduledBy(stagedStop, by);
-      }
-    }
-  }
-  if (
-    !("statusUpdateSchedule" in changes) &&
-    changes.status &&
-    changes.status !== "draft" &&
-    experiment.nextScheduledStatusUpdate
-  ) {
-    changes.nextScheduledStatusUpdate = null;
-  }
 }
 
 /**
@@ -7251,87 +7138,39 @@ export async function getExperimentAnalysisSummary({
     }
   }
 
-  const scheduleProgress = getExperimentScheduleProgress(
+  const scheduledEndMeasurement = getScheduledEndMeasurement(
     experiment,
     experimentSnapshot,
-    experiment.statusUpdateSchedule?.endCondition?.type === "powered"
-      ? await context.models.metricGroups.getAll()
-      : [],
   );
-  if (scheduleProgress) {
-    analysisSummary.scheduleProgress = scheduleProgress;
+  if (scheduledEndMeasurement) {
+    analysisSummary.scheduledEndMeasurement = scheduledEndMeasurement;
   }
 
   return analysisSummary;
 }
 
-export function getExperimentScheduleProgress(
-  experiment: ExperimentInterface,
+export function getScheduledEndMeasurement(
+  experiment: Pick<ExperimentInterface, "statusUpdateSchedule" | "phases">,
   experimentSnapshot: ExperimentSnapshotInterface,
-  metricGroups: MetricGroupInterface[],
   now = new Date(),
-): ScheduleProgress | null {
-  const schedule = experiment.statusUpdateSchedule;
-  if (!schedule?.endCondition) return null;
-
-  const windowMatches = snapshotMatchesExperimentWindow(
+): ScheduledEndMeasurement | null {
+  if (!experiment.statusUpdateSchedule?.endCondition) return null;
+  const measuresCurrentPhase = snapshotMatchesExperimentWindow(
     experiment,
     experimentSnapshot,
   );
-  const planMatches =
-    windowMatches &&
-    (schedule.endCondition.type !== "powered" ||
-      snapshotMatchesExperimentPlan(
-        experiment,
-        experimentSnapshot,
-        metricGroups,
-      ));
-
-  const unitsCollected = windowMatches
-    ? (getExperimentVariationUnitsFromHealth(experimentSnapshot)?.reduce(
-        (acc, a) => acc + a,
-        0,
-      ) ?? null)
-    : null;
-  const power = experimentSnapshot.health?.power;
-  const phaseStart =
-    experiment.phases[experiment.phases.length - 1]?.dateStarted;
-
-  return getScheduleProgress({
-    endCondition: schedule.endCondition,
-    minRuntime: schedule.minRuntime,
-    stopAt: schedule.stopAt ? getValidDate(schedule.stopAt) : null,
-    phaseStart: phaseStart ? getValidDate(phaseStart) : null,
-    unitsCollected,
-    dailyExposure: getDailyExposure(experimentSnapshot.health?.traffic, now),
-    additionalDaysNeeded: planMatches
-      ? getPoweredDaysNeeded(
-          power,
-          experimentSnapshot.settings.goalMetrics,
-          experimentSnapshot.settings.variations.length,
-        )
-      : undefined,
-    targetMDEs: getSnapshotTargetMDEs(experimentSnapshot),
-    now,
-  });
-}
-
-function getSnapshotTargetMDEs(
-  experimentSnapshot: ExperimentSnapshotInterface,
-): Record<string, number> | undefined {
-  const variations = experimentSnapshot.analyses.find(
-    (a) => a.settings.differenceType === "relative",
-  )?.results?.[0]?.variations;
-  if (!variations) return undefined;
-
-  const targetMDEs: Record<string, number> = {};
-  for (const metricId of experimentSnapshot.settings.goalMetrics) {
-    const targetMDE = variations
-      .map((v) => v.metrics[metricId]?.power?.targetMDE)
-      .find((mde) => mde !== undefined);
-    if (targetMDE !== undefined) targetMDEs[metricId] = targetMDE;
-  }
-  return Object.keys(targetMDEs).length ? targetMDEs : undefined;
+  return {
+    phase: experiment.phases.length - 1,
+    collected: measuresCurrentPhase
+      ? (getExperimentVariationUnitsFromHealth(experimentSnapshot)?.reduce(
+          (acc, a) => acc + a,
+          0,
+        ) ?? null)
+      : null,
+    dailyExposure: measuresCurrentPhase
+      ? getDailyExposure(experimentSnapshot.health?.traffic, now)
+      : 0,
+  };
 }
 
 export async function updateExperimentAnalysisSummary({

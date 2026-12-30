@@ -88,7 +88,7 @@ export const scheduleTargetUnlikely = z
     experimentName: z.string(),
     ownerEmail: ownerEmailField,
     experimentId: z.string(),
-    endConditionType: z.enum(["sample-size", "powered"]),
+    endConditionType: z.enum(["sample-size"]),
     estimatedDaysRemaining: z.number().nullable(),
     daysToMax: z.number().nullable(),
   })

@@ -16942,7 +16942,8 @@ paths:
                     stopAt:
                       description: >-
                         ISO datetime when the experiment should stop. Resolved
-                        from `stopAfter` at start when a relative end was set.
+                        from `stopAfter` at start when a relative end was set,
+                        or from `maxRuntime` when there is an `endCondition`.
                       type: string
                       format: date-time
                     stopAfter:
@@ -16982,8 +16983,28 @@ paths:
                       description: >-
                         Minimum runtime, measured from the start of the running
                         phase. An `endCondition` never ends the experiment
-                        before it has passed. It does not delay
-                        `stopAt`/`stopAfter`.
+                        before it has passed. Only valid with an `endCondition`.
+                    maxRuntime:
+                      type: object
+                      properties:
+                        value:
+                          type: integer
+                          exclusiveMinimum: 0
+                        unit:
+                          type: string
+                          enum:
+                            - hours
+                            - days
+                      required:
+                        - value
+                        - unit
+                      additionalProperties: false
+                      description: >-
+                        Maximum runtime, measured from the start of the running
+                        phase. The experiment ends then even if the
+                        `endCondition` has not been met. Only valid with an
+                        `endCondition`; the server sets `stopAt` from it once
+                        the experiment is running.
                     endCondition:
                       oneOf:
                         - type: object
@@ -17002,23 +17023,13 @@ paths:
                             - type
                             - units
                           additionalProperties: false
-                        - type: object
-                          properties:
-                            type:
-                              type: string
-                              const: powered
-                          required:
-                            - type
-                          additionalProperties: false
                       description: >-
                         A data-driven end, checked on every results update.
                         `sample-size` ends once `units` have been collected.
-                        `powered` ends once every goal metric is expected to
-                        detect its target minimum detectable effect. When it is
-                        met (and any `minRuntime` has passed) the
+                        When it is met (and any `minRuntime` has passed) the
                         `scheduledStopPlan` is applied once, as it is at a
-                        scheduled end date. A `stopAt`/`stopAfter` set alongside
-                        it is a hard cap that still applies.
+                        scheduled end date. Cap it with `maxRuntime`, not
+                        `stopAt` or `stopAfter`.
                     scheduledStopPlan:
                       description: >-
                         End-of-experiment automation applied at the scheduled
@@ -17837,7 +17848,8 @@ paths:
                           description: >-
                             ISO datetime when the experiment should stop.
                             Resolved from `stopAfter` at start when a relative
-                            end was set.
+                            end was set, or from `maxRuntime` when there is an
+                            `endCondition`.
                           type: string
                           format: date-time
                         stopAfter:
@@ -17877,8 +17889,29 @@ paths:
                           description: >-
                             Minimum runtime, measured from the start of the
                             running phase. An `endCondition` never ends the
-                            experiment before it has passed. It does not delay
-                            `stopAt`/`stopAfter`.
+                            experiment before it has passed. Only valid with an
+                            `endCondition`.
+                        maxRuntime:
+                          type: object
+                          properties:
+                            value:
+                              type: integer
+                              exclusiveMinimum: 0
+                            unit:
+                              type: string
+                              enum:
+                                - hours
+                                - days
+                          required:
+                            - value
+                            - unit
+                          additionalProperties: false
+                          description: >-
+                            Maximum runtime, measured from the start of the
+                            running phase. The experiment ends then even if the
+                            `endCondition` has not been met. Only valid with an
+                            `endCondition`; the server sets `stopAt` from it
+                            once the experiment is running.
                         endCondition:
                           oneOf:
                             - type: object
@@ -17897,23 +17930,13 @@ paths:
                                 - type
                                 - units
                               additionalProperties: false
-                            - type: object
-                              properties:
-                                type:
-                                  type: string
-                                  const: powered
-                              required:
-                                - type
-                              additionalProperties: false
                           description: >-
                             A data-driven end, checked on every results update.
                             `sample-size` ends once `units` have been collected.
-                            `powered` ends once every goal metric is expected to
-                            detect its target minimum detectable effect. When it
-                            is met (and any `minRuntime` has passed) the
+                            When it is met (and any `minRuntime` has passed) the
                             `scheduledStopPlan` is applied once, as it is at a
-                            scheduled end date. A `stopAt`/`stopAfter` set
-                            alongside it is a hard cap that still applies.
+                            scheduled end date. Cap it with `maxRuntime`, not
+                            `stopAt` or `stopAfter`.
                         scheduledStopPlan:
                           description: >-
                             End-of-experiment automation applied at the
@@ -18736,7 +18759,27 @@ paths:
                   description: >-
                     Minimum runtime, measured from the start of the running
                     phase. An `endCondition` never ends the experiment before it
-                    has passed. It does not delay `stopAt`/`stopAfter`.
+                    has passed. Only valid with an `endCondition`.
+                maxRuntime:
+                  type: object
+                  properties:
+                    value:
+                      type: integer
+                      exclusiveMinimum: 0
+                    unit:
+                      type: string
+                      enum:
+                        - hours
+                        - days
+                  required:
+                    - value
+                    - unit
+                  additionalProperties: false
+                  description: >-
+                    Maximum runtime, measured from the start of the running
+                    phase. The experiment ends then even if the `endCondition`
+                    has not been met. Only valid with an `endCondition`; the
+                    server sets `stopAt` from it once the experiment is running.
                 endCondition:
                   oneOf:
                     - type: object
@@ -18754,23 +18797,13 @@ paths:
                         - type
                         - units
                       additionalProperties: false
-                    - type: object
-                      properties:
-                        type:
-                          type: string
-                          const: powered
-                      required:
-                        - type
-                      additionalProperties: false
                   description: >-
                     A data-driven end, checked on every results update.
-                    `sample-size` ends once `units` have been collected.
-                    `powered` ends once every goal metric is expected to detect
-                    its target minimum detectable effect. When it is met (and
-                    any `minRuntime` has passed) the `scheduledStopPlan` is
-                    applied once, as it is at a scheduled end date. A
-                    `stopAt`/`stopAfter` set alongside it is a hard cap that
-                    still applies.
+                    `sample-size` ends once `units` have been collected. When it
+                    is met (and any `minRuntime` has passed) the
+                    `scheduledStopPlan` is applied once, as it is at a scheduled
+                    end date. Cap it with `maxRuntime`, not `stopAt` or
+                    `stopAfter`.
                 scheduledStopPlan:
                   description: >-
                     End-of-experiment automation. Required whenever a `stopAt`,
@@ -77519,7 +77552,8 @@ components:
                 stopAt:
                   description: >-
                     ISO datetime when the experiment should stop. Resolved from
-                    `stopAfter` at start when a relative end was set.
+                    `stopAfter` at start when a relative end was set, or from
+                    `maxRuntime` when there is an `endCondition`.
                   type: string
                   format: date-time
                 stopAfter:
@@ -77559,7 +77593,27 @@ components:
                   description: >-
                     Minimum runtime, measured from the start of the running
                     phase. An `endCondition` never ends the experiment before it
-                    has passed. It does not delay `stopAt`/`stopAfter`.
+                    has passed. Only valid with an `endCondition`.
+                maxRuntime:
+                  type: object
+                  properties:
+                    value:
+                      type: integer
+                      exclusiveMinimum: 0
+                    unit:
+                      type: string
+                      enum:
+                        - hours
+                        - days
+                  required:
+                    - value
+                    - unit
+                  additionalProperties: false
+                  description: >-
+                    Maximum runtime, measured from the start of the running
+                    phase. The experiment ends then even if the `endCondition`
+                    has not been met. Only valid with an `endCondition`; the
+                    server sets `stopAt` from it once the experiment is running.
                 endCondition:
                   oneOf:
                     - type: object
@@ -77577,23 +77631,13 @@ components:
                         - type
                         - units
                       additionalProperties: false
-                    - type: object
-                      properties:
-                        type:
-                          type: string
-                          const: powered
-                      required:
-                        - type
-                      additionalProperties: false
                   description: >-
                     A data-driven end, checked on every results update.
-                    `sample-size` ends once `units` have been collected.
-                    `powered` ends once every goal metric is expected to detect
-                    its target minimum detectable effect. When it is met (and
-                    any `minRuntime` has passed) the `scheduledStopPlan` is
-                    applied once, as it is at a scheduled end date. A
-                    `stopAt`/`stopAfter` set alongside it is a hard cap that
-                    still applies.
+                    `sample-size` ends once `units` have been collected. When it
+                    is met (and any `minRuntime` has passed) the
+                    `scheduledStopPlan` is applied once, as it is at a scheduled
+                    end date. Cap it with `maxRuntime`, not `stopAt` or
+                    `stopAfter`.
                 scheduledStopPlan:
                   description: >-
                     End-of-experiment automation applied at the scheduled end.
@@ -77609,20 +77653,20 @@ components:
                   format: date-time
                 endConditionProgress:
                   description: >-
-                    Where the `endCondition` stands as of the latest results
-                    update.
+                    Where the `endCondition` stands: the latest results update
+                    measured against the current schedule.
                   type: object
                   properties:
                     collected:
-                      description: Units collected so far. null for `powered`.
+                      description: >-
+                        Units collected so far. null until results for the
+                        running phase have been measured.
                       type:
                         - number
                         - 'null'
                     target:
-                      description: Units to collect. null for `powered`.
-                      type:
-                        - number
-                        - 'null'
+                      type: number
+                      description: Units to collect.
                     estimatedDaysRemaining:
                       description: >-
                         Days until the condition is expected to be met at recent
@@ -77633,17 +77677,8 @@ components:
                     unlikelyToReachTarget:
                       type: boolean
                       description: >-
-                        The condition is not expected to be met before `stopAt`,
-                        or at all, at recent traffic.
-                    targetMDEs:
-                      description: >-
-                        `powered` only: the target minimum detectable effect
-                        each goal metric is evaluated against, by metric id.
-                      type: object
-                      propertyNames:
-                        type: string
-                      additionalProperties:
-                        type: number
+                        The condition is not expected to be met before `stopAt`
+                        at recent traffic.
                   required:
                     - collected
                     - target
@@ -78793,7 +78828,8 @@ components:
                 stopAt:
                   description: >-
                     ISO datetime when the experiment should stop. Resolved from
-                    `stopAfter` at start when a relative end was set.
+                    `stopAfter` at start when a relative end was set, or from
+                    `maxRuntime` when there is an `endCondition`.
                   type: string
                   format: date-time
                 stopAfter:
@@ -78833,7 +78869,27 @@ components:
                   description: >-
                     Minimum runtime, measured from the start of the running
                     phase. An `endCondition` never ends the experiment before it
-                    has passed. It does not delay `stopAt`/`stopAfter`.
+                    has passed. Only valid with an `endCondition`.
+                maxRuntime:
+                  type: object
+                  properties:
+                    value:
+                      type: integer
+                      exclusiveMinimum: 0
+                    unit:
+                      type: string
+                      enum:
+                        - hours
+                        - days
+                  required:
+                    - value
+                    - unit
+                  additionalProperties: false
+                  description: >-
+                    Maximum runtime, measured from the start of the running
+                    phase. The experiment ends then even if the `endCondition`
+                    has not been met. Only valid with an `endCondition`; the
+                    server sets `stopAt` from it once the experiment is running.
                 endCondition:
                   oneOf:
                     - type: object
@@ -78851,23 +78907,13 @@ components:
                         - type
                         - units
                       additionalProperties: false
-                    - type: object
-                      properties:
-                        type:
-                          type: string
-                          const: powered
-                      required:
-                        - type
-                      additionalProperties: false
                   description: >-
                     A data-driven end, checked on every results update.
-                    `sample-size` ends once `units` have been collected.
-                    `powered` ends once every goal metric is expected to detect
-                    its target minimum detectable effect. When it is met (and
-                    any `minRuntime` has passed) the `scheduledStopPlan` is
-                    applied once, as it is at a scheduled end date. A
-                    `stopAt`/`stopAfter` set alongside it is a hard cap that
-                    still applies.
+                    `sample-size` ends once `units` have been collected. When it
+                    is met (and any `minRuntime` has passed) the
+                    `scheduledStopPlan` is applied once, as it is at a scheduled
+                    end date. Cap it with `maxRuntime`, not `stopAt` or
+                    `stopAfter`.
                 scheduledStopPlan:
                   description: >-
                     End-of-experiment automation applied at the scheduled end.
@@ -78883,20 +78929,20 @@ components:
                   format: date-time
                 endConditionProgress:
                   description: >-
-                    Where the `endCondition` stands as of the latest results
-                    update.
+                    Where the `endCondition` stands: the latest results update
+                    measured against the current schedule.
                   type: object
                   properties:
                     collected:
-                      description: Units collected so far. null for `powered`.
+                      description: >-
+                        Units collected so far. null until results for the
+                        running phase have been measured.
                       type:
                         - number
                         - 'null'
                     target:
-                      description: Units to collect. null for `powered`.
-                      type:
-                        - number
-                        - 'null'
+                      type: number
+                      description: Units to collect.
                     estimatedDaysRemaining:
                       description: >-
                         Days until the condition is expected to be met at recent
@@ -78907,17 +78953,8 @@ components:
                     unlikelyToReachTarget:
                       type: boolean
                       description: >-
-                        The condition is not expected to be met before `stopAt`,
-                        or at all, at recent traffic.
-                    targetMDEs:
-                      description: >-
-                        `powered` only: the target minimum detectable effect
-                        each goal metric is evaluated against, by metric id.
-                      type: object
-                      propertyNames:
-                        type: string
-                      additionalProperties:
-                        type: number
+                        The condition is not expected to be met before `stopAt`
+                        at recent traffic.
                   required:
                     - collected
                     - target

@@ -29,7 +29,10 @@ export default function OutOfSyncPopover({
   rerunLabel?: string;
   onReset?: () => void;
 }) {
-  const { needsRerun, needsExperiment, advice } = describeOutOfSync(rows);
+  const { needsRerun, needsExperiment, advice } = describeOutOfSync(
+    rows,
+    !!onRerun || !!onReset,
+  );
   const estimate = days !== null ? `${days}-day estimate` : "estimate";
 
   return (

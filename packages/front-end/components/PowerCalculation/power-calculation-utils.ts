@@ -1,9 +1,6 @@
 import { daysBetween } from "shared/dates";
-import {
-  getSnapshotAnalysis,
-  meanVarianceFromSums,
-  ratioVarianceFromSums,
-} from "shared/util";
+import { getSnapshotAnalysis } from "shared/util";
+import { getPopulationInputs } from "shared/power";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { ExperimentSnapshotInterface } from "shared/types/experiment-snapshot";
 import { PopulationDataInterface } from "shared/types/population-data";
@@ -115,79 +112,26 @@ export function setMetricDataFromPopulationData({
   const metrics = form.watch("metrics");
 
   if (populationData?.status !== "success") return;
+  const inputs = getPopulationInputs(
+    populationData,
+    Object.fromEntries(
+      Object.entries(metrics).map(([id, metric]) => [id, metric.type]),
+    ),
+  );
   Object.entries(metrics).forEach(([id, metric]) => {
-    const queryMetric = populationData.metrics.find((m) => m.metricId === id);
-    if (!queryMetric) {
-      metrics[id] = {
-        ...metric,
-        ...(metric.type === "binomial"
-          ? { conversionRate: 0 }
-          : { mean: 0, standardDeviation: 0 }),
-      };
-      return;
-    }
-
-    const mdata = queryMetric.data;
-
-    const isRatioMetric =
-      mdata.denominator_sum ||
-      mdata.denominator_sum_squares ||
-      mdata.main_denominator_sum_product;
-
-    if (isRatioMetric && metric.type === "mean") {
-      const mean = mdata.main_sum / (mdata.denominator_sum ?? 0);
-      const variance = ratioVarianceFromSums({
-        numerator_sum: mdata.main_sum,
-        numerator_sum_squares: mdata.main_sum_squares,
-        denominator_sum: mdata.denominator_sum ?? 0,
-        denominator_sum_squares: mdata.denominator_sum_squares ?? 0,
-        numerator_denominator_sum_product:
-          mdata.main_denominator_sum_product ?? 0,
-        n: mdata.count,
-      });
-      const standardDeviation = Math.sqrt(variance);
-      metrics[id] = {
-        ...metric,
-        mean,
-        standardDeviation,
-      };
-      return;
-    }
-
-    if (metric.type === "binomial") {
-      const mean = (mdata.count ?? 0) === 0 ? 0 : mdata.main_sum / mdata.count;
-      metrics[id] = {
-        ...metric,
-        conversionRate: mean,
-      };
-      return;
-    }
-
-    const mean = (mdata.count ?? 0) === 0 ? 0 : mdata.main_sum / mdata.count;
-    const variance = meanVarianceFromSums(
-      mdata.main_sum,
-      mdata.main_sum_squares,
-      mdata.count,
-    );
-    const standardDeviation = Math.sqrt(variance);
     metrics[id] = {
       ...metric,
-      mean,
-      standardDeviation,
+      ...(inputs.metrics[id] ??
+        (metric.type === "binomial"
+          ? { conversionRate: 0 }
+          : { mean: 0, standardDeviation: 0 })),
     };
   });
-  const lookbackWeeks =
-    daysBetween(populationData.startDate, populationData.endDate) / 7;
-  const usersPerWeek = Math.round(
-    populationData.units.reduce((r, u) => {
-      return r + u.count;
-    }, 0) / (lookbackWeeks || 1),
-  );
   form.setValue("metrics", metrics);
-  form.setValue("usersPerWeek", isNaN(usersPerWeek) ? 0 : usersPerWeek);
+  form.setValue("usersPerWeek", inputs.usersPerWeek);
 
   form.setValue("savedData", {
-    usersPerWeek: isNaN(usersPerWeek) ? 0 : usersPerWeek,
+    usersPerWeek: inputs.usersPerWeek,
     metrics: metrics,
   });
 }

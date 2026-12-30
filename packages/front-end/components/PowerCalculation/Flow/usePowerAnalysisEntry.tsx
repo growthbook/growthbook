@@ -1,25 +1,24 @@
 import { useEffect } from "react";
 import { useGrowthBook } from "@growthbook/growthbook-react";
-import { expandMetricGroups, quantileMetricType } from "shared/experiments";
 import type { AppFeatures } from "shared/types/app-features";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
-import { PowerCalculationInterface } from "shared/types/power-calculation";
+import { PowerCalculationWithRun } from "shared/types/power-calculation";
 import { useExperimentEdits } from "@/components/Experiment/TabbedPage/ExperimentEdits";
 import usePowerCalculation from "@/hooks/usePowerCalculation";
-import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
 import {
   getDaysToPower,
   getOutOfSyncRows,
   OutOfSyncRow,
 } from "./powerFlowUtils";
+import useSaveEditsThen from "./useSaveEditsThen";
 
 export type PowerEntry = {
   experiment: ExperimentInterfaceStringDates;
-  editable: boolean;
   hasFeature: boolean;
   mutateExperiment: () => void;
-  calc: PowerCalculationInterface | null;
+  loading: boolean;
+  calc: PowerCalculationWithRun | null;
   loadError: string | null;
   retryLoad: () => void;
   days: number | null;
@@ -27,10 +26,12 @@ export type PowerEntry = {
   running: boolean;
   outOfSync: OutOfSyncRow[];
   attachedMDEs: boolean;
-  blockedReason: string | null;
+  editBlockedReason: string | null;
+  calculateBlockedReason: string | null;
+  queriesBlockedReason: string | null;
   unsavedCount: number;
   refresh: () => Promise<unknown>;
-  remove: () => Promise<unknown>;
+  remove: (options: { clearTargetMDEs: boolean }) => Promise<unknown>;
   detach: () => Promise<unknown>;
   resetToExperiment: (() => Promise<unknown>) | null;
 };
@@ -51,20 +52,18 @@ export function usePowerAnalysisGate(
 
 export default function usePowerAnalysisEntry({
   experiment,
-  editable,
   mutate,
 }: {
   experiment: ExperimentInterfaceStringDates;
-  editable: boolean;
   mutate: () => void;
 }): PowerEntry | null {
-  const { metricGroups, getExperimentMetricById } = useDefinitions();
   const { applies, hasFeature } = usePowerAnalysisGate(experiment);
 
   const {
     powerCalculation: calc,
     results,
     syncStatus,
+    access,
     loading,
     error,
     mutate: retryLoad,
@@ -72,72 +71,45 @@ export default function usePowerAnalysisEntry({
     refresh,
     remove,
     detach,
-  } = usePowerCalculation(experiment.id, { enabled: applies && hasFeature });
-  const enabled = applies && hasFeature;
+  } = usePowerCalculation(experiment.id, { enabled: applies });
   const savedAt = experiment.dateUpdated;
   useEffect(() => {
-    if (enabled) retryLoad();
-  }, [enabled, savedAt, retryLoad]);
+    if (applies) retryLoad();
+  }, [applies, savedAt, retryLoad]);
 
   const edits = useExperimentEdits();
-  const rerun = async () => {
-    if (edits?.dirty) {
-      const refusal = await edits.saveAll();
-      if (refusal) throw new Error(refusal.message);
-    }
-    return refresh();
-  };
+  const saveEditsThen = useSaveEditsThen();
 
   if (!applies) return null;
-  if (!calc && !error && (!editable || loading)) return null;
-
-  const hasGoalMetrics = expandMetricGroups(
-    experiment.goalMetrics,
-    metricGroups,
-  ).some((id) => {
-    const metric = getExperimentMetricById(id);
-    return !!metric && quantileMetricType(metric) === "";
-  });
-  const blockedReason = experiment.isClusterExperiment
-    ? "Power analysis unavailable for cluster experiments"
-    : !experiment.datasource
-      ? "Select a Data Source to estimate how long this needs to run"
-      : !hasGoalMetrics
-        ? "Add goal metrics to estimate how long this needs to run"
-        : null;
+  const editBlockedReason = access?.editBlockedReason ?? null;
+  if (!calc && !error && !loading && editBlockedReason) return null;
 
   const outOfSync = calc ? getOutOfSyncRows(syncStatus, calc, experiment) : [];
   const phase = experiment.phases[experiment.phases.length - 1];
   const resetToExperiment =
-    editable && phase && outOfSync.some((r) => r.resolve === "experiment")
+    !editBlockedReason &&
+    phase &&
+    outOfSync.some((r) => r.resolve === "experiment")
       ? () =>
           update({
             variationWeights: phase.variationWeights,
             coverage: phase.coverage,
           })
       : null;
-  const attached = calc?.attachedTargetMDEs;
-  const attachedMDEs =
-    !!calc &&
-    (
-      experiment.decisionFrameworkSettings?.decisionFrameworkMetricOverrides ??
-      []
-    ).some(
-      (o) =>
-        o.targetMDE !== undefined &&
-        (attached ? o.id in attached : o.id in calc.metrics),
-    );
+  const attached = calc?.attachedTargetMDEs ?? {};
+  const attachedMDEs = (
+    experiment.decisionFrameworkSettings?.decisionFrameworkMetricOverrides ?? []
+  ).some((o) => o.targetMDE !== undefined && o.id in attached);
 
-  const days = getDaysToPower(results);
   return {
     experiment,
-    editable,
     hasFeature,
     mutateExperiment: mutate,
+    loading,
     calc,
     loadError: error ? error.message || "Unknown error" : null,
     retryLoad,
-    days,
+    days: getDaysToPower(results),
     resultError:
       calc?.status === "success" && results?.type === "error"
         ? results.description
@@ -145,9 +117,11 @@ export default function usePowerAnalysisEntry({
     running: calc?.status === "running",
     outOfSync,
     attachedMDEs,
-    blockedReason,
+    editBlockedReason,
+    calculateBlockedReason: access?.calculateBlockedReason ?? null,
+    queriesBlockedReason: access?.queriesBlockedReason ?? null,
     unsavedCount: edits?.staged.length ?? 0,
-    refresh: rerun,
+    refresh: () => saveEditsThen(refresh),
     remove,
     detach,
     resetToExperiment,
