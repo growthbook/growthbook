@@ -7,6 +7,7 @@ import {
   parseDraft,
   RailDraft,
   toDraft,
+  toPercentInput,
   WhatIfBody,
 } from "./powerFlowUtils";
 
@@ -43,13 +44,27 @@ export default function useRailDraft(
       .then(() => {
         if (effectSizesChanged) setEffectSizeEdited(true);
       })
-      .catch((e) => onError(e.message));
+      .catch((e) => {
+        setSent((current) => (current === body ? null : current));
+        onError(e.message);
+      });
+  };
+
+  const resetTo = (coverage: number, variationWeights: number[]) => {
+    const next = {
+      ...draft,
+      coverage: toPercentInput(coverage),
+      weights: variationWeights.map(toPercentInput),
+    };
+    setDraft(next);
+    commit(next);
   };
 
   return {
     draft,
     setDraft,
     commit,
+    resetTo,
     invalidEffectSizes: parsed.invalidEffectSizes,
     coverageError: parsed.coverageError,
     weightsError: parsed.weightsError,
