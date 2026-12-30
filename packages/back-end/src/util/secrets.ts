@@ -243,6 +243,15 @@ export const SLACK_CLIENT_SECRET = process.env.SLACK_CLIENT_SECRET || "";
 // users never see this, and nothing is sent unless it's configured.
 export const NPS_SLACK_WEBHOOK = process.env.NPS_SLACK_WEBHOOK || "";
 
+// Cloud-only: a machine-to-machine Auth0 application used to re-send
+// verification emails. The domain is the tenant's own (not a custom domain).
+export const AUTH0_MANAGEMENT_DOMAIN =
+  process.env.AUTH0_MANAGEMENT_DOMAIN || "";
+export const AUTH0_MANAGEMENT_CLIENT_ID =
+  process.env.AUTH0_MANAGEMENT_CLIENT_ID || "";
+export const AUTH0_MANAGEMENT_CLIENT_SECRET =
+  process.env.AUTH0_MANAGEMENT_CLIENT_SECRET || "";
+
 const testConn = process.env.POSTGRES_TEST_CONN;
 export const POSTGRES_TEST_CONN = testConn ? JSON.parse(testConn) : {};
 

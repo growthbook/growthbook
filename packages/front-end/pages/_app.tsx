@@ -14,6 +14,7 @@ import { Inter } from "next/font/google";
 import { Container } from "@radix-ui/themes";
 import { OrganizationMessagesContainer } from "@/components/OrganizationMessages/OrganizationMessages";
 import { OrgSuspendedBannerContainer } from "@/components/OrgSuspendedBanner/OrgSuspendedBanner";
+import { VerifyEmailBannerContainer } from "@/components/VerifyEmailBanner/VerifyEmailBanner";
 import { DemoDataSourceGlobalBannerContainer } from "@/components/DemoDataSourceGlobalBanner/DemoDataSourceGlobalBanner";
 import { BillingAddressBannerContainer } from "@/components/BillingAddressBanner/BillingAddressBanner";
 import NPSSurvey from "@/components/NPSSurvey/NPSSurvey";
@@ -264,6 +265,7 @@ function App({
                                             })}
                                           >
                                             <OrgSuspendedBannerContainer />
+                                            <VerifyEmailBannerContainer />
                                             <OrganizationMessagesContainer />
                                             <BillingAddressBannerContainer />
                                             <DemoDataSourceGlobalBannerContainer />

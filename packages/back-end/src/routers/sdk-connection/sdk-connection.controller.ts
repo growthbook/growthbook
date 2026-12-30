@@ -28,6 +28,7 @@ import {
   sdkConnectionDraftSettingsAfterSave,
   sdkConnectionSettingsEqual,
 } from "shared/enterprise";
+import { isEmailVerificationRequired } from "back-end/src/middleware/requireVerifiedEmail";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { ApiErrorResponse } from "back-end/types/api";
 import { getContextFromReq } from "back-end/src/services/organizations";
@@ -47,6 +48,7 @@ import { withReadablePayloadBreakdowns } from "back-end/src/services/sdkPayloadS
 import {
   BadRequestError,
   ChangesConflictError,
+  ForbiddenError,
   NotFoundError,
 } from "back-end/src/util/errors";
 import {
@@ -318,6 +320,14 @@ export const putSDKConnection = async (
   // Headers the client was never shown stay as they are in the state it edited.
   const incomingWebhooks =
     sentWebhooks && restoreWebhookHeaders(webhookBase, sentWebhooks);
+  // Same guard as the dedicated create route; edits and removals stay open.
+  const knownWebhookIds = new Set(webhookBase.map((wh) => wh.id));
+  if (
+    incomingWebhooks?.some((wh) => !knownWebhookIds.has(wh.id)) &&
+    isEmailVerificationRequired(req)
+  ) {
+    throw new ForbiddenError("Verify your email address to continue.");
+  }
   // The webhooks the caller's list was built from. One added or removed
   // since would be undone by it, so the save is refused.
   const expectedWebhookIds = isPlainObject(expected)
