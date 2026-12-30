@@ -1,9 +1,16 @@
-from dataclasses import asdict
+from dataclasses import is_dataclass
 import json
 import time
 import sys
 import traceback
 from gbstats.gbstats import process_multiple_experiment_results
+
+
+def encode_result(value):
+    if is_dataclass(value):
+        return vars(value)
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
+
 
 for line in sys.stdin:
     start = time.time()
@@ -39,12 +46,16 @@ for line in sys.stdin:
 
     # Process experiment results
     try:
-        results = [asdict(analysis) for analysis in process_multiple_experiment_results(data)]
-        sys.stdout.write(json.dumps({
-            'id': id,
-            'results': results,
-            'time': time.time() - start
-        }, allow_nan=True) + "\n")
+        results = process_multiple_experiment_results(data)
+        sys.stdout.write(
+            json.dumps(
+                {"id": id, "results": results, "time": time.time() - start},
+                default=encode_result,
+                separators=(",", ":"),
+                allow_nan=True,
+            )
+            + "\n"
+        )
         sys.stdout.flush()
     except Exception as e:
         sys.stdout.write(json.dumps({

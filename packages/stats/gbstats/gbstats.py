@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from functools import cached_property
 import dataclasses
 import re
 import traceback
@@ -865,49 +866,95 @@ def base_statistic_from_metric_row(
         raise ValueError("Unexpectedly metric_type was None")
 
 
-# Run a specific analysis given data and configuration settings
+# Reduction mutates frames, so only cache rows and sums after it completes.
+@dataclass
+class _ReducedFrame(DimensionMetricData):
+    _totals: Dict[str, Any] = dataclasses.field(default_factory=dict, init=False)
+
+    @cached_property
+    def _strata(self) -> List[MetricRow]:
+        return list(super().iter_rows())
+
+    def iter_rows(self) -> Iterator[MetricRow]:
+        return iter(self._strata)
+
+    def total(self, column: str) -> Any:
+        if column not in self._totals:
+            self._totals[column] = super().total(column)
+        return self._totals[column]
+
+
+@dataclass(frozen=True)
+class _DimensionSettings:
+    variations: Tuple[Tuple[str, int], ...]
+    names: Tuple[str, ...]
+    dimension: str
+    max_dimensions: int
+    post_stratify: bool
+
+
+def _prepare_dimensions(
+    rows: pd.DataFrame,
+    metric: MetricSettingsForStatsEngine,
+    settings: _DimensionSettings,
+) -> List[DimensionMetricData]:
+    metric_data = get_metric_dfs(
+        rows=rows,
+        var_id_map=dict(settings.variations),
+        var_names=list(settings.names),
+        dimension=settings.dimension,
+        post_stratify=settings.post_stratify,
+        use_single_row=not metric.compute_uncapped_metric,
+    )
+    # Quantiles and fixed CUPED coefficients cannot be summed into "(other)".
+    keep_other = metric.statistic_type not in (
+        "quantile_event",
+        "quantile_unit",
+    ) and not (metric.keep_theta and metric.statistic_type == "mean_ra")
+    dimensions = reduce_dimensionality(
+        metric_data=metric_data,
+        num_variations=len(settings.names),
+        max=settings.max_dimensions,
+        keep_other=keep_other,
+        combine_strata=not settings.post_stratify,
+    )
+    return [
+        (
+            _ReducedFrame(d.dimension, d.total_units, d.total_sub_units, d.rows)
+            if isinstance(d.rows, pd.DataFrame)
+            else d
+        )
+        for d in dimensions
+    ]
+
+
 def process_analysis(
     rows: pd.DataFrame,
     var_id_map: VarIdMap,
     metric: MetricSettingsForStatsEngine,
     analysis: AnalysisSettingsForStatsEngine,
+    prepared: Optional[Dict[_DimensionSettings, List[DimensionMetricData]]] = None,
 ) -> List[DimensionResponse]:
-    var_names = analysis.var_names
-    max_dimensions = analysis.max_dimensions
-    metric_data = get_metric_dfs(
-        rows=rows,
-        var_id_map=var_id_map,
-        var_names=var_names,
+    settings = _DimensionSettings(
+        variations=tuple(var_id_map.items()),
+        names=tuple(analysis.var_names),
         dimension=analysis.dimension,
+        max_dimensions=analysis.max_dimensions,
         post_stratify=analysis.post_stratification_enabled,
-        use_single_row=not metric.compute_uncapped_metric,
     )
-    # inputs for reduce_dimensionality method
-    # Limit to the top X dimensions with the most users
-    # not possible to just re-sum for quantile metrics,
-    # so we throw away "other" dimension
-    keep_other = True
-    if metric.statistic_type in ["quantile_event", "quantile_unit"]:
-        keep_other = False
-    if metric.keep_theta and metric.statistic_type == "mean_ra":
-        keep_other = False
-
-    num_variations = len(var_names)
-    reduced_metric_data = reduce_dimensionality(
-        metric_data=metric_data,
-        num_variations=num_variations,
-        max=max_dimensions,
-        keep_other=keep_other,
-        combine_strata=not analysis.post_stratification_enabled,
-    )
-
-    result = create_core_and_supplemental_results(
-        reduced_metric_data=reduced_metric_data,
-        num_variations=num_variations,
+    dimensions = prepared.get(settings) if prepared is not None else None
+    if dimensions is None:
+        dimensions = _prepare_dimensions(rows, metric, settings)
+        if prepared is not None:
+            # Only retain the last grouping for consecutive analyses of this metric.
+            prepared.clear()
+            prepared[settings] = dimensions
+    return create_core_and_supplemental_results(
+        reduced_metric_data=dimensions,
+        num_variations=len(settings.names),
         metric=metric,
         analysis=analysis,
     )
-    return result
 
 
 def replace_with_uncapped(df: pd.DataFrame) -> pd.DataFrame:
@@ -1153,6 +1200,7 @@ def process_single_metric(
     unknown_var_ids = detect_unknown_variations(rows=pdrows, var_ids=all_var_ids)
 
     analysis_results: List[ExperimentMetricAnalysisResult] = []
+    prepared: Dict[_DimensionSettings, List[DimensionMetricData]] = {}
     for a in analyses:
         # skip pre-computed dimension reaggregation for quantile metrics
         attempted_quantile_dimension_reaggregation = a.dimension.startswith(
@@ -1194,6 +1242,7 @@ def process_single_metric(
                 var_id_map=get_var_id_map(a.var_ids),
                 metric=metric,
                 analysis=a,
+                prepared=prepared,
             )
             analysis_results.append(
                 ExperimentMetricAnalysisResult(

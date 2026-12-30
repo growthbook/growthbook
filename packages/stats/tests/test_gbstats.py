@@ -392,6 +392,38 @@ BANDIT_ANALYSIS = BanditSettingsForStatsEngine(
 
 
 class TestProcessSingleMetricAnalysisIsolation(TestCase):
+    def test_reuse_preserves_each_analysis_grouping_and_estimate(self):
+        base = dataclasses.replace(DEFAULT_ANALYSIS, var_ids=["zero", "one"])
+        country = dataclasses.replace(base, dimension="exp:country")
+        analyses = [
+            base,
+            dataclasses.replace(base, difference_type="absolute"),
+            dataclasses.replace(base, max_dimensions=1),
+            base,
+            dataclasses.replace(base, var_ids=["one", "zero"], baseline_index=1),
+            base,
+            country,
+            dataclasses.replace(country, post_stratification_enabled=True),
+        ]
+        rows = [
+            {**row, "dim_exp_country": "US", "dim_exp_device": row["dimension"]}
+            for row in QUERY_OUTPUT
+        ]
+        separate = [
+            process_single_metric(rows, COUNT_METRIC, [a]).analyses[0] for a in analyses
+        ]
+        with patch.object(
+            pd.DataFrame,
+            "itertuples",
+            autospec=True,
+            side_effect=pd.DataFrame.itertuples,
+        ) as scans:
+            together = process_single_metric(rows, COUNT_METRIC, analyses)
+
+        self.assertTrue(all(a.error is None for a in together.analyses))
+        self.assertEqual(together.analyses, separate)
+        self.assertLess(scans.call_count, len(analyses))
+
     def test_one_analysis_failure_does_not_discard_the_others(self):
         good_analysis = dataclasses.replace(DEFAULT_ANALYSIS, dimension="All")
         bad_analysis = dataclasses.replace(DEFAULT_ANALYSIS, dimension="country")

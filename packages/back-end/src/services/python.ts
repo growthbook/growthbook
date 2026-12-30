@@ -12,7 +12,7 @@ import { parseEnvInt, stringToBoolean } from "shared/util";
 import JSON5 from "json5";
 import { MultipleExperimentMetricAnalysis } from "shared/types/stats";
 import type { ExperimentDataForStatsEngine } from "shared/types/stats";
-import { logger } from "back-end/src/util/logger";
+import { httpLogger, logger } from "back-end/src/util/logger";
 import { ENVIRONMENT, IS_CLOUD } from "back-end/src/util/secrets";
 import { metrics } from "back-end/src/util/metrics";
 
@@ -183,7 +183,7 @@ class PythonStatsServer<Input, Output> {
     return new Promise<Output>((resolve, reject) => {
       const id = randomUUID();
       const start = Date.now();
-      const cpus = os.cpus();
+      const cpus = httpLogger.logger.isLevelEnabled("debug") ? os.cpus() : null;
 
       // Timeout if the server doesn't respond within the defined timeout
       const timer = setTimeout(() => {
@@ -198,19 +198,21 @@ class PythonStatsServer<Input, Output> {
       this.promises.set(id, {
         timer,
         resolve: ({ results, time }) => {
-          logger.debug(
-            `Python stats server (pid: ${this.pid}) Python time: ${time}`,
-          );
-          logger.debug(
-            `Python stats server (pid: ${this.pid}) Typescript time: ${
-              (Date.now() - start) / 1000
-            }`,
-          );
-          logger.debug(
-            `Python stats server (pid: ${
-              this.pid
-            }) Average CPU: ${JSON.stringify(getAvgCPU(cpus, os.cpus()))}`,
-          );
+          if (cpus) {
+            logger.debug(
+              `Python stats server (pid: ${this.pid}) Python time: ${time}`,
+            );
+            logger.debug(
+              `Python stats server (pid: ${this.pid}) Typescript time: ${
+                (Date.now() - start) / 1000
+              }`,
+            );
+            logger.debug(
+              `Python stats server (pid: ${
+                this.pid
+              }) Average CPU: ${JSON.stringify(getAvgCPU(cpus, os.cpus()))}`,
+            );
+          }
           clearTimeout(timer);
 
           metrics.getCounter("python.stats_calls_resolved").increment();

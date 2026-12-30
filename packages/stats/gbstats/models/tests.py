@@ -223,15 +223,13 @@ def sum_stats(
         List[Tuple[SummableStatistic, SummableStatistic]],
     ]
 ) -> Tuple[TestStatistic, TestStatistic]:
+    if len(stats) == 1:
+        return stats[0]
     stats_a, stats_b = zip(*stats)
     summable_check_a = all(isinstance(stat_a, SummableStatistic) for stat_a in stats_a)
     summable_check_b = all(isinstance(stat_b, SummableStatistic) for stat_b in stats_b)
-    non_summable = len(stats_a) > 1 and (not summable_check_a or not summable_check_b)
-    if non_summable:
+    if not summable_check_a or not summable_check_b:
         raise ValueError("Non-summable statistics must be of length one.")
-    stats_a, stats_b = zip(*stats)
-    if len(stats_a) == 1:
-        return stats_a[0], stats_b[0]
     stat_a = reduce(operator.add, stats_a)
     stat_b = reduce(operator.add, stats_b)
     return stat_a, stat_b

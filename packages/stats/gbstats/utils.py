@@ -1,8 +1,10 @@
 import importlib.metadata
+from math import isfinite
 from typing import List, Optional, Tuple
 
 import packaging.version
 import numpy as np
+from scipy.special import chdtrc, ndtri
 from scipy.stats import truncnorm
 from scipy.stats.distributions import chi2  # type: ignore
 from scipy.stats import norm  # type: ignore
@@ -81,12 +83,20 @@ def check_srm(users: List[int], weights: List[float]) -> float:
         e = weights[i] / total_weight * total_observed
         x = x + ((o - e) ** 2) / e
 
-    return chi2.sf(x, len(users) - 1)  # type: ignore
+    dof = len(users) - 1
+    if dof > 0 and 0 <= x < np.inf:
+        return chdtrc(dof, x)
+    return chi2.sf(x, dof)  # type: ignore
 
 
 def gaussian_credible_interval(
     mean_diff: float, std_diff: float, alpha: float
 ) -> Tuple[float, float]:
+    if isfinite(mean_diff) and 0 < std_diff < np.inf and 0 < alpha < 1:
+        return (
+            ndtri(alpha / 2) * std_diff + mean_diff,
+            ndtri(1 - alpha / 2) * std_diff + mean_diff,
+        )
     ci = norm.ppf([alpha / 2, 1 - alpha / 2], mean_diff, std_diff)
     return (ci[0], ci[1])
 
