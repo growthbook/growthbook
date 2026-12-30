@@ -77,6 +77,11 @@ export const parseFeatureResult = (
         debugLog.push(
           `Skipped rule because the user is not included in rollout`,
         );
+      } else if (
+        reason === "Skip invalid rule" &&
+        log[1]?.rule?.parentConditions?.some((p: { gate?: boolean }) => p.gate)
+      ) {
+        debugLog.push(`Prerequisite passed`);
       } else if (reason === "Feature blocked by prerequisite") {
         debugLog.push(`Blocked because a prerequisite did not pass`);
       } else if (reason === "Skip rule because prerequisite evaluation fails") {
