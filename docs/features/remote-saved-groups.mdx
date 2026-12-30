@@ -47,6 +47,12 @@ Each upload is a complete list of IDs, not a list of changes. Every upload creat
 Self-hosted GrowthBook needs `UPLOAD_METHOD` set to `s3` or `google-cloud` to upload IDs. Local file storage isn't supported, because files can be very large. To allow larger files, set `REMOTE_SAVED_GROUP_MAX_UPLOAD_MB`, up to `5120` (5 GB).
 </Tip>
 
+### Importing from a Population
+
+Instead of uploading a CSV, you can fill a group with the members of a saved [Population](/app/populations). On the group's page, click **Add version → Import from Population**, then choose the Population, identifier type, and date range. GrowthBook queries your warehouse and adds the members as a new version of the group.
+
+The **Add version** menu appears once you can see at least one saved Population. See [Importing Members into a Remote Group](/app/populations#importing-members-into-a-remote-group) for requirements and limits.
+
 ### Choosing the Version a Group Uses
 
 Uploading a file doesn't change what the group targets. The version a group uses is part of the Saved Group, so changing it goes through a draft, like any other Saved Group change, and is reviewed and published the same way. See [Publishing & Approval Flows](/features/publishing-and-approval-flows#saved-groups).

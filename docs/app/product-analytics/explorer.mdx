@@ -109,12 +109,20 @@ Columns already used by another dimension are filtered out of the column dropdow
 
 ### Show As
 
-For metrics that have a denominator (such as ratio or proportion metrics), the **Show As** section appears under Group By and lets you choose how the value is rendered:
+When a metric can be shown more than one way, its card has a **Show as** menu:
 
-- **Event Totals** — Render the raw numerator (e.g., total purchases).
-- **Per Unit** — Divide numerator by denominator (e.g., purchases per active user). The label changes to match the unit (e.g., "Per anonymous_id").
+- **Total** — The number of units with at least one event (e.g., purchasing users). Available for proportion metrics when the chart has a population.
+- **Event totals** — The sum of every unit's value (e.g., total revenue). Available for mean metrics.
+- **Per unit** — The average per unit with at least one event (e.g., revenue per purchasing user). The label changes to match the identifier type (e.g., "Per anonymous_id"). Available for mean metrics when the chart has no population.
+- **% of Population** and **Per Population member** — Available when the chart has a [population](#population). Proportion metrics use the first and mean metrics use the second.
 
-Ratio metrics that are defined as numerator/denominator always render as a ratio regardless of this setting.
+Metrics with only one way to render, such as ratio metrics, don't show the menu.
+
+### Population
+
+In the Metric Explorer, choose a **Population** below your metrics to limit the chart to a group of users. This can be a saved Population, such as mobile shoppers or repeat buyers, or [everyone in an experiment](/app/populations#analyzing-users-in-an-experiment). Proportion metrics then show the share of members who converted, and mean metrics show the average per member.
+
+Populations work with proportion and mean metrics, and charts that use one can only be grouped by date. See [Using a Population in the Explorer](/app/populations#using-a-population-in-the-explorer).
 
 ### Chart Type
 
