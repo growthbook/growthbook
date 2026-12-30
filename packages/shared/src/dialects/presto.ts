@@ -33,7 +33,8 @@ export const prestoDialect: SqlDialect = {
   // string is a type error against a timestamp on Trino/Presto.
   exactTimestampLiteral: (quoted: string) => `TIMESTAMP ${quoted}`,
   dateDiff: (startCol: string, endCol: string) =>
-    `date_diff('day', ${startCol}, ${endCol})`,
+    // On timestamps date_diff counts elapsed 24-hour periods, not calendar days
+    `date_diff('day', ${prestoDialect.castToDate(startCol)}, ${prestoDialect.castToDate(endCol)})`,
   castToFloat: (col: string) => `CAST(${col} AS DOUBLE)`,
   jsonExtract: (jsonCol: string, path: string, isNumeric: boolean) => {
     const raw = `json_extract_scalar(${jsonCol}, '${prestoDialect.escapeStringLiteral(quoteJsonPath(path, "bracket"))}')`;
