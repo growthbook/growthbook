@@ -700,12 +700,18 @@ function CardValue({
 }) {
   if (!status) return <Text color="text-low">…</Text>;
   if (status.reason.kind === "disabled") return null;
+  const isBoolean = valueType === "boolean";
+  // Beside its share, a cut-short value reads as what everyone gets.
+  const value: EnvironmentValue =
+    status.outsideHoldout.kind === "partial" && !isBoolean
+      ? { kind: "varies" }
+      : status.outsideHoldout;
   return (
     <span className={styles.served}>
-      {valueType === "boolean" ? null : (
-        <BooleanDot fill={servedDot(status, valueType)} />
+      {isBoolean ? null : (
+        <BooleanDot fill={servedDot(status, valueType, value)} />
       )}
-      <ValueText value={status.value} valueType={valueType} brief />
+      <ValueText value={value} valueType={valueType} brief />
     </span>
   );
 }

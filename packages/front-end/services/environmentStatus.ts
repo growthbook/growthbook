@@ -98,6 +98,8 @@ export type StepStatus =
 
 export type EnvironmentStatus = {
   value: EnvironmentValue;
+  // What everyone but the holdout's control group is served.
+  outsideHoldout: EnvironmentValue;
   reason: EnvironmentReason;
   environment: "on" | "off";
   prerequisites: StepStatus;
@@ -491,6 +493,7 @@ export function getEnvironmentStatus({
   if (!enabled || archived) {
     return {
       value: { kind: "value", value: null },
+      outsideHoldout: { kind: "value", value: null },
       reason: { kind: enabled ? "archived" : "disabled" },
       environment: "off",
       prerequisites: prerequisites.length ? "skipped" : "none",
@@ -519,6 +522,7 @@ export function getEnvironmentStatus({
           : { kind: "partial", value: served, percent: traffic.participation };
     return {
       value,
+      outsideHoldout: { kind: "value", value: null },
       reason: {
         kind: "prerequisite",
         result: blocking.some((p) => p.result === "cycle") ? "cycle" : "unmet",
@@ -675,6 +679,9 @@ export function getEnvironmentStatus({
 
   return {
     value: varying ? { kind: "varies" } : value,
+    outsideHoldout: varying
+      ? { kind: "varies" }
+      : walk(steps.filter((step) => step.kind !== "holdout")).value,
     reason: (() => {
       const rules = reasons.filter((step) => step.kind === "rule");
       // What makes the value vary; a rule serving one value to all the
@@ -723,8 +730,7 @@ export function displayValue(
   valueType: FeatureValueType,
 ): string | null {
   if (value === null) return "null";
-  // Quoted only when it would otherwise look like nothing at all.
-  if (valueType === "string") return value.trim() ? value : `"${value}"`;
+  if (valueType === "string") return JSON.stringify(value);
   if (valueType !== "json") return value;
   try {
     const parsed: unknown = JSON.parse(value);
@@ -743,8 +749,8 @@ export function displayValue(
 export function servedDot(
   status: EnvironmentStatus,
   valueType: FeatureValueType,
+  value: EnvironmentValue = status.value,
 ): "on" | "split" | "empty" {
-  const { value } = status;
   // A JSON null serves nothing too.
   if (value.kind === "value") {
     return value.value === null ||

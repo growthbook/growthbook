@@ -416,6 +416,34 @@ describe("getEnvironmentStatus", () => {
     expect(result).toMatchObject({ holdout: "applies", rules: "applies" });
   });
 
+  it.each([
+    ["the default", [], {}, { kind: "value", value: "ON" }],
+    [
+      "a rollout",
+      [rollout("beta", 0.3)],
+      {},
+      { kind: "partial", value: "beta", percent: 0.3 },
+    ],
+    [
+      "an unmet prerequisite",
+      [],
+      { prerequisites: [{ id: "parent", result: "unmet" as const }] },
+      { kind: "value", value: null },
+    ],
+  ])("gives what's served outside a holdout by %s", (_, rules, over, value) => {
+    const holdout = holdoutTrafficStep(
+      "OFF",
+      experiment({}, { coverage: 0.2 }),
+    );
+    const result = status([holdout, ...rules.map((r) => ruleTrafficStep(r))], {
+      isBoolean: false,
+      defaultValue: "ON",
+      ...over,
+    });
+    expect(result.outsideHoldout).toEqual(value);
+    expect(result.value).not.toEqual(value);
+  });
+
   it("serves one non-boolean value over the default for its share", () => {
     expect(
       status([ruleTrafficStep(rollout("3.14", 0.5))], {
@@ -761,9 +789,7 @@ describe("ruleProjectReach", () => {
 describe("displayValue", () => {
   it.each([
     [null, "string", "null"],
-    ["hi", "string", "hi"],
-    ["", "string", '""'],
-    [" ", "string", '" "'],
+    ["hi", "string", '"hi"'],
     ["3.5", "number", "3.5"],
     [null, "json", "null"],
     ["null", "json", "null"],
