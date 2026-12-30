@@ -1387,7 +1387,7 @@ export default {
   },
   flutter: {
     name: "Flutter SDK",
-    version: "5.1.1",
+    version: "5.1.2",
     github: "https://github.com/growthbook/growthbook-flutter",
     examples: [],
     packageRepos: [
