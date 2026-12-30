@@ -255,7 +255,7 @@ describe("power calculation routes", () => {
     it("takes permission to edit the experiment", async () => {
       await insertExperiment({ goalMetrics: [METRIC_ID] });
       await expect(createForExperiment("u_viewer")).rejects.toThrow(
-        /permission/i,
+        "You do not have permission to edit this experiment.",
       );
       expect(await storedCalculation()).toBeNull();
     });
