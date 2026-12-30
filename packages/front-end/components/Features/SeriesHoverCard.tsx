@@ -48,6 +48,7 @@ export default function SeriesHoverCard({
           value={json.value}
           type="json"
           highlightPaths={json.changedPaths}
+          showCopyButton={false}
           fullStyle={{ maxHeight: 240, overflowY: "auto", maxWidth: "100%" }}
         />
       )}
