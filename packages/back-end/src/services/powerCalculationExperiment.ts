@@ -6,6 +6,7 @@ import {
 import { PowerSyncExperiment } from "shared/power";
 import {
   findExperimentExposureQuery,
+  hasPendingScheduledStart,
   resolveAnalysisIdentifierType,
 } from "shared/util";
 import { DataSourceInterface } from "shared/types/datasource";
@@ -150,7 +151,13 @@ function getExperimentAccessBlocks(
             ? "This power analysis can no longer be changed because its experiment has started."
             : "A power analysis can only be added before the experiment starts.",
         }
-      : null;
+      : hasPendingScheduledStart(experiment)
+        ? {
+            kind: "unavailable",
+            message:
+              "This experiment is scheduled to start. Cancel the scheduled start to change its power analysis.",
+          }
+        : null;
 
   const unavailable = (message: string): Block => ({
     kind: "unavailable",
