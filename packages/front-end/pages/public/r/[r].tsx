@@ -64,7 +64,7 @@ export default function ReportPage(props: ReportPageProps) {
     (!!userId && report?.organization === userOrganization.id) ||
     hasSuperAdminPermission(superAdmin, "impersonate");
 
-  const ssrPolyfills = useSSRPolyfills(ssrData);
+  const ssrPolyfills = useSSRPolyfills(ssrData, report?.organization);
 
   const dimensionName = getDimensionDisplayName(
     snapshot?.dimension || "",

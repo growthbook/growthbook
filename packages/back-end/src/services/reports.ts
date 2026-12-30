@@ -867,10 +867,20 @@ export async function generateExperimentReportSSRData({
   const slicedColumns = uniq(
     factMetrics.flatMap((m) => m.metricAutoSlices ?? []),
   );
+  // Compound metrics list their components by fact table name.
+  const namedFactTableIds = uniq(
+    factMetrics.flatMap(
+      (m) => m.compoundSettings?.components.map((c) => c.factTableId) ?? [],
+    ),
+  );
   const factTableMap = factTables.reduce(
     (map, factTable) =>
       Object.assign(map, {
-        [factTable.id]: toPublicFactTable(factTable, slicedColumns),
+        [factTable.id]: toPublicFactTable(
+          factTable,
+          slicedColumns,
+          namedFactTableIds,
+        ),
       }),
     {},
   );

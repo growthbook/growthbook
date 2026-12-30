@@ -23,6 +23,7 @@ import {
 } from "@/services/experiments";
 import { useSnapshot } from "@/components/Experiment/SnapshotProvider";
 import { useAuth } from "@/services/auth";
+import { SSRPolyfills } from "@/hooks/useSSRPolyfills";
 import Link from "@/ui/Link";
 import Callout from "@/ui/Callout";
 import VariationStatsTable from "@/ui/VariationStatsTable";
@@ -61,6 +62,7 @@ interface MetricDrilldownOverviewProps {
   valueColumnWidth?: number;
   labelMaxWidth?: number;
   oneSided?: boolean;
+  ssrPolyfills?: SSRPolyfills;
 }
 
 function MetricDrilldownOverview({
@@ -92,6 +94,7 @@ function MetricDrilldownOverview({
   valueColumnWidth,
   labelMaxWidth,
   oneSided = false,
+  ssrPolyfills,
 }: MetricDrilldownOverviewProps) {
   const [statsExpanded, setStatsExpanded] = useState(false);
   const { isAuthenticated } = useAuth();
@@ -217,6 +220,7 @@ function MetricDrilldownOverview({
           // to the current snapshot in place — need `inPlace: true` so the
           // heavy fetch refreshes (id-keyed auto-upgrade won't fire here).
           mutate={() => mutate({ inPlace: true })}
+          ssrPolyfills={ssrPolyfills}
         />
       </Box>
 
@@ -245,6 +249,7 @@ function MetricDrilldownOverview({
               rows={statsTableRows}
               unitsLabel={clusterUnitsLabel}
               subUnitsLabel={subUnitsLabel}
+              ssrPolyfills={ssrPolyfills}
             />
           </Box>
         )}

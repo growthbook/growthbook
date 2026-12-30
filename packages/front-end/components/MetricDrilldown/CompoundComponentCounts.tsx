@@ -9,6 +9,7 @@ import {
 } from "shared/types/report";
 import { SnapshotMetric } from "shared/types/experiment-snapshot";
 import { useDefinitions } from "@/services/DefinitionsContext";
+import { SSRPolyfills } from "@/hooks/useSSRPolyfills";
 import { formatNumber, formatPercent } from "@/services/metrics";
 import { getRowFilterDescription } from "@/components/FactTables/rowFilterUtils";
 import Badge from "@/ui/Badge";
@@ -65,12 +66,15 @@ export default function CompoundComponentCounts({
   metric,
   results,
   variations,
+  ssrPolyfills,
 }: {
   metric: ExperimentMetricDefinition;
   results?: ExperimentReportResultDimension;
   variations: ExperimentReportVariation[];
+  ssrPolyfills?: SSRPolyfills;
 }) {
-  const { getFactTableById } = useDefinitions();
+  const { getFactTableById: _getFactTableById } = useDefinitions();
+  const getFactTableById = ssrPolyfills?.getFactTableById || _getFactTableById;
   if (!isFactCompoundMetric(metric)) return null;
 
   return (

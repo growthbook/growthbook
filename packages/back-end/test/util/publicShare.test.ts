@@ -93,12 +93,16 @@ describe("public share projections", () => {
         { column: "plan", datatype: "string", autoSlices: [SECRET] },
       ],
     } as unknown as FactTableInterface;
-    const result = toPublicFactTable(factTable, ["country"]);
+    const result = toPublicFactTable(factTable, ["country"], []);
     expect(leaks(result)).toBe(false);
     expect(result.columns).toEqual([
       { column: "country", datatype: "string", autoSlices: ["US"] },
       { column: "plan", datatype: "string" },
     ]);
+
+    const named = { ...factTable, name: "Orders" };
+    expect(toPublicFactTable(named, [], [factTable.id]).name).toBe("Orders");
+    expect(toPublicFactTable(named, [], [])).not.toHaveProperty("name");
 
     const dimension = {
       id: "dim_1",

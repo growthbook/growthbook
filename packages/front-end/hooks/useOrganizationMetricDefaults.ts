@@ -124,8 +124,12 @@ export type OrganizationSettingsWithMetricDefaults = Omit<
   };
 };
 
-export const useOrganizationMetricDefaults = (): OrganizationMetricDefaults => {
-  const orgSettings = useOrgSettings();
+export const useOrganizationMetricDefaults = (): OrganizationMetricDefaults =>
+  useMetricDefaultsFromSettings(useOrgSettings());
+
+export const useMetricDefaultsFromSettings = (
+  orgSettings: OrganizationSettings | undefined,
+): OrganizationMetricDefaults => {
   /**
    * @link OrganizationMetricDefaults#metricDefaults
    */

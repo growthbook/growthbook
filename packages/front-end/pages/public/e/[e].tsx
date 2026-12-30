@@ -84,7 +84,7 @@ export default function PublicExperimentPage(props: PublicExperimentPageProps) {
     (!!userId && experiment?.organization === userOrganization.id) ||
     hasSuperAdminPermission(superAdmin, "impersonate");
 
-  const ssrPolyfills = useSSRPolyfills(ssrData);
+  const ssrPolyfills = useSSRPolyfills(ssrData, experiment?.organization);
 
   const [tab, setTab] = useLocalStorage<ExperimentTab>(
     `tabbedPageTab__public__${experiment?.id}`,

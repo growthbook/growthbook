@@ -81,8 +81,7 @@ export default function PublicExperimentResults({
   const _orgSettings = useOrgSettings();
   const pValueCorrection = getAnalysisPValueCorrection(
     analysis,
-    ssrPolyfills?.useOrgSettings?.()?.pValueCorrection ||
-      _orgSettings?.pValueCorrection,
+    (ssrPolyfills?.useOrgSettings() ?? _orgSettings)?.pValueCorrection,
   );
 
   const _confidenceLevels = useConfidenceLevels(experiment.project);

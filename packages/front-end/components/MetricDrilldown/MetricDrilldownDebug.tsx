@@ -19,6 +19,7 @@ import { ExperimentTableRow } from "@/services/experiments";
 import EmptyState from "@/components/EmptyState";
 import ResultsTable from "@/components/Experiment/ResultsTable";
 import { useSnapshot } from "@/components/Experiment/SnapshotProvider";
+import { SSRPolyfills } from "@/hooks/useSSRPolyfills";
 import Heading from "@/ui/Heading";
 import MetricDrilldownAdjustmentSummary from "./MetricDrilldownAdjustmentSummary";
 
@@ -45,6 +46,7 @@ interface MetricDrilldownDebugProps {
   pValueCorrection?: PValueCorrection;
   sequentialTestingEnabled?: boolean;
   experimentStatus?: ExperimentStatus;
+  ssrPolyfills?: SSRPolyfills;
 }
 
 function createRowLabel(description: string) {
@@ -125,6 +127,7 @@ const MetricDrilldownDebug: FC<MetricDrilldownDebugProps> = ({
   pValueCorrection,
   sequentialTestingEnabled,
   experimentStatus,
+  ssrPolyfills,
 }) => {
   const { snapshot, analysis, setAnalysisSettings, mutate } = useSnapshot();
   // Forwarded to BaselineChooserColumnLabel inside the rendered tables,
@@ -335,6 +338,7 @@ const MetricDrilldownDebug: FC<MetricDrilldownDebugProps> = ({
           variationFilter={variationFilter}
           significanceThresholds={significanceThresholds}
           onAdjustmentClick={handleAdjustmentClick}
+          ssrPolyfills={ssrPolyfills}
         />
       </Box>
 
@@ -377,6 +381,7 @@ const MetricDrilldownDebug: FC<MetricDrilldownDebugProps> = ({
             analysis={analysis}
             setAnalysisSettings={setAnalysisSettings}
             mutate={mutateInPlace}
+            ssrPolyfills={ssrPolyfills}
           />
         </Box>
       )}
@@ -420,6 +425,7 @@ const MetricDrilldownDebug: FC<MetricDrilldownDebugProps> = ({
             analysis={analysis}
             setAnalysisSettings={setAnalysisSettings}
             mutate={mutateInPlace}
+            ssrPolyfills={ssrPolyfills}
           />
         </Box>
       )}
@@ -463,6 +469,7 @@ const MetricDrilldownDebug: FC<MetricDrilldownDebugProps> = ({
             analysis={analysis}
             setAnalysisSettings={setAnalysisSettings}
             mutate={mutateInPlace}
+            ssrPolyfills={ssrPolyfills}
           />
         </Box>
       )}
