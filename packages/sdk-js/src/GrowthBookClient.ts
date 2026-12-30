@@ -353,7 +353,8 @@ export class GrowthBookClient<
 
   /**
    * A copy of `userContext` with the user's remote saved groups from
-   * `resolver`, or `userContext` unchanged if the resolver fails.
+   * `resolver`, or `userContext` unchanged if the resolver fails or saved
+   * groups change during the retry.
    * Requires a Saved Group References v2 payload for group metadata. With
    * inline/v1 payloads, resolve membership in the app and set `remoteGroupIds`
    * directly instead of calling this helper.
@@ -392,6 +393,10 @@ export class GrowthBookClient<
           savedGroups,
           resolver,
         );
+        if (this._options.savedGroups !== savedGroups) {
+          this.log("Remote saved groups changed during the retry", {});
+          return userContext;
+        }
       }
       return { ...userContext, remoteGroupIds };
     } catch (error) {
