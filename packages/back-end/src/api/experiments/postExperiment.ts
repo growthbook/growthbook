@@ -440,11 +440,15 @@ export const postExperiment = createApiRequestHandler(postExperimentValidator)(
         undefined,
         payload.statusUpdateSchedule,
       );
-      newExperiment.statusUpdateSchedule = buildSchedule({
-        incoming: payload.statusUpdateSchedule,
-        experiment: newExperiment,
-        armer: req.context.armer,
-      }).statusUpdateSchedule;
+      const { statusUpdateSchedule, nextScheduledStatusUpdate } = buildSchedule(
+        {
+          incoming: payload.statusUpdateSchedule,
+          experiment: newExperiment,
+          armer: req.context.armer,
+        },
+      );
+      newExperiment.statusUpdateSchedule = statusUpdateSchedule;
+      newExperiment.nextScheduledStatusUpdate = nextScheduledStatusUpdate;
     }
 
     await validateChangedPhaseReferences(newExperiment.phases, [], req.context);

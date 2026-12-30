@@ -446,7 +446,7 @@ export const SCHEDULED_END_CONDITION_TYPES = [
 export const scheduledEndMeasurement = z.object({
   phase: z.number().int(),
   collected: z.number().nullable(),
-  dailyExposure: z.number(),
+  dailyExposure: z.number().nullable(),
   // Powered ends: days until every goal metric is powered; null when recent traffic never gets there
   daysToPower: z.number().nullable().optional(),
   targetMDEs: z.record(z.string(), z.number()).optional(),

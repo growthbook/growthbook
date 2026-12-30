@@ -23,13 +23,26 @@ const traffic: ExperimentSnapshotTraffic = {
 };
 
 describe("scheduled end helpers", () => {
-  it("averages exposure over the lookback, zero without traffic", () => {
+  it("averages exposure over a full week once the phase has run one", () => {
     // 220 units over a 7-day window, floored.
-    expect(getDailyExposure(traffic, now)).toEqual(31);
-    expect(getDailyExposure(undefined, now)).toEqual(0);
+    expect(getDailyExposure(traffic, phaseStart, now)).toEqual(31);
+  });
+
+  it("averages over only the days the phase has fully run", () => {
+    // Started on the 7th: the 8th and 9th are its only full days.
     expect(
-      getDailyExposure({ ...traffic, error: "TOO_MANY_ROWS" }, now),
-    ).toEqual(0);
+      getDailyExposure(traffic, new Date("2026-01-07T09:00:00Z"), now),
+    ).toEqual(110);
+  });
+
+  it("is unknown before the phase has run a full day, or without traffic data", () => {
+    expect(
+      getDailyExposure(traffic, new Date("2026-01-09T09:00:00Z"), now),
+    ).toBeNull();
+    expect(getDailyExposure(undefined, phaseStart, now)).toBeNull();
+    expect(
+      getDailyExposure({ ...traffic, error: "TOO_MANY_ROWS" }, phaseStart, now),
+    ).toBeNull();
   });
 
   it("estimates days to target", () => {
@@ -51,7 +64,7 @@ describe("getScheduledEndStatus", () => {
     measurement: {
       phase?: number;
       collected: number | null;
-      dailyExposure: number;
+      dailyExposure: number | null;
     } | null = { collected: 1200, dailyExposure: 100 },
   ) => ({
     phases: [{ dateStarted: phaseStart }],
@@ -159,7 +172,7 @@ describe("getScheduledEndStatus", () => {
     ).toMatchObject({ minRuntimeMet: false, minRuntimeDaysRemaining: null });
   });
 
-  it("leaves the estimate unknown without exposure data or results", () => {
+  it("cannot reach its target when full days of traffic measured nothing", () => {
     expect(
       getScheduledEndStatus(
         experiment(
@@ -168,7 +181,27 @@ describe("getScheduledEndStatus", () => {
         ),
         now,
       ),
-    ).toMatchObject({ estimatedDaysRemaining: null, exceedsMax: false });
+    ).toMatchObject({
+      estimatedDaysRemaining: null,
+      unreachable: true,
+      exceedsMax: true,
+    });
+  });
+
+  it("leaves the estimate unknown without exposure data or results", () => {
+    expect(
+      getScheduledEndStatus(
+        experiment(
+          { stopAt: new Date("2026-01-20T00:00:00Z") },
+          { collected: 10, dailyExposure: null },
+        ),
+        now,
+      ),
+    ).toMatchObject({
+      estimatedDaysRemaining: null,
+      unreachable: false,
+      exceedsMax: false,
+    });
     expect(getScheduledEndStatus(experiment({}, null), now)).toMatchObject({
       collected: null,
       met: false,

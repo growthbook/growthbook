@@ -1891,6 +1891,31 @@ describe("normalizeStatusUpdateScheduleChanges", () => {
       expect(changes.nextScheduledStatusUpdate).toEqual(staged);
     });
 
+    it("starts fresh when a new minimum run time has not passed yet", () => {
+      const staged = { type: "stop" as const, date: metAt, scheduledBy: "u_1" };
+      const changes: Partial<ExperimentInterface> = {
+        statusUpdateSchedule: {
+          minRuntime: { value: 3, unit: "days" },
+          maxRuntime,
+          endCondition: { type: "sample-size", units: 5000 },
+          scheduledStopPlan: { mode: "stop" },
+        },
+      };
+
+      normalizeStatusUpdateScheduleChanges(
+        running({ nextScheduledStatusUpdate: staged }),
+        changes,
+      );
+
+      expect(
+        changes.statusUpdateSchedule?.endConditionMetAt ?? null,
+      ).toBeNull();
+      expect(changes.nextScheduledStatusUpdate).toMatchObject({
+        type: "stop",
+        date: maxDate,
+      });
+    });
+
     it("starts fresh when the target changes, staging the stop date again", () => {
       const changes: Partial<ExperimentInterface> = {
         statusUpdateSchedule: {
@@ -2809,7 +2834,7 @@ describe("getScheduledEndMeasurement", () => {
         [],
         now,
       ),
-    ).toEqual({ phase: 0, collected: null, dailyExposure: 0 });
+    ).toEqual({ phase: 0, collected: null, dailyExposure: null });
   });
 
   it("measures days to power for a powered end, and none once the plan has changed", () => {

@@ -493,7 +493,11 @@ export function buildScheduledEnd({
   }
 
   const endCondition = stampEndConditionArmer(incoming.endCondition, armer);
-  const endConditionMetAt = carryEndConditionMetAt(stored, endCondition);
+  const minRuntimePassed =
+    !minRuntime || resolveScheduleStopAfter(base, minRuntime) <= now;
+  const endConditionMetAt = minRuntimePassed
+    ? carryEndConditionMetAt(stored, endCondition)
+    : null;
   return {
     end: {
       ...(resolved.stopAt ? { stopAt: resolved.stopAt } : {}),

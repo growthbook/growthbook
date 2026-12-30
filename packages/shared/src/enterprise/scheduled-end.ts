@@ -1,3 +1,4 @@
+import { differenceInCalendarDays } from "date-fns";
 import { hoursBetween, resolveScheduleStopAfter } from "shared/dates";
 import {
   ExperimentAnalysisSummary,
@@ -15,13 +16,22 @@ import {
 
 export const SCHEDULED_END_EXPOSURE_DAYS = 7;
 
-export const getDailyExposure = (
+// Averaged over the days the phase has fully run: its first day is partial, and a week it has not had would dilute the rate.
+export function getDailyExposure(
   traffic: ExperimentSnapshotTraffic | undefined,
+  phaseStart: Date | string | null | undefined,
   now: Date,
-): number =>
-  traffic && !traffic.error
-    ? getAverageExposureOverLastNDays(traffic, SCHEDULED_END_EXPOSURE_DAYS, now)
-    : 0;
+): number | null {
+  if (!traffic || traffic.error || !phaseStart) return null;
+  if (!traffic.dimension?.["dim_exposure_date"]) return null;
+  const fullDays = Math.min(
+    SCHEDULED_END_EXPOSURE_DAYS,
+    differenceInCalendarDays(now, new Date(phaseStart)) - 1,
+  );
+  return fullDays < 1
+    ? null
+    : getAverageExposureOverLastNDays(traffic, fullDays, now);
+}
 
 export function estimateDaysToUnits({
   target,
@@ -30,10 +40,10 @@ export function estimateDaysToUnits({
 }: {
   target: number;
   collected: number;
-  dailyExposure: number;
+  dailyExposure: number | null;
 }): number | null {
   if (collected >= target) return 0;
-  if (dailyExposure <= 0) return null;
+  if (dailyExposure === null || dailyExposure <= 0) return null;
   return Math.ceil((target - collected) / dailyExposure);
 }
 
@@ -76,7 +86,6 @@ export type ScheduledEndStatus = {
   // Null until results for the current phase have been measured
   collected: number | null;
   estimatedDaysRemaining: number | null;
-  // Recent traffic will never reach the target power
   unreachable: boolean;
   met: boolean;
   minRuntimeMet: boolean;
@@ -135,6 +144,7 @@ export function getScheduledEndStatus(
         collected,
         dailyExposure: measurement.dailyExposure,
       });
+      unreachable = collected < target && measurement.dailyExposure === 0;
     }
   } else if (
     measurement &&
