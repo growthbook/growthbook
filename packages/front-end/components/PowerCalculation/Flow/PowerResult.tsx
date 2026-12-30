@@ -233,7 +233,7 @@ export default function PowerResult({
                 ? " Attaching does not change traffic or variations; edit the experiment to match, or reset them here."
                 : ""}
               {needsInputs
-                ? " The analysis counts a different unit than the experiment assigns; select Edit inputs to change its identifier type."
+                ? " The analysis counts a different unit than the experiment assigns; select New calculation from the menu to change its identifier type."
                 : ""}
             </Callout>
           ) : null}
