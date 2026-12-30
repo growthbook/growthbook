@@ -1,4 +1,4 @@
-import { loadSDKVersion } from "../util";
+import { loadSDKVersion, trimTrailingSlashes } from "../util";
 import type { Attributes, EventProperties } from "../types/growthbook";
 import type { GrowthBook } from "../GrowthBook";
 import type {
@@ -141,9 +141,10 @@ async function track({
 }) {
   if (!events.length) return;
 
-  const endpoint = `${
-    ingestorHost || "https://us-east-1.gb-ingest.com"
-  }/track?client_key=${clientKey}`;
+  // Trim like apiHost, so "https://host/" doesn't become "https://host//track"
+  const endpoint = `${trimTrailingSlashes(
+    ingestorHost || "https://us-east-1.gb-ingest.com",
+  )}/track?client_key=${clientKey}`;
   const body = JSON.stringify(events);
 
   // sendBeacon is queued by the browser and survives page unload even where
