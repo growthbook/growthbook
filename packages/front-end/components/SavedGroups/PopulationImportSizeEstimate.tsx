@@ -121,7 +121,11 @@ function SizeOfImport({
   return (
     <Flex direction="column" gap="2">
       {estimate.type === "estimated" ? (
-        <EstimatedSize estimate={estimate} memberLimit={memberLimit} />
+        <EstimatedSize
+          estimate={estimate}
+          memberLimit={memberLimit}
+          dateRangeRule={dateRangeRule}
+        />
       ) : standInDateRange ? (
         <SizeInStandInDateRange
           population={population}
@@ -141,9 +145,11 @@ function SizeOfImport({
 function EstimatedSize({
   estimate,
   memberLimit,
+  dateRangeRule,
 }: {
   estimate: Extract<PopulationSizeEstimate, { type: "estimated" }>;
   memberLimit: number;
+  dateRangeRule: ImportDateRangeRule;
 }) {
   return (
     <>
@@ -153,14 +159,25 @@ function EstimatedSize({
       </Text>
       {estimate.members > memberLimit && (
         <Callout status="warning">
-          The selected date range includes about{" "}
-          {formatMembers(estimate.members)}, and an import is limited to{" "}
-          {formatCount(memberLimit)}. Choose a shorter date range to import
-          fewer members.
+          {describeOverLimit(dateRangeRule, estimate.members, memberLimit)}
         </Callout>
       )}
     </>
   );
+}
+
+function describeOverLimit(
+  dateRangeRule: ImportDateRangeRule,
+  members: number,
+  memberLimit: number,
+): string {
+  const overLimit = `includes about ${formatMembers(members)}, more than the ${formatCount(memberLimit)} an import allows, so the import is likely to fail.`;
+  switch (dateRangeRule.type) {
+    case "userChosen":
+      return `The selected date range ${overLimit} Choose a shorter date range to import fewer members.`;
+    case "experimentPhase":
+      return `The experiment's phase ${overLimit}`;
+  }
 }
 
 function SizeNotCalculated({ onCalculate }: { onCalculate: () => void }) {
