@@ -215,9 +215,17 @@ export function snapshotMatchesExperimentWindow(
 
 export function snapshotMatchesExperimentPlan(
   experiment: Parameters<typeof getLatestPhaseVariations>[0] &
-    TargetMDEOverrides & { goalMetrics: string[] },
+    TargetMDEOverrides & {
+      goalMetrics: string[];
+      segment?: string;
+      queryFilter?: string;
+      activationMetric?: string;
+    },
   snapshot: {
     settings: {
+      segment: string;
+      queryFilter: string;
+      activationMetric: string | null;
       goalMetrics: string[];
       variations: { id: string }[];
       metricSettings: {
@@ -231,6 +239,13 @@ export function snapshotMatchesExperimentPlan(
 ): boolean {
   const sameSet = (a: string[], b: string[]) =>
     a.length === b.length && a.every((id) => b.includes(id));
+  if (
+    (experiment.segment || "") !== snapshot.settings.segment ||
+    (experiment.queryFilter || "") !== snapshot.settings.queryFilter ||
+    (experiment.activationMetric || null) !== snapshot.settings.activationMetric
+  ) {
+    return false;
+  }
   const goalMetrics = expandMetricGroups(experiment.goalMetrics, metricGroups);
   if (!sameSet(goalMetrics, snapshot.settings.goalMetrics)) {
     return false;

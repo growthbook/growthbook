@@ -2807,6 +2807,9 @@ describe("getScheduledEndMeasurement", () => {
   const snapshot = {
     settings: {
       startDate: phaseStart,
+      segment: "",
+      queryFilter: "",
+      activationMetric: null,
       goalMetrics: ["m1"],
       variations: [{ id: "0" }, { id: "1" }],
       metricSettings: [],

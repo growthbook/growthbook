@@ -351,6 +351,9 @@ describe("a powered end", () => {
 describe("snapshotMatchesExperimentPlan", () => {
   const snapshot = {
     settings: {
+      segment: "",
+      queryFilter: "",
+      activationMetric: null,
       goalMetrics: ["m1", "m2", "m3"],
       variations: [{ id: "0" }, { id: "1" }],
       metricSettings: [
@@ -390,6 +393,23 @@ describe("snapshotMatchesExperimentPlan", () => {
         metrics,
       ),
     ).toBe(true);
+  });
+
+  it("rejects a snapshot from before the segment, filter or activation metric changed", () => {
+    [
+      { segment: "seg_1" },
+      { queryFilter: "country = 'US'" },
+      { activationMetric: "met_act" },
+    ].forEach((change) => {
+      expect(
+        snapshotMatchesExperimentPlan(
+          { ...experiment, ...change },
+          snapshot,
+          metricGroups,
+          metrics,
+        ),
+      ).toBe(false);
+    });
   });
 
   it("rejects a snapshot measured against an override that has been removed", () => {
