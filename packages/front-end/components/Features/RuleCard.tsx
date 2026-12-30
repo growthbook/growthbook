@@ -17,12 +17,9 @@ import styles from "./RuleCard.module.scss";
 // A header's title or actions row.
 export const ruleHeaderRowClass = styles.headerRow;
 
-// A rule card's ⋮. Always shown: appearing on hover beside the pencil, it would
-// read as what a click on the header opens.
+// Always shown: appearing on hover, it would read as what a header click opens.
 export const ruleRowMenuClass = styles.rowMenu;
 
-// A rule card's pencil, clicked from anywhere in its header. It shows only
-// where a click reaches it, so not over the header's other controls.
 export function RuleEditButton({
   label = "Edit rule",
   onClick,
@@ -46,8 +43,7 @@ export function RuleEditButton({
   );
 }
 
-// The controls after a header's pencil. The space around them isn't part of its
-// click area, so moving between them doesn't flash the pencil.
+// Outside the pencil's click area, so moving between them doesn't flash it.
 export function RuleHeaderControls({
   children,
 }: {

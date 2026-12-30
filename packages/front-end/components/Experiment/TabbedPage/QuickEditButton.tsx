@@ -1,8 +1,7 @@
-import { MouseEvent, ReactNode } from "react";
+import { MouseEvent, ReactNode, useRef } from "react";
 import { Flex, IconButton } from "@radix-ui/themes";
 import clsx from "clsx";
 import { PiPencilSimple } from "react-icons/pi";
-import useMediaQuery from "@/hooks/useMediaQuery";
 import Tooltip from "@/ui/Tooltip";
 import styles from "./QuickEditButton.module.scss";
 
@@ -58,10 +57,6 @@ export function QuickEditRow({
   );
 }
 
-/**
- * A section edited by clicking anywhere in it. Its links and buttons still
- * work, long values scroll, and text can be selected.
- */
 export function QuickEditBlock({
   label,
   onEdit,
@@ -74,15 +69,19 @@ export function QuickEditBlock({
   blockedReason?: string | null;
   children: (editButton: ReactNode) => ReactNode;
 }) {
-  const noHover = useMediaQuery("(hover: none)");
+  const pressedRef = useRef<Element | null>(null);
   const clickable = !blockedReason;
-  const onClick = (e: MouseEvent<HTMLDivElement>) => {
+  const onClick = (e: MouseEvent<HTMLDivElement, PointerEvent>) => {
     const target = e.target as Element;
     // Portaled popovers bubble here too.
     if (!e.currentTarget.contains(target)) return;
-    // Without hover, a tap is also what opens a tooltip.
+    // A drag that ends off the scrollbar still clicks whatever it ends on.
+    if (pressedRef.current?.closest(".rt-ScrollAreaScrollbar")) return;
+    // A tap is also what opens a tooltip.
     const control = target.closest(
-      noHover ? "a, button, [data-state]" : "a, button",
+      e.nativeEvent.pointerType === "mouse"
+        ? "a, button"
+        : "a, button, [data-state]",
     );
     if (control && e.currentTarget.contains(control)) return;
     // Dragging across text selects it.
@@ -92,6 +91,9 @@ export function QuickEditBlock({
   return (
     <div
       className={clsx(styles.revealsEdit, clickable && styles.clickBlock)}
+      onPointerDownCapture={(e) => {
+        pressedRef.current = e.target as Element;
+      }}
       onClick={clickable ? onClick : undefined}
     >
       {children(

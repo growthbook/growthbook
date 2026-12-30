@@ -42,8 +42,7 @@
   }
 }
 
-// Clicked by a handler, not a stretched button, which would cover text to
-// select and values to scroll.
+// Not a stretched button, which would cover text to select and scroll.
 .clickBlock {
   @include hover-highlight(var(--space-2), var(--space-2));
 
