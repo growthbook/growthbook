@@ -13,3 +13,8 @@ export function stripLeadingUtf8ByteOrderMark(text: string): string {
     ? text.slice(UTF8_BYTE_ORDER_MARK.length)
     : text;
 }
+
+// Regular nouns only: "1 event", "2 events"
+export function pluralize(count: number, noun: string): string {
+  return `${count} ${count === 1 ? noun : `${noun}s`}`;
+}

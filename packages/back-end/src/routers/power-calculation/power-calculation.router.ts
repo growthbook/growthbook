@@ -49,7 +49,10 @@ router.put(
 
 router.delete(
   "/power-calculation/:id",
-  validateRequestMiddleware({ params: idParams }),
+  validateRequestMiddleware({
+    params: idParams,
+    query: z.object({ clearTargetMDEs: z.literal("true").optional() }).strict(),
+  }),
   powerCalculationController.deletePowerCalculation,
 );
 

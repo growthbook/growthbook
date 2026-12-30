@@ -1,20 +1,15 @@
 import omit from "lodash/omit";
 import type {
-  FactTablePopulationStep,
-  PopulationInterface,
-} from "shared/validators";
-import type {
   PowerCalculationInterface,
+  PowerCalculationMeasured,
   PowerCalculationMetricValues,
   PowerCalculationOverrides,
   PowerCalculationOverridesInput,
 } from "shared/types/power-calculation";
-import { checkSavedPopulation } from "../enterprise/product-analytics/populations";
-import { hasPopulationSourceType } from "../populations";
 import {
   getInvalidPowerCalculationParams,
   InvalidPowerCalculationParam,
-  MetricParams,
+  PartialMetricParams,
   PowerCalculationParams,
   PowerCalculationResults,
   powerMetricWeeks,
@@ -33,37 +28,46 @@ export type PowerCalculationSettings = Pick<
   | "overrides"
   | "statsEngineSettings"
   | "alpha"
-  | "measured"
   | "datasourceId"
   | "populationDataId"
->;
+> & { measured?: PowerCalculationMeasured };
+
+type PowerCalculationInputs = Omit<
+  PowerCalculationParams,
+  "metrics" | "usersPerWeek"
+> & {
+  usersPerWeek?: number;
+  metrics: Record<string, PartialMetricParams>;
+};
 
 const EPSILON = 1e-9;
 const numbersDiffer = (a: number, b: number) => Math.abs(a - b) > EPSILON;
 
+function everyVariationHasTraffic(variationWeights: number[]) {
+  return variationWeights.every((w) => Number.isFinite(w) && w > 0);
+}
+
+// Power is limited by the smallest arm, so size the test as if every arm were that small.
 export function getEffectiveNumberOfVariations(variationWeights: number[]) {
   const total = variationWeights.reduce((sum, w) => sum + w, 0);
-  const smallest = Math.min(...variationWeights);
-  if (!(total > 0) || !(smallest > 0)) return variationWeights.length;
-  return total / smallest;
+  return total / Math.min(...variationWeights);
 }
 
 export function getEffectivePowerInputs(
   calc: Pick<PowerCalculationSettings, "metrics" | "measured" | "overrides">,
 ): {
-  usersPerWeek: number;
+  usersPerWeek?: number;
   metrics: Record<string, PowerCalculationMetricValues>;
 } {
   const metrics: Record<string, PowerCalculationMetricValues> = {};
   Object.keys(calc.metrics).forEach((id) => {
     metrics[id] = {
-      ...calc.measured?.metrics?.[id],
+      ...calc.measured?.metrics[id],
       ...calc.overrides.metrics?.[id],
     };
   });
   return {
-    usersPerWeek:
-      calc.overrides.usersPerWeek ?? calc.measured?.usersPerWeek ?? 0,
+    usersPerWeek: calc.overrides.usersPerWeek ?? calc.measured?.usersPerWeek,
     metrics,
   };
 }
@@ -78,23 +82,23 @@ const sourceForMath: Record<
   exposureQuery: "experiment",
 };
 
-export function toPowerCalculationParams(
+function toPowerCalculationInputs(
   calc: PowerCalculationSettings,
-): PowerCalculationParams {
+): PowerCalculationInputs {
   const effective = getEffectivePowerInputs(calc);
 
-  const metrics: Record<string, MetricParams> = {};
+  const metrics: Record<string, PartialMetricParams> = {};
   Object.entries(calc.metrics).forEach(([id, m]) => {
     const { type, ...base } = m;
-    const values = effective.metrics[id] ?? {};
+    const values = effective.metrics[id];
     metrics[id] =
       type === "binomial"
-        ? { ...base, type, conversionRate: values.conversionRate ?? 0 }
+        ? { ...base, type, conversionRate: values.conversionRate }
         : {
             ...base,
             type,
-            mean: values.mean ?? 0,
-            standardDeviation: values.standardDeviation ?? 0,
+            mean: values.mean,
+            standardDeviation: values.standardDeviation,
           };
   });
 
@@ -103,7 +107,9 @@ export function toPowerCalculationParams(
     nVariations: getEffectiveNumberOfVariations(calc.variationWeights),
     nWeeks: POWER_CALCULATION_WEEKS,
     alpha: calc.alpha,
-    usersPerWeek: Math.round(effective.usersPerWeek * calc.coverage),
+    ...(effective.usersPerWeek !== undefined
+      ? { usersPerWeek: Math.round(effective.usersPerWeek * calc.coverage) }
+      : {}),
     targetPower: POWER_CALCULATION_TARGET_POWER,
     statsEngineSettings: calc.statsEngineSettings,
     metricValuesData: {
@@ -122,24 +128,48 @@ export function toPowerCalculationParams(
   };
 }
 
+const isComplete = (
+  inputs: PowerCalculationInputs,
+  invalid: InvalidPowerCalculationParam[],
+): inputs is PowerCalculationParams => invalid.length === 0;
+
+export type PowerCalculationInputsCheck =
+  | { ok: true; params: PowerCalculationParams }
+  | { ok: false; description: string };
+
+export function checkPowerCalculationInputs(
+  calc: PowerCalculationSettings,
+): PowerCalculationInputsCheck {
+  if (!Object.keys(calc.metrics).length) {
+    return { ok: false, description: "No metrics to calculate power for." };
+  }
+  if (!everyVariationHasTraffic(calc.variationWeights)) {
+    return {
+      ok: false,
+      description:
+        "Every variation needs traffic to calculate power. Give each variation a share above 0%.",
+    };
+  }
+  const inputs = toPowerCalculationInputs(calc);
+  const invalid = getInvalidPowerCalculationParams(
+    calc.statsEngineSettings.type,
+    inputs,
+  );
+  if (!isComplete(inputs, invalid)) {
+    return {
+      ok: false,
+      description: describeInvalidPowerInputs(calc, invalid),
+    };
+  }
+  return { ok: true, params: inputs };
+}
+
 export function computePowerCalculationResults(
   calc: PowerCalculationSettings,
 ): PowerCalculationResults {
-  if (!Object.keys(calc.metrics).length) {
-    return { type: "error", description: "No metrics to calculate power for." };
-  }
-  const params = toPowerCalculationParams(calc);
-  const invalid = getInvalidPowerCalculationParams(
-    calc.statsEngineSettings.type,
-    params,
-  );
-  if (invalid.length) {
-    return {
-      type: "error",
-      description: describeInvalidPowerInputs(params, invalid),
-    };
-  }
-  return powerMetricWeeks(params);
+  const checked = checkPowerCalculationInputs(calc);
+  if (!checked.ok) return { type: "error", description: checked.description };
+  return powerMetricWeeks(checked.params);
 }
 
 const PRIOR_KEYS: InvalidPowerCalculationParam["key"][] = [
@@ -151,15 +181,19 @@ const PRIOR_KEYS: InvalidPowerCalculationParam["key"][] = [
   "metricPriorLiftStandardDeviation",
 ];
 
-export function describeInvalidPowerInputs(
-  params: PowerCalculationParams,
+function describeInvalidPowerInputs(
+  calc: PowerCalculationSettings,
   invalid: InvalidPowerCalculationParam[],
 ): string {
+  const effective = getEffectivePowerInputs(calc);
+  const measuredByQuery = calc.population.type !== "manual";
   const sentences: string[] = [];
 
   if (invalid.some((i) => !i.metricId && i.key === "usersPerWeek")) {
     sentences.push(
-      "No users were found for this population. Check the population, or set users per week in Edit inputs.",
+      effective.usersPerWeek === undefined
+        ? "Users per week is not set. Set it in Edit inputs."
+        : "No users were found for this population. Check the population, or set users per week in Edit inputs.",
     );
   }
 
@@ -170,16 +204,12 @@ export function describeInvalidPowerInputs(
   });
 
   byMetric.forEach((keys, metricId) => {
-    const metric = params.metrics[metricId];
-    const name = `"${metric?.name || metricId}"`;
+    const name = `"${calc.metrics[metricId]?.name || metricId}"`;
+    const values = effective.metrics[metricId] ?? {};
 
-    const noData =
-      metric?.type === "binomial"
-        ? !metric.conversionRate
-        : !!metric && !metric.mean && !metric.standardDeviation;
-    if (noData) {
+    if (measuredByQuery && !Object.keys(values).length) {
       sentences.push(
-        `${name} has no data for the users in this population. Check that it uses the same data as the population, set its values in Edit inputs, or remove it from the goal metrics.`,
+        `${name} has no data for the users in this population. Run the queries again if it was added since the last run. Otherwise check that it uses the same data as the population, set its values in Edit inputs, or remove it from the goal metrics.`,
       );
       return;
     }
@@ -189,11 +219,19 @@ export function describeInvalidPowerInputs(
       problems.push("expected effect size must be greater than 0");
     }
     if (keys.includes("conversionRate")) {
-      problems.push("conversion rate must be between 0% and 100%");
+      problems.push(
+        values.conversionRate === undefined
+          ? "conversion rate is missing"
+          : "conversion rate must be between 0% and 100%",
+      );
     }
     if (keys.includes("mean")) problems.push("mean is missing");
     if (keys.includes("standardDeviation")) {
-      problems.push("standard deviation must be greater than 0");
+      problems.push(
+        values.standardDeviation === undefined
+          ? "standard deviation is missing"
+          : "standard deviation must be greater than 0",
+      );
     }
     if (keys.some((k) => PRIOR_KEYS.includes(k))) {
       problems.push("prior settings are missing");
@@ -257,9 +295,8 @@ export type PowerSyncExperiment = {
 };
 
 export type PowerSyncStatus = {
-  missingMetricIds: string[];
-  extraMetricIds: string[];
-  stale: boolean;
+  // Goal metrics the last query run has no values for
+  unmeasuredMetricIds: string[];
   variationCountDiffers: boolean;
   weightsDiffer: boolean;
   coverageDiffers: boolean;
@@ -270,18 +307,17 @@ export type PowerSyncStatus = {
 
 export function getPowerSyncStatus(
   calc: Pick<
-    PowerCalculationInterface,
-    "metrics" | "variationWeights" | "coverage" | "population"
+    PowerCalculationSettings,
+    "metrics" | "variationWeights" | "coverage" | "population" | "measured"
   >,
   experiment: PowerSyncExperiment,
 ): PowerSyncStatus {
   const calcIds = Object.keys(calc.metrics);
-  const missingMetricIds = experiment.goalMetricIds.filter(
-    (id) => !calcIds.includes(id),
-  );
-  const extraMetricIds = calcIds.filter(
-    (id) => !experiment.goalMetricIds.includes(id),
-  );
+  const measured = calc.measured;
+  const unmeasuredMetricIds =
+    calc.population.type !== "manual" && measured
+      ? calcIds.filter((id) => !(id in measured.metrics))
+      : [];
 
   const variationCountDiffers =
     calc.variationWeights.length !== experiment.variationWeights.length;
@@ -305,7 +341,7 @@ export function getPowerSyncStatus(
 
   const targetMDEChanges: PowerSyncStatus["targetMDEChanges"] = [];
   calcIds.forEach((metricId) => {
-    if (extraMetricIds.includes(metricId)) return;
+    if (!experiment.goalMetricIds.includes(metricId)) return;
     const current = experiment.targetMDEOverrides.find(
       (o) => o.id === metricId,
     )?.targetMDE;
@@ -320,9 +356,7 @@ export function getPowerSyncStatus(
   });
 
   return {
-    missingMetricIds,
-    extraMetricIds,
-    stale: missingMetricIds.length > 0 || extraMetricIds.length > 0,
+    unmeasuredMetricIds,
     variationCountDiffers,
     weightsDiffer,
     coverageDiffers: numbersDiffer(calc.coverage, experiment.coverage),
@@ -332,92 +366,45 @@ export function getPowerSyncStatus(
   };
 }
 
-export function getAttachedTargetMDEOverrides(
+type TargetMDEOverride = { id: string; targetMDE?: number };
+
+export function getTargetMDEsToAttach(
   calc: Pick<PowerCalculationInterface, "metrics">,
   experiment: Pick<PowerSyncExperiment, "goalMetricIds" | "targetMDEOverrides">,
-): { id: string; targetMDE?: number }[] {
-  const result = experiment.targetMDEOverrides.map((o) => ({ ...o }));
-  Object.entries(calc.metrics).forEach(([id, m]) => {
-    if (!experiment.goalMetricIds.includes(id)) return;
-    const existing = result.find((o) => o.id === id);
-    if (existing) {
-      existing.targetMDE = m.effectSize;
-    } else {
-      result.push({ id, targetMDE: m.effectSize });
-    }
-  });
-  return result;
-}
-
-export function getAttachedTargetMDEs(
-  calc: Pick<PowerCalculationInterface, "metrics">,
-  experiment: Pick<PowerSyncExperiment, "goalMetricIds">,
-): Record<string, number> {
-  return Object.fromEntries(
+): {
+  attachedTargetMDEs: Record<string, number>;
+  targetMDEOverrides: TargetMDEOverride[];
+} {
+  const attachedTargetMDEs = Object.fromEntries(
     Object.entries(calc.metrics)
       .filter(([id]) => experiment.goalMetricIds.includes(id))
       .map(([id, m]) => [id, m.effectSize]),
   );
+  const targetMDEOverrides = experiment.targetMDEOverrides.map((o) =>
+    o.id in attachedTargetMDEs
+      ? { ...o, targetMDE: attachedTargetMDEs[o.id] }
+      : o,
+  );
+  Object.entries(attachedTargetMDEs).forEach(([id, targetMDE]) => {
+    if (!targetMDEOverrides.some((o) => o.id === id)) {
+      targetMDEOverrides.push({ id, targetMDE });
+    }
+  });
+  return { attachedTargetMDEs, targetMDEOverrides };
 }
 
 export function getDetachedTargetMDEOverrides(
-  calc: Pick<PowerCalculationInterface, "metrics" | "attachedTargetMDEs">,
-  targetMDEOverrides: { id: string; targetMDE?: number }[],
-): { id: string; targetMDE?: number }[] {
-  const attached = calc.attachedTargetMDEs;
-  const wasAttached = (o: { id: string; targetMDE?: number }) =>
-    attached
-      ? o.id in attached &&
-        o.targetMDE !== undefined &&
-        !numbersDiffer(o.targetMDE, attached[o.id])
-      : o.id in calc.metrics;
+  calc: Pick<PowerCalculationInterface, "attachedTargetMDEs">,
+  targetMDEOverrides: TargetMDEOverride[],
+): TargetMDEOverride[] {
+  const attached = calc.attachedTargetMDEs ?? {};
   return targetMDEOverrides.flatMap((o) => {
-    if (!wasAttached(o)) return [o];
+    const stillAsAttached =
+      o.id in attached &&
+      o.targetMDE !== undefined &&
+      !numbersDiffer(o.targetMDE, attached[o.id]);
+    if (!stillAsAttached) return [o];
     const rest = omit(o, "targetMDE");
     return Object.keys(rest).length > 1 ? [rest] : [];
   });
-}
-
-export type ResolvedPowerPopulation =
-  | { ok: true; step: FactTablePopulationStep }
-  | { ok: false; violations: string[] };
-
-export function resolvePowerPopulation(
-  savedPopulation: Pick<
-    PopulationInterface,
-    "datasource" | "userIdTypes" | "steps"
-  >,
-  { datasource, userIdType }: { datasource: string; userIdType: string },
-): ResolvedPowerPopulation {
-  const resolved = checkSavedPopulation({
-    savedPopulation,
-    unit: userIdType,
-    datasource,
-  });
-  if (!resolved.ok) {
-    return {
-      ok: false,
-      violations: resolved.violations.map((v) =>
-        v.replace("as the metrics", "as the experiment"),
-      ),
-    };
-  }
-  const { step } = resolved;
-  if (!hasPopulationSourceType(step, "factTable")) {
-    return {
-      ok: false,
-      violations: [
-        "Populations defined from an experiment are not supported for Power Calculations yet.",
-      ],
-    };
-  }
-  if (step.aggregateFilter) {
-    return {
-      ok: false,
-      violations: [
-        "Populations with a threshold are not supported for Power Calculations yet.",
-      ],
-    };
-  }
-  return { ok: true, step };
 }
