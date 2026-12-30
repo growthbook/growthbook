@@ -19,6 +19,7 @@ import { getKerberosHeader } from "back-end/src/util/kerberos.util";
 import { IS_CLOUD, WEBHOOK_PROXY } from "back-end/src/util/secrets";
 import {
   getQueryTagString,
+  getWarehouseErrorCode,
   toOptionalNumber,
 } from "back-end/src/util/integration";
 import { logger } from "back-end/src/util/logger";
@@ -40,6 +41,43 @@ const prestoQueryInfoSchema = z.object({
   failureInfo: z.object({ message: z.string().nullish() }).nullish(),
   errorCode: z.object({ name: z.string().nullish() }).nullish(),
 });
+
+// Gateways in front of the coordinator can send a bare string or fields of other types.
+const prestoFailureSchema = z.preprocess(
+  (failure) => (typeof failure === "string" ? { message: failure } : failure),
+  z
+    .looseObject({
+      message: z.string().nullish().catch(null),
+      errorName: z.string().nullish().catch(null),
+      // Node leaves message empty and fills errors when every address of a host fails to connect.
+      errors: z
+        .array(z.object({ message: z.string() }))
+        .nullish()
+        .catch(null),
+    })
+    .refine((f) => f.message || f.errorName || f.errors?.length),
+);
+
+// presto-client wraps first-request and cancellation failures but passes polling errors directly.
+const prestoWrappedFailureSchema = z.object({
+  error: prestoFailureSchema,
+  // Only the warehouse's own error has a name, so a named one is not a wrapper.
+  errorName: z.undefined().optional(),
+  code: z.number().nullish().catch(null),
+});
+
+function toPrestoQueryError(error: unknown): Error {
+  if (error instanceof Error && error.message) return error;
+  const wrapped = prestoWrappedFailureSchema.safeParse(error).data;
+  const failure = wrapped?.error ?? prestoFailureSchema.safeParse(error).data;
+  const message =
+    failure?.message || failure?.errors?.[0]?.message || "Query failed";
+  const errorName = failure?.errorName;
+  return Object.assign(
+    new Error(errorName ? `${message} (${errorName})` : message),
+    { code: getWarehouseErrorCode(failure) ?? wrapped?.code },
+  );
+}
 
 // Only FINISHED and FAILED are terminal in Presto and Trino.
 export function prestoStateToStatus(info: unknown): ExternalQueryStatus {
@@ -139,7 +177,7 @@ export default class Presto extends SqlIntegration {
     return new Promise<void>((resolve, reject) => {
       client.kill(externalId, (error) => {
         if (error) {
-          reject(error);
+          reject(toPrestoQueryError(error));
         } else {
           logger.debug(`Cancelled Presto/Trino query ${externalId}`);
           resolve();
@@ -208,9 +246,7 @@ export default class Presto extends SqlIntegration {
             return { name: d.name, ...(dataType && { dataType }) };
           });
         },
-        error: (error) => {
-          reject(error);
-        },
+        error: reject,
         data: (error, data, _, stats) => {
           if (error) return;
 
@@ -244,6 +280,8 @@ export default class Presto extends SqlIntegration {
       };
 
       client.execute(executeOptions);
+    }).catch((error: unknown) => {
+      throw toPrestoQueryError(error);
     });
   }
   getDefaultDatabase() {
