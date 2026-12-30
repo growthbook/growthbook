@@ -20,12 +20,6 @@ export const powerCalculationRowFilterValidator = z
     message: "A column is required",
   });
 
-export const powerCalculationStatusValidator = z.enum([
-  "running",
-  "success",
-  "error",
-]);
-
 export const powerCalculationPopulationValidator = z.discriminatedUnion(
   "type",
   [
@@ -69,11 +63,6 @@ export const powerCalculationMetricValuesValidator = z.strictObject({
   conversionRate: z.number().optional(),
 });
 
-export const powerCalculationMeasuredValidator = z.strictObject({
-  usersPerWeek: z.number(),
-  metrics: z.record(z.string(), powerCalculationMetricValuesValidator),
-});
-
 export const powerCalculationOverridesValidator = z.strictObject({
   usersPerWeek: z.number().optional(),
   metrics: z
@@ -103,11 +92,7 @@ export const powerCalculationValidator = baseSchema
 
     attachedTargetMDEs: z.record(z.string(), z.number()).optional(),
 
-    status: powerCalculationStatusValidator,
-    error: z.string().optional(),
-    runId: z.string().optional(),
     populationDataId: z.string().optional(),
-    measured: powerCalculationMeasuredValidator.optional(),
   })
   .strict();
 

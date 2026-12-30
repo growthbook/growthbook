@@ -1,15 +1,14 @@
 import {
+  checkPowerCalculationInputs,
   computePowerCalculationResults,
-  getAttachedTargetMDEOverrides,
-  getAttachedTargetMDEs,
   getDetachedTargetMDEOverrides,
   getEffectiveNumberOfVariations,
   getPowerSyncStatus,
+  getTargetMDEsToAttach,
   mergePowerCalculationOverrides,
+  PowerCalculationParams,
   PowerCalculationSettings,
-  resolvePowerPopulation,
   powerMetricWeeks,
-  toPowerCalculationParams,
 } from "../src/power";
 import {
   createPowerCalculationBodyValidator,
@@ -120,16 +119,19 @@ describe("power calculation validators", () => {
   });
 
   it("round-trips a stored calculation", () => {
+    const { measured, ...stored } = settings();
     const doc = {
       id: "powcalc_1",
       organization: "org_1",
       dateCreated: new Date(),
       dateUpdated: new Date(),
       experimentId: "exp_1",
-      status: "success",
-      ...settings(),
+      ...stored,
     };
     expect(powerCalculationValidator.parse(doc)).toEqual(doc);
+    expect(() =>
+      powerCalculationValidator.parse({ ...doc, status: "success", measured }),
+    ).toThrow();
   });
 
   it("does not accept stats settings in a create body", () => {
@@ -142,9 +144,15 @@ describe("power calculation validators", () => {
   });
 });
 
-describe("toPowerCalculationParams", () => {
+const paramsFor = (s: PowerCalculationSettings): PowerCalculationParams => {
+  const checked = checkPowerCalculationInputs(s);
+  if (!checked.ok) throw new Error(checked.description);
+  return checked.params;
+};
+
+describe("checkPowerCalculationInputs", () => {
   it("matches the inputs the calculator builds today for an even split", () => {
-    const params = toPowerCalculationParams(settings());
+    const params = paramsFor(settings());
     expect(params.nVariations).toBe(2);
     expect(params.usersPerWeek).toBe(10000);
     expect(params.nWeeks).toBe(9);
@@ -181,20 +189,18 @@ describe("toPowerCalculationParams", () => {
       settings({ variationWeights: [0.95, 0.05] }),
     );
     const twentyArms = powerMetricWeeks({
-      ...toPowerCalculationParams(settings()),
+      ...paramsFor(settings()),
       nVariations: 20,
     });
     expect(lopsided).toEqual(twentyArms);
   });
 
   it("applies coverage to traffic", () => {
-    expect(
-      toPowerCalculationParams(settings({ coverage: 0.25 })).usersPerWeek,
-    ).toBe(2500);
+    expect(paramsFor(settings({ coverage: 0.25 })).usersPerWeek).toBe(2500);
   });
 
   it("lets overrides win over measured values", () => {
-    const params = toPowerCalculationParams(
+    const params = paramsFor(
       settings({
         overrides: {
           usersPerWeek: 4000,
@@ -218,6 +224,36 @@ describe("toPowerCalculationParams", () => {
     expect(computePowerCalculationResults(settings()).type).toBe("success");
   });
 
+  it("does not compute when a variation has no traffic", () => {
+    const result = computePowerCalculationResults(
+      settings({ variationWeights: [1, 0] }),
+    );
+    expect(result).toEqual({
+      type: "error",
+      description: expect.stringMatching(/^Every variation needs traffic/),
+    });
+  });
+
+  it("does not compute a manual mean metric from a standard deviation alone", () => {
+    const result = computePowerCalculationResults(
+      settings({
+        population: { type: "manual" },
+        measured: undefined,
+        overrides: {
+          usersPerWeek: 10000,
+          metrics: {
+            met_rev: { standardDeviation: 20 },
+            met_conv: { conversionRate: 0.1 },
+          },
+        },
+      }),
+    );
+    expect(result).toEqual({
+      type: "error",
+      description: '"Revenue": mean is missing.',
+    });
+  });
+
   describe("error messages", () => {
     const description = (s: PowerCalculationSettings) => {
       const result = computePowerCalculationResults(s);
@@ -229,10 +265,7 @@ describe("toPowerCalculationParams", () => {
         settings({
           measured: {
             usersPerWeek: 10000,
-            metrics: {
-              met_rev: { mean: 0, standardDeviation: 0 },
-              met_conv: { conversionRate: 0.1 },
-            },
+            metrics: { met_conv: { conversionRate: 0.1 } },
           },
         }),
       );
@@ -241,7 +274,7 @@ describe("toPowerCalculationParams", () => {
       expect(message).not.toMatch(/Conversion/);
     });
 
-    it("treats a zero conversion rate as no data", () => {
+    it("reports a measured conversion rate of zero as out of range, not as no data", () => {
       expect(
         description(
           settings({
@@ -254,7 +287,7 @@ describe("toPowerCalculationParams", () => {
             },
           }),
         ),
-      ).toMatch(/"Conversion" has no data/);
+      ).toBe('"Conversion": conversion rate must be between 0% and 100%.');
     });
 
     it("names the field when a metric has data but one value is out of range", () => {
@@ -286,6 +319,14 @@ describe("toPowerCalculationParams", () => {
       expect(
         description(settings({ measured: { usersPerWeek: 0, metrics: {} } })),
       ).toMatch(/^No users were found for this population/);
+    });
+
+    it("says when users per week was never set", () => {
+      expect(
+        description(
+          settings({ population: { type: "manual" }, measured: undefined }),
+        ),
+      ).toMatch(/^Users per week is not set/);
     });
   });
 });
@@ -328,7 +369,6 @@ describe("getPowerSyncStatus", () => {
 
   it("lists the target MDEs Attach would write", () => {
     const status = getPowerSyncStatus(settings(), experiment);
-    expect(status.stale).toBe(false);
     expect(status.attached).toBe(false);
     expect(status.targetMDEChanges).toEqual([
       { metricId: "met_rev", next: 0.05 },
@@ -349,24 +389,33 @@ describe("getPowerSyncStatus", () => {
     expect(status.targetMDEChanges).toEqual([]);
   });
 
-  it("goes stale when goal metrics change", () => {
-    const status = getPowerSyncStatus(settings(), {
-      ...experiment,
-      goalMetricIds: ["met_rev", "met_new"],
-    });
-    expect(status.stale).toBe(true);
-    expect(status.missingMetricIds).toEqual(["met_new"]);
-    expect(status.extraMetricIds).toEqual(["met_conv"]);
-    expect(status.targetMDEChanges.map((c) => c.metricId)).toEqual(["met_rev"]);
+  it("lists metrics the last run has no values for", () => {
+    const measured = {
+      usersPerWeek: 10000,
+      metrics: { met_rev: { mean: 10, standardDeviation: 20 } },
+    };
+    expect(
+      getPowerSyncStatus(settings({ measured }), experiment)
+        .unmeasuredMetricIds,
+    ).toEqual(["met_conv"]);
+    expect(
+      getPowerSyncStatus(settings({ measured: undefined }), experiment)
+        .unmeasuredMetricIds,
+    ).toEqual([]);
+    expect(
+      getPowerSyncStatus(
+        settings({ population: { type: "manual" }, measured }),
+        experiment,
+      ).unmeasuredMetricIds,
+    ).toEqual([]);
   });
 
-  it("flags weights, variation count and coverage without going stale", () => {
+  it("flags weights, variation count and coverage", () => {
     const weights = getPowerSyncStatus(
       settings({ variationWeights: [0.3, 0.7] }),
       experiment,
     );
     expect(weights).toMatchObject({
-      stale: false,
       weightsDiffer: true,
       variationCountDiffers: false,
     });
@@ -405,37 +454,31 @@ describe("getPowerSyncStatus", () => {
     ).toBeNull();
   });
 
-  it("merges effect sizes into the experiment's overrides", () => {
+  it("writes its effect sizes into the experiment's overrides and records them", () => {
     expect(
-      getAttachedTargetMDEOverrides(settings(), {
+      getTargetMDEsToAttach(settings(), {
         goalMetricIds: ["met_rev"],
         targetMDEOverrides: [
           { id: "met_rev", targetMDE: 0.2 },
           { id: "met_other", targetMDE: 0.3 },
         ],
       }),
-    ).toEqual([
-      { id: "met_rev", targetMDE: 0.05 },
-      { id: "met_other", targetMDE: 0.3 },
-    ]);
-  });
-
-  it("takes its effect sizes back out of the experiment's overrides", () => {
-    expect(
-      getDetachedTargetMDEOverrides(settings(), [
+    ).toEqual({
+      attachedTargetMDEs: { met_rev: 0.05 },
+      targetMDEOverrides: [
         { id: "met_rev", targetMDE: 0.05 },
         { id: "met_other", targetMDE: 0.3 },
-      ]),
-    ).toEqual([{ id: "met_other", targetMDE: 0.3 }]);
+      ],
+    });
   });
 
-  it("records what Attach wrote and leaves other targets alone on Detach", () => {
-    const attachedTargetMDEs = getAttachedTargetMDEs(settings(), {
+  it("takes back only the targets it wrote, and only while they are unchanged", () => {
+    const { attachedTargetMDEs } = getTargetMDEsToAttach(settings(), {
       goalMetricIds: ["met_rev", "met_conv"],
+      targetMDEOverrides: [],
     });
-    expect(attachedTargetMDEs).toEqual({ met_rev: 0.05, met_conv: 0.05 });
     expect(
-      getDetachedTargetMDEOverrides({ ...settings(), attachedTargetMDEs }, [
+      getDetachedTargetMDEOverrides({ attachedTargetMDEs }, [
         { id: "met_rev", targetMDE: 0.05 },
         { id: "met_conv", targetMDE: 0.1 },
         { id: "met_other", targetMDE: 0.3 },
@@ -445,91 +488,9 @@ describe("getPowerSyncStatus", () => {
       { id: "met_other", targetMDE: 0.3 },
     ]);
   });
-});
 
-describe("resolvePowerPopulation", () => {
-  const saved = {
-    datasource: "ds_1",
-    userIdTypes: ["user_id", "anonymous_id"],
-    steps: [
-      {
-        source: { type: "factTable" as const, factTableId: "ftb_1" },
-        rowFilters: [
-          { operator: "=" as const, column: "country", values: ["US"] },
-        ],
-      },
-    ],
-  };
-  const request = { datasource: "ds_1", userIdType: "user_id" };
-
-  it("returns the step the query runs", () => {
-    expect(resolvePowerPopulation(saved, request)).toEqual({
-      ok: true,
-      step: saved.steps[0],
-    });
-  });
-
-  it("rejects another Data Source, in the experiment's terms", () => {
-    expect(
-      resolvePowerPopulation(saved, { ...request, datasource: "ds_2" }),
-    ).toEqual({
-      ok: false,
-      violations: [
-        "The Population must use the same Data Source as the experiment.",
-      ],
-    });
-  });
-
-  it("rejects an identifier type the Population does not support", () => {
-    const result = resolvePowerPopulation(saved, {
-      ...request,
-      userIdType: "device_id",
-    });
-    expect(result.ok).toBe(false);
-  });
-
-  it("rejects a Population with a threshold", () => {
-    const result = resolvePowerPopulation(
-      {
-        ...saved,
-        steps: [
-          {
-            ...saved.steps[0],
-            aggregateFilter: ">=3",
-            aggregateFilterColumn: "$$count",
-          },
-        ],
-      },
-      request,
-    );
-    expect(result).toEqual({
-      ok: false,
-      violations: [
-        "Populations with a threshold are not supported for Power Calculations yet.",
-      ],
-    });
-  });
-
-  it("rejects a Population defined from an experiment", () => {
-    const result = resolvePowerPopulation(
-      {
-        ...saved,
-        steps: [
-          {
-            source: {
-              type: "experimentExposure" as const,
-              experimentId: "exp_1",
-            },
-          },
-        ],
-      },
-      request,
-    );
-    expect(result).toEqual({
-      ok: false,
-      violations: [
-        "Populations defined from an experiment are not supported for Power Calculations yet.",
-      ],
-    });
+  it("leaves hand-set targets alone when nothing was attached", () => {
+    const handSet = [{ id: "met_rev", targetMDE: 0.05 }];
+    expect(getDetachedTargetMDEOverrides({}, handSet)).toEqual(handSet);
   });
 });
