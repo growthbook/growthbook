@@ -2573,7 +2573,7 @@ describe("getExperimentResultStatus schedule-driven states", () => {
   describe("data-driven scheduled end", () => {
     const measured = (
       collected: number,
-      dailyExposure: number,
+      dailyExposure: number | null,
     ): ExperimentDataForStatus["analysisSummary"] => ({
       snapshotId: "snap-1",
       health: { srm: 0.5, multipleExposures: 0, totalUsers: 1000 },
@@ -2626,6 +2626,19 @@ describe("getExperimentResultStatus schedule-driven states", () => {
       expect(result?.tooltip).toContain("in 3 days");
     });
 
+    it("warns when full days of traffic measured nothing", () => {
+      const result = statusFor({
+        analysisSummary: measured(1000, 0),
+        stopAt: hoursFromNow(60),
+      });
+      expect(result).toMatchObject({
+        status: "days-left",
+        daysLeft: 3,
+        scheduleWarning: "unlikely-to-reach-target",
+      });
+      expect(result?.tooltip).toContain("not expected to reach");
+    });
+
     it("follows a target or stop date edited since the results were measured", () => {
       const analysisSummary = measured(1000, 1000);
       expect(
@@ -2664,7 +2677,7 @@ describe("getExperimentResultStatus schedule-driven states", () => {
 
     it("falls through to the scheduled date when the estimate is unknown", () => {
       const result = statusFor({
-        analysisSummary: measured(10, 0),
+        analysisSummary: measured(10, null),
         stopAt: hoursFromNow(60),
       });
       expect(result).toMatchObject({ status: "days-left", daysLeft: 3 });
