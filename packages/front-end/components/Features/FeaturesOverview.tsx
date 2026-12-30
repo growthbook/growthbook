@@ -320,10 +320,17 @@ export default function FeaturesOverview({
     { shouldRun: () => needsResolvables },
   );
   // The holdout's own experiment says how much of the traffic it holds back.
-  const { experimentsMap: holdoutExperiments, loading: holdoutsLoading } =
-    useHoldouts(undefined, false, {
-      enabled: !!holdout,
-    });
+  const {
+    holdoutsMap,
+    experimentsMap: holdoutExperiments,
+    loading: holdoutsLoading,
+  } = useHoldouts(undefined, false, {
+    enabled: !!feature.holdout,
+  });
+  // `holdout` is live's, which a draft can add, swap or remove.
+  const viewedHoldout = feature.holdout
+    ? holdoutsMap.get(feature.holdout.id)
+    : undefined;
   // To leave out contextual bandit rules the SDK skips, as the rule list does.
   const { contextualBanditsMap } = useContextualBandits();
   const prerequisitesSignature = useMemo(
@@ -715,17 +722,16 @@ export default function FeaturesOverview({
     };
     // The holdout's control group, then the live rules.
     // The payload holds back traffic only while the holdout's experiment runs.
-    const holdoutExperiment = holdout
-      ? holdoutExperiments.get(holdout.experimentId)
+    const holdoutExperiment = viewedHoldout
+      ? holdoutExperiments.get(viewedHoldout.experimentId)
       : undefined;
     const holdoutRunning =
       holdoutExperiment?.status === "running" && !holdoutExperiment.archived;
     const namespaceDefinitions = namespacesToMap(namespaces);
     const trafficSteps = (env: string): TrafficStep[] => [
-      ...(holdout &&
+      ...(feature.holdout &&
       holdoutRunning &&
-      feature.holdout?.id === holdout.id &&
-      holdout.environmentSettings?.[env]?.enabled
+      viewedHoldout?.environmentSettings?.[env]?.enabled
         ? [
             holdoutTrafficStep(
               servedValue(feature.holdout.value, env),
@@ -819,7 +825,7 @@ export default function FeaturesOverview({
     experimentsMap,
     contextualBanditsMap,
     safeRolloutsMap,
-    holdout,
+    viewedHoldout,
     holdoutExperiments,
     holdoutsLoading,
     namespaces,
@@ -971,7 +977,7 @@ export default function FeaturesOverview({
     }
   });
   const seenRuleIds = new Set<string>();
-  const ruleNumberOffset = holdout ? 2 : 1;
+  const ruleNumberOffset = holdout || viewedHoldout ? 2 : 1;
   environments.forEach((e) => {
     const r = getRules(feature, e.id) || [];
     r.forEach((rule) => {
