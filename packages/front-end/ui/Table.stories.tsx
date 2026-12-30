@@ -114,6 +114,25 @@ export default function TableStories() {
         </Table>
       </Flex>
       <Flex direction="column" gap="2">
+        <span style={{ fontWeight: 600 }}>Highlighted column</span>
+        <Table variant="surface">
+          <TableHeader>
+            <TableRow>
+              <TableColumnHeader>Metric</TableColumnHeader>
+              <TableColumnHeader>Week 1</TableColumnHeader>
+              <TableColumnHeader highlighted>Week 2</TableColumnHeader>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow>
+              <TableCell>Purchases</TableCell>
+              <TableCell>52%</TableCell>
+              <TableCell highlighted>81%</TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+      </Flex>
+      <Flex direction="column" gap="2">
         <span style={{ fontWeight: 600 }}>Surface variant (minimal)</span>
         <Table variant="surface">
           <TableHeader>

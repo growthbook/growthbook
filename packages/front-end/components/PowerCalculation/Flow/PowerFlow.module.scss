@@ -20,10 +20,6 @@
   transform: translateY(-50%);
 }
 
-.nowrap {
-  white-space: nowrap;
-}
-
 // The metric's line colour in the chart; the colour itself is runtime data.
 .lineSwatch {
   width: 6px;
@@ -34,10 +30,6 @@
 .shadedPanel {
   background-color: var(--gray-a2);
   border-radius: var(--radius-4);
-}
-
-.alignRight {
-  text-align: right;
 }
 
 .staleResult {
@@ -52,4 +44,13 @@
     outline: 2px solid var(--focus-8);
     outline-offset: 2px;
   }
+}
+
+.chart {
+  width: 100%;
+  height: 320px;
+}
+
+.noShrink {
+  flex-shrink: 0;
 }

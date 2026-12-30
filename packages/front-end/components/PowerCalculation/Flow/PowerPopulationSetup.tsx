@@ -66,7 +66,12 @@ export default function PowerPopulationSetup({
     getExperimentMetricById,
     getFactTableById,
   } = useDefinitions();
-  const { experiments } = useExperiments(experiment.project, false, "standard");
+  const {
+    experiments,
+    loading: experimentsLoading,
+    error: experimentsError,
+    mutateExperiments,
+  } = useExperiments(experiment.project, false, "standard");
 
   const datasource = getDatasourceById(experiment.datasource);
 
@@ -318,7 +323,12 @@ export default function PowerPopulationSetup({
                 label="Experiment"
                 value={pastExperiment?.id}
                 setValue={setPastExperimentId}
-                placeholder="Select an experiment"
+                disabled={experimentsLoading}
+                placeholder={
+                  experimentsLoading
+                    ? "Loading experiments…"
+                    : "Select an experiment"
+                }
               >
                 {pastExperiments.map((e) => (
                   <SelectItem key={e.id} value={e.id}>
@@ -357,7 +367,16 @@ export default function PowerPopulationSetup({
                 experiment that ran on it.
               </Callout>
             ) : null}
-            {choice === "pastExperiment" && !pastExperiments.length ? (
+            {choice === "pastExperiment" && experimentsError ? (
+              <Callout status="error">
+                Unable to load past experiments.{" "}
+                <Link onClick={() => mutateExperiments()}>Try again</Link>
+              </Callout>
+            ) : null}
+            {choice === "pastExperiment" &&
+            !experimentsLoading &&
+            !experimentsError &&
+            !pastExperiments.length ? (
               <Text color="text-mid">
                 No other experiment has run on this experiment&apos;s Data
                 Source yet.

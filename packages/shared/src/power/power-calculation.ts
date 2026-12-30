@@ -391,23 +391,34 @@ export function getPowerSyncStatus(
 }
 
 export function getTargetMDEsToAttach(
-  calc: Pick<PowerCalculationInterface, "metrics">,
+  calc: Pick<PowerCalculationInterface, "metrics" | "attachedTargetMDEs">,
   experiment: Pick<PowerSyncExperiment, "goalMetricIds" | "targetMDEOverrides">,
 ): {
   attachedTargetMDEs: Record<string, number>;
   targetMDEOverrides: TargetMDEOverride[];
 } {
-  const attachedTargetMDEs = Object.fromEntries(
+  const writing = Object.fromEntries(
     Object.entries(calc.metrics)
       .filter(([id]) => experiment.goalMetricIds.includes(id))
       .map(([id, m]) => [id, m.effectSize]),
   );
-  const targetMDEOverrides = experiment.targetMDEOverrides.map((o) =>
-    o.id in attachedTargetMDEs
-      ? { ...o, targetMDE: attachedTargetMDEs[o.id] }
-      : o,
+  const stillOwned = Object.fromEntries(
+    Object.entries(calc.attachedTargetMDEs ?? {}).filter(
+      ([id, targetMDE]) =>
+        !(id in writing) &&
+        experiment.targetMDEOverrides.some(
+          (o) =>
+            o.id === id &&
+            o.targetMDE !== undefined &&
+            !numbersDiffer(o.targetMDE, targetMDE),
+        ),
+    ),
   );
-  Object.entries(attachedTargetMDEs).forEach(([id, targetMDE]) => {
+  const attachedTargetMDEs = { ...stillOwned, ...writing };
+  const targetMDEOverrides = experiment.targetMDEOverrides.map((o) =>
+    o.id in writing ? { ...o, targetMDE: writing[o.id] } : o,
+  );
+  Object.entries(writing).forEach(([id, targetMDE]) => {
     if (!targetMDEOverrides.some((o) => o.id === id)) {
       targetMDEOverrides.push({ id, targetMDE });
     }
