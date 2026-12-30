@@ -3,10 +3,13 @@ import {
   CreateMetricGroupProps,
   MetricGroupInterface,
 } from "shared/types/metric-groups";
+import { isFactMetric } from "shared/experiments";
+import { canAddMetricToGroup } from "shared/metricGroupMembership";
 import { UpdateProps } from "shared/types/base-model";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { getContextFromReq } from "back-end/src/services/organizations";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
+import { getExperimentMetricById } from "back-end/src/services/experiments";
 import { removeMetricFromExperiments } from "back-end/src/models/ExperimentModel";
 
 export const getMetricGroups = async (
@@ -158,6 +161,51 @@ export const putMetricGroupReorder = async (
   res.status(200).json({
     status: 200,
   });
+};
+
+export const addMetricToGroup = async (
+  req: AuthRequest<null, { id: string; metricId: string }>,
+  res: Response<{ status: 200 }>,
+) => {
+  const context = getContextFromReq(req);
+  const { id, metricId } = req.params;
+  if (!context.permissions.canUpdateMetricGroup()) {
+    context.permissions.throwPermissionError();
+  }
+
+  const group = await context.models.metricGroups.getById(id);
+  if (!group || group.organization !== context.org.id) {
+    return context.throwNotFoundError("Could not find metric group");
+  }
+
+  const metric = await getExperimentMetricById(context, metricId);
+  if (!metric || metric.id !== metricId) {
+    return context.throwNotFoundError("Could not find metric");
+  }
+  if (
+    !canAddMetricToGroup(
+      {
+        datasource: metric.datasource,
+        projects: metric.projects,
+        archived: isFactMetric(metric)
+          ? metric.archived
+          : metric.status === "archived",
+      },
+      group,
+    )
+  ) {
+    return context.throwBadRequestError(
+      "This metric cannot be added to that metric group",
+    );
+  }
+
+  if (!group.metrics.includes(metricId)) {
+    await context.models.metricGroups.updateIfUnchanged(group, {
+      metrics: [...group.metrics, metricId],
+    });
+  }
+
+  res.status(200).json({ status: 200 });
 };
 
 // remove a metric from a group

@@ -55,6 +55,14 @@ router.put(
   metricGroupController.putMetricGroupReorder,
 );
 
+router.put(
+  "/metric-group/:id/add/:metricId",
+  validateRequestMiddleware({
+    params: z.object({ id: z.string(), metricId: z.string() }).strict(),
+  }),
+  metricGroupController.addMetricToGroup,
+);
+
 router.delete(
   "/metric-group/:id/remove/:metricId",
   validateRequestMiddleware({

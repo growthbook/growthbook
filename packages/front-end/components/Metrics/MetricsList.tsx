@@ -64,6 +64,7 @@ import Button from "@/ui/Button";
 import { FilterHeading, FilterItem } from "@/components/Search/SearchFilters";
 import { useMetricUsage } from "@/hooks/useMetricUsage";
 import MetricForm from "@/components/Metrics/MetricForm";
+import AddMetricToGroupsModal from "@/components/Metrics/AddMetricToGroupsModal";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import {
   isMergeAggregationMetric,
@@ -85,7 +86,13 @@ const SORT_OPTIONS = [
   { field: "dateUpdated", dir: -1, label: "Last updated" },
 ] as const;
 
-function MetricRowMenu({ metric }: { metric: MetricTableItem }) {
+function MetricRowMenu({
+  metric,
+  onAddToGroups,
+}: {
+  metric: MetricTableItem;
+  onAddToGroups?: () => void;
+}) {
   const [open, setOpen] = useState(false);
 
   const canDuplicate =
@@ -105,7 +112,8 @@ function MetricRowMenu({ metric }: { metric: MetricTableItem }) {
     !canEditMenu &&
     !canShowDisabledEdit &&
     !canArchive &&
-    !canDelete
+    !canDelete &&
+    !onAddToGroups
   ) {
     return null;
   }
@@ -148,6 +156,16 @@ function MetricRowMenu({ metric }: { metric: MetricTableItem }) {
             >
               <span>Duplicate</span>
             </Tooltip>
+          </DropdownMenuItem>
+        )}
+        {onAddToGroups && (
+          <DropdownMenuItem
+            onClick={() => {
+              setOpen(false);
+              onAddToGroups();
+            }}
+          >
+            Add to Metric Groups…
           </DropdownMenuItem>
         )}
         {canArchive && (
@@ -396,6 +414,9 @@ export function useCombinedMetrics({
 const MetricsList = (): React.ReactElement => {
   const [modalData, setModalData] = useState<MetricModalState | null>(null);
   const [showLegacyForm, setShowLegacyForm] = useState(false);
+  const [metricToGroup, setMetricToGroup] = useState<MetricTableItem | null>(
+    null,
+  );
 
   const [showAutoGenerateMetricsModal, setShowAutoGenerateMetricsModal] =
     useState(false);
@@ -574,6 +595,12 @@ const MetricsList = (): React.ReactElement => {
 
   return (
     <Box>
+      {metricToGroup && (
+        <AddMetricToGroupsModal
+          metric={metricToGroup}
+          close={() => setMetricToGroup(null)}
+        />
+      )}
       {modalData ? (
         <MetricModal {...modalData} close={closeModal} source="blank-state" />
       ) : null}
@@ -875,7 +902,16 @@ const MetricsList = (): React.ReactElement => {
                     e.stopPropagation();
                   }}
                 >
-                  <MetricRowMenu metric={metric} />
+                  <MetricRowMenu
+                    metric={metric}
+                    onAddToGroups={
+                      !metric.archived &&
+                      !!metric.datasource &&
+                      permissionsUtil.canUpdateMetricGroup()
+                        ? () => setMetricToGroup(metric)
+                        : undefined
+                    }
+                  />
                 </TableCell>
               </TableRow>
             );
