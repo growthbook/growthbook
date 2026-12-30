@@ -2,7 +2,7 @@ import {
   ExperimentInterfaceStringDates,
   ExperimentPhaseStringDates,
 } from "shared/types/experiment";
-import { hasPendingScheduledStart } from "shared/util";
+import { hasPendingScheduledStart, pluralize } from "shared/util";
 import {
   date,
   daysBetween,
@@ -10,7 +10,7 @@ import {
   hoursBetween,
   resolveScheduleStopAfter,
 } from "shared/dates";
-import { scheduleProgressMatches } from "shared/enterprise";
+import { getScheduledEndStatus } from "shared/enterprise";
 import { format } from "date-fns-tz";
 
 export const scheduledTime = (value: string | Date) =>
@@ -31,10 +31,7 @@ type Schedule = ExperimentInterfaceStringDates["statusUpdateSchedule"];
 
 export const endConditionLabel = (schedule: Schedule) => {
   const condition = schedule?.endCondition;
-  if (!condition) return null;
-  return condition.type === "sample-size"
-    ? `At ${condition.units.toLocaleString()} units`
-    : "When fully powered";
+  return condition ? `At ${condition.units.toLocaleString()} units` : null;
 };
 
 export const scheduledEnd = (
@@ -190,8 +187,8 @@ export const allDates = (
   if (end && schedule?.endCondition) {
     const latest = schedule.stopAt
       ? scheduledTime(schedule.stopAt)
-      : schedule.stopAfter
-        ? `${stopAfterSpan(schedule.stopAfter)} after start`
+      : schedule.maxRuntime
+        ? `${stopAfterSpan(schedule.maxRuntime)} after start`
         : null;
     if (latest) dates.push({ label: "No later than", value: latest });
   }
@@ -264,8 +261,6 @@ export const scheduleDay = (value: string | Date) =>
 
 const shortDay = (value: string | Date) => format(new Date(value), "MMM d");
 
-const dayCount = (days: number) => `${days} ${days === 1 ? "day" : "days"}`;
-
 const daysUntil = (value: string | Date, now: Date) =>
   Math.max(1, Math.ceil(hoursBetween(now, value) / 24));
 
@@ -286,7 +281,7 @@ export const fixedEndCountdown = (
   if (new Date(schedule.stopAt) <= now) return null;
   return {
     date: scheduleDay(schedule.stopAt),
-    daysLeft: dayCount(daysUntil(schedule.stopAt, now)),
+    daysLeft: pluralize(daysUntil(schedule.stopAt, now), "day"),
   };
 };
 
@@ -298,6 +293,7 @@ export type DataDrivenEnd = {
 
 export const dataDrivenEnd = (
   experiment: ScheduledExperiment,
+  now: Date = new Date(),
 ): DataDrivenEnd | null => {
   const schedule = experiment.statusUpdateSchedule;
   const condition = schedule?.endCondition;
@@ -305,15 +301,11 @@ export const dataDrivenEnd = (
   if (!schedule || !condition || !label) return null;
   if (experiment.status === "stopped") return null;
 
-  const { minRuntime, stopAfter } = schedule;
+  const { minRuntime, maxRuntime } = schedule;
   const phaseStart = experiment.phases.at(-1)?.dateStarted;
   if (experiment.status !== "running" || !phaseStart) {
     const min = minRuntime ? `at least ${stopAfterSpan(minRuntime)}` : null;
-    const max = stopAfter
-      ? `no more than ${stopAfterSpan(stopAfter)}`
-      : schedule.stopAt
-        ? `no later than ${shortDay(schedule.stopAt)}`
-        : null;
+    const max = maxRuntime ? `no more than ${stopAfterSpan(maxRuntime)}` : null;
     const limits = [min, max].filter(Boolean).join(" and ");
     return {
       label,
@@ -340,12 +332,8 @@ export const dataDrivenEnd = (
       reached: `Reached ${shortDay(schedule.endConditionMetAt)}`,
     };
   }
-  const stored = experiment.analysisSummary?.scheduleProgress;
-  const heldByMinRuntime =
-    !!stored &&
-    scheduleProgressMatches(stored, condition) &&
-    stored.met &&
-    !stored.minRuntimeMet;
+  const status = getScheduledEndStatus(experiment, now);
+  const heldByMinRuntime = !!status && status.met && !status.minRuntimeMet;
   return {
     ...end,
     reached: !heldByMinRuntime

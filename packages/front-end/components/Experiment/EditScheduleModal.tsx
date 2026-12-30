@@ -1,3 +1,4 @@
+import { addDays, startOfMinute } from "date-fns";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import isEqual from "lodash/isEqual";
@@ -38,9 +39,9 @@ import { RUN_PERMISSION_REASON } from "@/components/Experiment/TabbedPage/useSta
 import ScheduleEndFields from "./ScheduleEndFields";
 import {
   buildScheduleEnd,
+  DEFAULT_END_AFTER_DAYS,
   EndMode,
   getScheduleEndError,
-  getScheduleEndNotes,
   getStoredScheduleEnd,
   isDataDrivenEnd,
   ScheduleEnd,
@@ -282,12 +283,8 @@ export default function EditScheduleModal({
     experiment.status === "running" && lastPhaseStart
       ? getValidDate(lastPhaseStart)
       : null;
-  const plannedStart = startAt ? new Date(startAt) : now;
   const [storedEnd] = useState(() =>
-    getStoredScheduleEnd(
-      experiment.statusUpdateSchedule,
-      runStart ?? plannedStart,
-    ),
+    getStoredScheduleEnd(experiment.statusUpdateSchedule),
   );
   const [end, setEnd] = useState<ScheduleEnd>(storedEnd);
   const endMode = end.mode;
@@ -298,22 +295,21 @@ export default function EditScheduleModal({
   const identifierType = useExperimentIdentifierType(experiment);
   const changeEndMode = (next: EndMode) => {
     setEnd((current) => ({ ...current, mode: next }));
-    form.setValue("stopAt", "");
+    form.setValue(
+      "stopAt",
+      next === "on-date"
+        ? addDays(
+            startOfMinute(new Date()),
+            DEFAULT_END_AFTER_DAYS,
+          ).toISOString()
+        : "",
+    );
   };
-  // The schedule is not linked to a power analysis yet, so there is no estimate to compare with.
-  const endNotes = getScheduleEndNotes({
-    end,
-    stopAt,
-    estimate: null,
-    base: runStart ?? plannedStart,
-  });
   const endError = getScheduleEndError({ end, runStart, now });
   const dataDrivenEndsOn = !!useGrowthBook<AppFeatures>()?.isOn(
     "power-analysis-in-experiment",
   );
   const offerSampleSize = dataDrivenEndsOn || storedEnd.mode === "sample-size";
-  const offerPowered = storedEnd.mode === "powered";
-  const poweredDisabledReason = null;
   // Shipping automation is tied to a scheduled end — it never runs on a manual
   // stop — so the "when the experiment ends" controls only apply with an end date.
   const hasEndDate = endMode !== "manual";
@@ -339,7 +335,6 @@ export default function EditScheduleModal({
       end,
       stopAt: data.stopAt,
       stored: experiment.statusUpdateSchedule,
-      storedEnd,
     });
     const hasEndDate = Object.keys(scheduledEnd).length > 0;
     if (!data.startAt && !hasEndDate) return null;
@@ -564,11 +559,8 @@ export default function EditScheduleModal({
               now={now}
               labelWidth={LABEL_WIDTH}
               dateFieldWidth={DATE_FIELD_WIDTH}
-              notes={endNotes}
               identifierType={identifierType}
               offerSampleSize={offerSampleSize}
-              offerPowered={offerPowered}
-              poweredDisabledReason={poweredDisabledReason}
             />
           </Flex>
 

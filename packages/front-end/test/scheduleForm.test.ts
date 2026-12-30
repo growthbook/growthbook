@@ -1,7 +1,6 @@
 import {
   buildScheduleEnd,
   getScheduleEndError,
-  getScheduleEndNotes,
   getStoredScheduleEnd,
   ScheduleEnd,
 } from "@/components/Experiment/scheduleForm";
@@ -9,33 +8,35 @@ import {
 const start = new Date("2026-11-20T09:00:00");
 const noEnd: ScheduleEnd = {
   mode: "manual",
-  after: { value: null, unit: "days" },
+  after: { value: 30, unit: "days" },
   sampleSize: null,
   minDays: 14,
   maxDays: 28,
 };
+const sampleSize: ScheduleEnd = {
+  ...noEnd,
+  mode: "sample-size",
+  sampleSize: 5000,
+};
 
 describe("getStoredScheduleEnd", () => {
-  it("suggests a min and max run time when no data-driven end is stored", () => {
-    expect(getStoredScheduleEnd(null, start)).toEqual(noEnd);
+  it("suggests an end, and a min and max run time, when none is stored", () => {
+    expect(getStoredScheduleEnd(null)).toEqual(noEnd);
     expect(
-      getStoredScheduleEnd({ stopAfter: { value: 21, unit: "days" } }, start),
+      getStoredScheduleEnd({ stopAfter: { value: 21, unit: "days" } }),
     ).toEqual({ ...noEnd, mode: "after", after: { value: 21, unit: "days" } });
   });
 
-  it("opens a data-driven end with a date as that end, the date as its max", () => {
+  it("reads a data-driven end's limits from its run times, not from the stop date", () => {
     expect(
-      getStoredScheduleEnd(
-        {
-          endCondition: { type: "sample-size", units: 123600 },
-          minRuntime: { value: 14, unit: "days" },
-          stopAt: "2026-12-18T09:00:00",
-        },
-        start,
-      ),
-    ).toEqual({
+      getStoredScheduleEnd({
+        endCondition: { type: "sample-size", units: 123600 },
+        minRuntime: { value: 14, unit: "days" },
+        maxRuntime: { value: 28, unit: "days" },
+        stopAt: "2026-12-18T11:42:00",
+      }),
+    ).toMatchObject({
       mode: "sample-size",
-      after: { value: null, unit: "days" },
       sampleSize: 123600,
       minDays: 14,
       maxDays: 28,
@@ -44,8 +45,10 @@ describe("getStoredScheduleEnd", () => {
 
   it("leaves limits a stored data-driven end doesn't have empty", () => {
     expect(
-      getStoredScheduleEnd({ endCondition: { type: "powered" } }, start),
-    ).toMatchObject({ mode: "powered", minDays: null, maxDays: null });
+      getStoredScheduleEnd({
+        endCondition: { type: "sample-size", units: 100 },
+      }),
+    ).toMatchObject({ minDays: null, maxDays: null });
   });
 });
 
@@ -54,35 +57,30 @@ describe("buildScheduleEnd", () => {
     end: ScheduleEnd,
     stored: Parameters<typeof getStoredScheduleEnd>[0] = null,
     stopAt = "",
-  ) =>
-    buildScheduleEnd({
-      end,
-      stopAt,
-      stored,
-      storedEnd: getStoredScheduleEnd(stored, start),
-    });
+  ) => buildScheduleEnd({ end, stopAt, stored });
 
-  it("sends a sample size with its limits as offsets", () => {
-    expect(build({ ...noEnd, mode: "sample-size", sampleSize: 5000 })).toEqual({
+  it("sends a sample size with its limits as run times", () => {
+    expect(build(sampleSize)).toEqual({
       endCondition: { type: "sample-size", units: 5000 },
       minRuntime: { value: 14, unit: "days" },
-      stopAfter: { value: 28, unit: "days" },
+      maxRuntime: { value: 28, unit: "days" },
     });
   });
 
   it("sends no limit for an emptied min or max run time", () => {
-    expect(
-      build({ ...noEnd, mode: "powered", minDays: null, maxDays: null }),
-    ).toEqual({ endCondition: { type: "powered" } });
+    expect(build({ ...sampleSize, minDays: null, maxDays: null })).toEqual({
+      endCondition: { type: "sample-size", units: 5000 },
+    });
   });
 
   it("drops a stored data-driven end when another option is chosen", () => {
     const stored = {
       endCondition: { type: "sample-size" as const, units: 5000 },
       minRuntime: { value: 7, unit: "days" as const },
+      maxRuntime: { value: 28, unit: "days" as const },
       stopAt: "2026-12-18T09:00:00",
     };
-    const opened = getStoredScheduleEnd(stored, start);
+    const opened = getStoredScheduleEnd(stored);
     expect(build({ ...opened, mode: "manual" }, stored)).toEqual({});
     expect(
       build(
@@ -92,19 +90,23 @@ describe("buildScheduleEnd", () => {
     ).toEqual({ stopAfter: { value: 21, unit: "days" } });
   });
 
-  it("sends an untouched max run time back as the stored date", () => {
+  it("never sends the server's stop date back, and keeps run times it did not change", () => {
     const stored = {
-      endCondition: { type: "powered" as const },
+      endCondition: { type: "sample-size" as const, units: 5000 },
+      minRuntime: { value: 36, unit: "hours" as const },
+      maxRuntime: { value: 28, unit: "days" as const },
       stopAt: "2026-12-18T17:30:00",
     };
-    const opened = getStoredScheduleEnd(stored, start);
+    const opened = getStoredScheduleEnd(stored);
     expect(build(opened, stored)).toEqual({
-      endCondition: { type: "powered" },
-      stopAt: "2026-12-18T17:30:00",
+      endCondition: stored.endCondition,
+      minRuntime: stored.minRuntime,
+      maxRuntime: stored.maxRuntime,
     });
-    expect(build({ ...opened, maxDays: 35 }, stored)).toEqual({
-      endCondition: { type: "powered" },
-      stopAfter: { value: 35, unit: "days" },
+    expect(build({ ...opened, minDays: 3, maxDays: 35 }, stored)).toEqual({
+      endCondition: stored.endCondition,
+      minRuntime: { value: 3, unit: "days" },
+      maxRuntime: { value: 35, unit: "days" },
     });
   });
 });
@@ -115,115 +117,25 @@ describe("getScheduleEndError", () => {
     getScheduleEndError({ end, runStart, now });
 
   it("asks for the number an option needs", () => {
-    expect(error({ ...noEnd, mode: "after" })).toBe("Enter a number of days");
-    expect(error({ ...noEnd, mode: "sample-size" })).toBe(
+    expect(
+      error({ ...noEnd, mode: "after", after: { value: null, unit: "days" } }),
+    ).toBe("Enter a number of days");
+    expect(error({ ...sampleSize, sampleSize: null })).toBe(
       "Enter a sample size",
     );
-    expect(error({ ...noEnd, mode: "powered" })).toBeNull();
+    expect(error(sampleSize)).toBeNull();
   });
 
   it("rejects a min run time longer than the max", () => {
-    expect(
-      error({ ...noEnd, mode: "powered", minDays: 30, maxDays: 28 }),
-    ).toMatch(/can't be longer/);
-    expect(
-      error({ ...noEnd, mode: "powered", minDays: 30, maxDays: null }),
-    ).toBeNull();
+    expect(error({ ...sampleSize, minDays: 30, maxDays: 28 })).toMatch(
+      /can't be longer/,
+    );
+    expect(error({ ...sampleSize, minDays: 30, maxDays: null })).toBeNull();
   });
 
   it("rejects a max run time that has passed for a running experiment", () => {
-    const end = {
-      ...noEnd,
-      mode: "powered" as const,
-      minDays: null,
-      maxDays: 7,
-    };
+    const end = { ...sampleSize, minDays: null, maxDays: 7 };
     expect(error(end, start)).toMatch(/already passed/);
     expect(error(end)).toBeNull();
-  });
-});
-
-describe("getScheduleEndNotes", () => {
-  const estimate = { days: 21, users: 123600 };
-  const notes = (end: ScheduleEnd, stopAt = "") =>
-    getScheduleEndNotes({
-      end,
-      stopAt,
-      estimate,
-      base: start,
-      unitsPerDay: 123600 / 21,
-    });
-
-  it("says nothing without a power analysis", () => {
-    expect(
-      getScheduleEndNotes({
-        end: { ...noEnd, mode: "after", after: { value: 1, unit: "days" } },
-        stopAt: "",
-        estimate: null,
-        base: start,
-      }),
-    ).toEqual({});
-    expect(
-      getScheduleEndNotes({
-        end: { ...noEnd, mode: "sample-size", sampleSize: 200000 },
-        stopAt: "",
-        estimate: null,
-        base: start,
-      }),
-    ).toEqual({});
-  });
-
-  it("notes a fixed end that comes before full power", () => {
-    expect(
-      notes({ ...noEnd, mode: "after", after: { value: 14, unit: "days" } }),
-    ).toEqual({ end: "Ends before full power, estimated at about 21 days." });
-    expect(
-      notes({ ...noEnd, mode: "after", after: { value: 21, unit: "days" } }),
-    ).toEqual({});
-    expect(notes({ ...noEnd, mode: "on-date" }, "2026-12-04T09:00:00")).toEqual(
-      { end: "Ends before full power, estimated around Dec 11." },
-    );
-  });
-
-  it("compares a date with the estimate by the day", () => {
-    expect(notes({ ...noEnd, mode: "on-date" }, "2026-12-11T00:30:00")).toEqual(
-      {},
-    );
-  });
-
-  it("notes a sample size below the analysis, or out of reach by the max", () => {
-    expect(
-      notes({ ...noEnd, mode: "sample-size", sampleSize: 100000 }),
-    ).toEqual({
-      end: "Below the 123,600 units the power analysis estimates.",
-    });
-    expect(
-      notes({ ...noEnd, mode: "sample-size", sampleSize: 200000 }),
-    ).toEqual({ max: "Not expected to reach 200,000 units by day 28." });
-    expect(
-      notes({
-        ...noEnd,
-        mode: "sample-size",
-        sampleSize: 200000,
-        maxDays: null,
-      }),
-    ).toEqual({});
-  });
-
-  it("says nothing about reach without a traffic rate", () => {
-    expect(
-      getScheduleEndNotes({
-        end: { ...noEnd, mode: "sample-size", sampleSize: 200000 },
-        stopAt: "",
-        estimate,
-        base: start,
-      }),
-    ).toEqual({});
-  });
-
-  it("notes a powered end whose max run time is shorter than the estimate", () => {
-    expect(notes({ ...noEnd, mode: "powered", maxDays: 14 })).toEqual({
-      max: "Ends before full power, estimated at about 21 days.",
-    });
   });
 });
