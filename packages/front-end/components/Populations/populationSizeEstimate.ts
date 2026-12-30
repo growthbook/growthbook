@@ -19,7 +19,6 @@ type SizeExploration = Pick<
   "dateStart" | "dateEnd" | "dateUpdated" | "result"
 >;
 
-/** The exploration holding a Population's total, and how to read it. */
 export type PopulationSizeQuery = {
   config: PopulationExplorationConfig;
   readSize: (sizeExploration: SizeExploration | null) => PopulationSizeEstimate;

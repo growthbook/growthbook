@@ -83,7 +83,6 @@ function useCachedPopulationSize(
   };
 }
 
-/** A size query runs only when Calculate is selected. */
 export default function PopulationImportSizeEstimate(sized: SizedImport) {
   // useExploration keeps its last result after a cache miss.
   const sizeQueryKey = JSON.stringify([
@@ -199,7 +198,7 @@ function SizeInStandInDateRange({
   chosenDays: string;
   onCalculate: () => void;
 }) {
-  const { estimate, checkedCache } = useCachedPopulationSize(
+  const { estimate, checkedCache, error } = useCachedPopulationSize(
     population,
     unit,
     standInDateRange,
@@ -207,7 +206,12 @@ function SizeInStandInDateRange({
   if (!checkedCache) return null;
 
   if (estimate.type === "notCalculated") {
-    return <SizeNotCalculated onCalculate={onCalculate} />;
+    return (
+      <>
+        <SizeNotCalculated onCalculate={onCalculate} />
+        {error && <HelperText status="error">{error}</HelperText>}
+      </>
+    );
   }
   return (
     <Text size="sm" color="text-low">
