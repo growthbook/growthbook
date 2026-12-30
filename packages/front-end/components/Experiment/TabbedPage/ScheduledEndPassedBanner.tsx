@@ -64,6 +64,11 @@ export default function ScheduledEndPassedBanner({
     experiment.status === "running" &&
     (!!targetReachedAt || (!!stopAt && new Date(stopAt) <= new Date()));
 
+  const target =
+    schedule?.endCondition?.type === "powered"
+      ? "target power"
+      : "sample size target";
+
   // Decisive statuses are covered by RunningExperimentDecisionBanner.
   const status = runningExperimentStatus?.status;
   const hasDecision =
@@ -85,7 +90,7 @@ export default function ScheduledEndPassedBanner({
           />
           <Text color="text-mid">
             {targetReachedAt
-              ? `Reached its sample size target, ${date(targetReachedAt)}`
+              ? `Reached its ${target}, ${date(targetReachedAt)}`
               : `Past its scheduled end, ${stopAt ? date(stopAt) : ""}`}
           </Text>
           <Text color="text-low">·</Text>
@@ -96,7 +101,7 @@ export default function ScheduledEndPassedBanner({
         <>
           <Text as="div" mb="2">
             {targetReachedAt
-              ? "The experiment kept running after reaching its sample size target, as its schedule asks."
+              ? `The experiment kept running after reaching its ${target}, as its schedule asks.`
               : "The experiment kept running past its scheduled end, as its schedule asks."}{" "}
             There&apos;s no clear recommendation because:
           </Text>

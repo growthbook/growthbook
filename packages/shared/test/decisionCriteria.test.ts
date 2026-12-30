@@ -2064,7 +2064,7 @@ describe("getExperimentResultStatus schedule-driven states", () => {
     analysisSummary?: ExperimentDataForStatus["analysisSummary"];
     status?: ExperimentDataForStatus["status"];
     isClusterExperiment?: boolean;
-    endCondition?: { type: "sample-size"; units: number };
+    endCondition?: { type: "sample-size"; units: number } | { type: "powered" };
     minRuntime?: { value: number; unit: "days" | "hours" };
   } = {}): ExperimentDataForStatus {
     return {
@@ -2652,6 +2652,37 @@ describe("getExperimentResultStatus schedule-driven states", () => {
     it("says one day in the singular", () => {
       const result = statusFor({ analysisSummary: measured(4500, 1000) });
       expect(result?.tooltip).toContain("about 1 more day to reach");
+    });
+
+    it("warns, with the stop date's countdown, when a powered end will never be reached", () => {
+      const result = getExperimentResultStatus({
+        experimentData: makeExperimentData({
+          stopAt: hoursFromNow(60),
+          endCondition: { type: "powered" },
+          analysisSummary: {
+            snapshotId: "snap-1",
+            health: { srm: 0.5, multipleExposures: 0, totalUsers: 1000 },
+            scheduledEndMeasurement: {
+              phase: 0,
+              collected: 1000,
+              dailyExposure: 100,
+              daysToPower: null,
+            },
+          },
+        }),
+        healthSettings: {
+          ...baseHealthSettings,
+          decisionFrameworkEnabled: false,
+        },
+        decisionCriteria: PRESET_DECISION_CRITERIA,
+        metricGroups: [],
+      });
+      expect(result).toMatchObject({
+        status: "days-left",
+        daysLeft: 3,
+        scheduleWarning: "unlikely-to-reach-target",
+      });
+      expect(result?.tooltip).toContain("target power for all goal metrics");
     });
 
     it("treats a met end condition as the scheduled end, even with the stop date ahead", () => {

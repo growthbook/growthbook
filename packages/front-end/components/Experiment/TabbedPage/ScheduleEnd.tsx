@@ -28,7 +28,8 @@ export default function ScheduleEnd({
     <Flex direction="column" gap="1">
       <Text color="text-high">
         {end.label}
-        {identifierType ? (
+        {experiment.statusUpdateSchedule?.endCondition?.type ===
+          "sample-size" && identifierType ? (
           <>
             {" "}
             (<Text mono>{identifierType}</Text>)

@@ -216,7 +216,12 @@ export default function DecisionPlan({
             </QuickEditRow>
             {powerEntry ? (
               <InnerRow label="Power">
-                <PowerEntryRow entry={powerEntry} />
+                <PowerEntryRow
+                  entry={powerEntry}
+                  onEditSchedule={
+                    scheduleEditable ? () => setEditing("schedule") : undefined
+                  }
+                />
               </InnerRow>
             ) : null}
           </Flex>

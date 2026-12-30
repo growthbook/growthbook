@@ -17023,13 +17023,23 @@ paths:
                             - type
                             - units
                           additionalProperties: false
+                        - type: object
+                          properties:
+                            type:
+                              type: string
+                              const: powered
+                          required:
+                            - type
+                          additionalProperties: false
                       description: >-
                         A data-driven end, checked on every results update.
                         `sample-size` ends once `units` have been collected.
-                        When it is met (and any `minRuntime` has passed) the
-                        `scheduledStopPlan` is applied once, as it is at a
-                        scheduled end date. Cap it with `maxRuntime`, not
-                        `stopAt` or `stopAfter`.
+                        `powered` ends once every goal metric is expected to
+                        detect its target minimum detectable effect; it needs a
+                        power analysis on the experiment. When it is met (and
+                        any `minRuntime` has passed) the `scheduledStopPlan` is
+                        applied once, as it is at a scheduled end date. Cap it
+                        with `maxRuntime`, not `stopAt` or `stopAfter`.
                     scheduledStopPlan:
                       description: >-
                         End-of-experiment automation applied at the scheduled
@@ -17930,10 +17940,21 @@ paths:
                                 - type
                                 - units
                               additionalProperties: false
+                            - type: object
+                              properties:
+                                type:
+                                  type: string
+                                  const: powered
+                              required:
+                                - type
+                              additionalProperties: false
                           description: >-
                             A data-driven end, checked on every results update.
                             `sample-size` ends once `units` have been collected.
-                            When it is met (and any `minRuntime` has passed) the
+                            `powered` ends once every goal metric is expected to
+                            detect its target minimum detectable effect; it
+                            needs a power analysis on the experiment. When it is
+                            met (and any `minRuntime` has passed) the
                             `scheduledStopPlan` is applied once, as it is at a
                             scheduled end date. Cap it with `maxRuntime`, not
                             `stopAt` or `stopAfter`.
@@ -18797,13 +18818,23 @@ paths:
                         - type
                         - units
                       additionalProperties: false
+                    - type: object
+                      properties:
+                        type:
+                          type: string
+                          const: powered
+                      required:
+                        - type
+                      additionalProperties: false
                   description: >-
                     A data-driven end, checked on every results update.
-                    `sample-size` ends once `units` have been collected. When it
-                    is met (and any `minRuntime` has passed) the
-                    `scheduledStopPlan` is applied once, as it is at a scheduled
-                    end date. Cap it with `maxRuntime`, not `stopAt` or
-                    `stopAfter`.
+                    `sample-size` ends once `units` have been collected.
+                    `powered` ends once every goal metric is expected to detect
+                    its target minimum detectable effect; it needs a power
+                    analysis on the experiment. When it is met (and any
+                    `minRuntime` has passed) the `scheduledStopPlan` is applied
+                    once, as it is at a scheduled end date. Cap it with
+                    `maxRuntime`, not `stopAt` or `stopAfter`.
                 scheduledStopPlan:
                   description: >-
                     End-of-experiment automation. Required whenever a `stopAt`,
@@ -77631,13 +77662,23 @@ components:
                         - type
                         - units
                       additionalProperties: false
+                    - type: object
+                      properties:
+                        type:
+                          type: string
+                          const: powered
+                      required:
+                        - type
+                      additionalProperties: false
                   description: >-
                     A data-driven end, checked on every results update.
-                    `sample-size` ends once `units` have been collected. When it
-                    is met (and any `minRuntime` has passed) the
-                    `scheduledStopPlan` is applied once, as it is at a scheduled
-                    end date. Cap it with `maxRuntime`, not `stopAt` or
-                    `stopAfter`.
+                    `sample-size` ends once `units` have been collected.
+                    `powered` ends once every goal metric is expected to detect
+                    its target minimum detectable effect; it needs a power
+                    analysis on the experiment. When it is met (and any
+                    `minRuntime` has passed) the `scheduledStopPlan` is applied
+                    once, as it is at a scheduled end date. Cap it with
+                    `maxRuntime`, not `stopAt` or `stopAfter`.
                 scheduledStopPlan:
                   description: >-
                     End-of-experiment automation applied at the scheduled end.
@@ -77659,14 +77700,16 @@ components:
                   properties:
                     collected:
                       description: >-
-                        Units collected so far. null until results for the
-                        running phase have been measured.
+                        Units collected so far. null for `powered`, and until
+                        results for the running phase have been measured.
                       type:
                         - number
                         - 'null'
                     target:
-                      type: number
-                      description: Units to collect.
+                      description: Units to collect. null for `powered`.
+                      type:
+                        - number
+                        - 'null'
                     estimatedDaysRemaining:
                       description: >-
                         Days until the condition is expected to be met at recent
@@ -77677,8 +77720,17 @@ components:
                     unlikelyToReachTarget:
                       type: boolean
                       description: >-
-                        The condition is not expected to be met before `stopAt`
-                        at recent traffic.
+                        The condition is not expected to be met before `stopAt`,
+                        or at all, at recent traffic.
+                    targetMDEs:
+                      description: >-
+                        `powered` only: the target minimum detectable effect
+                        each goal metric was measured against, by metric id.
+                      type: object
+                      propertyNames:
+                        type: string
+                      additionalProperties:
+                        type: number
                   required:
                     - collected
                     - target
@@ -78907,13 +78959,23 @@ components:
                         - type
                         - units
                       additionalProperties: false
+                    - type: object
+                      properties:
+                        type:
+                          type: string
+                          const: powered
+                      required:
+                        - type
+                      additionalProperties: false
                   description: >-
                     A data-driven end, checked on every results update.
-                    `sample-size` ends once `units` have been collected. When it
-                    is met (and any `minRuntime` has passed) the
-                    `scheduledStopPlan` is applied once, as it is at a scheduled
-                    end date. Cap it with `maxRuntime`, not `stopAt` or
-                    `stopAfter`.
+                    `sample-size` ends once `units` have been collected.
+                    `powered` ends once every goal metric is expected to detect
+                    its target minimum detectable effect; it needs a power
+                    analysis on the experiment. When it is met (and any
+                    `minRuntime` has passed) the `scheduledStopPlan` is applied
+                    once, as it is at a scheduled end date. Cap it with
+                    `maxRuntime`, not `stopAt` or `stopAfter`.
                 scheduledStopPlan:
                   description: >-
                     End-of-experiment automation applied at the scheduled end.
@@ -78935,14 +78997,16 @@ components:
                   properties:
                     collected:
                       description: >-
-                        Units collected so far. null until results for the
-                        running phase have been measured.
+                        Units collected so far. null for `powered`, and until
+                        results for the running phase have been measured.
                       type:
                         - number
                         - 'null'
                     target:
-                      type: number
-                      description: Units to collect.
+                      description: Units to collect. null for `powered`.
+                      type:
+                        - number
+                        - 'null'
                     estimatedDaysRemaining:
                       description: >-
                         Days until the condition is expected to be met at recent
@@ -78953,8 +79017,17 @@ components:
                     unlikelyToReachTarget:
                       type: boolean
                       description: >-
-                        The condition is not expected to be met before `stopAt`
-                        at recent traffic.
+                        The condition is not expected to be met before `stopAt`,
+                        or at all, at recent traffic.
+                    targetMDEs:
+                      description: >-
+                        `powered` only: the target minimum detectable effect
+                        each goal metric was measured against, by metric id.
+                      type: object
+                      propertyNames:
+                        type: string
+                      additionalProperties:
+                        type: number
                   required:
                     - collected
                     - target

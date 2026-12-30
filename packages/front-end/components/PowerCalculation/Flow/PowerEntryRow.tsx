@@ -20,12 +20,19 @@ import PowerAnalysisDrawer from "./PowerAnalysisDrawer";
 import { MAX_POWER_DAYS } from "./powerFlowUtils";
 import { PowerEntry } from "./usePowerAnalysisEntry";
 
-export default function PowerEntryRow({ entry }: { entry: PowerEntry }) {
+export default function PowerEntryRow({
+  entry,
+  onEditSchedule,
+}: {
+  entry: PowerEntry;
+  onEditSchedule?: () => void;
+}) {
   const {
     experiment,
     loading,
     editBlockedReason,
     calculateBlockedReason,
+    removeBlockedReason,
     hasFeature,
     mutateExperiment,
     calc,
@@ -46,6 +53,7 @@ export default function PowerEntryRow({ entry }: { entry: PowerEntry }) {
   const [clearMDEs, setClearMDEs] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const editable = !editBlockedReason;
+  const [removalRefused, setRemovalRefused] = useState(false);
   const rerunLabel = unsavedCount
     ? "Save changes and re-run analysis"
     : "Re-run analysis";
@@ -196,6 +204,10 @@ export default function PowerEntryRow({ entry }: { entry: PowerEntry }) {
                 <DropdownMenuItem
                   color="red"
                   onClick={() => {
+                    if (removeBlockedReason) {
+                      setRemovalRefused(true);
+                      return;
+                    }
                     setClearMDEs(false);
                     setConfirmingRemove(true);
                   }}
@@ -209,6 +221,14 @@ export default function PowerEntryRow({ entry }: { entry: PowerEntry }) {
             <HelperText status="error">{actionError}</HelperText>
           ) : null}
         </Flex>
+        {removalRefused && removeBlockedReason ? (
+          <HelperText status="warning">
+            {removeBlockedReason}{" "}
+            {onEditSchedule ? (
+              <Link onClick={onEditSchedule}>Edit schedule</Link>
+            ) : null}
+          </HelperText>
+        ) : null}
       </Flex>
     </>
   );

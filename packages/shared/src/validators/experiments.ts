@@ -437,13 +437,19 @@ export type ExperimentAnalysisSummaryResultsStatus = z.infer<
   typeof experimentAnalysisSummaryResultsStatus
 >;
 
-export const SCHEDULED_END_CONDITION_TYPES = ["sample-size"] as const;
+export const SCHEDULED_END_CONDITION_TYPES = [
+  "sample-size",
+  "powered",
+] as const;
 
 // What a results update measured for a data-driven end. Targets and countdowns are derived from the schedule when read.
 export const scheduledEndMeasurement = z.object({
   phase: z.number().int(),
   collected: z.number().nullable(),
   dailyExposure: z.number(),
+  // Powered ends: days until every goal metric is powered; null when recent traffic never gets there
+  daysToPower: z.number().nullable().optional(),
+  targetMDEs: z.record(z.string(), z.number()).optional(),
 });
 export type ScheduledEndMeasurement = z.infer<typeof scheduledEndMeasurement>;
 
@@ -494,6 +500,7 @@ export const scheduledEndConditionValidator = z.discriminatedUnion("type", [
     units: z.number().int().positive(),
     ...endConditionArmer,
   }),
+  z.object({ type: z.literal("powered"), ...endConditionArmer }),
 ]);
 export type ScheduledEndCondition = z.infer<
   typeof scheduledEndConditionValidator
@@ -1092,12 +1099,16 @@ const apiScheduledEndCondition = z
             "experiment's assignment identifier.",
         ),
     }),
+    z.object({ type: z.literal("powered") }),
   ])
   .describe(
     "A data-driven end, checked on every results update. `sample-size` ends " +
-      "once `units` have been collected. When it is met (and any `minRuntime` " +
-      "has passed) the `scheduledStopPlan` is applied once, as it is at a " +
-      "scheduled end date. Cap it with `maxRuntime`, not `stopAt` or `stopAfter`.",
+      "once `units` have been collected. `powered` ends once every goal " +
+      "metric is expected to detect its target minimum detectable effect; it " +
+      "needs a power analysis on the experiment. When it is met (and any " +
+      "`minRuntime` has passed) the `scheduledStopPlan` is applied once, as it " +
+      "is at a scheduled end date. Cap it with `maxRuntime`, not `stopAt` or " +
+      "`stopAfter`.",
   );
 
 const apiStatusUpdateScheduleFields = {
@@ -1160,9 +1171,12 @@ const apiStatusUpdateSchedule = z
           .number()
           .nullable()
           .describe(
-            "Units collected so far. null until results for the running phase have been measured.",
+            "Units collected so far. null for `powered`, and until results for the running phase have been measured.",
           ),
-        target: z.number().describe("Units to collect."),
+        target: z
+          .number()
+          .nullable()
+          .describe("Units to collect. null for `powered`."),
         estimatedDaysRemaining: z
           .number()
           .nullable()
@@ -1172,7 +1186,13 @@ const apiStatusUpdateSchedule = z
         unlikelyToReachTarget: z
           .boolean()
           .describe(
-            "The condition is not expected to be met before `stopAt` at recent traffic.",
+            "The condition is not expected to be met before `stopAt`, or at all, at recent traffic.",
+          ),
+        targetMDEs: z
+          .record(z.string(), z.number())
+          .optional()
+          .describe(
+            "`powered` only: the target minimum detectable effect each goal metric was measured against, by metric id.",
           ),
       })
       .optional()

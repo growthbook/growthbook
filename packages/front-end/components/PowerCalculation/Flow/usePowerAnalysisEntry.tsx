@@ -29,6 +29,7 @@ export type PowerEntry = {
   editBlockedReason: string | null;
   calculateBlockedReason: string | null;
   queriesBlockedReason: string | null;
+  removeBlockedReason: string | null;
   unsavedCount: number;
   refresh: () => Promise<unknown>;
   remove: (options: { clearTargetMDEs: boolean }) => Promise<unknown>;
@@ -120,6 +121,7 @@ export default function usePowerAnalysisEntry({
     editBlockedReason,
     calculateBlockedReason: access?.calculateBlockedReason ?? null,
     queriesBlockedReason: access?.queriesBlockedReason ?? null,
+    removeBlockedReason: access?.removeBlockedReason ?? null,
     unsavedCount: edits?.staged.length ?? 0,
     refresh: () => saveEditsThen(refresh),
     remove,

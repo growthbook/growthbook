@@ -19,6 +19,7 @@ import { addTags } from "back-end/src/models/TagModel";
 import { Context } from "back-end/src/models/BaseModel";
 import {
   ScheduleUpdateInput,
+  assertPoweredEndPrerequisites,
   normalizeStatusUpdateScheduleChanges,
   validateScheduleUpdate,
 } from "back-end/src/services/experimentScheduling";
@@ -2197,6 +2198,40 @@ describe("validateScheduleUpdate", () => {
   });
 });
 
+describe("assertPoweredEndPrerequisites", () => {
+  const powered = { endCondition: { type: "powered" as const } };
+  const contextWith = (runHealthTrafficQuery: boolean, calculation: unknown) =>
+    ({
+      org: { settings: { runHealthTrafficQuery } },
+      models: {
+        powerCalculations: { getByExperimentId: async () => calculation },
+      },
+    }) as unknown as Parameters<typeof assertPoweredEndPrerequisites>[0];
+
+  it("only applies to a powered end", async () => {
+    await expect(
+      assertPoweredEndPrerequisites(contextWith(false, null), "exp_1", {
+        endCondition: { type: "sample-size" },
+      }),
+    ).resolves.toBeUndefined();
+  });
+
+  it("needs the health traffic query, which mid-experiment power is computed from", async () => {
+    await expect(
+      assertPoweredEndPrerequisites(contextWith(false, {}), "exp_1", powered),
+    ).rejects.toThrow("needs the health traffic query");
+  });
+
+  it("needs a power analysis on the experiment", async () => {
+    await expect(
+      assertPoweredEndPrerequisites(contextWith(true, null), "exp_1", powered),
+    ).rejects.toThrow("Add a power analysis to this experiment");
+    await expect(
+      assertPoweredEndPrerequisites(contextWith(true, {}), "exp_1", powered),
+    ).resolves.toBeUndefined();
+  });
+});
+
 describe("getExperimentMetricById funnel steps", () => {
   const funnelMetric = {
     id: "fact__funnel",
@@ -2762,7 +2797,7 @@ describe("getScheduledEndMeasurement", () => {
 
   it("measures the snapshot's units when it covers the current phase window", () => {
     expect(
-      getScheduledEndMeasurement(experiment(phaseStart), snapshot, now),
+      getScheduledEndMeasurement(experiment(phaseStart), snapshot, [], now),
     ).toEqual({ phase: 0, collected: 1200, dailyExposure: 0 });
   });
 
@@ -2771,8 +2806,40 @@ describe("getScheduledEndMeasurement", () => {
       getScheduledEndMeasurement(
         experiment(new Date("2026-01-04T00:00:00Z")),
         snapshot,
+        [],
         now,
       ),
     ).toEqual({ phase: 0, collected: null, dailyExposure: 0 });
+  });
+
+  it("measures days to power for a powered end, and none once the plan has changed", () => {
+    const powered = {
+      ...experiment(phaseStart),
+      statusUpdateSchedule: { endCondition: { type: "powered" } },
+    } as unknown as ExperimentInterface;
+    const withPower = {
+      ...snapshot,
+      health: {
+        ...snapshot.health,
+        power: {
+          type: "success",
+          isLowPowered: true,
+          metricVariationPowerResults: [
+            { metricId: "m1", variation: 1, additionalDaysNeeded: 6 },
+          ],
+        },
+      },
+    } as unknown as ExperimentSnapshotInterface;
+    expect(
+      getScheduledEndMeasurement(powered, withPower, [], now),
+    ).toMatchObject({ daysToPower: 6 });
+    expect(
+      getScheduledEndMeasurement(
+        { ...powered, goalMetrics: ["m1", "m2"] },
+        withPower,
+        [],
+        now,
+      ),
+    ).not.toHaveProperty("daysToPower");
   });
 });

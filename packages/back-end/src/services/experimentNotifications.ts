@@ -720,7 +720,10 @@ export const notifyScheduleTargetUnlikely = async ({
 }) => {
   const end = getScheduledEndStatus(experiment);
   const triggered =
-    experiment.status === "running" && !!end && !end.met && end.exceedsMax;
+    experiment.status === "running" &&
+    !!end &&
+    !end.met &&
+    (end.exceedsMax || end.unreachable);
 
   return memoizeNotification({
     context,

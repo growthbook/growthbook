@@ -56,6 +56,8 @@ export type PowerCalculationAccess = {
   calculateBlockedReason: string | null;
   // Starting or stopping its queries
   queriesBlockedReason: string | null;
+  // Removing the analysis, when the experiment's schedule depends on it
+  removeBlockedReason: string | null;
 };
 
 export type PowerCalculationResponse = {

@@ -492,6 +492,8 @@ const experimentSchema = new mongoose.Schema({
       phase: Number,
       collected: Number,
       dailyExposure: Number,
+      daysToPower: Number,
+      targetMDEs: {},
     },
   },
   dismissedWarnings: [String],

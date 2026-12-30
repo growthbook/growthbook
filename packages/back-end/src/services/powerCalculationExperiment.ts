@@ -121,6 +121,7 @@ const NO_BLOCKS: AccessBlocks = {
   editBlockedReason: null,
   calculateBlockedReason: null,
   queriesBlockedReason: null,
+  removeBlockedReason: null,
 };
 
 const LINKED_PLAN_BLOCK: Block = {
@@ -180,6 +181,12 @@ function getExperimentAccessBlocks(
             );
 
   return {
+    removeBlockedReason:
+      experiment.statusUpdateSchedule?.endCondition?.type === "powered"
+        ? unavailable(
+            "This experiment ends when fully powered. Change how it ends before removing the power analysis.",
+          )
+        : null,
     editBlockedReason: editBlock,
     calculateBlockedReason: calculateBlock,
     queriesBlockedReason: !hasPlan
@@ -255,6 +262,7 @@ export function toPowerCalculationAccess(
     editBlockedReason: blocks.editBlockedReason?.message ?? null,
     calculateBlockedReason: blocks.calculateBlockedReason?.message ?? null,
     queriesBlockedReason: blocks.queriesBlockedReason?.message ?? null,
+    removeBlockedReason: blocks.removeBlockedReason?.message ?? null,
   };
 }
 

@@ -439,6 +439,13 @@ describe("a data-driven end", () => {
       "At 123,600 units",
     );
     expect(
+      scheduleTimes({
+        status: "draft",
+        phases: [],
+        statusUpdateSchedule: { endCondition: { type: "powered" } },
+      }).ends,
+    ).toBe("When fully powered");
+    expect(
       headerDates({ ...running, statusUpdateSchedule }, now).at(-1),
     ).toEqual({ label: "Ends", value: "At 123,600 units" });
   });

@@ -592,7 +592,7 @@ async function loadWriteContext(
     "experimentId" | "datasourceId" | "project"
   > | null,
   experimentId: string | undefined,
-  needs: "edit" | "calculate",
+  needs: "edit" | "calculate" | "remove",
 ): Promise<WriteContext> {
   const metricMap = await getMetricMap(context);
   const experimentContext = experimentId
@@ -609,6 +609,9 @@ async function loadWriteContext(
   throwIfBlocked(context, blocks.editBlockedReason);
   if (needs === "calculate") {
     throwIfBlocked(context, blocks.calculateBlockedReason);
+  }
+  if (needs === "remove") {
+    throwIfBlocked(context, blocks.removeBlockedReason);
   }
   return { metricMap, experimentContext };
 }
@@ -973,10 +976,9 @@ export async function deletePowerCalculation(
   { clearTargetMDEs }: { clearTargetMDEs: boolean },
 ): Promise<void> {
   const calc = await getPowerCalculationOrThrow(context, id);
+  await loadWriteContext(context, calc, calc.experimentId, "remove");
   if (clearTargetMDEs && calc.experimentId) {
     await detach(context, calc);
-  } else {
-    await loadWriteContext(context, calc, calc.experimentId, "edit");
   }
   await cancelQuietly(context, calc.populationDataId);
   await context.models.powerCalculations.deleteById(calc.id);

@@ -305,6 +305,7 @@ describe("power calculation routes", () => {
         editBlockedReason: null,
         calculateBlockedReason: null,
         queriesBlockedReason: null,
+        removeBlockedReason: null,
       });
 
       await collection("experiments").updateOne(
@@ -420,6 +421,28 @@ describe("power calculation routes", () => {
       expect(await storedTargetMDEs()).toEqual([
         { id: "met_other", targetMDE: 0.3 },
       ]);
+    });
+
+    it("cannot be removed while the experiment ends when fully powered", async () => {
+      const reason =
+        "This experiment ends when fully powered. Change how it ends before removing the power analysis.";
+      await insertExperiment({
+        goalMetrics: [METRIC_ID],
+        statusUpdateSchedule: {
+          endCondition: { type: "powered" },
+          scheduledStopPlan: { mode: "notify" },
+        },
+      });
+      await insertCalculation({ experimentId: EXP_ID });
+
+      const { access } = await byExperiment("u_admin");
+      expect(access.removeBlockedReason).toBe(reason);
+      await expect(
+        call(deletePowerCalculation as Handler, "u_admin", {
+          params: { id: CALC_ID },
+        }),
+      ).rejects.toThrow(reason);
+      expect(await storedCalculation()).not.toBeNull();
     });
 
     it("leaves hand-set targets alone when it was never attached", async () => {
