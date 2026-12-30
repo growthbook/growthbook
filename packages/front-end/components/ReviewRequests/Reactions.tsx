@@ -15,7 +15,6 @@ export type Reacting = {
   onRemove: (reactionId: string) => Promise<void>;
 };
 
-// Three rows: verdicts and review shorthand first, then everyday reactions.
 const DEFAULTS: { char: string; name: string }[] = [
   ["👍", "thumbs up"],
   ["👎", "thumbs down"],
@@ -44,13 +43,11 @@ const DEFAULTS: { char: string; name: string }[] = [
 ].map(([char, name]) => ({ char, name }));
 const SHOWN = DEFAULTS.length;
 
-// Icons drawn for a ":name:" reaction.
 const ICONS: Record<string, { keywords: string[]; draw: () => JSX.Element }> = {
   ":gb:": { keywords: ["gb", "growthbook"], draw: () => <GrowthBookMark /> },
 };
 
-// Names first, then keywords that start with what's typed; the library alone
-// also matches inside words ("cat" finds "communication").
+// The library alone also matches inside words ("cat" finds "communication").
 function search(q: string) {
   const rank = (e: { name: string; keywords: string[] }) =>
     e.name.startsWith(q)
@@ -71,7 +68,6 @@ function search(q: string) {
   return [...icons, ...emojis].slice(0, SHOWN);
 }
 
-// An emoji, an icon, or an unknown ":name:" shown as its name.
 function ReactionGlyph({ text }: { text: string }) {
   const icon = ICONS[text];
   if (icon) return <span className={styles.reactionIcon}>{icon.draw()}</span>;
@@ -94,7 +90,6 @@ function groupReactions(list: ReviewComment[], userId: string | null) {
   return [...groups.values()];
 }
 
-// Picks one emoji: a review-minded few, or any by name.
 export function ReactionPicker({ onPick }: { onPick: (char: string) => void }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -166,20 +161,15 @@ export function ReactionPicker({ onPick }: { onPick: (char: string) => void }) {
   );
 }
 
-// A comment's reactions, one chip per emoji, then a way to add another. Yours
-// toggles off; others' adds one of your own.
 export function ReactionRow({
-  commentId,
   list,
   reacting,
   onPick,
   end = null,
 }: {
-  commentId: string;
   list: ReviewComment[];
   reacting: Reacting | null;
   onPick: (char: string) => void;
-  // At the row's bottom right, e.g. the thread's Reply.
   end?: ReactNode;
 }) {
   if (!list.length) return null;
@@ -196,7 +186,7 @@ export function ReactionRow({
             onClick={() => {
               if (!reacting) return;
               if (g.mine) void reacting.onRemove(g.mine.id);
-              else void reacting.onAdd(commentId, g.char);
+              else onPick(g.char);
             }}
           >
             <ReactionGlyph text={g.char} />

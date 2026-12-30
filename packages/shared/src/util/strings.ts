@@ -25,5 +25,4 @@ export function matchesWords(
     .every((word) => haystack.includes(word));
 }
 
-// A mention as the comment editor writes it: [@Name](mention:user/u_123).
 export const MENTION_TOKEN_SOURCE = String.raw`\[(@[^\]]*)\]\(mention:(user|team)\/([A-Za-z0-9_-]+)\)`;

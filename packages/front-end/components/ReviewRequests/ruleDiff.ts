@@ -8,7 +8,7 @@ import {
 import type { FeatureInterface, FeatureRule } from "shared/types/feature";
 import type { FeatureRevisionInterface } from "shared/types/feature-revision";
 
-export type RuleStatus = "same" | "changed" | "moved" | "new" | "removed";
+type RuleStatus = "same" | "changed" | "moved" | "new" | "removed";
 
 export type FeatureReviewSide = {
   rules: FeatureRule[];
@@ -27,10 +27,7 @@ function draftOver(
   };
 }
 
-// Both sides of a Feature Flag review, as the server's featureReviewSides draws
-// them. Open: live, then what publishing writes — the publish panel's own
-// merge, so a rule live changed since the draft's base is not shown reverting.
-// An open draft that could not be merged is shown as written.
+// Must match the server's `featureReviewSides`.
 export function featureReviewSides({
   closed,
   feature,
@@ -88,7 +85,7 @@ export function featureReviewSides({
   };
 }
 
-type ScopedRule = {
+export type ScopedRule = {
   id: string;
   allEnvironments?: boolean;
   environments?: string[];
@@ -112,14 +109,12 @@ export function inEnv(rule: ScopedRule, env: string): boolean {
   return inEveryEnv(rule) || (rule.environments ?? []).includes(env);
 }
 
-// Environment scope is what puts a rule in this card, not part of its body.
 function body(rule: ScopedRule): unknown {
   return JSON.parse(
     JSON.stringify(omit(rule, ["allEnvironments", "environments"])),
   );
 }
 
-// Draft order, with removed rules kept at their live position.
 export function alignRules<R extends ScopedRule>(
   before: R[],
   after: R[],

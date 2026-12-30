@@ -32,9 +32,7 @@ router.post(
   slackIntegrationController.postSlackTest,
 );
 
-// The notifications app installs only with the notification center. Listing
-// and disconnecting stay open, so an organization that loses the flag can
-// still remove the app.
+// Listing and disconnecting stay open, so an org that loses the flag can remove the app.
 router.get(
   "/notifications",
   slackIntegrationController.getSlackNotificationsApp,

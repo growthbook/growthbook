@@ -831,7 +831,7 @@ export function AreaChartIcon() {
   );
 }
 
-// Curly braces around a glyph, on Phosphor's 256-unit grid.
+// On Phosphor's 256-unit grid.
 const bracedIcon = (inside: IconTree[]): IconType =>
   GenIcon({
     tag: "svg",

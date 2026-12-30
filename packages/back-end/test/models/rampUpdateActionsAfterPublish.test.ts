@@ -89,7 +89,6 @@ describe("ramp update actions applied after publish", () => {
         steps,
         endActions: [],
       });
-    // Already on its second step, so an update cutting it to one is refused.
     const refused = await schedule("refused", "fr_a", "running", [
       step("fr_a", "t_fr_a", 0.25),
       step("fr_a", "t_fr_a", 0.5),

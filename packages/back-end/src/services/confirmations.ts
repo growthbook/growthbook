@@ -155,8 +155,6 @@ export const REVISION_MODEL = {
 type RevisionModelName = (typeof REVISION_MODEL)[keyof typeof REVISION_MODEL];
 type PatchRevisionModelName = Exclude<RevisionModelName, "feature">;
 
-// The plans staged on a flag draft: ramp schedules it starts or edits, and
-// experiments it starts, when the draft lands.
 export const rampPlanActions = (
   revision: Pick<FeatureRevisionInterface, "rampActions" | "experimentActions">,
 ): ConfirmAction[] => [

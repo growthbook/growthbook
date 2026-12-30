@@ -44,7 +44,7 @@ import {
 } from "back-end/src/util/slackToken";
 
 export const SLACK_AUTHORIZE_URL = "https://slack.com/oauth/v2/authorize";
-export const SLACK_OAUTH_ACCESS_URL = "https://slack.com/api/oauth.v2.access";
+const SLACK_OAUTH_ACCESS_URL = "https://slack.com/api/oauth.v2.access";
 const SLACK_OAUTH_SCOPE = SLACK_BOT_SCOPES.join(",");
 const SLACK_OAUTH_STATE_MAX_AGE_MS = 10 * 60 * 1000;
 
@@ -109,7 +109,7 @@ const slackOAuthAccessErrorSchema = z
   })
   .passthrough();
 
-export const slackOAuthAccessResponseSchema = z.union([
+const slackOAuthAccessResponseSchema = z.union([
   slackOAuthAccessSuccessSchema,
   slackOAuthAccessErrorSchema,
 ]);
@@ -193,26 +193,23 @@ export const getSlackOAuthAuthorizeUrl = (
   return url.toString();
 };
 
-const exchangeSlackOAuthCode = async (
+export const exchangeSlackOAuthCode = async (
   code: string,
+  app: { clientId: string; clientSecret: string; redirectUri: string },
 ): Promise<SlackOAuthAccessSuccess> => {
-  if (!isSlackOAuthConfigured()) {
-    throw new Error("Slack OAuth is not configured");
-  }
-
   const { responseWithoutBody: response, stringBody } = await cancellableFetch(
     SLACK_OAUTH_ACCESS_URL,
     {
       method: "POST",
       headers: {
         Authorization: `Basic ${Buffer.from(
-          `${SLACK_CLIENT_ID}:${SLACK_CLIENT_SECRET}`,
+          `${app.clientId}:${app.clientSecret}`,
         ).toString("base64")}`,
         "Content-Type": "application/x-www-form-urlencoded",
       },
       body: new URLSearchParams({
         code,
-        redirect_uri: getSlackOAuthRedirectUri(),
+        redirect_uri: app.redirectUri,
       }).toString(),
     },
     { maxTimeMs: 15000, maxContentSize: 1024 * 256 },
@@ -542,7 +539,14 @@ const attachSlackOAuthCode = async ({
   code: string;
   expectedTeamId?: string;
 }): Promise<SlackOAuthConnectionResult> => {
-  const slackOAuthResponse = await exchangeSlackOAuthCode(code);
+  if (!isSlackOAuthConfigured()) {
+    throw new Error("Slack OAuth is not configured");
+  }
+  const slackOAuthResponse = await exchangeSlackOAuthCode(code, {
+    clientId: SLACK_CLIENT_ID,
+    clientSecret: SLACK_CLIENT_SECRET,
+    redirectUri: getSlackOAuthRedirectUri(),
+  });
   const teamId = slackOAuthResponse.team?.id;
   if (!teamId) {
     throw new Error(

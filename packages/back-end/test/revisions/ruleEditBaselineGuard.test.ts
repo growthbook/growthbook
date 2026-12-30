@@ -554,58 +554,37 @@ describe("putFeatureRule baseline guard", () => {
         ],
       },
     } as unknown as OrganizationInterface;
-    for (const c of ["features", "featurerevisions"]) {
-      await mongoose.connection
-        .collection(c)
-        .deleteMany({ organization: ORG_ID });
-    }
-    await mongoose.connection.collection("features").insertOne({
-      ...featureDoc([], 1),
-      project: "prj_a",
-      environmentSettings: {
-        production: { enabled: true, rules: [] },
-        staging: { enabled: true, rules: [] },
-      },
+    await seed({
+      liveRules: [],
+      liveVersion: 1,
+      drafts: [{ version: 2, rules: [] }],
     });
-    await mongoose.connection.collection("featurerevisions").insertMany([
-      revisionDoc(1, "published", [], 1),
+    await mongoose.connection.collection("features").updateOne(
+      { organization: ORG_ID, id: FEATURE_ID },
       {
-        ...revisionDoc(2, "draft", [], 1),
-        metadata: { targetingProjects: ["prj_b"] },
-      },
-    ]);
-    const captured: { body?: unknown } = {};
-    const res = {
-      locals: {
-        eventAudit: {
-          type: "dashboard",
-          id: "u_admin",
-          email: "a@t.co",
-          name: "A",
+        $set: {
+          project: "prj_a",
+          environmentSettings: {
+            production: { enabled: true, rules: [] },
+            staging: { enabled: true, rules: [] },
+          },
         },
       },
-      status() {
-        return this;
-      },
-      json(payload: unknown) {
-        captured.body = payload;
-        return this;
-      },
-    } as unknown as Response;
+    );
+    await mongoose.connection
+      .collection("featurerevisions")
+      .updateOne(
+        { organization: ORG_ID, featureId: FEATURE_ID, version: 2 },
+        { $set: { metadata: { targetingProjects: ["prj_b"] } } },
+      );
+    const { res, captured } = resSpy();
     await postFeatureRule(
       {
-        params: { id: FEATURE_ID, version: "2" },
-        body: {
+        ...reqFor(2, {
           environments: ["production", "staging"],
           rule: { ...baseRule, id: "", allEnvironments: false },
-        },
+        }),
         organization: scopedOrg,
-        userId: "u_admin",
-        email: "a@t.co",
-        name: "A",
-        query: {},
-        headers: {},
-        audit: jest.fn(),
       } as unknown as Parameters<typeof postFeatureRule>[0],
       res,
     );

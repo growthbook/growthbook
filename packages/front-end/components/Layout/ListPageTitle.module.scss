@@ -4,7 +4,6 @@
     margin-top: calc(var(--space-2) - var(--page-top-padding)) !important;
     margin-bottom: var(--space-2) !important;
 
-    // With no buttons, what's next starts just under the header.
     &:not(:has(> :not(.title))) {
       margin-bottom: 0 !important;
     }

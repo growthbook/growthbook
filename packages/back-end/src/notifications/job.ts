@@ -50,8 +50,7 @@ function recordSend(
   logger.info({ type, channel, outcome, organization }, "notifications: send");
 }
 
-// A send can go out minutes after its event, after a retry. Everything that
-// decided it is asked again here, as it stands now.
+// A send can go out minutes after its event, so everything that decided it is asked again.
 export async function runSendJob(job: Job<NotificationSendJobData>) {
   const {
     organization,
@@ -72,8 +71,7 @@ export async function runSendJob(job: Job<NotificationSendJobData>) {
     const def = row ? getDefinition(row.type) : null;
     if (!row || !def) return;
     type = row.type;
-    // What happened, from the event this send was queued for: a later event
-    // on the row queued a send of its own.
+    // A later event on the row queued a send of its own.
     const queuedFor = {
       eventId,
       editEventId: row.eventId === eventId ? row.editEventId : undefined,
@@ -81,8 +79,7 @@ export async function runSendJob(job: Job<NotificationSendJobData>) {
     const events = await loadRowEvents(systemCtx, [{ eventId }, queuedFor]);
     const event = events.get(eventId) ?? null;
     const shown = events.get(shownEventId(queuedFor)) ?? event;
-    // An event after this one closed the ask. A close on read does not count:
-    // the bell showed the row, and what it says still stands.
+    // A close on read does not count: the bell showed the row, and what it says still stands.
     if (
       kindOf(row.type) === "action" &&
       (event ? closedAfter(row, event.date) : !row.open)
@@ -115,13 +112,11 @@ export async function runSendJob(job: Job<NotificationSendJobData>) {
       recordSend(organization, row.type, channelId, "skipped_unavailable");
       return;
     }
-    // What is true now, as the recipient.
     const hydrated = await hydrateRefs(userCtx, rowRefs(row, shown));
     if ([...hydrated.values()].some((h) => h.failed)) {
       throw new Error("notifications: hydration failed");
     }
-    // Answered or withdrawn, though the event that closes the row is not
-    // handled yet.
+    // Settled, though the event that closes the row may not be handled yet.
     const live = hydrated.get(refKey(row.entity));
     if (live?.exists && !live.canView) {
       recordSend(organization, row.type, channelId, "skipped_unavailable");

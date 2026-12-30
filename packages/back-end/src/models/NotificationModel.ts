@@ -1,4 +1,5 @@
-import type { Filter, Document } from "mongodb";
+import type { Filter, Document, Sort } from "mongodb";
+import omit from "lodash/omit";
 import { teamsForMember } from "shared/permissions";
 import {
   NotificationEntity,
@@ -113,17 +114,26 @@ export class NotificationModel extends BaseClass {
       (r) => !recipients || recipients.includes(recipientKey(r)),
     );
     if (!mine.length) return [];
-    const { filter, sort } = pageQuery(this.context.org.id, mine, cursor, {
-      ...filters,
-      inbox: inboxOnly ? await this.myInboxFilter() : null,
-      state: state && { is: state, userId: this.context.userId },
-    });
+    return this.findMine(
+      pageQuery(this.context.org.id, mine, cursor, {
+        ...filters,
+        inbox: inboxOnly ? await this.myInboxFilter() : null,
+        state: state && { is: state, userId: this.context.userId },
+      }),
+      limit,
+    );
+  }
+
+  private async findMine(
+    { filter, sort }: { filter: Filter<Document>; sort: Sort },
+    limit: number,
+  ): Promise<NotificationInterface[]> {
     const docs = await this._dangerousGetCollection()
       .find(filter)
       .sort(sort)
       .limit(limit)
       .toArray();
-    return this.toRows(docs).filter((r) => this.canRead(r));
+    return this.toRows(docs).filter((r) => this.isMine(r.recipient));
   }
 
   public async myRowsLike(
@@ -183,19 +193,16 @@ export class NotificationModel extends BaseClass {
   ): Promise<NotificationInterface[]> {
     const mine = this.myRecipients();
     if (!mine.length) return [];
-    const { filter, sort } = relevantRowsQuery(
-      this.context.org.id,
-      mine,
-      this.context.userId,
-      await this.myInboxFilter(),
-      exceptTypes,
+    return this.findMine(
+      relevantRowsQuery(
+        this.context.org.id,
+        mine,
+        this.context.userId,
+        await this.myInboxFilter(),
+        exceptTypes,
+      ),
+      limit,
     );
-    const docs = await this._dangerousGetCollection()
-      .find(filter)
-      .sort(sort)
-      .limit(limit)
-      .toArray();
-    return this.toRows(docs).filter((r) => this.isMine(r.recipient));
   }
 
   private readWrites(scope: Filter<Document>) {
@@ -272,8 +279,7 @@ export class NotificationModel extends BaseClass {
     ]);
   }
 
-  // A pipeline write changes the badge of each recipient whose rows it
-  // touches; read them before the write, which may delete them.
+  // Read before the write, which may delete the rows.
   private async recipientsWhere(
     filter: Filter<Document>,
   ): Promise<NotificationRecipient[]> {
@@ -299,8 +305,7 @@ export class NotificationModel extends BaseClass {
     return n;
   }
 
-  // Pipeline-only writers. No user is behind them, so no permission checks.
-  // See closeWrites for what `eventDate` changes.
+  // Pipeline-only writers: no user is behind them, so no permission checks.
   public async dangerousClose(
     filter: Filter<Document>,
     now: Date,
@@ -370,9 +375,7 @@ export class NotificationModel extends BaseClass {
     return this.changed(res.deletedCount, recipients);
   }
 
-  // Reopens settled rows by id (see reopenWrite). A recipient who holds an
-  // open row again keeps it: the fold index refuses the reopen, and that row
-  // stands.
+  // A recipient who holds an open row again keeps it: the fold index refuses the reopen.
   public async dangerousReopen(
     ids: string[],
     now: Date,
@@ -396,13 +399,6 @@ export class NotificationModel extends BaseClass {
     return this.changed(reopened, recipients);
   }
 
-  // Every row this event wrote or last folded into. An edit is not one.
-  public async dangerousFindEventRows(
-    eventId: string,
-  ): Promise<NotificationInterface[]> {
-    return this.dangerousFind({ eventId });
-  }
-
   public async dangerousFold(drafts: RowDraft[], now: Date): Promise<unknown> {
     if (!drafts.length) return null;
     try {
@@ -419,7 +415,7 @@ export class NotificationModel extends BaseClass {
     }
   }
 
-  // See settledInsertOps. A closed row changes no badge.
+  // A closed row changes no badge.
   public async dangerousInsertSettled(
     drafts: (RowDraft & { answer: Answer })[],
     now: Date,
@@ -448,9 +444,7 @@ export class NotificationModel extends BaseClass {
 
   private toRows(docs: Document[]): NotificationInterface[] {
     return docs.flatMap((doc) => {
-      const parsed = notificationSchema.safeParse(
-        Object.fromEntries(Object.entries(doc).filter(([k]) => k !== "_id")),
-      );
+      const parsed = notificationSchema.safeParse(omit(doc, "_id"));
       return parsed.success ? [parsed.data] : [];
     });
   }

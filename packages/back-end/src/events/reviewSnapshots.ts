@@ -1,5 +1,6 @@
 import {
   liveReviewers,
+  reviewerRef,
   standingReviews,
   type ReviewersChange,
   type Revision,
@@ -21,8 +22,6 @@ export type CommentInput = {
 
 export type ReviewDecision = "approve" | "request-changes";
 
-export type { ReviewersChange };
-
 export type ReviewSnapshotAction =
   | { verb: "reviewRequested" }
   | ({ verb: "reviewersChanged" } & ReviewersChange)
@@ -32,26 +31,7 @@ export type ReviewSnapshotAction =
   | { verb: "commentEdited"; before: CommentInput; after: CommentInput }
   | { verb: "published" | "discarded" | "recalled" };
 
-export const REVIEW_VERBS = [
-  "reviewRequested",
-  "reviewersChanged",
-  "approved",
-  "changesRequested",
-  "reviewRetracted",
-  "commented",
-  "commentEdited",
-  "commentDeleted",
-  "published",
-  "discarded",
-  "recalled",
-] as const;
-export type ReviewVerb = (typeof REVIEW_VERBS)[number];
-
-export function isReviewVerb(verb: string): verb is ReviewVerb {
-  return (REVIEW_VERBS as readonly string[]).includes(verb);
-}
-
-// Members and teams of this org only; a mention token can name anyone.
+// A mention token can name anyone, so keep only this org's.
 export function mentionedRefs(
   context: Pick<Context, "org" | "teams">,
   body: string,
@@ -78,11 +58,7 @@ function mentionIds(context: Pick<Context, "org" | "teams">, body: string) {
 export function requestedReviewerRefs(
   requestedReviewers: RequestedReviewer[] | undefined | null,
 ): ReviewerRef[] {
-  return liveReviewers(requestedReviewers).map((r) =>
-    r.type === "user"
-      ? { type: "user", userId: r.userId }
-      : { type: "team", teamId: r.teamId },
-  );
+  return liveReviewers(requestedReviewers).map(reviewerRef);
 }
 
 type ReviewContext = Pick<Context, "org" | "teams" | "auditUser">;
@@ -92,7 +68,6 @@ function commentLocation(c: CommentInput) {
   return { commentId: c.id, anchor: c.anchor ?? null };
 }
 
-// Requested teams the actor is on: any verdict answers their ask.
 function fulfilledTeamIds(
   context: ReviewContext,
   requestedReviewers: LiveAsks,
@@ -117,7 +92,6 @@ export function commentFields(
   };
 }
 
-// The verdict's text is the payload's `reviewComment`.
 export function verdictFields(
   context: ReviewContext,
   requestedReviewers: LiveAsks,
@@ -162,8 +136,6 @@ export function commentEditedFields(
   };
 }
 
-// An edit that leaves the text as it was (e.g. only the anchor moved) emits
-// no commentEdited event.
 export function commentTextChanged(
   before: Pick<CommentInput, "body">,
   after: Pick<CommentInput, "body">,
@@ -171,9 +143,7 @@ export function commentTextChanged(
   return before.body !== after.body;
 }
 
-// The log entry a verdict or comment wrote, as the comment its event carries.
-// A verdict with no note names its entry too: an edit can add a note later,
-// and the rows that show the verdict find it by this id.
+// A verdict with no note names its entry too: an edit can add a note later.
 export function reviewEntryComment(
   entry: { id?: string; anchor?: ReviewAnchor | null } | undefined,
   text: string | null | undefined,

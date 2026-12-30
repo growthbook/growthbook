@@ -556,7 +556,6 @@ export default function ConfigDetailPage(): React.ReactElement {
     else discardThen(go);
   };
 
-  // Behind the notification center flag, the tab is the revision's review.
   const reviewsEnabled = useNotificationCenter();
 
   const details = useDetailsPanel({
@@ -618,7 +617,6 @@ export default function ConfigDetailPage(): React.ReactElement {
     [allRevisions],
   );
   const panelRevision = selectedRevision ?? liveRevision;
-  // The synthetic first revision has no review to show.
   const hostsReview =
     reviewsEnabled &&
     tab === "review" &&
@@ -2162,8 +2160,7 @@ export default function ConfigDetailPage(): React.ReactElement {
             )}
           </>
         }
-        // A draft's way to review is on the status bar under the tabs;
-        // other tabs aren't about a revision.
+        // A draft's way to review is on the status bar under the tabs.
         actions={tab === "overview" && !isDraft ? newDraft : null}
         menu={menu}
       >
@@ -2269,8 +2266,6 @@ export default function ConfigDetailPage(): React.ReactElement {
         }
       >
         <div className="details-column">
-          {/* Not in the tab's container, so it sits where the Feature Flag
-              page's does. */}
           {hostsReview && panelRevision && (
             <GenericReviewTab
               revision={panelRevision}

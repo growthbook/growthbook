@@ -82,13 +82,11 @@ describe("resolveSlackUserIds", () => {
     await run(0);
     expect(lookup).toHaveBeenCalledTimes(3);
 
-    // Failed lookups are never cached.
     await run(1000);
     expect(lookup.mock.calls.slice(3).map((c) => c[0])).toEqual([
       "flaky@acme.com",
     ]);
 
-    // The miss expires first, the match later.
     lookup.mockClear();
     await run(NOT_FOUND_TTL_MS);
     expect(lookup.mock.calls.map((c) => c[0]).sort()).toEqual([
@@ -99,7 +97,6 @@ describe("resolveSlackUserIds", () => {
     await run(FOUND_TTL_MS);
     expect(lookup.mock.calls.map((c) => c[0])).toContain("ana@acme.com");
 
-    // Another workspace is a separate cache.
     lookup.mockClear();
     await run(FOUND_TTL_MS, "T2");
     expect(lookup).toHaveBeenCalledTimes(3);

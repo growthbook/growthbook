@@ -7,8 +7,7 @@ import {
   getTrustedOrgAttributes,
 } from "back-end/src/services/growthbook";
 
-// The signed-in user's flag client when the request has one. REST API requests
-// have none, so they ask for the organization, as the notification events do.
+// REST API requests have no `gb`, so the flag is read for the organization.
 export function notificationCenterOn({
   gb,
   org,

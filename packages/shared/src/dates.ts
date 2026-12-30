@@ -14,7 +14,6 @@ export function dateNoYear(date: string | Date): string {
   const isCurrentYear = d.getFullYear() === new Date().getFullYear();
   return format(d, isCurrentYear ? "MMM d" : "MMM d, yyyy");
 }
-// To the minute, with the year only when it isn't this one.
 export function datetimeNoYear(date: string | Date): string {
   if (!date) return "";
   const d = getValidDate(date);

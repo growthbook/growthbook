@@ -59,6 +59,13 @@ const jobOf = (data: Data) => ({
 const run = (data: Data, job = jobOf(data)) =>
   EventNotifier.jobHandler(job as unknown as Job<Data>);
 
+const mockEventCreate = () =>
+  jest.spyOn(EventModel, "create").mockImplementation((async (
+    doc: Record<string, unknown>,
+  ) => ({
+    toJSON: () => doc,
+  })) as never);
+
 const boom = async (): Promise<void> => {
   throw new Error("boom");
 };
@@ -208,11 +215,7 @@ describe("createEventWithPayload with notify: false", () => {
   const saved: Record<string, unknown>[] = [];
   beforeEach(() => {
     saved.length = 0;
-    jest.spyOn(EventModel, "create").mockImplementation((async (
-      doc: Record<string, unknown>,
-    ) => ({
-      toJSON: () => doc,
-    })) as never);
+    mockEventCreate();
     jest
       .spyOn(EventNotifier.prototype, "perform")
       .mockImplementation(async function (this: EventNotifier) {
@@ -249,11 +252,7 @@ describe("createEventWithPayload with notify: false", () => {
 });
 
 it("keeps a reaction in the app, though listeners hear it", async () => {
-  jest.spyOn(EventModel, "create").mockImplementation((async (
-    doc: Record<string, unknown>,
-  ) => ({
-    toJSON: () => doc,
-  })) as never);
+  mockEventCreate();
   const delivered: unknown[] = [];
   jest
     .spyOn(EventNotifier.prototype, "perform")

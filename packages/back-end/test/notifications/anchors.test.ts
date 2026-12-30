@@ -31,7 +31,6 @@ describe("rowAnchor", () => {
 
   it("has nowhere to land without a comment, or for other events", () => {
     expect(rowAnchor(ev("approved"))).toBeNull();
-    // A verdict with no note still names its log entry.
     expect(rowAnchor(ev("approved", { commentId: "log_1" }))).toBeNull();
     expect(rowAnchor(ev("reviewRequested", { commentId: "c9" }))).toBeNull();
     expect(rowAnchor(null)).toBeNull();

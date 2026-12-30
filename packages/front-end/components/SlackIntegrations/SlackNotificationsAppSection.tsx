@@ -21,7 +21,6 @@ type SlackNotificationsAppResponse = {
   connections: SlackWorkspaceConnectionFrontEndInterface[];
 };
 
-// The separate DM-only Slack app. Independent of GrowthBot above it.
 export default function SlackNotificationsAppSection() {
   const canManage = usePermissionsUtil().canManageIntegrations();
   const { apiCall } = useAuth();

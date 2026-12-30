@@ -26,28 +26,28 @@ import type {
 import HelperText from "@/ui/HelperText";
 import Text from "@/ui/Text";
 import { inEveryEnv } from "@/components/ReviewRequests/ruleDiff";
+import { joinNames } from "@/components/ReviewRequests/utils";
 import { useDefinitions } from "@/services/DefinitionsContext";
-import { coveragePercentFormatter } from "@/services/utils";
+import {
+  capitalizeFirstLetter,
+  coveragePercentFormatter,
+} from "@/services/utils";
+import { pluralize } from "@/services/factTableColumns";
 
-// Where a setting sits in the schedule's raw diff, as a JSON Pointer.
+// A JSON Pointer into the schedule's raw diff.
 type At = { at: string };
 
 export type Change = At & {
   label: string;
   before: string;
   after: string;
-  // Set on changes to the rule state the ramp builds on.
   ruleField?: StartField;
-  // Marked within its words, as items added and removed, or part by part;
-  // otherwise it reads as old → new.
   marks?:
     | "words"
     | { before: string[]; after: string[] }
     | { parts: StepPart[] }
     | { monitoring: [MonitoringLines | null, MonitoringLines | null] };
-  // Drawn as a rule's targeting is, in place of the text.
   targeting?: TargetingSides;
-  // A step listed for context: neither side differs.
   same?: boolean;
 };
 
@@ -56,15 +56,12 @@ export type RampTargeting = Partial<
 >;
 type TargetingSides = [RampTargeting | undefined, RampTargeting | undefined];
 
-// Settings as [label, value] in a fixed order, so each lines up with its
-// counterpart.
 export type MonitoringLines = {
   settings: [string, string][];
   guardrails: string[];
   signals: string[];
 };
 
-// A setting of a step that the draft changes, or of a step it adds or removes.
 type StepPart = {
   label: string;
   // Null on a side whose step leaves the setting alone.
@@ -77,8 +74,7 @@ type StepPart = {
 const when = (d: Date | string | null | undefined, none: string) =>
   d ? datetime(d) : none;
 
-// What a rule ends up with once the server applies a patch's value: cleared
-// traffic is all of it, and a rule with no enabled state serves nobody.
+// As the server applies it: cleared traffic is 100%, an unset enabled is off.
 function applied(k: StartField, v: unknown): unknown {
   if (k === "coverage") return v ?? 1;
   if (k === "enabled") return !!v;
@@ -98,7 +94,6 @@ type StepInfo = {
   approval: boolean;
   minSampleSize: number | null;
   approvalNotes: string | null;
-  // Settings besides traffic the step changes, each with its value.
   other: Settings;
 };
 
@@ -107,8 +102,6 @@ type PatchField = Exclude<
   "ruleId" | "coverage" | "allEnvironments"
 >;
 
-// Everything a ramp can set on its rule besides traffic. A new kind of
-// setting won't compile until it's named here.
 const PATCH_NAMES: Record<PatchField, string> = {
   environments: "environments",
   condition: "targeting",
@@ -122,8 +115,7 @@ const PATCH_NAMES: Record<PatchField, string> = {
 };
 const PATCH_FIELDS = Object.keys(PATCH_NAMES) as PatchField[];
 
-// Whether a patch changes a setting, as the server applies it: a null clears
-// most of them, but scopes no environments and picks no hashing.
+// As the server applies it: null clears most settings, but not these.
 function sets(patch: RampStartPatch, k: StartField): boolean {
   if (k === "environments") {
     return !!patch.allEnvironments || Array.isArray(patch.environments);
@@ -140,7 +132,6 @@ function targetingOf(k: StartField, v: unknown): RampTargeting | undefined {
   return shown && blank(v) !== null ? { [k]: v } : undefined;
 }
 
-// What a patch sets besides traffic, by name, each with its value.
 function othersOf(
   patch: RampStartPatch | undefined,
   names: RampNames,
@@ -150,7 +141,7 @@ function othersOf(
     PATCH_FIELDS.filter((k) => sets(patch, k)).map((k) => {
       const v = startFieldValue(patch, k);
       return [
-        titled(PATCH_NAMES[k]),
+        capitalizeFirstLetter(PATCH_NAMES[k]),
         {
           text: k === "environments" ? String(v) : patchText(k, v, names),
           set: true,
@@ -172,7 +163,6 @@ function stepInfos(
   return steps.map((s) => {
     const patch = patchFor(s.actions, ruleId);
     traffic = trafficOf(patch) ?? traffic;
-    const other = othersOf(patch, names);
     return {
       traffic,
       interval: s.interval,
@@ -180,7 +170,7 @@ function stepInfos(
       approval: !!s.holdConditions?.requiresApproval,
       minSampleSize: s.holdConditions?.minSampleSize ?? null,
       approvalNotes: s.approvalNotes || null,
-      other,
+      other: othersOf(patch, names),
     };
   });
 }
@@ -220,17 +210,13 @@ function stepText(s: StepInfo): string {
 
 const yesNo = (v: boolean) => (v ? "Yes" : "No");
 
-// While active and locked, the schedule blocks other publishes to the feature.
 const locked = (s: Pick<RampShape, "lockdownConfig">) =>
   s.lockdownConfig?.mode === "locked";
 
-const titled = (name: string) => name[0].toUpperCase() + name.slice(1);
-
 type Setting = {
   text: string;
-  // Whether it's more than the default.
   set: boolean;
-  // Compared in place of the text, which can read alike for two values.
+  // Compared too, since two values can read alike.
   raw?: unknown;
   targeting?: RampTargeting;
 };
@@ -267,8 +253,6 @@ function stepSettings(s: StepInfo): Settings {
   ]);
 }
 
-// A setting per part. A step on one side only lists what it sets; otherwise
-// what differs, and with `keep` also what doesn't.
 function settingParts(
   before: Settings | null,
   after: Settings | null,
@@ -309,8 +293,6 @@ function settingParts(
 const othersText = (m: Settings) =>
   [...m].map(([name, { text }]) => `${name}: ${text}`).join(", ");
 
-// Each step, then the end, a row of its settings; `all` keeps the steps and
-// settings that don't change, otherwise only what does.
 export function stepChanges(
   before: RampShape,
   after: RampShape,
@@ -320,7 +302,6 @@ export function stepChanges(
 ): Change[] {
   const was = stepInfos(before.steps, ruleId, names);
   const now = stepInfos(after.steps, ruleId, names);
-  // Settings no step sets, on either side, would only repeat their default.
   const used = new Set(
     [...was, ...now].flatMap((st) =>
       [...stepSettings(st)].filter(([, v]) => v.set).map(([label]) => label),
@@ -442,13 +423,10 @@ export type SummaryRow = At & {
   monitoring?: MonitoringLines | null;
 };
 
-// The schedule at a glance, as it will run once published.
 export function scheduleSummary(
   after: RampShape,
   ruleId: string,
   names: RampNames,
-  // For a new schedule: its rule, to show where the ramp starts from
-  // something else.
   startsFrom?: FeatureRule,
 ): SummaryRow[] {
   const steps = stepInfos(after.steps, ruleId, names);
@@ -496,7 +474,7 @@ export function scheduleSummary(
         label: "Steps",
         at: "/steps",
         text: [
-          `${steps.length} step${steps.length === 1 ? "" : "s"}`,
+          pluralize(steps.length, "step"),
           count(steps.filter((s) => s.monitored).length, "monitored"),
           count(approvals, `need${approvals === 1 ? "s" : ""} approval`),
           count(other, `change${other === 1 ? "s" : ""} more than traffic`),
@@ -575,7 +553,6 @@ function patchText(
   return typeof v === "string" ? v : JSON.stringify(v);
 }
 
-// The rule state every step builds on, and that a full rollback restores.
 function startStateChanges(
   before: RampStartPatch | undefined,
   after: RampStartPatch | undefined,
@@ -656,8 +633,6 @@ function startPatchAt(before: RampShape, after: RampShape, ruleId: string) {
   return i >= 0 ? `/startActions/${i}/patch` : "/startActions";
 }
 
-// The ramp only takes on what its rule now says: nothing about the schedule
-// itself changes.
 export function followsRuleEdit(
   changes: Change[],
   after: RampShape,
@@ -843,19 +818,16 @@ const FOLLOWED_NAMES: Record<StartField, string> = {
   enabled: "enabled state",
 };
 
-// What a ramp took on from its rule, as a phrase: "environments and value".
 export function followedFields(changes: Change[]): string {
   const names = [
     ...new Set(
       changes.map((c) => (c.ruleField && FOLLOWED_NAMES[c.ruleField]) || ""),
     ),
   ].filter(Boolean);
-  return names.length > 1
-    ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
-    : (names[0] ?? "settings");
+  return joinNames(names) || "settings";
 }
 
-// A schedule's settings in one order, without the nulls it may store or not.
+// Stored schedules vary in key order and in which nulls they spell out.
 function canonical(v: unknown): unknown {
   if (Array.isArray(v)) return v.map(canonical);
   if (v === null || typeof v !== "object" || v instanceof Date) return v;
@@ -889,12 +861,10 @@ function rampJson(s: RampShape | null): string {
   return JSON.stringify(top, null, 2);
 }
 
-// The schedule as stored and as publishing leaves it, for a raw diff.
 export function rampConfigSides(change: RampChange): { a: string; b: string } {
   return { a: rampJson(change.before), b: rampJson(change.after) };
 }
 
-// The settings a review compares, of a stored schedule or a draft's.
 export type RampShape = Pick<
   RampScheduleInterface,
   | "name"
@@ -912,23 +882,18 @@ export type RampShape = Pick<
 export type RampChange = {
   kind: "create" | "update" | "detach";
   ruleId: string;
-  // As stored; null for a new one, or one that isn't loaded.
+  // Null for a new schedule, or one that isn't loaded.
   before: RampScheduleInterface | null;
-  // As publishing leaves it, or as the draft asked when publishing skips it;
-  // null once deleted, or when it can't be told.
+  // What the draft asked for, when publishing skips it.
   after: RampShape | null;
-  // Given by the draft but not taken, given the schedule's state.
   ignored: RampUpdateField[];
-  // Why publishing skips the change.
   error: string | null;
-  // The draft gives no steps or starting state of its own, so publishing
-  // takes them from a template or the rule.
+  // Taken from a template or the rule at publish.
   filledOnPublish: ("steps" | "startActions")[];
 };
 
 const toDate = (v: string | null | undefined) => (v ? new Date(v) : null);
 
-// What a draft's ramp action does to the feature's schedules once published.
 export function rampChange(
   action: RevisionRampAction,
   schedules: RampScheduleInterface[],

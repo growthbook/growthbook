@@ -1,8 +1,6 @@
 import { isInReviewCycle } from "shared/enterprise";
-import {
-  defineNotification,
-  revisionEvents,
-} from "back-end/src/notifications/define";
+import { revisionEvents } from "back-end/src/notifications/define";
+import { registerDefinition } from "back-end/src/notifications/registry";
 import {
   actorName,
   answerSince,
@@ -16,9 +14,7 @@ import {
   toEveryone,
 } from "./reviews.shared";
 
-// One ask per requested member or team. A re-request folds into the open ask,
-// or opens a new one, pointing at the reviewersChanged event that made it.
-export const reviewRequested = defineNotification({
+registerDefinition({
   type: "reviews.requested",
   kind: "action",
   shownAsWork: true,
@@ -36,8 +32,7 @@ export const reviewRequested = defineNotification({
   reopensOn: [
     { events: revisionEvents(["reviewRetracted"]), match: "reviewer" },
   ],
-  // A field the factory did not load settles nothing. An ask answered without
-  // a verdict (dismissed, or commented on) is closed by closeAnsweredAsks.
+  // A field the factory did not load settles nothing.
   stillOpen: ({ recipient, since, live, membersOf }) =>
     live.exists &&
     (live.status === undefined || isInReviewCycle(live.status)) &&

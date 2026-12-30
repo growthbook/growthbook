@@ -145,7 +145,7 @@ export type SavedGroupRevisionPublishFailedPayload = z.infer<
   typeof savedGroupRevisionPublishFailedPayload
 >;
 
-// Notification-only: never delivered to webhooks or Slack.
+// Never delivered to webhooks or Slack.
 export const savedGroupRevisionReviewersChangedPayload =
   savedGroupRevisionWebhookPayload
     .extend(revisionReviewFields.reviewersChanged)

@@ -1128,17 +1128,15 @@ export async function getFeatureProjectsByIds(
   return new Map(features.map((f) => [f.id, f.project || undefined]));
 }
 
-// What a listing needs of the readable features among `ids`, without loading
-// whole features.
+type FeatureReadScope = Pick<
+  FeatureInterface,
+  "id" | "project" | "targetingProjects" | "targetingAllProjects" | "archived"
+>;
+
 export async function getFeatureReadScopesByIds(
   context: ReqContext | ApiReqContext,
   ids: string[],
-): Promise<
-  Pick<
-    FeatureInterface,
-    "id" | "project" | "targetingProjects" | "targetingAllProjects" | "archived"
-  >[]
-> {
+): Promise<FeatureReadScope[]> {
   if (!ids.length) return [];
   const docs = await FeatureModel.find(
     { organization: context.org.id, id: { $in: ids } },
@@ -1150,16 +1148,7 @@ export async function getFeatureReadScopesByIds(
       targetingAllProjects: 1,
       archived: 1,
     },
-  ).lean<
-    Pick<
-      FeatureInterface,
-      | "id"
-      | "project"
-      | "targetingProjects"
-      | "targetingAllProjects"
-      | "archived"
-    >[]
-  >();
+  ).lean<FeatureReadScope[]>();
   return docs.filter((doc) =>
     context.permissions.canReadTargetingScopedResource(doc),
   );
@@ -3334,7 +3323,7 @@ export async function finalizeRampActionsAfterPublish(
   const updateActions = (revision.rampActions ?? []).filter(
     (a) => a.mode === "update",
   );
-  // Each schedule on its own: one refused update must not drop the rest.
+  // One refused update must not drop the rest.
   for (const action of updateActions) {
     try {
       await createRampSchedulesForRevision(

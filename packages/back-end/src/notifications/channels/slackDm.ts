@@ -32,9 +32,7 @@ import {
   type SlackEmailLookup,
 } from "back-end/src/notifications/slackUsers";
 
-// Available only with the notifications app installed for this org AND the
-// user found in that same workspace: by an explicit link first, else by
-// verified email. GrowthBot's connection never counts.
+// An explicit link wins over an email match. GrowthBot's connection never counts.
 export function slackDmTarget({
   configured,
   connections,
@@ -49,7 +47,6 @@ export function slackDmTarget({
     "slackTeamId" | "slackUserId" | "growthbookUserId"
   >[];
   userId: string;
-  // teamId -> this user's email match (see resolveSlackUserIds).
   emailMatches?: Map<string, string | null>;
 }): { teamId: string; slackUserId: string } | null {
   if (!configured) return null;
@@ -67,14 +64,12 @@ export function slackDmTarget({
   return null;
 }
 
-// Slack quotes one line per ">".
 const quote = (text: string) =>
   text
     .split("\n")
     .map((line) => `> ${line}`)
     .join("\n");
 
-// detail is already mrkdwn (see slackDetail).
 export function slackBlocks(
   rendered: Rendered,
   detail: string | null,
@@ -123,10 +118,7 @@ export function slackBlocks(
   ];
 }
 
-export { escapeMrkdwn };
-
-// Slack allows about one message a second per workspace; serialize per team
-// in this process. Multiple instances rely on the job's retry.
+// Slack allows about one message a second per workspace; other instances rely on the job's retry.
 const queues = new Map<string, Promise<unknown>>();
 const SPACING_MS = 1100;
 
@@ -206,8 +198,7 @@ async function loadSlackTarget(
   return { args, connections };
 }
 
-// No target, and a workspace's email lookup failed rather than finding no
-// Slack user: the answer is unknown, not "unavailable".
+// A failed email lookup leaves the answer unknown, not "unavailable".
 export function slackLookupFailed(args: SlackTargetArgs): boolean {
   if (slackDmTarget(args) || args.emailVerified !== true) return false;
   return args.connections.some(
@@ -215,7 +206,6 @@ export function slackLookupFailed(args: SlackTargetArgs): boolean {
   );
 }
 
-// Throws on a failed lookup, so a send is tried again instead of skipped.
 async function resolveTarget(ctx: Context, userId: string) {
   const { args, connections } = await loadSlackTarget(ctx, userId);
   if (slackLookupFailed(args)) throw new Error("Slack user lookup failed");
@@ -253,15 +243,13 @@ async function mentionedSlackUserIds(
   return out;
 }
 
-export type SlackNotificationsState = {
+type SlackNotificationsState = {
   slack: "linked" | "unlinked" | "not-installed";
-  // Why an installed workspace has no Slack user for them.
   reason?: "no-slack-user" | "unverified-email" | "lookup-failed";
   workspaceName?: string;
   slackHandle?: string;
 };
 
-// Pure half of slackStateForUser.
 export function slackState({
   emailVerified,
   ...args

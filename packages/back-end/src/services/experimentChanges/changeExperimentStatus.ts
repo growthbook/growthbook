@@ -342,8 +342,7 @@ export function statusChangeEffects({
   };
 }
 
-// What starting an experiment changes on it, with a first phase if it has none.
-// Its end comes from scheduledStopOnStart, once it really starts.
+// The scheduled end comes from scheduledStopOnStart, once it really starts.
 export async function getStartChanges(
   context: ReqContext | ApiReqContext,
   experiment: ExperimentInterface,
@@ -390,9 +389,7 @@ export async function getStartChanges(
   return changes;
 }
 
-// Starting consumes any staged start and stages the scheduled end in its place,
-// so the 1-minute job stops it, and applies shipping, at the cutoff. A relative
-// stopAfter becomes the date it works out to from now.
+// Starting consumes any staged start; a relative stopAfter counts from now.
 export function scheduledStopOnStart(
   context: ReqContext | ApiReqContext,
   experiment: ExperimentInterface,

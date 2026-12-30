@@ -1,4 +1,5 @@
 import type { AnyBulkWriteOperation, Document } from "mongodb";
+import omit from "lodash/omit";
 import {
   NotificationBadgeState,
   NotificationRecipient,
@@ -49,9 +50,7 @@ export class NotificationBadgeStateModel extends BaseClass {
       .toArray();
     return new Map(
       docs.flatMap((doc) => {
-        const parsed = notificationBadgeStateSchema.safeParse(
-          Object.fromEntries(Object.entries(doc).filter(([k]) => k !== "_id")),
-        );
+        const parsed = notificationBadgeStateSchema.safeParse(omit(doc, "_id"));
         return parsed.success
           ? [[recipientKey(parsed.data.recipient), parsed.data] as const]
           : [];
@@ -79,9 +78,7 @@ export class NotificationBadgeStateModel extends BaseClass {
     await this.upsertAll(ops);
   }
 
-  // For a draft change no review event reports; it never fails the change. A
-  // person without a doc has no stored badge to go out of date. A team gets
-  // one: its members' stored badges read a missing doc as unchanged.
+  // Never fails the change. Teams are upserted: members' badges read a missing doc as unchanged.
   public async dangerousRecountFor(
     userIds: (string | null | undefined)[],
     reviewers: ReviewerRef[] = [],
@@ -164,8 +161,7 @@ export class NotificationBadgeStateModel extends BaseClass {
     return { id: this._generateId(), dateCreated: now };
   }
 
-  // Two first writes for one recipient race on the unique index; the loser
-  // retries as an update of the doc the winner made.
+  // Two first writes race on the unique index; the loser retries as an update.
   private async upsertAll(ops: AnyBulkWriteOperation<Document>[]) {
     const collection = this._dangerousGetCollection();
     try {

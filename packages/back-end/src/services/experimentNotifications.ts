@@ -674,8 +674,6 @@ export const notifyScheduledStatusUpdateFailed = ({
     },
   });
 
-// A published draft was set to start this experiment but couldn't; the draft
-// published without it.
 export const notifyStartOnPublishSkipped = ({
   context,
   experiment,

@@ -21,8 +21,6 @@ const isPrimitive = (v: unknown) =>
 const isPrimitiveList = (v: unknown) =>
   Array.isArray(v) && v.every(isPrimitive);
 
-// The page's value frame, with its copy and fullscreen buttons: for a value
-// that is itself text or JSON.
 export function ValueFrame({ value }: { value: unknown }) {
   const isText = typeof value === "string";
   return (
@@ -61,7 +59,6 @@ function CustomFieldName({ id }: { id: string }) {
   return <>{name ?? id}</>;
 }
 
-// An id a field holds, as its name.
 export function ReferenceName({ field, id }: { field: string; id: string }) {
   if (PROJECT_FIELDS.has(field)) return <ProjectName id={id} />;
   if (CUSTOM_FIELD_FIELDS.has(field)) return <CustomFieldName id={id} />;
@@ -83,8 +80,6 @@ function ReferenceNames({ field, ids }: { field: string; ids: string[] }) {
 
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 
-// A field's value as a reviewer reads it. Only a value that is itself JSON,
-// below an object's first level, keeps the JSON frame.
 export function ReadableValue({
   field,
   value,

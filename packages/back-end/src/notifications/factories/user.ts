@@ -2,7 +2,7 @@ import { registerFactory } from "back-end/src/notifications/registry";
 import { refKey } from "back-end/src/notifications/entities";
 import type { EntityFactory, Hydrated } from "back-end/src/notifications/types";
 
-export const userFactory: EntityFactory<{ type: "user"; id: string }> = {
+const userFactory: EntityFactory<{ type: "user"; id: string }> = {
   type: "user",
   route: () => null,
   loadMany: async (ctx, refs) => {

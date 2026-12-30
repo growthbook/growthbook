@@ -19,10 +19,7 @@ import {
 } from "back-end/src/reviews/targets";
 import { logger } from "back-end/src/util/logger";
 
-// Answers the caller's asks still waiting on them, by name or through a team:
-// no verdict and no activity entry, only the date on each ask. An author or
-// contributor answers only asks naming them: their team's ask still waits on
-// its other members.
+// An author or contributor answers only asks naming them: their team's still waits on others.
 async function answerOpenAsks(
   context: Context,
   target: ReviewTarget,
@@ -70,7 +67,7 @@ export async function dismissOwnAsks(
   await answerOpenAsks(context, target);
 }
 
-// Call after the comment is saved. The comment stands if this fails.
+// Call after the comment is saved: it stands if this fails.
 export async function answerAsksByComment(
   context: Context,
   ref: ReviewRef,

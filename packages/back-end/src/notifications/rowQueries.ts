@@ -34,7 +34,6 @@ type NotificationIndex = {
 };
 
 export const NOTIFICATION_INDEXES: NotificationIndex[] = [
-  // One open row per recipient, type, entity and comment: new events fold in.
   {
     fields: {
       organization: 1,
@@ -49,15 +48,12 @@ export const NOTIFICATION_INDEXES: NotificationIndex[] = [
   },
   { fields: { organization: 1, recipient: 1, open: 1, dateCreated: 1 } },
   { fields: { organization: 1, recipient: 1, dateCreated: -1, id: -1 } },
-  // Closing everything about one draft; the variant field filters on top.
   { fields: { organization: 1, "entity.id": 1, open: 1 } },
-  // Comment edits and deletes.
   {
     fields: { organization: 1, commentId: 1 },
     name: "ntf_comment",
     partialFilterExpression: { commentId: { $type: "string" } },
   },
-  // A retried event finds the rows it already wrote.
   { fields: { organization: 1, eventId: 1 } },
   { fields: { dateCreated: 1 }, expireAfterSeconds: TTL_SECONDS },
 ];
@@ -69,22 +65,19 @@ export type RowDraft = Pick<
   "recipient" | "type" | "entity" | "commentId" | "eventId" | "priority"
 > & {
   eventDate: Date;
-  // Written closed: this verdict answered the ask before its event was handled.
   answer?: Answer;
 };
 
-export type RowWrite = {
+type RowWrite = {
   filter: Filter<Document>;
   update: UpdateFilter<Document>;
 };
 
-// Matches rows whose event is not newer than `date`, and rows from before
-// eventDate was stored.
-export const notNewerThan = (date: Date) => ({
+// Also matches rows from before eventDate was stored.
+const notNewerThan = (date: Date) => ({
   eventDate: { $not: { $gt: date } },
 });
 
-// Matches rows whose open or closed state no event newer than `date` decided.
 // A row from before stateEventDate was stored goes by its eventDate.
 export const stateNotNewerThan = (date: Date): Filter<Document> => ({
   $or: [
@@ -93,8 +86,7 @@ export const stateNotNewerThan = (date: Date): Filter<Document> => ({
   ],
 });
 
-// Rows no event after `date` closed: open, or closed on read only. A close on
-// read leaves the state date as it was.
+// A close on read leaves the state date as it was, so those rows match too.
 export const notClosedAfter = (date: Date): Filter<Document> => ({
   $or: [{ open: true }, stateNotNewerThan(date)],
 });
@@ -163,10 +155,7 @@ export function foldOps(
   });
 }
 
-// Inserts each draft closed at its answer, so a withdrawal of that answer can
-// reopen it, and read by whoever gave it: they have seen the ask. Keyed on the
-// event, so a retried event inserts nothing twice; the row sits in the bell
-// where the ask was made.
+// Kept closed so a withdrawal can reopen it; keyed on the event so a retry inserts nothing twice.
 export function settledInsertOps(
   organization: string,
   drafts: (RowDraft & { answer: Answer })[],
@@ -201,10 +190,7 @@ export function settledInsertOps(
   }));
 }
 
-// The writes that settle rows. With the date of the event that settles them,
-// a row a newer event decided keeps its state, and every row reached, open or
-// settled, records the date: an older event handled later can then neither
-// reopen nor refill it. Without one (a read-time settle), open rows close.
+// Closed rows are dated too, so an older event handled later can't reopen or refill them.
 export function closeWrites(
   organization: string,
   filter: Filter<Document>,
@@ -228,8 +214,7 @@ export function closeWrites(
   };
 }
 
-// Records a newer event on open rows it keeps open, so an older event that
-// would settle them, handled later, leaves them open.
+// Dates rows kept open, so an older event handled later can't settle them.
 export function holdOpenWrite(
   organization: string,
   ids: string[],
@@ -247,7 +232,6 @@ export function holdOpenWrite(
   };
 }
 
-// Reopens one settled row, unless an event newer than `eventDate` settled it.
 export function reopenWrite(
   organization: string,
   id: string,
@@ -272,9 +256,7 @@ export function reopenWrite(
   };
 }
 
-// Shows an edit in place of the row's event. A row that shows it already, or
-// whose event or edit is newer, keeps what it shows. An edit moves neither the
-// event that decides the row, which orders folds, nor whether the row is open.
+// An edit moves neither the event that orders folds nor whether the row is open.
 export function pointAtWrite(
   organization: string,
   filter: Filter<Document>,
@@ -299,8 +281,6 @@ export function pointAtWrite(
   };
 }
 
-// Reading my own row of an info type also closes it; an ask stays open until
-// answered, and a team row stays open for the members who have not read it yet.
 // Plain updates rather than a pipeline update, for DocumentDB/CosmosDB.
 export function readWrites({
   organization,
@@ -332,8 +312,6 @@ export function readWrites({
   };
 }
 
-// What the bell shows by default: open rows I haven't resolved. Opening one,
-// or what it's about, resolves it, whatever it asks.
 const unresolvedBy = (userId: string) => ({
   open: true as const,
   readBy: { $ne: userId },
@@ -346,12 +324,9 @@ const resolvedBy = (userId: string) => ({
 export type ResolvedState = "unresolved" | "resolved";
 
 export type PageFilters = {
-  // inboxFilter, to list only what's in the inbox.
   inbox?: Filter<Document> | null;
-  // Resolved or not as this person sees it.
   state?: { is: ResolvedState; userId: string } | null;
   types?: NotificationType[] | null;
-  // Left out unless `types` names them.
   exceptTypes?: string[];
   entityTypes?: NotificationEntity["type"][] | null;
   oldestFirst?: boolean;
@@ -413,7 +388,7 @@ export function relevantRowsQuery(
     state: { is: "unresolved", userId },
     exceptTypes,
   });
-  // As the badge's index is ordered, which has no id.
+  // Matches the badge's index, which has no id.
   return { filter, sort: { dateCreated: -1 } as const };
 }
 

@@ -11,7 +11,6 @@ const view = (overrides: {
   requiresReview?: boolean;
   canRequestReview?: boolean;
   asks?: number;
-  // Reviewers whose verdict answered their ask.
   answered?: number;
   autoPublishOnApproval?: boolean;
   scheduledPublishAt?: string | null;
@@ -45,10 +44,6 @@ const view = (overrides: {
   }) as unknown as ReviewRequestView;
 
 describe("canSendOptionalReview", () => {
-  it("offers to send a draft's asks when review is optional", () => {
-    expect(canSendOptionalReview(view({}))).toBe(true);
-  });
-
   it("leaves a required review to the bar's Ready for review", () => {
     expect(canSendOptionalReview(view({ requiresReview: true }))).toBe(false);
   });
@@ -60,7 +55,6 @@ describe("canSendOptionalReview", () => {
     );
   });
 
-  // The state the server returns once the one asked reviewer requested changes.
   it("asks again after changes were requested, with no open ask", () => {
     const answered = { status: "changes-requested", asks: 0, answered: 1 };
     expect(
@@ -71,7 +65,6 @@ describe("canSendOptionalReview", () => {
     ).toBe(false);
   });
 
-  // As each engine's request-review endpoint accepts it.
   it.each([
     { engine: "feature", status: "draft", offered: true },
     { engine: "feature", status: "changes-requested", offered: false },

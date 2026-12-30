@@ -98,7 +98,6 @@ describe("featureReviewSides", () => {
     const { before, after } = sides(draft);
     expect(before.rules).toEqual(v2.rules);
     expect(before.defaultValue).toBe("b");
-    // B keeps live's newer value; only A carries the draft's edit.
     expect(after.rules).toEqual([rule("A", "9"), rule("B", "2")]);
     expect(after.defaultValue).toBe("b");
     expect(after.enabled("production")).toBe(true);

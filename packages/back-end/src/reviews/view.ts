@@ -37,10 +37,8 @@ export type RawComment = {
   dateCreated: Date;
   anchor: ReviewAnchor | null;
   decision: "comment" | "approve" | "request-changes";
-  // A change request its reviewer marked resolved.
   resolved: boolean;
-  // Deleted while it had replies: a placeholder with no text or author. It
-  // keeps its anchor, so its thread still says what it's about.
+  // A placeholder for its replies: no text or author, but it keeps its anchor.
   deleted: boolean;
 };
 
@@ -62,8 +60,7 @@ export function deletedComment(entry: {
   };
 }
 
-// A deleted comment stays only while a reply still hangs off it: a deleted
-// verdict is kept as history, and has no card once its replies are gone.
+// A deleted verdict is kept as history, but has no card once its replies are gone.
 export function withoutEmptyPlaceholders(comments: RawComment[]): RawComment[] {
   const replies = new Map<string, RawComment[]>();
   for (const c of comments) {
@@ -80,11 +77,10 @@ export function withoutEmptyPlaceholders(comments: RawComment[]): RawComment[] {
 
 export type ReviewComment = Omit<RawComment, "authorId"> & {
   author: Person | null;
-  // Anchored to a rule that no longer exists: shown under "general".
   anchorMissing: boolean;
 };
 
-export type ReviewSchedule = {
+type ReviewSchedule = {
   autoPublishOnApproval: boolean;
   scheduledPublishAt: Date | null;
 };
@@ -113,29 +109,24 @@ export type EngineReview = {
   schedule: ReviewSchedule;
   projectId: string | null;
   rights: ReviewRights;
-  // Teams the approval rules require, judged on the state the engine read.
   policyTeamIds: string[];
   canPublish: boolean;
   canBypassApproval: boolean;
 };
 
 export type ReviewViewReviewer = ReviewerRef & {
-  // "user": someone who reviewed; "ask": a live ask nobody has fulfilled yet.
+  // "user": someone who reviewed; "ask": an ask nobody has fulfilled.
   kind: "user" | "ask";
   name: string;
   state: ReviewerState;
-  // The verdict given before a re-request, while the ask is open again.
+  // Set while a re-request is open.
   previousState: PreviousVerdict | null;
-  // The team ask a reviewer's verdict fulfilled, when they weren't asked by
-  // name. Re-review asks the team again.
+  // The team ask their verdict fulfilled, when they weren't asked by name.
   viaTeamId: string | null;
   canApprove: boolean;
-  // Judged live from the org's approval rules; such an ask can't be removed.
   requiredByPolicy: boolean;
-  // Who made the open ask, so only they and the one asked see it as such.
   askedById: string | null;
-  // The one asked dismissed or commented on the ask since it was made. A first
-  // ask stays awaiting a verdict.
+  // They dismissed or commented on the ask since it was made.
   askAnswered: boolean;
 };
 
@@ -219,8 +210,7 @@ export async function buildReviewView(
     title: hydratedTarget?.title ?? null,
     parent: {
       type: target.target.type,
-      // What the entity's page and API are addressed by: a Constant's or
-      // Config's key, otherwise the id.
+      // Constants and Configs are addressed by key.
       key: hydratedTarget?.key ?? target.target.id,
       name: hydratedTarget?.name ?? "",
     },

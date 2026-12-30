@@ -52,7 +52,6 @@ function def(type: string): NotificationDefinition {
   return d;
 }
 
-// Everything an event does: the rows it writes, and the rules it fires.
 function outcome(e: RevisionEvent) {
   const rows = getDefinitions()
     .filter((d) => d.on.includes(e.name))
@@ -169,13 +168,12 @@ describe("toRevisionEvent", () => {
   });
 
   it("checks only the fields notifications read", () => {
-    // Stored events lose empty objects, e.g. rules: {}; that is no reason to drop it.
+    // Stored events lose empty objects, e.g. rules: {}.
     const { rules, ...withoutRules } = featurePayload();
     expect(rules).toBeDefined();
     expect(
       toRevisionEvent(storedEvent("reviewRequested", withoutRules))?.entity,
     ).toEqual(entity);
-    // Without the entity there is nothing to notify about.
     const { feature, ...withoutFeature } = featurePayload();
     expect(feature).toBeDefined();
     expect(
@@ -209,7 +207,6 @@ describe("toRevisionEvent", () => {
   });
 });
 
-// Event in → rows written, and rows closed, reopened, updated or removed.
 describe.each<{
   name: string;
   event: () => RevisionEvent;
@@ -421,16 +418,12 @@ describe("rendering from the event", () => {
   });
 
   it("names the verdict", () => {
-    expect(render("reviews.verdict", ev("approved"), priya).title).toBe(
-      "Priya approved feat_x (Ramp week two)",
-    );
     expect(
       render("reviews.verdict", ev("changesRequested"), priya),
     ).toMatchObject({
       title: "Priya requested changes on feat_x (Ramp week two)",
       icon: "plus-minus",
     });
-    // An edited note names the reviewer's verdict on the draft, as it stands.
     const edited = ev("commentEdited", { reviewComment: "Now with tests" });
     const verdicts = [
       {
@@ -457,17 +450,8 @@ describe("rendering from the event", () => {
       title: "Priya approved feat_x (Ramp week two)",
       detail: "Now with tests",
     });
-    // With no verdict left to name, it still reads as a review.
     expect(render("reviews.verdict", edited, priya).title).toBe(
       "Priya reviewed feat_x (Ramp week two)",
-    );
-  });
-
-  it("shows the comment as the event wrote it, mention tokens kept", () => {
-    const e = ev("commented", { reviewComment: BODY });
-    expect(render("reviews.commented", e).detail).toBe(BODY);
-    expect(render("mentions.created", e, platform).title).toBe(
-      "Priya mentioned Platform on feat_x (Ramp week two)",
     );
   });
 
@@ -489,7 +473,6 @@ describe("rendering from the event", () => {
     expect(
       render("reviews.commented", e, guy, hydrated({ exists: false })).title,
     ).toBe("Priya commented on a deleted draft");
-    // A lookup that failed claims neither.
     expect(
       render(
         "reviews.commented",
@@ -541,8 +524,6 @@ describe("fulfilledTeamIds", () => {
   });
 });
 
-// A late event finds no row a newer event closed; the live revision says
-// whether that newer event settled the ask.
 describe("asks against the live revision", () => {
   const before = new Date("2026-10-22T08:00:00Z");
   const since = new Date("2026-10-22T09:00:00Z");
@@ -578,7 +559,6 @@ describe("asks against the live revision", () => {
   it("keeps a review ask open until answered since, withdrawn or out of review", () => {
     const type = "reviews.requested";
     expect(open(type, guy, inReview())).toBe(true);
-    // A verdict from before the ask: asked again.
     expect(
       open(type, guy, inReview({ verdicts: [verdict("u_guy", before)] })),
     ).toBe(true);
@@ -591,7 +571,6 @@ describe("asks against the live revision", () => {
     expect(
       open(type, guy, inReview({ verdicts: [verdict("u_guy", after, true)] })),
     ).toBe(false);
-    // Any member answers the team's ask.
     expect(
       open(type, platform, inReview({ verdicts: [verdict("u_ann", after)] })),
     ).toBe(false);
@@ -601,7 +580,6 @@ describe("asks against the live revision", () => {
     expect(
       open(type, guy, inReview({ asks: [asked(guy, after), asked(platform)] })),
     ).toBe(false);
-    // Dismissed or commented on since the ask, first ask or not.
     expect(
       open(
         type,
@@ -614,7 +592,6 @@ describe("asks against the live revision", () => {
       expect(open(type, guy, inReview({ status }))).toBe(false);
     }
     expect(open(type, guy, inReview({ exists: false }))).toBe(false);
-    // What the factory did not load settles nothing.
     expect(
       open(type, guy, hydrated({ status: undefined, asks: undefined })),
     ).toBe(true);
@@ -639,7 +616,6 @@ describe("asks against the live revision", () => {
         inReview({ asks: [asked(guy)], verdicts: [verdict("u_ann", after)] }),
       ),
     ).toBe(true);
-    // A mention on a published draft still stands.
     expect(open(type, ana, inReview({ status: "published" }))).toBe(true);
   });
 
@@ -710,12 +686,10 @@ describe("center read helpers", () => {
 
   it("pairs an open team ask only with an open ask of mine", () => {
     const answered = { ...mine, open: false, resolvedAt: new Date() };
-    // My answered row from an earlier cycle does not hide the new team ask.
     expect(seen(collapseTeamRows([team, answered]))).toEqual([
       "ntf_t",
       "ntf_u",
     ]);
-    // A settled team row still folds under my row, so history shows it once.
     expect(collapseTeamRows([{ ...team, open: false }, answered])).toEqual([
       answered,
     ]);

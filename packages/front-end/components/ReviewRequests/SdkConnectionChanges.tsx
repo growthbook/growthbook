@@ -33,7 +33,6 @@ function webhooks(v: unknown): SDKWebhookRevisionSnapshot[] {
   return Array.isArray(v) ? (v as SDKWebhookRevisionSnapshot[]) : [];
 }
 
-// A change's row, with its own comments.
 function spot(ctx: CardContext, path: string, on: string) {
   return {
     target: `path:${path}`,
@@ -43,8 +42,6 @@ function spot(ctx: CardContext, path: string, on: string) {
   };
 }
 
-// An SDK Connection draft: each group of settings it changes as its page
-// groups them, then each webhook it adds, edits or removes.
 export default function SdkConnectionChanges({ ctx }: { ctx: CardContext }) {
   const field = (name: string) =>
     ctx.view.changes.fields.find((f) => f.field === name);

@@ -14,13 +14,16 @@ import {
 
 const transformers = [MENTION_TRANSFORMER, ...TRANSFORMERS];
 
-function load(markdown: string) {
-  const editor = createEditor({
+const newEditor = () =>
+  createEditor({
     nodes: [LinkNode, MentionNode],
     onError: (e) => {
       throw e;
     },
   });
+
+function load(markdown: string) {
+  const editor = newEditor();
   editor.update(() => $convertFromMarkdownString(markdown, transformers), {
     discrete: true,
   });
@@ -53,12 +56,7 @@ describe("MentionNode markdown", () => {
   it("survives a JSON round trip, as copy and paste does", () => {
     const editor = load("[@Bob](mention:user/u_bob)");
     const json = JSON.stringify(editor.getEditorState().toJSON());
-    const copy = createEditor({
-      nodes: [LinkNode, MentionNode],
-      onError: (e) => {
-        throw e;
-      },
-    });
+    const copy = newEditor();
     copy.setEditorState(copy.parseEditorState(json));
     copy
       .getEditorState()

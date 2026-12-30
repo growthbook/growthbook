@@ -90,7 +90,6 @@ export default function SetupFieldRow({
             : "start"
       }
       gapX="4"
-      // Stacked, the label sits just above its value.
       gapY={content === "text" ? "1" : "2"}
       py="2"
       wrap="wrap"

@@ -1,8 +1,5 @@
 import type { EventName } from "shared/types/events/base-types";
-import { registerDefinition } from "back-end/src/notifications/registry";
-import type { NotificationDefinition } from "back-end/src/notifications/types";
 
-// Every resource with review events. Same verbs on each.
 export const REVIEW_RESOURCES = [
   "feature",
   "savedGroup",
@@ -25,15 +22,12 @@ export const REVIEW_EVENT_VERBS = [
 ] as const;
 export type ReviewEventVerb = (typeof REVIEW_EVENT_VERBS)[number];
 
+export function isReviewEventVerb(verb: string): verb is ReviewEventVerb {
+  return (REVIEW_EVENT_VERBS as readonly string[]).includes(verb);
+}
+
 export function revisionEvents(verbs: ReviewEventVerb[]): EventName[] {
   return REVIEW_RESOURCES.flatMap((resource) =>
     verbs.map((verb) => `${resource}.revision.${verb}` as const),
   );
-}
-
-export function defineNotification(
-  def: NotificationDefinition,
-): NotificationDefinition {
-  registerDefinition(def);
-  return def;
 }

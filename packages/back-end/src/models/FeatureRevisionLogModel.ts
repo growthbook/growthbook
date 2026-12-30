@@ -132,7 +132,6 @@ export class FeatureRevisionLogModel extends BaseClass {
     return this.isOwnedEntry(existing);
   }
 
-  // Minted ahead of a fire-and-forget create so callers can reference the entry.
   public newId() {
     return this._generateId();
   }
@@ -173,8 +172,7 @@ export class FeatureRevisionLogModel extends BaseClass {
     anchor?: ReviewAnchor | null,
   ) {
     assertAnchorFor(anchor, "feature");
-    // Guarded on `value`, so a resolve landing between the read and the write
-    // isn't overwritten.
+    // Guarded on `value`, so a concurrent resolve isn't overwritten.
     const updated = await this.updateWithCas(id, ["value"], (existing) => {
       this.assertEntryInScope(existing, scope);
       if (isCommentDeletedLogEntry(existing)) {
@@ -198,17 +196,14 @@ export class FeatureRevisionLogModel extends BaseClass {
     return updated;
   }
 
-  // Mark the caller's own change request resolved. Only `value.resolved`
-  // changes; withdrawing the verdict it carried is the caller's to do.
+  // The caller still has to withdraw the verdict it carried.
   public async markChangeRequestResolved(
     id: string,
     scope: { featureId: string; version: number },
   ) {
-    // Already resolved: nothing to write, but the caller may still owe the
-    // retraction a failed attempt left undone.
+    // Already resolved: the caller may still owe a retraction a failed attempt left undone.
     let resolved: FeatureRevisionLogInterface | null = null;
-    // Guarded on `value`, so an edit landing between the read and the write
-    // isn't overwritten.
+    // Guarded on `value`, so a concurrent edit isn't overwritten.
     const updated = await this.updateWithCas(id, ["value"], (existing) => {
       this.assertEntryInScope(existing, scope);
       if (existing.action !== "Requested Changes") {
@@ -262,8 +257,7 @@ export class FeatureRevisionLogModel extends BaseClass {
     } else {
       await this.delete(existing);
     }
-    // Emptied placeholders and others' reactions go with it; neither has an
-    // author who could pass `canDelete`.
+    // Neither placeholders nor others' reactions have an author who could pass `canDelete`.
     for (const entry of thread) {
       if (entry.id !== id && plan.remove.includes(entry.id)) {
         await this._deleteOne(entry, undefined, true);

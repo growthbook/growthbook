@@ -197,7 +197,6 @@ export default function SDKConnectionPage() {
   });
 
   const tabsBottom = useTabsBottom();
-  // Behind the notification center flag, the tab is the revision's review.
   const reviewsEnabled = useNotificationCenter();
   const [setStatusBarEl, statusBarHeight] = useRevisionStatusBarHeight();
 
@@ -638,8 +637,7 @@ export default function SDKConnectionPage() {
           </>
         }
         // A draft's way to review is on the status bar under the tabs,
-        // and staged edits have their own way to a draft. Only the tabs
-        // that edit a revision offer one.
+        // and staged edits have their own way to a draft.
         actions={
           (tab === "overview" || tab === "webhooks") &&
           !viewingDraft &&

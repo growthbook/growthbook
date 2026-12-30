@@ -127,8 +127,7 @@
   }
 }
 
-// On a phone the revision picker, on its own row just above, already shows
-// the badge, and the content starts where the title's does.
+// The revision picker just above already shows the badge.
 @media (max-width: 767px) {
   .badge {
     display: none;

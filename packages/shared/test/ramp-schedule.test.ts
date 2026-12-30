@@ -393,10 +393,6 @@ describe("unanchoredRampTargets", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// What publishing a draft's ramp change does to the stored schedule
-// ---------------------------------------------------------------------------
-
 const traffic = (coverage: number, targetId = "tg_1") => ({
   interval: 3600,
   actions: [

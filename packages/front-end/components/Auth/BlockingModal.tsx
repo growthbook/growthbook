@@ -3,7 +3,6 @@ import { Flex } from "@radix-ui/themes";
 import GrowthBookLogo from "@/components/Layout/GrowthBookLogo";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 
-// Stands in for the whole app, so its one action is the only way out.
 export default function BlockingModal({
   title,
   cta,

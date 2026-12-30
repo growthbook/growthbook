@@ -2,11 +2,11 @@ import { registerFactory } from "back-end/src/notifications/registry";
 import { refKey } from "back-end/src/notifications/entities";
 import type { EntityFactory, Hydrated } from "back-end/src/notifications/types";
 
-export const teamFactory: EntityFactory<{ type: "team"; id: string }> = {
+const teamFactory: EntityFactory<{ type: "team"; id: string }> = {
   type: "team",
   route: () => null,
   loadMany: async (ctx, refs) => {
-    // Request contexts carry the org's teams; job contexts load them once.
+    // Request contexts carry the org's teams; job contexts don't.
     const teams = ctx.teams?.length
       ? ctx.teams
       : await ctx.models.teams.getAll();

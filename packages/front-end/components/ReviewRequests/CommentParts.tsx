@@ -31,7 +31,6 @@ export function CommentHeader({
   comment: ReviewComment;
   reply: boolean;
   actions?: ReactNode;
-  // At the line's end, after the actions: e.g. its verdict.
   aside?: ReactNode;
 }) {
   const ago = formatShortAgo(new Date(c.dateCreated));
@@ -41,8 +40,6 @@ export function CommentHeader({
         <Text size="sm" weight="semibold" color="text-high" truncate>
           {c.author?.name || "Unknown"}
         </Text>
-        {/* A thread's own verdict is shown above it, with what can be done
-            about it. */}
         {reply && <DecisionBadge comment={c} />}
         {reply && c.resolved && (
           <Badge label="Resolved" color="gray" variant="solid" size="xs" />
@@ -67,7 +64,7 @@ export function CommentHeader({
   );
 }
 
-export function DecisionBadge({ comment: c }: { comment: ReviewComment }) {
+function DecisionBadge({ comment: c }: { comment: ReviewComment }) {
   const state = DECISION_STATE[c.decision];
   if (!state) return null;
   return (
@@ -106,20 +103,16 @@ export function CommentBody({ comment: c }: { comment: ReviewComment }) {
   );
 }
 
-const AVATAR_GAP = 6;
-// A comment's header line is 28px; its 24px avatar centres on it.
-const LINE_H = 28;
-const AVATAR_TOP = (LINE_H - 24) / 2;
-
-function AvatarSlot({ children }: { children: ReactNode }) {
-  return (
-    <Box flexShrink="0" style={{ marginTop: AVATAR_TOP, lineHeight: 0 }}>
-      {children}
-    </Box>
+export function CommentAvatar({ comment: c }: { comment: ReviewComment }) {
+  return c.deleted ? (
+    <Avatar size="sm" variant="soft" color="gray">
+      <PiTrash />
+    </Avatar>
+  ) : (
+    <UserAvatar name={c.author?.name ?? ""} size="sm" variant="soft" />
   );
 }
 
-// A comment beside its author's avatar.
 export function CommentLine({
   comment: c,
   id,
@@ -130,21 +123,11 @@ export function CommentLine({
   children: ReactNode;
 }) {
   return (
-    <Flex
-      id={id}
-      align="start"
-      className={styles.comment}
-      style={{ gap: AVATAR_GAP }}
-    >
-      <AvatarSlot>
-        {c.deleted ? (
-          <Avatar size="sm" variant="soft" color="gray">
-            <PiTrash />
-          </Avatar>
-        ) : (
-          <UserAvatar name={c.author?.name ?? ""} size="sm" variant="soft" />
-        )}
-      </AvatarSlot>
+    <Flex id={id} align="start" className={styles.comment} style={{ gap: 6 }}>
+      {/* Centres the 24px avatar on the 28px header line. */}
+      <Box flexShrink="0" style={{ marginTop: 2, lineHeight: 0 }}>
+        <CommentAvatar comment={c} />
+      </Box>
       <Box flexGrow="1" minWidth="0">
         {children}
       </Box>

@@ -17,8 +17,6 @@ function Why({ why }: { why: string }) {
   );
 }
 
-// Leading a publish card: where it stands before anything's done, its icon
-// as the checklist's are.
 export function NoReviewStatus() {
   return (
     <Flex align="center" gap="3" data-publish-check="done">

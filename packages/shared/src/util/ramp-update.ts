@@ -15,15 +15,14 @@ import { withKeptMonitoringIdentifier } from "./ramp-monitoring";
 import { rampTargetMatchesRule, rampTargetsDetachedBy } from "./ruleId";
 
 type Steps = RampScheduleInterface["steps"];
-export type RampSchedulePatch = Partial<
+type RampSchedulePatch = Partial<
   Omit<
     RampScheduleInterface,
     "id" | "organization" | "dateCreated" | "dateUpdated"
   >
 >;
 
-// What a draft's update gives a schedule; an absent field is left as it is.
-export type RampUpdateValues = {
+type RampUpdateValues = {
   name?: string;
   startDate?: Date | null;
   cutoffDate?: Date | null;
@@ -39,13 +38,11 @@ export type RampUpdateField = keyof RampUpdateValues;
 const toDate = (v: string | null | undefined) =>
   v === undefined ? undefined : v ? new Date(v) : null;
 
-// The update's values, with its lists as they'll be stored. An empty list of
-// steps or start actions gives nothing: it never clears them.
+// An empty list of steps or start actions never clears the stored ones.
 export function rampUpdateValues(
   action: RevisionRampUpdateAction,
   stored: {
     startActions: RampStartAction[];
-    // The template's, when the action gives no steps of its own.
     steps: Steps;
     endActions: RampStepAction[];
     fromTemplate: boolean;
@@ -65,8 +62,7 @@ export function rampUpdateValues(
   };
 }
 
-// A running schedule keeps the steps it has taken. Of its current step only
-// the hold conditions and approval notes change; later steps are replaced.
+// Only the current step's hold conditions and approval notes can change while it runs.
 function mergeStepsForRunningSchedule(
   schedule: RampScheduleInterface,
   incoming: Steps,
@@ -96,9 +92,6 @@ function mergeStepsForRunningSchedule(
   return [...past, ...kept, ...incoming.slice(current + 1)];
 }
 
-// The writes an update makes to a schedule in its current state, and the
-// fields they change. Once a ramp runs, its starting state and start settings
-// are fixed and its past steps stay as they ran.
 export function rampUpdatePatch(
   schedule: RampScheduleInterface,
   values: RampUpdateValues,
@@ -148,8 +141,7 @@ export function rampUpdatePatch(
         schedule.requiresStartApproval,
       );
       set("requiresStartApproval", next);
-      // Turning the gate on or off re-arms it; an unrelated edit keeps a
-      // granted approval.
+      // Turning the gate on or off re-arms it; other edits keep a granted approval.
       if (next !== !!schedule.requiresStartApproval) {
         patch.startApprovedAt = null;
       }
@@ -167,18 +159,13 @@ export function rampUpdatePatch(
   return { patch, edited };
 }
 
-export type RampUpdatePreview = {
+type RampUpdatePreview = {
   schedule: RampScheduleInterface;
-  // Given by the draft but not taken, given the schedule's state.
   ignored: RampUpdateField[];
-  // Why publishing would skip the update.
   error: string | null;
-  // With an error, the schedule as the draft asked for it.
   attempted?: RampScheduleInterface;
 };
 
-// The schedule a draft's update leaves once published, from the stored one.
-// Steps a template would give aren't known here.
 export function previewRampUpdate(
   schedule: RampScheduleInterface,
   action: RevisionRampUpdateAction,
@@ -214,7 +201,6 @@ export function previewRampUpdate(
       : (values[k] ?? null);
   try {
     const { patch, edited } = rampUpdatePatch(schedule, values);
-    // A draft re-sends settings as they are; only a change it loses counts.
     const stored = (k: RampUpdateField) =>
       k === "requiresStartApproval" ? !!schedule[k] : (schedule[k] ?? null);
     const ignored = (Object.keys(values) as RampUpdateField[]).filter(
@@ -237,13 +223,12 @@ export function previewRampUpdate(
   }
 }
 
-export type RampDetachResult =
+type RampDetachResult =
   | { kind: "unchanged" }
   | { kind: "deleted" }
   | { kind: "detached"; targets: RampScheduleInterface["targets"] };
 
-// What a detach does to a schedule. Only the flag's own schedule is deleted
-// once empty; another anchor's keeps its plan.
+// Only the flag's own schedule is deleted once empty; another anchor's keeps its plan.
 export function rampDetachResult(
   schedule: RampScheduleInterface,
   featureId: string,

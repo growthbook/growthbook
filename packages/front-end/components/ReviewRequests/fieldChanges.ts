@@ -5,14 +5,31 @@ export function isRecord(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === "object" && !Array.isArray(v);
 }
 
-// No value: absent, null, "", or an empty list or object.
 export function isBlank(v: unknown): boolean {
   if (v === undefined || v === null || v === "") return true;
   if (Array.isArray(v)) return v.length === 0;
   return isRecord(v) && Object.keys(v).length === 0;
 }
 
-// A change that brings a setting in from nothing, or takes it away entirely.
+export function isStructured(v: unknown): boolean {
+  return (
+    isRecord(v) ||
+    (Array.isArray(v) && v.some((x) => typeof x === "object" && x !== null))
+  );
+}
+
+export const looksLikeJson = (s: string) => /^\s*[[{]/.test(s);
+
+export function isJsonText(v: unknown): v is string {
+  if (typeof v !== "string" || !looksLikeJson(v)) return false;
+  try {
+    JSON.parse(v);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function presenceTone(
   before: unknown,
   after: unknown,
@@ -22,13 +39,12 @@ export function presenceTone(
   return undefined;
 }
 
-// As the server compares a field: a Date and its ISO string alike, null as absent.
+// As the server compares: a Date equals its ISO string, null equals absent.
 function plain(v: unknown): unknown {
   return v === undefined || v === null ? null : JSON.parse(JSON.stringify(v));
 }
 
-// The keys of two objects whose values differ. "loose" also takes a blank
-// value as absent; "strict" is the server's own rule.
+// "strict" is the server's own rule; "loose" also takes a blank value as absent.
 export function changedKeys(
   before: unknown,
   after: unknown,
@@ -45,13 +61,11 @@ export function changedKeys(
   );
 }
 
-// Keys that one row of the Feature Flag panel shows together.
 const METADATA_ROW: Record<string, string> = {
   targetingAllProjects: "targetingProjects",
   baseConfig: "valueType",
 };
 
-// The panel's order; any other key follows.
 const METADATA_ORDER = [
   "description",
   "owner",
@@ -65,9 +79,7 @@ const METADATA_ORDER = [
 
 export const CUSTOM_FIELD_ROW = "customFields.";
 
-// The rows a Feature Flag metadata change needs, in the panel's order. Each
-// changed custom field is its own row. A blank value that became absent counts
-// only when nothing else changed, so the card is never empty.
+// Falls back to strict when only blanks changed, so the card is never empty.
 export function metadataRows(before: unknown, after: unknown): string[] {
   const loose = changedKeys(before, after, "loose");
   const mode = loose.length ? "loose" : "strict";
@@ -88,7 +100,6 @@ export function metadataRows(before: unknown, after: unknown): string[] {
   return [...new Set(rows)].sort((x, y) => rank(x) - rank(y));
 }
 
-// Card titles as each entity's own page labels these fields.
 const FIELD_TITLES: Record<string, string> = {
   groupName: "Name",
   currentUploadVersion: "Upload Version",

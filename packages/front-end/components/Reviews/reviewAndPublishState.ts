@@ -266,7 +266,6 @@ export function getReviewAndPublishState(input: RnPStateInput): RnPState {
   };
 }
 
-// The first thing keeping this draft from publishing, for the greyed-out button.
 export function publishBlocker(
   {
     mergeSuccess,

@@ -68,7 +68,6 @@ export function getDefinitions(): NotificationDefinition[] {
   return [...definitions.values()];
 }
 
-// A type with no definition reads as info: nothing waits on it.
 export function kindOf(type: string): NotificationKind {
   return definitions.get(type)?.kind ?? "info";
 }

@@ -97,9 +97,7 @@ export function startChecklistGates(
     });
 }
 
-// What publishing the flag's own draft settles: its approval, conflicts,
-// permission and ramp lock. What the checklist asks about the flag stays, as
-// a publish fills in no variation value.
+// Checklist items stay: a publish fills in no variation value.
 export const settledByPublishing = (
   gate: StartGate,
   publishingFeatureId: string | undefined,

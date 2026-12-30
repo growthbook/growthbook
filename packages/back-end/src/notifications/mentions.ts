@@ -1,23 +1,17 @@
+import { uniqueReviewerRefs } from "shared/enterprise";
 import { MENTION_TOKEN_SOURCE } from "shared/util";
 import { NOTIFICATION_DETAIL_MAX, type ReviewerRef } from "shared/validators";
 
-// A stored excerpt keeps its tokens so each channel can render them its way.
 const mentionRegex = () => new RegExp(MENTION_TOKEN_SOURCE, "g");
 
 export function parseMentions(text: string): ReviewerRef[] {
-  const seen = new Set<string>();
-  const out: ReviewerRef[] = [];
-  for (const m of text.matchAll(mentionRegex())) {
-    const key = `${m[2]}:${m[3]}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(
+  return uniqueReviewerRefs(
+    [...text.matchAll(mentionRegex())].map((m) =>
       m[2] === "user"
         ? { type: "user", userId: m[3] }
         : { type: "team", teamId: m[3] },
-    );
-  }
-  return out;
+    ),
+  );
 }
 
 // Cuts to max without splitting a mention token.
@@ -49,8 +43,6 @@ export function escapeMrkdwn(text: string): string {
     .replace(/>/g, "&gt;");
 }
 
-// Escaped Slack mrkdwn; a mention of someone linked in this workspace becomes
-// a real <@U…> mention, anyone else stays "@Name".
 export function slackDetail(
   detail: string,
   slackUserIds: Map<string, string>,

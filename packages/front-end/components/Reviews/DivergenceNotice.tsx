@@ -25,7 +25,6 @@ export interface DivergenceNoticeProps {
   // legacy approvals that predate the tracking.
   approvedAt?: string | Date | null;
   revisionsSinceApproval?: number | null;
-  // One row of a to-do list rather than a banner.
   todo?: boolean;
 }
 

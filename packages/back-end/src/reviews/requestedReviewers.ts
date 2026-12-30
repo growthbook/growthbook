@@ -30,7 +30,6 @@ import type { ReviewTarget } from "back-end/src/reviews/targets";
 import { BadRequestError } from "back-end/src/util/errors";
 import { getEnvironments } from "back-end/src/util/organization.util";
 
-// The picker shows this as a warning and re-sends with allowNonApprovers.
 export class NonApproverReviewerError extends BadRequestError {
   public readonly userIds: string[];
   constructor(userIds: string[]) {
@@ -42,7 +41,7 @@ export class NonApproverReviewerError extends BadRequestError {
   }
 }
 
-export type ReviewerCheck = (reviewer: ReviewerRef) => boolean;
+type ReviewerCheck = (reviewer: ReviewerRef) => boolean;
 
 export function validateReviewers(
   reviewers: ReviewerInput[],
@@ -69,10 +68,7 @@ export function validateReviewers(
   if (refused.length) throw new NonApproverReviewerError(refused);
 }
 
-// Whose review rights let someone rule on a draft, before its change is
-// measured. A Feature Flag takes its own Project or a governing Targeting
-// Project with its own rule, as the review endpoint asks; any other
-// object takes every Project it is in.
+// A Feature Flag needs review rights in one of `projects`, anything else in all of them.
 export type ReviewerScope =
   | {
       model: "feature";
@@ -106,7 +102,7 @@ export function genericReviewerScope(
   };
 }
 
-// Assignment is never authority: this only decides whether to warn.
+// Being asked is never authority: this only decides whether to warn.
 export function reviewerChecks(
   context: Context,
   scope: ReviewerScope,
@@ -161,8 +157,7 @@ export function requesterUserId(context: Context): string | null {
   return eventUserPersonId(context.auditUser);
 }
 
-// While the notification center is off a review request adds no asks, as
-// before asks existed: the stored list comes back unchanged.
+// With the notification center off, stored asks come back unchanged.
 export function buildRequestedReviewers({
   context,
   previous,

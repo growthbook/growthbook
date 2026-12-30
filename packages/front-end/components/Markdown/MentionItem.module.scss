@@ -14,7 +14,6 @@
     color: var(--violet-11);
   }
 
-  // Violet 3 behind it, so the avatar stays readable.
   :global(.rt-AvatarRoot) {
     box-shadow: 0 0 0 1.5px var(--color-panel-solid);
   }

@@ -122,6 +122,7 @@ import {
   InterleavingInterface,
   resolveSavedGroupsInput,
   eventUserIdentity,
+  RevisionExperimentAction,
   RevisionRampAction,
   SdkConnectionCacheAuditContext,
   RampScheduleInterface,
@@ -3331,6 +3332,14 @@ function rampActionToApi(action: RevisionRampAction) {
     : rest;
 }
 
+function experimentActionToApi({
+  mode,
+  experimentId,
+  skipChecklist,
+}: RevisionExperimentAction) {
+  return { mode, experimentId, ...(skipChecklist ? { skipChecklist } : {}) };
+}
+
 // Convenience wrapper that pulls the env list off the request context and
 // the project off the (optional) parent feature.
 export function toApiRevision(
@@ -3403,13 +3412,7 @@ export function revisionToApiInterface(
       rampActions: rev.rampActions.map(rampActionToApi),
     }),
     ...(rev.experimentActions !== undefined && {
-      experimentActions: rev.experimentActions.map(
-        ({ mode, experimentId, skipChecklist }) => ({
-          mode,
-          experimentId,
-          ...(skipChecklist ? { skipChecklist } : {}),
-        }),
-      ),
+      experimentActions: rev.experimentActions.map(experimentActionToApi),
     }),
   };
 }
@@ -3565,13 +3568,7 @@ export function revisionToApiInterfaceV2(
       rampActions: rev.rampActions.map(rampActionToApi),
     }),
     ...(rev.experimentActions !== undefined && {
-      experimentActions: rev.experimentActions.map(
-        ({ mode, experimentId, skipChecklist }) => ({
-          mode,
-          experimentId,
-          ...(skipChecklist ? { skipChecklist } : {}),
-        }),
-      ),
+      experimentActions: rev.experimentActions.map(experimentActionToApi),
     }),
     ...(rev.autoPublishOnApproval !== undefined && {
       autoPublishOnApproval: rev.autoPublishOnApproval,
@@ -5016,7 +5013,7 @@ export async function getFeatureReviewFootprint({
   context: ReqContext | ApiReqContext;
   feature: FeatureInterface;
   revision: FeatureRevisionInterface;
-  // Live and the draft's base, when the caller has read them already.
+  // Passed when the caller has already read them.
   loaded?: { live: FeatureRevisionInterface; base: FeatureRevisionInterface };
 }): Promise<ReviewAuthorityFootprint> {
   const { live, base } =
@@ -5115,8 +5112,7 @@ export async function getLiveAndBaseRevisionsForFeature({
   context: ReqContext | ApiReqContext;
   feature: FeatureInterface;
   revision: FeatureRevisionInterface;
-  // For showing a closed revision whose base was never stored (old flags):
-  // it stands as its own base instead of failing.
+  // For old flags whose closed revision's base was never stored.
   missingBaseIsSelf?: boolean;
 }): Promise<{
   live: FeatureRevisionInterface;
@@ -5356,8 +5352,7 @@ export async function assertCanAutoPublish(
   }
 }
 
-// What a draft's rules can apply to: the flag's environments under the draft's
-// project and targeting projects, which the rule modal reads too.
+// The flag's environments under the draft's staged project and targeting projects.
 export function draftEnvironments(
   context: ReqContext | ApiReqContext,
   feature: FeatureInterface,

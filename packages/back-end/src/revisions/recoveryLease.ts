@@ -5,15 +5,13 @@ import { ConflictError } from "back-end/src/util/errors";
 // marker older than this means the claiming process died before releasing it.
 export const MERGE_RECOVERY_LEASE_MS = 10 * 60 * 1000;
 
-// A recovery claim ("merge-recovered") is a lease on the revision's current
-// merge. Null while another request holds a live lease.
+// Null while another request holds a live lease on this merge.
 export function claimRecoveryLease(
   existing: Pick<Revision, "status" | "activityLog">,
   claim: ActivityLogEntry,
   now: Date,
 ): ActivityLogEntry[] | null {
-  // A rollback can reopen the revision after the recovery read it. A lease left
-  // on the draft would outlive that merge and block the next one's rollback.
+  // A lease left on a reopened draft would block the next merge's rollback.
   if (existing.status !== "merged") {
     throw new ConflictError(
       "This revision went back to draft after a failed publish. Reload it and publish again.",
@@ -29,8 +27,6 @@ export function claimRecoveryLease(
   return held ? null : [...withoutRecoveryLeases(log), claim];
 }
 
-// Leases belong to one merge: a new merge starts without the ones an earlier
-// merge left.
 export function withoutRecoveryLeases<
   T extends Pick<ActivityLogEntry, "action">,
 >(log: T[]): T[] {

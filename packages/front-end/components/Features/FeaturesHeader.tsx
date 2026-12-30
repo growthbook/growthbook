@@ -77,7 +77,6 @@ export default function FeaturesHeader({
   isReadOnly?: boolean;
   onCompareRevisions?: () => void;
   detailsOpen: boolean;
-  // None where the page's details can't be shown, e.g. while it hosts a review.
   setDetailsOpen: ((open: boolean) => void) | null;
   // The viewed revision's state, fixed under the tabs.
   statusBar?: ReactNode;
@@ -213,8 +212,7 @@ export default function FeaturesHeader({
             onOpenChange={setStaleStatusOpen}
           />
         }
-        // A draft's way to review is on the status bar under the tabs; other
-        // tabs aren't about a revision.
+        // A draft's way to review is on the status bar under the tabs.
         actions={
           tab === "overview" && !viewingDraft && canEditDrafts ? (
             <NewDraftButton

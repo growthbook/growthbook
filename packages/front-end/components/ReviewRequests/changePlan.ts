@@ -1,26 +1,18 @@
-import type { RuleRow } from "./ruleDiff";
+import type { RuleRow, ScopedRule } from "./ruleDiff";
 
-type Scoped = {
-  id: string;
-  allEnvironments?: boolean;
-  environments?: string[];
-};
-
-export type RulePlanItem<R extends Scoped> = {
+type RulePlanItem<R extends ScopedRule> = {
   row: RuleRow<R>;
-  // The unchanged rules between this change and the one before it.
   unchangedBefore: RuleRow<R>[];
 };
 
-export type RulePlan<R extends Scoped> = {
+type RulePlan<R extends ScopedRule> = {
   rules: RulePlanItem<R>[];
   unchangedAfter: RuleRow<R>[];
 };
 
-// Each added, removed or edited rule is a change of its own; the rules left
-// as they were sit between them, folded. A rule that only moved is part of
-// the rule order change, not one of its own.
-export function planRules<R extends Scoped>(rows: RuleRow<R>[]): RulePlan<R> {
+export function planRules<R extends ScopedRule>(
+  rows: RuleRow<R>[],
+): RulePlan<R> {
   const rules: RulePlanItem<R>[] = [];
   let buffer: RuleRow<R>[] = [];
   rows.forEach((row) => {
@@ -34,15 +26,12 @@ export function planRules<R extends Scoped>(rows: RuleRow<R>[]): RulePlan<R> {
   return { rules, unchangedAfter: buffer };
 }
 
-export type OrderEntry<R extends Scoped> = {
+type OrderEntry<R extends ScopedRule> = {
   row: RuleRow<R>;
-  // Where it was, when the draft moves it.
   from: number | null;
 };
 
-// The stretch of rules whose order the draft changes, each side in its own
-// order. Rules added or removed don't count as moving the others.
-export function orderChange<R extends Scoped>(
+export function orderChange<R extends ScopedRule>(
   rows: RuleRow<R>[],
 ): { before: OrderEntry<R>[]; after: OrderEntry<R>[] } | null {
   const kept = rows.filter((r) => r.before && r.after);
@@ -66,9 +55,8 @@ export function orderChange<R extends Scoped>(
   };
 }
 
-export type DiffPart = { kind: "same" | "del" | "ins"; text: string };
+type DiffPart = { kind: "same" | "del" | "ins"; text: string };
 
-// Word by word, as a reviewer reads a sentence that changed.
 export function wordDiff(before: string, after: string): DiffPart[] {
   const a = before.split(/(\s+)/).filter(Boolean);
   const b = after.split(/(\s+)/).filter(Boolean);
@@ -114,7 +102,6 @@ export function wordDiff(before: string, after: string): DiffPart[] {
   return parts;
 }
 
-// What a list field gained and lost, in the draft's order.
 export function listDiff(
   before: string[],
   after: string[],

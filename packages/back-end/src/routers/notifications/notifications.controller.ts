@@ -47,7 +47,7 @@ export async function getNotifications(
   req: AuthRequest<unknown, unknown, z.input<typeof listNotificationsQuery>>,
   res: Response,
 ) {
-  // The middleware checks the query and leaves it as sent.
+  // The middleware checks the query but doesn't apply its transforms.
   const query = listNotificationsQuery.parse(req.query);
   res.status(200).json({
     status: 200,
@@ -102,8 +102,7 @@ async function countShown(
   );
 }
 
-// Most polls find nothing changed for me or my teams since the last count,
-// and return it from one small read.
+// Most polls find nothing changed, and return the stored count from one small read.
 export async function getBadge(req: AuthRequest, res: Response) {
   const context = getContextFromReq(req);
   const model = context.models.notifications;
@@ -131,9 +130,7 @@ export async function getBadge(req: AuthRequest, res: Response) {
     model.getRelevantRows(BADGE_WALK, typesShownAsWork()),
     listWork(context),
   ]);
-  // The bell lists both. A full walk shows as the cap without joining
-  // anything: past it, the filters below rarely drop enough to matter, and
-  // the list has the rest.
+  // A full walk shows as the cap: past it, the filters rarely drop enough to matter.
   const count = Math.min(
     BADGE_CAP,
     work.filter((w) => w.inInbox).length +
@@ -141,8 +138,7 @@ export async function getBadge(req: AuthRequest, res: Response) {
         ? BADGE_CAP
         : await countShown(context, withoutOwed(rows, work))),
   );
-  // Saved with the versions read before counting: a write since leaves them
-  // behind, and the next poll counts again.
+  // Versions read before counting, so a write since makes the next poll count again.
   await context.models.notificationBadgeStates.dangerousSaveBadge(
     { type: "user", userId: context.userId },
     { count, versions, computedAt: now },
@@ -197,8 +193,7 @@ export async function getSettings(req: AuthRequest, res: Response) {
   const channels = await Promise.all(
     getChannels().map(async (c) => ({
       id: c.id,
-      // A lookup that failed reads as unavailable here. `email` and `slack` say
-      // why a channel isn't available.
+      // A lookup that failed reads as unavailable; `email` and `slack` say why.
       available:
         enabled[c.id] !== false &&
         (await c.isAvailable(context, context.userId).catch(() => false)),
@@ -235,7 +230,7 @@ export async function putSettings(
     teamAsks,
     channelsEnabled: req.body.channelsEnabled,
   });
-  // What's in the inbox may have changed, and the badge counts it.
+  // The settings decide what's in the inbox, which the badge counts.
   await context.models.notificationBadgeStates.dangerousRecountFor([
     context.userId,
   ]);

@@ -31,8 +31,7 @@ function parseRoute(
   return null;
 }
 
-// For links sent before reviews moved into each entity page's Review & Publish
-// tab.
+// For links sent before reviews moved into each entity's page.
 function Redirect({
   engine,
   refKey,

@@ -7,10 +7,7 @@ import type { RawComment } from "back-end/src/reviews/view";
 import { featureLogComment } from "back-end/src/reviews/adapters/feature";
 import { revisionComments } from "back-end/src/reviews/adapters/generic";
 import { revisionEvents } from "back-end/src/notifications/define";
-import {
-  getBackendFeatureValue,
-  getTrustedOrgAttributes,
-} from "back-end/src/services/growthbook";
+import { notificationCenterOn } from "back-end/src/middleware/requireNotificationCenter";
 import { logger } from "back-end/src/util/logger";
 import {
   getDefinitions,
@@ -39,11 +36,7 @@ import type {
 import "back-end/src/notifications/definitions";
 
 export function notificationsEnabled(ctx: Context): boolean {
-  return getBackendFeatureValue(
-    "approvals-and-notifications-v3",
-    false,
-    getTrustedOrgAttributes(ctx.org),
-  );
+  return notificationCenterOn({ org: ctx.org });
 }
 
 async function draftComments(
@@ -66,7 +59,6 @@ async function draftComments(
   return revision ? revisionComments(revision) : [];
 }
 
-// A reply, with who commented earlier in its thread.
 async function withThread(
   ctx: Context,
   event: RevisionEvent,
@@ -91,7 +83,6 @@ async function withThread(
   return { ...event, threadParticipantIds: [...new Set(ids)] };
 }
 
-// Edits and deletes of the event's comment stored after it, oldest first.
 async function laterCommentEvents(
   ctx: Context,
   event: RevisionEvent,
@@ -112,16 +103,13 @@ type Write = {
   rows: NotificationInterface[];
 };
 
-// Safe to run twice for one event, and late. An ask a newer event settled is
-// not opened, and rows that follow a deleted comment are not written. Edits
-// and deletes of the comment handled before the writes found none of these
-// rows, so their rules run again over them.
+// Safe to run twice and late: later edits and deletes found none of these rows, so they run again.
 export async function handleRevisionEvent(
   ctx: Context,
   event: RevisionEvent,
   now: Date = new Date(),
 ): Promise<void> {
-  // Any review event can change who owes this review (back-end/src/work).
+  // Any review event can change who owes this review, which the badge counts.
   await ctx.models.notificationBadgeStates.dangerousBump(
     [
       ...event.requestedReviewers,

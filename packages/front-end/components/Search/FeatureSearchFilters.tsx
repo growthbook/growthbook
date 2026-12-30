@@ -147,7 +147,6 @@ function EnvironmentRow({ children }: { children: ReactNode }) {
   );
 }
 
-// What to look for goes under the checkbox that asks for it.
 function LaidOutContainsRow({
   label,
   active,

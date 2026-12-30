@@ -1,9 +1,7 @@
 import type { NotificationRow, NotificationsResponse } from "./types";
 
 export type BellPages = {
-  // The first page as last seen: the loaded pages continue from its end.
   first: NotificationsResponse | null;
-  // Rows below the first page, and where the next Load more starts.
   older: { rows: NotificationRow[]; nextCursor: string | null } | null;
 };
 
@@ -13,9 +11,7 @@ export function nextPageCursor(pages: BellPages): string | null {
     : (pages.first?.nextCursor ?? null);
 }
 
-// The loaded pages start at page one's end, the server's cursor, and leave out
-// the asks page one pins. A refresh that moves that end, or takes a row off
-// page one, can leave a row in no page, so they go.
+// A refresh that moves page one's end, or takes a row off it, can leave a row in no page.
 export function withFirstPage(
   pages: BellPages,
   first: NotificationsResponse,
@@ -30,8 +26,7 @@ export function withFirstPage(
   return { first, older: keep ? pages.older : null };
 }
 
-// A Load more response applies only while the list still ends where its
-// request started. Any other comes from before a refresh, or repeats a page.
+// A response from before a refresh no longer continues the list.
 export function withOlderPage(
   pages: BellPages,
   from: string,
@@ -50,9 +45,7 @@ export function withOlderPage(
 const newsKey = (n: Pick<NotificationRow, "type" | "target">) =>
   `${n.type}|${JSON.stringify(n.target)}`;
 
-// The first page's copy of a row wins. Unless repeats are asked for, one kind
-// of news about one subject shows once, as the server collapses them within a
-// page.
+// One kind of news per subject, as the server collapses them within a page.
 export function bellRows(
   pages: BellPages,
   { repeats = false }: { repeats?: boolean } = {},
@@ -69,9 +62,7 @@ export function bellRows(
   });
 }
 
-// A refresh reads only the first page again, so rows below it are settled
-// here: one row, one kind of news about one subject, or all of them. A list of
-// unresolved rows drops them; any other shows them read.
+// A refresh reads only the first page, so rows below it are settled here.
 export function resolveOlder(
   pages: BellPages,
   resolved:

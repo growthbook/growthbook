@@ -8,7 +8,6 @@ import {
 import router from "next/router";
 import { Box, IconButton } from "@radix-ui/themes";
 import { PiArrowsOutSimple, PiBell, PiCheck, PiX } from "react-icons/pi";
-import { useAttempt } from "@/hooks/useAttempt";
 import useIdle, { useRefetchOnReturn } from "@/hooks/useIdle";
 import { Popover } from "@/ui/Popover";
 import Heading from "@/ui/Heading";
@@ -23,7 +22,12 @@ import {
   Sentence,
   SubjectIcon,
 } from "./notificationParts";
-import { ResolveAll, type RowAction, RowActionButton } from "./inboxParts";
+import {
+  ResolveAll,
+  type RowAction,
+  RowActionButton,
+  useBusyAttempt,
+} from "./inboxParts";
 import { useInbox } from "./useInbox";
 import { useNotificationBadge } from "./useNotificationBadge";
 import {
@@ -32,7 +36,6 @@ import {
 } from "./useNotificationCenter";
 import styles from "./NotificationBell.module.scss";
 
-// As many as the badge counts before it says "10+".
 const ROWS = 10;
 const TODOS = 5;
 
@@ -49,7 +52,7 @@ function Row({
   onOpen: () => void;
   action: RowAction;
 }) {
-  const { attempt, error } = useAttempt();
+  const { run, busy, error } = useBusyAttempt();
   return (
     <div className={styles.item}>
       <button type="button" className={styles.row} onClick={onOpen}>
@@ -59,7 +62,8 @@ function Row({
       </button>
       <RowActionButton
         action={action}
-        attempt={attempt}
+        run={run}
+        busy={busy}
         size="1"
         className={styles.action}
       />
@@ -104,8 +108,7 @@ function Panel({
   const firstTodos = todos.slice(0, TODOS);
   const shownTodos = allTodos ? todos : firstTodos;
   const shownUpdates = updates.rows.slice(0, ROWS - firstTodos.length);
-  // Older updates can wait behind rows the panel has no room for, or behind a
-  // page that all repeats the to-dos.
+  // Older updates can wait behind a page that all repeats the to-dos.
   const moreUpdates =
     shownUpdates.length < updates.rows.length || !!updates.nextCursor;
 
@@ -241,8 +244,7 @@ function Bell() {
     router.events.on("routeChangeStart", close);
     return () => router.events.off("routeChangeStart", close);
   }, []);
-  // Polls only while someone's here: SWR skips hidden tabs and refetches on
-  // focus, and an idle tab stops until the next input.
+  // SWR already skips hidden tabs and refetches on focus.
   const idle = useIdle(5 * 60_000);
   const { count, label, mutate } = useNotificationBadge({
     refreshInterval: idle ? 0 : 60_000,
@@ -263,8 +265,6 @@ function Bell() {
       }}
       contentStyle={{ padding: 0, width: 360, maxWidth: "calc(100vw - 32px)" }}
       trigger={
-        // A plain button, like the Agent button beside it in TopNav, so the
-        // header keeps one look.
         <button
           type="button"
           className={styles.trigger}

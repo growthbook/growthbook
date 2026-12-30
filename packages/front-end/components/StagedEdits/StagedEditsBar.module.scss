@@ -37,7 +37,6 @@
         --settings-content-max-width
       )
   );
-  // On a page with one centered column, what it holds lines up with the column.
   &.centered {
     --centered-padding: max(
       var(--page-padding),
@@ -70,8 +69,6 @@
   height: var(--bottom-bar-clearance, 0px);
 }
 
-// Beside the buttons while it fits. Notes can be long, so with some it wraps
-// them in place, down to 240px, before the buttons take a row of their own.
 .summary {
   flex: 1 1 auto;
 
@@ -86,7 +83,7 @@
   &:not(:empty) {
     margin-right: var(--space-3);
   }
-  // Takes back its gap. It stays mounted to announce what it's given.
+  // Stays mounted to announce what it's given.
   &:empty {
     margin-left: calc(-1 * var(--space-3));
   }

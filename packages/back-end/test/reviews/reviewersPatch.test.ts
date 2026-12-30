@@ -101,35 +101,13 @@ describe("saveReviewers", () => {
     ]);
     await saveReviewers(context, target, {
       allowNonApprovers: true,
-      add: [
-        { type: "user", userId: "u_new" },
-        { type: "team", teamId: "team_a" },
-      ],
-      remove: [{ type: "team", teamId: "team_a_gone" }],
+      add: [{ type: "user", userId: "u_new" }],
+      remove: [{ type: "team", teamId: "team_a" }],
       reRequest: [{ type: "user", userId: "u_guy" }],
     });
     expect(writes).toHaveLength(1);
     expect(dispatchFeature).toHaveBeenCalledTimes(1);
     expect(dispatchFeature.mock.calls[0][3]).toBe("revision.reviewersChanged");
-    expect(dispatchFeature.mock.calls[0][4]).toEqual({
-      added: [{ type: "user", userId: "u_new" }],
-      removed: [],
-      reRequested: [{ type: "user", userId: "u_guy" }],
-    });
-  });
-
-  it("lists all three changes in the one event", async () => {
-    const { target } = featureTarget([
-      ask({ type: "user", userId: "u_guy" }),
-      ask({ type: "team", teamId: "team_a" }),
-    ]);
-    await saveReviewers(context, target, {
-      allowNonApprovers: true,
-      add: [{ type: "user", userId: "u_new" }],
-      remove: [{ type: "team", teamId: "team_a" }],
-      reRequest: [{ type: "user", userId: "u_guy" }],
-    });
-    expect(dispatchFeature).toHaveBeenCalledTimes(1);
     expect(dispatchFeature.mock.calls[0][4]).toEqual({
       added: [{ type: "user", userId: "u_new" }],
       removed: [{ type: "team", teamId: "team_a" }],

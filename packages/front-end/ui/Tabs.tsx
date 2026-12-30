@@ -199,7 +199,6 @@ type TabsListProps = Omit<
   "size"
 > & {
   size?: Size<"sm" | "md" | "lg">;
-  // Below 768px, where a list page's tabs are a step smaller.
   narrowSize?: Size<"sm" | "md">;
   // Lines the first and last labels up with the edges around the list, rather
   // than their underlines: the list reaches past its box by a tab's padding on

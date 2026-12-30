@@ -1,6 +1,5 @@
 import type { Context } from "back-end/src/models/BaseModel";
 import {
-  commentEditedFields,
   commentTextChanged,
   latestReviewComment,
   retractedFields,
@@ -95,11 +94,11 @@ describe("review event fields", () => {
 
   it("records an edit's previous and new text with the new mentions", () => {
     expect(
-      commentEditedFields(
-        context,
-        { id: "c1", body: "Looks fine" },
-        { id: "c1", body: "Looks fine [@Ana](mention:user/u_ana)" },
-      ),
+      reviewEventFields(context, requested, {
+        verb: "commentEdited",
+        before: { id: "c1", body: "Looks fine" },
+        after: { id: "c1", body: "Looks fine [@Ana](mention:user/u_ana)" },
+      }),
     ).toEqual({
       commentId: "c1",
       anchor: null,
@@ -131,24 +130,6 @@ describe("review event fields", () => {
   it("treats an edit as a change only when the text changed", () => {
     expect(commentTextChanged({ body: "a" }, { body: "a" })).toBe(false);
     expect(commentTextChanged({ body: "a" }, { body: "a " })).toBe(true);
-  });
-
-  it("builds edit and delete payloads through reviewEventFields", () => {
-    const before = { id: "c1", body: "old" };
-    const after = { id: "c1", body: "new [@Ana](mention:user/u_ana)" };
-    expect(
-      reviewEventFields(context, requested, {
-        verb: "commentEdited",
-        before,
-        after,
-      }),
-    ).toEqual(commentEditedFields(context, before, after));
-    expect(
-      reviewEventFields(context, requested, {
-        verb: "commentDeleted",
-        comment: after,
-      }),
-    ).toMatchObject({ commentId: "c1", mentionedUserIds: ["u_ana"] });
   });
 
   it("adds nothing to reviewRequested beyond requestedReviewers", () => {

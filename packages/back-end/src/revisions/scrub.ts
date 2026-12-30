@@ -18,7 +18,6 @@ const scrubOps = (ops: unknown, scrub: Scrub) =>
     }),
   );
 
-// A target's snapshot and changes as this viewer may see them.
 export async function scrubTargetForViewer(
   context: Context,
   target: Revision["target"],

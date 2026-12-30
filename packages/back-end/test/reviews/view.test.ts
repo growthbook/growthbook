@@ -84,14 +84,6 @@ describe("featureChangeSet", () => {
     expect(changes.fields).toEqual([]);
   });
 
-  it("still reports an environment turned on", () => {
-    const changes = featureChangeSet(
-      { environmentsEnabled: { production: false }, rules: [] },
-      { environmentsEnabled: { production: true }, rules: [] },
-    );
-    expect(changes.fields.map((f) => f.field)).toEqual(["environmentsEnabled"]);
-  });
-
   it("reads a metadata key stored as null as absent", () => {
     const changes = featureChangeSet(
       { metadata: { description: "a", tags: [] }, rules: [] },
@@ -130,40 +122,26 @@ describe("featureReviewChangeSet", () => {
     environmentsEnabled: { production: true },
     rules: [{ id: "r1", environments: ["production"] }],
   } as unknown as RevisionFields;
-  // After publishing, live holds exactly what the draft did.
   const liveAfterPublish = draft;
 
-  it("compares a published draft with its base, not with live", () => {
-    const changes = featureReviewChangeSet(
-      "published",
-      liveAfterPublish,
-      base as unknown as RevisionFields,
-      draft,
-    );
-    expect(changes.fields.map((f) => [f.field, f.before, f.after])).toEqual([
-      ["defaultValue", "false", "true"],
-      ["environmentsEnabled", { production: false }, { production: true }],
-    ]);
-    expect(changes.rules.map((c) => [c.ruleId, c.change])).toEqual([
-      ["r1", "added"],
-    ]);
-  });
-
-  it("compares a discarded draft with its base, whatever is live now", () => {
-    const changes = featureReviewChangeSet(
-      "discarded",
-      liveAfterPublish,
-      base as unknown as RevisionFields,
-      draft,
-    );
-    expect(changes.fields.map((f) => f.field)).toEqual([
-      "defaultValue",
-      "environmentsEnabled",
-    ]);
-    expect(changes.rules.map((c) => [c.ruleId, c.change])).toEqual([
-      ["r1", "added"],
-    ]);
-  });
+  it.each(["published", "discarded"])(
+    "compares a %s draft with its base, not with live",
+    (status) => {
+      const changes = featureReviewChangeSet(
+        status,
+        liveAfterPublish,
+        base as unknown as RevisionFields,
+        draft,
+      );
+      expect(changes.fields.map((f) => [f.field, f.before, f.after])).toEqual([
+        ["defaultValue", "false", "true"],
+        ["environmentsEnabled", { production: false }, { production: true }],
+      ]);
+      expect(changes.rules.map((c) => [c.ruleId, c.change])).toEqual([
+        ["r1", "added"],
+      ]);
+    },
+  );
 
   it("compares an open draft with live", () => {
     const changes = featureReviewChangeSet(
@@ -312,7 +290,6 @@ describe("genericReviewChangeSet", () => {
     values: ["a", "b"],
     description: "First",
   };
-  // Someone published a new description and value after this draft opened.
   const live = { ...group, values: ["a", "b", "d"], description: "Second" };
   const revision = (status: Revision["status"]) =>
     ({

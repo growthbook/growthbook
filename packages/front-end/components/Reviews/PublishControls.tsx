@@ -7,14 +7,11 @@ import Collapse from "@/ui/Collapse";
 import Tooltip from "@/ui/Tooltip";
 import styles from "./PublishCard.module.scss";
 
-// The publish options with their button: centred beside them at the right edge,
-// or under them all and full width where there's no room.
 export default function PublishControls({
   options,
   children,
 }: {
   options: ReactNode;
-  // The button, a `PublishButton` or one with `publishStyles.action`.
   children: ReactNode;
 }) {
   return (
@@ -29,8 +26,7 @@ export default function PublishControls({
   );
 }
 
-// Says why when it's disabled. The reason is on a wrapper because a disabled
-// button can't take keyboard focus.
+// A disabled button can't take keyboard focus, so its wrapper does.
 export function PublishButton({
   blocker,
   disabled,
@@ -48,7 +44,7 @@ export function PublishButton({
   );
 }
 
-// An option that comes and goes as another is set; never the first.
+// Never the first option.
 export function PublishOption({
   open,
   children,

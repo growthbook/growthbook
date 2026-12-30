@@ -34,12 +34,10 @@ const CLOSED_AS: Record<string, string> = {
   discarded: "Discarded",
 };
 
-// Once published, live is the draft itself, and a discarded draft stops
-// following live: both are compared against their base revision.
+// Once published, live is the draft itself, and a discarded one stops following it.
 export const isClosed = (view: Pick<ReviewRequestView, "status">) =>
   view.status in CLOSED_AS;
 
-// What the two sides of a change are called.
 export function sideLabels(view: Parameters<typeof reviewVersions>[0]): {
   before: string;
   after: string;
@@ -81,8 +79,6 @@ export function reviewApiPath(engine: ReviewEngine, ref: string): string {
 }
 
 type EntityInfo = { noun: string; route: string; Icon: IconType };
-// Every type a review can be about, so a new revision target type fails the
-// type-check here instead of leaving its notifications without a link.
 const ENTITY: Record<RevisionTargetType | "feature", EntityInfo> = {
   feature: { noun: "Feature Flag", route: "/features/", Icon: PiFlag },
   "saved-group": {
@@ -104,7 +100,7 @@ export function entityIcon(type: string): IconType {
   return ENTITY_BY_TYPE.get(type)?.Icon ?? PiBell;
 }
 
-export function entityRoute(
+function entityRoute(
   parent: { type: string; key: string } | null,
 ): string | null {
   const entity = parent ? ENTITY_BY_TYPE.get(parent.type) : undefined;
@@ -128,7 +124,6 @@ export function reviewHref(
   return `${route}${query.length ? `?${query.join("&")}` : ""}#review`;
 }
 
-// This page's review, opened at one comment.
 export function commentLink(id: string): string {
   const url = new URL(window.location.href);
   url.searchParams.delete("anchor");
@@ -137,9 +132,7 @@ export function commentLink(id: string): string {
   return url.toString();
 }
 
-// "Roll back" from the live revision to the one published before it, or
-// "Revert to this revision" from an earlier published one.
-export type RevertChoice<R> = {
+type RevertChoice<R> = {
   label: "Roll back" | "Revert to this revision";
   target: R;
 };
@@ -173,8 +166,6 @@ export function previousPublishedFeatureVersion(
   }[],
   liveVersion: number,
 ): number | null {
-  const time = (d: Date | string | null | undefined) =>
-    d ? new Date(d).getTime() : 0;
   const live = revisionList.find((r) => r.version === liveVersion);
   const livePublishedAt = live?.datePublished
     ? time(live.datePublished)
@@ -193,8 +184,7 @@ export function previousPublishedFeatureVersion(
   );
 }
 
-// Same order as getLiveRevision and the landing engine: the saved merge date,
-// then the version. dateUpdated moves on any later write, such as a comment.
+// Same order as getLiveRevision and the landing engine; any later write moves dateUpdated.
 export function mergedNewestFirst<
   R extends {
     status: string;
@@ -239,7 +229,6 @@ export function envToggleField(env: string): string {
 const PREREQUISITE = "prerequisites.";
 const RAMP = "rampAction.";
 
-// A comment on a ramp change; ramp keys are already in this shape.
 export function rampField(key: string): string {
   return key.startsWith(RAMP) ? key : `${RAMP}${key}`;
 }
@@ -248,7 +237,6 @@ export function prerequisiteField(featureId: string): string {
   return `${PREREQUISITE}${featureId}`;
 }
 
-// Metadata is the General card's, as the changes title it.
 function fieldName(field: string): string {
   return field === "metadata" ? "General" : humanizeField(field);
 }
@@ -267,13 +255,10 @@ export function anchorFieldLabel(
   }
   const segments = pathSegments(anchor.path);
   if (segments[0]?.startsWith(RAMP)) return "Ramp schedule";
-  // Its last key, past any list positions.
   const last = segments.filter((k) => k && !/^\d+$/.test(k)).pop();
   return last ? fieldName(last) : "Changes";
 }
 
-// A verdict given under a team ask asks the team again; one on an earlier
-// version of the draft (stale) asks that person by name.
 export function reRequestRef(r: ReviewViewReviewer): ReviewerRef | null {
   if (r.kind !== "user") return null;
   if (r.state === "stale") return reviewerRef(r);
@@ -281,9 +266,7 @@ export function reRequestRef(r: ReviewViewReviewer): ReviewerRef | null {
   return r.viaTeamId ? { type: "team", teamId: r.viaTeamId } : reviewerRef(r);
 }
 
-// Changes whenever the request's review state does (status, round, verdicts,
-// what is live) and not on a comment, so a part of the page that keeps its
-// own copy of the draft knows when to refetch it.
+// Doesn't change on a comment, so those don't refetch the draft.
 export function reviewStamp(
   view: Pick<
     ReviewRequestView,
@@ -370,21 +353,19 @@ export function reviewTodoSummary(
   return { tone: "draft", detail: null };
 }
 
-const time = (date: string | null | undefined) =>
+const time = (date: Date | string | null | undefined) =>
   date ? new Date(date).getTime() : 0;
 
 export type ReviewEvent = {
   id: string;
   userId: string | null;
   name: string;
-  // What they did, after their name: "published this revision".
   verb: string;
   comment: string;
   date: string;
 };
 
-// Worded as the revision timeline words them. Draft content edits stay in
-// each page's audit history.
+// Worded as the revision timeline words them.
 const HISTORY_VERB: Record<string, string> = {
   "Review Requested": "requested review",
   publish: "published this revision",
@@ -405,14 +386,13 @@ const VERDICT_DECISION: Record<string, ReviewComment["decision"]> = {
 
 function logPayload(value: string): Record<string, unknown> {
   try {
-    const parsed: unknown = JSON.parse(value || "{}");
-    if (parsed && typeof parsed === "object") {
-      return parsed as Record<string, unknown>;
-    }
+    const parsed: unknown = JSON.parse(value);
+    return parsed && typeof parsed === "object"
+      ? (parsed as Record<string, unknown>)
+      : {};
   } catch {
     return {};
   }
-  return {};
 }
 
 function logComment(value: string): string {
@@ -436,11 +416,8 @@ function placeholder(id: string, dateCreated: string): ReviewComment {
 
 export type ReviewHistory = {
   events: ReviewEvent[];
-  // Verdicts their reviewer withdrew. The generic engine drops them from the
-  // request's comments, so they come back from the log. One whose card its
-  // reviewer deleted comes back as a placeholder, kept only for its replies.
+  // The generic engine drops these from the request's comments, so they come from the log.
   withdrawn: ReviewComment[];
-  // Everything the revision recorded, for its History.
   logs: RevisionLog[];
 };
 
@@ -471,8 +448,7 @@ export function reviewHistory(
       },
     ];
   });
-  // A verdict is withdrawn by its reviewer's next Undo Review, unless a new
-  // request or recall, or their own next verdict, comes first.
+  // Withdrawn by their next Undo Review, unless a request, recall or new verdict comes first.
   const withdrawn = sorted.flatMap((l, i): ReviewComment[] => {
     const decision = VERDICT_DECISION[l.action];
     const uid = eventUserIdentity(l.user ?? null);
@@ -483,10 +459,10 @@ export function reviewHistory(
       if (eventUserIdentity(next.user ?? null) !== uid) continue;
       if (VERDICT_DECISION[next.action]) return [];
       if (next.action === "Undo Review") {
-        if (logPayload(l.value).commentDeleted === true) {
+        const said = logPayload(l.value);
+        if (said.commentDeleted === true) {
           return [placeholder(l.id, String(l.timestamp))];
         }
-        const said = logPayload(l.value);
         return [
           {
             id: l.id,
@@ -511,28 +487,23 @@ export function reviewHistory(
   return { events, withdrawn, logs: sorted };
 }
 
-export type ThreadItem =
+type ThreadItem =
   | {
       kind: "comment";
       date: string;
       comment: ReviewComment;
       replies: ReviewComment[];
-      // Each comment's reactions, by its id, oldest first.
       reactions: Record<string, ReviewComment[]>;
       withdrawn: boolean;
-      // Kept only in the history, so there's no entry left to edit.
       readOnly: boolean;
-      // No longer counts: a later verdict of its reviewer's took its place,
-      // or it went stale.
+      // Replaced by their later verdict, or stale.
       superseded: boolean;
-      // Given on an earlier version, or before the draft went back for review.
       stale: boolean;
     }
   | { kind: "event"; date: string; event: ReviewEvent };
 
 export type CommentItem = Extract<ThreadItem, { kind: "comment" }>;
 
-// Its verdict was resolved, retracted or replaced. A plain comment can't be.
 export function isSettled(item: CommentItem): boolean {
   return item.comment.resolved || item.withdrawn || item.superseded;
 }
@@ -545,15 +516,12 @@ export function lastSaidAt(item: CommentItem): string {
 
 const VERDICT_LINE = "verdict:";
 
-// A verdict line stands in for a verdict with no comment of its own: there is
-// nothing to edit or resolve.
+// Stands in for a verdict given without a comment, so there's nothing to edit or resolve.
 export function isVerdictLine(c: ReviewComment): boolean {
   return c.id.startsWith(VERDICT_LINE);
 }
 
-// As on GitHub, a reviewer's latest verdict stands. A later verdict replaces
-// an approval; only a later approval replaces a change request, since each
-// change request stands until it's resolved.
+// A later verdict replaces an approval; only a later approval replaces a change request.
 export function supersededVerdicts(comments: ReviewComment[]): Set<string> {
   const verdicts = comments
     .filter((c) => c.decision !== "comment" && !!c.author?.id)
@@ -573,8 +541,6 @@ export function supersededVerdicts(comments: ReviewComment[]): Set<string> {
   );
 }
 
-// The card a standing verdict was given in: the newest, where a reviewer has
-// several open change requests.
 export function verdictThread<T extends { item: CommentItem }>(
   threads: T[],
   verdict: ReviewRequestView["verdicts"][number],
@@ -592,8 +558,7 @@ export function verdictThread<T extends { item: CommentItem }>(
     .sort((a, b) => time(b.item.date) - time(a.item.date))[0];
 }
 
-// A verdict without a comment isn't a comment on the generic engine; it
-// still belongs in the timeline as a single line.
+// The generic engine stores no comment for a verdict given without one.
 function verdictLines(
   view: Pick<ReviewRequestView, "verdicts" | "comments">,
 ): ReviewComment[] {
@@ -606,8 +571,6 @@ function verdictLines(
         c.decision === decision &&
         Math.abs(time(c.dateCreated) - time(v.dateCreated)) < 60_000,
     );
-    // A stale verdict no longer counts: it shows only where it was given,
-    // and not at all once its reviewer deleted that card.
     if (said || !v.dateCreated || v.stale) return [];
     return [
       {
@@ -625,9 +588,6 @@ function verdictLines(
   });
 }
 
-// Oldest first, as replies are, so a new thread lands under those beside it.
-// `matches` narrows the top level to an anchor (e.g. one rule's comments),
-// keeping their replies.
 export function commentThreads({
   view,
   history,
@@ -667,7 +627,6 @@ export function commentThreads({
     !superseded.has(c.id) &&
     !counts(c);
   const byId = new Map(all.map((c) => [c.id, c]));
-  // Replies to replies thread under the first comment.
   const rootOf = (c: ReviewComment): ReviewComment => {
     const seen = new Set<string>();
     let at = c;
@@ -686,7 +645,6 @@ export function commentThreads({
     if (root.id === c.id) roots.push(c);
     else replies.set(root.id, [...(replies.get(root.id) ?? []), c]);
   });
-  // A deleted card stays only to hold its replies together.
   const holds = (c: ReviewComment) =>
     !c.deleted || (replies.get(c.id) ?? []).some((r) => !r.deleted);
   const items: ThreadItem[] = [
@@ -717,7 +675,6 @@ export function commentThreads({
   return items.sort((a, b) => time(a.date) - time(b.date));
 }
 
-// How many comments these threads hold, replies too, but not deleted ones.
 export function commentsIn(threads: ThreadItem[]): number {
   return threads
     .flatMap((t) => (t.kind === "comment" ? [t.comment, ...t.replies] : []))
@@ -732,8 +689,6 @@ export function threadHas(item: ThreadItem, commentId: string): boolean {
   );
 }
 
-// Strings holding a JSON object or list, such as a flag's value, opened up so
-// a diff shows them line by line. A string that doesn't parse stays as it is.
 export function expandJsonStrings(v: unknown): unknown {
   if (typeof v === "string") {
     const s = v.trim();

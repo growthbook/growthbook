@@ -6,34 +6,29 @@ export function isAnchorAllowedFor(
 ): boolean {
   switch (anchor.type) {
     case "comment":
+    case "path":
       return true;
     case "rule":
     case "field":
       return targetType === "feature";
-    // A line of a Feature Flag field's JSON, or of any other entity's.
-    case "path":
-      return true;
   }
 }
 
 export const isReaction = (anchor: ReviewAnchor | null | undefined) =>
   anchor?.type === "comment" && !!anchor.reaction;
 
-// What a list or a count of comments takes in: no reactions, nothing deleted.
 export const isShownComment = (entry: {
   anchor?: ReviewAnchor | null;
   deleted?: unknown;
 }) => !entry.deleted && !isReaction(entry.anchor);
 
-// One emoji: pictographs with their joiners, skin tones and flag letters.
+// Pictographs with their joiners, skin tones, flag letters and keycaps.
 const ONE_EMOJI =
   /^(?=.*(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3))(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}|\u200d|\ufe0f|\u20e3|[#*0-9])+$/u;
 
-// An org's own icon, by name: ":gb:". Stored as written, to be drawn once
-// orgs can add icons.
+// An org's own icon, e.g. ":gb:". Stored for when orgs can add icons.
 const SHORTCODE = /^:[a-z0-9_+-]{1,32}:$/;
 
-// Why a reaction can't be written, or null when it can (or isn't one).
 export function reactionError(
   anchor: ReviewAnchor | null | undefined,
   isComment: boolean,

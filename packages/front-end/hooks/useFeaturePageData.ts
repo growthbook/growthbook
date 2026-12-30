@@ -106,7 +106,6 @@ export function useFeaturePageData(
     { shouldRun: () => !!fid },
   );
 
-  // Rules live or in an open draft: what can still be using a ramp.
   const ruleIds = useMemo(
     () =>
       new Set(
@@ -120,9 +119,7 @@ export function useFeaturePageData(
     [baseData, cachedRevisions],
   );
 
-  // Polled apart from the heavy page payload, while any rule uses a ramp (a
-  // finished one can be restarted), slower while idle and not while away. Page
-  // edits refetch it, so a new ramp starts the polling.
+  // A finished ramp can be restarted, so any rule with one keeps polling.
   const rampPollMs = 15_000;
   const attention = usePageAttention();
   const { data: rampSchedulesData, mutate: mutateRampSchedules } = useApi<{

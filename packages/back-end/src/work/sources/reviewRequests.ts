@@ -38,8 +38,6 @@ function reviewRef(subject: NotificationEntity): ReviewRef | null {
     : null;
 }
 
-// Asked of me by name first, else through one of my teams; an ask a verdict
-// or an answer already settled waits on nobody.
 function openAsk(
   asks: RequestedReviewer[],
   verdicts: ReviewerVerdict[],
@@ -86,7 +84,7 @@ export const reviewRequestsSource: WorkSource = {
       });
     };
 
-    // The query can't tell an ask I already settled, so read on past those.
+    // The query also returns asks already settled, so read on past those.
     const found: Awaited<ReturnType<typeof openIn>> = [];
     for (let page = 0; page < MAX_PAGES && found.length < limit; page++) {
       const range = { limit, skip: page * limit };
@@ -124,7 +122,6 @@ export const reviewRequestsSource: WorkSource = {
         ask.type === "team"
           ? (nameOf({ type: "team", id: ask.teamId }) ?? "your team")
           : null;
-      // Asked again after I'd already answered.
       const again =
         ask.type === "user" &&
         verdicts.some(

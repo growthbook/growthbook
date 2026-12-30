@@ -1,10 +1,8 @@
 import type { EventInterface } from "shared/types/events/event";
 import type { Context } from "back-end/src/models/BaseModel";
 
-// Listeners also run for events saved with notify: false. A listener that
-// throws runs again on its own later, so handle must be safe to repeat for one
-// event.
-export interface EventListener {
+// Runs for notify: false events too. A throw is retried, so `handle` must be safe to repeat.
+interface EventListener {
   name: string;
   events: readonly string[] | ((eventName: string) => boolean);
   handle(event: EventInterface, context: Context): Promise<void>;

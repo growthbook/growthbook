@@ -884,9 +884,8 @@ const byDateCreatedAsc = <T extends Pick<Revision, "dateCreated">>(
  * The "live" revision is the most-recently-published (merged) one. Returns
  * `undefined` when nothing has been published yet.
  *
- * Merge order is the landing engine's (`getLatestMergedByTarget`): the saved
- * merge date, then the version. `dateUpdated` is only a fallback, since every
- * later write to a merged revision (a comment) moves it.
+ * Ordered as in `getLatestMergedByTarget`. `dateUpdated` is only a fallback:
+ * commenting on a merged revision moves it.
  */
 export function getLiveRevision<
   T extends Pick<Revision, "status" | "dateUpdated"> &
@@ -945,9 +944,8 @@ const VERDICT_BASE: Record<string, "approved" | "changes-requested"> = {
   "request-changes": "changes-requested",
 };
 
-// As hooks see them: latest per reviewer, `decision` + `stale` collapsed, and
-// a resolved change request counted as in foldVerdict. A stored actor wins
-// over the enriched one, so a hook can tell a key acted.
+// As hooks see them: latest per reviewer, `decision` + `stale` collapsed. A
+// stored actor wins over the enriched one, so a hook can tell a key acted.
 export function toHookReviewerVerdicts<U, T>(
   reviews: {
     userId: string;

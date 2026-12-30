@@ -40,7 +40,6 @@ export type LaunchChecklistItem = {
 
 type ChecklistExperiment = ExperimentInterface | ExperimentInterfaceStringDates;
 
-// The Feature Flag draft whose publish starts the experiment.
 export type PublishingDraft = { featureId: string; rules: FeatureRule[] };
 
 const complete = (done: boolean): LaunchChecklistItem["status"] =>
@@ -112,7 +111,6 @@ export function unrelatedDraftChangeItems(
 export function missingVariationValueItems(
   linkedFeatures: LinkedFeatureInfo[],
   variations: { id: string }[],
-  // The values each of the flag's rules serves.
   valuesOf: (f: LinkedFeatureInfo) => { variationId: string }[][] = (f) => [
     f.values,
   ],

@@ -363,7 +363,6 @@ export function PreLaunchChecklistPanel() {
 function useDraftFeatureChecklist(
   experiment: ExperimentInterfaceStringDates,
   feature: FeatureInterface,
-  // The draft's own.
   rules: FeatureRule[],
   onReady?: (status: ChecklistReadyStatus) => void,
 ) {
@@ -446,7 +445,6 @@ export function PreLaunchChecklistForDraftFeature({
   rules: FeatureRule[];
   mutateExperiment: () => unknown | Promise<unknown>;
   onReady?: (status: ChecklistReadyStatus) => void;
-  // Above the checklist, as the start popover has its schedule.
   details: ReactNode;
 }) {
   const { summary, isLoading, loadError } = useDraftFeatureChecklist(

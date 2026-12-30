@@ -4,19 +4,13 @@ import type {
   ReviewRequestView,
 } from "@/components/Notifications/types";
 
-// The statuses each engine's request-review endpoint takes. Editing a Feature
-// Flag draft returns it to draft; a generic revision is re-submitted from
-// changes-requested.
+// Editing returns a feature draft to draft; a generic one resubmits from changes-requested.
 const REQUESTABLE: Record<ReviewEngine, readonly string[]> = {
   feature: ["draft"],
   generic: ["draft", "changes-requested"],
 };
 
-// Asks reach nobody until review is requested. When the approval rules require
-// no review, the publish panel offers Publish only, so the request is offered
-// beside the asks. After changes were requested, the request starts a new round
-// that asks the same reviewers again. A pending schedule would then wait on
-// an approval nothing requires, so it is not offered while one is armed.
+// With a schedule armed, a request would hold it for an approval nothing requires.
 export function canSendOptionalReview(view: ReviewRequestView): boolean {
   return (
     REQUESTABLE[view.engine].includes(view.status) &&
@@ -29,8 +23,6 @@ export function canSendOptionalReview(view: ReviewRequestView): boolean {
   );
 }
 
-// One click from anywhere in the review: required review from a draft, or the
-// optional request beside the asks.
 export function canRequestReviewNow(view: ReviewRequestView): boolean {
   if (!view.publish.requiresReview) return canSendOptionalReview(view);
   return (

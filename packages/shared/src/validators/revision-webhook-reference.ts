@@ -49,8 +49,7 @@ export const keyedEntityReference = z.object({
   name: z.string(),
 });
 
-// Review facts an event adds to its revision payload, by event. Ids only: the
-// event's `user` already records who acted, by name.
+// Ids only: the event's `user` already records who acted, by name.
 const mentionFields = {
   mentionedUserIds: z
     .array(z.string())
@@ -77,7 +76,6 @@ const reviewerList = (description: string) =>
   z.array(reviewerRefSchema).describe(description);
 
 export const revisionReviewFields = {
-  // commented; with `fulfilledTeamIds`, approved and changesRequested.
   comment: { ...commentLocation, ...mentionFields },
   verdict: { ...commentLocation, ...mentionFields, fulfilledTeamIds },
   retracted: {

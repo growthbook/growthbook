@@ -1040,7 +1040,7 @@ export class RevisionModel extends BaseClass {
       scheduledPublishAt?: Date | null;
       lockEdits?: boolean;
       lockOthers?: boolean;
-      // Whatever auto-publish the revision has saved stands, with its armer.
+      // Leaves the revision's saved auto-publish and its armer as they are.
       keepAutoPublish?: boolean;
       // Manual asks; policy teams are expanded from the row on every attempt.
       reviewers?: ReviewerInput[];
@@ -1385,8 +1385,7 @@ export class RevisionModel extends BaseClass {
     return updated;
   }
 
-  // Hydration only: existence regardless of read access, which the caller
-  // decides from the live entity. Without the content, which can be huge.
+  // Read access is the caller's to decide from the live entity. Omits the content, which can be huge.
   async dangerousGetByIdsForHydration(ids: string[]): Promise<Revision[]> {
     if (!ids.length) return [];
     const docs = await this._dangerousGetCollection()
@@ -1461,8 +1460,6 @@ export class RevisionModel extends BaseClass {
     }));
   }
 
-  // Its author, contributors and reviewers have to-dos by its status, verdicts
-  // and schedule.
   private async recountReviewBadges(
     revision: Pick<
       Revision,
@@ -1613,26 +1610,20 @@ export class RevisionModel extends BaseClass {
           throw new Error("No active review verdict to retract");
         }
 
-        // A resolved change request no longer counts; it stays as a comment.
+        // A resolved change request no longer counts.
         const isCallerVerdict = (r: Revision["reviews"][number]) =>
           r.userId === userId &&
           r.decision !== "comment" &&
           !r.stale &&
           !r.resolved;
 
-        // The verdict being retracted — kept only to record its decision in
-        // the activity entry below (the timeline reconstructs a muted
-        // "Retracted" verdict card from it, mirroring how features soft-retain
-        // the verdict log entry).
         if (
           !standingReviews(existing.reviews).some((r) => r.userId === userId)
         ) {
           throw new Error("You have no active review verdict to retract");
         }
 
-        // Drop the caller's active verdict(s); keep comments and other
-        // reviewers' verdicts. Each is a card with its own replies, so each
-        // is recorded.
+        // Each dropped verdict is a card with its own replies, so each is recorded.
         const retracted = existing.reviews.filter(isCallerVerdict);
         const newReviews = existing.reviews.filter((r) => !isCallerVerdict(r));
 
@@ -1683,9 +1674,6 @@ export class RevisionModel extends BaseClass {
     return updated;
   }
 
-  // A reviewer marks their own change request resolved. Their verdict then
-  // follows the shared rule: another change request left open still stands,
-  // otherwise none does, and the status follows.
   async resolveChangeRequest(
     id: string,
     reviewId: string,
@@ -1725,8 +1713,7 @@ export class RevisionModel extends BaseClass {
           ),
         } as UpdateProps<Revision>;
       },
-      // `authority` decides, rechecked above: as with withdrawing a verdict, a
-      // reviewer may resolve their own change request.
+      // `authority`, rechecked above, decides: a reviewer may resolve their own.
       { dangerouslyBypassCanUpdate: true },
     );
     if (!updated) throw new Error("Revision not found");
@@ -2153,8 +2140,7 @@ export class RevisionModel extends BaseClass {
             userId,
             dateCreated: mergeStamp,
           },
-          // A recovery lease belongs to an earlier merge, which ended when this
-          // revision reopened; left here, it would block this merge's rollback.
+          // A lease left by an earlier merge would block this merge's rollback.
           activityLog: [
             ...withoutRecoveryLeases(
               this.cleanActivityLog(existing.activityLog),
@@ -2310,8 +2296,7 @@ export class RevisionModel extends BaseClass {
             ],
           }
         : {}),
-      // A recovery that claimed this merge is landing it: reopening would leave
-      // a draft whose changes are live.
+      // A recovery that claimed this merge is landing it, so reopening would leave a live draft.
       "activityLog.action": { $ne: "merge-recovered" },
     };
     const update = (lockOthers: boolean) => ({

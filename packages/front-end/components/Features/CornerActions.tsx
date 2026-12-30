@@ -5,7 +5,6 @@ import UITooltip from "@/ui/Tooltip";
 import { CopyIcon, FullscreenIcon } from "@/ui/ActionIcons";
 import styles from "./CornerActions.module.scss";
 
-// Off where values are only read side by side, as in a review.
 export const ShowCornerActions = createContext(true);
 
 /** Where a value's action buttons (copy, fullscreen) sit over it. */

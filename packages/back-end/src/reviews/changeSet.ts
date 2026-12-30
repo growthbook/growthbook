@@ -15,15 +15,14 @@ export type RuleChange = {
   after: unknown;
 };
 
-export type FieldChange = { field: string; before: unknown; after: unknown };
+type FieldChange = { field: string; before: unknown; after: unknown };
 export type ListChange = {
   field: string;
   added: unknown[];
   removed: unknown[];
 };
 
-// Rules both sides have, in each side's order.
-export type RuleOrderChange = {
+type RuleOrderChange = {
   before: { id: string; description: string }[];
   after: { id: string; description: string }[];
 };
@@ -47,7 +46,7 @@ function ruleEnvs(rule: RuleLike | undefined): string[] {
   return rule.allEnvironments ? ["*"] : (rule.environments ?? []);
 }
 
-// Everything a publish can write besides rules, which are diffed one by one.
+// Rules are diffed one by one.
 const FEATURE_FIELDS = Object.keys({
   defaultValue: true,
   environmentsEnabled: true,
@@ -57,9 +56,7 @@ const FEATURE_FIELDS = Object.keys({
   metadata: true,
 } satisfies Record<Exclude<keyof MergeResultChanges, "rules">, true>);
 
-// Stored and filled snapshots differ in shape but not meaning: undefined keys,
-// Dates vs ISO strings, an absent environment vs one that is off, and an
-// absent metadata key vs one stored as null.
+// Stored and filled snapshots differ in shape but not meaning.
 function comparable(field: string, value: unknown): unknown {
   if (value === undefined) return undefined;
   const plain: unknown = JSON.parse(JSON.stringify(value));
@@ -170,11 +167,7 @@ function mergedOverLive(
   };
 }
 
-// An open draft goes from live to what publishing it would write: the same
-// merge publish runs, so a change live gained after the draft's base is kept,
-// not shown as reverted. Once published, live is the draft itself, and a
-// discarded draft stops following live, so both are compared with the base they
-// were drafted on.
+// An open draft shows the merge publish runs, so what live gained since its base isn't "reverted".
 export function featureReviewSides(
   status: string,
   live: RevisionFields,
@@ -192,8 +185,6 @@ export function featureReviewSides(
       ...(merge.success
         ? mergedOverLive(live, merge.result)
         : buildEffectiveDraft(draft, live)),
-      // Not merged: publishing runs the draft's own, and they reach
-      // environments too.
       rampActions: draft.rampActions,
     },
   };
@@ -206,11 +197,9 @@ function isPrimitiveList(v: unknown): v is (string | number | boolean)[] {
   );
 }
 
-// Lists where order decides what's served (a Config's bases, first wins), so
-// a reorder shows both whole lists.
+// Order decides what's served, so a reorder shows both whole lists.
 const ORDERED_LISTS = new Set(["extends"]);
 
-// Generic engine: top-level JSON Patch ops over the snapshot.
 export function patchChangeSet(
   snapshot: Record<string, unknown>,
   ops: JsonPatchOperation[],

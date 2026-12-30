@@ -12,10 +12,6 @@ export const postFeatureRevisionPublishV2 = createApiRequestHandler(
   return {
     revision: toApiRevisionV2(revision),
     ...(bypassedGates?.length ? { bypassedGates } : {}),
-    ...(experimentStarts.started.length +
-    experimentStarts.scheduled.length +
-    experimentStarts.skipped.length
-      ? { experimentStarts }
-      : {}),
+    ...(experimentStarts ? { experimentStarts } : {}),
   };
 });

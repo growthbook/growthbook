@@ -1,21 +1,15 @@
 import type { ReviewAnchor } from "shared/validators";
 
-// Comments on the raw diff's lines use the same anchors as the change cards,
-// so a comment made in either view shows in both, at about the same place.
+// Raw diff lines use the cards' anchors, so a comment shows in both views.
 
 export type Side = "L" | "R";
 
-// What a raw-diff section shows, as comments anchor to it.
 export type DiffSectionScope =
-  // A Feature Flag rule: comments are on the rule or one of its settings.
   | { kind: "rule"; ruleId: string; env: string }
-  // A field: comments are on a JSON Pointer into it.
   | { kind: "path"; field: string }
-  // Items added to or removed from a list field: no line maps to a path.
   | { kind: "list"; field: string };
 
-// Where a comment shows on a line: what it's about, and the tag the cards'
-// lookup finds it by (none for a rule as a whole, found by its section).
+// `target` is the tag `changeElement` finds; a whole rule is found by its section.
 export type LineSpot = { anchor: ReviewAnchor; target: string | null };
 
 export const escapePointer = (key: string) =>
@@ -25,8 +19,7 @@ const unescapePointer = (key: string) =>
 
 const KEY_LINE = /^("(?:[^"\\]|\\.)*"): ?(.*)$/;
 
-// The JSON Pointer each line of JSON.stringify(value, null, 2) is about, from
-// line 1. A container's closing line is the container's.
+// The JSON Pointer of each line of `JSON.stringify(value, null, 2)`.
 export function jsonLinePaths(text: string): string[] {
   if (!text) return [];
   const stack: { path: string; array: boolean; index: number }[] = [];
@@ -54,7 +47,6 @@ export function jsonLinePaths(text: string): string[] {
   });
 }
 
-// A Feature Flag field's own path.
 export const fieldPath = (field: string) => `/${escapePointer(field)}`;
 
 export function pathSegments(path: string): string[] {
@@ -71,9 +63,6 @@ export function pathWithin(path: string, ancestor: string): boolean {
   return path === ancestor || path.startsWith(`${ancestor}/`);
 }
 
-// Whether a comment on `anchor` belongs to the spot: the same spot, or a
-// path inside it (a Feature Flag field holds the paths in it, and a rule's
-// setting the settings nested in it).
 export function anchorCovers(
   spot: ReviewAnchor,
   anchor: ReviewAnchor,
@@ -101,18 +90,15 @@ export function anchorCovers(
   }
 }
 
-// A rule's setting: the line's path in the rule, e.g. "variations/0/value".
 function ruleField(linePath: string): string | null {
   const key = pathSegments(linePath)[0];
   return key && key !== "id" ? linePath.slice(1) : null;
 }
 
-// A rule's setting, then each one it's nested in, as rule anchor fields.
 export function ruleFieldAncestors(field: string): string[] {
   return pathAncestors(`/${field}`).map((p) => p.slice(1));
 }
 
-// What a comment written on a line is about.
 export function lineAnchor(
   scope: DiffSectionScope,
   linePath: string,
@@ -134,16 +120,14 @@ export function lineAnchor(
   }
 }
 
-// The tag a section's wrapper carries for comments with no line of their own.
 export function sectionTarget(scope: DiffSectionScope): {
   target: string | null;
   rule: string | null;
 } {
-  if (scope.kind === "rule") return { target: null, rule: scope.ruleId };
-  if (scope.kind === "list") {
-    return { target: `path:${fieldPath(scope.field)}`, rule: null };
-  }
-  return { target: null, rule: null };
+  return {
+    target: scope.kind === "list" ? `path:${fieldPath(scope.field)}` : null,
+    rule: scope.kind === "rule" ? scope.ruleId : null,
+  };
 }
 
 function spotFor(scope: DiffSectionScope, linePath: string): LineSpot {
@@ -155,8 +139,6 @@ function spotFor(scope: DiffSectionScope, linePath: string): LineSpot {
   return { anchor, target: null };
 }
 
-// The lines comments show on, by side: each one's spot. The after side
-// holds a spot where both sides have it; the before side, what was removed.
 export function lineSpots(
   scope: DiffSectionScope,
   a: string,
@@ -169,7 +151,6 @@ export function lineSpots(
   if (scope.kind === "list") return spots;
   const paths = { L: jsonLinePaths(a), R: jsonLinePaths(b) };
   const seen = new Set<string>();
-  // A rule itself sits on its first line, with its id.
   const keyOf = (path: string) =>
     scope.kind === "rule" ? (ruleField(path) ?? "") : path;
   (["R", "L"] as const).forEach((side) => {
@@ -183,9 +164,7 @@ export function lineSpots(
   return spots;
 }
 
-// The spot in a section that shows a comment, as the page's lookup finds it:
-// its own, else the nearest one above it, else its rule. A Feature Flag
-// field's comment shows on the field's first line.
+// Must land where `changeElement` finds the same comment.
 export function homeSpot(
   spots: LineSpot[],
   anchor: ReviewAnchor,

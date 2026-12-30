@@ -219,21 +219,13 @@ export interface Props {
   onCompareRevisions?: () => void;
   experiments?: ExperimentInterfaceStringDates[];
   rampSchedules?: RampScheduleInterface[];
-  // Only the publish actions (merge, approval, schedule, experiments, bypass)
-  // for hosts that render the people, status and diff themselves: the review
-  // and conflict notices as to-do rows, the review row worded from this summary.
+  // Only the publish actions, for hosts that render the people, status and diff
   reviewTodo?: ReviewTodoSummary | null;
-  // With reviewTodo: ends the list in a disabled Publish until it can
-  // publish.
   publishPlaceholder?: boolean;
-  // With reviewTodo: the host's current description, sent with a request or
-  // a publish in place of this section's own copy of the draft.
+  // The host's current copy, sent in place of this section's own
   description?: string;
-  // Offers only a date for the automatic publish, for a host that publishes
-  // straight from a summary.
   dateOnly?: boolean;
-  // The server's answers for this revision, when the host has them. They
-  // replace this section's own predictions.
+  // Replaces this section's own predictions
   serverRights?: {
     canBypassApproval: boolean;
     requiresReview: boolean;
@@ -559,7 +551,6 @@ export default function ReviewAndPublish({
   const [autoPublishArmed, setAutoPublishArmed] = useState(
     !!revision?.autoPublishOnApproval,
   );
-  // Null until chosen or armed: then the default follows whether review is needed.
   const [publishMode, setPublishMode] = useState<"approve" | "date" | null>(
     revision && isScheduledPublishPending(revision)
       ? "date"
@@ -585,7 +576,6 @@ export default function ReviewAndPublish({
   >(null);
   const [secondaryError, setSecondaryError] = useState<string | null>(null);
   const [actionsDropdownOpen, setActionsDropdownOpen] = useState(false);
-  // What "Approve and publish" goes on to once the revision is approved.
   const [afterApproval, setAfterApproval] = useState<
     "checklist" | "publish" | null
   >(null);
@@ -678,8 +668,7 @@ export default function ReviewAndPublish({
   // Revision-local choices (admin bypass, conflict strategies, open dialogs,
   // errors) must not follow the viewer to a different revision. Keyed by
   // feature id AND version — version alone reads as "same revision" across
-  // two different features. Only on a change, not on mount, where there's
-  // nothing to reset and a bypass asked for on mount must stand.
+  // two different features. Not on mount, where a bypass asked for must stand.
   const choicesFor = useRef(`${feature.id}:${revision?.version}`);
   useEffect(() => {
     const key = `${feature.id}:${revision?.version}`;
@@ -1030,16 +1019,14 @@ export default function ReviewAndPublish({
       experimentsMap,
     });
 
-  // An armed publish starts the experiments the draft is set to, but can't
-  // leave one unstarted: a draft that would is armed through its start instead.
+  // An armed publish can't leave an experiment unstarted.
   const launchesExperiments = experiments.some(
     (e) =>
       !(revision?.experimentActions ?? []).some(
         (a) => a.mode === "start" && a.experimentId === e.id,
       ),
   );
-  // On the full page, arming a draft rides request-review, so it needs draft
-  // authority too.
+  // On the full page, arming rides request-review, which needs draft authority.
   const canArmSchedule =
     holdsSchedulePublish &&
     !launchesExperiments &&
@@ -1051,8 +1038,7 @@ export default function ReviewAndPublish({
     autopublishOnApproval &&
     canArmSchedule &&
     (revision?.status !== "approved" || !approvalsCoverFootprint);
-  // The server takes a date on a draft that needs review only once it's
-  // submitted, or with the bypass. The full page sends it with its own submit.
+  // The server takes a date on an unsubmitted draft only with the bypass.
   const dateWaitsOnReview =
     revision?.status === "draft" && !!serverRights?.requiresReview;
   const canArmOnDate =
@@ -1097,8 +1083,6 @@ export default function ReviewAndPublish({
     !editingSchedule &&
     !scheduleArmedByAdmin;
 
-  // A saved date, read-only for everyone; only those who can act on it get its
-  // buttons. An admin-armed one can be cancelled, never changed in place.
   const renderScheduleSummary = () =>
     revision && scheduledPending ? (
       <ScheduledPublishSummary
@@ -1159,7 +1143,6 @@ export default function ReviewAndPublish({
     ).length;
   }, [revisionList, revision, feature.version]);
 
-  // The draft's saved choice, held locally while a change saves.
   const savedStartIds = useMemo(
     () =>
       (revision?.experimentActions ?? [])
@@ -1212,7 +1195,6 @@ export default function ReviewAndPublish({
     }
   };
 
-  // Saved on the starts, so a publish with nobody at the button knows of it.
   const savedSkipChecklist =
     selectedExperiments.size > 0 &&
     [...selectedExperiments].every((id) =>
@@ -1264,16 +1246,12 @@ export default function ReviewAndPublish({
 
   // Only the experiments going out with this publish have checklists to show.
   const hasChecklistStep = selectedExperiments.size > 0;
-  // In the review tab the checklists show beside the choice, which stays open
-  // to change; the full page steps to them in place of its changes column.
   const experimentsStep = actionsOnly ? hasChecklistStep : checklistStepOpen;
   const unstartedExperiments = experiments.filter(
     (e) => !selectedExperiments.has(e.id),
   );
 
-  // Never cleared: a mounted checklist reports only when its result changes,
-  // so a cleared status would read as loading for good. Only ticked
-  // experiments' statuses count.
+  // Never cleared: a mounted checklist reports only when its result changes.
   const [checklistStatuses, setChecklistStatuses] = useState<
     Record<string, ChecklistReadyStatus>
   >({});
@@ -1987,8 +1965,6 @@ export default function ReviewAndPublish({
     });
   }
 
-  // With no review needed, "when approved" waits on an optional review, so a
-  // date is the plainer default.
   const effectivePublishMode: "approve" | "date" = offerWhenApproved
     ? canArmOnDate || scheduledPending
       ? (publishMode ?? (requireReviews ? "approve" : "date"))
@@ -2113,7 +2089,6 @@ export default function ReviewAndPublish({
       </HelperText>
     ) : null;
 
-  // Nobody is there to finish the checklist when an armed publish runs.
   const armedChecklistWarning =
     (autoPublishArmed || revisionAutoPublishArmed) &&
     selectedExperiments.size > 0 &&
@@ -2146,8 +2121,6 @@ export default function ReviewAndPublish({
     }
   };
 
-  // Persist the "publish when approved" arming. On the full page, a draft's
-  // goes with its own submit.
   const doToggleAutoPublish = async (enabled: boolean) => {
     setAutoPublishArmed(enabled);
     if (actionsOnly || revision.status !== "draft") {
@@ -2202,8 +2175,6 @@ export default function ReviewAndPublish({
     }
   };
 
-  // On the full page, a review-required draft arms its schedule on "Submit for
-  // review". Otherwise (or with the admin bypass) the Schedule button saves it.
   const scheduleSavesOnItsOwn =
     revision?.status !== "draft" || !requireReviews || scheduleBypassApproval;
 
@@ -2212,7 +2183,6 @@ export default function ReviewAndPublish({
   const canBypassScheduleApproval =
     canAdminPublish && requireReviews && revision?.status !== "approved";
 
-  // The date, locks and bypass are only the form's until this saves them.
   const scheduling =
     autoPublishArmed &&
     effectivePublishMode === "date" &&
@@ -2613,9 +2583,8 @@ export default function ReviewAndPublish({
   const onPublishPath =
     state.submitAction === "publish" ||
     state.submitAction === "next-experiments";
-  // As a to-do list, what the bypass skips stays listed.
   const reviewBypassed =
-    !!reviewTodo && adminPublish && revision?.status !== "approved";
+    !!reviewTodo && adminPublish && revision.status !== "approved";
   // An approved draft warrants the band only while a gate is unmet — otherwise
   // the publish section already carries the state, and "Publishing is blocked"
   // would contradict an enabled CTA.
@@ -2626,15 +2595,11 @@ export default function ReviewAndPublish({
     (revision.status === "approved"
       ? approvalGateUnmet
       : revision.status === "draft" || isInReviewCycle(revision.status));
-  // As a to-do list, the list ends in Publish even before anything allows it.
   const showPublishToCome =
     !!reviewTodo && isActiveDraft && !showPublishSection;
-  // The arming control (and thus a dated schedule card) renders in the step
-  // block, the publish section or beside the Publish to come. When none shows,
-  // the read-only card falls back to the summary block above.
+  // When none of these shows, the read-only card falls back to the summary block.
   const armingRendersBelow =
     isStepAction || showPublishSection || showPublishToCome;
-  // "When approved" is just a toggle, so those who can't change it see it off.
   const armedReadonly = (
     <Box>
       <Checkbox
@@ -2648,16 +2613,13 @@ export default function ReviewAndPublish({
       {armedChecklistWarning}
     </Box>
   );
-  // The poller gave up on this draft's scheduled publish (cleared on cancel or
-  // re-arm): shown with the controls that would retry it, or alone without them.
   const publishFailure =
-    isActiveDraft && revision?.scheduledPublishGaveUpAt ? (
+    isActiveDraft && revision.scheduledPublishGaveUpAt ? (
       <ScheduledPublishFailure
         error={revision.scheduledPublishLastError}
         mb="3"
       />
     ) : null;
-  // The publish section's own post-approval gate (see below).
   const publishGated =
     requireReviews &&
     (!adminPublish || !!reviewTodo) &&
@@ -2666,11 +2628,10 @@ export default function ReviewAndPublish({
     (!requiredTeams.satisfied ||
       !requiredProjects.satisfied ||
       hasUncoveredApproval);
-  // As a to-do list, an approval that clears every gate is a done row.
   const showApprovedTodo =
     !!reviewTodo &&
     requireReviews &&
-    revision?.status === "approved" &&
+    revision.status === "approved" &&
     !showApprovalBand &&
     !publishGated;
 
@@ -2752,7 +2713,6 @@ export default function ReviewAndPublish({
             <Link href={`/experiment/${experiment.id}`}>{experiment.name}</Link>
           </Text>
         </Flex>
-        {/* In line with the name, under the icon's column. */}
         <Box style={{ marginLeft: 40 }}>
           <PreLaunchChecklistForDraftFeature
             experiment={experiment}
@@ -2775,7 +2735,6 @@ export default function ReviewAndPublish({
       </Box>
     );
   };
-  // In the publish card each one opens as it's ticked, so nothing below jumps.
   const launchChecklists = actionsOnly ? (
     <Box
       data-publish-check="caution"
@@ -3177,8 +3136,6 @@ export default function ReviewAndPublish({
                   saving={savingSchedule}
                   mode={effectivePublishMode}
                   setMode={doSetPublishMode}
-                  // One mode open: the persisted "when approved" arm, or a date
-                  // ("when approved" would just publish now).
                   canChooseMode={offerWhenApproved && canArmOnDate}
                   notes={
                     <>
@@ -3194,7 +3151,7 @@ export default function ReviewAndPublish({
                   date={scheduleDate}
                   setDate={setScheduleDate}
                   dateStatus={
-                    revision?.scheduledPublishAt &&
+                    revision.scheduledPublishAt &&
                     scheduledPending &&
                     scheduleDate ===
                       new Date(revision.scheduledPublishAt).toISOString()
@@ -3233,8 +3190,6 @@ export default function ReviewAndPublish({
                 !scheduledPending &&
                 holdsSchedulePublish &&
                 (actionsOnly || !experimentsStep) ? (
-                // Publishing later is the experiment's start to schedule, so
-                // the option shows, off, with where to schedule it instead.
                 <Box>
                   <Checkbox
                     label="Automatically publish on a specific date"
@@ -3270,7 +3225,6 @@ export default function ReviewAndPublish({
                 </Box>
               ) : null;
 
-              // A saved date stands above the controls until it's being changed.
               const scheduleSummary = showAutoPublishEditable
                 ? null
                 : renderScheduleSummary();
@@ -3340,7 +3294,6 @@ export default function ReviewAndPublish({
                   unless an admin can bypass — then Ready for review stands alone. */}
                   {showPublishSection && (
                     <Box
-                      // A checklist's last check is ruled off from it already.
                       mt={reviewTodo ? undefined : "4"}
                       pt={reviewTodo ? undefined : "4"}
                       style={

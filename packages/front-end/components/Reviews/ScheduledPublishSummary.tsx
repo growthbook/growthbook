@@ -14,8 +14,6 @@ function lockTargets(lockEdits: boolean, lockOthers: boolean, noun: string) {
   return lockEdits ? "this draft" : "";
 }
 
-// A saved publish date, read-only. Everyone sees it; only those who can act on
-// it get its buttons.
 export default function ScheduledPublishSummary({
   revision,
   lockActive,
@@ -40,8 +38,6 @@ export default function ScheduledPublishSummary({
   onCancel?: () => void | Promise<void>;
   onChange?: () => void;
   disabled?: boolean;
-  // A line among the publish options, the same in fewer words for a tight
-  // popover, or framed on its own.
   layout: "line" | "short" | "framed";
 }) {
   const locks = lockTargets(

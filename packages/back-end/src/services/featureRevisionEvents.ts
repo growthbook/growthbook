@@ -17,6 +17,7 @@ import {
   getActiveReviewsFromLog,
   getRevision,
 } from "back-end/src/models/FeatureRevisionModel";
+import { logPayload } from "back-end/src/models/featureRevisionLogValue";
 import { NotFoundError } from "back-end/src/util/errors";
 import { toApiRevision } from "back-end/src/services/features";
 import { logger } from "back-end/src/util/logger";
@@ -32,12 +33,12 @@ import {
   commentEditedFields,
   commentTextChanged,
   defaultSnapshotAction,
-  isReviewVerb,
   requestedReviewerRefs,
   reviewEntryComment,
   reviewEventFields,
   type ReviewSnapshotAction,
 } from "back-end/src/events/reviewSnapshots";
+import { isReviewEventVerb } from "back-end/src/notifications/define";
 
 type RevisionChange = FeatureRevisionUpdatedPayload["change"];
 
@@ -100,7 +101,7 @@ export async function dispatchFeatureRevisionEvent<
   extra: ExtraPayload<T>,
   opts: {
     environments?: string[];
-    // The review fields a review event adds to the payload. Defaults by verb.
+    // Defaults by verb.
     review?: ReviewSnapshotAction;
   } = {},
 ): Promise<void> {
@@ -139,7 +140,7 @@ export async function dispatchFeatureRevisionEvent<
     };
 
     const verb = event.slice("revision.".length);
-    const action = isReviewVerb(verb)
+    const action = isReviewEventVerb(verb)
       ? (opts.review ?? defaultSnapshotAction(verb))
       : null;
     const reviewFields = action
@@ -174,7 +175,6 @@ export async function dispatchRevisionReviewEvent(
   finalRevision: FeatureRevisionInterface,
   review: "Approved" | "Requested Changes" | "Comment",
   comment: string | undefined,
-  // The revision log entry the review wrote, and where its comment points.
   entry: { id?: string; anchor?: ReviewAnchor | null } = {},
 ): Promise<void> {
   const reviewer = webhookActor(ctx.auditUser);
@@ -284,12 +284,8 @@ export async function recordRevisionUpdate(
 }
 
 function logEntryComment(value: string): string {
-  try {
-    const parsed = JSON.parse(value);
-    return parsed && typeof parsed.comment === "string" ? parsed.comment : "";
-  } catch {
-    return "";
-  }
+  const { comment } = logPayload(value);
+  return typeof comment === "string" ? comment : "";
 }
 
 export async function editFeatureRevisionComment(

@@ -360,7 +360,6 @@ export function RevisionLogRow({
   let comment: string | undefined;
   try {
     const parsed = JSON.parse(log.value);
-    // A verdict whose comment its author deleted shows as the verdict alone.
     comment = parsed?.commentDeleted ? undefined : parsed?.comment;
   } catch (e) {
     // not JSON

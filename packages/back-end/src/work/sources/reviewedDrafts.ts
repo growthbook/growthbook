@@ -21,7 +21,7 @@ export const reviewedDraftsSource: WorkSource = {
     if (!userId) return [];
     const dismissed =
       await ctx.models.notificationBadgeStates.getMyDismissedWork();
-    // Dismissed ones are dropped below, and shouldn't crowd out the rest.
+    // Dismissed ones are dropped below and shouldn't crowd out the rest.
     const most = limit + dismissed.size;
     const [features, generic] = await Promise.all([
       getReviewedFeatureDraftsOf(ctx.org.id, userId, most),
@@ -74,8 +74,7 @@ export const reviewedDraftsSource: WorkSource = {
       if (setAside && setAside >= since) return [];
       return [{ subject, ref, entity, approved, verdict, since }];
     });
-    // One approval marks a draft approved, though required teams may still owe
-    // theirs: only one that can publish is ready.
+    // One approval marks a draft approved, though required teams may still owe theirs.
     const ready = await Promise.all(
       listed.map(({ ref, approved }) =>
         approved

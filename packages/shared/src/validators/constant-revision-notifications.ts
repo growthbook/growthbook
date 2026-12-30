@@ -135,7 +135,7 @@ export type ConstantRevisionPublishFailedPayload = z.infer<
   typeof constantRevisionPublishFailedPayload
 >;
 
-// Notification-only: never delivered to webhooks or Slack.
+// Never delivered to webhooks or Slack.
 export const constantRevisionReviewersChangedPayload =
   constantRevisionWebhookPayload
     .extend(revisionReviewFields.reviewersChanged)

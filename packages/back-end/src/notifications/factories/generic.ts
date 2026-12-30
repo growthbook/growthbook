@@ -30,14 +30,12 @@ function entityName(entity: Record<string, unknown>, fallback: string) {
   return fallback;
 }
 
-// Names and read access come from the live entity through the adapter registry.
-export function genericFactory(
+function genericFactory(
   type: RevisionTargetType,
 ): EntityFactory<GenericEntity> {
   return {
     type,
     route: (ref, anchor, entity) => {
-      // Constants and Configs are addressed by key.
       const path = `${ENTITY_ROUTES[type]}/${encodeURIComponent(entity?.key ?? ref.id)}`;
       return ref.revisionId === undefined
         ? path
@@ -66,8 +64,7 @@ export function genericFactory(
         refs.map((ref) => {
           const entity = readable.get(ref.id);
           const name = entity ? entityName(entity, ref.id) : "";
-          // Only Constants and Configs are addressed by key: an SDK
-          // Connection's key is its client key, and its page takes the id.
+          // An SDK Connection's key is its client key, and its page takes the id.
           const key =
             (type === "constant" || type === "config") &&
             typeof entity?.key === "string" &&

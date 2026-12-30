@@ -141,7 +141,7 @@ export type FeatureRevisionPublishFailedPayload = z.infer<
   typeof featureRevisionPublishFailedPayload
 >;
 
-// Notification-only: never delivered to webhooks or Slack.
+// Never delivered to webhooks or Slack.
 export const featureRevisionReviewersChangedPayload =
   featureRevisionWebhookPayload
     .extend(revisionReviewFields.reviewersChanged)

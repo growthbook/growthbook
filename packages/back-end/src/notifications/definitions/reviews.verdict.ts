@@ -1,8 +1,6 @@
 import { isInReviewCycle } from "shared/enterprise";
-import {
-  defineNotification,
-  revisionEvents,
-} from "back-end/src/notifications/define";
+import { revisionEvents } from "back-end/src/notifications/define";
+import { registerDefinition } from "back-end/src/notifications/registry";
 import type { Hydrated, RevisionEvent } from "back-end/src/notifications/types";
 import {
   actorName,
@@ -18,8 +16,7 @@ const VERDICT_VERBS = {
   "changes-requested": "requested changes on",
 } as const;
 
-// An edit of the note does not carry the verdict; the reviewer's latest
-// verdict on the draft does.
+// An edit of the note does not carry the verdict, so read the reviewer's latest.
 function verdictVerb(e: RevisionEvent | null, entity: Hydrated): string {
   if (e?.verb === "approved") return VERDICT_VERBS.approved;
   if (e?.verb === "changesRequested") {
@@ -34,17 +31,13 @@ function verdictVerb(e: RevisionEvent | null, entity: Hydrated): string {
   return latest ? VERDICT_VERBS[latest.decision] : "reviewed";
 }
 
-// Tells the author and contributors, one row per draft: a later verdict folds
-// in and shows its own note, which follows that note's edits and deletion. The
-// reviewer's ask is closed by reviews.requested.
-export const reviewVerdict = defineNotification({
+registerDefinition({
   type: "reviews.verdict",
   kind: "info",
   on: revisionEvents(["approved", "changesRequested"]),
   recipients: (e) => participants(e, { includeReviewers: false }),
   priority: toEveryone,
   closesOn: [closesWithDraft],
-  // Until it's withdrawn, or an edit makes the approval count for nothing.
   stillNews: ({ actorId, live }) =>
     isInReviewCycle(live.status) &&
     (actorId === null ||

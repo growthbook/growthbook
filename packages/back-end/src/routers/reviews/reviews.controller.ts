@@ -50,7 +50,6 @@ export async function patchReviewers(
     reloaded = await saveReviewers(context, target, req.body);
   } catch (e) {
     if (!(e instanceof NonApproverReviewerError)) throw e;
-    // Named, so the picker can ask whether to ask them anyway.
     return res.status(400).json({
       status: 400,
       message: e.message,

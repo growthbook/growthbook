@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 
-// No pointer or keyboard input for this long counts as idle
 const IDLE_AFTER_MS = 60_000;
 const IDLE_REFRESH_MS = 60_000;
 
@@ -53,8 +52,6 @@ export function usePageAttention(): PageAttention {
   return attention;
 }
 
-// How often to poll for someone's attention: as asked while they're active,
-// at most once a minute while idle, and not at all while away.
 export function attentionInterval(
   attention: PageAttention,
   activeMs: number,

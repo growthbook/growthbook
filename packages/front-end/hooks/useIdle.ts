@@ -8,7 +8,6 @@ const ACTIVITY = [
   "touchstart",
 ];
 
-// True once there's been no input for `idleMs`; false again on the next input.
 export default function useIdle(idleMs: number): boolean {
   const [idle, setIdle] = useState(false);
   useEffect(() => {
@@ -34,7 +33,6 @@ export default function useIdle(idleMs: number): boolean {
   return idle;
 }
 
-// For polling that stops while idle: refetch once when someone's back.
 export function useRefetchOnReturn(idle: boolean, refetch: () => unknown) {
   const wasIdle = useRef(idle);
   useEffect(() => {

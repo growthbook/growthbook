@@ -3,7 +3,6 @@ import { featureApprovalSatisfied } from "back-end/src/reviews/adapters/feature"
 import { genericPublishApproval } from "back-end/src/reviews/adapters/generic";
 import { loadReviewTarget, type ReviewRef } from "back-end/src/reviews/targets";
 
-// Whether its approvals let it publish, by the same check its review shows.
 export async function reviewApprovalSatisfied(
   context: Context,
   ref: ReviewRef,

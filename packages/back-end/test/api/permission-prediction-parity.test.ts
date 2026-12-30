@@ -172,9 +172,6 @@ describe("control predictions match the endpoint oracle", () => {
         ).toBe(expected("stage an unarchive in a new draft"));
       });
 
-      // The review page's publish panel, judged on the live entity, as the
-      // entity's own page judges it. Request review, recall and discard come
-      // from the server instead.
       it("predicts the review page's publish panel the way the endpoints decide it", () => {
         const atoms = revisionPanelAtoms(
           permissionsFor(persona, false),
@@ -198,13 +195,8 @@ describe("control predictions match the endpoint oracle", () => {
   });
 });
 
-/**
- * The review page asks the server what to offer. The view computes each right
- * with the helper its endpoint calls, and the endpoints are held to this oracle
- * by the permission matrix, so a change on either side fails here or there.
- */
+// The permission matrix holds the endpoints to this same oracle.
 describe("the review view's rights match the endpoint oracle", () => {
-  // Someone else's work, in review, changing a value in place.
   const author = "u_admin";
   const expectedRights = (persona: Persona) => {
     const may = (op: PredictedOperation) =>
@@ -220,7 +212,6 @@ describe("the review view's rights match the endpoint oracle", () => {
       canEditDescription: may("edit a draft opened by someone else"),
     };
   };
-  // The persona's own request, without the models a full context opens.
   const contextFor = (persona: Persona) =>
     ({
       org,

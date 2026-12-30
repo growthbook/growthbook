@@ -270,7 +270,6 @@ export function DetailsPageMenu({
   );
 }
 
-// A tab's count, as a gray circle beside its name.
 export function TabCount({ count }: { count: number }) {
   if (!count) return null;
   return (
@@ -285,8 +284,6 @@ export function TabCount({ count }: { count: number }) {
   );
 }
 
-// A dot on the Review tab's name while the selected revision waits on
-// reviewers or publishers; a draft still being edited doesn't need them.
 export function ReviewTabDot({
   status,
 }: {
@@ -328,8 +325,7 @@ export function DetailsPageTabs({
   triggers: ReactNode;
   revisionPicker?: ReactNode;
   onCompareRevisions?: (() => void) | null;
-  // The details panel's toggle; none without a panel, or where it can't be
-  // shown.
+  // None without a panel, or where it can't be shown.
   detailsOpen?: boolean;
   setDetailsOpen?: ((open: boolean) => void) | null;
   // What the panel holds, for its toggle's label; details unless given.

@@ -17,16 +17,12 @@ const VERDICT_ACTIONS = new Set(["Approved", "Requested Changes"]);
 export const isVerdictLogEntry = (entry: { action: string }) =>
   VERDICT_ACTIONS.has(entry.action);
 
-// `Review Requested`, `Recall Review` and `reopen` start a new cycle.
 const NEW_CYCLE = new Set(["Review Requested", "Recall Review", "reopen"]);
 
-// The entry each reviewer's verdict rests on, by reviewer, once a Feature Flag
-// revision's log is replayed in order.
 export function standingVerdictEntries<T extends LogEntry>(
   entries: T[],
   dateOf: (entry: T) => Date,
-  // Only verdicts given in this cycle: an edit can reset the reviews without
-  // a log entry of its own.
+  // An edit can reset the reviews without a log entry of its own.
   reviewCycle?: number,
 ): Map<string, T> {
   const standing = new Map<string, T>();

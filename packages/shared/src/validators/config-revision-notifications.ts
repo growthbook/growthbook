@@ -135,7 +135,7 @@ export type ConfigRevisionPublishFailedPayload = z.infer<
   typeof configRevisionPublishFailedPayload
 >;
 
-// Notification-only: never delivered to webhooks or Slack.
+// Never delivered to webhooks or Slack.
 export const configRevisionReviewersChangedPayload =
   configRevisionWebhookPayload
     .extend(revisionReviewFields.reviewersChanged)

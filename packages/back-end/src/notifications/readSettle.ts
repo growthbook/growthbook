@@ -13,9 +13,7 @@ import type {
 } from "back-end/src/notifications/types";
 import { TERMINAL_STATUSES } from "back-end/src/notifications/definitions/reviews.shared";
 
-// Whether an event after `since` settled the ask, by the entity as it stands.
-// Handled first (a retry, or jobs out of order), that event found no row to
-// close. A lookup that failed settles nothing.
+// A closing event handled before the row existed found nothing to close, so ask the live entity.
 export function settledSince(
   def: Pick<NotificationDefinition, "stillOpen"> | null,
   recipient: NotificationRecipient,
@@ -27,7 +25,6 @@ export function settledSince(
   return !def.stillOpen({ recipient, since, live, membersOf });
 }
 
-// When the newest event that opened, closed or kept the row open happened.
 export function rowStateDate(
   row: Pick<
     NotificationInterface,
@@ -48,7 +45,6 @@ export function closedAfter(
   return !row.open && rowStateDate(row).getTime() > date.getTime();
 }
 
-// News the live draft has moved past. A lookup that failed settles nothing.
 export function isOldNews(
   row: Pick<NotificationInterface, "type"> & { actorId?: string | null },
   live: Hydrated | undefined,
@@ -76,7 +72,6 @@ export function rowsToLazySettle(
       if (ended && !sinceEnd) return !def?.reportsEnd;
       if (isOldNews(r, entity)) return true;
       if (kindOf(r.type) !== "action") return false;
-      // A team's ask is answered once any member's verdict fulfills it.
       if (
         r.recipient.type === "team" &&
         r.type === "reviews.requested" &&
@@ -88,9 +83,7 @@ export function rowsToLazySettle(
     });
 }
 
-// A settle that was missed (REST publish, migration, a failed or late event)
-// is repaired on read. Fire and forget; the hydrated status is already the
-// truth for this response.
+// Repairs a settle that was missed. Not awaited: the response already uses the live status.
 export function settleLazily(
   ctx: Context,
   rows: Parameters<typeof rowsToLazySettle>[0],

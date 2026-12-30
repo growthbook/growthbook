@@ -16,11 +16,8 @@ export type ReviewEndpoints = {
     requestChanges: boolean,
   ) => string;
   commentUrl: string;
-  // Edit (PUT { comment }) or delete one of your own comments.
   ownCommentUrl: (id: string) => string;
-  // Resolve (POST) one of your own change requests.
   resolveUrl: (id: string) => string;
-  // Keeps any auto-publish already saved on the draft.
   requestReview: { url: string; body: (description: string) => string };
 };
 

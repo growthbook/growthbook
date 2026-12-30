@@ -81,7 +81,6 @@ const ExperimentTimeline: React.FC<{
   }, [endDate, experiments, startDate]);
   const [width, setWidth] = useState(800); // Default width
   const rowHeight = 30;
-  // The names give way to the bars when there's little room for both.
   const margin = { ...MARGIN, left: Math.min(MARGIN.left, width * 0.38) };
   const height =
     margin.top + margin.bottom + filteredExperiments.length * rowHeight;

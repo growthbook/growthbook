@@ -4,7 +4,6 @@ import { ReactNode } from "react";
 import Text from "@/ui/Text";
 import styles from "./NoticeBanner.module.scss";
 
-// The tinted circle that leads a notice or a check.
 export function NoticeIcon({
   color,
   fontSize = 18,
@@ -55,13 +54,10 @@ export default function NoticeBanner({
   // Rendered below the body, unwrapped, for self-styled content (e.g. HelperText).
   footer?: ReactNode;
   action?: ReactNode;
-  // A row of the publish checklist, with its own icon kept.
   todo?: boolean;
-  // Unframed, set like a checkbox and its label.
   compact?: boolean;
 }) {
   if (todo) {
-    // A green row is something already done rather than still owed.
     const met = iconColor === "green";
     return (
       <div
@@ -77,7 +73,6 @@ export default function NoticeBanner({
             )}
           </NoticeIcon>
           <Box flexGrow="1" minWidth="0">
-            {/* As tall as the icon, so the title sits level with it. */}
             <Flex align="center" minHeight="28px">
               <Text as="div" size="md" weight="semibold" color="text-high">
                 {met ? (

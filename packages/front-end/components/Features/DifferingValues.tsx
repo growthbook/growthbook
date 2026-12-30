@@ -18,7 +18,6 @@ function leaves(v: unknown, out: Set<string> = new Set()): Set<string> {
   return out;
 }
 
-// Around two versions of the same targeting: the values only one side has.
 export function DifferingValues({
   sides,
   children,
@@ -43,8 +42,7 @@ export function DifferingValues({
 
 const MOST_DIFFERING = 50;
 
-// Which of a list's values to show before "+ N more", and how many: the ones
-// that differ lead, so two long lists never look the same.
+// The ones that differ lead, so two long lists never look the same.
 export function useLeadingValues(
   values: string[],
   limit: number,

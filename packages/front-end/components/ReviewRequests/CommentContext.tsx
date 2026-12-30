@@ -8,10 +8,8 @@ import { CommentBody, CommentHeader, CommentLine } from "./CommentParts";
 import { changeElement } from "./highlight";
 import styles from "./CommentContext.module.scss";
 
-// A picture of the line as the page draws it, whichever card or diff that is.
 function copyOfLine(anchor: ReviewAnchor): HTMLElement | null {
   const line = changeElement(anchor);
-  // A whole rule is too much to repeat; its label says enough.
   if (!line || line.matches("[data-review-rule]")) return null;
   const copy = line.cloneNode(true);
   if (!(copy instanceof HTMLElement)) return null;
@@ -44,8 +42,6 @@ function LineCopy({ anchor }: { anchor: ReviewAnchor }) {
   return <div ref={box} className={styles.line} hidden={empty} />;
 }
 
-// What a comment being written is about, where the page itself is covered: its
-// place, the line there, and what it answers.
 export default function CommentContext({
   label,
   anchor = null,
@@ -58,7 +54,6 @@ export default function CommentContext({
   if (!label && !comments.length) return null;
   return (
     <div className={styles.context}>
-      {/* Most of the room above a phone's keyboard is for the writing. */}
       <ExpandableBlock maxHeight={96}>
         <Flex direction="column" gap="2">
           {label && (

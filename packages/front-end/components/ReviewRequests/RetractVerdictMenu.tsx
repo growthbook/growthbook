@@ -15,7 +15,6 @@ export function retractLabel(approved: boolean) {
   return approved ? "Retract approval" : "Retract change request";
 }
 
-// Draws the menu with a review form it can open.
 export type ReviewFormMenu = (
   menu: (openForm: () => void) => ReactNode,
   side?: "top" | "bottom",
@@ -31,7 +30,6 @@ export function VerdictMenu({
   approved: boolean;
   onRetract: () => Promise<void>;
   onEdit?: ReviewFormMenu;
-  // Gives the other verdict instead, as a new review.
   onSwitch?: ReviewFormMenu;
 } & Pick<
   ComponentProps<typeof DropdownMenu>,

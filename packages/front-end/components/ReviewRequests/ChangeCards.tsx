@@ -56,6 +56,7 @@ import Badge from "@/ui/Badge";
 import useApi from "@/hooks/useApi";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { coveragePercentFormatter } from "@/services/utils";
+import { pluralize } from "@/services/factTableColumns";
 import { DifferingValues } from "@/components/Features/DifferingValues";
 import type { FeatureRevisionDiff } from "@/hooks/useFeatureRevisionDiff";
 import ConditionDisplay from "@/components/Features/ConditionDisplay";
@@ -116,7 +117,10 @@ import {
 import {
   CUSTOM_FIELD_ROW,
   isBlank,
+  isJsonText,
   isRecord,
+  isStructured,
+  looksLikeJson,
   metadataRows,
   presenceTone,
 } from "./fieldChanges";
@@ -141,28 +145,26 @@ import {
   useReviewFeature,
   useReviewRampDiffs,
 } from "./useReviewFeature";
-import { comparableKeys, keyChanges, type KeyChange } from "./valueKeys";
+import {
+  comparableKeys,
+  keyChanges,
+  sameJson,
+  type KeyChange,
+} from "./valueKeys";
 import styles from "./ChangeCards.module.scss";
 
-// What the page around the cards knows about each change: where it falls and
-// what the reviewer has done with it.
 export type SectionState = {
   index: (key: string) => number;
   total: number;
   flagged: (key: string) => boolean;
-  // What the comment being written is about.
   pending: ReviewAnchor | null;
-  // What the thread being worked in is about.
   active: ReviewAnchor | null;
-  // The line a thread sits beside, by its comment's id: its count and its
-  // highlight show on that line's icon alone, not on every one around it.
+  // The line each comment's thread sits beside, by comment id.
   home: ((commentId: string) => Element | null) | null;
   activeId: string | null;
-  // The thread pointed at, which fills its line's icon.
   hoveredId: string | null;
 };
 
-// What a comment icon's line is: its row, else its rule's card.
 const ICON_LINE = "[data-review-target], [data-review-rule]";
 export const ReviewSectionState = createContext<SectionState>({
   index: () => -1,
@@ -177,7 +179,6 @@ export const ReviewSectionState = createContext<SectionState>({
 
 export type CardContext = {
   view: ReviewRequestView;
-  // With the threads its icon shows, if any: those it opens.
   onComment?: (anchor: ReviewAnchor, threads?: string[]) => void;
 };
 
@@ -194,7 +195,6 @@ export function sameSpot(a: ReviewAnchor, b: ReviewAnchor): boolean {
   return false;
 }
 
-// How many comments these threads hold, replies too, but not reactions.
 function saidIn(
   all: ReviewRequestView["comments"],
   threads: ReviewRequestView["comments"],
@@ -211,13 +211,9 @@ function saidIn(
 }
 
 function commentLabel(count: number, on: string): string {
-  return count
-    ? `${count} ${count === 1 ? "comment" : "comments"} on ${on}`
-    : `Comment on ${on}`;
+  return count ? `${pluralize(count, "comment")} on ${on}` : `Comment on ${on}`;
 }
 
-// A change's comments: their count once there are any, otherwise a way to
-// start one that shows on hover.
 export function Bubble({
   ctx,
   anchor,
@@ -227,19 +223,18 @@ export function Bubble({
   ctx: CardContext;
   anchor: ReviewAnchor;
   on: string;
-  // Comments it shows besides its own: ones on what has no button of its own.
+  // Comments to show besides those on `anchor`: ones with no button of their own.
   also?: (anchor: ReviewAnchor) => boolean;
 }) {
   const { pending, active, home, activeId, hoveredId } =
     useContext(ReviewSectionState);
-  // Measured whenever the icon mounts: for someone who can't comment, that's
-  // only once a comment arrives.
+  // Set on mount: without comment rights, the icon mounts only once a comment arrives.
   const [line, setLine] = useState<Element | null>(null);
   const icon = useCallback((el: HTMLButtonElement | null) => {
     if (el) setLine(el.closest(ICON_LINE));
   }, []);
   const covers = (a: ReviewAnchor) => anchorCovers(anchor, a) || !!also?.(a);
-  // A comment with no line of its own shows on the line around it, e.g. its card.
+  // A comment with no line of its own shows on the line around it.
   const here = (id: string, a: ReviewAnchor) => {
     if (!home) return true;
     const at = home(id);
@@ -259,7 +254,6 @@ export function Bubble({
   const threaded = comments.length > 0;
   const writing = !!pending && isEqual(pending, anchor);
   if (!ctx.onComment && !threaded) return null;
-  // Filled while one of its threads is pointed at or being worked in.
   return (
     <CommentBubble
       ref={icon}
@@ -283,7 +277,6 @@ export function Bubble({
   );
 }
 
-// A comment on one of these settings of the rule, or on one nested in them.
 function onRuleKeys(rule: FeatureRule, keys: string[]) {
   return (a: ReviewAnchor) =>
     a.type === "rule" &&
@@ -300,9 +293,6 @@ const SERVE_KEYS = [
   "variationValue",
 ];
 
-// A spot on a line of the raw diff: the comments it shows, or a way to start
-// one there while pointing at the line. Its tag lets the page place comments
-// on the line, as the cards' rows do.
 export function DiffLineSpot({
   ctx,
   spot,
@@ -311,11 +301,8 @@ export function DiffLineSpot({
   on,
 }: {
   ctx: CardContext;
-  // The line's own spot, if it's one comments show on.
   spot: LineSpot | null;
-  // Every spot in its section: a comment shows on just one of them.
   spots: LineSpot[];
-  // What a comment started on the line is about.
   anchor: ReviewAnchor;
   on: string;
 }) {
@@ -325,7 +312,6 @@ export function DiffLineSpot({
   const comments = ctx.view.comments.filter((c) => shows(c.anchor));
   const count = saidIn(ctx.view.comments, comments);
   const tag = spot?.target ?? undefined;
-  // Lit where the comment shows, not on every line that shares its anchor.
   const isOn = shows(pending) || shows(active);
   if (!ctx.onComment && !comments.length) {
     return tag ? (
@@ -362,7 +348,6 @@ export function CommentPlusIcon() {
   );
 }
 
-// The comment icon, with a count at its corner when there is one.
 export function CommentCount({
   count = 0,
   tinted = false,
@@ -370,7 +355,6 @@ export function CommentCount({
 }: {
   count?: number;
   tinted?: boolean;
-  // Starts a comment rather than showing any.
   adds?: boolean;
 }) {
   const Icon = tinted ? PiChatCircleDuotone : PiChatCircle;
@@ -388,7 +372,6 @@ export const CommentBubble = forwardRef<
   Omit<ComponentPropsWithoutRef<"button">, "className"> & {
     count?: number;
     filled?: boolean;
-    // Always shown, not only while pointing at its row.
     shown?: boolean;
   }
 >(function CommentBubble(
@@ -418,8 +401,7 @@ export const CommentBubble = forwardRef<
 
 type ChangeTone = "new" | "changed" | "removed";
 
-// Where a change sits among them, and whether a reviewer asked to change it.
-export function SectionMeta({ id }: { id: string }) {
+function SectionMeta({ id }: { id: string }) {
   const s = useContext(ReviewSectionState);
   const i = s.index(id);
   return (
@@ -445,23 +427,17 @@ export function ChangeSection({
   id,
   label,
   anchor,
-  titled = true,
   children,
 }: {
   id: string;
   label: string;
-  // What a comment on the change as a whole is about.
   anchor?: ReviewAnchor;
-  // Off when its body names it, with its SectionMeta.
-  titled?: boolean;
   children: ReactNode;
 }) {
-  // Whatever was opened inside a page folds back up once it's out of view.
-  // Only a page that was clicked in starts over, so a long review stays cheap.
+  // Folds back up once out of view, so a long review stays cheap to render.
   const ref = useRef<HTMLElement>(null);
   const touched = useRef(false);
   const [round, setRound] = useState(0);
-  // Where its bottom was, when it left above the viewport.
   const leftAbove = useRef<number | null>(null);
   useEffect(() => {
     const el = ref.current;
@@ -476,8 +452,7 @@ export function ChangeSection({
     io.observe(el);
     return () => io.disconnect();
   }, []);
-  // Folding up above the viewport would pull what's being read upward:
-  // scroll back by what it gave up, unless the browser already has.
+  // Folding above the viewport moves what's being read, unless the browser anchors it.
   useLayoutEffect(() => {
     const el = ref.current;
     const was = leftAbove.current;
@@ -494,14 +469,12 @@ export function ChangeSection({
       data-review-label={label}
       data-review-anchor={anchor ? JSON.stringify(anchor) : undefined}
     >
-      {titled && (
-        <div className={styles.sech}>
-          <Heading as="h3" size="md" mb="0">
-            {label}
-          </Heading>
-          <SectionMeta id={id} />
-        </div>
-      )}
+      <div className={styles.sech}>
+        <Heading as="h3" size="md" mb="0">
+          {label}
+        </Heading>
+        <SectionMeta id={id} />
+      </div>
       <div
         key={round}
         className={styles.sectionBody}
@@ -511,14 +484,9 @@ export function ChangeSection({
       >
         {children}
       </div>
-      <DockSlot />
+      <div className={styles.dockSlot} data-review-dock-slot="" />
     </section>
   );
-}
-
-// The room below a page where its review actions sit.
-export function DockSlot() {
-  return <div className={styles.dockSlot} data-review-dock-slot="" />;
 }
 
 export function Card({
@@ -584,7 +552,6 @@ function Num({ n, tone }: { n: number | null; tone?: "new" | "removed" }) {
   );
 }
 
-// A served value, cut short when long, with a way to read it whole.
 function Val({ v }: { v: string }) {
   const [open, setOpen] = useState(false);
   if (v.length <= 48) {
@@ -610,8 +577,6 @@ function Val({ v }: { v: string }) {
   );
 }
 
-// A field's name, as wide at every size: cut off with an ellipsis, in full
-// in a tooltip once it is.
 function Label({ text, mono }: { text: string; mono?: boolean }) {
   return (
     <span className={styles.k}>
@@ -640,9 +605,7 @@ export function Row({
   aside?: ReactNode;
   target?: string;
   muted?: boolean;
-  // No label column: the value takes the row.
   wide?: boolean;
-  // Where the review is narrow, the value takes the row under its label.
   stack?: boolean;
 }) {
   return (
@@ -667,6 +630,37 @@ export function Row({
   );
 }
 
+function DiffBox({
+  side,
+  name,
+  children,
+}: {
+  side: "before" | "after";
+  name: string;
+  children: ReactNode;
+}) {
+  const added = side === "after";
+  return (
+    <div
+      className={clsx(styles.box, added ? styles.boxAfter : styles.boxBefore)}
+    >
+      <span
+        className={clsx(
+          styles.mark,
+          added ? styles.markAdded : styles.markRemoved,
+        )}
+        aria-hidden
+      >
+        {added ? "+" : "−"}
+      </span>
+      <div className={styles.markBody}>
+        <span className="sr-only">{name}: </span>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 export function BeforeAfter({
   label,
   mono,
@@ -680,14 +674,11 @@ export function BeforeAfter({
 }: {
   label?: string;
   mono?: boolean;
-  // The one side to show, when the other has no value.
   only?: "before" | "after";
   before: ReactNode;
   after: ReactNode;
-  // What each side's targeting is drawn from: a list too long to show whole
-  // leads with the items that differ.
+  // Each side's raw targeting, so a long list leads with the items that differ.
   conditions?: [unknown, unknown];
-  // Outside a review, its sides are just before and after.
   view?: ReviewRequestView;
   aside?: ReactNode;
   target?: string;
@@ -699,38 +690,18 @@ export function BeforeAfter({
       data-review-target={target}
     >
       {label && <Label text={label} mono={mono} />}
-      {/* Marked as a diff is, so it doesn't rest on red and green alone. Values
-          in it are tinted where they differ. */}
       <ValueDiffProvider>
         <DifferingValues sides={conditions}>
           <div className={styles.ba}>
             {only !== "after" && (
-              <div className={clsx(styles.box, styles.boxBefore)}>
-                <span
-                  className={clsx(styles.mark, styles.markRemoved)}
-                  aria-hidden
-                >
-                  −
-                </span>
-                <div className={styles.markBody}>
-                  <span className="sr-only">{sides.before}: </span>
-                  {before}
-                </div>
-              </div>
+              <DiffBox side="before" name={sides.before}>
+                {before}
+              </DiffBox>
             )}
             {only !== "before" && (
-              <div className={clsx(styles.box, styles.boxAfter)}>
-                <span
-                  className={clsx(styles.mark, styles.markAdded)}
-                  aria-hidden
-                >
-                  +
-                </span>
-                <div className={styles.markBody}>
-                  <span className="sr-only">{sides.after}: </span>
-                  {after}
-                </div>
-              </div>
+              <DiffBox side="after" name={sides.after}>
+                {after}
+              </DiffBox>
             )}
           </div>
         </DifferingValues>
@@ -783,15 +754,13 @@ function experimentOf(
     : null;
 }
 
-// What a reviewer calls the rule: what it links to, its description, or
-// what it does, when that fits in a title.
 function ruleName(rule: FeatureRule, experiments: Experiments): string | null {
   const exp = experimentOf(rule, experiments);
   if (exp) return exp.name;
   return rule.description.trim() || null;
 }
 
-// Named as the rule list names it, never by a value the draft may change.
+// Never named by a value, which the draft may change.
 export function ruleTitle(rule: FeatureRule, experiments: Experiments): string {
   const name = ruleName(rule, experiments);
   if (name) return `${RULE_KIND[rule.type]} · ${name}`;
@@ -804,7 +773,6 @@ const inSentence = (label: string) =>
     ? label
     : label.toLowerCase().replace("saved groups", "Saved Groups");
 
-// A change's title for a rule with no name: what happened to what kind of rule.
 function untitledChange(row: RuleRow<FeatureRule>, flag: RuleFlag): string {
   const rule = row.after ?? row.before;
   if (!rule) return "";
@@ -833,7 +801,6 @@ function hasTargeting(rule: FeatureRule): boolean {
   );
 }
 
-// A rule that serves a linked experiment's variations, which sets the rest.
 const servesExperiment = (rule: FeatureRule) =>
   rule.type === "experiment-ref" || rule.type === "contextual-bandit-ref";
 
@@ -884,16 +851,13 @@ function Serve({
 
 type Served = {
   i: number;
-  // Matches a variation across versions of the rule.
   id: string;
   name: string;
   value: string;
-  // An inline experiment's own split; a linked one keeps it itself.
+  // Only an inline experiment keeps its split on the rule.
   weight?: number;
 };
 
-// A rule's variations, each with its place in the rule. None for a rule that
-// serves one value.
 function servedVariations(
   rule: FeatureRule,
   experiments: Experiments,
@@ -931,7 +895,6 @@ function ServedVariation({ v }: { v: Served }) {
   );
 }
 
-// Where a rule keeps what it serves.
 function serveKey(rule: FeatureRule): string {
   switch (rule.type) {
     case "experiment":
@@ -986,21 +949,20 @@ type RuleField = {
   label: string;
   keys: string[];
   render: (rule: FeatureRule, experiments: Experiments) => ReactNode;
-  // Shown on a new or removed rule, where set. Otherwise only when changed.
-  always?: (rule: FeatureRule) => boolean;
+  listedWhen?: (rule: FeatureRule) => boolean;
 };
 const RULE_FIELDS: RuleField[] = [
   {
     label: "Projects",
     keys: ["allProjects", "projects"],
     render: (r) => <RuleProjects rule={r} />,
-    always: (r) => r.allProjects === false,
+    listedWhen: (r) => r.allProjects === false,
   },
   {
     label: "Title",
     keys: ["description"],
     render: (r) => r.description || <Text color="text-low">None</Text>,
-    always: (r) => !!r.description.trim(),
+    listedWhen: (r) => !!r.description.trim(),
   },
   {
     label: "Enabled",
@@ -1012,7 +974,7 @@ const RULE_FIELDS: RuleField[] = [
     keys: ["condition", "savedGroups", "prerequisites"],
     render: (r) => <Targeting rule={r} />,
     // A linked experiment's own targeting isn't the rule's.
-    always: (r) => !servesExperiment(r) || hasTargeting(r),
+    listedWhen: (r) => !servesExperiment(r) || hasTargeting(r),
   },
   {
     label: "Traffic",
@@ -1031,13 +993,13 @@ const RULE_FIELDS: RuleField[] = [
       ) : (
         <Text color="text-low">All matching users</Text>
       ),
-    always: (r) => r.type === "rollout" || r.type === "experiment",
+    listedWhen: (r) => r.type === "rollout" || r.type === "experiment",
   },
   {
     label: "Serve",
     keys: SERVE_KEYS,
     render: (r, e) => <Serve rule={r} experiments={e} />,
-    always: () => true,
+    listedWhen: () => true,
   },
   {
     label: "Value mode",
@@ -1046,23 +1008,22 @@ const RULE_FIELDS: RuleField[] = [
       "sparse" in r && r.sparse
         ? "Sparse, merged onto the default value"
         : "Full",
-    always: (r) => "sparse" in r && !!r.sparse,
+    listedWhen: (r) => "sparse" in r && !!r.sparse,
   },
   {
     label: "Tracking key",
     keys: ["trackingKey"],
     render: (r) => ("trackingKey" in r ? <Mono>{r.trackingKey}</Mono> : "None"),
-    always: (r) => r.type === "experiment" || r.type === "safe-rollout",
+    listedWhen: (r) => r.type === "experiment" || r.type === "safe-rollout",
   },
   {
     label: "Schedule",
     keys: ["scheduleRules"],
     render: (r) => <Schedule rule={r} />,
-    always: (r) => !!r.scheduleRules?.some((s) => s.timestamp),
+    listedWhen: (r) => !!r.scheduleRules?.some((s) => s.timestamp),
   },
 ];
 
-// How a comment on one of a rule's settings names that setting.
 export function ruleFieldLabel(field: string): string {
   const [key, ...rest] = pathSegments(`/${field}`);
   const label =
@@ -1070,7 +1031,6 @@ export function ruleFieldLabel(field: string): string {
       ? "Environments"
       : (RULE_FIELDS.find((f) => f.keys.includes(key))?.label ??
         settingLabel(key));
-  // A nested setting: its own name after the setting's.
   const own = rest.filter((s) => !/^\d+$/.test(s)).pop();
   if (own) return `${label} · ${settingLabel(own)}`;
   return /^\d+$/.test(rest[0] ?? "")
@@ -1083,16 +1043,15 @@ type RuleFlag = Pick<FeatureInterface, "valueType" | "baseConfig">;
 // A Config-backed flag's rules merge onto its Config, whatever they store.
 const alwaysMerged = (flag: RuleFlag) => getFeatureBaseConfigKey(flag) !== null;
 
-// The settings a new or removed rule's card lists.
 const listedFields = (rule: FeatureRule, flag: RuleFlag) =>
   RULE_FIELDS.filter(
     (f) =>
-      f.always?.(rule) && !(f.keys.includes("sparse") && alwaysMerged(flag)),
+      f.listedWhen?.(rule) &&
+      !(f.keys.includes("sparse") && alwaysMerged(flag)),
   );
 
 const SCOPE_KEYS = ["id", "environments", "allEnvironments"];
 const HASHING_KEYS = ["seed", "hashVersion"];
-// The app's own record of a rule, which changes nothing it serves.
 const BOOKKEEPING_KEYS = ["scheduleType", "safeRolloutId"];
 
 const SETTING_LABELS: Record<string, string> = {
@@ -1111,8 +1070,6 @@ function settingText(v: unknown): string {
   return typeof v === "string" ? v : JSON.stringify(v);
 }
 
-// What a new or removed rule sets that no field of its card covers. How it
-// hashes is left to the raw diff, and a linked experiment names itself.
 function otherSetKeys(rule: FeatureRule, experiments: Experiments): string[] {
   const known = new Set([
     "type",
@@ -1132,8 +1089,7 @@ function otherSetKeys(rule: FeatureRule, experiments: Experiments): string[] {
   );
 }
 
-// Changed keys no field of the rule's card covers. A rule that changes kind
-// may only gain or lose the settings its kind hashes with.
+// A rule that changes kind gains or loses hashing settings as a side effect.
 function otherRuleKeys(
   before: FeatureRule,
   after: FeatureRule,
@@ -1146,7 +1102,7 @@ function otherRuleKeys(
       !(
         before.type !== after.type &&
         HASHING_KEYS.includes(k) &&
-        [before, after].some((r) => isBlank((r as Record<string, unknown>)[k]))
+        [before, after].some((r) => isBlank(valueOf(r)(k)))
       ),
   );
 }
@@ -1154,10 +1110,9 @@ function otherRuleKeys(
 function otherRuleSetting(rule: FeatureRule, k: string): string {
   return k === "type"
     ? RULE_KIND[rule.type]
-    : settingText((rule as Record<string, unknown>)[k] ?? UNSET_MEANS[k]);
+    : settingText(valueOf(rule)(k) ?? UNSET_MEANS[k]);
 }
 
-// A JSON value reformatted is the same value.
 function comparable(v: unknown): unknown {
   if (typeof v === "string" && looksLikeJson(v)) {
     try {
@@ -1174,13 +1129,12 @@ function comparable(v: unknown): unknown {
 const sameValue = (a: unknown, b: unknown, jsonValue: boolean): boolean =>
   jsonValue ? isEqual(comparable(a), comparable(b)) : isEqual(a, b);
 
-// What a rule without the key does.
 const UNSET_MEANS: Record<string, unknown> = {
   allProjects: true,
   sparse: false,
   enabled: true,
   disableStickyBucketing: false,
-  // A Safe Rollout's: any other decides which value it serves.
+  // For a Safe Rollout: any other status decides which value it serves.
   status: "running",
   projects: [],
   savedGroups: [],
@@ -1222,7 +1176,6 @@ function EnvChips({
   before: FeatureRule | null;
   after: FeatureRule | null;
 }) {
-  // One only this change lists counts, wherever the flag itself reaches.
   const listed = (r: FeatureRule | null) =>
     r && !inEveryEnv(r) ? (r.environments ?? []) : [];
   const shown = new Set([...envIds, ...xor(listed(before), listed(after))]);
@@ -1262,14 +1215,11 @@ function EnvChips({
 }
 
 type RuleCtx = CardContext & {
-  // As drafted, for showing a value as the rule card does.
   feature: FeatureInterface;
-  // The live default, which an earlier version of a rule merges onto.
   liveDefaultValue?: string;
   experiments: Experiments;
   envIds: string[];
   holdoutOffset: number;
-  // Draft experiments that publishing this starts.
   startsOnPublish: Map<string, { skipChecklist: boolean }>;
 };
 
@@ -1281,7 +1231,6 @@ function ruleAnchor(
   return { type: "rule", env, ruleId: rule.id };
 }
 
-// Where a setting of a rule takes its own comments, apart from the rule's.
 function ruleSpot(
   ctx: RuleCtx,
   rule: FeatureRule,
@@ -1303,7 +1252,6 @@ function ruleSpot(
   };
 }
 
-// A state, not a change, so it reads as part of the title rather than a badge.
 function Disabled() {
   return <Text color="text-low">· Disabled</Text>;
 }
@@ -1323,7 +1271,6 @@ function RuleCard({ row, ctx }: { row: RuleRow<FeatureRule>; ctx: RuleCtx }) {
       label.toLowerCase(),
       onRuleKeys(rule, keys),
     );
-  // The rule's own button holds comments on settings the card doesn't show.
   const head = (shown: string[], tone?: "new" | "removed") => (
     <>
       <Num
@@ -1528,7 +1475,6 @@ function RuleCard({ row, ctx }: { row: RuleRow<FeatureRule>; ctx: RuleCtx }) {
   );
 }
 
-// What one side of a conflict did to a rule both started from.
 export function RuleConflictSide({
   base,
   rule,
@@ -1612,8 +1558,6 @@ export function RuleConflictSide({
   );
 }
 
-// What one side of a conflict did to the order both started from. Rules can
-// share a name, so each is numbered, and a moved one says from where.
 export function RuleOrderSide({
   base,
   order,
@@ -1622,7 +1566,6 @@ export function RuleOrderSide({
 }: {
   base: unknown;
   order: unknown;
-  // From any version in play: an order can name rules live doesn't have.
   rules: FeatureRule[];
   experiments: Experiments;
 }) {
@@ -1648,7 +1591,6 @@ export function RuleOrderSide({
         </div>
       );
     });
-  // Among the rules both have, so ones added or removed move nothing.
   const moved = (id: string) => {
     if (!was.includes(id)) return <Tag tone="new">New</Tag>;
     const by = keptNow.indexOf(id) - keptWas.indexOf(id);
@@ -1662,7 +1604,6 @@ export function RuleOrderSide({
   return <BeforeAfter before={list(was)} after={list(now, moved)} />;
 }
 
-// Enough to show what a rule serves; outside a review, nothing takes comments.
 type ServeCtx = Pick<
   RuleCtx,
   "feature" | "experiments" | "liveDefaultValue"
@@ -1684,7 +1625,6 @@ function ServeRows({
   ctx: ServeCtx;
   ruleNo: number | string;
   removed?: boolean;
-  // Context beside the rule's changes: no comments of its own.
   unchanged?: boolean;
 }) {
   const note = unchanged && (
@@ -1695,17 +1635,14 @@ function ServeRows({
   const key = serveKey(rule);
   const served = servedVariations(rule, ctx.experiments);
   const prevServed = before ? servedVariations(before, ctx.experiments) : null;
-  // Which variations it serves, and how it splits them.
   const split = (list: Served[] | null) =>
     list?.map((v) => [v.id, v.name, v.weight]);
-  // A kind of rule with neither variations nor one value: read as a whole.
-  const wasOther = !!before && !prevServed && singleValue(before) === null;
+  const wasSafeRollout = before?.type === "safe-rollout";
   const splitChanged =
-    wasOther ||
+    wasSafeRollout ||
     (!!before &&
       (!!served || !!prevServed) &&
       !isEqual(split(served), split(prevServed)));
-  // Variations replaced by one value: no single value to set against.
   const variationsDropped = !!prevServed && !served;
   const single = singleValue(rule);
   const items: ServeItem[] = served
@@ -1744,23 +1681,21 @@ function ServeRows({
     unchanged || !inReview(ctx)
       ? {}
       : ruleSpot(ctx, rule, ruleNo, field, on, also);
-  // Comments on what's served as a whole: on the Serve row, or on a rule's
-  // one value.
-  const whole = (a: ReviewAnchor) =>
+  const onServeRow = (a: ReviewAnchor) =>
     onRuleKeys(rule, SERVE_KEYS)(a) && (!served || !ownRows(a));
   const bothSides = before && splitChanged && (
     <BeforeAfter
       label="Serve"
       view={ctx.view}
-      {...bubble(key, "serve", whole)}
+      {...bubble(key, "serve", onServeRow)}
       before={<Serve rule={before} experiments={ctx.experiments} />}
       after={<Serve rule={rule} experiments={ctx.experiments} />}
     />
   );
-  if (!shown.length || variationsDropped || (wasOther && !served)) {
+  if (!shown.length || variationsDropped || (wasSafeRollout && !served)) {
     if (bothSides) return bothSides;
     return (
-      <Row label="Serve" muted={removed} {...bubble(key, "serve", whole)}>
+      <Row label="Serve" muted={removed} {...bubble(key, "serve", onServeRow)}>
         <span className={clsx(styles.inline, removed && styles.struck)}>
           <Serve rule={rule} experiments={ctx.experiments} />
           {note}
@@ -1775,7 +1710,11 @@ function ServeRows({
     >
       {bothSides ||
         (served && (
-          <Row label="Serve" muted={removed} {...bubble(key, "serve", whole)}>
+          <Row
+            label="Serve"
+            muted={removed}
+            {...bubble(key, "serve", onServeRow)}
+          >
             {null}
           </Row>
         ))}
@@ -1795,7 +1734,7 @@ function ServeRows({
               within
                 ? onRuleKeys(rule, within)
                 : !served && field === it.field
-                  ? whole
+                  ? onServeRow
                   : undefined,
             )
           }
@@ -1806,18 +1745,14 @@ function ServeRows({
 }
 
 type ServeItem = {
-  // Where comments on it go, and on the settings in its value.
   field: string;
   valueField: string;
-  // A variation's place and name; none for a rule's one value.
   no?: number;
   name: string | null;
   value: string;
-  // Its value in the earlier version; undefined where it's new.
   prev?: string;
 };
 
-// A rule's one value, where it has one.
 function singleValue(rule: FeatureRule): string | null {
   return rule.type === "force" || rule.type === "rollout" ? rule.value : null;
 }
@@ -1843,16 +1778,14 @@ function ConfigFieldValue({
   return <FieldOnBase base={base} value={value} />;
 }
 
-// A flag's values as the SDK receives them, references resolved: a rule's
-// value merged onto its config, or onto the default when it's sparse. Null
-// while what they reference loads.
 function useServe(
   feature: FeatureInterface,
   values: string[] | null,
   liveDefaultValue = feature.defaultValue,
 ): {
-  // `live`: the earlier version, merged onto the live default.
-  serve: ((value: string, sparse: boolean, live?: boolean) => string) | null;
+  serve:
+    | ((value: string, sparse: boolean, ontoLiveDefault?: boolean) => string)
+    | null;
   error: Error | undefined;
 } {
   const baseConfig = getFeatureBaseConfigKey(feature);
@@ -1896,8 +1829,8 @@ function useServe(
       liveDefaultValue === feature.defaultValue
         ? resolver
         : resolverFor(liveDefaultValue);
-    return (value, sparse, live = false) => {
-      const r = live ? liveResolver : resolver;
+    return (value, sparse, ontoLiveDefault = false) => {
+      const r = ontoLiveDefault ? liveResolver : resolver;
       return sdkValueText(
         feature.valueType,
         r.serve(value, sparse || r.configBacked),
@@ -1943,12 +1876,10 @@ function ServeItemRows({
 }: {
   item: ServeItem;
   rule: FeatureRule;
-  // The earlier version: only the settings that changed since are shown.
   before?: FeatureRule;
   ctx: ServeCtx;
   removed?: boolean;
   note?: ReactNode;
-  // `within`: also the comments on anything inside these keys.
   bubble: (
     field: string,
     on: string,
@@ -1961,7 +1892,6 @@ function ServeItemRows({
   const { feature } = ctx;
   const changes = !!before;
   const sparse = "sparse" in rule && !!rule.sparse;
-  // Whether the earlier version's value was merged onto the default.
   const prevSparse = !!before && "sparse" in before && !!before.sparse;
   const defaults = useMemo(
     () => (sparse ? parsePlainJSONObject(feature.defaultValue) : null),
@@ -1982,8 +1912,6 @@ function ServeItemRows({
   const configKey = keys?.configKey ?? null;
   const prevConfigKey = prevKeys?.configKey ?? null;
   const configChanged = !!keys && !!prevKeys && prevConfigKey !== configKey;
-  // What each version serves: for the full value, and for settings that only
-  // moved between the rule and what it's merged onto.
   const addsOrDrops = rows.some((k) => k.status !== "changed");
   const servedValues = useMemo(
     () =>
@@ -2009,22 +1937,15 @@ function ServeItemRows({
         : null,
     [serve, item.prev, item.value, prevSparse, sparse],
   );
-  // A setting the rule stops or starts setting that's served either way:
-  // what the other version serves for it.
+  // A setting the rule drops may still be served by what the rule merges onto.
   const elsewhere = (k: KeyChange): { value: unknown } | null => {
     if (k.status === "changed") return null;
     const other = k.status === "removed" ? served?.after : served?.before;
     return other && k.label in other ? { value: other[k.label] } : null;
   };
-  const same = (a: unknown, b: unknown) =>
-    JSON.stringify(a) === JSON.stringify(b);
-  // What it sets on top of a config, or of the default: all of it, with the
-  // full value a click away.
   const overrides = !!keys && (configKey !== null || sparse);
-  const listed =
-    changes || showAll || overrides ? rows : rows.slice(0, KEYS_SHOWN);
-  const titled = overrides && listed.length > 0;
-  const noun = overrides ? "override" : "setting";
+  const foldable = !changes && !overrides && rows.length > KEYS_SHOWN;
+  const listed = foldable && !showAll ? rows.slice(0, KEYS_SHOWN) : rows;
   const name = item.name ?? "value";
   const struck = clsx(styles.inline, removed && styles.struck);
   const json = (v: unknown) => (
@@ -2041,7 +1962,6 @@ function ServeItemRows({
     </Link>
   );
   const parentKey = configs.find((c) => c.key === configKey)?.parent ?? null;
-  // The value as a whole, unless it's the settings below: what they're set on.
   const whole = configKey ? (
     <>
       {configLink(configKey)}
@@ -2062,7 +1982,7 @@ function ServeItemRows({
         <Badge
           size="xs"
           color="gray"
-          label={`+${keys.keys.length} ${keys.keys.length === 1 ? "override" : "overrides"}`}
+          label={`+${pluralize(keys.keys.length, "override")}`}
         />
       )}
     </>
@@ -2105,7 +2025,7 @@ function ServeItemRows({
           {!listed.length && !keys && note}
         </span>
       </Row>
-      {titled && (
+      {overrides && listed.length > 0 && (
         <Row label="" muted={removed}>
           <div className={styles.overridesTitle}>
             Overrides (top level fields):
@@ -2140,7 +2060,7 @@ function ServeItemRows({
                         : `Dropped from ${prevSparse || configKey ? "patch" : "value"}`}
                     </Tag>
                     <span className={styles.tagNote}>
-                      {same(was, now)
+                      {sameJson(was, now)
                         ? `${k.status === "new" ? "already" : "still"} in the resolved value`
                         : "resolved value changes"}
                     </span>
@@ -2155,7 +2075,7 @@ function ServeItemRows({
                 )}
               </span>
               {moved ? (
-                same(was, now) ? (
+                sameJson(was, now) ? (
                   json(now)
                 ) : (
                   <BeforeAfter
@@ -2172,15 +2092,15 @@ function ServeItemRows({
                 />
               ) : (
                 <div className={clsx(k.status === "removed" && styles.struck)}>
-                  {k.status !== "removed" && configKey ? (
+                  {k.status === "removed" ? (
+                    <FieldOnBase value={k.before} />
+                  ) : configKey ? (
                     <ConfigFieldValue
                       configKey={configKey}
                       feature={feature}
                       field={k.label}
                       value={k.after}
                     />
-                  ) : k.status === "removed" ? (
-                    <FieldOnBase value={k.before} />
                   ) : (
                     <FieldOnBase base={defaults?.[k.label]} value={k.after} />
                   )}
@@ -2191,11 +2111,7 @@ function ServeItemRows({
         );
       })}
       {overrides && (
-        <Row
-          label=""
-          // As wide as the fields above it, which leave room for comments.
-          aside={<span className={styles.asideSpace} />}
-        >
+        <Row label="" aside={<span className={styles.asideSpace} />}>
           <div className={styles.valueKey}>
             <div className={clsx(styles.gap, styles.gapInField)}>
               <span>Resolved value</span>
@@ -2234,24 +2150,19 @@ function ServeItemRows({
           )}
         </Row>
       )}
-      {rows.length > listed.length ||
-      (showAll && !changes && rows.length > KEYS_SHOWN) ? (
+      {foldable && (
         <div className={styles.gap}>
-          <span>
-            {rows.length - KEYS_SHOWN} more {noun}
-            {rows.length - KEYS_SHOWN === 1 ? "" : "s"}
-          </span>
+          <span>{pluralize(rows.length - KEYS_SHOWN, "more setting")}</span>
           <Link size="sm" onClick={() => setShowAll(!showAll)}>
             {showAll ? "Hide" : "Show"}
           </Link>
         </div>
-      ) : null}
+      )}
       {keys && note && <Row label="">{note}</Row>}
     </>
   );
 }
 
-// A rule the change doesn't touch, with the settings a new rule's card lists.
 function RuleAsListed({
   rule,
   ruleNo,
@@ -2362,23 +2273,18 @@ function GapLine({
   shown,
   where,
   noun = "unchanged rule",
-  label,
   step = SHOW_STEP,
   plain = false,
   onShow,
   onHide,
 }: {
   total: number;
-  // In place of the count and noun.
-  label?: string;
   shown: number;
   where: "above" | "below" | "between";
   noun?: string;
   step?: number;
-  // A line of text, not a divider, where rules already sit in rows.
   plain?: boolean;
   onShow: (shown: number) => void;
-  // Folds them all back up, when some are showing.
   onHide?: () => void;
 }) {
   const left = total - shown;
@@ -2386,10 +2292,7 @@ function GapLine({
   return (
     <div className={clsx(styles.gap, plain && styles.gapPlain)}>
       <span>
-        {label ??
-          (shown && left > 0
-            ? `${left} more`
-            : `${total} ${noun}${total === 1 ? "" : "s"}`)}
+        {shown && left > 0 ? `${left} more` : pluralize(total, noun)}
         {where === "between" ? "" : ` ${where}`}
       </span>
       {left > 0 && (
@@ -2428,7 +2331,6 @@ function Gap({
 }) {
   const [shown, setShown] = useState(0);
   if (!rows.length) return null;
-  // Above a change, the nearest rules are the last ones.
   const visible =
     where === "above" ? rows.slice(rows.length - shown) : rows.slice(0, shown);
   const line = (
@@ -2458,7 +2360,6 @@ function Gap({
 
 type EnvRow = { env: string; before: boolean; after: boolean; rules: number };
 
-// A comment on the environments as a whole sits on the first one switched.
 function envAnchor(rows: EnvRow[]): ReviewAnchor | undefined {
   const first = rows.find((r) => r.before !== r.after);
   return first
@@ -2469,7 +2370,7 @@ function envAnchor(rows: EnvRow[]): ReviewAnchor | undefined {
 function envSummary(rows: EnvRow[]): string {
   const on = rows.filter((r) => !r.before && r.after).length;
   const off = rows.filter((r) => r.before && !r.after).length;
-  const envs = (n: number) => `${n} environment${n === 1 ? "" : "s"}`;
+  const envs = (n: number) => pluralize(n, "environment");
   return [on && `Turns on in ${envs(on)}`, off && `off in ${envs(off)}`]
     .filter(Boolean)
     .join(", ")
@@ -2522,7 +2423,7 @@ function EnvironmentsCard({ rows, ctx }: { rows: EnvRow[]; ctx: CardContext }) {
                 ? "Unchanged"
                 : r.after
                   ? r.rules
-                    ? `Starts serving its ${r.rules} rule${r.rules === 1 ? "" : "s"}`
+                    ? `Starts serving its ${pluralize(r.rules, "rule")}`
                     : "Starts serving the default value"
                   : "Stops serving this flag"}
             </span>
@@ -2548,12 +2449,10 @@ function OrderCard({
   ctx,
 }: {
   order: NonNullable<ReturnType<typeof orderChange<FeatureRule>>>;
-  // Every rule, for the ones around the move.
   rows: RuleRow<FeatureRule>[];
   ctx: RuleCtx;
 }) {
   const [comparing, setComparing] = useState(false);
-  // Rules around the move, the same number on each side.
   const [above, setAbove] = useState(0);
   const [below, setBelow] = useState(0);
   const hide =
@@ -2568,7 +2467,6 @@ function OrderCard({
   const moved = new Set(
     order.after.filter((a) => a.from !== null).map((a) => a.row.id),
   );
-  // Each side's whole stack, split around the stretch that moved.
   const stacks = (["before", "after"] as const).map((side) => {
     const no = (r: RuleRow<FeatureRule>) =>
       (side === "before" ? r.beforeNo : r.afterNo) ?? 0;
@@ -2606,7 +2504,6 @@ function OrderCard({
         </Link>
       }
     >
-      {/* The new order, each move marked where it came from. */}
       {order.after.map((a) => {
         const rule = a.row.after;
         if (!rule) return null;
@@ -2633,8 +2530,6 @@ function OrderCard({
           </div>
         );
       })}
-      {/* The same stretch of rules as live has it, then as the draft will,
-          with what each targets and serves. */}
       {comparing && (
         <>
           {aboveTotal > 0 && (
@@ -2775,8 +2670,6 @@ function DefaultValue({ value }: { value: unknown }) {
   );
 }
 
-const looksLikeJson = (s: string) => /^\s*[[{]/.test(s);
-
 function prettyJson(s: string): string {
   try {
     return JSON.stringify(JSON.parse(s), null, 2);
@@ -2800,8 +2693,6 @@ export function GeneralValue({
   before: unknown;
   after: unknown;
 }) {
-  // Words are marked within text; a single word or a timestamp reads as
-  // old → new.
   if (
     typeof before === "string" &&
     typeof after === "string" &&
@@ -2826,6 +2717,16 @@ export function GeneralValue({
   );
 }
 
+function Marked({
+  as: As,
+  children,
+}: {
+  as: "del" | "ins";
+  children: ReactNode;
+}) {
+  return <As className={clsx(styles[As], styles.side)}>{children}</As>;
+}
+
 export function InlineChange({
   before,
   after,
@@ -2835,33 +2736,15 @@ export function InlineChange({
 }) {
   return (
     <span className={styles.inline}>
-      <del className={clsx(styles.del, styles.side)}>{before}</del>
+      <Marked as="del">{before}</Marked>
       <PiArrowRight aria-hidden />
-      <ins className={clsx(styles.ins, styles.side)}>{after}</ins>
+      <Marked as="ins">{after}</Marked>
     </span>
-  );
-}
-
-function isStructured(v: unknown): boolean {
-  return (
-    isRecord(v) ||
-    (Array.isArray(v) && v.some((x) => typeof x === "object" && x !== null))
   );
 }
 
 function isStructuredRow(r: GeneralRow): boolean {
   return isStructured(r.before) || isStructured(r.after);
-}
-
-// Text that holds JSON, as a schema's own definition is stored.
-function isJsonText(v: unknown): v is string {
-  if (typeof v !== "string" || !/^\s*[[{]/.test(v)) return false;
-  try {
-    JSON.parse(v);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 function FieldBubble({ row, ctx }: { row: GeneralRow; ctx: CardContext }) {
@@ -2887,8 +2770,7 @@ const simpleShape = (definition: unknown) =>
     ? (SIMPLE_SHAPE_LABEL[definition.type] ?? definition.type)
     : null;
 
-// What a value schema enforces: nothing while it's off; otherwise the
-// definition its type uses. The other definition and the date are left over.
+// The definition the schema's type doesn't use stays stored, so it's ignored.
 function schemaInForce(
   v: unknown,
 ): { type: "simple" | "schema"; definition: unknown } | null {
@@ -2913,7 +2795,6 @@ function SchemaCard({ row, ctx }: { row: GeneralRow; ctx: CardContext }) {
   const definitionChanged =
     !!was && !!now && !isEqual(was.definition, now.definition);
   const tone = presenceTone(was, now);
-  // A Simple schema reads field by field, as a Config's does.
   const simpleFields =
     only !== null &&
     !typeChanged &&
@@ -2940,7 +2821,6 @@ function SchemaCard({ row, ctx }: { row: GeneralRow; ctx: CardContext }) {
     ) : null;
   const shapeBefore = was ? simpleShape(was.definition) : null;
   const shapeAfter = now ? simpleShape(now.definition) : null;
-  // What a value must be, which the fields alone don't say.
   const shapeRow = simpleFields && shapeBefore !== shapeAfter && (
     <Row label="Value type" target={target}>
       <GeneralValue
@@ -3008,18 +2888,22 @@ function SchemaCard({ row, ctx }: { row: GeneralRow; ctx: CardContext }) {
               />
             </Row>
           )}
-          {definitionChanged && shapeRow}
-          {definitionChanged && simpleFields}
-          {definitionChanged && !simpleFields && (
-            <BeforeAfter
-              label="Definition"
-              target={target}
-              aside={!typeChanged && aside}
-              view={ctx.view}
-              before={<PlainJson value={was.definition} />}
-              after={<PlainJson value={now.definition} />}
-            />
-          )}
+          {definitionChanged &&
+            (simpleFields ? (
+              <>
+                {shapeRow}
+                {simpleFields}
+              </>
+            ) : (
+              <BeforeAfter
+                label="Definition"
+                target={target}
+                aside={!typeChanged && aside}
+                view={ctx.view}
+                before={<PlainJson value={was.definition} />}
+                after={<PlainJson value={now.definition} />}
+              />
+            ))}
         </>
       )}
     </Card>
@@ -3103,9 +2987,7 @@ function GeneralCard({ rows, ctx }: { rows: GeneralRow[]; ctx: CardContext }) {
       head={
         <>
           <b>General</b>
-          <Tag tone="changed">
-            {rows.length} field{rows.length === 1 ? "" : "s"}
-          </Tag>
+          <Tag tone="changed">{pluralize(rows.length, "field")}</Tag>
         </>
       }
     >
@@ -3165,7 +3047,6 @@ function generalRows(
   });
 }
 
-// As ConditionDisplay takes them; an entry without a Feature Flag id is left out.
 function prerequisiteList(v: unknown): FeaturePrerequisite[] {
   if (!Array.isArray(v)) return [];
   return v.flatMap((p) =>
@@ -3198,7 +3079,6 @@ function PrerequisitesCard({
     const prev = was.find((q) => q.id === p.id);
     return prev && prev.condition !== p.condition ? [{ prev, next: p }] : [];
   });
-  // Each its own row, with its own comments.
   const spot = (id: string) => {
     const field = prerequisiteField(id);
     return {
@@ -3212,7 +3092,6 @@ function PrerequisitesCard({
       ),
     };
   };
-  // Each marked as a diff's line is; the card's tag says what they share.
   const single = (p: FeaturePrerequisite, added: boolean) => (
     <Row key={`${added}:${p.id}`} label="" wide {...spot(p.id)}>
       <span className={styles.markedLine}>
@@ -3286,10 +3165,10 @@ function valueSummary(before: unknown, after: unknown): string {
 }
 
 function countSummary(before: number, after: number, noun: string): string {
-  const n = (k: number) => `${k} ${noun}${k === 1 ? "" : "s"}`;
-  if (!before) return `Adds ${n(after)}`;
-  if (!after) return `Removes ${n(before)}`;
-  return `${n(before)} → ${after}`;
+  if (!before) return `Adds ${pluralize(after, noun)}`;
+  if (!after) return `Removes ${pluralize(before, noun)}`;
+  if (before === after) return "Edited";
+  return `${pluralize(before, noun)} → ${after}`;
 }
 
 const OWN_CARDS = new Set([
@@ -3309,8 +3188,6 @@ export function keyStatus(
   return isEqual(before[key], after[key]) ? null : "changed";
 }
 
-// An object's keys: each one the draft adds, removes or edits on a line of
-// its own; the rest folded until asked for.
 export function KeyedChanges({
   before,
   after,
@@ -3324,7 +3201,6 @@ export function KeyedChanges({
   after: Record<string, unknown>;
   field: string;
   pathOf?: (key: string) => string;
-  // `other`: its value on the other side, when it changed.
   render: (value: unknown, other?: unknown) => ReactNode;
   noun?: string;
   ctx: CardContext;
@@ -3384,10 +3260,7 @@ export function KeyedChanges({
         <>
           {showSame && same.map(row)}
           <div className={styles.gap}>
-            <span>
-              {same.length} unchanged {noun}
-              {same.length === 1 ? "" : "s"}
-            </span>
+            <span>{pluralize(same.length, `unchanged ${noun}`)}</span>
             <Link size="sm" onClick={() => setShowSame(!showSame)}>
               {showSame ? "Hide" : "Show"}
             </Link>
@@ -3398,8 +3271,7 @@ export function KeyedChanges({
   );
 }
 
-// A rule whose only difference is a key spelled out at its default hasn't
-// changed; one that only moved between environments has.
+// A key spelled out at its default isn't a change; a new environment scope is.
 export function reviewRows(
   {
     before,
@@ -3445,7 +3317,6 @@ function HoldoutName({ id }: { id: string }) {
 
 const isShortValue = (v: string) => v.length <= 48 && !looksLikeJson(v);
 
-// Which holdout the flag is in, and what its holdout group is served.
 function HoldoutCard({
   before,
   after,
@@ -3531,7 +3402,6 @@ function ruleSectionLabel(
   return `Rule ${n} · ${name ?? untitledChange(row, flag)}`;
 }
 
-// Each rule's section name, by rule id.
 export function useRuleSectionLabels(
   view: ReviewRequestView,
 ): Map<string, string> {
@@ -3563,9 +3433,6 @@ export function useRuleSectionLabels(
 const rampSummary = (d: FeatureRevisionDiff) =>
   d.badges?.map((b) => b.label).join(", ") || d.title;
 
-// A Feature Flag draft, one change at a time: environments, the default
-// value, prerequisites, holdout and details, then the rules top to bottom and
-// their order.
 export function FeatureChangeSections({ ctx }: { ctx: CardContext }) {
   const { view } = ctx;
   const loaded = useFeatureSides(view);
@@ -3743,7 +3610,6 @@ export function FeatureChangeSections({ ctx }: { ctx: CardContext }) {
   return <>{sections}</>;
 }
 
-// A ramp's targeting reads as its rule's does, never as a query.
 function RampSide({ text, on }: { text: ReactNode; on?: RampTargeting }) {
   return on ? <ConditionDisplay {...on} /> : <>{text}</>;
 }
@@ -3770,11 +3636,11 @@ function RampChangeValue({ change: c }: { change: Change }) {
       />
     ) : only === "before" ? (
       <span>
-        <del className={clsx(styles.del, styles.side)}>{before}</del>
+        <Marked as="del">{before}</Marked>
       </span>
     ) : only === "after" ? (
       <span>
-        <ins className={clsx(styles.ins, styles.side)}>{after}</ins>
+        <Marked as="ins">{after}</Marked>
       </span>
     ) : (
       <InlineChange before={before} after={after} />
@@ -3783,7 +3649,6 @@ function RampChangeValue({ change: c }: { change: Change }) {
   if (m && "parts" in m) {
     if (!c.before || !c.after) {
       const removed = !c.after;
-      const Side = removed ? "del" : "ins";
       return (
         <span className={clsx(styles.stackDetail, styles.stackFull)}>
           <span className={styles.stackWide}>
@@ -3795,14 +3660,9 @@ function RampChangeValue({ change: c }: { change: Change }) {
             <Fragment key={p.label}>
               <span className={styles.stackKey}>{p.label}</span>
               <span>
-                <Side
-                  className={clsx(
-                    removed ? styles.del : styles.ins,
-                    styles.side,
-                  )}
-                >
+                <Marked as={removed ? "del" : "ins"}>
                   <RampSide text={p.after} on={p.targeting?.[1]} />
-                </Side>
+                </Marked>
               </span>
             </Fragment>
           ))}
@@ -3841,13 +3701,9 @@ function RampChangeValue({ change: c }: { change: Change }) {
     if (!d.kept.length && !d.added.length && !d.removed.length) {
       return <InlineChange before={c.before} after={c.after} />;
     }
-    return <ListChips before={m.before} after={m.after} />;
+    return <DiffChips field="" {...d} />;
   }
   return sides(c);
-}
-
-function ListChips({ before, after }: { before: string[]; after: string[] }) {
-  return <DiffChips field="" {...listDiff(before, after)} />;
 }
 
 type ListParts = { added: string[]; removed: string[]; kept: string[] };
@@ -3881,9 +3737,7 @@ function DiffChips({
   );
 }
 
-// A list setting's change, in the review and on the conflict screen alike: a
-// Saved Group's items, which can run to thousands, as a table; any other list
-// as chips.
+// Saved Group values can run to thousands, so they page in a table.
 export function ListChange({
   field,
   label,
@@ -3899,11 +3753,9 @@ export function ListChange({
   );
 }
 
-// Each setting on its own labelled line, as a step's are.
 const settingValue = (lines: MonitoringLines | null, label: string) =>
   lines?.settings.find(([l]) => l === label)?.[1];
 
-// Either side may leave out a setting, such as an unset identifier type.
 function settingLabels(
   before: MonitoringLines | null,
   after: MonitoringLines | null,
@@ -3924,12 +3776,9 @@ function MonitoringValue({
   const lines = after ?? before;
   if (!lines) return <>Off</>;
   const toggled = !before !== !after;
-  const Side = after ? "ins" : "del";
   const value = (was: string | undefined, now: string | undefined) =>
     toggled ? (
-      <Side className={clsx(after ? styles.ins : styles.del, styles.side)}>
-        {now ?? was}
-      </Side>
+      <Marked as={after ? "ins" : "del"}>{now ?? was}</Marked>
     ) : was === now ? (
       now
     ) : (
@@ -3943,7 +3792,7 @@ function MonitoringValue({
           {toggled || isEqual(was, now) ? (
             value(was.join(", "), now.length ? now.join(", ") : undefined)
           ) : (
-            <ListChips before={was} after={now} />
+            <DiffChips field="" {...listDiff(was, now)} />
           )}
         </span>
       </>
@@ -3979,7 +3828,6 @@ const NOTICE_ORDER = ["error", "warning", "info"] as const;
 
 const isRampStep = (c: Change) => /^Step |^End$/.test(c.label);
 
-// A ramp change, with its steps and its rule a reveal away.
 function RampCard({
   diff,
   rows,
@@ -3997,7 +3845,6 @@ function RampCard({
   const [dropping, setDropping] = useState(false);
   const [dropError, setDropError] = useState<string | null>(null);
   const [showRule, setShowRule] = useState(false);
-  // An unchanged step offers the nearest changed step's button.
   const [nearStep, setNearStep] = useState<number | null>(null);
   const change = diff.rampChange;
   const ruleId = change?.ruleId;
@@ -4009,7 +3856,7 @@ function RampCard({
   const before = change?.before ?? null;
   const after = change?.after ?? null;
   const detach = change?.kind === "detach";
-  // The schedule loses the rule, unless it didn't control it to begin with.
+  // `rampChange` returns `before` itself when the schedule didn't control the rule.
   const detached = detach && !!before && after !== before;
   const otherRule = (t: RampShape["targets"][number]): ReactNode => {
     const id = <Mono>{t.ruleId ?? t.id}</Mono>;
@@ -4058,7 +3905,6 @@ function RampCard({
       : [];
   const shown = detach ? before : after;
   const stepCount = shown && ruleId ? shown.steps.length : 0;
-  // A new schedule is all change: every step, each one open to comments.
   const created = change?.kind === "create";
   const allSteps = showSteps || created;
   const steps =
@@ -4104,8 +3950,7 @@ function RampCard({
       <RampChangeValue change={c} />
     </Row>
   );
-  // Only a new schedule's settings are changes; an update's are context.
-  // Traffic and Steps are both the steps: one button for the two.
+  // Traffic and Steps share a path, so only the first row gets its button.
   const summaryRow = (l: SummaryRow, i: number, all: SummaryRow[]) => {
     const first =
       change?.kind === "create" && all.findIndex((x) => x.at === l.at) === i;
@@ -4263,9 +4108,9 @@ function RampCard({
               <Flex direction="column" gap="1" align="start">
                 <span className={styles.inline}>
                   {detached ? (
-                    <del className={clsx(styles.del, styles.side)}>
+                    <Marked as="del">
                       {ruleName} · {ruleTitle(rule, ctx.experiments)}
-                    </del>
+                    </Marked>
                   ) : (
                     <>
                       {ruleName} · {ruleTitle(rule, ctx.experiments)}
@@ -4401,7 +4246,6 @@ function RampCard({
   );
 }
 
-// A summary row's name for a changed rule key, as the review's cards call it.
 const SUMMARY_KEY_LABEL: Record<string, string> = {
   coverage: "Coverage",
   value: "Value",
@@ -4418,8 +4262,6 @@ const SUMMARY_KEY_LABEL: Record<string, string> = {
   projects: "Projects",
 };
 
-// A rule key's value as a summary row shows it, resolved as the review's cards
-// show an unset one, or null when it isn't short.
 function summaryValue(key: string, v: unknown): string | null {
   if (key === "condition" && (!v || v === "{}")) return "Everyone";
   if (
@@ -4490,11 +4332,9 @@ function ruleChangeGroup(
 }
 
 const SUMMARY_MAX_HEIGHT = 200;
-// Room kept for the line that counts what's cut.
 const SUMMARY_MORE_LINE = 24;
 const changesIn = (g: SummaryGroup) => Math.max(1, g.rows.length);
 
-// The groups that fit the height, whole, then a count of the rest.
 function SummaryGroups({ groups }: { groups: SummaryGroup[] }) {
   const sig = JSON.stringify(groups);
   const [fit, setFit] = useState<{ sig: string; shown: number } | null>(null);
@@ -4538,7 +4378,7 @@ function SummaryGroups({ groups }: { groups: SummaryGroup[] }) {
       ))}
       {hidden > 0 && (
         <Text as="div" color="text-low">
-          + {hidden} other {hidden === 1 ? "change" : "changes"}
+          + {pluralize(hidden, "other change")}
         </Text>
       )}
     </div>

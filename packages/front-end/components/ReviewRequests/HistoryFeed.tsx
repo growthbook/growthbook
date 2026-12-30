@@ -16,7 +16,6 @@ import Avatar from "@/ui/Avatar";
 import Text from "@/ui/Text";
 import styles from "./ReviewScroll.module.scss";
 
-// What's been done to the revision, newest first, a line each.
 export default function HistoryFeed({
   logs,
   comments,
@@ -25,9 +24,7 @@ export default function HistoryFeed({
 }: {
   logs: RevisionLog[];
   comments: Map<string, ReviewComment>;
-  // Off, only verdicts stay among the comments.
   showComments: boolean;
-  // Brings a comment's thread into view, if it still has one.
   openComment: (id: string) => (() => void) | null;
 }) {
   if (!logs.length) {
@@ -158,7 +155,7 @@ function payload(value: string): string | null {
   try {
     const parsed = JSON.parse(value);
     return parsed && Object.keys(parsed).length ? stringify(parsed) : null;
-  } catch (e) {
+  } catch {
     return value || null;
   }
 }

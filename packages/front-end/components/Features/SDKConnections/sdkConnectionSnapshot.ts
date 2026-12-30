@@ -6,8 +6,7 @@ import {
   SDKConnectionRevisionSnapshot,
 } from "shared/validators";
 
-// Webhooks are required: an empty list reads as "every webhook was added" and
-// flags a false conflict.
+// Without webhooks, every one would read as added and flag a false conflict.
 export function sdkConnectionSnapshot(
   connection: SDKConnectionInterface,
   webhooks: WebhookInterface[],

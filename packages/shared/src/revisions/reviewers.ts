@@ -5,9 +5,7 @@ import type {
 } from "../validators/review-requests";
 import { latestVerdicts } from "../enterprise/reviewCycle";
 
-// `not-reviewed` = still awaiting when the revision was published, merged or
-// discarded; there is nothing left to review. `commented` = unasked, joined in
-// with a comment or reaction but no verdict.
+// `not-reviewed`: still awaiting when the revision closed. `commented`: unasked, no verdict.
 export type ReviewerState =
   | "awaiting"
   | "approved"
@@ -16,12 +14,10 @@ export type ReviewerState =
   | "not-reviewed"
   | "commented";
 
-// `stale` = superseded by a later cycle.
 export type ReviewerVerdict = {
   userId: string;
   decision: "approved" | "changes-requested";
   stale: boolean;
-  // When given; an ask re-requested after this date is open again.
   dateCreated?: Date | null;
 };
 
@@ -53,8 +49,7 @@ export function reviewerRef(r: ReviewerRef): ReviewerRef {
     : { type: "team", teamId: r.teamId };
 }
 
-// Every write of requestedReviewers goes through this, on both engines, so the
-// derived reviewerKeys never drift from the asks.
+// Every write of requestedReviewers goes through this, so reviewerKeys never drift from it.
 export function withReviewerKeys(requestedReviewers: RequestedReviewer[]): {
   requestedReviewers: RequestedReviewer[];
   reviewerKeys: string[];
@@ -67,10 +62,12 @@ export function withReviewerKeys(requestedReviewers: RequestedReviewer[]): {
   };
 }
 
+const isLive = (r: RequestedReviewer) => (r.dateRemoved ?? null) === null;
+
 export function liveReviewers(
   list: RequestedReviewer[] | undefined | null,
 ): RequestedReviewer[] {
-  return (list ?? []).filter((r) => (r.dateRemoved ?? null) === null);
+  return (list ?? []).filter(isLive);
 }
 
 export function verdictsFromFeatureReviews(
@@ -129,8 +126,6 @@ function verdictsFor(
   return verdicts.filter((v) => members.has(v.userId));
 }
 
-// Verdict staleness carries the cycle: a verdict from an earlier cycle of the
-// revision is stale, so asks need no cycle of their own.
 export function reviewerState(
   reviewer: ReviewerRef,
   verdicts: ReviewerVerdict[],
@@ -150,8 +145,6 @@ type AskDates = {
   dateAnswered?: Date | string | null;
 };
 
-// Dismissed or commented on by the one asked since it was made. Asking again
-// opens it again.
 export function askAnswered(ask: AskDates): boolean {
   return (
     (ask.dateAnswered ?? null) !== null &&
@@ -159,8 +152,7 @@ export function askAnswered(ask: AskDates): boolean {
   );
 }
 
-// Asked after a verdict: the user's own, current or stale, or a current one
-// from a member of the team.
+// A team is only re-asked over a current verdict; a user over a stale one too.
 function askedAfterVerdict(
   ask: ReviewerRef & AskDates,
   verdicts: ReviewerVerdict[],
@@ -172,10 +164,7 @@ function askedAfterVerdict(
   );
 }
 
-// Like GitHub: an ask is fulfilled by a current verdict, approve or request
-// changes; a team's by any one current member's. A verdict older than the ask
-// (it was re-requested) no longer answers it, but an answer to that re-ask
-// does. An answered first ask still waits for a verdict.
+// An answered re-ask is fulfilled; an answered first ask still waits for a verdict.
 export function askFulfilled(
   ask: ReviewerRef & AskDates,
   verdicts: ReviewerVerdict[],
@@ -190,9 +179,6 @@ export function askFulfilled(
   );
 }
 
-// Answers every live ask still waiting on this member, by name or, unless
-// `byNameOnly`, through a team they're on. `answered` is empty when nothing
-// was waiting.
 export function answerAsks(
   list: RequestedReviewer[],
   {
@@ -217,7 +203,7 @@ export function answerAsks(
         : !byNameOnly && membersOf(a.teamId).includes(userId);
     if (
       !mine ||
-      (a.dateRemoved ?? null) !== null ||
+      !isLive(a) ||
       askAnswered(a) ||
       askFulfilled(a, verdicts, membersOf)
     ) {
@@ -239,28 +225,24 @@ function previousVerdict(
   const state = reviewerState(ask, verdicts, membersOf);
   if (state === "approved" || state === "changes") return state;
   if (state !== "stale" || ask.type !== "user") return null;
-  // Asked again after their verdict went stale: what they said last.
   const [latest] = verdicts
     .filter((v) => v.userId === ask.userId)
     .sort((a, b) => time(b.dateCreated) - time(a.dateCreated));
   return latest.decision === "approved" ? "approved" : "changes";
 }
 
-export type ReviewerEntry =
+type ReviewerEntry =
   | {
       kind: "user";
       userId: string;
       state: "approved" | "changes" | "stale" | "commented";
-      // The team ask their verdict fulfilled, when they weren't asked directly.
       viaTeamId: string | null;
       ask: RequestedReviewer | null;
     }
   | {
-      // A live ask nobody has fulfilled yet, or re-requested since.
       kind: "ask";
       state: "awaiting" | "not-reviewed";
       ask: RequestedReviewer;
-      // The verdict given before a re-request.
       previousState: PreviousVerdict | null;
     };
 
@@ -275,14 +257,12 @@ export function reviewerEntries({
   verdicts: ReviewerVerdict[];
   membersOf: TeamLookup;
   closed?: boolean;
-  // Who commented or reacted, in order; listed when nothing else lists them.
   participants?: string[];
 }): ReviewerEntry[] {
   const live = liveReviewers(asks);
   const open = (a: RequestedReviewer) => !askFulfilled(a, verdicts, membersOf);
   const current = (userId: string) =>
     verdicts.some((v) => v.userId === userId && !v.stale);
-  // Asked again since their verdict, whether it still stands or went stale.
   const reasked = new Set(
     live.flatMap((a) => {
       if (a.type !== "user" || !open(a)) return [];
@@ -316,7 +296,6 @@ export function reviewerEntries({
     };
   });
   const listed = new Set(reviewed);
-  // A user already listed (even with a stale verdict) isn't listed twice.
   const pending = live
     .filter((a) => open(a) && !(a.type === "user" && listed.has(a.userId)))
     .map(
@@ -355,14 +334,13 @@ function newAsk(ref: ReviewerRef, { requestedByUserId, now }: AskOptions) {
   } as RequestedReviewer;
 }
 
-// Whether an ask is required is never stored; it is judged live from the rules.
+// Whether an ask is required is judged live from the rules, never stored.
 export function expandPolicyReviewers(
   rules: { requiredApproverTeams?: string[] }[],
   {
     existingTeamIds,
     ...opts
   }: AskOptions & {
-    // Teams that still exist; a rule naming a deleted team asks no one.
     existingTeamIds?: string[];
   },
 ): RequestedReviewer[] {
@@ -390,7 +368,6 @@ export function mergeRequestedReviewers({
   manual: ReviewerInput[];
 }): RequestedReviewer[] {
   const out = new Map<string, RequestedReviewer>();
-  // A new request for review opens every answered ask again.
   for (const r of previous ?? []) {
     out.set(
       reviewerKey(r),
@@ -399,7 +376,7 @@ export function mergeRequestedReviewers({
   }
   for (const ask of [...manual.map((m) => newAsk(m, opts)), ...policy]) {
     const prior = out.get(reviewerKey(ask));
-    if (prior && (prior.dateRemoved ?? null) === null) continue;
+    if (prior && isLive(prior)) continue;
     out.set(reviewerKey(ask), ask);
   }
   return [...out.values()];
@@ -429,12 +406,10 @@ export type ReviewersPatch = {
   reRequest?: ReviewerRef[];
 };
 
-export type ReviewersPatchResult =
+type ReviewersPatchResult =
   | { ok: true; list: RequestedReviewer[]; change: ReviewersChange }
   | {
       ok: false;
-      // conflict: in more than one list; policy: required by the approval
-      // rules; not-reviewed: no verdict to ask again about.
       error: "conflict" | "policy" | "not-reviewed";
       reviewer: ReviewerRef;
     };
@@ -447,11 +422,7 @@ export function uniqueReviewerRefs(
   return [...seen.values()];
 }
 
-// `change` lists only what moved: adding someone already asked, removing
-// someone not asked, or re-requesting an ask already open again are dropped.
-// Removal is soft, so history reads "asked, then removed". Re-requesting dates
-// the ask now, so an earlier verdict no longer answers it (it still counts for
-// the publish gate).
+// Removal is soft so history keeps it; a re-requested verdict still counts for the publish gate.
 export function applyReviewersPatch(
   current: RequestedReviewer[],
   patch: ReviewersPatch,
@@ -482,9 +453,7 @@ export function applyReviewersPatch(
   const list = [...current];
   const change: ReviewersChange = { added: [], removed: [], reRequested: [] };
   const live = (ref: ReviewerRef) =>
-    list.findIndex(
-      (r) => sameReviewer(r, ref) && (r.dateRemoved ?? null) === null,
-    );
+    list.findIndex((r) => sameReviewer(r, ref) && isLive(r));
   const ask = (ref: ReviewerRef) => {
     const next = newAsk(ref, opts);
     const removed = list.findIndex((r) => sameReviewer(r, ref));
@@ -517,7 +486,6 @@ export function applyReviewersPatch(
   for (const ref of lists.add) {
     const i = live(ref);
     if (i >= 0) {
-      // Picking someone whose verdict went stale asks them again.
       if (wentStale(ref, i)) {
         askAgain(i);
         change.reRequested.push(ref);
@@ -538,22 +506,19 @@ export function applyReviewersPatch(
     const reviewed = verdictsFor(ref, verdicts, membersOf).some(
       (v) => !v.stale,
     );
-    // Already asked again since their verdict: nothing changes.
     if (i >= 0 && reviewed) continue;
-    // Reviewed without being asked by name (e.g. via a team): ask them now.
+    // Reviewed without being asked by name, e.g. through a team.
     if (i < 0 && reviewed && ref.type === "user") {
       ask(ref);
       change.reRequested.push(ref);
       continue;
     }
-    // Reviewed an earlier version of the draft: ask for a new review.
     if (wentStale(ref, i)) {
       if (i >= 0) askAgain(i);
       else ask(ref);
       change.reRequested.push(ref);
       continue;
     }
-    // Already asked again since their verdict went stale.
     if (ref.type === "user" && staleSince(ref.userId, verdicts) !== null) {
       continue;
     }

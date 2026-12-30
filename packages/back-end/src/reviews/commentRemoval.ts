@@ -17,11 +17,7 @@ type CommentEntry = {
 const parentOf = (entry: CommentEntry) =>
   entry.anchor?.type === "comment" ? entry.anchor.id : null;
 
-// Deleting a comment with replies leaves a scrubbed placeholder so the replies
-// keep their thread. Deleting the last reply under a placeholder removes the
-// placeholder too. Reactions keep nothing alive and go with their comment.
-// A record (a verdict) is marked deleted, never removed: it is also the review's
-// history. An emptied chain stops at one, and the review view hides it.
+// Replies keep their thread through a placeholder; a verdict is history, so never removed.
 export function planCommentRemoval<T extends CommentEntry>(
   entries: T[],
   id: string,
@@ -57,7 +53,6 @@ export function planCommentRemoval<T extends CommentEntry>(
   return { placeholder: false, remove: [...remove] };
 }
 
-// What a deleted verdict card keeps in its log entry: all but what it said.
 export function deletedCommentPayload(
   payload: Record<string, unknown>,
 ): string {
@@ -70,8 +65,8 @@ type RevisionThread = Pick<Revision, "reviews" | "activityLog">;
 
 const isVerdict = (r: Pick<Review, "decision">) => r.decision !== "comment";
 
-// Before retractions recorded the verdict's id, its card went by this one.
-export const legacyRetractedVerdictId = (activityId: string) =>
+// Older retractions didn't record the verdict's id.
+const legacyRetractedVerdictId = (activityId: string) =>
   `${activityId}-verdict`;
 
 export function retractedVerdictEntry(
@@ -91,7 +86,7 @@ export function retractedVerdictEntry(
   return null;
 }
 
-// A retracted or stale verdict is marked deleted, not removed: it still folds into the standing verdicts.
+// Marked deleted, not removed: it still folds into the standing verdicts.
 export function deleteRevisionThreadEntry(
   thread: RevisionThread,
   id: string,
@@ -112,7 +107,6 @@ export function deleteRevisionThreadEntry(
         .filter((r) => !plan.remove.includes(r.id))
         .map((r): Review => {
           if (r.id !== id) return r;
-          // Its text goes; who decided what stays, so it folds as before.
           if (isVerdict(r)) {
             return {
               id: r.id,
@@ -160,14 +154,10 @@ export function deleteRevisionThreadEntry(
   };
 }
 
-// A verdict entry's card was deleted; the entry stays as the review's history.
 export const isCommentDeletedLogEntry = (entry: { value: string }) =>
   logPayload(entry.value).commentDeleted === true;
 
-// Whether a Feature Flag verdict entry is the one its reviewer's verdict rests
-// on. `active` is the revision's verdicts as stored (or replayed from the log
-// for revisions predating that), which a retraction or an edit's reset updates
-// without the log saying so.
+// `active` is needed because a retraction or an edit's reset isn't always logged.
 export function featureVerdictStands(
   entry: Pick<FeatureRevisionLogInterface, "id" | "user">,
   thread: Pick<

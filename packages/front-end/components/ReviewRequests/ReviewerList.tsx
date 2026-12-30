@@ -56,7 +56,6 @@ type Candidate = {
 
 const INVITE = "Invite reviewers";
 
-// Teams listed before "Show more".
 const TEAM_LIMIT = 3;
 
 function candidateRef(c: Candidate): ReviewerRef {
@@ -80,8 +79,7 @@ export function PersonAvatar({
   );
 }
 
-// Not components/Reviews/ReviewPeople's PersonRow, which takes an EventUser for
-// the older Review & Publish tab.
+// ReviewPeople's PersonRow needs an EventUser; a review has only names.
 export function ReviewerRow({
   name,
   team,
@@ -94,7 +92,6 @@ export function ReviewerRow({
   name: string;
   team?: boolean;
   hint?: string;
-  // A team's members, listed below it.
   expanded?: boolean;
   onToggle?: () => void;
   className?: string;
@@ -138,10 +135,6 @@ export function ReviewerRow({
   );
 }
 
-// The verdict as the timeline and Reviewers widget draw it: solid for one that
-// stands, soft with an hourglass once stale, a dashed ring when it can't count
-// toward approval, a spinner while it's awaited, and a bubble for a comment
-// without one.
 function ReviewerGlyph({ r }: { r: ReviewViewReviewer }) {
   if (r.state === "approved" || r.state === "changes") {
     return (
@@ -184,8 +177,6 @@ function ReviewerGlyph({ r }: { r: ReviewViewReviewer }) {
   );
 }
 
-// Picks a person or team to ask for a review of this revision.
-// Stays open for more picks; each is asked as it's picked.
 export function AskReviewers({
   view,
   mutate,
@@ -197,9 +188,7 @@ export function AskReviewers({
   view: ReviewRequestView;
   mutate: () => Promise<unknown>;
   trigger: ReactNode;
-  // What opening it did, above the picker.
   status?: ReactNode;
-  // On a phone: a sheet over the page, closed with Done.
   sheet?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {
@@ -210,7 +199,6 @@ export function AskReviewers({
   const [open, setOpen] = useState(false);
   const [allTeams, setAllTeams] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // A pick the server refused as unable to approve, waiting on "Ask anyway".
   const [nonApprover, setNonApprover] = useState<{
     ref: ReviewerRef;
     names: string[];
@@ -224,7 +212,6 @@ export function AskReviewers({
       )
       .map((r) => reviewerKey(r)),
   );
-  // The author's teams and the project's come first.
   const relevance = (t: NonNullable<typeof teams>[number]) =>
     Number(!!t.members?.some((m) => m.id === view.author?.id)) +
     Number(
@@ -355,7 +342,6 @@ export function AskReviewers({
           onChange={(e) => setQuery(e.target.value)}
         />
       </Box>
-      {/* Its scrollbar runs down the popover's own edge. */}
       <ScrollArea
         className={clsx(
           sheet ? styles.sheetScroll : styles.pickerScroll,
@@ -500,7 +486,6 @@ export default function ReviewerList({
       if (!next.delete(id)) next.add(id);
       return next;
     });
-  // A draft has no review round to ask again for.
   const canReRequest = editable && view.status !== "draft";
 
   const patchReviewers = (patch: ReviewersPatch) =>
@@ -515,7 +500,6 @@ export default function ReviewerList({
       await mutate();
     });
 
-  // A row like a reviewer's, last in the list.
   const add = editable ? (
     <AskReviewers
       view={view}
@@ -550,8 +534,7 @@ export default function ReviewerList({
     </Button>
   ) : null;
 
-  // Asking someone again is between them and the asker: their verdict still
-  // counts, so the row shows it as before, and only the asker sees the ask.
+  // Asked again, their verdict still counts, and only the asker sees the ask.
   const standing = (r: ReviewViewReviewer): "approved" | "changes" | null => {
     if (r.kind !== "ask" || r.type !== "user") return null;
     const v = view.verdicts.find((v) => v.userId === r.userId && !v.stale);
@@ -649,7 +632,6 @@ export default function ReviewerList({
                     expanded={expanded}
                     onToggle={teamId ? () => toggleTeam(teamId) : undefined}
                     hint={
-                      // Whoever asked again sees that they're waiting.
                       standing(r) && r.askedById === userId
                         ? "Asked again"
                         : r.requiredByPolicy
@@ -669,7 +651,6 @@ export default function ReviewerList({
                         </Text>
                       ) : (
                         members.map((m) => {
-                          // As they stand in this review, if they're in it.
                           const own = view.reviewers.find(
                             (x) => x.type === "user" && x.userId === m.id,
                           );

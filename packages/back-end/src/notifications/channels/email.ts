@@ -11,11 +11,10 @@ import {
   headline,
 } from "back-end/src/notifications/definitions/reviews.shared";
 
-export type EmailState =
+type EmailState =
   | { state: "ready"; address: string }
   | { state: "not-configured" | "unverified" };
 
-// A failed lookup throws.
 export async function emailStateForUser(userId: string): Promise<EmailState> {
   if (!isEmailEnabled()) return { state: "not-configured" };
   const user = await getUserById(userId);
@@ -24,7 +23,6 @@ export async function emailStateForUser(userId: string): Promise<EmailState> {
     : { state: "unverified" };
 }
 
-// One message per row. Digests would be a scheduler over queued sends.
 export const emailChannel: Channel = {
   id: "email",
   isAvailable: async (ctx, userId) =>

@@ -1,8 +1,8 @@
 import { createPatch } from "diff";
 
-export type DiffTextSection = { title: string; a: string; b: string };
+type DiffTextSection = { title: string; a: string; b: string };
 
-// The unchanged lines the on-screen diffs keep around each change.
+// As many as the on-screen diffs keep.
 const CONTEXT_LINES = 3;
 const DIFF_TIMEOUT_MS = 2000;
 
@@ -35,7 +35,6 @@ function sectionPatch(
   return header + body.trimEnd();
 }
 
-// The sections of a JSON diff as one unified patch, titled as on screen.
 export function diffText({
   entityName,
   entityNoun,

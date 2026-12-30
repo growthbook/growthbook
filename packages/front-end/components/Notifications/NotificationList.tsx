@@ -75,7 +75,6 @@ function writeState({ search, view, sort }: ListState): string {
   return params.size ? `${NOTIFICATIONS_PATH}?${params}` : NOTIFICATIONS_PATH;
 }
 
-// The list's search, view and order, kept in the URL so Back returns to them.
 function useListState() {
   const router = useRouter();
   const [state, setState] = useState(() => readState(router.asPath));
@@ -152,7 +151,6 @@ function ByDate({
         </EmptyList>
       ) : (
         <div className={styles.table}>
-          {/* A phone has no columns: its sort is with the filters. */}
           {!phone && (
             <div className={styles.head}>
               <span>Notification</span>

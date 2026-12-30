@@ -18,7 +18,6 @@ export default function FieldTypeLabel({
   inline = false,
 }: {
   field: SchemaField | null;
-  // In running text, rather than a table row's height.
   inline?: boolean;
 }) {
   const schemaPreview = fieldSchemaPreview(field);

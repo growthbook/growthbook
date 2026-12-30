@@ -9,9 +9,8 @@ import {
 } from "shared/validators";
 import type { EventInterface } from "shared/types/events/event";
 import {
-  REVIEW_EVENT_VERBS,
+  isReviewEventVerb,
   REVIEW_RESOURCES,
-  type ReviewEventVerb,
 } from "back-end/src/notifications/define";
 import type { RevisionEvent } from "back-end/src/notifications/types";
 
@@ -19,15 +18,11 @@ type Resource = (typeof REVIEW_RESOURCES)[number];
 
 const isResource = (r: string): r is Resource =>
   (REVIEW_RESOURCES as readonly string[]).includes(r);
-const isVerb = (v: string): v is ReviewEventVerb =>
-  (REVIEW_EVENT_VERBS as readonly string[]).includes(v);
 
 const keyed = z.object({ id: z.string() }).passthrough();
 const refs = z.array(reviewerRefSchema).optional();
 
-// Only the fields notifications read. The rest of the payload is not checked:
-// a stored event loses empty objects (mongoose minimize), so the full schema
-// can fail on an event that is fine to notify about.
+// A stored event loses empty objects (mongoose minimize), so the full schema can fail on it.
 const reviewFields = z
   .object({
     id: z.string().optional(),
@@ -91,7 +86,7 @@ export function toRevisionEvent(event: EventInterface): RevisionEvent | null {
   const name = event.data.event;
   const [resource, middle, verb, ...rest] = name.split(".");
   if (rest.length || middle !== "revision") return null;
-  if (!isResource(resource) || !isVerb(verb)) return null;
+  if (!isResource(resource) || !isReviewEventVerb(verb)) return null;
   const parsed = reviewFields.safeParse(event.data.data?.object);
   if (!parsed.success) return null;
   const d = parsed.data;

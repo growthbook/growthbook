@@ -15,7 +15,6 @@ const ExperimentSearchFilters: FC<
     allowDrafts?: boolean;
     showStatusFilter?: boolean;
     includeTempRollouts?: boolean;
-    // More filters, before these.
     children?: ReactNode;
   }
 > = ({

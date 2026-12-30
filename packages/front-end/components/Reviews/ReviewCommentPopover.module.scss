@@ -1,5 +1,3 @@
-// The verdict's icon in the form's title. Outlined: a filled circle reads as
-// a verdict already given.
 .verdict {
   display: flex;
   align-items: center;
@@ -13,7 +11,6 @@
   color: var(--accent-11);
 }
 
-// Round already.
 .comment {
   flex-shrink: 0;
   font-size: 18px;
@@ -26,7 +23,6 @@
   flex: 1 0 auto;
 }
 
-// Takes the room left; with little of it, the sheet scrolls.
 .tallEditor {
   flex: 1 1 0;
   min-height: 96px;

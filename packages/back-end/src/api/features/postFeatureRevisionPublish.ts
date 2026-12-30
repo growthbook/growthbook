@@ -361,7 +361,9 @@ export async function publishFeatureRevision(
     feature,
     revision: finalRevision,
     bypassedGates: bypassed.length ? bypassed : undefined,
-    experimentStarts,
+    experimentStarts: Object.values(experimentStarts).some((l) => l.length)
+      ? experimentStarts
+      : undefined,
   };
 }
 
@@ -373,10 +375,6 @@ export const postFeatureRevisionPublish = createApiRequestHandler(
   return {
     revision: toApiRevision(revision, req.context, feature),
     ...(bypassedGates?.length ? { bypassedGates } : {}),
-    ...(experimentStarts.started.length +
-    experimentStarts.scheduled.length +
-    experimentStarts.skipped.length
-      ? { experimentStarts }
-      : {}),
+    ...(experimentStarts ? { experimentStarts } : {}),
   };
 });

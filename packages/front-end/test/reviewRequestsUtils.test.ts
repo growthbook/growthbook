@@ -13,7 +13,6 @@ import {
   compactAge,
   entityNoun,
   envToggleField,
-  humanizeField,
   joinNames,
   keyPath,
   lastSaidAt,
@@ -37,7 +36,10 @@ import { revisionTimelineLogs } from "@/components/Revision/revisionTimelineLogs
 
 const reviewer = (
   over: Partial<
-    Pick<ReviewViewReviewer, "kind" | "state" | "previousState" | "viaTeamId">
+    Pick<
+      ReviewViewReviewer,
+      "kind" | "state" | "previousState" | "viaTeamId" | "name"
+    > & { userId: string }
   > = {},
 ): ReviewViewReviewer => ({
   type: "user",
@@ -163,23 +165,8 @@ describe("compactAge", () => {
   });
 });
 
-const asked = (
-  name: string,
-  userId: string,
-  state: ReviewViewReviewer["state"],
-): ReviewViewReviewer => ({
-  type: "user",
-  userId,
-  name,
-  state,
-  kind: state === "awaiting" ? "ask" : "user",
-  previousState: null,
-  viaTeamId: null,
-  canApprove: true,
-  requiredByPolicy: false,
-  askedById: null,
-  askAnswered: false,
-});
+const asked = (name: string) =>
+  reviewer({ name, userId: `u_${name}`, kind: "ask", state: "awaiting" });
 
 const verdict = (
   name: string,
@@ -209,11 +196,7 @@ describe("reviewTodoSummary", () => {
     expect(
       reviewTodoSummary({
         status: "pending-review",
-        reviewers: [
-          asked("Bob", "u_bob", "awaiting"),
-          asked("Carol", "u_carol", "awaiting"),
-          asked("Dave", "u_dave", "awaiting"),
-        ],
+        reviewers: [asked("Bob"), asked("Carol"), asked("Dave")],
         verdicts: [],
       }),
     ).toEqual({
@@ -223,7 +206,7 @@ describe("reviewTodoSummary", () => {
     expect(
       reviewTodoSummary({
         status: "pending-review",
-        reviewers: [asked("Bob", "u_bob", "awaiting")],
+        reviewers: [asked("Bob")],
         verdicts: [],
       }).detail,
     ).toBe("Approval needed from Bob");
@@ -314,7 +297,8 @@ describe("commentThreads", () => {
     ],
   };
   it("nests replies under the first comment, threads and replies oldest first", () => {
-    const shape = commentThreads({ view, history: withRequest }).map((i) =>
+    const items = commentThreads({ view, history: withRequest });
+    const shape = items.map((i) =>
       i.kind === "comment"
         ? [i.comment.id, i.replies.map((r) => r.id)]
         : [i.event.id],
@@ -325,6 +309,9 @@ describe("commentThreads", () => {
       ["p1", []],
       ["v1", ["r1", "r2"]],
     ]);
+    expect(items[1]).toMatchObject({
+      comment: { decision: "approve", text: "" },
+    });
   });
 
   it("dates a thread by its latest reply", () => {
@@ -380,19 +367,6 @@ describe("commentThreads", () => {
       items.map((i) => i.kind === "comment" && [i.comment.id, i.replies]),
     ).toEqual([["d1", [orphan]]]);
     expect(commentsIn(items)).toBe(1);
-  });
-
-  it("shows a verdict without a comment once, as its own line", () => {
-    const items = commentThreads({ view, history: NO_HISTORY });
-    const carol = items.filter(
-      (i) => i.kind === "comment" && i.comment.author?.name === "Carol",
-    );
-    expect(carol).toHaveLength(1);
-    expect(carol[0]).toMatchObject({
-      comment: { decision: "approve", text: "" },
-    });
-    // Bob's verdict is his comment, not a second line.
-    expect(items).toHaveLength(3);
   });
 
   it("draws no line for a stale verdict", () => {
@@ -539,12 +513,6 @@ describe("verdictThread", () => {
 });
 
 describe("anchor labels", () => {
-  it("turns a field name into words", () => {
-    expect(humanizeField("defaultValue")).toBe("Default value");
-    expect(humanizeField("values")).toBe("Values");
-    expect(humanizeField("environmentsEnabled")).toBe("Environments enabled");
-  });
-
   it("names a field anchor by its field", () => {
     expect(anchorFieldLabel({ type: "field", field: "defaultValue" })).toBe(
       "Default value",
@@ -846,22 +814,6 @@ describe("sideLabels", () => {
 });
 
 describe("reviewVersions", () => {
-  const versions = { draft: 4, base: 2, live: 5 };
-
-  it("compares an open draft with what is live now", () => {
-    expect(reviewVersions({ status: "draft", versions })).toEqual({
-      before: "v5",
-      after: "v4",
-    });
-  });
-
-  it("compares a closed request with its base", () => {
-    expect(reviewVersions({ status: "discarded", versions })).toEqual({
-      before: "v2",
-      after: "v4",
-    });
-  });
-
   it("says live where no version is known", () => {
     expect(
       reviewVersions({

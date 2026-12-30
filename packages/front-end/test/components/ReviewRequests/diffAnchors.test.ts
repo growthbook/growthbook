@@ -191,7 +191,6 @@ describe("lineSpots", () => {
       [5, "rule-field:variations/0"],
       [6, "rule-field:variations/0/value"],
     ]);
-    // Only on the before side: a setting the draft removes.
     expect(entries(spots.L)).toEqual([[4, "rule-field:value"]]);
   });
 

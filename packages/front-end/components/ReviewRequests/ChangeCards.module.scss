@@ -7,8 +7,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   padding-bottom: var(--review-dock-room);
 }
 
-// Spans its page; the bar rests at the bottom, or sticks to the window's
-// bottom while the page runs past it.
 .dockSlot {
   position: absolute;
   inset: 0;
@@ -38,7 +36,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   animation: fadeUp 0.25s $ease;
 }
 
-// At the header's end, after the stamp when there is one.
 .changeOf {
   margin-left: auto;
   flex-shrink: 0;
@@ -56,7 +53,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 .card {
-  // Values show tall before they scroll: a schema or a whole value, not a peek.
   --value-max-height: 500px;
   background: var(--color-panel-solid);
   border: 1px solid var(--gray-a5);
@@ -87,7 +83,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 }
 
-// The whole head opens a context rule's settings.
 .unchangedToggle {
   all: unset;
   box-sizing: border-box;
@@ -142,7 +137,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 }
 
-// The header's icons are gray; a comment icon keeps its own color.
 .ch .bub svg {
   color: inherit;
 }
@@ -186,7 +180,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   font-variant-numeric: tabular-nums;
 }
 
-// Said beside a tag, at its size.
 .tagNote {
   font-size: 11px;
   line-height: 18px;
@@ -203,7 +196,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   color: var(--red-11);
 }
 
-// The labels' column narrows with the review, rather than at a step.
 .fld,
 .envRow,
 .baRow {
@@ -226,7 +218,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 }
 
-// Rows that read as one setting: one divider above them all.
 .rowGroup {
   border-top: 1px solid var(--gray-a3);
 
@@ -243,8 +234,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 }
 
-// A setting inside a served value, under it, its value indented under its
-// name.
 .valueKey {
   display: flex;
   flex-direction: column;
@@ -264,8 +253,7 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   font-size: var(--font-size-1);
   color: var(--gray-11);
 
-  // A label set in smaller type, such as a variation's, still takes the
-  // value's line so the two stay level.
+  // A label in smaller type still takes the value's line height.
   :global(.rt-Text) {
     line-height: var(--line-height-2);
   }
@@ -280,9 +268,7 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   align-self: center;
 }
 
-// On a tall row, at its first line: centered on it, not on the row.
-// Its button overhangs the line equally above and below, so a one-line row
-// is as tall as its text.
+// The button overhangs its line equally, so a one-line row stays as tall as its text.
 .fld > .aside {
   display: flex;
   align-self: start;
@@ -331,7 +317,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   gap: 4px;
 }
 
-// A long value read whole, the link to fold it under it.
 .valOpen {
   display: flex;
   flex-direction: column;
@@ -365,13 +350,11 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   font-size: 12px;
 }
 
-// An old or new value standing on its own, not within text.
 .side {
   padding: 0 4px;
 }
 
-// The change's own red or green already frames the value; off the baseline,
-// it stays one line tall.
+// Off the baseline, it stays one line tall.
 .side .val {
   padding: 0;
   background: none;
@@ -429,27 +412,23 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
     border-top: none;
   }
 
-  // One setting of several, which its row already divides.
   :is(.stackDetail, .stackRemoved) > & {
     padding: 0 0 var(--space-2);
     border-top: none;
   }
 
-  // Level with the first line inside the live box.
   > .aside {
     align-self: start;
     padding-top: var(--space-2);
   }
 }
 
-// Under a field of a value: the field's own row frames it.
 .valueKey > .baWrap {
   grid-template-columns: minmax(0, 1fr);
   padding: 0;
   border-top: none;
 }
 
-// Named in the same column as the field rows around it.
 .baRow {
   grid-template-columns: var(--label-width) minmax(0, 1fr) auto;
   column-gap: var(--label-gap);
@@ -459,7 +438,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 }
 
-// Live above draft at any width, so long values keep their room.
 .ba {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -474,13 +452,9 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   background: var(--gray-a2);
   font-size: var(--font-size-2);
   overflow-wrap: anywhere;
-  // A value cut short only hints at its edge.
   --scroll-fade: var(--space-4);
 }
 
-// A comparison reads as a diff: outlined in red for what goes and green for
-// what comes. Where the values mark the lines that changed, only those lines
-// are shaded.
 .boxBefore {
   border-color: var(--red-a6);
   background: var(--color-panel-solid);
@@ -514,7 +488,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   line-height: inherit;
 }
 
-// A line marked as added or removed, outside a before/after box.
 .markedLine {
   display: grid;
   grid-template-columns: 1ch minmax(0, 1fr);
@@ -534,12 +507,10 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   min-width: 0;
 }
 
-// A box that scrolls is itself the clip edge: the code inside carries the
-// padding, so it scrolls to the border and changed lines shade edge to edge.
+// The scrolling code carries the padding, so changed lines shade edge to edge.
 .box:has(:global(.rt-ScrollAreaRoot)) {
   --box-pad: var(--space-2);
   --box-pad-left: calc(2 * var(--space-2) + 1ch);
-  // The code's own padding keeps it clear of the scrollbar.
   --scroll-gutter: 0px;
   position: relative;
   display: block;
@@ -553,7 +524,7 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
     z-index: 1;
   }
 
-  // Over the code's own p-0, which leaves its padding to whoever frames it.
+  // Beats the code's own p-0.
   :global(pre) {
     padding: var(--box-pad) var(--box-pad) var(--box-pad) var(--box-pad-left) !important;
   }
@@ -620,12 +591,10 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   color: var(--gray-12);
 }
 
-// Room between one field and the next.
 .fieldPair {
   margin-bottom: var(--space-2);
 }
 
-// A field the value sets, as a heading over its value.
 .fieldName {
   font-family: var(--code-font-family);
   font-size: 12px;
@@ -633,13 +602,11 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   color: var(--gray-12);
 }
 
-// Under the value it expands.
 .gapInField {
   margin: var(--space-1) 0 var(--space-3);
   padding: 0;
 }
 
-// Holds a comment's place, where a row has none.
 .asideSpace {
   display: block;
   width: calc(28px - var(--space-2));
@@ -659,7 +626,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 }
 
-// Compared: a stretch of the stack as live has it, then as the draft will.
 .orderStack {
   padding: var(--space-2) var(--space-3) var(--space-3);
   border-top: 1px solid var(--gray-a4);
@@ -688,7 +654,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 }
 
-// The rules that moved, in the diff's colors: as live has them, as the draft will.
 .stackBefore {
   border-color: var(--red-a5);
   background: var(--red-a2);
@@ -724,8 +689,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   color: var(--gray-10);
 }
 
-// Parts of one setting, each on its own line, divided within the value.
-// Every part's settings share one column of names, so their values line up.
 .subRows {
   display: grid;
   grid-template-columns: 56px auto minmax(0, 1fr) auto;
@@ -760,7 +723,7 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 }
 
-// Copied out on its own, e.g. above a comment: a row, inset as one.
+// Copied out on its own, e.g. above a comment.
 .subRow:not(.subRows > *) {
   grid-template-columns: 56px auto minmax(0, 1fr);
   column-gap: var(--space-2);
@@ -782,7 +745,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   color: var(--gray-11);
 }
 
-// At its first line and the card's edge, as a row's button is.
 .subAside {
   grid-column: 4;
   display: flex;
@@ -792,7 +754,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   margin-right: calc(-1 * var(--label-gap));
 }
 
-// Its values at the row's size, their names at the label's.
 .stackFull {
   font-size: inherit;
   align-items: baseline;
@@ -805,7 +766,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 .bub {
   all: unset;
   box-sizing: border-box;
-  // Partway into the row's padding, toward the card's edge.
   margin-right: calc(-1 * var(--space-2));
   display: inline-flex;
   align-items: center;
@@ -839,14 +799,12 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 }
 
-// Sized as the icon is, then scaled to sit inside it.
 .bubPlus {
   position: absolute;
   inset: 0;
   transform: scale(0.45);
 }
 
-// How many, as a status at the bubble's top right.
 .bubCount {
   position: absolute;
   top: -4px;
@@ -868,8 +826,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   font-variant-numeric: tabular-nums;
 }
 
-// A line's own comments stand out, lightly filled, from a way to start one.
-// The fill is solid while one is pointed at or being worked in.
 .bubShown,
 .bubOn {
   opacity: 1;
@@ -895,8 +851,7 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   color: var(--violet-11);
 }
 
-// On a raw diff's line, at the diff box's right edge (see ExpandableDiff's
-// lineCell), centred on the line.
+// Positioned against ExpandableDiff's box (see its lineCell).
 .lineSpot {
   position: absolute;
   right: var(--space-1);
@@ -907,7 +862,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 }
 
-// Inside the line, past the box's padding, and the line's own height.
 :global(td.gb-diff-line-cell) .lineSpot {
   right: calc(var(--space-3) + var(--space-1));
 }
@@ -929,7 +883,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 }
 
-// Shown once there are comments, or while pointing at its own row.
 // Not on touch, where a row stays hovered after a tap.
 $line-hovered: ".fld:hover .bub:not(.subRows .bub), .subRow:hover .bub, .envRow:hover .bub, .baWrap:hover .bub";
 
@@ -949,9 +902,7 @@ $line-hovered: ".fld:hover .bub:not(.subRows .bub), .subRow:hover .bub, .envRow:
   }
 }
 
-// Touch screens have no hover, so a way to start one shows, faded, on the
-// change you're on. A raw diff's line takes a tap anywhere, so it never needs
-// one.
+// No hover on touch: buttons show on the current change. Raw diff lines take a tap.
 @media (hover: none) {
   .bub:not(.bubShown, .bubOn) {
     color: var(--gray-9);
@@ -973,8 +924,6 @@ $line-hovered: ".fld:hover .bub:not(.subRows .bub), .subRow:hover .bub, .envRow:
   }
 }
 
-// Where the review's column is narrow, what a value holds (its settings,
-// overrides, the value in full) takes the width under its label too.
 @container review (max-width: 600px) {
   .fldUnlabeled {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -1025,7 +974,6 @@ $line-hovered: ".fld:hover .bub:not(.subRows .bub), .subRow:hover .bub, .envRow:
   padding-left: var(--space-3);
 }
 
-// A long list reads as lines, not as a table of records.
 .listTable {
   --table-cell-padding: var(--space-1) var(--space-3);
   --table-cell-min-height: 28px;

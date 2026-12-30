@@ -4,9 +4,6 @@ import { logger } from "back-end/src/util/logger";
 // Low-cardinality attributes only: never an org, user or row id.
 type EventOutcome = "handled" | "skipped_flag_off" | "invalid";
 type RowOutcome = "created" | "folded";
-// skipped_settled: the ask was closed, answered or withdrawn while the send
-// waited. skipped_unwanted: the recipient's or the org's choices, or their
-// membership, no longer want it.
 export type SendOutcome =
   | "sent"
   | "failed"
@@ -41,7 +38,6 @@ export function countSend(type: string, channel: string, outcome: SendOutcome) {
   count("notifications.sends", { type, channel, outcome });
 }
 
-// Op indexes a bulk upsert inserted, when the driver result says so.
 export function upsertedIndexes(result: unknown): Set<number> | null {
   if (!result || typeof result !== "object") return null;
   const ids = (result as { upsertedIds?: unknown }).upsertedIds;

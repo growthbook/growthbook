@@ -80,7 +80,6 @@ export default function SlackNotificationsInstallPage() {
               <Link href={SECTION_HREF}>Back to Slack settings</Link>
             </>
           ) : code && !state ? (
-            // Started from Slack: confirm which organization gets the install.
             <>
               {!canManage && (
                 <Callout status="warning">

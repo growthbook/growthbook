@@ -663,9 +663,7 @@ export type ApiRevisionRampUpdateAction = z.infer<
 export type RevisionRampDetachAction = z.infer<typeof revisionRampDetachAction>;
 export type RevisionRampAction = z.infer<typeof revisionRampAction>;
 
-// Experiments the draft starts when it publishes. Chosen by whoever edits the
-// draft, changeable after approval; a publish skips any that no longer apply.
-export const revisionExperimentStartAction = z
+const revisionExperimentStartAction = z
   .object({
     mode: z.literal("start"),
     experimentId: z.string(),

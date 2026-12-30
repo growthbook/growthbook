@@ -1,4 +1,3 @@
-// The revision's title: Heading xl, lg on a phone.
 .titleRow {
   display: flex;
   align-items: flex-start;
@@ -10,7 +9,6 @@
   }
 }
 
-// Centred on the title's first line.
 .titleBadge {
   flex-shrink: 0;
   display: flex;
@@ -34,9 +32,6 @@
   }
 }
 
-// The state badge's actions half: the badge's own colours, its right end
-// rounded as the badge is.
-// The whole badge opens the revision's actions.
 .stateTrigger {
   all: unset;
   display: inline-flex;
@@ -53,7 +48,6 @@
   }
 }
 
-// Beside the title, centred on its last line, then down and right a touch.
 .pencil {
   display: inline-flex;
   align-items: center;
@@ -66,7 +60,6 @@
   margin-left: var(--space-1);
 }
 
-// Its text where the title's was, as wide as its text up to the row.
 .titleField {
   --title-field-inset: 2px;
   --title-field-padding: 6px;
@@ -118,7 +111,6 @@ div.prose :is(p, ul, ol) {
   margin-bottom: var(--space-2);
 }
 
-// The change cards' "Resolved value" divider, just under the lines it opens.
 .more {
   margin-top: var(--space-2);
   padding: 0;

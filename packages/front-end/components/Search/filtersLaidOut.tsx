@@ -10,7 +10,6 @@ import Collapse, { CollapseTrigger } from "@/ui/Collapse";
 import Text from "@/ui/Text";
 import styles from "./CollapsibleFilters.module.scss";
 
-// Whether filter menus are sections of a sheet, instead of dropdowns.
 export const FiltersLaidOut = createContext(false);
 
 // As long as Collapse takes to open.

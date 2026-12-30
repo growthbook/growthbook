@@ -1,11 +1,9 @@
 .table,
 .list {
   --date-width: 52px;
-  // The icon's own width, so it ends where the section's links do.
   --action-width: 16px;
 }
 
-// Its last two columns are the rows' own.
 .head {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--date-width) var(--action-width);
@@ -29,7 +27,6 @@
   border-top: 1px solid var(--gray-a5);
 }
 
-// Under a list: the whole row is its one link.
 .footRow {
   position: relative;
   display: flex;
@@ -69,8 +66,6 @@
     background: var(--violet-a2);
   }
 
-  // A phone's whole row opens on tap, so it drops the opening label, and the
-  // age follows the details.
   @container (max-width: 560px) {
     grid-template:
       "icon sentence action"
@@ -132,7 +127,6 @@
   white-space: nowrap;
 }
 
-// One line on a phone; two cells of the row otherwise.
 .facts {
   display: contents;
 
@@ -163,7 +157,6 @@
     gap: var(--space-4);
     min-width: auto;
     min-height: 24px;
-    // Room between what ends the line and the date.
     padding-right: var(--space-3);
   }
 }
@@ -174,7 +167,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 
-  // Takes only the room the badges leave, so they never run into the date.
   @container (min-width: 860px) {
     flex-basis: 0;
     width: 0;
@@ -187,7 +179,6 @@
   }
 }
 
-// At the line's end, so the badges line up down the list.
 .badge {
   display: flex;
   flex-shrink: 0;
@@ -219,7 +210,6 @@
   }
 }
 
-// Above the row's link.
 .when,
 .action {
   position: relative;

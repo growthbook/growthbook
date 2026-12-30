@@ -85,19 +85,16 @@ const RULE_TYPE_LABEL: Record<FeatureRule["type"], string> = {
   "safe-rollout": "Safe rollout",
 };
 
-function ruleDescription(
-  changes: ReviewRequestView["changes"],
-  ruleId: string,
-): string | null {
-  const change = changes.rules.find((r) => r.ruleId === ruleId);
-  const rule: unknown = change?.after ?? change?.before;
-  if (!rule || typeof rule !== "object" || !("description" in rule)) {
-    return null;
+function ruleTitle(rule: unknown): string {
+  if (!rule || typeof rule !== "object") return "Rule";
+  if ("description" in rule && typeof rule.description === "string") {
+    const description = rule.description.trim();
+    if (description) return description;
   }
-  const { description } = rule;
-  return typeof description === "string" && description.trim()
-    ? description.trim()
-    : null;
+  const type = "type" in rule ? rule.type : null;
+  return (
+    Object.entries(RULE_TYPE_LABEL).find(([k]) => k === type)?.[1] ?? "Rule"
+  );
 }
 
 export function anchorLabel(
@@ -111,29 +108,18 @@ export function anchorLabel(
   }
   // A rule's environment is where it was opened, not what it's about.
   if (c.anchorMissing) return "Removed rule";
-  let title = ruleDescription(changes, anchor.ruleId);
-  if (!title) {
-    const change = changes.rules.find((r) => r.ruleId === anchor.ruleId);
-    const rule: unknown = change?.after ?? change?.before;
-    const type =
-      rule && typeof rule === "object" && "type" in rule ? rule.type : null;
-    title =
-      Object.entries(RULE_TYPE_LABEL).find(([k]) => k === type)?.[1] ?? "Rule";
-  }
+  const change = changes.rules.find((r) => r.ruleId === anchor.ruleId);
+  const title = ruleTitle(change?.after ?? change?.before);
   return anchor.field ? `${title} · ${ruleFieldLabel(anchor.field)}` : title;
 }
 
 export type OwnComments = {
-  // Yours to edit or delete.
   isMine: (c: ReviewComment) => boolean;
   onEdit: (id: string, text: string) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
-  // Your own open change requests: marking one resolved.
   canResolve: (c: ReviewComment) => boolean;
   onResolve: (id: string) => Promise<void>;
-  // Your own verdict that may still count, before its thread says otherwise.
   stands: (c: ReviewComment) => boolean;
-  // Taking back a verdict that still stands.
   canRetract: boolean;
   onRetract: () => Promise<void>;
 };
@@ -146,10 +132,10 @@ function CommentEntry({
   superseded = false,
   own,
   reactions = [],
-  reacting = null,
+  reacting,
   aside = null,
-  footer = null,
-  about = null,
+  footer,
+  about,
   editing,
   onEditing,
 }: {
@@ -160,12 +146,10 @@ function CommentEntry({
   superseded?: boolean;
   own: OwnComments;
   reactions?: ReviewComment[];
-  reacting?: Reacting | null;
+  reacting: Reacting | null;
   aside?: ReactNode;
-  // Shares the reactions' row, at its end.
-  footer?: ReactNode;
-  // Beside its editor on a phone, which covers the thread.
-  about?: ReactNode;
+  footer: ReactNode;
+  about: ReactNode;
   editing: boolean;
   onEditing: (editing: boolean) => void;
 }) {
@@ -173,7 +157,6 @@ function CommentEntry({
   const canEdit = mine && !readOnly;
   const standing = own.stands(c) && !withdrawn && !superseded;
   const canRetract = standing && own.canRetract;
-  // A verdict that still counts is retracted before it's deleted.
   const canDelete = mine && (!standing || canRetract);
   const noun =
     c.decision === "approve"
@@ -181,7 +164,6 @@ function CommentEntry({
       : c.decision === "request-changes"
         ? "change request"
         : "comment";
-  // Something said, or a verdict, takes a reaction; a retraction doesn't.
   const canReact =
     !!reacting &&
     (!!c.text || c.decision !== "comment") &&
@@ -207,7 +189,6 @@ function CommentEntry({
             canDelete ||
             canRetract) ? (
             <Flex align="center" gap="1">
-              {/* Once it has reactions, adding one is at their end. */}
               {canReact && !reactions.length && (
                 <ReactionPicker onPick={react} />
               )}
@@ -287,7 +268,6 @@ function CommentEntry({
       ) : null}
       {!editing && (
         <ReactionRow
-          commentId={c.id}
           list={reactions}
           reacting={canReact ? reacting : null}
           onPick={react}
@@ -304,23 +284,20 @@ export function CommentThread({
   canReply,
   onReply,
   own,
-  reacting = null,
-  aside = null,
-  error = null,
-  after = null,
+  reacting,
+  aside,
+  error,
+  after,
 }: {
   item: CommentItem;
   label: string | null;
   canReply: boolean;
   onReply: (parentId: string, text: string) => Promise<void>;
   own: OwnComments;
-  reacting?: Reacting | null;
-  // At the end of its author's line.
-  aside?: ReactNode;
-  // What went wrong with something done in it.
-  error?: string | null;
-  // Below the thread, while nothing in it is being written.
-  after?: ReactNode;
+  reacting: Reacting | null;
+  aside: ReactNode;
+  error: string | null;
+  after: ReactNode;
 }) {
   const [replying, setReplying] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -346,8 +323,6 @@ export function CommentThread({
     });
   };
   const c = item.comment;
-  // A verdict takes replies even with nothing said, and a deleted comment's
-  // thread stays open to them.
   const replyable =
     canReply &&
     (!!c.text || c.deleted || c.decision !== "comment") &&
@@ -376,7 +351,6 @@ export function CommentThread({
       )}
     </Flex>
   );
-  // Under reactions on the thread's last comment, Reply joins their row.
   const last = item.replies.at(-1) ?? c;
   const replyBeside =
     replyable && !last.deleted && !!item.reactions[last.id]?.length;
@@ -469,7 +443,6 @@ export function CommentThread({
         </div>
       )}
       <Collapse open={!composing}>
-        {/* One reply for the whole thread, at its end. */}
         {(replyable || linkable) && !replyBeside && (
           <Flex justify="end" align="center" className={styles.threadActions}>
             {actions}

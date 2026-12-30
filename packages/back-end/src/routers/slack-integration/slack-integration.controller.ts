@@ -677,7 +677,7 @@ export const postSlackTest = async (
   res.json(result);
 };
 
-// region /integrations/slack/notifications (separate notifications app)
+// region /integrations/slack/notifications
 
 function assertCanManageIntegrations(req: AuthRequest) {
   const context = getContextFromReq(req);

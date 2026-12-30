@@ -33,8 +33,7 @@ export type NotificationChoice = {
   kinds: { type: NotificationType; priority: NotificationPriority }[];
 };
 
-// What a person chooses between in the settings. News of a draft closing is
-// important to who drafted it, and normal to its reviewers.
+// A draft closing is important to who drafted it, and normal to its reviewers.
 export const NOTIFICATION_CHOICES: NotificationChoice[] = [
   {
     id: "requested",

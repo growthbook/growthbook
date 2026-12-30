@@ -148,10 +148,7 @@ export function canLandRevertToTarget(
   );
 }
 
-// The live entity's atoms behind a revision's publish panel, as its own page asks
-// them. Staging, and the narrow atoms that advance a draft, are project-scoped.
-// Cancelling a schedule takes publish over the entity's own scope, with no
-// destination term, as the cancel endpoint asks it.
+// cancelSchedule takes publish over the entity's own scope, as the cancel endpoint asks it.
 export function revisionPanelAtoms(
   permissionsUtil: PermissionsUtil,
   model: RevisionModel,

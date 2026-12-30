@@ -23,9 +23,6 @@ import {
 } from "back-end/src/reviews/requestedReviewers";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 
-export const reviewEngines = ["feature", "generic"] as const;
-export type ReviewEngine = (typeof reviewEngines)[number];
-
 export type ReviewRef =
   | { engine: "feature"; featureId: string; version: number }
   | { engine: "generic"; id: string };
@@ -64,7 +61,7 @@ export type ReviewTarget = {
   contributors: string[];
   requestedReviewers: RequestedReviewer[];
   reviewerScope: ReviewerScope;
-  // Author, contributor, or draft authority over the object. Never review authority.
+  // Author, contributor or draft authority; never review authority.
   canManageAsks: boolean;
   setRequestedReviewers(
     compute: (current: RequestedReviewer[]) => RequestedReviewer[] | null,
@@ -156,8 +153,7 @@ export async function loadReviewTarget(
           skipped = next === null;
           return next;
         },
-        // Asks carry no authority. The caller checked canManageAsks, or, to
-        // answer asks, that the one asked may comment.
+        // Asks carry no authority; the caller has already checked the actor's.
         {
           authorizedByFlow:
             "review asks gated by canManageAsks, or answered by the one asked",
@@ -188,8 +184,7 @@ export function genericPolicyRules(
   );
 }
 
-// Judged with the same rule evaluation the publish gate uses. Never stored on
-// an ask.
+// Uses the publish gate's rule evaluation; never stored on an ask.
 export async function policyRequiredTeamIds(
   context: Context,
   target: ReviewTarget,

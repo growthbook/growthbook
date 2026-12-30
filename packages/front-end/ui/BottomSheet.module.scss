@@ -15,7 +15,6 @@
     @include sheet.tall-sheet;
   }
 
-  // The scrollbar runs down the sheet's own edge.
   &.headed {
     position: relative;
     display: flex;
@@ -45,12 +44,10 @@
   padding: 0 var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom));
 }
 
-// Clears the footer floating over its end.
 .bodyContent.footed {
   padding-bottom: calc(var(--space-4) + 48px + env(safe-area-inset-bottom));
 }
 
-// Over the end of the list, frosted, so what scrolls under it shows through.
 .footer {
   position: absolute;
   left: 0;

@@ -7,8 +7,6 @@ import DateRangeFilter from "./DateRangeFilter";
 import ExperimentSearchFilters from "./ExperimentSearchFilters";
 import SearchFilterRow from "./SearchFilterRow";
 
-// Search, dates and filters for a list of past experiments. A phone keeps the
-// dates with the filters, so the search box has the row.
 export default function ExperimentRangeFilters({
   range,
   ...filters

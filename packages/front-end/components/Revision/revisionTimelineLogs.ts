@@ -44,12 +44,9 @@ type RetractedVerdictPayload = {
   comment?: string;
   anchor?: ReviewAnchor;
   user?: EventUser;
-  // Its author deleted the card; the retraction stays in the history.
   commentDeleted?: boolean;
 };
 
-// Marks a verdict row whose card its author deleted (as the feature engine's
-// log does), so the review thread leaves it out.
 const DELETED_CARD_VALUE = JSON.stringify({ commentDeleted: true });
 
 function parseRetractedVerdict(
@@ -107,8 +104,7 @@ export function revisionTimelineLogs(
 
   const logs: RevisionLog[] = [];
 
-  // This timeline doesn't thread replies, so a deleted comment's placeholder
-  // has nothing to hold together. A deleted verdict is still history.
+  // This timeline doesn't thread replies, so a deleted comment needs no placeholder.
   for (const r of revision.reviews.filter(
     (r) => isShownComment(r) || r.decision !== "comment",
   )) {

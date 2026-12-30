@@ -1189,7 +1189,7 @@ export async function postFeatureRequestReview(
       scheduledPublishAt?: string | null;
       scheduledPublishLockEdits?: boolean;
       scheduledPublishLockOthers?: boolean;
-      // Leave the draft's saved auto-publish as it is; the fields above are ignored.
+      // Leaves the draft's saved auto-publish as it is; the fields above are ignored.
       keepAutoPublish?: boolean;
       reviewers?: unknown;
       allowNonApprovers?: boolean;
@@ -1372,7 +1372,6 @@ export async function postFeatureReviewOrComment(
     throw new Error("Comment cannot be empty");
   }
 
-  // The review view offers each verdict from these same facts.
   if (review !== "Comment") {
     const refused = verdictRefusals(
       review === "Approved" ? "approve" : "request-changes",
@@ -1389,8 +1388,7 @@ export async function postFeatureReviewOrComment(
     if (refused.includes("own-draft")) {
       throw Error("cannot submit a review for yourself");
     }
-    // The early, clear refusal. Re-applied inside the verdict's CAS against the
-    // row it writes, because this reads a copy the contributor list can outrun.
+    // Re-applied inside the verdict's CAS: the contributor list can outrun this copy.
     if (refused.includes("blocked-contributor")) {
       throw new Error("You cannot approve a draft you contributed to.");
     }
@@ -1901,8 +1899,6 @@ export async function postFeatureUndoReview(
   res.status(200).json({ status: 200 });
 }
 
-// The asked reviewer, or a member of the asked team, answers their open asks
-// without a verdict.
 export async function postFeatureDismissAsk(
   req: AuthRequest<Record<string, never>, { id: string; version: string }>,
   res: Response,
@@ -1958,8 +1954,6 @@ async function retractFeatureVerdict(
   }
 }
 
-// A reviewer resolves their own change request. Resolving the last one they
-// left open withdraws it as their verdict, as retracting it would.
 export async function postFeatureResolveChangeRequest(
   req: AuthRequest<
     Record<string, never>,
@@ -1985,8 +1979,7 @@ export async function postFeatureResolveChangeRequest(
     );
   }
   const scope = { featureId: feature.id, version: revision.version };
-  // Read first: a revision without stored reviews replays the log, where the
-  // request about to be resolved no longer stands.
+  // Read first: a log replay would no longer count the request once it is resolved.
   const activeBefore =
     revision.reviews ?? (await getActiveReviewsFromLog(context, revision));
   await context.models.featureRevisionLogs.markChangeRequestResolved(
@@ -6032,8 +6025,7 @@ export async function getRevisionLog(
     });
 
   // revisionLogs use dateCreated as the timestamp, so we need to convert it to a RevisionLog as that is what the front end expects
-  // This timeline doesn't thread replies, so a deleted comment's placeholder
-  // has nothing to hold together.
+  // This timeline doesn't thread replies, so it needs no deleted placeholders.
   const revisionLogsFormatted: RevisionLog[] = revisionLogs
     .filter(isShownComment)
     .map((log) => ({

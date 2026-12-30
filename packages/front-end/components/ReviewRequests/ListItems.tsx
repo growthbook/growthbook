@@ -14,7 +14,6 @@ import styles from "./ChangeCards.module.scss";
 
 const PAGE = 200;
 
-// A run of items, its first few, then more a page at a time.
 function ListGroup({
   items,
   status,
@@ -62,7 +61,6 @@ function ListGroup({
   );
 }
 
-// One list: what goes and what comes, each marked, then a few that stay.
 export default function ListItems({
   label,
   added,

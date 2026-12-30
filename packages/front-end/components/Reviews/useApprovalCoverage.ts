@@ -56,7 +56,6 @@ export interface ApprovalCoverage {
   requiredProjects: {
     satisfied: boolean;
     unmet: { id: string; name: string | null }[];
-    // Every one of them, met or not.
     all: { id: string; name: string | null; met: boolean }[];
   };
 }

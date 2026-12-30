@@ -41,8 +41,7 @@ function ServeConfigHeader({
   );
 }
 
-// Resolves values backed by the Config as the SDK payload will; `resolve` is
-// null until the Config's inputs load.
+// `resolve` is null until the Config's inputs load.
 export function useConfigResolver(
   configKey: string,
   project: string,

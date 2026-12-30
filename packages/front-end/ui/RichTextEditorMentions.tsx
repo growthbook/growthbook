@@ -31,10 +31,7 @@ class MentionOption extends MenuOption {
   }
 }
 
-// Lexical puts the anchor at the "@" but only keeps the menu inside the
-// editor's right edge. This holds it under the caret and inside the editor,
-// or the viewport when the editor is narrower than the menu, and flips it
-// above the caret when there is no room below.
+// Lexical only keeps the menu inside the editor's right edge.
 function useClampedMenu(
   menuRef: React.RefObject<HTMLUListElement | null>,
   anchor: HTMLElement,

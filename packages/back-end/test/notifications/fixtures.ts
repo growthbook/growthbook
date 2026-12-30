@@ -21,7 +21,6 @@ export const dashboardUser = (id: string) => ({
 let n = 0;
 export const nextEventId = () => `event-${++n}`;
 
-// A revision event as definitions see it, for table tests.
 export function ev(
   verb: ReviewEventVerb,
   over: Partial<RevisionEvent> = {},
@@ -53,7 +52,6 @@ export function ev(
 
 const iso = new Date("2026-10-22T09:00:00Z").toISOString();
 
-// The fields every feature revision payload carries.
 export function featurePayload(over: Record<string, unknown> = {}) {
   return {
     version: 5,
@@ -75,7 +73,6 @@ export function featurePayload(over: Record<string, unknown> = {}) {
   };
 }
 
-// An event as the events collection stores it.
 export function storedEvent(
   verb: ReviewEventVerb,
   object: Record<string, unknown>,

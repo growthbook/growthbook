@@ -231,7 +231,6 @@ export async function postSlackMessageResult({
   };
 }
 
-// The notifications app opens the DM at send time; no stored channel.
 export async function openSlackDirectMessage({
   token,
   slackUserId,
@@ -245,8 +244,7 @@ export async function openSlackDirectMessage({
   return res?.ok ? (res.channel?.id ?? null) : null;
 }
 
-// The Slack user id for an email (users:read.email). null means no active
-// user has that email; undefined means the lookup itself failed.
+// null means no active user has that email; undefined means the lookup itself failed.
 export async function lookupSlackUserByEmail({
   token,
   email,

@@ -119,7 +119,6 @@ export function OtherDraftsNav({
   );
 }
 
-// On a revision with nothing to review, when another has.
 export function SwitchToDraftNotice({
   drafts,
   liveVersion,

@@ -19,10 +19,7 @@ const COLLECTION_NAME = "slackworkspaceconnections";
  * only on empty collections); without them, dangerousGetForTeam still refuses
  * a workspace that ends up with two connections.
  */
-// Per purpose: GrowthBot and the notifications app are separate installs, so
-// one org and workspace can hold one connection of each. New names, because
-// an index cannot be re-created under its old name with new keys while the
-// old one is being dropped.
+// New names: an index can't be re-created under its old one while that is being dropped.
 const connectionIndexes: {
   fields: { teamId: 1; purpose: 1 } | { organization: 1; purpose: 1 };
   unique: true;

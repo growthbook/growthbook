@@ -1,4 +1,3 @@
-// A phone's search box holds the Filters button, and the × that clears them.
 .embedded {
   position: relative;
 
@@ -9,7 +8,6 @@
   &:has(.clear) input {
     padding-right: 132px !important;
 
-    // One × at a time.
     &::-webkit-search-cancel-button {
       display: none;
     }
@@ -23,7 +21,6 @@
   display: flex;
   align-items: center;
 
-  // As tall to a finger as the box they're in.
   button {
     position: relative;
 
@@ -45,7 +42,6 @@
   }
 }
 
-// On the button's corner, ringed by the search box so it reads as its own.
 .dot {
   position: absolute;
   top: -4px;

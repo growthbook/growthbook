@@ -11,8 +11,6 @@ import { FiltersLaidOut } from "./filtersLaidOut";
 import styles from "./CollapsibleFilters.module.scss";
 import rowStyles from "./SearchFilterRow.module.scss";
 
-// A list's filter menus: a row of them, or on a phone a button inside
-// the search box (see SearchFilterRow) that opens a sheet of them.
 export default function CollapsibleFilters({
   active,
   onClear,
@@ -22,9 +20,7 @@ export default function CollapsibleFilters({
 }: {
   active: boolean;
   onClear: () => void;
-  // How the row of menus lines up once it wraps.
   justify?: FlexProps["justify"];
-  // Last in the row, first in the sheet.
   sort?: ReactNode;
   children: ReactNode;
 }) {

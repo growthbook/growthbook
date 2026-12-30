@@ -137,7 +137,6 @@ export default function GrowthBookLogo({
   );
 }
 
-// The mark alone, square, sized by the caller (1em by default).
 export function GrowthBookMark({ size = "1em" }: { size?: number | string }) {
   return (
     <svg

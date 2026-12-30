@@ -37,25 +37,20 @@ import type {
 import type { RevisionEvent } from "back-end/src/notifications/types";
 
 export const NOTIFICATION_PAGE = 30;
-// The words a row shows aren't stored on it, so a text search renders rows to
-// match them: at most this many per request, then Load more continues.
+// A row's words aren't stored, so a text search renders at most this many rows per request.
 const SEARCH_BATCH = 100;
 const SEARCH_BATCHES = 5;
 
 export type NotificationListQuery = {
   cursor: NotificationCursor | null;
   limit: number;
-  // Null for both.
   state: ResolvedState | null;
   inboxOnly: boolean;
-  // Asked for by name, types the to-dos stand for are listed as well.
   types: NotificationType[] | null;
   entityTypes: NotificationEntity["type"][] | null;
-  // recipientKeys; any that aren't mine match nothing.
   recipients: string[] | null;
   text: string;
   oldestFirst: boolean;
-  // Every row, rather than one per kind of news about one subject.
   repeats: boolean;
 };
 
@@ -97,7 +92,7 @@ async function renderRows(
   const model = context.models.notifications;
   const [events, paired, mentioned] = await Promise.all([
     loadRowEvents(context, rows),
-    // A team's row gives way to my own copy of it only where that's listed.
+    // A team's row gives way to my own copy only where that's listed.
     mineToo ? model.myRowsLike(unpairedTeamRows(rows)) : [],
     mineToo ? model.myMentionedCommentIds(teamCommentIds(rows)) : [],
   ]);

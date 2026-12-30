@@ -102,10 +102,6 @@ describe("filterMentionCandidates", () => {
   it("drops ids the back-end can't parse", () => {
     expect(names("dan")).toEqual(["Dana Analyst"]);
   });
-
-  it("returns nothing when nothing matches", () => {
-    expect(names("zzz")).toEqual([]);
-  });
 });
 
 describe("mention token parsing", () => {

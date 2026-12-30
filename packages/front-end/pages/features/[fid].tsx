@@ -98,7 +98,6 @@ export default function FeaturePage() {
     "overview",
   );
 
-  // Behind the notification center flag, the tab is the revision's review.
   const reviewsEnabled = useNotificationCenter();
   const hostsReview = reviewsEnabled && tab === "review";
 

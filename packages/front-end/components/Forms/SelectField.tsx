@@ -340,8 +340,7 @@ const SelectField: FC<SelectFieldProps> = ({
 }) => {
   const [map, sorted] = useSelectOptions(options, initialOption, sort);
   const patternHint = usePatternHint(otherProps.pattern, patternMessage);
-  // The nearest theme root: inside a popover or dialog that's its own layer,
-  // so the menu stacks above it rather than under it with the page.
+  // A popover or dialog has its own theme root, so the menu stacks above it.
   const [themeRoot, setThemeRoot] = useState<HTMLElement | null>(null);
   const wrapperRef = useCallback(
     (el: HTMLDivElement | null) =>

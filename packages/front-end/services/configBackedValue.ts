@@ -101,9 +101,7 @@ export function resolveConfigBackedValue({
   >;
 }
 
-// The constants and configs some values name, and a config-backed flag's own
-// config: what /constants-resolvables needs, as comma-separated keys. The
-// server adds what those reach, as the payload resolves them.
+// The server adds what these keys reach.
 export function resolvableKeys(
   values: unknown[],
   baseConfig: string | null,

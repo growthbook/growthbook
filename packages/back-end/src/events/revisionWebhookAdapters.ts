@@ -1,6 +1,7 @@
 import type {
   Revision,
   ReviewDecision,
+  ReviewersChange,
   RevisionTargetType,
 } from "shared/enterprise";
 import { proposedProjectScope } from "shared/util";
@@ -8,10 +9,7 @@ import type { Context } from "back-end/src/models/BaseModel";
 import { dispatchSavedGroupRevisionEvent } from "back-end/src/services/savedGroupRevisionEvents";
 import { dispatchConstantRevisionEvent } from "back-end/src/services/constantRevisionEvents";
 import { dispatchConfigRevisionEvent } from "back-end/src/services/configRevisionEvents";
-import type {
-  CommentInput,
-  ReviewersChange,
-} from "back-end/src/events/reviewSnapshots";
+import type { CommentInput } from "back-end/src/events/reviewSnapshots";
 import { dispatchSdkConnectionRevisionEvent } from "back-end/src/services/sdkConnectionRevisionEvents";
 
 /**
@@ -107,7 +105,6 @@ export type RevisionLifecycleAction =
       type: "reviewRetracted";
       previousDecision?: "approve" | "request-changes" | null;
     }
-  // Review activity: notification-only events.
   | ({ type: "reviewersChanged" } & ReviewersChange)
   | { type: "commentEdited"; before: CommentInput; after: CommentInput }
   | { type: "commentDeleted"; comment: CommentInput }

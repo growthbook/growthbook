@@ -20,7 +20,7 @@ import {
 } from "@/components/Markdown/mentions";
 import InlineMention from "@/components/Markdown/InlineMention";
 
-export type SerializedMentionNode = Spread<
+type SerializedMentionNode = Spread<
   { mentionType: MentionType; mentionId: string; name: string },
   SerializedLexicalNode
 >;

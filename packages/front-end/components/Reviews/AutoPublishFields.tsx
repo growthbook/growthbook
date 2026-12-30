@@ -21,7 +21,6 @@ const STANDING: Wording = {
   modes: { approve: "when approved", date: "on a specific date" },
 };
 
-// As part of giving an approval, what follows it.
 const APPROVING: Wording = {
   label: "Publish",
   modes: { approve: "after approval", date: "on a specific date" },
@@ -40,7 +39,7 @@ function InlineSelect<T extends string>({
 }) {
   return (
     <SelectField
-      // Out of any popover, whose transform would offset a fixed menu.
+      // A popover's transform would offset a fixed menu.
       portalMenu
       containerClassName="select-dropdown-underline mb-0"
       value={value}
@@ -78,31 +77,26 @@ export default function AutoPublishFields({
   bypass,
   dateError,
 }: {
-  // Offered with the viewer's own approval.
   approving?: boolean;
   armed: boolean;
   setArmed: (armed: boolean) => void;
   saving?: boolean;
   mode: AutoPublishMode;
   setMode: (mode: AutoPublishMode) => void;
-  // With only one mode open, it shows as text.
   canChooseMode: boolean;
   notes?: ReactNode;
   // ISO, or empty until picked.
   date: string;
   setDate: (iso: string) => void;
-  // How the saved date stands, right under the picker.
   dateStatus?: string | null;
   lockEnabled: boolean;
   setLockEnabled: (enabled: boolean) => void;
   lockScope: AutoPublishLockScope;
   setLockScope: (scope: AutoPublishLockScope) => void;
   entityNoun: string;
-  // An admin's option for the date to publish past the draft's checks.
   bypass?: {
     value: boolean;
     setValue: (bypass: boolean) => void;
-    // Without it, the date can't be saved until the draft is up for review.
     waitsOnReview: boolean;
   };
   dateError?: ReactNode;
@@ -114,7 +108,6 @@ export default function AutoPublishFields({
     <Box>
       <Flex align="center" gapX="1" wrap="wrap" pl="5">
         <Checkbox
-          // Out in the padding, so a wrapped dropdown starts under the label.
           ml="-5"
           label={label}
           weight="regular"

@@ -118,10 +118,7 @@ type RootProps = TrackingEventModalProps & {
   size?: Size;
   /** With size "max": as tall as its content, up to 95vh, instead of always 95vh. */
   fitHeight?: boolean;
-  /**
-   * On a phone, a sheet over the whole screen, as size "fill" always is.
-   * "center" puts short content in the middle of it.
-   */
+  /** On a phone, covers the whole screen; "center" for a short message. */
   fillOnPhone?: boolean | "center";
   /** Changing it, or size, eases the dialog to its new size; null never animates. */
   resizeKey?: string | null;

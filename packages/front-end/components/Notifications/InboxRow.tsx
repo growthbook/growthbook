@@ -4,7 +4,6 @@ import { PiArrowRight, PiCheck, PiX } from "react-icons/pi";
 import { datetime } from "shared/dates";
 import type { NotificationRecipient, RevisionStatus } from "shared/validators";
 import { useUser } from "@/services/UserContext";
-import { useAttempt } from "@/hooks/useAttempt";
 import { compactAge, entityNoun } from "@/components/ReviewRequests/utils";
 import {
   revisionStatusColor,
@@ -22,7 +21,7 @@ import {
   Sentence,
   SubjectIcon,
 } from "./notificationParts";
-import { type RowAction, RowActionButton } from "./inboxParts";
+import { type RowAction, RowActionButton, useBusyAttempt } from "./inboxParts";
 import type { NotificationView } from "./listFilters";
 import type { NotificationRow, WorkItem } from "./types";
 import styles from "./NotificationInbox.module.scss";
@@ -70,7 +69,7 @@ function InboxRow({
   past?: boolean;
   action: RowAction | null;
 }) {
-  const { attempt, error } = useAttempt();
+  const { run, busy, error } = useBusyAttempt();
   const age = compactAge(date);
   return (
     <li className={clsx(styles.row, past && styles.past)}>
@@ -121,7 +120,7 @@ function InboxRow({
       </div>
       <span className={styles.action}>
         {action && (
-          <RowActionButton action={action} attempt={attempt} size="2" />
+          <RowActionButton action={action} run={run} busy={busy} size="2" />
         )}
       </span>
     </li>

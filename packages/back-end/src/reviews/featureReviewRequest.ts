@@ -12,8 +12,7 @@ import {
   validateReviewers,
 } from "back-end/src/reviews/requestedReviewers";
 
-// Undefined while the notification center is off: the request then asks no
-// one and leaves the stored asks as they are.
+// Undefined while the notification center is off: stored asks stay as they are.
 export async function prepareFeatureReviewRequest({
   context,
   feature,

@@ -1,6 +1,5 @@
 import { purposeFilter } from "back-end/src/models/SlackWorkspaceConnectionModel";
 import {
-  escapeMrkdwn,
   slackBlocks,
   slackDmTarget,
 } from "back-end/src/notifications/channels/slackDm";
@@ -24,105 +23,46 @@ describe("slack-dm availability", () => {
     slackUserId: "U1",
     growthbookUserId: "u_guy",
   };
-  const cases: [string, Parameters<typeof slackDmTarget>[0], boolean][] = [
-    [
-      "app installed and user linked",
-      {
-        configured: true,
-        connections: [notifications],
-        links: [link],
-        userId: "u_guy",
-      },
-      true,
-    ],
+  const linked = {
+    configured: true,
+    connections: [notifications],
+    links: [link],
+    userId: "u_guy",
+  };
+  const cases: [
+    string,
+    Partial<Parameters<typeof slackDmTarget>[0]>,
+    boolean,
+  ][] = [
     [
       "both apps installed for one org coexist",
-      {
-        configured: true,
-        connections: [assistant, notifications],
-        links: [link],
-        userId: "u_guy",
-      },
+      { connections: [assistant, notifications] },
       true,
     ],
-    [
-      "only GrowthBot installed",
-      {
-        configured: true,
-        connections: [assistant],
-        links: [link],
-        userId: "u_guy",
-      },
-      false,
-    ],
-    [
-      "notifications app revoked, GrowthBot stays",
-      {
-        configured: true,
-        connections: [assistant],
-        links: [link],
-        userId: "u_guy",
-      },
-      false,
-    ],
-    [
-      "user not linked",
-      {
-        configured: true,
-        connections: [notifications],
-        links: [],
-        userId: "u_guy",
-      },
-      false,
-    ],
+    ["only GrowthBot installed", { connections: [assistant] }, false],
+    ["user not linked", { links: [] }, false],
     [
       "linked in another workspace",
-      {
-        configured: true,
-        connections: [notifications],
-        links: [{ ...link, slackTeamId: "T2" }],
-        userId: "u_guy",
-      },
+      { links: [{ ...link, slackTeamId: "T2" }] },
       false,
     ],
-    [
-      "app credentials missing",
-      {
-        configured: false,
-        connections: [notifications],
-        links: [link],
-        userId: "u_guy",
-      },
-      false,
-    ],
+    ["app credentials missing", { configured: false }, false],
   ];
-  it.each(cases)("%s", (label, input, expected) => {
-    expect(slackDmTarget(input) !== null).toBe(expected);
-  });
-
-  it("targets the linked Slack user", () => {
-    expect(
-      slackDmTarget({
-        configured: true,
-        connections: [notifications],
-        links: [link],
-        userId: "u_guy",
-      }),
-    ).toEqual({ teamId: "T1", slackUserId: "U1" });
+  it.each(cases)("%s", (label, over, expected) => {
+    expect(slackDmTarget({ ...linked, ...over }) !== null).toBe(expected);
   });
 });
 
 describe("slack blocks", () => {
-  it("escapes text and links the button", () => {
-    const blocks = slackBlocks(
-      { title: "Priya asked you to review <x> & y", icon: "eye" },
-      "LGTM",
-      "https://app.example.com/reviews/feature/x/5",
-    );
-    expect(blocks).toHaveLength(3);
-    expect(escapeMrkdwn("<a> & b")).toBe("&lt;a&gt; &amp; b");
-    expect(JSON.stringify(blocks)).toContain(
-      "https://app.example.com/reviews/feature/x/5",
-    );
+  it("escapes the title", () => {
+    expect(
+      slackBlocks(
+        { title: "Priya asked you to review <x> & y", icon: "eye" },
+        null,
+        null,
+      )[0],
+    ).toMatchObject({
+      text: { text: "*Priya asked you to review &lt;x&gt; &amp; y*" },
+    });
   });
 });

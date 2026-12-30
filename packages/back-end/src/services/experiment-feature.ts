@@ -765,8 +765,7 @@ export async function publishPendingFeatureDraftsForExperiment(
   experiment: ExperimentInterface,
   bypassLockdown = false,
   restApiBypassesReviews = false,
-  // The flag whose own publish starts the experiment: its rule is live, so
-  // another draft of it is dropped from the queue, not published.
+  // This flag's rule is already live, so another draft of it is dropped, not published.
   startedByFeatureId?: string,
 ): Promise<PendingDraftPublishResult> {
   const queued = experiment.pendingFeatureDrafts ?? [];

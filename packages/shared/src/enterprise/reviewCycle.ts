@@ -27,9 +27,7 @@ export function reviewCycleSupersededMessage(
   return `This review request was superseded — the draft was recalled and resubmitted while your ${what} was in flight. Reload and review the current request.`;
 }
 
-// A reviewer's verdict after their next one, in order. A change request they
-// resolved stops counting: their verdict falls back to a change request they
-// left open since, or to none. A later approval still supersedes.
+// A resolved change request falls back to an earlier one left open, or to none.
 export function foldVerdict<T extends { decision: string; resolved?: boolean }>(
   standing: T | undefined,
   next: T,
@@ -40,7 +38,6 @@ export function foldVerdict<T extends { decision: string; resolved?: boolean }>(
   return next;
 }
 
-// Each reviewer's verdict once foldVerdict has run over theirs, in order.
 export function latestVerdicts<
   T extends { userId: string; decision: string; resolved?: boolean },
 >(verdicts: Iterable<T>): T[] {

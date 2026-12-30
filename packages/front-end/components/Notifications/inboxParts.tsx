@@ -35,13 +35,12 @@ export function EmptyList({ children }: { children: ReactNode }) {
 
 export type RowAction = {
   label: string;
-  // What its row is about, for a screen reader hearing only the button.
   about: string;
   icon: ReactNode;
   run: () => Promise<void>;
 };
 
-function useBusyAttempt() {
+export function useBusyAttempt() {
   const { attempt, error } = useAttempt();
   const [busy, setBusy] = useState(false);
   const run = async (task: () => Promise<void> | void) => {
@@ -70,16 +69,17 @@ export function ResolveAll({ run: resolveAll }: { run: () => Promise<void> }) {
 
 export function RowActionButton({
   action,
-  attempt,
+  run,
+  busy,
   size,
   className,
 }: {
   action: RowAction;
-  attempt: ReturnType<typeof useAttempt>["attempt"];
+  run: (task: () => Promise<void>) => void;
+  busy: boolean;
   size: "1" | "2";
   className?: string;
 }) {
-  const [busy, setBusy] = useState(false);
   return (
     <Tooltip content={action.label}>
       <IconButton
@@ -90,11 +90,7 @@ export function RowActionButton({
         className={className}
         aria-label={`${action.label}: ${action.about}`}
         disabled={busy}
-        onClick={async () => {
-          setBusy(true);
-          await attempt(action.run);
-          setBusy(false);
-        }}
+        onClick={() => run(action.run)}
       >
         {action.icon}
       </IconButton>

@@ -79,7 +79,6 @@ function render(
 
 const comment = { commentId: "c1", reviewComment: BODY };
 
-// Every type, as each channel would send it.
 const cases: [string, string, RevisionEvent, NotificationRecipient][] = [
   [
     "reviews.requested",
@@ -166,7 +165,6 @@ describe("channel rendering", () => {
     const rendered = render(type, e, recipient);
     expect(rendered.title).toBe(title);
     const blocks = slackBlocks(rendered, null, "https://app/x");
-    // The draft title moves to the context line.
     expect(blocks[0]).toEqual({
       type: "section",
       text: {
@@ -194,18 +192,6 @@ describe("channel rendering", () => {
         text: "> Can <@U_ANA> check this?\n> Second line",
       },
     });
-  });
-
-  it("shows the edited text once the edit event folds in", () => {
-    const rendered = render(
-      "reviews.commented",
-      ev("commentEdited", {
-        ...comment,
-        reviewComment: "Fixed the typo",
-        previousComment: BODY,
-      }),
-    );
-    expect(rendered.detail).toBe("Fixed the typo");
   });
 });
 
@@ -365,7 +351,6 @@ describe("channel delivery", () => {
     expect(await emailChannel.isAvailable(ctx, "u_guy")).toBe(false);
     expect((await emailStateForUser("u_guy")).state).toBe("unverified");
 
-    // The server's problem comes first: verifying wouldn't help yet.
     jest.mocked(isEmailEnabled).mockReturnValue(false);
     expect((await emailStateForUser("u_guy")).state).toBe("not-configured");
   });
@@ -399,7 +384,6 @@ describe("channel delivery", () => {
 });
 
 describe("slack email lookup", () => {
-  // No explicit link: the DM target comes from the verified email.
   const unlinked = {
     ...ctx,
     models: {

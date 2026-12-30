@@ -147,7 +147,6 @@ describe("editing an approved draft", () => {
     expect(doc?.reviews?.[0]?.status).toBe("approved-stale");
     expect(doc?.reviewCycle).toBe(2);
     expect(doc?.environmentsEnabled).toEqual({ dev: true, production: false });
-    // Their review is owed again.
     expect(await badge()).toBe(2);
   });
 

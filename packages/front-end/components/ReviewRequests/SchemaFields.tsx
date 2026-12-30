@@ -5,9 +5,7 @@ import { capitalizeFirstLetter } from "@/services/utils";
 import Text from "@/ui/Text";
 import { changedKeys, isRecord } from "./fieldChanges";
 
-// The raw diff's path to each field, by its place in the side that has it. A
-// removed field whose place a kept or added one now holds gets a path of its
-// own, which the raw diff shows on the list.
+// A removed field whose index is taken gets a keyed path, which resolves to the list.
 export function schemaFieldPath(
   base: string,
   before: unknown,
@@ -32,8 +30,10 @@ export function schemaFields(v: unknown): Record<string, SchemaField> {
   return out;
 }
 
-// Settings the type label already shows, or that only hold another definition.
 const IN_TYPE_LABEL = new Set(["key", "type", "nullable", "jsonSchema"]);
+
+const propLabel = (key: string) =>
+  capitalizeFirstLetter(SCHEMA_FIELD_PROP_LABELS[key] ?? key);
 
 const isUnset = (v: unknown) =>
   (v ?? null) === null ||
@@ -41,8 +41,6 @@ const isUnset = (v: unknown) =>
   v === false ||
   (Array.isArray(v) && !v.length);
 
-// A field's type; against its other version, whatever else differs, and on
-// its own, whatever else it sets.
 export function SchemaFieldValue({
   field,
   other,
@@ -73,21 +71,17 @@ export function SchemaFieldValue({
       {set.length > 0 && (
         <Text as="div" size="sm" color="text-low" overflowWrap="anywhere">
           {set
-            .map((k) => {
-              const label = capitalizeFirstLetter(
-                SCHEMA_FIELD_PROP_LABELS[k] ?? k,
-              );
-              return values[k] === true
-                ? label
-                : `${label}: ${shown(values[k])}`;
-            })
+            .map((k) =>
+              values[k] === true
+                ? propLabel(k)
+                : `${propLabel(k)}: ${shown(values[k])}`,
+            )
             .join(" · ")}
         </Text>
       )}
       {differs.map((k) => (
         <Text as="div" key={k} overflowWrap="anywhere">
-          {capitalizeFirstLetter(SCHEMA_FIELD_PROP_LABELS[k] ?? k)}:{" "}
-          {shown(values[k])}
+          {propLabel(k)}: {shown(values[k])}
         </Text>
       ))}
     </>

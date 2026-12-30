@@ -73,8 +73,6 @@ export const scheduledStatusUpdateFailed = z
   })
   .strict();
 
-// A published Feature Flag draft meant to start this experiment, but couldn't.
-// The draft published without it.
 export const startOnPublishSkipped = z
   .object({
     type: z.literal("start-on-publish-skipped"),

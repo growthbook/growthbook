@@ -8,20 +8,18 @@ import {
   SLACK_NOTIFICATIONS_CLIENT_ID,
   SLACK_NOTIFICATIONS_CLIENT_SECRET,
 } from "back-end/src/util/secrets";
-import { cancellableFetch } from "back-end/src/util/http.util";
 import { encryptSlackBotToken } from "back-end/src/util/slackToken";
 import {
   assertSlackOAuthState,
   encodeSlackOAuthState,
+  exchangeSlackOAuthCode,
   SLACK_AUTHORIZE_URL,
-  SLACK_OAUTH_ACCESS_URL,
-  slackOAuthAccessResponseSchema,
   SlackOAuthAccessSuccess,
   slackWorkspaceConnectionToFrontEnd,
 } from "back-end/src/services/slackIntegration";
 
 // Only what DMs need. Separate from GrowthBot's scopes and token.
-export const SLACK_NOTIFICATIONS_SCOPES = [
+const SLACK_NOTIFICATIONS_SCOPES = [
   "chat:write",
   "im:write",
   "users:read.email",
@@ -30,7 +28,7 @@ export const SLACK_NOTIFICATIONS_SCOPES = [
 export const isSlackNotificationsConfigured = () =>
   !!SLACK_NOTIFICATIONS_CLIENT_ID && !!SLACK_NOTIFICATIONS_CLIENT_SECRET;
 
-export const getSlackNotificationsRedirectUri = () =>
+const getSlackNotificationsRedirectUri = () =>
   `${APP_ORIGIN}/integrations/slack/notifications`;
 
 function assertConfigured() {
@@ -58,44 +56,6 @@ export function getSlackNotificationsAuthorizeUrl(
     }),
   );
   return url.toString();
-}
-
-async function exchangeCode(code: string): Promise<SlackOAuthAccessSuccess> {
-  assertConfigured();
-  const { responseWithoutBody: response, stringBody } = await cancellableFetch(
-    SLACK_OAUTH_ACCESS_URL,
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Basic ${Buffer.from(
-          `${SLACK_NOTIFICATIONS_CLIENT_ID}:${SLACK_NOTIFICATIONS_CLIENT_SECRET}`,
-        ).toString("base64")}`,
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: new URLSearchParams({
-        code,
-        redirect_uri: getSlackNotificationsRedirectUri(),
-      }).toString(),
-    },
-    { maxTimeMs: 15000, maxContentSize: 1024 * 256 },
-  );
-  let body: unknown;
-  try {
-    body = JSON.parse(stringBody);
-  } catch {
-    throw new Error("Slack returned an invalid OAuth response");
-  }
-  const parsed = slackOAuthAccessResponseSchema.safeParse(body);
-  if (!parsed.success) {
-    throw new Error("Slack returned an invalid OAuth response");
-  }
-  if (!response.ok) {
-    throw new Error(`Slack OAuth exchange failed: ${response.statusText}`);
-  }
-  if (!parsed.data.ok) {
-    throw new Error(`Slack OAuth exchange failed: ${parsed.data.error}`);
-  }
-  return parsed.data;
 }
 
 async function saveConnection(
@@ -139,7 +99,12 @@ export async function completeSlackNotificationsInstall({
   const expectedTeamId = state
     ? assertSlackOAuthState({ state, context }).teamId
     : undefined;
-  const oauth = await exchangeCode(code);
+  assertConfigured();
+  const oauth = await exchangeSlackOAuthCode(code, {
+    clientId: SLACK_NOTIFICATIONS_CLIENT_ID,
+    clientSecret: SLACK_NOTIFICATIONS_CLIENT_SECRET,
+    redirectUri: getSlackNotificationsRedirectUri(),
+  });
   return slackWorkspaceConnectionToFrontEnd(
     await saveConnection(context, oauth, expectedTeamId),
   );
@@ -155,7 +120,6 @@ export async function listSlackNotificationsConnections(
   ).map(slackWorkspaceConnectionToFrontEnd);
 }
 
-// GrowthBook side only; GrowthBot's connection to the same workspace stays.
 export async function disconnectSlackNotifications(
   context: ReqContext,
   teamId: string,

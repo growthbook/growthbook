@@ -100,14 +100,11 @@ import { entityNoun, reviewApiPath, reviewVersions } from "./utils";
 import changeStyles from "./ChangeCards.module.scss";
 import styles from "./ReviewView.module.scss";
 
-// The host page's details column pads its right side by this much; the rail
-// runs through it to the window's edge, as the page's own panel does.
+// The rail runs through the host column's right padding to the window's edge.
 const COLUMN_END = "var(--column-end)";
 
 const DESCRIPTION_LINES = 8;
 
-// Clamped after its first lines, so a long one doesn't push the changes away,
-// with the way to the rest just under them.
 function ClampedDescription({ markdown }: { markdown: string }) {
   const body = useRef<HTMLDivElement>(null);
   const bodyId = useId();
@@ -162,13 +159,12 @@ function RevisionDescription({
   const [editing, setEditing] = useState(false);
   const canEdit =
     view.permissions.canEditDescription && isActiveDraftStatus(view.status);
-  if (!view.description && !canEdit) {
-    return comment ? (
-      <Flex justify="end" mt="3">
-        {comment}
-      </Flex>
-    ) : null;
-  }
+  const commentRow = comment ? (
+    <Flex justify="end" mt="3">
+      {comment}
+    </Flex>
+  ) : null;
+  if (!view.description && !canEdit) return commentRow;
   // Open only while it can still save: a draft published meanwhile closes it.
   if (editing && canEdit) {
     return (
@@ -216,11 +212,7 @@ function RevisionDescription({
           >
             <ClampedDescription markdown={view.description} />
           </PanelSection>
-          {comment && (
-            <Flex justify="end" mt="3">
-              {comment}
-            </Flex>
-          )}
+          {commentRow}
         </>
       ) : (
         <Flex align="center" justify="between" gap="3">
@@ -232,8 +224,6 @@ function RevisionDescription({
   );
 }
 
-// Seen only by whoever is asked, by name or through a team, until they
-// answer or dismiss it.
 function AskNotice({
   ask,
   onDismiss,
@@ -324,20 +314,15 @@ export type ReviewStateAction = {
   label: string;
   onSelect: () => void;
   color?: "red";
-  // Shown, greyed out, with why.
   disabledReason?: string;
 };
 
 type HostProps = {
-  // Where the rail sticks: under the host page's own fixed header and tabs.
   stickyTop?: number;
-  // The host's own revision tools (revert, roll back), on the state badge.
   stateActions?: ReviewStateAction[];
-  // Why the host page refuses to publish (e.g. a locked Config).
   publishBlockedReason?: string;
   // Newest first.
   otherDrafts?: ReviewHeaderOtherDraft[];
-  // The host page's data, refreshed after anything changes here.
   onChange?: () => unknown;
 };
 
@@ -417,20 +402,16 @@ function ReviewContent({
     error: actionError,
     setError: setActionError,
   } = useAttempt();
-  // The Summary's rebase, offered again beside the out-of-date notice.
   const [rebase, offerRebase] = useRebaseActionHost();
   const anchorParam =
     typeof router.query.anchor === "string" ? router.query.anchor : null;
   const anchor = parseAnchor(anchorParam);
-  // A comment deep link: ?comment=<id> or ?anchor=comment:<id>.
   const linkedComment =
     typeof router.query.comment === "string"
       ? router.query.comment
       : anchor?.type === "comment"
         ? anchor.id
         : null;
-  // A link that names a change (a bell row on a rule comment) also brings
-  // that change into view.
   useEffect(() => {
     const linked = parseAnchor(anchorParam);
     if (!linked || linked.type === "comment") return;
@@ -438,7 +419,6 @@ function ReviewContent({
   }, [anchorParam]);
 
   const noun = entityNoun(view.parent.type);
-  // Untitled, it would repeat the entity's name the page already heads with.
   const title =
     view.title ||
     (view.versions.draft !== null
@@ -455,8 +435,6 @@ function ReviewContent({
   const p = view.permissions;
   const canRecall = p.canRecall && isInReviewCycle(view.status);
   const canReopen = p.canReopen && view.status === "discarded";
-  // Review leads for whoever it's asked of, by name or through a team; for
-  // everyone else it's secondary.
   const myAsk = view.reviewers.find(
     (r) =>
       r.state === "awaiting" &&
@@ -477,7 +455,6 @@ function ReviewContent({
     (view.versions.base ?? 0) > 0 && view.versions.draft !== null
       ? `${changesFrom.before} → ${changesFrom.after}`
       : null;
-  // When the review opened, and last moved if it has since, beside its author.
   const dates = [
     view.opened ? { label: "opened", at: view.opened } : null,
     lastActivity && lastActivity !== view.opened
@@ -540,7 +517,7 @@ function ReviewContent({
           {title}
           {p.canEditTitle && active && (
             <>
-              {/* Keeps the pencil on the title's last line. */}
+              {/* Word joiner: keeps the pencil on the title's last line. */}
               {"\u2060"}
               <span className={styles.pencil}>
                 <QuickEditButton
@@ -654,7 +631,6 @@ function ReviewContent({
       }}
       onSuccess={async (result) => {
         const latest = await refresh();
-        // Either way the approval stands, so say what didn't follow it.
         if (result?.autoPublishError) {
           setActionError(
             `Your approval is in, but this draft isn't set to publish. ${result.autoPublishError}`,
@@ -674,20 +650,16 @@ function ReviewContent({
       decisionOnOpen={opts?.decisionOnOpen}
       edit={opts?.edit}
       side={opts?.side}
-      // On a phone, every way in opens the form as a sheet.
       sheet={phone}
       trigger={trigger}
     />
   );
 
-  // The next step for this viewer, one click from anywhere in the review: it
-  // lands on the publish controls.
-  const publishable = active && p.canPublish;
   const reviewMet = !view.publish.requiresReview || view.publish.satisfied;
   const canRequestNow = canRequestReviewNow(view);
-  const canPublishNow = publishable && (reviewMet || p.canBypassApproval);
+  const canPublishNow =
+    active && p.canPublish && (reviewMet || p.canBypassApproval);
   const quickAction = ({ publishPopover }: RibbonTools) => {
-    // Saying it's ready is the author's call first.
     const readyVariant = view.author?.id === userId ? "solid" : "outline";
     if (canRequestNow && !p.canManageAsks)
       return (
@@ -695,8 +667,7 @@ function ReviewContent({
           Ready for review
         </Button>
       );
-    // Requests review at once, then asks people while the picker is open;
-    // it stays put as the status changes under it.
+    // The picker stays mounted as requesting review changes the status under it.
     if (inviting || canRequestNow)
       return (
         <AskReviewers
@@ -721,7 +692,6 @@ function ReviewContent({
             if (open && canRequestNow) requestReview();
           }}
           trigger={
-            // Submitted the moment it's clicked, while you pick who to ask.
             inviting ? (
               <Button variant="outline" disabled>
                 Ready for review
@@ -784,7 +754,6 @@ function ReviewContent({
     </>
   );
 
-  // The revision picker above already states the revision's status.
   const ribbonActions = (tools: RibbonTools) => (
     <>
       {canReview &&
@@ -900,8 +869,6 @@ function ReviewContent({
                   </Text>
                 </Flex>
               )}
-              {/* Without the outline, who wrote and reviews it is here, as it
-                lists them. */}
               {people && (
                 <Flex direction="column" gap="3" mt="5">
                   <RevisionCoAuthors view={view} />
@@ -992,8 +959,6 @@ function ReviewContent({
   );
 }
 
-// The title renamed in place, in its own type: Enter or clicking away saves,
-// Escape puts it back.
 function TitleField({
   value,
   onChange,

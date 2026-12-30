@@ -88,20 +88,19 @@ const on = (key: SettingKey, label: string): SettingField => ({
   display: boolDisplay,
 });
 
-export type SettingChange = {
+type SettingChange = {
   key: SettingKey;
   label: string;
   before: ReactNode;
   after: ReactNode;
 };
 
-export type SettingGroup = {
+type SettingGroup = {
   id: string;
   title: string;
   fields: SettingField[];
 };
 
-// Every setting a revision can change, grouped as its page groups them.
 export const SDK_CONNECTION_SETTING_GROUPS: SettingGroup[] = [
   {
     id: "connection",
@@ -221,7 +220,6 @@ export const SDK_CONNECTION_SETTING_GROUPS: SettingGroup[] = [
   },
 ];
 
-// A group's settings the newer side changes.
 export function settingChanges(
   group: SettingGroup,
   before: Settings | null,
@@ -440,14 +438,12 @@ const headerNames = (headers: unknown): string[] =>
     webhookHeadersObject(typeof headers === "string" ? headers : undefined),
   );
 
-export type WebhookChange = {
+type WebhookChange = {
   webhook: SDKWebhookRevisionSnapshot;
   status: "new" | "removed" | "changed";
-  // For a changed webhook, the fields it changes.
   fields: { key: string; label: string; before: ReactNode; after: ReactNode }[];
 };
 
-// Added webhooks first, then edited, then removed.
 export function webhookChanges(
   before: SDKWebhookRevisionSnapshot[],
   after: SDKWebhookRevisionSnapshot[],

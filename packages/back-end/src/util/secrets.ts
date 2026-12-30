@@ -590,8 +590,7 @@ export const DISABLE_API_ROOT_PATH = stringToBoolean(
 
 export const GB_SDK_ID = prod ? GB_SDK_ID_PROD : GB_SDK_ID_DEV;
 
-// Dev-only: force back-end AppFeatures flags locally, e.g.
-// GB_DEV_FORCED_FEATURES={"approvals-and-notifications-v3":true}. Ignored in production.
+// Dev-only, e.g. GB_DEV_FORCED_FEATURES={"some-flag":true}. Ignored in production.
 function parseDevForcedFeatures(raw: string | undefined): Map<string, unknown> {
   if (prod || !raw) return new Map();
   try {

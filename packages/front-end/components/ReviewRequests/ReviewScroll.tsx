@@ -31,7 +31,6 @@ import {
   PiCheckBold,
   PiCheckFatFill,
   PiPlus,
-  PiTrash,
 } from "react-icons/pi";
 import { formatShortAgo } from "shared/dates";
 import { isInReviewCycle } from "shared/enterprise";
@@ -44,7 +43,6 @@ import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
 import { mentionsAsText } from "@/components/Markdown/mentions";
 import CommentComposer from "@/components/Comments/CommentComposer";
-import UserAvatar from "@/components/Avatar/UserAvatar";
 import OptionCheck from "@/components/Forms/OptionCheck";
 import { revisionStatusIcon } from "@/components/Reviews/RevisionStatusBadge";
 import type { EditedReview } from "@/components/Reviews/ReviewCommentPopover";
@@ -53,7 +51,6 @@ import type {
   ReviewComment,
   ReviewRequestView,
 } from "@/components/Notifications/types";
-import Avatar from "@/ui/Avatar";
 import Switch from "@/ui/Switch";
 import ScrollArea from "@/ui/ScrollArea";
 import Badge from "@/ui/Badge";
@@ -104,6 +101,7 @@ import {
   type SectionState,
 } from "./ChangeCards";
 import CommentContext from "./CommentContext";
+import { CommentAvatar } from "./CommentParts";
 import HistoryFeed from "./HistoryFeed";
 import HistoryIcon from "./HistoryIcon";
 import styles from "./ReviewScroll.module.scss";
@@ -113,12 +111,10 @@ import RetractVerdictMenu, {
 } from "./RetractVerdictMenu";
 
 const SUMMARY = "summary";
-// On a phone, the revision's heading is a page of its own, before the changes.
 const OVERVIEW = "overview";
 const INTERACTIVE =
   'a, button, input, textarea, select, label, [role="button"], [role="menuitem"], [contenteditable="true"]';
 
-// Where a verdict can be taken back: once it has moved the draft's status.
 const RETRACTABLE = ["approved", "changes-requested"];
 
 type Section = {
@@ -132,21 +128,15 @@ type Draft = {
   anchor: ReviewAnchor | null;
   section: string;
   requestChanges: boolean;
-  // From the Summary, whose own buttons request changes.
-  plain?: boolean;
-  // The thread it was started under, which holds still above it.
-  under?: string;
-  // The page actions it was started from; its bottom edge sits level with
-  // theirs.
+  commentOnly?: boolean;
+  underThread?: string;
+  // Its bottom edge sits level with these page actions'.
   foot?: Element | null;
-  // Once it's sent, the threads there were before it.
-  sentAfter?: ReadonlySet<string>;
+  threadsBeforeSend?: ReadonlySet<string>;
 };
 type Mode = "full" | "mid" | "phone";
 export type RibbonTools = {
-  // The Summary's publish controls in a popover on the trigger.
   publishPopover: (trigger: ReactNode) => ReactNode;
-  // Your standing verdict's menu, to edit or retract it from the bar.
   verdictMenu: ReactNode;
 };
 export type ReviewPopover = (
@@ -168,7 +158,6 @@ function parseAnchor(raw: string | undefined): ReviewAnchor | null {
   }
 }
 
-// Calls `leave` once none of `els` is in view, after one has been.
 function onceOutOfView(els: Element[], leave: () => void): () => void {
   const shown = new Map<Element, boolean>();
   let seen = false;
@@ -181,19 +170,18 @@ function onceOutOfView(els: Element[], leave: () => void): () => void {
   return () => observer.disconnect();
 }
 
-// Calls `leave` on a press outside `inside`. Menus opened from it draw outside
-// it but still count as in it. The scrollbar's press lands on the root.
 function onPressOutside(
   inside: (target: Element) => boolean,
   leave: () => void,
 ): () => void {
   const onDown = ({ target }: PointerEvent) => {
     if (!(target instanceof Element)) return;
+    // A press on the scrollbar lands on the root; Radix menus portal outside.
     if (target === document.documentElement || inside(target)) return;
     if (target.closest("[data-radix-popper-content-wrapper]")) return;
     leave();
   };
-  // Before the press redraws what it landed on.
+  // Capture: before the press redraws what it landed on.
   document.addEventListener("pointerdown", onDown, true);
   return () => document.removeEventListener("pointerdown", onDown, true);
 }
@@ -211,7 +199,6 @@ function scrollParent(el: HTMLElement): HTMLElement | null {
   return null;
 }
 
-// Calls `read` now, and once a frame when what's under `el` changes.
 function readOnChange(
   el: HTMLElement,
   attributes: string[],
@@ -264,9 +251,7 @@ function useReviewSections(root: RefObject<HTMLElement | null>): Section[] {
   return sections;
 }
 
-// The phone's layout goes by the window, as the app's own does, so a panel
-// docking or floating beside the review never takes its comments away. Wider,
-// the outline goes first, when the review's own width can't hold it.
+// By window, not container, so a panel docked beside it never hides the comments.
 function useMode(root: RefObject<HTMLElement | null>): Mode {
   const phone = useMediaQuery(PHONE_QUERY);
   const [wide, setWide] = useState(true);
@@ -282,8 +267,6 @@ function useMode(root: RefObject<HTMLElement | null>): Mode {
   return phone ? "phone" : wide ? "full" : "mid";
 }
 
-// What a thread is about, e.g. "Rule 2: Experiment", a rule numbered as the
-// outline does.
 function threadLabel(
   c: Pick<ReviewComment, "anchor" | "anchorMissing">,
   changes: ReviewRequestView["changes"],
@@ -303,7 +286,7 @@ function placeOf(
   if (!anchor || anchor.type === "comment" || c.anchorMissing) return null;
   const el = changeElement(anchor);
   if (!el) return null;
-  const section = sections.find((s) => s.el === el || s.el.contains(el));
+  const section = sections.find((s) => s.el.contains(el));
   return section ? { section: section.key, el } : null;
 }
 
@@ -350,19 +333,12 @@ function ThreadLine({
 }: {
   item: CommentItem;
   label: string | null;
-  // Out of the page: with its verdict, standing or not, and its age.
   byline?: boolean;
 }) {
   const c = item.comment;
   return (
     <>
-      {c.deleted ? (
-        <Avatar size="sm" variant="soft" color="gray">
-          <PiTrash />
-        </Avatar>
-      ) : (
-        <UserAvatar name={c.author?.name ?? ""} size="sm" variant="soft" />
-      )}
+      <CommentAvatar comment={c} />
       {label && <span className={styles.threadAnchor}>{label}</span>}
       <span className={styles.threadSnippet}>
         {byline && label && <span className={styles.threadSep}>–</span>}
@@ -417,7 +393,6 @@ function VerdictState({
   withdrawn: boolean;
   superseded: boolean;
   stale: boolean;
-  // Its author can mark the change request addressed from its icon.
   onResolve?: (() => void) | null;
 }) {
   const approved = c.decision === "approve";
@@ -463,7 +438,6 @@ function VerdictState({
       </button>
     );
   }
-  // Just the icon, its wording on hover, so a long label keeps the line.
   return (
     <Tooltip content={label}>
       <span className={className} aria-label={label}>
@@ -475,7 +449,6 @@ function VerdictState({
 
 const COMMENT_SORTS = { page: "Page order", newest: "Newest first" };
 
-// Every thread on the revision. `threads` come in page order.
 type CommentSortKey = keyof typeof COMMENT_SORTS;
 
 function CommentSort({
@@ -559,15 +532,12 @@ function CommentList({
   );
 }
 
-// A square ghost button, its count in its corner. It passes on what a
-// popover or sheet gives its trigger.
 const ActivityButton = forwardRef<
   HTMLButtonElement,
   {
     label: string;
     icon: ReactNode;
     count?: number;
-    // Smaller around the same icon, for a phone's bar.
     compact?: boolean;
     tooltip?: string;
   } & Omit<ComponentPropsWithoutRef<"button">, "children">
@@ -598,7 +568,6 @@ const ActivityButton = forwardRef<
   );
 });
 
-// A popover, or on a phone a sheet across the bottom.
 function ActivityMenu({
   sheet,
   open,
@@ -712,13 +681,10 @@ function RailThread({
   onOpen: () => void;
   onReply: (parentId: string, text: string) => Promise<void>;
   canReply: boolean;
-  // Starts another thread where this one is.
   onNewThread?: (() => void) | null;
 }) {
   const c = item.comment;
   const { attempt, error } = useAttempt();
-  // Open, the header names what the thread is about. Its verdict, and what
-  // you can do about it, sit there too, or on the author's line without one.
   const headless = open && !label;
   const verdict =
     c.decision !== "comment" ? (
@@ -734,9 +700,6 @@ function RailThread({
         }
       />
     ) : null;
-  // A standing verdict carries its color: red for changes, green for
-  // approval. Open with replies, only its comment does, so they aren't part
-  // of it.
   const standing = !isSettled(item);
   const changes = standing && c.decision === "request-changes";
   const approval = standing && c.decision === "approve";
@@ -754,7 +717,6 @@ function RailThread({
       )}
       data-thread
     >
-      {/* Opens on its own while you're on its change; a click opens it now. */}
       {!headless &&
         (open ? (
           <div className={clsx(styles.threadHead, styles.threadHeadOpen)}>
@@ -796,7 +758,7 @@ function RailThread({
                   <div className={styles.newThread}>
                     <NewCommentLink
                       onClick={(e) => {
-                        // Not a click on the card, which goes to its line.
+                        // The card's own click scrolls to its line.
                         e.stopPropagation();
                         onNewThread();
                       }}
@@ -827,17 +789,14 @@ function DraftCard({
   canRequestChanges: boolean;
   onMode: (requestChanges: boolean) => void;
   label: string | null;
-  // Written in a sheet over the page.
   phone: boolean;
   draftKey: string;
-  // Focus waits until the card sits beside its line, so focusing it doesn't
-  // scroll the page to where it was first drawn.
+  // Focus waits for this, or it would scroll to where the card was first drawn.
   placed: boolean;
   onCancel: () => void;
   onPost: (text: string) => Promise<void>;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  // Left untouched, it closes when you click elsewhere.
   const written = useRef(false);
   useEffect(() => {
     if (phone) return;
@@ -947,8 +906,6 @@ function DraftCard({
   );
 }
 
-// Lays the rail's cards beside what they're about. The one in focus sits
-// level with its line; the rest give way above and below it.
 function useRailLayout({
   rail,
   ids,
@@ -961,9 +918,7 @@ function useRailLayout({
   ids: string[];
   anchors: Map<string, HTMLElement>;
   focusId: string | null;
-  // Where the one in focus sits, when not level with its line.
   focusTop: number | null;
-  // The page actions its bottom edge sits level with instead, if any.
   focusFoot: Element | null;
 }) {
   const cards = useRef(new Map<string, HTMLDivElement>());
@@ -995,7 +950,6 @@ function useRailLayout({
           id,
           line,
           floor: line,
-          // In line order still, wherever the one in focus is held.
           want: id === focusId && focusTop !== null ? focusTop : line,
           h,
         };
@@ -1012,9 +966,7 @@ function useRailLayout({
     for (let i = pivot - 1; i >= 0; i--) {
       tops[i] = Math.min(rows[i].want, tops[i + 1] - rows[i].h - GAP);
     }
-    // Nothing above the first line anything is anchored to, so what sits
-    // over the heading stays clear: those that would be give way downward,
-    // and only as far as they must.
+    // Nothing above the first anchored line, so what sits over the heading stays clear.
     const first = Math.max(0, rows[0]?.floor ?? 0);
     for (let i = 0; i < rows.length; i++) {
       const floor = i ? tops[i - 1] + rows[i - 1].h + GAP : first;
@@ -1062,7 +1014,7 @@ function useRailLayout({
   const idKey = ids.join("|");
   useLayoutEffect(() => {
     state.current = { ids, anchors, focusId, focusTop, focusFoot };
-    // The rail comes and goes with its comments; watch its grid while it's here.
+    // The rail comes and goes with its comments, so its grid is observed again here.
     const grid = rail.current?.parentElement;
     if (grid) observer.current?.observe(grid);
     relayout();
@@ -1094,7 +1046,6 @@ function PublishChecklist({ children }: { children: ReactNode }) {
     if (!el) return;
     const watched = ["data-met", "data-publish-list-met", "data-check-shut"];
     return readOnChange(el, watched, () => {
-      // An experiment's to-do list counts as one check, however long it is.
       const rows = [
         ...el.querySelectorAll<HTMLElement>(
           "[data-publish-todo], [data-publish-list-met]",
@@ -1103,9 +1054,7 @@ function PublishChecklist({ children }: { children: ReactNode }) {
       const met = rows.filter(
         (r) => (r.dataset.met ?? r.dataset.publishListMet) === "1",
       ).length;
-      // Checks sort done, then cautions, then owed, above the controls: the
-      // wrappers around them step aside (see .publishCard) so CSS can order
-      // them. The last one is ruled off from the controls.
+      // The wrappers step aside (see .publishCard) so CSS can order the checks.
       const checks = [
         ...el.querySelectorAll<HTMLElement>(
           "[data-publish-todo], [data-publish-check]",
@@ -1177,7 +1126,6 @@ function ChosenVerdict({
   onRetract: () => Promise<void>;
   onEdit?: ReviewFormMenu;
   onSwitch?: ReviewFormMenu;
-  // Beside the other verdict, a badge tells which is yours.
   marked?: boolean;
   short?: boolean;
   side?: "top" | "bottom";
@@ -1233,7 +1181,7 @@ function ReviewDecisions({
   short,
   side,
 }: {
-  myVerdict: string | null;
+  myVerdict: "approved" | "changes-requested" | null;
   reviewPopover: ReviewPopover;
   onRetract: () => Promise<void>;
   onEdit?: ReviewFormMenu;
@@ -1285,7 +1233,6 @@ function ReviewDecisions({
           : canApprove &&
             reviewPopover(
               <Button
-                // Filled only until you've given a verdict.
                 variant={myVerdict !== null ? "outline" : "solid"}
                 color="green"
                 icon={revisionStatusIcon("approved")}
@@ -1336,17 +1283,12 @@ export default function ReviewScroll({
   refresh: () => Promise<unknown>;
   history: ReviewHistory;
   stickyTop?: number;
-  // Given whether to name who else wrote it, which the outline does when
-  // shown, and the way to comment on the revision as a whole, to place.
   heading: (people: boolean, comment: ReactNode) => ReactNode;
   formatSwitch: ReactNode;
   ribbonActions: (tools: RibbonTools) => ReactNode;
-  // Copies the changes; beside their label, not on the ribbon.
   copyDiff?: ReactNode;
-  // The versions compared, e.g. "v1 → v3", across from the changes' label.
   versions?: string | null;
   notices: ReactNode;
-  // The changes, given what a card's comment button should open.
   changes: (
     onComment: (anchor: ReviewAnchor, threads?: string[]) => void,
   ) => ReactNode;
@@ -1354,12 +1296,8 @@ export default function ReviewScroll({
   canReview: boolean;
   publishBlockedReason?: string;
   linkedComment: string | null;
-  // The revision in brief, atop the outline.
   about?: ReactNode;
-  // What's asked of you, across the top of the heading's box, above what
-  // the comments beside the heading line up with.
   notice?: ReactNode;
-  // A strip above that one.
   otherDrafts?: { content: ReactNode; promoted: boolean } | null;
 }) {
   const { apiCall } = useAuth();
@@ -1370,27 +1308,20 @@ export default function ReviewScroll({
   const summaryRef = useRef<HTMLDivElement>(null);
   const railRef = useRef<HTMLDivElement>(null);
   const [headingEl, setHeadingEl] = useState<HTMLDivElement | null>(null);
-  // Where the pinned header and the action bar end.
   const pinProbe = useRef<HTMLDivElement>(null);
   const sections = useReviewSections(changesRef);
   const mode = useMode(layoutRef);
   const inline = mode === "phone";
-  // The page you start on: the overview on a phone, else the first change.
   const firstPage = inline ? OVERVIEW : (sections[0]?.key ?? SUMMARY);
-  // Open for review. A closed revision only shows its changes: no actions or
-  // bar to page through them, and no page marked as the one under review.
   const active = isActiveDraftStatus(view.status);
 
   const [current, setCurrent] = useState<string>(SUMMARY);
-  // Still up at the heading, before the first change has scrolled into place.
   const [atHeading, setAtHeading] = useState(true);
   // A jump's own smooth scroll doesn't move the current change on the way.
   const lock = useRef(false);
   const lockTimer = useRef(0);
   const [ribbonH, setRibbonH] = useState(0);
-  // The bar's actions end where the revision's content does.
   const [actionsEnd, setActionsEnd] = useState<number | null>(null);
-  // The comment column's header sits in the bar, right above the column.
   const railColRef = useRef<HTMLDivElement>(null);
   const [railBox, setRailBox] = useState<{
     end: number;
@@ -1416,8 +1347,6 @@ export default function ReviewScroll({
     return () => observer.disconnect();
   }, [headingEl]);
 
-  // The change under review: the last one whose top has passed a line a
-  // third of the way down the visible page.
   useEffect(() => {
     const update = () => {
       if (lock.current) return;
@@ -1440,8 +1369,6 @@ export default function ReviewScroll({
         }
       });
       setAtHeading(!reached);
-      // Wider, the Summary is never the page under review: past the changes,
-      // or at the bottom, the last one is. On a phone it's a page of its own.
       const last = sections[sections.length - 1];
       const summaryTop = summaryRef.current?.getBoundingClientRect().top;
       if (inline) {
@@ -1465,13 +1392,10 @@ export default function ReviewScroll({
     };
   }, [sections, inline, firstPage]);
 
-  // Pointing at another page stands it in for the current one, its actions
-  // and all, until the pointer leaves; using it makes it current. Picking a
-  // page holds this off until the pointer itself moves, so the page a scroll
-  // ends under doesn't take over.
   const contentRef = useRef<HTMLDivElement>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const pointer = useRef({ x: 0, y: 0 });
+  // Held until the pointer moves, so the page a scroll ends under can't take over.
   const previewHeldAt = useRef<{ x: number; y: number } | null>(null);
   const holdPreview = () => {
     previewHeldAt.current = { ...pointer.current };
@@ -1519,7 +1443,6 @@ export default function ReviewScroll({
     setCurrent(shown);
   };
 
-  // A page's actions sit below it; a phone's are in the bar instead.
   const dockSlot = inline
     ? null
     : sections
@@ -1541,18 +1464,17 @@ export default function ReviewScroll({
       lock.current = false;
     }, 900);
   };
-  const publishChecklist = (panel: { publishPlaceholder?: boolean } = {}) => (
+  const publishChecklist = (publishPlaceholder = true) => (
     <PublishChecklist>
       <ReviewPublishPanel
         view={view}
         refreshView={refresh}
         reviewTodo={reviewTodoSummary(view)}
         publishBlockedReason={publishBlockedReason}
-        {...panel}
+        publishPlaceholder={publishPlaceholder}
       />
     </PublishChecklist>
   );
-  // The Summary's publish controls, from the action bar.
   const [publishOpen, setPublishOpen] = useState(false);
   const smallPhone = useMediaQuery(SMALL_PHONE_QUERY);
   const publishPopover = (trigger: ReactNode) =>
@@ -1602,19 +1524,13 @@ export default function ReviewScroll({
     if (Math.abs(delta) < 2) return;
     const scroller = scrollParent(el);
     const behavior = prefersReducedMotion() ? "auto" : "smooth";
-    if (scroller) scroller.scrollBy({ top: delta, behavior });
-    else window.scrollBy({ top: delta, behavior });
+    (scroller ?? window).scrollBy({ top: delta, behavior });
   };
 
-  // Comments: beside their change if it's on the page, otherwise with the
-  // conversation in the summary.
   const threads = useMemo(
     () => commentThreads({ view, history }),
     [view, history],
   );
-  // General comments, and any whose line isn't on the page, sit level with
-  // the revision's heading. A verdict is a thread even with nothing said, so
-  // it can take replies; a retracted one with nothing said isn't.
   const placed = useMemo(() => {
     return threads.flatMap((item): Placed[] => {
       if (item.kind !== "comment") return [];
@@ -1631,7 +1547,6 @@ export default function ReviewScroll({
     });
   }, [threads, sections, headingEl, firstPage]);
 
-  // Yours, while it stands: the dock shows it instead of offering it again.
   const myVerdict =
     view.verdicts.find((v) => v.userId === userId && !v.stale)?.decision ??
     null;
@@ -1640,7 +1555,6 @@ export default function ReviewScroll({
       .filter((v) => !v.stale && v.decision === "changes-requested")
       .map((v) => v.userId),
   );
-  // General threads sit at the heading; they aren't about any one change.
   const flagged = new Set(
     placed
       .filter(
@@ -1657,16 +1571,9 @@ export default function ReviewScroll({
     placed.filter((p) => p.el !== headingEl).map((p) => p.section),
   );
 
-  // Threads open on their change. One you click stays open until you move
-  // on to another change.
   const [openOverride, setOpenOverride] = useState<Record<string, true>>({});
-  // The thread you're working in. It stays open, whatever page you're on,
-  // until you press elsewhere, or its icon (else its line) has been in view
-  // and leaves it.
   const [activeThread, setActiveThread] = useState<string | null>(null);
   const [hoveredThread, setHoveredThread] = useState<string | null>(null);
-  // The one you just wrote from a page's Comment button stays where you wrote
-  // it, until you leave it.
   const [justPosted, setJustPosted] = useState<{
     id: string;
     foot: Element;
@@ -1684,11 +1591,6 @@ export default function ReviewScroll({
     if (!el) return;
     return onceOutOfView([el], () => setActiveThread(null));
   }, [activeThread, placed, postedFoot]);
-  // General threads, at the heading, close once the changes scroll into place,
-  // making room for those beside them. Opening one opens them all in their
-  // place, closing the change's, until both the heading and the one opened
-  // are out of view. The one opened holds still, in view, as the rest open
-  // around it.
   const [generalFocus, setGeneralFocus] = useState<{
     id: string;
     top: number;
@@ -1728,8 +1630,6 @@ export default function ReviewScroll({
     setOpenOverride({});
   }
   const isGeneral = (p: Placed) => p.el === headingEl && !inline;
-  // A thread you're working in keeps its change's threads open around it,
-  // and the page you've scrolled to closed, while its icon's in view.
   const working = placed.find((p) => p.item.comment.id === activeThread);
   const openSection =
     working && !isGeneral(working) ? working.section : current;
@@ -1756,11 +1656,12 @@ export default function ReviewScroll({
     setOpenOverride((o) => ({ ...o, [p.item.comment.id]: true }));
   };
   const [draft, setDraft] = useState<Draft | null>(null);
-  // The posted comment takes over from its draft in the render it arrives in,
-  // so its card never shows anywhere else first.
+  // In the render it arrives in, so its card never shows anywhere else first.
   const posted = placed.find(
     ({ item: { comment: c } }) =>
-      draft?.sentAfter && !draft.sentAfter.has(c.id) && c.author?.id === userId,
+      draft?.threadsBeforeSend &&
+      !draft.threadsBeforeSend.has(c.id) &&
+      c.author?.id === userId,
   );
   if (draft && posted) {
     setDraft(null);
@@ -1770,8 +1671,7 @@ export default function ReviewScroll({
       if (draft.foot) setJustPosted({ id, foot: draft.foot });
     }
   }
-  // On a phone, the page whose threads the sheet shows, or the one thread you
-  // picked; still them as it slides away.
+  // Closing keeps what it showed, so nothing changes as it slides away.
   const [sheet, setSheet] = useState<{
     open: boolean;
     section: string;
@@ -1829,7 +1729,6 @@ export default function ReviewScroll({
     });
     await refresh();
   };
-  // A verdict of yours can take words later, even if it had none.
   const mine = (c: ReviewComment) =>
     view.permissions.canComment &&
     (!!c.text || c.decision !== "comment") &&
@@ -1896,8 +1795,6 @@ export default function ReviewScroll({
       }
     : null;
 
-  // A deep link opens its thread, wherever it is, makes it the one you're
-  // working in and brings it into view, once. On a phone that's in the sheet.
   const placedCount = placed.length;
   const linked = linkedComment
     ? placed.find((p) => threadHas(p.item, linkedComment))
@@ -1933,7 +1830,6 @@ export default function ReviewScroll({
     linkedEl,
     linkedThread,
   ]);
-  // Of several threads in the sheet, the one you opened is in view.
   useEffect(() => {
     if (!sheet.open || !activeThread) return;
     const thread = document.getElementById(commentDomId(activeThread));
@@ -1949,7 +1845,6 @@ export default function ReviewScroll({
       sections.find((s) => s.key === draft.section)?.el ??
       null)
     : null;
-  // Narrow, a thread whose line has its own comment icon needs no marker.
   const [bubbled, setBubbled] = useState<Set<string>>(new Set());
   useLayoutEffect(() => {
     const icons = inline
@@ -1962,7 +1857,6 @@ export default function ReviewScroll({
     const spots = icons.flatMap(
       (el) => parseAnchor(el.dataset.commentOn) ?? [],
     );
-    // Icons that name the threads they show, as the raw diff's lines do.
     const shown = new Set(
       icons.flatMap((el) => el.dataset.commentIds?.split(" ") ?? []),
     );
@@ -1984,8 +1878,6 @@ export default function ReviewScroll({
   const unbubbled = inline
     ? placed.filter((p) => !bubbled.has(p.item.comment.id))
     : placed;
-  // Narrow, threads on the same spot share one marker, with their count.
-  // The revision's own threads have theirs beside its Comment button.
   const general = inline ? unbubbled.filter((p) => p.el === headingEl) : [];
   const marked = inline
     ? unbubbled.filter(
@@ -2002,10 +1894,8 @@ export default function ReviewScroll({
   const generalCount = general[0] ? markerCount(general[0]) : 0;
   const railIds = [
     ...marked.map((p) => p.item.comment.id),
-    // On a phone, a draft is written over the page.
     ...(draft && draftEl && !inline ? ["draft"] : []),
   ];
-  // Level with the icon that shows the thread, else with its line.
   const railAnchors = useMemo(() => {
     const m = new Map<string, HTMLElement>(
       placed.map((p) => [
@@ -2020,8 +1910,9 @@ export default function ReviewScroll({
   }, [placed, draftEl]);
   const focusId =
     draft && draftEl
-      ? draft.under && placed.some((p) => p.item.comment.id === draft.under)
-        ? draft.under
+      ? draft.underThread &&
+        placed.some((p) => p.item.comment.id === draft.underThread)
+        ? draft.underThread
         : "draft"
       : (generalFocus?.id ??
         working?.item.comment.id ??
@@ -2043,8 +1934,7 @@ export default function ReviewScroll({
           ? postedFoot
           : null,
   });
-  // A card takes its place before it may glide, so it appears at its line
-  // rather than sliding down from the rail's top.
+  // Placed before it may glide, so a new card doesn't slide down from the rail's top.
   const [settled, setSettled] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => {
     const ids = Object.keys(layout.tops);
@@ -2064,12 +1954,9 @@ export default function ReviewScroll({
   });
 
   const here = placed.filter((p) => p.section === shown);
-  // At the Summary the verdicts share the phone's bar.
   const givesVerdict =
     canReview && (canApprove || canRequestChanges || myVerdict !== null);
   const crowded = shown === SUMMARY && givesVerdict;
-  // Off the bar at the Summary for anyone not reviewing: the Summary takes no
-  // comments itself.
   const barComment =
     here.length > 0 ||
     (view.permissions.canComment && (canReview || shown !== SUMMARY));
@@ -2081,7 +1968,6 @@ export default function ReviewScroll({
         ? "Finish review"
         : "Summary";
   const reviewing = owesVerdict && view.publish.requiresReview;
-  // Each verdict that stands, with the thread it was given in, if any.
   const decisions = view.verdicts
     .filter((v) => !v.stale)
     .map((v) => ({
@@ -2089,34 +1975,26 @@ export default function ReviewScroll({
       thread: verdictThread(placed, v),
     }));
 
-  // Which change is under review. On a phone, the page you're on. Wider,
-  // only while you're at it: pointing at it, or in its comments.
   const engaged = inline
     ? shown
     : (preview ?? draft?.section ?? working?.section ?? null);
   useEffect(() => {
-    // The Summary isn't a page you select.
     sections.forEach((s) =>
       s.el.setAttribute("data-review-dim", s.key === engaged ? "0" : "1"),
     );
   }, [sections, engaged]);
-  // The page you're on, where a touch screen offers its lines for comment.
   useEffect(() => {
     sections.forEach((s) =>
       s.el.toggleAttribute("data-review-current", s.key === shown),
     );
   }, [sections, shown]);
-  // Working in a thread makes its change the current one; a general thread,
-  // at the heading, isn't about any one change.
   const focusThread = (p: Placed) => {
     setActiveThread(p.item.comment.id);
     if (p.section === current || isGeneral(p)) return;
     lockScroll();
     setCurrent(p.section);
   };
-  // Brings the line a thread is about to the top, with room above it.
   const revealThread = (p: Placed) => {
-    // General threads open where they are, wherever the page is.
     if (isGeneral(p)) {
       openThread(p);
       return;
@@ -2130,7 +2008,6 @@ export default function ReviewScroll({
     revealThread(p);
     if (inline) openSheet(p.section, alone ? p.item.comment.id : null);
   };
-  // Your standing verdict, in the form that gave it.
   const myVerdictThread = decisions.find(
     (d) => d.verdict.userId === userId,
   )?.thread;
@@ -2158,7 +2035,6 @@ export default function ReviewScroll({
       ? (menu, side) =>
           reviewPopover(menu, { side, decisionOnOpen: otherVerdict })
       : undefined;
-  // As they sit down the page: the revision's own first, then by change.
   const pageOrder = [...placed].sort((a, b) =>
     a.el === b.el
       ? 0
@@ -2166,14 +2042,13 @@ export default function ReviewScroll({
         ? -1
         : 1,
   );
-  // A comment on the revision as a whole, beside its heading.
-  const commentOnRevision = (requestChanges = false, plain = false) => {
+  const commentOnRevision = (requestChanges = false, commentOnly = false) => {
     if (!view.permissions.canComment) return;
     setDraft({
       anchor: null,
       section: firstPage,
       requestChanges,
-      plain,
+      commentOnly,
     });
   };
   const startComment = (
@@ -2181,7 +2056,6 @@ export default function ReviewScroll({
     key = current,
     foot?: Element | null,
   ) => {
-    // From the summary, one on the revision as a whole, at its top.
     if (key === SUMMARY || key === OVERVIEW) {
       commentOnRevision(requestChanges, key === SUMMARY);
       if (!inline) {
@@ -2201,27 +2075,21 @@ export default function ReviewScroll({
     });
   };
 
-  // A new thread on the line, beside it. From the line's icon, the page goes
-  // to the line; from beside a thread on it, it's already in view.
-  const startThread = (anchor: ReviewAnchor, under?: string) => {
+  const startThread = (anchor: ReviewAnchor, underThread?: string) => {
     const at = changeElement(anchor);
-    const section = sections.find(
-      (s) => !!at && (s.el === at || s.el.contains(at)),
-    );
+    const section = sections.find((s) => s.el.contains(at));
     setDraft({
       anchor,
       section: section?.key ?? current,
       requestChanges: false,
-      under,
+      underThread,
     });
     if (section) {
       lockScroll();
       setCurrent(section.key);
     }
-    if (at && !under && !inline) scrollToEl(at, 56);
+    if (at && !underThread && !inline) scrollToEl(at, 56);
   };
-  // The icon on a line with comments opens them, its own thread first, else
-  // one inside it; on one without, it starts one.
   const commentOn = (anchor: ReviewAnchor, threads?: string[]) => {
     const thread = (test: (at: ReviewAnchor) => boolean) =>
       pageOrder.find(
@@ -2240,24 +2108,20 @@ export default function ReviewScroll({
       focusThread(existing);
     }
   };
-  // Another thread where this one is: on its line, or on the revision.
   const newThreadBeside = (p: Placed) => {
     const anchor = p.item.comment.anchor;
     if (isGeneral(p) || !anchor || anchor.type === "comment") {
-      commentOnRevision(false);
+      commentOnRevision();
     } else {
       startThread(anchor, p.item.comment.id);
     }
   };
 
-  // A click on a page you're not on makes it current and goes to it. One on
-  // a control, or the end of a text selection, makes it current where it is.
   const selectPage = (e: React.MouseEvent) => {
     const t = e.target;
     if (!active || !(t instanceof Element)) return;
     const key = sections.find((s) => s.el.contains(t))?.key;
     if (!key || key === current) return;
-    // Off the phone, a page isn't somewhere to go: it's already in view.
     if (
       !inline ||
       t.closest(INTERACTIVE) ||
@@ -2291,25 +2155,27 @@ export default function ReviewScroll({
       draft={d}
       label={labelOf(d.section, { anchor: d.anchor, anchorMissing: false })}
       placed={ready}
-      canRequestChanges={canRequestChanges && !d.plain}
+      canRequestChanges={canRequestChanges && !d.commentOnly}
       onMode={setDraftMode}
       onCancel={() => setDraft(null)}
       onPost={async (text) => {
-        const sentAfter = new Set(placed.map((p) => p.item.comment.id));
-        setDraft((now) => now && { ...now, sentAfter });
+        const threadsBeforeSend = new Set(placed.map((p) => p.item.comment.id));
+        setDraft((now) => now && { ...now, threadsBeforeSend });
         try {
           await post(text, d.anchor, d.requestChanges);
         } catch (e) {
           // Still a draft, so no later comment may take over from it.
           setDraft((now) =>
-            now?.sentAfter === sentAfter
-              ? { ...now, sentAfter: undefined }
+            now?.threadsBeforeSend === threadsBeforeSend
+              ? { ...now, threadsBeforeSend: undefined }
               : now,
           );
           throw e;
         }
-        // Not one started since this one's comment arrived.
-        setDraft((now) => (now?.sentAfter === sentAfter ? null : now));
+        // Unless another was started since.
+        setDraft((now) =>
+          now?.threadsBeforeSend === threadsBeforeSend ? null : now,
+        );
       }}
     />
   );
@@ -2360,7 +2226,7 @@ export default function ReviewScroll({
 
   const pagerLabel =
     shown === SUMMARY || changeCount === 0 ? (
-      <>Summary</>
+      "Summary"
     ) : changeCount === 1 ? (
       <>
         <b>1</b> change
@@ -2391,7 +2257,7 @@ export default function ReviewScroll({
   );
 
   const verdictMenu = (side?: "top" | "bottom") =>
-    myVerdict === "approved" || myVerdict === "changes-requested" ? (
+    myVerdict ? (
       <ChosenVerdict
         verdict={myVerdict}
         onRetract={retractVerdict}
@@ -2487,7 +2353,6 @@ export default function ReviewScroll({
             with={{ publishPopover, verdictMenu: verdictMenu() }}
           />
         </div>
-        {/* Wide, over the comment column; narrow, after the actions. */}
         {(inline || railBox) && (
           <div
             className={clsx(
@@ -2647,8 +2512,6 @@ export default function ReviewScroll({
                 );
                 const text = (
                   <>
-                    {/* One line of text, so it all sits on one baseline;
-                        what they said follows, cut short. */}
                     <span className={styles.decisionLine}>
                       <span className={styles.decisionWho}>
                         <Text size="sm" whiteSpace="nowrap">
@@ -2762,7 +2625,6 @@ export default function ReviewScroll({
               {formatSwitch}
             </div>
           </div>
-          {/* The first change's own room above it is the gap. */}
           <Separator size="4" />
           {notices}
           <div ref={changesRef} className={styles.changes} onClick={selectPage}>
@@ -2777,8 +2639,6 @@ export default function ReviewScroll({
                 Summary
               </Heading>
               <Flex direction="column" gap="4">
-                {/* On a phone the bar carries the verdicts. With no review
-                  needed, only for someone asked for one or who gave one. */}
                 {givesVerdict &&
                   !inline &&
                   (view.publish.requiresReview ||
@@ -2801,8 +2661,7 @@ export default function ReviewScroll({
                           gap="2"
                           className={styles.reviewStatus}
                         >
-                          {(myVerdict === "approved" ||
-                            myVerdict === "changes-requested") && (
+                          {myVerdict && (
                             <ReviewerVerdictIcon
                               status={myVerdict}
                               name="You"
@@ -2833,9 +2692,7 @@ export default function ReviewScroll({
                       </Flex>
                     </div>
                   )}
-                {publishChecklist({
-                  publishPlaceholder: !canReview,
-                })}
+                {publishChecklist(!canReview)}
               </Flex>
             </div>
           )}
@@ -2843,7 +2700,6 @@ export default function ReviewScroll({
           {active &&
             dockSlot &&
             createPortal(
-              // Just the page's own actions, shown while it's hovered.
               <div
                 className={styles.pageActions}
                 onPointerDown={commitShown}
@@ -2888,7 +2744,6 @@ export default function ReviewScroll({
                   </Text>
                   <span className={styles.dockSpacer} />
                   <Button
-                    // With no review to give, reading the changes is optional.
                     variant={reviewing ? undefined : "outline"}
                     size="md"
                     icon={<PiCaretRight />}
@@ -2912,7 +2767,7 @@ export default function ReviewScroll({
                     aria-label="Previous"
                     className={styles.dockPrevious}
                     disabled={index <= 0}
-                    onClick={() => go(order[Math.max(0, index - 1)])}
+                    onClick={() => go(order[index - 1])}
                   >
                     <PiCaretLeft aria-hidden />
                   </Button>
@@ -2946,7 +2801,6 @@ export default function ReviewScroll({
                     ))}
                   </DropdownMenu>
                   <span className={styles.dockSpacer} />
-                  {/* A draft picks comment or change request itself. */}
                   {barComment && (
                     <Button
                       size="md"
@@ -2973,9 +2827,7 @@ export default function ReviewScroll({
                       size="md"
                       icon={<PiCaretRight />}
                       iconPosition="right"
-                      onClick={() =>
-                        go(order[Math.min(order.length - 1, index + 1)])
-                      }
+                      onClick={() => go(order[index + 1])}
                     >
                       {nextLabel}
                     </Button>
@@ -2999,8 +2851,6 @@ export default function ReviewScroll({
           )}
         </div>
 
-        {/* Narrow, over the content's edge: a marker per thread whose line
-            has no comment icon of its own. */}
         <div ref={railColRef} className={styles.railColumn}>
           <div
             ref={railRef}
@@ -3043,8 +2893,7 @@ export default function ReviewScroll({
                   onPointerDown={() => focusThread(p)}
                   onFocus={() => focusThread(p)}
                   onClick={(e) => {
-                    // Not from its controls (menus included, which portal
-                    // out of it), only from the card or its open button.
+                    // Menus portal out of the card, but their clicks still bubble here.
                     const t = e.target;
                     if (
                       !(t instanceof Element) ||

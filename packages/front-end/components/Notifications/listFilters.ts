@@ -8,7 +8,6 @@ import { NOTIFICATION_GROUPS } from "./notificationGroups";
 
 const FILTER_FIELDS = ["activity", "entity", "to"];
 
-// To Do and Updates are the inbox's two halves.
 const INBOX_VIEWS = ["inbox", "todo", "updates"] as const;
 export type InboxView = (typeof INBOX_VIEWS)[number];
 export type NotificationView = InboxView | "resolved" | "all";
@@ -23,8 +22,7 @@ export type ListState = {
   sort: NotificationSort;
 };
 
-// A facet's chosen values, out of every value it has, or null when nothing
-// narrows it. An unknown value matches nothing.
+// Null when nothing narrows it; an unknown value matches nothing.
 function chosen(
   filters: SyntaxFilter[],
   field: string,
@@ -41,14 +39,12 @@ function chosen(
   );
 }
 
-// A search looks through everything, so one in the inbox shows what All does.
 export const shownView = (
   view: NotificationView,
   filtered: boolean,
 ): NotificationView => (isInboxView(view) && filtered ? "all" : view);
 
-// What a list of past and present notifications asks the server for. A null
-// query can match nothing.
+// Null when nothing can match.
 export function listQuery(
   { search, view, sort }: ListState,
   userId: string,

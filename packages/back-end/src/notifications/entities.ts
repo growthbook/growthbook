@@ -6,14 +6,14 @@ import type {
 } from "shared/validators";
 import type { EntityRef } from "back-end/src/notifications/types";
 
-export function entityRevision(ref: EntityRef): number | string | null {
+function entityRevision(ref: EntityRef): number | string | null {
   if ("version" in ref && ref.version !== undefined) return ref.version;
   if ("revisionId" in ref && ref.revisionId !== undefined)
     return ref.revisionId;
   return null;
 }
 
-// Whoever a stored identity names: a member, or an API key acting as itself.
+// Stored identities are member ids, or key ids for an API key acting as itself.
 export const identityRef = (id: string): EntityRef => ({
   type: id.startsWith("key_") ? "api_key" : "user",
   id,
@@ -43,7 +43,6 @@ export function entityFilter(
       };
 }
 
-// Rows with the same fold key and recipient fold into one open row.
 export type FoldFields = Pick<
   NotificationInterface,
   "type" | "entity" | "commentId"

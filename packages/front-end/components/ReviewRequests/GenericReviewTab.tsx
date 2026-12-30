@@ -32,24 +32,22 @@ export default function GenericReviewTab({
     self: revision,
     previousPublished: isLive ? (merged[1] ?? null) : null,
   });
-  const stateActions: ReviewStateAction[] = [
-    ...(revert && canRevert
+  const stateActions: ReviewStateAction[] =
+    revert && canRevert
       ? [
           {
             label: revert.label,
             onSelect: () => onRevert(revert.target),
-            color: "red" as const,
+            color: "red",
             disabledReason: revertBlockedReason,
           },
         ]
-      : []),
-  ];
+      : [];
   const numbers = getRevisionNumberById(allRevisions);
   const otherDrafts = allRevisions
     .flatMap((r) => {
       const { status } = r;
-      if (r.id === revision.id || status === "merged") return [];
-      if (!isActiveDraftStatus(status)) return [];
+      if (r.id === revision.id || !isActiveDraftStatus(status)) return [];
       const version = numbers.get(r.id) ?? 0;
       return {
         key: r.id,

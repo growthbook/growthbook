@@ -3,6 +3,7 @@ import {
   liveReviewers,
   askFulfilled,
   sameReviewer,
+  uniqueReviewerRefs,
   type ReviewerVerdict,
 } from "shared/enterprise";
 import {
@@ -28,26 +29,24 @@ import type {
 import { revisionEvents } from "back-end/src/notifications/define";
 
 export function actorName(actor: Hydrated | null): string {
-  if (!actor) return "Someone";
-  return actor.name || "Someone";
+  return actor?.name || "Someone";
 }
 
 export function objectName(entity: Hydrated): string {
-  // Not loaded this time: claim neither that it is gone nor hidden.
+  // Not loaded: claim neither that it is gone nor hidden.
   if (entity.failed) return "a draft";
   if (!entity.exists) return "a deleted draft";
   if (!entity.canView) return "a draft you no longer have access to";
   return entity.name;
 }
 
-export function sentenceText(s: SentenceParts): string {
+function sentenceText(s: SentenceParts): string {
   const head = [s.actorName, s.verb, s.objectName].filter(Boolean).join(" ");
   const titled = s.title ? `${head} (${s.title})` : head;
   return s.suffix ? `${titled} ${s.suffix}` : titled;
 }
 
-// The sentence without the draft title, for channels that show the title on
-// a context line of its own.
+// For channels that show the title on a context line of its own.
 export function headline(rendered: Rendered): string {
   return rendered.sentence
     ? sentenceText({ ...rendered.sentence, title: null })
@@ -89,7 +88,7 @@ export function said({
     title: sentenceText(sentence),
     icon,
     sentence,
-    // The frozen text is hidden from someone who lost access.
+    // The stored text is hidden from someone who lost access.
     detail: entity.canView ? detail : null,
   };
 }
@@ -98,7 +97,6 @@ export function teamName(team: Hydrated | null): string {
   return team?.canView && team.name ? team.name : "your team";
 }
 
-// Mention tokens are kept; channels render them (plainDetail, slackDetail).
 export function excerpt(text: string | undefined | null): string | null {
   const trimmed = (text ?? "").trim();
   return plainDetail(trimmed)?.trim() ? clipDetail(trimmed) : null;
@@ -119,19 +117,12 @@ export function participants(
     includeThread = false,
   }: { includeReviewers: boolean; includeThread?: boolean },
 ): NotificationRecipient[] {
-  const all = [
+  return uniqueReviewerRefs([
     ...(e.authorId ? [user(e.authorId)] : []),
     ...e.contributorIds.map(user),
     ...(includeReviewers ? e.requestedReviewers : []),
     ...(includeThread ? e.threadParticipantIds.map(user) : []),
-  ];
-  const seen = new Set<string>();
-  return all.filter((r) => {
-    const key = recipientKey(r);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+  ]);
 }
 
 export function newlyMentioned(e: RevisionEvent): ReviewerRef[] {
@@ -168,7 +159,6 @@ export function reasonFor(
   return "direct";
 }
 
-// Every open row on a draft ends when the draft closes.
 export const closesWithDraft = {
   events: revisionEvents(["published", "discarded", "recalled"]),
   match: "entity" as const,
@@ -178,7 +168,6 @@ export const closesOnVerdict = {
   events: revisionEvents(["approved", "changesRequested"]),
   match: "reviewer" as const,
 };
-// Rows from one comment: keyed on it, refreshed by its edits, gone with it.
 export const followsComment = {
   perComment: true,
   updatesOn: [
@@ -199,7 +188,6 @@ export function fulfilledTeamIds(
   );
 }
 
-// Subject states after which no ask about it can still be answered.
 export const TERMINAL_STATUSES = new Set(["published", "merged", "discarded"]);
 
 export function liveAsk(
@@ -209,8 +197,7 @@ export function liveAsk(
   return liveReviewers(asks).find((a) => sameReviewer(a, recipient)) ?? null;
 }
 
-// The recipient's ask still stands and is unanswered. Asks the factory did not
-// load settle nothing.
+// Asks the factory did not load settle nothing.
 export function askStillOpen(
   recipient: ReviewerRef,
   asks: RequestedReviewer[] | undefined,
@@ -222,9 +209,7 @@ export function askStillOpen(
 
 export type Answer = { at: Date; by: string };
 
-// The newest verdict after `since`, from the recipient or for a team from any
-// member: what closesOnVerdict closes on, so a verdict gone stale since still
-// counts. A verdict with no date is older than any event.
+// Counts a verdict gone stale since; one with no date is older than any event.
 export function answerSince(
   recipient: ReviewerRef,
   verdicts: ReviewerVerdict[] | undefined,

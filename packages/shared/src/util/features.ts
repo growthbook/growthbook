@@ -4796,8 +4796,6 @@ export function filterEnvironmentsByFeature(
   return environments.filter((env) => featureHasEnvironment(feature, env));
 }
 
-// Every environment the live flag or a draft of it reaches: a draft that moves
-// or retargets the flag can bring in some and drop others.
 export function environmentsReachedByDraft(
   environments: Environment[],
   feature: TargetingScoped,

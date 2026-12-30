@@ -58,7 +58,7 @@ export class SlackUserLinkModel extends BaseClass {
     return docs.map((doc) => slackUserLinkSchema.strip().parse(doc));
   }
 
-  // GrowthBook user id -> Slack user id within one workspace, for mentions.
+  // Keyed by GrowthBook user id.
   public async getSlackUserIdsInTeam(
     slackTeamId: string,
     growthbookUserIds: string[],

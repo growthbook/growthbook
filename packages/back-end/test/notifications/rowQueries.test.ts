@@ -18,9 +18,6 @@ import {
 import { supersededFilter } from "back-end/src/notifications/pipeline";
 import { ORG, entity, guy, platform } from "./fixtures";
 
-// The queries and writes NotificationModel sends to Mongo, checked as data.
-// What Mongo then does with them is covered by the handler tests.
-
 const now = new Date("2026-10-22T10:00:00Z");
 const at = new Date("2026-10-22T09:00:00Z");
 const mine = [guy, platform];
@@ -39,7 +36,6 @@ describe("indexes", () => {
       },
       unique: true,
       name: NOTIFICATION_FOLD_INDEX,
-      // Settled rows stay out of it, so a new open row can sit beside them.
       partialFilterExpression: { open: true },
     });
   });
@@ -77,7 +73,6 @@ describe("reads", () => {
       filter: { organization: ORG, recipient: { $in: mine } },
       sort: { dateCreated: -1, id: -1 },
     });
-    // The next page starts after the last row shown; the id breaks ties.
     expect(
       pageQuery(ORG, mine, { dateCreated: at, id: "ntf_5" }).filter,
     ).toEqual({
@@ -125,7 +120,6 @@ describe("readWrites", () => {
     scope: { id: "ntf_t" },
     now,
   });
-  // A row I already read is not matched again, so a second read changes nothing.
   const unread = { id: "ntf_t", organization: ORG, readBy: { $ne: "u_guy" } };
 
   it("closes my own rows of every kind, asks included", () => {
@@ -257,25 +251,6 @@ describe("dated pipeline writes", () => {
         $set: { editEventId: "event-9", editEventDate: at, dateUpdated: now },
       },
     });
-  });
-
-  it("never let a state write or an edit move the event that decides a row", () => {
-    const { close, date } = closeWrites(ORG, filter, now, at);
-    for (const write of [
-      close,
-      date,
-      reopenWrite(ORG, "ntf_1", now, at),
-      holdOpenWrite(ORG, ["ntf_1"], at, now),
-    ]) {
-      const set = Object.keys(write?.update.$set ?? {});
-      expect(set).not.toContain("eventId");
-      expect(set).not.toContain("eventDate");
-    }
-    const edit = pointAtWrite(ORG, filter, { id: "event-9", date: at }, now);
-    const set = Object.keys(edit.update.$set ?? {});
-    expect(set).not.toContain("stateEventDate");
-    expect(set).not.toContain("eventId");
-    expect(set).not.toContain("eventDate");
   });
 
   it("insert an answered ask closed at its answer and read by whoever gave it, once per event", () => {

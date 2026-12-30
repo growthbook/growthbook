@@ -14,8 +14,7 @@ import {
   type ReviewHistory,
 } from "./utils";
 
-// From the logs the publish panel already loads (same keys, so SWR shares the
-// requests); the review view has verdicts only.
+// Same keys as the publish panel's requests, so SWR shares them.
 export function useReviewHistory(view: ReviewRequestView): ReviewHistory {
   const { users } = useUser();
   const nameFor = (id: string) => users.get(id)?.name;

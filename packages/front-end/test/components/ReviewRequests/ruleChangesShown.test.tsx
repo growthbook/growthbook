@@ -73,8 +73,6 @@ const shown = (
     </Theme>,
   ).container.textContent ?? "";
 
-// Whatever a draft changes in a rule, a reviewer sees what it was and what it
-// becomes.
 describe("a rule's change", () => {
   it.each<[string, FeatureValueType, FeatureRule, FeatureRule, string[]]>([
     [

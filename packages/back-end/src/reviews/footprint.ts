@@ -5,7 +5,7 @@ import {
 } from "shared/util";
 import type { FeatureInterface } from "shared/types/feature";
 
-// Display only: publish authority is decided by the publish flows.
+// Display only: the publish flows decide authority.
 
 export function featureDraftEnvironments(
   feature: FeatureInterface,

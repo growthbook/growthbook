@@ -76,7 +76,6 @@ export type ModalBaseProps = TrackingEventModalProps & {
   size?: Size;
   // With size "max": as tall as its content, up to 95vh.
   fitHeight?: boolean;
-  // On a phone, a sheet over the whole screen; "center" for a short message.
   fillOnPhone?: boolean | "center";
   // Changing it eases the modal to its new size; null never animates.
   resizeKey?: string | null;

@@ -16,7 +16,6 @@ import {
   type VerdictRefusal,
 } from "back-end/src/reviews/rights";
 
-// Every revision read goes through this; none should happen.
 const findOne = jest
   .spyOn(mongoose.Model, "findOne")
   .mockImplementation(
@@ -138,8 +137,6 @@ function orgWith(requireReviews: unknown[]): OrganizationInterface {
   } as unknown as OrganizationInterface;
 }
 
-// What a signed-in member's request context answers, without the models a
-// full context opens.
 function contextAs(org: OrganizationInterface, userId: string): Context {
   const member = org.members.find((m) => m.id === userId);
   if (!member) throw new Error(`no member ${userId}`);
@@ -233,8 +230,6 @@ describe("featureReviewRights", () => {
   });
 
   it("refuses a reviewer of a Project the flag does not target", async () => {
-    // Passes the endpoint's coarse gate, which counts every strict Project
-    // with its own rule, and fails the check against the change.
     const rights = await rightsFor(targetingOrg, "u_other");
     expect(rights.canApprove).toBe(false);
     expect(rights.canRequestChanges).toBe(false);
@@ -243,7 +238,7 @@ describe("featureReviewRights", () => {
   it("reads no revision: the adapter's live and base are enough", async () => {
     await rightsFor(targetingOrg, "u_target");
     expect(findOne).not.toHaveBeenCalled();
-    // The spy does see a revision read.
+    // Proves the spy sees a revision read.
     await getRevision({
       context: contextAs(targetingOrg, "u_target"),
       organization: "org_rights",
@@ -272,13 +267,6 @@ describe("featureReviewRights", () => {
     });
   });
 
-  it("gives the author no verdict, even with review rights", async () => {
-    const rights = await rightsFor(targetingOrg, "u_author");
-    expect(rights.canApprove).toBe(false);
-    expect(rights.canRequestChanges).toBe(false);
-  });
-
-  // Every review page asks, whatever the revision's state.
   it.each(["draft", "published", "discarded"] as const)(
     "answers for a %s revision with no verdict",
     async (status) => {
@@ -309,13 +297,14 @@ describe("featureReviewRights", () => {
       canComment: true,
       canApprove: false,
       canRequestChanges: false,
-      // As on the Feature Flag page: the description is a draft edit.
       canEditDescription: false,
     });
   });
 
-  it("keeps recall and reopen for an author with no draft authority", async () => {
+  it("keeps recall and reopen for an author with no draft authority, and no verdict", async () => {
     expect(await rightsFor(targetingOrg, "u_author")).toMatchObject({
+      canApprove: false,
+      canRequestChanges: false,
       canRecall: true,
       canReopen: true,
       canEditTitle: false,

@@ -342,7 +342,6 @@
   white-space: nowrap;
 }
 
-// One text size, so what's written reads as it will once it's shown.
 .editable,
 .placeholder {
   font-size: var(--font-size-2);
@@ -574,7 +573,6 @@
   height: var(--space-5);
 }
 
-// The short ribbon stays on one row: its buttons narrow to fit a comment.
 .toolbarSimple {
   .toolbarButton {
     flex: 0 1 26px;

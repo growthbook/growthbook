@@ -118,7 +118,6 @@ export const LISTED_VALUE_STYLE: CSSProperties = {
   maxWidth: "100%",
 };
 
-// Lines shown around the changed ones when a box fits to them.
 const FOCUS_CONTEXT = 2;
 
 export default function ValueDisplay({
@@ -181,8 +180,6 @@ export default function ValueDisplay({
   extraActions?: ReactNode;
   // Every object and array on its own lines, however short.
   multiline?: boolean;
-  // The box fits the lines that differ, with a little context around them,
-  // up to its usual cap, and opens on them.
   focusChanges?: boolean;
   // Cut off with an ellipsis after this many lines, instead of scrolling.
   maxLines?: number;
@@ -290,8 +287,7 @@ export default function ValueDisplay({
         return;
       }
       if (el.clientHeight > 0 && el.scrollHeight > el.clientHeight + 1) {
-        // Measured where the highlighter renders a row per line, since a
-        // wrapped line is taller than the rest.
+        // A wrapped line is taller than the rest.
         const rows = el.querySelector("code")?.children;
         const line = rows?.[firstHighlighted - 1];
         if (line instanceof HTMLElement && rows?.length === totalLines) {
@@ -414,7 +410,6 @@ export default function ValueDisplay({
           edgeCue="fade"
           className={fullClassName}
           style={{
-            // A container can raise it with --value-max-height.
             maxHeight:
               boxStyle.maxHeight === undefined
                 ? undefined

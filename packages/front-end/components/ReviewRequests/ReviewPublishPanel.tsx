@@ -85,11 +85,9 @@ function FeaturePublish({
 
 type ProjectScoped = { project?: string; projects?: string[] };
 
-// Live, from one request or as the entity's own page assembles it.
 type Live<T> = {
   state: T | undefined;
-  // What its permissions are asked of, where that isn't the state itself.
-  scoped?: ProjectScoped;
+  permissionScope?: ProjectScoped;
   error?: Error;
   mutate: () => Promise<unknown>;
 };
@@ -99,7 +97,6 @@ type EntitySource<T> = {
   pick: (data: Record<string, unknown>) => T | undefined;
   diffConfig: RevisionDiffConfig<T>;
   noun: string;
-  // The environments the entity's own publish atom is scoped to.
   publishScope?: (entity: T) => string[];
 };
 
@@ -168,7 +165,7 @@ function GenericPublish<T extends ProjectScoped>({
   const atoms = revisionPanelAtoms(
     permissionsUtil,
     revision.target.type,
-    live?.scoped ?? currentState,
+    live?.permissionScope ?? currentState,
     entity.publishScope?.(currentState) ?? NO_ENVIRONMENT_BINDING,
   );
   return (
@@ -186,8 +183,7 @@ function GenericPublish<T extends ProjectScoped>({
       canManageDraftsEntity={atoms.draft}
       canRevertEntity={atoms.revert}
       canDeleteEntity={atoms.delete}
-      // The publish endpoint's own answer for this change already demands
-      // delete authority to archive and covers a pure revert.
+      // The server's answer already demands delete authority to archive, and covers reverts.
       canLandArchiveEntity={p.canPublish}
       canLandRevertEntity={p.canPublish}
       holdsLandingDestination={p.canPublish}
@@ -214,10 +210,8 @@ function GenericPublish<T extends ProjectScoped>({
   );
 }
 
-// Its permissions are asked of the connection, not of this.
 type SdkConnectionState = SDKConnectionRevisionSnapshot & ProjectScoped;
 
-// Its live state joins the connection with its webhooks, as its own page does.
 function SdkConnectionPublish(
   props: Omit<
     Parameters<typeof GenericPublish<SdkConnectionState>>[0],
@@ -243,7 +237,7 @@ function SdkConnectionPublish(
       entity={SDK_CONNECTION_SOURCE}
       live={{
         state,
-        scoped: connection,
+        permissionScope: connection,
         error:
           connections.error ??
           webhooks.error ??
@@ -276,23 +270,21 @@ export default function ReviewPublishPanel({
   refreshView: () => Promise<unknown>;
   reviewTodo: ReviewTodoSummary;
   publishBlockedReason?: string;
-  // Ends the list in a disabled Publish until it can publish; off where the
-  // viewer's own next step is a review instead.
   publishPlaceholder?: boolean;
-  // Feature Flags only, for now.
+  // Feature Flags only.
   dateOnly?: boolean;
 }) {
   const panel = { view, refreshView, reviewTodo, publishPlaceholder };
   if (view.engine === "feature") {
     return <FeaturePublish {...panel} dateOnly={dateOnly} />;
   }
+  const genericPanel = { ...panel, publishBlockedReason };
   const key = encodeURIComponent(view.parent.key);
   switch (view.parent.type) {
     case "saved-group":
       return (
         <GenericPublish<SavedGroupInterface>
-          {...panel}
-          publishBlockedReason={publishBlockedReason}
+          {...genericPanel}
           entity={{
             path: `/saved-groups/${key}`,
             pick: (d) => d.savedGroup as SavedGroupInterface | undefined,
@@ -304,8 +296,7 @@ export default function ReviewPublishPanel({
     case "constant":
       return (
         <GenericPublish<ConstantInterface>
-          {...panel}
-          publishBlockedReason={publishBlockedReason}
+          {...genericPanel}
           entity={{
             path: `/constants/${key}`,
             pick: (d) => d.constant as ConstantInterface | undefined,
@@ -317,8 +308,7 @@ export default function ReviewPublishPanel({
     case "config":
       return (
         <GenericPublish<ConfigInterface>
-          {...panel}
-          publishBlockedReason={publishBlockedReason}
+          {...genericPanel}
           entity={{
             path: `/configs/${key}/resolved`,
             pick: (d) => d.config as ConfigInterface | undefined,
@@ -329,12 +319,7 @@ export default function ReviewPublishPanel({
         />
       );
     case "sdk-connection":
-      return (
-        <SdkConnectionPublish
-          {...panel}
-          publishBlockedReason={publishBlockedReason}
-        />
-      );
+      return <SdkConnectionPublish {...genericPanel} />;
     default:
       return null;
   }

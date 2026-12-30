@@ -88,8 +88,7 @@
   }
 }
 
-// Up to a strip of the dimmed page, left to tap away, whether or not the
-// keyboard is up: the height is what it leaves.
+// Leaves a strip of the dimmed page to tap away, keyboard or not.
 @mixin tall-sheet {
   display: flex;
   flex-direction: column;

@@ -6,7 +6,6 @@ import { wrapController } from "back-end/src/routers/wrapController";
 import { validateRequestMiddleware } from "back-end/src/routers/utils/validateRequestMiddleware";
 import * as rawWorkController from "./work.controller";
 
-// What the signed-in user owes (see back-end/src/work), and declining it.
 const router = express.Router();
 
 const workController = wrapController(rawWorkController);

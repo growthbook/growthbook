@@ -415,8 +415,7 @@ type GutterLine = {
   additionalPrefix?: string;
 };
 
-// The line a gutter cell is beside. One column puts an unchanged line's
-// after-side number second, and an added line's there alone.
+// In one column, the viewer puts an unchanged line's after-side number second.
 function gutterLine(
   data: GutterLine,
 ): { side: "L" | "R"; line: number } | null {
@@ -428,8 +427,6 @@ function gutterLine(
   return { side: data.prefix === "L" ? "L" : "R", line };
 }
 
-// A click anywhere on a line, gutter included, acts on the line's own cell
-// (the side clicked, in two columns). Selecting text isn't a click.
 function onLineRowClick(e: React.MouseEvent) {
   const target = e.target as HTMLElement;
   if (target.closest("button, a") || window.getSelection()?.toString()) return;
@@ -454,7 +451,6 @@ export function ExpandableDiff({
   rightTitle,
   anchorKey,
   comments,
-  headerAction,
   headless = false,
   splitView = true,
   lineCell,
@@ -464,7 +460,6 @@ export function ExpandableDiff({
   a: string;
   b: string;
   defaultOpen?: boolean;
-  // Off: before and after in one column, for a narrow window.
   splitView?: boolean;
   styles?: object;
   leftTitle?: string | React.ReactElement;
@@ -473,15 +468,10 @@ export function ExpandableDiff({
   // enabled only when both anchorKey and comments are provided.
   anchorKey?: string;
   comments?: DiffCommentsProps;
-  // Beside the title; clicking it does not fold the section.
-  headerAction?: React.ReactNode;
-  // Always open, under its section's heading instead of a header of its own.
   headless?: boolean;
-  // Content for each line, laid out by the caller over the diff's box (which
-  // is its positioned parent). Not with anchorKey and comments. Must be
-  // stable across renders: the diff re-renders when it changes.
+  // Must be stable across renders: the diff re-renders when it changes.
   lineCell?: (side: "L" | "R", line: number) => React.ReactNode;
-  // Lines kept out of folded runs, as "L-3" / "R-12".
+  // As "L-3" / "R-12".
   alwaysShowLines?: string[];
 }) {
   const [toggled, setOpen] = useState(defaultOpen);
@@ -606,28 +596,28 @@ export function ExpandableDiff({
   );
   const renderGutter = useMemo(
     () =>
-      lineCell && !commentCell
-        ? (data: GutterLine) => {
-            const at = gutterLine(data);
+      commentCell
+        ? (data: { lineNumber: number; prefix: string }) => {
+            const { refId, legacyId, content } = commentCell(
+              data.prefix === "L" ? "L" : "R",
+              data.lineNumber,
+            );
             return (
-              <td className="gb-diff-line-cell">
-                {at ? lineCell(at.side, at.line) : null}
+              <td
+                className="gb-diff-comment-cell"
+                data-diff-ref={refId ?? undefined}
+              >
+                {legacyId ? <span data-diff-ref={legacyId} /> : null}
+                {content}
               </td>
             );
           }
-        : commentCell
-          ? (data: { lineNumber: number; prefix: string }) => {
-              const { refId, legacyId, content } = commentCell(
-                data.prefix === "L" ? "L" : "R",
-                data.lineNumber,
-              );
+        : lineCell
+          ? (data: GutterLine) => {
+              const at = gutterLine(data);
               return (
-                <td
-                  className="gb-diff-comment-cell"
-                  data-diff-ref={refId ?? undefined}
-                >
-                  {legacyId ? <span data-diff-ref={legacyId} /> : null}
-                  {content}
+                <td className="gb-diff-line-cell">
+                  {at ? lineCell(at.side, at.line) : null}
                 </td>
               );
             }
@@ -637,22 +627,20 @@ export function ExpandableDiff({
   // The same cell for long sections, which render only the rows in view
   const renderLineCell = useMemo(
     () =>
-      lineCell && !commentCell
-        ? lineCell
-        : commentCell
-          ? (side: "L" | "R", line: number) => {
-              const { refId, legacyId, content } = commentCell(side, line);
-              return (
-                <div
-                  data-diff-ref={refId ?? undefined}
-                  style={{ position: "absolute", inset: 0 }}
-                >
-                  {legacyId ? <span data-diff-ref={legacyId} /> : null}
-                  {content}
-                </div>
-              );
-            }
-          : undefined,
+      commentCell
+        ? (side: "L" | "R", line: number) => {
+            const { refId, legacyId, content } = commentCell(side, line);
+            return (
+              <div
+                data-diff-ref={refId ?? undefined}
+                style={{ position: "absolute", inset: 0 }}
+              >
+                {legacyId ? <span data-diff-ref={legacyId} /> : null}
+                {content}
+              </div>
+            );
+          }
+        : lineCell,
     [commentCell, lineCell],
   );
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -691,7 +679,6 @@ export function ExpandableDiff({
   if (a === b) return null;
 
   // Long values render only the rows in view, so they scroll in their box.
-  // Shorter ones show in full.
   const long = isLongCode(a) || isLongCode(b);
   const body = (
     <Box
@@ -730,8 +717,7 @@ export function ExpandableDiff({
       {!headless && (
         <Flex
           align="center"
-          px="3"
-          py="3"
+          p="3"
           style={{
             cursor: "pointer",
             borderBottom: open ? "1px solid var(--gray-5)" : undefined,
@@ -741,18 +727,11 @@ export function ExpandableDiff({
             setOpen(!open);
           }}
         >
-          {/* On the left, clear of anything placed at the card's right edge,
-            such as comment markers. */}
           <Flex align="center" mr="2">
             {open ? <FaAngleDown /> : <FaAngleRight />}
           </Flex>
           <Text mr="2">Changed:</Text>
           <Text weight="semibold">{title}</Text>
-          {headerAction && (
-            <Flex align="center" ml="auto" onClick={(e) => e.stopPropagation()}>
-              {headerAction}
-            </Flex>
-          )}
         </Flex>
       )}
       {open &&
@@ -850,8 +829,7 @@ export function buildRampDiffs({
         const change = rampChange(action, rampSchedules ?? [], feature.id);
         if (action.mode === "create") {
           const targetIdx = draftRuleIndexById.get(action.ruleId);
-          // A draft from before templates were written out takes its steps
-          // from one at publish.
+          // Older drafts name a template that fills in their steps at publish.
           const isSimple = action.steps.length === 0 && !action.templateId;
           const kindLabel = isSimple ? "Schedule" : "Ramp Schedule";
           const displayName = action.name ?? "schedule";

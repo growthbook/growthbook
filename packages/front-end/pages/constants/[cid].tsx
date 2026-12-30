@@ -195,7 +195,6 @@ export default function ConstantDetailPage(): React.ReactElement {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  // Behind the notification center flag, the tab is the revision's review.
   const reviewsEnabled = useNotificationCenter();
 
   const details = useDetailsPanel({

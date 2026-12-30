@@ -79,7 +79,7 @@ async function featureReviewBases(
   feature: FeatureInterface,
   revision: FeatureRevisionInterface,
 ) {
-  // The first revision has nothing before it: it is its own base.
+  // The first revision is its own base.
   const { live, base } =
     revision.baseVersion > 0
       ? await getLiveAndBaseRevisionsForFeature({
@@ -126,9 +126,6 @@ export async function featureEngineReview(
       version: revision.version,
     }),
   ]);
-  const verdictDates = new Map(
-    (revision.reviews ?? []).map((r) => [r.userId, r.timestamp]),
-  );
   const environmentIds = environmentsReachedByDraft(
     getEnvironments(context.org),
     feature,
@@ -168,11 +165,10 @@ export async function featureEngineReview(
     contributors: revision.contributors ?? [],
     verdicts: verdictsFromFeatureReviews(revision.reviews).map((v) => ({
       ...v,
-      dateCreated: verdictDates.get(v.userId) ?? null,
+      dateCreated: v.dateCreated ?? null,
     })),
     comments: logs
-      .map((l) => featureLogComment(l))
-      .filter((c): c is RawComment => c !== null)
+      .flatMap((l) => featureLogComment(l) ?? [])
       .sort((a, b) => a.dateCreated.getTime() - b.dateCreated.getTime()),
     publish: {
       requiresReview: approval.requiresReview,
@@ -182,7 +178,7 @@ export async function featureEngineReview(
       revision.status !== "published" &&
       revision.baseVersion !== feature.version,
     changes,
-    // A removed rule is still commented on, on the side it is removed from.
+    // Removed rules can still be commented on.
     ruleIds: [
       ...new Set([
         ...(revision.rules ?? []).map((r) => r.id),

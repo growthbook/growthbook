@@ -28,7 +28,6 @@ describe("slackState", () => {
         userId: "u_bob",
       }),
     ).toEqual({ slack: "not-installed" });
-    // GrowthBot's connection never counts.
     expect(
       slackState({
         configured: true,

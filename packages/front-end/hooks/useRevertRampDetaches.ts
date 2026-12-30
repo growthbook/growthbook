@@ -4,7 +4,6 @@ import { getRevertRampDetachActions } from "shared/util";
 import type { RampScheduleInterface } from "shared/validators";
 import { useFeatureRevisions } from "@/hooks/useFeatureRevisions";
 
-// An open revert draft also removes the ramps its target predates.
 export function useRevertRampDetaches(
   featureId: string,
   revision: FeatureRevisionInterface | null | undefined,

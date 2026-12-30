@@ -28,9 +28,8 @@ export default function BottomSheet({
   trigger?: ReactNode;
   side?: "bottom" | "left";
   tall?: boolean;
-  // Stays put while the children scroll under it.
   header?: ReactNode;
-  // Likewise, below them. Only beside a header.
+  // Only beside a header.
   footer?: ReactNode;
   children: ReactNode;
 }) {

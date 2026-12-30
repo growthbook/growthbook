@@ -10,7 +10,6 @@ const router = express.Router();
 
 const reviewsController = wrapController(rawReviewsController);
 
-// Only the flag's own review pages call these routes.
 router.use(requireNotificationCenter);
 
 const reviewerList = z.array(reviewerRefSchema).max(50);

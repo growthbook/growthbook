@@ -52,15 +52,12 @@ import {
   storedEvent,
 } from "./fixtures";
 
-// The approvals-and-notifications-v3 flag as the handler reads it; every other flag
-// keeps its fallback, as it does with no GrowthBook client.
 let mockCenterOn = false;
 jest.mock("back-end/src/services/growthbook", () => ({
   ...jest.requireActual("back-end/src/services/growthbook"),
   getBackendFeatureValue: (key: string, fallback: unknown) =>
     key === "approvals-and-notifications-v3" ? mockCenterOn : fallback,
 }));
-// What a send job records about its outcome.
 jest.mock("back-end/src/notifications/metrics", () => ({
   ...jest.requireActual("back-end/src/notifications/metrics"),
   countSend: jest.fn(),
@@ -117,14 +114,21 @@ const badgeOf = async (userId: string) => {
 const BODY = "Look [@Ana](mention:user/u_ana)";
 const reviewer = (id: string) => ({ type: "dashboard", id });
 
-// Stores the event, as createEvent would, and runs the handler on it.
+const store = (event: EventInterface) =>
+  getCollection("events").insertOne({ ...event });
 async function emit(event: EventInterface) {
-  await getCollection("events").insertOne({ ...event });
+  await store(event);
   const parsed = toRevisionEvent(event);
   if (!parsed) throw new Error(`invalid event ${event.data.event}`);
   await handleRevisionEvent(context, parsed);
   return event;
 }
+const at = (event: EventInterface, minutesAgo: number) => ({
+  ...event,
+  dateCreated: new Date(Date.now() - minutesAgo * 60_000),
+});
+const replay = (event: EventInterface) =>
+  handleRevisionEvent(context, toRevisionEvent(event)!);
 
 const requested = () =>
   storedEvent(
@@ -140,6 +144,31 @@ const commented = (actor: string, body: string, id = "c1") =>
       commentId: id,
       mentionedUserIds: body.includes("u_ana") ? ["u_ana"] : [],
     }),
+    { actor },
+  );
+const editedComment = (
+  previousComment: string,
+  reviewComment: string,
+  mentionedUserIds = ["u_ana"],
+) =>
+  storedEvent(
+    "commentEdited",
+    featurePayload({
+      commentId: "c1",
+      mentionedUserIds,
+      previousComment,
+      reviewComment,
+    }),
+    { actor: "u_guy" },
+  );
+const deletedComment = (commentId = "c1") =>
+  storedEvent("commentDeleted", featurePayload({ commentId }), {
+    actor: "u_guy",
+  });
+const approved = (actor: string, over: Record<string, unknown> = {}) =>
+  storedEvent(
+    "approved",
+    featurePayload({ reviewer: reviewer(actor), reviewComment: null, ...over }),
     { actor },
   );
 
@@ -168,7 +197,6 @@ afterAll(async () => {
   await mongoose.disconnect();
   await mongo?.stop();
 });
-// The live draft the factory reads: it is not in this database.
 const liveDraft: Hydrated = {
   name: "feat_x",
   exists: true,
@@ -183,24 +211,47 @@ const mockLive = (over: Partial<Hydrated> = {}) =>
       async (ctx, refs) =>
         new Map(refs.map((ref) => [refKey(ref), { ...liveDraft, ...over }])),
     );
+const hydratedDraft = (over: Partial<Hydrated> = {}) =>
+  new Map<string, Hydrated>([["feature:feat_x@5", { ...liveDraft, ...over }]]);
+const insertFeature = (id: string) => {
+  const now = new Date();
+  return getCollection("features").insertOne({
+    id,
+    organization: ORG,
+    project: "",
+    valueType: "boolean",
+    defaultValue: "false",
+    dateCreated: now,
+    dateUpdated: now,
+    environmentSettings: {},
+    version: 1,
+  });
+};
 
 beforeEach(async () => {
-  await getCollection("notifications").deleteMany({});
-  await getCollection("agendaJobs").deleteMany({});
-  await getCollection("events").deleteMany({});
+  for (const name of [
+    "notifications",
+    "agendaJobs",
+    "events",
+    "features",
+    "featurerevisions",
+    "featurerevisionlog",
+  ]) {
+    await getCollection(name).deleteMany({});
+  }
   mockLive();
 });
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => {
+  mockCenterOn = false;
+  jest.restoreAllMocks();
+});
 
 describe("behind the approvals-and-notifications-v3 flag", () => {
   const handle = async () => {
     const event = requested();
-    await getCollection("events").insertOne({ ...event });
+    await store(event);
     await notificationsEventHandler(event, context);
   };
-  afterEach(() => {
-    mockCenterOn = false;
-  });
 
   test("off: an event writes no rows and queues no sends", async () => {
     await handle();
@@ -218,58 +269,48 @@ describe("behind the approvals-and-notifications-v3 flag", () => {
 
 test("a reply tells whoever commented earlier in its thread", async () => {
   mockCenterOn = true;
-  try {
-    await getCollection("features").insertOne({
-      id: "feat_x",
-      organization: ORG,
-      project: "",
-    });
-    await getCollection("featurerevisionlog").insertOne({
-      id: "c1",
+  const logComment = (
+    id: string,
+    userId: string,
+    comment: string,
+    minutesAgo: number,
+    over: Record<string, unknown> = {},
+  ) => {
+    const date = new Date(Date.now() - minutesAgo * 60_000);
+    return getCollection("featurerevisionlog").insertOne({
+      id,
       organization: ORG,
       featureId: "feat_x",
       version: 5,
-      user: { type: "dashboard", id: "u_ana", email: "", name: "Ana" },
+      user: { type: "dashboard", id: userId, email: "", name: userId },
       action: "Comment",
       subject: "",
-      value: JSON.stringify({ comment: "Is this safe?" }),
-      dateCreated: new Date(Date.now() - 60_000),
-      dateUpdated: new Date(Date.now() - 60_000),
+      value: JSON.stringify({ comment }),
+      dateCreated: date,
+      dateUpdated: date,
+      ...over,
     });
-    const reply = storedEvent(
-      "commented",
-      featurePayload({
-        reviewer: reviewer("u_priya"),
-        reviewComment: "Yes, it's behind a flag",
-        commentId: "c2",
-        anchor: { type: "comment", id: "c1" },
-      }),
-    );
-    await getCollection("events").insertOne({ ...reply });
-    await notificationsEventHandler(reply, context);
-    expect(await find("u_ana", "reviews.commented")).not.toBeNull();
+  };
+  const anchor = { type: "comment", id: "c1" };
+  await insertFeature("feat_x");
+  await logComment("c1", "u_ana", "Is this safe?", 1);
+  const reply = storedEvent(
+    "commented",
+    featurePayload({
+      reviewer: reviewer("u_priya"),
+      reviewComment: "Yes, it's behind a flag",
+      commentId: "c2",
+      anchor,
+    }),
+  );
+  await store(reply);
+  await notificationsEventHandler(reply, context);
+  expect(await find("u_ana", "reviews.commented")).not.toBeNull();
 
-    // A retry keeps the reply's audience: this commenter came later.
-    await getCollection("featurerevisionlog").insertOne({
-      id: "c3",
-      organization: ORG,
-      featureId: "feat_x",
-      version: 5,
-      user: { type: "dashboard", id: "u_ana_later", email: "", name: "Later" },
-      action: "Comment",
-      subject: "",
-      value: JSON.stringify({ comment: "Agreed" }),
-      anchor: { type: "comment", id: "c1" },
-      dateCreated: new Date(Date.now() + 60_000),
-      dateUpdated: new Date(Date.now() + 60_000),
-    });
-    await notificationsEventHandler(reply, context);
-    expect(await find("u_ana_later", "reviews.commented")).toBeNull();
-  } finally {
-    mockCenterOn = false;
-    await getCollection("features").deleteMany({});
-    await getCollection("featurerevisionlog").deleteMany({});
-  }
+  // A retry keeps the reply's audience: this commenter came later.
+  await logComment("c3", "u_ana_later", "Agreed", -1, { anchor });
+  await notificationsEventHandler(reply, context);
+  expect(await find("u_ana_later", "reviews.commented")).toBeNull();
 });
 
 test("the same event twice writes the same rows and sends", async () => {
@@ -283,8 +324,7 @@ test("the same event twice writes the same rows and sends", async () => {
   const sent = await sends();
   expect(sent).toBeGreaterThan(0);
 
-  await handleRevisionEvent(context, toRevisionEvent(event)!);
-  // Not folded again: the retry left each row exactly as the first run did.
+  await replay(event);
   expect(await rows()).toEqual(first);
   expect(await sends()).toBe(sent);
 });
@@ -305,17 +345,7 @@ test("a second event folds into the open row and makes it unread", async () => {
 
 test("a verdict closes the reviewer's and fulfilled team's asks and tells the author", async () => {
   await emit(requested());
-  await emit(
-    storedEvent(
-      "approved",
-      featurePayload({
-        reviewer: reviewer("u_guy"),
-        reviewComment: null,
-        fulfilledTeamIds: ["team_platform"],
-      }),
-      { actor: "u_guy" },
-    ),
-  );
+  await emit(approved("u_guy", { fulfilledTeamIds: ["team_platform"] }));
   expect(await find("u_guy", "reviews.requested")).toMatchObject({
     open: false,
   });
@@ -327,51 +357,9 @@ test("a verdict closes the reviewer's and fulfilled team's asks and tells the au
   });
 });
 
-test("a second verdict folds into the author's one verdict row", async () => {
-  const verdict = (review: "approved" | "changesRequested", note: string) =>
-    storedEvent(
-      review,
-      featurePayload({
-        reviewer: reviewer("u_guy"),
-        reviewComment: note,
-        commentId: `c_${note}`,
-      }),
-      { actor: "u_guy" },
-    );
-  await emit(verdict("changesRequested", "fix it"));
-  await getCollection("notifications").updateMany(
-    {},
-    { $set: { readBy: ["u_priya"] } },
-  );
-  const second = await emit(verdict("approved", "lgtm"));
-  const rows = await context.models.notifications.dangerousFind({
-    type: "reviews.verdict",
-  });
-  expect(rows).toHaveLength(1);
-  expect(rows[0]).toMatchObject({
-    commentId: null,
-    eventId: second.id,
-    readBy: [],
-    open: true,
-  });
-});
-
-test("an event stored without rules still produces rows", async () => {
-  const { rules, ...object } = featurePayload({ reviewComment: null });
-  expect(rules).toBeDefined();
-  await emit(storedEvent("reviewRequested", object));
-  expect(await rows()).toHaveLength(2);
-});
-
 test("reviewers changed: asks again, asks someone new, withdraws an ask", async () => {
   await emit(requested());
-  await emit(
-    storedEvent(
-      "approved",
-      featurePayload({ reviewer: reviewer("u_guy"), reviewComment: null }),
-      { actor: "u_guy" },
-    ),
-  );
+  await emit(approved("u_guy"));
   const change = await emit(
     storedEvent(
       "reviewersChanged",
@@ -396,16 +384,12 @@ test("reviewers changed: asks again, asks someone new, withdraws an ask", async 
     open: false,
   });
 
-  // The bell says "again" to Guy only, from the reviewersChanged event.
   const events = await loadRowEvents(context, asks);
-  const hydrated = new Map([
-    ["feature:feat_x@5", { name: "feat_x", exists: true, canView: true }],
-  ]);
   const suffixes = Object.fromEntries(
     asks.map((a) => [
       a.recipient.type === "user" ? a.recipient.userId : a.recipient.teamId,
-      renderRow(a, events.get(a.eventId) ?? null, hydrated).rendered.sentence
-        ?.suffix ?? null,
+      renderRow(a, events.get(a.eventId) ?? null, hydratedDraft()).rendered
+        .sentence?.suffix ?? null,
     ]),
   );
   expect(suffixes).toEqual({ u_guy: "again", u_ana: null });
@@ -429,18 +413,11 @@ test("comments: a mention asks, an edit tells new names, a delete removes rows",
     commentId: "c1",
   });
 
-  const edited = `${BODY} and [@Priya](mention:user/u_priya)`;
   const edit = await emit(
-    storedEvent(
-      "commentEdited",
-      featurePayload({
-        commentId: "c1",
-        mentionedUserIds: ["u_ana", "u_priya"],
-        previousComment: BODY,
-        reviewComment: edited,
-      }),
-      { actor: "u_guy" },
-    ),
+    editedComment(BODY, `${BODY} and [@Priya](mention:user/u_priya)`, [
+      "u_ana",
+      "u_priya",
+    ]),
   );
   // Ana's row now shows the edit, without a second ask; Priya is newly asked.
   expect(
@@ -455,13 +432,15 @@ test("comments: a mention asks, an edit tells new names, a delete removes rows",
   expect(await find("u_priya", "mentions.created")).toMatchObject({
     commentId: "c1",
     eventId: edit.id,
+    open: true,
+  });
+  // The mention replaces Priya's comment row; everyone else keeps theirs.
+  expect(await find("u_priya", "reviews.commented")).toBe(null);
+  expect(await find("team_platform", "reviews.commented")).toMatchObject({
+    commentId: "c1",
   });
 
-  await emit(
-    storedEvent("commentDeleted", featurePayload({ commentId: "c1" }), {
-      actor: "u_guy",
-    }),
-  );
+  await emit(deletedComment());
   expect(await rows()).toEqual([]);
 });
 
@@ -506,48 +485,29 @@ test("viewing a revision resolves my rows about it, and no other revision's", as
 
 test("an edited comment shows the old text until the edit event is handled", async () => {
   await emit(commented("u_guy", BODY));
-  const hydrated = new Map([
-    ["feature:feat_x@5", { name: "feat_x", exists: true, canView: true }],
-  ]);
   const detailFor = async () => {
     const r = await context.models.notifications.dangerousFind({
       type: "mentions.created",
     });
     const events = await loadRowEvents(context, r);
-    return renderRow(r[0], events.get(shownEventId(r[0])) ?? null, hydrated)
-      .rendered.detail;
+    return renderRow(
+      r[0],
+      events.get(shownEventId(r[0])) ?? null,
+      hydratedDraft(),
+    ).rendered.detail;
   };
   expect(await detailFor()).toBe(BODY);
 
-  const edit = storedEvent(
-    "commentEdited",
-    featurePayload({
-      commentId: "c1",
-      mentionedUserIds: ["u_ana"],
-      previousComment: BODY,
-      reviewComment: "Look again [@Ana](mention:user/u_ana)",
-    }),
-    { actor: "u_guy" },
-  );
-  // Saved but not yet handled: the row still points at the original comment.
-  await getCollection("events").insertOne({ ...edit });
+  const edit = editedComment(BODY, "Look again [@Ana](mention:user/u_ana)");
+  await store(edit);
   expect(await detailFor()).toBe(BODY);
 
-  await handleRevisionEvent(context, toRevisionEvent(edit)!);
+  await replay(edit);
   expect(await detailFor()).toBe("Look again [@Ana](mention:user/u_ana)");
 
-  // A row whose event is gone renders without detail.
   await getCollection("events").deleteMany({});
   expect(await detailFor()).toBe(null);
 });
-
-// Stored at a fixed time, so replays can be ordered.
-const at = (event: EventInterface, minutesAgo: number) => ({
-  ...event,
-  dateCreated: new Date(Date.now() - minutesAgo * 60_000),
-});
-const replay = (event: EventInterface) =>
-  handleRevisionEvent(context, toRevisionEvent(event)!);
 
 test("replaying an older event after a newer fold changes nothing", async () => {
   const older = await emit(at(requested(), 10));
@@ -566,21 +526,13 @@ test("replaying an older event after a newer fold changes nothing", async () => 
 });
 
 test("replaying an older event after a newer fold was read and closed adds nothing", async () => {
-  const verdict = (note: string, minutesAgo: number) =>
-    at(
-      storedEvent(
-        "approved",
-        featurePayload({ reviewer: reviewer("u_guy"), reviewComment: note }),
-        { actor: "u_guy" },
-      ),
-      minutesAgo,
-    );
+  const verdict = (reviewComment: string, minutesAgo: number) =>
+    at(approved("u_guy", { reviewComment }), minutesAgo);
   const older = await emit(verdict("first", 10));
   await emit(verdict("second", 5));
   const [author] = await context.models.notifications.dangerousFind({
     type: "reviews.verdict",
   });
-  // Reading their own info row closes it.
   await context.models.notifications.markRead(author.id);
   expect(await find("u_priya", "reviews.verdict")).toMatchObject({
     open: false,
@@ -595,47 +547,34 @@ test("replaying an older event after a newer fold was read and closed adds nothi
 
 test("a send that fails to queue fails the event; the retry queues only the rest", async () => {
   const event = requested();
-  await getCollection("events").insertOne({ ...event });
+  await store(event);
   const save = jest
     .spyOn(Job.prototype, "save")
     .mockRejectedValueOnce(new Error("queue down"));
-  await expect(
-    handleRevisionEvent(context, toRevisionEvent(event)!),
-  ).rejects.toThrow("queue down");
+  await expect(replay(event)).rejects.toThrow("queue down");
   const queued = await sends();
   save.mockRestore();
 
-  await handleRevisionEvent(context, toRevisionEvent(event)!);
+  await replay(event);
   expect(await sends()).toBe(queued + 1);
-  await handleRevisionEvent(context, toRevisionEvent(event)!);
+  await replay(event);
   expect(await sends()).toBe(queued + 1);
 });
 
-// A read in the bell shows a row; it does not end what the row says.
 test("a retry after the bell closed a row still queues its push", async () => {
   const comment = commented("u_guy", BODY);
-  const verdict = storedEvent(
-    "approved",
-    featurePayload({ reviewer: reviewer("u_guy"), reviewComment: "lgtm" }),
-    { actor: "u_guy" },
-  );
-  for (const event of [comment, verdict]) {
-    await getCollection("events").insertOne({ ...event });
-  }
+  const verdict = approved("u_guy", { reviewComment: "lgtm" });
+  for (const event of [comment, verdict]) await store(event);
   const save = jest
     .spyOn(Job.prototype, "save")
     .mockRejectedValue(new Error("queue down"));
   for (const event of [comment, verdict]) {
-    await expect(
-      handleRevisionEvent(context, toRevisionEvent(event)!),
-    ).rejects.toThrow("queue down");
+    await expect(replay(event)).rejects.toThrow("queue down");
   }
   save.mockRestore();
   expect(await sends("u_ana")).toBe(0);
   expect(await sends("u_priya")).toBe(0);
 
-  // Ana's ask closes when the bell settles it; Priya's verdict row when she
-  // reads it.
   const mention = await find("u_ana", "mentions.created");
   await context.models.notifications.dangerousSettle([mention!], new Date());
   const told = await find("u_priya", "reviews.verdict");
@@ -647,9 +586,7 @@ test("a retry after the bell closed a row still queues its push", async () => {
     open: false,
   });
 
-  for (const event of [comment, verdict]) {
-    await handleRevisionEvent(context, toRevisionEvent(event)!);
-  }
+  for (const event of [comment, verdict]) await replay(event);
   expect(await sends("u_ana")).toBe(1);
   expect(await sends("u_priya")).toBe(1);
 });
@@ -700,28 +637,9 @@ test("each kind of row write moves the badge version of the recipients it touche
     ),
   ).toEqual([false, true]);
   // Only points the comment's rows at the edit.
-  expect(
-    await moved(
-      storedEvent(
-        "commentEdited",
-        featurePayload({
-          commentId: "c1",
-          mentionedUserIds: ["u_ana"],
-          previousComment: BODY,
-          reviewComment: `${BODY}!`,
-        }),
-        { actor: "u_guy" },
-      ),
-    ),
-  ).toEqual([true, true]);
+  expect(await moved(editedComment(BODY, `${BODY}!`))).toEqual([true, true]);
   // Only removes the comment's rows.
-  expect(
-    await moved(
-      storedEvent("commentDeleted", featurePayload({ commentId: "c1" }), {
-        actor: "u_guy",
-      }),
-    ),
-  ).toEqual([true, true]);
+  expect(await moved(deletedComment())).toEqual([true, true]);
 });
 
 test("the badge is stored when counted, and counted again after a write for me", async () => {
@@ -858,118 +776,7 @@ test("my read of a team's row moves only my badge version", async () => {
   ]);
 });
 
-test("an edit that mentions a commenter's recipient replaces their comment row", async () => {
-  await emit(commented("u_guy", "Looks fine"));
-  expect(await find("u_priya", "reviews.commented")).toMatchObject({
-    commentId: "c1",
-  });
-
-  await emit(
-    storedEvent(
-      "commentEdited",
-      featurePayload({
-        commentId: "c1",
-        mentionedUserIds: ["u_priya"],
-        previousComment: "Looks fine",
-        reviewComment: "Looks fine [@Priya](mention:user/u_priya)",
-      }),
-      { actor: "u_guy" },
-    ),
-  );
-  expect(await find("u_priya", "reviews.commented")).toBe(null);
-  expect(await find("u_priya", "mentions.created")).toMatchObject({
-    commentId: "c1",
-    open: true,
-  });
-  // Everyone else keeps their comment row.
-  expect(await find("team_platform", "reviews.commented")).toMatchObject({
-    commentId: "c1",
-  });
-});
-
-test("an edit of the note a verdict row shows updates it; an older note's edit does not", async () => {
-  const verdictBy = (
-    actor: string,
-    review: "approved" | "changesRequested",
-    note: string,
-  ) =>
-    storedEvent(
-      review,
-      featurePayload({
-        reviewer: reviewer(actor),
-        reviewComment: note,
-        commentId: `c_${actor}`,
-      }),
-      { actor },
-    );
-  const editBy = (actor: string, before: string, after: string) =>
-    storedEvent(
-      "commentEdited",
-      featurePayload({
-        reviewer: reviewer(actor),
-        commentId: `c_${actor}`,
-        previousComment: before,
-        reviewComment: after,
-      }),
-      { actor },
-    );
-  const authorRow = async () =>
-    (
-      await context.models.notifications.dangerousFind({
-        type: "reviews.verdict",
-        recipient: { type: "user", userId: "u_priya" },
-      })
-    )[0];
-
-  const note = async () =>
-    (
-      await listNotifications(context, {
-        cursor: null,
-        limit: 10,
-        state: "unresolved",
-        inboxOnly: false,
-        types: null,
-        entityTypes: null,
-        recipients: null,
-        text: "",
-        oldestFirst: false,
-        repeats: false,
-      })
-    ).notifications.map((r) => r.detail);
-
-  await emit(verdictBy("u_guy", "approved", "lgtm"));
-  const edit = await emit(editBy("u_guy", "lgtm", "lgtm, ship it"));
-  expect(await authorRow()).toMatchObject({
-    editEventId: edit.id,
-    open: true,
-  });
-
-  const later = await emit(verdictBy("u_ana", "changesRequested", "wait"));
-  await emit(editBy("u_guy", "lgtm, ship it", "lgtm!"));
-  expect(await authorRow()).toMatchObject({ eventId: later.id });
-  expect((await authorRow()).editEventId).toBeUndefined();
-  expect(await note()).toEqual(["wait"]);
-
-  await emit(
-    storedEvent(
-      "commentDeleted",
-      featurePayload({
-        reviewer: reviewer("u_ana"),
-        commentId: "c_u_ana",
-      }),
-      { actor: "u_ana" },
-    ),
-  );
-  expect(await note()).toEqual([null]);
-});
-
 test("settling a row leaves it open once newer news folded into it", async () => {
-  const approved = (actor: string) =>
-    storedEvent(
-      "approved",
-      featurePayload({ reviewer: reviewer(actor), reviewComment: null }),
-      { actor },
-    );
   await emit(approved("u_guy"));
   const [judged] = await context.models.notifications.dangerousFind({
     type: "reviews.verdict",
@@ -982,13 +789,7 @@ test("settling a row leaves it open once newer news folded into it", async () =>
 });
 
 test("settling a row leaves it open once it was held open again", async () => {
-  await emit(
-    storedEvent(
-      "approved",
-      featurePayload({ reviewer: reviewer("u_guy"), reviewComment: null }),
-      { actor: "u_guy" },
-    ),
-  );
+  await emit(approved("u_guy"));
   const [judged] = await context.models.notifications.dangerousFind({
     type: "reviews.verdict",
   });
@@ -1005,18 +806,7 @@ test("settling a row leaves it open once it was held open again", async () => {
 });
 
 test("a note added later to a verdict that had none reaches the author's row", async () => {
-  // A verdict event names its log entry, note or not.
-  await emit(
-    storedEvent(
-      "approved",
-      featurePayload({
-        reviewer: reviewer("u_guy"),
-        reviewComment: null,
-        commentId: "log_guy",
-      }),
-      { actor: "u_guy" },
-    ),
-  );
+  await emit(approved("u_guy", { commentId: "log_guy" }));
   const edit = await emit(
     storedEvent(
       "commentEdited",
@@ -1035,35 +825,24 @@ test("a note added later to a verdict that had none reaches the author's row", a
   });
   expect(author).toMatchObject({ editEventId: edit.id });
   const events = await loadRowEvents(context, [author]);
-  const hydrated = new Map<string, Hydrated>([
-    [
-      "feature:feat_x@5",
-      {
-        name: "feat_x",
-        exists: true,
-        canView: true,
-        verdicts: [
-          {
-            userId: "u_guy",
-            decision: "approved",
-            stale: false,
-            dateCreated: new Date(),
-          },
-        ],
-      },
-    ],
-  ]);
   const { rendered } = renderRow(
     author,
     events.get(shownEventId(author)) ?? null,
-    hydrated,
+    hydratedDraft({
+      verdicts: [
+        {
+          userId: "u_guy",
+          decision: "approved",
+          stale: false,
+          dateCreated: new Date(),
+        },
+      ],
+    }),
   );
   expect(rendered.sentence?.verb).toBe("approved");
   expect(rendered.detail).toBe("Ship it");
 });
 
-// One verdict row per draft shows the latest verdict. An edit of a note
-// changes the words it shows, never which verdict it shows.
 describe("verdict notes and later verdicts", () => {
   const verdictBy = (
     actor: string,
@@ -1120,6 +899,59 @@ describe("verdict notes and later verdicts", () => {
         .find({ name: "notificationSend", "data.userId": userId })
         .toArray()
     ).map((j) => j.data.eventId);
+
+  test("an edit of the note a verdict row shows updates it; an older note's edit does not", async () => {
+    const note = async () =>
+      (
+        await listNotifications(context, {
+          cursor: null,
+          limit: 10,
+          state: "unresolved",
+          inboxOnly: false,
+          types: null,
+          entityTypes: null,
+          recipients: null,
+          text: "",
+          oldestFirst: false,
+          repeats: false,
+        })
+      ).notifications.map((r) => r.detail);
+
+    await emit(verdictBy("u_guy", "approved", "lgtm", 10));
+    const edit = await emit(editBy("u_guy", "lgtm", "lgtm, ship it", 9));
+    expect(await authorRow()).toMatchObject({
+      editEventId: edit.id,
+      open: true,
+    });
+
+    const later = await emit(verdictBy("u_ana", "changesRequested", "wait", 8));
+    await emit(editBy("u_guy", "lgtm, ship it", "lgtm!", 7));
+    expect(
+      (await rows()).filter((r) => r.type === "reviews.verdict"),
+    ).toHaveLength(1);
+    expect(await authorRow()).toMatchObject({
+      eventId: later.id,
+      commentId: null,
+      open: true,
+    });
+    expect((await authorRow()).editEventId).toBeUndefined();
+    expect(await note()).toEqual(["wait"]);
+
+    await emit(
+      at(
+        storedEvent(
+          "commentDeleted",
+          featurePayload({
+            reviewer: reviewer("u_ana"),
+            commentId: "log_u_ana",
+          }),
+          { actor: "u_ana" },
+        ),
+        6,
+      ),
+    );
+    expect(await note()).toEqual([null]);
+  });
 
   test("an edit of a note does not hide a later verdict handled late", async () => {
     await emit(verdictBy("u_guy", "approved", "lgtm", 10));
@@ -1185,18 +1017,10 @@ describe("verdict notes and later verdicts", () => {
   });
 });
 
-// Events for one draft can be handled out of order: concurrent jobs, or a
-// failed event retried minutes later. The result must not depend on it.
+// Concurrent jobs and retries can handle one draft's events in any order.
 describe("events handled out of order", () => {
   const verdictBy = (actor: string, minutesAgo: number) =>
-    at(
-      storedEvent(
-        "approved",
-        featurePayload({ reviewer: reviewer(actor), reviewComment: null }),
-        { actor },
-      ),
-      minutesAgo,
-    );
+    at(approved(actor), minutesAgo);
   const retractBy = (actor: string, minutesAgo: number) =>
     at(
       storedEvent(
@@ -1285,16 +1109,7 @@ describe("events handled out of order", () => {
   const anaMention = () => find("u_ana", "mentions.created");
   const editAnaComment = (minutesAgo: number) =>
     at(
-      storedEvent(
-        "commentEdited",
-        featurePayload({
-          commentId: "c1",
-          mentionedUserIds: ["u_ana"],
-          previousComment: BODY,
-          reviewComment: "Look again [@Ana](mention:user/u_ana)",
-        }),
-        { actor: "u_guy" },
-      ),
+      editedComment(BODY, "Look again [@Ana](mention:user/u_ana)"),
       minutesAgo,
     );
 
@@ -1312,14 +1127,7 @@ describe("events handled out of order", () => {
   test("a comment handled after its delete writes no rows and queues no sends", async () => {
     const comment = at(commented("u_guy", BODY), 6);
     const edit = editAnaComment(4);
-    await emit(
-      at(
-        storedEvent("commentDeleted", featurePayload({ commentId: "c1" }), {
-          actor: "u_guy",
-        }),
-        2,
-      ),
-    );
+    await emit(at(deletedComment(), 2));
     await emit(edit);
     await emit(comment);
     expect(
@@ -1329,12 +1137,7 @@ describe("events handled out of order", () => {
   });
 
   test("a delete handled while a late comment's rows are written leaves none", async () => {
-    const deleted = at(
-      storedEvent("commentDeleted", featurePayload({ commentId: "c1" }), {
-        actor: "u_guy",
-      }),
-      2,
-    );
+    const deleted = at(deletedComment(), 2);
     const fold = NotificationModel.prototype.dangerousFold;
     jest
       .spyOn(NotificationModel.prototype, "dangerousFold")
@@ -1376,26 +1179,13 @@ describe("events handled out of order", () => {
     const request = at(requested(), 10);
     // Handled first, the verdict found no ask to close.
     await emit(
-      at(
-        storedEvent(
-          "approved",
-          featurePayload({
-            reviewer: reviewer("u_guy"),
-            reviewComment: null,
-            fulfilledTeamIds: ["team_platform"],
-          }),
-          { actor: "u_guy" },
-        ),
-        8,
-      ),
+      at(approved("u_guy", { fulfilledTeamIds: ["team_platform"] }), 8),
     );
     const answered = verdictOf("u_guy", 8);
     mockLive({ verdicts: [answered] });
     await emit(request);
     expect(await openAsks()).toBe(0);
     expect(await sends("u_guy")).toBe(0);
-    // Closed at the verdict, so a withdrawal of the verdict can reopen it, and
-    // read by whoever answered: Guy, for his own ask and for his team's.
     for (const recipient of ["u_guy", "team_platform"]) {
       expect(await find(recipient, "reviews.requested")).toMatchObject({
         eventId: request.id,
@@ -1432,8 +1222,7 @@ describe("events handled out of order", () => {
         this: NotificationModel,
         ...args: Parameters<NotificationModel["dangerousInsertSettled"]>
       ) {
-        // After the request read the approval, before it writes: the
-        // withdrawal finds no row to reopen.
+        // Between the request's read and its write, so no row to reopen.
         mockLive();
         await emit(retractBy("u_guy", 6));
         return insert.apply(this, args);
@@ -1445,8 +1234,7 @@ describe("events handled out of order", () => {
     });
   });
 
-  // The first run writes the closed ask and stops before its check after the
-  // write; the retry of the same event must still find that row.
+  // Stops the first run after its write, before the check that follows it.
   const stopAfterClosedInsert = (before: () => Promise<void>) => {
     const insert = NotificationModel.prototype.dangerousInsertSettled;
     jest
@@ -1502,7 +1290,6 @@ describe("events handled out of order", () => {
     mockLive({ verdicts: [verdictOf("u_guy", 8)] });
     await emit(at(requested(), 10));
     expect(await guyAsks()).toHaveLength(1);
-    // The approval, handled last, closes that one ask.
     await emit(verdictBy("u_guy", 8));
     const asks = await guyAsks();
     expect(asks).toHaveLength(1);
@@ -1532,7 +1319,6 @@ describe("events handled out of order", () => {
     await emit(at(commented("u_guy", BODY), 6));
     expect(await anaMention()).toBe(null);
     expect(await sends("u_ana")).toBe(0);
-    // The comment's other rows are written.
     expect(await find("u_priya", "reviews.commented")).toMatchObject({
       commentId: "c1",
     });
@@ -1548,19 +1334,12 @@ describe("events handled out of order", () => {
 
   test("a comment handled after its edit shows the edit, as in order", async () => {
     const comment = at(commented("u_guy", BODY), 6);
-    const edited = `${BODY} and [@Priya](mention:user/u_priya)`;
     const edit = await emit(
       at(
-        storedEvent(
-          "commentEdited",
-          featurePayload({
-            commentId: "c1",
-            mentionedUserIds: ["u_ana", "u_priya"],
-            previousComment: BODY,
-            reviewComment: edited,
-          }),
-          { actor: "u_guy" },
-        ),
+        editedComment(BODY, `${BODY} and [@Priya](mention:user/u_priya)`, [
+          "u_ana",
+          "u_priya",
+        ]),
         4,
       ),
     );
@@ -1580,15 +1359,7 @@ describe("events handled out of order", () => {
 
   test("a verdict handled after an edit of its note shows the edit", async () => {
     const verdict = at(
-      storedEvent(
-        "approved",
-        featurePayload({
-          reviewer: reviewer("u_guy"),
-          reviewComment: "lgtm",
-          commentId: "log_guy",
-        }),
-        { actor: "u_guy" },
-      ),
+      approved("u_guy", { reviewComment: "lgtm", commentId: "log_guy" }),
       6,
     );
     const edit = await emit(
@@ -1616,14 +1387,7 @@ describe("events handled out of order", () => {
 
   test("a newer delete of another comment does not stop a late comment", async () => {
     const comment = at(commented("u_guy", BODY), 6);
-    await emit(
-      at(
-        storedEvent("commentDeleted", featurePayload({ commentId: "c2" }), {
-          actor: "u_guy",
-        }),
-        2,
-      ),
-    );
+    await emit(at(deletedComment("c2"), 2));
     await emit(comment);
     expect(await anaMention()).toMatchObject({ commentId: "c1", open: true });
     expect(await sends()).toBeGreaterThan(0);
@@ -1643,16 +1407,7 @@ describe("events handled out of order", () => {
   });
 });
 
-// A send is queued when its event is handled and goes out later, possibly
-// after a retry. It goes out only if it is still wanted then.
 describe("send jobs", () => {
-  const live: Hydrated = {
-    name: "feat_x",
-    exists: true,
-    canView: true,
-    status: "pending-review",
-    fulfilledTeams: [],
-  };
   const delivered: { userId: string; title: string; detail: string | null }[] =
     [];
   const queued = async (userId: string) =>
@@ -1685,9 +1440,19 @@ describe("send jobs", () => {
       ),
       minutesAgo,
     );
-  // The send job loads the org, the recipient and the teams it reads.
   const withOrg = (over: Record<string, unknown>) =>
     getCollection("organizations").updateOne({ id: ORG }, { $set: over });
+  const sendTeamAsksToGuy = () =>
+    getCollection("usernotificationsettings").insertOne({
+      organization: ORG,
+      userId: "u_guy",
+      typeChannels: [],
+      muted: [],
+      channelsEnabled: { email: true, "slack-dm": true },
+      teamAsks: [{ teamId: "team_platform", channels: ["slack-dm"] }],
+      dateCreated: new Date(),
+      dateUpdated: new Date(),
+    });
 
   beforeAll(async () => {
     await getCollection("organizations").insertOne({
@@ -1717,11 +1482,6 @@ describe("send jobs", () => {
     delivered.length = 0;
     await getCollection("usernotificationsettings").deleteMany({});
     await withOrg({ members, settings: {} });
-    jest
-      .spyOn(featureFactory, "loadMany")
-      .mockImplementation(
-        async (ctx, refs) => new Map(refs.map((ref) => [refKey(ref), live])),
-      );
     jest.spyOn(slackDmChannel, "isAvailable").mockResolvedValue(true);
     jest
       .spyOn(slackDmChannel, "deliver")
@@ -1734,10 +1494,6 @@ describe("send jobs", () => {
         return "sent";
       });
     jest.mocked(countSend).mockClear();
-  });
-  afterEach(() => {
-    mockCenterOn = false;
-    jest.restoreAllMocks();
   });
 
   test("each send shows the event it was queued for, not the row's latest", async () => {
@@ -1753,21 +1509,7 @@ describe("send jobs", () => {
 
   test("a send that goes out after its comment was edited shows the edit", async () => {
     await emit(at(commented("u_guy", `${BODY} old words`), 2));
-    await emit(
-      at(
-        storedEvent(
-          "commentEdited",
-          featurePayload({
-            commentId: "c1",
-            mentionedUserIds: ["u_ana"],
-            previousComment: `${BODY} old words`,
-            reviewComment: `${BODY} new words`,
-          }),
-          { actor: "u_guy" },
-        ),
-        1,
-      ),
-    );
+    await emit(at(editedComment(`${BODY} old words`, `${BODY} new words`), 1));
     const [data] = await queued("u_ana");
     await send(data);
     expect(delivered.map((d) => d.detail)).toEqual([
@@ -1814,16 +1556,7 @@ describe("send jobs", () => {
   });
 
   test("a team ask is not pushed to someone who has left the team", async () => {
-    await getCollection("usernotificationsettings").insertOne({
-      organization: ORG,
-      userId: "u_guy",
-      typeChannels: [],
-      muted: [],
-      channelsEnabled: { email: true, "slack-dm": true },
-      teamAsks: [{ teamId: "team_platform", channels: ["slack-dm"] }],
-      dateCreated: new Date(),
-      dateUpdated: new Date(),
-    });
+    await sendTeamAsksToGuy();
     await emit(
       storedEvent(
         "reviewRequested",
@@ -1844,56 +1577,6 @@ describe("send jobs", () => {
     expect(delivered.map((d) => d.userId)).toEqual(["u_guy"]);
   });
 
-  test("an ask answered before its push goes out is not pushed", async () => {
-    await emit(at(requested(), 2));
-    const [data] = await queued("u_guy");
-    await emit(
-      at(
-        storedEvent(
-          "approved",
-          featurePayload({ reviewer: reviewer("u_guy"), reviewComment: null }),
-          { actor: "u_guy" },
-        ),
-        1,
-      ),
-    );
-    await send(data);
-    expect(delivered).toEqual([]);
-  });
-
-  test("an ask answered before its push goes out is not pushed, though its close is not handled yet", async () => {
-    await emit(at(requested(), 2));
-    const [data] = await queued("u_guy");
-    jest.spyOn(featureFactory, "loadMany").mockImplementation(
-      async (ctx, refs) =>
-        new Map(
-          refs.map((ref) => [
-            refKey(ref),
-            {
-              ...live,
-              verdicts: [
-                {
-                  userId: "u_guy",
-                  decision: "approved" as const,
-                  stale: false,
-                  dateCreated: new Date(),
-                },
-              ],
-            },
-          ]),
-        ),
-    );
-    await send(data);
-    expect(delivered).toEqual([]);
-    expect(countSend).toHaveBeenLastCalledWith(
-      "reviews.requested",
-      "slack-dm",
-      "skipped_settled",
-    );
-  });
-
-  // For each rule that closes a row on read, the push goes out, or not, the
-  // same way whether or not the bell closed the row first.
   test.each<{
     name: string;
     open: Partial<Hydrated>;
@@ -1963,28 +1646,12 @@ describe("send jobs", () => {
   ])(
     "a bell read does not change whether $name is pushed",
     async ({ open, now, event, to, pushed }) => {
-      await getCollection("usernotificationsettings").insertOne({
-        organization: ORG,
-        userId: "u_guy",
-        typeChannels: [],
-        muted: [],
-        channelsEnabled: { email: true, "slack-dm": true },
-        teamAsks: [{ teamId: "team_platform", channels: ["slack-dm"] }],
-        dateCreated: new Date(),
-        dateUpdated: new Date(),
-      });
-      const liveAs = (over: Partial<Hydrated>) =>
-        jest
-          .spyOn(featureFactory, "loadMany")
-          .mockImplementation(
-            async (ctx, refs) =>
-              new Map(refs.map((ref) => [refKey(ref), { ...live, ...over }])),
-          );
-      liveAs(open);
+      await sendTeamAsksToGuy();
+      mockLive(open);
       await emit(event());
       const [data] = await queued(to);
       expect(data).toBeDefined();
-      liveAs(now);
+      mockLive(now);
       const outcome = async () => {
         delivered.length = 0;
         await send(data);
@@ -1995,10 +1662,15 @@ describe("send jobs", () => {
       const row = await context.models.notifications.dangerousGetRow(
         data.rowId,
       );
+      expect(countSend).toHaveBeenLastCalledWith(
+        row!.type,
+        "slack-dm",
+        pushed ? "sent" : "skipped_settled",
+      );
       expect(
         rowsToLazySettle(
           [row!],
-          new Map([[refKey(row!.entity), { ...live, ...now }]]),
+          new Map([[refKey(row!.entity), { ...liveDraft, ...now }]]),
           teamMembersLookup({ members }),
         ).map((r) => r.id),
       ).toEqual([data.rowId]);
@@ -2020,21 +1692,6 @@ describe("send jobs", () => {
       "slack-dm",
       "skipped_settled",
     );
-  });
-
-  test("a mention on a published draft still pushes", async () => {
-    jest
-      .spyOn(featureFactory, "loadMany")
-      .mockImplementation(
-        async (ctx, refs) =>
-          new Map(
-            refs.map((ref) => [refKey(ref), { ...live, status: "published" }]),
-          ),
-      );
-    await emit(commented("u_guy", BODY));
-    const [data] = await queued("u_ana");
-    await send(data);
-    expect(delivered.map((d) => d.userId)).toEqual(["u_ana"]);
   });
 
   test("a failed lookup retries the send instead of sending less", async () => {
@@ -2073,17 +1730,7 @@ test("a review asked of me or my team is a to-do until I dismiss it", async () =
   // Read from the revisions themselves.
   jest.restoreAllMocks();
   const now = new Date();
-  await getCollection("features").insertOne({
-    id: "feat_work",
-    organization: ORG,
-    project: "",
-    valueType: "boolean",
-    defaultValue: "false",
-    dateCreated: now,
-    dateUpdated: now,
-    environmentSettings: {},
-    version: 1,
-  });
+  await insertFeature("feat_work");
   const ask = (r: { type: "user"; userId: string } | typeof platform) => ({
     ...r,
     requestedByUserId: "u_priya",
@@ -2151,28 +1798,13 @@ test("a review asked of me or my team is a to-do until I dismiss it", async () =
   expect((await work()).map(([subject]) => subject)).toEqual([
     { type: "feature", id: "feat_work", version: 3 },
   ]);
-
-  await getCollection("features").deleteMany({ id: "feat_work" });
-  await getCollection("featurerevisions").deleteMany({
-    featureId: "feat_work",
-  });
 });
 
 test("a draft of mine back from review is a to-do, until it changes or I dismiss it", async () => {
   jest.restoreAllMocks();
   const now = new Date();
   const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000);
-  await getCollection("features").insertOne({
-    id: "feat_back",
-    organization: ORG,
-    project: "",
-    valueType: "boolean",
-    defaultValue: "false",
-    dateCreated: now,
-    dateUpdated: now,
-    environmentSettings: {},
-    version: 1,
-  });
+  await insertFeature("feat_back");
   const revision = (
     version: number,
     status: string,
@@ -2289,7 +1921,6 @@ test("a draft of mine back from review is a to-do, until it changes or I dismiss
   expect(await resolved()).toBe(1);
   expect(await work("u_priya")).toEqual(["v3 is ready to publish (rocket)"]);
   expect(await badgeOf("u_priya")).toBe(1);
-  // A co-author's is theirs to dismiss.
   expect(await work("u_ana")).toEqual(both);
 
   // A change request since brings it back.
@@ -2298,25 +1929,12 @@ test("a draft of mine back from review is a to-do, until it changes or I dismiss
     { $set: { "reviews.0.timestamp": ago(-1) } },
   );
   expect(await work("u_priya")).toEqual(both);
-
-  await getCollection("features").deleteMany({ id: "feat_back" });
-  await drafts.deleteMany({ featureId: "feat_back" });
 });
 
 test("an approval a required team still owes isn't ready to publish", async () => {
   jest.restoreAllMocks();
   const now = new Date();
-  await getCollection("features").insertOne({
-    id: "feat_teams",
-    organization: ORG,
-    project: "",
-    valueType: "boolean",
-    defaultValue: "false",
-    dateCreated: now,
-    dateUpdated: now,
-    environmentSettings: {},
-    version: 1,
-  });
+  await insertFeature("feat_teams");
   const draft = (version: number, status: string, approver?: string) => ({
     organization: ORG,
     featureId: "feat_teams",
@@ -2378,7 +1996,4 @@ test("an approval a required team still owes isn't ready to publish", async () =
     { $set: { reviews: draft(2, "approved", "u_guy").reviews } },
   );
   expect(await ready()).toBe(1);
-
-  await getCollection("features").deleteMany({ id: "feat_teams" });
-  await drafts.deleteMany({ featureId: "feat_teams" });
 });

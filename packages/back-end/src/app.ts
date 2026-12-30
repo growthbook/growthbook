@@ -186,7 +186,6 @@ import { adminAutoExperimentsRouter } from "./routers/admin-auto-experiments/adm
 import { adminAIDataRouter } from "./routers/admin-ai-data/admin-ai-data.router";
 import { superAdminTokensRouter } from "./routers/super-admin-tokens/super-admin-tokens.router";
 import { agentRouter } from "./routers/agent/agent.router";
-// Registers notification definitions, factories and channels.
 import "./notifications";
 
 const app = express();

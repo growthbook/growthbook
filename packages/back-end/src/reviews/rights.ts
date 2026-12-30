@@ -33,8 +33,7 @@ import {
   canRevisionOwnedAction,
 } from "back-end/src/revisions/revisionActions";
 
-// One right per review control. The endpoints call the helpers below, so a
-// control is never offered where its endpoint refuses.
+// The endpoints use the helpers below, so no control is offered where its endpoint refuses.
 export type ReviewRights = {
   canApprove: boolean;
   canRequestChanges: boolean;
@@ -94,8 +93,7 @@ export function featureBlocksSelfApproval(
     : false;
 }
 
-// Asked before the revision is read, so a caller with no review rights cannot
-// probe which versions exist.
+// Asked before the revision is read, so the caller can't probe which versions exist.
 export function holdsAnyFeatureReview(
   context: Context,
   feature: FeatureInterface,
@@ -117,7 +115,6 @@ export function canCommentOnFeatureReview(
   });
 }
 
-// `revisions` are live and the draft's base, as the caller read them.
 export async function featureVerdictFacts(
   context: Context,
   feature: FeatureInterface,
@@ -145,16 +142,14 @@ export async function featureVerdictFacts(
     inReview: isInReviewCycle(revision.status),
     ownDraft: eventUserIdentity(revision.createdBy) === context.actorId,
     holdsReview,
-    // Drafts from before contributor tracking have no contributors, so only
-    // the author check above covers them.
+    // Older drafts have no contributors: only the author check covers them.
     blockedFromApproving:
       featureBlocksSelfApproval(context, feature) &&
       (revision.contributors ?? []).some((id) => id === context.userId),
   };
 }
 
-// The early refusals of POST /revision/:id/review. Its CAS asks the same of the
-// row it writes.
+// The verdict's CAS asks the same of the row it writes.
 export function genericVerdictFacts(
   context: Context,
   revision: Revision,
@@ -176,7 +171,6 @@ export function genericVerdictFacts(
   };
 }
 
-// Recall and reopen: the author, or draft authority over the revision.
 export function canRecallRevision(
   context: Context,
   revision: Revision,
@@ -210,8 +204,6 @@ export async function featureReviewRights(
     canRecall,
     canReopen,
     canEditTitle: canDraft,
-    // The endpoint takes comment authority. Offered, as on the Feature Flag
-    // page, to draft authority, which always holds it.
     canEditDescription: canDraft,
   };
 }

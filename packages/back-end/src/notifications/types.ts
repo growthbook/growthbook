@@ -19,42 +19,29 @@ import type { ReviewEventVerb } from "back-end/src/notifications/define";
 
 export type RevisionEvent = {
   id: string;
-  // When the event was stored; orders events for folding.
   date: Date;
   name: EventName;
   verb: ReviewEventVerb;
   actor: EventUser;
-  // The person behind the actor, when there is one.
   actorId: string | null;
   entity: NotificationEntity;
   authorId: string | null;
   contributorIds: string[];
-  // Every live ask on the draft when the event was emitted.
   requestedReviewers: ReviewerRef[];
-  // reviewersChanged only.
   added: ReviewerRef[];
   removed: ReviewerRef[];
   reRequested: ReviewerRef[];
-  // Requested teams a verdict (or the withdrawn verdict) answered.
   fulfilledTeamIds: string[];
   commentId: string | null;
   anchor: ReviewAnchor | null;
-  // Everyone the comment @mentions.
   mentioned: ReviewerRef[];
-  // The comment, verdict note or request note, as written at the time.
   reviewComment: string | null;
-  // The comment's text before an edit.
   previousComment: string | null;
-  // A reply's: who else commented in its thread. Not in the payload; the
-  // handler reads it from the draft's comments.
+  // Not in the payload; the handler reads it from the draft's comments.
   threadParticipantIds: string[];
 };
 
-// Which of a definition's open rows a rule reaches: every row on the event's
-// entity, the asks of whoever gave or withdrew a verdict (and the teams it
-// answered), the asks the event removed, the rows from the event's comment,
-// the rows from the event's comment for whoever it newly mentions, or the rows
-// that show the event's comment without being keyed on it (a verdict's note).
+// `note`: rows that show the event's comment without being keyed on it, i.e. a verdict's.
 export type RowMatch =
   | "entity"
   | "reviewer"
@@ -74,42 +61,32 @@ export type EntityRef =
 
 export type Hydrated = {
   name: string;
-  // The entity's own key, when its page and API are addressed by one
-  // (Constants, Configs) rather than by id.
+  // Set when the entity's page and API are addressed by key rather than id.
   key?: string;
-  // The revision's title, when the ref names a revision.
   title?: string;
-  // The generic revision's version number, when it has one.
   version?: number;
   status?: string;
-  // When a closed revision closed.
   endedAt?: Date;
-  // Teams whose live review ask on this entity a member has fulfilled.
   fulfilledTeams?: string[];
-  // The verdicts given on the revision.
   verdicts?: ReviewerVerdict[];
-  // The review asks on the revision that were not withdrawn.
   asks?: RequestedReviewer[];
-  // The revision's author and contributors: their team's asks wait on the others.
+  // The author and contributors: their team's asks wait on the others.
   authors?: string[];
-  // The entity itself is archived, whatever the revision's status.
+  // The entity itself, whatever the revision's status.
   archived?: boolean;
   exists: boolean;
   canView: boolean;
-  // The lookup failed: unknown, not missing. Nothing is settled or sent on it.
+  // Unknown, not missing: nothing is settled or sent on it.
   failed?: boolean;
 };
 
-// Which draft a row is about, as the bell and push channels show it beside
-// the sentence. Null when the recipient cannot see the draft.
+// Null when the recipient cannot see the draft.
 export type RowContext = {
   name: string;
   title: string | null;
   version: string | null;
 };
 
-// The sentence a title is built from, so a client can emphasise the actor and
-// the object without parsing the rendered text.
 export type SentenceParts = {
   actorName: string | null;
   verb: string;
@@ -123,19 +100,17 @@ export type Rendered = {
   body?: string;
   icon: string;
   sentence?: SentenceParts;
-  // The event's comment, clipped, with mention tokens kept for each channel.
+  // Mention tokens are kept for each channel to render.
   detail: string | null;
 };
 
-// What is true now, loaded live, next to the row's event.
 export type RenderView = {
   recipient: NotificationRecipient;
   actor: Hydrated | null;
   team: Hydrated | null;
 };
 
-// An ask as the live entity shows it. `since` is the date of the event that
-// made the ask (or of the row's state).
+// `since` dates the event that made the ask, or the row's state.
 export type AskCheck = {
   recipient: NotificationRecipient;
   since: Date;
@@ -143,64 +118,49 @@ export type AskCheck = {
   membersOf: (teamId: string) => string[];
 };
 
-// Declarative: maps events to rows. No database reads.
 export interface NotificationDefinition {
   type: NotificationType;
   kind: NotificationKind;
   on: EventName[];
   recipients(event: RevisionEvent): NotificationRecipient[];
-  // How much it matters to someone who gets it for this reason.
   priority(reason: NotificationReason): NotificationPriority;
-  // Rows key on the event's comment: one row per comment, not per entity.
+  // One row per comment, not per entity.
   perComment?: boolean;
-  // Settle this definition's open rows.
   closesOn?: EventRule[];
-  // In the bell, the open to-do (back-end/src/work) stands for these rows;
-  // they still go out on push channels.
+  // In the bell a to-do (back-end/src/work) stands for these rows; they still push.
   shownAsWork?: boolean;
-  // Reports its subject ending (a publish), so that end doesn't settle it.
-  // Every other row settles once its subject is gone or has ended.
+  // Reports its subject ending, so that end doesn't settle it.
   reportsEnd?: boolean;
-  // Reopen the reviewer's latest settled row, when the entity still wants it.
   reopensOn?: EventRule<"reviewer">[];
-  // Show this edit on the comment's rows, in place of the text they show.
   updatesOn?: EventRule<"comment" | "note">[];
-  // Delete the rows that came from the comment.
   removesOn?: EventRule<"comment" | "mentioned">[];
-  // For an ask: false once the live entity shows that an event closesOn names
-  // happened since. Handled first, that event found no row to close.
+  // Catches a closing event that was handled before the row existed.
   stillOpen?(ask: AskCheck): boolean;
-  // For news: false once the live draft shows it no longer matters.
   stillNews?(news: { actorId: string | null; live: Hydrated }): boolean;
-  // A null event is one that could not be loaded: render without detail.
+  // A null event could not be loaded: render without detail.
   render(
     event: RevisionEvent | null,
     entity: Hydrated,
     view: RenderView,
   ): Rendered;
-  // Push channels on when the user has no matching rule. In-app is always on.
+  // Used when the user has no matching rule. In-app is always on.
   defaults: Partial<Record<ChannelId, boolean>>;
 }
 
-// One per entity type. Loads entities, and the revision a ref names, in one
-// batched pass per type.
 export interface EntityFactory<R extends EntityRef = EntityRef> {
   type: R["type"];
   // Keyed by refKey(ref).
   loadMany(ctx: Context, refs: R[]): Promise<Map<string, Hydrated>>;
-  // The only place a URL is built. Relative to APP_ORIGIN. `entity` is what
-  // loadMany returned for the ref.
+  // Relative to APP_ORIGIN. `entity` is what loadMany returned for the ref.
   route(ref: R, anchor?: ReviewAnchor | null, entity?: Hydrated): string | null;
 }
 
-// "unavailable": at send time the channel found no way to reach the recipient
-// (e.g. deleted since the check), so the send is a skip, not a send.
+// "unavailable": the recipient became unreachable after the check, so the send is a skip.
 export type Delivery = "sent" | "unavailable";
 
 export interface Channel {
   id: ChannelId;
-  // Both throw when they cannot tell (a lookup failed), so a send is retried
-  // rather than skipped for good.
+  // Both throw when a lookup fails, so the send is retried rather than skipped for good.
   isAvailable(ctx: Context, userId: string): Promise<boolean>;
   deliver(
     ctx: Context,

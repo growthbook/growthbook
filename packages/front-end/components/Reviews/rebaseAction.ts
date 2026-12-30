@@ -7,10 +7,8 @@ import {
   useState,
 } from "react";
 
-// A draft behind live, as the publish panel that owns the merge sees it, so a
-// notice elsewhere on the page can say so and offer the same action. `run` is
-// null for a viewer who can't rebase.
-export type RebaseAction = {
+// `run` is null for a viewer who can't rebase.
+type RebaseAction = {
   conflict: boolean;
   loading: boolean;
   error: string | null;
@@ -21,7 +19,7 @@ type Offer = (id: symbol, action: RebaseAction | null) => void;
 
 export const RebaseActionSlot = createContext<Offer | null>(null);
 
-// The first action still on offer; a copy in a popover can come and go.
+// A copy in a popover can come and go, so several can be on offer.
 export function useRebaseActionHost(): [RebaseAction | null, Offer] {
   const [offers, setOffers] = useState<{ id: symbol; action: RebaseAction }[]>(
     [],

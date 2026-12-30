@@ -648,8 +648,6 @@ describe("publishBlocker", () => {
     );
   });
 
-  // The tooltip shows only on a greyed-out button, so each way of greying it
-  // out needs a reason.
   it.each<Partial<RnPStateInput>>([
     { mergeSuccess: false },
     { hasChanges: false },

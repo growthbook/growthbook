@@ -208,9 +208,7 @@ const featureRevisionSchema = new mongoose.Schema({
   scheduledPublishLastError: String,
   scheduledPublishNextAttemptAt: Date,
   scheduledPublishGaveUpAt: Date,
-  // Who was asked to review. Removed asks stay with dateRemoved as history.
-  // Same union as the generic engine (requestedReviewerSchema), zod-parsed
-  // before every write. `type: { type: String }` so mongoose reads a field.
+  // Removed asks stay, with dateRemoved. `type: { type: String }` so mongoose reads a field.
   requestedReviewers: {
     type: [
       {
@@ -226,7 +224,7 @@ const featureRevisionSchema = new mongoose.Schema({
     ],
     default: undefined,
   },
-  // Derived by withReviewerKeys: live asks as "user:<id>" / "team:<id>".
+  // Live asks as "user:<id>" / "team:<id>", kept in step by withReviewerKeys.
   reviewerKeys: { type: [String], default: undefined },
   reviewRequestedAt: Date,
   lastActivityAt: Date,
@@ -261,7 +259,7 @@ featureRevisionSchema.index(
 );
 // Org-wide revision lists filter by status and sort by version.
 featureRevisionSchema.index({ organization: 1, status: 1, version: 1 });
-// Review inbox: "me or my teams" across open drafts. Multikey over a short array.
+// Review inbox: "me or my teams" across open drafts.
 featureRevisionSchema.index({
   organization: 1,
   reviewerKeys: 1,
@@ -378,9 +376,7 @@ export function buildFeatureRevisionInterface(
   }
 
   const orgEnvs = getEnvironments(context.org);
-  // What the live flag or this revision's staged targeting reaches, so a rule
-  // in an environment only one of them brings in isn't scrubbed: narrowing it
-  // here would publish as an edit nobody made.
+  // Includes envs only the staged targeting reaches: scrubbing their rules would publish as an edit.
   const applicableEnvs = feature
     ? environmentsReachedByDraft(orgEnvs, feature, revision).map((e) => e.id)
     : getApplicableEnvIds(orgEnvs);
@@ -1818,8 +1814,7 @@ export async function updateRevision(
   // Track contributors by identity, and the key behind an edit in either mode,
   // via atomic $addToSet, sent only for new values: FerretDB 2.x duplicates the
   // field on a no-op $addToSet beside $set.
-  // Choosing which experiments start isn't editing the draft, so a reviewer who
-  // does can still approve it.
+  // Choosing which experiments start isn't an edit: who does can still approve.
   const editsDraft = Object.keys(changes).some(
     (k) => k !== "experimentActions",
   );
@@ -2285,9 +2280,8 @@ export async function markRevisionAsReviewRequested(
     scheduledPublishAt?: Date | null;
     scheduledPublishLockEdits?: boolean;
     scheduledPublishLockOthers?: boolean;
-    // Whatever auto-publish the draft has saved stands, with its armer.
+    // Leaves the draft's saved auto-publish and its armer as they are.
     keepAutoPublish?: boolean;
-    // Built by prepareFeatureReviewRequest: policy + manual, carried forward.
     requestedReviewers?: RequestedReviewer[];
   } = {},
 ) {
@@ -2411,9 +2405,7 @@ export async function markRevisionAsReviewRequested(
   }
 }
 
-// Revisions in review that ask any of these reviewers ("user:<id>",
-// "team:<id>"), most recently active first. Read access is the caller's to
-// decide from the parent feature.
+// Most recently active first. Read access is the caller's to decide from the parent feature.
 export async function getFeatureRevisionsAskingReviewers(
   organization: string,
   reviewerKeys: string[],
@@ -2456,8 +2448,7 @@ export async function getReviewedFeatureDraftsOf(
   }));
 }
 
-// Its author, contributors and reviewers have to-dos by a draft's status,
-// verdicts and schedule. For changes to those that no review event reports.
+// For changes no review event reports: these people's to-dos depend on the draft's state.
 export async function recountReviewBadges(
   context: ReqContext | ApiReqContext,
   revision: Pick<
@@ -2496,24 +2487,27 @@ export async function getRevisionSummariesByPairs(
       "featureId version title status dateUpdated datePublished requestedReviewers reviews createdBy contributors",
     )
     .lean();
-  return docs.map((d) => ({
-    featureId: d.featureId,
-    version: d.version,
-    ...(d.title ? { title: d.title } : {}),
-    status: d.status || "published",
-    dateUpdated: d.dateUpdated,
-    ...((d.status || "published") === "published"
-      ? { endedAt: d.datePublished ?? d.dateUpdated }
-      : d.status === "discarded"
-        ? { endedAt: d.dateUpdated }
-        : {}),
-    requestedReviewers: d.requestedReviewers ?? [],
-    reviews: d.reviews ?? [],
-    authors: [
-      eventUserIdentity(d.createdBy),
-      ...(migrateContributors(d.contributors as unknown as unknown[]) ?? []),
-    ].filter((id): id is string => !!id),
-  }));
+  return docs.map((d) => {
+    const status = d.status || "published";
+    return {
+      featureId: d.featureId,
+      version: d.version,
+      ...(d.title ? { title: d.title } : {}),
+      status,
+      dateUpdated: d.dateUpdated,
+      ...(status === "published"
+        ? { endedAt: d.datePublished ?? d.dateUpdated }
+        : status === "discarded"
+          ? { endedAt: d.dateUpdated }
+          : {}),
+      requestedReviewers: d.requestedReviewers ?? [],
+      reviews: d.reviews ?? [],
+      authors: [
+        eventUserIdentity(d.createdBy),
+        ...(migrateContributors(d.contributors as unknown as unknown[]) ?? []),
+      ].filter((id): id is string => !!id),
+    };
+  });
 }
 
 // The union is validated here, not by the loose mongoose subdocument.
@@ -2523,8 +2517,7 @@ function parsedReviewerFields(requestedReviewers: RequestedReviewer[]) {
   );
 }
 
-// Matches the list the caller read, so two editors cannot drop each other's
-// changes.
+// Matches the list the caller read, so two editors can't drop each other's changes.
 function sameReviewers(
   revision: Pick<FeatureRevisionInterface, "requestedReviewers">,
 ) {
@@ -2555,7 +2548,7 @@ export async function setFeatureRevisionRequestedReviewers(
   }
 }
 
-export async function touchFeatureRevisionActivity(
+async function touchFeatureRevisionActivity(
   revision: Pick<
     FeatureRevisionInterface,
     "organization" | "featureId" | "version"
@@ -3097,8 +3090,7 @@ export async function casUpdate(
       : "aborted";
 }
 
-// Verdicts given before a new review cycle or a content edit: kept, so they
-// stay attributable, but no longer counted.
+// Kept so they stay attributable, but no longer counted.
 function staleVerdicts(
   reviews: FeatureRevisionInterface["reviews"],
 ): NonNullable<FeatureRevisionInterface["reviews"]> {
@@ -3316,8 +3308,7 @@ export async function submitReviewAndComments(
       action,
       subject: "",
       user,
-      // A verdict records its review cycle: an edit can start a new one
-      // without a log entry of its own.
+      // An edit can start a new review cycle without a log entry of its own.
       value: JSON.stringify({
         ...(comment ? { comment } : {}),
         ...(verdict ? { reviewCycle: reviewCycleOf(revision) } : {}),
@@ -3405,8 +3396,7 @@ export async function recallReview(
   }
 }
 
-// Each reviewer's active verdict in the baked `reviews` shape, a drop-in
-// fallback for revisions that predate the denormalized field.
+// Fallback for revisions that predate the denormalized `reviews` field.
 export function activeReviewsFromLog(
   entries: {
     action: string;
@@ -3502,9 +3492,8 @@ export async function undoReview(
   // continued absence so we self-heal from the log just once).
   let resolved: "approved" | "changes-requested" | "pending-review" | null =
     null;
-  // The retracted verdict, for the notification. Set inside the CAS closure.
-  const withdrawn: { verdict: { status: string; timestamp: Date } | null } = {
-    verdict: null,
+  const withdrawn: { decision: "approve" | "request-changes" | null } = {
+    decision: null,
   };
   const outcome = await casUpdate(
     filter,
@@ -3544,10 +3533,8 @@ export async function undoReview(
         );
       }
       const remaining = activeReviews.filter((r) => r !== mine);
-      withdrawn.verdict = {
-        status: mine.status,
-        timestamp: new Date(mine.timestamp),
-      };
+      withdrawn.decision =
+        mine.status === "approved" ? "approve" : "request-changes";
       resolved = statusFromStandingVerdicts(
         standingVerdicts(remaining),
         "pending-review",
@@ -3589,17 +3576,9 @@ export async function undoReview(
       logger.error(e, "Error creating revisionlog for undoReview");
     });
 
-  const retracted = withdrawn.verdict;
-  const previousDecision =
-    retracted?.status === "approved"
-      ? ("approve" as const)
-      : retracted?.status === "changes-requested"
-        ? ("request-changes" as const)
-        : null;
-
   // The resolved status lets callers trigger auto-publish when undoing a
   // "changes-requested" verdict flips the revision to "approved".
-  return { status, previousDecision };
+  return { status, previousDecision: withdrawn.decision };
 }
 
 // Reopen a discarded revision as a plain draft. Any prior review state is

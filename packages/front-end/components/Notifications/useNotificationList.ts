@@ -15,8 +15,7 @@ import { useRefreshNotifications } from "./useRefreshNotifications";
 
 const NO_PAGES: BellPages = { first: null, older: null };
 
-// `query` is the list's query string, or null when nothing can match it.
-// `repeats` is as the query asks the server for them.
+// A null `query` can match nothing.
 export function useNotificationList({
   query,
   repeats = false,
@@ -31,8 +30,6 @@ export function useNotificationList({
     `/notifications?${query}`,
     { shouldRun: () => query !== null },
   );
-  // Pages after the first, loaded on request, kept while the first one's end
-  // stays.
   const [held, setHeld] = useState({ query, repeats, pages: NO_PAGES });
   if (data && (held.query !== query || held.pages.first !== data)) {
     setHeld({
@@ -41,7 +38,6 @@ export function useNotificationList({
       pages: withFirstPage(held.query === query ? held.pages : NO_PAGES, data),
     });
   }
-  // A new query shows the last one's rows until its own arrive.
   const pages = query === null ? NO_PAGES : held.pages;
   const setPages = (fn: (p: BellPages) => BellPages) =>
     setHeld((h) => (h.query === query ? { ...h, pages: fn(h.pages) } : h));
@@ -63,7 +59,6 @@ export function useNotificationList({
     rows: bellRows(pages, { repeats: held.repeats }),
     error: query === null ? undefined : error,
     loaded: query === null || !!pages.first,
-    // Showing the last query's rows while this one's load.
     stale: query !== null && !data && !!pages.first,
     nextCursor,
     loadMore,
@@ -73,8 +68,7 @@ export function useNotificationList({
       setPages((p) => resolveOlder(p, { id: n.id }, settle));
       await refresh();
     },
-    // Every notification of this kind about the same draft, as they count as
-    // one.
+    // All of this kind about the same draft, as they count as one.
     resolve: async (n: { target: NotificationEntity; type: string }) => {
       await apiCall("/notifications/resolve", {
         method: "POST",

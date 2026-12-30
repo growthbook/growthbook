@@ -38,8 +38,6 @@ const ramp = (over: object) =>
 const shown = (before: object, after: object) =>
   JSON.stringify(scheduleChanges(ramp(before), ramp(after), "r1", names));
 
-// Whatever a draft changes in a ramp, a reviewer sees what it was and what it
-// becomes, never only that something changed.
 describe("a ramp's change", () => {
   const groups = (id: string) => ({
     savedGroups: [{ match: "all", ids: [id] }],
@@ -141,7 +139,6 @@ describe("a ramp's change", () => {
         "Traffic before step 1: 0%",
       ]),
     );
-    // As the server and the rule form fill in a start from the rule.
     expect(
       rows({ force: "same", coverage: null, condition: null }).join(),
     ).not.toMatch(/before step 1|targeting|Enabled/);

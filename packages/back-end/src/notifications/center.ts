@@ -7,8 +7,7 @@ import {
 import { kindOf } from "back-end/src/notifications/registry";
 import type { WorkItem } from "back-end/src/work/types";
 
-// The badge reads exactly up to here and shows "10+" past it. Its walk stops
-// soon after, so each poll reads a few rows however full the inbox is.
+// The badge shows "10+" past the cap and stops walking soon after, so a poll stays cheap.
 export const BADGE_CAP = 10;
 export const BADGE_WALK = 25;
 
@@ -21,10 +20,8 @@ type PairFields = Omit<PairRow, "recipient">;
 
 const liveAsk = (row: PairFields) => kindOf(row.type) === "action" && row.open;
 
-// An open team ask pairs only with an open ask of mine on the same fold key,
-// so a personal row from an earlier cycle never hides a later cycle's team
-// ask. Anything else pairs on the fold key alone, keeping history single.
-export function teamPairToken(row: PairFields) {
+// An open team ask pairs only with my own open ask, so an old row never hides a later cycle's.
+function teamPairToken(row: PairFields) {
   return liveAsk(row) ? `open|${foldKey(row)}` : foldKey(row);
 }
 
@@ -39,9 +36,7 @@ function ownTokens(rows: PairRow[]): Set<string> {
   );
 }
 
-// When I was named and my team was asked too, I see only my own row.
-// `pairedDirect` carries pair tokens of my own rows that are not in `rows`
-// (another page), so the collapse does not depend on where a page breaks.
+// `pairedDirect`: pair tokens of my own rows on other pages.
 export function collapseTeamRows<T extends PairRow>(
   rows: T[],
   pairedDirect: Iterable<string> = [],
@@ -105,8 +100,7 @@ export function hideMentionedComments<
   );
 }
 
-// Shared rows also reach whoever caused them; I am never told about my own
-// action.
+// Team rows also reach whoever caused them.
 export function visibleRows<T extends VisibleRow>(
   rows: T[],
   userId: string,
@@ -118,8 +112,7 @@ export function visibleRows<T extends VisibleRow>(
   );
 }
 
-// Repeats of one kind of news about one subject show once, as the first row
-// (the newest, or an open ask, which leads the page).
+// Keeps the first of each: the newest, or an open ask, which leads the page.
 export function collapseRepeats<
   T extends Pick<NotificationInterface, "type" | "entity">,
 >(rows: T[]): T[] {
@@ -141,8 +134,6 @@ export function withoutOwed<
   return rows.filter((r) => !owed.has(`${r.type}|${refKey(r.entity)}`));
 }
 
-// What the bell shows by default, so the two always agree. `rows` are my
-// relevant rows (relevantRowsQuery).
 export function badgeCount(
   rows: VisibleRow[],
   userId: string,
@@ -157,12 +148,9 @@ export function badgeCount(
   ).length;
 }
 
-// How long a stored badge stands with nothing changed: bounds what no row
-// write announces, such as losing access to a project or rows expiring.
-export const BADGE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+// Bounds what no row write announces, such as losing project access or rows expiring.
+const BADGE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
-// A stored badge stands while it was counted from exactly these recipients
-// (me and my teams now) at their current versions.
 export function storedBadgeStands(
   stored: { versions: Record<string, number>; computedAt: Date } | null,
   versions: Record<string, number>,

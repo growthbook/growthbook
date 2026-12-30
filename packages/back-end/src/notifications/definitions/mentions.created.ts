@@ -1,7 +1,5 @@
-import {
-  defineNotification,
-  revisionEvents,
-} from "back-end/src/notifications/define";
+import { revisionEvents } from "back-end/src/notifications/define";
+import { registerDefinition } from "back-end/src/notifications/registry";
 import {
   actorName,
   answerSince,
@@ -18,8 +16,7 @@ import {
 
 const VERDICTS = new Set(["approved", "changesRequested"]);
 
-// Editing a comment to add a mention tells only the new names.
-export const mentionCreated = defineNotification({
+registerDefinition({
   type: "mentions.created",
   kind: "action",
   on: revisionEvents([
@@ -39,8 +36,7 @@ export const mentionCreated = defineNotification({
   },
   priority: toEveryone,
   closesOn: [closesWithDraft, closesOnVerdict],
-  // closesOnVerdict reaches a team only through its review ask. A closed
-  // draft does not settle a mention: a comment can follow the publish.
+  // closesOnVerdict reaches a team only through its ask; a comment can also follow the publish.
   stillOpen: ({ recipient, since, live, membersOf }) =>
     answerSince(recipient, live.verdicts, membersOf, since) === null ||
     (recipient.type === "team" && !liveAsk(recipient, live.asks ?? [])),

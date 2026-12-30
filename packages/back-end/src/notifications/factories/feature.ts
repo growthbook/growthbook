@@ -17,7 +17,6 @@ import type { EntityFactory, Hydrated } from "back-end/src/notifications/types";
 
 type FeatureEntity = Extract<NotificationEntity, { type: "feature" }>;
 
-// A Feature Flag, or one of its revisions when the ref carries a version.
 export const featureFactory: EntityFactory<FeatureEntity> = {
   type: "feature",
   route: (ref, anchor) => {

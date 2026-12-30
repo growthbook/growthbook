@@ -253,12 +253,8 @@ export interface ReviewAndPublishTabProps<T> {
   onRevert?: (revision: Revision) => void;
   onCompareRevisions?: () => void;
   mutate: () => void | Promise<void>;
-  // Only the publish actions, for hosts that render people, status and diff:
-  // the review and conflict notices as to-do rows, the review row worded from
-  // this summary.
+  // Only the publish actions, for hosts that render the people, status and diff
   reviewTodo?: ReviewTodoSummary | null;
-  // With reviewTodo: ends the list in a disabled Publish until it can
-  // publish.
   publishPlaceholder?: boolean;
 }
 
@@ -402,7 +398,7 @@ function ReviewAndPublishRevision<T>({
   // transient dialog/dropdown toggles so a stale one from the previously viewed
   // revision can't carry over (the tab isn't remounted on switch). `submitting`
   // is intentionally left alone — it's owned by the in-flight async handlers.
-  // Only on a change, not on mount, where a bypass asked for must stand.
+  // Not on mount, where a bypass asked for must stand.
   const choicesFor = useRef(revision.id);
   useEffect(() => {
     if (choicesFor.current === revision.id) return;
@@ -726,8 +722,7 @@ function ReviewAndPublishRevision<T>({
       (!!canLandArchive && draftIsPureArchive));
   // Whether the viewer holds any authority at all — for the overflow menu and
   // the no-permission notice. Each individual action gates on its own atom.
-  // The endpoint asks author-or-draft, NOT the widened advance rule — reopen
-  // has no narrow-atom exemption.
+  // The endpoint asks author-or-draft, NOT the widened advance rule.
   const canReopenDraft = canDraftOrEdit || isAuthor;
   const hasAnyAuthority =
     canDraftOrEdit || canReviewOrEdit || canRevertOrEdit || canPublishOrEdit;
@@ -976,7 +971,6 @@ function ReviewAndPublishRevision<T>({
     : null;
   const approvalGateUnmet =
     requiresApproval && (!requiredTeams.satisfied || hasUncoveredApproval);
-  // As a to-do list, what the bypass skips stays listed.
   const reviewBypassed =
     !!reviewTodo && adminPublish && revision.status !== "approved";
   // An approved revision warrants the band only while a gate is unmet —
@@ -987,14 +981,12 @@ function ReviewAndPublishRevision<T>({
     isActiveDraft &&
     (revision.status !== "approved" || approvalGateUnmet);
 
-  // The publish section's own post-approval gate (see below).
   const publishGated =
     requiresApproval &&
     (!adminPublish || !!reviewTodo) &&
     !showApprovalBand &&
     state.submitAction === "publish" &&
     (!requiredTeams.satisfied || hasUncoveredApproval);
-  // As a to-do list, an approval that clears every gate is a done row.
   const showApprovedTodo =
     !!reviewTodo &&
     requiresApproval &&
@@ -1003,7 +995,6 @@ function ReviewAndPublishRevision<T>({
     !showApprovalBand &&
     !publishGated;
 
-  // In the review, the bar above submits for review.
   const showRequestReview =
     !actionsOnly && state.hasSubmit && state.submitAction === "request-review";
 
@@ -1107,7 +1098,6 @@ function ReviewAndPublishRevision<T>({
     />
   );
 
-  // The options beside Publish, joined by auto-publish where it's offered.
   const publishControls = (autoPublishOption: ReactNode) => (
     <PublishControls
       options={
@@ -1133,8 +1123,6 @@ function ReviewAndPublishRevision<T>({
         </>
       }
     >
-      {/* As a to-do list, the list ends in Publish even before
-                  anything allows it. */}
       {reviewTodo &&
         publishPlaceholder &&
         !publishBlockedReason &&
@@ -1154,8 +1142,6 @@ function ReviewAndPublishRevision<T>({
             disabled={!publishEnabled}
             icon={state.ctaLocked ? <PiLockSimple /> : undefined}
           >
-            {/* Until the bypass is checked this is the publish to
-                        come, not a second Ready for review. */}
             {scheduledPending
               ? "Publish immediately"
               : state.submitAction === "publish"
@@ -1691,7 +1677,6 @@ function ReviewAndPublishRevision<T>({
               nothing (e.g. a deleter on a pure-archive draft pending review). */}
             {publishSectionHasContent && (
               <Box
-                // A checklist's last check is ruled off from it already.
                 mt={reviewTodo ? undefined : "4"}
                 pt={reviewTodo ? "0" : "4"}
                 style={
@@ -1774,8 +1759,7 @@ function ReviewAndPublishRevision<T>({
                       canPublishEntity ??
                       canEditEntity
                     }
-                    // In the review every arm saves at once, so publish
-                    // authority is enough.
+                    // In the review every arm saves at once, so publish authority is enough.
                     canArmDraft={actionsOnly || canDraftOrEdit}
                     onStagedScheduleChange={
                       actionsOnly

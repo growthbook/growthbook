@@ -1,5 +1,3 @@
-// The publish card's buttons span a narrow card, as on a phone or in a popover.
-// In a wider card they keep their own width, at its right edge.
 .frame,
 :global(*):has(> .action) {
   container-type: inline-size;
@@ -24,7 +22,6 @@
   flex-direction: column;
   gap: var(--space-5);
 
-  // The button itself answers to the frame.
   container-type: normal;
 
   @container (min-width: 480px) {
@@ -41,8 +38,7 @@
   flex: 1 1 auto;
   min-width: 0;
 
-  // A taller stack is ruled off from the button beside it: three options, or
-  // one opened out into its date and lock.
+  // Three options, or one opened out into its date and lock.
   &:has(> :nth-child(3 of :not(.shut)), .dateForm) {
     @container (min-width: 480px) {
       align-self: stretch;
@@ -57,7 +53,6 @@
   }
 }
 
-// Shut, it gives up the gap above it too.
 .option {
   transition: margin-top 200ms ease;
 
@@ -70,13 +65,10 @@
   }
 }
 
-// The notes under the buttons, gone with its margin when there are none.
 .notes:empty {
   display: none;
 }
 
-// A saved schedule's buttons. Where they have a line to themselves each takes
-// half of it: Cancel the right half, Change the left.
 .scheduleActions {
   display: grid;
   grid-template-columns: 1fr 1fr;

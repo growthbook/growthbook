@@ -124,7 +124,6 @@ export default function RichTextEditorToolbar({
 }: {
   /** Omit to leave the image button out. */
   onPickImage?: () => void;
-  /** An @ button that opens the mention picker. */
   mentions?: boolean;
   /** The short ribbon: no headings or strikethrough. */
   simple?: boolean;
@@ -307,8 +306,7 @@ export default function RichTextEditorToolbar({
     };
   }, [editor, fromElement]);
 
-  // Types "@" at the caret, which opens the picker as typing it would. The
-  // picker wants it to start a word.
+  // The picker wants "@" to start a word.
   const startMention = () => {
     editor.update(() => {
       if (!$isRangeSelection($getSelection())) $getRoot().selectEnd();

@@ -12,9 +12,7 @@ export type BulkRevisionRef = {
   raw: Revision | Record<string, unknown>;
   /**
    * Set by claim(): the fingerprint the adapter's releaseClaim uses to prove
-   * the claim is still ours. It is the merge date (features stamp
-   * datePublished, generic revisions resolution.dateCreated), not
-   * dateUpdated, which a comment on the claimed revision moves.
+   * the claim is still ours: the merge date, since a comment moves dateUpdated.
    */
   claimStamp?: Date | null;
   /**

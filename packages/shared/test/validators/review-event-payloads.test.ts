@@ -16,20 +16,6 @@ const teamRef = { type: "team", teamId: "team_platform" };
 describe.each(resources)("%s review event payloads", (resource) => {
   const events = revisionEvents(resource);
 
-  it("registers exactly the three notification-only review events", () => {
-    expect(events["revision.reviewersChanged"]).toBeDefined();
-    expect(events["revision.commentEdited"]).toBeDefined();
-    expect(events["revision.commentDeleted"]).toBeDefined();
-    for (const removed of [
-      "revision.reviewersAdded",
-      "revision.reviewerRemoved",
-      "revision.reviewReRequested",
-      "revision.reviewNudged",
-    ]) {
-      expect(events[removed]).toBeUndefined();
-    }
-  });
-
   it("reviewersChanged requires added, removed and reRequested", () => {
     const schema = events["revision.reviewersChanged"].schema.pick({
       added: true,

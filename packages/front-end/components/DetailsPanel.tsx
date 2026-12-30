@@ -316,7 +316,6 @@ export function PanelSection({
   // Beside the title, in its own case.
   badge?: ReactNode;
   action?: ReactNode;
-  // Tighter, for a narrow column.
   dense?: boolean;
   children: ReactNode;
 }) {

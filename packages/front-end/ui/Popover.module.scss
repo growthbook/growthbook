@@ -57,8 +57,7 @@
   fill: var(--color-panel);
 }
 
-// No weight of its own, so a caller's class on the same element wins
-// whichever stylesheet loads last.
+// No specificity, so a caller's class wins whichever stylesheet loads last.
 :where(.UnstyledTrigger) {
   all: unset;
   display: inline-flex;

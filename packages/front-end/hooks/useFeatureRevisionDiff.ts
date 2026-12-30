@@ -170,7 +170,6 @@ export type FeatureRevisionDiff = {
   // In the "Raw JSON" view these render as their own per-entity diffs alongside
   // the single whole-revision blob.
   supplemental?: boolean;
-  // A ramp change, resolved against the stored schedule.
   rampChange?: RampChange;
 };
 

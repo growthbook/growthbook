@@ -6,7 +6,6 @@
   padding-right: 4px;
 }
 
-// As tall as its list, up to what fits below the search field, then it scrolls.
 .pickerScroll {
   height: auto;
   max-height: min(
@@ -18,7 +17,6 @@
   );
 }
 
-// A team's row opens its members below it, from anywhere but its buttons.
 .teamRow {
   @include click-row;
   cursor: pointer;
@@ -49,7 +47,6 @@
   }
 }
 
-// Asks someone else: a row like a reviewer's, its avatar a plus.
 .inviteRow {
   all: unset;
   @include hover-highlight;
@@ -78,8 +75,6 @@
   border: 1px dashed var(--violet-a7);
 }
 
-// In a sheet, the list scrolls under its heading and search, above the
-// keyboard.
 .sheetScroll {
   height: auto;
   max-height: calc(
@@ -88,7 +83,6 @@
   );
 }
 
-// The status and label above the search field.
 .belowStatus {
   --status-height: 72px;
 }

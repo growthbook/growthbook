@@ -1,10 +1,9 @@
-// A checklist row: what publishing still needs, or what it already has.
 .todo {
   padding: var(--space-2) 0;
   animation: todoIn 0.25s cubic-bezier(0.2, 0.7, 0.2, 1);
+  container-type: inline-size;
 }
 
-// A row still owed: a clock at the icon's lower right.
 .unmet {
   position: absolute;
   right: -3px;
@@ -13,11 +12,6 @@
   color: var(--gray-10);
   background: var(--color-panel-solid);
   border-radius: 50%;
-}
-
-// The action sits beside the title where there's room, else under the text.
-.todo {
-  container-type: inline-size;
 }
 
 .todoGrid {
@@ -59,9 +53,6 @@
   }
 }
 
-// The icon and title, with the body under the title and the action centred
-// beside both. Where that's tight, the action gets a line of its own, as wide as
-// the banner.
 .compactFrame {
   container-type: inline-size;
 }

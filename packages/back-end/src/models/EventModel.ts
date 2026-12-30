@@ -124,8 +124,7 @@ export const createEventWithPayload = async <
   payload: Omit<EventPayload<Resource, Event>, "api_version" | "created">;
   organizationId: string;
   objectId?: string;
-  // False saves the event without delivering it to webhooks or Slack.
-  // Registered event listeners still see it.
+  // False skips webhooks and Slack; registered event listeners still run.
   notify?: boolean;
 }) => {
   // Set once saved, so a failed dispatch still reports the event as created
@@ -323,7 +322,6 @@ export const getEventsByIds = async (
   return docs.map(toInterface) as EventInterface[];
 };
 
-// Oldest first.
 export const getCommentEventsSince = async (
   organizationId: string,
   commentId: string,

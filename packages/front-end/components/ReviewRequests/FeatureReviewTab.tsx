@@ -56,17 +56,16 @@ export default function FeatureReviewTab({
     permissionsUtil.canEditFeatureDrafts(feature) ||
     permissionsUtil.canRevertFeature(feature, NO_ENVIRONMENT_BINDING);
 
-  const stateActions: ReviewStateAction[] = [
-    ...(revert && canRevert
+  const stateActions: ReviewStateAction[] =
+    revert && canRevert
       ? [
           {
             label: revert.label,
             onSelect: () => setRevertOpen(true),
-            color: "red" as const,
+            color: "red",
           },
         ]
-      : []),
-  ];
+      : [];
 
   return (
     <>

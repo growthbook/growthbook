@@ -65,7 +65,6 @@ const GENERIC_DECISIONS: Record<ReviewDecision, GenericReviewDecision> = {
   Approved: "approve",
 };
 
-// A review already given, to change here.
 export type EditedReview = {
   id: string;
   decision: "approve" | "request-changes";
@@ -146,44 +145,34 @@ interface Props {
   // When true, publish CTAs use a trailing arrow to signal a follow-on step
   // (e.g. the pre-launch checklist before the final publish).
   publishHasMoreSteps?: boolean;
-  // Approving also sets when the draft publishes, in place of the publish
-  // button.
   autoPublish?: {
     // The revision's endpoints: `/toggle-auto-publish` and `/schedule-publish`.
     base: string;
     entityNoun: string;
-    // Otherwise only a date is offered.
     whenApproved: boolean;
-    // Under the choice, e.g. what won't happen when it publishes. Drawn before
-    // it's chosen too, so it can load.
+    // Drawn before it's chosen too, so it can load.
     note?: (chosen: boolean) => React.ReactNode;
   };
   // Shown with the publish option, e.g. what publishing leaves out.
   publishNote?: React.ReactNode;
-  // Given as a function, it opens the form itself, e.g. from a menu item.
   trigger: React.ReactNode | ((openForm: () => void) => React.ReactNode);
   /** Prevents self-approval when blockSelfApproval is set. */
   isBlockedContributor?: boolean;
-  // What the endpoint accepts from this viewer, one choice at a time.
   canComment?: boolean;
   canRequestChanges?: boolean;
   canApprove?: boolean;
   // sessionStorage key for persisting the in-progress draft (comment +
   // decision).
   storageKey: string;
-  // Called after a successful submit-review. `publish` is true when the draft
-  // should now publish: the parent's own flow does it, or an armed one has.
-  // `autoPublishError` is why `autoPublish` couldn't be set; the approval stands.
+  // The approval stands even with an `autoPublishError`.
   onSuccess: (opts?: {
     publish?: boolean;
     autoPublishError?: string | null;
   }) => void;
   side?: "top" | "right" | "bottom" | "left";
   align?: "start" | "center" | "end";
-  // Opening selects this verdict, for a trigger that names one.
   decisionOnOpen?: "approve" | "request-changes";
   edit?: EditedReview;
-  // On a phone: a bottom sheet rather than a popover.
   sheet?: boolean;
 }
 
@@ -237,8 +226,7 @@ export default function ReviewCommentPopover({
     // A draft saved before this viewer's rights changed.
     return saved && allowed[saved] ? saved : initialDecision;
   });
-  // Editing, another verdict is a new review with its own words; this holds
-  // those of the one not shown.
+  // The text of the verdict not shown.
   const [otherComment, setOtherComment] = useState(
     () => readReviewDraft(storageKey)?.otherComment ?? "",
   );
@@ -297,7 +285,6 @@ export default function ReviewCommentPopover({
     clearReviewDraft(storageKey);
   };
 
-  // The same decision keeps the review given; only its words are saved.
   const savesText = !!edit && decision === initialDecision;
   const isApproval = decision === "Approved" && !savesText;
   // A future-dated schedule fires later, so approving it isn't an immediate publish.
@@ -367,8 +354,7 @@ export default function ReviewCommentPopover({
     setError(null);
     try {
       await submitReview();
-      // After the approval: set on an approved draft, it publishes at once, or
-      // waits for the approvals still missing.
+      // After the approval: on an approved draft it can publish at once.
       const autoPublishError =
         armsPublish && autoPublish
           ? await setAutoPublish(autoPublish.base).then(
@@ -453,8 +439,7 @@ export default function ReviewCommentPopover({
   const content = (
     <Box className={tall ? styles.tall : undefined}>
       {sheet ? (
-        // Actions in the header: away from the bar's button that opened the
-        // sheet, and above the keyboard. Out of room, they wrap under it.
+        // Above the keyboard, and away from the button that opened the sheet.
         <Box mb="3">
           <Flex align="center" gap="3" wrap="wrap">
             <Box flexGrow="1">{heading}</Box>
@@ -540,7 +525,6 @@ export default function ReviewCommentPopover({
       ) : null}
 
       {!sheet && (
-        // Level with the choice's first line, so its date opens below them.
         <Flex gap="3" mt="5" align="start" justify="between">
           {canPublishToo && publishChoice && <Box pt="1">{publishChoice}</Box>}
           <Flex gap="2" ml="auto" flexShrink="0">
@@ -554,35 +538,31 @@ export default function ReviewCommentPopover({
   );
 
   const onOpenChange = (o: boolean) => {
-    // Closing keeps the in-progress draft (persisted in sessionStorage); only
-    // clear the transient error.
-    if (!o) setError(null);
     if (o) {
       setArming(false);
       setPublishMode("approve");
       setPublishDate("");
       setLockEnabled(false);
-    }
-    // Every way into this review shares one draft; take up where the last
-    // one left it, not where this one was when the page loaded.
-    if (o && storageKey) {
+      // Every way into this review shares one draft.
       const saved = readReviewDraft(storageKey);
       setComment(saved?.comment ?? initialComment);
       setOtherComment(saved?.otherComment ?? "");
       setDecision(
         saved && allowed[saved.decision] ? saved.decision : initialDecision,
       );
-    }
-    if (o && decisionOnOpen) {
-      const preset =
-        decisionOnOpen === "approve" ? "Approved" : "Requested Changes";
-      if (allowed[preset]) setDecision(preset);
+      if (decisionOnOpen) {
+        const preset =
+          decisionOnOpen === "approve" ? "Approved" : "Requested Changes";
+        if (allowed[preset]) setDecision(preset);
+      }
+    } else {
+      // Closing keeps the draft in sessionStorage.
+      setError(null);
     }
     setOpen(o);
   };
 
-  // Into the text, not a formatting button (whose tooltip would open). Once
-  // placed: focused where it's first drawn, it scrolls the page.
+  // Not a formatting button, whose tooltip would open; too early, it scrolls the page.
   const focusEditor = (e: Event) => {
     e.preventDefault();
     requestAnimationFrame(() =>
@@ -619,7 +599,6 @@ export default function ReviewCommentPopover({
     <Popover
       open={open}
       onOpenChange={onOpenChange}
-      // A grid, so what it holds fills the room a button would.
       trigger={
         opensItself ? <span style={{ display: "grid" }}>{opener}</span> : opener
       }

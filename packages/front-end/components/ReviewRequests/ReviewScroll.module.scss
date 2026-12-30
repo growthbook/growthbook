@@ -5,17 +5,13 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   grid-template-columns: 232px minmax(0, 1fr);
   --review-ribbon-h: 0px;
   --review-pin-top: calc(var(--review-sticky-top) + var(--review-ribbon-h));
-  // To the window's bottom, over the page's bottom margin, so the outline
-  // stays pinned to the end. The content keeps its own room below.
+  // Over the page's bottom margin, so the outline stays pinned to the end.
   margin-bottom: calc(-1 * var(--page-bottom-padding));
 }
 
-// Too narrow for the outline as well as the comments: the comments stay.
 .noOutline {
   grid-template-columns: minmax(0, 1fr);
 
-  // Out over the page's margin, so the heading's band reaches its edge as it
-  // reaches the outline's; the content stays where it was.
   .main {
     --review-rail-w: 280px;
     margin-left: calc(-1 * var(--page-padding));
@@ -36,7 +32,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   position: sticky;
   top: var(--review-sticky-top);
   z-index: 6;
-  // Edge to edge, as the tab row above it is.
   margin: 0 calc(-1 * var(--page-padding));
   display: flex;
   align-items: center;
@@ -45,20 +40,16 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   min-height: 52px;
   padding: var(--space-2) var(--review-actions-end, var(--page-padding-step))
     var(--space-2) var(--page-padding-step);
-  // Frosted, barely showing what's under.
   background: color-mix(in srgb, var(--violet-2) 88%, transparent);
   backdrop-filter: blur(5px);
   border-bottom: 1px solid var(--gray-a4);
 }
 
-// The revision's own heading, its actions beside it, on a band from the
-// column's start to its end, under the bar; side comments stay on the page.
 .heading {
   position: relative;
   isolation: isolate;
   display: flow-root;
   margin-bottom: var(--space-5);
-  // Its last row as far from the box's bottom rule as from the line above.
   padding-bottom: calc(var(--space-3) + 1px);
   padding-right: var(--space-3);
 
@@ -81,7 +72,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   margin-bottom: var(--space-6);
 }
 
-// Where the review stands: each verdict, opening the thread it came with.
 .decisionBox {
   display: block;
   width: 100%;
@@ -121,7 +111,6 @@ button.decisionBox {
   white-space: nowrap;
 }
 
-// What they said, on what's left of the line.
 .decisionComment {
   flex: 1 1 0;
   min-width: 0;
@@ -131,7 +120,6 @@ button.decisionBox {
   color: var(--color-text-low);
 }
 
-// Opens the verdict's thread: muted until the box is hovered.
 .decisionCaret {
   flex: none;
   margin-left: auto;
@@ -144,8 +132,6 @@ button.decisionBox {
   }
 }
 
-// Your own verdict: its icon opens the retract menu, the rest of the line
-// goes to its thread.
 .decisionJump {
   all: unset;
   flex: 1;
@@ -165,7 +151,6 @@ button.decisionBox {
   border-color: var(--violet-7);
 }
 
-// A group's name over its line.
 .groupHead {
   container: group-head / inline-size;
   min-height: 32px;
@@ -202,7 +187,6 @@ button.decisionBox {
   }
 }
 
-// A strip across the box's top, its band reaching the box's edges.
 .headingNotice {
   position: relative;
   isolation: isolate;
@@ -223,7 +207,6 @@ button.decisionBox {
       linear-gradient(var(--violet-a3), var(--violet-a3)),
       var(--color-panel-solid);
     border-bottom: 1px solid var(--violet-a4);
-    // The box's own edge, run up past the strip.
     border-right: 1px solid var(--gray-a5);
   }
 
@@ -231,7 +214,6 @@ button.decisionBox {
     margin-top: 0;
   }
 
-  // The heading's box starts under it.
   + .heading {
     padding-top: var(--space-4);
 
@@ -258,23 +240,17 @@ button.decisionBox {
   container: ribbon / inline-size;
 }
 
-// The outline holds its place while the page scrolls; the revision and its
-// reviewers head it however long the list of changes runs.
 .outline {
   position: sticky;
   top: var(--review-pin-top);
   transition: top 0.25s $ease;
-  // Its height once pinned, from CSS alone so scrolling doesn't relayout it.
-  // Until it pins, its foot sits below the window's.
+  // From CSS alone, so scrolling doesn't relayout it.
   height: calc(100vh - var(--review-pin-top));
-  // The revision's people and the changes each take what they need. When
-  // both need more than there is, neither takes over half; the room one
-  // doesn't need goes to the other.
+  // When both overflow, neither takes over half; spare room goes to the other.
   display: grid;
   grid-template-rows: minmax(0, auto) auto minmax(0, auto);
   align-content: start;
   border-right: 1px solid var(--gray-a5);
-  // Its items' boxes start where the bar's controls do.
   padding: var(--space-4) var(--space-5) 0 0;
 }
 
@@ -282,7 +258,6 @@ button.decisionBox {
   min-height: 0;
 }
 
-// Their scrollbars run down the column's edge, against its border.
 .outlineScroll,
 .about {
   width: auto;
@@ -370,14 +345,11 @@ button.decisionBox {
   animation: pop 0.32s $ease;
 }
 
-// As tall as its content, up to its share of the column, then it scrolls.
 .about {
   min-height: 0;
   height: auto;
   margin-bottom: var(--space-3);
 
-  // Divides it from any changes listed below, stopping where the column's
-  // content does, short of the scrollbar's edge.
   &:not(:last-child)::after {
     content: "";
     position: absolute;
@@ -408,8 +380,7 @@ button.decisionBox {
 }
 
 .content {
-  // Below each page: room for its actions, 32px tall. What clears them of the
-  // next page is its own top padding.
+  // Room for the 32px page actions below each page.
   --review-dock-room: calc(32px + var(--space-3));
   container: review / inline-size;
   min-width: 0;
@@ -435,7 +406,6 @@ button.decisionBox {
   transform: none;
 }
 
-// Touch screens have no hover: the current page's actions just show.
 @media (hover: none) {
   .pageActions {
     opacity: 1;
@@ -443,7 +413,6 @@ button.decisionBox {
   }
 }
 
-// A closed revision has no page actions, so its pages need only their gap.
 .content.noDock,
 .phone .content.noDock {
   --review-dock-room: var(--space-5);
@@ -457,8 +426,7 @@ button.decisionBox {
   padding: var(--space-4);
 }
 
-// Its checks sort by status above its controls, whichever part of the card
-// draws them: done, then cautions, then still owed.
+// Checks sort by status above the controls, whichever component draws them.
 .publishCard {
   display: flex;
   flex-direction: column;
@@ -496,7 +464,6 @@ button.decisionBox {
   }
 }
 
-// Spans the card's padding, ruled off like a change card's header.
 .cardHead {
   position: relative;
   z-index: 1;
@@ -506,7 +473,6 @@ button.decisionBox {
   border-bottom: 1px solid var(--gray-a4);
   border-radius: var(--radius-4) var(--radius-4) 0 0;
 
-  // A checklist row brings its own room; anything else gets the card's.
   + :not(:has([data-publish-todo])) {
     margin-top: var(--space-4);
   }
@@ -532,19 +498,16 @@ button.decisionBox {
   gap: var(--space-2);
   padding: var(--space-2) var(--review-phone-x)
     calc(var(--space-2) + env(safe-area-inset-bottom));
-  // Frosted like the ribbon at the top.
   background: color-mix(in srgb, var(--violet-2) 88%, transparent);
   backdrop-filter: blur(5px);
   border-top: 1px solid var(--gray-a4);
 }
 
-// A new comment's kind, in the color of what it does.
 .draftMode {
   :global(.rt-SegmentedControlRoot) {
     width: 100%;
   }
 
-  // Two halves of the card, not two padded pills that outgrow it.
   :global(.rt-SegmentedControlRoot.gb-segmented-control)
     :global(.rt-SegmentedControlItemLabel) {
     padding-inline: var(--space-2);
@@ -570,25 +533,20 @@ button.decisionBox {
 
 .dockSpacer {
   margin-left: auto;
-  // One gap around it, not two.
+  // Cancels one of the two gaps around it.
   margin-right: calc(-1 * var(--space-2));
 }
 
-// Room for the page menu beside the verdicts.
 .dockCrowded :global(.rt-Button):not(.dockPrevious, .dockIcon) {
   padding-inline: var(--space-2);
   gap: var(--space-1);
 }
 
-// Back is the lesser way through: a caret, half again as wide as it is tall.
-// Comment, beside the verdicts, takes the same shape with its icon alone.
-.dockPrevious,
-.dockIcon {
+.dockPrevious {
   width: calc(var(--base-button-height) * 1.5);
   padding: 0;
 }
 
-// Too narrow to spell out beside the bar's buttons.
 @container review (max-width: 460px) {
   .pagerWord {
     display: none;
@@ -598,6 +556,7 @@ button.decisionBox {
 @mixin comment-icon-only {
   width: calc(var(--base-button-height) * 1.5);
   padding: 0;
+  // Its label's empty wrapper would otherwise push the icon off center.
   gap: 0;
 
   .dockCommentWord {
@@ -605,9 +564,6 @@ button.decisionBox {
   }
 }
 
-// Only when the verdicts truly need the room does the page menu step out.
-// The comment button keeps just its icon where its word would crowd the bar,
-// sooner beside a label longer than "Next".
 @container review (max-width: 400px) {
   .dockCrowded .pagerMenu {
     display: none;
@@ -624,13 +580,8 @@ button.decisionBox {
   }
 }
 
-// Its label's empty wrapper would otherwise push the icon off center.
 .dockIcon {
-  gap: 0;
-
-  .dockCommentWord {
-    display: none;
-  }
+  @include comment-icon-only;
 }
 
 .pagerLabelChange {
@@ -639,7 +590,6 @@ button.decisionBox {
   animation: fadeUp 0.25s $ease;
 }
 
-// Comments' own column, always shown when there's room for it.
 .railColumn {
   min-width: 0;
   display: flex;
@@ -657,12 +607,7 @@ button.decisionBox {
 .ribbonCommentsInline {
   position: static;
   flex: none;
-  // Set apart from the actions, its icons close together.
   margin-left: var(--space-2);
-
-  .allCommentsTrigger {
-    gap: var(--space-1);
-  }
 }
 
 .allCommentsTrigger {
@@ -698,8 +643,6 @@ button.decisionBox {
   margin: 0 calc(-1 * var(--space-3));
 }
 
-// The publish controls, opened from the action bar.
-// The popover is the publish card's frame.
 // As wide as the publish card's 350px buttons and its padding.
 .publishPopover {
   width: min(calc(350px + 2 * var(--space-4)), calc(100vw - var(--space-6)));
@@ -709,7 +652,6 @@ button.decisionBox {
   }
 }
 
-// On a small phone it's a sheet, whose own padding the card's replaces.
 .publishSheet {
   margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) 0;
 
@@ -737,7 +679,6 @@ button.decisionBox {
   border-bottom: 1px solid var(--gray-a4);
 }
 
-// An event with nothing more to show: a row like the rest, not a button.
 .historyLine {
   display: flex;
   align-items: center;
@@ -756,7 +697,6 @@ button.decisionBox {
   color: var(--gray-11);
 }
 
-// On every row, so the times line up whether a row opens or not.
 .historyCaret {
   flex: none;
   display: inline-flex;
@@ -764,7 +704,6 @@ button.decisionBox {
   color: var(--gray-10);
 }
 
-// Under its row, in line with the text after the avatar.
 .historyDetails {
   padding: 0 var(--space-3) var(--space-2) calc(var(--space-3) + 32px);
 }
@@ -780,8 +719,6 @@ button.decisionBox {
   padding: var(--space-2);
 }
 
-// Comments, each beside the line it's about. Positions animate, so a thread
-// opening pushes the ones below it down rather than jumping.
 .rail {
   position: relative;
   flex: 1;
@@ -811,7 +748,6 @@ button.decisionBox {
   animation: railIn 0.3s $ease;
 }
 
-// Comments sit over the page's margin, so they float as the dock does.
 .thread {
   background: var(--color-panel-solid);
   border: 1px solid var(--gray-a5);
@@ -823,9 +759,7 @@ button.decisionBox {
     transform 0.2s $ease;
 }
 
-// Beside its line, it leans toward it while pointed at or worked in. The
-// hover is its place's, which holds still, so the card can't slip out from
-// under the pointer. Its open menu takes the hover, so counts as one.
+// Hover is the slot's, which holds still, so the card can't slip from under the pointer.
 .railItem:hover .thread,
 .railItem .thread:has([aria-haspopup][data-state="open"]),
 .railItem .threadActive {
@@ -835,8 +769,6 @@ button.decisionBox {
 .threadOpen {
   box-shadow: var(--shadow-4);
 
-  // Its snippet is hidden while open, so the label has the line, giving way
-  // to the verdict and what can be done about it.
   .threadAnchor {
     max-width: none;
     flex: 0 1 auto;
@@ -852,9 +784,6 @@ button.decisionBox {
   border-color: var(--violet-9);
 }
 
-// A standing verdict is outlined in its color, brighter while you're in it.
-// Open with replies, only its comment is: a card laid over the top of its
-// thread, so the replies don't read as part of the verdict.
 .threadChanges:not(.threadLayered),
 .threadChanges.threadLayered .threadBody [data-thread] > :first-child {
   border-color: var(--red-8);
@@ -898,7 +827,6 @@ button.decisionBox {
     background: var(--color-panel-solid);
     transition: border-color 0.25s ease;
 
-    // Ending on reactions, it ends as a thread's Reply row does.
     &:has([data-reactions]) {
       padding-bottom: var(--space-2);
     }
@@ -989,7 +917,6 @@ button.decisionBox {
   font-weight: 500;
 }
 
-// The verdict's glyph in a filled circle, as on the reviewer list.
 .verdictIcon {
   width: 18px;
   height: 18px;
@@ -1027,9 +954,6 @@ button.decisionBox {
   }
 }
 
-// The author's own change request: "Resolve" beside its icon while you point
-// at the comment, a ghost pill around both, the icon staying where every other
-// verdict's sits. Neutral, so it doesn't read as the verdict.
 .verdictResolve {
   appearance: none;
   border: 0;
@@ -1070,7 +994,6 @@ button.decisionBox {
   }
 }
 
-// Touch screens have no hover, so it would never show.
 @media (hover: none) {
   .verdictResolve {
     padding-left: var(--space-2);
@@ -1081,7 +1004,6 @@ button.decisionBox {
   }
 }
 
-// On hover its icon previews the result: the resolved check.
 .verdictResolveNow {
   display: inline-flex;
 }
@@ -1130,7 +1052,6 @@ button.decisionBox {
   padding-top: var(--space-2);
 }
 
-// Another thread on the same line, set off from this one's replies.
 .newThread {
   margin-top: var(--space-2);
   padding-top: var(--space-2);
@@ -1139,7 +1060,6 @@ button.decisionBox {
 
 .draft {
   padding: var(--space-3);
-  // Scrolled into view clear of the page's pinned bars.
   scroll-margin-top: calc(
     var(--review-sticky-top, 0px) + var(--review-ribbon-h, 0px) + var(--space-3)
   );
@@ -1204,24 +1124,18 @@ button.decisionBox {
 }
 
 .phone {
-  // The content's margin either side.
   --review-phone-x: 20px;
   grid-template-columns: minmax(0, 1fr);
 
-  // The bottom bar stays pinned across the window's foot, so pages need no
-  // room for it, only a gap between them and enough at the end to scroll
-  // clear of it.
   .content {
     --review-dock-room: var(--space-5);
     padding-bottom: 72px;
   }
 
-  // Starts where the content does.
   .ribbon {
     padding-left: var(--review-phone-x);
   }
 
-  // The heading's band runs to the window's edge too.
   .heading::before {
     right: calc(-1 * var(--review-phone-x));
     border-right: 0;
@@ -1233,23 +1147,18 @@ button.decisionBox {
     border-right: 0;
   }
 
-  // The band runs to the window's edge, as far out as the content's margin.
   .heading,
   .headingNotice {
     padding-right: 0;
   }
 
-  // Edge to edge, as the ribbon is, so the content sits centred with the
-  // same margin either side (the layout already bleeds into the right one).
+  // The layout already bleeds into the right margin.
   .main {
     margin-left: calc(-1 * var(--page-padding));
     padding: var(--review-main-top) var(--review-phone-x) 0;
   }
 }
 
-// Narrow: comments open in the sheet. Their markers sit over the content's
-// edge, in line with the cards' own comment icons (inside a card's border, and
-// partway into its padding).
 .mainRibbon {
   --review-rail-w: 28px;
   grid-template-columns: minmax(0, 1fr);
@@ -1266,7 +1175,6 @@ button.decisionBox {
   }
 }
 
-// Borderless, so its glyph, not its box, lines up with the content's edge.
 .generalBubble {
   display: flex;
   margin-right: calc(-1 * var(--space-1));
@@ -1281,7 +1189,6 @@ button.decisionBox {
   justify-content: center;
   pointer-events: auto;
 
-  // Already placed; a card's offset doesn't apply.
   > button {
     margin-right: 0;
   }
@@ -1305,25 +1212,18 @@ button.decisionBox {
   padding-bottom: var(--review-dock-room);
 }
 
-// On a phone, a page you're not on: a click goes to it. Elsewhere no page is
-// somewhere to go, and none is marked: its actions show while you're at it.
-// A closed revision isn't reviewed page by page.
 .phone .content:not(.noDock) [data-review-dim="1"] {
   cursor: pointer;
 }
 
-// The page under review: a bar down the window's own edge, from its heading
-// to its foot.
 .phone
   .content:not(.noDock)
   [data-review-dim]:has(> [data-review-dock-slot])::after {
   content: "";
   position: absolute;
   left: calc(-1 * var(--review-phone-x));
-  // Overshoots both ends a little, so it doesn't line up with the cards'.
   top: calc(var(--review-page-top, 0px) - var(--space-3));
   bottom: calc(-1 * var(--space-3));
-  // The 3px bar, then a fade from it over 15px.
   width: 18px;
   background: linear-gradient(
     to right,
@@ -1370,10 +1270,7 @@ button.decisionBox {
   }
 }
 
-// While the revision picker has its own row (the same width the global
-// styles break it out at), the bar starts and ends where the picker does,
-// its last icon on that edge as the header's are. The layout already bleeds
-// to the right edge, so the bar doesn't.
+// Where the global styles give the revision picker its own row, the bar lines up with it.
 @media (max-width: 767px) {
   .ribbon,
   .phone .ribbon {
@@ -1382,24 +1279,20 @@ button.decisionBox {
     padding-right: var(--page-padding);
   }
 
-  // Room for the comment count past the last button.
   .allCommentsTrigger {
     margin-right: 2px;
   }
 }
 
-// The two verdicts as wide as each other; one already given keeps its own size.
 .approveButton {
   min-width: 140px;
 }
 
-// The caret is its own breathing room.
 .chosenVerdict {
   gap: 6px;
   padding-inline: 10px var(--space-2);
 }
 
-// Room for the badge it wears past its corner.
 .chosenMarked {
   position: relative;
   margin-right: 6px;
@@ -1411,7 +1304,6 @@ button.decisionBox {
   }
 }
 
-// Marks the verdict you gave, on the button that gives it.
 .chosenMark {
   position: absolute;
   top: -6px;
@@ -1429,14 +1321,10 @@ button.decisionBox {
   pointer-events: none;
 }
 
-// Your verdict so far, beside the buttons that change it until it needs to
-// wrap.
 .reviewStatus {
   flex: 1 1 15rem;
 }
 
-// Each verdict as wide as its words, sharing any room left; out of room,
-// they stack.
 .decisions {
   display: flex;
   flex-wrap: wrap;

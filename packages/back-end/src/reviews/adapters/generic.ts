@@ -35,7 +35,7 @@ function stringField(entity: Record<string, unknown> | null, field: string) {
 export function revisionComments(revision: Revision): RawComment[] {
   return (
     (revision.reviews ?? [])
-      // A verdict is a thread of its own, said or not: it takes replies.
+      // A verdict with no text still takes replies.
       .filter((r) => !!r.comment || r.deleted || r.decision !== "comment")
       .map((r) =>
         r.deleted
@@ -54,8 +54,7 @@ export function revisionComments(revision: Revision): RawComment[] {
   );
 }
 
-// An open revision reads against live now, as publishing lands it; a merged
-// one already records what landed, and a discarded one never lands.
+// Compare an open revision with live now, as publishing lands it.
 function openOnLive(
   revision: Pick<Revision, "status">,
   live: Record<string, unknown> | null,

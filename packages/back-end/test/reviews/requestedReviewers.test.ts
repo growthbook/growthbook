@@ -27,8 +27,6 @@ beforeEach(() => {
   readLive.mockReset();
 });
 
-// Review rights in one Project each. Strict mode is the default, and both
-// other Projects carry their own review rule.
 const reviewerIn = (id: string, project: string) => ({
   id,
   role: "noaccess",

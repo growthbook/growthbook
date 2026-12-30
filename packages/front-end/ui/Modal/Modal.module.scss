@@ -59,7 +59,6 @@
     --modal-top: calc(var(--space-5) + env(safe-area-inset-top));
   }
 
-  // A message alone on the screen, over one full-width button.
   .phoneCenter.phoneCenter.phoneCenter {
     --modal-gutter: var(--space-5);
     --modal-footer-start: var(--modal-gutter);

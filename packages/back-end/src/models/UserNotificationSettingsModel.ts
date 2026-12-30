@@ -1,35 +1,30 @@
+import omit from "lodash/omit";
+import pickBy from "lodash/pickBy";
 import {
-  MutedTarget,
   pushChannelIds,
-  TeamAskChannels,
-  TypeChannels,
-  UserChannelsEnabled,
   UserNotificationSettingsInterface,
   userNotificationSettingsSchema,
 } from "shared/validators";
 import { MakeModelClass } from "./BaseModel";
 
-export const DEFAULT_USER_CHANNELS: UserChannelsEnabled = {
-  email: true,
-  "slack-dm": true,
+type UserNotificationSettingsView = Pick<
+  UserNotificationSettingsInterface,
+  "typeChannels" | "muted" | "channelsEnabled" | "teamAsks"
+>;
+
+const DEFAULTS: UserNotificationSettingsView = {
+  typeChannels: [],
+  muted: [],
+  channelsEnabled: { email: true, "slack-dm": true },
+  teamAsks: [],
 };
 
 const BaseClass = MakeModelClass({
   schema: userNotificationSettingsSchema,
   pKey: ["userId", "organization"] as const,
   collectionName: "usernotificationsettings",
-  defaultValues: {
-    typeChannels: [],
-    muted: [],
-    channelsEnabled: DEFAULT_USER_CHANNELS,
-    teamAsks: [],
-  },
+  defaultValues: DEFAULTS,
 });
-
-export type UserNotificationSettingsView = Pick<
-  UserNotificationSettingsInterface,
-  "typeChannels" | "muted" | "channelsEnabled" | "teamAsks"
->;
 
 export class UserNotificationSettingsModel extends BaseClass {
   protected canRead(doc: UserNotificationSettingsInterface): boolean {
@@ -50,37 +45,29 @@ export class UserNotificationSettingsModel extends BaseClass {
       ? await this._findOne({ userId: this.context.userId })
       : null;
     return {
-      typeChannels: doc?.typeChannels ?? [],
-      muted: doc?.muted ?? [],
-      channelsEnabled: doc?.channelsEnabled ?? DEFAULT_USER_CHANNELS,
-      teamAsks: doc?.teamAsks ?? [],
+      typeChannels: doc?.typeChannels ?? DEFAULTS.typeChannels,
+      muted: doc?.muted ?? DEFAULTS.muted,
+      channelsEnabled: doc?.channelsEnabled ?? DEFAULTS.channelsEnabled,
+      teamAsks: doc?.teamAsks ?? DEFAULTS.teamAsks,
     };
   }
 
   // Single atomic upsert so concurrent writers cannot collide on the key.
-  public async setMine(update: {
-    typeChannels?: TypeChannels[];
-    muted?: MutedTarget[];
-    channelsEnabled?: UserChannelsEnabled;
-    teamAsks?: TeamAskChannels[];
-  }): Promise<void> {
+  public async setMine(
+    update: Partial<UserNotificationSettingsView>,
+  ): Promise<void> {
     if (!this.context.userId) return;
     const now = new Date();
-    const $set: Record<string, unknown> = { dateUpdated: now };
-    if (update.typeChannels) $set.typeChannels = update.typeChannels;
-    if (update.muted) $set.muted = update.muted;
-    if (update.teamAsks) $set.teamAsks = update.teamAsks;
-    if (update.channelsEnabled) $set.channelsEnabled = update.channelsEnabled;
-    const $setOnInsert: Record<string, unknown> = { dateCreated: now };
-    if (!update.typeChannels) $setOnInsert.typeChannels = [];
-    if (!update.muted) $setOnInsert.muted = [];
-    if (!update.teamAsks) $setOnInsert.teamAsks = [];
-    if (!update.channelsEnabled) {
-      $setOnInsert.channelsEnabled = DEFAULT_USER_CHANNELS;
-    }
+    const given = pickBy(update);
     await this._dangerousGetCollection().updateOne(
       { organization: this.context.org.id, userId: this.context.userId },
-      { $set, $setOnInsert },
+      {
+        $set: { ...given, dateUpdated: now },
+        $setOnInsert: {
+          ...omit(DEFAULTS, Object.keys(given)),
+          dateCreated: now,
+        },
+      },
       { upsert: true },
     );
   }

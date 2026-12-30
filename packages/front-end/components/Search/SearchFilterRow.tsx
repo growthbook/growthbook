@@ -12,7 +12,6 @@ export default function SearchFilterRow({
 }: {
   search: ReactNode;
   filters: ReactNode;
-  // Beside the filters, on anything wider than a phone.
   searchMaxWidth?: string;
   mb?: FlexProps["mb"];
 }) {

@@ -21,7 +21,6 @@ export const listNotificationsQuery = z
     // recipientKeys: "user:<id>" or "team:<id>".
     recipients: list.optional(),
     sort: z.enum(["newest", "oldest"]).optional(),
-    // Repeats of one kind of news about one draft show once unless asked for.
     repeats: z.enum(["collapse", "show"]).optional(),
   })
   .strict();

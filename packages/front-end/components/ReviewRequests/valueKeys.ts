@@ -7,16 +7,11 @@ import { CONSTANT_EXTENDS_KEY } from "shared/constants";
 import type { FeatureValueType } from "shared/types/feature";
 import { escapePointer } from "./diffAnchors";
 
-// One setting of a JSON value: its JSON Pointer, its name, and its value.
-export type ValueKey = { path: string; label: string; value: unknown };
+type ValueKey = { path: string; label: string; value: unknown };
 
-// A JSON object value as the settings it sets. A config-backed value is its
-// config and the settings it overrides.
-export type ValueKeys = { configKey: string | null; keys: ValueKey[] };
+type ValueKeys = { configKey: string | null; keys: ValueKey[] };
 
-// Null for a value that isn't a JSON object. `baseConfigKey` is the feature's
-// config: as on the rule card, a value is config-backed only when the feature
-// is, and only when it's an object.
+// As on the rule card, a value is config-backed only when its feature is.
 export function valueKeys(
   value: string,
   baseConfigKey: string | null,
@@ -39,9 +34,6 @@ export function valueKeys(
   return { configKey, keys };
 }
 
-// A value and its earlier version as settings to compare key by key. Null
-// unless both sides can be read that way: a value that was a list, or a string
-// flag's text, is compared whole.
 export function comparableKeys({
   value,
   prev,
@@ -68,13 +60,12 @@ export type KeyChange = {
   status: "new" | "removed" | "changed";
 };
 
-// The settings that differ between two values, in the after value's order,
-// then what was removed.
+export const sameJson = (a: unknown, b: unknown) =>
+  JSON.stringify(a) === JSON.stringify(b);
+
 export function keyChanges(before: ValueKeys, after: ValueKeys): KeyChange[] {
   const was = new Map(before.keys.map((k) => [k.path, k.value]));
   const is = new Set(after.keys.map((k) => k.path));
-  const same = (a: unknown, b: unknown) =>
-    JSON.stringify(a) === JSON.stringify(b);
   return [
     ...after.keys.flatMap(({ path, label, value }): KeyChange[] => {
       if (!was.has(path)) {
@@ -83,7 +74,7 @@ export function keyChanges(before: ValueKeys, after: ValueKeys): KeyChange[] {
         ];
       }
       const prev = was.get(path);
-      return same(prev, value)
+      return sameJson(prev, value)
         ? []
         : [{ path, label, before: prev, after: value, status: "changed" }];
     }),

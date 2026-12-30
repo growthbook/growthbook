@@ -134,8 +134,7 @@ export default function RevisionStatusBar({
     draft: draftInput,
   }).length;
 
-  // With no review needed, the draft publishes from here. Refetched on every
-  // edit, since an edit can change whether review is needed.
+  // An edit can change whether review is needed.
   const { data: reviewData, mutate: mutateReview } = useApi<{
     review: ReviewRequestView;
   }>(reviewApiPath("feature", `${baseFeature.id}:${revision.version}`), {
@@ -154,7 +153,6 @@ export default function RevisionStatusBar({
       Publish
     </Button>
   );
-  // A sheet pads its edges; its Changes half reaches them as the popover's does.
   const publishContent = (sheet: boolean) =>
     view ? (
       <Box>

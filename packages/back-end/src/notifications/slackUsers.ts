@@ -1,15 +1,11 @@
-// GrowthBook user -> Slack user for the notifications app, without GrowthBot.
-// An explicit slackuserlinks row wins; otherwise the user's verified email is
-// matched with users.lookupByEmail. Matches are cached in process only, never
-// written to slackuserlinks: those rows authenticate Slack users to GrowthBot,
-// and an email match must not grant that.
+// Email matches are never written to slackuserlinks: those rows authenticate to GrowthBot.
 
-// string: found. null: no Slack user has that email. undefined: lookup failed.
+// null: no Slack user has that email. undefined: the lookup failed.
 export type SlackEmailLookup = (
   email: string,
 ) => Promise<string | null | undefined>;
 
-export type SlackCandidate = {
+type SlackCandidate = {
   id: string;
   email?: string | null;
   verified?: boolean;
@@ -64,8 +60,7 @@ export function lookupEmail(user: SlackCandidate): string | null {
   return user.verified && user.email ? user.email.trim().toLowerCase() : null;
 }
 
-// Per user: a Slack id, null when they have no verified email or no Slack
-// user matches it, absent when the lookup failed and should be retried.
+// null: no verified email or no match. Absent: the lookup failed and should be retried.
 export async function resolveSlackUserIds({
   teamId,
   users,

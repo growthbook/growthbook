@@ -67,7 +67,6 @@ function toPayload(
   teamIds: string[],
   otherMuted: MutedTarget[],
 ): Required<PutUserNotificationSettingsBody> {
-  // Per-row choices are kept while a channel is switched off.
   const channels = (p: Prefs): ChannelId[] => [
     ...(p.inbox ? (["in-app"] as const) : []),
     ...(p.email ? (["email"] as const) : []),
@@ -662,7 +661,6 @@ export default function NotificationSettings() {
                         left: 16,
                         width: 280,
                         zIndex: 5,
-                        // Lets the last pick scroll clear of the save bar.
                         paddingBottom: "var(--bottom-bar-clearance, 0px)",
                       }}
                     >

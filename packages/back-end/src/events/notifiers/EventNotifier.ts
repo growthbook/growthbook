@@ -18,10 +18,9 @@ interface Notifier {
 
 interface EventNotificationData extends JobAttributesData {
   eventId: string;
-  // False for an event saved with notify: false. Webhooks and Slack skip it;
-  // registered listeners still run.
+  // False skips webhooks and Slack; registered listeners still run.
   deliver?: boolean;
-  // A retry: only these listeners run again. Webhooks and Slack already ran.
+  // Set on a retry: only these listeners run again.
   listeners?: string[];
   attempt?: number;
 }
@@ -69,8 +68,6 @@ export class EventNotifier implements Notifier {
       event = found;
       context = await getContextForAgendaJobByOrgId(event.organizationId);
     } catch (e) {
-      // Nothing ran yet, so the same work runs again: the whole job, or the
-      // listeners a retry names.
       await scheduleJobRetry(job);
       throw e;
     }

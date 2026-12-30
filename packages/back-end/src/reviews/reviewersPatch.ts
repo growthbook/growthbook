@@ -21,19 +21,17 @@ import {
 } from "back-end/src/reviews/targets";
 import { dispatchFeatureRevisionEvent } from "back-end/src/services/featureRevisionEvents";
 import { getRevisionWebhookAdapter } from "back-end/src/events/revisionWebhookAdapters";
-import { reviewersChangedFields } from "back-end/src/events/reviewSnapshots";
 
 async function dispatchReviewerEvent(
   context: ReqContext,
   target: ReviewTarget,
   change: ReviewersChange,
 ) {
-  const fields = reviewersChangedFields(change);
   if (target.engine === "generic") {
     await getRevisionWebhookAdapter(target.revision.target.type)?.dispatch(
       context,
       target.revision,
-      { type: "reviewersChanged", ...fields },
+      { type: "reviewersChanged", ...change },
     );
     return;
   }
@@ -42,7 +40,7 @@ async function dispatchReviewerEvent(
     target.feature,
     target.revision,
     "revision.reviewersChanged",
-    fields,
+    change,
   );
 }
 
@@ -61,7 +59,7 @@ const patchErrors = {
     `Only a reviewer who has already reviewed can be asked again: ${reviewerKey(ref)}`,
 };
 
-// The caller has checked canManageAsks and that the draft is open.
+// The caller must check canManageAsks and that the draft is open.
 export async function saveReviewers(
   context: ReqContext,
   target: ReviewTarget,
@@ -102,7 +100,6 @@ export async function saveReviewers(
   });
   if (!hasReviewerChanges(change)) return target;
   const reloaded = await loadReviewTarget(context, target.ref);
-  // A draft not yet in review asks no one until review is requested.
   if (reloaded.status !== "draft") {
     await dispatchReviewerEvent(context, reloaded, change);
   }

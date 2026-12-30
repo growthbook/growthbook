@@ -11,8 +11,7 @@ import {
   withOlderPage,
 } from "@/components/Notifications/bellPages";
 
-// Row n was created n minutes before the first one; the server lists newest
-// first and its cursor names the last row of a page.
+// Row n was created n minutes before the newest.
 const row = (n: number, extra: Partial<NotificationRow> = {}) =>
   ({
     id: `ntf_${String(n).padStart(3, "0")}`,
@@ -43,7 +42,6 @@ const openAsk = (at: number) => (n: number) =>
 
 const empty: BellPages = { first: null, older: null };
 const firstPage = page(range(1, 30), "c30");
-// The first page, then one Load more.
 const loaded = withOlderPage(
   withFirstPage(empty, firstPage),
   "c30",
@@ -105,7 +103,6 @@ describe("bell paging", () => {
         "c60",
       ),
     );
-    // Without the ask on page one, Load more finds it among the older rows.
     const reloads = (pages: BellPages) => {
       expect(nextPageCursor(pages)).toBe("c30");
       expect(
@@ -118,7 +115,6 @@ describe("bell paging", () => {
     });
 
     it("drops them on the next refresh when a read settles the ask first", () => {
-      // The read settles the ask: page one still lists it, closed.
       const settled = withFirstPage(
         withAsk,
         page([45, ...range(1, 30)], "c30"),
@@ -158,7 +154,6 @@ describe("bell paging", () => {
     expect(
       withOlderPage(refreshedLoaded, "c60", page(range(61, 90), "c90")),
     ).toBe(refreshedLoaded);
-    // A second response from the same place, after the first one landed.
     expect(withOlderPage(loaded, "c30", page(range(31, 60), "c60"))).toBe(
       loaded,
     );

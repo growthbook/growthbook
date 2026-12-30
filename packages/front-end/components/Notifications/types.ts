@@ -16,8 +16,7 @@ import type {
 } from "shared/validators";
 import type { PreviousVerdict, ReviewerState } from "shared/enterprise";
 
-// Wire shapes of the notification-center and review endpoints. The back-end
-// builds these in its controllers without shared types, so they live here.
+// The back-end controllers build these without shared types.
 
 export type NotificationRow = {
   id: string;
@@ -51,7 +50,6 @@ export type NotificationRow = {
 export type WorkItem = {
   key: string;
   source: string;
-  // Notifications about the subject that say the same thing.
   standsFor: NotificationType[];
   inInbox: boolean;
   subject: NotificationEntity;
@@ -73,7 +71,7 @@ export type NotificationsResponse = {
 
 export type BadgeResponse = { count: number; capped: boolean };
 
-export type NotificationTypeInfo = {
+type NotificationTypeInfo = {
   type: NotificationType;
   category: string;
   kind: NotificationKind;
@@ -101,24 +99,21 @@ export type NotificationSettingsResponse = {
 export type ReviewViewReviewer = ReviewerRef & {
   name: string;
   state: ReviewerState;
-  // The verdict given before a re-request, while the ask is open again.
   previousState: PreviousVerdict | null;
-  // "user": someone who reviewed; "ask": a live ask nobody has fulfilled yet.
+  // "ask": a live ask nobody has fulfilled yet.
   kind: "user" | "ask";
-  // The team ask the verdict fulfilled, when they weren't asked by name.
   viaTeamId: string | null;
   canApprove: boolean;
   requiredByPolicy: boolean;
   askedById: string | null;
-  // The one asked dismissed or commented on the ask since it was made.
   askAnswered: boolean;
 };
 
 export type ReviewEngine = "feature" | "generic";
 
-export type Person = { id: string; name: string };
+type Person = { id: string; name: string };
 
-export type RuleChange = {
+type RuleChange = {
   ruleId: string;
   change: "added" | "removed" | "modified" | "moved";
   environments: string[];
@@ -130,7 +125,6 @@ export type ChangeSet = {
   fields: { field: string; before: unknown; after: unknown }[];
   rules: RuleChange[];
   lists: { field: string; added: unknown[]; removed: unknown[] }[];
-  // Rules both sides have, in each side's order, when that changed.
   ruleOrder: { before: RuleName[]; after: RuleName[] } | null;
 };
 
@@ -143,10 +137,8 @@ export type ReviewComment = {
   dateCreated: string;
   anchor: ReviewAnchor | null;
   decision: "comment" | "approve" | "request-changes";
-  // A change request its reviewer marked resolved.
   resolved: boolean;
   anchorMissing: boolean;
-  // Deleted while it had replies: a placeholder with no text or author.
   deleted: boolean;
 };
 
@@ -181,7 +173,6 @@ export type ReviewRequestView = {
     scheduledPublishAt: string | null;
   };
   projectId: string | null;
-  // Each asked the way the control's endpoint asks it.
   permissions: {
     canManageAsks: boolean;
     canApprove: boolean;

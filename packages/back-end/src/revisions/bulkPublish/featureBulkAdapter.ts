@@ -458,7 +458,7 @@ export const featureBulkAdapter: BulkPublishableAdapter = {
     const raw = rawRevision(revision);
     const desired = desiredState as unknown as FeatureDesiredState;
     const { mergeResult } = desired;
-    // Sorted against the flag as it is live now, before this draft lands.
+    // Sorted against the flag as it is live before this draft lands.
     desired.experimentStartPlan = await planExperimentStarts(
       context,
       feature,

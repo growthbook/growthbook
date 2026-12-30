@@ -29,7 +29,6 @@ type FeaturePageResponse = {
 
 type FeatureReview = Pick<ReviewRequestView, "engine" | "ref">;
 
-// The reviewed draft and its Feature Flag, as the flag's own page loads them.
 export function useReviewFeature(view: FeatureReview) {
   const isFeature = view.engine === "feature";
   const { featureId, version } = splitFeatureRef(view.ref);
@@ -93,7 +92,7 @@ export function useFeatureSides(view: ReviewRequestView) {
           (baseVersion === feature.version ? base : null)),
       environmentIds: [...reached],
     });
-    // One the draft turns on or off shows, reached or not: publishing writes it.
+    // Publishing writes a toggled environment whether or not the draft reaches it.
     const envIds = allEnvironments
       .map((e) => e.id)
       .filter(
@@ -133,8 +132,6 @@ export function useFeatureSides(view: ReviewRequestView) {
   ]);
 }
 
-// The ramps and schedules publishing the draft starts, changes or removes: no
-// field of the draft holds them, so the change set doesn't either.
 export function useReviewRampDiffs(view: ReviewRequestView) {
   const { data, draft } = useReviewFeature(view);
   const loaded = useFeatureSides(view);
@@ -151,7 +148,6 @@ export function useReviewRampDiffs(view: ReviewRequestView) {
       feature && draft && sides
         ? buildRampDiffs({
             feature,
-            // Numbered as the rule cards number them.
             revision: { ...draft, rules: sides.after.rules },
             firstRuleNumber: holdoutOffset + 1,
             rampSchedules,

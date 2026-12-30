@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Box } from "@radix-ui/themes";
 import type { FeatureInterface } from "shared/types/feature";
 import type { FeatureRevisionInterface } from "shared/types/feature-revision";
@@ -13,8 +13,7 @@ import Collapse from "@/ui/Collapse";
 import HelperText from "@/ui/HelperText";
 import { useReviewFeature } from "./useReviewFeature";
 
-// Nobody is there to finish a checklist when a draft publishes on its own, so
-// it publishes without starting that experiment.
+// A draft that publishes on its own won't start an experiment with an unfinished checklist.
 export default function UnfinishedChecklistWarning({
   view,
   show,
@@ -57,11 +56,6 @@ function Warning({
   const [statuses, setStatuses] = useState<
     Record<string, ChecklistReadyStatus>
   >({});
-  const report = useCallback(
-    (id: string, status: ChecklistReadyStatus) =>
-      setStatuses((prev) => ({ ...prev, [id]: status })),
-    [],
-  );
 
   const starts = launched.flatMap((experiment) => {
     const action = draft.experimentActions?.find(
@@ -86,7 +80,9 @@ function Warning({
           experiment={experiment}
           feature={feature}
           rules={draft.rules}
-          onReady={(status) => report(experiment.id, status)}
+          onReady={(status) =>
+            setStatuses((prev) => ({ ...prev, [experiment.id]: status }))
+          }
         />
       ))}
       <Collapse open={show && unfinished > 0}>

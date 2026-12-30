@@ -13,7 +13,6 @@ import { parsePlainJSONObject } from "shared/util";
 import { getDifferingPaths } from "./jsonDiffPaths";
 import { getJsonPathsLines } from "./jsonFieldLines";
 
-// An object or an array: values compared key by key, or entry by entry.
 type ShownObject = Record<string, unknown> | unknown[];
 
 // Edited text longer than this isn't compared: parsing and comparing it on

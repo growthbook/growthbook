@@ -1,7 +1,6 @@
 import useApi from "@/hooks/useApi";
 import type { BadgeResponse } from "./types";
 
-// The bell and the profile menu show the same count; only the bell polls.
 export function useNotificationBadge({
   enabled = true,
   refreshInterval,

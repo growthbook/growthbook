@@ -218,8 +218,7 @@ export async function canScheduleFeaturePublish(
   );
 }
 
-// Draft experiments this revision's rules put live without starting them; an
-// armed publish can't leave one unstarted.
+// An armed publish can't leave a draft experiment its rules put live unstarted.
 export async function draftExperimentsLaunchedBy(
   context: ReqContext | ApiReqContext,
   feature: FeatureInterface,
@@ -244,9 +243,7 @@ const launchRefusal = (
   return `This draft's rules belong to ${subject}, which this draft isn't set to start. Set the draft to start it, or schedule the experiment's start instead, which publishes this draft.`;
 };
 
-// An armed publish starts only the experiments the draft is set to start, as
-// whoever arms it; they must be able to. One it would leave unstarted is armed
-// through that experiment's own scheduled start instead.
+// The draft's own starts run as whoever arms it, so they must be able to make them.
 export async function assertArmDoesNotLaunchExperiments(
   context: ReqContext | ApiReqContext,
   feature: FeatureInterface,

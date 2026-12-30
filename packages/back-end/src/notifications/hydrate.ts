@@ -26,19 +26,16 @@ import "back-end/src/notifications/definitions";
 const MISSING: Hydrated = { name: "", exists: false, canView: false };
 const FAILED: Hydrated = { ...MISSING, failed: true };
 
-// Per-request memo, so a feature referenced by ten rows loads once.
 const memo = new WeakMap<object, Map<string, Hydrated>>();
 
-// The event whose words a row shows: the newest edit of its event's comment,
-// else that event.
+// The newest edit of the event's comment, else the event.
 export function shownEventId(
   row: Pick<NotificationInterface, "eventId" | "editEventId">,
 ): string {
   return row.editEventId ?? row.eventId;
 }
 
-// Keyed by shownEventId. A row whose event is gone (or no longer validates) is
-// simply absent; a failed query throws, so it never reads as gone.
+// Keyed by shownEventId. A failed query throws, so it never reads as an event that is gone.
 export async function loadRowEvents(
   ctx: Context,
   rows: Pick<NotificationInterface, "eventId" | "editEventId">[],
@@ -61,12 +58,6 @@ export function eventActor(user: EventUser): NotificationActor | null {
   return identity ? { type: "api_key", id: identity } : null;
 }
 
-export function actorRef(actor: NotificationActor | null): EntityRef | null {
-  if (!actor) return null;
-  return { type: actor.type, id: actor.id };
-}
-
-// Keyed by refKey. One factory call per entity type.
 export async function hydrateRefs(
   ctx: Context,
   refs: EntityRef[],
@@ -112,7 +103,7 @@ export function rowRefs(
   row: NotificationInterface,
   event: RevisionEvent | null,
 ): EntityRef[] {
-  const actor = actorRef(event ? eventActor(event.actor) : null);
+  const actor = event ? eventActor(event.actor) : null;
   return [
     row.entity,
     ...(actor ? [actor] : []),
@@ -123,8 +114,7 @@ export function rowRefs(
 }
 
 export function absoluteUrl(path: string | null): string | null {
-  if (path === null) return null;
-  return `${APP_ORIGIN}${path.startsWith("/") ? "" : "/"}${path}`;
+  return path === null ? null : `${APP_ORIGIN}${path}`;
 }
 
 export function rowContext(
@@ -148,25 +138,22 @@ function asReadable(entity: Hydrated): Hydrated {
   return { name, exists, canView, failed };
 }
 
-export type RenderedRow = {
+type RenderedRow = {
   rendered: Rendered;
   path: string | null;
   entity: Hydrated;
   context: RowContext | null;
-  // As a client shows it: a name, never more than the factory exposed.
   actor: (NotificationActor & { name: string }) | null;
 };
 
-// "Then" from the row's event, "now" from the hydrated entity.
 export function renderRow(
   row: NotificationInterface,
   event: RevisionEvent | null,
   hydrated: Map<string, Hydrated>,
 ): RenderedRow {
   const entity = asReadable(hydrated.get(refKey(row.entity)) ?? MISSING);
-  const actorId = event ? eventActor(event.actor) : null;
-  const aRef = actorRef(actorId);
-  const actor = aRef ? (hydrated.get(refKey(aRef)) ?? null) : null;
+  const actorRef = event ? eventActor(event.actor) : null;
+  const actor = actorRef ? (hydrated.get(refKey(actorRef)) ?? null) : null;
   const team =
     row.recipient.type === "team"
       ? (hydrated.get(refKey({ type: "team", id: row.recipient.teamId })) ??
@@ -186,6 +173,6 @@ export function renderRow(
     path,
     entity,
     context: rowContext(row.entity, entity),
-    actor: actorId ? { ...actorId, name: actor?.name ?? "" } : null,
+    actor: actorRef ? { ...actorRef, name: actor?.name ?? "" } : null,
   };
 }

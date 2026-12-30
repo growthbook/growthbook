@@ -21,6 +21,11 @@ import {
   ruleTitle,
   Tag,
 } from "@/components/ReviewRequests/ChangeCards";
+import {
+  isJsonText,
+  isRecord,
+  isStructured,
+} from "@/components/ReviewRequests/fieldChanges";
 import styles from "./ConflictCard.module.scss";
 
 function conflictText(value: unknown): string {
@@ -32,36 +37,17 @@ function conflictText(value: unknown): string {
   return JSON.stringify(value, null, 2);
 }
 
-const isStructured = (v: unknown) =>
-  (typeof v === "object" && v !== null && !Array.isArray(v)) ||
-  (Array.isArray(v) && v.some((x) => typeof x === "object" && x !== null));
-
-const isJsonText = (v: unknown) => {
-  if (typeof v !== "string" || !/^\s*[[{]/.test(v)) return false;
-  try {
-    JSON.parse(v);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-// What a Feature Flag's rule conflicts read their values against.
-export type RuleConflictContext = {
+type RuleConflictContext = {
   feature: FeatureInterface;
   experiments: Experiments;
-  // Every version's rules, for the ones only named by id.
   known: FeatureRule[];
 };
 
-// One rule of a Feature Flag; its order is a list of ids.
 const isRuleConflict = (field: string) =>
   field.startsWith("rules.") && field !== "rules.order";
 
 const asRule = (v: unknown): FeatureRule | null =>
-  typeof v === "object" && v !== null && !Array.isArray(v)
-    ? (v as FeatureRule)
-    : null;
+  isRecord(v) ? (v as FeatureRule) : null;
 
 type ConflictValues = {
   field: string;
@@ -70,7 +56,6 @@ type ConflictValues = {
   draft: unknown;
 };
 
-// Readable as changes, not only as a raw diff.
 export function readsAsChanges(
   { field, base, live, draft }: ConflictValues,
   rules?: RuleConflictContext,
@@ -81,7 +66,6 @@ export function readsAsChanges(
   );
 }
 
-// What one side did to the value both started from.
 function SideChange({
   field,
   base,
@@ -129,7 +113,6 @@ function SideChange({
   );
 }
 
-// One setting both live and the draft changed: which to keep.
 export default function ConflictCard({
   title,
   field,
@@ -144,7 +127,6 @@ export default function ConflictCard({
   rules,
 }: {
   title: string;
-  // The setting's key, which picks how its values read.
   field: string;
   raw: boolean;
   base: unknown;
@@ -153,10 +135,8 @@ export default function ConflictCard({
   // "discard" keeps live; "overwrite" keeps the draft.
   choice: MergeStrategy;
   setChoice: (choice: MergeStrategy) => void;
-  // Who changed it and when, where known.
   liveMeta?: ReactNode;
   draftMeta?: ReactNode;
-  // A Feature Flag's, for reading its rule conflicts as its review does.
   rules?: RuleConflictContext;
 }) {
   const showRaw = raw || !readsAsChanges({ field, base, live, draft }, rules);
@@ -217,7 +197,6 @@ export default function ConflictCard({
   );
 }
 
-// A Feature Flag conflict's name, as its review names the setting.
 export function featureConflictTitle(
   conflict: {
     name: string;
@@ -266,7 +245,6 @@ export function ConflictIntro({
 }: {
   count: number;
   keepAll: (choice: MergeStrategy) => void;
-  // Left out when every conflict only has a raw diff.
   raw?: boolean;
   setRaw?: (raw: boolean) => void;
 }) {
@@ -312,8 +290,7 @@ export function ConflictIntro({
   );
 }
 
-// A Feature Flag conflict's sides as values; all but the default value are
-// stored as JSON text.
+// All but the default value are stored as JSON text.
 export function featureConflictValues(c: {
   key: string;
   base: string;

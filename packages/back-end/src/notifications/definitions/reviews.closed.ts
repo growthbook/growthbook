@@ -1,7 +1,5 @@
-import {
-  defineNotification,
-  revisionEvents,
-} from "back-end/src/notifications/define";
+import { revisionEvents } from "back-end/src/notifications/define";
+import { registerDefinition } from "back-end/src/notifications/registry";
 import type { NotificationDefinition } from "back-end/src/notifications/types";
 import {
   actorName,
@@ -19,11 +17,11 @@ const VERBS = {
 
 type ReviewClosedVerb = keyof typeof VERBS;
 
-function closedDefinition(
+function registerClosed(
   verb: ReviewClosedVerb,
   settles: Pick<NotificationDefinition, "closesOn" | "reportsEnd">,
 ) {
-  return defineNotification({
+  registerDefinition({
     type: `reviews.${verb}`,
     kind: "info",
     on: revisionEvents([verb]),
@@ -42,14 +40,9 @@ function closedDefinition(
   });
 }
 
-export const reviewPublished = closedDefinition("published", {
-  reportsEnd: true,
-});
-export const reviewDiscarded = closedDefinition("discarded", {
-  reportsEnd: true,
-});
-// Old news once the draft ends, or is back in review.
-export const reviewRecalled = closedDefinition("recalled", {
+registerClosed("published", { reportsEnd: true });
+registerClosed("discarded", { reportsEnd: true });
+registerClosed("recalled", {
   closesOn: [
     {
       events: revisionEvents(["published", "discarded", "reviewRequested"]),

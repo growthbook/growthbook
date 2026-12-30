@@ -101,10 +101,7 @@ export interface Props {
   onChange?: (markdown: string) => void;
   placeholder?: string;
   size?: Size<"sm" | "md">;
-  /**
-   * Resting height of the whole control, and its minimum when `autoGrow` is set.
-   * `fill` takes all of a container whose height is set.
-   */
+  /** Resting height of the whole control, and its minimum when `autoGrow` is set. */
   height?: RichTextHeight;
   /** Grow past `height` with the content, up to `maxHeight`, instead of scrolling. */
   autoGrow?: boolean;

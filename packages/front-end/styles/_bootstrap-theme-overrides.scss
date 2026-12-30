@@ -514,15 +514,11 @@ pre {
   position: relative;
 }
 
-// Per-line content laid out by its caller over the diff's box: the cell
-// takes no room and isn't positioned, so content placed absolutely keeps its
-// line's height and is placed against the box. Each line's last cell keeps
-// room for it on the right.
+// Its content is placed against the diff's box, so the cells aren't positioned.
 .gb-diff-line-cells {
   position: relative;
 
-  // Tight against the line numbers: the marker and the text follow them
-  // closely, and a fold row's empty cells add no width to the columns.
+  // A fold row's empty cells must add no width to the columns.
   td[class*="-gutter"] {
     padding: 0 6px !important;
   }
@@ -552,9 +548,7 @@ pre {
   border: none;
 }
 
-// A line you can comment on shades, gutter included, while pointed at or while
-// its comment is open; its comment button shows. In two columns each side is
-// its own line: four cells a side in the table, three in a long diff's grid.
+// Each side of a split is a line: four cells in the table, three in a long diff's grid.
 @mixin gb-diff-line-shade($row, $cells, $spot) {
   #{$row}:has(> #{$spot} [data-line-comment]):has(> #{$cells}:hover)
     > #{$cells} {

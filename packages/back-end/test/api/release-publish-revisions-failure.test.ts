@@ -998,12 +998,9 @@ describe("POST /api/v1/releases/publish-revisions — commit failure", () => {
   });
 
   describe("a write to the claimed generic revision during compensation", () => {
-    // A constant and a feature released together; the feature apply throws
-    // after `during` has written to the constant's claimed revision.
     async function releaseWithFailingFeature(
       key: string,
       during: (revisionFilter: Record<string, unknown>) => Promise<void>,
-      // Runs on the staged draft, before the release.
       before?: (revisionFilter: Record<string, unknown>) => Promise<void>,
     ) {
       setReqContext(makeContext());
@@ -1162,8 +1159,6 @@ describe("POST /api/v1/releases/publish-revisions — commit failure", () => {
       const { status, revision } = await releaseWithFailingFeature(
         "old-lease",
         async () => undefined,
-        // A recovery read an earlier merge, which then rolled back, and its
-        // claim landed on the draft.
         async (revisionFilter) => {
           await mongoose.connection
             .collection("revisions")

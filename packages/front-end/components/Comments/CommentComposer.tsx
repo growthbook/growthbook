@@ -34,15 +34,9 @@ export interface CommentComposerProps {
   maxHeight?: RichTextHeight;
   /** For narrow surfaces: small buttons. */
   compact?: boolean;
-  /** Saves an empty value too, as clearing a description does. */
   allowEmpty?: boolean;
-  /** Told of each edit, e.g. to know whether anything's been written. */
   onChange?: (value: string) => void;
-  /**
-   * On a touch phone, writes in a tall sheet, under this title and what the
-   * comment is about. What's written is kept under `draftKey` until it's sent
-   * or cancelled.
-   */
+  /** On a touch phone, writes in a tall sheet, with the text kept under `draftKey`. */
   phoneSheet?: { title: string; about?: ReactNode; draftKey: string };
 }
 

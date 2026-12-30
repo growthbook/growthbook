@@ -72,7 +72,7 @@ type Skip = {
   experimentId: string;
   experiment: ExperimentInterface | null;
   reason: string;
-  // A failure or missing permission, not a start that no longer applies.
+  // False when the start simply no longer applies.
   unhappy: boolean;
 };
 
@@ -80,17 +80,16 @@ export type ExperimentStartPlan = {
   startNow: ExperimentInterface[];
   scheduled: ExperimentInterface[];
   skipped: Skip[];
-  // How the plan judged their gates, to judge them again at the start.
   gates: { skipChecklist: string[]; bypassApproval: boolean };
 };
 
-export type ExperimentStartResult = {
+type ExperimentStartResult = {
   started: string[];
   scheduled: string[];
   skipped: { experimentId: string; reason: string }[];
 };
 
-export const NO_EXPERIMENT_STARTS: ExperimentStartPlan = {
+const NO_EXPERIMENT_STARTS: ExperimentStartPlan = {
   startNow: [],
   scheduled: [],
   skipped: [],
@@ -109,9 +108,7 @@ export function experimentStartIds(
   ];
 }
 
-// Draft experiments whose rules this revision would put live, whether or not
-// it starts them. Reads past permissions: a guard that missed one would let
-// its rule land unseen.
+// Reads past permissions: a guard that missed one would let its rule land unseen.
 export async function draftExperimentsLaunchedByRevision(
   context: Context,
   feature: FeatureInterface,
@@ -154,8 +151,7 @@ const futureStart = (experiment: ExperimentInterface): Date | null => {
   return date > new Date() ? date : null;
 };
 
-// Starting one with a start date approves that schedule, which reaches only
-// its linked flags' environments; starting one now is judged over them all.
+// A scheduled start is judged over its linked flags' environments, an immediate one over all.
 export async function canStartExperiment(
   context: Context,
   experiment: ExperimentInterface,
@@ -188,7 +184,7 @@ const checklistReason = (gate: StartGate) =>
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-// Never throws for one experiment: a start that can't be made is left out and the draft still publishes.
+// A start that can't be made is left out, and the draft still publishes.
 export async function planExperimentStarts(
   context: Context,
   feature: FeatureInterface,
@@ -197,9 +193,8 @@ export async function planExperimentStarts(
     skipChecklist = false,
     bypassApproval = false,
   }: {
-    // Starts past unfinished checklist items, as the draft may ask to itself.
     skipChecklist?: boolean;
-    // For the experiments' other Feature Flag drafts, judged per flag.
+    // Judged per flag, for the experiments' other Feature Flag drafts.
     bypassApproval?: boolean;
   } = {},
 ): Promise<ExperimentStartPlan> {
@@ -306,8 +301,7 @@ async function checkedStartChanges(
   return changes;
 }
 
-// Starting the experiment also publishes its other Feature Flags' drafts, so
-// one that can't publish would leave the start half done.
+// A start also publishes its other flags' drafts: one that can't would leave it half done.
 async function assertOtherDraftsCanPublish(
   context: Context,
   feature: FeatureInterface,
@@ -384,13 +378,19 @@ export async function applyExperimentStarts({
     skipped: [],
   };
   const skipped = [...plan.skipped];
+  const fail = (experiment: ExperimentInterface, e: unknown) =>
+    skipped.push({
+      experimentId: experiment.id,
+      experiment,
+      reason: message(e),
+      unhappy: true,
+    });
 
   for (const experiment of plan.startNow) {
     try {
       const reloaded =
         (await getExperimentById(context, experiment.id)) ?? experiment;
-      // A checklist item unchecked while the draft was publishing counts. Judged
-      // before the other flags' drafts publish, so a block publishes nothing.
+      // Judged again before the other flags' drafts publish, so a block publishes nothing.
       const { blocking } = await planStartGates(context, reloaded, {
         when: "now",
         skipChecklist: plan.gates.skipChecklist.includes(reloaded.id),
@@ -409,7 +409,7 @@ export async function applyExperimentStarts({
       if (drafts.failed.length > 0) {
         throw new Error(formatPendingDraftFailureMessage(drafts.failed));
       }
-      // Edits made while the draft was publishing count, so it starts from here.
+      // Edits made while the draft was publishing count.
       const current = await getExperimentById(context, experiment.id);
       // Another flag in the same bulk publish may start it first.
       if (current?.status === "running") {
@@ -440,12 +440,7 @@ export async function applyExperimentStarts({
       });
       result.started.push(experiment.id);
     } catch (e) {
-      skipped.push({
-        experimentId: experiment.id,
-        experiment,
-        reason: message(e),
-        unhappy: true,
-      });
+      fail(experiment, e);
     }
   }
 
@@ -465,12 +460,7 @@ export async function applyExperimentStarts({
       });
       result.scheduled.push(experiment.id);
     } catch (e) {
-      skipped.push({
-        experimentId: experiment.id,
-        experiment,
-        reason: message(e),
-        unhappy: true,
-      });
+      fail(experiment, e);
     }
   }
 
@@ -495,7 +485,7 @@ export async function applyExperimentStarts({
   return result;
 }
 
-// Anyone who can edit the draft may, at any stage: it changes no review.
+// Draft edit rights are enough at any stage: it changes no review.
 export async function setExperimentStartOnPublish(
   context: Context,
   {

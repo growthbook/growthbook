@@ -1,9 +1,7 @@
 import { isReaction } from "shared/enterprise";
 import { recipientKey } from "shared/validators";
-import {
-  defineNotification,
-  revisionEvents,
-} from "back-end/src/notifications/define";
+import { revisionEvents } from "back-end/src/notifications/define";
+import { registerDefinition } from "back-end/src/notifications/registry";
 import {
   actorName,
   closesWithDraft,
@@ -15,12 +13,11 @@ import {
   toNoOne,
 } from "./reviews.shared";
 
-export const reviewCommented = defineNotification({
+registerDefinition({
   type: "reviews.commented",
   kind: "info",
   on: revisionEvents(["commented"]),
   // Anyone mentioned hears about this comment through mentions.created.
-  // A reaction is a comment too, but too small to tell anyone about.
   recipients: (e) => {
     if (isReaction(e.anchor)) return [];
     const mentioned = new Set(newlyMentioned(e).map((m) => recipientKey(m)));
@@ -29,11 +26,10 @@ export const reviewCommented = defineNotification({
       includeThread: true,
     }).filter((r) => !mentioned.has(recipientKey(r)));
   },
-  // Mentions are their own type.
   priority: toNoOne,
   ...followsComment,
   closesOn: [closesWithDraft],
-  // Mentioned by an edit: the mention supersedes this row, as on first posting.
+  // For someone an edit mentions, the mention supersedes this row.
   removesOn: [
     ...followsComment.removesOn,
     { events: revisionEvents(["commentEdited"]), match: "mentioned" },

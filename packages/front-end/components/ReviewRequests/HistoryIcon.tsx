@@ -1,11 +1,9 @@
-// Phosphor's list bullets, with its counter-clockwise arrow in the corner, on
-// Phosphor's 256 grid and stroke weight. The arrow's head is longer than
-// Phosphor's so it reads at 20px.
-export default function HistoryIcon({ size = 20 }: { size?: number }) {
+// Phosphor's list bullets with its counter-clockwise arrow, on Phosphor's 256 grid.
+export default function HistoryIcon() {
   return (
     <svg
-      width={size}
-      height={size}
+      width={20}
+      height={20}
       viewBox="0 0 256 256"
       fill="none"
       stroke="currentColor"

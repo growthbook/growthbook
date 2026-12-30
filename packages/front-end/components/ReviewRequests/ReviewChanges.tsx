@@ -1,5 +1,6 @@
 import { ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
+import mapValues from "lodash/mapValues";
 import type { SchemaField } from "shared/types/feature";
 import type { SavedGroupInterface } from "shared/types/saved-group";
 import type { ConstantInterface } from "shared/types/constant";
@@ -76,8 +77,6 @@ const CHANGE_LABEL = {
   moved: "moved",
 } as const;
 
-// Each change as JSON, with what a comment on one of its lines is about. A
-// rule in every environment is commented on in the first.
 export function changeSetDiffs(
   changes: ChangeSet,
   { firstEnv = "" }: { firstEnv?: string } = {},
@@ -141,9 +140,8 @@ function text(v: unknown): string {
   return typeof v === "string" ? v : "";
 }
 
-function stringRecord(v: unknown): [string, string][] {
-  if (!v || typeof v !== "object") return [];
-  return Object.entries(v).map(([k, x]) => [k, text(x)]);
+function textValues(v: unknown): Record<string, string> {
+  return mapValues(isRecord(v) ? v : {}, text);
 }
 
 function counts(...parts: [number, string][]): string | undefined {
@@ -152,6 +150,21 @@ function counts(...parts: [number, string][]): string | undefined {
       .filter(([n]) => n)
       .map(([n, verb]) => `${n} ${verb}`)
       .join(", ") || undefined
+  );
+}
+
+function keyCounts(
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+): string | undefined {
+  const count = (status: ReturnType<typeof keyStatus>) =>
+    Object.keys({ ...before, ...after }).filter(
+      (k) => keyStatus(before, after, k) === status,
+    ).length;
+  return counts(
+    [count("new"), "added"],
+    [count("changed"), "changed"],
+    [count("removed"), "removed"],
   );
 }
 
@@ -193,7 +206,6 @@ export default function ReviewChanges({
       ? changed
       : (constantData?.constant.type ?? "string");
   };
-  // Shown as their pages show them; anything else falls back to the JSON diff.
   const carded = new Set([
     "condition",
     ...(isConstant ? ["value", "environmentValues"] : []),
@@ -205,7 +217,6 @@ export default function ReviewChanges({
   const card = ({
     field,
     title,
-    // Named as the JSON diff it replaces named it.
     on = "this change",
     summary = title,
     ...change
@@ -214,11 +225,7 @@ export default function ReviewChanges({
     title: string;
     on?: string;
     summary?: string;
-  } & (
-    | { before: ReactNode; after: ReactNode }
-    // When the change reads better line by line than as two sides.
-    | { body: ReactNode }
-  )) => {
+  } & ({ before: ReactNode; after: ReactNode } | { body: ReactNode })) => {
     const at = { type: "path", path: `/${field}` } as const;
     const changed = view.changes.fields.find((f) => f.field === field);
     const tone = changed && presenceTone(changed.before, changed.after);
@@ -265,8 +272,6 @@ export default function ReviewChanges({
     // Once merged the group already holds the draft's values.
     const live = l.field === "values" && group ? strings(group.values) : [];
     const kept = live.filter((v) => !gone.has(v) && !(merged && fresh.has(v)));
-    // A Saved Group's items sit under its attribute; any other list under its
-    // own name.
     const label =
       l.field === "values"
         ? (group?.attributeKey ?? humanize(l.field))
@@ -315,22 +320,14 @@ export default function ReviewChanges({
   }
   const overrides = field("environmentValues");
   if (isConstant && overrides) {
-    const before = Object.fromEntries(stringRecord(overrides.before));
-    const after = Object.fromEntries(stringRecord(overrides.after));
-    const count = (status: ReturnType<typeof keyStatus>) =>
-      Object.keys({ ...before, ...after }).filter(
-        (k) => keyStatus(before, after, k) === status,
-      ).length;
+    const before = textValues(overrides.before);
+    const after = textValues(overrides.after);
     cards.push(
       card({
         field: "environmentValues",
         title: "Environment Overrides",
         on: "environment values",
-        summary: counts(
-          [count("new"), "added"],
-          [count("changed"), "changed"],
-          [count("removed"), "removed"],
-        ),
+        summary: keyCounts(before, after),
         body: (
           <KeyedChanges
             before={before}
@@ -358,20 +355,12 @@ export default function ReviewChanges({
       : null;
   if (value && configValues?.[0] && configValues[1]) {
     const [before, after] = configValues;
-    const count = (status: ReturnType<typeof keyStatus>) =>
-      Object.keys({ ...before, ...after }).filter(
-        (k) => keyStatus(before, after, k) === status,
-      ).length;
     cards.push(
       card({
         field: "value",
         title: "Fields",
         on: "value",
-        summary: counts(
-          [count("new"), "added"],
-          [count("changed"), "changed"],
-          [count("removed"), "removed"],
-        ),
+        summary: keyCounts(before, after),
         body: (
           <KeyedChanges
             before={before}
@@ -416,8 +405,7 @@ export default function ReviewChanges({
       schemaOf(schema.before),
       schemaOf(schema.after),
     );
-    // A Config's own schema lists only the fields it adds to its bases, so
-    // none before and an empty one after say the same thing.
+    // A Config's schema lists only its own fields: none and an empty one say the same.
     const same =
       !Object.keys(fieldsBefore).length &&
       !Object.keys(fieldsAfter).length &&
@@ -492,7 +480,6 @@ export default function ReviewChanges({
     );
   }
 
-  // Every other field, as a reviewer reads it rather than as JSON.
   rest.forEach((f) =>
     cards.push(
       card({
@@ -541,8 +528,6 @@ export function ReviewCopyDiff({
   );
 }
 
-// Each change as the code it changes, for reviewers who read diffs. Its
-// lines take comments as the cards do, on the same anchors.
 export function FeatureCodeChangeSections({
   view,
   onComment,
@@ -573,12 +558,9 @@ export function CodeChangeSections({
 }: {
   view: ReviewRequestView;
   onComment?: (anchor: ReviewAnchor) => void;
-  // Names as the cards give them, where they know better.
   labelFor?: (scope: DiffSectionScope | null) => string | undefined;
-  // Some changes couldn't load, so those shown may not be all of them.
   error?: string | null;
 }) {
-  // Side by side only once the column leaves each half room for a line.
   const [column, setColumn] = useState<HTMLDivElement | null>(null);
   const [narrow, setNarrow] = useState(true);
   useEffect(() => {
@@ -613,9 +595,7 @@ export function CodeChangeSections({
 
 const SPLIT_DIFF_MIN_WIDTH = 760;
 
-// Compact type, and line numbers as wide as their digits, not the viewer's
-// 50px apiece. Cell padding is in .gb-diff-line-cells, which outranks the
-// diffs' shared !important padding.
+// The viewer's gutters default to 50px. Cell padding is in .gb-diff-line-cells.
 const CODE_DIFF_TEXT = { fontSize: "12px", lineHeight: "18px" };
 const CODE_DIFF_STYLES = {
   diffContainer: { pre: CODE_DIFF_TEXT },
@@ -659,8 +639,7 @@ function CodeSection({
     (side: Side, line: number) => {
       const path = lines.paths[side][line - 1];
       if (!scope || path === undefined) return null;
-      // Stacked, a removed line and the line that replaced it are one change:
-      // only the replacement takes comments.
+      // Stacked, a replaced line takes comments only on its replacement.
       if (narrow && side === "L" && lines.after.has(path)) return null;
       return (
         <DiffLineSpot
@@ -674,7 +653,6 @@ function CodeSection({
     },
     [lines, scope, label, view, onComment, narrow],
   );
-  // Lines holding comments stay out of folded runs, so the comments show.
   const commentedLines = useMemo(() => {
     const homes = new Set(
       view.comments.flatMap((c) =>
@@ -699,7 +677,6 @@ function CodeSection({
         a={a}
         b={b}
         splitView={!narrow}
-        // One column holds both sides, so its title names both.
         leftTitle={narrow ? `${sides.before} → ${sides.after}` : sides.before}
         rightTitle={narrow ? undefined : sides.after}
         lineCell={scope ? lineCell : undefined}

@@ -33,8 +33,6 @@ router.post(
   notificationsController.postReadAll,
 );
 
-// Viewing what notifications are about resolves them; with a type, only that
-// kind of news about it.
 router.post(
   "/resolve",
   validateRequestMiddleware({

@@ -1,5 +1,4 @@
-// The sheet scrolls; its title and Done stay in view, out to its edges. What
-// sticks is held inside the sheet's padding, so they're offset by it.
+// What sticks is held inside the sheet's padding, so it's offset by it.
 .header,
 .footer {
   position: sticky;
@@ -24,7 +23,6 @@
 
 .section {
   overflow-wrap: anywhere;
-  // Clear of the title and Done when it's scrolled to.
   scroll-margin-block: 56px 72px;
 
   & + & {

@@ -69,14 +69,13 @@ function filterTokenRegex(filter: SyntaxFilter): RegExp {
 export interface SearchFiltersItem {
   id: string;
   name: string | JSX.Element;
-  // The name in words, when it's an element and the search value won't do.
+  // For a name that's an element.
   text?: string;
   searchValue: string;
   operator?: SearchTermFilterOperator;
   negated?: boolean;
   filter?: string;
   hr?: boolean;
-  // Grouped under this name, with the items beside it that share it.
   section?: string;
   disabled?: boolean;
 }
@@ -135,11 +134,8 @@ export const FilterItem: FC<{
   );
 };
 
-// More options than this get a search box, and in a phone's sheet only the
-// first few show until asked for.
 const LONG_LIST = 10;
 
-// Names the options after it, inside a filter menu.
 export function FilterSection({
   label,
   first = false,
@@ -171,12 +167,9 @@ export const FilterDropdown: FC<{
   updateQuery: (filter: SyntaxFilter) => void;
   operator?: string;
   heading?: string;
-  // What's chosen, after the heading on the menu's button.
   summary?: string;
-  // The menu's first line; null for none.
   menuLabel?: string | null;
   menuPlacement?: "start" | "center" | "end";
-  // Rows of the menu's own, after its items, and what's chosen in them.
   children?: ReactNode;
   chosen?: string[];
 }> = ({
@@ -263,7 +256,6 @@ export const FilterDropdown: FC<{
     list[index].section !== list[index - 1]?.section;
 
   if (laidOut) {
-    // Nothing to pick from, as a menu would only show when opened.
     if (!items.length && !children) return null;
     const previewing = showSearchFilter && !showAll && !filterSearch;
     const shown = previewing
@@ -478,7 +470,6 @@ export const useSearchFiltersBase = ({
   return {
     dropdownFilterOpen,
     setDropdownFilterOpen,
-    // For CollapsibleFilters.
     collapsible: {
       active: syntaxFilters.length > 0,
       onClear: () =>

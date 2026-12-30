@@ -70,6 +70,7 @@ import { isRevisionDiverged } from "back-end/src/revisions/util";
 import { getRevisionWebhookAdapter } from "back-end/src/events/revisionWebhookAdapters";
 import {
   commentTextChanged,
+  reviewEntryComment,
   standingDecision,
 } from "back-end/src/events/reviewSnapshots";
 import {
@@ -655,8 +656,7 @@ export const postSubmit = async (
     context.permissions.throwPermissionError();
   }
 
-  // With the notification center off the model adds no asks (it writes the
-  // stored list back), so names are not checked either.
+  // With the notification center off no asks are added, so names aren't checked.
   if (notificationCenterOnFor(context)) {
     validateReviewers(reviewers, {
       ...reviewerChecks(context, genericReviewerScope(existingRevision)),
@@ -789,7 +789,6 @@ export const postReview = async (
     return res.status(404).json({ message: "Revision not found" });
   }
 
-  // A closed revision takes comments, never a verdict.
   if (
     decision !== "comment" &&
     (existingRevision.status === "merged" ||
@@ -800,8 +799,7 @@ export const postReview = async (
       .json({ message: "Cannot review a discarded or merged revision" });
   }
 
-  // Early refusals only — the model's CAS re-check is what closes the recall
-  // race. The review view offers each verdict from these same facts.
+  // Early refusals only — the model's CAS re-check closes the recall race.
   if (decision !== "comment") {
     const refused = verdictRefusals(
       decision,
@@ -817,7 +815,7 @@ export const postReview = async (
         message: "Cannot approve or request changes on your own revision",
       });
     }
-    // Only `approve` is barred from contributors; request-changes stays open.
+    // Only `approve` is barred from contributors.
     if (refused.includes("blocked-contributor")) {
       return res.status(403).json({
         message:
@@ -1841,8 +1839,7 @@ async function autoPublishIfArmed(
 
 /**
  * POST /revision/:id/dismiss-ask
- * The asked reviewer, or a member of the asked team, answers their open asks
- * without a verdict
+ * Answer the calling user's open asks without a verdict
  */
 export const postDismissAsk = async (
   req: AuthRequest<never, { id: string }>,
@@ -1891,7 +1888,7 @@ export const postResolveChangeRequest = async (
     existingRevision.reviewCycle ?? 0,
   );
 
-  // Resolving your last open change request withdraws it as your verdict.
+  // Resolving your last open change request withdraws your verdict.
   const previousDecision = standingDecision(existingRevision, userId);
   if (
     previousDecision === "request-changes" &&
@@ -1913,6 +1910,11 @@ export const postResolveChangeRequest = async (
 // endregion POST /revision/:id/comment/:reviewId/resolve
 
 // region PUT /revision/:id/comment/:reviewId
+
+function reviewCommentById(revision: Revision, reviewId: string) {
+  const entry = revision.reviews.find((r) => r.id === reviewId);
+  return reviewEntryComment(entry, entry?.comment);
+}
 
 type PutCommentRequest = AuthRequest<
   { comment: string; anchor?: ReviewAnchor | null },
@@ -1968,26 +1970,14 @@ export const putComment = async (
     req.body.anchor,
   );
 
-  const before = existingRevision.reviews.find((r) => r.id === reviewId);
-  const after = revision.reviews.find((r) => r.id === reviewId);
-  if (before && after) {
-    const previous = {
-      id: reviewId,
-      body: before.comment ?? "",
-      anchor: before.anchor ?? null,
-    };
-    const edited = {
-      id: reviewId,
-      body: after.comment ?? "",
-      anchor: after.anchor ?? null,
-    };
-    if (commentTextChanged(previous, edited)) {
-      await getRevisionWebhookAdapter(revision.target.type)?.dispatch(
-        context,
-        revision,
-        { type: "commentEdited", before: previous, after: edited },
-      );
-    }
+  const before = reviewCommentById(existingRevision, reviewId);
+  const after = reviewCommentById(revision, reviewId);
+  if (before && after && commentTextChanged(before, after)) {
+    await getRevisionWebhookAdapter(revision.target.type)?.dispatch(
+      context,
+      revision,
+      { type: "commentEdited", before, after },
+    );
   }
 
   res.status(200).json({ status: 200, revision });
@@ -2045,29 +2035,21 @@ export const deleteComment = async (
     existingRevision.activityLog,
     reviewId,
   );
-  const deleted =
-    existingRevision.reviews.find((r) => r.id === reviewId) ??
+  const retractedText = retracted?.payload.comment;
+  const comment =
+    reviewCommentById(existingRevision, reviewId) ??
     (retracted
       ? {
-          comment:
-            typeof retracted.payload.comment === "string"
-              ? retracted.payload.comment
-              : "",
+          id: reviewId,
+          body: typeof retractedText === "string" ? retractedText : "",
           anchor: null,
         }
       : null);
-  if (deleted) {
+  if (comment) {
     await getRevisionWebhookAdapter(revision.target.type)?.dispatch(
       context,
       revision,
-      {
-        type: "commentDeleted",
-        comment: {
-          id: reviewId,
-          body: deleted.comment ?? "",
-          anchor: deleted.anchor ?? null,
-        },
-      },
+      { type: "commentDeleted", comment },
     );
   }
 

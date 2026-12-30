@@ -1,4 +1,5 @@
 import type { ReviewAnchor } from "shared/validators";
+import { prefersReducedMotion } from "@/components/Layout/dom";
 import {
   fieldPath,
   pathAncestors,
@@ -11,7 +12,10 @@ export function commentDomId(id: string): string {
 }
 
 function flashElement(el: HTMLElement): void {
-  el.scrollIntoView({ behavior: "smooth", block: "center" });
+  el.scrollIntoView({
+    behavior: prefersReducedMotion() ? "auto" : "smooth",
+    block: "center",
+  });
   el.style.outline = "2px solid var(--violet-8)";
   el.style.outlineOffset = "2px";
   window.setTimeout(() => {
@@ -35,7 +39,6 @@ export function changeElement(anchor: ReviewAnchor): HTMLElement | null {
   if (anchor.type === "rule") {
     const card = find(`[data-review-rule="${CSS.escape(anchor.ruleId)}"]`);
     if (!card || !anchor.field) return card;
-    // A nested setting is shown with the nearest one that has a row.
     for (const f of ruleFieldAncestors(anchor.field)) {
       const row = card.querySelector<HTMLElement>(target(`rule-field:${f}`));
       if (row) return row;
@@ -49,8 +52,6 @@ export function changeElement(anchor: ReviewAnchor): HTMLElement | null {
     );
   }
   if (anchor.type === "path") {
-    // A path inside a change is shown with the change, when it has no line
-    // of its own: the nearest path above it, else its Feature Flag field.
     for (const path of pathAncestors(anchor.path)) {
       const el = find(target(`path:${path}`));
       if (el) return el;
@@ -61,8 +62,7 @@ export function changeElement(anchor: ReviewAnchor): HTMLElement | null {
   return null;
 }
 
-// Changes loads on its own, so wait a few seconds for the change to be drawn.
-// One never drawn (inside a collapsed group) leaves the page where it is.
+// Changes loads on its own, and one inside a collapsed group is never drawn.
 export function revealWhenDrawn(anchor: ReviewAnchor): () => void {
   const until = Date.now() + 8000;
   let timer = 0;

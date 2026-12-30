@@ -9,7 +9,7 @@ import type {
   UserNotificationSettingsInterface,
 } from "shared/validators";
 
-export type InboxSettings = Pick<
+type InboxSettings = Pick<
   UserNotificationSettingsInterface,
   "typeChannels" | "teamAsks"
 >;
@@ -27,8 +27,6 @@ const kindChosen = (
     .find((t) => t.type === type && t.priority === priority)
     ?.channels.includes("in-app") ?? priority === "important";
 
-// Whether a notification belongs in this person's inbox and on their badge.
-// Their choice for its kind decides, else its priority.
 export function inInbox(
   settings: InboxSettings,
   row: Pick<NotificationInterface, "type" | "priority" | "recipient">,

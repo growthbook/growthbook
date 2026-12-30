@@ -76,7 +76,6 @@ export default function ScheduledPublishControl({
    * so a change-aware `canEdit` must not hide it.
    */
   canCancel: boolean;
-  // Arming while it's still a draft, by the rule of the path that saves it.
   canArmDraft: boolean;
   // The viewer can bypass the approval requirement (admin).
   canBypassApproval: boolean;
@@ -84,7 +83,6 @@ export default function ScheduledPublishControl({
   requiresApproval: boolean;
   // The org has auto-publish-on-approval enabled (gates the "when approved" mode).
   autopublishOnApproval: boolean;
-  // Approved-but-uncovered still waits on a qualifying approval.
   approvalsCoverChange: boolean;
   /**
    * Reports a dated schedule the user has configured but that could NOT be
@@ -100,10 +98,7 @@ export default function ScheduledPublishControl({
       lockOthers: boolean;
     } | null,
   ) => void;
-  // How a saved date reads; see ScheduledPublishSummary.
   layout: "line" | "framed";
-  // Draws the publish controls, given the auto-publish option to put with them:
-  // none once a date is saved, which stands above them instead.
   children: (option: ReactNode) => ReactNode;
   mutate: () => void | Promise<void>;
 }) {
@@ -141,7 +136,6 @@ export default function ScheduledPublishControl({
     canArmWhenApproved || canArmOnDate || canDisarmWhenApproved;
 
   const [armed, setArmed] = useState(persistedArmed);
-  // Null until chosen or armed: then the default follows whether review is needed.
   const [mode, setMode] = useState<AutoPublishMode | null>(
     scheduledAtIso ? "date" : persistedArmed ? "approve" : null,
   );
@@ -204,7 +198,6 @@ export default function ScheduledPublishControl({
     setError(null);
   }, [schedulePublishPath]);
 
-  // Each mode collapses to the other whenever it's unavailable.
   const effectiveMode: AutoPublishMode = canArmWhenApproved
     ? canArmOnDate || isScheduled
       ? (mode ?? (requiresApproval ? "approve" : "date"))
@@ -422,8 +415,7 @@ export default function ScheduledPublishControl({
     persistIfReady(date, lockEdits, lockOthers, v, persists);
   };
 
-  // ── Read-only summary: a saved date (always for admin-armed, which is
-  // cancel-and-re-arm only). ──
+  // An admin-armed schedule can only be cancelled and re-armed.
   if (isScheduled && (!editing || scheduleArmedByAdmin)) {
     return (
       <>

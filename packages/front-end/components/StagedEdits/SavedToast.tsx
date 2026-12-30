@@ -11,9 +11,7 @@ export default function SavedToast({
   covered,
   onDone,
 }: {
-  // Null until something is saved.
   message: string | null;
-  // The save bar is back in its place.
   covered: boolean;
   onDone: () => void;
 }) {

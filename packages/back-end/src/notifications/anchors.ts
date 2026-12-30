@@ -25,9 +25,7 @@ const SAYS_SOMETHING = new Set<RevisionEvent["verb"]>([
   "changesRequested",
 ]);
 
-// Where a notification's link lands: the event's own anchor (a rule, or the
-// comment a reply answers), else the comment the event itself carries. A
-// verdict with no note names its log entry, but the page shows no comment there.
+// A verdict with no note names its log entry, but the page shows no comment there.
 export function rowAnchor(
   event: Pick<
     RevisionEvent,

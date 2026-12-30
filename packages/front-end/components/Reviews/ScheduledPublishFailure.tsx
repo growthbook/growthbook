@@ -3,10 +3,8 @@ import { MarginProps } from "@radix-ui/themes/dist/esm/props/margin.props.js";
 import Callout from "@/ui/Callout";
 import Text from "@/ui/Text";
 
-// The stored error is the publish API's text: "Publish blocked by N gate(s):"
-// then a "- [gate-type] summary (retry with …)" line per gate. Readers get
-// just the summaries.
-export function scheduledPublishFailureReasons(error: string): string[] {
+// The API sends "Publish blocked by N gate(s):", then "- [gate-type] summary (retry with …)" lines.
+function scheduledPublishFailureReasons(error: string): string[] {
   const lines = error.split("\n");
   if (!/^Publish blocked by \d+ gate\(s\):$/.test(lines[0])) return [error];
   return lines

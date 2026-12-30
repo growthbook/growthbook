@@ -1,4 +1,8 @@
-import { isInReviewCycle, teamMembersLookup } from "shared/enterprise";
+import {
+  isInReviewCycle,
+  teamMembersLookup,
+  uniqueReviewerRefs,
+} from "shared/enterprise";
 import { recipientKey, toRecipient } from "shared/validators";
 import type {
   ChannelId,
@@ -51,19 +55,14 @@ import type {
 
 export const NOTIFICATION_SEND_JOB = "notificationSend";
 
-// Teams stay teams; a member named directly is collapsed against the team row
-// at read time, since the rest of the team needs it.
+// A member also named directly is collapsed against the team row at read time.
 export function normalizeRecipients(
   candidates: NotificationRecipient[],
   actorId: string | null,
 ): NotificationRecipient[] {
-  const seen = new Map<string, NotificationRecipient>();
-  for (const c of candidates) {
-    if (c.type === "user" && c.userId === actorId) continue;
-    const key = recipientKey(c);
-    if (!seen.has(key)) seen.set(key, toRecipient(c));
-  }
-  return [...seen.values()];
+  return uniqueReviewerRefs(
+    candidates.filter((c) => c.type !== "user" || c.userId !== actorId),
+  );
 }
 
 export function buildRows(
@@ -83,7 +82,7 @@ export function buildRows(
   );
 }
 
-export function reviewerRecipients(
+function reviewerRecipients(
   event: Pick<RevisionEvent, "actorId" | "fulfilledTeamIds">,
 ): ReviewerRef[] {
   return [
@@ -124,10 +123,7 @@ export function ruleFilter(
     : null;
 }
 
-// ruleFilter, and for "note" the rows whose event carries the event's comment:
-// one verdict row per draft shows the latest verdict's note. Each row is pinned
-// to the event it was matched on, so a verdict that folds in before the write
-// keeps its own note.
+// Pinned to the matched event, so a verdict that folds in before the write keeps its own note.
 async function rowFilter(
   ctx: Context,
   def: Pick<NotificationDefinition, "type">,
@@ -155,8 +151,7 @@ async function rowFilter(
     : null;
 }
 
-// Each rule is idempotent, so a retried event changes nothing twice, and each
-// but a removal is dated: a row a newer event decided keeps its state.
+// Idempotent for retried events; dated, so a row a newer event decided keeps its state.
 export async function applyRules(
   ctx: Context,
   defs: NotificationDefinition[],
@@ -239,8 +234,7 @@ export async function settleOldNews(
   );
 }
 
-// An ask answered without a verdict (dismissed, or commented on) has no event
-// of its own; its rows close here, and stillOpen settles any that land later.
+// An ask dismissed or commented on has no event of its own, so its rows close here.
 export async function closeAnsweredAsks(
   ctx: Context,
   entity: NotificationEntity,
@@ -248,7 +242,6 @@ export async function closeAnsweredAsks(
   date: Date,
 ): Promise<void> {
   if (!recipients.length) return;
-  // Their review is no longer owed (back-end/src/work).
   await ctx.models.notificationBadgeStates.dangerousBump(
     recipients.map(toRecipient),
   );
@@ -264,8 +257,6 @@ export async function closeAnsweredAsks(
   );
 }
 
-// Only asks that still stand: in review, not withdrawn or answered, and for a
-// team not fulfilled by another member.
 export function reopenRecipients(
   recipients: ReviewerRef[],
   hydrated: Hydrated | undefined,
@@ -281,8 +272,7 @@ export function reopenRecipients(
   );
 }
 
-// A recipient with an open row already is left alone: the fold index allows
-// only one.
+// A recipient with an open row is left alone: the fold index allows only one.
 export function rowsToReopen(
   rows: Pick<
     NotificationInterface,
@@ -301,8 +291,7 @@ export function rowsToReopen(
   });
 }
 
-// An ask the event finds still open is dated too: the verdict it withdraws,
-// handled later, must not close it.
+// Open asks are dated too: the withdrawn verdict, handled later, must not close them.
 export async function reopen(
   ctx: Context,
   def: Pick<NotificationDefinition, "type">,
@@ -430,8 +419,7 @@ const draftKey = (
   r: Pick<RowDraft, "recipient" | "type" | "entity" | "commentId">,
 ) => `${recipientKey(r.recipient)}|${foldKey(r)}`;
 
-// Settled rows of these fold keys whose state a newer event decided: an older
-// event must not open a new row beside them.
+// An older event must not open a new row beside one a newer event settled.
 export function supersededFilter(
   drafts: FoldFields[],
   date: Date,
@@ -452,7 +440,7 @@ export async function persist(
   if (!drafts.length) return [];
   const model = ctx.models.notifications;
   const done = new Set(
-    (await model.dangerousFindEventRows(event.id)).map(draftKey),
+    (await model.dangerousFind({ eventId: event.id })).map(draftKey),
   );
   const pending = drafts.filter((d) => !done.has(draftKey(d)));
   const superseded = pending.length
@@ -466,7 +454,7 @@ export async function persist(
   const answered = unsettled.flatMap((d) =>
     d.answer ? [{ ...d, answer: d.answer }] : [],
   );
-  // An open row already stands for the ask: the verdict closes that one.
+  // An open row already stands for the ask; the verdict closes that one.
   const standing = answered.length
     ? new Set(
         (
@@ -521,7 +509,7 @@ export async function persist(
 
 type ChannelSwitches = Partial<Record<ChannelId, boolean>>;
 
-export type PushSettings = Pick<
+type PushSettings = Pick<
   UserNotificationSettingsInterface,
   "typeChannels" | "muted" | "teamAsks"
 > &
@@ -544,9 +532,7 @@ export function isMuted(
   return muted.some((m) => m.type === entity.type && m.id === entity.id);
 }
 
-// In order: a muted entity pushes nothing; an ask through a team uses that
-// team's opt-in; otherwise the user's choice for the kind, else the type's
-// defaults, and for a team's news its opt-in too. The org's and the user's channel switches filter every step.
+// An ask through a team uses only that team's opt-in; a team's news needs both choices.
 export function pushChannelsFor({
   settings,
   defaults,
@@ -589,7 +575,7 @@ export function pushChannelsFor({
 
 const ENQUEUE_AT_ONCE = 10;
 
-export type SendPlan = { rowId: string; userId: string; channel: ChannelId };
+type SendPlan = { rowId: string; userId: string; channel: ChannelId };
 
 type OrgMembers = { members?: { id: string; teams?: string[] }[] };
 
@@ -601,10 +587,7 @@ export function currentTeamIds(
   return member ? (member.teams ?? []) : null;
 }
 
-// The push channels a row reaches a user on, by the choices as they stand.
-// None once the row is no longer theirs: they left the org, or the team the
-// row names. Planning and the send job both ask this, so a send that was
-// right when queued is checked again when it goes out.
+// Asked when planning and again when sending, since choices and membership change meanwhile.
 export function rowPushChannels({
   row,
   userId,
@@ -657,9 +640,7 @@ export function planSends({
   actorUserId: string | null;
   org: OrgMembers;
 }): SendPlan[] {
-  // One send per person and channel, as the job's unique key allows. Their
-  // own ask wins over a team's, so the send does not hang on a team they may
-  // leave or a team ask a teammate may answer first.
+  // Their own ask wins over a team's, which they may leave or a teammate may answer first.
   const plans = new Map<string, SendPlan & { direct: boolean }>();
   for (const row of rows) {
     const direct = row.recipient.type === "user";
@@ -755,9 +736,7 @@ export async function route(
             attempt: 0,
           },
         );
-        // One push per person, channel and event: a re-request folded into an
-        // ask still pushes, and a retried or replayed event never pushes twice,
-        // whichever row it lands on.
+        // Keyed on the event, not the row: a folded re-request still pushes, a retry never pushes twice.
         job.unique(
           {
             "data.organization": ctx.org.id,
@@ -779,8 +758,7 @@ export async function route(
     }),
     ENQUEUE_AT_ONCE,
   );
-  // Thrown once every send was tried, so the event is retried; the unique key
-  // keeps the sends already queued from going twice.
+  // Thrown after every send was tried, so the event is retried.
   if (failures.length) throw failures[0];
   return plans;
 }

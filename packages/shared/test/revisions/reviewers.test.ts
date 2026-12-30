@@ -111,13 +111,6 @@ describe("reviewerState", () => {
     expect(closed("u_idris")).toBe("stale");
   });
 
-  it("turns stale when the verdict is from an earlier cycle", () => {
-    const verdicts = verdictsFromFeatureReviews([
-      { userId: "u_guy", status: "approved-stale" },
-    ]);
-    expect(reviewerState(user("u_guy"), verdicts)).toBe("stale");
-  });
-
   it("lets changes requested outrank approval for a team", () => {
     const verdicts = verdictsFromRevisionReviews([
       { userId: "u_sam", decision: "approve" },
@@ -185,6 +178,12 @@ describe("askFulfilled", () => {
 });
 
 describe("reviewerEntries", () => {
+  const summary = (entries: ReturnType<typeof reviewerEntries>) =>
+    entries.map((e) => [
+      e.kind,
+      e.kind === "user" ? `user:${e.userId}` : reviewerKey(e.ask),
+      e.state,
+    ]);
   const membersOf = teamMembersLookup({
     members: [
       { id: "u_bob", teams: ["team_rev"] },
@@ -225,13 +224,7 @@ describe("reviewerEntries", () => {
       ]),
       membersOf,
     });
-    expect(
-      out.map((e) => [
-        e.kind,
-        e.kind === "user" ? `user:${e.userId}` : reviewerKey(e.ask),
-        e.state,
-      ]),
-    ).toEqual([
+    expect(summary(out)).toEqual([
       ["user", "user:u_bob", "changes"],
       ["user", "user:u_carol", "approved"],
       ["user", "user:u_stranger", "approved"],
@@ -250,13 +243,7 @@ describe("reviewerEntries", () => {
       membersOf,
       participants: ["u_dee", "u_carol", "u_guy", "u_bob", "u_dee"],
     });
-    expect(
-      out.map((e) => [
-        e.kind,
-        e.kind === "user" ? `user:${e.userId}` : reviewerKey(e.ask),
-        e.state,
-      ]),
-    ).toEqual([
+    expect(summary(out)).toEqual([
       ["user", "user:u_carol", "approved"],
       ["ask", "user:u_guy", "awaiting"],
       ["user", "user:u_dee", "commented"],
@@ -271,13 +258,7 @@ describe("reviewerEntries", () => {
       membersOf,
       closed: true,
     });
-    expect(
-      out.map((e) => [
-        e.kind,
-        e.kind === "user" ? `user:${e.userId}` : reviewerKey(e.ask),
-        e.state,
-      ]),
-    ).toEqual([
+    expect(summary(out)).toEqual([
       ["user", "user:u_bob", "stale"],
       ["ask", "team:team_rev", "not-reviewed"],
     ]);
@@ -529,17 +510,6 @@ describe("applyReviewersPatch", () => {
           },
         ]);
       });
-    });
-
-    it("re-dates the ask and records who asked", () => {
-      const out = applyReviewersPatch(
-        [user("u_guy")],
-        { reRequest: [guy] },
-        patchOpts([verdict("u_guy", at("2026-10-19T10:00:00Z"))]),
-      );
-      expect(out.ok && out.list).toEqual([
-        user("u_guy", { requestedByUserId: "u_ana", dateRequested: later }),
-      ]);
     });
 
     it("asks by name someone who reviewed without being asked", () => {

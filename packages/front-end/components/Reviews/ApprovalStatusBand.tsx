@@ -19,7 +19,6 @@ type UnmetTeams = ApproverTeam[][];
 // `name` is null when the viewer cannot read the project.
 type UnmetProjects = { id: string; name: string | null }[];
 type ReviewFootprint = { scope: string; environments?: readonly string[] };
-// Every required sign-off, met or not, for to-do rows.
 type TeamRule = { teams: ApproverTeam[]; met: boolean };
 type ProjectRule = { id: string; name: string | null; met: boolean };
 
@@ -168,12 +167,9 @@ export default function ApprovalStatusBand({
   recallDisabled?: boolean;
   onRecallReview?: () => Promise<void> | void;
   coverageMessage?: string | null;
-  // Draws the band as a row of a to-do list, worded from this summary.
   todo?: ReviewTodoSummary | null;
-  // With todo: each required team rule and targeting project as its own row.
   teamRules?: TeamRule[];
   projectRules?: ProjectRule[];
-  // With todo: an admin is publishing past whatever is still owed.
   bypassed?: boolean;
 }) {
   const [recalling, setRecalling] = useState(false);
@@ -186,8 +182,7 @@ export default function ApprovalStatusBand({
   const coverageNote = coverageMessage && <div>{coverageMessage}</div>;
 
   if (todo) {
-    // Required teams and projects get rows of their own, so only a coverage
-    // shortfall still blocks from the review row.
+    // Required teams and projects have rows of their own.
     const blocked = phase === "gated" && !!coverageMessage;
     const { icon, color } = blocked
       ? { icon: <PiWarningBold />, color: "amber" }
@@ -196,8 +191,7 @@ export default function ApprovalStatusBand({
       <div style={{ color: "var(--red-11)" }}>(admin bypassed)</div>
     );
     const owedColor = todo.tone === "approved" ? "amber" : "gray";
-    // Only its own row's teams can meet a team rule, so naming everyone asked
-    // would offer approvals that don't unblock the publish.
+    // Only its own row's teams can meet a team rule.
     const detail =
       todo.tone === "waiting" && teamRules.some((rule) => !rule.met)
         ? null

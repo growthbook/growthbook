@@ -49,7 +49,6 @@ export function Sentence({
   );
 }
 
-// By the icon name the server gives.
 const EVENT_ICONS: Record<string, { Icon: IconType; color: RadixColor }> = {
   clipboard: { Icon: PiEyeBold, color: "amber" },
   check: { Icon: PiCheckBold, color: "green" },
@@ -61,7 +60,6 @@ const EVENT_ICONS: Record<string, { Icon: IconType; color: RadixColor }> = {
   trash: { Icon: PiXBold, color: "gray" },
 };
 
-// What happened, in its color; else what it happened to.
 export function SubjectIcon({ type, event }: { type: string; event: string }) {
   const what = EVENT_ICONS[event];
   return (

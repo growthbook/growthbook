@@ -436,7 +436,6 @@ export type RequiredApproverTeamsAssessment = {
   // The team sets actually enforced, after dropping implied rules. Callers that
   // judge whether one approval contributes must use these, not the raw rules.
   enforcedTeamIds: string[][];
-  // Every actionable enforced rule, met or not, for listing them one by one.
   rules: { teams: { id: string; name: string }[]; met: boolean }[];
 };
 
