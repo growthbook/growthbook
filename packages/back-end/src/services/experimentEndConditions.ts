@@ -1,7 +1,7 @@
 import { ExperimentInterface } from "shared/types/experiment";
 import {
-  scheduleProgressMatches,
-  scheduleProgressShouldStop,
+  getScheduledEndStatus,
+  scheduledEndShouldStop,
 } from "shared/enterprise";
 import { CasConflictError, Context } from "back-end/src/models/BaseModel";
 import {
@@ -29,13 +29,7 @@ export async function markScheduledEndConditionMet({
     !schedule?.endCondition ||
     schedule.endConditionMetAt ||
     (schedule.stopAt && schedule.stopAt <= now) ||
-    !scheduleProgressMatches(
-      experiment.analysisSummary?.scheduleProgress,
-      schedule.endCondition,
-    ) ||
-    !scheduleProgressShouldStop(
-      experiment.analysisSummary?.scheduleProgress ?? null,
-    )
+    !scheduledEndShouldStop(getScheduledEndStatus(experiment, now))
   ) {
     return false;
   }

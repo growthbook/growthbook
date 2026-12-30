@@ -1,7 +1,4 @@
-import {
-  getAllMetricIdsFromExperiment,
-  stampEndConditionArmer,
-} from "shared/experiments";
+import { getAllMetricIdsFromExperiment } from "shared/experiments";
 import {
   parseAssignmentQuerySelection,
   parseAssignmentQueryInput,
@@ -32,7 +29,10 @@ import {
   assertRegisteredAttributesScoped,
   lazyAttributeScope,
 } from "back-end/src/services/attributes";
-import { validateScheduleUpdate } from "back-end/src/services/experimentScheduling";
+import {
+  buildSchedule,
+  validateScheduleUpdate,
+} from "back-end/src/services/experimentScheduling";
 import { createApiRequestHandler } from "back-end/src/util/handler";
 import { assertExperimentPrecomputedUnitDimensionIdsAreValid } from "back-end/src/services/dimensions";
 import {
@@ -434,16 +434,11 @@ export const postExperiment = createApiRequestHandler(postExperimentValidator)(
         goalMetrics: newExperiment.goalMetrics,
         incoming: payload.statusUpdateSchedule,
       });
-    }
-
-    if (newExperiment.statusUpdateSchedule?.endCondition) {
-      newExperiment.statusUpdateSchedule = {
-        ...newExperiment.statusUpdateSchedule,
-        endCondition: stampEndConditionArmer(
-          newExperiment.statusUpdateSchedule.endCondition,
-          req.context.armer,
-        ),
-      };
+      newExperiment.statusUpdateSchedule = buildSchedule({
+        incoming: payload.statusUpdateSchedule,
+        experiment: newExperiment,
+        armer: req.context.armer,
+      }).statusUpdateSchedule;
     }
 
     await validateChangedPhaseReferences(newExperiment.phases, [], req.context);
