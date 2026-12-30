@@ -158,17 +158,20 @@ function EstimatedSize({
 }) {
   return (
     <>
-      <Text size="sm" color="text-low">
-        About {formatMembers(estimate.members)}. Calculated{" "}
-        <Tooltip content={datetime(estimate.computedAt)}>
-          <span tabIndex={0}>
-            {formatDistanceStrict(estimate.computedAt, new Date(), {
-              addSuffix: true,
-            })}
-          </span>
-        </Tooltip>
-        .
-      </Text>
+      <Flex direction="column">
+        <Text>About {formatMembers(estimate.members)}</Text>
+        <Text size="sm" color="text-low">
+          Calculated{" "}
+          <Tooltip content={datetime(estimate.computedAt)}>
+            <span tabIndex={0}>
+              {formatDistanceStrict(estimate.computedAt, new Date(), {
+                addSuffix: true,
+              })}
+            </span>
+          </Tooltip>
+          .
+        </Text>
+      </Flex>
       {estimate.members === 0 && (
         <Callout status="warning">{describeNoMembers(dateRangeRule)}</Callout>
       )}
@@ -265,11 +268,13 @@ function SizeInStandInDateRange({
     );
   }
   return (
-    <Text size="sm" color="text-low">
-      About {formatMembers(estimate.members)} in the last 30 days.{" "}
-      <Link onClick={onCalculate} disabled={disabled}>
-        Calculate for {chosenDays}
-      </Link>
-    </Text>
+    <Flex direction="column">
+      <Text>About {formatMembers(estimate.members)} in the last 30 days</Text>
+      <Text size="sm" color="text-low">
+        <Link onClick={onCalculate} disabled={disabled}>
+          Calculate for {chosenDays}
+        </Link>
+      </Text>
+    </Flex>
   );
 }
