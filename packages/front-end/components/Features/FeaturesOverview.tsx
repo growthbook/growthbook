@@ -45,6 +45,7 @@ import ForceSummary from "@/components/Features/ForceSummary";
 import RuleCard, {
   RuleCardSideColor,
   ruleHeaderRowClass,
+  RuleHeaderControls,
 } from "@/components/Features/RuleCard";
 import Heading from "@/ui/Heading";
 import track, { entityTrackingHash } from "@/services/track";
@@ -73,6 +74,14 @@ import useApi from "@/hooks/useApi";
 import { useContextualBandits } from "@/hooks/useContextualBandits";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
 import { useUser } from "@/services/UserContext";
+import EvaluationsGraph, {
+  EvaluationsSmallChart,
+} from "@/components/Features/EvaluationsGraph";
+import {
+  DEFAULT_RULE_ID,
+  FeatureUsageGraphProvider,
+} from "@/components/Features/FeatureUsageGraphContext";
+import RuleEvaluations from "@/components/Features/RuleEvaluations";
 import {
   FeatureUsageSparkline,
   useFeatureUsage,
@@ -226,7 +235,7 @@ export default function FeaturesOverview({
   }, [revision.version]);
   const { apiCall } = useAuth();
 
-  const { hasCommercialFeature, userId } = useUser();
+  const { hasCommercialFeature, userId, featureDiagnostics } = useUser();
 
   const { showFeatureUsage } = useFeatureUsage();
 
@@ -1042,8 +1051,22 @@ export default function FeaturesOverview({
               </HelperText>
             ) : null}
           </Flex>
-          <Flex align="center" flexShrink="0" className={ruleHeaderRowClass}>
+          {/* At most half the header; the chart narrows to fit */}
+          <Flex
+            align="center"
+            gap="3"
+            flexShrink="0"
+            minWidth="0"
+            maxWidth="50%"
+            className={ruleHeaderRowClass}
+          >
             {editButton}
+            <RuleHeaderControls>
+              <RuleEvaluations
+                ruleId={DEFAULT_RULE_ID}
+                name="the default value"
+              />
+            </RuleHeaderControls>
           </Flex>
         </Flex>
       )}
@@ -1057,8 +1080,13 @@ export default function FeaturesOverview({
     </RuleCard>
   );
 
+  // Evaluations are live traffic, so rules are named as the live revision
+  // and the live holdout have them
+  const liveRevision =
+    revisions.find((r) => r.version === baseFeature.version) ?? revision;
+
   return (
-    <>
+    <FeatureUsageGraphProvider feature={baseFeature} revision={liveRevision}>
       <Box className="contents container-fluid pagecontents">
         {invalidPrereqs.length > 0 && (
           <Callout status="error" mt="2" mb="3">
@@ -1092,6 +1120,11 @@ export default function FeaturesOverview({
 
         {/* Its box brings its own margin; without markdown it renders nothing. */}
         <CustomMarkdown page={"feature"} variables={variables} />
+        {featureDiagnostics?.enabled ? (
+          <Box minWidth="0">
+            <EvaluationsGraph />
+          </Box>
+        ) : null}
         <OverviewSection
           title="Environments"
           headingGap="2"
@@ -1100,6 +1133,7 @@ export default function FeaturesOverview({
               {showFeatureUsage ? (
                 <FeatureUsageSparkline valueType={feature.valueType} />
               ) : null}
+              <EvaluationsSmallChart />
               {environmentActions}
             </Flex>
           }
@@ -1295,6 +1329,6 @@ export default function FeaturesOverview({
           />
         )}
       </Box>
-    </>
+    </FeatureUsageGraphProvider>
   );
 }

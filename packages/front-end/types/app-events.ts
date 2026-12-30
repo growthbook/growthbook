@@ -455,6 +455,23 @@ export type AppEvents = {
     autoPublish: boolean;
     environments: Record<string, boolean>;
   };
+  "Feature Overview Evaluations Graph: Breakdown Changed": {
+    from: string;
+    to: string;
+  };
+  "Feature Overview Evaluations Graph: Chart Type Changed": {
+    from: string;
+    to: string;
+  };
+  // No environment names: they are the customer's own data
+  "Feature Overview Evaluations Graph: Environment Changed": NoProps;
+  "Feature Overview Evaluations Graph: Expanded": NoProps;
+  "Feature Overview Evaluations Graph: Minimized": NoProps;
+  "Feature Overview Evaluations Graph: Options Opened": NoProps;
+  "Feature Overview Evaluations Graph: Range Changed": {
+    from: string;
+    to: string;
+  };
   "Feature Rule Error": {
     ruleIndex: number;
     error: unknown;

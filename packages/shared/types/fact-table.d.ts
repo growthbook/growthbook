@@ -273,6 +273,8 @@ export type DetectedColumn = {
   column: string;
   datatype: FactTableColumnType;
   jsonFields?: JSONColumnFields;
+  /** The warehouse's own type, when sampled values changed it, like JSON text in a string column. */
+  warehouseType?: FactTableColumnType;
 };
 
 export type FactTableMap = Map<string, FactTableInterface>;

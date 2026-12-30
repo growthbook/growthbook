@@ -105,10 +105,13 @@ import { getOutdatedMongoVersion } from "back-end/src/util/mongo.util";
 import {
   ALLOW_SELF_ORG_CREATION,
   APP_ORIGIN,
+  FEATURE_DIAGNOSTICS_CACHE_MINUTES,
+  FEATURE_DIAGNOSTICS_MIN_CACHE_MINUTES,
   IS_CLOUD,
   IS_MULTI_ORG,
   PROHIBITED_ORGANIZATION_NAME_REGEX,
 } from "back-end/src/util/secrets";
+import { isFeatureDiagnosticsEnabled } from "back-end/src/services/featureUsageGraph";
 import {
   sendInviteEmail,
   sendNewMemberEmail,
@@ -149,6 +152,7 @@ import { getSdkPayloadSizeAlerts } from "back-end/src/services/sdkPayloadSize";
 import {
   getBackendFeatureValue,
   getTrustedOrgAttributes,
+  isCloudFeatureFlagOn,
 } from "back-end/src/services/growthbook";
 import { getSSOConnectionSummary } from "back-end/src/models/SSOConnectionModel";
 import { getUserPermissions } from "back-end/src/util/organization.util";
@@ -1004,6 +1008,12 @@ export async function getOrganization(
       false,
       getTrustedOrgAttributes(org),
     ),
+    featureDiagnostics: {
+      available: isCloudFeatureFlagOn("feature-diagnostics", org),
+      enabled: isFeatureDiagnosticsEnabled(org),
+      defaultCacheMinutes: FEATURE_DIAGNOSTICS_CACHE_MINUTES,
+      minCacheMinutes: FEATURE_DIAGNOSTICS_MIN_CACHE_MINUTES,
+    },
     watching: {
       experiments: watch?.experiments || [],
       features: watch?.features || [],

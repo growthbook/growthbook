@@ -337,6 +337,30 @@ describe("getPickerTableColumns", () => {
     ]);
   });
 
+  it("types native JSON columns as json, like SQL mode", () => {
+    expect(
+      getPickerTableColumns([
+        col("a", "JSON"),
+        col("b", "jsonb"),
+        col("c", "VARIANT"),
+        col("d", "OBJECT"),
+        col("e", "SUPER"),
+        col("f", "Nullable(JSON)"),
+        col("g", "json"),
+        col("h", "ARRAY<STRING>"),
+      ]).map((c) => c.datatype),
+    ).toEqual([
+      "json",
+      "json",
+      "json",
+      "json",
+      "json",
+      "json",
+      "json",
+      "other",
+    ]);
+  });
+
   it("rules a table out only on known types", () => {
     const error = (...columns: ReturnType<typeof col>[]) =>
       getColumnMappingError(getPickerTableColumns(columns), true);

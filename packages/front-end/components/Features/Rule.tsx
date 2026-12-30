@@ -46,6 +46,7 @@ import {
   SafeRolloutInterface,
   RampScheduleInterface,
 } from "shared/validators";
+import RuleEvaluations from "@/components/Features/RuleEvaluations";
 import Link from "@/ui/Link";
 import { LockedRowMenu } from "@/components/Features/ScheduleLock";
 import Heading from "@/ui/Heading";
@@ -124,6 +125,7 @@ import {
   MoreMenuTrigger,
 } from "@/ui/DropdownMenu";
 import useSortableItem from "@/hooks/useSortableItem";
+import useNarrowerThan from "@/hooks/useNarrowerThan";
 import ForceSummary from "./ForceSummary";
 import RolloutSummary from "./RolloutSummary";
 import RuleField, { TargetingField } from "./RuleField";
@@ -328,6 +330,10 @@ export function isRuleSkipped({
   return false;
 }
 
+// Below this header width, a rule's action buttons stack in a column beside
+// the title instead of sitting in a row
+const STACKED_CONTROLS_WIDTH = 600;
+
 // eslint-disable-next-line
 export const Rule = forwardRef<HTMLDivElement, RuleProps>(
   (
@@ -387,6 +393,9 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
     const [rampApproveLoading, setRampApproveLoading] = useState(false);
     const [rampRetryLoading, setRampRetryLoading] = useState(false);
     const [rampActionError, setRampActionError] = useState("");
+    const [setHeaderElement, narrowHeader] = useNarrowerThan(
+      STACKED_CONTROLS_WIDTH,
+    );
     useApprovalTimerTick(rampSchedule);
     const rollbackToStart = async (reason = "rolled back to start") => {
       if (!rampSchedule) return;
@@ -842,6 +851,64 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
     }
 
     const position = globalRuleIdx + firstRuleNumber;
+    const showsMonitoringCtas =
+      !!rampSchedule &&
+      !!safeRollout &&
+      canControlRamp &&
+      !rampControlsLocked &&
+      isOnMonitoredStep(rampSchedule);
+    const hasHeaderButtons = showsMonitoringCtas || ruleCtas.length > 0;
+    const stackControls = hasHeaderButtons && narrowHeader;
+    const actionButtons = (
+      <>
+        {showsMonitoringCtas && (
+          <RampMonitoringCTAs
+            rampSchedule={rampSchedule}
+            stacked={stackControls}
+            onRollback={async (reason?: string) => {
+              setRampActionError("");
+              try {
+                await apiCall(
+                  `/ramp-schedule/${rampSchedule.id}/actions/rollback`,
+                  {
+                    method: "POST",
+                    body: JSON.stringify(reason ? { reason } : {}),
+                  },
+                );
+                await mutate();
+              } catch (e) {
+                setRampActionError(e instanceof Error ? e.message : String(e));
+              }
+            }}
+            onAdvance={async () => {
+              setRampActionError("");
+              try {
+                await apiCall(
+                  `/ramp-schedule/${rampSchedule.id}/actions/advance`,
+                  { method: "POST" },
+                );
+                await mutate();
+              } catch (e) {
+                setRampActionError(e instanceof Error ? e.message : String(e));
+              }
+            }}
+            onApproveStep={async () => {
+              setRampActionError("");
+              try {
+                await apiCall(
+                  `/ramp-schedule/${rampSchedule.id}/actions/approve-step`,
+                  { method: "POST" },
+                );
+                await mutate();
+              } catch (e) {
+                setRampActionError(e instanceof Error ? e.message : String(e));
+              }
+            }}
+          />
+        )}
+        {ruleCtas}
+      </>
+    );
     const contents = (
       <Box {...props} ref={ref} className={addRuleBelowAreaClass}>
         {showDeleteRuleModal && (
@@ -910,6 +977,7 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
           }
           header={(editButton) => (
             <Flex
+              ref={setHeaderElement}
               justify="between"
               align="start"
               gap="8"
@@ -987,357 +1055,289 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
                 {showRuleIds ? <RuleIdLine id={rule.id} /> : null}
               </Box>
 
+              {/* At most half the header, so the chart narrows to fit; on a
+                  wide card, action buttons get the room they need */}
               <Flex
-                align="center"
-                gap="3"
+                direction={stackControls ? "column" : "row"}
+                align={stackControls ? "stretch" : "center"}
+                gap={stackControls ? "2" : "3"}
                 flexShrink="0"
+                minWidth="0"
+                width={stackControls ? "50%" : undefined}
+                maxWidth={hasHeaderButtons ? undefined : "50%"}
                 className={ruleHeaderRowClass}
               >
-                {editButton}
-                <RuleHeaderControls>
-                  {rampSchedule &&
-                    safeRollout &&
-                    canControlRamp &&
-                    !rampControlsLocked &&
-                    isOnMonitoredStep(rampSchedule) && (
-                      <RampMonitoringCTAs
-                        rampSchedule={rampSchedule}
-                        onRollback={async (reason?: string) => {
-                          setRampActionError("");
-                          try {
-                            await apiCall(
-                              `/ramp-schedule/${rampSchedule.id}/actions/rollback`,
-                              {
-                                method: "POST",
-                                body: JSON.stringify(reason ? { reason } : {}),
-                              },
-                            );
-                            await mutate();
-                          } catch (e) {
-                            setRampActionError(
-                              e instanceof Error ? e.message : String(e),
-                            );
-                          }
-                        }}
-                        onAdvance={async () => {
-                          setRampActionError("");
-                          try {
-                            await apiCall(
-                              `/ramp-schedule/${rampSchedule.id}/actions/advance`,
-                              { method: "POST" },
-                            );
-                            await mutate();
-                          } catch (e) {
-                            setRampActionError(
-                              e instanceof Error ? e.message : String(e),
-                            );
-                          }
-                        }}
-                        onApproveStep={async () => {
-                          setRampActionError("");
-                          try {
-                            await apiCall(
-                              `/ramp-schedule/${rampSchedule.id}/actions/approve-step`,
-                              { method: "POST" },
-                            );
-                            await mutate();
-                          } catch (e) {
-                            setRampActionError(
-                              e instanceof Error ? e.message : String(e),
-                            );
-                          }
-                        }}
+                <Flex align="center" justify="end" gap="3" minWidth="0">
+                  {editButton}
+                  <RuleHeaderControls>
+                    <Flex align="center" gap="3" minWidth="0">
+                      <RuleEvaluations
+                        ruleId={rule.id}
+                        name={`rule ${position}`}
                       />
-                    )}
-                  {ruleCtas}
+                      {!stackControls && actionButtons}
+                    </Flex>
 
-                  {canEdit && lockedBySchedule && !rampSchedule ? (
-                    <LockedRowMenu className={ruleRowMenuClass} />
-                  ) : null}
-                  {/* Shown when rule-edit OR ramp runtime actions are available.
+                    {canEdit && lockedBySchedule && !rampSchedule ? (
+                      <LockedRowMenu className={ruleRowMenuClass} />
+                    ) : null}
+                    {/* Shown when rule-edit OR ramp runtime actions are available.
                 Under a scheduled-publish lock the rule-edit group is hidden but
                 ramp/schedule actions remain. */}
-                  {(canEdit || hasRampRuntimeItems) &&
-                    !rampControlsLocked &&
-                    (!locked || !!rampSchedule) && (
-                      <DropdownMenu
-                        trigger={
-                          <MoreMenuTrigger
-                            label="Rule actions"
-                            className={ruleRowMenuClass}
-                          />
-                        }
-                        open={dropdownOpen}
-                        onOpenChange={setDropdownOpen}
-                        menuPlacement="end"
-                        variant="soft"
-                      >
-                        {canEdit && !locked && (
-                          <DropdownMenuGroup>
-                            {canEditRule ? (
-                              <DropdownMenuItem
-                                onClick={() => {
-                                  editRule();
-                                  setDropdownOpen(false);
-                                }}
-                              >
-                                Edit rule
-                              </DropdownMenuItem>
-                            ) : null}
-                            {rule.type !== "experiment-ref" &&
-                              rule.type !== "contextual-bandit-ref" && (
-                                <DropdownMenuItem
-                                  onClick={() => {
-                                    setRuleModal({
-                                      environment,
-                                      i,
-                                      ruleId: rule.id,
-                                      mode: "duplicate",
-                                    });
-                                    setDropdownOpen(false);
-                                  }}
-                                >
-                                  Duplicate rule
-                                </DropdownMenuItem>
-                              )}
-                            {(rule.type === "force" ||
-                              rule.type === "rollout") &&
-                              !hasAnyEnvRampSchedule &&
-                              canUseRampSchedules && (
-                                <DropdownMenuItem
-                                  tooltip="Inserts a ramp-up rule above this one to gradually replace its value."
-                                  tooltipSide="left"
-                                  onClick={() => {
-                                    setRuleModal({
-                                      environment,
-                                      i,
-                                      ruleId: rule.id,
-                                      mode: "duplicate",
-                                      rampToNewValue: true,
-                                    });
-                                    setDropdownOpen(false);
-                                  }}
-                                >
-                                  Ramp to new value
-                                </DropdownMenuItem>
-                              )}
-                            <DropdownMenuItem
-                              onClick={
-                                !rule.enabled && getRampEnableDate(rampSchedule)
-                                  ? undefined
-                                  : toggleRuleEnabled
-                              }
-                              confirmation={(() => {
-                                const d = !rule.enabled
-                                  ? getRampEnableDate(rampSchedule)
-                                  : null;
-                                if (!d) return undefined;
-                                return {
-                                  confirmationTitle: "Enable rule now?",
-                                  getConfirmationContent: async () =>
-                                    `This rule is scheduled to go live on ${fmtScheduleDate(d)}. Enabling now bypasses the schedule and will set the rule live immediately.`,
-                                  cta: "Enable now",
-                                  ctaColor: "violet",
-                                  submit: toggleRuleEnabled,
-                                };
-                              })()}
-                            >
-                              {rule.enabled ? "Disable" : "Enable"}
-                            </DropdownMenuItem>
-                            <DropdownMoveSubMenu
-                              trigger="Move rule"
-                              onMoveToTop={onMoveToTop}
-                              onMoveUp={onMoveUp}
-                              onMoveDown={onMoveDown}
-                              onMoveToBottom={onMoveToBottom}
+                    {(canEdit || hasRampRuntimeItems) &&
+                      !rampControlsLocked &&
+                      (!locked || !!rampSchedule) && (
+                        <DropdownMenu
+                          trigger={
+                            <MoreMenuTrigger
+                              label="Rule actions"
+                              className={ruleRowMenuClass}
                             />
-                          </DropdownMenuGroup>
-                        )}
-                        {canControlRamp &&
-                          isSimpleSchedule &&
-                          !!rampSchedule.cutoffDate &&
-                          isRampScheduleServing(rampSchedule) && (
-                            <>
-                              {!locked && <DropdownMenuSeparator />}
-                              <DropdownMenuGroup label="Schedule">
+                          }
+                          open={dropdownOpen}
+                          onOpenChange={setDropdownOpen}
+                          menuPlacement="end"
+                          variant="soft"
+                        >
+                          {canEdit && !locked && (
+                            <DropdownMenuGroup>
+                              {canEditRule ? (
                                 <DropdownMenuItem
-                                  onClick={async () => {
-                                    await apiCall(
-                                      `/ramp-schedule/${rampSchedule.id}/actions/complete`,
-                                      { method: "POST" },
-                                    );
-                                    await mutate();
+                                  onClick={() => {
+                                    editRule();
                                     setDropdownOpen(false);
                                   }}
                                 >
-                                  <Flex align="center" gap="2">
-                                    <PiFastForward /> Complete schedule and
-                                    disable
-                                  </Flex>
+                                  Edit rule
                                 </DropdownMenuItem>
-                              </DropdownMenuGroup>
-                            </>
+                              ) : null}
+                              {rule.type !== "experiment-ref" &&
+                                rule.type !== "contextual-bandit-ref" && (
+                                  <DropdownMenuItem
+                                    onClick={() => {
+                                      setRuleModal({
+                                        environment,
+                                        i,
+                                        ruleId: rule.id,
+                                        mode: "duplicate",
+                                      });
+                                      setDropdownOpen(false);
+                                    }}
+                                  >
+                                    Duplicate rule
+                                  </DropdownMenuItem>
+                                )}
+                              {(rule.type === "force" ||
+                                rule.type === "rollout") &&
+                                !hasAnyEnvRampSchedule &&
+                                canUseRampSchedules && (
+                                  <DropdownMenuItem
+                                    tooltip="Inserts a ramp-up rule above this one to gradually replace its value."
+                                    tooltipSide="left"
+                                    onClick={() => {
+                                      setRuleModal({
+                                        environment,
+                                        i,
+                                        ruleId: rule.id,
+                                        mode: "duplicate",
+                                        rampToNewValue: true,
+                                      });
+                                      setDropdownOpen(false);
+                                    }}
+                                  >
+                                    Ramp to new value
+                                  </DropdownMenuItem>
+                                )}
+                              <DropdownMenuItem
+                                onClick={
+                                  !rule.enabled &&
+                                  getRampEnableDate(rampSchedule)
+                                    ? undefined
+                                    : toggleRuleEnabled
+                                }
+                                confirmation={(() => {
+                                  const d = !rule.enabled
+                                    ? getRampEnableDate(rampSchedule)
+                                    : null;
+                                  if (!d) return undefined;
+                                  return {
+                                    confirmationTitle: "Enable rule now?",
+                                    getConfirmationContent: async () =>
+                                      `This rule is scheduled to go live on ${fmtScheduleDate(d)}. Enabling now bypasses the schedule and will set the rule live immediately.`,
+                                    cta: "Enable now",
+                                    ctaColor: "violet",
+                                    submit: toggleRuleEnabled,
+                                  };
+                                })()}
+                              >
+                                {rule.enabled ? "Disable" : "Enable"}
+                              </DropdownMenuItem>
+                              <DropdownMoveSubMenu
+                                trigger="Move rule"
+                                onMoveToTop={onMoveToTop}
+                                onMoveUp={onMoveUp}
+                                onMoveDown={onMoveDown}
+                                onMoveToBottom={onMoveToBottom}
+                              />
+                            </DropdownMenuGroup>
                           )}
-                        {canEdit &&
-                          !locked &&
-                          rampSchedule &&
-                          isSimpleSchedule &&
-                          !!rampSchedule.cutoffDate &&
-                          ["completed", "rolled-back"].includes(
-                            rampSchedule.status,
-                          ) && (
-                            <>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuGroup label="Schedule">
-                                <DropdownMenuItem
-                                  onClick={async () => {
-                                    const res = await apiCall<{
-                                      version: number;
-                                    }>(
-                                      `/feature/${feature.id}/${version}/rule`,
-                                      {
-                                        method: "PUT",
-                                        body: JSON.stringify({
-                                          ruleId: rule.id,
-                                          rule,
-                                          rampSchedule: {
-                                            mode: "detach",
-                                            rampScheduleId: rampSchedule.id,
-                                            deleteScheduleWhenEmpty: true,
-                                          },
-                                        }),
-                                      },
-                                    );
-                                    if (res.version) setVersion(res.version);
-                                    await mutate();
-                                    setDropdownOpen(false);
-                                  }}
-                                >
-                                  <Flex align="center" gap="2">
-                                    <PiTrash /> Remove schedule
-                                  </Flex>
-                                </DropdownMenuItem>
-                              </DropdownMenuGroup>
-                            </>
-                          )}
-                        {rampSchedule &&
-                          !isSimpleSchedule &&
-                          !isSyntheticRamp && (
-                            <>
-                              {!locked && <DropdownMenuSeparator />}
-                              <DropdownMenuGroup label="Ramp-up schedule">
-                                {hasPendingDetach ? (
-                                  // Canceling a pending removal edits the draft, so it's
-                                  // gated by the edit-lock; runtime actions below are not.
-                                  canEdit &&
-                                  !locked && (
-                                    <DropdownMenuItem
-                                      onClick={async () => {
-                                        const res = await apiCall<{
-                                          version: number;
-                                        }>(
-                                          `/feature/${feature.id}/${version}/rule`,
-                                          {
-                                            method: "PUT",
-                                            body: JSON.stringify({
-                                              ruleId: rule.id,
-                                              rule,
-                                              rampSchedule: { mode: "clear" },
-                                            }),
-                                          },
-                                        );
-                                        if (res.version)
-                                          setVersion(res.version);
-                                        await mutate();
-                                        setDropdownOpen(false);
-                                      }}
-                                    >
-                                      Cancel removal of schedule
-                                    </DropdownMenuItem>
-                                  )
-                                ) : !canControlRamp ? null : (
-                                  <>
-                                    {/* pending: blocked Start */}
-                                    {rampSchedule.status === "pending" && (
-                                      <DropdownMenuItem
-                                        disabled
-                                        tooltip={`Cannot start while ramp is pending.${
-                                          rampSchedule.targets.find(
-                                            (t) =>
-                                              !!t.activatingRevisionVersion,
-                                          )?.activatingRevisionVersion
-                                            ? ` Publish Revision ${rampSchedule.targets.find((t) => !!t.activatingRevisionVersion)?.activatingRevisionVersion} first.`
-                                            : ""
-                                        }`}
-                                        tooltipSide="left"
-                                      >
-                                        <Flex align="center" gap="2">
-                                          <PiPlayFill /> Start now
-                                        </Flex>
-                                      </DropdownMenuItem>
-                                    )}
-                                    {/* ready: Start now */}
-                                    {rampSchedule.status === "ready" &&
-                                      (rampSchedule.targets.length === 0 ? (
-                                        <DropdownMenuItem
-                                          disabled
-                                          tooltip="No implementations linked"
-                                          tooltipSide="left"
-                                        >
-                                          <Flex align="center" gap="2">
-                                            <PiPlayFill /> Start now
-                                          </Flex>
-                                        </DropdownMenuItem>
-                                      ) : (
-                                        <DropdownMenuItem
-                                          onClick={async () => {
-                                            await apiCall(
-                                              `/ramp-schedule/${rampSchedule.id}/actions/start`,
-                                              { method: "POST" },
-                                            );
-                                            await mutate();
-                                            setDropdownOpen(false);
-                                          }}
-                                        >
-                                          <Flex align="center" gap="2">
-                                            <PiPlayFill /> Start now
-                                          </Flex>
-                                        </DropdownMenuItem>
-                                      ))}
-                                    {/* Pause */}
-                                    {rampSchedule.status === "running" && (
+                          {canControlRamp &&
+                            isSimpleSchedule &&
+                            !!rampSchedule.cutoffDate &&
+                            isRampScheduleServing(rampSchedule) && (
+                              <>
+                                {!locked && <DropdownMenuSeparator />}
+                                <DropdownMenuGroup label="Schedule">
+                                  <DropdownMenuItem
+                                    onClick={async () => {
+                                      await apiCall(
+                                        `/ramp-schedule/${rampSchedule.id}/actions/complete`,
+                                        { method: "POST" },
+                                      );
+                                      await mutate();
+                                      setDropdownOpen(false);
+                                    }}
+                                  >
+                                    <Flex align="center" gap="2">
+                                      <PiFastForward /> Complete schedule and
+                                      disable
+                                    </Flex>
+                                  </DropdownMenuItem>
+                                </DropdownMenuGroup>
+                              </>
+                            )}
+                          {canEdit &&
+                            !locked &&
+                            rampSchedule &&
+                            isSimpleSchedule &&
+                            !!rampSchedule.cutoffDate &&
+                            ["completed", "rolled-back"].includes(
+                              rampSchedule.status,
+                            ) && (
+                              <>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuGroup label="Schedule">
+                                  <DropdownMenuItem
+                                    onClick={async () => {
+                                      const res = await apiCall<{
+                                        version: number;
+                                      }>(
+                                        `/feature/${feature.id}/${version}/rule`,
+                                        {
+                                          method: "PUT",
+                                          body: JSON.stringify({
+                                            ruleId: rule.id,
+                                            rule,
+                                            rampSchedule: {
+                                              mode: "detach",
+                                              rampScheduleId: rampSchedule.id,
+                                              deleteScheduleWhenEmpty: true,
+                                            },
+                                          }),
+                                        },
+                                      );
+                                      if (res.version) setVersion(res.version);
+                                      await mutate();
+                                      setDropdownOpen(false);
+                                    }}
+                                  >
+                                    <Flex align="center" gap="2">
+                                      <PiTrash /> Remove schedule
+                                    </Flex>
+                                  </DropdownMenuItem>
+                                </DropdownMenuGroup>
+                              </>
+                            )}
+                          {rampSchedule &&
+                            !isSimpleSchedule &&
+                            !isSyntheticRamp && (
+                              <>
+                                {!locked && <DropdownMenuSeparator />}
+                                <DropdownMenuGroup label="Ramp-up schedule">
+                                  {hasPendingDetach ? (
+                                    // Canceling a pending removal edits the draft, so it's
+                                    // gated by the edit-lock; runtime actions below are not.
+                                    canEdit &&
+                                    !locked && (
                                       <DropdownMenuItem
                                         onClick={async () => {
-                                          await apiCall(
-                                            `/ramp-schedule/${rampSchedule.id}/actions/pause`,
-                                            { method: "POST" },
+                                          const res = await apiCall<{
+                                            version: number;
+                                          }>(
+                                            `/feature/${feature.id}/${version}/rule`,
+                                            {
+                                              method: "PUT",
+                                              body: JSON.stringify({
+                                                ruleId: rule.id,
+                                                rule,
+                                                rampSchedule: { mode: "clear" },
+                                              }),
+                                            },
                                           );
+                                          if (res.version)
+                                            setVersion(res.version);
                                           await mutate();
                                           setDropdownOpen(false);
                                         }}
                                       >
-                                        <Flex align="center" gap="2">
-                                          <PiPauseFill /> Pause
-                                        </Flex>
+                                        Cancel removal of schedule
                                       </DropdownMenuItem>
-                                    )}
-                                    {/* Resume */}
-                                    {rampSchedule.status === "paused" &&
-                                      (rampSchedule.targets.length === 0 ? (
+                                    )
+                                  ) : !canControlRamp ? null : (
+                                    <>
+                                      {/* pending: blocked Start */}
+                                      {rampSchedule.status === "pending" && (
                                         <DropdownMenuItem
                                           disabled
-                                          tooltip="No implementations linked"
+                                          tooltip={`Cannot start while ramp is pending.${
+                                            rampSchedule.targets.find(
+                                              (t) =>
+                                                !!t.activatingRevisionVersion,
+                                            )?.activatingRevisionVersion
+                                              ? ` Publish Revision ${rampSchedule.targets.find((t) => !!t.activatingRevisionVersion)?.activatingRevisionVersion} first.`
+                                              : ""
+                                          }`}
                                           tooltipSide="left"
                                         >
                                           <Flex align="center" gap="2">
-                                            <PiPlayFill /> Resume
+                                            <PiPlayFill /> Start now
                                           </Flex>
                                         </DropdownMenuItem>
-                                      ) : (
+                                      )}
+                                      {/* ready: Start now */}
+                                      {rampSchedule.status === "ready" &&
+                                        (rampSchedule.targets.length === 0 ? (
+                                          <DropdownMenuItem
+                                            disabled
+                                            tooltip="No implementations linked"
+                                            tooltipSide="left"
+                                          >
+                                            <Flex align="center" gap="2">
+                                              <PiPlayFill /> Start now
+                                            </Flex>
+                                          </DropdownMenuItem>
+                                        ) : (
+                                          <DropdownMenuItem
+                                            onClick={async () => {
+                                              await apiCall(
+                                                `/ramp-schedule/${rampSchedule.id}/actions/start`,
+                                                { method: "POST" },
+                                              );
+                                              await mutate();
+                                              setDropdownOpen(false);
+                                            }}
+                                          >
+                                            <Flex align="center" gap="2">
+                                              <PiPlayFill /> Start now
+                                            </Flex>
+                                          </DropdownMenuItem>
+                                        ))}
+                                      {/* Pause */}
+                                      {rampSchedule.status === "running" && (
                                         <DropdownMenuItem
                                           onClick={async () => {
                                             await apiCall(
-                                              `/ramp-schedule/${rampSchedule.id}/actions/resume`,
+                                              `/ramp-schedule/${rampSchedule.id}/actions/pause`,
                                               { method: "POST" },
                                             );
                                             await mutate();
@@ -1345,45 +1345,123 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
                                           }}
                                         >
                                           <Flex align="center" gap="2">
-                                            <PiPlayFill /> Resume
+                                            <PiPauseFill /> Pause
                                           </Flex>
                                         </DropdownMenuItem>
-                                      ))}
-                                    {/* Roll back / Jump ahead / Complete — active ramps */}
-                                    {isRampScheduleServing(rampSchedule) && (
-                                      <>
-                                        {rampSchedule.currentStepIndex >= 0 &&
-                                          (() => {
-                                            const backSteps = rampSchedule.steps
-                                              .map((_, idx) => idx)
-                                              .filter(
-                                                (idx) =>
-                                                  idx <
-                                                  rampSchedule.currentStepIndex,
+                                      )}
+                                      {/* Resume */}
+                                      {rampSchedule.status === "paused" &&
+                                        (rampSchedule.targets.length === 0 ? (
+                                          <DropdownMenuItem
+                                            disabled
+                                            tooltip="No implementations linked"
+                                            tooltipSide="left"
+                                          >
+                                            <Flex align="center" gap="2">
+                                              <PiPlayFill /> Resume
+                                            </Flex>
+                                          </DropdownMenuItem>
+                                        ) : (
+                                          <DropdownMenuItem
+                                            onClick={async () => {
+                                              await apiCall(
+                                                `/ramp-schedule/${rampSchedule.id}/actions/resume`,
+                                                { method: "POST" },
                                               );
-                                            return (
-                                              <DropdownSubMenu
-                                                trigger={
-                                                  <Flex align="center" gap="2">
-                                                    <PiArrowUUpLeft /> Roll back
-                                                    to
-                                                  </Flex>
-                                                }
-                                              >
-                                                <DropdownMenuItem
-                                                  onClick={async () => {
-                                                    await rollbackToStart();
-                                                    setDropdownOpen(false);
-                                                  }}
+                                              await mutate();
+                                              setDropdownOpen(false);
+                                            }}
+                                          >
+                                            <Flex align="center" gap="2">
+                                              <PiPlayFill /> Resume
+                                            </Flex>
+                                          </DropdownMenuItem>
+                                        ))}
+                                      {/* Roll back / Jump ahead / Complete — active ramps */}
+                                      {isRampScheduleServing(rampSchedule) && (
+                                        <>
+                                          {rampSchedule.currentStepIndex >= 0 &&
+                                            (() => {
+                                              const backSteps =
+                                                rampSchedule.steps
+                                                  .map((_, idx) => idx)
+                                                  .filter(
+                                                    (idx) =>
+                                                      idx <
+                                                      rampSchedule.currentStepIndex,
+                                                  );
+                                              return (
+                                                <DropdownSubMenu
+                                                  trigger={
+                                                    <Flex
+                                                      align="center"
+                                                      gap="2"
+                                                    >
+                                                      <PiArrowUUpLeft /> Roll
+                                                      back to
+                                                    </Flex>
+                                                  }
                                                 >
-                                                  <Flex align="center" gap="2">
-                                                    <PiRewind /> Start
-                                                  </Flex>
-                                                </DropdownMenuItem>
-                                                {backSteps.length > 0 && (
-                                                  <DropdownMenuSeparator />
-                                                )}
-                                                {backSteps.map((stepIdx) => (
+                                                  <DropdownMenuItem
+                                                    onClick={async () => {
+                                                      await rollbackToStart();
+                                                      setDropdownOpen(false);
+                                                    }}
+                                                  >
+                                                    <Flex
+                                                      align="center"
+                                                      gap="2"
+                                                    >
+                                                      <PiRewind /> Start
+                                                    </Flex>
+                                                  </DropdownMenuItem>
+                                                  {backSteps.length > 0 && (
+                                                    <DropdownMenuSeparator />
+                                                  )}
+                                                  {backSteps.map((stepIdx) => (
+                                                    <DropdownMenuItem
+                                                      key={stepIdx}
+                                                      onClick={async () => {
+                                                        await apiCall(
+                                                          `/ramp-schedule/${rampSchedule.id}/actions/jump`,
+                                                          {
+                                                            method: "POST",
+                                                            body: JSON.stringify(
+                                                              {
+                                                                targetStepIndex:
+                                                                  stepIdx,
+                                                              },
+                                                            ),
+                                                          },
+                                                        );
+                                                        await mutate();
+                                                        setDropdownOpen(false);
+                                                      }}
+                                                    >
+                                                      Step {stepIdx + 1}
+                                                    </DropdownMenuItem>
+                                                  ))}
+                                                </DropdownSubMenu>
+                                              );
+                                            })()}
+                                          {rampSchedule.currentStepIndex <
+                                            rampSchedule.steps.length - 1 && (
+                                            <DropdownSubMenu
+                                              trigger={
+                                                <Flex align="center" gap="2">
+                                                  <PiArrowUUpRight /> Jump ahead
+                                                  to
+                                                </Flex>
+                                              }
+                                            >
+                                              {rampSchedule.steps
+                                                .map((_, idx) => idx)
+                                                .filter(
+                                                  (idx) =>
+                                                    idx >
+                                                    rampSchedule.currentStepIndex,
+                                                )
+                                                .map((stepIdx) => (
                                                   <DropdownMenuItem
                                                     key={stepIdx}
                                                     onClick={async () => {
@@ -1404,192 +1482,165 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
                                                     Step {stepIdx + 1}
                                                   </DropdownMenuItem>
                                                 ))}
-                                              </DropdownSubMenu>
+                                            </DropdownSubMenu>
+                                          )}
+                                          {(() => {
+                                            const hasCutoff =
+                                              !!rampSchedule.cutoffDate;
+                                            const allStepsDone =
+                                              rampSchedule.currentStepIndex >=
+                                              rampSchedule.steps.length;
+                                            return (
+                                              <>
+                                                {!allStepsDone && (
+                                                  <DropdownMenuItem
+                                                    onClick={async () => {
+                                                      await apiCall(
+                                                        `/ramp-schedule/${rampSchedule.id}/actions/complete`,
+                                                        { method: "POST" },
+                                                      );
+                                                      await mutate();
+                                                      setDropdownOpen(false);
+                                                    }}
+                                                  >
+                                                    <Flex
+                                                      align="center"
+                                                      gap="2"
+                                                    >
+                                                      <PiFastForward /> Complete
+                                                      ramp
+                                                    </Flex>
+                                                  </DropdownMenuItem>
+                                                )}
+                                                {hasCutoff && (
+                                                  <DropdownMenuItem
+                                                    onClick={async () => {
+                                                      await apiCall(
+                                                        `/ramp-schedule/${rampSchedule.id}/actions/complete`,
+                                                        {
+                                                          method: "POST",
+                                                          body: JSON.stringify({
+                                                            disableRule: true,
+                                                          }),
+                                                        },
+                                                      );
+                                                      await mutate();
+                                                      setDropdownOpen(false);
+                                                    }}
+                                                  >
+                                                    <Flex
+                                                      align="center"
+                                                      gap="2"
+                                                    >
+                                                      <PiFastForward /> Complete
+                                                      ramp and disable rule
+                                                    </Flex>
+                                                  </DropdownMenuItem>
+                                                )}
+                                              </>
                                             );
                                           })()}
-                                        {rampSchedule.currentStepIndex <
-                                          rampSchedule.steps.length - 1 && (
-                                          <DropdownSubMenu
-                                            trigger={
+                                        </>
+                                      )}
+                                      {/* Restart / Remove — terminal states */}
+                                      {rampIsTerminal && (
+                                        <>
+                                          {rampSchedule.cutoffDate &&
+                                          new Date(rampSchedule.cutoffDate) <=
+                                            new Date() ? (
+                                            <DropdownMenuItem
+                                              disabled
+                                              tooltip="The scheduled end date has already passed. Edit the schedule to remove or update the end date before restarting."
+                                              tooltipSide="left"
+                                            >
                                               <Flex align="center" gap="2">
-                                                <PiArrowUUpRight /> Jump ahead
-                                                to
+                                                <PiRewind /> Restart ramp
                                               </Flex>
-                                            }
-                                          >
-                                            {rampSchedule.steps
-                                              .map((_, idx) => idx)
-                                              .filter(
-                                                (idx) =>
-                                                  idx >
-                                                  rampSchedule.currentStepIndex,
-                                              )
-                                              .map((stepIdx) => (
-                                                <DropdownMenuItem
-                                                  key={stepIdx}
-                                                  onClick={async () => {
-                                                    await apiCall(
-                                                      `/ramp-schedule/${rampSchedule.id}/actions/jump`,
-                                                      {
-                                                        method: "POST",
-                                                        body: JSON.stringify({
-                                                          targetStepIndex:
-                                                            stepIdx,
-                                                        }),
+                                            </DropdownMenuItem>
+                                          ) : (
+                                            <DropdownMenuItem
+                                              onClick={async () => {
+                                                await apiCall(
+                                                  `/ramp-schedule/${rampSchedule.id}/actions/restart`,
+                                                  { method: "POST" },
+                                                );
+                                                await mutate();
+                                                setDropdownOpen(false);
+                                              }}
+                                            >
+                                              <Flex align="center" gap="2">
+                                                <PiRewind /> Restart ramp
+                                              </Flex>
+                                            </DropdownMenuItem>
+                                          )}
+                                          {!locked && (
+                                            <DropdownMenuItem
+                                              onClick={async () => {
+                                                const res = await apiCall<{
+                                                  version: number;
+                                                }>(
+                                                  `/feature/${feature.id}/${version}/rule`,
+                                                  {
+                                                    method: "PUT",
+                                                    body: JSON.stringify({
+                                                      ruleId: rule.id,
+                                                      rule,
+                                                      rampSchedule: {
+                                                        mode: "detach",
+                                                        rampScheduleId:
+                                                          rampSchedule.id,
+                                                        deleteScheduleWhenEmpty: true,
                                                       },
-                                                    );
-                                                    await mutate();
-                                                    setDropdownOpen(false);
-                                                  }}
-                                                >
-                                                  Step {stepIdx + 1}
-                                                </DropdownMenuItem>
-                                              ))}
-                                          </DropdownSubMenu>
-                                        )}
-                                        {(() => {
-                                          const hasCutoff =
-                                            !!rampSchedule.cutoffDate;
-                                          const allStepsDone =
-                                            rampSchedule.currentStepIndex >=
-                                            rampSchedule.steps.length;
-                                          return (
-                                            <>
-                                              {!allStepsDone && (
-                                                <DropdownMenuItem
-                                                  onClick={async () => {
-                                                    await apiCall(
-                                                      `/ramp-schedule/${rampSchedule.id}/actions/complete`,
-                                                      { method: "POST" },
-                                                    );
-                                                    await mutate();
-                                                    setDropdownOpen(false);
-                                                  }}
-                                                >
-                                                  <Flex align="center" gap="2">
-                                                    <PiFastForward /> Complete
-                                                    ramp
-                                                  </Flex>
-                                                </DropdownMenuItem>
-                                              )}
-                                              {hasCutoff && (
-                                                <DropdownMenuItem
-                                                  onClick={async () => {
-                                                    await apiCall(
-                                                      `/ramp-schedule/${rampSchedule.id}/actions/complete`,
-                                                      {
-                                                        method: "POST",
-                                                        body: JSON.stringify({
-                                                          disableRule: true,
-                                                        }),
-                                                      },
-                                                    );
-                                                    await mutate();
-                                                    setDropdownOpen(false);
-                                                  }}
-                                                >
-                                                  <Flex align="center" gap="2">
-                                                    <PiFastForward /> Complete
-                                                    ramp and disable rule
-                                                  </Flex>
-                                                </DropdownMenuItem>
-                                              )}
-                                            </>
-                                          );
-                                        })()}
-                                      </>
-                                    )}
-                                    {/* Restart / Remove — terminal states */}
-                                    {rampIsTerminal && (
-                                      <>
-                                        {rampSchedule.cutoffDate &&
-                                        new Date(rampSchedule.cutoffDate) <=
-                                          new Date() ? (
-                                          <DropdownMenuItem
-                                            disabled
-                                            tooltip="The scheduled end date has already passed. Edit the schedule to remove or update the end date before restarting."
-                                            tooltipSide="left"
-                                          >
-                                            <Flex align="center" gap="2">
-                                              <PiRewind /> Restart ramp
-                                            </Flex>
-                                          </DropdownMenuItem>
-                                        ) : (
-                                          <DropdownMenuItem
-                                            onClick={async () => {
-                                              await apiCall(
-                                                `/ramp-schedule/${rampSchedule.id}/actions/restart`,
-                                                { method: "POST" },
-                                              );
-                                              await mutate();
-                                              setDropdownOpen(false);
-                                            }}
-                                          >
-                                            <Flex align="center" gap="2">
-                                              <PiRewind /> Restart ramp
-                                            </Flex>
-                                          </DropdownMenuItem>
-                                        )}
-                                        {!locked && (
-                                          <DropdownMenuItem
-                                            onClick={async () => {
-                                              const res = await apiCall<{
-                                                version: number;
-                                              }>(
-                                                `/feature/${feature.id}/${version}/rule`,
-                                                {
-                                                  method: "PUT",
-                                                  body: JSON.stringify({
-                                                    ruleId: rule.id,
-                                                    rule,
-                                                    rampSchedule: {
-                                                      mode: "detach",
-                                                      rampScheduleId:
-                                                        rampSchedule.id,
-                                                      deleteScheduleWhenEmpty: true,
-                                                    },
-                                                  }),
-                                                },
-                                              );
-                                              if (res.version)
-                                                setVersion(res.version);
-                                              await mutate();
-                                              setDropdownOpen(false);
-                                            }}
-                                          >
-                                            <Flex align="center" gap="2">
-                                              <PiTrash /> Remove schedule
-                                            </Flex>
-                                          </DropdownMenuItem>
-                                        )}
-                                      </>
-                                    )}
-                                  </>
-                                )}
-                              </DropdownMenuGroup>
-                            </>
+                                                    }),
+                                                  },
+                                                );
+                                                if (res.version)
+                                                  setVersion(res.version);
+                                                await mutate();
+                                                setDropdownOpen(false);
+                                              }}
+                                            >
+                                              <Flex align="center" gap="2">
+                                                <PiTrash /> Remove schedule
+                                              </Flex>
+                                            </DropdownMenuItem>
+                                          )}
+                                        </>
+                                      )}
+                                    </>
+                                  )}
+                                </DropdownMenuGroup>
+                              </>
+                            )}
+                          {canEdit && !locked && (
+                            <DropdownMenuGroup>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                color="red"
+                                onClick={() => {
+                                  setDeleteMode(
+                                    defaultDraft !== null ? "existing" : "new",
+                                  );
+                                  setDeleteSelectedDraft(defaultDraft);
+                                  setShowDeleteRuleModal(true);
+                                  setDropdownOpen(false);
+                                }}
+                              >
+                                Delete rule
+                              </DropdownMenuItem>
+                            </DropdownMenuGroup>
                           )}
-                        {canEdit && !locked && (
-                          <DropdownMenuGroup>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                              color="red"
-                              onClick={() => {
-                                setDeleteMode(
-                                  defaultDraft !== null ? "existing" : "new",
-                                );
-                                setDeleteSelectedDraft(defaultDraft);
-                                setShowDeleteRuleModal(true);
-                                setDropdownOpen(false);
-                              }}
-                            >
-                              Delete rule
-                            </DropdownMenuItem>
-                          </DropdownMenuGroup>
-                        )}
-                      </DropdownMenu>
-                    )}
-                </RuleHeaderControls>
+                        </DropdownMenu>
+                      )}
+                  </RuleHeaderControls>
+                </Flex>
+                {stackControls && (
+                  <RuleHeaderControls>
+                    <Flex direction="column" gap="2" flexGrow="1">
+                      {actionButtons}
+                    </Flex>
+                  </RuleHeaderControls>
+                )}
               </Flex>
             </Flex>
           )}

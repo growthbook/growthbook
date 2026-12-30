@@ -4305,6 +4305,14 @@ input:disabled {
   animation-timing-function: ease-in-out;
 }
 
+// The Evaluations graph shrinks into its small chart slowly enough to follow.
+::view-transition-group(evaluations-graph),
+::view-transition-old(evaluations-graph),
+::view-transition-new(evaluations-graph) {
+  animation-duration: 300ms;
+  animation-timing-function: ease-in-out;
+}
+
 // A drag handle (dnd-kit's sortable attributes) keeps the touch for its drag;
 // otherwise a phone scrolls the page instead and cancels the drag.
 [aria-roledescription="sortable"] {

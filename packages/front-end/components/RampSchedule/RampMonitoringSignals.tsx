@@ -16,6 +16,7 @@ import {
 import { getSRMHealthData, getMultipleExposureHealthData } from "shared/health";
 import { expandMetricGroups } from "shared/experiments";
 import { isRampScheduleServing, pValueFormatter } from "shared/util";
+import { Flex } from "@radix-ui/themes";
 import Badge from "@/ui/Badge";
 import Button, { Size as ButtonSize } from "@/ui/Button";
 import { useSafeRolloutSnapshot } from "@/components/SafeRollout/SnapshotProvider";
@@ -928,6 +929,7 @@ export function RampMonitoringCTAs({
   onAdvance,
   size = "sm",
   signalResult,
+  stacked = false,
 }: {
   rampSchedule: RampScheduleInterface;
   onRollback: (reason?: string) => void;
@@ -937,6 +939,8 @@ export function RampMonitoringCTAs({
   onAdvance?: () => void;
   size?: ButtonSize;
   signalResult?: SignalResult;
+  /** Puts paired buttons in a column of equal widths, for narrow headers. */
+  stacked?: boolean;
 }) {
   const computedResult = useRampMonitoringSignals(rampSchedule);
   const result = signalResult ?? computedResult;
@@ -1021,7 +1025,11 @@ export function RampMonitoringCTAs({
     !signals.includes("awaiting-data")
   ) {
     return (
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+      <Flex
+        direction={stacked ? "column" : "row"}
+        align={stacked ? "stretch" : "center"}
+        gap="2"
+      >
         <Button
           size={size}
           variant="solid"
@@ -1033,7 +1041,7 @@ export function RampMonitoringCTAs({
           Approve & continue
         </Button>
         {rollbackButton("outline")}
-      </div>
+      </Flex>
     );
   }
 
@@ -1048,12 +1056,16 @@ export function RampMonitoringCTAs({
     conservativeAction === "hold"
   ) {
     return (
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+      <Flex
+        direction={stacked ? "column" : "row"}
+        align={stacked ? "stretch" : "center"}
+        gap="2"
+      >
         <Button size={size} variant="solid" onClick={onAdvance}>
           Continue
         </Button>
         {rollbackButton("outline")}
-      </div>
+      </Flex>
     );
   }
   if (

@@ -132,6 +132,7 @@ export default function ValueDisplay({
   size = "md",
   extraActions,
   multiline = false,
+  highlightPaths,
   maxLines,
 }: {
   value: string;
@@ -169,6 +170,9 @@ export default function ValueDisplay({
   extraActions?: ReactNode;
   // Every object and array on its own lines, however short.
   multiline?: boolean;
+  // JSON paths to tint, when the caller already knows what changed (such as
+  // a value against the default value).
+  highlightPaths?: string[][];
   // Cut off with an ellipsis after this many lines, instead of scrolling.
   maxLines?: number;
 }) {
@@ -197,7 +201,8 @@ export default function ValueDisplay({
   );
   const differingPaths = useValueDiff(isFullscreen ? null : shown);
   // Marked or tinted keys each keep their own lines.
-  const keysOnOwnLines = !!sparseMerge || !!differingPaths?.length;
+  const keysOnOwnLines =
+    !!sparseMerge || !!differingPaths?.length || !!highlightPaths?.length;
   const formatted = useMemo(() => {
     if (type === "boolean") return value;
     if (type === "number") return value || "null";
@@ -234,8 +239,9 @@ export default function ValueDisplay({
       getJsonPathsLines(formatted, [
         ...(sparseMerge?.patchPaths ?? []),
         ...(differingPaths ?? []),
+        ...(highlightPaths ?? []),
       ]),
-    [sparseMerge, differingPaths, formatted],
+    [sparseMerge, differingPaths, highlightPaths, formatted],
   );
 
   // The first emphasized line can sit far down a tall object that's clipped by

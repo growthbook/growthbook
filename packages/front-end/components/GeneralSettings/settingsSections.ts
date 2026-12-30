@@ -192,6 +192,7 @@ const SECTION_FIELDS: Record<string, string[]> = {
     "codeRefsPlatformUrl",
     "secureAttributeSalt",
     "killswitchConfirmation",
+    "enableFeatureDiagnostics",
   ],
   approvals: [
     "requireReviews",

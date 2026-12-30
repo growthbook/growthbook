@@ -62,6 +62,7 @@ $index-width: 20px;
 
 .controls {
   align-self: stretch;
+  min-width: 0;
   cursor: default;
   margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2))
     calc(-1 * var(--space-2)) calc(-1 * var(--space-3));

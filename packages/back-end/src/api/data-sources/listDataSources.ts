@@ -8,6 +8,7 @@ import {
   applyPagination,
   createApiRequestHandler,
 } from "back-end/src/util/handler";
+import { getForwarderEnvironmentsByDataSource } from "back-end/src/services/datasourceChanges";
 
 export const listDataSources = createApiRequestHandler(
   listDataSourcesValidator,
@@ -24,9 +25,15 @@ export const listDataSources = createApiRequestHandler(
     req.query,
   );
 
+  const forwarderEnvironments = await getForwarderEnvironmentsByDataSource(
+    req.context,
+  );
   return {
     dataSources: filtered.map((dataSource) =>
-      toDataSourceApiInterface(dataSource),
+      toDataSourceApiInterface(
+        dataSource,
+        forwarderEnvironments.get(dataSource.id),
+      ),
     ),
     ...returnFields,
   };

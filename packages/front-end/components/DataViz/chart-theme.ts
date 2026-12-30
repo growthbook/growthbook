@@ -48,37 +48,67 @@ export const COMPARISON_SERIES_COLORS = [
 const hexCache = new Map<string, string>();
 
 /**
- * Normalize any CSS color — including a `var(--…)` reference — to `#rrggbb`.
+ * Normalize any CSS color — including one that uses `var(--…)`, such as a
+ * `color-mix()` — to `#rrggbb`, or to `rgba()` when it's translucent.
  *
  * ECharts renders to canvas, so it can't resolve CSS variables, and the Radix
  * scales resolve to `color(display-p3 …)` on wide-gamut displays, which
  * zrender fails to parse (blanking bars on hover/legend emphasis). Painting
  * onto a 1×1 sRGB canvas and reading the pixel back converts anything the
- * browser understands into the hex form zrender handles.
+ * browser understands into a form zrender handles.
  */
 export function cssColorToHex(color: string): string {
   if (typeof document === "undefined") return color;
-  const cssVar = color.match(/^var\((--[\w-]+)\)$/)?.[1];
   // Read from the Radix root: it remaps scales like --gray-* (to mauve), and
   // <html> doesn't see that.
-  const resolved = cssVar
-    ? getComputedStyle(
-        document.querySelector(".radix-themes") ?? document.documentElement,
-      )
-        .getPropertyValue(cssVar)
-        .trim()
-    : color;
+  const root =
+    document.querySelector(".radix-themes") ?? document.documentElement;
+  // Substituted in place rather than read off a probe element, which would
+  // force a style recalculation of the whole page for every color.
+  const rootStyle = getComputedStyle(root);
+  const resolved = color.replace(/var\((--[\w-]+)\)/g, (...match: string[]) =>
+    rootStyle.getPropertyValue(match[1]).trim(),
+  );
   const cached = hexCache.get(resolved);
   if (cached !== undefined) return cached;
   const ctx = document.createElement("canvas").getContext("2d");
   if (!resolved || !ctx) return color;
   ctx.fillStyle = resolved;
   ctx.fillRect(0, 0, 1, 1);
-  const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
-  const hex = `#${[r, g, b].map((n) => n.toString(16).padStart(2, "0")).join("")}`;
+  const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+  const hex =
+    a < 255
+      ? `rgba(${r}, ${g}, ${b}, ${+(a / 255).toFixed(2)})`
+      : `#${[r, g, b].map((n) => n.toString(16).padStart(2, "0")).join("")}`;
   hexCache.set(resolved, hex);
   return hex;
 }
+
+// About 20% gray mixed in, so the series read calmer than the raw scale.
+const mute = (color: string) =>
+  `color-mix(in oklch, ${color} 80%, var(--gray-9))`;
+
+/**
+ * Feature usage charts' colors, from the feature page redesign: muted Radix
+ * colors for values, blue for true, gray for false and the default value, and
+ * translucent violet for Other. CSS colors, so resolve them with
+ * cssColorToHex for ECharts.
+ */
+export const FEATURE_USAGE_COLORS = {
+  categorical: [
+    "var(--blue-7)",
+    "var(--green-9)",
+    "var(--amber-9)",
+    "var(--violet-9)",
+    "var(--crimson-9)",
+    "var(--cyan-9)",
+    "var(--lime-10)",
+    "var(--orange-9)",
+  ].map(mute),
+  true: mute("rgb(32, 164, 240)"),
+  false: "rgb(170, 170, 170)",
+  other: "var(--violet-a8)",
+};
 
 export function getChartThemeColors(theme: "light" | "dark") {
   return {

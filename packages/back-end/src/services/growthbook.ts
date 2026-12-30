@@ -449,6 +449,20 @@ export function getBackendFeatureValue<K extends string & keyof AppFeatures>(
   }) as AppFeatures[K];
 }
 
+/**
+ * Whether one of our GrowthBook feature flags is on for a cloud org. Self-hosted doesn't check the
+ * flag, since air-gapped installs can't reach our CDN, so it's always on there.
+ */
+export function isCloudFeatureFlagOn(
+  key: {
+    [K in keyof AppFeatures]: AppFeatures[K] extends boolean ? K : never;
+  }[keyof AppFeatures],
+  org: OrganizationInterface,
+): boolean {
+  if (!IS_CLOUD) return true;
+  return !!getBackendFeatureValue(key, false, getTrustedOrgAttributes(org));
+}
+
 // Server-derived attributes only — never request context, whose url would
 // enable query-string variation overrides. Names mirror the front-end.
 export function getTrustedOrgAttributes(

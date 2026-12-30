@@ -5,6 +5,7 @@ import Heading from "@/ui/Heading";
 
 export default function OverviewSection({
   title,
+  titleAddon,
   actions,
   edit = null,
   headingGap = "1",
@@ -12,6 +13,8 @@ export default function OverviewSection({
   children,
 }: {
   title: ReactNode;
+  /** Beside the title, outside its heading, such as a short summary. */
+  titleAddon?: ReactNode;
   actions?: ReactNode;
   // Opens its editor from anywhere in the section, in place of actions.
   edit?: QuickEdit | null;
@@ -29,9 +32,18 @@ export default function OverviewSection({
         minHeight="32px"
         mb={headingGap}
       >
-        <Heading as="h4" size="md" mb="0">
-          {title}
-        </Heading>
+        {titleAddon ? (
+          <Flex align="baseline" gap="3" minWidth="0">
+            <Heading as="h4" size="md" mb="0">
+              {title}
+            </Heading>
+            {titleAddon}
+          </Flex>
+        ) : (
+          <Heading as="h4" size="md" mb="0">
+            {title}
+          </Heading>
+        )}
         {headingActions}
       </Flex>
       {children}

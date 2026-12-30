@@ -472,10 +472,16 @@ export function buildColumnTypeMaps(
 export function detectColumnsFromQueryResult(
   result: Pick<TestQueryResult, "results" | "columns">,
 ): DetectedColumn[] {
-  const { jsonMap, datatypes } = buildColumnTypeMaps(result);
+  const { jsonMap, warehouseTypeMap, datatypes } = buildColumnTypeMaps(result);
 
   return [...datatypes].map(([column, datatype]) => {
     const jsonFields = jsonMap.get(column)?.fields;
-    return { column, datatype, ...(jsonFields ? { jsonFields } : {}) };
+    const warehouseType = warehouseTypeMap.get(column);
+    return {
+      column,
+      datatype,
+      ...(jsonFields ? { jsonFields } : {}),
+      ...(warehouseType && warehouseType !== datatype ? { warehouseType } : {}),
+    };
   });
 }

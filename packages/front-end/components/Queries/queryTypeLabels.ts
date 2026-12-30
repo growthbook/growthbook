@@ -59,6 +59,7 @@ const QUERY_TYPE_LABELS: Record<QueryType, string> = {
   userExposure: "User exposure lookup",
   featureEvalDiagnostics: "Feature Flag diagnostics",
   featureUsage: "Feature usage graph",
+  featureUsageGraph: "Feature Flag evaluations graph",
   columnTopValues: "Column top values",
   trackedEvents: "Tracked event discovery",
   sessionReplayList: "Session replay list",

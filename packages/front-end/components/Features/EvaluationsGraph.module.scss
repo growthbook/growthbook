@@ -1,0 +1,112 @@
+.ghostBar {
+  background: var(--gray-a4);
+  border-radius: 2px 2px 0 0;
+}
+
+.setupCard {
+  max-width: 460px;
+  text-align: center;
+  background: var(--color-panel-solid);
+  border-radius: var(--radius-3);
+  box-shadow: var(--shadow-3);
+}
+
+.swatch {
+  border-radius: 2px;
+}
+
+.legendItem {
+  all: unset;
+  cursor: default;
+  font-size: var(--font-size-2);
+  color: var(--color-text-mid);
+  border-radius: var(--radius-1);
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-8);
+    outline-offset: 2px;
+  }
+}
+
+.expands {
+  cursor: pointer;
+}
+
+// Narrows, down to a stub, when its header runs out of room
+.ruleChartGraph {
+  width: 124px;
+  min-width: 40px;
+  // ECharts sets its own cursor on the canvas; the button around it acts
+  pointer-events: none;
+}
+
+.ruleChart {
+  all: unset;
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 2px 6px;
+  border-radius: var(--radius-2);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--gray-a3);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-8);
+  }
+}
+
+.chartWithSideLegend {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: var(--space-5);
+  align-items: start;
+
+  // The chart sits level with the middle of a long legend
+  > :first-child {
+    align-self: center;
+  }
+}
+
+// 6 rows of 20px plus their gaps; longer lists scroll
+.legendScroll {
+  max-height: calc(6 * 20px + 5 * var(--space-1));
+}
+
+.legendColumn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+
+  // Long labels truncate instead of widening the column
+  > * {
+    max-width: 100%;
+  }
+}
+
+.groupedList {
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.optionsMenu {
+  width: 280px;
+}
+
+.fullWidthSelect {
+  width: 100%;
+}
+
+.fullWidthSegments > * {
+  width: 100%;
+}
+
+// The tooltip's trigger fills the segment, not just its icon
+.segmentIcon {
+  display: inline-flex;
+  padding: 6px 14px;
+  margin: -6px -14px;
+}
