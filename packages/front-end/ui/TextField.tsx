@@ -45,6 +45,8 @@ export type TextFieldProps = {
   append?: ReactNode;
   containerClassName?: string;
   inputClassName?: string;
+  /** Aligns the typed value, e.g. "end" for numbers in a column. */
+  align?: "start" | "end";
   type?: TextFieldType;
   /** Hides the browser's picker button on date and time inputs (Chromium and Safari). */
   hideNativePicker?: boolean;
@@ -76,6 +78,7 @@ export const TextField = forwardRef<
     append,
     containerClassName,
     inputClassName,
+    align = "start",
     multiline = false,
     className,
     id,
@@ -179,6 +182,7 @@ export const TextField = forwardRef<
           className={clsx(
             "gb-field-indicator-host",
             hideNativePicker && styles.hideNativePicker,
+            align === "end" && styles.alignEnd,
             className,
             inputClassName,
             statusClass,

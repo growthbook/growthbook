@@ -472,12 +472,22 @@ export function TableRowHeaderCell({
   );
 }
 
+type HighlightProps = {
+  /** Shades the cell, e.g. to mark one column of a comparison. */
+  highlighted?: boolean;
+};
+
 export function TableColumnHeader({
   children,
+  highlighted = false,
+  className,
   ...props
-}: React.ComponentProps<typeof RadixTable.ColumnHeaderCell>) {
+}: React.ComponentProps<typeof RadixTable.ColumnHeaderCell> & HighlightProps) {
   return (
-    <RadixTable.ColumnHeaderCell {...props}>
+    <RadixTable.ColumnHeaderCell
+      {...props}
+      className={clsx(className, highlighted && styles.highlighted)}
+    >
       {children}
     </RadixTable.ColumnHeaderCell>
   );
@@ -521,10 +531,17 @@ export function TableViewportCell({
 
 export const TableCell = forwardRef<
   HTMLTableCellElement,
-  React.ComponentProps<typeof RadixTable.Cell>
->(function TableCell({ children, ...props }, ref) {
+  React.ComponentProps<typeof RadixTable.Cell> & HighlightProps
+>(function TableCell(
+  { children, highlighted = false, className, ...props },
+  ref,
+) {
   return (
-    <RadixTable.Cell ref={ref} {...props}>
+    <RadixTable.Cell
+      ref={ref}
+      {...props}
+      className={clsx(className, highlighted && styles.highlighted)}
+    >
       {children}
     </RadixTable.Cell>
   );
