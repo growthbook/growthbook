@@ -126,12 +126,20 @@ export function collapseRepeats<
 }
 
 export function withoutOwed<
-  T extends Pick<NotificationInterface, "type" | "entity">,
->(rows: T[], work: Pick<WorkItem, "standsFor" | "subject">[]): T[] {
-  const owed = new Set(
-    work.flatMap((w) => w.standsFor.map((t) => `${t}|${refKey(w.subject)}`)),
+  T extends Pick<
+    NotificationInterface,
+    "type" | "entity" | "open" | "dateCreated"
+  >,
+>(rows: T[], work: Pick<WorkItem, "standsFor" | "subject" | "since">[]): T[] {
+  const owedSince = new Map(
+    work.flatMap((w) =>
+      w.standsFor.map((t) => [`${t}|${refKey(w.subject)}`, w.since] as const),
+    ),
   );
-  return rows.filter((r) => !owed.has(`${r.type}|${refKey(r.entity)}`));
+  return rows.filter((r) => {
+    const since = owedSince.get(`${r.type}|${refKey(r.entity)}`);
+    return !since || (!r.open && r.dateCreated < since);
+  });
 }
 
 export function badgeCount(

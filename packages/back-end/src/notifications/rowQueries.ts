@@ -325,35 +325,46 @@ const resolvedBy = (userId: string) => ({
 
 export type ResolvedState = "unresolved" | "resolved";
 
-export type RowStanding = "active" | "dismissed" | "cleared";
-type StandsFor = Pick<WorkItem, "standsFor" | "subject" | "recipient">;
+export type RowStanding = "active" | "dismissed" | "acknowledged" | "cleared";
+type StandsFor = Pick<WorkItem, "standsFor" | "subject" | "since">;
+type Owed = StandsFor & Pick<WorkItem, "recipient">;
+type SetAside = StandsFor & Pick<WorkItem, "acknowledged">;
 
 // Splits rows as the list labels them.
 export function standingFilters(
   userId: string,
-  owed: StandsFor[],
-  dismissed: StandsFor[],
+  owed: Owed[],
+  dismissed: SetAside[],
 ): Record<RowStanding, Filter<Document>> {
   const about = (w: StandsFor) => ({
     type: { $in: w.standsFor },
     ...entityFilter(toEntity(w.subject)),
   });
-  const mine = (w: StandsFor) => ({
+  // Rows from before it was last asked are old news.
+  const current = (w: StandsFor) => ({
     ...about(w),
-    recipient: toRecipient(w.recipient),
+    dateCreated: { $gte: w.since },
   });
-  const stillOwed = owed.flatMap((w) => [mine(w), { ...about(w), open: true }]);
-  const setAside = dismissed.map(about);
+  const stillOpen = (w: StandsFor) => ({ ...about(w), open: true });
+  const stillOwed = owed.flatMap((w) => [
+    { ...current(w), recipient: toRecipient(w.recipient) },
+    stillOpen(w),
+  ]);
+  const rowsFor = (items: SetAside[]) =>
+    items.flatMap((w) => [current(w), stillOpen(w)]);
   const resolvedExcept = (rows: Filter<Document>[]) =>
     rows.length
       ? { $and: [resolvedBy(userId), { $nor: rows }] }
       : resolvedBy(userId);
+  const setAside = (items: SetAside[]) =>
+    items.length
+      ? { $and: [resolvedExcept(stillOwed), { $or: rowsFor(items) }] }
+      : { id: { $in: [] } };
   return {
     active: { $or: [unresolvedBy(userId), ...stillOwed] },
-    dismissed: setAside.length
-      ? { $and: [resolvedExcept(stillOwed), { $or: setAside }] }
-      : { id: { $in: [] } },
-    cleared: resolvedExcept([...stillOwed, ...setAside]),
+    dismissed: setAside(dismissed.filter((w) => !w.acknowledged)),
+    acknowledged: setAside(dismissed.filter((w) => w.acknowledged)),
+    cleared: resolvedExcept([...stillOwed, ...rowsFor(dismissed)]),
   };
 }
 

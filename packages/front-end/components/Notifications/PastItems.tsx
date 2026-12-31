@@ -48,15 +48,25 @@ function PastError({ label, error }: { label: string; error: Error }) {
 export function DismissedTodos() {
   const { dismissed, error, restore } = useDismissedTodos();
   if (error) return <PastError label="Dismissed" error={error} />;
-  if (!dismissed.length) return null;
+  const groups = [
+    { label: "Dismissed", items: dismissed.filter((i) => !i.acknowledged) },
+    { label: "Acknowledged", items: dismissed.filter((i) => i.acknowledged) },
+  ];
   return (
-    <PastItems label="Dismissed" count={dismissed.length}>
-      <ul className={styles.list}>
-        {dismissed.map((item) => (
-          <TodoRow key={item.key} item={item} restore={restore} />
-        ))}
-      </ul>
-    </PastItems>
+    <>
+      {groups.map(
+        ({ label, items }) =>
+          items.length > 0 && (
+            <PastItems key={label} label={label} count={items.length}>
+              <ul className={styles.list}>
+                {items.map((item) => (
+                  <TodoRow key={item.key} item={item} restore={restore} />
+                ))}
+              </ul>
+            </PastItems>
+          ),
+      )}
+    </>
   );
 }
 

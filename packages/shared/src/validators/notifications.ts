@@ -139,7 +139,15 @@ export const notificationBadgeStateSchema = z
       .nullable(),
     // By WorkItem key, oldest first.
     dismissedWork: z
-      .array(z.object({ key: z.string(), at: z.date() }).strict())
+      .array(
+        z
+          .object({
+            key: z.string(),
+            at: z.date(),
+            byComment: z.boolean().optional(),
+          })
+          .strict(),
+      )
       .optional(),
     dateCreated: z.date(),
     dateUpdated: z.date(),

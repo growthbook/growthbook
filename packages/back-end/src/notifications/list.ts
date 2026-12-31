@@ -56,8 +56,8 @@ type NotificationSort = (typeof notificationSorts)[number];
 type ListCursor = { section: number; after: NotificationCursor | null };
 
 const STATUS_SECTIONS: Partial<Record<NotificationSort, RowStanding[]>> = {
-  active: ["active", "dismissed", "cleared"],
-  cleared: ["cleared", "dismissed", "active"],
+  active: ["active", "dismissed", "acknowledged", "cleared"],
+  cleared: ["cleared", "acknowledged", "dismissed", "active"],
 };
 
 export type NotificationListQuery = {

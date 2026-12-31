@@ -70,7 +70,7 @@ export const reviewedDraftsSource: WorkSource = {
         : given.find((v) => v.userId !== userId);
       if (!approved && given.length && !verdict) return [];
       const since = new Date(verdict?.dateCreated ?? dateUpdated);
-      const setAside = dismissed.get(workKey(TYPE, subject));
+      const setAside = dismissed.get(workKey(TYPE, subject))?.at;
       const dismissedAt = setAside && setAside >= since ? setAside : null;
       if (!!dismissedAt !== wantDismissed) return [];
       return [{ subject, ref, entity, approved, verdict, since, dismissedAt }];
@@ -105,6 +105,7 @@ export const reviewedDraftsSource: WorkSource = {
           recipient: { type: "user", userId },
           since,
           dismissedAt,
+          acknowledged: false,
           severity: "action",
           icon: approved ? "rocket" : "plus-minus",
           sentence: {

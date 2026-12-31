@@ -14,6 +14,7 @@ const askFields = {
   dateRemoved: z.date().nullable().optional(),
   // Answered without a verdict: dismissed it, or commented.
   dateAnswered: z.date().nullable().optional(),
+  answeredByComment: z.boolean().optional(),
 };
 
 export const requestedReviewerSchema = z.discriminatedUnion("type", [

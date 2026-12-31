@@ -10,6 +10,7 @@ import {
 } from "shared/enterprise";
 import type { NotificationEntity, RequestedReviewer } from "shared/validators";
 import { getFeatureRevisionsAskingReviewers } from "back-end/src/models/FeatureRevisionModel";
+import type { DismissedWork } from "back-end/src/models/NotificationBadgeStateModel";
 import {
   featureDraftEntity,
   refKey,
@@ -21,7 +22,7 @@ import { recipientsOf } from "back-end/src/notifications/rowQueries";
 import {
   dismissOwnAsk,
   restoreOwnAsk,
-  teamAskDismissedAt,
+  teamAskDismissal,
 } from "back-end/src/reviews/answerAsks";
 import type { ReviewRef } from "back-end/src/reviews/targets";
 import type { WorkSource } from "back-end/src/work/types";
@@ -42,7 +43,11 @@ function reviewRef(subject: NotificationEntity): ReviewRef | null {
     : null;
 }
 
-type MyAsk = { ask: RequestedReviewer; dismissedAt: Date | null };
+type MyAsk = {
+  ask: RequestedReviewer;
+  dismissedAt: Date | null;
+  acknowledged: boolean;
+};
 
 // The one ask a draft is listed for: a dismissed one only once none is open.
 function myAsk(
@@ -51,7 +56,7 @@ function myAsk(
   userId: string,
   teamIds: string[],
   membersOf: (teamId: string) => string[],
-  teamDismissedAt: (ask: RequestedReviewer) => Date | null,
+  teamDismissal: (ask: RequestedReviewer) => DismissedWork | null,
 ): MyAsk | null {
   const mine = liveReviewers(asks).flatMap((ask): MyAsk[] => {
     const isMine =
@@ -66,10 +71,23 @@ function myAsk(
       return [];
     }
     if (ask.type === "team") {
-      return [{ ask, dismissedAt: teamDismissedAt(ask) }];
+      const mine = teamDismissal(ask);
+      return [
+        {
+          ask,
+          dismissedAt: mine?.at ?? null,
+          acknowledged: !!mine?.byComment,
+        },
+      ];
     }
     const answered = askAnswered(ask) && ask.dateAnswered;
-    return [{ ask, dismissedAt: answered ? new Date(answered) : null }];
+    return [
+      {
+        ask,
+        dismissedAt: answered ? new Date(answered) : null,
+        acknowledged: !!answered && !!ask.answeredByComment,
+      },
+    ];
   });
   const open = mine.filter((m) => !m.dismissedAt);
   const from = open.length ? open : mine;
@@ -103,7 +121,7 @@ export const reviewRequestsSource: WorkSource = {
           userId,
           entity.authors?.includes(userId) ? [] : teamIds,
           membersOf,
-          (a) => teamAskDismissedAt(dismissed, subject, a),
+          (a) => teamAskDismissal(dismissed, subject, a),
         );
         return mine && !!mine.dismissedAt === wantDismissed
           ? [{ subject, entity, verdicts, ...mine }]
@@ -141,7 +159,9 @@ export const reviewRequestsSource: WorkSource = {
     const nameOf = (ref: { type: "user" | "team"; id: string }) =>
       people.get(refKey(ref))?.name || null;
 
-    return found.map(({ subject, entity, ask, verdicts, dismissedAt }) => {
+    return found.map((item) => {
+      const { subject, entity, ask, verdicts, dismissedAt, acknowledged } =
+        item;
       const asker = ask.requestedByUserId
         ? nameOf({ type: "user", id: ask.requestedByUserId })
         : null;
@@ -161,6 +181,7 @@ export const reviewRequestsSource: WorkSource = {
         recipient: reviewerRef(ask),
         since: new Date(ask.dateRequested),
         dismissedAt,
+        acknowledged,
         severity: "action",
         icon: "clipboard",
         sentence: {

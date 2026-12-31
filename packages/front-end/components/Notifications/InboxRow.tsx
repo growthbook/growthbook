@@ -69,7 +69,7 @@ function InboxRow({
   href: string | null;
   opens: string;
   onOpen?: () => void;
-  past?: "Cleared" | "Dismissed" | null;
+  past?: "Cleared" | "Dismissed" | "Acknowledged" | null;
   action: RowAction | null;
 }) {
   const { run, busy, error } = useBusyAttempt();
@@ -139,6 +139,9 @@ function useSentTo() {
       : null;
 }
 
+const setAsideWord = (item: WorkItem) =>
+  item.acknowledged ? "Acknowledged" : "Dismissed";
+
 const restoreAction = (
   item: WorkItem,
   restore: (item: WorkItem) => Promise<void>,
@@ -170,7 +173,7 @@ export function TodoRow({
       date={item.dismissedAt ?? item.since}
       href={item.path}
       opens={item.source === "reviews.requested" ? "Review" : "View draft"}
-      past={restore ? "Dismissed" : null}
+      past={restore ? setAsideWord(item) : null}
       action={
         restore
           ? restoreAction(item, restore)
@@ -225,7 +228,7 @@ export function UpdateRow({
       onOpen={() => {
         markRead(n).catch(() => undefined);
       }}
-      past={resolved ? (dismissed ? "Dismissed" : "Cleared") : null}
+      past={resolved ? (dismissed ? setAsideWord(dismissed) : "Cleared") : null}
       action={
         dismisses && dismiss
           ? {

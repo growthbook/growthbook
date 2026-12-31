@@ -11,6 +11,7 @@ import type {
   ReviewerRef,
 } from "shared/validators";
 import type { Context } from "back-end/src/models/BaseModel";
+import type { DismissedWork } from "back-end/src/models/NotificationBadgeStateModel";
 import { closeAnsweredAsks } from "back-end/src/notifications/pipeline";
 import { canCommentOnRevision } from "back-end/src/revisions/revisionActions";
 import {
@@ -29,6 +30,7 @@ import { workKey } from "back-end/src/work/types";
 async function answerMyAsk(
   context: Context,
   target: ReviewTarget,
+  { byComment }: { byComment: boolean },
 ): Promise<void> {
   const userId = context.actorId;
   if (!userId || !isInReviewCycle(target.status)) return;
@@ -41,7 +43,12 @@ async function answerMyAsk(
     const mine = openAskOf(current, me, verdicts, membersOf);
     answered = !!mine;
     return (
-      mine && current.map((a) => (a === mine ? { ...a, dateAnswered: now } : a))
+      mine &&
+      current.map((a) =>
+        a === mine
+          ? { ...a, dateAnswered: now, answeredByComment: byComment }
+          : a,
+      )
     );
   });
   if (answered) await closeAnsweredAsks(context, target.target, [me], now);
@@ -65,13 +72,13 @@ const teamAskKey = (target: NotificationEntity, ask: ReviewerRef) =>
   `${workKey("reviews.requested", target)}:${reviewerKey(ask)}`;
 
 // A team's ask made again since is new.
-export function teamAskDismissedAt(
-  dismissed: Map<string, Date>,
+export function teamAskDismissal(
+  dismissed: Map<string, DismissedWork>,
   target: NotificationEntity,
   ask: RequestedReviewer,
-): Date | null {
-  const at = dismissed.get(teamAskKey(target, ask));
-  return at && at >= new Date(ask.dateRequested) ? at : null;
+): DismissedWork | null {
+  const mine = dismissed.get(teamAskKey(target, ask));
+  return mine && mine.at >= new Date(ask.dateRequested) ? mine : null;
 }
 
 // Personal: a team's ask stays open for its other members.
@@ -79,9 +86,11 @@ async function dismissTeamAsk(
   context: Context,
   target: NotificationEntity,
   ask: ReviewerRef,
+  { byComment }: { byComment: boolean },
 ): Promise<void> {
   await context.models.notificationBadgeStates.dismissMyWork(
     teamAskKey(target, ask),
+    { byComment },
   );
   await context.models.notifications.markReadAbout(
     target,
@@ -90,7 +99,7 @@ async function dismissTeamAsk(
   );
 }
 
-async function dismissMyTeamsAsks(
+async function acknowledgeMyTeamsAsks(
   context: Context,
   target: ReviewTarget,
 ): Promise<void> {
@@ -105,8 +114,8 @@ async function dismissMyTeamsAsks(
   for (const teamId of context.models.notifications.myTeamIds()) {
     const team: ReviewerRef = { type: "team", teamId };
     const ask = openAskOf(target.requestedReviewers, team, verdicts, membersOf);
-    if (!ask || teamAskDismissedAt(dismissed, target.target, ask)) continue;
-    await dismissTeamAsk(context, target.target, team);
+    if (!ask || teamAskDismissal(dismissed, target.target, ask)) continue;
+    await dismissTeamAsk(context, target.target, team, { byComment: true });
   }
 }
 
@@ -117,12 +126,12 @@ export async function dismissOwnAsk(
 ): Promise<void> {
   const target = await loadReviewTarget(context, ref);
   if (ask.type === "team") {
-    await dismissTeamAsk(context, target.target, ask);
+    await dismissTeamAsk(context, target.target, ask, { byComment: false });
     return;
   }
   if (ask.userId !== context.actorId) return;
   if (!canComment(context, target)) context.permissions.throwPermissionError();
-  await answerMyAsk(context, target);
+  await answerMyAsk(context, target, { byComment: false });
 }
 
 export async function restoreOwnAsk(
@@ -153,8 +162,8 @@ export async function answerAsksByComment(
 ): Promise<void> {
   try {
     const target = await loadReviewTarget(context, ref);
-    await answerMyAsk(context, target);
-    await dismissMyTeamsAsks(context, target);
+    await answerMyAsk(context, target, { byComment: true });
+    await acknowledgeMyTeamsAsks(context, target);
   } catch (e) {
     logger.warn(e, "Could not answer review asks for a comment");
   }

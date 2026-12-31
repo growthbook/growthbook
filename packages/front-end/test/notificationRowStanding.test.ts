@@ -3,6 +3,7 @@ import type {
   WorkItem,
 } from "@/components/Notifications/types";
 import { rowStanding } from "@/components/Notifications/notificationParts";
+import { saysTheSame } from "@/components/Notifications/useTodos";
 
 const me = { type: "user" as const, userId: "u_me" };
 const myTeam = { type: "team" as const, teamId: "team_mine" };
@@ -36,4 +37,21 @@ it("resolves my answered request while my team's is still open", () => {
     resolved: true,
   });
   expect(rowStanding(row({ recipient: myTeam }), team).dismisses).toBe(team);
+});
+
+it("doesn't take an earlier verdict for the one a to-do is about", () => {
+  const draft = { type: "feature" as const, id: "feat", version: 2 };
+  const todo = {
+    ...todoFor(me),
+    subject: draft,
+    standsFor: ["reviews.verdict"],
+    since: "2026-12-30T12:00:00.000Z",
+  } as WorkItem;
+  const verdict = (dateCreated: string, open = false) =>
+    row({ type: "reviews.verdict", target: draft, dateCreated, open });
+  expect(saysTheSame(todo, verdict("2026-12-30T12:00:00.040Z"))).toBe(true);
+  expect(saysTheSame(todo, verdict("2026-12-30T11:00:00.000Z"))).toBe(false);
+  expect(saysTheSame(todo, verdict("2026-12-30T11:00:00.000Z", true))).toBe(
+    true,
+  );
 });

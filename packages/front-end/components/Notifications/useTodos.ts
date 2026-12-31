@@ -4,7 +4,9 @@ import { useAuth } from "@/services/auth";
 import type { NotificationRow, WorkItem, WorkResponse } from "./types";
 import { useRefreshNotifications } from "./useRefreshNotifications";
 
+// A closed row from before the to-do's latest news is old, such as an earlier verdict's.
 export const saysTheSame = (item: WorkItem, n: NotificationRow) =>
+  (n.open || n.dateCreated >= item.since) &&
   item.standsFor.some((type) => type === n.type) &&
   JSON.stringify(toEntity(item.subject)) === JSON.stringify(toEntity(n.target));
 

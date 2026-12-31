@@ -203,9 +203,10 @@ describe("listNotifications", () => {
     ]);
   });
 
-  it("pages by status, with a dismissed to-do between active and cleared", async () => {
-    // Drafts 1 and 2 ask me to review: 1 is dismissed, 2 still owed though seen.
-    const drafts = [1, 2, 4, 5];
+  it("pages by status, with a to-do I set aside between active and cleared", async () => {
+    // Of my requests, 1 is dismissed, 7 commented on, and 2 still owed though seen.
+    const requests = [1, 2, 7];
+    const drafts = [...requests, 4, 5];
     await mongoose.connection.collection("features").insertMany(
       drafts.map((n) => ({
         id: `feat_${n}`,
@@ -225,19 +226,19 @@ describe("listNotifications", () => {
         dateCreated: new Date(),
         dateUpdated: new Date(),
         createdBy: { type: "dashboard", id: "u_other", email: "", name: "" },
-        reviewerKeys: n < 3 ? ["user:u_me"] : [],
-        requestedReviewers:
-          n < 3
-            ? [
-                {
-                  type: "user",
-                  userId: "u_me",
-                  requestedBy: "u_other",
-                  dateRequested: new Date(Date.now() - DAY),
-                  dateAnswered: n === 1 ? new Date() : null,
-                },
-              ]
-            : [],
+        reviewerKeys: requests.includes(n) ? ["user:u_me"] : [],
+        requestedReviewers: requests.includes(n)
+          ? [
+              {
+                type: "user",
+                userId: "u_me",
+                requestedBy: "u_other",
+                dateRequested: new Date(Date.now() - DAY - 60 * 60_000),
+                dateAnswered: n === 2 ? null : new Date(),
+                answeredByComment: n === 7,
+              },
+            ]
+          : [],
       })),
     );
     const asked = (n: number) => ({
@@ -246,13 +247,17 @@ describe("listNotifications", () => {
       commentId: null,
       readBy: ["u_me"],
     });
-    await insertRows(6, (n) =>
-      n === 1 || n === 2
+    // Row 6 is from an earlier time draft 2 was asked about.
+    const earlier = { dateCreated: new Date(Date.now() - 2 * DAY) };
+    await insertRows(8, (n) =>
+      requests.includes(n)
         ? asked(n)
-        : {
-            open: n > 3,
-            entity: { type: "feature", id: `feat_${n}`, version: 2 },
-          },
+        : n === 6
+          ? { ...asked(2), ...earlier }
+          : {
+              open: n > 3,
+              entity: { type: "feature", id: `feat_${n}`, version: 2 },
+            },
     );
     const types = ["reviews.requested" as const, "reviews.commented" as const];
     const all = async (query: Partial<NotificationListQuery>) => {
@@ -265,9 +270,12 @@ describe("listNotifications", () => {
       } while (cursor);
       return ids.map((id) => Number(id.slice(4)));
     };
-    expect(await all({ sort: "active" })).toEqual([2, 4, 5, 1, 0, 3]);
-    expect(await all({ sort: "cleared" })).toEqual([0, 3, 1, 2, 4, 5]);
-    expect(await all({ sort: "active", state: "resolved" })).toEqual([1, 0, 3]);
+    expect(await all({ sort: "active" })).toEqual([2, 4, 5, 1, 7, 0, 3, 6]);
+    expect(await all({ sort: "cleared" })).toEqual([0, 3, 6, 7, 1, 2, 4, 5]);
+    expect(await all({ sort: "active", state: "resolved" })).toEqual([
+      1, 7, 0, 3, 6,
+    ]);
+    expect(await all({ state: "resolved" })).toEqual([0, 1, 3, 7, 6]);
     expect(await all({ sort: "active", text: "commented" })).toEqual([
       4, 5, 0, 3,
     ]);
