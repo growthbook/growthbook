@@ -87,7 +87,6 @@ export default function IdentifierModal({
   onSave?: (property: string) => void;
   existing?: SDKAttribute;
   defaultProjects?: string[];
-  // Whether the user can link the identifier to Data Sources here.
   linkDataSources?: boolean;
   source: string;
 }) {
