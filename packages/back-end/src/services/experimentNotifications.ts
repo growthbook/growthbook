@@ -1295,6 +1295,15 @@ export const notifyExperimentChange = async ({
     notificationsTriggered.push("no-data");
   }
 
+  // Not tied to a result status: an unreachable target often leaves the experiment without one.
+  const triggeredScheduleTarget = await notifyScheduleTargetUnlikely({
+    context,
+    experiment,
+  });
+  if (triggeredScheduleTarget) {
+    notificationsTriggered.push("schedule-target-unlikely");
+  }
+
   if (currentStatus) {
     const triggeredMultipleExposures = await notifyMultipleExposures({
       context,
@@ -1331,14 +1340,6 @@ export const notifyExperimentChange = async ({
     });
     if (triggeredUnderpowered) {
       notificationsTriggered.push("underpowered");
-    }
-
-    const triggeredScheduleTarget = await notifyScheduleTargetUnlikely({
-      context,
-      experiment,
-    });
-    if (triggeredScheduleTarget) {
-      notificationsTriggered.push("schedule-target-unlikely");
     }
 
     const lastStatus = getExperimentResultStatus({
