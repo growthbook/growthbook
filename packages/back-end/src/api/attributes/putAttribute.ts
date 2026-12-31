@@ -6,6 +6,7 @@ import { auditDetailsUpdate } from "back-end/src/services/audit";
 import { addTagsDiff } from "back-end/src/models/TagModel";
 import { syncManagedWarehouseIdentifiersOnAttributeChange } from "back-end/src/services/clickhouse";
 import { syncEventForwarderAfterAttributeSchemaChange } from "back-end/src/services/eventForwarder/attributeSync";
+import { assertValidIdentifierDataType } from "back-end/src/services/attributes";
 import { validatePayload } from "./validations";
 
 export const putAttribute = createApiRequestHandler(putAttributeValidator)(
@@ -30,6 +31,8 @@ export const putAttribute = createApiRequestHandler(putAttributeValidator)(
       !req.context.permissions.canUpdateAttribute(attribute, updatedAttribute)
     )
       req.context.permissions.throwPermissionError();
+
+    assertValidIdentifierDataType(updatedAttribute, attribute);
 
     const bodyTags = req.body.tags;
     if (bodyTags !== undefined) {

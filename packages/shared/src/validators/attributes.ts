@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { IDENTIFIER_DATA_TYPES } from "../constants";
 import { namedSchema } from "./openapi-helpers";
 import { booleanQueryField } from "./shared";
 import {
@@ -13,6 +14,10 @@ const enumFieldDescription =
   "Comma-separated list of allowed values. Required for the 'enum' datatype. " +
   "For array datatypes (string[], number[], secureString[]) it optionally " +
   "restricts the list to these values. Ignored for all other datatypes.";
+
+const hashAttributeFieldDescription =
+  "Whether the attribute is an identifier, which can be hashed to assign users. " +
+  `Only these datatypes can be identifiers: ${IDENTIFIER_DATA_TYPES.join(", ")}.`;
 
 // Corresponds to schemas/Attribute.yaml
 export const apiAttributeValidator = namedSchema(
@@ -62,7 +67,7 @@ const postAttributeBody = z
     archived: z.boolean().describe("The attribute is archived").optional(),
     hashAttribute: z
       .boolean()
-      .describe("Shall the attribute be hashed")
+      .describe(hashAttributeFieldDescription)
       .optional(),
     enum: z.string().describe(enumFieldDescription).optional(),
     format: z
@@ -100,7 +105,7 @@ const putAttributeBody = z
     archived: z.boolean().describe("The attribute is archived").optional(),
     hashAttribute: z
       .boolean()
-      .describe("Shall the attribute be hashed")
+      .describe(hashAttributeFieldDescription)
       .optional(),
     enum: z.string().describe(enumFieldDescription).optional(),
     format: z

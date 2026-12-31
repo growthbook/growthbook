@@ -1,5 +1,6 @@
 import React, { FC, useState } from "react";
 import { SDKAttribute } from "shared/types/organization";
+import { IDENTIFIER_DATA_TYPES } from "shared/constants";
 import {
   DropdownMenu,
   DropdownMenuItem,
@@ -12,7 +13,6 @@ import Callout from "@/ui/Callout";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { syncsIdentifiersAutomatically } from "@/components/Features/IdentifierModal";
-import { IDENTIFIER_DATA_TYPES } from "@/components/Features/AttributeFormLayout";
 
 // Managed Warehouse and Event Forwarder Data Sources only build identifier
 // types from active identifiers, so archiving or converting one drops it there.

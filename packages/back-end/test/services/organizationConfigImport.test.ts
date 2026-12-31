@@ -1,5 +1,5 @@
 import { cloneDeep } from "lodash";
-import { OrganizationInterface } from "shared/types/organization";
+import { OrganizationInterface, SDKAttribute } from "shared/types/organization";
 import { SDKConnectionInterface } from "shared/types/sdk-connection";
 import { ConfigFile } from "back-end/src/init/config";
 import { orgHasPremiumFeature } from "back-end/src/enterprise";
@@ -460,5 +460,40 @@ describe("organization config import", () => {
     expect(storedOrganization.settings?.environments).toEqual([
       { id: "qa", description: "" },
     ]);
+  });
+
+  it("rejects an attribute that becomes an identifier with an invalid data type", async () => {
+    organization.settings = {
+      attributeSchema: [{ property: "beta", datatype: "boolean" }],
+    };
+
+    await expect(
+      importConfig(getContextForAgendaJobByOrgObject(organization), {
+        organization: {
+          settings: {
+            attributeSchema: [
+              { property: "beta", datatype: "boolean", hashAttribute: true },
+            ],
+          },
+        },
+      }),
+    ).rejects.toThrow('Attribute "beta" can\'t be an identifier');
+
+    expect(updateOrganization).not.toHaveBeenCalled();
+  });
+
+  it("re-imports an invalid identifier that is already stored", async () => {
+    const attributeSchema: SDKAttribute[] = [
+      { property: "beta", datatype: "boolean", hashAttribute: true },
+    ];
+    organization.settings = { attributeSchema };
+
+    await importConfig(getContextForAgendaJobByOrgObject(organization), {
+      organization: { settings: { attributeSchema } },
+    });
+
+    expect(storedOrganization.settings?.attributeSchema).toEqual(
+      attributeSchema,
+    );
   });
 });

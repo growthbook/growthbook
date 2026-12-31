@@ -22598,7 +22598,10 @@ paths:
                   description: The attribute is archived
                 hashAttribute:
                   type: boolean
-                  description: Shall the attribute be hashed
+                  description: >-
+                    Whether the attribute is an identifier, which can be hashed
+                    to assign users. Only these datatypes can be identifiers:
+                    string, number, secureString.
                 enum:
                   type: string
                   description: >-
@@ -22699,7 +22702,10 @@ paths:
                   description: The attribute is archived
                 hashAttribute:
                   type: boolean
-                  description: Shall the attribute be hashed
+                  description: >-
+                    Whether the attribute is an identifier, which can be hashed
+                    to assign users. Only these datatypes can be identifiers:
+                    string, number, secureString.
                 enum:
                   type: string
                   description: >-

@@ -248,6 +248,9 @@ export const attributeDataTypes = [
   "secureString[]",
 ] as const;
 
+export const IDENTIFIER_DATA_TYPES: readonly (typeof attributeDataTypes)[number][] =
+  ["string", "number", "secureString"];
+
 /**
  * Attributes GrowthBook's SDKs set themselves start with this prefix, so they
  * don't collide with customer attributes. Check names with

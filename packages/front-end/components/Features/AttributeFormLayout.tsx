@@ -53,12 +53,6 @@ export const ATTRIBUTE_DATA_TYPES: {
   },
 ];
 
-export const IDENTIFIER_DATA_TYPES: SDKAttributeType[] = [
-  "string",
-  "number",
-  "secureString",
-];
-
 export function DataTypeField({
   value,
   setValue,
@@ -66,7 +60,9 @@ export function DataTypeField({
 }: {
   value: SDKAttributeType;
   setValue: (value: SDKAttributeType) => void;
-  options: typeof ATTRIBUTE_DATA_TYPES;
+  options: ((typeof ATTRIBUTE_DATA_TYPES)[number] & {
+    disabled?: boolean;
+  })[];
 }) {
   return (
     <Flex direction="column" gap="2">
@@ -78,7 +74,7 @@ export function DataTypeField({
         }
       >
         {options.map((d) => (
-          <SelectItem key={d.value} value={d.value}>
+          <SelectItem key={d.value} value={d.value} disabled={d.disabled}>
             {d.label}
           </SelectItem>
         ))}

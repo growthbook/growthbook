@@ -6,6 +6,7 @@ import {
   SDKAttributeFormat,
   SDKAttributeType,
 } from "shared/types/organization";
+import { IDENTIFIER_DATA_TYPES } from "shared/constants";
 import { getDefaultProjectsForNewResource } from "shared/demo-datasource";
 import {
   attributeMatchesDatasourceProjects,
@@ -44,7 +45,6 @@ import AttributeFormLayout, {
   StringFormatField,
   ATTRIBUTE_DATA_TYPES,
   DataTypeField,
-  IDENTIFIER_DATA_TYPES,
 } from "@/components/Features/AttributeFormLayout";
 import { Select, SelectItem, SelectSeparator } from "@/ui/Select";
 import TagsInput from "@/components/Tags/TagsInput";
@@ -405,9 +405,10 @@ export default function IdentifierModal({
         <DataTypeField
           value={datatype}
           setValue={setDatatype}
-          options={ATTRIBUTE_DATA_TYPES.filter((d) =>
-            IDENTIFIER_DATA_TYPES.includes(d.value),
-          )}
+          options={ATTRIBUTE_DATA_TYPES.map((d) => ({
+            ...d,
+            disabled: !IDENTIFIER_DATA_TYPES.includes(d.value),
+          })).filter((d) => !d.disabled || d.value === datatype)}
         />
         {datatype === "string" && (
           <Box pl="4" style={{ borderLeft: "2px solid var(--gray-a5)" }}>

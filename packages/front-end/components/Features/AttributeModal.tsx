@@ -4,6 +4,7 @@ import {
   SDKAttributeFormat,
   SDKAttributeType,
 } from "shared/types/organization";
+import { IDENTIFIER_DATA_TYPES } from "shared/constants";
 import { getDefaultProjectsForNewResource } from "shared/demo-datasource";
 import { Flex } from "@radix-ui/themes";
 import { useAttributeSchema } from "@/services/features";
@@ -30,7 +31,6 @@ import AttributeFormLayout, {
   StringFormatField,
   ATTRIBUTE_DATA_TYPES,
   DataTypeField,
-  IDENTIFIER_DATA_TYPES,
 } from "@/components/Features/AttributeFormLayout";
 import TagsInput from "@/components/Tags/TagsInput";
 import CustomFieldInput from "@/components/CustomFields/CustomFieldInput";

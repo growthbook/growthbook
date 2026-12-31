@@ -1,4 +1,5 @@
 import type { Response } from "express";
+import { IDENTIFIER_DATA_TYPES } from "shared/constants";
 import { SDKAttribute } from "shared/types/organization";
 import { DataSourceInterface, UserIdType } from "shared/types/datasource";
 import {
@@ -17,7 +18,10 @@ import { addTags, addTagsDiff } from "back-end/src/models/TagModel";
 import { getAllFeaturesForGraph } from "back-end/src/models/FeatureModel";
 import { getAllExperiments } from "back-end/src/models/ExperimentModel";
 import { syncManagedWarehouseIdentifiersOnAttributeChange } from "back-end/src/services/clickhouse";
-import { assertValidAttributeName } from "back-end/src/services/attributes";
+import {
+  assertValidAttributeName,
+  assertValidIdentifierDataType,
+} from "back-end/src/services/attributes";
 import { syncEventForwarderAfterAttributeSchemaChange } from "back-end/src/services/eventForwarder/attributeSync";
 import { yieldEventLoop } from "back-end/src/util/yield";
 import { logger } from "back-end/src/util/logger";
@@ -52,6 +56,7 @@ async function createAttribute(
     context.throwBadRequestError("An attribute with that name already exists");
   }
   assertValidAttributeName(attributeFields.property);
+  assertValidIdentifierDataType(attributeFields);
 
   if (attributeFields.customFields !== undefined) {
     await validateCustomFieldsForSectionAndProjects({
@@ -314,8 +319,8 @@ export const putIdentifier = async (
     ...attributeFields,
     // Also converts a targeting attribute into an identifier.
     hashAttribute: true,
-    // Enum options don't apply to an identifier's data types.
-    ...(existing.enum && { enum: "" }),
+    ...(existing.enum &&
+      IDENTIFIER_DATA_TYPES.includes(attributeFields.datatype) && { enum: "" }),
     // String-only settings would otherwise survive a change to number and
     // keep restricting its targeting operators.
     ...(attributeFields.datatype !== "string" && {
@@ -426,6 +431,8 @@ async function updateAttribute(
     // If the name is being changed, check if the new name already exists
     context.throwBadRequestError("An attribute with that name already exists");
   }
+
+  assertValidIdentifierDataType({ ...existing, ...attributeFields }, existing);
 
   if (
     shouldValidateCustomFieldsOnUpdate({
