@@ -29,6 +29,7 @@ import {
   assertValidBucketVersions,
   assertValidReleasedVariationId,
   createMetric,
+  getAnalyzedGoalMetrics,
   getExperimentMetricById,
   getScheduledEndMeasurement,
   postExperimentApiPayloadToInterface,
@@ -2837,6 +2838,41 @@ describe("assertClusterExperimentMetricsSupported activation metric", () => {
   });
 });
 
+describe("getAnalyzedGoalMetrics", () => {
+  it("leaves out goal metrics the experiment's snapshots cannot analyze", () => {
+    const metric = (id: string, userIdTypes: string[]) =>
+      ({ id, userIdTypes }) as unknown as ExperimentMetricInterface;
+    const datasource = {
+      settings: {
+        queries: {
+          exposure: [{ id: "users", userIdType: "user_id", query: "" }],
+        },
+      },
+    } as unknown as DataSourceInterface;
+    expect(
+      getAnalyzedGoalMetrics(
+        {
+          goalMetrics: ["mg_1", "met_anon"],
+          exposureQueryId: "users",
+        } as unknown as ExperimentInterface,
+        {
+          metricGroups: [
+            { id: "mg_1", metrics: ["met_user"] },
+          ] as unknown as Parameters<
+            typeof getAnalyzedGoalMetrics
+          >[1]["metricGroups"],
+          metricMap: new Map([
+            ["met_user", metric("met_user", ["user_id"])],
+            ["met_anon", metric("met_anon", ["anonymous_id"])],
+          ]),
+          factTableMap: new Map(),
+          datasource,
+        },
+      ),
+    ).toEqual(["met_user"]);
+  });
+});
+
 describe("getScheduledEndMeasurement", () => {
   const phaseStart = new Date("2026-01-01T00:00:00Z");
   const now = new Date("2026-01-10T12:00:00Z");
@@ -2893,7 +2929,7 @@ describe("getScheduledEndMeasurement", () => {
       ...experiment(phaseStart),
       statusUpdateSchedule: { endCondition: { type: "powered" } },
     } as unknown as ExperimentInterface;
-    const plan = { metricGroups: [], metrics: new Map() };
+    const plan = { goalMetrics: ["m1"], metrics: new Map() };
     const withPower = {
       ...snapshot,
       settings: {
@@ -2916,9 +2952,9 @@ describe("getScheduledEndMeasurement", () => {
     ).toMatchObject({ daysToPower: 6, targetMDEOverrides: {} });
     expect(
       getScheduledEndMeasurement(
-        { ...powered, goalMetrics: ["m1", "m2"] },
+        powered,
         withPower,
-        plan,
+        { ...plan, goalMetrics: ["m1", "m2"] },
         now,
       ),
     ).not.toHaveProperty("daysToPower");
@@ -2950,7 +2986,7 @@ describe("getScheduledEndMeasurement", () => {
       getScheduledEndMeasurement(
         powered,
         measuredWithOverride,
-        { metricGroups: [], metrics: new Map() },
+        { goalMetrics: ["m1"], metrics: new Map() },
         now,
       ),
     ).not.toHaveProperty("daysToPower");

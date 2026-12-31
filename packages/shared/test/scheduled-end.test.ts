@@ -363,15 +363,12 @@ describe("snapshotMatchesExperimentPlan", () => {
       ],
     },
   };
-  const metricGroups = [
-    { id: "mg_1", metrics: ["m2", "m3"] },
-  ] as unknown as Parameters<typeof snapshotMatchesExperimentPlan>[2];
+  const goalMetrics = ["m2", "m3", "m1"];
   const variations = [
     { id: "var_a", key: "0", name: "Control" },
     { id: "var_b", key: "1", name: "Variation" },
   ];
   const experiment = {
-    goalMetrics: ["mg_1", "m1"],
     variations,
     phases: [{ variations: [] }],
     decisionFrameworkSettings: {
@@ -386,12 +383,7 @@ describe("snapshotMatchesExperimentPlan", () => {
 
   it("accepts the plan the snapshot was computed for", () => {
     expect(
-      snapshotMatchesExperimentPlan(
-        experiment,
-        snapshot,
-        metricGroups,
-        metrics,
-      ),
+      snapshotMatchesExperimentPlan(experiment, snapshot, goalMetrics, metrics),
     ).toBe(true);
   });
 
@@ -405,7 +397,7 @@ describe("snapshotMatchesExperimentPlan", () => {
         snapshotMatchesExperimentPlan(
           { ...experiment, ...change },
           snapshot,
-          metricGroups,
+          goalMetrics,
           metrics,
         ),
       ).toBe(false);
@@ -417,7 +409,7 @@ describe("snapshotMatchesExperimentPlan", () => {
       snapshotMatchesExperimentPlan(
         { ...experiment, decisionFrameworkSettings: {} },
         snapshot,
-        metricGroups,
+        goalMetrics,
         metrics,
       ),
     ).toBe(false);
@@ -426,19 +418,9 @@ describe("snapshotMatchesExperimentPlan", () => {
   it("rejects a snapshot from before the plan changed", () => {
     expect(
       snapshotMatchesExperimentPlan(
-        { ...experiment, goalMetrics: ["mg_1", "m1", "m4"] },
-        snapshot,
-        metricGroups,
-        metrics,
-      ),
-    ).toBe(false);
-    expect(
-      snapshotMatchesExperimentPlan(
         experiment,
         snapshot,
-        [
-          { id: "mg_1", metrics: ["m2", "m3", "m4"] },
-        ] as unknown as typeof metricGroups,
+        [...goalMetrics, "m4"],
         metrics,
       ),
     ).toBe(false);
@@ -452,7 +434,7 @@ describe("snapshotMatchesExperimentPlan", () => {
           ],
         },
         snapshot,
-        metricGroups,
+        goalMetrics,
         metrics,
       ),
     ).toBe(false);
@@ -465,7 +447,7 @@ describe("snapshotMatchesExperimentPlan", () => {
           },
         },
         snapshot,
-        metricGroups,
+        goalMetrics,
         metrics,
       ),
     ).toBe(false);

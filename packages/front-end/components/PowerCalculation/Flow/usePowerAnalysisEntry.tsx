@@ -3,11 +3,16 @@ import { useGrowthBook } from "@growthbook/growthbook-react";
 import type { AppFeatures } from "shared/types/app-features";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import {
+  getPowerCalculateBlockedReason,
+  getPowerGoalMetricIds,
+} from "shared/power";
+import {
   PowerCalculationAccess,
   PowerCalculationWithRun,
 } from "shared/types/power-calculation";
 import { useExperimentEdits } from "@/components/Experiment/TabbedPage/ExperimentEdits";
 import usePowerCalculation from "@/hooks/usePowerCalculation";
+import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
 import {
   getDaysToPower,
@@ -57,6 +62,41 @@ export function usePowerAnalysisGate(
   return { applies, hasFeature: hasCommercialFeature("historical-power") };
 }
 
+// What blocks each kind of action, so every control asks the same question.
+export function getPowerActionBlocks({
+  editBlockedReason,
+  calculateBlockedReason,
+  queriesBlockedReason,
+}: PowerCalculationAccess) {
+  const changeBlockedReason = editBlockedReason ?? calculateBlockedReason;
+  return {
+    canRemove: !editBlockedReason,
+    changeBlockedReason,
+    runBlockedReason: changeBlockedReason ?? queriesBlockedReason,
+  };
+}
+
+// The server judges the saved experiment; unsaved plan edits are judged here by the same rule.
+export function usePowerAccess(
+  experiment: ExperimentInterfaceStringDates,
+  access: PowerCalculationAccess | null,
+): PowerCalculationAccess {
+  const { hasCommercialFeature } = useUser();
+  const edits = useExperimentEdits();
+  const { metricGroups, getExperimentMetricById } = useDefinitions();
+  const server = access ?? NOT_BLOCKED;
+  if (!edits?.staged.length || !hasCommercialFeature("historical-power")) {
+    return server;
+  }
+  return {
+    ...server,
+    calculateBlockedReason: getPowerCalculateBlockedReason(
+      experiment,
+      getPowerGoalMetricIds(experiment, metricGroups, getExperimentMetricById),
+    ),
+  };
+}
+
 export default function usePowerAnalysisEntry({
   experiment,
   mutate,
@@ -86,15 +126,18 @@ export default function usePowerAnalysisEntry({
 
   const edits = useExperimentEdits();
   const saveEditsThen = useSaveEditsThen();
+  const effectiveAccess = usePowerAccess(experiment, access);
 
   if (!applies) return null;
-  const { editBlockedReason } = access ?? NOT_BLOCKED;
+  const unsavedCount = edits?.staged.length ?? 0;
+  const { editBlockedReason } = effectiveAccess;
+  const { changeBlockedReason } = getPowerActionBlocks(effectiveAccess);
   if (!calc && !error && !loading && editBlockedReason) return null;
 
   const outOfSync = calc ? getOutOfSyncRows(syncStatus, calc, experiment) : [];
   const phase = experiment.phases[experiment.phases.length - 1];
   const resetToExperiment =
-    !editBlockedReason &&
+    !changeBlockedReason &&
     phase &&
     outOfSync.some((r) => r.resolve === "experiment")
       ? () =>
@@ -124,8 +167,8 @@ export default function usePowerAnalysisEntry({
     running: calc?.status === "running",
     outOfSync,
     attachedMDEs,
-    ...(access ?? NOT_BLOCKED),
-    unsavedCount: edits?.staged.length ?? 0,
+    ...effectiveAccess,
+    unsavedCount,
     refresh: () => saveEditsThen(refresh),
     remove,
     detach,

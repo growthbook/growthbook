@@ -6,13 +6,12 @@ import {
   PowerCalculationWithRun,
 } from "shared/types/power-calculation";
 import { ExperimentMetricInterface } from "shared/experiments";
-import { powerMetricWeeks } from "shared/power";
+import { isPowerCalculationMetric, powerMetricWeeks } from "shared/power";
 import {
   buildPowerCalculationMetric,
   computePowerCalculation,
   getMeasuredInputs,
   getPowerCalculationRunState,
-  isPowerCalculationMetric,
   resolveInheritedSettings,
   resolvePowerCalculationPrior,
 } from "back-end/src/services/power";

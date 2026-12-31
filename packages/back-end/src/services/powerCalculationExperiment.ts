@@ -1,9 +1,10 @@
 import { DEFAULT_TARGET_MDE } from "shared/constants";
+import { ExperimentMetricInterface } from "shared/experiments";
 import {
-  ExperimentMetricInterface,
-  expandMetricGroups,
-} from "shared/experiments";
-import { PowerSyncExperiment } from "shared/power";
+  getPowerCalculateBlockedReason,
+  getPowerGoalMetricIds,
+  PowerSyncExperiment,
+} from "shared/power";
 import {
   findExperimentExposureQuery,
   hasPendingScheduledStart,
@@ -18,7 +19,7 @@ import {
 import { ReqContext } from "back-end/types/request";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
-import { isPowerCalculationMetric } from "back-end/src/services/power";
+
 import { InvalidStatusError } from "back-end/src/util/errors";
 
 export type PowerCalculationExperimentContext = {
@@ -39,17 +40,11 @@ export async function findPowerCalculationExperimentContext(
   const experiment = await getExperimentById(context, experimentId);
   if (!experiment || !isStandardExperiment(experiment)) return null;
 
-  const metricGroups = await context.models.metricGroups.getAll();
-  const goalMetricIds = Array.from(
-    new Set(expandMetricGroups(experiment.goalMetrics ?? [], metricGroups)),
-  ).filter((id) => {
-    const metric = metricMap.get(id);
-    return (
-      !!metric &&
-      isPowerCalculationMetric(metric) &&
-      metric.datasource === experiment.datasource
-    );
-  });
+  const goalMetricIds = getPowerGoalMetricIds(
+    experiment,
+    await context.models.metricGroups.getAll(),
+    (id) => metricMap.get(id),
+  );
 
   const datasource = experiment.datasource
     ? await getDataSourceById(context, experiment.datasource)
@@ -167,22 +162,8 @@ function getCalculateBlock(
   { experiment, sync }: PowerCalculationExperimentContext,
 ): Block | null {
   if (!hasPlan) return LINKED_PLAN_BLOCK;
-  if (experiment.isClusterExperiment) {
-    return unavailable(
-      "Power analysis is unavailable for cluster experiments.",
-    );
-  }
-  if (!experiment.datasource) {
-    return unavailable(
-      "Select a Data Source for the experiment to estimate how long it needs to run.",
-    );
-  }
-  if (sync.goalMetricIds.length) return null;
-  return unavailable(
-    experiment.goalMetrics?.length
-      ? "None of this experiment's goal metrics can be used for power analysis. Quantile metrics and metrics from another Data Source are not supported."
-      : "Add goal metrics to the experiment to estimate how long it needs to run.",
-  );
+  const reason = getPowerCalculateBlockedReason(experiment, sync.goalMetricIds);
+  return reason ? unavailable(reason) : null;
 }
 
 function getQueriesBlock(

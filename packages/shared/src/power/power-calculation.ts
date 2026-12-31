@@ -1,4 +1,11 @@
 import omit from "lodash/omit";
+import {
+  ExperimentMetricDefinition,
+  expandMetricGroups,
+  quantileMetricType,
+} from "shared/experiments";
+import type { ExperimentInterface } from "shared/types/experiment";
+import type { MetricGroupInterface } from "shared/types/metric-groups";
 import type {
   PowerCalculationInterface,
   PowerCalculationMeasured,
@@ -42,6 +49,12 @@ type PowerCalculationInputs = Omit<
 
 const EPSILON = 1e-9;
 const numbersDiffer = (a: number, b: number) => Math.abs(a - b) > EPSILON;
+
+export const SHARE_PERCENT_DIGITS = 4;
+// A share counts as changed only when the difference shows at the precision the UI displays.
+export const sharesDiffer = (a: number, b: number) =>
+  +(a * 100).toFixed(SHARE_PERCENT_DIGITS) !==
+  +(b * 100).toFixed(SHARE_PERCENT_DIGITS);
 
 function everyVariationHasTraffic(variationWeights: number[]) {
   return variationWeights.every((w) => Number.isFinite(w) && w > 0);
@@ -348,7 +361,7 @@ export function getPowerSyncStatus(
   const weightsDiffer =
     variationCountDiffers ||
     calc.variationWeights.some((w, i) =>
-      numbersDiffer(w, experiment.variationWeights[i]),
+      sharesDiffer(w, experiment.variationWeights[i]),
     );
 
   const analysisIdentifierType =
@@ -383,7 +396,7 @@ export function getPowerSyncStatus(
     unmeasuredMetricIds,
     variationCountDiffers,
     weightsDiffer,
-    coverageDiffers: numbersDiffer(calc.coverage, experiment.coverage),
+    coverageDiffers: sharesDiffer(calc.coverage, experiment.coverage),
     identifierMismatch,
     targetMDEChanges,
     attached: calcIds.length > 0 && targetMDEChanges.length === 0,
@@ -440,4 +453,45 @@ export function getDetachedTargetMDEOverrides(
     const rest = omit(o, "targetMDE");
     return Object.keys(rest).length > 1 ? [rest] : [];
   });
+}
+
+export function isPowerCalculationMetric(metric: ExperimentMetricDefinition) {
+  return quantileMetricType(metric) === "";
+}
+
+export function getPowerGoalMetricIds(
+  experiment: Pick<ExperimentInterface, "goalMetrics" | "datasource">,
+  metricGroups: MetricGroupInterface[],
+  getMetricById: (id: string) => ExperimentMetricDefinition | null | undefined,
+): string[] {
+  return Array.from(
+    new Set(expandMetricGroups(experiment.goalMetrics ?? [], metricGroups)),
+  ).filter((id) => {
+    const metric = getMetricById(id);
+    return (
+      !!metric &&
+      isPowerCalculationMetric(metric) &&
+      metric.datasource === experiment.datasource
+    );
+  });
+}
+
+// Shared so the app can check an experiment's unsaved plan by the rule the server applies to the saved one.
+export function getPowerCalculateBlockedReason(
+  experiment: Pick<
+    ExperimentInterface,
+    "isClusterExperiment" | "datasource" | "goalMetrics"
+  >,
+  powerGoalMetricIds: string[],
+): string | null {
+  if (experiment.isClusterExperiment) {
+    return "Power analysis is unavailable for cluster experiments.";
+  }
+  if (!experiment.datasource) {
+    return "Select a Data Source for the experiment to estimate how long it needs to run.";
+  }
+  if (powerGoalMetricIds.length) return null;
+  return experiment.goalMetrics?.length
+    ? "None of this experiment's goal metrics can be used for power analysis. Quantile metrics and metrics from another Data Source are not supported."
+    : "Add goal metrics to the experiment to estimate how long it needs to run.";
 }

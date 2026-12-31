@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import isEqual from "lodash/isEqual";
 import { PowerCalculationWithRun } from "shared/types/power-calculation";
 import {
@@ -11,59 +11,99 @@ import {
   WhatIfBody,
 } from "./powerFlowUtils";
 
+// Only what the user typed; every other field follows the latest saved analysis.
+type Typed = {
+  effectSizes: Record<string, string>;
+  coverage?: string;
+  weights?: string[];
+};
+
+const NOTHING_TYPED: Typed = { effectSizes: {} };
+
+function overlay(saved: RailDraft, typed: Typed): RailDraft {
+  return {
+    effectSizes: Object.fromEntries(
+      Object.entries(saved.effectSizes).map(([id, value]) => [
+        id,
+        typed.effectSizes[id] ?? value,
+      ]),
+    ),
+    coverage: typed.coverage ?? saved.coverage,
+    weights: typed.weights ?? saved.weights,
+  };
+}
+
+function typedFields(saved: RailDraft, draft: RailDraft): Typed {
+  return {
+    effectSizes: Object.fromEntries(
+      Object.entries(draft.effectSizes).filter(
+        ([id, value]) => value !== saved.effectSizes[id],
+      ),
+    ),
+    ...(draft.coverage !== saved.coverage ? { coverage: draft.coverage } : {}),
+    ...(isEqual(draft.weights, saved.weights)
+      ? {}
+      : { weights: draft.weights }),
+  };
+}
+
 export default function useRailDraft(
   calc: PowerCalculationWithRun,
   update: (body: WhatIfBody) => Promise<unknown>,
   onError: (message: string | null) => void,
 ) {
-  const [draft, setDraft] = useState<RailDraft>(() => toDraft(calc));
+  const saved = useMemo(() => toDraft(calc), [calc]);
+  const savedBody = useMemo(() => parseDraft(calc, saved).body, [calc, saved]);
+  const [typed, setTyped] = useState<Typed>(NOTHING_TYPED);
   const [effectSizeEdited, setEffectSizeEdited] = useState(false);
+  const sending = useRef<WhatIfBody | null>(null);
 
+  const draft = useMemo(() => overlay(saved, typed), [saved, typed]);
   const parsed = useMemo(() => parseDraft(calc, draft), [calc, draft]);
   const results = useMemo(
     () => getPowerResults(calc, parsed.edits),
     [calc, parsed.edits],
   );
 
-  const storedBody = useMemo(
-    () => parseDraft(calc, toDraft(calc)).body,
-    [calc],
-  );
-  const [sent, setSent] = useState<WhatIfBody | null>(null);
-  const [saved, setSaved] = useState<WhatIfBody | null>(null);
-  const lastSent = sent ?? storedBody;
-  const needsSaving = (body: WhatIfBody | null): body is WhatIfBody =>
-    !!body && !isEqual(body, lastSent);
+  const setDraft = (next: RailDraft) => setTyped(typedFields(saved, next));
 
-  const save = (body: WhatIfBody) => {
-    const effectSizesChanged = !isEqual(body.metrics, lastSent?.metrics);
-    setSent(body);
+  const save = (body: WhatIfBody, sentTyped: Typed) => {
+    const effectSizesChanged = !isEqual(body.metrics, savedBody?.metrics);
+    sending.current = body;
     onError(null);
     update(body)
       .then(() => {
-        setSaved(body);
+        // Edits typed while it saved stay; the saved ones now come from the analysis.
+        setTyped((current) =>
+          current === sentTyped ? NOTHING_TYPED : current,
+        );
         if (effectSizesChanged) setEffectSizeEdited(true);
       })
-      .catch((e) => {
-        setSent((current) => (current === body ? null : current));
-        onError(e.message);
+      .catch((e) => onError(e.message))
+      .finally(() => {
+        if (sending.current === body) sending.current = null;
       });
   };
 
   const commit = (next?: RailDraft) => {
+    const nextTyped = next ? typedFields(saved, next) : typed;
+    if (next) setTyped(nextTyped);
     const { body } = next ? parseDraft(calc, next) : parsed;
-    if (needsSaving(body)) save(body);
+    if (body && !isEqual(body, sending.current ?? savedBody)) {
+      save(body, nextTyped);
+    }
   };
 
   // Saves the exact numbers, which the fields can only show rounded.
   const resetTo = (coverage: number, variationWeights: number[]) => {
-    if (!lastSent) return;
-    setDraft({
-      ...draft,
+    if (!savedBody) return;
+    const nextTyped: Typed = {
+      ...typed,
       coverage: toPercentInput(coverage),
       weights: variationWeights.map(toPercentInput),
-    });
-    save({ ...lastSent, coverage, variationWeights });
+    };
+    setTyped(nextTyped);
+    save({ ...savedBody, coverage, variationWeights }, nextTyped);
   };
 
   return {
@@ -75,7 +115,7 @@ export default function useRailDraft(
     coverageError: parsed.coverageError,
     weightsError: parsed.weightsError,
     invalidWeights: parsed.invalidWeights,
-    pendingChanges: !!parsed.body && !isEqual(parsed.body, saved ?? storedBody),
+    pendingChanges: !!parsed.body && !isEqual(parsed.body, savedBody),
     invalidEdits: !parsed.body,
     metrics: parsed.edits.metrics,
     results,

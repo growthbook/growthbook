@@ -8,8 +8,6 @@ import {
   ScheduleStopAfter,
 } from "shared/validators";
 import { ExperimentSnapshotTraffic } from "shared/types/experiment-snapshot";
-import type { MetricGroupInterface } from "shared/types/metric-groups";
-import { expandMetricGroups } from "../experiments/experiments";
 import { getLatestPhaseVariations } from "../experiments/variations";
 import {
   getExposureOverLastNDays,
@@ -216,7 +214,6 @@ export function snapshotMatchesExperimentWindow(
 export function snapshotMatchesExperimentPlan(
   experiment: Parameters<typeof getLatestPhaseVariations>[0] &
     TargetMDEOverrides & {
-      goalMetrics: string[];
       segment?: string;
       queryFilter?: string;
       activationMetric?: string;
@@ -234,7 +231,7 @@ export function snapshotMatchesExperimentPlan(
       }[];
     };
   },
-  metricGroups: MetricGroupInterface[],
+  goalMetrics: string[],
   metrics: Map<string, { targetMDE?: number }>,
 ): boolean {
   const sameSet = (a: string[], b: string[]) =>
@@ -246,7 +243,6 @@ export function snapshotMatchesExperimentPlan(
   ) {
     return false;
   }
-  const goalMetrics = expandMetricGroups(experiment.goalMetrics, metricGroups);
   if (!sameSet(goalMetrics, snapshot.settings.goalMetrics)) {
     return false;
   }
