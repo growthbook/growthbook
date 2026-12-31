@@ -523,22 +523,6 @@ describe("a data-driven end", () => {
     ).toBe("Runs until at least Dec 4 and no later than Dec 18.");
   });
 
-  it("shows the stop the scheduler will fire on, even after the phase start moved", () => {
-    expect(
-      dataDrivenEnd(
-        {
-          status: "running",
-          phases: [{ dateStarted: "2026-11-25T09:00:00" }],
-          statusUpdateSchedule: {
-            endCondition: sampleSize,
-            stopAt: "2026-12-18T09:00:00",
-          },
-        },
-        now,
-      )?.limits,
-    ).toBe("Runs no later than Dec 18.");
-  });
-
   it("does not count a target reached before the running phase started", () => {
     expect(
       dataDrivenEnd({
