@@ -1,7 +1,6 @@
 import {
   applyDashboardDraftOp,
   DashboardBlockInterface,
-  dashboardDraftChangeFromOp,
   DashboardVersionContent,
   offScreenDashboardWriteRejection,
   parseDashboardApiPath,
@@ -67,26 +66,6 @@ describe("applyDashboardDraftOp", () => {
     expect(() =>
       applyDashboardDraftOp(base, { op: "remove-block", blockId: "z" }),
     ).toThrow("not found");
-  });
-});
-
-describe("dashboardDraftChangeFromOp", () => {
-  it("names the kind of change and the block it touched", () => {
-    expect(
-      dashboardDraftChangeFromOp({ op: "add-block", block: block("c") }),
-    ).toEqual({ type: "block-added", blockId: "c" });
-    expect(
-      dashboardDraftChangeFromOp({ op: "update-block", block: block("a") }),
-    ).toEqual({ type: "block-edited", blockId: "a" });
-    expect(
-      dashboardDraftChangeFromOp({ op: "remove-block", blockId: "b" }),
-    ).toEqual({ type: "block-removed", blockId: "b" });
-    expect(
-      dashboardDraftChangeFromOp({
-        op: "set-settings",
-        settings: { title: "New" },
-      }),
-    ).toEqual({ type: "settings" });
   });
 });
 

@@ -253,6 +253,7 @@ export const confirmationLinkValidator = z.strictObject({
     "customField",
     "team",
     "sdkConnection",
+    "dashboard",
     "metric",
     "factMetric",
     "metricGroup",

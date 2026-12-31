@@ -16,6 +16,8 @@ export function displayEntityName(entityType: RevisionedEntityType): string {
       return "Constant";
     case "sdk-connection":
       return "SDK Connection";
+    case "dashboard":
+      return "Dashboard";
     default:
       return entityType;
   }

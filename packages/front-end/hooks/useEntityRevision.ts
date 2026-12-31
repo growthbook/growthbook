@@ -17,11 +17,14 @@ export function useEntityRevision<T extends RevisableEntity>({
   entityId,
   entityMutate,
   entity,
+  publish,
 }: {
   entityType: Revision["target"]["type"];
   entityId: string | undefined;
   entityMutate: () => void;
   entity?: T;
+  // Replaces the merge call for an entity with its own publish route.
+  publish?: (revisionId: string) => Promise<unknown>;
 }) {
   const { userId } = useUser();
   const router = useRouter();
@@ -202,7 +205,9 @@ export function useEntityRevision<T extends RevisableEntity>({
 
   const handlePublish = useCallback(
     async (revisionId: string) => {
-      await apiCall(`/revision/${revisionId}/merge`, { method: "POST" });
+      await (publish
+        ? publish(revisionId)
+        : apiCall(`/revision/${revisionId}/merge`, { method: "POST" }));
       // Refetch first so the URL lands on the newly live revision.
       const updated = await mutateRevisions();
       entityMutate();
@@ -211,7 +216,14 @@ export function useEntityRevision<T extends RevisableEntity>({
       );
       updateUrl(merged ?? null);
     },
-    [apiCall, mutateRevisions, entityMutate, data?.revisions, updateUrl],
+    [
+      apiCall,
+      publish,
+      mutateRevisions,
+      entityMutate,
+      data?.revisions,
+      updateUrl,
+    ],
   );
 
   const handleDiscard = useCallback(

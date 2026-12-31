@@ -17,6 +17,8 @@ export const dashboardVersionContent = dashboardInterface.pick({
 });
 export type DashboardVersionContent = z.infer<typeof dashboardVersionContent>;
 
+// A dashboard revision as the dashboard pages read it: whole content, not a patch.
+
 // The dashboard-wide settings a draft can change or revert one at a time.
 export const dashboardVersionSetting = z.enum([
   "title",
@@ -25,32 +27,14 @@ export const dashboardVersionSetting = z.enum([
 ]);
 export type DashboardVersionSetting = z.infer<typeof dashboardVersionSetting>;
 
-export const dashboardVersionChange = z
-  .object({
-    type: z.enum(["block-added", "block-edited", "block-removed", "settings"]),
-    blockId: z.string().optional(),
-    userId: z.string(),
-    byAI: z.boolean().optional(),
-    // Only the block's place or size on the grid changed.
-    moved: z.boolean().optional(),
-    date: z.date(),
-  })
-  .strict();
-export type DashboardVersionChange = z.infer<typeof dashboardVersionChange>;
-
 export const dashboardVersionInterface = z
   .object({
     id: z.string(),
     organization: z.string(),
     dashboardId: z.string(),
-    version: z.number().int().min(1), // The draft is always one above the published version
+    version: z.number().int().min(1), // The revision's number: each person's draft takes the next one
     status: z.enum(["draft", "published"]),
     content: dashboardVersionContent,
-    changes: z.array(dashboardVersionChange),
-    undo: z.array(dashboardVersionContent).optional(), // Earlier contents, newest last
-    note: z.string().optional(),
-    publishedBy: z.string().optional(),
-    datePublished: z.date().optional(),
     dateCreated: z.date(),
     dateUpdated: z.date(),
   })

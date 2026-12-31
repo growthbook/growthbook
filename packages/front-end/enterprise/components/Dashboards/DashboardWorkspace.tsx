@@ -66,6 +66,8 @@ type StagedInsert = {
   block: DashboardBlockInterfaceOrData<DashboardBlockInterface>;
   index: number;
   placement?: AddBlockOptions["placement"];
+  // The block it goes in before, once the blocks under it may have been reloaded.
+  beforeId?: string;
 };
 
 interface Props {
@@ -376,6 +378,16 @@ export default function DashboardWorkspace({
       setStagedLayouts(null);
       setStagedEditBlock((block) => (block ? { ...block, layout } : block));
     }
+  }
+  if (stagedInsert?.beforeId) {
+    const at = blocks.findIndex(
+      (b) => "id" in b && b.id === stagedInsert.beforeId,
+    );
+    if (at !== -1 && at !== stagedInsert.index) {
+      setStagedInsert({ ...stagedInsert, index: at });
+    }
+  } else if (stagedInsert && stagedInsert.index > blocks.length) {
+    setStagedInsert({ ...stagedInsert, index: blocks.length });
   }
 
   useEffect(() => {
@@ -805,6 +817,23 @@ export default function DashboardWorkspace({
               submit={(blockOverride) => {
                 const blockToSubmit =
                   blockOverride ?? stagedInsert?.block ?? stagedEditBlock;
+                // The page reloads the draft after a save it refuses; the block goes back in the panel to save again.
+                const reopen = () => {
+                  if (!builderOn || !blockToSubmit) return;
+                  setBlocks(blocks);
+                  // By id from here on: the reload can bring blocks a colleague added, moved or removed.
+                  if (stagedInsert) {
+                    const next = blocks[stagedInsert.index];
+                    setStagedInsert({
+                      ...stagedInsert,
+                      block: blockToSubmit,
+                      beforeId: next && "id" in next ? next.id : undefined,
+                    });
+                  } else {
+                    setEditingBlockIndex(editingBlockIndex);
+                    setStagedEditBlock(blockToSubmit);
+                  }
+                };
                 if (stagedInsert && isDefined(blockToSubmit)) {
                   setBlocksAndSubmit(
                     insertBlockAtIndex(
@@ -813,7 +842,7 @@ export default function DashboardWorkspace({
                       stagedInsert.index,
                       stagedInsert.placement,
                     ),
-                  );
+                  ).catch(reopen);
                 } else if (
                   isDefined(editingBlockIndex) &&
                   isDefined(blockToSubmit)
@@ -822,7 +851,7 @@ export default function DashboardWorkspace({
                     blocksWithStagedEdit.map((block, i) =>
                       i === editingBlockIndex ? blockToSubmit : block,
                     ),
-                  );
+                  ).catch(reopen);
                 }
                 clearEditingState();
               }}

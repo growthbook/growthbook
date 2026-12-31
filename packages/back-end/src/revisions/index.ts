@@ -7,6 +7,7 @@ import { savedGroupAdapter } from "back-end/src/revisions/adapters/saved-group.a
 import { constantAdapter } from "back-end/src/revisions/adapters/constant.adapter";
 import { configAdapter } from "back-end/src/revisions/adapters/config.adapter";
 import { sdkConnectionAdapter } from "back-end/src/revisions/adapters/sdk-connection.adapter";
+import { dashboardAdapter } from "back-end/src/revisions/adapters/dashboard.adapter";
 
 // Registry mapping entity types to their adapter implementations.
 // To add a new entity type:
@@ -17,6 +18,7 @@ const registry: Record<RevisionTargetType, EntityRevisionAdapter> = {
   constant: constantAdapter as EntityRevisionAdapter,
   config: configAdapter as EntityRevisionAdapter,
   "sdk-connection": sdkConnectionAdapter as EntityRevisionAdapter,
+  dashboard: dashboardAdapter as EntityRevisionAdapter,
 };
 
 /**

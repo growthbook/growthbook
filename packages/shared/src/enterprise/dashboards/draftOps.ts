@@ -2,10 +2,10 @@ import isEqual from "lodash/isEqual";
 import omit from "lodash/omit";
 import {
   DashboardDraftOp,
-  DashboardVersionChange,
   DashboardVersionContent,
   DashboardVersionSetting,
 } from "../validators/dashboard-version";
+import { DASHBOARD_BLOCK_RESULT_KEYS } from "../../revisions/helpers";
 
 export function applyDashboardDraftOp(
   content: DashboardVersionContent,
@@ -27,21 +27,6 @@ export function applyDashboardDraftOp(
   if (op.op === "update-block") blocks[index] = op.block;
   else blocks.splice(index, 1);
   return { ...content, blocks };
-}
-
-export function dashboardDraftChangeFromOp(
-  op: DashboardDraftOp,
-): Pick<DashboardVersionChange, "type" | "blockId"> {
-  switch (op.op) {
-    case "add-block":
-      return { type: "block-added", blockId: op.block.id };
-    case "update-block":
-      return { type: "block-edited", blockId: op.block.id };
-    case "remove-block":
-      return { type: "block-removed", blockId: op.blockId };
-    case "set-settings":
-      return { type: "settings" };
-  }
 }
 
 export interface DashboardContentChange {
@@ -84,14 +69,7 @@ export function blockLabel(block: {
     : line;
 }
 
-const NOT_CONTENT = [
-  "layout",
-  "snapshotId",
-  "explorerAnalysisId",
-  "comparisonExplorerAnalysisId",
-  "metricAnalysisId",
-  "comparisonMetricAnalysisId",
-];
+const NOT_CONTENT = ["layout", ...DASHBOARD_BLOCK_RESULT_KEYS];
 
 // What a reader would notice between two versions, in display order.
 export function diffDashboardContent(

@@ -141,6 +141,9 @@ export interface EntityRevisionAdapter<
    */
   behindLiveView?(snapshot: TSnapshot): TSnapshot;
 
+  // Edits are saved as they are typed: a run of one person's edits logs as one entry.
+  coalesceEdits?: boolean;
+
   /** Whether the approval-flow revision workflow is required for this org/entity. */
   isRevisionRequired(context: Context): boolean;
 
@@ -153,6 +156,8 @@ export interface EntityRevisionAdapter<
   // ---------- Permissions ----------
 
   canRead(context: Context, snapshot: TSnapshot): boolean;
+  // Who reads a revision that is not published, among those who read the entity; asked of the live entity.
+  canReadUnpublished?(context: Context, entity: TSnapshot): boolean;
   canCreate(context: Context, snapshot: TSnapshot): boolean;
   canUpdate(context: Context, snapshot: TSnapshot): boolean;
   canDelete(context: Context, snapshot: TSnapshot): boolean;
