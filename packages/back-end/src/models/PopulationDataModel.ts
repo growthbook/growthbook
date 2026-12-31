@@ -53,11 +53,15 @@ export class PopulationDataModel extends BaseClass {
     const lastWeek = new Date();
     lastWeek.setDate(lastWeek.getDate() - lookbackDays);
 
+    // A narrowed run cannot stand in for a run of the whole source.
     const populationData = await this._find(
       {
         sourceId,
         userIdType,
         endDate: { $gte: lastWeek },
+        rowFilters: { $exists: false },
+        trackingKey: { $exists: false },
+        populationId: { $exists: false },
         ...(onlySuccess ? { status: "success" } : {}),
       },
       { sort: { dateCreated: -1 }, limit: 1 },

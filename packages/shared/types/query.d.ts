@@ -220,5 +220,15 @@ export interface QueryInterface {
 }
 export type PopulationDataQuerySettings = Pick<
   PopulationDataInterface,
-  "startDate" | "endDate" | "sourceId" | "sourceType" | "userIdType"
->;
+  | "startDate"
+  | "endDate"
+  | "sourceId"
+  | "sourceType"
+  | "userIdType"
+  | "rowFilters"
+  | "trackingKey"
+  | "populationId"
+> & {
+  // Never stored: set by the code that read the filters from a saved Population
+  rowFiltersMayUseSql?: boolean;
+};
