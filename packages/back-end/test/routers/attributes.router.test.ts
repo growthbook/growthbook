@@ -1,18 +1,14 @@
 import express, { ErrorRequestHandler } from "express";
 import request from "supertest";
 import { SDKAttribute } from "shared/types/organization";
+import { waitForIndexes } from "back-end/src/models/BaseModel";
+import { findOrganizationById } from "back-end/src/models/OrganizationModel";
 import { AttributeRouter } from "back-end/src/routers/attributes/attributes.router";
-import { getContextFromReq } from "back-end/src/services/organizations";
-import { BadRequestError } from "back-end/src/util/errors";
 import { getCollection } from "back-end/src/util/mongo.util";
 import {
   connectTestMongo,
   disconnectTestMongo,
 } from "back-end/test/test-helpers";
-
-jest.mock("back-end/src/services/organizations", () => ({
-  getContextFromReq: jest.fn(),
-}));
 
 const errorHandler: ErrorRequestHandler = (err, _req, res, next) => {
   if (res.headersSent) return next(err);
@@ -20,37 +16,30 @@ const errorHandler: ErrorRequestHandler = (err, _req, res, next) => {
 };
 const app = express()
   .use(express.json())
-  .use((req, _res, next) => {
-    Object.assign(req, { audit: jest.fn() });
+  .use(async (req, _res, next) => {
+    Object.assign(req, {
+      organization: await findOrganizationById("org1"),
+      userId: "u1",
+      email: "engineer@example.com",
+      audit: jest.fn(),
+    });
     next();
   })
   .use("/attribute", AttributeRouter)
   .use(errorHandler);
 
 beforeAll(connectTestMongo);
-afterAll(disconnectTestMongo);
+afterAll(async () => {
+  await waitForIndexes();
+  await disconnectTestMongo();
+});
 
 async function setStored(attributeSchema: SDKAttribute[]) {
   await getCollection("organizations").insertOne({
     id: "org1",
+    members: [{ id: "u1", role: "engineer" }],
     settings: { attributeSchema },
   });
-  jest.mocked(getContextFromReq).mockReturnValue({
-    org: { id: "org1", settings: { attributeSchema } },
-    permissions: {
-      canCreateAttribute: () => true,
-      canUpdateAttribute: () => true,
-    },
-    models: {
-      customFields: {
-        getCustomFieldsBySectionAndProject: async () => [],
-      },
-      eventForwarderConfigs: { getAll: async () => [] },
-    },
-    throwBadRequestError: (message: string) => {
-      throw new BadRequestError(message);
-    },
-  } as unknown as ReturnType<typeof getContextFromReq>);
 }
 
 async function getStored() {
