@@ -189,6 +189,20 @@ const redisStickyBucketService = new RedisStickyBucketService({ redis });
 growthbookAdapter.setStickyBucketService(redisStickyBucketService);
 ```
 
+To use [Upstash Redis](https://upstash.com/docs/redis/overall/getstarted) instead, turn off automatic deserialization so the service receives raw strings:
+
+```ts
+import { RedisStickyBucketService, type IORedisCompat } from '@growthbook/growthbook';
+import { Redis } from '@upstash/redis';
+
+const redis = Redis.fromEnv({ automaticDeserialization: false });
+const redisStickyBucketService = new RedisStickyBucketService({
+  redis: redis as IORedisCompat,
+});
+
+growthbookAdapter.setStickyBucketService(redisStickyBucketService);
+```
+
 ### `.growthbook`
 
 You may access the underlying GrowthBook instance. Specifically, our Flags SDK adapter wraps the `GrowthBookClient` class. See the [JavaScript SDK](/lib/js). All user evaluation options (attributes, tracking callbacks, sticky buckets) are applied at the `userContext` level (not globally).
