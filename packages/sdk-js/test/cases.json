@@ -11244,6 +11244,17 @@
     ["simple match 1", "my-test", "http://example.com?my-test=1", 2, 1],
     ["negative variation", "my-test", "http://example.com?my-test=-1", 2, null],
     ["float", "my-test", "http://example.com?my-test=2.054", 2, null],
+    ["in-range float", "my-test", "http://example.com?my-test=1.5", 2, null],
+    ["trailing text", "my-test", "http://example.com?my-test=1abc", 2, null],
+    ["extra equals sign", "my-test", "http://example.com?my-test=1=2", 2, null],
+    ["query in fragment", "my-test", "http://example.com/#?my-test=1", 2, null],
+    [
+      "question mark in earlier value",
+      "my-test",
+      "http://example.com?next=/path?q=x&my-test=1",
+      2,
+      1
+    ],
     ["string", "my-test", "http://example.com?my-test=foo", 2, null],
     ["variation too high", "my-test", "http://example.com?my-test=5", 2, null],
     ["high numVariations", "my-test", "http://example.com?my-test=5", 6, 5],
