@@ -40,11 +40,14 @@ export default function RemoteGroupEnvironments({
   savedGroup,
   changeDisabledReason,
   onChange,
+  stickyTop,
 }: {
   /** The group as the viewed revision has it. */
   savedGroup: SavedGroupInterface;
   changeDisabledReason: string | null;
   onChange: (environment: string) => void;
+  /** Where the table header pins, below the page's own sticky rows. */
+  stickyTop: number;
 }) {
   const environments = useEnvironments();
   const versions = getUsedUploadVersions(savedGroup);
@@ -78,7 +81,7 @@ export default function RemoteGroupEnvironments({
           Could not load uploads: {error.message}
         </Callout>
       )}
-      <Table variant="list">
+      <Table variant="list" stickyTopOffset={stickyTop}>
         <TableHeader>
           <TableRow>
             <TableColumnHeader>Environment</TableColumnHeader>

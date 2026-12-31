@@ -77,7 +77,8 @@ export default forwardRef<HTMLDivElement, Props>(function Metadata(
 
   return (
     <Flex
-      gap="1"
+      wrap="wrap"
+      gapX="1"
       align="baseline"
       className={styles.row}
       style={style}

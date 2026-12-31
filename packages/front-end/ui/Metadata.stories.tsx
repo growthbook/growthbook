@@ -14,6 +14,7 @@ export default function MetadataStories() {
           label="Long value"
           value="customer_events_warehouse_production_replica"
         />
+        <Metadata label="A label almost as wide as its row" value="Off" />
         <Metadata label="Stacked" value="Data" size="sm" stacked />
         <Metadata
           label="Stacked, with an action"

@@ -497,7 +497,15 @@ export default function ResultsTab({
       ) : null}
 
       <Box>
-        <Flex direction="row" align="start" gap="3" mx="1" mb="4">
+        <Flex
+          direction="row"
+          align="start"
+          wrap="wrap"
+          gapX="3"
+          gapY="2"
+          mx="1"
+          mb="4"
+        >
           {resultsRedesign ? null : editSettingsLink}
           {hasData && (
             <>
