@@ -274,11 +274,12 @@ function evalSavedGroup(
 
 // Transform a regex string into a real RegExp object
 function getRegex(regex: string, insensitive = false): RegExp {
-  const cacheKey = `${regex}${insensitive ? "/i" : ""}`;
+  const flags = insensitive ? "i" : "";
+  const cacheKey = `${flags}:${regex}`;
   if (!_regexCache[cacheKey]) {
     _regexCache[cacheKey] = new RegExp(
       regex.replace(/([^\\])\//g, "$1\\/"),
-      insensitive ? "i" : undefined,
+      flags,
     );
   }
   return _regexCache[cacheKey];

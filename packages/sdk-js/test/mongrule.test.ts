@@ -206,6 +206,29 @@ describe("Mongrule", () => {
     });
   });
 
+  describe("$regex and $regexi", () => {
+    it("keeps a literal /i suffix separate from the case-insensitive flag", () => {
+      const attrs = { path: "/SHOP" };
+      expect(evalCondition(attrs, { path: { $regexi: "/shop" } })).toBe(true);
+      expect(evalCondition(attrs, { path: { $regex: "/shop/i" } })).toBe(false);
+    });
+
+    it("matches case-insensitively after caching a pattern ending in /i", () => {
+      const attrs = { path: "/NEWS" };
+      expect(evalCondition(attrs, { path: { $regex: "/news/i" } })).toBe(false);
+      expect(evalCondition(attrs, { path: { $regexi: "/news" } })).toBe(true);
+    });
+
+    it("matches patterns named after Object prototype properties", () => {
+      expect(
+        evalCondition(
+          { name: "constructor" },
+          { name: { $regex: "constructor" } },
+        ),
+      ).toBe(true);
+    });
+  });
+
   describe("Type mismatch callback", () => {
     const collect = (
       attributes: Record<string, unknown>,
