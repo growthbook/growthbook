@@ -10,6 +10,8 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import DecisionCriteriaModal from "@/components/DecisionCriteria/DecisionCriteriaModal";
 import DecisionCriteriaSelectorModal from "@/components/DecisionCriteria/DecisionCriteriaSelectorModal";
 import EditScheduleModal from "@/components/Experiment/EditScheduleModal";
+import PowerEntryRow from "@/components/PowerCalculation/Flow/PowerEntryRow";
+import usePowerAnalysisEntry from "@/components/PowerCalculation/Flow/usePowerAnalysisEntry";
 import Frame from "@/ui/Frame";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
@@ -122,6 +124,11 @@ export default function DecisionPlan({
     experiment.status === "running"
       ? experiment.phases.at(-1)?.dateStarted
       : undefined;
+  const powerEntry = usePowerAnalysisEntry({
+    experiment: plan,
+    mutate,
+  });
+  const asRows = scheduled || !!powerEntry;
   const hasEnd = !!scheduledEnd(experiment.statusUpdateSchedule);
   const identifierType = useExperimentIdentifierType(experiment);
 
@@ -177,35 +184,47 @@ export default function DecisionPlan({
       <SetupFieldRow
         label="Schedule"
         content="panel"
-        labelAlign={scheduled ? "top" : "center"}
+        labelAlign={asRows ? "top" : "center"}
       >
         <Panel>
-          <QuickEditRow
-            label="Edit schedule"
-            onEdit={scheduleEditable ? () => setEditing("schedule") : null}
-            align={scheduled ? "start" : "center"}
-          >
-            {scheduled ? (
-              <Flex direction="column" gap="3" flexGrow="1">
-                <InnerRow label={times.started ? "Started" : "Starts"}>
-                  <Text color="text-high">
-                    {runningSince
-                      ? scheduleDay(runningSince)
-                      : (times.starts ?? "Manually")}
-                  </Text>
-                </InnerRow>
-                <InnerRow label={times.ended ? "Ended" : "Ends"}>
-                  <ScheduleEnd
-                    experiment={experiment}
-                    fallback={times.ends ?? "Manually"}
-                    identifierType={identifierType}
-                  />
-                </InnerRow>
-              </Flex>
-            ) : (
-              <Text color="text-high">Starts and ends manually.</Text>
-            )}
-          </QuickEditRow>
+          <Flex direction="column" gap="3">
+            <QuickEditRow
+              label="Edit schedule"
+              onEdit={scheduleEditable ? () => setEditing("schedule") : null}
+              align={asRows ? "start" : "center"}
+            >
+              {asRows ? (
+                <Flex direction="column" gap="3" flexGrow="1">
+                  <InnerRow label={times.started ? "Started" : "Starts"}>
+                    <Text color="text-high">
+                      {runningSince
+                        ? scheduleDay(runningSince)
+                        : (times.starts ?? "Manually")}
+                    </Text>
+                  </InnerRow>
+                  <InnerRow label={times.ended ? "Ended" : "Ends"}>
+                    <ScheduleEnd
+                      experiment={experiment}
+                      fallback={times.ends ?? "Manually"}
+                      identifierType={identifierType}
+                    />
+                  </InnerRow>
+                </Flex>
+              ) : (
+                <Text color="text-high">Starts and ends manually.</Text>
+              )}
+            </QuickEditRow>
+            {powerEntry ? (
+              <InnerRow label="Power">
+                <PowerEntryRow
+                  entry={powerEntry}
+                  onEditSchedule={
+                    scheduleEditable ? () => setEditing("schedule") : undefined
+                  }
+                />
+              </InnerRow>
+            ) : null}
+          </Flex>
         </Panel>
       </SetupFieldRow>
 

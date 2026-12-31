@@ -13,6 +13,7 @@ import type {
   ApiAssignmentQueryRefInput,
   AssignmentQueryField,
 } from "../validators/assignment-query-field";
+import { usesTemplateVariable } from "../sql";
 import {
   getManagedWarehouseAttributeIdentifierMap,
   isManagedWarehouse,
@@ -51,6 +52,12 @@ export function getExposureQueryIdentifierTypes(
   return query.userIdTypes?.length
     ? query.userIdTypes
     : [query.userIdType].filter(Boolean);
+}
+
+export function exposureQueryFiltersByExperiment(
+  query: Pick<ExposureQuery, "query">,
+): boolean {
+  return !!usesTemplateVariable(query.query, "experimentId");
 }
 
 /** Null when the experiment's assignment query isn't on the Data Source. */

@@ -1,8 +1,10 @@
+import { ReactNode } from "react";
 import { Flex } from "@radix-ui/themes";
 import DatePicker from "@/components/DatePicker";
 import Field from "@/components/Forms/Field";
 import SelectField from "@/components/Forms/SelectField";
 import ScheduleRow from "@/components/Schedule/ScheduleRow";
+import HelperText from "@/ui/HelperText";
 import Text from "@/ui/Text";
 import { EndMode, isDataDrivenEnd, RunTime, ScheduleEnd } from "./scheduleForm";
 
@@ -10,6 +12,7 @@ const END_OPTIONS: { value: EndMode; label: string }[] = [
   { value: "after", label: "After a number of days" },
   { value: "on-date", label: "On a specific date" },
   { value: "sample-size", label: "After a sample size" },
+  { value: "powered", label: "When fully powered" },
   { value: "manual", label: "Manually" },
 ];
 
@@ -86,17 +89,23 @@ function RunTimeRow({
   runTime,
   onChange,
   help,
+  note,
 }: {
   label: string;
   labelWidth: number;
   runTime: RunTime;
   onChange: (runTime: RunTime) => void;
   help: (at: string) => string;
+  note?: string;
 }) {
   return (
     <ScheduleRow label={label} labelColor="text-high" labelWidth={labelWidth}>
       <RunTimeInput runTime={runTime} onChange={onChange} label={label} />
-      {runTime.value !== null ? (
+      {note ? (
+        <HelperText status="info" size="sm">
+          {note}
+        </HelperText>
+      ) : runTime.value !== null ? (
         <Text color="text-mid" size="sm">
           {help(
             `${runTime.unit === "hours" ? "hour" : "day"} ${runTime.value}`,
@@ -117,8 +126,11 @@ export default function ScheduleEndFields({
   now,
   labelWidth,
   dateFieldWidth,
+  notes,
   identifierType,
   offerSampleSize,
+  offerPowered,
+  poweredDisabledReason,
 }: {
   end: ScheduleEnd;
   updateEnd: (changes: Partial<ScheduleEnd>) => void;
@@ -129,22 +141,48 @@ export default function ScheduleEndFields({
   now: Date;
   labelWidth: number;
   dateFieldWidth: number;
+  notes: { end?: string; max?: string };
   identifierType: string | null;
   offerSampleSize: boolean;
+  offerPowered: boolean;
+  poweredDisabledReason: ReactNode;
 }) {
   const options = END_OPTIONS.filter(
-    (o) => o.value !== "sample-size" || offerSampleSize,
+    (o) =>
+      (o.value !== "sample-size" || offerSampleSize) &&
+      (o.value !== "powered" || offerPowered),
   );
+  const endNote =
+    notes.end ??
+    (offerPowered && poweredDisabledReason ? (
+      <>
+        &quot;When fully powered&quot; is unavailable. {poweredDisabledReason}
+      </>
+    ) : undefined);
 
   return (
     <>
-      <ScheduleRow label="End" labelColor="text-high" labelWidth={labelWidth}>
+      <ScheduleRow
+        label="End"
+        labelColor="text-high"
+        labelWidth={labelWidth}
+        footer={
+          endNote ? (
+            <HelperText status="info" size="sm">
+              {endNote}
+            </HelperText>
+          ) : null
+        }
+      >
         <SelectField
           label=""
           aria-label="End"
           value={end.mode}
           sort={false}
           options={options}
+          isOptionDisabled={(o) =>
+            "value" in o && o.value === "powered" && !!poweredDisabledReason
+          }
           onChange={(v) => changeMode(v as EndMode)}
           containerStyle={{ width: 220 }}
         />
@@ -181,6 +219,11 @@ export default function ScheduleEndFields({
             </Text>
           </Flex>
         )}
+        {end.mode === "powered" && (
+          <Text color="text-mid" size="sm">
+            Uses live data. May end sooner or later than estimated.
+          </Text>
+        )}
       </ScheduleRow>
 
       {isDataDrivenEnd(end.mode) && (
@@ -198,6 +241,7 @@ export default function ScheduleEndFields({
             runTime={end.maxRuntime}
             onChange={(maxRuntime) => updateEnd({ maxRuntime })}
             help={(at) => `If not reached by ${at}, that becomes the end date.`}
+            note={notes.max}
           />
         </>
       )}

@@ -2,8 +2,10 @@ import { ExperimentSnapshotTraffic } from "shared/types/experiment-snapshot";
 import {
   estimateDaysToUnits,
   getDailyExposure,
+  getPoweredDaysNeeded,
   getScheduledEndStatus,
   scheduledEndShouldStop,
+  snapshotMatchesExperimentPlan,
   snapshotMatchesExperimentWindow,
 } from "../src/enterprise/scheduled-end";
 
@@ -215,6 +217,240 @@ describe("getScheduledEndStatus", () => {
       collected: null,
       met: false,
     });
+  });
+});
+
+describe("a powered end", () => {
+  const experiment = (
+    measurement: Record<string, unknown> | null,
+    schedule: Record<string, unknown> = {},
+    targetMDE = 0.05,
+  ) => ({
+    phases: [{ dateStarted: phaseStart }],
+    statusUpdateSchedule: {
+      endCondition: { type: "powered" as const },
+      ...schedule,
+    },
+    decisionFrameworkSettings: {
+      decisionFrameworkMetricOverrides: [{ id: "m1", targetMDE }],
+    },
+    analysisSummary: measurement
+      ? {
+          scheduledEndMeasurement: {
+            phase: 0,
+            collected: 1200,
+            dailyExposure: 100,
+            targetMDEs: { m1: 0.05 },
+            targetMDEOverrides: { m1: 0.05 },
+            ...measurement,
+          },
+        }
+      : {},
+  });
+
+  it("counts down the measured days to power, with no unit target", () => {
+    expect(
+      getScheduledEndStatus(experiment({ daysToPower: 3.2 }), now),
+    ).toMatchObject({
+      type: "powered",
+      target: null,
+      collected: null,
+      estimatedDaysRemaining: 4,
+      unreachable: false,
+      met: false,
+    });
+    expect(
+      getScheduledEndStatus(experiment({ daysToPower: 0 }), now),
+    ).toMatchObject({ met: true });
+  });
+
+  it("is unlikely to be met when traffic never reaches power", () => {
+    expect(
+      getScheduledEndStatus(
+        experiment(
+          { daysToPower: null },
+          { stopAt: new Date("2026-01-20T12:00:00Z") },
+        ),
+        now,
+      ),
+    ).toMatchObject({ unreachable: true, exceedsMax: true, met: false });
+  });
+
+  it("is unknown without a power result, or once a target MDE has changed", () => {
+    const unknown = {
+      estimatedDaysRemaining: null,
+      unreachable: false,
+      met: false,
+    };
+    expect(getScheduledEndStatus(experiment({}), now)).toMatchObject(unknown);
+    expect(
+      getScheduledEndStatus(experiment({ daysToPower: 0 }, {}, 0.1), now),
+    ).toMatchObject(unknown);
+    expect(
+      getScheduledEndStatus(
+        { ...experiment({ daysToPower: 0 }), decisionFrameworkSettings: {} },
+        now,
+      ),
+    ).toMatchObject(unknown);
+  });
+
+  it("needs a power result for every goal metric on every variation", () => {
+    const result = (
+      metricId: string,
+      variation: number,
+      additionalDaysNeeded?: number,
+      errorMessage?: string,
+    ) => ({ metricId, variation, additionalDaysNeeded, errorMessage });
+    const success = (
+      metricVariationPowerResults: ReturnType<typeof result>[],
+      additionalDaysNeeded = 1,
+    ) => ({
+      type: "success" as const,
+      power: 0.5,
+      isLowPowered: false,
+      additionalDaysNeeded,
+      metricVariationPowerResults,
+    });
+
+    expect(
+      getPoweredDaysNeeded(
+        success(
+          [
+            result("m1", 1, 2),
+            result("m2", 1, 9),
+            result("m1", 2, 4),
+            result("m2", 2, 0),
+          ],
+          2,
+        ),
+        ["m1", "m2"],
+        3,
+      ),
+    ).toEqual(9);
+    expect(
+      getPoweredDaysNeeded(success([result("m1", 1, 2)]), ["m1", "m2"], 2),
+    ).toBeUndefined();
+    expect(
+      getPoweredDaysNeeded(
+        success([result("m1", 1, 2), result("m2", 1, undefined, "no data")]),
+        ["m1", "m2"],
+        2,
+      ),
+    ).toBeUndefined();
+    expect(
+      getPoweredDaysNeeded(
+        { type: "error", isLowPowered: false, metricVariationPowerResults: [] },
+        ["m1"],
+        2,
+      ),
+    ).toBeUndefined();
+    expect(getPoweredDaysNeeded(undefined, ["m1"], 2)).toBeUndefined();
+  });
+});
+
+describe("snapshotMatchesExperimentPlan", () => {
+  const snapshot = {
+    settings: {
+      segment: "",
+      queryFilter: "",
+      activationMetric: null,
+      goalMetrics: ["m1", "m2", "m3"],
+      variations: [{ id: "0" }, { id: "1" }],
+      metricSettings: [
+        { id: "m1", computedSettings: { targetMDE: 0.05 } },
+        { id: "m2", computedSettings: { targetMDE: 0.1 } },
+        { id: "m3", computedSettings: { targetMDE: 0.1 } },
+      ],
+    },
+  };
+  const goalMetrics = ["m2", "m3", "m1"];
+  const variations = [
+    { id: "var_a", key: "0", name: "Control" },
+    { id: "var_b", key: "1", name: "Variation" },
+  ];
+  const experiment = {
+    variations,
+    phases: [{ variations: [] }],
+    decisionFrameworkSettings: {
+      decisionFrameworkMetricOverrides: [{ id: "m1", targetMDE: 0.05 }],
+    },
+  } as unknown as Parameters<typeof snapshotMatchesExperimentPlan>[0];
+  const metrics = new Map([
+    ["m1", { targetMDE: 0.2 }],
+    ["m2", {}],
+    ["m3", { targetMDE: 0.1 }],
+  ]);
+
+  it("accepts the plan the snapshot was computed for", () => {
+    expect(
+      snapshotMatchesExperimentPlan(experiment, snapshot, goalMetrics, metrics),
+    ).toBe(true);
+  });
+
+  it("rejects a snapshot from before the segment, filter or activation metric changed", () => {
+    [
+      { segment: "seg_1" },
+      { queryFilter: "country = 'US'" },
+      { activationMetric: "met_act" },
+    ].forEach((change) => {
+      expect(
+        snapshotMatchesExperimentPlan(
+          { ...experiment, ...change },
+          snapshot,
+          goalMetrics,
+          metrics,
+        ),
+      ).toBe(false);
+    });
+  });
+
+  it("rejects a snapshot measured against an override that has been removed", () => {
+    expect(
+      snapshotMatchesExperimentPlan(
+        { ...experiment, decisionFrameworkSettings: {} },
+        snapshot,
+        goalMetrics,
+        metrics,
+      ),
+    ).toBe(false);
+  });
+
+  it("rejects a snapshot from before the plan changed", () => {
+    expect(
+      snapshotMatchesExperimentPlan(
+        experiment,
+        snapshot,
+        [...goalMetrics, "m4"],
+        metrics,
+      ),
+    ).toBe(false);
+    expect(
+      snapshotMatchesExperimentPlan(
+        {
+          ...experiment,
+          variations: [
+            ...variations,
+            { id: "var_c", key: "2", name: "Variation 2" },
+          ],
+        },
+        snapshot,
+        goalMetrics,
+        metrics,
+      ),
+    ).toBe(false);
+    expect(
+      snapshotMatchesExperimentPlan(
+        {
+          ...experiment,
+          decisionFrameworkSettings: {
+            decisionFrameworkMetricOverrides: [{ id: "m1", targetMDE: 0.02 }],
+          },
+        },
+        snapshot,
+        goalMetrics,
+        metrics,
+      ),
+    ).toBe(false);
   });
 });
 

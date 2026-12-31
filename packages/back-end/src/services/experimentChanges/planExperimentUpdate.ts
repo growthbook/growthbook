@@ -51,6 +51,7 @@ import {
 } from "back-end/src/services/attributes";
 import {
   normalizeStatusUpdateScheduleChanges,
+  assertPoweredEndPrerequisites,
   validateScheduleUpdate,
 } from "back-end/src/services/experimentScheduling";
 import { validateExperimentChange } from "back-end/src/services/experimentChanges/changeExperimentStatus";
@@ -544,6 +545,11 @@ export async function planExperimentUpdate(
       goalMetrics: changes.goalMetrics ?? experiment.goalMetrics,
       incoming: data.statusUpdateSchedule,
     });
+    await assertPoweredEndPrerequisites(
+      context,
+      experiment.id,
+      data.statusUpdateSchedule,
+    );
   }
 
   if (changes.lookbackOverride?.type === "date") {

@@ -14,26 +14,36 @@ export default function ScheduleRow({
   label,
   labelColor,
   labelWidth = SCHEDULE_LABEL_COL_WIDTH,
+  footer,
   children,
 }: {
   label: string;
   labelColor?: "text-high";
   labelWidth?: number;
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <Flex
-      align="center"
-      gap="3"
-      py="2"
-      style={{ minHeight: SCHEDULE_ROW_MIN_HEIGHT }}
-    >
-      <Box flexShrink="0" style={{ width: labelWidth }}>
-        <Text as="label" color={labelColor} weight="medium" mb="0">
-          {label}
-        </Text>
-      </Box>
-      {children}
-    </Flex>
+    <Box>
+      <Flex
+        align="center"
+        gap="3"
+        py="2"
+        style={{ minHeight: SCHEDULE_ROW_MIN_HEIGHT }}
+      >
+        <Box flexShrink="0" style={{ width: labelWidth }}>
+          <Text as="label" color={labelColor} weight="medium" mb="0">
+            {label}
+          </Text>
+        </Box>
+        {children}
+      </Flex>
+      {footer ? (
+        <Flex gap="3" pb="2">
+          <Box flexShrink="0" style={{ width: labelWidth }} />
+          <Box>{footer}</Box>
+        </Flex>
+      ) : null}
+    </Box>
   );
 }

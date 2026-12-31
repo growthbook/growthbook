@@ -1,6 +1,7 @@
 import { SegmentInterface } from "shared/types/segment";
 import type { PopulationDataQuerySettings } from "shared/types/query";
 import type { SqlDialect } from "shared/types/sql";
+import type { ExposureQuery } from "shared/types/datasource";
 import { FactTableMap } from "back-end/src/models/FactTableModel";
 
 import { getPowerPopulationSourceCTE } from "back-end/src/integrations/sql/ctes/power-population-source-cte";
@@ -11,10 +12,12 @@ export function getPowerPopulationCTEs(
     settings,
     factTableMap,
     segment,
+    exposureQuery,
   }: {
     settings: PopulationDataQuerySettings;
     factTableMap: FactTableMap;
     segment: SegmentInterface | null;
+    exposureQuery?: ExposureQuery | null;
   },
 ): string {
   const timestampColumn =
@@ -26,6 +29,7 @@ export function getPowerPopulationCTEs(
     settings,
     factTableMap,
     segment,
+    exposureQuery,
   });
 
   return `

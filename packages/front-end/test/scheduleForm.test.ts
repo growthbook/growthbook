@@ -1,6 +1,7 @@
 import {
   buildScheduleEnd,
   getScheduleEndError,
+  getScheduleEndNotes,
   getStoredScheduleEnd,
   ScheduleEnd,
 } from "@/components/Experiment/scheduleForm";
@@ -192,5 +193,79 @@ describe("getScheduleEndError", () => {
     };
     expect(error(end, start)).toMatch(/already passed/);
     expect(error(end)).toBeNull();
+  });
+});
+
+describe("a powered end", () => {
+  const powered: ScheduleEnd = { ...noEnd, mode: "powered" };
+
+  it("is stored without a sample size", () => {
+    const stored = {
+      endCondition: { type: "powered" as const },
+      stopAfter: { value: 28, unit: "days" as const },
+    };
+    expect(getStoredScheduleEnd(stored, null)).toMatchObject({
+      mode: "powered",
+      sampleSize: null,
+      minRuntime: { value: null, unit: "days" },
+      maxRuntime: { value: 28, unit: "days" },
+    });
+    expect(
+      buildScheduleEnd({
+        end: powered,
+        stopAt: "",
+        stored: null,
+        runStart: null,
+      }),
+    ).toEqual({
+      endCondition: { type: "powered" },
+      minRuntime: { value: 14, unit: "days" },
+      stopAfter: { value: 28, unit: "days" },
+    });
+    expect(
+      getScheduleEndError({
+        end: powered,
+        runStart: null,
+        now: start,
+        stored: null,
+      }),
+    ).toBeNull();
+  });
+
+  describe("compared with the power analysis", () => {
+    const estimate = { days: 21, users: 80000 };
+    const notes = (end: ScheduleEnd, stopAt = "") =>
+      getScheduleEndNotes({ end, stopAt, estimate, base: start });
+
+    it("says nothing without an estimate", () => {
+      expect(
+        getScheduleEndNotes({
+          end: { ...noEnd, mode: "after", after: { value: 7, unit: "days" } },
+          stopAt: "",
+          estimate: null,
+          base: start,
+        }),
+      ).toEqual({});
+    });
+
+    it("notes an end that comes before full power", () => {
+      expect(
+        notes({ ...noEnd, mode: "after", after: { value: 7, unit: "days" } })
+          .end,
+      ).toBe("Ends before full power, estimated at about 21 days.");
+      expect(
+        notes({ ...noEnd, mode: "on-date" }, "2026-11-30T09:00:00").end,
+      ).toMatch(/estimated around Dec 11/);
+      expect(
+        notes({ ...powered, maxRuntime: { value: 14, unit: "days" } }).max,
+      ).toMatch(/before full power/);
+      expect(notes(powered)).toEqual({});
+    });
+
+    it("notes a sample size below the analysis", () => {
+      expect(
+        notes({ ...noEnd, mode: "sample-size", sampleSize: 5000 }).end,
+      ).toBe("Below the 80,000 units the power analysis estimates.");
+    });
   });
 });

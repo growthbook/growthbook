@@ -1,4 +1,6 @@
 import { differenceInCalendarDays } from "date-fns";
+import isEqual from "lodash/isEqual";
+import { DEFAULT_TARGET_MDE } from "shared/constants";
 import { hoursBetween, resolveScheduleStopAfter } from "shared/dates";
 import {
   ExperimentAnalysisSummary,
@@ -6,7 +8,11 @@ import {
   ScheduleStopAfter,
 } from "shared/validators";
 import { ExperimentSnapshotTraffic } from "shared/types/experiment-snapshot";
-import { getExposureOverLastNDays } from "./power";
+import { getLatestPhaseVariations } from "../experiments/variations";
+import {
+  getExposureOverLastNDays,
+  MidExperimentPowerCalculationResult,
+} from "./power";
 
 export const SCHEDULED_END_EXPOSURE_DAYS = 7;
 
@@ -41,12 +47,42 @@ export function estimateDaysToUnits({
   return Math.ceil((target - collected) / dailyExposure);
 }
 
+export function getPoweredDaysNeeded(
+  power: MidExperimentPowerCalculationResult | undefined,
+  goalMetricIds: string[],
+  variationCount: number,
+): number | undefined {
+  if (!power || power.type !== "success") return undefined;
+  const results = new Map(
+    power.metricVariationPowerResults.map((r) => [
+      `${r.metricId}:${r.variation}`,
+      r,
+    ]),
+  );
+  let daysNeeded = 0;
+  for (const metricId of goalMetricIds) {
+    for (let variation = 1; variation < variationCount; variation++) {
+      const result = results.get(`${metricId}:${variation}`);
+      if (
+        !result ||
+        result.errorMessage ||
+        result.additionalDaysNeeded === undefined
+      ) {
+        return undefined;
+      }
+      daysNeeded = Math.max(daysNeeded, result.additionalDaysNeeded);
+    }
+  }
+  return daysNeeded;
+}
+
 const daysUntil = (date: Date, now: Date) =>
   Math.max(0, Math.ceil(hoursBetween(now, date) / 24));
 
 export type ScheduledEndStatus = {
   type: ScheduledEndCondition["type"];
-  target: number;
+  // Units to collect; null for a powered end
+  target: number | null;
   // Null until results for the current phase have been measured
   collected: number | null;
   estimatedDaysRemaining: number | null;
@@ -58,7 +94,13 @@ export type ScheduledEndStatus = {
   exceedsMax: boolean;
 };
 
-type ScheduledEndExperiment = {
+type TargetMDEOverrides = {
+  decisionFrameworkSettings?: {
+    decisionFrameworkMetricOverrides?: { id: string; targetMDE?: number }[];
+  } | null;
+};
+
+type ScheduledEndExperiment = TargetMDEOverrides & {
   statusUpdateSchedule?: {
     endCondition?: ScheduledEndCondition | null;
     minRuntime?: ScheduleStopAfter | null;
@@ -92,20 +134,33 @@ export function getScheduledEndStatus(
     ? daysUntil(new Date(schedule.stopAt), now)
     : null;
 
-  const target = endCondition.units;
-  const collected = measurement?.collected ?? null;
-  const estimatedDaysRemaining =
-    measurement && collected !== null
-      ? estimateDaysToUnits({
-          target,
-          collected,
-          dailyExposure: measurement.dailyExposure,
-        })
-      : null;
-  const unreachable =
-    collected !== null &&
-    collected < target &&
-    measurement?.dailyExposure === 0;
+  let target: number | null = null;
+  let collected: number | null = null;
+  let estimatedDaysRemaining: number | null = null;
+  let unreachable = false;
+  if (endCondition.type === "sample-size") {
+    target = endCondition.units;
+    collected = measurement?.collected ?? null;
+    if (measurement && collected !== null) {
+      estimatedDaysRemaining = estimateDaysToUnits({
+        target,
+        collected,
+        dailyExposure: measurement.dailyExposure,
+      });
+      unreachable = collected < target && measurement.dailyExposure === 0;
+    }
+  } else if (
+    measurement &&
+    isEqual(
+      measurement.targetMDEOverrides ?? {},
+      getTargetMDEOverrideMap(experiment),
+    )
+  ) {
+    unreachable = measurement.daysToPower === null;
+    if (typeof measurement.daysToPower === "number") {
+      estimatedDaysRemaining = Math.max(0, Math.ceil(measurement.daysToPower));
+    }
+  }
 
   return {
     type: endCondition.type,
@@ -128,6 +183,18 @@ export function getScheduledEndStatus(
   };
 }
 
+export function getTargetMDEOverrideMap(
+  experiment: TargetMDEOverrides,
+): Record<string, number> {
+  const overrides: Record<string, number> = {};
+  experiment.decisionFrameworkSettings?.decisionFrameworkMetricOverrides?.forEach(
+    ({ id, targetMDE }) => {
+      if (targetMDE !== undefined) overrides[id] = targetMDE;
+    },
+  );
+  return overrides;
+}
+
 export const scheduledEndShouldStop = (status: ScheduledEndStatus | null) =>
   !!status && status.met && status.minRuntimeMet;
 
@@ -142,4 +209,63 @@ export function snapshotMatchesExperimentWindow(
     new Date(phaseStart).getTime() ===
     new Date(snapshot.settings.startDate).getTime()
   );
+}
+
+export function snapshotMatchesExperimentPlan(
+  experiment: Parameters<typeof getLatestPhaseVariations>[0] &
+    TargetMDEOverrides & {
+      segment?: string;
+      queryFilter?: string;
+      activationMetric?: string;
+    },
+  snapshot: {
+    settings: {
+      segment: string;
+      queryFilter: string;
+      activationMetric: string | null;
+      goalMetrics: string[];
+      variations: { id: string }[];
+      metricSettings: {
+        id: string;
+        computedSettings?: { targetMDE?: number };
+      }[];
+    };
+  },
+  goalMetrics: string[],
+  metrics: Map<string, { targetMDE?: number }>,
+): boolean {
+  const sameSet = (a: string[], b: string[]) =>
+    a.length === b.length && a.every((id) => b.includes(id));
+  if (
+    (experiment.segment || "") !== snapshot.settings.segment ||
+    (experiment.queryFilter || "") !== snapshot.settings.queryFilter ||
+    (experiment.activationMetric || null) !== snapshot.settings.activationMetric
+  ) {
+    return false;
+  }
+  if (!sameSet(goalMetrics, snapshot.settings.goalMetrics)) {
+    return false;
+  }
+  const variationKeys = getLatestPhaseVariations(experiment).map(
+    (v, i) => v.key || i + "",
+  );
+  if (
+    !sameSet(
+      variationKeys,
+      snapshot.settings.variations.map((v) => v.id),
+    )
+  ) {
+    return false;
+  }
+  const overrides = getTargetMDEOverrideMap(experiment);
+  return goalMetrics.every((metricId) => {
+    const target =
+      overrides[metricId] ??
+      metrics.get(metricId)?.targetMDE ??
+      DEFAULT_TARGET_MDE;
+    const evaluated = snapshot.settings.metricSettings.find(
+      (m) => m.id === metricId,
+    )?.computedSettings?.targetMDE;
+    return evaluated === target;
+  });
 }

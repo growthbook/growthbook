@@ -519,7 +519,10 @@ function getScheduledEndStatusData(
   end: ScheduledEndStatus,
   scheduledDaysLeft: number | null,
 ): ExperimentResultStatusData | undefined {
-  const target = `the target of ${end.target.toLocaleString()} units`;
+  const target =
+    end.target !== null
+      ? `the target of ${end.target.toLocaleString()} units`
+      : "the target power for all goal metrics";
   const collected =
     end.collected !== null
       ? ` ${end.collected.toLocaleString()} collected so far.`

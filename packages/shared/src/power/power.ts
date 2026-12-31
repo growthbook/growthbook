@@ -235,14 +235,28 @@ const validEntry = (
   return true;
 };
 
-export const isValidPowerCalculationParams = (
+export type PowerCalculationParamKey = keyof typeof config;
+
+export interface InvalidPowerCalculationParam {
+  metricId?: string;
+  key: PowerCalculationParamKey;
+}
+
+export const getInvalidPowerCalculationParams = (
   engineType: "frequentist" | "bayesian",
   v: PartialPowerCalculationParams,
-): v is FullModalPowerCalculationParams =>
-  validEntry("usersPerWeek", v.usersPerWeek) &&
-  Object.keys(v.metrics).every((key) => {
-    const params = v.metrics[key];
-    if (!params) return false;
+): InvalidPowerCalculationParam[] => {
+  const invalid: InvalidPowerCalculationParam[] = [];
+  if (!validEntry("usersPerWeek", v.usersPerWeek)) {
+    invalid.push({ key: "usersPerWeek" });
+  }
+
+  Object.keys(v.metrics).forEach((metricId) => {
+    const params = v.metrics[metricId];
+    if (!params) {
+      invalid.push({ metricId, key: "effectSize" });
+      return;
+    }
 
     const commonParams = ["effectSize"] as const;
     const bayesianEngineParams = [
@@ -256,7 +270,7 @@ export const isValidPowerCalculationParams = (
     const binomialParams = ["conversionRate"] as const;
     const meanParams = ["mean", "standardDeviation"] as const;
 
-    return (
+    (
       [
         ...commonParams,
         ...(engineType === "bayesian" ? bayesianEngineParams : []),
@@ -264,13 +278,28 @@ export const isValidPowerCalculationParams = (
         ...(params.type === "binomial" ? binomialParams : []),
         ...(params.type === "mean" ? meanParams : []),
       ] as const
-    ).every((k) =>
-      validEntry(
-        k,
-        (params as unknown as Record<string, number | boolean | undefined>)[k],
-      ),
-    );
+    ).forEach((key) => {
+      if (
+        !validEntry(
+          key,
+          (params as unknown as Record<string, number | boolean | undefined>)[
+            key
+          ],
+        )
+      ) {
+        invalid.push({ metricId, key });
+      }
+    });
   });
+
+  return invalid;
+};
+
+export const isValidPowerCalculationParams = (
+  engineType: "frequentist" | "bayesian",
+  v: PartialPowerCalculationParams,
+): v is FullModalPowerCalculationParams =>
+  getInvalidPowerCalculationParams(engineType, v).length === 0;
 
 export const ensureAndReturnPowerCalculationParams = (
   engineType: "frequentist" | "bayesian",

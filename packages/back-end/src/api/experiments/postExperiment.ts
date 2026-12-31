@@ -31,6 +31,7 @@ import {
 } from "back-end/src/services/attributes";
 import {
   buildSchedule,
+  assertPoweredEndPrerequisites,
   validateScheduleUpdate,
 } from "back-end/src/services/experimentScheduling";
 import { createApiRequestHandler } from "back-end/src/util/handler";
@@ -434,6 +435,11 @@ export const postExperiment = createApiRequestHandler(postExperimentValidator)(
         goalMetrics: newExperiment.goalMetrics,
         incoming: payload.statusUpdateSchedule,
       });
+      await assertPoweredEndPrerequisites(
+        req.context,
+        undefined,
+        payload.statusUpdateSchedule,
+      );
       const { statusUpdateSchedule, nextScheduledStatusUpdate } = buildSchedule(
         {
           incoming: payload.statusUpdateSchedule,

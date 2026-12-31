@@ -161,6 +161,7 @@ export function checkSavedPopulation<Step>({
   savedPopulation,
   unit,
   datasource,
+  datasourceOwner = "the metrics",
 }: {
   /** Callers handle a missing Population, each with its own message. */
   savedPopulation: Pick<
@@ -169,12 +170,13 @@ export function checkSavedPopulation<Step>({
   > & { steps: Step[] };
   unit: string;
   datasource: string;
+  datasourceOwner?: string;
 }): { ok: true; step: Step } | { ok: false; violations: string[] } {
   if (savedPopulation.datasource !== datasource) {
     return {
       ok: false,
       violations: [
-        "The Population must use the same Data Source as the metrics.",
+        `The Population must use the same Data Source as ${datasourceOwner}.`,
       ],
     };
   }
@@ -192,6 +194,50 @@ export function checkSavedPopulation<Step>({
       ok: false,
       violations: [
         `The Population doesn't support the identifier type "${unit}".`,
+      ],
+    };
+  }
+  return { ok: true, step };
+}
+
+export type ResolvedPowerPopulation =
+  | { ok: true; step: FactTablePopulationStep }
+  | {
+      ok: false;
+      violations: string[];
+      unsupported?: "experimentSource" | "threshold";
+    };
+
+export function resolvePowerPopulation(
+  savedPopulation: Pick<
+    PopulationInterface,
+    "datasource" | "userIdTypes" | "steps"
+  >,
+  { datasource, userIdType }: { datasource: string; userIdType: string },
+): ResolvedPowerPopulation {
+  const checked = checkSavedPopulation({
+    savedPopulation,
+    unit: userIdType,
+    datasource,
+    datasourceOwner: "the experiment",
+  });
+  if (!checked.ok) return checked;
+  const { step } = checked;
+  if (!hasPopulationSourceType(step, "factTable")) {
+    return {
+      ok: false,
+      unsupported: "experimentSource",
+      violations: [
+        "Populations defined from an experiment are not supported for power analysis yet.",
+      ],
+    };
+  }
+  if (step.aggregateFilter) {
+    return {
+      ok: false,
+      unsupported: "threshold",
+      violations: [
+        "Populations with a threshold are not supported for power analysis yet.",
       ],
     };
   }

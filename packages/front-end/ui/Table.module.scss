@@ -684,3 +684,7 @@ $pinned-hover-tints:
 :global(.rt-TableRow[class*="rt-r-va-"] > .rt-TableCell) {
   vertical-align: inherit;
 }
+
+.highlighted {
+  background: var(--violet-a3);
+}

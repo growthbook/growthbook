@@ -200,7 +200,10 @@ import {
   resolveDecisionCriteria,
   getHealthSettings,
   getDailyExposure,
+  getPoweredDaysNeeded,
   getScheduledEndStatus,
+  snapshotMatchesExperimentPlan,
+  getTargetMDEOverrideMap,
   snapshotMatchesExperimentWindow,
 } from "shared/enterprise";
 import { ExperimentChangesetOwner } from "back-end/src/services/changesetOwner";
@@ -756,6 +759,57 @@ export function createMetricEligibilityResolver(params: {
   };
 }
 
+function getExperimentMetricEligibility(
+  experiment: ExperimentInterface,
+  {
+    metricMap,
+    factTableMap,
+    datasource,
+  }: {
+    metricMap: Map<string, ExperimentMetricInterface>;
+    factTableMap: FactTableMap;
+    datasource?: DataSourceInterface;
+  },
+) {
+  const exposureQuery = datasource?.settings?.queries?.exposure?.find(
+    (q) => q.id === getExperimentExposureQueryId(experiment),
+  );
+  const exposureQueryIdentifierType = resolveAnalysisIdentifierType(
+    exposureQuery,
+    experiment.exposureQueryIdentifierType,
+  );
+  const clusterSubUnitIdentifier = experiment.isClusterExperiment
+    ? experiment.clusterSubUnitIdentifier
+    : undefined;
+  return {
+    exposureQueryIdentifierType,
+    clusterSubUnitIdentifier,
+    ...createMetricEligibilityResolver({
+      metricMap,
+      factTableMap,
+      datasource,
+      exposureQueryIdentifierType,
+      clusterSubUnitIdentifier,
+    }),
+  };
+}
+
+// The goal metrics a snapshot of the experiment analyzes, by the rule its settings use.
+export function getAnalyzedGoalMetrics(
+  experiment: ExperimentInterface,
+  deps: {
+    metricGroups: MetricGroupInterface[];
+    metricMap: Map<string, ExperimentMetricInterface>;
+    factTableMap: FactTableMap;
+    datasource?: DataSourceInterface;
+  },
+): string[] {
+  const { isEligible } = getExperimentMetricEligibility(experiment, deps);
+  return expandMetricGroups(experiment.goalMetrics, deps.metricGroups).filter(
+    isEligible,
+  );
+}
+
 type SnapshotSettingsArgs = {
   experiment: ExperimentInterface;
   phaseIndex: number;
@@ -810,21 +864,15 @@ export function getSnapshotSettings({
       experiment.exposureQueryIdentifierType,
     );
   }
-  const exposureQueryIdentifierType = resolveAnalysisIdentifierType(
-    exposureQuery,
-    experiment.exposureQueryIdentifierType,
-  );
-
-  const clusterSubUnitIdentifier = experiment.isClusterExperiment
-    ? experiment.clusterSubUnitIdentifier
-    : undefined;
-
-  const { getMetricEligibility, isEligible } = createMetricEligibilityResolver({
+  const {
+    getMetricEligibility,
+    isEligible,
+    exposureQueryIdentifierType,
+    clusterSubUnitIdentifier,
+  } = getExperimentMetricEligibility(experiment, {
     metricMap,
     factTableMap,
     datasource,
-    exposureQueryIdentifierType,
-    clusterSubUnitIdentifier,
   });
 
   // expand metric groups and scrub metrics that can't be analyzed
@@ -4402,7 +4450,16 @@ export async function toExperimentApiInterface(
                 collected: endStatus.collected,
                 target: endStatus.target,
                 estimatedDaysRemaining: endStatus.estimatedDaysRemaining,
-                unlikelyToReachTarget: endStatus.exceedsMax,
+                unlikelyToReachTarget:
+                  endStatus.exceedsMax || endStatus.unreachable,
+                ...(experiment.analysisSummary?.scheduledEndMeasurement
+                  ?.targetMDEs
+                  ? {
+                      targetMDEs:
+                        experiment.analysisSummary.scheduledEndMeasurement
+                          .targetMDEs,
+                    }
+                  : {}),
               },
             }
           : {}),
@@ -7142,6 +7199,9 @@ export async function getExperimentAnalysisSummary({
   const scheduledEndMeasurement = getScheduledEndMeasurement(
     experiment,
     experimentSnapshot,
+    experiment.statusUpdateSchedule?.endCondition?.type === "powered"
+      ? await getPoweredEndPlan(context, experiment)
+      : null,
   );
   if (scheduledEndMeasurement) {
     analysisSummary.scheduledEndMeasurement = scheduledEndMeasurement;
@@ -7150,17 +7210,43 @@ export async function getExperimentAnalysisSummary({
   return analysisSummary;
 }
 
+type PoweredEndPlan = {
+  goalMetrics: string[];
+  metrics: Map<string, ExperimentMetricInterface>;
+};
+
+async function getPoweredEndPlan(
+  context: ReqContext | ApiReqContext,
+  experiment: ExperimentInterface,
+): Promise<PoweredEndPlan> {
+  const metrics = await getMetricMapForExperiment(context, experiment);
+  return {
+    goalMetrics: getAnalyzedGoalMetrics(experiment, {
+      metricGroups: await context.models.metricGroups.getAll(),
+      metricMap: metrics,
+      factTableMap: await getFactTableMap(context),
+      datasource: experiment.datasource
+        ? ((await getDataSourceById(context, experiment.datasource)) ??
+          undefined)
+        : undefined,
+    }),
+    metrics,
+  };
+}
+
 export function getScheduledEndMeasurement(
-  experiment: Pick<ExperimentInterface, "statusUpdateSchedule" | "phases">,
+  experiment: ExperimentInterface,
   experimentSnapshot: ExperimentSnapshotInterface,
+  plan: PoweredEndPlan | null,
   now = new Date(),
 ): ScheduledEndMeasurement | null {
-  if (!experiment.statusUpdateSchedule?.endCondition) return null;
+  const endCondition = experiment.statusUpdateSchedule?.endCondition;
+  if (!endCondition) return null;
   const measuresCurrentPhase = snapshotMatchesExperimentWindow(
     experiment,
     experimentSnapshot,
   );
-  return {
+  const measurement = {
     phase: experiment.phases.length - 1,
     collected: measuresCurrentPhase
       ? (getExperimentVariationUnitsFromHealth(experimentSnapshot)?.reduce(
@@ -7176,6 +7262,49 @@ export function getScheduledEndMeasurement(
         )
       : null,
   };
+  if (endCondition.type !== "powered" || !plan) return measurement;
+
+  const daysNeeded =
+    measuresCurrentPhase &&
+    snapshotMatchesExperimentPlan(
+      experiment,
+      experimentSnapshot,
+      plan.goalMetrics,
+      plan.metrics,
+    )
+      ? getPoweredDaysNeeded(
+          experimentSnapshot.health?.power,
+          experimentSnapshot.settings.goalMetrics,
+          experimentSnapshot.settings.variations.length,
+        )
+      : undefined;
+  const targetMDEs = getSnapshotTargetMDEs(experimentSnapshot);
+  return {
+    ...measurement,
+    ...(daysNeeded !== undefined
+      ? { daysToPower: Number.isFinite(daysNeeded) ? daysNeeded : null }
+      : {}),
+    ...(targetMDEs ? { targetMDEs } : {}),
+    targetMDEOverrides: getTargetMDEOverrideMap(experiment),
+  };
+}
+
+function getSnapshotTargetMDEs(
+  experimentSnapshot: ExperimentSnapshotInterface,
+): Record<string, number> | undefined {
+  const variations = experimentSnapshot.analyses.find(
+    (a) => a.settings.differenceType === "relative",
+  )?.results?.[0]?.variations;
+  if (!variations) return undefined;
+
+  const targetMDEs: Record<string, number> = {};
+  for (const metricId of experimentSnapshot.settings.goalMetrics) {
+    const targetMDE = variations
+      .map((v) => v.metrics[metricId]?.power?.targetMDE)
+      .find((mde) => mde !== undefined);
+    if (targetMDE !== undefined) targetMDEs[metricId] = targetMDE;
+  }
+  return Object.keys(targetMDEs).length ? targetMDEs : undefined;
 }
 
 export async function updateExperimentAnalysisSummary({

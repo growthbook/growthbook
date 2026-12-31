@@ -657,6 +657,53 @@ export function getRowFilterDateDayEnd(value: string): string {
  */
 const MATCH_NO_ROWS_SQL = "(1 = 0)";
 
+// `getRowFilterSQL` interpolates SQL expressions and column names verbatim.
+export function getRowFilterViolations(
+  factTable: Pick<FactTableInterface, "columns" | "filters">,
+  rowFilters: RowFilter[],
+  { allowSql = false }: { allowSql?: boolean } = {},
+): string[] {
+  const violations: string[] = [];
+  rowFilters.forEach((f, i) => {
+    const label = `Filter ${i + 1}`;
+    if (f.operator === "sql_expr") {
+      if (!allowSql) {
+        violations.push(`${label}: SQL expressions are not allowed here`);
+      } else if (!f.values?.[0]?.trim()) {
+        violations.push(`${label}: the SQL expression is empty`);
+      }
+      return;
+    }
+    if (f.operator === "saved_filter") {
+      if (!factTable.filters.some((s) => s.id === f.values?.[0])) {
+        violations.push(`${label}: saved filter not found`);
+      }
+      return;
+    }
+    if (!f.column) {
+      violations.push(`${label}: a column is required`);
+      return;
+    }
+    const datatype = getSelectedColumnDatatype({
+      factTable,
+      column: f.column,
+      excludeDeleted: true,
+    });
+    if (datatype === undefined) {
+      violations.push(`${label}: unknown column "${f.column}"`);
+      return;
+    }
+    const invalidDate =
+      datatype === "date"
+        ? f.values?.find((v) => v.trim() && !isValidRowFilterDateValue(v))
+        : undefined;
+    if (invalidDate !== undefined) {
+      violations.push(`${label}: "${invalidDate}" is not a valid date`);
+    }
+  });
+  return violations;
+}
+
 export function getRowFilterSQL({
   rowFilter,
   factTable,
@@ -3620,4 +3667,26 @@ export function scheduleWriteNeedsRunPermission(
     !!experiment.nextScheduledStatusUpdate &&
     scheduleStagesStatusChange(experiment.statusUpdateSchedule);
   return pending || scheduleStagesStatusChange(incoming);
+}
+
+// Here rather than in shared/power: this module's imports reach shared/power, so an import back would cycle.
+export function isPowerCalculationMetric(metric: ExperimentMetricDefinition) {
+  return quantileMetricType(metric) === "";
+}
+
+export function getPowerGoalMetricIds(
+  experiment: Pick<ExperimentInterface, "goalMetrics" | "datasource">,
+  metricGroups: MetricGroupInterface[],
+  getMetricById: (id: string) => ExperimentMetricDefinition | null | undefined,
+): string[] {
+  return Array.from(
+    new Set(expandMetricGroups(experiment.goalMetrics ?? [], metricGroups)),
+  ).filter((id) => {
+    const metric = getMetricById(id);
+    return (
+      !!metric &&
+      isPowerCalculationMetric(metric) &&
+      metric.datasource === experiment.datasource
+    );
+  });
 }

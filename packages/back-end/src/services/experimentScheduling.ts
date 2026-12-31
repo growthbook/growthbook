@@ -374,6 +374,27 @@ export type ScheduleUpdateInput = {
   scheduledStopPlan?: ScheduledStopPlan | null;
 };
 
+export async function assertPoweredEndPrerequisites(
+  context: Context,
+  experimentId: string | undefined,
+  incoming: { endCondition?: { type: string } | null } | null | undefined,
+): Promise<void> {
+  if (incoming?.endCondition?.type !== "powered") return;
+  if (!context.org.settings?.runHealthTrafficQuery) {
+    throw new BadRequestError(
+      'Ending an experiment when fully powered needs the health traffic query. Turn on "Run traffic query by default" in your experiment settings first.',
+    );
+  }
+  const calculation = experimentId
+    ? await context.models.powerCalculations.getByExperimentId(experimentId)
+    : null;
+  if (!calculation) {
+    throw new BadRequestError(
+      "Add a power analysis to this experiment before ending it when fully powered.",
+    );
+  }
+}
+
 type StoredSchedule = NonNullable<ExperimentInterface["statusUpdateSchedule"]>;
 type StoredScheduledEnd = Pick<
   StoredSchedule,
@@ -726,6 +747,8 @@ export async function setExperimentSchedule({
     goalMetrics: experiment.goalMetrics,
     incoming,
   });
+
+  await assertPoweredEndPrerequisites(context, experiment.id, incoming);
 
   const changes: Partial<ExperimentInterface> = buildSchedule({
     incoming,
