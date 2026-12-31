@@ -241,14 +241,12 @@ const ProjectPage: FC = () => {
             <Flex gapX="6" gapY="2" wrap="wrap" mb="4" maxWidth="100%">
               <Metadata
                 label="ID"
-                noWrapLabel
                 value={<CopyableCode value={p.id} />}
                 style={ID_ROW_ITEM}
               />
               {p.publicId && (
                 <Metadata
                   label="Public ID (SDK payloads)"
-                  noWrapLabel
                   value={<CopyableCode value={p.publicId} muted />}
                   style={ID_ROW_ITEM}
                 />

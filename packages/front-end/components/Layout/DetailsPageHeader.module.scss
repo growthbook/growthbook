@@ -1,0 +1,4 @@
+// On the root, as each page renders the open tab beside the tabs, not in them.
+:global(:root):has(.tabs) {
+  --page-sticky-top: var(--tabs-bottom);
+}

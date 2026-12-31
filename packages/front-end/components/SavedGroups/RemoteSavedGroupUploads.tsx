@@ -279,6 +279,7 @@ export default function RemoteSavedGroupUploads({
   viewedVersion,
   useVersionDisabledReason,
   onUseVersion,
+  stickyTop,
 }: {
   savedGroup: SavedGroupInterface;
   canUpload: boolean;
@@ -290,6 +291,8 @@ export default function RemoteSavedGroupUploads({
   viewedVersion: number | undefined;
   useVersionDisabledReason: string | null;
   onUseVersion: (version: number) => void;
+  /** Where the table header pins, below the page's own sticky rows. */
+  stickyTop: number;
 }) {
   const { apiCall } = useAuth();
   const [uploadModal, setUploadModal] = useState(false);
@@ -471,7 +474,7 @@ export default function RemoteSavedGroupUploads({
           <DocLink docSection="remoteSavedGroups">View docs</DocLink>
         </Callout>
       ) : (
-        <Table variant="list">
+        <Table variant="list" stickyTopOffset={stickyTop}>
           <TableHeader>
             <TableRow>
               <TableColumnHeader style={{ width: 40 }} />

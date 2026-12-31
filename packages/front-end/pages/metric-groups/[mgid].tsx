@@ -1,3 +1,4 @@
+import { Box, Flex } from "@radix-ui/themes";
 import { useRouter } from "next/router";
 import React, { useState } from "react";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -5,6 +6,7 @@ import MetricGroupDetails from "@/components/Metrics/MetricGroupDetails";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import MetricGroupModal from "@/components/Metrics/MetricGroupModal";
 import Button from "@/ui/Button";
+import Heading from "@/ui/Heading";
 import PageHead from "@/components/Layout/PageHead";
 
 export default function MetricGroupDetailPage() {
@@ -35,13 +37,20 @@ export default function MetricGroupDetailPage() {
         ]}
       />
       <div className="container-fluid pagecontents">
-        <div className="d-flex align-items-center mb-3">
-          <div>
-            <h1>{group.name}</h1>
+        <Flex align="center" wrap="wrap" gapX="3" mb="4">
+          <Box flexGrow="1" flexShrink="1" flexBasis="300px" minWidth="0">
+            <Heading
+              as="h1"
+              size="xl"
+              weight="medium"
+              overflowWrap="anywhere"
+              mb="2"
+            >
+              {group.name}
+            </Heading>
             <p>{group.description}</p>
-          </div>
-          <div style={{ flex: 1 }} />
-          <div className="">
+          </Box>
+          <Box flexShrink="0">
             {canCreate && (
               <Button
                 variant="outline"
@@ -52,8 +61,8 @@ export default function MetricGroupDetailPage() {
                 Edit Metric Group
               </Button>
             )}
-          </div>
-        </div>
+          </Box>
+        </Flex>
         <div>
           <div className="table appbox gbtable table-hover">
             <MetricGroupDetails

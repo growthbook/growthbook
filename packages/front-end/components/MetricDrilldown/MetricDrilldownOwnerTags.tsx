@@ -8,7 +8,7 @@ export function MetricDrilldownOwnerTags({ row }: { row: ExperimentTableRow }) {
   const { metric } = row;
 
   return (
-    <Flex gap="4">
+    <Flex wrap="wrap" gapX="4" gapY="2">
       <Metadata
         label="Owner"
         value={<Owner ownerId={metric.owner} gap="1" textColor="text-mid" />}

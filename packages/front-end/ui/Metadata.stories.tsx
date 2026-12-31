@@ -10,6 +10,11 @@ export default function MetadataStories() {
         <Metadata label="Medium" value="Data" size="md" />
       </Flex>
       <Flex direction="column" gap="2" width="240px">
+        <Metadata
+          label="Long value"
+          value="customer_events_warehouse_production_replica"
+        />
+        <Metadata label="A label almost as wide as its row" value="Off" />
         <Metadata label="Stacked" value="Data" size="sm" stacked />
         <Metadata
           label="Stacked, with an action"

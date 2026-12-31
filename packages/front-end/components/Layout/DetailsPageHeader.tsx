@@ -19,6 +19,7 @@ import { useTabsRow } from "@/components/Layout/pageTopOffset";
 import { revealsQuickEdit } from "@/components/QuickEdit";
 import EditableTitle, { TitleBadges } from "@/components/Layout/EditableTitle";
 import { SMALL_PHONE_QUERY } from "@/components/Layout/constants";
+import styles from "./DetailsPageHeader.module.scss";
 
 // The header and tab row of a page built on the details panel.
 
@@ -345,7 +346,7 @@ export function DetailsPageTabs({
   const showsToggle = setDetailsOpen !== null;
   return (
     <>
-      <PageBleed className="details-tabs d-print-none">
+      <PageBleed className={clsx("details-tabs d-print-none", styles.tabs)}>
         <Box position="relative">
           <Flex align="center" className="header-tabs" ref={tabsRowRef}>
             {leftPanel ? (

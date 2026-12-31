@@ -1,5 +1,10 @@
 @import "../styles/hover-highlight";
 
+// A long value, even one with no spaces, wraps rather than widening the page.
+.row {
+  overflow-wrap: anywhere;
+}
+
 .actionRow {
   @include hover-highlight;
   @include click-row;

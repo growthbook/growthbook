@@ -1436,6 +1436,7 @@ export default function EditSavedGroupPage() {
                 )}
                 {savedGroup.type === "remote" && displayedSavedGroup && (
                   <RemoteGroupEnvironments
+                    stickyTop={stickyTop}
                     savedGroup={displayedSavedGroup}
                     changeDisabledReason={
                       remoteLocked ? REMOTE_LOCKED_REASON : editBlockedReason
@@ -1450,6 +1451,7 @@ export default function EditSavedGroupPage() {
                 )}
                 {savedGroup.type === "remote" ? (
                   <RemoteSavedGroupUploads
+                    stickyTop={stickyTop}
                     savedGroup={savedGroup}
                     canUpload={permissionsUtil.canRevisionAction(
                       "saved-group",

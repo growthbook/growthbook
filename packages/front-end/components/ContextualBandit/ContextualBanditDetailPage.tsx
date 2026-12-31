@@ -1,8 +1,7 @@
 import { contextualBanditEndpoints } from "shared/api-endpoints";
 import { Fragment, ReactNode, useMemo, useState } from "react";
 import { useRouter } from "next/router";
-import { Box, Flex, Grid, IconButton } from "@radix-ui/themes";
-import { BsThreeDotsVertical } from "react-icons/bs";
+import { Box, Flex, Grid } from "@radix-ui/themes";
 import { date } from "shared/dates";
 import { getMetricLink } from "shared/experiments";
 import {
@@ -25,6 +24,12 @@ import {
   useAttributeSchema,
 } from "@/services/features";
 import ExperimentStatusIndicator from "@/components/Experiment/TabbedPage/ExperimentStatusIndicator";
+import {
+  DetailsPageMenu,
+  DetailsPageTabs,
+  DetailsPageTitleBar,
+  TabCount,
+} from "@/components/Layout/DetailsPageHeader";
 import Frame from "@/ui/Frame";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
@@ -41,9 +46,8 @@ import { tagLinkProps } from "@/services/search";
 import { AttributeBadge } from "@/components/Features/AttributeBadge";
 import ConditionDisplay from "@/components/Features/ConditionDisplay";
 import SavedGroupTargetingDisplay from "@/components/Features/SavedGroupTargetingDisplay";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/Tabs";
+import { TabsTrigger } from "@/ui/Tabs";
 import {
-  DropdownMenu,
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -55,12 +59,12 @@ import { VariationBox } from "@/components/Experiment/VariationsTable";
 import ContextualBanditLinkedChanges from "@/components/ContextualBandit/ContextualBanditLinkedChanges";
 import StartContextualBanditModal from "@/components/ContextualBandit/StartContextualBanditModal";
 import CompareContextualBanditEventsModal from "@/components/ContextualBandit/CompareContextualBanditEventsModal";
+import useURLHash from "@/hooks/useURLHash";
 import { useContextualBanditQueries } from "@/hooks/useContextualBanditQueries";
 import {
   useContextualBanditHealthIssues,
   useContextualBanditStatusHealth,
 } from "@/hooks/useContextualBandits";
-import Avatar from "@/ui/Avatar";
 import { coveragePercentFormatter } from "@/services/utils";
 
 function OverviewSection({
@@ -177,6 +181,15 @@ export default function ContextualBanditDetailPage({
   const metricName = (id: string) => getExperimentMetricById(id)?.name ?? id;
 
   const showResultsTab = cb.status !== "draft";
+  const tabs = showResultsTab
+    ? ["overview", "results", "health"]
+    : ["overview"];
+  const [urlTab, setTab] = useURLHash();
+  const tab =
+    tabs.find((t) => t === urlTab) ??
+    (cb.status === "running" ? "results" : "overview");
+  const showStartButton = canRun && cb.status === "draft";
+  const showStopButton = canStop && cb.status === "running";
 
   const coveragePct = coveragePercentFormatter.format(cb.coverage ?? 1);
 
@@ -362,19 +375,11 @@ export default function ContextualBanditDetailPage({
     );
 
   return (
-    <Box>
-      <Flex direction="row" align="start" justify="between" gap="5">
-        <Flex align="center" gap="2">
-          <Heading
-            as="h1"
-            size="xl"
-            weight="semibold"
-            overflowWrap="anywhere"
-            mb="0"
-          >
-            {cb.name}
-          </Heading>
-          <Box style={{ userSelect: "none" }}>
+    <>
+      <DetailsPageTitleBar
+        title={cb.name}
+        badges={
+          <Box as="span" style={{ userSelect: "none" }}>
             <ExperimentStatusIndicator
               experimentData={contextualBanditStatusIndicatorData(
                 cb,
@@ -382,15 +387,13 @@ export default function ContextualBanditDetailPage({
               )}
             />
           </Box>
-        </Flex>
-
-        <Flex direction="row" align="center" gap="2" flexShrink="0">
-          {canRun && cb.status === "draft" ? (
+        }
+        actions={
+          showStartButton ? (
             <Button onClick={() => setShowStart(true)}>
               Start Contextual Bandit
             </Button>
-          ) : null}
-          {canStop && cb.status === "running" ? (
+          ) : showStopButton ? (
             <Button
               variant="outline"
               color="red"
@@ -398,24 +401,10 @@ export default function ContextualBanditDetailPage({
             >
               Stop Contextual Bandit
             </Button>
-          ) : null}
-          <DropdownMenu
-            trigger={
-              <IconButton
-                variant="ghost"
-                color="gray"
-                radius="full"
-                size="3"
-                highContrast
-                ml="2"
-              >
-                <BsThreeDotsVertical size={18} />
-              </IconButton>
-            }
-            open={dropdownOpen}
-            onOpenChange={(o) => setDropdownOpen(!!o)}
-            menuPlacement="end"
-          >
+          ) : null
+        }
+        menu={
+          <DetailsPageMenu open={dropdownOpen} onOpenChange={setDropdownOpen}>
             {editOverview ? (
               <DropdownMenuGroup>
                 <DropdownMenuItem
@@ -484,35 +473,27 @@ export default function ContextualBanditDetailPage({
                 ) : null}
               </DropdownMenuGroup>
             ) : null}
-          </DropdownMenu>
-        </Flex>
-      </Flex>
-
-      <div className="pb-3">
-        <Flex gap="3" mt="2" mb="1" wrap="wrap" align="center">
+          </DetailsPageMenu>
+        }
+      >
+        <Flex align="baseline" gapX="3" gapY="2" wrap="wrap" mt="3">
           <Metadata
             label="Project"
             value={
-              <Flex gap="1" align="center">
-                {cb.project ? (
-                  <Text weight="regular" color="text-mid">
-                    {projectName}
-                  </Text>
-                ) : editProject ? (
-                  <Link
-                    onClick={(e) => {
-                      e.preventDefault();
-                      editProject();
-                    }}
-                  >
-                    +Add
-                  </Link>
-                ) : (
-                  <Text weight="regular" color="text-mid">
-                    None
-                  </Text>
-                )}
-              </Flex>
+              cb.project ? (
+                projectName
+              ) : editProject ? (
+                <Link
+                  onClick={(e) => {
+                    e.preventDefault();
+                    editProject();
+                  }}
+                >
+                  +Add
+                </Link>
+              ) : (
+                "None"
+              )
             }
           />
           <Metadata label="Experiment Key" value={cb.trackingKey || "None"} />
@@ -522,359 +503,346 @@ export default function ContextualBanditDetailPage({
           />
           <Metadata label="Created" value={date(cb.dateCreated)} />
         </Flex>
-        <div className="row mt-2">
-          <div className="col-auto">
-            <Metadata
-              label="Tags"
-              value={
-                <Flex gap="1" align="center">
-                  {cb.tags.length ? (
-                    <>
-                      <SortedTags
-                        tags={cb.tags}
-                        useFlex
-                        shouldShowEllipsis={false}
-                        {...tagLinkProps("contextual-bandits")}
-                      />
-                      {editTags ? (
-                        <Link
-                          onClick={(e) => {
-                            e.preventDefault();
-                            editTags();
-                          }}
-                        >
-                          Edit
-                        </Link>
-                      ) : null}
-                    </>
-                  ) : editTags ? (
-                    <Link
-                      onClick={(e) => {
-                        e.preventDefault();
-                        editTags();
-                      }}
-                    >
-                      +Add
-                    </Link>
-                  ) : (
-                    <Text size="sm" color="text-low">
-                      None
-                    </Text>
-                  )}
-                </Flex>
-              }
-            />
-          </div>
-        </div>
-      </div>
+        <Box mt="2">
+          <Metadata
+            label="Tags"
+            value={
+              <Flex gap="1" align="center">
+                {cb.tags.length ? (
+                  <>
+                    <SortedTags
+                      tags={cb.tags}
+                      useFlex
+                      shouldShowEllipsis={false}
+                      {...tagLinkProps("contextual-bandits")}
+                    />
+                    {editTags ? (
+                      <Link
+                        onClick={(e) => {
+                          e.preventDefault();
+                          editTags();
+                        }}
+                      >
+                        Edit
+                      </Link>
+                    ) : null}
+                  </>
+                ) : editTags ? (
+                  <Link
+                    onClick={(e) => {
+                      e.preventDefault();
+                      editTags();
+                    }}
+                  >
+                    +Add
+                  </Link>
+                ) : (
+                  <Text size="sm" color="text-low">
+                    None
+                  </Text>
+                )}
+              </Flex>
+            }
+          />
+        </Box>
+      </DetailsPageTitleBar>
 
-      <Tabs
-        defaultValue={cb.status === "running" ? "results" : "overview"}
-        persistInURL={true}
-      >
-        <TabsList>
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          {showResultsTab ? (
-            <>
-              <TabsTrigger value="results">Results</TabsTrigger>
-              <TabsTrigger value="health">
-                Health
-                {healthIssues.length > 0 ? (
-                  <Avatar size="sm" ml="2" color="red">
-                    {healthIssues.length}
-                  </Avatar>
-                ) : null}
-              </TabsTrigger>
-            </>
-          ) : null}
-        </TabsList>
+      <DetailsPageTabs
+        value={tab}
+        onValueChange={setTab}
+        triggers={
+          <>
+            <TabsTrigger value="overview">Overview</TabsTrigger>
+            {showResultsTab ? (
+              <>
+                <TabsTrigger value="results">Results</TabsTrigger>
+                <TabsTrigger value="health">
+                  Health
+                  <TabCount count={healthIssues.length} attention />
+                </TabsTrigger>
+              </>
+            ) : null}
+          </>
+        }
+      />
 
-        <TabsContent value="overview">
-          <Box pt="4">
-            <Frame>
-              <Flex align="start" justify="between" mb="2" gap="3">
-                <Heading as="h4" size="sm" mb="0">
-                  Description
+      {tab === "overview" ? (
+        <Box pt="4">
+          <Frame>
+            <Flex align="start" justify="between" mb="2" gap="3">
+              <Heading as="h4" size="sm" mb="0">
+                Description
+              </Heading>
+              {editDescription ? (
+                <Button variant="ghost" onClick={editDescription}>
+                  Edit
+                </Button>
+              ) : null}
+            </Flex>
+            {cb.description ? (
+              <Markdown>{cb.description}</Markdown>
+            ) : (
+              <Text color="text-low">
+                <em>Add context about this Contextual Bandit for your team</em>
+              </Text>
+            )}
+          </Frame>
+
+          <Heading as="h2" size="lg" mt="5" mb="3">
+            Implementation
+          </Heading>
+
+          <Frame>
+            <Box>
+              <Flex justify="between" align="center" mb="3" mx="1" gap="3">
+                <Heading color="text-high" as="h4" size="sm" mb="0">
+                  Variations
                 </Heading>
-                {editDescription ? (
-                  <Button variant="ghost" onClick={editDescription}>
-                    Edit
+                {editVariations ? (
+                  <Button variant="ghost" onClick={editVariations}>
+                    Edit Variations
                   </Button>
                 ) : null}
               </Flex>
-              {cb.description ? (
-                <Markdown>{cb.description}</Markdown>
-              ) : (
-                <Text color="text-low">
-                  <em>
-                    Add context about this Contextual Bandit for your team
-                  </em>
-                </Text>
-              )}
-            </Frame>
 
-            <Heading as="h2" size="lg" mt="5" mb="3">
-              Implementation
-            </Heading>
-
-            <Frame>
-              <Box>
-                <Flex justify="between" align="center" mb="3" mx="1" gap="3">
-                  <Heading color="text-high" as="h4" size="sm" mb="0">
-                    Variations
-                  </Heading>
-                  {editVariations ? (
-                    <Button variant="ghost" onClick={editVariations}>
-                      Edit Variations
-                    </Button>
-                  ) : null}
-                </Flex>
-
-                {pendingVariations.length > 0 && (
-                  <Callout status="warning" mb="4">
-                    <Flex align="center" gap="2" wrap="wrap">
-                      {pendingVariations.map((v) => (
-                        <Box key={v.id} flexShrink="0">
-                          <VariationLabel
-                            number={v.index}
-                            name={v.name}
-                            size="sm"
-                            disableTooltip
-                          />
-                        </Box>
-                      ))}
-                      <Text>
-                        {pendingVariations.length === 1 ? "is" : "are"}{" "}
-                        {pendingReasons
-                          ? `waiting on ${pendingReasons} and will not receive any traffic until then. `
-                          : "not receiving any traffic yet. "}
-                        {visualChangesetsError ? (
-                          <>
-                            Couldn&apos;t load this Contextual Bandit&apos;s
-                            visual changes ({visualChangesetsError.message}).
-                            Reload the page and try again.
-                          </>
-                        ) : (
-                          <>
-                            {pendingVariations.length === 1
-                              ? "It activates"
-                              : "They activate"}{" "}
-                            automatically once{" "}
-                            {pendingReasons
-                              ? "that happens."
-                              : "a linked change is ready."}
-                          </>
-                        )}
-                      </Text>
-                    </Flex>
-                  </Callout>
-                )}
-
-                <Grid
-                  gap="4"
-                  style={{ gridAutoRows: "1fr" }}
-                  columns={{
-                    initial: "1",
-                    xs: "2",
-                    sm: variationCols === 2 ? "2" : "3",
-                    md: variationCols.toString(),
-                  }}
-                >
-                  {banditVariations.map((v, i) => (
-                    <Box key={v.id} height="100%">
-                      <VariationBox
-                        i={i}
-                        v={v}
-                        experiment={experimentForVariations}
-                        showIds={hasUniqueIDs}
-                        allowImages={false}
-                        showSplit={false}
-                      />
-                    </Box>
-                  ))}
-                </Grid>
-              </Box>
-            </Frame>
-
-            <ContextualBanditLinkedChanges
-              cb={cb}
-              linkedFeatures={linkedFeatures}
-              visualChangesets={visualChangesets}
-              visualChangesetsLoading={visualChangesetsLoading}
-              visualChangesetsError={visualChangesetsError}
-              canAdd={canAddLinkedChanges}
-              canEditVisualChangesets={canEditVisualChangesets}
-              canRemoveVisualChangesets={canRemoveVisualChangesets}
-              setFeatureModal={setFeatureModal}
-              setVisualChangesetModal={setVisualChangesetModal}
-              mutate={linkedChangesMutate}
-            />
-
-            <OverviewSection
-              title="Traffic & Targeting"
-              onEdit={editTrafficTargeting}
-            >
-              <Grid columns="3" gap="4">
-                <DetailSectionColumn label="Traffic">
-                  {coveragePct} included
-                </DetailSectionColumn>
-                <DetailSectionColumn label="Assignment Attribute">
-                  <Flex align="center" gap="1" wrap="wrap">
-                    <AttributeBadge attributeId={cb.hashAttribute || "id"} />
-                  </Flex>
-                </DetailSectionColumn>
-              </Grid>
-              <Grid columns="3" gap="4" mt="4">
-                {hasConfiguredTargeting ? (
-                  <>
-                    <DetailSectionColumn label="Attribute Targeting">
-                      {cb.condition && cb.condition !== "{}" ? (
-                        <ConditionDisplay condition={cb.condition} />
-                      ) : (
-                        <Text color="text-mid">--</Text>
-                      )}
-                    </DetailSectionColumn>
-                    <DetailSectionColumn label="Saved Group Targeting">
-                      {cb.savedGroups?.length ? (
-                        <SavedGroupTargetingDisplay
-                          savedGroups={cb.savedGroups}
+              {pendingVariations.length > 0 && (
+                <Callout status="warning" mb="4">
+                  <Flex align="center" gap="2" wrap="wrap">
+                    {pendingVariations.map((v) => (
+                      <Box key={v.id} flexShrink="0">
+                        <VariationLabel
+                          number={v.index}
+                          name={v.name}
+                          size="sm"
+                          disableTooltip
                         />
+                      </Box>
+                    ))}
+                    <Text>
+                      {pendingVariations.length === 1 ? "is" : "are"}{" "}
+                      {pendingReasons
+                        ? `waiting on ${pendingReasons} and will not receive any traffic until then. `
+                        : "not receiving any traffic yet. "}
+                      {visualChangesetsError ? (
+                        <>
+                          Couldn&apos;t load this Contextual Bandit&apos;s
+                          visual changes ({visualChangesetsError.message}).
+                          Reload the page and try again.
+                        </>
                       ) : (
-                        <Text color="text-mid">--</Text>
+                        <>
+                          {pendingVariations.length === 1
+                            ? "It activates"
+                            : "They activate"}{" "}
+                          automatically once{" "}
+                          {pendingReasons
+                            ? "that happens."
+                            : "a linked change is ready."}
+                        </>
                       )}
-                    </DetailSectionColumn>
-                    <DetailSectionColumn label="Prerequisite Targeting">
-                      {cb.prerequisites?.length ? (
-                        <ConditionDisplay prerequisites={cb.prerequisites} />
-                      ) : (
-                        <Text color="text-mid">--</Text>
-                      )}
-                    </DetailSectionColumn>
+                    </Text>
+                  </Flex>
+                </Callout>
+              )}
+
+              <Grid
+                gap="4"
+                style={{ gridAutoRows: "1fr" }}
+                columns={{
+                  initial: "1",
+                  xs: "2",
+                  sm: variationCols === 2 ? "2" : "3",
+                  md: variationCols.toString(),
+                }}
+              >
+                {banditVariations.map((v, i) => (
+                  <Box key={v.id} height="100%">
+                    <VariationBox
+                      i={i}
+                      v={v}
+                      experiment={experimentForVariations}
+                      showIds={hasUniqueIDs}
+                      allowImages={false}
+                      showSplit={false}
+                    />
+                  </Box>
+                ))}
+              </Grid>
+            </Box>
+          </Frame>
+
+          <ContextualBanditLinkedChanges
+            cb={cb}
+            linkedFeatures={linkedFeatures}
+            visualChangesets={visualChangesets}
+            visualChangesetsLoading={visualChangesetsLoading}
+            visualChangesetsError={visualChangesetsError}
+            canAdd={canAddLinkedChanges}
+            canEditVisualChangesets={canEditVisualChangesets}
+            canRemoveVisualChangesets={canRemoveVisualChangesets}
+            setFeatureModal={setFeatureModal}
+            setVisualChangesetModal={setVisualChangesetModal}
+            mutate={linkedChangesMutate}
+          />
+
+          <OverviewSection
+            title="Traffic & Targeting"
+            onEdit={editTrafficTargeting}
+          >
+            <Grid columns="3" gap="4">
+              <DetailSectionColumn label="Traffic">
+                {coveragePct} included
+              </DetailSectionColumn>
+              <DetailSectionColumn label="Assignment Attribute">
+                <Flex align="center" gap="1" wrap="wrap">
+                  <AttributeBadge attributeId={cb.hashAttribute || "id"} />
+                </Flex>
+              </DetailSectionColumn>
+            </Grid>
+            <Grid columns="3" gap="4" mt="4">
+              {hasConfiguredTargeting ? (
+                <>
+                  <DetailSectionColumn label="Attribute Targeting">
+                    {cb.condition && cb.condition !== "{}" ? (
+                      <ConditionDisplay condition={cb.condition} />
+                    ) : (
+                      <Text color="text-mid">--</Text>
+                    )}
+                  </DetailSectionColumn>
+                  <DetailSectionColumn label="Saved Group Targeting">
+                    {cb.savedGroups?.length ? (
+                      <SavedGroupTargetingDisplay
+                        savedGroups={cb.savedGroups}
+                      />
+                    ) : (
+                      <Text color="text-mid">--</Text>
+                    )}
+                  </DetailSectionColumn>
+                  <DetailSectionColumn label="Prerequisite Targeting">
+                    {cb.prerequisites?.length ? (
+                      <ConditionDisplay prerequisites={cb.prerequisites} />
+                    ) : (
+                      <Text color="text-mid">--</Text>
+                    )}
+                  </DetailSectionColumn>
+                </>
+              ) : (
+                <DetailSectionColumn label="Targeting">
+                  <Text color="text-mid">
+                    No targeting (Contextual Bandit will include all traffic)
+                  </Text>
+                </DetailSectionColumn>
+              )}
+            </Grid>
+            {conflictingAttributes.length > 0 && (
+              <Callout status="info" mt="4">
+                <Flex direction="column" gap="2">
+                  <Text as="span">
+                    Your attribute targeting overlaps with the Bandit&apos;s
+                    contextual attributes. Overlapping targeting can create
+                    unreachable variations. Please review your targeting to
+                    avoid conflicts.
+                  </Text>
+                  <Flex align="center" gap="1" wrap="wrap">
+                    {conflictingAttributes.map((a) => (
+                      <AttributeBadge key={a} attributeId={a} />
+                    ))}
+                  </Flex>
+                </Flex>
+              </Callout>
+            )}
+          </OverviewSection>
+
+          <OverviewSection
+            title="Analysis & Metrics"
+            onEdit={editAnalysisMetrics}
+          >
+            <Grid columns="3" gap="4">
+              <DetailSectionColumn label="Data Source">
+                {datasourceName || <em>none</em>}
+              </DetailSectionColumn>
+              <DetailSectionColumn label="Contextual Bandit Assignment Table">
+                {exposureQueryName || <em>none</em>}
+              </DetailSectionColumn>
+              <DetailSectionColumn label="Contextual Attributes">
+                {effectiveContextualAttributes.length
+                  ? effectiveContextualAttributes.map((a, i) => (
+                      <Fragment key={a}>
+                        {i ? ", " : ""}
+                        <code>{a}</code>
+                      </Fragment>
+                    ))
+                  : "—"}
+              </DetailSectionColumn>
+            </Grid>
+            <Grid columns="3" gap="4" mt="4">
+              <DetailSectionColumn label="Decision Metric">
+                {renderMetricList(cb.decisionMetric ? [cb.decisionMetric] : [])}
+              </DetailSectionColumn>
+              <DetailSectionColumn label="Conversion Window">
+                {conversionWindowOverride ? (
+                  conversionWindowOverride
+                ) : decisionMetricWindow ? (
+                  <>
+                    {formatConversionWindow(
+                      decisionMetricWindow.windowValue,
+                      decisionMetricWindow.windowUnit,
+                    )}{" "}
+                    <Text color="text-low">(metric default)</Text>
                   </>
                 ) : (
-                  <DetailSectionColumn label="Targeting">
-                    <Text color="text-mid">
-                      No targeting (Contextual Bandit will include all traffic)
-                    </Text>
-                  </DetailSectionColumn>
+                  <em>None</em>
                 )}
-              </Grid>
-              {conflictingAttributes.length > 0 && (
-                <Callout status="info" mt="4">
-                  <Flex direction="column" gap="2">
-                    <Text as="span">
-                      Your attribute targeting overlaps with the Bandit&apos;s
-                      contextual attributes. Overlapping targeting can create
-                      unreachable variations. Please review your targeting to
-                      avoid conflicts.
-                    </Text>
-                    <Flex align="center" gap="1" wrap="wrap">
-                      {conflictingAttributes.map((a) => (
-                        <AttributeBadge key={a} attributeId={a} />
-                      ))}
-                    </Flex>
+              </DetailSectionColumn>
+            </Grid>
+            <Grid columns="3" gap="4" mt="4">
+              <DetailSectionColumn label="Exploratory Stage">
+                {formatExploratoryStage(cb.burnInValue, cb.burnInUnit)}
+              </DetailSectionColumn>
+              <DetailSectionColumn label="Update Cadence">
+                {formatUpdateCadence(cb.scheduleValue, cb.scheduleUnit)}
+              </DetailSectionColumn>
+              <DetailSectionColumn label="Prior variation sample size">
+                {(cb.priorSampleSize ?? 0) > 0 ? (
+                  cb.priorSampleSize
+                ) : (
+                  <em>None</em>
+                )}
+              </DetailSectionColumn>
+            </Grid>
+            {droppedContextualAttributes.length > 0 && (
+              <Callout status="warning" mt="4">
+                <Flex direction="column" gap="2">
+                  <Text as="span">
+                    These attributes were removed from the Contextual Bandit
+                    query or your organization&apos;s attributes and are no
+                    longer used. Edit the analysis settings to update them.
+                  </Text>
+                  <Flex align="center" gap="1" wrap="wrap">
+                    {droppedContextualAttributes.map((a) => (
+                      <AttributeBadge key={a} attributeId={a} />
+                    ))}
                   </Flex>
-                </Callout>
-              )}
-            </OverviewSection>
+                </Flex>
+              </Callout>
+            )}
+          </OverviewSection>
+        </Box>
+      ) : null}
 
-            <OverviewSection
-              title="Analysis & Metrics"
-              onEdit={editAnalysisMetrics}
-            >
-              <Grid columns="3" gap="4">
-                <DetailSectionColumn label="Data Source">
-                  {datasourceName || <em>none</em>}
-                </DetailSectionColumn>
-                <DetailSectionColumn label="Contextual Bandit Assignment Table">
-                  {exposureQueryName || <em>none</em>}
-                </DetailSectionColumn>
-                <DetailSectionColumn label="Contextual Attributes">
-                  {effectiveContextualAttributes.length
-                    ? effectiveContextualAttributes.map((a, i) => (
-                        <Fragment key={a}>
-                          {i ? ", " : ""}
-                          <code>{a}</code>
-                        </Fragment>
-                      ))
-                    : "—"}
-                </DetailSectionColumn>
-              </Grid>
-              <Grid columns="3" gap="4" mt="4">
-                <DetailSectionColumn label="Decision Metric">
-                  {renderMetricList(
-                    cb.decisionMetric ? [cb.decisionMetric] : [],
-                  )}
-                </DetailSectionColumn>
-                <DetailSectionColumn label="Conversion Window">
-                  {conversionWindowOverride ? (
-                    conversionWindowOverride
-                  ) : decisionMetricWindow ? (
-                    <>
-                      {formatConversionWindow(
-                        decisionMetricWindow.windowValue,
-                        decisionMetricWindow.windowUnit,
-                      )}{" "}
-                      <Text color="text-low">(metric default)</Text>
-                    </>
-                  ) : (
-                    <em>None</em>
-                  )}
-                </DetailSectionColumn>
-              </Grid>
-              <Grid columns="3" gap="4" mt="4">
-                <DetailSectionColumn label="Exploratory Stage">
-                  {formatExploratoryStage(cb.burnInValue, cb.burnInUnit)}
-                </DetailSectionColumn>
-                <DetailSectionColumn label="Update Cadence">
-                  {formatUpdateCadence(cb.scheduleValue, cb.scheduleUnit)}
-                </DetailSectionColumn>
-                <DetailSectionColumn label="Prior variation sample size">
-                  {(cb.priorSampleSize ?? 0) > 0 ? (
-                    cb.priorSampleSize
-                  ) : (
-                    <em>None</em>
-                  )}
-                </DetailSectionColumn>
-              </Grid>
-              {droppedContextualAttributes.length > 0 && (
-                <Callout status="warning" mt="4">
-                  <Flex direction="column" gap="2">
-                    <Text as="span">
-                      These attributes were removed from the Contextual Bandit
-                      query or your organization&apos;s attributes and are no
-                      longer used. Edit the analysis settings to update them.
-                    </Text>
-                    <Flex align="center" gap="1" wrap="wrap">
-                      {droppedContextualAttributes.map((a) => (
-                        <AttributeBadge key={a} attributeId={a} />
-                      ))}
-                    </Flex>
-                  </Flex>
-                </Callout>
-              )}
-            </OverviewSection>
-          </Box>
-        </TabsContent>
+      {tab === "results" ? (
+        <Box pt="4">
+          <Frame>
+            <ContextualBanditResultsTable cb={cb} mutate={mutate} />
+          </Frame>
+        </Box>
+      ) : null}
 
-        {showResultsTab ? (
-          <TabsContent value="results">
-            <Box pt="4">
-              <Frame>
-                <ContextualBanditResultsTable cb={cb} mutate={mutate} />
-              </Frame>
-            </Box>
-          </TabsContent>
-        ) : null}
-
-        {showResultsTab ? (
-          <TabsContent value="health">
-            <Box pt="4">
-              <ContextualBanditHealthTab cb={cb} />
-            </Box>
-          </TabsContent>
-        ) : null}
-      </Tabs>
+      {tab === "health" ? (
+        <Box pt="4">
+          <ContextualBanditHealthTab cb={cb} />
+        </Box>
+      ) : null}
 
       {showStart && cb.status === "draft" ? (
         <StartContextualBanditModal
@@ -963,6 +931,6 @@ export default function ContextualBanditDetailPage({
           onCancel={() => setConfirmDelete(false)}
         />
       ) : null}
-    </Box>
+    </>
   );
 }

@@ -1,4 +1,5 @@
 import { forwardRef } from "react";
+import clsx from "clsx";
 import { Flex } from "@radix-ui/themes";
 import { Size } from "@/ui/sizes";
 import Text from "@/ui/Text";
@@ -13,21 +14,10 @@ type Props = {
   stacked?: boolean;
   /** A stacked row's own button (e.g. its pencil), clicked by the whole row. */
   action?: React.ReactNode;
-  /** Inline: keeps the label on one line, so a long value gives way instead. */
-  noWrapLabel?: boolean;
 };
 
 export default forwardRef<HTMLDivElement, Props>(function Metadata(
-  {
-    label,
-    value,
-    style,
-    size = "md",
-    stacked,
-    action,
-    noWrapLabel = false,
-    ...props
-  },
+  { label, value, style, size = "md", stacked, action, ...props },
   ref,
 ) {
   if (stacked) {
@@ -38,7 +28,12 @@ export default forwardRef<HTMLDivElement, Props>(function Metadata(
     );
     const valueContent =
       typeof value === "string" ? (
-        <Text weight="regular" color="text-high" size={size}>
+        <Text
+          weight="regular"
+          color="text-high"
+          size={size}
+          overflowWrap="anywhere"
+        >
           {value}
         </Text>
       ) : (
@@ -51,6 +46,7 @@ export default forwardRef<HTMLDivElement, Props>(function Metadata(
           direction="column"
           gap="1"
           align="start"
+          className={styles.row}
           style={style}
           {...props}
           ref={ref}
@@ -65,7 +61,7 @@ export default forwardRef<HTMLDivElement, Props>(function Metadata(
         direction="column"
         gap="1"
         align="start"
-        className={styles.actionRow}
+        className={clsx(styles.row, styles.actionRow)}
         style={style}
         // Hovering the row reveals its action.
         data-reveals-action=""
@@ -80,17 +76,25 @@ export default forwardRef<HTMLDivElement, Props>(function Metadata(
   }
 
   return (
-    <Flex gap="1" align="center" style={style} {...props} ref={ref}>
-      <Text
-        weight="medium"
-        color="text-high"
-        size={size}
-        whiteSpace={noWrapLabel ? "nowrap" : undefined}
-      >
+    <Flex
+      wrap="wrap"
+      gapX="1"
+      align="baseline"
+      className={styles.row}
+      style={style}
+      {...props}
+      ref={ref}
+    >
+      <Text weight="medium" color="text-high" size={size} whiteSpace="nowrap">
         {label}:
       </Text>
       {typeof value === "string" ? (
-        <Text weight="regular" color="text-mid" size={size}>
+        <Text
+          weight="regular"
+          color="text-mid"
+          size={size}
+          overflowWrap="anywhere"
+        >
           {value}
         </Text>
       ) : (
