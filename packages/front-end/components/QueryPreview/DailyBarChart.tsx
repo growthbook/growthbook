@@ -1,7 +1,7 @@
 import EChartsReact from "echarts-for-react";
 import { date } from "shared/dates";
 import { useAppearanceUITheme } from "@/services/AppearanceUIThemeProvider";
-import { formatUtcWeekday } from "@/components/QueryPreview/activityChart";
+import { formatUtcDayAxisLabel } from "@/components/QueryPreview/activityChart";
 import {
   cssColorToHex,
   getChartThemeColors,
@@ -70,7 +70,8 @@ export default function DailyBarChart({
           splitLine: { show: false },
           axisLabel: {
             color: axisLabelColor,
-            formatter: (day: string) => formatUtcWeekday(day, "short"),
+            formatter: (day: string) =>
+              formatUtcDayAxisLabel(day, dailyValues.length),
           },
         },
         yAxis: integerYAxis

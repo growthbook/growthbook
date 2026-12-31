@@ -2571,11 +2571,6 @@
       "count": 1
     }
   },
-  "packages/front-end/enterprise/components/ProductAnalytics/useExploration.ts": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "packages/front-end/enterprise/components/feature-promos/ExperimentTemplatePromoCard.tsx": {
     "no-restricted-imports": {
       "count": 1

@@ -19,6 +19,13 @@ import {
   toFactTableStep,
   toFormValues,
 } from "@/components/Populations/populationUtils";
+import {
+  isSizeQueryOfChart,
+  readFactTablePopulationSize,
+  sizeEstimateForDaysOfChart,
+  sizeEstimateShownWithChart,
+} from "@/components/Populations/populationSizeEstimate";
+import { getPopulationPreviewPlan } from "@/components/Populations/sources/populationPreview";
 
 function column(
   name: string,
@@ -484,5 +491,222 @@ describe("keepSupportedIdTypes", () => {
 
   it("selects nothing when the new choice supports no identifier type", () => {
     expect(keepSupportedIdTypes(["user_id"], [])).toEqual([]);
+  });
+});
+
+describe("getPopulationPreviewPlan", () => {
+  const DAILY = [
+    { dimensionType: "date", column: "date", dateGranularity: "day" },
+  ];
+
+  it("previews a Fact Table Population per day, with a second query for its total", () => {
+    const plan = getPopulationPreviewPlan(
+      { datasource: "ds_main", steps: [step("ftb_events")] },
+      "user_id",
+    );
+    expect(plan?.previewConfig.dimensions).toEqual(DAILY);
+    expect(plan?.sizeConfig?.dimensions).toEqual([]);
+    expect(plan?.sizeConfig?.dataset).toEqual(plan?.previewConfig.dataset);
+    expect(plan?.sizeConfig?.dateRange).toEqual(plan?.previewConfig.dateRange);
+  });
+
+  it("previews a threshold as the total alone, in one query", () => {
+    const plan = getPopulationPreviewPlan(
+      {
+        datasource: "ds_main",
+        steps: [
+          {
+            ...step("ftb_events"),
+            aggregateFilter: ">=3",
+            aggregateFilterColumn: "$$count",
+          },
+        ],
+      },
+      "user_id",
+    );
+    expect(plan?.previewConfig.dimensions).toEqual([]);
+    expect(plan?.sizeConfig).toBeNull();
+  });
+
+  it("previews an experiment Population per day, with no second query", () => {
+    const plan = getPopulationPreviewPlan(
+      {
+        datasource: "ds_main",
+        steps: [
+          {
+            source: { type: "experimentExposure", experimentId: "exp_1" },
+            phase: 0,
+          },
+        ],
+      },
+      "user_id",
+    );
+    expect(plan?.previewConfig.dimensions).toEqual(DAILY);
+    expect(plan?.sizeConfig).toBeNull();
+  });
+
+  it("has no plan until the definition has its step", () => {
+    expect(
+      getPopulationPreviewPlan({ datasource: "ds_main", steps: [] }, "user_id"),
+    ).toBeNull();
+  });
+});
+
+describe("a Fact Table Population's size estimate", () => {
+  it("is not calculated without a cached result", () => {
+    expect(readFactTablePopulationSize(null)).toEqual({
+      type: "notCalculated",
+    });
+  });
+
+  it("is not calculated when the cached result has no count", () => {
+    expect(
+      readFactTablePopulationSize({
+        dateStart: "2026-11-30T00:00:00Z",
+        dateEnd: "2026-12-29T10:00:00Z",
+        dateUpdated: new Date("2026-12-29T10:00:00Z"),
+        result: { rows: [] },
+      }),
+    ).toEqual({ type: "notCalculated" });
+  });
+
+  it("is zero members when the query finished and nobody matched", () => {
+    expect(
+      readFactTablePopulationSize({
+        dateStart: "2026-11-30T00:00:00Z",
+        dateEnd: "2026-12-29T10:00:00Z",
+        dateUpdated: new Date("2026-12-29T10:00:00Z"),
+        result: {
+          rows: [
+            {
+              dimensions: [],
+              values: [{ metricId: "count", numerator: null, denominator: 0 }],
+            },
+          ],
+        },
+      }),
+    ).toMatchObject({ type: "estimated", members: 0 });
+  });
+
+  it("reports the members and the dates the cached result covers", () => {
+    const dateUpdated = new Date("2026-12-29T10:00:00Z");
+    expect(
+      readFactTablePopulationSize({
+        dateStart: "2026-11-30T00:00:00Z",
+        dateEnd: "2026-12-29T10:00:00Z",
+        dateUpdated,
+        result: {
+          rows: [
+            {
+              dimensions: [],
+              values: [
+                { metricId: "count", numerator: 12400, denominator: null },
+              ],
+            },
+          ],
+        },
+      }),
+    ).toEqual({
+      type: "estimated",
+      members: 12400,
+      computedAt: dateUpdated,
+      recalculating: false,
+      computedFor: {
+        startDate: "2026-11-30T00:00:00Z",
+        endDate: "2026-12-29T10:00:00Z",
+      },
+    });
+  });
+});
+
+describe("a size estimate shown with a chart", () => {
+  const estimate = {
+    type: "estimated" as const,
+    members: 12400,
+    computedAt: new Date("2026-12-29T10:00:00Z"),
+    recalculating: false,
+    computedFor: {
+      startDate: "2026-11-30T00:00:00.000Z",
+      endDate: "2026-12-29T10:00:00.000Z",
+    },
+  };
+
+  const chartFromYesterday = {
+    dateStart: "2026-11-29T00:00:00.000Z",
+    dateEnd: "2026-12-28T16:00:00.000Z",
+  };
+
+  it("is kept when the chart covers the same UTC days", () => {
+    expect(
+      sizeEstimateForDaysOfChart(estimate, {
+        dateStart: "2026-11-30T00:00:00.000Z",
+        dateEnd: "2026-12-29T10:00:04.000Z",
+      }),
+    ).toBe(estimate);
+  });
+
+  it("is not calculated when the chart was cached on another day", () => {
+    expect(sizeEstimateForDaysOfChart(estimate, chartFromYesterday)).toEqual({
+      type: "notCalculated",
+    });
+  });
+
+  it("is calculating when another day's total is being replaced", () => {
+    expect(
+      sizeEstimateForDaysOfChart(
+        { ...estimate, recalculating: true },
+        chartFromYesterday,
+      ),
+    ).toEqual({ type: "calculating" });
+  });
+
+  it("stays with its chart after the draft moves to another unit", () => {
+    const sizeConfigFor = (unit: string) =>
+      getPopulationPreviewPlan(
+        { datasource: "ds_main", steps: [step("ftb_events")] },
+        unit,
+      )?.sizeConfig ?? null;
+    const submittedSizeConfig = sizeConfigFor("user_id");
+    if (!submittedSizeConfig) throw new Error("expected a size query");
+
+    expect(
+      sizeEstimateShownWithChart(
+        {
+          estimate: { type: "notCalculated" },
+          calculated: [{ sizeConfig: submittedSizeConfig, estimate }],
+        },
+        sizeConfigFor("device_id"),
+        submittedSizeConfig,
+        {
+          dateStart: "2026-11-30T00:00:00.000Z",
+          dateEnd: "2026-12-29T10:00:04.000Z",
+        },
+      ),
+    ).toBe(estimate);
+  });
+});
+
+describe("isSizeQueryOfChart", () => {
+  const sizeConfigFor = (unit: string) =>
+    getPopulationPreviewPlan(
+      { datasource: "ds_main", steps: [step("ftb_events")] },
+      unit,
+    )?.sizeConfig ?? null;
+
+  it("is the chart's when both come from the same definition and unit", () => {
+    expect(
+      isSizeQueryOfChart(sizeConfigFor("user_id"), sizeConfigFor("user_id")),
+    ).toBe(true);
+  });
+
+  it("is not the chart's once the draft counts another unit", () => {
+    expect(
+      isSizeQueryOfChart(sizeConfigFor("device_id"), sizeConfigFor("user_id")),
+    ).toBe(false);
+  });
+
+  it("is not the chart's when either has no size query", () => {
+    expect(isSizeQueryOfChart(null, sizeConfigFor("user_id"))).toBe(false);
+    expect(isSizeQueryOfChart(sizeConfigFor("user_id"), null)).toBe(false);
   });
 });

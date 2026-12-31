@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   ExplorationConfig,
   ProductAnalyticsExploration,
@@ -9,45 +9,92 @@ import {
 } from "@/enterprise/components/ProductAnalytics/useExploreData";
 import useExplorationRunner from "@/enterprise/components/ProductAnalytics/useExplorationRunner";
 
-// One exploration's result for a widget. The first load only reads the cache
-// ("required"); refresh(cache) runs it again. Polling and supersession are
-// the shared runner's.
-export default function useExploration(config: ExplorationConfig) {
+type ExplorationRun = ReturnType<
+  ReturnType<typeof useExplorationRunner>["begin"]
+>;
+type FetchData = ReturnType<typeof useExploreData>["fetchData"];
+
+/** Null when a newer run replaced this one. */
+async function fetchUntilDone(
+  run: ExplorationRun,
+  fetchData: FetchData,
+  config: ExplorationConfig,
+  cache: CacheOption,
+): Promise<{
+  data: ProductAnalyticsExploration | null;
+  error: string | null;
+} | null> {
+  const startTime = Date.now();
+  const first = await fetchData(config, { cache });
+  if (!run.isCurrent()) return null;
+  if (first.data?.status !== "running") return first;
+  const polled = await run.pollUntilDone([first], startTime);
+  if (!polled) return null;
+  const last = { ...first, ...polled.results[0] };
+  return polled.timedOut
+    ? { ...last, error: "Timed out waiting for the query to finish." }
+    : last;
+}
+
+// The first load only reads the cache; only refresh(cache) runs a query.
+export default function useExploration(config: ExplorationConfig | null) {
   const { fetchData } = useExploreData();
   const { begin } = useExplorationRunner();
-  const [data, setData] = useState<ProductAnalyticsExploration | null>(null);
+  const [outcome, setOutcome] = useState<{
+    config: ExplorationConfig;
+    data: ProductAnalyticsExploration | null;
+    error: string | null;
+  } | null>(null);
   // False until the first cache read finishes
   const [checked, setChecked] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [runningConfig, setRunningConfig] = useState<ExplorationConfig | null>(
+    null,
+  );
+  // A result or error belongs to the config that produced it.
+  const current = outcome?.config === config ? outcome : null;
+
+  const lastReadConfig = useRef<ExplorationConfig | null>(null);
 
   const refresh = useCallback(
     async (cache: CacheOption) => {
       const run = begin();
-      setError(null);
-      if (cache !== "required") setLoading(true);
-      const startTime = Date.now();
-      let result = await fetchData(config, { cache });
-      if (!run.isCurrent()) return;
-      if (result.data?.status === "running") {
-        const outcome = await run.pollUntilDone([result], startTime);
-        if (!outcome) return;
-        result = { ...result, ...outcome.results[0] };
-        if (outcome.timedOut) {
-          result.error = "Timed out waiting for the query to finish.";
-        }
+      lastReadConfig.current = config;
+      if (!config) {
+        setRunningConfig(null);
+        return;
       }
-      if (result.error) setError(result.error);
-      else if (result.data?.status === "success") setData(result.data);
-      setLoading(false);
+      setOutcome((previous) =>
+        previous?.config === config ? { ...previous, error: null } : null,
+      );
+      if (cache !== "required") setRunningConfig(config);
+      const result = await fetchUntilDone(run, fetchData, config, cache);
+      if (!result) return;
+      const { data, error } = result;
+      setOutcome((previous) => {
+        const kept = previous?.config === config ? previous.data : null;
+        return {
+          config,
+          data: !error && data?.status === "success" ? data : kept,
+          error,
+        };
+      });
+      setRunningConfig(null);
       setChecked(true);
     },
     [config, fetchData, begin],
   );
 
   useEffect(() => {
+    // A cache read would cancel a run in flight, so it waits for the run.
+    if (runningConfig !== null || lastReadConfig.current === config) return;
     refresh("required");
-  }, [refresh]);
+  }, [config, runningConfig, refresh]);
 
-  return { data, checked, loading, error, refresh };
+  return {
+    data: current?.data ?? null,
+    checked,
+    loading: runningConfig !== null && runningConfig === config,
+    error: current?.error ?? null,
+    refresh,
+  };
 }

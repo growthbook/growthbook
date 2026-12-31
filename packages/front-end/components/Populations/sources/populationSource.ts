@@ -1,9 +1,13 @@
-import type { ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 import type { PopulationStepWithSource } from "shared/populations";
 import type {
+  ApiPopulation,
   ExperimentExposurePopulationStep,
   FactTablePopulationStep,
+  PopulationExplorationConfig,
+  ProductAnalyticsExploration,
 } from "shared/validators";
+import type { PopulationSizeEstimate } from "@/components/Populations/populationSizeEstimate";
 
 export type CompletePopulationStep =
   | FactTablePopulationStep
@@ -45,4 +49,27 @@ export type PopulationSourceContext = {
   projects: string[];
   /** Called when another fact table or experiment is chosen. */
   onSupportedIdTypesChange: (supportedIdTypes: string[]) => void;
+};
+
+export type PreviewedPopulation = Pick<ApiPopulation, "datasource" | "steps">;
+
+export type PopulationPreviewResultProps = {
+  /** The result of the plan's `previewConfig`. */
+  exploration: ProductAnalyticsExploration;
+  /** The result of the plan's `sizeConfig`; not calculated when it has none. */
+  size: PopulationSizeEstimate;
+};
+
+export type PopulationPreviewUnitSelectProps = {
+  units: string[];
+  value: string;
+  setValue: (unit: string) => void;
+};
+
+export type PopulationPreviewPlan = {
+  previewConfig: PopulationExplorationConfig;
+  /** A second query for the total, when the preview's result can't give it. */
+  sizeConfig: PopulationExplorationConfig | null;
+  renderUnitSelect: (props: PopulationPreviewUnitSelectProps) => ReactNode;
+  Result: ComponentType<PopulationPreviewResultProps>;
 };

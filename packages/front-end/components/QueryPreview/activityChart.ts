@@ -40,3 +40,15 @@ export function formatUtcWeekday(
   if (isNaN(date.getTime())) return day;
   return date.toLocaleDateString("en-US", { weekday, timeZone: "UTC" });
 }
+
+// Weekdays repeat past a week, so longer charts label each day by its date.
+export function formatUtcDayAxisLabel(day: string, dayCount: number): string {
+  if (dayCount <= 7) return formatUtcWeekday(day, "short");
+  const date = new Date(`${day.slice(0, 10)}T00:00:00Z`);
+  if (isNaN(date.getTime())) return day;
+  return date.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+}

@@ -149,7 +149,7 @@ function describeFactTableStep(
   );
 }
 
-// The preview query for a Population
+// The daily member counts query for a Population
 export function getPopulationPreviewConfig(
   population: Pick<ApiPopulation, "datasource" | "steps">,
   unit: string,
