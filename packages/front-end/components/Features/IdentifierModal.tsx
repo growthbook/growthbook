@@ -80,12 +80,15 @@ export default function IdentifierModal({
   onSave,
   existing,
   defaultProjects,
+  linkDataSources = true,
   source,
 }: {
   close: () => void;
   onSave?: (property: string) => void;
   existing?: SDKAttribute;
   defaultProjects?: string[];
+  // Whether the user can link the identifier to Data Sources here.
+  linkDataSources?: boolean;
   source: string;
 }) {
   const { project, datasources, mutateDefinitions } = useDefinitions();
@@ -164,14 +167,16 @@ export default function IdentifierModal({
   const canEdit = (d: DataSourceInterfaceWithParams) =>
     permissionsUtil.canUpdateDataSourceSettings(d);
 
-  const shown = datasources.filter(
-    (d) =>
-      !!linkedType(d) ||
-      attributeMatchesDatasourceProjects(
-        { property: name, datatype: "string", projects },
-        d.projects,
-      ),
-  );
+  const shown = linkDataSources
+    ? datasources.filter(
+        (d) =>
+          !!linkedType(d) ||
+          attributeMatchesDatasourceProjects(
+            { property: name, datatype: "string", projects },
+            d.projects,
+          ),
+      )
+    : [];
   // A rename has to move every link, so links the user can't edit block it.
   const lockedLinks = renamed
     ? datasources.filter(
@@ -263,7 +268,7 @@ export default function IdentifierModal({
             ? "Edit Identifier"
             : "Add Identifier"
       }
-      cta={converting ? "Convert" : isEdit ? "Save" : "Add Identifier"}
+      cta={converting ? "Convert" : isEdit ? "Save" : "Add identifier"}
       size="xl"
       ctaEnabled={
         canSave && !!name.trim() && lockedLinks.length === 0 && !savedWithErrors

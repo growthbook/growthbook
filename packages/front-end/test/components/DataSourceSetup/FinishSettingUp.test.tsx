@@ -12,6 +12,13 @@ import FinishSettingUp from "@/components/DataSourceSetup/FinishSettingUp";
 
 const apiCall = vi.fn();
 
+const dataSource = {
+  id: "ds_1",
+  name: "Warehouse",
+  type: "postgres",
+  settings: { userIdTypes: [], queries: { exposure: [] } },
+} as unknown as DataSourceInterfaceWithParams;
+
 vi.mock("next/router", () => ({
   useRouter: () => ({ query: {}, pathname: "/datasources/[did]", asPath: "" }),
 }));
@@ -31,7 +38,8 @@ vi.mock("@/services/DefinitionsContext", () => ({
   useDefinitions: () => ({
     project: "",
     projects: [],
-    datasources: [],
+    datasources: [dataSource],
+    mutateDefinitions: async () => {},
     tags: [],
     getProjectById: () => null,
   }),
@@ -44,6 +52,7 @@ vi.mock("@/hooks/usePermissionsUtils", () => ({
     canCreateAttribute: () => true,
     canUpdateAttribute: () => true,
     canCreateFactTable: () => true,
+    canUpdateDataSourceSettings: () => true,
   }),
 }));
 vi.mock("@/components/SyntaxHighlighting/Snippets/AddAttributeSnippet", () => ({
@@ -51,19 +60,15 @@ vi.mock("@/components/SyntaxHighlighting/Snippets/AddAttributeSnippet", () => ({
 }));
 vi.mock("@/components/Tags/TagsInput", () => ({ default: () => null }));
 
-const dataSource = {
-  id: "ds_1",
-  name: "Warehouse",
-  type: "postgres",
-  settings: { userIdTypes: [], queries: { exposure: [] } },
-} as unknown as DataSourceInterfaceWithParams;
-
 // jsdom has neither.
 Element.prototype.scrollTo = vi.fn();
 Element.prototype.scrollIntoView = vi.fn();
 
 beforeEach(() => {
-  apiCall.mockReset().mockResolvedValue({ status: 200 });
+  apiCall.mockReset().mockResolvedValue({
+    status: 200,
+    failedDatasources: [],
+  });
   render(
     <Theme>
       <FinishSettingUp
@@ -77,7 +82,7 @@ beforeEach(() => {
       />
     </Theme>,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Add identifier type" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add identifier" }));
 });
 afterEach(cleanup);
 
@@ -88,7 +93,7 @@ async function openDataTypes() {
   await screen.findByRole("option", { name: "Number" });
 }
 
-describe("Add identifier type", () => {
+describe("Add identifier", () => {
   it("only offers data types that can be an identifier", async () => {
     await openDataTypes();
     expect(
@@ -96,7 +101,7 @@ describe("Add identifier type", () => {
     ).toEqual(["Number", "String", "Secure string"]);
   });
 
-  it("saves the attribute as an identifier", async () => {
+  it("leaves linking the Data Source to the setup step", async () => {
     fireEvent.change(await screen.findByPlaceholderText("e.g. userId"), {
       target: { value: "accountId" },
     });
@@ -105,15 +110,15 @@ describe("Add identifier type", () => {
       key: "Enter",
     });
     fireEvent.click(
-      await screen.findByRole("button", { name: "Add identifier type" }),
+      await screen.findByRole("button", { name: "Add identifier" }),
     );
     await waitFor(() => expect(apiCall).toHaveBeenCalled());
     const [url, { body }] = apiCall.mock.calls[0];
-    expect(url).toBe("/attribute");
+    expect(url).toBe("/attribute/identifier");
     expect(JSON.parse(body)).toMatchObject({
       property: "accountId",
       datatype: "number",
-      hashAttribute: true,
+      datasources: [],
     });
   });
 });

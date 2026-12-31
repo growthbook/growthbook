@@ -42,11 +42,11 @@ export interface Props {
   close: () => void;
   onSave?: (property: string) => void;
   attribute?: string;
-  identifier?: boolean;
-  defaultProjects?: string[];
   // Shown when adding, for attributes that should be identifiers instead.
   onAddIdentifier?: () => void;
 }
+
+const PLACEHOLDER_NAME = "country";
 
 function exampleValue(
   datatype: SDKAttributeType,
@@ -75,8 +75,6 @@ export default function AttributeModal({
   close,
   onSave,
   attribute,
-  identifier = false,
-  defaultProjects,
   onAddIdentifier,
 }: Props) {
   const { projects, project, datasources } = useDefinitions();
@@ -93,16 +91,15 @@ export default function AttributeModal({
       datatype: current?.datatype || "string",
       projects: attribute
         ? current?.projects || []
-        : (defaultProjects ??
-          getDefaultProjectsForNewResource({
+        : getDefaultProjectsForNewResource({
             project,
             organizationId: orgId || undefined,
-          })),
+          }),
       format: ((current?.format as unknown) !== "none"
         ? current?.format || ""
         : "") as SDKAttributeFormat,
       enum: current?.enum || "",
-      hashAttribute: attribute ? !!current?.hashAttribute : identifier,
+      hashAttribute: !!current?.hashAttribute,
       disableEqualityConditions: current?.disableEqualityConditions || false,
       tags: current?.tags || [],
       customFields: current?.customFields || {},
@@ -185,21 +182,13 @@ export default function AttributeModal({
         ? STRING_FORMATS.find((f) => f.value === format)?.label
         : undefined;
 
-  const exampleName = identifier ? "userId" : "country";
-
   return (
     <ModalStandard
       trackingEventModalType={attribute ? "edit-attribute" : "add-attribute"}
       open={true}
       close={close}
-      header={`${attribute ? "Edit" : "Add"} ${identifier ? "Identifier Type" : "Attribute"}`}
-      cta={
-        attribute
-          ? "Save"
-          : identifier
-            ? "Add identifier type"
-            : "Add Attribute"
-      }
+      header={attribute ? "Edit Attribute" : "Add Attribute"}
+      cta={attribute ? "Save" : "Add Attribute"}
       size="xl"
       ctaEnabled={!!property.trim() && hasProjectPermission}
       submit={validatedSubmit(form, async (value) => {
@@ -264,7 +253,7 @@ export default function AttributeModal({
         panel={
           <Flex direction="column" gap="2">
             <AddAttributeSnippet
-              property={property.trim() || exampleName}
+              property={property.trim() || PLACEHOLDER_NAME}
               value={exampleValue(datatype, format, enumOptions)}
               projects={selectedProjects}
               nested
@@ -310,7 +299,7 @@ export default function AttributeModal({
           required
           markRequired
           autoFocus={!attribute}
-          placeholder={`e.g. ${exampleName}`}
+          placeholder="e.g. country"
           value={property}
           onChange={(e) => form.setValue("property", e.target.value)}
           helpText="Must match the key your SDK passes in."
@@ -320,31 +309,20 @@ export default function AttributeModal({
             references={refs}
             hasJsonManagedWarehouse={hasJsonManagedWarehouse}
             secure={isSecureDatatype(current?.datatype)}
-            identifier={identifier}
           />
         )}
 
         <DescriptionField
           value={form.watch("description") || ""}
           setValue={(value) => form.setValue("description", value)}
-          placeholder={
-            identifier
-              ? "Where this value comes from, e.g. set at login from the account ID"
-              : "What this value means, e.g. the visitor's country from an IP lookup"
-          }
+          placeholder="What this value means, e.g. the visitor's country from an IP lookup"
         />
 
         <Flex direction="column" gap="2">
           <DataTypeField
             value={datatype}
             setValue={(v) => form.setValue("datatype", v)}
-            options={
-              identifier
-                ? ATTRIBUTE_DATA_TYPES.filter((d) =>
-                    IDENTIFIER_DATA_TYPES.includes(d.value),
-                  )
-                : ATTRIBUTE_DATA_TYPES
-            }
+            options={ATTRIBUTE_DATA_TYPES}
           />
         </Flex>
         {hasJsonManagedWarehouse && datatypeChanged ? (
