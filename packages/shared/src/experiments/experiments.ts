@@ -3560,11 +3560,24 @@ export function endConditionMetInPhase<D extends Date | string>(
   return !phaseStart || new Date(metAt) >= new Date(phaseStart);
 }
 
-export function getEndConditionMetAt<D extends Date | string>(experiment: {
-  statusUpdateSchedule?: { endConditionMetAt?: D | null } | null;
-  phases?: { dateStarted?: Date | string | null }[];
-}): D | null {
-  const metAt = experiment.statusUpdateSchedule?.endConditionMetAt;
+type MetAtOf<E> = E extends {
+  statusUpdateSchedule?: { endConditionMetAt?: infer D | null } | null;
+}
+  ? NonNullable<D>
+  : never;
+
+export function getEndConditionMetAt<
+  E extends {
+    statusUpdateSchedule?: {
+      endConditionMetAt?: Date | string | null;
+    } | null;
+    phases?: { dateStarted?: Date | string | null }[];
+  },
+>(experiment: E): MetAtOf<E> | null {
+  const metAt = experiment.statusUpdateSchedule?.endConditionMetAt as
+    | MetAtOf<E>
+    | null
+    | undefined;
   const phaseStart =
     experiment.phases?.[experiment.phases.length - 1]?.dateStarted;
   return endConditionMetInPhase(metAt, phaseStart) ? metAt : null;
