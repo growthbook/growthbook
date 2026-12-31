@@ -89,6 +89,7 @@ import {
   readApiDashboardDraft,
   publishDashboardDraft,
   replaceDashboardDraftBlock,
+  saveDashboardAsRevision,
   toApiDashboardDraft,
   updateDashboardDraftSettings,
 } from "back-end/src/enterprise/services/dashboardVersions";
@@ -867,7 +868,9 @@ export class DashboardModel extends BaseClass {
     // block list derived from that snapshot, and the warehouse queries in
     // between take long enough for someone else to have edited the dashboard.
     // A 409 telling the caller to re-read beats silently dropping their work.
-    const updated = await this.updateIfUnchanged(dashboard, toUpdate);
+    const updated =
+      (await saveDashboardAsRevision(req.context, dashboard, toUpdate)) ??
+      (await this.updateIfUnchanged(dashboard, toUpdate));
     return resolveOwnerEmail(this.toApiInterface(updated), this.context);
   }
   private async buildApiUpdates(

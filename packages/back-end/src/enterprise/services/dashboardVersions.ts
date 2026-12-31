@@ -32,6 +32,7 @@ import {
   resolveGlobalControlsBlockEnrollment,
   Revision,
 } from "shared/enterprise";
+import { UpdateProps } from "shared/types/base-model";
 import { ReqContext } from "back-end/types/request";
 import {
   fromBlockApiInterface,
@@ -48,7 +49,10 @@ import {
 import { getDataSourcesByIds } from "back-end/src/models/DataSourceModel";
 import { promiseAllChunks } from "back-end/src/util/promise";
 import { simpleCompletion } from "back-end/src/enterprise/services/ai";
-import { assertDashboardBuilderOn } from "back-end/src/revisions/adapters/dashboard.adapter";
+import {
+  assertDashboardBuilderOn,
+  dashboardBuilderOn,
+} from "back-end/src/revisions/adapters/dashboard.adapter";
 import { logger } from "back-end/src/util/logger";
 import {
   BadRequestError,
@@ -58,10 +62,13 @@ import {
 import {
   applyPatchToSnapshot,
   buildMergeDesiredState,
+  buildPatchOps,
   createOrUpdateRevision,
   ensureLiveRevisionExists,
 } from "back-end/src/revisions/util";
 import { publishRevision } from "back-end/src/revisions/revisionActions";
+import { landDirectChange } from "back-end/src/revisions/revertActions";
+import { runGuardedWrite } from "back-end/src/revisions/landingSequence";
 import { advanceAuthorityOnRow } from "back-end/src/revisions/revisionAuthority";
 
 export { assertDashboardBuilderOn };
@@ -149,25 +156,6 @@ function toVersion(
     version: row.version ?? 1,
     status: published ? "published" : "draft",
     content,
-    // A draft's changes are what publishing it would change.
-    changes: published
-      ? []
-      : diffDashboardContent(contentOf(dashboard), content).map(
-          ({ type, blockId }) => ({
-            type: type === "block-moved" ? ("block-edited" as const) : type,
-            moved: type === "block-moved" || undefined,
-            blockId,
-            userId: row.authorId,
-            date: row.dateUpdated,
-          }),
-        ),
-    ...(row.comment ? { note: row.comment } : {}),
-    ...(published && row.resolution
-      ? {
-          publishedBy: row.resolution.userId,
-          datePublished: row.resolution.dateCreated,
-        }
-      : {}),
     dateCreated: row.dateCreated,
     dateUpdated: published ? row.dateUpdated : shownDate(row, dashboard),
   };
@@ -517,6 +505,66 @@ export async function publishDashboardDraft(
   const published = await context.models.dashboards.getById(dashboard.id);
   if (!published) throw new NotFoundError("Cannot find dashboard.");
   return { dashboard: published, version: toVersion(merged, published) };
+}
+
+// A save made straight to a published dashboard is recorded as a revision published in the same request, as on the other revision types.
+// Null when there is nothing to record: the builder is off, the dashboard was never published, or no content changed.
+export async function saveDashboardAsRevision(
+  context: ReqContext,
+  dashboard: DashboardInterface,
+  updates: UpdateProps<DashboardInterface>,
+): Promise<DashboardInterface | null> {
+  const dashboards = context.models.dashboards;
+  if (
+    dashboard.experimentId ||
+    dashboard.isDraft ||
+    !dashboardBuilderOn(context) ||
+    !dashboards.canEdit(dashboard)
+  ) {
+    return null;
+  }
+  // As the write stores them, so placing blocks is not read as a change.
+  const next: UpdateProps<DashboardInterface> = updates.blocks
+    ? {
+        ...updates,
+        blocks: normalizeLayouts(
+          updates.blocks,
+          updates.grid?.cols ?? dashboard.grid?.cols ?? DASHBOARD_GRID_COLS,
+        ),
+      }
+    : updates;
+  const live = withoutDashboardResults(contentOf(dashboard));
+  const sent = withoutDashboardResults(pick(next, DASHBOARD_REVISION_FIELDS));
+  // ponytail: a field cleared to nothing is left out of the record; patch ops here cannot say "absent".
+  const changes = pick(
+    next,
+    DASHBOARD_REVISION_FIELDS.filter(
+      (key) => (sent[key] ?? null) !== null && !isEqual(sent[key], live[key]),
+    ),
+  );
+  if (!Object.keys(changes).length) return null;
+
+  await ensureLiveRevisionExists(context, TYPE, {
+    ...dashboard,
+    owner: dashboard.userId,
+  });
+  const { result } = await landDirectChange({
+    context,
+    entityType: TYPE,
+    entity: dashboard,
+    patchOps: buildPatchOps(changes),
+    bypass: false,
+    canBypassLock: false,
+    changes,
+    write: (report) =>
+      runGuardedWrite(TYPE, dashboard.id, () =>
+        dashboards.updateIfUnchanged(dashboard, updates, undefined, {
+          onWritten: (doc) => report(doc),
+        }),
+      ),
+    persistedFrom: (written) => written,
+  });
+  return result;
 }
 
 // The manual editor saves whole content; what that changes is worked out against the draft.

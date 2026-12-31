@@ -21,15 +21,16 @@ const UPDATABLE_FIELDS: ReadonlySet<string> = new Set(
   DASHBOARD_REVISION_FIELDS,
 );
 
+export const dashboardBuilderOn = (context: Pick<Context, "org">) =>
+  getBackendFeatureValue(
+    "new-dashboard-builder",
+    false,
+    getTrustedOrgAttributes(context.org),
+  );
+
 // Every way into the builder passes through here: the app, the REST API, MCP, the agent and the revision routes.
 export function assertDashboardBuilderOn(context: Pick<Context, "org">) {
-  if (
-    !getBackendFeatureValue(
-      "new-dashboard-builder",
-      false,
-      getTrustedOrgAttributes(context.org),
-    )
-  ) {
+  if (!dashboardBuilderOn(context)) {
     throw new BadRequestError(
       "The dashboard builder is not enabled for this organization.",
     );

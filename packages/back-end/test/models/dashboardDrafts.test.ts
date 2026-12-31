@@ -12,6 +12,7 @@ import {
   getDashboardVersion,
   getOrCreateDashboardDraft,
   publishDashboardDraft,
+  saveDashboardAsRevision,
   saveDashboardDraftContent,
 } from "back-end/src/enterprise/services/dashboardVersions";
 import { reviewAuthorityOnRow } from "back-end/src/revisions/revisionAuthority";
@@ -26,10 +27,11 @@ jest.mock("back-end/src/enterprise/services/product-analytics", () => ({
     mockRunExploration(...args),
 }));
 
+let mockBuilderOn = true;
 jest.mock("back-end/src/services/growthbook", () => ({
   ...jest.requireActual("back-end/src/services/growthbook"),
   getBackendFeatureValue: (key: string, fallback: unknown) =>
-    key === "new-dashboard-builder" ? true : fallback,
+    key === "new-dashboard-builder" ? mockBuilderOn : fallback,
 }));
 
 const ORG_ID = "org_dashboard_draft_save";
@@ -130,6 +132,7 @@ describe("dashboard drafts as revisions", () => {
   setupApp();
 
   beforeEach(async () => {
+    mockBuilderOn = true;
     for (const name of ["dashboards", "revisions"]) {
       await mongoose.connection
         .collection(name)
@@ -216,7 +219,13 @@ describe("dashboard drafts as revisions", () => {
     const { version, dashboard } = await publishDashboardDraft(alice, DASH_ID, {
       note: "First",
     });
-    expect(version).toMatchObject({ version: 1, note: "First" });
+    expect(version.version).toBe(1);
+    // The note is the revision's description.
+    const [revision] = await alice.models.revisions.getByTarget(
+      "dashboard",
+      DASH_ID,
+    );
+    expect(revision.comment).toBe("First");
     expect(dashboard.isDraft).toBeFalsy();
     expect(await getDashboardDraft(alice, DASH_ID)).toBeNull();
   });
@@ -541,6 +550,56 @@ describe("dashboard drafts as revisions", () => {
       .collection("revisions")
       .findOne({ id: draft.id });
     expect(row?.target.snapshot.shareLevel).toBe("published");
+  });
+
+  it("records a save made straight to a published dashboard as a published revision", async () => {
+    await insertDashboard();
+    const alice = contextFor(ALICE);
+    await editDashboardDraft(alice, DASH_ID, {
+      op: "add-block",
+      block: block("blk_draft"),
+    });
+    const statuses = async () =>
+      (await alice.models.revisions.getByTarget("dashboard", DASH_ID))
+        .map((r) => r.status)
+        .sort();
+    expect(await statuses()).toEqual(["draft", "merged"]);
+
+    const saved = await saveDashboardAsRevision(alice, await live(), {
+      blocks: [published, block("blk_direct")],
+      shareLevel: "private",
+    });
+    expect(ids(saved?.blocks ?? [])).toEqual(["blk_published", "blk_direct"]);
+    expect(saved?.shareLevel).toBe("private");
+    expect(await statuses()).toEqual(["draft", "merged", "merged"]);
+    // The draft still publishes over it.
+    await publishDashboardDraft(alice, DASH_ID);
+    expect(ids((await live()).blocks).sort()).toEqual([
+      "blk_direct",
+      "blk_draft",
+      "blk_published",
+    ]);
+
+    // The REST update goes the same way.
+    const { dashboards } = alice.models;
+    await dashboards.handleApiUpdate({
+      params: { id: DASH_ID },
+      body: { title: "Renamed by API" },
+      context: alice,
+    } as unknown as Parameters<typeof dashboards.handleApiUpdate>[0]);
+    expect((await live()).title).toBe("Renamed by API");
+    expect(await statuses()).toEqual(["merged", "merged", "merged", "merged"]);
+
+    // Nothing to record: sharing alone, or the builder off.
+    expect(
+      await saveDashboardAsRevision(alice, await live(), {
+        shareLevel: "published",
+      }),
+    ).toBeNull();
+    mockBuilderOn = false;
+    expect(
+      await saveDashboardAsRevision(alice, await live(), { title: "Renamed" }),
+    ).toBeNull();
   });
 
   it("starts no draft of an experiment's dashboard through the shared revision routes", async () => {

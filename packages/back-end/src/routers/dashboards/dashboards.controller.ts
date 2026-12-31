@@ -197,10 +197,16 @@ export async function updateDashboard(
     if (enrolledBlocks) updates.blocks = enrolledBlocks;
   }
 
-  const updatedDashboard = await context.models.dashboards.updateById(
-    id,
-    updates as UpdateProps<DashboardInterface>,
-  );
+  const updatedDashboard =
+    (await dashboardVersions.saveDashboardAsRevision(
+      context,
+      dashboard,
+      updates as UpdateProps<DashboardInterface>,
+    )) ??
+    (await context.models.dashboards.updateById(
+      id,
+      updates as UpdateProps<DashboardInterface>,
+    ));
 
   res.status(200).json({
     status: 200,
