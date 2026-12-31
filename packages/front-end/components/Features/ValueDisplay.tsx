@@ -31,7 +31,6 @@ import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import Button from "@/ui/Button";
 import ScrollArea from "@/ui/ScrollArea";
-import HelperText from "@/ui/HelperText";
 import Text from "@/ui/Text";
 import CornerActions, {
   ActionsOverlay,
@@ -436,16 +435,6 @@ export default function ValueDisplay({
   );
 }
 
-const UNAVAILABLE_PREREQUISITE_TEXT = {
-  noAccess:
-    "You don't have access to this Feature Flag, so this result may be wrong",
-  dependsOnNoAccess:
-    "Depends on a Feature Flag you don't have access to, so this result may be wrong",
-  archived: "Archived",
-  missing: "Feature Flag not found",
-  disabled: "Disabled in this environment",
-};
-
 export function ArchetypeValueDisplay({
   result,
   feature,
@@ -480,32 +469,27 @@ export function ArchetypeValueDisplay({
           <Text as="div" size="sm" color="text-mid">
             Prerequisites
           </Text>
-          {result.prerequisites.map(({ id, value, unavailable }) => (
-            <Flex key={id} align="start" gapX="2" wrap="wrap">
+          {result.prerequisites.map((prerequisite) => (
+            <Flex key={prerequisite.id} align="start" gapX="2" wrap="wrap">
               <Text mono size="sm" overflowWrap="anywhere">
-                {id}
+                {prerequisite.id}
               </Text>
-              {unavailable ? (
-                <HelperText
-                  status={
-                    unavailable === "noAccess" ||
-                    unavailable === "dependsOnNoAccess"
-                      ? "warning"
-                      : "neutral"
-                  }
-                  size="sm"
-                >
-                  {UNAVAILABLE_PREREQUISITE_TEXT[unavailable]}
-                </HelperText>
+              {"hidden" in prerequisite ? (
+                <Text size="sm" color="text-low">
+                  Value hidden. This Feature Flag doesn&apos;t exist, or you
+                  don&apos;t have access to everything it uses
+                </Text>
               ) : (
                 <ValueDisplay
                   value={
-                    typeof value === "string" ? value : JSON.stringify(value)
+                    typeof prerequisite.value === "string"
+                      ? prerequisite.value
+                      : JSON.stringify(prerequisite.value)
                   }
                   type={
-                    typeof value === "boolean"
+                    typeof prerequisite.value === "boolean"
                       ? "boolean"
-                      : typeof value === "string"
+                      : typeof prerequisite.value === "string"
                         ? "string"
                         : "json"
                   }

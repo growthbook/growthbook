@@ -43,10 +43,11 @@ export default function AttributeForm({
   collapsible,
 }: Props) {
   const phone = useMediaQuery(SMALL_PHONE_QUERY);
-  const [formValues, setFormValues] = useState({});
-  const [jsonAttributes, setJsonAttributes] = useState<string>(
-    JSON.stringify(formValues),
+  // Null until mounted, so the first onChange fires even with no values
+  const [formValues, setFormValues] = useState<ArchetypeAttributeValues | null>(
+    null,
   );
+  const [jsonAttributes, setJsonAttributes] = useState("{}");
   const [jsonErrors, setJsonErrors] = useState<string | null>();
   const [activeTab, setActiveTab] = useState<"simple" | "adv">("simple");
 

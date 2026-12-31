@@ -1,4 +1,4 @@
-import React, { FC, Fragment, useState } from "react";
+import React, { FC, Fragment, ReactNode, useState } from "react";
 import { ArchetypeInterface } from "shared/types/archetype";
 import { FeatureInterface, FeatureTestResult } from "shared/types/feature";
 import { filterEnvironmentsByFeature } from "shared/util";
@@ -89,7 +89,7 @@ const ArchetypeResults: FC<{
     matchedRule: object;
     brief: string;
     log: [string, never][];
-    debugLog: string[];
+    debugLog: ReactNode[];
     results: FeatureTestResult;
     archetype: ArchetypeInterface;
   }) => {

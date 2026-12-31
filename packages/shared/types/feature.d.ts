@@ -130,17 +130,8 @@ export interface FeatureTestResult {
   defaultValue: boolean | string | object;
   log?: [string, any][];
   featureDefinition?: FeatureDefinition;
-  prerequisites?: {
-    id: string;
-    value: unknown;
-    // Why there was nothing to evaluate, or the value may be wrong
-    unavailable?:
-      | "noAccess"
-      | "dependsOnNoAccess"
-      | "archived"
-      | "missing"
-      | "disabled";
-  }[];
+  // Hidden when missing, or built from something the user can't read
+  prerequisites?: ({ id: string } & ({ value: unknown } | { hidden: true }))[];
   // Unset when no holdout applies in this environment
   inHoldout?: boolean;
 }

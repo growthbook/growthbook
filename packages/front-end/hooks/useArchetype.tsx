@@ -1,6 +1,10 @@
 import { ArchetypeInterface } from "shared/types/archetype";
 import { FeatureInterface, FeatureTestResult } from "shared/types/feature";
+import { Fragment, ReactNode } from "react";
+import Text from "@/ui/Text";
 import useApi from "./useApi";
+
+export const SIMULATION_DEBOUNCE_MS = 300;
 
 export const useArchetype = ({
   feature,
@@ -26,16 +30,31 @@ export const useArchetype = ({
     }`,
   );
 
+function FeatureIds({ ids }: { ids: string[] }) {
+  return (
+    <>
+      {ids.map((id, i) => (
+        <Fragment key={id}>
+          {i > 0 && ", "}
+          <Text mono size="inherit" overflowWrap="anywhere">
+            {id}
+          </Text>
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
 export const parseFeatureResult = (
   tr: FeatureTestResult,
 ): {
   matchedRule: string;
   matchedRuleName: string;
   brief: string;
-  debugLog: string[];
+  debugLog: ReactNode[];
 } => {
   let matchedRule;
-  const debugLog: string[] = [];
+  const debugLog: ReactNode[] = [];
   if (tr?.result?.ruleId && tr?.featureDefinition?.rules) {
     matchedRule = tr.featureDefinition.rules.find(
       (r) => r.id === tr?.result?.ruleId,
@@ -73,7 +92,7 @@ export const parseFeatureResult = (
       const reason = log[0];
       const parents: { id: string; gate?: boolean }[] =
         log[1]?.rule?.parentConditions ?? [];
-      const parentIds = parents.map((p) => p.id).join(", ");
+      const parentIds = <FeatureIds ids={parents.map((p) => p.id)} />;
       if (reason === "Skip rule because of condition") {
         debugLog.push(`Skipped because user did not match the rule conditions`);
       } else if (reason === "Skip rule because user not included in rollout") {
@@ -84,17 +103,24 @@ export const parseFeatureResult = (
         reason === "Skip invalid rule" &&
         parents.some((p) => p.gate)
       ) {
-        debugLog.push(`Prerequisite ${parentIds} passed`);
+        debugLog.push(<>Prerequisite {parentIds} passed</>);
       } else if (reason === "Feature blocked by prerequisite") {
-        debugLog.push(`Blocked because prerequisite ${parentIds} did not pass`);
+        debugLog.push(
+          <>Blocked because prerequisite {parentIds} did not pass</>,
+        );
       } else if (reason === "Skip rule because prerequisite evaluation fails") {
         const isHoldoutRule = parents.some((p) => p.id.startsWith("$holdout:"));
         debugLog.push(
-          isHoldoutRule
-            ? `Skipped holdout because the user is not in it`
-            : parents.length > 1
-              ? `Skipped rule because not all of its prerequisites passed: ${parentIds}`
-              : `Skipped rule because prerequisite ${parentIds} did not pass`,
+          isHoldoutRule ? (
+            "Skipped holdout because the user is not in it"
+          ) : parents.length > 1 ? (
+            <>
+              Skipped rule because not all of its prerequisites passed:{" "}
+              {parentIds}
+            </>
+          ) : (
+            <>Skipped rule because prerequisite {parentIds} did not pass</>
+          ),
         );
       } else if (reason === "In experiment") {
         debugLog.push(`Included user in experiment rule`);

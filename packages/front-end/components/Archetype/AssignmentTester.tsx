@@ -2,7 +2,10 @@ import React, { useEffect, useMemo, useState } from "react";
 import isEqual from "lodash/isEqual";
 import { FeatureInterface, FeatureTestResult } from "shared/types/feature";
 import { filterEnvironmentsByFeature, stemRuleId } from "shared/util";
-import { ArchetypeInterface } from "shared/types/archetype";
+import {
+  ArchetypeAttributeValues,
+  ArchetypeInterface,
+} from "shared/types/archetype";
 import { REMOTE_GROUP_IDS_ATTRIBUTE } from "shared/constants";
 import { Box, Flex } from "@radix-ui/themes";
 import Heading from "@/ui/Heading";
@@ -21,13 +24,15 @@ import ArchetypeAttributesModal from "@/components/Archetype/ArchetypeAttributes
 import ArchetypeResults from "@/components/Archetype/ArchetypeResults";
 import AttributeForm from "@/components/Archetype/AttributeForm";
 import RemoteSavedGroupsField from "@/components/Archetype/RemoteSavedGroupsField";
+import useDebouncedValue from "@/hooks/useDebouncedValue";
 import SectionFrame from "@/components/SectionFrame";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { useUser } from "@/services/UserContext";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
-import { useArchetype } from "@/hooks/useArchetype";
+import { SIMULATION_DEBOUNCE_MS, useArchetype } from "@/hooks/useArchetype";
 import DatePicker from "@/components/DatePicker";
 import Button from "@/ui/Button";
+import Callout from "@/ui/Callout";
 import Table, {
   TableBody,
   TableCell,
@@ -48,8 +53,12 @@ type RemoteGroup = { id: string; name: string };
 export default function AssignmentTester({ feature, version, project }: Props) {
   const [open, setOpen] = useState(false);
   const [adHocOpen, setAdHocOpen] = useState(true);
-  const [formValues, setFormValues] = useState({});
+  // Null until the form reports its defaults
+  const [formValues, setFormValues] = useState<ArchetypeAttributeValues | null>(
+    null,
+  );
   const [results, setResults] = useState<null | FeatureTestResult[]>(null);
+  const [error, setError] = useState<string | null>(null);
   const [showDetails, setShowDetails] = useState(false);
   const [showRaw, setShowRaw] = useState(false);
   const [openArchetypeModal, setOpenArchetypeModal] =
@@ -88,6 +97,12 @@ export default function AssignmentTester({ feature, version, project }: Props) {
   });
 
   const { apiCall } = useAuth();
+  const debouncedValues = useDebouncedValue(
+    JSON.stringify(formValues),
+    formValues,
+    SIMULATION_DEBOUNCE_MS,
+  );
+  const attributes = debouncedValues ?? formValues;
 
   const hasScheduled = useMemo(() => {
     return (feature?.rules ?? []).some(
@@ -98,6 +113,8 @@ export default function AssignmentTester({ feature, version, project }: Props) {
   const hasArchetypeAccess = hasCommercialFeature("archetypes");
 
   useEffect(() => {
+    if (!attributes) return;
+    let stale = false;
     apiCall<{
       results: FeatureTestResult[];
       remoteGroups: RemoteGroup[];
@@ -105,22 +122,32 @@ export default function AssignmentTester({ feature, version, project }: Props) {
       method: "POST",
       body: JSON.stringify({
         attributes: remoteGroupIds
-          ? { ...formValues, [REMOTE_GROUP_IDS_ATTRIBUTE]: remoteGroupIds }
-          : formValues,
+          ? { ...attributes, [REMOTE_GROUP_IDS_ATTRIBUTE]: remoteGroupIds }
+          : attributes,
         evalDate: evalDate?.toISOString() ?? new Date().toISOString(),
       }),
     })
       .then((data) => {
+        if (stale) return;
+        setError(null);
         setResults(data.results);
         // A new array would change remoteGroupIds and evaluate again
         setRemoteGroups((prev) =>
           isEqual(prev, data.remoteGroups) ? prev : data.remoteGroups,
         );
       })
-      .catch((e) => console.error(e));
-  }, [formValues, apiCall, feature, version, evalDate, remoteGroupIds]);
+      .catch((e) => {
+        if (stale) return;
+        setResults(null);
+        setError(e.message);
+      });
+    return () => {
+      stale = true;
+    };
+  }, [attributes, apiCall, feature, version, evalDate, remoteGroupIds]);
 
   const showResults = () => {
+    if (error) return <Callout status="error">{error}</Callout>;
     if (!results) {
       return <div>Add attributes to see results</div>;
     }
@@ -329,7 +356,7 @@ export default function AssignmentTester({ feature, version, project }: Props) {
         <Collapse open={adHocOpen}>
           <Box mt="3">
             <AttributeForm
-              attributeValues={formValues}
+              attributeValues={formValues ?? {}}
               onChange={(attrs) => {
                 setFormValues(attrs);
               }}
@@ -340,7 +367,7 @@ export default function AssignmentTester({ feature, version, project }: Props) {
                     variant="outline"
                     onClick={() => {
                       setOpenArchetypeModal({
-                        attributes: JSON.stringify(formValues),
+                        attributes: JSON.stringify(formValues ?? {}),
                         environments: allEnvs ? [] : selectedEnvs,
                       });
                     }}

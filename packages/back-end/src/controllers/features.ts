@@ -160,12 +160,9 @@ import {
   addIdsToFlatRules,
   inheritStoredRolloutSeeds,
   assertFeatureDeletable,
-  evaluateAllFeatures,
-  evaluateFeature,
   FeatureDefinitionSDKPayload,
   getFeatureDefinitions,
   getMergeResultPublishEnvs,
-  getFeatureSimulationData,
   getLiveAndBaseRevisionsForFeature,
   getFeatureReviewFootprint,
   getFeatureReviewApproverProjects,
@@ -256,6 +253,7 @@ import {
   buildFeatureLookups,
   getEnabledEnvironments,
   getArchiveFootprint,
+  PREREQUISITE_MAX_DEPTH,
 } from "back-end/src/util/features";
 import { ReqContext } from "back-end/types/request";
 import {
@@ -347,6 +345,11 @@ import {
   stagedFeatureOf,
   validateRampPlanPatches,
 } from "back-end/src/api/features/validations";
+import {
+  evaluateAllFeatures,
+  evaluateFeature,
+  getFeatureSimulationData,
+} from "back-end/src/services/featureSimulation";
 import { assertValidPrerequisiteParents } from "back-end/src/services/prerequisiteParents";
 import {
   insertNewFeature,
@@ -5790,8 +5793,8 @@ export async function postFeaturesEvaluate(
   const allEnvironments = getEnvironments(context.org);
   const environments =
     environment !== ""
-      ? [allEnvironments.find((obj) => obj.id === environment)]
-      : getEnvironments(context.org);
+      ? allEnvironments.filter((obj) => obj.id === environment)
+      : allEnvironments;
   const featureResults = await evaluateAllFeatures({
     features,
     context,
@@ -6985,8 +6988,6 @@ async function evaluateBatchPrerequisiteStates({
     results,
   });
 }
-
-const PREREQUISITE_MAX_DEPTH = 100;
 
 type PrerequisiteState = "deterministic" | "conditional" | "cyclic";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

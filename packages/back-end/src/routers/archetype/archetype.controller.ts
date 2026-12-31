@@ -24,7 +24,7 @@ import {
 import {
   evaluateFeature,
   getFeatureSimulationData,
-} from "back-end/src/services/features";
+} from "back-end/src/services/featureSimulation";
 import { getFeature } from "back-end/src/models/FeatureModel";
 import { getRevision } from "back-end/src/models/FeatureRevisionModel";
 import { NotFoundError } from "back-end/src/util/errors";

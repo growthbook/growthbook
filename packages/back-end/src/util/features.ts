@@ -778,6 +778,8 @@ export function experimentMapForFeatures(
 // experiment those rules reference — and all three become `parentConditions`.
 // With an `environment`, only gates a payload for that environment can render
 // count; `null` collects every environment's.
+export const PREREQUISITE_MAX_DEPTH = 100;
+
 export function getPrerequisiteIdsInFeatures({
   features,
   experimentMap,
