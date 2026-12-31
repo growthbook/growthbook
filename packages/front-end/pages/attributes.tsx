@@ -906,7 +906,7 @@ const FeatureAttributesPage = (): React.ReactElement => {
                 </Text>
               </Box>
               {canCreateAttributes && targetingAttributes.length > 0 && (
-                <Button onClick={() => setModalData("")}>Add Attribute</Button>
+                <Button onClick={() => setModalData("")}>Add attribute</Button>
               )}
             </Flex>
             {targetingAttributes.length > 0 ? (
@@ -956,7 +956,7 @@ const FeatureAttributesPage = (): React.ReactElement => {
               <EmptySection
                 title="No targeting attributes yet"
                 body="Add the user properties your SDK passes in, like country, plan, or browser, to use them in targeting conditions."
-                cta={canCreateAttributes ? "Add Attribute" : null}
+                cta={canCreateAttributes ? "Add attribute" : null}
                 onClick={() => setModalData("")}
               />
             )}

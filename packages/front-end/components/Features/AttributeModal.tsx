@@ -188,7 +188,7 @@ export default function AttributeModal({
       open={true}
       close={close}
       header={attribute ? "Edit Attribute" : "Add Attribute"}
-      cta={attribute ? "Save" : "Add Attribute"}
+      cta={attribute ? "Save" : "Add attribute"}
       size="xl"
       ctaEnabled={!!property.trim() && hasProjectPermission}
       submit={validatedSubmit(form, async (value) => {
