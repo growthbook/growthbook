@@ -27,12 +27,6 @@ jest.mock("@growthbook/growthbook", () => ({
   setPolyfills: jest.fn(),
 }));
 
-jest.mock("@growthbook/growthbook/plugins", () => ({
-  growthbookTrackingPlugin: jest.fn(),
-}));
-
-jest.mock("eventsource", () => ({ EventSource: jest.fn() }));
-
 describe("parseContentLength", () => {
   it("returns undefined when the header is absent", () => {
     expect(parseContentLength(undefined)).toBeUndefined();

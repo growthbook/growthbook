@@ -14,6 +14,7 @@ import {
   postSavedGroupAddItems,
   putSavedGroup,
 } from "back-end/src/routers/saved-group/saved-group.controller";
+import { clearCollections } from "back-end/test/test-helpers";
 import { setupApp } from "./api.setup";
 
 /**
@@ -263,11 +264,12 @@ describe("direct REST landings without approval requirements", () => {
     ];
 
     beforeEach(async () => {
-      for (const c of ["revisions", "constants", "configs", "savedgroups"]) {
-        await mongoose.connection
-          .collection(c)
-          .deleteMany({ organization: ORG_ID });
-      }
+      await clearCollections([
+        "revisions",
+        "constants",
+        "configs",
+        "savedgroups",
+      ]);
     });
 
     const actAs = (role: string, confirm: string[] = []) => {

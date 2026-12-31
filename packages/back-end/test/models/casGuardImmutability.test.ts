@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import type { Response } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
 import { postSubmit } from "back-end/src/routers/revision/revision.controller";
+import { clearCollections } from "back-end/test/test-helpers";
 import { setupApp } from "../api/api.setup";
 
 /**
@@ -57,11 +58,7 @@ describe("CAS guards survive a beforeUpdate hook that rewrites the guarded field
   };
 
   const seed = async (snapshot: Record<string, unknown>) => {
-    for (const c of ["revisions", "constants"]) {
-      await mongoose.connection
-        .collection(c)
-        .deleteMany({ organization: ORG_ID });
-    }
+    await clearCollections(["revisions", "constants"]);
     await mongoose.connection.collection("constants").insertOne({
       id: "cst_guard",
       organization: ORG_ID,

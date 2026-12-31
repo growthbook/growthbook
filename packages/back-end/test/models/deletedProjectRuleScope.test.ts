@@ -8,6 +8,7 @@ import {
   removeProjectFromFeatures,
   updateFeature,
 } from "back-end/src/models/FeatureModel";
+import { clearCollections } from "back-end/test/test-helpers";
 import { setupApp } from "../api/api.setup";
 
 // Deleting a project drops it from rule scopes. A landing that read the
@@ -39,9 +40,7 @@ describe("removeProjectFromFeatures", () => {
     });
 
   beforeEach(async () => {
-    for (const c of [features(), projects()]) {
-      await c.deleteMany({ organization: ORG_ID });
-    }
+    await clearCollections(["features", "projects"]);
     for (const id of ["prj_kept", "prj_gone"]) {
       await projects().insertOne({
         id,

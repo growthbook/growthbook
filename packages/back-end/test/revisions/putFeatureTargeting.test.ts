@@ -4,6 +4,7 @@ import type { OrganizationInterface } from "shared/types/organization";
 import { postFeatureFork, putFeature } from "back-end/src/controllers/features";
 import { putOrganization } from "back-end/src/routers/organizations/organizations.controller";
 import { publishRevision } from "back-end/src/models/FeatureModel";
+import { clearCollections } from "back-end/test/test-helpers";
 import { setupApp } from "../api/api.setup";
 
 // A lazy proxy, not a spread: the module's exports are getters that trip the
@@ -101,11 +102,7 @@ describe("putFeature targeting", () => {
   const revisions = () => mongoose.connection.collection("featurerevisions");
 
   const seed = async (staged?: { targetingProjects: string[] }) => {
-    for (const c of ["features", "featurerevisions", "projects"]) {
-      await mongoose.connection
-        .collection(c)
-        .deleteMany({ organization: ORG_ID });
-    }
+    await clearCollections(["features", "featurerevisions", "projects"]);
     for (const id of [PRJ_A, PRJ_B]) {
       await mongoose.connection.collection("projects").insertOne({
         id,

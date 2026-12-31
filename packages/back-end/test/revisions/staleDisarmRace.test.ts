@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import type { Request } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
 import { ReqContextClass } from "back-end/src/services/context";
+import { clearCollections } from "back-end/test/test-helpers";
 import { setupApp } from "../api/api.setup";
 
 /**
@@ -44,11 +45,7 @@ const REV_ID = "rev_stale_disarm";
 const FIRE_AT = new Date("2030-01-01T00:00:00Z");
 
 const seed = async () => {
-  for (const c of ["revisions", "constants"]) {
-    await mongoose.connection
-      .collection(c)
-      .deleteMany({ organization: ORG_ID });
-  }
+  await clearCollections(["revisions", "constants"]);
   await mongoose.connection.collection("constants").insertOne({
     id: "cst_sd",
     organization: ORG_ID,

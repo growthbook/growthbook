@@ -1,10 +1,10 @@
-import mongoose from "mongoose";
-import { MongoMemoryServer } from "mongodb-memory-server";
 import { ReqContextClass } from "back-end/src/services/context";
-import { waitForIndexes } from "back-end/src/models/BaseModel";
 import { getCollection } from "back-end/src/util/mongo.util";
+import {
+  connectTestMongo,
+  disconnectTestMongo,
+} from "back-end/test/test-helpers";
 
-let mongo: MongoMemoryServer;
 const claims = () =>
   new ReqContextClass({
     org: {
@@ -25,15 +25,8 @@ const expire = (key: string) =>
     { $set: { expiresAt: new Date(0) } },
   );
 
-beforeAll(async () => {
-  mongo = await MongoMemoryServer.create();
-  await mongoose.connect(mongo.getUri());
-}, 30000);
-afterAll(async () => {
-  await waitForIndexes();
-  await mongoose.disconnect();
-  await mongo?.stop();
-});
+beforeAll(connectTestMongo);
+afterAll(disconnectTestMongo);
 beforeEach(async () => {
   await getCollection("slacktaskclaims").deleteMany({});
 });

@@ -21,9 +21,9 @@ import { getConfigOrganizationSettings } from "back-end/src/init/config";
 import {
   connectTestMongo,
   disconnectTestMongo,
+  clearCollections,
 } from "back-end/test/test-helpers";
 
-// The flags come from GrowthBook's CDN, an external service
 jest.mock("back-end/src/services/growthbook", () => ({
   ...jest.requireActual("back-end/src/services/growthbook"),
   getBackendFeatureValue: jest.fn(),
@@ -140,15 +140,13 @@ describe("expireRetainedData", () => {
   });
 
   afterEach(async () => {
-    await Promise.all(
-      [
-        "queries",
-        "sqlresultchunks",
-        "savedqueries",
-        "audits",
-        "analyticsexploration",
-      ].map((c) => collection(c).deleteMany({})),
-    );
+    await clearCollections([
+      "queries",
+      "sqlresultchunks",
+      "savedqueries",
+      "audits",
+      "analyticsexploration",
+    ]);
   });
 
   it("deletes only expired product analytics queries and their rows", async () => {

@@ -1,6 +1,5 @@
-import mongoose from "mongoose";
+import { clearCollections } from "back-end/test/test-helpers";
 import {
-  ORG_ID,
   JsonSchema,
   appDriver,
   expectOk,
@@ -23,11 +22,7 @@ const requiredLimit: JsonSchema = {
 
 beforeEach(async () => {
   setReqContext(restContext());
-  for (const c of ["configs", "revisions"]) {
-    await mongoose.connection
-      .collection(c)
-      .deleteMany({ organization: ORG_ID });
-  }
+  await clearCollections(["configs", "revisions"]);
   // Live has no schema and allows no extra fields, so any key fails against it.
   await insertConfig({ key: "strict", extensible: false });
   await insertConfig({

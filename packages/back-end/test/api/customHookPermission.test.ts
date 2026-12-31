@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import request from "supertest";
 import type { OrganizationInterface } from "shared/types/organization";
 import type { CustomHookInterface } from "shared/validators";
+import { clearCollections } from "back-end/test/test-helpers";
 import { setupApp } from "./api.setup";
 import { makePersonaContext } from "./permission-personas.fixture";
 
@@ -111,9 +112,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  for (const name of ["features", "experiments", "customhooks"]) {
-    await collection(name).deleteMany({ organization: org.id });
-  }
+  await clearCollections(["features", "experiments", "customhooks"]);
 });
 
 describe("managing a hook scoped to one entity", () => {

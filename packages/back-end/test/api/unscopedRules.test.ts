@@ -4,6 +4,7 @@ import type { NextFunction, Request, Response } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
 import type { ContextualBanditInterface } from "shared/validators";
 import { ReqContextClass } from "back-end/src/services/context";
+import { clearCollections } from "back-end/test/test-helpers";
 import { setupApp } from "./api.setup";
 
 const ORG_ID = "org_unscoped_rules";
@@ -179,12 +180,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  const db = mongoose.connection.db!;
-  await Promise.all(
-    ["contextualbandits", "features", "featurerevisions"].map((name) =>
-      db.collection(name).deleteMany({}),
-    ),
-  );
+  await clearCollections(["contextualbandits", "features", "featurerevisions"]);
 });
 
 describe("POST /api/v2/features/:id", () => {

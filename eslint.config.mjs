@@ -468,6 +468,24 @@ export default defineConfig([
     },
   },
   {
+    files: ["./packages/back-end/**/*.test.{ts,tsx,js,jsx}"],
+
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "mongodb-memory-server",
+              message:
+                'Use `connectTestMongo` and `disconnectTestMongo` from "back-end/test/test-helpers".',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ["./packages/back-end/**/*.ts"],
     ignores: ["./packages/back-end/**/*.test.{ts,tsx,js,jsx}"],
     plugins: {

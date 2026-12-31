@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import type { Response } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
 import { putConfig } from "back-end/src/routers/config/config.controller";
+import { clearCollections } from "back-end/test/test-helpers";
 import { setupApp } from "../api/api.setup";
 
 /**
@@ -64,11 +65,7 @@ describe("clearing a Config schema through the internal PUT", () => {
     }) as unknown as Parameters<typeof putConfig>[0];
 
   beforeEach(async () => {
-    for (const c of ["configs", "revisions"]) {
-      await mongoose.connection
-        .collection(c)
-        .deleteMany({ organization: ORG_ID });
-    }
+    await clearCollections(["configs", "revisions"]);
     // The ancestor owns `sharedField`, so normalizing the child's schema against it
     // STRIPS that key — the behaviour that turns a resurrected schema into a
     // non-null remnant rather than an untouched copy.

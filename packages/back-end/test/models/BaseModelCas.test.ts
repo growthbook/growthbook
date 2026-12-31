@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import { z } from "zod";
 import {
+  clearCollections,
   connectTestMongo,
   disconnectTestMongo,
 } from "back-end/test/test-helpers";
@@ -102,10 +103,7 @@ describe("BaseModel.updateWithCas", () => {
 
   afterEach(async () => {
     jest.clearAllMocks();
-    const collections = mongoose.connection.collections;
-    for (const key in collections) {
-      await collections[key].deleteMany({});
-    }
+    await clearCollections(Object.keys(mongoose.connection.collections));
   });
 
   const rawCollection = () => mongoose.connection.db!.collection("castestdocs");

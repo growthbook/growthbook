@@ -1,6 +1,5 @@
 import { OrganizationInterface } from "shared/types/organization";
 import { ReqContextClass } from "back-end/src/services/context";
-import { waitForIndexes } from "back-end/src/models/BaseModel";
 import {
   countOrganizationAIData,
   dangerousClearOrganizationAIData,
@@ -75,10 +74,7 @@ async function getOrg(id: string) {
 }
 
 beforeAll(connectTestMongo);
-afterAll(async () => {
-  await waitForIndexes();
-  await disconnectTestMongo();
-});
+afterAll(disconnectTestMongo);
 test("turns off AI, then clears one org's conversations, embeddings and their audit copies", async () => {
   await seedOrg("org_a");
   await seedOrg("org_b");

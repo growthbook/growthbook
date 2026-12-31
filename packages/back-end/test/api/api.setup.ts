@@ -3,7 +3,11 @@ import { once } from "events";
 import { createServer } from "http";
 import mongoose from "mongoose";
 import merge from "lodash/merge";
-import { testMongoUri, disconnectTestMongo } from "back-end/test/test-helpers";
+import {
+  clearCollections,
+  testMongoUri,
+  disconnectTestMongo,
+} from "back-end/test/test-helpers";
 import { getAuthConnection } from "back-end/src/services/auth";
 import authenticateApiRequestMiddleware from "back-end/src/middleware/authenticateApiRequestMiddleware";
 import app from "back-end/src/app";
@@ -131,11 +135,7 @@ export const setupApp = () => {
 
     afterEach(async () => {
       jest.clearAllMocks();
-      const collections = mongoose.connection.collections;
-      for (const key in collections) {
-        const collection = collections[key];
-        await collection.deleteMany();
-      }
+      await clearCollections(Object.keys(mongoose.connection.collections));
     });
   });
 

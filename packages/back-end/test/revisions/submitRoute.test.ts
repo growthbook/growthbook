@@ -3,6 +3,7 @@ import type { Response } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
 import { submitBodySchema } from "back-end/src/routers/revision/revision.router";
 import { postSubmit } from "back-end/src/routers/revision/revision.controller";
+import { clearCollections } from "back-end/test/test-helpers";
 import { setupApp } from "../api/api.setup";
 
 // The controller builds its own context via `getContextFromReq`, so the usual
@@ -129,11 +130,7 @@ describe("POST /revision/:id/submit — the controller's arming gates", () => {
   };
 
   beforeEach(async () => {
-    for (const c of ["revisions", "constants"]) {
-      await mongoose.connection
-        .collection(c)
-        .deleteMany({ organization: ORG_ID });
-    }
+    await clearCollections(["revisions", "constants"]);
     await mongoose.connection.collection("constants").insertOne({
       id: "cst_route",
       organization: ORG_ID,

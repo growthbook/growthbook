@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import type { Request } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
 import { ReqContextClass } from "back-end/src/services/context";
+import { clearCollections } from "back-end/test/test-helpers";
 import { setupApp } from "../api.setup";
 
 // The REST publish of a draft behind live lands the merge on the feature and
@@ -108,11 +109,11 @@ describe("POST /api/v2/features/:id/revisions/:version/publish behind live", () 
     });
     context.hasPremiumFeature = () => true;
     setReqContext(context);
-    for (const c of ["features", "featurerevisions", "featurerevisionlog"]) {
-      await mongoose.connection
-        .collection(c)
-        .deleteMany({ organization: ORG_ID });
-    }
+    await clearCollections([
+      "features",
+      "featurerevisions",
+      "featurerevisionlog",
+    ]);
     await seed();
   });
 

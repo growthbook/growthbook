@@ -5,6 +5,7 @@ import {
   postRecallReview,
   postReopen,
 } from "back-end/src/routers/revision/revision.controller";
+import { clearCollections } from "back-end/test/test-helpers";
 import { setupApp } from "../api/api.setup";
 
 /**
@@ -73,11 +74,7 @@ describe("recall is a distinct lifecycle signal from reopen", () => {
     }) as never;
 
   const seed = async (status: string) => {
-    for (const c of ["revisions", "constants"]) {
-      await mongoose.connection
-        .collection(c)
-        .deleteMany({ organization: ORG_ID });
-    }
+    await clearCollections(["revisions", "constants"]);
     await mongoose.connection.collection("constants").insertOne({
       id: "cst_signal",
       organization: ORG_ID,

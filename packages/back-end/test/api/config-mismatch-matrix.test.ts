@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { clearCollections } from "back-end/test/test-helpers";
 import {
   ORG_ID,
   Driver,
@@ -41,11 +42,7 @@ const rootSchema = (limitType: string, extra: Record<string, unknown> = {}) =>
 
 const resetFixtures = async () => {
   setReqContext(restContext());
-  for (const c of ["configs", "revisions"]) {
-    await mongoose.connection
-      .collection(c)
-      .deleteMany({ organization: ORG_ID });
-  }
+  await clearCollections(["configs", "revisions"]);
   await insertConfig({
     key: "root",
     extensible: false,

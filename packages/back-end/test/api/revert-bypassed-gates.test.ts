@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import type { Request } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
 import { ReqContextClass } from "back-end/src/services/context";
+import { clearCollections } from "back-end/test/test-helpers";
 import { setupApp } from "./api.setup";
 
 /**
@@ -66,11 +67,7 @@ describe("POST /api/v1/constants-revisions/:key/:version/revert reports bypassed
   };
 
   const seed = async () => {
-    for (const c of ["constants", "revisions"]) {
-      await mongoose.connection
-        .collection(c)
-        .deleteMany({ organization: ORG_ID });
-    }
+    await clearCollections(["constants", "revisions"]);
     await mongoose.connection.collection("constants").insertOne({
       id: `const_${KEY}`,
       organization: ORG_ID,

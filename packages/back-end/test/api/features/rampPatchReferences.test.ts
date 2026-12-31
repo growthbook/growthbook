@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import type { Request } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
 import { ReqContextClass } from "back-end/src/services/context";
+import { clearCollections } from "back-end/test/test-helpers";
 import { setupApp } from "../api.setup";
 
 // A ramp schedule patch carries the same targeting fields a rule does
@@ -228,11 +229,7 @@ describe("ramp schedule patch references", () => {
     const auth = (r: request.Test) => r.set("Authorization", "Bearer foo");
 
     afterEach(async () => {
-      for (const name of ["rampschedules", "rampscheduletemplates"]) {
-        await mongoose.connection
-          .collection(name)
-          .deleteMany({ organization: ORG_ID });
-      }
+      await clearCollections(["rampschedules", "rampscheduletemplates"]);
     });
 
     it("is refused on the per-rule attach unless the start state names one; steps cannot", async () => {

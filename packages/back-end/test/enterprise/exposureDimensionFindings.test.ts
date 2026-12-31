@@ -10,6 +10,7 @@ import {
 import {
   connectTestMongo,
   disconnectTestMongo,
+  clearCollections,
 } from "back-end/test/test-helpers";
 import { snapshotFactory } from "back-end/test/factories/Snapshot.factory";
 import { computeMissingDimensionFindingsForExposureDimensions } from "back-end/src/enterprise/services/exposureDimensionFindings";
@@ -104,9 +105,8 @@ describe("computeMissingDimensionFindingsForExposureDimensions", () => {
     jest.restoreAllMocks();
     jest.mocked(analyzeExperimentResults).mockReset();
     const db = mongoose.connection.db!;
-    for (const { name } of await db.listCollections().toArray()) {
-      await db.collection(name).deleteMany({});
-    }
+    const collections = await db.listCollections().toArray();
+    await clearCollections(collections.map(({ name }) => name));
   });
 
   async function seed({

@@ -1,5 +1,4 @@
 import mongoose from "mongoose";
-import { MongoMemoryServer } from "mongodb-memory-server";
 import type { Job } from "agenda";
 import {
   getExperimentsToUpdate,
@@ -7,6 +6,10 @@ import {
 } from "back-end/src/models/ExperimentModel";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { updateSingleExperiment } from "back-end/src/jobs/updateExperimentResults";
+import {
+  connectTestMongo,
+  disconnectTestMongo,
+} from "back-end/test/test-helpers";
 
 jest.mock("back-end/src/models/DataSourceModel", () => ({
   ...jest.requireActual("back-end/src/models/DataSourceModel"),
@@ -24,7 +27,6 @@ jest.mock("back-end/src/util/logger", () => ({
 const ORG_ID = "org_1";
 const HOUR = 60 * 60 * 1000;
 
-let mongo: MongoMemoryServer;
 const experiments = () => mongoose.connection.collection("experiments");
 
 const running = {
@@ -45,8 +47,7 @@ const jobFor = (experimentId: string) =>
   }) as unknown as Job<{ organization: string; experimentId: string }>;
 
 beforeAll(async () => {
-  mongo = await MongoMemoryServer.create();
-  await mongoose.connect(mongo.getUri());
+  await connectTestMongo();
   await mongoose.connection.collection("organizations").insertOne({
     id: ORG_ID,
     name: "Org",
@@ -56,11 +57,8 @@ beforeAll(async () => {
     members: [],
     settings: {},
   });
-}, 30000);
-afterAll(async () => {
-  await mongoose.disconnect();
-  await mongo?.stop();
 });
+afterAll(disconnectTestMongo);
 beforeEach(async () => {
   await experiments().deleteMany({});
   jest.clearAllMocks();

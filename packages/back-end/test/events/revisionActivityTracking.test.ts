@@ -11,9 +11,6 @@ import {
 } from "back-end/test/test-helpers";
 import { sdkConnectionFactory } from "back-end/test/factories/SdkConnection.factory";
 
-jest
-  .spyOn(GrowthBookClient.prototype, "init")
-  .mockResolvedValue({ success: true, source: "init" });
 const logged = jest
   .spyOn(GrowthBookClient.prototype, "logEvent")
   .mockImplementation(() => undefined);

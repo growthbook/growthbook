@@ -7,6 +7,7 @@ import { sandboxEval } from "back-end/src/enterprise/sandbox/sandbox-core";
 import { getContextForAgendaJobByOrgObject } from "back-end/src/services/organizations";
 import { getAdapter } from "back-end/src/revisions";
 import { maybePublishScheduledRevision } from "back-end/src/revisions/revisionActions";
+import { clearCollections } from "back-end/test/test-helpers";
 import { setupApp } from "./api.setup";
 
 jest.mock("back-end/src/enterprise/sandbox/sandbox-pool", () => ({
@@ -98,16 +99,14 @@ describe("SDK Connection revision endpoints", () => {
     collection("webhooks").find({ sdks: id }).toArray();
 
   beforeEach(async () => {
-    for (const name of [
+    await clearCollections([
       "sdkconnections",
       "webhooks",
       "revisions",
       "customhooks",
       "webhooksecrets",
       "apikeys",
-    ]) {
-      await collection(name).deleteMany({ organization: ORG_ID });
-    }
+    ]);
     // Hook code runs for real, in an isolate without the worker pool.
     mockRunInSandbox.mockReset();
     mockRunInSandbox.mockImplementation(sandboxEval);

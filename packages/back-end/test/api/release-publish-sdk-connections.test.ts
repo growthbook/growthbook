@@ -6,6 +6,7 @@ import { runInSandbox } from "back-end/src/enterprise/sandbox/sandbox-pool";
 import { sandboxEval } from "back-end/src/enterprise/sandbox/sandbox-core";
 import { fireSdkWebhook } from "back-end/src/jobs/sdkWebhooks";
 import { SdkWebhookModel } from "back-end/src/models/WebhookModel";
+import { clearCollections } from "back-end/test/test-helpers";
 import { setupApp } from "./api.setup";
 
 // SDK Connections in POST /api/v1/releases/publish-revisions: a connection's
@@ -44,7 +45,7 @@ describe("SDK Connections in a release", () => {
   const collection = (name: string) => mongoose.connection.collection(name);
 
   beforeEach(async () => {
-    for (const name of [
+    await clearCollections([
       "sdkconnections",
       "webhooks",
       "revisions",
@@ -52,9 +53,7 @@ describe("SDK Connections in a release", () => {
       "constants",
       "projects",
       "webhooksecrets",
-    ]) {
-      await collection(name).deleteMany({ organization: ORG_ID });
-    }
+    ]);
     // The secret the fixture webhooks' headers reference.
     await collection("webhooksecrets").insertOne({
       id: "secret_token",

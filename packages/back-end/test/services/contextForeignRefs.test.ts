@@ -1,6 +1,5 @@
 import { DataSourceInterface } from "shared/types/datasource";
 import { ReqContextClass } from "back-end/src/services/context";
-import { waitForIndexes } from "back-end/src/models/BaseModel";
 import { getDataSourcesByIds } from "back-end/src/models/DataSourceModel";
 import { getExposureQueriesForDatasource } from "back-end/src/services/assignmentQuerySelection";
 import {
@@ -67,10 +66,7 @@ function deferred<T>() {
 }
 
 beforeAll(connectTestMongo, 60000);
-afterAll(async () => {
-  await waitForIndexes();
-  await disconnectTestMongo();
-});
+afterAll(disconnectTestMongo);
 beforeEach(() => loadByIds.mockReset());
 
 describe("data source foreign refs", () => {

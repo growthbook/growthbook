@@ -6,6 +6,7 @@ import { runInSandbox } from "back-end/src/enterprise/sandbox/sandbox-pool";
 import { getFeature } from "back-end/src/models/FeatureModel";
 import { getRevision } from "back-end/src/models/FeatureRevisionModel";
 import { repairFeatureDriftIfNeeded } from "back-end/src/services/featureDriftRepair";
+import { clearCollections } from "back-end/test/test-helpers";
 import { setupApp } from "../api/api.setup";
 
 jest.mock("back-end/src/enterprise/sandbox/sandbox-pool", () => ({
@@ -54,11 +55,7 @@ const storedRules = async () =>
 
 async function seed(liveStatus: string) {
   const now = new Date();
-  for (const c of ["features", "featurerevisions", "customhooks"]) {
-    await mongoose.connection
-      .collection(c)
-      .deleteMany({ organization: ORG_ID });
-  }
+  await clearCollections(["features", "featurerevisions", "customhooks"]);
   await mongoose.connection.collection("features").insertOne({
     id: "flag",
     organization: ORG_ID,

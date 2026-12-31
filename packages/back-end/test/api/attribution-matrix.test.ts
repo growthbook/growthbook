@@ -19,6 +19,7 @@ import {
   findRecentAuditByUserIdAndOrganization,
   insertAudit,
 } from "back-end/src/models/AuditModel";
+import { clearCollections } from "back-end/test/test-helpers";
 import { setupApp } from "./api.setup";
 
 /**
@@ -200,7 +201,7 @@ describe("attribution across callers", () => {
     // The shared teardown only empties collections Mongoose registered; some
     // models write through the driver, and leftovers would match lookups here.
     const all = await mongoose.connection.db!.collections();
-    await Promise.all(all.map((c) => c.deleteMany({})));
+    await clearCollections(all.map((c) => c.collectionName));
     await collection("users").insertMany([{ ...dana }, { ...bob }]);
     await collection("apikeys").insertOne({ ...KEY });
   });

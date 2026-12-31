@@ -1,10 +1,7 @@
-import mongoose from "mongoose";
-import { MongoMemoryServer } from "mongodb-memory-server";
 import { ApiKeyInterface } from "shared/types/apikey";
 import { OrganizationInterface } from "shared/types/organization";
 import { hashToken } from "back-end/src/util/oauth-token.util";
 import { ReqContextClass } from "back-end/src/services/context";
-import { waitForIndexes } from "back-end/src/models/BaseModel";
 import { COLLECTION_NAME as API_KEY_COLLECTION } from "back-end/src/models/ApiKeyModel";
 import { getCollection } from "back-end/src/util/mongo.util";
 import {
@@ -23,6 +20,10 @@ import {
   decodeArmingApiKeyId,
   armerActor,
 } from "back-end/src/util/armingApiKeyId";
+import {
+  connectTestMongo,
+  disconnectTestMongo,
+} from "back-end/test/test-helpers";
 
 describe("api key utils", () => {
   describe("isApiKeyForUserInOrganization", () => {
@@ -242,7 +243,6 @@ describe("api key utils", () => {
 });
 
 describe("secret keys stored as hashes", () => {
-  let mongo: MongoMemoryServer;
   const apiKeys = () =>
     new ReqContextClass({
       org: {
@@ -259,15 +259,8 @@ describe("secret keys stored as hashes", () => {
   const stored = (id: string) =>
     getCollection<ApiKeyInterface>(API_KEY_COLLECTION).findOne({ id });
 
-  beforeAll(async () => {
-    mongo = await MongoMemoryServer.create();
-    await mongoose.connect(mongo.getUri());
-  }, 30000);
-  afterAll(async () => {
-    await waitForIndexes();
-    await mongoose.disconnect();
-    await mongo?.stop();
-  });
+  beforeAll(connectTestMongo);
+  afterAll(disconnectTestMongo);
   beforeEach(async () => {
     await getCollection(API_KEY_COLLECTION).deleteMany({});
   });

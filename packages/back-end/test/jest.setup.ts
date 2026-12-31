@@ -10,6 +10,20 @@ if (!globalThis.crypto) {
   globalThis.crypto = webcrypto as unknown as Crypto;
 }
 
+process.env.DISABLE_TELEMETRY = "true";
+
+jest.mock("@growthbook/growthbook", () => {
+  const sdk = jest.requireActual<typeof import("@growthbook/growthbook")>(
+    "@growthbook/growthbook",
+  );
+  // SDK streams outlive individual clients and keep Jest workers alive.
+  sdk.configureCache({ backgroundSync: false });
+  sdk.setPolyfills({
+    fetch: async () => Response.json({ features: {} }),
+  });
+  return sdk;
+});
+
 // Mock snowflake-sdk to prevent open handles from CustomGC
 jest.mock("snowflake-sdk", () => ({
   createConnection: jest.fn(),

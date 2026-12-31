@@ -1,6 +1,10 @@
 import { backfillAutoExperimentSettings } from "back-end/src/services/autoExperimentsBackfill";
 import { getCollection } from "back-end/src/util/mongo.util";
-import { connectTestMongo, disconnectTestMongo } from "../test-helpers";
+import {
+  clearCollections,
+  connectTestMongo,
+  disconnectTestMongo,
+} from "../test-helpers";
 
 beforeAll(connectTestMongo, 30000);
 afterAll(disconnectTestMongo);
@@ -14,7 +18,7 @@ const COLLECTIONS = [
   "sdkconnections",
 ];
 beforeEach(async () => {
-  for (const name of COLLECTIONS) await getCollection(name).deleteMany({});
+  await clearCollections(COLLECTIONS);
 });
 
 type Doc = Record<string, unknown>;

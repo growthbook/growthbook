@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import type { Request } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
 import { ReqContextClass } from "back-end/src/services/context";
+import { clearCollections } from "back-end/test/test-helpers";
 import { setupApp } from "../api/api.setup";
 
 /**
@@ -52,11 +53,7 @@ describe("recall clears the schedule it retracts", () => {
     });
 
   const seed = async (extra: Record<string, unknown>) => {
-    for (const c of ["revisions", "constants"]) {
-      await mongoose.connection
-        .collection(c)
-        .deleteMany({ organization: ORG_ID });
-    }
+    await clearCollections(["revisions", "constants"]);
     await mongoose.connection.collection("constants").insertOne({
       id: "cst_rs",
       organization: ORG_ID,
