@@ -19,8 +19,9 @@ import { hydrateRefs, rowContext } from "back-end/src/notifications/hydrate";
 import { getFactory } from "back-end/src/notifications/registry";
 import { recipientsOf } from "back-end/src/notifications/rowQueries";
 import {
-  dismissedTeamAsk,
   dismissOwnAsk,
+  restoreOwnAsk,
+  teamAskDismissedAt,
 } from "back-end/src/reviews/answerAsks";
 import type { ReviewRef } from "back-end/src/reviews/targets";
 import type { WorkSource } from "back-end/src/work/types";
@@ -41,28 +42,44 @@ function reviewRef(subject: NotificationEntity): ReviewRef | null {
     : null;
 }
 
-function openAsk(
+type MyAsk = { ask: RequestedReviewer; dismissedAt: Date | null };
+
+// The one ask a draft is listed for: a dismissed one only once none is open.
+function myAsk(
   asks: RequestedReviewer[],
   verdicts: ReviewerVerdict[],
   userId: string,
   teamIds: string[],
   membersOf: (teamId: string) => string[],
-  isDismissed: (ask: RequestedReviewer) => boolean,
-): RequestedReviewer | null {
-  const open = liveReviewers(asks).filter(
-    (a) =>
-      (a.type === "user" ? a.userId === userId : teamIds.includes(a.teamId)) &&
-      !askAnswered(a) &&
-      !isDismissed(a) &&
-      !askFulfilled(a, verdicts, membersOf),
-  );
-  return open.find((a) => a.type === "user") ?? open[0] ?? null;
+  teamDismissedAt: (ask: RequestedReviewer) => Date | null,
+): MyAsk | null {
+  const mine = liveReviewers(asks).flatMap((ask): MyAsk[] => {
+    const isMine =
+      ask.type === "user"
+        ? ask.userId === userId
+        : teamIds.includes(ask.teamId);
+    // Without its answer, which would count a dismissed re-ask as fulfilled.
+    if (
+      !isMine ||
+      askFulfilled({ ...ask, dateAnswered: null }, verdicts, membersOf)
+    ) {
+      return [];
+    }
+    if (ask.type === "team") {
+      return [{ ask, dismissedAt: teamDismissedAt(ask) }];
+    }
+    const answered = askAnswered(ask) && ask.dateAnswered;
+    return [{ ask, dismissedAt: answered ? new Date(answered) : null }];
+  });
+  const open = mine.filter((m) => !m.dismissedAt);
+  const from = open.length ? open : mine;
+  return from.find((m) => m.ask.type === "user") ?? from[0] ?? null;
 }
 
 export const reviewRequestsSource: WorkSource = {
   type: "reviews.requested",
   standsFor: ["reviews.requested"],
-  async list(ctx, limit) {
+  async list(ctx, limit, wantDismissed) {
     const userId = ctx.userId;
     if (!userId) return [];
     const mine = recipientsOf(userId, ctx.org, ctx.teams ?? []);
@@ -80,15 +97,17 @@ export const reviewRequestsSource: WorkSource = {
         if (!isInReviewCycle(entity.status)) return [];
         const verdicts = entity.verdicts ?? [];
         // A team asked to review its own member's draft waits on the others.
-        const ask = openAsk(
+        const mine = myAsk(
           entity.asks ?? [],
           verdicts,
           userId,
           entity.authors?.includes(userId) ? [] : teamIds,
           membersOf,
-          (a) => dismissedTeamAsk(dismissed, subject, a),
+          (a) => teamAskDismissedAt(dismissed, subject, a),
         );
-        return ask ? [{ subject, entity, ask, verdicts }] : [];
+        return mine && !!mine.dismissedAt === wantDismissed
+          ? [{ subject, entity, verdicts, ...mine }]
+          : [];
       });
     };
 
@@ -122,7 +141,7 @@ export const reviewRequestsSource: WorkSource = {
     const nameOf = (ref: { type: "user" | "team"; id: string }) =>
       people.get(refKey(ref))?.name || null;
 
-    return found.map(({ subject, entity, ask, verdicts }) => {
+    return found.map(({ subject, entity, ask, verdicts, dismissedAt }) => {
       const asker = ask.requestedByUserId
         ? nameOf({ type: "user", id: ask.requestedByUserId })
         : null;
@@ -141,6 +160,7 @@ export const reviewRequestsSource: WorkSource = {
         subject,
         recipient: reviewerRef(ask),
         since: new Date(ask.dateRequested),
+        dismissedAt,
         severity: "action",
         icon: "clipboard",
         sentence: {
@@ -160,5 +180,9 @@ export const reviewRequestsSource: WorkSource = {
   async dismiss(ctx, { subject, recipient }) {
     const ref = reviewRef(subject);
     if (ref) await dismissOwnAsk(ctx, ref, recipient);
+  },
+  async restore(ctx, { subject, recipient }) {
+    const ref = reviewRef(subject);
+    if (ref) await restoreOwnAsk(ctx, ref, recipient);
   },
 };

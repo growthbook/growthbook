@@ -68,7 +68,7 @@ export async function getNotifications(
       entityTypes: query.entityTypes ?? null,
       recipients: query.recipients ?? null,
       text: query.q?.trim() ?? "",
-      oldestFirst: query.sort === "oldest",
+      sort: query.sort ?? "newest",
       repeats: query.repeats === "show",
     })),
   });

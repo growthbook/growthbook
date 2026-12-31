@@ -3,6 +3,7 @@ import clsx from "clsx";
 import { useRouter } from "next/router";
 import { Box, Flex, VisuallyHidden } from "@radix-ui/themes";
 import { PiGearSix, PiMagnifyingGlass } from "react-icons/pi";
+import { reviewerKey } from "shared/enterprise";
 import { notificationEntityTypes } from "shared/validators";
 import { PHONE_QUERY } from "@/components/Layout/constants";
 import ListPageTitle from "@/components/Layout/ListPageTitle";
@@ -32,6 +33,7 @@ import {
   isInboxView,
   listQuery,
   type ListState,
+  NOTIFICATION_SORTS,
   type NotificationSort,
   type NotificationView,
   shownView,
@@ -43,19 +45,31 @@ import {
   NOTIFICATIONS_PATH,
 } from "./useNotificationCenter";
 import { useNotificationList } from "./useNotificationList";
-import { saysTheSame, useTodos } from "./useTodos";
+import { saysTheSame, useDismissedTodos, useTodos } from "./useTodos";
 import styles from "./NotificationInbox.module.scss";
 
 const VIEWS: { value: NotificationView; label: string }[] = [
   { value: "inbox", label: "Inbox" },
   { value: "todo", label: "To Do" },
   { value: "updates", label: "Updates" },
-  { value: "resolved", label: "Resolved" },
+  { value: "resolved", label: "Cleared" },
   { value: "all", label: "All" },
 ];
-const SORT_OPTIONS: { value: NotificationSort; label: string }[] = [
-  { value: "newest", label: "Newest first" },
-  { value: "oldest", label: "Oldest first" },
+const sortLabel = (sort: NotificationSort, view: NotificationView) =>
+  ({
+    newest: "Newest first",
+    oldest: "Oldest first",
+    active: view === "resolved" ? "Dismissed first" : "Active first",
+    cleared: "Cleared first",
+  })[sort];
+
+const SORT_COLUMNS: {
+  label: string;
+  down: NotificationSort;
+  up: NotificationSort;
+}[] = [
+  { label: "Date", down: "newest", up: "oldest" },
+  { label: "Status", down: "active", up: "cleared" },
 ];
 
 function readState(url: string): ListState {
@@ -63,7 +77,7 @@ function readState(url: string): ListState {
   return {
     search: params.get("q") ?? "",
     view: VIEWS.find((v) => v.value === params.get("view"))?.value ?? "inbox",
-    sort: params.get("sort") === "oldest" ? "oldest" : "newest",
+    sort: NOTIFICATION_SORTS.find((s) => s === params.get("sort")) ?? "newest",
   };
 }
 
@@ -71,7 +85,7 @@ function writeState({ search, view, sort }: ListState): string {
   const params = new URLSearchParams();
   if (search) params.set("q", search);
   if (view !== "inbox") params.set("view", view);
-  if (sort === "oldest") params.set("sort", "oldest");
+  if (sort !== "newest") params.set("sort", sort);
   return params.size ? `${NOTIFICATIONS_PATH}?${params}` : NOTIFICATIONS_PATH;
 }
 
@@ -127,11 +141,12 @@ function ByDate({
   const phone = useMediaQuery(PHONE_QUERY);
   const list = useNotificationList({ query: filters.query, repeats: true });
   const { todos, dismiss } = useTodos();
+  const { dismissed, restore } = useDismissedTodos();
 
   if (list.error) return <Callout status="error">{list.error.message}</Callout>;
   if (!list.loaded) return <LoadingSpinner />;
   return (
-    <Frame mb="0" px="0" py="0" flushOnPhone>
+    <Frame mb="0" px="0" py="0" flushOnPhone className={styles.tracksPast}>
       {list.rows.length === 0 ? (
         <EmptyList>
           <Text color="text-mid" align="center">
@@ -140,7 +155,7 @@ function ByDate({
               : filters.filtered
                 ? "No notifications match your search"
                 : view === "resolved"
-                  ? "Nothing resolved yet"
+                  ? "Nothing cleared yet"
                   : "No notifications yet"}
           </Text>
           {filters.filtered && (
@@ -154,17 +169,25 @@ function ByDate({
           {!phone && (
             <div className={styles.head}>
               <span>Notification</span>
-              <SortButton
-                active
-                subtle
-                dir={sort === "newest" ? -1 : 1}
-                onClick={() => setSort(sort === "newest" ? "oldest" : "newest")}
-              >
-                Date
-                <VisuallyHidden>
-                  {sort === "newest" ? ", newest first" : ", oldest first"}
-                </VisuallyHidden>
-              </SortButton>
+              {SORT_COLUMNS.map(({ label, down, up }) => {
+                const active = sort === down || sort === up;
+                return (
+                  <SortButton
+                    key={label}
+                    active={active}
+                    subtle
+                    dir={sort === up ? 1 : -1}
+                    onClick={() => setSort(sort === down ? up : down)}
+                  >
+                    {label}
+                    {active && (
+                      <VisuallyHidden>
+                        , {sortLabel(sort, view).toLowerCase()}
+                      </VisuallyHidden>
+                    )}
+                  </SortButton>
+                );
+              })}
             </div>
           )}
           <ul className={clsx(styles.list, list.stale && styles.stale)}>
@@ -172,9 +195,14 @@ function ByDate({
               <UpdateRow
                 key={n.id}
                 n={n}
-                view={view}
                 todo={todos.find((item) => saysTheSame(item, n))}
                 dismiss={dismiss}
+                dismissed={dismissed.find(
+                  (item) =>
+                    saysTheSame(item, n) &&
+                    reviewerKey(item.recipient) === reviewerKey(n.recipient),
+                )}
+                restore={restore}
                 markRead={list.markRead}
                 resolve={list.resolve}
               />
@@ -247,7 +275,7 @@ export default function NotificationList() {
     </Select>
   );
   const searches =
-    applied.view === "resolved" ? "Search resolved" : "Search all";
+    applied.view === "resolved" ? "Search cleared" : "Search all";
   const search = (
     <TextField
       type="search"
@@ -302,7 +330,10 @@ export default function NotificationList() {
                 !isInboxView(view) && (
                   <ChoiceMenu
                     label="Sort by"
-                    options={SORT_OPTIONS}
+                    options={NOTIFICATION_SORTS.map((value) => ({
+                      value,
+                      label: sortLabel(value, view),
+                    }))}
                     value={state.sort}
                     setValue={(sort) => update({ sort })}
                   />

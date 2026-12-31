@@ -24,6 +24,7 @@ export type WorkItem = {
   subject: NotificationEntity;
   recipient: NotificationRecipient;
   since: Date;
+  dismissedAt: Date | null;
   severity: WorkSeverity;
   sentence: SentenceParts;
   icon: string;
@@ -34,11 +35,17 @@ export type WorkItem = {
 export type WorkSource = {
   type: string;
   standsFor: NotificationType[];
+  // What I owe, or with `dismissed` what I would had I not set it aside.
   list(
     ctx: Context,
     limit: number,
+    dismissed: boolean,
   ): Promise<Omit<WorkItem, "key" | "source" | "standsFor" | "inInbox">[]>;
   dismiss(
+    ctx: Context,
+    item: Pick<WorkItem, "subject" | "recipient">,
+  ): Promise<void>;
+  restore(
     ctx: Context,
     item: Pick<WorkItem, "subject" | "recipient">,
   ): Promise<void>;

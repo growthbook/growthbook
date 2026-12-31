@@ -3,6 +3,7 @@ import {
   notificationEntityTypes,
   notificationTypeSchema,
 } from "shared/validators";
+import { notificationSorts } from "back-end/src/notifications/list";
 
 const list = z
   .string()
@@ -20,7 +21,7 @@ export const listNotificationsQuery = z
     entityTypes: list.pipe(z.array(z.enum(notificationEntityTypes))).optional(),
     // recipientKeys: "user:<id>" or "team:<id>".
     recipients: list.optional(),
-    sort: z.enum(["newest", "oldest"]).optional(),
+    sort: z.enum(notificationSorts).optional(),
     repeats: z.enum(["collapse", "show"]).optional(),
   })
   .strict();

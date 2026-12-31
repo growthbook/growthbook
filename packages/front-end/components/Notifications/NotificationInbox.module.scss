@@ -1,12 +1,18 @@
 .table,
 .list {
   --date-width: 52px;
-  --action-width: 16px;
+}
+
+.tracksPast {
+  --action-width: 88px;
 }
 
 .head {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--date-width) var(--action-width);
+  grid-template-columns: minmax(0, 1fr) var(--date-width) var(
+      --action-width,
+      16px
+    );
   column-gap: var(--space-3);
   justify-items: start;
   padding: 6px var(--space-4);
@@ -23,10 +29,6 @@
   list-style: none;
 }
 
-.group + .group {
-  border-top: 1px solid var(--gray-a5);
-}
-
 .footRow {
   position: relative;
   display: flex;
@@ -41,6 +43,16 @@
   }
 }
 
+.emptyGroup {
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--gray-a3);
+}
+
+.pastTrigger {
+  border-top: 1px solid var(--gray-a3);
+  background: var(--gray-a2);
+}
+
 .stale {
   opacity: 0.6;
 }
@@ -52,7 +64,7 @@
     "icon sentence when action"
     ".    detail   detail detail"
     ".    meta     meta   meta"
-    / 24px minmax(0, 1fr) var(--date-width) var(--action-width);
+    / 24px minmax(0, 1fr) var(--date-width) var(--action-width, 16px);
   column-gap: var(--space-3);
   align-items: start;
   padding: var(--space-2) var(--space-4);
@@ -71,7 +83,7 @@
       "icon sentence action"
       "icon detail   action"
       "icon meta     action"
-      / 24px minmax(0, 1fr) var(--action-width);
+      / 24px minmax(0, 1fr) auto;
     padding-block: 6px;
   }
 
@@ -80,7 +92,8 @@
       "icon sentence meta   when   action"
       ".    detail   detail detail detail"
       / 24px fit-content(60%) minmax(max-content, 1fr) var(--date-width) var(
-        --action-width
+        --action-width,
+        16px
       );
   }
 }
@@ -234,18 +247,40 @@
 .action {
   grid-area: action;
   display: grid;
-  place-items: center;
-  justify-content: center;
+  grid-template-columns: 1fr 16px;
+  align-items: center;
   height: 24px;
 
+  > button {
+    grid-column: 2;
+    justify-self: center;
+  }
+
   @container (max-width: 560px) {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    align-items: flex-end;
+    justify-content: center;
     align-self: center;
+    height: auto;
   }
 }
 
+.pastWord {
+  color: var(--color-text-low);
+  font-size: var(--font-size-1);
+}
+
 .past {
+  > :first-child {
+    filter: grayscale(1);
+    opacity: 0.5;
+  }
+
   .sentence,
-  .open {
-    color: var(--color-text-mid);
+  .open,
+  .detail {
+    color: var(--color-text-low);
   }
 }

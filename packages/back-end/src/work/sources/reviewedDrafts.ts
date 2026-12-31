@@ -16,7 +16,7 @@ const TYPE = "drafts.reviewed";
 export const reviewedDraftsSource: WorkSource = {
   type: TYPE,
   standsFor: ["reviews.verdict"],
-  async list(ctx, limit) {
+  async list(ctx, limit, wantDismissed) {
     const { userId } = ctx;
     if (!userId) return [];
     const dismissed =
@@ -71,8 +71,9 @@ export const reviewedDraftsSource: WorkSource = {
       if (!approved && given.length && !verdict) return [];
       const since = new Date(verdict?.dateCreated ?? dateUpdated);
       const setAside = dismissed.get(workKey(TYPE, subject));
-      if (setAside && setAside >= since) return [];
-      return [{ subject, ref, entity, approved, verdict, since }];
+      const dismissedAt = setAside && setAside >= since ? setAside : null;
+      if (!!dismissedAt !== wantDismissed) return [];
+      return [{ subject, ref, entity, approved, verdict, since, dismissedAt }];
     });
     // One approval marks a draft approved, though required teams may still owe theirs.
     const ready = await Promise.all(
@@ -94,36 +95,39 @@ export const reviewedDraftsSource: WorkSource = {
       ),
     );
 
-    return found.map(({ subject, entity, approved, verdict, since }) => {
-      const reviewer = verdict
-        ? people.get(refKey(identityRef(verdict.userId)))?.name || null
-        : null;
-      return {
-        subject,
-        recipient: { type: "user", userId },
-        since,
-        severity: "action",
-        icon: approved ? "rocket" : "plus-minus",
-        sentence: {
-          ...(approved
-            ? {
-                actorName: null,
-                verb: "",
-                suffix: "is ready to publish",
-              }
-            : {
-                actorName: reviewer,
-                verb: reviewer
-                  ? "requested changes on"
-                  : "Changes requested on",
-              }),
-          objectName: entity.name,
-          title: entity.title ?? null,
-        },
-        context: rowContext(subject, entity),
-        path: getFactory(subject.type)?.route(subject, null, entity) ?? null,
-      };
-    });
+    return found.map(
+      ({ subject, entity, approved, verdict, since, dismissedAt }) => {
+        const reviewer = verdict
+          ? people.get(refKey(identityRef(verdict.userId)))?.name || null
+          : null;
+        return {
+          subject,
+          recipient: { type: "user", userId },
+          since,
+          dismissedAt,
+          severity: "action",
+          icon: approved ? "rocket" : "plus-minus",
+          sentence: {
+            ...(approved
+              ? {
+                  actorName: null,
+                  verb: "",
+                  suffix: "is ready to publish",
+                }
+              : {
+                  actorName: reviewer,
+                  verb: reviewer
+                    ? "requested changes on"
+                    : "Changes requested on",
+                }),
+            objectName: entity.name,
+            title: entity.title ?? null,
+          },
+          context: rowContext(subject, entity),
+          path: getFactory(subject.type)?.route(subject, null, entity) ?? null,
+        };
+      },
+    );
   },
   async dismiss(ctx, { subject }) {
     await ctx.models.notificationBadgeStates.dismissMyWork(
@@ -131,5 +135,10 @@ export const reviewedDraftsSource: WorkSource = {
     );
     // Else the review would show up again as an update.
     await ctx.models.notifications.markReadAbout(subject, "reviews.verdict");
+  },
+  async restore(ctx, { subject }) {
+    await ctx.models.notificationBadgeStates.restoreMyWork(
+      workKey(TYPE, subject),
+    );
   },
 };

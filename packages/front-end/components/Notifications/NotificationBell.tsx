@@ -205,7 +205,7 @@ function Panel({
                       go(pathOf(n.url));
                     }}
                     action={{
-                      label: "Resolve",
+                      label: "Clear",
                       about: n.sentence?.objectName ?? n.title,
                       icon: <PiCheck />,
                       run: () => updates.resolve(n),
@@ -264,7 +264,7 @@ function Bell() {
           type="button"
           className={styles.trigger}
           aria-label={
-            count ? `Notifications, ${label} unresolved` : "Notifications"
+            count ? `Notifications, ${label} in your inbox` : "Notifications"
           }
         >
           <PiBell size={16} />

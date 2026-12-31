@@ -11,7 +11,7 @@ export function useRefreshNotifications(): () => Promise<void> {
       (key) =>
         typeof key === "string" &&
         (key.startsWith(`${orgId}::/notifications`) ||
-          key === `${orgId}::/work`),
+          key.startsWith(`${orgId}::/work`)),
     );
   }, [mutate, orgId]);
 }

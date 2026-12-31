@@ -15,7 +15,13 @@ export type NotificationView = InboxView | "resolved" | "all";
 export const isInboxView = (view: NotificationView): view is InboxView =>
   INBOX_VIEWS.some((v) => v === view);
 
-export type NotificationSort = "newest" | "oldest";
+export const NOTIFICATION_SORTS = [
+  "newest",
+  "oldest",
+  "active",
+  "cleared",
+] as const;
+export type NotificationSort = (typeof NOTIFICATION_SORTS)[number];
 export type ListState = {
   search: string;
   view: NotificationView;

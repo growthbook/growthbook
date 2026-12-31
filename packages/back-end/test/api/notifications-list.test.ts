@@ -89,7 +89,7 @@ async function notificationsFor(
     entityTypes: null,
     recipients: null,
     text: "",
-    oldestFirst: false,
+    sort: "newest",
     repeats: true,
     ...query,
   });
@@ -121,9 +121,9 @@ describe("listNotifications", () => {
 
   it("pages oldest first without a gap or a repeat", async () => {
     await insertRows(45, () => ({}));
-    const first = await list({ oldestFirst: true });
+    const first = await list({ sort: "oldest" });
     const next = await list({
-      oldestFirst: true,
+      sort: "oldest",
       cursor: parseCursor(first.nextCursor ?? undefined),
     });
     expect([...first.ids, ...next.ids]).toEqual(
@@ -200,6 +200,76 @@ describe("listNotifications", () => {
       "ntf_1",
       "ntf_3",
       "ntf_4",
+    ]);
+  });
+
+  it("pages by status, with a dismissed to-do between active and cleared", async () => {
+    // Drafts 1 and 2 ask me to review: 1 is dismissed, 2 still owed though seen.
+    const drafts = [1, 2, 4, 5];
+    await mongoose.connection.collection("features").insertMany(
+      drafts.map((n) => ({
+        id: `feat_${n}`,
+        organization: ORG_ID,
+        version: 1,
+        valueType: "boolean",
+        defaultValue: "false",
+      })),
+    );
+    await mongoose.connection.collection("featurerevisions").insertMany(
+      drafts.map((n) => ({
+        organization: ORG_ID,
+        featureId: `feat_${n}`,
+        version: 2,
+        baseVersion: 1,
+        status: "pending-review",
+        dateCreated: new Date(),
+        dateUpdated: new Date(),
+        createdBy: { type: "dashboard", id: "u_other", email: "", name: "" },
+        reviewerKeys: n < 3 ? ["user:u_me"] : [],
+        requestedReviewers:
+          n < 3
+            ? [
+                {
+                  type: "user",
+                  userId: "u_me",
+                  requestedBy: "u_other",
+                  dateRequested: new Date(Date.now() - DAY),
+                  dateAnswered: n === 1 ? new Date() : null,
+                },
+              ]
+            : [],
+      })),
+    );
+    const asked = (n: number) => ({
+      type: "reviews.requested" as const,
+      entity: { type: "feature" as const, id: `feat_${n}`, version: 2 },
+      commentId: null,
+      readBy: ["u_me"],
+    });
+    await insertRows(6, (n) =>
+      n === 1 || n === 2
+        ? asked(n)
+        : {
+            open: n > 3,
+            entity: { type: "feature", id: `feat_${n}`, version: 2 },
+          },
+    );
+    const types = ["reviews.requested" as const, "reviews.commented" as const];
+    const all = async (query: Partial<NotificationListQuery>) => {
+      const ids: string[] = [];
+      let cursor: NotificationListQuery["cursor"] = null;
+      do {
+        const page = await list({ types, limit: 2, cursor, ...query });
+        ids.push(...page.ids);
+        cursor = parseCursor(page.nextCursor ?? undefined);
+      } while (cursor);
+      return ids.map((id) => Number(id.slice(4)));
+    };
+    expect(await all({ sort: "active" })).toEqual([2, 4, 5, 1, 0, 3]);
+    expect(await all({ sort: "cleared" })).toEqual([0, 3, 1, 2, 4, 5]);
+    expect(await all({ sort: "active", state: "resolved" })).toEqual([1, 0, 3]);
+    expect(await all({ sort: "active", text: "commented" })).toEqual([
+      4, 5, 0, 3,
     ]);
   });
 

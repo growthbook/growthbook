@@ -41,7 +41,13 @@ import { getBadge } from "back-end/src/routers/notifications/notifications.contr
 import type { AuthRequest } from "back-end/src/types/AuthRequest";
 import { listNotifications } from "back-end/src/notifications/list";
 import { answerAsksByComment } from "back-end/src/reviews/answerAsks";
-import { dismissWork, listWork, WORK_LIMIT } from "back-end/src/work/registry";
+import {
+  dismissWork,
+  listDismissedWork,
+  listWork,
+  restoreWork,
+  WORK_LIMIT,
+} from "back-end/src/work/registry";
 import type { ReviewRequestView } from "back-end/src/reviews/view";
 import { getReviewView } from "back-end/src/routers/reviews/reviews.controller";
 import {
@@ -915,7 +921,7 @@ describe("verdict notes and later verdicts", () => {
           entityTypes: null,
           recipients: null,
           text: "",
-          oldestFirst: false,
+          sort: "newest",
           repeats: false,
         })
       ).notifications.map((r) => r.detail);
@@ -1846,6 +1852,28 @@ test("a review asked of me or my team is a to-do until I dismiss it", async () =
   expect(await work()).toEqual([]);
   expect(await listWork(asTeammate())).toHaveLength(2);
 
+  // What I dismissed or commented on is listed, and comes back on request.
+  const dismissed = await listDismissedWork(asUser("u_guy"));
+  expect(
+    dismissed.map((w) => [
+      (w.subject as { version: number }).version,
+      w.recipient.type,
+    ]),
+  ).toEqual([
+    [3, "team"],
+    [2, "user"],
+  ]);
+  expect(await listDismissedWork(asTeammate())).toEqual([]);
+  for (const { source, subject, recipient } of dismissed) {
+    await restoreWork(asUser("u_guy"), { source, subject, recipient });
+  }
+  expect(await work()).toHaveLength(2);
+  expect(await listDismissedWork(asUser("u_guy"))).toEqual([]);
+  for (const { source, subject, recipient } of dismissed) {
+    await dismissWork(asUser("u_guy"), { source, subject, recipient });
+  }
+  expect(await work()).toEqual([]);
+
   // Asked again, it's back for me too.
   await getCollection("featurerevisions").updateOne(
     { featureId: "feat_work", version: 3 },
@@ -1966,7 +1994,7 @@ test("a draft of mine back from review is a to-do, until it changes or I dismiss
         entityTypes: null,
         recipients: null,
         text: "",
-        oldestFirst: false,
+        sort: "newest",
         repeats: true,
       })
     ).notifications.filter((n) => n.target.id === "feat_back").length;
@@ -2003,6 +2031,13 @@ test("a draft of mine back from review is a to-do, until it changes or I dismiss
   expect(await work("u_priya")).toEqual(["v3 is ready to publish (rocket)"]);
   expect(await badgeOf("u_priya")).toBe(1);
   expect(await work("u_ana")).toEqual(both);
+
+  const [setAside] = await listDismissedWork(asUser("u_priya"));
+  expect(setAside.subject).toMatchObject({ id: "feat_back", version: 2 });
+  await restoreWork(asUser("u_priya"), setAside);
+  expect(await work("u_priya")).toEqual(both);
+  expect(await badgeOf("u_priya")).toBe(2);
+  await dismissWork(asUser("u_priya"), setAside);
 
   // A change request since brings it back.
   await drafts.updateOne(

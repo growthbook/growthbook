@@ -1,22 +1,16 @@
 import { useState } from "react";
-import { Box } from "@radix-ui/themes";
+import { Flex } from "@radix-ui/themes";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import Callout from "@/ui/Callout";
 import Frame from "@/ui/Frame";
-import Text from "@/ui/Text";
 import { TodoRow, UpdateRow } from "./InboxRow";
-import { EmptyList, GroupHeader, LoadMore, ResolveAll } from "./inboxParts";
+import { EmptyGroup, GroupHeader, LoadMore, ResolveAll } from "./inboxParts";
 import type { InboxView } from "./listFilters";
+import { DismissedTodos, ResolvedUpdates } from "./PastItems";
 import { useInbox } from "./useInbox";
 import styles from "./NotificationInbox.module.scss";
 
 const ROWS_SHOWN = 10;
-
-const CAUGHT_UP: Record<InboxView, string> = {
-  inbox: "You’re all caught up",
-  todo: "Nothing to do",
-  updates: "No unresolved updates",
-};
 
 export default function NotificationInbox({ view }: { view: InboxView }) {
   const { todos, updates, error, loaded, dismiss } = useInbox(view);
@@ -29,46 +23,67 @@ export default function NotificationInbox({ view }: { view: InboxView }) {
 
   const listedTodos = view === "updates" ? [] : todos;
   const listedUpdates = view === "todo" ? [] : updates.rows;
+  // Older updates can wait behind a page that all repeats the to-dos.
   const moreUpdates = view !== "todo" && !!updates.nextCursor;
   const shownTodos = allTodos ? listedTodos : listedTodos.slice(0, ROWS_SHOWN);
   const shownUpdates = allUpdates
     ? listedUpdates
     : listedUpdates.slice(0, ROWS_SHOWN);
+  const table = {
+    mb: "0",
+    px: "0",
+    py: "0",
+    flushOnPhone: true,
+    className: capped ? undefined : styles.tracksPast,
+  } as const;
   return (
-    <Frame mb="0" px="0" py="0" flushOnPhone>
-      {shownTodos.length > 0 && (
-        <Box className={styles.group}>
+    <Flex direction="column" gap="4">
+      {view !== "updates" && (
+        <Frame {...table}>
           <GroupHeader title="To Do" />
-          <ul className={styles.list}>
-            {shownTodos.map((item) => (
-              <TodoRow key={item.key} item={item} dismiss={dismiss} />
-            ))}
-          </ul>
+          {shownTodos.length ? (
+            <ul className={styles.list}>
+              {shownTodos.map((item) => (
+                <TodoRow key={item.key} item={item} dismiss={dismiss} />
+              ))}
+            </ul>
+          ) : (
+            <EmptyGroup>Nothing to do</EmptyGroup>
+          )}
           {shownTodos.length < listedTodos.length && (
             <LoadMore
               label={`Show ${listedTodos.length - shownTodos.length} more`}
               load={() => setAllTodos(true)}
             />
           )}
-        </Box>
+          {view === "todo" && <DismissedTodos />}
+        </Frame>
       )}
-      {/* Older updates can wait behind a page that all repeats the to-dos. */}
-      {(shownUpdates.length > 0 || moreUpdates) && (
-        <Box className={styles.group}>
+      {view !== "todo" && (
+        <Frame {...table}>
           <GroupHeader
             title="Updates"
-            action={<ResolveAll run={updates.resolveAll} />}
+            action={
+              (shownUpdates.length > 0 || moreUpdates) && (
+                <ResolveAll run={updates.resolveAll} />
+              )
+            }
           />
-          <ul className={styles.list}>
-            {shownUpdates.map((n) => (
-              <UpdateRow
-                key={n.id}
-                n={n}
-                markRead={updates.markRead}
-                resolve={updates.resolve}
-              />
-            ))}
-          </ul>
+          {shownUpdates.length > 0 && (
+            <ul className={styles.list}>
+              {shownUpdates.map((n) => (
+                <UpdateRow
+                  key={n.id}
+                  n={n}
+                  markRead={updates.markRead}
+                  resolve={updates.resolve}
+                />
+              ))}
+            </ul>
+          )}
+          {!shownUpdates.length && !moreUpdates && (
+            <EmptyGroup>No updates</EmptyGroup>
+          )}
           {(shownUpdates.length < listedUpdates.length || moreUpdates) && (
             <LoadMore
               label="Show more"
@@ -80,13 +95,9 @@ export default function NotificationInbox({ view }: { view: InboxView }) {
               }}
             />
           )}
-        </Box>
+          {view === "updates" && <ResolvedUpdates />}
+        </Frame>
       )}
-      {shownTodos.length === 0 && shownUpdates.length === 0 && !moreUpdates && (
-        <EmptyList>
-          <Text color="text-mid">{CAUGHT_UP[view]}</Text>
-        </EmptyList>
-      )}
-    </Frame>
+    </Flex>
   );
 }

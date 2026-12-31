@@ -134,6 +134,17 @@ export class NotificationBadgeStateModel extends BaseClass {
     ]);
   }
 
+  public async restoreMyWork(key: string) {
+    await this._dangerousGetCollection().updateOne(
+      this.keyOf({ type: "user", userId: this.context.userId }),
+      {
+        $inc: { version: 1 },
+        $pull: { dismissedWork: { key } } as Document,
+        $set: { dateUpdated: new Date() },
+      },
+    );
+  }
+
   public async dangerousSaveBadge(
     user: NotificationRecipient,
     badge: NonNullable<NotificationBadgeState["badge"]>,

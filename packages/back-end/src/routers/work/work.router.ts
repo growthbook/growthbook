@@ -12,20 +12,28 @@ const workController = wrapController(rawWorkController);
 
 router.use(requireNotificationCenter);
 
+const workRef = z
+  .object({
+    source: z.string(),
+    subject: notificationEntitySchema,
+    recipient: reviewerRefSchema,
+  })
+  .strict();
+
 router.get("/", workController.getWork);
+
+router.get("/dismissed", workController.getDismissedWork);
 
 router.post(
   "/dismiss",
-  validateRequestMiddleware({
-    body: z
-      .object({
-        source: z.string(),
-        subject: notificationEntitySchema,
-        recipient: reviewerRefSchema,
-      })
-      .strict(),
-  }),
+  validateRequestMiddleware({ body: workRef }),
   workController.postDismiss,
+);
+
+router.post(
+  "/restore",
+  validateRequestMiddleware({ body: workRef }),
+  workController.postRestore,
 );
 
 export { router as workRouter };

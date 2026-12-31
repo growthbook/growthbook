@@ -2,6 +2,7 @@ import {
   isInReviewCycle,
   openAskOf,
   reviewerKey,
+  sameReviewer,
   teamMembersLookup,
 } from "shared/enterprise";
 import type {
@@ -64,13 +65,13 @@ const teamAskKey = (target: NotificationEntity, ask: ReviewerRef) =>
   `${workKey("reviews.requested", target)}:${reviewerKey(ask)}`;
 
 // A team's ask made again since is new.
-export function dismissedTeamAsk(
+export function teamAskDismissedAt(
   dismissed: Map<string, Date>,
   target: NotificationEntity,
   ask: RequestedReviewer,
-): boolean {
+): Date | null {
   const at = dismissed.get(teamAskKey(target, ask));
-  return !!at && at >= new Date(ask.dateRequested);
+  return at && at >= new Date(ask.dateRequested) ? at : null;
 }
 
 // Personal: a team's ask stays open for its other members.
@@ -104,7 +105,7 @@ async function dismissMyTeamsAsks(
   for (const teamId of context.models.notifications.myTeamIds()) {
     const team: ReviewerRef = { type: "team", teamId };
     const ask = openAskOf(target.requestedReviewers, team, verdicts, membersOf);
-    if (!ask || dismissedTeamAsk(dismissed, target.target, ask)) continue;
+    if (!ask || teamAskDismissedAt(dismissed, target.target, ask)) continue;
     await dismissTeamAsk(context, target.target, team);
   }
 }
@@ -121,6 +122,27 @@ export async function dismissOwnAsk(
   } else if (ask.userId === context.actorId) {
     await answerMyAsk(context, target);
   }
+}
+
+export async function restoreOwnAsk(
+  context: Context,
+  ref: ReviewRef,
+  ask: ReviewerRef,
+): Promise<void> {
+  const target = await loadReviewTarget(context, ref);
+  if (!canComment(context, target)) context.permissions.throwPermissionError();
+  const { notificationBadgeStates } = context.models;
+  if (ask.type === "team") {
+    await notificationBadgeStates.restoreMyWork(teamAskKey(target.target, ask));
+    return;
+  }
+  if (ask.userId !== context.actorId) return;
+  await target.setRequestedReviewers((current) =>
+    current.map((a) =>
+      sameReviewer(a, ask) ? { ...a, dateAnswered: null } : a,
+    ),
+  );
+  await notificationBadgeStates.dangerousBump([ask]);
 }
 
 // Call after the comment is saved: it stands if this fails.

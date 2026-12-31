@@ -5,6 +5,7 @@ import { useAttempt } from "@/hooks/useAttempt";
 import Heading from "@/ui/Heading";
 import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
+import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 import styles from "./NotificationInbox.module.scss";
 
@@ -22,6 +23,14 @@ export function GroupHeader({
       </Heading>
       {action}
     </Flex>
+  );
+}
+
+export function EmptyGroup({ children }: { children: ReactNode }) {
+  return (
+    <div className={styles.emptyGroup}>
+      <Text color="text-low">{children}</Text>
+    </div>
   );
 }
 
@@ -61,7 +70,7 @@ export function ResolveAll({ run: resolveAll }: { run: () => Promise<void> }) {
         </HelperText>
       )}
       <Link size="sm" disabled={busy} onClick={() => run(resolveAll)}>
-        Resolve all
+        Clear all
       </Link>
     </Flex>
   );

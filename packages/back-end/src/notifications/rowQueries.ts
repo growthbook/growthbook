@@ -17,10 +17,12 @@ import {
 } from "shared/validators";
 import type { IndexableFieldPath } from "back-end/src/models/BaseModel";
 import {
+  entityFilter,
   foldFilter,
   type FoldFields,
 } from "back-end/src/notifications/entities";
 import type { Answer } from "back-end/src/notifications/definitions/reviews.shared";
+import type { WorkItem } from "back-end/src/work/types";
 
 export const NOTIFICATION_FOLD_INDEX = "ntf_open_fold";
 const TTL_SECONDS = 90 * 24 * 60 * 60;
@@ -323,6 +325,38 @@ const resolvedBy = (userId: string) => ({
 
 export type ResolvedState = "unresolved" | "resolved";
 
+export type RowStanding = "active" | "dismissed" | "cleared";
+type StandsFor = Pick<WorkItem, "standsFor" | "subject" | "recipient">;
+
+// Splits rows as the list labels them.
+export function standingFilters(
+  userId: string,
+  owed: StandsFor[],
+  dismissed: StandsFor[],
+): Record<RowStanding, Filter<Document>> {
+  const about = (w: StandsFor) => ({
+    type: { $in: w.standsFor },
+    ...entityFilter(toEntity(w.subject)),
+  });
+  const mine = (w: StandsFor) => ({
+    ...about(w),
+    recipient: toRecipient(w.recipient),
+  });
+  const stillOwed = owed.flatMap((w) => [mine(w), { ...about(w), open: true }]);
+  const setAside = dismissed.map(mine);
+  const resolvedExcept = (rows: Filter<Document>[]) =>
+    rows.length
+      ? { $and: [resolvedBy(userId), { $nor: rows }] }
+      : resolvedBy(userId);
+  return {
+    active: { $or: [unresolvedBy(userId), ...stillOwed] },
+    dismissed: setAside.length
+      ? { $and: [resolvedExcept(stillOwed), { $or: setAside }] }
+      : { id: { $in: [] } },
+    cleared: resolvedExcept([...stillOwed, ...setAside]),
+  };
+}
+
 export type PageFilters = {
   inbox?: Filter<Document> | null;
   state?: { is: ResolvedState; userId: string } | null;
@@ -330,6 +364,7 @@ export type PageFilters = {
   exceptTypes?: string[];
   entityTypes?: NotificationEntity["type"][] | null;
   oldestFirst?: boolean;
+  within?: Filter<Document> | null;
 };
 
 export function pageQuery(
@@ -343,6 +378,7 @@ export function pageQuery(
     exceptTypes = [],
     entityTypes = null,
     oldestFirst = false,
+    within = null,
   }: PageFilters = {},
 ) {
   const past = oldestFirst ? "$gt" : "$lt";
@@ -350,6 +386,7 @@ export function pageQuery(
   const all = [
     ...(state?.is === "resolved" ? [resolvedBy(state.userId)] : []),
     ...(inbox ? [inbox] : []),
+    ...(within ? [within] : []),
   ];
   return {
     filter: {

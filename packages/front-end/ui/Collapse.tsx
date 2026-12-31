@@ -51,6 +51,7 @@ export function CollapseTrigger({
   caret = "end",
   action,
   flush = false,
+  fill = false,
   children,
 }: {
   open: boolean;
@@ -61,6 +62,8 @@ export function CollapseTrigger({
   action?: ReactNode;
   /** Keeps the hover tint to the row's own height, for text right under it. */
   flush?: boolean;
+  /** Pads itself and tints edge to edge, as a strip across a list or card. */
+  fill?: boolean;
   children: ReactNode;
 }) {
   const icon = (
@@ -69,7 +72,13 @@ export function CollapseTrigger({
     </span>
   );
   return (
-    <div className={clsx(styles.trigger, flush && styles.flush)}>
+    <div
+      className={clsx(
+        styles.trigger,
+        flush && styles.flush,
+        fill && styles.fill,
+      )}
+    >
       <button
         type="button"
         className={styles.toggle}

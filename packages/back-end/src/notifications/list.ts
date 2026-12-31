@@ -6,7 +6,8 @@ import type {
 import { recipientKey } from "shared/validators";
 import { matchesWords } from "shared/util";
 import type { Context } from "back-end/src/models/BaseModel";
-import { listWork } from "back-end/src/work/registry";
+import { listDismissedWork, listWork } from "back-end/src/work/registry";
+import type { WorkItem } from "back-end/src/work/types";
 import {
   collapseRepeats,
   hideMentionedComments,
@@ -30,9 +31,11 @@ import {
 import { plainDetail } from "back-end/src/notifications/mentions";
 import { settleLazily } from "back-end/src/notifications/readSettle";
 import { kindOf, typesShownAsWork } from "back-end/src/notifications/registry";
-import type {
-  NotificationCursor,
-  ResolvedState,
+import {
+  standingFilters,
+  type NotificationCursor,
+  type ResolvedState,
+  type RowStanding,
 } from "back-end/src/notifications/rowQueries";
 import type { RevisionEvent } from "back-end/src/notifications/types";
 
@@ -41,8 +44,24 @@ export const NOTIFICATION_PAGE = 30;
 const SEARCH_BATCH = 100;
 const SEARCH_BATCHES = 5;
 
+export const notificationSorts = [
+  "newest",
+  "oldest",
+  "active",
+  "cleared",
+] as const;
+type NotificationSort = (typeof notificationSorts)[number];
+
+// Sorted by status, the list is one section per status, each newest first.
+type ListCursor = { section: number; after: NotificationCursor | null };
+
+const STATUS_SECTIONS: Partial<Record<NotificationSort, RowStanding[]>> = {
+  active: ["active", "dismissed", "cleared"],
+  cleared: ["cleared", "dismissed", "active"],
+};
+
 export type NotificationListQuery = {
-  cursor: NotificationCursor | null;
+  cursor: ListCursor | null;
   limit: number;
   state: ResolvedState | null;
   inboxOnly: boolean;
@@ -50,22 +69,40 @@ export type NotificationListQuery = {
   entityTypes: NotificationEntity["type"][] | null;
   recipients: string[] | null;
   text: string;
-  oldestFirst: boolean;
+  sort: NotificationSort;
   repeats: boolean;
 };
 
-export function parseCursor(
-  raw: string | undefined,
-): NotificationCursor | null {
-  if (!raw) return null;
-  const [date, id] = raw.split("_ntf_");
+export function parseCursor(raw: string | undefined): ListCursor | null {
+  const [, section, date, id] = raw?.match(/^(\d)\.(?:(\d+)_(ntf_.+))?$/) ?? [];
+  if (!section) return null;
   const dateCreated = new Date(Number(date));
-  if (!id || isNaN(dateCreated.getTime())) return null;
-  return { dateCreated, id: `ntf_${id}` };
+  return {
+    section: Number(section),
+    after: id && !isNaN(dateCreated.getTime()) ? { dateCreated, id } : null,
+  };
 }
 
-function writeCursor({ dateCreated, id }: NotificationCursor): string {
-  return `${dateCreated.getTime()}_${id}`;
+function writeCursor({ section, after }: ListCursor): string {
+  return `${section}.${after ? `${after.dateCreated.getTime()}_${after.id}` : ""}`;
+}
+
+async function sectionsOf(
+  context: Context,
+  sort: NotificationSort,
+  state: ResolvedState | null,
+  owed: WorkItem[],
+) {
+  const standings = STATUS_SECTIONS[sort];
+  if (!standings) return [null];
+  const filters = standingFilters(
+    context.userId,
+    owed,
+    await listDismissedWork(context),
+  );
+  return standings
+    .filter((s) => state !== "resolved" || s !== "active")
+    .map((s) => filters[s]);
 }
 
 export function withActors<T extends NotificationInterface>(
@@ -156,20 +193,25 @@ export async function listNotifications(
   query: NotificationListQuery,
 ) {
   const { state, limit, text, recipients } = query;
-  const batch = text ? SEARCH_BATCH : limit;
   const mineToo =
     recipients === null ||
     recipients.includes(recipientKey({ type: "user", userId: context.userId }));
 
   // Seen isn't resolved while I still owe what it asks.
-  const owed = state === "resolved" ? await listWork(context) : [];
+  const owed =
+    state === "resolved" || STATUS_SECTIONS[query.sort]
+      ? await listWork(context)
+      : [];
+  const sections = await sectionsOf(context, query.sort, state, owed);
 
   const found: Awaited<ReturnType<typeof renderRows>> = [];
-  let cursor = query.cursor;
-  let more = true;
-  for (let i = 0; i < (text ? SEARCH_BATCHES : 1); i++) {
+  let cursor: ListCursor | null = query.cursor ?? { section: 0, after: null };
+  let left = text ? SEARCH_BATCH * SEARCH_BATCHES : limit;
+  while (cursor && left > 0 && found.length < limit) {
+    const { section, after }: ListCursor = cursor;
+    const batch = Math.min(left, text ? SEARCH_BATCH : limit);
     const rows = await context.models.notifications.getPage({
-      cursor,
+      cursor: after,
       limit: batch,
       state,
       inboxOnly: query.inboxOnly,
@@ -177,12 +219,14 @@ export async function listNotifications(
       exceptTypes: typesShownAsWork(),
       entityTypes: query.entityTypes,
       recipients,
-      oldestFirst: query.oldestFirst,
+      oldestFirst: query.sort === "oldest",
+      within: sections[section],
     });
-    const rendered = await renderRows(context, withoutOwed(rows, owed), {
-      state,
-      mineToo,
-    });
+    const rendered = await renderRows(
+      context,
+      state === "resolved" ? withoutOwed(rows, owed) : rows,
+      { state, mineToo },
+    );
     found.push(
       ...(text
         ? rendered.filter(({ json }) =>
@@ -196,15 +240,19 @@ export async function listNotifications(
           )
         : rendered),
     );
-    cursor = rows[rows.length - 1] ?? cursor;
-    more = rows.length === batch;
-    if (!more || found.length >= limit) break;
+    left -= rows.length;
+    cursor =
+      rows.length === batch
+        ? { section, after: rows[rows.length - 1] }
+        : section + 1 < sections.length
+          ? { section: section + 1, after: null }
+          : null;
   }
 
   return {
     notifications: (query.repeats ? found : collapseRepeats(found)).map(
       ({ json }) => json,
     ),
-    nextCursor: more && cursor ? writeCursor(cursor) : null,
+    nextCursor: cursor ? writeCursor(cursor) : null,
   };
 }

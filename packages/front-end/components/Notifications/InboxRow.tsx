@@ -1,6 +1,11 @@
 import type { ReactNode } from "react";
 import clsx from "clsx";
-import { PiArrowRight, PiCheck, PiX } from "react-icons/pi";
+import {
+  PiArrowCounterClockwise,
+  PiArrowRight,
+  PiCheck,
+  PiX,
+} from "react-icons/pi";
 import { datetime } from "shared/dates";
 import type { NotificationRecipient, RevisionStatus } from "shared/validators";
 import { useUser } from "@/services/UserContext";
@@ -21,7 +26,6 @@ import {
   SubjectIcon,
 } from "./notificationParts";
 import { type RowAction, RowActionButton, useBusyAttempt } from "./inboxParts";
-import type { NotificationView } from "./listFilters";
 import type { NotificationRow, WorkItem } from "./types";
 import styles from "./NotificationInbox.module.scss";
 
@@ -52,7 +56,7 @@ function InboxRow({
   href,
   opens,
   onOpen,
-  past = false,
+  past = null,
   action,
 }: {
   icon: ReactNode;
@@ -65,7 +69,7 @@ function InboxRow({
   href: string | null;
   opens: string;
   onOpen?: () => void;
-  past?: boolean;
+  past?: "Cleared" | "Dismissed" | null;
   action: RowAction | null;
 }) {
   const { run, busy, error } = useBusyAttempt();
@@ -118,6 +122,7 @@ function InboxRow({
         </Tooltip>
       </div>
       <span className={styles.action}>
+        {past && <span className={styles.pastWord}>{past}</span>}
         {action && (
           <RowActionButton action={action} run={run} busy={busy} size="2" />
         )}
@@ -134,13 +139,26 @@ function useSentTo() {
       : null;
 }
 
+const restoreAction = (
+  item: WorkItem,
+  restore: (item: WorkItem) => Promise<void>,
+): RowAction => ({
+  label: "Restore",
+  about: item.sentence.objectName,
+  icon: <PiArrowCounterClockwise size={16} />,
+  run: () => restore(item),
+});
+
 export function TodoRow({
   item,
   dismiss,
+  restore,
 }: {
-  item: WorkItem & { detail: string | null };
-  dismiss: (item: WorkItem) => Promise<void>;
-}) {
+  item: WorkItem & { detail?: string | null };
+} & (
+  | { dismiss: (item: WorkItem) => Promise<void>; restore?: undefined }
+  | { restore: (item: WorkItem) => Promise<void>; dismiss?: undefined }
+)) {
   const sentTo = useSentTo();
   return (
     <InboxRow
@@ -149,15 +167,20 @@ export function TodoRow({
       detail={item.detail}
       about={[entityNoun(item.subject.type), item.context?.version]}
       why={sentTo(item.recipient)}
-      date={item.since}
+      date={item.dismissedAt ?? item.since}
       href={item.path}
       opens={item.source === "reviews.requested" ? "Review" : "View draft"}
-      action={{
-        label: "Dismiss",
-        about: item.sentence.objectName,
-        icon: <PiX size={16} />,
-        run: () => dismiss(item),
-      }}
+      past={restore ? "Dismissed" : null}
+      action={
+        restore
+          ? restoreAction(item, restore)
+          : {
+              label: "Dismiss",
+              about: item.sentence.objectName,
+              icon: <PiX size={16} />,
+              run: () => dismiss(item),
+            }
+      }
     />
   );
 }
@@ -170,33 +193,30 @@ const WHY: Partial<Record<NotificationRow["reason"], string>> = {
 
 export function UpdateRow({
   n,
-  view = "inbox",
   todo,
   dismiss,
+  dismissed,
+  restore,
   markRead,
   resolve,
 }: {
   n: NotificationRow;
-  view?: NotificationView;
   todo?: WorkItem;
   dismiss?: (item: WorkItem) => Promise<void>;
+  dismissed?: WorkItem;
+  restore?: (item: WorkItem) => Promise<void>;
   markRead: (n: NotificationRow) => Promise<void>;
   resolve: (n: NotificationRow) => Promise<void>;
 }) {
   const sentTo = useSentTo();
   const { dismisses, resolved } = rowStanding(n, todo);
-  const marked = resolved && view === "all";
   const about = n.sentence?.objectName ?? n.title;
   return (
     <InboxRow
       icon={<SubjectIcon type={n.target.type} event={n.icon} />}
       sentence={<Sentence parts={n.sentence} fallback={n.title} />}
       detail={n.detail}
-      about={[
-        entityNoun(n.target.type),
-        n.context?.version,
-        marked && "Resolved",
-      ]}
+      about={[entityNoun(n.target.type), n.context?.version]}
       why={sentTo(n.recipient) ?? WHY[n.reason] ?? null}
       badge={statusBadge(n.state)}
       date={n.dateCreated}
@@ -205,7 +225,7 @@ export function UpdateRow({
       onOpen={() => {
         markRead(n).catch(() => undefined);
       }}
-      past={marked}
+      past={resolved ? (dismissed ? "Dismissed" : "Cleared") : null}
       action={
         dismisses && dismiss
           ? {
@@ -214,14 +234,16 @@ export function UpdateRow({
               icon: <PiX size={16} />,
               run: () => dismiss(dismisses),
             }
-          : resolved || n.type === "reviews.requested"
-            ? null
-            : {
-                label: "Resolve",
-                about,
-                icon: <PiCheck size={16} />,
-                run: () => resolve(n),
-              }
+          : resolved && dismissed && restore
+            ? restoreAction(dismissed, restore)
+            : resolved || n.type === "reviews.requested"
+              ? null
+              : {
+                  label: "Clear",
+                  about,
+                  icon: <PiCheck size={16} />,
+                  run: () => resolve(n),
+                }
       }
     />
   );
