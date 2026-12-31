@@ -1,6 +1,6 @@
 import omit from "lodash/omit";
 import {
-  ExperimentMetricInterface,
+  ExperimentMetricDefinition,
   expandMetricGroups,
   quantileMetricType,
 } from "shared/experiments";
@@ -455,14 +455,14 @@ export function getDetachedTargetMDEOverrides(
   });
 }
 
-export function isPowerCalculationMetric(metric: ExperimentMetricInterface) {
+export function isPowerCalculationMetric(metric: ExperimentMetricDefinition) {
   return quantileMetricType(metric) === "";
 }
 
 export function getPowerGoalMetricIds(
   experiment: Pick<ExperimentInterface, "goalMetrics" | "datasource">,
   metricGroups: MetricGroupInterface[],
-  getMetricById: (id: string) => ExperimentMetricInterface | null | undefined,
+  getMetricById: (id: string) => ExperimentMetricDefinition | null | undefined,
 ): string[] {
   return Array.from(
     new Set(expandMetricGroups(experiment.goalMetrics ?? [], metricGroups)),
