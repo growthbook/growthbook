@@ -63,7 +63,16 @@ export function getPowerPopulationSourceCTE(
     case "factTable": {
       const factTable = factTableMap.get(settings.sourceId);
       if (factTable) {
-        const sql = factTable.sql;
+        const compile = (sql: string) =>
+          compileSqlTemplate(
+            sql,
+            {
+              startDate: settings.startDate,
+              endDate: settings.endDate ?? undefined,
+              templateVariables: { eventName: factTable.eventName },
+            },
+            dialect,
+          );
         const idColumn = getFactTableIdColumnExpression(
           factTable,
           settings.userIdType,
@@ -73,30 +82,22 @@ export function getPowerPopulationSourceCTE(
           dialect,
           factTable,
           settings.rowFilters ?? [],
-          { allowSql: settings.rowFiltersMayUseSql === true },
+          { allowSql: settings.rowFiltersMayUseSql === true, compile },
         );
-        return compileSqlTemplate(
-          `
+        return `
           __source AS (
             SELECT
               ${idColumn} AS ${settings.userIdType}
               , ${getFactTableTimestampColumn(factTable)} AS timestamp
             FROM (
-              ${sql}
+              ${compile(factTable.sql)}
             ) ft${
               filters.length
                 ? `
             WHERE ${filters.join("\n              AND ")}`
                 : ""
             }
-          )`,
-          {
-            startDate: settings.startDate,
-            endDate: settings.endDate ?? undefined,
-            templateVariables: { eventName: factTable.eventName },
-          },
-          dialect,
-        );
+          )`;
       } else {
         throw new Error("Fact Table not found");
       }
@@ -149,12 +150,17 @@ export function getPowerPopulationSourceCTE(
   }
 }
 
+const SQL_FILTER_OPERATORS = new Set<RowFilter["operator"]>([
+  "sql_expr",
+  "saved_filter",
+]);
+
 // An invalid filter fails the run: dropping it would measure a larger population.
 function getPopulationRowFilterSQL(
   dialect: SqlDialect,
   factTable: FactTableInterface,
   rowFilters: RowFilter[],
-  options: { allowSql: boolean },
+  options: { allowSql: boolean; compile: (sql: string) => string },
 ): string[] {
   const violations = getRowFilterViolations(factTable, rowFilters, options);
   if (violations.length) {
@@ -178,6 +184,9 @@ function getPopulationRowFilterSQL(
         `This population's filters can no longer be applied. Filter ${i + 1} is incomplete. Update the filters, then run the analysis again.`,
       );
     }
-    return sql;
+    // Values a user typed must never reach the template engine; only SQL an admin wrote may use template variables.
+    return SQL_FILTER_OPERATORS.has(rowFilter.operator)
+      ? options.compile(sql)
+      : sql;
   });
 }

@@ -8,6 +8,7 @@ import {
   getDetachedTargetMDEOverrides,
   getPowerSyncStatus,
   getTargetMDEsToAttach,
+  isPowerCalculationMetric,
   mergePowerCalculationOverrides,
   TargetMDEOverride,
 } from "shared/power";
@@ -61,7 +62,6 @@ import {
   buildPowerCalculationMetric,
   computePowerCalculation,
   getPowerCalculationRunState,
-  isPowerCalculationMetric,
   resolveInheritedSettings,
   resolvePowerCalculationPrior,
 } from "back-end/src/services/power";
@@ -335,13 +335,13 @@ async function buildPowerCalculationSettings(
   {
     body,
     existing,
-    existingRun,
+    lastRunMetricIds,
     metricMap,
     experimentContext,
   }: WriteContext & {
     body: CreatePowerCalculationBody | UpdatePowerCalculationBody;
     existing?: PowerCalculationInterface;
-    existingRun?: PowerCalculationRunState;
+    lastRunMetricIds?: string[] | null;
   },
 ): Promise<BuiltSettings> {
   const population = body.population ?? existing?.population;
@@ -437,32 +437,13 @@ async function buildPowerCalculationSettings(
     }),
   };
 
-  const measured =
-    existingRun?.status === "success" ? existingRun.measured : undefined;
   const needsRun =
     population.type !== "manual" &&
     (!existing ||
-      !measured ||
+      !lastRunMetricIds ||
       !isEqual(existing.population, population) ||
       existing.datasourceId !== datasourceId ||
-      metricIds.some((id) => !(id in measured.metrics)));
-
-  if (needsRun && datasourceId) {
-    const datasource = await getDataSourceById(context, datasourceId);
-    const unjoinable = getUnjoinableMetricNames({
-      metricIds,
-      identifierType: population.userIdType,
-      datasourceSettings: datasource?.settings,
-      metricGroups: [],
-      getMetricById: (id) => metricMap.get(id),
-      getFactTableById: (id) => factTableMap.get(id),
-    });
-    if (unjoinable.length) {
-      return context.throwBadRequestError(
-        `${unjoinable.map((name) => `"${name}"`).join(", ")} cannot be measured per "${population.userIdType}". Choose another identifier type, or add an identifier join for it to the Data Source.`,
-      );
-    }
-  }
+      metricIds.some((id) => !lastRunMetricIds.includes(id)));
 
   return { settings, needsRun, factTableMap };
 }
@@ -527,6 +508,19 @@ async function startRun(
       "You do not have permission to run queries on this Data Source.",
     );
   }
+  const unjoinable = getUnjoinableMetricNames({
+    metricIds: Object.keys(settings.metrics),
+    identifierType: runProps.userIdType,
+    datasourceSettings: integration.datasource.settings,
+    metricGroups: [],
+    getMetricById: (id) => metricMap.get(id),
+    getFactTableById: (id) => factTableMap.get(id),
+  });
+  if (unjoinable.length) {
+    return context.throwBadRequestError(
+      `${unjoinable.map((name) => `"${name}"`).join(", ")} cannot be measured per "${runProps.userIdType}". Choose another identifier type, or add an identifier join for it to the Data Source.`,
+    );
+  }
   return startPopulationDataRun(
     context,
     integration,
@@ -549,6 +543,18 @@ async function cancelQuietly(
   } catch (e) {
     logger.warn(e, `Could not cancel population data run ${populationDataId}`);
   }
+}
+
+// What the last finished run queried, so a metric that returned no rows is not queried again.
+async function getLastRunMetricIds(
+  context: ReqContext,
+  calc: PowerCalculationInterface,
+): Promise<string[] | null> {
+  const run = calc.populationDataId
+    ? await context.models.populationData.getById(calc.populationDataId)
+    : null;
+  if (run?.status !== "success") return null;
+  return run.metricIds ?? run.metrics.map((m) => m.metricId);
 }
 
 async function getRunState(
@@ -626,7 +632,7 @@ async function saveSettings(
       ...writeContext,
       body,
       existing: stored,
-      existingRun: await getRunState(context, stored),
+      lastRunMetricIds: await getLastRunMetricIds(context, stored),
     });
 
   const planned = await build(existing);
@@ -872,6 +878,7 @@ export async function cancelPowerCalculationRun(
   id: string,
 ): Promise<PowerCalculationResponse> {
   const calc = await getPowerCalculationOrThrow(context, id);
+  await loadWriteContext(context, calc, calc.experimentId, "edit");
   if (calc.populationDataId) {
     await cancelPopulationDataQueries(context, calc.populationDataId);
   }
@@ -986,9 +993,17 @@ export async function deletePowerCalculation(
   { clearTargetMDEs }: { clearTargetMDEs: boolean },
 ): Promise<void> {
   const calc = await getPowerCalculationOrThrow(context, id);
-  if (clearTargetMDEs && calc.experimentId) {
+  // Power analysis only applies to standard experiments; for any other, only the model's permission check applies.
+  const linkedToStandard =
+    !!calc.experimentId &&
+    !!(await findPowerCalculationExperimentContext(
+      context,
+      calc.experimentId,
+      await getMetricMap(context),
+    ));
+  if (clearTargetMDEs && linkedToStandard) {
     await detach(context, calc);
-  } else {
+  } else if (linkedToStandard || !calc.experimentId) {
     await loadWriteContext(context, calc, calc.experimentId, "edit");
   }
   await cancelQuietly(context, calc.populationDataId);
