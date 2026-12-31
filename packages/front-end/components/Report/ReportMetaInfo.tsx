@@ -402,7 +402,6 @@ export default function ReportMetaInfo({
           <Metadata label="Report created" value={date(report.dateCreated)} />
           <Metadata
             label={isBandit ? `Bandit` : isHoldout ? `Holdout` : `Experiment`}
-            style={{ overflowWrap: "anywhere" }}
             value={
               <ConditionalWrapper
                 condition={

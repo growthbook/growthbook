@@ -471,12 +471,9 @@ export default function ContextualBanditDetailPage({
         <Flex align="baseline" gapX="3" gapY="2" wrap="wrap" mt="3">
           <Metadata
             label="Project"
-            style={{ alignItems: "baseline" }}
             value={
               cb.project ? (
-                <Text weight="regular" color="text-mid" overflowWrap="anywhere">
-                  {projectName}
-                </Text>
+                projectName
               ) : editProject ? (
                 <Link
                   onClick={(e) => {
@@ -487,22 +484,11 @@ export default function ContextualBanditDetailPage({
                   +Add
                 </Link>
               ) : (
-                <Text weight="regular" color="text-mid">
-                  None
-                </Text>
+                "None"
               )
             }
           />
-          <Metadata
-            label="Experiment Key"
-            noWrapLabel
-            style={{ alignItems: "baseline" }}
-            value={
-              <Text weight="regular" color="text-mid" overflowWrap="anywhere">
-                {cb.trackingKey || "None"}
-              </Text>
-            }
-          />
+          <Metadata label="Experiment Key" value={cb.trackingKey || "None"} />
           <Metadata
             label="Owner"
             value={<Owner ownerId={cb.owner} gap="1" textColor="text-mid" />}

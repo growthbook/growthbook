@@ -305,10 +305,8 @@ function DashboardEditor({
           <Flex
             align={builderOn && !isEditing ? "start" : "center"}
             height={isEditing ? DASHBOARD_TOPBAR_HEIGHT : undefined}
-            // Narrow, the name keeps a row to itself, its badges and the
-            // buttons wrapping under it.
             wrap={isEditing ? undefined : { initial: "wrap", sm: "nowrap" }}
-            justify="end"
+            justify={switchToExperimentView ? "between" : "end"}
             gapX="1"
             gapY="2"
           >
@@ -332,13 +330,7 @@ function DashboardEditor({
                 minWidth="0"
                 className={builderOn ? styles.firstLine : undefined}
               >
-                {builderOn ? (
-                  <TruncatedText text={title} size="xl" />
-                ) : (
-                  <Text truncate size="xl">
-                    {title}
-                  </Text>
-                )}
+                <TruncatedText text={title} size="xl" />
                 {builderOn ? (
                   <Flex
                     align="center"

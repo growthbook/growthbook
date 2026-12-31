@@ -17,7 +17,6 @@ import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import ConfirmDialog from "@/ui/ConfirmDialog";
 import Metadata from "@/ui/Metadata";
-import Text from "@/ui/Text";
 import { TabsContent, TabsTrigger } from "@/ui/Tabs";
 import {
   DetailsPageTabs,
@@ -138,13 +137,10 @@ export default function InterleavingDetailPage({
         <Flex align="baseline" gapX="5" gapY="2" wrap="wrap" mt="3">
           <Metadata
             label="Project"
-            style={{ alignItems: "baseline" }}
             value={
-              <Text weight="regular" color="text-mid" overflowWrap="anywhere">
-                {il.project
-                  ? (getProjectById(il.project)?.name ?? il.project)
-                  : "None"}
-              </Text>
+              il.project
+                ? (getProjectById(il.project)?.name ?? il.project)
+                : "None"
             }
           />
           <Metadata label="Owner" value={<Owner ownerId={il.owner} />} />

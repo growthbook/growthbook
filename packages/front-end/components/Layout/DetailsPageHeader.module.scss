@@ -1,0 +1,9 @@
+// No box of its own, which would stop the sticky tab row at its end.
+.tabs {
+  display: contents;
+}
+
+// On the root, as most pages render the open tab beside the tabs, not in them.
+:global(:root):has(.tabs) {
+  --page-sticky-top: var(--tabs-bottom);
+}

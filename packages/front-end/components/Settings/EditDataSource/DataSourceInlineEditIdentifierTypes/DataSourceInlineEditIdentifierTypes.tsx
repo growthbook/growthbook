@@ -155,7 +155,6 @@ export const DataSourceInlineEditIdentifierTypes: FC<
                   <Metadata
                     label="Linked hash attributes"
                     value={attributes?.join(", ") || "None"}
-                    noWrapLabel
                   />
                 </Box>
                 <Text color="text-mid">

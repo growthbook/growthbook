@@ -6,6 +6,7 @@ import MetricGroupDetails from "@/components/Metrics/MetricGroupDetails";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import MetricGroupModal from "@/components/Metrics/MetricGroupModal";
 import Button from "@/ui/Button";
+import Heading from "@/ui/Heading";
 import PageHead from "@/components/Layout/PageHead";
 
 export default function MetricGroupDetailPage() {
@@ -38,7 +39,15 @@ export default function MetricGroupDetailPage() {
       <div className="container-fluid pagecontents">
         <Flex align="center" wrap="wrap" gapX="3" mb="4">
           <Box flexGrow="1" flexShrink="1" flexBasis="300px" minWidth="0">
-            <h1 style={{ overflowWrap: "anywhere" }}>{group.name}</h1>
+            <Heading
+              as="h1"
+              size="xl"
+              weight="medium"
+              overflowWrap="anywhere"
+              mb="2"
+            >
+              {group.name}
+            </Heading>
             <p>{group.description}</p>
           </Box>
           <Box flexShrink="0">

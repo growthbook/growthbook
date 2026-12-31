@@ -9,6 +9,7 @@ import Link from "@/ui/Link";
 import PageHead from "@/components/Layout/PageHead";
 import { useSearch } from "@/services/search";
 import Button from "@/ui/Button";
+import Heading from "@/ui/Heading";
 import NewExperimentForm from "@/components/Experiment/NewExperimentForm";
 import { useUser } from "@/services/UserContext";
 import LinkButton from "@/ui/LinkButton";
@@ -83,9 +84,15 @@ const TemplatePage: FC = () => {
         <Box mb="5" mt="3">
           <Flex mt="2" mb="1" gapX="3" wrap="wrap" align="center">
             <Box flexGrow="1" flexShrink="1" flexBasis="300px" minWidth="0">
-              <h1 style={{ overflowWrap: "anywhere" }}>
-                {template?.templateMetadata.name}
-              </h1>
+              <Heading
+                as="h1"
+                size="xl"
+                weight="medium"
+                overflowWrap="anywhere"
+                mb="0"
+              >
+                {template.templateMetadata.name}
+              </Heading>
             </Box>
             <Box flexShrink="0">
               {canEdit && (

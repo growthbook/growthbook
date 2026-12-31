@@ -19,6 +19,7 @@ import { useTabsRow } from "@/components/Layout/pageTopOffset";
 import { revealsQuickEdit } from "@/components/QuickEdit";
 import EditableTitle, { TitleBadges } from "@/components/Layout/EditableTitle";
 import { SMALL_PHONE_QUERY } from "@/components/Layout/constants";
+import styles from "./DetailsPageHeader.module.scss";
 
 // The header and tab row of a page built on the details panel.
 
@@ -345,8 +346,7 @@ export function DetailsPageTabs({
   const tabsRowRef = useTabsRow<HTMLDivElement>();
   const showsToggle = setDetailsOpen !== null;
   return (
-    // No box of its own, which would stop the sticky row at its end.
-    <Tabs {...tabsProps} style={{ display: "contents" }}>
+    <Tabs {...tabsProps} className={styles.tabs}>
       <PageBleed className="details-tabs d-print-none">
         <Box position="relative">
           <Flex align="center" className="header-tabs" ref={tabsRowRef}>

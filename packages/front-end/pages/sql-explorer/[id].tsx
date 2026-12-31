@@ -9,6 +9,8 @@ import { useDefinitions } from "@/services/DefinitionsContext";
 import useApi from "@/hooks/useApi";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import Button from "@/ui/Button";
+import Heading from "@/ui/Heading";
+import Metadata from "@/ui/Metadata";
 import SqlExplorerModal from "@/components/SchemaBrowser/SqlExplorerModal";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { DataVisualizationDisplay } from "@/components/DataViz/SqlExplorerDataVisualization";
@@ -77,9 +79,15 @@ export default function SqlQueryDetail() {
       <Flex align="center" gap="3" mb="2" wrap="wrap">
         {/* Below this width, the actions take a row of their own. */}
         <Box flexGrow="1" flexShrink="1" flexBasis="300px" minWidth="0">
-          <h1 className="mb-0" style={{ overflowWrap: "anywhere" }}>
+          <Heading
+            as="h1"
+            size="xl"
+            weight="medium"
+            overflowWrap="anywhere"
+            mb="0"
+          >
             {savedQuery.name}
-          </h1>
+          </Heading>
         </Box>
         <Box>
           <Text color="gray" size="1">
@@ -144,14 +152,16 @@ export default function SqlQueryDetail() {
       </Flex>
 
       {datasource ? (
-        <Flex gap="3" mb="3">
-          <Box>
-            Data Source:{" "}
-            <Link href={`/datasources/${datasource?.id}`}>
-              <strong>{datasource?.name}</strong>
-            </Link>
-          </Box>
-        </Flex>
+        <Box mb="3">
+          <Metadata
+            label="Data Source"
+            value={
+              <Link href={`/datasources/${datasource.id}`} weight="bold">
+                {datasource.name}
+              </Link>
+            }
+          />
+        </Box>
       ) : null}
 
       <Flex direction="column" gap="4" mb="2">
