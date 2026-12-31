@@ -1,15 +1,12 @@
 import React, { FC, useMemo } from "react";
-import { Flex } from "@radix-ui/themes";
 import { FactTableInterface } from "shared/types/fact-table";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
 import Tag from "@/components/Tags/Tag";
-import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
+import CollapsibleFilters from "@/components/Search/CollapsibleFilters";
 import {
   BaseSearchFiltersProps,
   FilterDropdown,
-  FilterHeading,
-  FilterItem,
   useSearchFiltersBase,
 } from "@/components/Search/SearchFilters";
 
@@ -26,6 +23,7 @@ const FactTableSearchFilters: FC<
     setDropdownFilterOpen,
     projects,
     updateQuery,
+    collapsible,
     doesFilterExist,
   } = useSearchFiltersBase({
     searchInputProps,
@@ -74,7 +72,7 @@ const FactTableSearchFilters: FC<
   const hasArchivedFactTables = factTables.some((t) => t.archived);
 
   return (
-    <Flex gapX="5" gapY="2" align="center" wrap="wrap">
+    <CollapsibleFilters {...collapsible}>
       <FilterDropdown
         filter="datasource"
         heading="Data Source"
@@ -131,51 +129,32 @@ const FactTableSearchFilters: FC<
         updateQuery={updateQuery}
       />
 
-      <DropdownMenu
-        trigger={FilterHeading({
-          heading: "More",
-          open: dropdownFilterOpen === "more",
-        })}
-        open={dropdownFilterOpen === "more"}
-        onOpenChange={(o) => {
-          setDropdownFilterOpen(o ? "more" : "");
-        }}
-      >
-        <DropdownMenuItem
-          onClick={() => {
-            updateQuery({
-              field: "is",
-              values: ["official"],
-              operator: "",
-              negated: false,
-            });
-          }}
-        >
-          <FilterItem
-            item="Official fact tables"
-            exists={doesFilterExist("is", "official", "")}
-          />
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          disabled={
-            !hasArchivedFactTables && !doesFilterExist("is", "archived", "")
-          }
-          onClick={() => {
-            updateQuery({
-              field: "is",
-              values: ["archived"],
-              operator: "",
-              negated: false,
-            });
-          }}
-        >
-          <FilterItem
-            item="Archived fact tables"
-            exists={doesFilterExist("is", "archived", "")}
-          />
-        </DropdownMenuItem>
-      </DropdownMenu>
-    </Flex>
+      <FilterDropdown
+        filter="more"
+        heading="More"
+        menuLabel={null}
+        syntaxFilters={syntaxFilters}
+        open={dropdownFilterOpen}
+        setOpen={setDropdownFilterOpen}
+        items={[
+          {
+            id: "official",
+            name: "Official fact tables",
+            filter: "is",
+            searchValue: "official",
+          },
+          {
+            id: "archived",
+            name: "Archived fact tables",
+            filter: "is",
+            searchValue: "archived",
+            disabled:
+              !hasArchivedFactTables && !doesFilterExist("is", "archived", ""),
+          },
+        ]}
+        updateQuery={updateQuery}
+      />
+    </CollapsibleFilters>
   );
 };
 

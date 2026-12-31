@@ -222,6 +222,8 @@ export function DropdownMenu({
           className={triggerClassName}
           style={triggerStyle}
           disabled={disabled}
+          // iOS sends this after the menu opens; Safari would focus an ancestor and close it.
+          onMouseDown={(e) => e.preventDefault()}
         >
           {triggerComponent}
         </RadixDropdownMenu.Trigger>

@@ -114,6 +114,64 @@ describe("buildFeatureRevisionInterface", () => {
       );
     });
 
+    it("keeps environments that either the live flag's or the draft's targeting reaches", () => {
+      const envs: Environment[] = [
+        { id: "production", description: "" },
+        { id: "staging", description: "", projects: ["prj_b"] },
+      ];
+      const stagingRule = {
+        id: "r_staging",
+        type: "force",
+        description: "",
+        value: "true",
+        enabled: true,
+        allEnvironments: false,
+        environments: ["staging"],
+      } as FeatureRule;
+      const read = (
+        live: string[],
+        staged: string[],
+      ): FeatureRule | undefined =>
+        buildFeatureRevisionInterface(
+          {
+            ...BASE_REVISION,
+            metadata: { targetingProjects: staged },
+            rules: [stagingRule],
+          } as FeatureRevisionInterface,
+          mockContext(envs),
+          { project: "prj_a", targetingProjects: live },
+        ).rules[0];
+
+      expect(read([], ["prj_b"])?.environments).toEqual(["staging"]);
+      expect(read(["prj_b"], [])?.environments).toEqual(["staging"]);
+    });
+
+    it("keeps a projectless flag's environments while a draft moves it into a project", () => {
+      const out = buildFeatureRevisionInterface(
+        {
+          ...BASE_REVISION,
+          metadata: { project: "prj_a" },
+          rules: [
+            {
+              id: "r_staging",
+              type: "force",
+              description: "",
+              value: "true",
+              enabled: true,
+              allEnvironments: false,
+              environments: ["staging"],
+            },
+          ] as FeatureRule[],
+        } as FeatureRevisionInterface,
+        mockContext([
+          { id: "production", description: "" },
+          { id: "staging", description: "", projects: ["prj_b"] },
+        ]),
+        { project: "" },
+      );
+      expect(out.rules[0].environments).toEqual(["staging"]);
+    });
+
     it("preserves migration-suffixed rule ids on v2 pass-through", () => {
       const raw = {
         ...BASE_REVISION,
@@ -720,6 +778,32 @@ describe("activeReviewsFromLog", () => {
     ]);
     expect(reviews).toHaveLength(1);
     expect(reviews[0]).toMatchObject({ userId: "u1", status: "approved" });
+  });
+
+  it("drops a resolved change request, keeping one still open", () => {
+    const resolved = JSON.stringify({ comment: "fix", resolved: true });
+    const reviews = activeReviewsFromLog([
+      { action: "Requested Changes", user: human("u1"), timestamp: at(1) },
+      {
+        action: "Requested Changes",
+        user: human("u1"),
+        timestamp: at(2),
+        value: resolved,
+      },
+      { action: "Approved", user: human("u2"), timestamp: at(3) },
+      {
+        action: "Requested Changes",
+        user: human("u2"),
+        timestamp: at(4),
+        value: resolved,
+      },
+    ]);
+    expect(reviews).toHaveLength(1);
+    expect(reviews[0]).toMatchObject({
+      userId: "u1",
+      status: "changes-requested",
+      timestamp: at(1),
+    });
   });
 
   it("replays out-of-order entries by timestamp and skips system/null users", () => {

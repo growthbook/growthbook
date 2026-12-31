@@ -206,9 +206,15 @@ const CompletedExperimentList = ({
 
             const experimentProjects = e.project ? [e.project] : [];
             return (
-              <Box key={e.trackingKey} className="appbox" mb="4" p="6" pt="5">
-                <Flex align="center" mb="4">
-                  <Box flexGrow="1">
+              <Box
+                key={e.trackingKey}
+                className="appbox"
+                mb="4"
+                p={{ initial: "4", sm: "6" }}
+                pt={{ initial: "4", sm: "5" }}
+              >
+                <Flex align="center" gap="3" mb="4">
+                  <Box flexGrow="1" minWidth="0">
                     <Heading as="h2" size="5" mb="0">
                       <Link
                         href={`/experiment/${e.id}`}
@@ -218,7 +224,7 @@ const CompletedExperimentList = ({
                       </Link>
                     </Heading>
                   </Box>
-                  <Box>
+                  <Box flexShrink="0">
                     <Text size="1" weight="bold">
                       <Link href={`/experiment/${e.id}`}>
                         View experiment <PiArrowSquareOutBold />
@@ -226,10 +232,10 @@ const CompletedExperimentList = ({
                     </Text>
                   </Box>
                 </Flex>
-                <Flex gap="4">
+                <Flex gap="4" direction={{ initial: "column", sm: "row" }}>
                   <Box
-                    width={maxImageWidth + 40 + "px"}
-                    minWidth={maxImageWidth + 40 + "px"}
+                    width={{ initial: "100%", sm: maxImageWidth + 40 + "px" }}
+                    minWidth={{ initial: "0", sm: maxImageWidth + 40 + "px" }}
                   >
                     <VariationBox
                       i={variantImageToShow || 0}
@@ -300,7 +306,7 @@ const CompletedExperimentList = ({
                         <Box pr="2">
                           <Text weight="medium">Goal Metrics:</Text>
                         </Box>
-                        <Flex gap="1">
+                        <Flex gap="1" wrap="wrap">
                           {goalMetrics.slice(0, 2).map((g, ind) => (
                             <Box key={e.id + "-metric-" + ind}>
                               {g}

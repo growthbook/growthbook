@@ -31,7 +31,7 @@ const TeamPage: FC = () => {
     <SettingsPage title="Members">
       <Tabs defaultValue="members" persistInURL>
         <Box mb="5">
-          <TabsList>
+          <TabsList narrowSize="sm">
             <TabsTrigger value="members">Members</TabsTrigger>
             <TabsTrigger value="teams">Teams</TabsTrigger>
             <TabsTrigger value="roles">Roles</TabsTrigger>

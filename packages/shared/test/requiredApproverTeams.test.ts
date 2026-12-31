@@ -56,6 +56,24 @@ describe("required approver teams", () => {
     expect(assess(rules, ["u_both"]).satisfied).toBe(true);
   });
 
+  it("lists every rule with whether it is met", () => {
+    const rules = [
+      { requiredApproverTeams: ["t_fin", "t_pay"] },
+      { requiredApproverTeams: ["t_plat"] },
+    ];
+
+    expect(assess(rules, ["u_pay"]).rules).toEqual([
+      {
+        teams: [
+          { id: "t_fin", name: "Finance" },
+          { id: "t_pay", name: "Payments" },
+        ],
+        met: true,
+      },
+      { teams: [{ id: "t_plat", name: "Platform" }], met: false },
+    ]);
+  });
+
   it("names the teams that would satisfy an unmet rule", () => {
     const result = assess([{ requiredApproverTeams: ["t_fin", "t_pay"] }], []);
 

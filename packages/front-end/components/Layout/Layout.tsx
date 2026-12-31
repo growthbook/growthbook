@@ -30,6 +30,10 @@ const otherPageTitles = [
     title: "My Slack Links",
   },
   {
+    path: /^account\/notifications/,
+    title: "Notifications",
+  },
+  {
     path: /^getstarted/,
     title: "Get Started",
   },

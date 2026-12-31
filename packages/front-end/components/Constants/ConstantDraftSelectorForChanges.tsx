@@ -28,11 +28,5 @@ export default function ConstantDraftSelectorForChanges({
   triggerPrefix?: string;
   hideExisting?: boolean;
 }) {
-  return (
-    <RevisionDraftSelectorForChanges
-      entityId={constantId}
-      dropdownRequiresApproval={false}
-      {...rest}
-    />
-  );
+  return <RevisionDraftSelectorForChanges entityId={constantId} {...rest} />;
 }

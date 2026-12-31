@@ -1,20 +1,10 @@
-import {
-  memo,
-  ReactNode,
-  RefObject,
-  useContext,
-  useMemo,
-  useState,
-} from "react";
+import { memo, ReactNode, RefObject, useMemo, useState } from "react";
 import { diffLines } from "diff";
 import ReactDiffViewer, {
   DiffMethod,
   ReactDiffViewerProps,
 } from "react-diff-viewer-continued";
-import {
-  isLongCode,
-  RenderInFullContext,
-} from "@/components/SyntaxHighlighting/VirtualizedCode";
+import { isLongCode } from "@/components/SyntaxHighlighting/VirtualizedCode";
 import VirtualizedDiff, {
   DiffLineRef,
 } from "@/components/AuditHistoryExplorer/VirtualizedDiff";
@@ -68,7 +58,6 @@ const LazyDiffViewer = memo(function LazyDiffViewer({
   // A line number clicked, as "L-12" / "R-12"
   onLineClick?: (lineId: string) => void;
 }) {
-  const renderInFull = useContext(RenderInFullContext);
   const changedLines = useMemo(
     () => countChangedLines(oldValue, newValue),
     [oldValue, newValue],
@@ -77,7 +66,6 @@ const LazyDiffViewer = memo(function LazyDiffViewer({
   const [expanded, setExpanded] = useState<[string, string] | null>(null);
   const show =
     alwaysShow ||
-    renderInFull ||
     (changedLines !== null && changedLines <= COLLAPSE_AFTER_CHANGED_LINES) ||
     (expanded?.[0] === oldValue && expanded?.[1] === newValue);
 

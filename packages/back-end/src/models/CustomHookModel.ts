@@ -9,6 +9,7 @@ import {
 import { getConfigAncestorKeys } from "shared/util";
 import { UpdateProps } from "shared/types/base-model";
 import { ExperimentInterface } from "shared/types/experiment";
+import { SDKConnectionInterface } from "shared/types/sdk-connection";
 import { FeatureInterface } from "shared/types/feature";
 import { MakeModelClass } from "./BaseModel";
 
@@ -72,7 +73,8 @@ export class CustomHookModel extends BaseClass {
     const set = (type: string, id: string, readable: boolean) =>
       this.entityReadable.set(`${type}:${id}`, readable);
 
-    // Models loaded here: their imports cycle back to this one
+    // Models loaded here: their imports cycle back to this one. The empty
+    // arms are cast because tsc can lose these imports' types in that cycle.
     const [features, experiments, configs, connections] = await Promise.all([
       ids("feature").length
         ? import("back-end/src/models/FeatureModel").then((m) =>
@@ -86,8 +88,7 @@ export class CustomHookModel extends BaseClass {
               ids("experiment"),
             ),
           )
-        : // Cast needed: tsc can lose the type of this import in the model import cycle
-          ([] as ExperimentInterface[]),
+        : ([] as ExperimentInterface[]),
       ids("config").length
         ? this.context.models.configs.getProjectsByKeys(ids("config"))
         : new Map<string, string | undefined>(),
@@ -95,7 +96,7 @@ export class CustomHookModel extends BaseClass {
         ? import("back-end/src/models/SdkConnectionModel").then((m) =>
             m.findSDKConnectionsByIds(this.context, ids("sdkConnection")),
           )
-        : [],
+        : ([] as SDKConnectionInterface[]),
     ]);
     const single = (project?: string) =>
       permissions.canReadSingleProjectResource(project);

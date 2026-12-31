@@ -57,7 +57,8 @@
   fill: var(--color-panel);
 }
 
-.UnstyledTrigger {
+// No specificity, so a caller's class wins whichever stylesheet loads last.
+:where(.UnstyledTrigger) {
   all: unset;
   display: inline-flex;
   margin: 0;

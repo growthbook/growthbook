@@ -3,7 +3,7 @@ import { date, datetime } from "shared/dates";
 import { useGrowthBook } from "@growthbook/growthbook-react";
 import { truncateString } from "shared/util";
 import { Box, Flex } from "@radix-ui/themes";
-import Heading from "@/ui/Heading";
+import ListPageTitle from "@/components/Layout/ListPageTitle";
 import Text from "@/ui/Text";
 import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
@@ -31,6 +31,7 @@ import { useAddComputedFields, useSearch } from "@/services/search";
 import { usePopulations, useRefreshPopulations } from "@/hooks/usePopulations";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import PopulationMoreMenu from "@/components/Populations/PopulationMoreMenu";
+import SearchFilterRow from "@/components/Search/SearchFilterRow";
 import { getPopulationSourceLabel } from "@/components/Populations/populationUtils";
 import { ROW_MENU_COLUMN_WIDTH } from "@/ui/DropdownMenu";
 import Custom404 from "@/pages/404";
@@ -137,22 +138,21 @@ export default function PopulationsPage() {
   return (
     <Box className="pagecontents" style={{ margin: "0 auto" }}>
       <PageHead breadcrumb={[{ display: "Populations" }]} />
-      <Flex justify="between" align="start" gap="3" mb="4">
-        <Box>
-          <Heading as="h1" size="xl" mb="1">
-            Populations
-          </Heading>
-          <Box style={{ maxWidth: 640 }}>
-            <Text color="text-mid">
-              Groups of users defined by the rows they have in your fact tables
-              or by the experiments they were exposed to. Use them to filter and
-              compare charts in Product Analytics. Membership is recalculated
-              each time a Population refreshes.
-            </Text>
-          </Box>
-        </Box>
-        {populations.length > 0 && addPopulationButton}
-      </Flex>
+      <ListPageTitle
+        size="xl"
+        mb="1"
+        actions={populations.length > 0 && addPopulationButton}
+      >
+        Populations
+      </ListPageTitle>
+      <Box mb="4" maxWidth="640px">
+        <Text color="text-mid">
+          Groups of users defined by the rows they have in your fact tables or
+          by the experiments they were exposed to. Use them to filter and
+          compare charts in Product Analytics. Membership is recalculated each
+          time a Population refreshes.
+        </Text>
+      </Box>
 
       {error ? (
         <Callout
@@ -187,22 +187,25 @@ export default function PopulationsPage() {
         />
       ) : (
         <>
-          <Flex justify="between" mb="3" gap="3" align="center" wrap="wrap">
-            <Box width={{ initial: "100%", sm: "40%" }}>
+          <SearchFilterRow
+            mb="3"
+            search={
               <TextField
                 type="search"
                 placeholder="Search..."
                 aria-label="Search Populations"
                 {...searchInputProps}
               />
-            </Box>
-            <PopulationSearchFilters
-              populations={populations}
-              searchInputProps={searchInputProps}
-              setSearchValue={setSearchValue}
-              syntaxFilters={syntaxFilters}
-            />
-          </Flex>
+            }
+            filters={
+              <PopulationSearchFilters
+                populations={populations}
+                searchInputProps={searchInputProps}
+                setSearchValue={setSearchValue}
+                syntaxFilters={syntaxFilters}
+              />
+            }
+          />
 
           <Table variant="list" stickyHeader roundedCorners className="appbox">
             <TableHeader>

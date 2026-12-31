@@ -97,7 +97,6 @@ export default function SDKConnectionArchiveModal({
           setSelectedDraftId={setSelectedDraftId}
           canAutoPublish={canAutoPublish}
           approvalRequired={gated}
-          dropdownRequiresApproval={false}
         />
       )}
       trackingEventModalType="sdk-connection-archive-modal"

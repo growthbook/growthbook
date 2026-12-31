@@ -1,0 +1,60 @@
+.embedded {
+  position: relative;
+
+  input {
+    padding-right: 96px !important;
+  }
+
+  &:has(.clear) input {
+    padding-right: 132px !important;
+
+    &::-webkit-search-cancel-button {
+      display: none;
+    }
+  }
+}
+
+.controls {
+  position: absolute;
+  inset-block: 0;
+  right: 6px;
+  display: flex;
+  align-items: center;
+
+  button {
+    position: relative;
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: -8px -2px;
+    }
+  }
+}
+
+.clear {
+  display: flex;
+  margin-right: var(--space-2);
+
+  // Ghost buttons pull in their neighbours by their own padding.
+  button {
+    margin: 0;
+  }
+}
+
+.dot {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--color-panel-solid);
+  border-radius: 50%;
+  background-color: var(--indigo-9);
+  pointer-events: none;
+}
+
+.trigger {
+  position: relative;
+  display: flex;
+}

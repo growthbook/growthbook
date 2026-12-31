@@ -18,6 +18,22 @@ const scrubOps = (ops: unknown, scrub: Scrub) =>
     }),
   );
 
+export async function scrubTargetForViewer(
+  context: Context,
+  target: Revision["target"],
+  hideAll = false,
+): Promise<Revision["target"]> {
+  const { scrubForViewer } = getAdapter(target.type);
+  if (!scrubForViewer) return target;
+  const scrub: Scrub = (fragment) =>
+    scrubForViewer(context, target, fragment, hideAll);
+  return {
+    ...target,
+    snapshot: await scrub(target.snapshot as Fragment),
+    proposedChanges: await scrubOps(target.proposedChanges, scrub),
+  } as Revision["target"];
+}
+
 // A revision as this viewer may see it: its snapshot, its changes, and the
 // copies of both its activity log keeps.
 export async function scrubRevisionForViewer(
@@ -32,11 +48,7 @@ export async function scrubRevisionForViewer(
     scrubForViewer(context, target, fragment, hideAll);
   return {
     ...revision,
-    target: {
-      ...target,
-      snapshot: await scrub(target.snapshot as Fragment),
-      proposedChanges: await scrubOps(target.proposedChanges, scrub),
-    } as Revision["target"],
+    target: await scrubTargetForViewer(context, target, hideAll),
     activityLog: await Promise.all(
       revision.activityLog.map(async (entry) => ({
         ...entry,

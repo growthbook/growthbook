@@ -1,6 +1,6 @@
 import type { ExperimentInterface } from "shared/types/experiment";
 import type { ExperimentSnapshotInterface } from "shared/types/experiment-snapshot";
-import type { NotificationEvent } from "shared/types/events/notification-events";
+import type { EventEnvelope } from "shared/types/events/notification-events";
 import type { Context } from "back-end/src/models/BaseModel";
 import { createEvent } from "back-end/src/models/EventModel";
 import { setExperimentNotificationState } from "back-end/src/models/ExperimentModel";
@@ -509,7 +509,7 @@ describe("experiment alert producers", () => {
     const event = {
       event: `experiment.${args.event}`,
       data: args.data,
-    } as NotificationEvent;
+    } as EventEnvelope;
     expect(
       (await getSlackMessageForNotificationEvent(event, "event_test"))?.text,
     ).toContain("Failing guardrails: revenue (A), errors (B).");

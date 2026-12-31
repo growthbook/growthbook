@@ -1,9 +1,11 @@
-import { CSSProperties, ReactNode } from "react";
+import { createContext, CSSProperties, ReactNode, useContext } from "react";
 import { Box, Flex, IconButton } from "@radix-ui/themes";
 import clsx from "clsx";
 import UITooltip from "@/ui/Tooltip";
 import { CopyIcon, FullscreenIcon } from "@/ui/ActionIcons";
 import styles from "./CornerActions.module.scss";
+
+export const ShowCornerActions = createContext(true);
 
 /** Where a value's action buttons (copy, fullscreen) sit over it. */
 export type ActionsOverlay = {
@@ -33,6 +35,7 @@ export default function CornerActions({
   children: ReactNode;
 }) {
   const reveal = !!overlay?.revealOnHover;
+  if (!useContext(ShowCornerActions)) actions = null;
   return (
     <Box
       position="relative"

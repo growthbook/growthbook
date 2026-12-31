@@ -1,4 +1,4 @@
-import { withKeptMonitoringIdentifier } from "back-end/src/models/FeatureModel";
+import { withKeptMonitoringIdentifier } from "shared/util";
 
 const config = {
   datasourceId: "ds_1",

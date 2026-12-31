@@ -97,6 +97,15 @@ export function startChecklistGates(
     });
 }
 
+// Checklist items stay: a publish fills in no variation value.
+export const settledByPublishing = (
+  gate: StartGate,
+  publishingFeatureId: string | undefined,
+): boolean =>
+  !!publishingFeatureId &&
+  gate.featureId === publishingFeatureId &&
+  gate.type !== "checklist-item";
+
 export function rampLockedGate(featureId: string, message: string): StartGate {
   return {
     ...makeBlockingGate({

@@ -32,7 +32,6 @@ export default function RevisionDraftSelectorForChanges({
   triggerPrefix = "Changes will be",
   metadataOnly = false,
   hideExisting = false,
-  dropdownRequiresApproval = true,
   alert,
   alertActive,
 }: {
@@ -65,7 +64,6 @@ export default function RevisionDraftSelectorForChanges({
    * Whether the revision dropdown renders approval-aware status badges. Saved
    * groups use the org approval flow (true); constants opt out (false).
    */
-  dropdownRequiresApproval?: boolean;
   /** Restricts the picker to drafts this flow may write. */
   canWriteIntoDraft?: (revision: Revision) => boolean;
   alert?: React.ReactNode;
@@ -116,7 +114,6 @@ export default function RevisionDraftSelectorForChanges({
       selectedRevisionId={selectedDraftId}
       onSelectRevision={(rev) => setSelectedDraftId(rev?.id ?? null)}
       draftsOnly
-      requiresApproval={dropdownRequiresApproval}
     />
   );
 

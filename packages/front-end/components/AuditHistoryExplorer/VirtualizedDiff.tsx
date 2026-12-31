@@ -3,7 +3,6 @@ import {
   memo,
   ReactNode,
   RefObject,
-  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -11,10 +10,7 @@ import {
 } from "react";
 import { diffLines, diffWordsWithSpace } from "diff";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import {
-  RenderInFullContext,
-  useRenderAfterParentRefs,
-} from "@/components/SyntaxHighlighting/VirtualizedCode";
+import { useRenderAfterParentRefs } from "@/components/SyntaxHighlighting/VirtualizedCode";
 import Link from "@/ui/Link";
 
 type Line = { number: number; text: string };
@@ -27,8 +23,6 @@ export type DiffRow =
 const CONTEXT_LINES = 3;
 // Past this, building the diff gives up rather than freezing the page
 const DIFF_TIMEOUT_MS = 500;
-// Copy as waits longer, then copies both values whole instead
-const COPY_DIFF_TIMEOUT_MS = 2000;
 // 11px at line-height 1.6; wrapped lines are measured as they render
 const ESTIMATED_ROW_HEIGHT = 18;
 
@@ -294,7 +288,6 @@ const VirtualizedDiff = memo(function VirtualizedDiff({
   // Scrolls this line into view (expanding its fold) when it changes
   revealLine?: DiffLineRef | null;
 }) {
-  const renderInFull = useContext(RenderInFullContext);
   useRenderAfterParentRefs();
   // Past the time limit, comparing anyway is the viewer's call
   const [unlimitedFor, setUnlimitedFor] = useState<[string, string] | null>(
@@ -307,14 +300,10 @@ const VirtualizedDiff = memo(function VirtualizedDiff({
       rows: buildDiffRows(
         oldValue,
         newValue,
-        unlimited
-          ? null
-          : renderInFull
-            ? COPY_DIFF_TIMEOUT_MS
-            : DIFF_TIMEOUT_MS,
+        unlimited ? null : DIFF_TIMEOUT_MS,
       ),
     }),
-    [oldValue, newValue, unlimited, renderInFull],
+    [oldValue, newValue, unlimited],
   );
   // Expanded folds belong to the diff they were expanded in
   const [expanded, setExpanded] = useState<{
@@ -340,14 +329,13 @@ const VirtualizedDiff = memo(function VirtualizedDiff({
     getScrollElement: () => scrollRef.current,
     estimateSize: () => ESTIMATED_ROW_HEIGHT,
     overscan: 20,
-    enabled: !renderInFull,
   });
 
   // Bring a referenced line into view so it can be found and scrolled to,
   // once per request
   const revealed = useRef<DiffLineRef | null>(null);
   useEffect(() => {
-    if (!revealLine || renderInFull || revealed.current === revealLine) return;
+    if (!revealLine || revealed.current === revealLine) return;
     const index = rows.findIndex((row) => rowLine(row, revealLine));
     if (index >= 0) {
       revealed.current = revealLine;
@@ -361,18 +349,8 @@ const VirtualizedDiff = memo(function VirtualizedDiff({
     if (fold?.type === "fold") {
       setExpanded({ built, ids: new Set([...expandedIds, fold.id]) });
     }
-  }, [revealLine, rows, renderInFull, virtualizer, built, expandedIds]);
+  }, [revealLine, rows, virtualizer, built, expandedIds]);
 
-  if (!built.rows && renderInFull) {
-    return (
-      <div>
-        <div>Before:</div>
-        <pre>{oldValue}</pre>
-        <div>After:</div>
-        <pre>{newValue}</pre>
-      </div>
-    );
-  }
   if (!built.rows) {
     return (
       <div>
@@ -408,17 +386,6 @@ const VirtualizedDiff = memo(function VirtualizedDiff({
         <div style={cellStyle}>{rightTitle}</div>
       </div>
     ) : null;
-
-  if (renderInFull) {
-    return (
-      <div>
-        {titles}
-        {rows.map((row, i) => (
-          <Row key={i} row={row} {...rowProps} />
-        ))}
-      </div>
-    );
-  }
 
   // Rows stay in normal flow between spacers, as in VirtualizedCode
   const items = virtualizer.getVirtualItems();

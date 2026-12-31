@@ -89,7 +89,8 @@ export default function SetupFieldRow({
             ? "baseline"
             : "start"
       }
-      gap={stacked ? "2" : "4"}
+      gapX="4"
+      gapY={content === "text" ? "1" : "2"}
       py="2"
       wrap="wrap"
     >

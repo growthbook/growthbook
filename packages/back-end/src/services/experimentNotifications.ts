@@ -674,6 +674,35 @@ export const notifyScheduledStatusUpdateFailed = ({
     },
   });
 
+export const notifyStartOnPublishSkipped = ({
+  context,
+  experiment,
+  featureId,
+  revisionVersion,
+  reason,
+}: {
+  context: Context;
+  experiment: ExperimentInterface;
+  featureId: string;
+  revisionVersion: number;
+  reason: string;
+}) =>
+  dispatchEvent({
+    context,
+    experiment,
+    event: "warning",
+    data: {
+      object: {
+        type: "start-on-publish-skipped",
+        experimentId: experiment.id,
+        experimentName: experiment.name,
+        featureId,
+        revisionVersion,
+        reason,
+      },
+    },
+  });
+
 export const notifyUnderpowered = async ({
   context,
   experiment,

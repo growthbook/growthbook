@@ -10,12 +10,10 @@ import { createApiRequestHandler } from "back-end/src/util/handler";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 
 // GET /v2/features/:id/revisions/:version/diff
-// Returns a schema-keyed JSON diff between this revision and a baseline. Same
-// `Minimal JSON` / `Full JSON` shapes the in-app review surface emits via
-// `Copy as`, so review bots and humans see identical payloads. Defaults to
-// diffing against the revision's own `baseVersion`; `?base=live` follows the
-// currently-live revision, and `?base=<int>` targets a specific historical
-// revision. Lifecycle metadata is excluded from the diff body and echoed via
+// Returns a schema-keyed JSON diff between this revision and a baseline.
+// Defaults to diffing against the revision's own `baseVersion`; `?base=live`
+// follows the currently-live revision, and `?base=<int>` targets a specific
+// historical revision. Lifecycle metadata is excluded from the diff body and echoed via
 // `from` / `to` instead.
 export const getFeatureRevisionDiffV2 = createApiRequestHandler(
   getFeatureRevisionDiffV2Validator,

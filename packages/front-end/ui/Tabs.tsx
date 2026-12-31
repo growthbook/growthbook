@@ -199,6 +199,7 @@ type TabsListProps = Omit<
   "size"
 > & {
   size?: Size<"sm" | "md" | "lg">;
+  narrowSize?: Size<"sm" | "md">;
   // Lines the first and last labels up with the edges around the list, rather
   // than their underlines: the list reaches past its box by a tab's padding on
   // each side. A More menu's pill still ends on the edge.
@@ -224,7 +225,15 @@ export function layoutWidth(node: Element, list: HTMLElement) {
 
 export const TabsList = forwardRef<HTMLDivElement, TabsListProps>(
   function TabsList(
-    { children, size = "md", className, alignText = false, style, ...props },
+    {
+      children,
+      size = "md",
+      narrowSize,
+      className,
+      alignText = false,
+      style,
+      ...props
+    },
     ref,
   ) {
     // Radix tab lists stop at size "2", so lg is that step plus the
@@ -351,7 +360,11 @@ export const TabsList = forwardRef<HTMLDivElement, TabsListProps>(
       <TabsOverflowContext.Provider value={overflow}>
         <RadixTabs.List
           className={clsx(classNameValue, className)}
-          size={sizeValue}
+          size={
+            narrowSize
+              ? { initial: radixSize(narrowSize), sm: sizeValue }
+              : sizeValue
+          }
           style={
             alignText
               ? {

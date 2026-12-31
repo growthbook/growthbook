@@ -1222,6 +1222,7 @@ describe("confirmations", () => {
       "feature.archive",
       "rampSchedule.start",
       "rampSchedule.edit",
+      "experiment.start",
     ]);
     setReqContext(
       asKey({ ...bot, confirmRules: [{ actions: ["rampSchedule.start"] }] }),

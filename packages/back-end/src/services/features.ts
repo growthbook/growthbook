@@ -79,6 +79,7 @@ import {
   rampActionFootprint,
   featurePublishFootprint,
   holdoutEnvsForChange,
+  withStagedTargeting,
 } from "shared/permissions";
 import {
   getActiveVariations,
@@ -121,6 +122,7 @@ import {
   InterleavingInterface,
   resolveSavedGroupsInput,
   eventUserIdentity,
+  RevisionExperimentAction,
   RevisionRampAction,
   SdkConnectionCacheAuditContext,
   RampScheduleInterface,
@@ -3330,6 +3332,14 @@ function rampActionToApi(action: RevisionRampAction) {
     : rest;
 }
 
+function experimentActionToApi({
+  mode,
+  experimentId,
+  skipChecklist,
+}: RevisionExperimentAction) {
+  return { mode, experimentId, ...(skipChecklist ? { skipChecklist } : {}) };
+}
+
 // Convenience wrapper that pulls the env list off the request context and
 // the project off the (optional) parent feature.
 export function toApiRevision(
@@ -3400,6 +3410,9 @@ export function revisionToApiInterface(
     }),
     ...(rev.rampActions !== undefined && {
       rampActions: rev.rampActions.map(rampActionToApi),
+    }),
+    ...(rev.experimentActions !== undefined && {
+      experimentActions: rev.experimentActions.map(experimentActionToApi),
     }),
   };
 }
@@ -3553,6 +3566,9 @@ export function revisionToApiInterfaceV2(
     }),
     ...(rev.rampActions !== undefined && {
       rampActions: rev.rampActions.map(rampActionToApi),
+    }),
+    ...(rev.experimentActions !== undefined && {
+      experimentActions: rev.experimentActions.map(experimentActionToApi),
     }),
     ...(rev.autoPublishOnApproval !== undefined && {
       autoPublishOnApproval: rev.autoPublishOnApproval,
@@ -4992,16 +5008,21 @@ export async function getFeatureReviewFootprint({
   context,
   feature,
   revision,
+  loaded,
 }: {
   context: ReqContext | ApiReqContext;
   feature: FeatureInterface;
   revision: FeatureRevisionInterface;
+  // Passed when the caller has already read them.
+  loaded?: { live: FeatureRevisionInterface; base: FeatureRevisionInterface };
 }): Promise<ReviewAuthorityFootprint> {
-  const { live, base } = await getLiveAndBaseRevisionsForFeature({
-    context,
-    feature,
-    revision,
-  });
+  const { live, base } =
+    loaded ??
+    (await getLiveAndBaseRevisionsForFeature({
+      context,
+      feature,
+      revision,
+    }));
 
   return getReviewAuthorityFootprint({
     revision,
@@ -5061,12 +5082,15 @@ export async function getFeatureReviewApproverProjects({
   context,
   feature,
   revision,
+  loadedLive,
 }: {
   context: ReqContext | ApiReqContext;
   feature: FeatureInterface;
   revision: FeatureRevisionInterface;
+  loadedLive?: FeatureRevisionInterface;
 }): Promise<string[]> {
-  const live = await getLiveRevisionForFeature(context, feature);
+  const live =
+    loadedLive ?? (await getLiveRevisionForFeature(context, feature));
   return (
     getRevisionReviewRequirement({
       feature,
@@ -5083,10 +5107,13 @@ export async function getLiveAndBaseRevisionsForFeature({
   context,
   feature,
   revision,
+  missingBaseIsSelf = false,
 }: {
   context: ReqContext | ApiReqContext;
   feature: FeatureInterface;
   revision: FeatureRevisionInterface;
+  // For old flags whose closed revision's base was never stored.
+  missingBaseIsSelf?: boolean;
 }): Promise<{
   live: FeatureRevisionInterface;
   base: FeatureRevisionInterface;
@@ -5104,6 +5131,7 @@ export async function getLiveAndBaseRevisionsForFeature({
           version: revision.baseVersion,
         });
   if (!base) {
+    if (missingBaseIsSelf) return { live, base: revision };
     throw new Error("Could not lookup feature history");
   }
 
@@ -5322,4 +5350,16 @@ export async function assertCanAutoPublish(
       "This change requires approval before it can be published. Save it as a draft and request a review.",
     );
   }
+}
+
+// The flag's environments under the draft's staged project and targeting projects.
+export function draftEnvironments(
+  context: ReqContext | ApiReqContext,
+  feature: FeatureInterface,
+  draft: Pick<FeatureRevisionInterface, "metadata"> | null,
+) {
+  return filterEnvironmentsByFeature(getEnvironments(context.org), {
+    ...feature,
+    ...withStagedTargeting(feature, draft?.metadata),
+  });
 }

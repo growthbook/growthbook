@@ -56,6 +56,33 @@ describe("standingReviews", () => {
       { userId: "eve", decision: "approve" },
     ]);
   });
+
+  it("drops a change request once resolved, back to one still open or none", () => {
+    const open = { userId: "dana", decision: "request-changes" };
+    expect(
+      standingReviews([
+        open,
+        { userId: "dana", decision: "request-changes", resolved: true },
+      ]),
+    ).toEqual([open]);
+    expect(
+      standingReviews([
+        { userId: "dana", decision: "request-changes", resolved: true },
+        { userId: "bob", decision: "approve" },
+        { userId: "bob", decision: "request-changes", resolved: true },
+      ]),
+    ).toEqual([]);
+  });
+
+  it("lets a later approval stand over a resolved change request", () => {
+    const approval = { userId: "dana", decision: "approve" };
+    expect(
+      standingReviews([
+        { userId: "dana", decision: "request-changes", resolved: true },
+        approval,
+      ]),
+    ).toEqual([approval]);
+  });
 });
 
 describe("review cycle identity", () => {

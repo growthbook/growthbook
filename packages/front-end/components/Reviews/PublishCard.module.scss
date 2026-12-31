@@ -1,0 +1,93 @@
+.frame,
+:global(*):has(> .action) {
+  container-type: inline-size;
+}
+
+.action {
+  width: 100%;
+
+  @container (min-width: 480px) {
+    display: flex;
+    width: fit-content;
+    margin-left: auto;
+  }
+}
+
+.fill {
+  width: 100%;
+}
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+
+  container-type: normal;
+
+  @container (min-width: 480px) {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  > .action {
+    flex-shrink: 0;
+  }
+}
+
+.options {
+  flex: 1 1 auto;
+  min-width: 0;
+
+  // Three options, or one opened out into its date and lock.
+  &:has(> :nth-child(3 of :not(.shut)), .dateForm) {
+    @container (min-width: 480px) {
+      align-self: stretch;
+      justify-content: center;
+      padding-right: var(--space-5);
+      border-right: 1px solid var(--gray-a5);
+    }
+  }
+
+  &:empty {
+    display: none;
+  }
+}
+
+.option {
+  transition: margin-top 200ms ease;
+
+  &.shut {
+    margin-top: calc(-1 * var(--space-4));
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+.notes:empty {
+  display: none;
+}
+
+.scheduleActions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+
+  > button {
+    height: var(--space-6);
+  }
+
+  > button:last-child {
+    grid-column: 2;
+  }
+
+  @container (min-width: 480px) {
+    display: flex;
+    align-items: center;
+
+    > button {
+      height: var(--space-5);
+    }
+  }
+}

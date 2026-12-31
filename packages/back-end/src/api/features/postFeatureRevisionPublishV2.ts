@@ -7,13 +7,11 @@ import { canUseRestApiBypassSetting } from "./reviewBypass";
 export const postFeatureRevisionPublishV2 = createApiRequestHandler(
   postFeatureRevisionPublishV2Validator,
 )(async (req) => {
-  const { revision, bypassedGates } = await publishFeatureRevision(
-    req,
-    canUseRestApiBypassSetting(req),
-    true,
-  );
+  const { revision, bypassedGates, experimentStarts } =
+    await publishFeatureRevision(req, canUseRestApiBypassSetting(req), true);
   return {
     revision: toApiRevisionV2(revision),
     ...(bypassedGates?.length ? { bypassedGates } : {}),
+    ...(experimentStarts ? { experimentStarts } : {}),
   };
 });

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
+import ListPageTitle from "@/components/Layout/ListPageTitle";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
 import { useExperiments } from "@/hooks/useExperiments";
@@ -20,6 +21,7 @@ import { useExperimentSearch } from "@/services/experiments";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/ui/Tabs";
 import ExperimentSearchFilters from "@/components/Search/ExperimentSearchFilters";
 import ExperimentsListTable from "@/components/Experiment/ExperimentsListTable";
+import SearchFilterRow from "@/components/Search/SearchFilterRow";
 import useURLHash from "@/hooks/useURLHash";
 
 const BANDIT_LIST_TABS = [
@@ -143,18 +145,10 @@ const ExperimentsPage = (): React.ReactElement => {
   return (
     <>
       <Box className="contents container-fluid pagecontents" mb="3" mt="2">
-        <Flex
-          className="filters md-form"
+        <ListPageTitle
+          size="xl"
           mb="3"
-          align="center"
-          gap="3"
-          wrap="wrap"
-        >
-          <Flex align="center">
-            <h1>Bandits</h1>
-          </Flex>
-          <Box style={{ flex: 1 }} />
-          <Box>
+          actions={
             <PremiumTooltip
               tipPosition="left"
               commercialFeature="multi-armed-bandits"
@@ -173,8 +167,10 @@ const ExperimentsPage = (): React.ReactElement => {
                 </Button>
               </Tooltip>
             </PremiumTooltip>
-          </Box>
-        </Flex>
+          }
+        >
+          Bandits
+        </ListPageTitle>
         <CustomMarkdown page={"experimentList"} />
         {!hasExperiments ? (
           <Box className="box" py="5" style={{ textAlign: "center" }}>
@@ -227,7 +223,7 @@ const ExperimentsPage = (): React.ReactElement => {
               }}
             >
               <Box mb="3">
-                <TabsList>
+                <TabsList narrowSize="sm">
                   <TabsTrigger value="all">All Bandits</TabsTrigger>
                   {(["running", "drafts", "stopped", "archived"] as const).map(
                     (tabValue) => {
@@ -257,23 +253,27 @@ const ExperimentsPage = (): React.ReactElement => {
                   )}
                 </TabsList>
               </Box>
-              <Flex gap="4" align="center" justify="between" mb="4" wrap="wrap">
-                <Box flexBasis="300px" flexShrink="0">
+              <SearchFilterRow
+                mb="4"
+                searchMaxWidth="300px"
+                search={
                   <Field
                     size="legacy"
                     placeholder="Search..."
                     type="search"
                     {...searchInputProps}
                   />
-                </Box>
-                <ExperimentSearchFilters
-                  searchInputProps={searchInputProps}
-                  syntaxFilters={syntaxFilters}
-                  setSearchValue={setSearchValue}
-                  experiments={allExperiments}
-                  includeTempRollouts
-                />
-              </Flex>
+                }
+                filters={
+                  <ExperimentSearchFilters
+                    searchInputProps={searchInputProps}
+                    syntaxFilters={syntaxFilters}
+                    setSearchValue={setSearchValue}
+                    experiments={allExperiments}
+                    includeTempRollouts
+                  />
+                }
+              />
 
               <TabsContent value={activeTab}>
                 <ExperimentsListTable

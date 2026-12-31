@@ -1,16 +1,11 @@
-// Schema-keyed JSON formats for change-sets (feature revisions, etc.). These
-// produce the same shapes that the front-end "Copy as" dropdown uses, and are
-// shared with the back-end so the REST API can return identical diffs.
+// Schema-keyed JSON formats for change-sets (feature revisions, etc.), returned
+// by the REST API's diff endpoint.
 //
 // The two object-returning entry points are:
 //   - buildMinimalJsonDiffObject: only the changed fields, with id-keyed arrays
 //     (rules) bucketed into added/removed/modified and reorder detection.
 //   - buildFullJsonObject: each entity's whole before/after, suitable for
 //     callers that want to reason about the complete shape.
-//
-// The string-returning variants (buildMinimalJsonDiff / buildFullJson) just
-// JSON.stringify the object form with 2-space indent; the front-end uses these
-// for clipboard copy.
 
 // ---- Inputs ----
 
@@ -43,10 +38,9 @@ export type DiffCopyInput = {
   raw?: RawEntity;
 };
 
-// ---- Small helpers (also exported so the front-end formatted/LLM builders
-//      can reuse them) ----
+// ---- Small helpers ----
 
-export function tryParse(value: string): unknown {
+function tryParse(value: string): unknown {
   const trimmed = value.trim();
   if (!trimmed) return null;
   try {
@@ -299,10 +293,6 @@ export function buildMinimalJsonDiffObject({
   };
 }
 
-export function buildMinimalJsonDiff(input: DiffCopyInput): string {
-  return JSON.stringify(buildMinimalJsonDiffObject(input), null, 2);
-}
-
 // ---- Full JSON (object form) ----
 //
 // Shape:
@@ -351,8 +341,4 @@ export function buildFullJsonObject({
       })),
     ...supplementalField,
   };
-}
-
-export function buildFullJson(input: DiffCopyInput): string {
-  return JSON.stringify(buildFullJsonObject(input), null, 2);
 }

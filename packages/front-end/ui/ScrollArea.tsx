@@ -287,7 +287,11 @@ const ScrollArea = forwardRef<
         ref={content}
         style={{
           width: "100%",
-          ...(gutter && vertical && { paddingRight: "var(--space-3)" }),
+          // A container can narrow it with --scroll-gutter.
+          ...(gutter &&
+            vertical && {
+              paddingRight: "var(--scroll-gutter, var(--space-3))",
+            }),
           ...(fill && {
             display: "flex",
             flexDirection: "column",

@@ -20,6 +20,7 @@ import {
   defaultStyles,
 } from "@visx/tooltip";
 import { ParentSize } from "@visx/responsive";
+import ListPageTitle from "@/components/Layout/ListPageTitle";
 import Text from "@/ui/Text";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import Button from "@/ui/Button";
@@ -606,13 +607,9 @@ export default function PowerCalculationContent({
 }) {
   return (
     <div>
-      <div className="row mb-4">
-        <div className="col">
-          <div className="d-flex justify-space-between align-items-center">
-            <h1>Power Calculator</h1>
-          </div>
-        </div>
-      </div>
+      <ListPageTitle size="xl" mb="4">
+        Power Calculator
+      </ListPageTitle>
       {/* Narrow, the buttons wrap under the text. */}
       <Flex
         align="center"

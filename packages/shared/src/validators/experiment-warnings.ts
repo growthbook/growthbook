@@ -73,6 +73,18 @@ export const scheduledStatusUpdateFailed = z
   })
   .strict();
 
+export const startOnPublishSkipped = z
+  .object({
+    type: z.literal("start-on-publish-skipped"),
+    experimentName: z.string(),
+    ownerEmail: ownerEmailField,
+    experimentId: z.string(),
+    featureId: z.string(),
+    revisionVersion: z.number().int(),
+    reason: z.string(),
+  })
+  .strict();
+
 export const underpowered = z
   .object({
     type: z.literal("underpowered"),
@@ -99,6 +111,7 @@ export const experimentWarningNotificationPayload = z.union([
   srm,
   noData,
   scheduledStatusUpdateFailed,
+  startOnPublishSkipped,
   underpowered,
 ]);
 

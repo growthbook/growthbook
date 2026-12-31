@@ -1,0 +1,286 @@
+.table,
+.list {
+  --date-width: 52px;
+}
+
+.tracksPast {
+  --action-width: 88px;
+}
+
+.head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--date-width) var(
+      --action-width,
+      16px
+    );
+  column-gap: var(--space-3);
+  justify-items: start;
+  padding: 6px var(--space-4);
+  border-top: 1px solid var(--gray-a3);
+  color: var(--color-text-mid);
+  font-size: var(--font-size-1);
+  font-weight: 500;
+}
+
+.list {
+  container-type: inline-size;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.footRow {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 10px var(--space-4);
+  border-top: 1px solid var(--gray-a3);
+
+  &:hover {
+    background: var(--violet-a2);
+  }
+}
+
+.emptyGroup {
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--gray-a3);
+}
+
+.pastTrigger {
+  border-top: 1px solid var(--gray-a3);
+  background: var(--gray-a2);
+}
+
+.stale {
+  opacity: 0.6;
+}
+
+.row {
+  position: relative;
+  display: grid;
+  grid-template:
+    "icon sentence when action"
+    ".    detail   detail detail"
+    ".    meta     meta   meta"
+    / 24px minmax(0, 1fr) var(--date-width) var(--action-width, 16px);
+  column-gap: var(--space-3);
+  align-items: start;
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--gray-a3);
+
+  > :first-child {
+    grid-area: icon;
+  }
+
+  &:has(.open):hover {
+    background: var(--violet-a2);
+  }
+
+  @container (max-width: 560px) {
+    grid-template:
+      "icon sentence action"
+      "icon detail   action"
+      "icon meta     action"
+      / 24px minmax(0, 1fr) auto;
+    padding-block: 6px;
+  }
+
+  @container (min-width: 860px) {
+    grid-template:
+      "icon sentence meta   when   action"
+      ".    detail   detail detail detail"
+      / 24px fit-content(60%) minmax(max-content, 1fr) var(--date-width) var(
+        --action-width,
+        16px
+      );
+  }
+}
+
+.sentence {
+  grid-area: sentence;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--font-size-2);
+  line-height: 24px;
+
+  @container (max-width: 560px) {
+    line-height: 20px;
+  }
+
+  b {
+    font-weight: 600;
+  }
+}
+
+// The link covers its row, so all of it opens the notification.
+.open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.open:focus-visible {
+  outline: none;
+
+  &::after {
+    outline: 2px solid var(--violet-9);
+    outline-offset: -2px;
+  }
+}
+
+.detail {
+  grid-area: detail;
+  overflow: hidden;
+  color: var(--color-text-mid);
+  font-size: var(--font-size-2);
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.facts {
+  display: contents;
+
+  @container (max-width: 560px) {
+    grid-area: meta;
+    display: flex;
+    min-width: 0;
+  }
+}
+
+.meta {
+  grid-area: meta;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 20px;
+  color: var(--color-text-low);
+  font-size: var(--font-size-1);
+  line-height: 20px;
+
+  @container (max-width: 560px) {
+    min-height: 18px;
+    line-height: 18px;
+  }
+
+  @container (min-width: 860px) {
+    gap: var(--space-4);
+    min-width: auto;
+    min-height: 24px;
+    padding-right: var(--space-3);
+  }
+}
+
+.about {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  @container (min-width: 860px) {
+    flex-basis: 0;
+    width: 0;
+  }
+}
+
+.why {
+  @container (max-width: 560px) {
+    display: none;
+  }
+}
+
+.badge {
+  display: flex;
+  flex-shrink: 0;
+
+  @container (min-width: 561px) {
+    order: 1;
+  }
+}
+
+.opens {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--violet-11);
+  font-weight: 500;
+
+  @container (max-width: 560px) {
+    display: none;
+  }
+
+  @media (hover: hover) {
+    opacity: 0;
+
+    .row:hover &,
+    .row:has(.open:focus-visible) & {
+      opacity: 1;
+    }
+  }
+}
+
+.when,
+.action {
+  position: relative;
+  line-height: 24px;
+}
+
+.when {
+  grid-area: when;
+  color: var(--color-text-low);
+  font-size: var(--font-size-1);
+  white-space: nowrap;
+
+  @container (max-width: 560px) {
+    line-height: 18px;
+
+    &::before {
+      content: "\00a0·\00a0";
+    }
+  }
+}
+
+.action {
+  grid-area: action;
+  display: grid;
+  grid-template-columns: 1fr 16px;
+  align-items: center;
+  height: 24px;
+
+  > button {
+    grid-column: 2;
+    justify-self: center;
+  }
+
+  @container (max-width: 560px) {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    align-items: flex-end;
+    justify-content: center;
+    align-self: center;
+    height: auto;
+  }
+}
+
+.pastWord {
+  color: var(--color-text-low);
+  font-size: var(--font-size-1);
+}
+
+.past {
+  > :first-child {
+    filter: grayscale(1);
+    opacity: 0.5;
+  }
+
+  .sentence,
+  .open,
+  .detail {
+    color: var(--color-text-low);
+  }
+}

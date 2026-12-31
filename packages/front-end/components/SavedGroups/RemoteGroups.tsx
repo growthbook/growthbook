@@ -31,6 +31,7 @@ import { useSavedGroupDraftStates } from "@/hooks/useSavedGroupDraftStates";
 import SavedGroupSearchFilters from "@/components/Search/SavedGroupSearchFilters";
 import PaidFeatureBadge from "@/components/GetStarted/PaidFeatureBadge";
 import UpgradeModal from "@/components/Settings/UpgradeModal";
+import SearchFilterRow from "@/components/Search/SearchFilterRow";
 import SavedGroupForm from "./SavedGroupForm";
 import SavedGroupDeleteModal from "./SavedGroupDeleteModal";
 
@@ -223,22 +224,25 @@ export default function RemoteGroups({ groups, mutate }: Props) {
 
         {filteredRemoteGroups.length > 0 && (
           <>
-            <Flex align="center" justify="between" gap="3" mb="4">
-              <Box style={{ width: "40%" }}>
+            <SearchFilterRow
+              mb="4"
+              search={
                 <Field
                   placeholder="Search..."
                   type="search"
                   {...searchInputProps}
                 />
-              </Box>
-              <SavedGroupSearchFilters
-                searchInputProps={searchInputProps}
-                syntaxFilters={syntaxFilters}
-                setSearchValue={setSearchValue}
-                groups={filteredRemoteGroups}
-                hasArchived={hasArchived}
-              />
-            </Flex>
+              }
+              filters={
+                <SavedGroupSearchFilters
+                  searchInputProps={searchInputProps}
+                  syntaxFilters={syntaxFilters}
+                  setSearchValue={setSearchValue}
+                  groups={filteredRemoteGroups}
+                  hasArchived={hasArchived}
+                />
+              }
+            />
             <Table variant="list" stickyHeader roundedCorners>
               <TableHeader>
                 <TableRow>

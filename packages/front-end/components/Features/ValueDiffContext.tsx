@@ -13,7 +13,7 @@ import { parsePlainJSONObject } from "shared/util";
 import { getDifferingPaths } from "./jsonDiffPaths";
 import { getJsonPathsLines } from "./jsonFieldLines";
 
-type ShownObject = Record<string, unknown>;
+type ShownObject = Record<string, unknown> | unknown[];
 
 // Edited text longer than this isn't compared: parsing and comparing it on
 // every keystroke makes typing lag.

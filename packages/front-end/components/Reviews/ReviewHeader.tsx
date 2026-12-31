@@ -1,13 +1,17 @@
-import { Box, Flex } from "@radix-ui/themes";
+import { ReactNode } from "react";
+import { Box, Flex, VisuallyHidden } from "@radix-ui/themes";
 import { format } from "date-fns";
+import { isInReviewCycle } from "shared/enterprise";
 import { PiCaretDownBold, PiGitDiff } from "react-icons/pi";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import Badge from "@/ui/Badge";
 import Link from "@/ui/Link";
 import Button from "@/ui/Button";
+import HelperText from "@/ui/HelperText";
 import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
 import { Tabs, TabsList, TabsTrigger } from "@/ui/Tabs";
+import StatusDot from "@/components/Experiment/StatusDot";
 import RevisionLabel, {
   revisionLabelText,
 } from "@/components/Reviews/RevisionLabel";
@@ -28,6 +32,137 @@ export interface ReviewHeaderOtherDraft {
   // Used to render the status badge (entity-agnostic).
   badge: RevisionLike;
   onNavigate: () => void;
+}
+
+function OtherDraftsMenu({
+  drafts,
+  liveVersion,
+  trigger,
+}: {
+  drafts: ReviewHeaderOtherDraft[];
+  liveVersion: number;
+  trigger: ReactNode;
+}) {
+  return (
+    <DropdownMenu trigger={trigger} menuPlacement="end">
+      {drafts.map((d) => (
+        <DropdownMenuItem key={d.key} onClick={d.onNavigate}>
+          <Flex align="center" justify="between" gap="4" width="100%">
+            <span>
+              <RevisionLabel version={d.version} title={d.title} />
+            </span>
+            <RevisionStatusBadge revision={d.badge} liveVersion={liveVersion} />
+          </Flex>
+        </DropdownMenuItem>
+      ))}
+    </DropdownMenu>
+  );
+}
+
+function DraftDot({ draft }: { draft: ReviewHeaderOtherDraft }) {
+  const { status } = draft.badge;
+  return (
+    <>
+      <StatusDot inline color={`var(--${revisionStatusColor(status)}-9)`} />
+      <VisuallyHidden>{revisionStatusLabel(status)}</VisuallyHidden>
+    </>
+  );
+}
+
+export function OtherDraftsNav({
+  drafts,
+  liveVersion,
+  compact = false,
+}: {
+  drafts: ReviewHeaderOtherDraft[];
+  liveVersion: number;
+  compact?: boolean;
+}) {
+  if (!drafts.length) return null;
+  const size = compact ? "sm" : "md";
+  const inReview =
+    compact && drafts.every((d) => isInReviewCycle(d.badge.status));
+  if (drafts.length > 1) {
+    return (
+      <OtherDraftsMenu
+        drafts={drafts}
+        liveVersion={liveVersion}
+        trigger={
+          <Link size={size} weight="medium">
+            {drafts.length} other drafts{" "}
+            {inReview ? "are in review" : "need attention"}{" "}
+            <PiCaretDownBold size={11} />
+          </Link>
+        }
+      />
+    );
+  }
+  const [draft] = drafts;
+  return (
+    <Flex align="center" gap="2" wrap="wrap">
+      <Text size={size} color="text-mid" whiteSpace="nowrap">
+        1 other draft {inReview ? "is in review" : "needs attention"}:
+      </Text>
+      <Flex align="center" gap="2">
+        {compact && <DraftDot draft={draft} />}
+        <Link size={size} weight="medium" onClick={draft.onNavigate}>
+          {revisionLabelText(draft.version, draft.title, false)}
+        </Link>
+        {!compact && (
+          <RevisionStatusBadge
+            revision={draft.badge}
+            liveVersion={liveVersion}
+          />
+        )}
+      </Flex>
+    </Flex>
+  );
+}
+
+export function SwitchToDraftNotice({
+  drafts,
+  liveVersion,
+}: {
+  drafts: ReviewHeaderOtherDraft[];
+  liveVersion: number;
+}) {
+  if (!drafts.length) return null;
+  const [draft] = drafts;
+  const single = drafts.length === 1;
+  return (
+    <>
+      <HelperText status="info" size="sm">
+        {single ? (
+          <>
+            A draft is in review:{" "}
+            <Flex as="span" display="inline-flex" align="center" gap="2" ml="1">
+              <DraftDot draft={draft} />
+              <strong>
+                {revisionLabelText(draft.version, draft.title, false)}
+              </strong>
+            </Flex>
+          </>
+        ) : (
+          `${drafts.length} drafts are in review`
+        )}
+      </HelperText>
+      {single ? (
+        <Button size="sm" onClick={draft.onNavigate}>
+          Switch to draft
+        </Button>
+      ) : (
+        <OtherDraftsMenu
+          drafts={drafts}
+          liveVersion={liveVersion}
+          trigger={
+            <Button size="sm" icon={<PiCaretDownBold />} iconPosition="right">
+              Switch to draft
+            </Button>
+          }
+        />
+      )}
+    </>
+  );
 }
 
 // Shared Review & Publish top section, lifted line-for-line from the feature
@@ -90,48 +225,6 @@ export default function ReviewHeader({
   // focused experiments-checklist step). Defaults to showing the bar.
   hideSubTabs?: boolean;
 }) {
-  const otherDraftsNav =
-    otherDrafts.length === 1 ? (
-      <Flex align="center" gap="2">
-        <Text color="text-mid" whiteSpace="nowrap">
-          1 other draft needs attention:
-        </Text>
-        <Link weight="medium" onClick={otherDrafts[0].onNavigate}>
-          {revisionLabelText(
-            otherDrafts[0].version,
-            otherDrafts[0].title,
-            false,
-          )}
-        </Link>
-        <RevisionStatusBadge
-          revision={otherDrafts[0].badge}
-          liveVersion={liveVersion}
-        />
-      </Flex>
-    ) : otherDrafts.length > 1 ? (
-      <DropdownMenu
-        trigger={
-          <Link weight="medium">
-            {otherDrafts.length} other drafts need attention{" "}
-            <PiCaretDownBold size={11} />
-          </Link>
-        }
-        menuPlacement="end"
-      >
-        {otherDrafts.map((d) => (
-          <DropdownMenuItem key={d.key} onClick={d.onNavigate}>
-            <Flex align="center" justify="between" gap="4" width="100%">
-              <RevisionLabel version={d.version} title={d.title} />
-              <RevisionStatusBadge
-                revision={d.badge}
-                liveVersion={liveVersion}
-              />
-            </Flex>
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenu>
-    ) : null;
-
   const staleBase =
     (baseVersion ?? null) !== null && baseVersion !== liveVersion;
 
@@ -211,9 +304,9 @@ export default function ReviewHeader({
               )}
             </Text>
           </Box>
-          {otherDraftsNav && (
+          {otherDrafts.length > 0 && (
             <Box flexShrink="0" pt="1">
-              {otherDraftsNav}
+              <OtherDraftsNav drafts={otherDrafts} liveVersion={liveVersion} />
             </Box>
           )}
         </Flex>

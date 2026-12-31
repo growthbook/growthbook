@@ -1,5 +1,6 @@
 import {
   FC,
+  useCallback,
   useMemo,
   useRef,
   ReactNode,
@@ -339,10 +340,14 @@ const SelectField: FC<SelectFieldProps> = ({
 }) => {
   const [map, sorted] = useSelectOptions(options, initialOption, sort);
   const patternHint = usePatternHint(otherProps.pattern, patternMessage);
-  const menuPortalTarget =
-    portalMenu && typeof document !== "undefined"
-      ? document.querySelector<HTMLElement>(".radix-themes")
-      : null;
+  // A popover or dialog has its own theme root, so the menu stacks above it.
+  const [themeRoot, setThemeRoot] = useState<HTMLElement | null>(null);
+  const wrapperRef = useCallback(
+    (el: HTMLDivElement | null) =>
+      setThemeRoot(el?.closest<HTMLElement>(".radix-themes") ?? null),
+    [],
+  );
+  const menuPortalTarget = portalMenu ? themeRoot : null;
   const portalClassNames = portalMenu
     ? { menu: () => "gb-select__menu--field-width" }
     : undefined;
@@ -472,6 +477,7 @@ const SelectField: FC<SelectFieldProps> = ({
                 label
               ))}
             <div
+              ref={wrapperRef}
               style={style}
               className={clsx(
                 "gb-select-wrapper position-relative",

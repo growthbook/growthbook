@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { baseSchema, eventUser } from "shared/validators";
+import { baseSchema, eventUser, reviewAnchorSchema } from "shared/validators";
 
 export const featureRevisionLog = z
   .object({
@@ -9,6 +9,9 @@ export const featureRevisionLog = z
     action: z.string(),
     subject: z.string(),
     value: z.string(),
+    anchor: reviewAnchorSchema.optional(),
+    // Kept, scrubbed, only so its replies keep their thread.
+    deleted: z.boolean().optional(),
   })
   .strict();
 

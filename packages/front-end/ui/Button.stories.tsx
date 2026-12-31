@@ -45,6 +45,9 @@ export default function ButtonStories() {
         <Button size={size} color="red" variant="outline">
           Danger outline
         </Button>
+        <Button size={size} color="green">
+          Approve
+        </Button>
         <Button size={size} variant="ghost">
           Primary ghost
         </Button>
@@ -135,6 +138,16 @@ export default function ButtonStories() {
         >
           A disabled link
         </LinkButton>
+      </Flex>
+
+      <b>Width held while the label changes</b>
+      <Flex direction="row" gap="3" className="my-3">
+        <Button size={size} variant="outline" minWidth={120}>
+          Copy
+        </Button>
+        <Button size={size} variant="outline" minWidth={120}>
+          Copied
+        </Button>
       </Flex>
 
       <b>SplitButton</b>

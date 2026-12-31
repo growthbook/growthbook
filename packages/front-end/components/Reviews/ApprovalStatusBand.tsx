@@ -1,6 +1,14 @@
 import { useState } from "react";
 import { Flex } from "@radix-ui/themes";
-import { PiSpinnerGap, PiUserCheckBold, PiWarningBold } from "react-icons/pi";
+import {
+  PiCheckBold,
+  PiClockBold,
+  PiExclamationMarkBold,
+  PiSpinnerGap,
+  PiUserCheckBold,
+  PiUsersThreeBold,
+  PiWarningBold,
+} from "react-icons/pi";
 import Link from "@/ui/Link";
 import NoticeBanner from "@/components/Reviews/NoticeBanner";
 
@@ -11,6 +19,23 @@ type UnmetTeams = ApproverTeam[][];
 // `name` is null when the viewer cannot read the project.
 type UnmetProjects = { id: string; name: string | null }[];
 type ReviewFootprint = { scope: string; environments?: readonly string[] };
+type TeamRule = { teams: ApproverTeam[]; met: boolean };
+type ProjectRule = { id: string; name: string | null; met: boolean };
+
+export type ReviewTodoSummary = {
+  tone: "draft" | "waiting" | "changes" | "approved";
+  detail: string | null;
+};
+
+const TODO_ICON: Record<
+  ReviewTodoSummary["tone"],
+  { icon: JSX.Element; color: string }
+> = {
+  draft: { icon: <PiUserCheckBold />, color: "gray" },
+  waiting: { icon: <PiClockBold />, color: "amber" },
+  changes: { icon: <PiExclamationMarkBold />, color: "red" },
+  approved: { icon: <PiCheckBold />, color: "green" },
+};
 
 // "Finance or Dream Team"
 function describeApproverTeams(teams: ApproverTeam[]) {
@@ -43,6 +68,35 @@ function describeProjects(projects: UnmetProjects) {
   ].join(" and ");
 }
 
+function describeOwed(unmet: UnmetTeams, unmetProjects: UnmetProjects) {
+  return [
+    unmet.length > 0 ? describeUnmet(unmet) : null,
+    unmetProjects.length > 0 ? describeProjects(unmetProjects) : null,
+  ]
+    .filter((part): part is string => !!part)
+    .join(" and ");
+}
+
+export function approvalOwedText({
+  approved,
+  covered,
+  unmet,
+  unmetProjects = [],
+}: {
+  approved: boolean;
+  // Some approval reaches everything the draft changes.
+  covered: boolean;
+  unmet: UnmetTeams;
+  unmetProjects?: UnmetProjects;
+}): string | null {
+  const owed = describeOwed(unmet, unmetProjects);
+  if (owed) return `Needs approval from ${owed}`;
+  if (!approved) return "Needs approval";
+  return covered
+    ? null
+    : "Needs an approval that covers everything this draft changes";
+}
+
 // What a publish will take: what the draft reaches, and who must sign off.
 // Both halves are voiced whenever they apply.
 function RequirementLine({
@@ -56,11 +110,7 @@ function RequirementLine({
 }) {
   const envs =
     footprint?.scope === "environments" ? (footprint.environments ?? []) : null;
-  const who = [
-    unmet.length > 0 ? describeUnmet(unmet) : null,
-    unmetProjects.length > 0 ? describeProjects(unmetProjects) : null,
-  ].filter((part): part is string => !!part);
-  const teams = who.length > 0 ? who.join(" and ") : null;
+  const teams = describeOwed(unmet, unmetProjects);
   // Only "everywhere" (a global value change) truly lands in every
   // environment. "unbound" is metadata-only and "any" sanctions nothing, so
   // neither claims reach.
@@ -97,10 +147,15 @@ export default function ApprovalStatusBand({
   recallDisabled,
   onRecallReview,
   coverageMessage,
+  todo = null,
+  teamRules = [],
+  projectRules = [],
+  bypassed = false,
 }: {
   // draft: review will be required; waiting: review requested, viewer can't
-  // review; gated: approved but a publish gate (teams/coverage) is unmet.
-  phase: "draft" | "waiting" | "gated";
+  // review; gated: approved but a publish gate (teams/coverage) is unmet;
+  // approved: nothing left to approve (to-do rows only).
+  phase: "draft" | "waiting" | "gated" | "approved";
   footprint?: ReviewFootprint;
   unmet: UnmetTeams;
   unmetProjects?: UnmetProjects;
@@ -112,6 +167,10 @@ export default function ApprovalStatusBand({
   recallDisabled?: boolean;
   onRecallReview?: () => Promise<void> | void;
   coverageMessage?: string | null;
+  todo?: ReviewTodoSummary | null;
+  teamRules?: TeamRule[];
+  projectRules?: ProjectRule[];
+  bypassed?: boolean;
 }) {
   const [recalling, setRecalling] = useState(false);
 
@@ -121,6 +180,72 @@ export default function ApprovalStatusBand({
   // A stale/uncovered approval can exist in any phase (e.g. changes were
   // requested after an approval that no longer counts) — always explain it.
   const coverageNote = coverageMessage && <div>{coverageMessage}</div>;
+
+  if (todo) {
+    // Required teams and projects have rows of their own.
+    const blocked = phase === "gated" && !!coverageMessage;
+    const { icon, color } = blocked
+      ? { icon: <PiWarningBold />, color: "amber" }
+      : TODO_ICON[todo.tone];
+    const bypassNote = bypassed && (
+      <div style={{ color: "var(--red-11)" }}>(admin bypassed)</div>
+    );
+    const owedColor = todo.tone === "approved" ? "amber" : "gray";
+    // Only its own row's teams can meet a team rule.
+    const detail =
+      todo.tone === "waiting" && teamRules.some((rule) => !rule.met)
+        ? null
+        : todo.detail;
+    return (
+      <>
+        <NoticeBanner
+          todo
+          icon={icon}
+          iconColor={color}
+          title={
+            blocked
+              ? "Publishing is blocked"
+              : todo.tone === "approved"
+                ? "Approved"
+                : "Review required to publish"
+          }
+          body={
+            <>
+              {!blocked && detail && <div>{detail}</div>}
+              {coverageNote}
+              {selfApprovalNote}
+              {(blocked || todo.tone !== "approved") && bypassNote}
+            </>
+          }
+        />
+        {[
+          ...teamRules.map((rule) => ({
+            key: rule.teams.map((t) => t.id).join(","),
+            met: rule.met,
+            title: `Approval from ${describeApproverTeams(rule.teams)}`,
+          })),
+          ...projectRules.map((project) => ({
+            key: project.id,
+            met: project.met,
+            title: project.name
+              ? `Approval from a ${project.name} Project reviewer`
+              : "Approval from a reviewer in a Project you don't have access to",
+          })),
+        ].map(({ key, met, title }) => (
+          <NoticeBanner
+            key={key}
+            todo
+            icon={met ? <PiCheckBold /> : <PiUsersThreeBold />}
+            iconColor={met ? "green" : owedColor}
+            title={title}
+            body={!met && bypassNote}
+          />
+        ))}
+      </>
+    );
+  }
+
+  if (phase === "approved") return null;
 
   if (phase === "draft") {
     return (
@@ -201,7 +326,7 @@ export default function ApprovalStatusBand({
                   }
             }
           >
-            Return to draft state
+            Revert to draft
           </Link>
         </Flex>
       )}

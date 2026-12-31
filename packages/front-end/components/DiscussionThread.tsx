@@ -188,7 +188,7 @@ const DiscussionThread: FC<{
                           onCancel={() => setEdit(null)}
                         />
                       ) : (
-                        <Text as="div" size={compact ? "sm" : "md"}>
+                        <Text as="div" size="md">
                           <ExpandableTextBody>
                             <Markdown className="speech-bubble">
                               {comment.content || ""}

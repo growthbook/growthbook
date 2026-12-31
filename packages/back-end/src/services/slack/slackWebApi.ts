@@ -231,6 +231,38 @@ export async function postSlackMessageResult({
   };
 }
 
+export async function openSlackDirectMessage({
+  token,
+  slackUserId,
+}: {
+  token: string;
+  slackUserId: string;
+}): Promise<string | null> {
+  const res = await slackApiCall<
+    SlackApiResponse & { channel?: { id?: string } }
+  >(token, "conversations.open", { users: slackUserId });
+  return res?.ok ? (res.channel?.id ?? null) : null;
+}
+
+// null means no active user has that email; undefined means the lookup itself failed.
+export async function lookupSlackUserByEmail({
+  token,
+  email,
+}: {
+  token: string;
+  email: string;
+}): Promise<string | null | undefined> {
+  const res = await slackApiGet<
+    SlackApiResponse & {
+      user?: { id?: string; deleted?: boolean; is_bot?: boolean };
+    }
+  >(token, "users.lookupByEmail", { email });
+  if (!res) return undefined;
+  if (!res.ok) return res.error === "users_not_found" ? null : undefined;
+  const user = res.user;
+  return user?.id && !user.deleted && !user.is_bot ? user.id : null;
+}
+
 export async function postSlackMessage(args: {
   token: string;
   channel: string;

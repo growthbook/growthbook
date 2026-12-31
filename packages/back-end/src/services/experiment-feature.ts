@@ -765,12 +765,16 @@ export async function publishPendingFeatureDraftsForExperiment(
   experiment: ExperimentInterface,
   bypassLockdown = false,
   restApiBypassesReviews = false,
+  // This flag's rule is already live, so another draft of it is dropped, not published.
+  startedByFeatureId?: string,
 ): Promise<PendingDraftPublishResult> {
   const queued = experiment.pendingFeatureDrafts ?? [];
   if (!queued.length) return { published: [], failed: [] };
 
   // ── Phase 0: exactly one draft per feature ────────────────────────────────
-  const drafts = await getLaunchDrafts(context, experiment);
+  const drafts = (await getLaunchDrafts(context, experiment)).filter(
+    (d) => d.featureId !== startedByFeatureId,
+  );
   for (const entry of queued) {
     const launches = drafts.some(
       (d) =>

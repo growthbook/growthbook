@@ -1,0 +1,107 @@
+.trigger {
+  display: inline-grid;
+  place-items: center;
+  position: relative;
+  width: 24px;
+  height: 24px;
+  // The AI Assistant button's label reaches into its margin.
+  margin-left: var(--space-3);
+  margin-right: 8px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-2);
+  background: transparent;
+  color: var(--gray-11);
+  cursor: pointer;
+
+  &:hover,
+  &[data-state="open"] {
+    background: var(--gray-a3);
+    color: var(--gray-12);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--violet-9);
+    outline-offset: 2px;
+  }
+
+  @media (max-width: 767px) {
+    margin-right: -4px;
+  }
+}
+
+.count {
+  position: absolute;
+  top: -6px;
+  right: -8px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--red-9);
+  color: var(--red-contrast);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--color-panel-solid);
+}
+
+.panel {
+  outline: none;
+  display: flex;
+  flex-direction: column;
+  max-height: min(560px, calc(100vh - 72px));
+}
+
+.list {
+  overflow: auto;
+  flex: 1;
+}
+
+.title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  flex: 1;
+  min-width: 0;
+
+  b {
+    font-weight: 600;
+  }
+}
+
+.section {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4) var(--space-1);
+}
+
+.item {
+  position: relative;
+
+  > button:first-child {
+    padding-right: 44px;
+  }
+}
+
+.action {
+  position: absolute !important;
+  // Radix's negative margin would lift it off the row's center.
+  margin-block: 0 !important;
+  top: 50%;
+  right: 16px;
+  transform: translateY(-50%);
+}
+
+.more {
+  padding: var(--space-1) var(--space-4) var(--space-2) 50px;
+}
+
+.divider {
+  margin: 4px 16px;
+  border-top: 1px solid var(--gray-a4);
+}

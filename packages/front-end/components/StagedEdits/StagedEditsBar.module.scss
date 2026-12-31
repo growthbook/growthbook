@@ -37,6 +37,19 @@
         --settings-content-max-width
       )
   );
+  &.centered {
+    --centered-padding: max(
+      var(--page-padding),
+      (
+          100% - var(--pinned-left) - var(--agent-rail-width, 0px) - var(
+              --centered-column-width
+            )
+        ) /
+        2
+    );
+    padding-left: var(--centered-padding);
+    padding-right: calc(var(--centered-padding) + var(--agent-rail-width, 0px));
+  }
   // Follows the new sidebar as it collapses (the new app shell:
   // useNewAppShell).
   &.followsSidebar {
@@ -54,4 +67,24 @@
 
 .pinnedSpacer {
   height: var(--bottom-bar-clearance, 0px);
+}
+
+.summary {
+  flex: 1 1 auto;
+
+  &:has(.notes:not(:empty)) {
+    flex-basis: 240px;
+  }
+}
+
+.notes {
+  margin-left: auto;
+
+  &:not(:empty) {
+    margin-right: var(--space-3);
+  }
+  // Stays mounted to announce what it's given.
+  &:empty {
+    margin-left: calc(-1 * var(--space-3));
+  }
 }

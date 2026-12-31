@@ -21,8 +21,7 @@ export type Props = TrackingEventModalProps & {
   size?: Size;
   // With size "max": as tall as its content, up to 95vh.
   fitHeight?: boolean;
-  // On a phone, a sheet over the whole screen.
-  fillOnPhone?: boolean;
+  fillOnPhone?: boolean | "center";
   /** Replaces the default of focusing the first field. */
   onOpenAutoFocus?: ComponentProps<typeof ModalBase>["onOpenAutoFocus"];
   submit?: () => void | Promise<void>;

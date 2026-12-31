@@ -1,6 +1,7 @@
 import {
   evaluateStartGates,
   rampLockedGate,
+  settledByPublishing,
   startChecklistGates,
 } from "back-end/src/services/experimentChanges/startGates";
 import type { StartChecklistItemStatus } from "back-end/src/services/experimentChanges/changeExperimentStatus";
@@ -126,5 +127,32 @@ describe("evaluateStartGates", () => {
     });
 
     expect(keys(result.blocking)).toEqual(["goalMetric", "mergeConflict:mine"]);
+  });
+});
+
+describe("settledByPublishing", () => {
+  const gates = [
+    ...startChecklistGates(
+      "exp_1",
+      ["flag_a", "flag_b"].flatMap((featureId) =>
+        ["pendingApproval:", "mergeConflict:", "missingVariationValues:"].map(
+          (prefix) => item(`${prefix}${featureId}`, { featureId }),
+        ),
+      ),
+      new Map(),
+    ),
+    rampLockedGate("flag_a", "Locked"),
+  ];
+
+  it("keeps the publishing flag's missing values, and other flags' gates", () => {
+    expect(
+      gates.filter((g) => !settledByPublishing(g, "flag_a")).map((g) => g.key),
+    ).toEqual([
+      "missingVariationValues:flag_a",
+      "pendingApproval:flag_b",
+      "mergeConflict:flag_b",
+      "missingVariationValues:flag_b",
+    ]);
+    expect(gates.filter((g) => settledByPublishing(g, undefined))).toEqual([]);
   });
 });

@@ -342,13 +342,17 @@
   white-space: nowrap;
 }
 
-// Sizes. Padding and type scale only: height is the caller's to set.
+.editable,
+.placeholder {
+  font-size: var(--font-size-2);
+  line-height: var(--line-height-2);
+}
+
+// Sizes. Padding only: height is the caller's to set.
 .md {
   .editable,
   .placeholder {
     padding: var(--space-3);
-    font-size: var(--font-size-2);
-    line-height: var(--line-height-2);
   }
 }
 
@@ -356,8 +360,6 @@
   .editable,
   .placeholder {
     padding: var(--space-2);
-    font-size: var(--font-size-1);
-    line-height: var(--line-height-1);
   }
 }
 
@@ -569,6 +571,18 @@
   padding: 0;
   width: var(--space-5);
   height: var(--space-5);
+}
+
+.toolbarSimple {
+  .toolbarButton {
+    flex: 0 1 26px;
+    min-width: 0;
+  }
+
+  > :global(.rt-Separator) {
+    flex-shrink: 0;
+    margin-inline: 2px;
+  }
 }
 
 .linkPreviewIcon {

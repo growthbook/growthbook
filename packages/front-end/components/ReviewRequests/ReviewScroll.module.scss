@@ -1,0 +1,1361 @@
+$ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+.layout {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  // Room for what stays pinned: the floating buttons, or the phone's bar.
+  --review-ribbon-h: 48px;
+  --review-pin-top: calc(var(--review-sticky-top) + var(--review-ribbon-h));
+  // Over the page's bottom margin, so the outline stays pinned to the end.
+  margin-bottom: calc(-1 * var(--page-bottom-padding));
+}
+
+.noOutline {
+  grid-template-columns: minmax(0, 1fr);
+
+  .main {
+    --review-rail-w: 280px;
+    margin-left: calc(-1 * var(--page-padding));
+    padding-left: calc(var(--page-padding) + var(--space-5));
+  }
+}
+
+.pinProbe {
+  position: fixed;
+  top: var(--review-pin-top);
+  height: 0;
+  width: 0;
+  visibility: hidden;
+}
+
+.ribbon {
+  grid-column: 1 / -1;
+  position: sticky;
+  top: var(--review-sticky-top);
+  z-index: 6;
+  margin: 0 calc(-1 * var(--page-padding));
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  min-height: 52px;
+  padding: var(--space-2) var(--review-actions-end, var(--page-padding-step))
+    var(--space-2) var(--page-padding-step);
+  background: color-mix(in srgb, var(--violet-2) 88%, transparent);
+  backdrop-filter: blur(5px);
+  border-bottom: 1px solid var(--gray-a4);
+}
+
+.heading {
+  position: relative;
+  isolation: isolate;
+  display: flow-root;
+  margin-bottom: var(--space-5);
+  padding-bottom: calc(var(--space-3) + 1px);
+  padding-right: var(--space-3);
+
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: calc(-1 * var(--review-main-top));
+    bottom: 0;
+    left: -100vmax;
+    right: 0;
+    background: var(--color-panel-solid);
+    border-bottom: 1px solid var(--gray-a5);
+    border-right: 1px solid var(--gray-a5);
+    border-bottom-right-radius: var(--radius-4);
+  }
+}
+
+.general {
+  margin-bottom: var(--space-6);
+}
+
+.decisionBox {
+  display: block;
+  width: 100%;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-panel-solid);
+  border: 1px solid var(--gray-a5);
+  border-radius: var(--radius-4);
+  transition: border-color 0.25s ease;
+}
+
+button.decisionBox {
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--violet-7);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--violet-8);
+    outline-offset: 2px;
+  }
+}
+
+.decisionLine {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+}
+
+.decisionWho {
+  flex: none;
+  white-space: nowrap;
+}
+
+.decisionComment {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-low);
+}
+
+.decisionCaret {
+  flex: none;
+  margin-left: auto;
+  color: var(--gray-8);
+  transition: color 0.15s ease;
+
+  button.decisionBox:is(:hover, :focus-visible) &,
+  .decisionJump:is(:hover, :focus-visible) & {
+    color: var(--gray-11);
+  }
+}
+
+.decisionJump {
+  all: unset;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--violet-8);
+    outline-offset: 2px;
+  }
+}
+
+.decisionBox:has(.decisionJump:hover) {
+  border-color: var(--violet-7);
+}
+
+.groupHead {
+  container: group-head / inline-size;
+  min-height: 32px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  margin-bottom: var(--space-2);
+}
+
+.groupLabel {
+  display: flex;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+}
+
+.groupActions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+@container group-head (max-width: 560px) {
+  .groupLabel {
+    flex-direction: column;
+  }
+}
+
+@container group-head (max-width: 310px) {
+  .groupCount,
+  .groupVersionsWord {
+    display: none;
+  }
+}
+
+.headingNotice {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 32px;
+  margin-top: calc(-1 * var(--review-main-top));
+  padding: var(--space-2) var(--space-3) var(--space-2) 0;
+
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 0 -100vmax;
+    background:
+      linear-gradient(var(--violet-a3), var(--violet-a3)),
+      var(--color-panel-solid);
+    border-bottom: 1px solid var(--violet-a4);
+    border-right: 1px solid var(--gray-a5);
+  }
+
+  + .headingNotice {
+    margin-top: 0;
+  }
+
+  + .floatingActions {
+    margin-top: var(--space-4);
+    margin-bottom: calc(-1 * var(--space-4));
+  }
+
+  ~ .heading {
+    padding-top: var(--space-4);
+
+    &::before {
+      top: 0;
+    }
+  }
+}
+
+.quietNotice::before {
+  background:
+    linear-gradient(var(--gray-a2), var(--gray-a2)), var(--color-panel-solid);
+  border-bottom-color: var(--gray-a4);
+}
+
+.ribbonActions {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  container: ribbon / inline-size;
+}
+
+.floatingActions {
+  container: ribbon / inline-size;
+  position: sticky;
+  top: calc(var(--review-sticky-top) + var(--space-3));
+  z-index: 6;
+  flex: none;
+  height: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding-right: var(--space-3);
+  pointer-events: none;
+
+  // Fades the page out under the buttons, comments included.
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: calc(-1 * var(--space-3));
+    left: -100vmax;
+    right: -100vmax;
+    height: 72px;
+    background: linear-gradient(var(--color-panel-solid) 50%, transparent);
+    opacity: 0;
+    transition: opacity 0.2s ease;
+  }
+
+  &.afloat::before {
+    opacity: 0.94;
+  }
+}
+
+.actionGroup {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: -1px;
+  pointer-events: auto;
+}
+
+.railTools {
+  position: sticky;
+  top: calc(var(--review-sticky-top) + var(--space-3));
+  z-index: 6;
+  flex: none;
+  height: 32px;
+  margin-bottom: var(--space-3);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+
+.outline {
+  position: sticky;
+  top: var(--review-sticky-top);
+  // From CSS alone, so scrolling doesn't relayout it.
+  height: calc(100vh - var(--review-sticky-top));
+  // When both overflow, neither takes over half; spare room goes to the other.
+  display: grid;
+  grid-template-rows: minmax(0, auto) auto minmax(0, auto);
+  align-content: start;
+  border-right: 1px solid var(--gray-a5);
+  padding: var(--space-4) var(--space-5) 0 0;
+}
+
+.outlineScroll {
+  min-height: 0;
+}
+
+.outlineScroll,
+.about {
+  width: auto;
+  margin-right: calc(-1 * var(--space-5));
+}
+
+.outlineList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-right: var(--space-5);
+  padding-bottom: var(--space-3);
+}
+
+.outlineHead {
+  font-size: var(--font-size-1);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--gray-11);
+  padding: 0 var(--space-2) var(--space-2);
+}
+
+.outlineItem {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 5px var(--space-2);
+  border-radius: var(--radius-2);
+  font-size: var(--font-size-2);
+  line-height: 1.3;
+  color: var(--gray-12);
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
+
+  &:hover {
+    background: var(--gray-a3);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--violet-8);
+  }
+}
+
+.outlineItemCurrent {
+  background: var(--violet-a3);
+  color: var(--violet-11);
+  font-weight: 500;
+
+  &:hover {
+    background: var(--violet-a2);
+  }
+}
+
+.glyph {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--gray-8);
+}
+
+.dotCurrent {
+  background: var(--violet-9);
+}
+
+.glyphCurrent {
+  color: var(--violet-11);
+}
+
+.glyphChanges {
+  color: var(--red-11);
+  animation: pop 0.32s $ease;
+}
+
+.about {
+  min-height: 0;
+  height: auto;
+  margin-bottom: var(--space-3);
+
+  &:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: var(--space-5);
+    bottom: 0;
+    border-bottom: 1px solid var(--gray-a5);
+  }
+}
+
+.aboutBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: 0 calc(var(--space-2) + var(--space-5)) var(--space-3) var(--space-2);
+}
+
+.main {
+  --review-rail-w: 320px;
+  --review-main-top: var(--space-4);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--review-rail-w);
+  column-gap: var(--space-5);
+  padding: var(--review-main-top) max(var(--column-end), var(--space-5)) 0
+    var(--space-5);
+  // Keeps the heading's band to the column.
+  overflow-x: clip;
+}
+
+.content {
+  // Room for the 32px page actions below each page.
+  --review-dock-room: calc(32px + var(--space-3));
+  container: review / inline-size;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.pageActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  pointer-events: auto;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition:
+    opacity 0.15s ease-out,
+    transform 0.15s ease-out;
+}
+
+.content [data-review-dim]:hover > [data-review-dock-slot] > .pageActions,
+.pageActions:focus-within {
+  opacity: 1;
+  transform: none;
+}
+
+@media (hover: none) {
+  .pageActions {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.content.noDock,
+.phone .content.noDock {
+  --review-dock-room: var(--space-5);
+  padding-bottom: 0;
+}
+
+.card {
+  background: var(--color-panel-solid);
+  border: 1px solid var(--gray-a5);
+  border-radius: var(--radius-4);
+  padding: var(--space-4);
+}
+
+// Checks sort by status above the controls, whichever component draws them.
+.publishCard {
+  display: flex;
+  flex-direction: column;
+
+  [data-check-path] {
+    display: contents;
+  }
+
+  > *,
+  [data-check-path] > * {
+    order: 4;
+  }
+
+  > .cardHead {
+    order: 0;
+  }
+
+  [data-publish-todo][data-met="1"],
+  [data-publish-check="done"] {
+    order: 1;
+  }
+
+  [data-publish-check="caution"] {
+    order: 2;
+  }
+
+  [data-publish-todo][data-met="0"] {
+    order: 3;
+  }
+
+  [data-last-check] {
+    padding-bottom: var(--space-4);
+    margin-bottom: var(--space-4);
+    border-bottom: 1px solid var(--gray-a4);
+  }
+}
+
+.cardHead {
+  position: relative;
+  z-index: 1;
+  margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-panel-solid);
+  border-bottom: 1px solid var(--gray-a4);
+  border-radius: var(--radius-4) var(--radius-4) 0 0;
+
+  + :not(:has([data-publish-todo])) {
+    margin-top: var(--space-4);
+  }
+}
+
+.dockWrap {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.dock {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--review-phone-x)
+    calc(var(--space-2) + env(safe-area-inset-bottom));
+  background: color-mix(in srgb, var(--violet-2) 88%, transparent);
+  backdrop-filter: blur(5px);
+  border-top: 1px solid var(--gray-a4);
+}
+
+.draftMode {
+  :global(.rt-SegmentedControlRoot) {
+    width: 100%;
+  }
+
+  :global(.rt-SegmentedControlRoot.gb-segmented-control)
+    :global(.rt-SegmentedControlItemLabel) {
+    padding-inline: var(--space-2);
+    gap: var(--space-1);
+  }
+
+  &[data-mode="changes"] :global(.rt-SegmentedControlRoot) {
+    --segmented-control-indicator-background-color: var(--red-3);
+
+    :global(.rt-SegmentedControlItem[data-state="on"]) {
+      color: var(--red-11);
+    }
+  }
+
+  &[data-mode="comment"] :global(.rt-SegmentedControlRoot) {
+    --segmented-control-indicator-background-color: var(--violet-3);
+
+    :global(.rt-SegmentedControlItem[data-state="on"]) {
+      color: var(--violet-11);
+    }
+  }
+}
+
+.dockSpacer {
+  margin-left: auto;
+  // Cancels one of the two gaps around it.
+  margin-right: calc(-1 * var(--space-2));
+}
+
+.dockCrowded :global(.rt-Button):not(.dockPrevious, .dockIcon) {
+  padding-inline: var(--space-2);
+  gap: var(--space-1);
+}
+
+.dockPrevious {
+  width: calc(var(--base-button-height) * 1.5);
+  padding: 0;
+}
+
+@container review (max-width: 460px) {
+  .pagerWord {
+    display: none;
+  }
+}
+
+@mixin comment-icon-only {
+  width: calc(var(--base-button-height) * 1.5);
+  padding: 0;
+  // Its label's empty wrapper would otherwise push the icon off center.
+  gap: 0;
+
+  .dockCommentWord {
+    display: none;
+  }
+}
+
+@container review (max-width: 400px) {
+  .dockCrowded .pagerMenu {
+    display: none;
+  }
+
+  .dockLongNext .dockComment {
+    @include comment-icon-only;
+  }
+}
+
+@container review (max-width: 350px) {
+  .dockComment {
+    @include comment-icon-only;
+  }
+}
+
+.dockIcon {
+  @include comment-icon-only;
+}
+
+.pagerLabelChange {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  animation: fadeUp 0.25s $ease;
+}
+
+.railColumn {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.allCommentsTrigger {
+  flex: none;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.activityButton {
+  position: relative;
+  margin: 0;
+}
+
+.activityCount {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--violet-4);
+  color: var(--violet-11);
+  font-size: 10px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 16px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.activitySheetList {
+  margin: 0 calc(-1 * var(--space-4));
+}
+
+// As wide as the publish card's 350px buttons and its padding.
+.publishPopover {
+  width: min(calc(350px + 2 * var(--space-4)), calc(100vw - var(--space-6)));
+
+  .card {
+    border: none;
+  }
+}
+
+.publishSheet {
+  margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) 0;
+
+  .card {
+    border: none;
+  }
+}
+
+.allComments {
+  width: min(460px, calc(100vw - var(--space-6)));
+}
+
+.activityList .threadAnchor {
+  margin-right: -4px;
+  font-size: inherit;
+  font-weight: 600;
+  color: var(--gray-12);
+}
+
+.historyVerb {
+  color: var(--gray-11);
+}
+
+.historyCaret {
+  flex: none;
+  display: inline-flex;
+  width: 1em;
+  color: var(--gray-10);
+}
+
+.historyDetails {
+  padding: 0 var(--space-4) var(--space-2) calc(var(--space-4) + 34px);
+}
+
+.allCommentsScroll {
+  max-height: min(
+    420px,
+    calc(var(--radix-popover-content-available-height) - 56px)
+  );
+}
+
+.allCommentsList {
+  padding: var(--space-1) 0;
+}
+
+.rail {
+  position: relative;
+  flex: 1;
+  width: var(--review-rail-w);
+}
+
+.railItem {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  transition:
+    transform 0.38s $ease,
+    opacity 0.3s ease;
+  will-change: transform;
+}
+
+.railItemFresh {
+  transition: none;
+}
+
+.railItemUnplaced {
+  visibility: hidden;
+}
+
+.railItemNew {
+  animation: railIn 0.3s $ease;
+}
+
+.thread {
+  background: var(--color-panel-solid);
+  border: 1px solid var(--gray-a5);
+  border-radius: var(--radius-4);
+  box-shadow: var(--shadow-3);
+  transition:
+    border-color 0.25s ease,
+    box-shadow 0.25s ease,
+    transform 0.2s $ease;
+}
+
+// Hover is the slot's, which holds still, so the card can't slip from under the pointer.
+.railItem:hover .thread,
+.railItem .thread:has([aria-haspopup][data-state="open"]),
+.railItem .threadActive {
+  transform: translateX(-4px);
+}
+
+.threadOpen {
+  box-shadow: var(--shadow-4);
+
+  .threadAnchor {
+    max-width: none;
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+}
+
+:where(.railItem:hover) .thread {
+  border-color: var(--violet-6);
+}
+
+.threadActive {
+  border-color: var(--violet-9);
+}
+
+.threadChanges:not(.threadLayered),
+.threadChanges.threadLayered .threadBody [data-thread] > :first-child {
+  border-color: var(--red-8);
+}
+
+.threadChanges.threadActive:not(.threadLayered),
+.threadChanges.threadActive.threadLayered
+  .threadBody
+  [data-thread]
+  > :first-child {
+  border-color: var(--red-10);
+}
+
+.threadApproved:not(.threadLayered),
+.threadApproved.threadLayered .threadBody [data-thread] > :first-child {
+  border-color: var(--green-8);
+}
+
+.threadApproved.threadActive:not(.threadLayered),
+.threadApproved.threadActive.threadLayered
+  .threadBody
+  [data-thread]
+  > :first-child {
+  border-color: var(--green-10);
+}
+
+.threadLayered {
+  // Room for the card to cover the thread's own border.
+  .reveal > div {
+    margin: -1px;
+    padding: 1px;
+  }
+
+  .threadBody [data-thread] > :first-child {
+    position: relative;
+    margin: 0 calc(-1 * var(--space-3) - 1px);
+    padding: var(--space-2) var(--space-3) var(--space-3);
+    border-width: 1px;
+    border-style: solid;
+    border-radius: var(--radius-4);
+    background: var(--color-panel-solid);
+    transition: border-color 0.25s ease;
+
+    &:has([data-reactions]) {
+      padding-bottom: var(--space-2);
+    }
+  }
+
+  &.threadHeadless .threadBody [data-thread] > :first-child {
+    margin-top: calc(-1 * var(--space-2) - 1px);
+  }
+}
+
+.threadHead {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 7px var(--space-3);
+  font-size: var(--font-size-1);
+  cursor: pointer;
+  border-radius: var(--radius-4);
+
+  &:hover {
+    background: var(--gray-a2);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--violet-8);
+  }
+}
+
+.threadHeadOpen {
+  cursor: default;
+
+  &:hover {
+    background: none;
+  }
+}
+
+.threadAnchor {
+  font-size: var(--font-size-1);
+  font-weight: 500;
+  color: var(--gray-11);
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.threadSnippet {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--gray-12);
+  transition: opacity 0.2s ease;
+}
+
+.threadSep {
+  margin-right: 6px;
+  color: var(--gray-9);
+}
+
+.threadUnsaid {
+  color: var(--gray-11);
+}
+
+.threadAge {
+  min-width: 3ch;
+  text-align: right;
+}
+
+.threadCount {
+  flex: none;
+  display: inline-flex;
+  color: var(--violet-11);
+}
+
+.verdictState {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-weight: 500;
+}
+
+.verdictIcon {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+}
+
+.verdictChanges {
+  color: var(--red-11);
+
+  .verdictIcon {
+    background: var(--red-9);
+    color: var(--red-contrast);
+  }
+}
+
+.verdictApproved {
+  color: var(--green-11);
+
+  .verdictIcon {
+    background: var(--green-9);
+    color: var(--green-contrast);
+  }
+}
+
+.verdictDone {
+  color: var(--gray-11);
+
+  .verdictIcon {
+    background: var(--gray-9);
+    color: var(--gray-contrast);
+  }
+}
+
+.verdictResolve {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  padding: 3px;
+  margin: -3px;
+  border-radius: 9999px;
+
+  &:hover {
+    background: var(--gray-a3);
+  }
+
+  &:focus-visible {
+    background: var(--gray-a3);
+    outline: 2px solid var(--violet-8);
+    outline-offset: 1px;
+  }
+}
+
+.verdictResolveLabel {
+  display: none;
+  color: var(--gray-11);
+  white-space: nowrap;
+  font-size: var(--font-size-1);
+}
+
+.thread:hover,
+.thread:focus-within,
+.thread:has([aria-haspopup][data-state="open"]) {
+  .verdictResolve {
+    padding-left: var(--space-2);
+  }
+
+  .verdictResolveLabel {
+    display: inline;
+  }
+}
+
+@media (hover: none) {
+  .verdictResolve {
+    padding-left: var(--space-2);
+  }
+
+  .verdictResolveLabel {
+    display: inline;
+  }
+}
+
+.verdictResolveNow {
+  display: inline-flex;
+}
+
+.verdictResolveThen {
+  display: none;
+  width: 18px;
+  height: 18px;
+  align-items: center;
+  justify-content: center;
+  color: var(--gray-11);
+}
+
+.verdictResolve:hover,
+.verdictResolve:focus-visible {
+  .verdictResolveNow {
+    display: none;
+  }
+
+  .verdictResolveThen {
+    display: inline-flex;
+  }
+}
+
+// Height animates from nothing to the thread's own, both ways.
+.reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.32s $ease;
+
+  > div {
+    overflow: hidden;
+    min-height: 0;
+  }
+}
+
+.revealOpen {
+  grid-template-rows: 1fr;
+}
+
+.threadBody {
+  padding: 0 var(--space-3) var(--space-2);
+}
+
+.threadHeadless .threadBody {
+  padding-top: var(--space-2);
+}
+
+.newThread {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--gray-a4);
+}
+
+.draft {
+  padding: var(--space-3);
+  scroll-margin-top: calc(
+    var(--review-sticky-top, 0px) + var(--review-ribbon-h, 0px) + var(--space-3)
+  );
+  scroll-margin-bottom: var(--space-5);
+}
+
+.draftLabel {
+  font-size: var(--font-size-1);
+  font-weight: 500;
+  color: var(--gray-11);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes pop {
+  0% {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.15);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes railIn {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .railItem,
+  .thread,
+  .reveal,
+  .outlineItem,
+  .pageActions {
+    transition: none;
+  }
+
+  .glyphChanges,
+  .railItemNew,
+  .pagerLabelChange {
+    animation: none;
+  }
+}
+
+.phone {
+  --review-phone-x: 20px;
+  grid-template-columns: minmax(0, 1fr);
+
+  .content {
+    --review-dock-room: var(--space-5);
+    padding-bottom: 72px;
+  }
+
+  .ribbon {
+    padding-left: var(--review-phone-x);
+  }
+
+  .heading::before {
+    right: calc(-1 * var(--review-phone-x));
+    border-right: 0;
+    border-bottom-right-radius: 0;
+  }
+
+  .headingNotice::before {
+    right: calc(-1 * var(--review-phone-x));
+    border-right: 0;
+  }
+
+  .heading,
+  .headingNotice {
+    padding-right: 0;
+  }
+
+  // The layout already bleeds into the right margin.
+  .main {
+    margin-left: calc(-1 * var(--page-padding));
+    padding: var(--review-main-top) var(--review-phone-x) 0;
+  }
+}
+
+.mainRibbon {
+  --review-rail-w: 28px;
+  grid-template-columns: minmax(0, 1fr);
+
+  > * {
+    grid-area: 1 / 1;
+  }
+
+  > .railColumn {
+    justify-self: end;
+    margin-right: calc(1px + var(--space-1));
+    pointer-events: none;
+    z-index: 1;
+  }
+}
+
+.generalBubble {
+  display: flex;
+  margin-right: calc(-1 * var(--space-1));
+
+  > button {
+    margin-right: 0;
+  }
+}
+
+.railMarker {
+  display: flex;
+  justify-content: center;
+  pointer-events: auto;
+
+  > button {
+    margin-right: 0;
+  }
+}
+
+.outlineLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.changes {
+  display: flex;
+  flex-direction: column;
+}
+
+.summary {
+  position: relative;
+  margin-top: var(--space-4);
+  padding-bottom: var(--review-dock-room);
+}
+
+.phone .content:not(.noDock) [data-review-dim="1"] {
+  cursor: pointer;
+}
+
+.phone
+  .content:not(.noDock)
+  [data-review-dim]:has(> [data-review-dock-slot])::after {
+  content: "";
+  position: absolute;
+  left: calc(-1 * var(--review-phone-x));
+  top: calc(var(--review-page-top, 0px) - var(--space-3));
+  bottom: calc(-1 * var(--space-3));
+  width: 18px;
+  background: linear-gradient(
+    to right,
+    var(--violet-9) 3px,
+    color-mix(in srgb, var(--violet-9) 15%, transparent) 3px,
+    transparent
+  );
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  pointer-events: none;
+}
+
+.phone
+  .content:not(.noDock)
+  [data-review-dim="0"]:has(> [data-review-dock-slot])::after {
+  opacity: 0.75;
+}
+
+.pagerMenu {
+  all: unset;
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 6px var(--space-2);
+  border-radius: var(--radius-2);
+  font-size: var(--font-size-2);
+  color: var(--gray-11);
+  white-space: nowrap;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+
+  &:focus-visible {
+    outline: 2px solid var(--violet-8);
+  }
+
+  b {
+    color: var(--gray-12);
+    font-weight: 600;
+  }
+
+  &:hover {
+    background: var(--gray-a3);
+  }
+}
+
+// Where the global styles give the revision picker its own row, the bar lines up with it.
+@media (max-width: 767px) {
+  .ribbon,
+  .phone .ribbon {
+    margin-right: 0;
+    padding-left: var(--page-padding);
+    padding-right: var(--page-padding);
+  }
+
+  .allCommentsTrigger {
+    margin-right: 2px;
+  }
+}
+
+.approveButton {
+  min-width: 140px;
+}
+
+.chosenVerdict {
+  gap: 6px;
+  padding-inline: 10px var(--space-2);
+}
+
+.chosenMarked {
+  position: relative;
+  margin-right: 6px;
+}
+
+@container ribbon (max-width: 290px) {
+  .chosenVerdict > svg {
+    display: none;
+  }
+}
+
+.chosenMark {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--violet-9);
+  color: var(--violet-contrast);
+  box-shadow: 0 0 0 2px var(--color-panel-solid);
+  font-size: 10px;
+  pointer-events: none;
+}
+
+.reviewStatus {
+  flex: 1 1 15rem;
+}
+
+.decisions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-left: auto;
+
+  > * {
+    flex: 1 0 auto;
+    white-space: nowrap;
+  }
+}

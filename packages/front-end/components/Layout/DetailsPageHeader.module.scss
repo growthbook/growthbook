@@ -1,0 +1,17 @@
+.dotAnchor {
+  position: relative;
+  display: inline-block;
+  width: 0;
+  height: 1em;
+  vertical-align: top;
+}
+
+.reviewDot {
+  position: absolute;
+  top: -3px;
+  left: 2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: var(--red-9);
+}

@@ -2,7 +2,10 @@ import mongoose from "mongoose";
 import type { Response } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
 import type { FeatureRule } from "shared/types/feature";
-import { putFeatureRule } from "back-end/src/controllers/features";
+import {
+  postFeatureRule,
+  putFeatureRule,
+} from "back-end/src/controllers/features";
 import { setupApp } from "../api/api.setup";
 
 const ORG_ID = "org_rule_baseline_guard";
@@ -539,5 +542,52 @@ describe("putFeatureRule baseline guard", () => {
     expect(captured.body).toMatchObject({ status: 200, version: 2 });
     const draft = await storedRevision(2);
     expect(draft?.rules?.[0]?.value).toBe("false");
+  });
+
+  it("accepts an environment the draft's targeting projects bring in", async () => {
+    const scopedOrg = {
+      ...org,
+      settings: {
+        environments: [
+          { id: "production", description: "" },
+          { id: "staging", description: "", projects: ["prj_b"] },
+        ],
+      },
+    } as unknown as OrganizationInterface;
+    await seed({
+      liveRules: [],
+      liveVersion: 1,
+      drafts: [{ version: 2, rules: [] }],
+    });
+    await mongoose.connection.collection("features").updateOne(
+      { organization: ORG_ID, id: FEATURE_ID },
+      {
+        $set: {
+          project: "prj_a",
+          environmentSettings: {
+            production: { enabled: true, rules: [] },
+            staging: { enabled: true, rules: [] },
+          },
+        },
+      },
+    );
+    await mongoose.connection
+      .collection("featurerevisions")
+      .updateOne(
+        { organization: ORG_ID, featureId: FEATURE_ID, version: 2 },
+        { $set: { metadata: { targetingProjects: ["prj_b"] } } },
+      );
+    const { res, captured } = resSpy();
+    await postFeatureRule(
+      {
+        ...reqFor(2, {
+          environments: ["production", "staging"],
+          rule: { ...baseRule, id: "", allEnvironments: false },
+        }),
+        organization: scopedOrg,
+      } as unknown as Parameters<typeof postFeatureRule>[0],
+      res,
+    );
+    expect(captured.body).toMatchObject({ status: 200, version: 2 });
   });
 });

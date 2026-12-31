@@ -309,12 +309,14 @@ export function PanelSection({
   title,
   badge = null,
   action = null,
+  dense = false,
   children,
 }: {
   title: string;
   // Beside the title, in its own case.
   badge?: ReactNode;
   action?: ReactNode;
+  dense?: boolean;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(true);
@@ -339,7 +341,7 @@ export function PanelSection({
         </Flex>
       </CollapseTrigger>
       <Collapse open={open}>
-        <Flex pt="4" direction="column" gap="3">
+        <Flex pt={dense ? "2" : "4"} direction="column" gap={dense ? "2" : "3"}>
           {children}
         </Flex>
       </Collapse>

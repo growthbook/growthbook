@@ -7,6 +7,7 @@ import { ACTIVE_DRAFT_STATUSES } from "shared/validators";
 import { ApiReqContext } from "back-end/types/api";
 import { BadRequestError } from "back-end/src/util/errors";
 import { getRevisionWebhookAdapter } from "back-end/src/events/revisionWebhookAdapters";
+import { standingDecision } from "back-end/src/events/reviewSnapshots";
 import { getAdapter } from "back-end/src/revisions";
 import {
   assertCanPublishRevision,
@@ -110,6 +111,7 @@ export async function undoRevisionReview({
   );
   await getRevisionWebhookAdapter(type)?.dispatch(context, updated, {
     type: "reviewRetracted",
+    previousDecision: standingDecision(revision, context.actorId),
   });
 
   if (updated.status === "approved" && updated.autoPublishOnApproval) {

@@ -4,6 +4,10 @@ import { Revision } from "shared/enterprise";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
+import { mergedNewestFirst } from "@/components/ReviewRequests/utils";
+
+// The synthetic first revision the pages show before anything is published.
+export const INITIAL_REVISION_ID = "__initial__";
 
 type RevisableEntity = {
   id: string;
@@ -57,17 +61,10 @@ export function useEntityRevision<T extends RevisableEntity>({
   // Live is the most recently merged revision, not the highest-numbered:
   // drafts can merge out of order.
   const liveVersion = useMemo<number | null>(() => {
-    let latest: { version: number; dateUpdated: number } | null = null;
-    for (const r of data?.revisions ?? []) {
-      if (r.status !== "merged") continue;
-      const version = r.version ?? null;
-      if (version === null) continue;
-      const t = new Date(r.dateUpdated).getTime();
-      if (latest === null || t > latest.dateUpdated) {
-        latest = { version, dateUpdated: t };
-      }
-    }
-    if (latest !== null) return latest.version;
+    const latest = mergedNewestFirst(data?.revisions ?? []).find(
+      (r) => (r.version ?? null) !== null,
+    )?.version;
+    if (latest !== undefined) return latest;
     // No real merged revisions yet: the synthetic "Revision 1" stands in as live.
     if (entity && (data?.revisions?.length ?? 0) === 0) return 1;
     return null;
@@ -243,7 +240,7 @@ export function useEntityRevision<T extends RevisableEntity>({
   const syntheticInitialRevision = useMemo((): Revision | null => {
     if (!entity || !data || data.revisions.length > 0) return null;
     return {
-      id: "__initial__",
+      id: INITIAL_REVISION_ID,
       authorId: "",
       version: 1,
       title: "Revision 1",

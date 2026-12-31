@@ -1,7 +1,7 @@
-import { Revision } from "shared/enterprise";
+import { isReaction, Revision } from "shared/enterprise";
 import {
   ResourceEvents,
-  NotificationEventPayloadSchemaType,
+  EventPayloadSchemaType,
 } from "shared/types/events/base-types";
 import { revisionEventRouting } from "back-end/src/services/revisionEventRouting";
 import {
@@ -13,6 +13,7 @@ import { ApiReqContext } from "back-end/types/api";
 import { createEvent, CreateEventData } from "back-end/src/models/EventModel";
 import { findSDKConnectionById } from "back-end/src/models/SdkConnectionModel";
 import { toApiSdkConnectionRevision } from "back-end/src/api/sdk-connections/revisionShared";
+import { latestReviewComment } from "back-end/src/events/reviewSnapshots";
 import type { RevisionLifecycleAction } from "back-end/src/events/revisionWebhookAdapters";
 import { bulkPublishFields } from "back-end/src/events/bulkPublishCorrelation";
 import { logger } from "back-end/src/util/logger";
@@ -106,7 +107,7 @@ export async function dispatchSdkConnectionRevisionEvent(
 
     const emit = async <T extends SdkConnectionRevisionEvent>(
       event: T,
-      object: NotificationEventPayloadSchemaType<"sdkConnection", T>,
+      object: EventPayloadSchemaType<"sdkConnection", T>,
     ): Promise<void> => {
       await createEvent<"sdkConnection", T>({
         context,
@@ -154,7 +155,8 @@ export async function dispatchSdkConnectionRevisionEvent(
             reviewComment: action.comment ?? null,
           });
         } else {
-          if (!action.comment) break;
+          const written = latestReviewComment(revision, action.comment);
+          if (!action.comment || isReaction(written?.anchor)) break;
           await emit("revision.commented", {
             ...payload,
             reviewer,
@@ -195,6 +197,11 @@ export async function dispatchSdkConnectionRevisionEvent(
         break;
       case "publishScheduleChanged":
         await emit("revision.publishScheduleChanged", payload);
+        break;
+      // SDK Connections have no review notification events yet.
+      case "reviewersChanged":
+      case "commentEdited":
+      case "commentDeleted":
         break;
       case "reverted": {
         const source = revision.revertedFrom

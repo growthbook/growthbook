@@ -19,7 +19,6 @@ export default function SDKConnectionDetailsPanel({
   revision,
   allRevisions,
   isLive,
-  requiresApproval,
   canEditRevision,
   onRenameRevision,
   onDescribeRevision,
@@ -35,7 +34,6 @@ export default function SDKConnectionDetailsPanel({
   revision: Revision | null;
   allRevisions: Revision[];
   isLive: boolean;
-  requiresApproval: boolean;
   canEditRevision: boolean;
   onRenameRevision: (title: string) => Promise<void>;
   onDescribeRevision: (description: string) => Promise<void>;
@@ -111,7 +109,6 @@ export default function SDKConnectionDetailsPanel({
             revision={revision}
             allRevisions={allRevisions}
             isLive={isLive}
-            requiresApproval={requiresApproval}
             canEdit={canEditRevision}
             onRename={onRenameRevision}
             onDescribe={onDescribeRevision}

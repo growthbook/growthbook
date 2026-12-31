@@ -6,7 +6,6 @@ import {
 import React, {
   CSSProperties,
   ReactNode,
-  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -20,7 +19,6 @@ import InlineCode, {
 } from "@/components/SyntaxHighlighting/InlineCode";
 import VirtualizedCode, {
   isLongCode,
-  RenderInFullContext,
 } from "@/components/SyntaxHighlighting/VirtualizedCode";
 import { useConstantLinkify } from "@/components/Constants/useConstantLinkify";
 import styles from "@/components/Archetype/ArchetypeResults.module.scss";
@@ -60,6 +58,16 @@ function getSparseMerge(
       ...getRestatedKeys(defaultObj, patch),
     ],
   };
+}
+
+function parseJsonArray(value: string): unknown[] | null {
+  if (!value.trimStart().startsWith("[")) return null;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
 }
 
 // A value as one of several in a list, kept short.
@@ -110,6 +118,8 @@ export const LISTED_VALUE_STYLE: CSSProperties = {
   maxWidth: "100%",
 };
 
+const FOCUS_CONTEXT = 2;
+
 export default function ValueDisplay({
   value,
   type,
@@ -132,6 +142,7 @@ export default function ValueDisplay({
   size = "md",
   extraActions,
   multiline = false,
+  focusChanges = false,
   maxLines,
 }: {
   value: string;
@@ -169,6 +180,7 @@ export default function ValueDisplay({
   extraActions?: ReactNode;
   // Every object and array on its own lines, however short.
   multiline?: boolean;
+  focusChanges?: boolean;
   // Cut off with an ellipsis after this many lines, instead of scrolling.
   maxLines?: number;
 }) {
@@ -188,13 +200,12 @@ export default function ValueDisplay({
   );
   // Beside other values (an experiment's variations), what differs between
   // them is tinted instead.
-  const shown = useMemo(
-    () =>
-      type === "json"
-        ? (sparseMerge?.merged ?? parsePlainJSONObject(value))
-        : null,
-    [type, sparseMerge, value],
-  );
+  const shown = useMemo(() => {
+    if (type !== "json") return null;
+    if (sparseMerge) return sparseMerge.merged;
+    const list = parseJsonArray(value);
+    return list ?? parsePlainJSONObject(value);
+  }, [type, sparseMerge, value]);
   const differingPaths = useValueDiff(isFullscreen ? null : shown);
   // Marked or tinted keys each keep their own lines.
   const keysOnOwnLines = !!sparseMerge || !!differingPaths?.length;
@@ -215,11 +226,7 @@ export default function ValueDisplay({
 
   // Long values highlight only the visible lines, inside a box that scrolls
   // even when the caller set no height limit
-  const renderInFull = useContext(RenderInFullContext);
-  const virtualize = useMemo(
-    () => !renderInFull && isLongCode(formatted),
-    [renderInFull, formatted],
-  );
+  const virtualize = useMemo(() => isLongCode(formatted), [formatted]);
   const boxStyle =
     virtualize &&
     fullStyle.maxHeight === undefined &&
@@ -254,7 +261,48 @@ export default function ValueDisplay({
     let raf = 0;
     let attempts = 0;
     const tryScroll = () => {
+      const rendered = el.querySelector("code")?.children;
+      if (
+        focusChanges &&
+        el.scrollHeight > 0 &&
+        rendered?.length === totalLines
+      ) {
+        const sorted = [...highlightLines].sort((a, b) => a - b);
+        const from = Math.max(1, sorted[0] - FOCUS_CONTEXT);
+        const to = Math.min(
+          totalLines,
+          sorted[sorted.length - 1] + FOCUS_CONTEXT,
+        );
+        const origin = el.getBoundingClientRect().top - el.scrollTop;
+        const row = (n: number) => rendered[n - 1].getBoundingClientRect();
+        const start = from === 1 ? 0 : row(from).top - origin;
+        const end =
+          to === totalLines ? el.scrollHeight : row(to).bottom - origin;
+        const root = el.closest(".rt-ScrollAreaRoot");
+        const cap = root ? parseFloat(getComputedStyle(root).maxHeight) : NaN;
+        el.style.maxHeight = `${Math.ceil(
+          Number.isNaN(cap) ? end - start : Math.min(end - start, cap),
+        )}px`;
+        el.scrollTop = start;
+        return;
+      }
       if (el.clientHeight > 0 && el.scrollHeight > el.clientHeight + 1) {
+        // A wrapped line is taller than the rest.
+        const rows = el.querySelector("code")?.children;
+        const line = rows?.[firstHighlighted - 1];
+        if (line instanceof HTMLElement && rows?.length === totalLines) {
+          const top =
+            line.getBoundingClientRect().top -
+            el.getBoundingClientRect().top +
+            el.scrollTop;
+          if (top + line.offsetHeight <= el.clientHeight) return;
+          const above = rows[firstHighlighted - 2];
+          el.scrollTop = Math.max(
+            0,
+            top - (above instanceof HTMLElement ? above.offsetHeight : 0),
+          );
+          return;
+        }
         const rowHeight = el.scrollHeight / totalLines;
         if (firstHighlighted * rowHeight <= el.clientHeight) return;
         const targetLine = Math.max(0, firstHighlighted - 2); // 0-based, minus a line of padding
@@ -265,7 +313,7 @@ export default function ValueDisplay({
     };
     raf = requestAnimationFrame(tryScroll);
     return () => cancelAnimationFrame(raf);
-  }, [highlightLines, formatted]);
+  }, [highlightLines, formatted, focusChanges]);
 
   const showFullscreenButton = _showFullscreenButton && type === "json";
 
@@ -362,7 +410,14 @@ export default function ValueDisplay({
           edgeCue="fade"
           className={fullClassName}
           style={{
-            maxHeight: boxStyle.maxHeight,
+            maxHeight:
+              boxStyle.maxHeight === undefined
+                ? undefined
+                : `var(--value-max-height, ${
+                    typeof boxStyle.maxHeight === "number"
+                      ? `${boxStyle.maxHeight}px`
+                      : boxStyle.maxHeight
+                  })`,
             minHeight: boxStyle.minHeight,
             height: boxStyle.height,
             maxWidth: boxStyle.maxWidth,

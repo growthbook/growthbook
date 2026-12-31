@@ -64,6 +64,8 @@ describe("webhook test events", () => {
     );
     expect(EventNotifier).toHaveBeenCalledWith(
       eventModelCreate.mock.calls[0][0].id,
+      undefined,
+      true,
     );
     expect(mockNotifier.perform).toHaveBeenCalled();
   });

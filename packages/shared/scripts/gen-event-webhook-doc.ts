@@ -2,19 +2,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { format, resolveConfig } from "prettier";
 import { z } from "zod";
-import {
-  notificationEventMetadata,
-  publicNotificationEventNames,
-} from "../src/notifications";
+import { eventMetadata, publicEventNames } from "../src/events/metadata";
 import type {
-  NotificationEventName,
-  NotificationEventResource,
+  EventName,
+  EventResource,
   ResourceEvents,
 } from "../types/events/base-types";
 import {
-  notificationEvents,
-  notificationEventPayload,
-  notificationEventResources,
+  eventRegistry,
+  eventPayload,
+  eventResources,
 } from "../src/validators/events";
 
 const basePath = path.resolve(path.dirname(process.argv[1]), "../../../docs");
@@ -27,25 +24,25 @@ const typeScriptSchema = async <T extends z.ZodTypeAny>(schema: T) => {
   return result;
 };
 
-function documentedResourceEvents<Resource extends NotificationEventResource>(
+function documentedResourceEvents<Resource extends EventResource>(
   resource: Resource,
 ) {
   const events = Object.keys(
-    notificationEvents[resource],
+    eventRegistry[resource],
   ) as ResourceEvents<Resource>[];
   return events.map((event) => {
-    const name = `${resource}.${event}` as NotificationEventName;
+    const name = `${resource}.${event}` as EventName;
     return {
       name,
-      description: notificationEventMetadata[name].description,
-      payload: notificationEventPayload(resource, event),
+      description: eventMetadata[name].description,
+      payload: eventPayload(resource, event),
     };
   });
 }
 
-const events = notificationEventResources
+const events = eventResources
   .flatMap(documentedResourceEvents)
-  .filter(({ name }) => publicNotificationEventNames.includes(name));
+  .filter(({ name }) => publicEventNames.includes(name));
 type DocumentedEvent = (typeof events)[number];
 
 const eventAnchor = (name: string) => name.replace(/\./g, "-").toLowerCase();

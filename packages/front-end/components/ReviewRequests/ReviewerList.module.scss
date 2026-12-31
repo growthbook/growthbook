@@ -1,0 +1,88 @@
+@import "../../styles/hover-highlight";
+
+.row {
+  @include hover-highlight;
+  position: relative;
+  padding-right: 4px;
+}
+
+.pickerScroll {
+  height: auto;
+  max-height: min(
+    480px,
+    calc(
+      var(--radix-popover-content-available-height) -
+        64px - var(--status-height, 0px)
+    )
+  );
+}
+
+.teamRow {
+  @include click-row;
+  cursor: pointer;
+
+  .teamToggle {
+    @include click-row-target;
+  }
+}
+
+.teamToggle {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+  cursor: pointer;
+
+  svg {
+    flex: none;
+    color: var(--gray-11);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-8);
+    outline-offset: 2px;
+    border-radius: var(--radius-1);
+  }
+}
+
+.inviteRow {
+  all: unset;
+  @include hover-highlight;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 28px;
+  color: var(--violet-11);
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-8);
+    outline-offset: 2px;
+  }
+}
+
+.inviteIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px dashed var(--violet-a7);
+}
+
+.sheetScroll {
+  height: auto;
+  max-height: calc(
+    var(--sheet-viewport-height, 100dvh) * 0.85 -
+      140px - var(--status-height, 0px)
+  );
+}
+
+.belowStatus {
+  --status-height: 72px;
+}

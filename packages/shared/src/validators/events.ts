@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { UnionToTuple } from "shared/util";
 import {
-  NotificationEventName,
-  NotificationEventResource,
+  EventName,
+  EventResource,
   ResourceEvents,
   WebhookEntry,
 } from "shared/types/events/base-types";
@@ -73,6 +73,9 @@ import {
   featureRevisionPublishedPayload,
   featureRevisionRevertedPayload,
   featureRevisionPublishFailedPayload,
+  featureRevisionReviewersChangedPayload,
+  featureRevisionCommentEditedPayload,
+  featureRevisionCommentDeletedPayload,
 } from "./feature-revision-notifications";
 
 import { experimentWarningNotificationPayload } from "./experiment-warnings";
@@ -107,6 +110,9 @@ import {
   savedGroupRevisionReviewRetractedPayload,
   savedGroupRevisionPublishScheduleChangedPayload,
   savedGroupRevisionPublishFailedPayload,
+  savedGroupRevisionReviewersChangedPayload,
+  savedGroupRevisionCommentEditedPayload,
+  savedGroupRevisionCommentDeletedPayload,
 } from "./saved-group-revision-notifications";
 import { apiConstantValidator } from "./constant";
 import {
@@ -125,6 +131,9 @@ import {
   constantRevisionReviewRetractedPayload,
   constantRevisionPublishScheduleChangedPayload,
   constantRevisionPublishFailedPayload,
+  constantRevisionReviewersChangedPayload,
+  constantRevisionCommentEditedPayload,
+  constantRevisionCommentDeletedPayload,
 } from "./constant-revision-notifications";
 import { apiConfigValidator } from "./config";
 import {
@@ -143,6 +152,9 @@ import {
   configRevisionReviewRetractedPayload,
   configRevisionPublishScheduleChangedPayload,
   configRevisionPublishFailedPayload,
+  configRevisionReviewersChangedPayload,
+  configRevisionCommentEditedPayload,
+  configRevisionCommentDeletedPayload,
 } from "./config-revision-notifications";
 
 // Re-export for consumers of shared/validators
@@ -261,8 +273,8 @@ const eventEnvelopeExtras = {
 export const eventData = <T extends z.ZodTypeAny>(data: T) =>
   z
     .object({
-      event: z.enum(zodNotificationEventNamesEnum),
-      object: z.enum(zodNotificationEventResources),
+      event: z.enum(zodEventNamesEnum),
+      object: z.enum(zodEventResources),
       data,
       api_version: z.string().regex(/[\d]+-[\d]+-[\d]+/),
       created: z.number(),
@@ -288,7 +300,7 @@ const apiKeyExpirationEventSchema = z
   })
   .strict();
 
-export const notificationEvents = {
+export const eventRegistry = {
   feature: {
     created: {
       schema: featureWebhookPayload,
@@ -401,6 +413,15 @@ export const notificationEvents = {
     },
     "revision.publishFailed": {
       schema: featureRevisionPublishFailedPayload,
+    },
+    "revision.reviewersChanged": {
+      schema: featureRevisionReviewersChangedPayload,
+    },
+    "revision.commentEdited": {
+      schema: featureRevisionCommentEditedPayload,
+    },
+    "revision.commentDeleted": {
+      schema: featureRevisionCommentDeletedPayload,
     },
   },
   experiment: {
@@ -577,6 +598,15 @@ export const notificationEvents = {
     "revision.publishFailed": {
       schema: savedGroupRevisionPublishFailedPayload,
     },
+    "revision.reviewersChanged": {
+      schema: savedGroupRevisionReviewersChangedPayload,
+    },
+    "revision.commentEdited": {
+      schema: savedGroupRevisionCommentEditedPayload,
+    },
+    "revision.commentDeleted": {
+      schema: savedGroupRevisionCommentDeletedPayload,
+    },
   },
   constant: {
     created: {
@@ -633,6 +663,15 @@ export const notificationEvents = {
     },
     "revision.publishFailed": {
       schema: constantRevisionPublishFailedPayload,
+    },
+    "revision.reviewersChanged": {
+      schema: constantRevisionReviewersChangedPayload,
+    },
+    "revision.commentEdited": {
+      schema: constantRevisionCommentEditedPayload,
+    },
+    "revision.commentDeleted": {
+      schema: constantRevisionCommentDeletedPayload,
     },
   },
   config: {
@@ -691,6 +730,15 @@ export const notificationEvents = {
     "revision.publishFailed": {
       schema: configRevisionPublishFailedPayload,
     },
+    "revision.reviewersChanged": {
+      schema: configRevisionReviewersChangedPayload,
+    },
+    "revision.commentEdited": {
+      schema: configRevisionCommentEditedPayload,
+    },
+    "revision.commentDeleted": {
+      schema: configRevisionCommentDeletedPayload,
+    },
   },
   user: {
     login: {
@@ -719,45 +767,39 @@ export const notificationEvents = {
 /**
  * Supported resources for event notifications
  */
-export const notificationEventResources = Object.keys(
-  notificationEvents,
-) as NotificationEventResource[];
+export const eventResources = Object.keys(eventRegistry) as EventResource[];
 
 // Only use this for zod validations!
-export const zodNotificationEventResources =
-  notificationEventResources as UnionToTuple<NotificationEventResource>;
+export const zodEventResources = eventResources as UnionToTuple<EventResource>;
 
-export const notificationEventNames = (
-  Object.keys(notificationEvents) as [NotificationEventResource]
-).reduce<NotificationEventName[]>(
+export const eventNames = (
+  Object.keys(eventRegistry) as [EventResource]
+).reduce<EventName[]>(
   (names, key) => [
     ...names,
-    ...Object.keys(notificationEvents[key]).map(
-      (name) => `${key}.${name}` as NotificationEventName,
+    ...Object.keys(eventRegistry[key]).map(
+      (name) => `${key}.${name}` as EventName,
     ),
   ],
-  [] as NotificationEventName[],
+  [] as EventName[],
 );
 
 // Only use this for zod validations! Asserted to a non-empty tuple of the union
-// element type rather than `UnionToTuple<NotificationEventName>` — that maps a
+// element type rather than `UnionToTuple<EventName>` — that maps a
 // union to an exact ordered tuple by recursing once per member, and the event
 // union has grown large enough to blow tsc's instantiation-depth limit (TS2589).
 // z.enum only needs `[string, ...string[]]`, and infers the same
-// `NotificationEventName` value type either way, so runtime behavior is identical.
-export const zodNotificationEventNamesEnum = notificationEventNames as [
-  NotificationEventName,
-  ...NotificationEventName[],
-];
+// `EventName` value type either way, so runtime behavior is identical.
+export const zodEventNamesEnum = eventNames as [EventName, ...EventName[]];
 
-export const notificationEventPayloadData = <
-  Resource extends NotificationEventResource,
+export const eventPayloadData = <
+  Resource extends EventResource,
   Event extends ResourceEvents<Resource>,
 >(
   resource: Resource,
   event: Event,
 ) => {
-  const data = notificationEvents[resource][event] as WebhookEntry;
+  const data = eventRegistry[resource][event] as WebhookEntry;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const schema = data.schema as z.ZodObject<any>;
 
@@ -782,8 +824,8 @@ export const notificationEventPayloadData = <
   return z.union([ret, data.extra]);
 };
 
-export const notificationEventPayload = <
-  Resource extends NotificationEventResource,
+export const eventPayload = <
+  Resource extends EventResource,
   Event extends ResourceEvents<Resource>,
 >(
   resource: Resource,
@@ -794,7 +836,7 @@ export const notificationEventPayload = <
     object: z.literal(resource),
     api_version: z.string(),
     created: z.number(),
-    data: notificationEventPayloadData(resource, event),
+    data: eventPayloadData(resource, event),
     user: eventUser,
     tags: z.array(z.string()),
     environments: z

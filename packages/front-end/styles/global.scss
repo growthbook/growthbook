@@ -943,6 +943,9 @@ html.app-shell-new .radix-themes[data-is-root-theme="true"] {
   .header-tabs-toggle-left {
     margin-left: calc(-1 * var(--space-2)) !important;
   }
+  .no-details-toggle .header-tabs-compare {
+    margin-right: -7px !important;
+  }
   // A hair wider than the row, so it never shares the tabs' line (they grow
   // from zero, so they'd get none), then shrunk to fit its own.
   .details-tabs .header-tabs-picker {

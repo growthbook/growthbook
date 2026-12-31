@@ -126,3 +126,15 @@
     justify-self: stretch;
   }
 }
+
+// The revision picker just above already shows the badge.
+@media (max-width: 767px) {
+  .badge {
+    display: none;
+  }
+
+  .row {
+    padding-inline: 0;
+    border-inline: none;
+  }
+}

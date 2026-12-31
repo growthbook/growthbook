@@ -10,11 +10,32 @@ const map = (
     userId: string;
     decision: string;
     stale?: boolean;
+    resolved?: boolean;
     dateCreated: Date;
   }[],
 ) => toHookReviewerVerdicts(reviews, enrich);
 
 describe("reviewer verdicts exposed to hooks", () => {
+  it("drops a change request its reviewer resolved", () => {
+    const out = map([
+      { userId: "u_a", decision: "approve", dateCreated: at("2026-01-01") },
+      {
+        userId: "u_a",
+        decision: "request-changes",
+        resolved: true,
+        dateCreated: at("2026-01-02"),
+      },
+      {
+        userId: "u_b",
+        decision: "request-changes",
+        dateCreated: at("2026-01-01"),
+      },
+    ]);
+    expect(out.map((r) => [r.userId, r.status])).toEqual([
+      ["u_b", "changes-requested"],
+    ]);
+  });
+
   it("collapses decision + stale into the feature status", () => {
     const out = map([
       { userId: "u_a", decision: "approve", dateCreated: at("2026-01-01") },

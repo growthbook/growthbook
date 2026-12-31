@@ -15,14 +15,16 @@ import {
   UnauthenticatedResponse,
 } from "shared/types/sso-connection";
 import { setUser as sentrySetUser } from "@sentry/nextjs";
-import { Box, Flex } from "@radix-ui/themes";
+import { Flex } from "@radix-ui/themes";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import ApiWarningModal from "@/components/ApiWarningModal";
 import { DocLink } from "@/components/DocLink";
+import BlockingModal from "@/components/Auth/BlockingModal";
 import Welcome from "@/components/Auth/Welcome";
 import { useSessionStorage } from "@/hooks/useSessionStorage";
 import type { InitialPlanOptions } from "@/components/Auth/SelectInitialPlan";
 import Callout from "@/ui/Callout";
+import Text from "@/ui/Text";
 import { getApiHost, getAppOrigin, isCloud, isSentryEnabled } from "./env";
 import { getGrowthBookTrackingHeaders } from "./utils";
 import { useProject, LOCALSTORAGE_PROJECT_KEY } from "./DefinitionsContext";
@@ -639,20 +641,9 @@ export const AuthProvider: React.FC<{
 
   if (initError) {
     return (
-      <ModalStandard
-        trackingEventModalType=""
-        open={true}
-        // No way out but retrying.
-        close={() => {}}
-        closeCta={null}
-        header={
-          <img
-            alt="GrowthBook"
-            src="/logo/growthbook-logo.png"
-            style={{ height: 40 }}
-          />
-        }
-        cta="Try Again"
+      <BlockingModal
+        title="Can’t Connect to GrowthBook"
+        cta="Try again"
         submit={async () => {
           try {
             await init();
@@ -664,35 +655,27 @@ export const AuthProvider: React.FC<{
         }}
       >
         <Flex direction="column" gap="4">
-          <Box>
-            <Box>
-              Error connecting to the GrowthBook API at{" "}
-              <code>{getApiHost()}</code>.
-            </Box>
-            <Box>Received the following error message:</Box>
-          </Box>
+          <Text as="p" mb="0">
+            Something went wrong while connecting to the API at{" "}
+            <code>{getApiHost()}</code>
+          </Text>
           <Callout status="error">{getDetailedError(initError)}</Callout>
         </Flex>
-      </ModalStandard>
+      </BlockingModal>
     );
   }
 
   if (sessionError) {
     return (
-      <ModalStandard
-        trackingEventModalType=""
-        open={true}
-        // No way out but signing back in.
-        close={() => {}}
-        closeCta={null}
-        header="You've Been Logged Out"
+      <BlockingModal
+        title="You’ve Been Logged Out"
         cta="OK"
         submit={async () => {
           await redirectWithTimeout(window.location.href);
         }}
       >
         Sign back in to keep using GrowthBook
-      </ModalStandard>
+      </BlockingModal>
     );
   }
 

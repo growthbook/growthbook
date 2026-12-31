@@ -1,7 +1,5 @@
 import {
-  buildFullJson,
   buildFullJsonObject,
-  buildMinimalJsonDiff,
   buildMinimalJsonDiffObject,
   type DiffCopyInput,
 } from "../../src/util/diffFormats";
@@ -30,7 +28,7 @@ const input: DiffCopyInput = {
   },
 };
 
-describe("buildMinimalJsonDiff", () => {
+describe("buildMinimalJsonDiffObject", () => {
   it("derives changes from the raw schema shapes, keyed by schema field", () => {
     const doc = buildMinimalJsonDiffObject(input);
     expect(doc.name).toBe("checkout-flow");
@@ -193,26 +191,20 @@ describe("buildMinimalJsonDiff", () => {
     });
   });
 
-  it("handles an empty change set as valid JSON", () => {
-    const doc = JSON.parse(
-      buildMinimalJsonDiff({ entityName: "checkout-flow", diffs: [] }),
-    );
+  it("handles an empty change set", () => {
+    const doc = buildMinimalJsonDiffObject({
+      entityName: "checkout-flow",
+      diffs: [],
+    });
     expect(doc).toEqual({
       name: "checkout-flow",
       type: "feature",
       changes: [],
     });
   });
-
-  it("stringifies the object form when called as buildMinimalJsonDiff", () => {
-    const str = buildMinimalJsonDiff(input);
-    expect(JSON.parse(str)).toEqual(buildMinimalJsonDiffObject(input));
-    // Pretty-printed (2-space indent).
-    expect(str).toContain("\n  ");
-  });
 });
 
-describe("buildFullJson", () => {
+describe("buildFullJsonObject", () => {
   it("emits the root entity's whole before/after plus supplemental entities", () => {
     const doc = buildFullJsonObject(input);
     expect(doc.name).toBe("checkout-flow");
@@ -242,10 +234,5 @@ describe("buildFullJson", () => {
     expect(supplemental.map((e) => [e.name, e.type])).toEqual([
       ["Spring rollout", "ramp-schedule"],
     ]);
-  });
-
-  it("stringifies the object form when called as buildFullJson", () => {
-    const str = buildFullJson(input);
-    expect(JSON.parse(str)).toEqual(buildFullJsonObject(input));
   });
 });

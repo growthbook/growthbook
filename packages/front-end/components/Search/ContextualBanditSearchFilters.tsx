@@ -1,7 +1,7 @@
 import React, { FC, useMemo } from "react";
-import { Flex } from "@radix-ui/themes";
 import { ApiContextualBanditInterface } from "shared/validators";
 import Tag from "@/components/Tags/Tag";
+import CollapsibleFilters from "@/components/Search/CollapsibleFilters";
 import {
   BaseSearchFiltersProps,
   FilterDropdown,
@@ -20,12 +20,16 @@ const ContextualBanditSearchFilters: FC<
   contextualBandits,
   setSearchValue,
 }) => {
-  const { dropdownFilterOpen, setDropdownFilterOpen, updateQuery } =
-    useSearchFiltersBase({
-      searchInputProps,
-      syntaxFilters,
-      setSearchValue,
-    });
+  const {
+    dropdownFilterOpen,
+    setDropdownFilterOpen,
+    updateQuery,
+    collapsible,
+  } = useSearchFiltersBase({
+    searchInputProps,
+    syntaxFilters,
+    setSearchValue,
+  });
   const { getOwnerDisplay } = useUser();
   const allMetrics = useCombinedMetrics({});
 
@@ -81,7 +85,7 @@ const ContextualBanditSearchFilters: FC<
   }, [contextualBandits, getOwnerDisplay]);
 
   return (
-    <Flex gapX="5" gapY="2" align="center" wrap="wrap">
+    <CollapsibleFilters {...collapsible}>
       <FilterDropdown
         filter="metric"
         heading="Metric"
@@ -117,7 +121,7 @@ const ContextualBanditSearchFilters: FC<
         })}
         updateQuery={updateQuery}
       />
-    </Flex>
+    </CollapsibleFilters>
   );
 };
 

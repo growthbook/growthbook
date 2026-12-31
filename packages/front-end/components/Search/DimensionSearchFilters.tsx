@@ -1,5 +1,5 @@
 import { FC } from "react";
-import { Flex } from "@radix-ui/themes";
+import CollapsibleFilters from "@/components/Search/CollapsibleFilters";
 import {
   BaseSearchFiltersProps,
   FilterDropdown,
@@ -9,11 +9,15 @@ import {
 const DimensionSearchFilters: FC<
   BaseSearchFiltersProps & { identifierTypes: string[] }
 > = ({ searchInputProps, syntaxFilters, setSearchValue, identifierTypes }) => {
-  const { dropdownFilterOpen, setDropdownFilterOpen, updateQuery } =
-    useSearchFiltersBase({ searchInputProps, syntaxFilters, setSearchValue });
+  const {
+    dropdownFilterOpen,
+    setDropdownFilterOpen,
+    updateQuery,
+    collapsible,
+  } = useSearchFiltersBase({ searchInputProps, syntaxFilters, setSearchValue });
 
   return (
-    <Flex gap="5" align="center" wrap="wrap">
+    <CollapsibleFilters {...collapsible}>
       <FilterDropdown
         filter="type"
         heading="Type"
@@ -35,7 +39,7 @@ const DimensionSearchFilters: FC<
         items={identifierTypes.map((t) => ({ name: t, id: t, searchValue: t }))}
         updateQuery={updateQuery}
       />
-    </Flex>
+    </CollapsibleFilters>
   );
 };
 

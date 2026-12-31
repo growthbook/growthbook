@@ -48,6 +48,12 @@
     margin-block: 0;
     padding-block: 0;
   }
+
+  &.fill {
+    margin: 0;
+    padding: 6px var(--space-4);
+    border-radius: 0;
+  }
 }
 
 .toggle {
