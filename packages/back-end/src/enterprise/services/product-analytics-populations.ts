@@ -213,6 +213,7 @@ export function buildExperimentExposureStepQueryInput(
     experiment,
     phaseIndex,
     phase,
+    period: { startDate, endDate },
     exposureQuery,
     variationKeys,
   }: Extract<ResolvedPopulationQueryStep, { type: "experimentExposure" }>,
@@ -227,8 +228,6 @@ export function buildExperimentExposureStepQueryInput(
   // As experiment results do, for experiments saved without a tracking key.
   const trackingKey = experiment.trackingKey || experiment.id;
   const customFields = experiment.customFields;
-  const startDate = phase.dateStarted;
-  const endDate = phase.dateEnded ?? null;
   // The experiment's Custom SQL filter, which its results apply to exposures.
   const queryFilter = experiment.queryFilter || null;
 

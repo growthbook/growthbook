@@ -19,6 +19,7 @@ import {
   findPopulationStepSourcesIn,
   getExperimentIds,
   getFactTableIds,
+  getPopulationExperimentIds,
   getPopulationFactTableIds,
   getPopulationProjectViolations,
   getPopulationRuleViolations,
@@ -68,6 +69,17 @@ const BaseClass = MakeModelClass({
   },
 });
 
+const populationUsesDependency: Record<
+  PopulationDependencyType,
+  (population: PopulationInterface, dependencyId: string) => boolean
+> = {
+  datasource: (population, id) => population.datasource === id,
+  factTable: (population, id) =>
+    getPopulationFactTableIds(population.steps).includes(id),
+  experiment: (population, id) =>
+    getPopulationExperimentIds(population.steps).includes(id),
+};
+
 export class PopulationModel extends BaseClass {
   // Every Population in the org, ignoring the caller's read permissions. Only
   // for authoritative dependency scans (blocking deletion of a fact table
@@ -80,9 +92,8 @@ export class PopulationModel extends BaseClass {
     return this._find({}, { bypassReadPermissionChecks: true });
   }
 
-  // Refuses a change to a Data Source's or fact table's Projects that would
-  // leave a Population unable to use it. `projects` is undefined when the save
-  // doesn't change them.
+  // Refuses a change to a dependency's Projects that would leave a Population
+  // unable to use it. `projects` is undefined when the save doesn't change them.
   public async assertDependencyProjectsChangeAllowed(
     type: PopulationDependencyType,
     dependency: { id: string; projects?: string[] },
@@ -93,11 +104,7 @@ export class PopulationModel extends BaseClass {
     const populations = await this.dangerousGetAllForDependencyScan();
     const losesDependency = populations.some(
       (population) =>
-        (type === "datasource"
-          ? population.datasource === dependency.id
-          : getPopulationFactTableIds(population.steps).includes(
-              dependency.id,
-            )) &&
+        populationUsesDependency[type](population, dependency.id) &&
         wouldPopulationLoseDependency(population, previousProjects, projects),
     );
     // Never name a Population the caller may not be able to read.
@@ -119,18 +126,24 @@ export class PopulationModel extends BaseClass {
     return getExperimentsByIds(this.context, getExperimentIds(steps));
   }
 
-  private async loadSources(steps: PopulationStep[]) {
+  private async loadSourcesWithSteps(steps: PopulationStep[]) {
     const byType = splitPopulationStepsByType(steps);
     const [factTables, experiments] = await Promise.all([
       this.loadFactTables(byType.factTable),
       this.loadExperiments(byType.experimentExposure),
     ]);
-    return { factTables, experiments };
+    const sources = findPopulationStepSourcesIn({ factTables, experiments });
+    return {
+      factTables,
+      experiments,
+      stepsWithSources: steps.map((step) =>
+        attachPopulationStepSource(step, sources),
+      ),
+    };
   }
 
   public async loadStepSources(steps: PopulationStep[]) {
-    const sources = findPopulationStepSourcesIn(await this.loadSources(steps));
-    return steps.map((step) => attachPopulationStepSource(step, sources));
+    return (await this.loadSourcesWithSteps(steps)).stepsWithSources;
   }
 
   // Phases are stored by position. Raw writes: a Population pinned to a
@@ -257,16 +270,11 @@ export class PopulationModel extends BaseClass {
       );
     }
 
-    const { factTables, experiments } = await this.loadSources(doc.steps);
-    const sources = findPopulationStepSourcesIn({ factTables, experiments });
+    const { factTables, experiments, stepsWithSources } =
+      await this.loadSourcesWithSteps(doc.steps);
     const violations = [
       ...getPopulationRuleViolations(
-        {
-          userIdTypes: doc.userIdTypes,
-          steps: doc.steps.map((step) =>
-            attachPopulationStepSource(step, sources),
-          ),
-        },
+        { userIdTypes: doc.userIdTypes, steps: stepsWithSources },
         datasource,
       ),
       ...getPopulationProjectViolations({

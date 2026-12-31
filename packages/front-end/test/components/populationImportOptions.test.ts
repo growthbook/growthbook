@@ -10,7 +10,10 @@ import {
   getPopulationImportCandidates,
   getPopulationImportOptions,
 } from "@/components/SavedGroups/populationImportOptions";
-import { getFactTableIdsToLoadInFull } from "@/hooks/usePopulationStepSources";
+import {
+  getExperimentStepSourcesStatus,
+  getFactTableIdsToLoadInFull,
+} from "@/hooks/usePopulationStepSources";
 
 const datasource = {
   id: "ds_1",
@@ -311,5 +314,27 @@ describe("the Fact Tables loaded in full for import candidates", () => {
         ...Array.from({ length: 50 }, (_, i) => `ft_${i}`),
       ]),
     ).toEqual(["ft_json"]);
+  });
+});
+
+describe("getExperimentStepSourcesStatus", () => {
+  it("stays ready when a refresh fails after experiments loaded", () => {
+    expect(
+      getExperimentStepSourcesStatus({
+        needed: true,
+        hasLoaded: true,
+        failed: true,
+      }),
+    ).toBe("ready");
+  });
+
+  it("fails when the request failed with nothing loaded", () => {
+    expect(
+      getExperimentStepSourcesStatus({
+        needed: true,
+        hasLoaded: false,
+        failed: true,
+      }),
+    ).toBe("failed");
   });
 });

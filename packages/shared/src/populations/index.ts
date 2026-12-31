@@ -109,9 +109,12 @@ export function getPopulationRequiredFactTableId(
 type ProjectScoped = { projects?: string[] };
 type PopulationScope = ProjectScoped & { steps: PopulationStep[] };
 
-export type PopulationDependencyType = "datasource" | "factTable";
+export type PopulationDependencyType =
+  | "datasource"
+  | "factTable"
+  | "experiment";
 export const POPULATION_DEPENDENCY_LABELS: Record<
-  PopulationDependencyType | "experiment",
+  PopulationDependencyType,
   string
 > = {
   datasource: "Data Source",
@@ -368,7 +371,7 @@ type ExperimentExposurePopulationStepSnapshot = Extract<
   { source: { type: "experimentExposure" } }
 >;
 
-function getPopulationStepInSnapshot(
+export function getPopulationStepInSnapshot(
   snapshot: PopulationStepSnapshot,
 ): PopulationStep {
   return hasPopulationSourceType(snapshot, "experimentExposure")
@@ -378,40 +381,25 @@ function getPopulationStepInSnapshot(
 
 // Why a snapshot's step, resolved again, would name other members than it
 // did. Null when it wouldn't.
-function getPopulationSnapshotChange(
+export function getPopulationSnapshotChange(
   snapshot: PopulationStepSnapshot,
   resolved: ResolvedPopulationStep,
 ): string | null {
   // A Fact Table step's snapshot is its whole definition, so it can't change.
-  return hasPopulationSourceType(snapshot, "experimentExposure")
-    ? getPinnedPhaseChange(snapshot, resolved)
-    : null;
+  if (!hasPopulationSourceType(snapshot, "experimentExposure")) return null;
+  if (resolved.type !== "experimentExposure") {
+    throw new Error(
+      "An experiment step's snapshot resolved to another type of step.",
+    );
+  }
+  return getPinnedPhaseStartChange(snapshot, resolved);
 }
 
-function getPinnedPhaseChange(
+function getPinnedPhaseStartChange(
   snapshot: ExperimentExposurePopulationStepSnapshot,
-  resolved: ResolvedPopulationStep,
+  resolved: ResolvedExperimentExposureStep<PopulationRuleExperiment>,
 ): string | null {
-  return resolved.type === "experimentExposure" &&
-    resolved.period.startDate.toISOString() === snapshot.phaseStartDate
+  return resolved.period.startDate.toISOString() === snapshot.phaseStartDate
     ? null
-    : `The phases of experiment ${snapshot.source.experimentId} changed since this Population was copied, so it would now use another phase's members.`;
-}
-
-/**
- * Resolves a snapshot's step as it is now, and refuses one that would name
- * other members than when it was copied. `resolveStep` loads what the step
- * reads and applies the caller's rules.
- */
-export async function resolvePopulationStepSnapshot<
-  Resolved extends ResolvedPopulationStep,
->(
-  snapshot: PopulationStepSnapshot,
-  resolveStep: (step: PopulationStep) => Promise<Resolved>,
-): Promise<
-  { ok: true; resolved: Resolved } | { ok: false; violation: string }
-> {
-  const resolved = await resolveStep(getPopulationStepInSnapshot(snapshot));
-  const violation = getPopulationSnapshotChange(snapshot, resolved);
-  return violation ? { ok: false, violation } : { ok: true, resolved };
+    : "The start date of the experiment phase this Population uses changed after the import started.";
 }

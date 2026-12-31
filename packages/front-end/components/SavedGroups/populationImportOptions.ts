@@ -15,7 +15,11 @@ import {
   isResourceAvailableTo,
 } from "shared/util";
 import type { DataSourceInterfaceWithParams } from "shared/types/datasource";
-import type { PopulationInterface, PopulationStep } from "shared/validators";
+import type {
+  ExplorationDateRange,
+  PopulationInterface,
+  PopulationStep,
+} from "shared/validators";
 
 type ImportPopulation = Pick<
   PopulationInterface,
@@ -160,4 +164,16 @@ export function getPopulationImportOptions({
     });
   }
   return options;
+}
+
+export function getImportDateRange(
+  rule: ImportDateRangeRule,
+  chosenDateRange: ExplorationDateRange | null,
+): ExplorationDateRange {
+  switch (rule.type) {
+    case "experimentPhase":
+      return rule.dateRange;
+    case "userChosen":
+      return chosenDateRange ?? rule.defaultDateRange;
+  }
 }

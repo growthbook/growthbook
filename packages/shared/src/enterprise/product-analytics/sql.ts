@@ -2709,23 +2709,14 @@ export function generateFactTableMembersSQL(
     seriesData,
   ]);
 
-  const membersCTE = {
-    name: "_members",
-    // As text, so drivers that return integers as JS numbers can't round ids
-    // above 2^53.
-    sql: `SELECT ${dialect.castToString(unitCTE.unitColumn)} AS unit_id
-  FROM ${unitCTE.name}
-  WHERE ${seriesData.alias} IS NOT NULL AND ${unitCTE.unitColumn} IS NOT NULL`,
-  };
-
-  return format(
-    `
-  WITH
-    ${[factTableCTE, rowsCTE, unitCTE, membersCTE].map((c) => `${c.name} AS (\n${c.sql}\n)`).join(",\n  ")}
-  ${dialect.selectStarLimit(membersCTE.name, limit)}
-  `,
-    dialect.formatDialect,
-  );
+  return generateMembersSQL({
+    precedingCTEs: [factTableCTE, rowsCTE, unitCTE],
+    from: unitCTE.name,
+    unitColumn: unitCTE.unitColumn,
+    where: `${seriesData.alias} IS NOT NULL AND ${unitCTE.unitColumn} IS NOT NULL`,
+    dialect,
+    limit,
+  });
 }
 
 export function generateSinceQualifiedMembersSQL(
@@ -2735,24 +2726,47 @@ export function generateSinceQualifiedMembersSQL(
   limit: number,
 ): string {
   const enteredAt = POPULATION_MEMBER_COLUMNS.enteredAt;
+  return generateMembersSQL({
+    precedingCTEs: [
+      { name: POPULATION_EXPOSURES_CTE, sql: population.exposuresSql },
+      { name: POPULATION_MEMBERS_CTE, sql: population.membersSql },
+    ],
+    from: POPULATION_MEMBERS_CTE,
+    unitColumn: POPULATION_MEMBER_COLUMNS.unit,
+    where: `${enteredAt} >= ${dialect.toTimestamp(dateRange.startDate)}
+    AND ${enteredAt} <= ${dialect.toTimestamp(dateRange.endDate)}`,
+    dialect,
+    limit,
+  });
+}
+
+function generateMembersSQL({
+  precedingCTEs,
+  from,
+  unitColumn,
+  where,
+  dialect,
+  limit,
+}: {
+  precedingCTEs: { name: string; sql: string }[];
+  from: string;
+  unitColumn: string;
+  where: string;
+  dialect: SqlDialect;
+  limit: number;
+}): string {
   const membersCTE = {
     name: "_members",
     // As text, so drivers that return integers as JS numbers can't round ids
     // above 2^53.
-    sql: `SELECT ${dialect.castToString(POPULATION_MEMBER_COLUMNS.unit)} AS unit_id
-  FROM ${POPULATION_MEMBERS_CTE}
-  WHERE ${enteredAt} >= ${dialect.toTimestamp(dateRange.startDate)}
-    AND ${enteredAt} <= ${dialect.toTimestamp(dateRange.endDate)}`,
+    sql: `SELECT ${dialect.castToString(unitColumn)} AS unit_id
+  FROM ${from}
+  WHERE ${where}`,
   };
-  const ctes = [
-    { name: POPULATION_EXPOSURES_CTE, sql: population.exposuresSql },
-    { name: POPULATION_MEMBERS_CTE, sql: population.membersSql },
-    membersCTE,
-  ];
   return format(
     `
   WITH
-    ${ctes.map((c) => `${c.name} AS (\n${c.sql}\n)`).join(",\n  ")}
+    ${[...precedingCTEs, membersCTE].map((c) => `${c.name} AS (\n${c.sql}\n)`).join(",\n  ")}
   ${dialect.selectStarLimit(membersCTE.name, limit)}
   `,
     dialect.formatDialect,

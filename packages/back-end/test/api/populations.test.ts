@@ -19,6 +19,11 @@ import {
   getDataSourceById,
   updateDataSource,
 } from "back-end/src/models/DataSourceModel";
+import {
+  getExperimentById,
+  updateExperiment,
+} from "back-end/src/models/ExperimentModel";
+import { validateExperimentChange } from "back-end/src/services/experimentChanges/changeExperimentStatus";
 import { cleanupProjectReferences } from "back-end/src/services/projects";
 import { deleteProject } from "back-end/src/routers/project/project.controller";
 import { factTableFactory } from "back-end/test/factories/FactTable.factory";
@@ -574,6 +579,60 @@ describe("Experiment exposure Populations", () => {
         ...step,
       },
     ],
+  });
+
+  describe("moving the experiment to another Project", () => {
+    const moveExperiment = async (project: string) => {
+      const context = adminContext();
+      const experiment = await getExperimentById(context, EXP_ID);
+      return updateExperiment({
+        context,
+        experiment: experiment!,
+        changes: { project },
+      });
+    };
+
+    it("refuses a move out of a Project its Populations are in", async () => {
+      await insertExperiment({ project: "prj_a" });
+      await adminContext().models.populations.create(
+        experimentPopulation(["prj_a"]),
+      );
+
+      await expect(moveExperiment("prj_b")).rejects.toThrow(
+        "A Population that uses this experiment is in a Project the experiment would no longer be in.",
+      );
+      expect((await getExperimentById(adminContext(), EXP_ID))?.project).toBe(
+        "prj_a",
+      );
+    });
+
+    it("refuses the move in the check that runs before a save writes anything", async () => {
+      await insertExperiment({ project: "prj_a" });
+      await adminContext().models.populations.create(
+        experimentPopulation(["prj_a"]),
+      );
+      const context = adminContext();
+      const experiment = await getExperimentById(context, EXP_ID);
+
+      await expect(
+        validateExperimentChange({
+          context,
+          experiment: experiment!,
+          changes: { project: "prj_b" },
+        }),
+      ).rejects.toThrow(
+        "A Population that uses this experiment is in a Project the experiment would no longer be in.",
+      );
+    });
+
+    it("allows a move that keeps the experiment in its Populations' Projects", async () => {
+      await insertExperiment({ project: "prj_a" });
+      await adminContext().models.populations.create(
+        experimentPopulation(["prj_a"]),
+      );
+
+      expect((await moveExperiment("")).project).toBe("");
+    });
   });
 
   describe("saving", () => {
