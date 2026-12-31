@@ -22,6 +22,8 @@ import {
   getFactMetricFactTableIds,
   parseDimensionId,
   getPhaseCustomFieldsKey,
+  getPhaseKeyForQuery,
+  getPhaseTrackingKey,
 } from "shared/experiments";
 import {
   assertExposureQueryDeclaresIdentifierType,
@@ -37,6 +39,7 @@ import {
   LegacyExperimentReportArgs,
   ExperimentSnapshotReportInterface,
   MetricSnapshotSettings,
+  ExperimentReportPhase,
   ExperimentReportSSRData,
   ReportInterface,
 } from "shared/types/report";
@@ -602,6 +605,24 @@ export async function createReportSnapshot({
   return snapshot;
 }
 
+function getReportPhaseKeys(
+  reportPhases: ExperimentReportPhase[] | undefined,
+  experiment: ExperimentInterface | null | undefined,
+): { key?: string }[] {
+  const experimentPhases = experiment?.phases ?? [];
+  return (reportPhases ?? []).map((phase, i) => ({
+    key:
+      phase.key ??
+      (
+        experimentPhases.find(
+          (p) =>
+            new Date(p.dateStarted).getTime() ===
+            new Date(phase.dateStarted).getTime(),
+        ) ?? experimentPhases[i]
+      )?.key,
+  }));
+}
+
 export function getReportSnapshotSettings({
   report,
   analysisSettings,
@@ -754,6 +775,19 @@ export function getReportSnapshotSettings({
     : [];
 
   const phase = report.experimentMetadata.phases?.[phaseIndex];
+  const phaseKey = getPhaseKeyForQuery(
+    getPhaseTrackingKey(
+      {
+        type: report.experimentMetadata.type,
+        phases: getReportPhaseKeys(
+          report.experimentMetadata.phases,
+          experiment,
+        ),
+      },
+      phaseIndex,
+    ),
+    exposureQuery?.query,
+  );
   return {
     activationMetric:
       report.experimentAnalysisSettings.activationMetric || null,
@@ -773,6 +807,7 @@ export function getReportSnapshotSettings({
     experimentId: report.experimentAnalysisSettings.trackingKey,
     phase: {
       index: phaseIndex + "",
+      ...(phaseKey && { key: phaseKey }),
       ...(getPhaseCustomFieldsKey(phase?.customFields) && {
         customFields: phase?.customFields,
       }),

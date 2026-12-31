@@ -1,5 +1,5 @@
 {
-  "specVersion": "0.12.0",
+  "specVersion": "0.13.0",
   "evalCondition": [
     [
       "$not - pass",
@@ -8243,6 +8243,113 @@
           ],
           "name": "Test",
           "phase": "1",
+          "seed": "feature",
+          "hashVersion": 2,
+          "hashAttribute": "anonId",
+          "namespace": ["pricing", 0, 1],
+          "key": "hello",
+          "variations": [true, false],
+          "weights": [0.1, 0.9],
+          "condition": { "premium": true }
+        },
+        "experimentResult": {
+          "featureId": "feature",
+          "value": false,
+          "variationId": 1,
+          "inExperiment": true,
+          "hashUsed": true,
+          "hashAttribute": "anonId",
+          "hashValue": "123",
+          "bucket": 0.5231,
+          "key": "v1",
+          "name": "variation 1",
+          "stickyBucketUsed": false
+        },
+        "ruleId": ""
+      }
+    ],
+    [
+      "passes phaseKey from the rule to the experiment",
+      {
+        "attributes": {
+          "anonId": "123",
+          "premium": true
+        },
+        "features": {
+          "feature": {
+            "rules": [
+              {
+                "coverage": 0.99,
+                "hashAttribute": "anonId",
+                "seed": "feature",
+                "hashVersion": 2,
+                "name": "Test",
+                "phase": "1",
+                "phaseKey": "ph_2CaYDxMweieUAr1YaiBC2d",
+                "ranges": [
+                  [0, 0.1],
+                  [0.1, 1.0]
+                ],
+                "meta": [
+                  {
+                    "key": "v0",
+                    "name": "variation 0"
+                  },
+                  {
+                    "key": "v1",
+                    "name": "variation 1"
+                  }
+                ],
+                "filters": [
+                  {
+                    "attribute": "anonId",
+                    "seed": "pricing",
+                    "ranges": [[0, 1]]
+                  }
+                ],
+                "namespace": ["pricing", 0, 1],
+                "key": "hello",
+                "variations": [true, false],
+                "weights": [0.1, 0.9],
+                "condition": { "premium": true },
+                "foo": "bar"
+              }
+            ]
+          }
+        }
+      },
+      "feature",
+      {
+        "value": false,
+        "on": false,
+        "off": true,
+        "source": "experiment",
+        "experiment": {
+          "coverage": 0.99,
+          "ranges": [
+            [0, 0.1],
+            [0.1, 1.0]
+          ],
+          "meta": [
+            {
+              "key": "v0",
+              "name": "variation 0"
+            },
+            {
+              "key": "v1",
+              "name": "variation 1"
+            }
+          ],
+          "filters": [
+            {
+              "attribute": "anonId",
+              "seed": "pricing",
+              "ranges": [[0, 1]]
+            }
+          ],
+          "name": "Test",
+          "phase": "1",
+          "phaseKey": "ph_2CaYDxMweieUAr1YaiBC2d",
           "seed": "feature",
           "hashVersion": 2,
           "hashAttribute": "anonId",

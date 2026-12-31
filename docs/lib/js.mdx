@@ -466,11 +466,15 @@ const gb = new GrowthBook({
     analytics.track("Experiment Viewed", {
       experimentId: experiment.key,
       variationId: result.key,
+      // Stable ID of the experiment phase (2.3.0+)
+      phaseKey: experiment.phaseKey,
       attributes: user?.attributes,
     });
   },
 });
 ```
+
+Starting in version 2.3.0, `experiment.phaseKey` is a stable, globally unique ID for the experiment phase. Unlike `experiment.phase`, it doesn't change when phases are added or removed. Save it with your exposure events to tie them to a phase, and filter on it with the `{{phase.key}}` [SQL template variable](/app/sql-templates#phase-keys). The built-in Experiment Viewed and Feature Evaluated events include it.
 
 Starting in version 1.7.0, the callback receives a third `user` argument: a `TrackingUserContext` containing the `attributes` and optional `url` used when the experiment was evaluated. We recommend recording attributes from this argument so exposure events consistently reflect the attributes GrowthBook used for targeting and assignment.
 

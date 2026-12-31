@@ -1,5 +1,9 @@
 # Changelog
 
+## **2.3.0** - Unreleased
+
+- Add `phaseKey` to experiments, a stable ID for the experiment phase. It's copied from feature rules and sent with the Experiment Viewed and Feature Evaluated events. Implements SDK spec 0.13.0.
+
 ## **2.2.0** - Nov 18, 2026
 
 - Add `defaultHashVersion` option, the hash version for percentage rollouts and experiments that are missing a `hashVersion`. Defaults to `1` for backwards compatibility. Recommend setting to `2` for new installations.

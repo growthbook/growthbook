@@ -48,7 +48,10 @@ export type IncrementalFullRefreshComparable = Pick<
   | "isClusterExperiment"
   | "clusterSubUnitIdentifier"
   | "phase"
->;
+> & {
+  /** The phase key, as getPhaseKeyForQuery gives it. */
+  phaseKey?: string;
+};
 
 // Keep this aligned with snapshotSettings so UI labels match backend hash checks.
 export function normalizeIncrementalFullRefreshField(
@@ -103,6 +106,9 @@ export function getIncrementalFullRefreshReasons(
     getPhaseCustomFieldsKey(baseline.phase?.customFields)
   ) {
     reasons.push(getExperimentOutdatedReasonLabel("phaseCustomFields"));
+  }
+  if ((current.phaseKey ?? "") !== (baseline.phaseKey ?? "")) {
+    reasons.push(getExperimentOutdatedReasonLabel("phaseKey"));
   }
   return reasons;
 }

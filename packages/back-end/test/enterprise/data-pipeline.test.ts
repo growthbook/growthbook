@@ -579,6 +579,19 @@ describe("getExperimentSettingsHashForIncrementalRefresh — output hash", () =>
     );
   });
 
+  it("changes the hash for the phase key only when the query uses it", () => {
+    const hash = (query: string, key: string) =>
+      getExperimentSettingsHashForIncrementalRefresh(
+        { ...GOLDEN_INPUT, phase: { index: "0", key } },
+        [{ id: "exposure_1", userIdType: "user_id", userIdTypes: [], query }],
+      );
+    expect(hash("SELECT * FROM viewed", "ph_a")).toBe(
+      "1c14c7b3c695413e66101563d2b606ab",
+    );
+    const filtered = "SELECT * FROM viewed WHERE phase_key = '{{phase.key}}'";
+    expect(hash(filtered, "ph_a")).not.toBe(hash(filtered, "ph_b"));
+  });
+
   const EXPOSURE_QUERIES = [
     {
       id: "exposure_1",

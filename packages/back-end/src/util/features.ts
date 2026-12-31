@@ -1479,6 +1479,7 @@ export function getFeatureDefinition({
                 ? phaseVariations.map((v) => ({ key: v.key, name: v.name }))
                 : phaseVariations.map((v) => ({ key: v.key }));
               expRule.phase = exp.phases.length - 1 + "";
+              if (phase.key) expRule.phaseKey = phase.key;
               if (includeExperimentNames) expRule.name = exp.name;
             }
 

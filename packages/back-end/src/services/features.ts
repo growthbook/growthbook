@@ -474,6 +474,7 @@ export function generateHoldoutsPayload({
       weights: mainPhase.variationWeights,
       key: exp.trackingKey,
       phase: `${exp.phases.length - 1}`,
+      ...(mainPhase.key ? { phaseKey: mainPhase.key } : {}),
       meta: [{ key: "0" }, { key: "1" }],
     };
 
@@ -795,6 +796,7 @@ export function generateAutoExperimentsPayload({
       seed: phase.seed,
       ...(includeExperimentNames === true ? { name: e.name } : {}),
       phase: `${e.phases.length - 1}`,
+      ...(phase.key ? { phaseKey: phase.key } : {}),
       force: forcedVariation ? variations.indexOf(forcedVariation) : undefined,
       condition,
       coverage: phase.coverage,

@@ -2425,6 +2425,22 @@ describe("SDK Payloads", () => {
       ],
     });
 
+    // Sends the phase key only to SDKs that support it
+    exp.phases[0].key = "ph_1";
+    const phaseKeyFor = (capabilities: SDKCapability[]) =>
+      getFeatureDefinition({
+        feature,
+        environment: "production",
+        groupMap,
+        experimentMap,
+        safeRolloutMap,
+        capabilities,
+      })?.rules?.[0].phaseKey;
+    expect(phaseKeyFor(["bucketingV2", "phaseKey"])).toBe("ph_1");
+    expect(phaseKeyFor(["looseUnmarshalling"])).toBe("ph_1");
+    expect(phaseKeyFor(["bucketingV2"])).toBeUndefined();
+    delete exp.phases[0].key;
+
     // Excludes because it's archived
     exp.archived = true;
     expect(

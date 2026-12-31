@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { hasPendingScheduledStart } from "shared/util";
+import { getPhaseTrackingKey } from "shared/experiments";
 import { Box, Separator } from "@radix-ui/themes";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { HoldoutInterfaceStringDates } from "shared/validators";
@@ -8,6 +9,7 @@ import DetailsPanel, {
   PanelSection,
 } from "@/components/DetailsPanel";
 import {
+  CopyableKey,
   CustomFieldRows,
   PanelEditButton,
 } from "@/components/DetailsPanelFields";
@@ -30,6 +32,7 @@ import Metadata from "@/ui/Metadata";
 import useCanChangeHoldoutServing, {
   HOLDOUT_SERVING_BLOCKED_REASON,
 } from "@/hooks/useCanChangeHoldoutServing";
+import { usePhaseKeysEnabled } from "@/hooks/usePhaseKeysEnabled";
 import { headerDates } from "./statusSchedule";
 
 export interface Props {
@@ -55,6 +58,11 @@ export default function ExperimentDetailsPanel({
 }: Props) {
   // Editors can't open over the page's unsaved edits; their buttons say why.
   const editsBlocked = useEditsBlockedReason();
+  const phaseKeysEnabled = usePhaseKeysEnabled();
+  const latestPhaseKey = getPhaseTrackingKey(
+    experiment,
+    experiment.phases.length - 1,
+  );
   const { canEdit } = useExperimentEditing(experiment, disableEditing, holdout);
   const canChangeHoldoutServing = useCanChangeHoldoutServing(
     experiment,
@@ -151,6 +159,18 @@ export default function ExperimentDetailsPanel({
               value={value}
             />
           ))}
+          {phaseKeysEnabled && latestPhaseKey ? (
+            <Metadata
+              size="sm"
+              stacked
+              label={
+                experiment.phases.length > 1 && experiment.type !== "holdout"
+                  ? "Latest phase key"
+                  : "Phase key"
+              }
+              value={<CopyableKey value={latestPhaseKey} />}
+            />
+          ) : null}
           <CustomFieldRows
             section="experiment"
             target={experiment}

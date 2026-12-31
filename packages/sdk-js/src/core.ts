@@ -141,6 +141,7 @@ function onExperimentViewed(
             variationId: result.key,
             hashAttribute: result.hashAttribute,
             hashValue: result.hashValue,
+            ...(experiment.phaseKey ? { phaseKey: experiment.phaseKey } : {}),
           },
           getTrackingUserContext(ctx.user),
         ),
@@ -167,9 +168,11 @@ function onFeatureUsage(
   key: string,
   ret: FeatureResult<unknown>,
 ): void {
-  // Only track a feature once, unless the assigned value changed
+  // Only track a feature once, unless the assigned value or phase changed
   if (ctx.user.trackedFeatureUsage) {
-    const stringifiedValue = JSON.stringify(ret.value);
+    const phaseKey = ret.experimentResult ? ret.experiment?.phaseKey : "";
+    const stringifiedValue =
+      JSON.stringify(ret.value) + (phaseKey ? `|${phaseKey}` : "");
     if (ctx.user.trackedFeatureUsage[key] === stringifiedValue) return;
     ctx.user.trackedFeatureUsage[key] = stringifiedValue;
 
@@ -182,7 +185,7 @@ function onFeatureUsage(
       });
     }
 
-    // Deduped by value above — subscribers only fire on value changes, not every eval.
+    // Deduped by value and phase above — subscribers only fire on changes, not every eval.
     if (ctx.user.featureUsageSubs?.size) {
       ctx.user.featureUsageSubs.forEach((cb) => {
         try {
@@ -213,6 +216,9 @@ function onFeatureUsage(
           value: ret.value,
           ruleId: ret.source === "defaultValue" ? "$default" : ret.ruleId || "",
           variationId: ret.experimentResult ? ret.experimentResult.key : "",
+          ...(ret.experimentResult && ret.experiment?.phaseKey
+            ? { phaseKey: ret.experiment.phaseKey }
+            : {}),
         },
         getTrackingUserContext(ctx.user),
       ),
@@ -401,6 +407,7 @@ export function evalFeature<V = unknown>(
       if (rule.ranges) exp.ranges = rule.ranges;
       if (rule.name) exp.name = rule.name;
       if (rule.phase) exp.phase = rule.phase;
+      if (rule.phaseKey) exp.phaseKey = rule.phaseKey;
       if (rule.seed) exp.seed = rule.seed;
       if (rule.hashVersion) exp.hashVersion = rule.hashVersion;
       if (rule.filters) exp.filters = rule.filters;
@@ -1710,6 +1717,7 @@ export function getExperimentDedupeKey(
     result.hashAttribute +
     result.hashValue +
     experiment.key +
-    result.variationId
+    result.variationId +
+    (experiment.phaseKey || "")
   );
 }

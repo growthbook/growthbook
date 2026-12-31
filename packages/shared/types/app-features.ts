@@ -106,6 +106,7 @@ export type AppFeatures = {
   "optimizely-importer": boolean;
   "papercups-config": Record<string, unknown>;
   "phase-custom-fields": boolean;
+  "phase-keys": boolean;
   populations: boolean;
   "pre-computed-dimensions": boolean;
   "pricing-phase-1-limits": Record<string, unknown>;

@@ -119,6 +119,26 @@ The filter will still be added above even when the phase index is `0`, despite t
 
 </Note>
 
+### Phase keys
+
+Each phase also has a `phase.key` template variable. It's a stable, globally unique ID such as `ph_2CaYDxMweieUAr1YaiBC2d`. Unlike `phase.index`, it stays the same when phases are added or removed. You can find it on the experiment page and in the Edit Phases dialog.
+
+SDKs that support it send the key as `phaseKey` with the Experiment Viewed and Feature Evaluated events. If you save `phaseKey` from your tracking callback, you can filter on it:
+
+```sql
+SELECT
+  user_id,
+  timestamp,
+  experiment_id,
+  variation_id
+FROM experiment_assignments
+WHERE
+  timestamp BETWEEN '{{startDate}}' AND '{{endDate}}'
+  {{#if phase.key}} AND phase_key = {{sqlstring phase.key}} {{/if}}
+```
+
+During a Holdout's analysis period, SDKs and `phase.key` keep the Holdout's original phase key, so the analysis includes everyone who was held out.
+
 ## Custom Field Filters
 
 <CommercialFeature feature="custom-metadata" />

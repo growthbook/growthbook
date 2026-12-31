@@ -583,7 +583,7 @@ export class GrowthBook<
   // Internal — first-party plugin use only.
   // Currently singleton-only. UserScopedGrowthBook could use the same signatures;
   // GrowthBookClient would need UserContext in callbacks to identify the user.
-  // Fires on deduped feature value changes (not every evalFeature call). Overrides excluded.
+  // Fires on deduped feature value or phase changes (not every evalFeature call). Overrides excluded.
   // One of three plugin streams: feature usage, experiment assignments (_subscribeExperimentViewed), custom events.
   public _subscribeFeatureUsage(cb: FeatureUsageSubCallback): () => void {
     this._featureUsageSubs.add(cb);

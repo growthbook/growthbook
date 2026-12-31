@@ -30,6 +30,8 @@ import {
   getNewMetricsUpdateRefusal,
   getPlannedCopiedMetricSettings,
   getEffectivePrecomputedSqlDimensionIds,
+  getPhaseKeyForQuery,
+  getPhaseTrackingKey,
 } from "shared/experiments";
 import type { SnapshotQueryRunnerKind } from "shared/types/experiment-snapshot";
 import {
@@ -475,6 +477,12 @@ export default function AnalysisSettingsSummary({
         ? new Date(phaseStart)
         : getValidDate(experiment.phases?.[0]?.dateStarted ?? ""),
       phase: { customFields: experiment.phases?.[phase]?.customFields },
+      phaseKey: getPhaseKeyForQuery(
+        getPhaseTrackingKey(experiment, phase),
+        datasourceSettings?.queries?.exposure?.find(
+          (e) => e.id === getExperimentExposureQueryId(experiment),
+        )?.query,
+      ),
     };
     // A legacy experiment's older snapshots stored no query id
     const baselineExposureQueryId = getExperimentExposureQueryId({
@@ -502,6 +510,7 @@ export default function AnalysisSettingsSummary({
       experimentId: dimensionless.settings.experimentId,
       startDate: dimensionless.settings.startDate,
       phase: dimensionless.settings.phase,
+      phaseKey: dimensionless.settings.phase?.key,
     };
     const reasons = getIncrementalFullRefreshReasons(
       currentComparable,

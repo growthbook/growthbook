@@ -315,6 +315,22 @@ describe("getExposuresCacheKey", () => {
     );
   });
 
+  it("separates phase keys only when the exposure query uses them", () => {
+    const a = { index: "0", key: "ph_a" };
+    const b = { index: "0", key: "ph_b" };
+    expect(getExposuresCacheKey({ ...base, phase: a })).toBe(
+      getExposuresCacheKey({ ...base, phase: b }),
+    );
+    const filtered = {
+      ...base,
+      exposureQuerySql:
+        "SELECT * FROM exposures WHERE phase_key = '{{phase.key}}'",
+    };
+    expect(getExposuresCacheKey({ ...filtered, phase: a })).not.toBe(
+      getExposuresCacheKey({ ...filtered, phase: b }),
+    );
+  });
+
   it("separates runs that compile with different custom fields", () => {
     expect(
       getExposuresCacheKey({ ...base, customFields: { region: "us" } }),

@@ -105,6 +105,7 @@ const sampleExperiment = (
   ],
   phases: [
     {
+      key: "ph_2CaYDxMweieUAr1YaiBC2d",
       name: "Main phase",
       dateStarted: daysAgoIso(204),
       dateEnded: "",

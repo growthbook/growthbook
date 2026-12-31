@@ -23,6 +23,7 @@ const allCapabilities: Record<SDKCapability, boolean> = {
   savedGroupReferences: true,
   savedGroupReferencesV2: true,
   savedGroupReferencesRemote: true,
+  phaseKey: true,
   visualEditor: true,
   visualEditorDragDrop: true,
   visualEditorJS: true,

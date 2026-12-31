@@ -1457,9 +1457,11 @@ export async function postExperiments(
       };
     });
   }
-  // Phase custom fields identify the original's phases, such as a release.
+  // Phase keys and custom fields identify the original's phases, such as a release.
   if (req.query.originalId) {
-    obj.phases = obj.phases.map((phase) => omit(phase, "customFields"));
+    obj.phases = obj.phases.map((phase) =>
+      omit(phase, ["customFields", "key"]),
+    );
   }
   const { settings } = getScopedSettings({
     organization: org,

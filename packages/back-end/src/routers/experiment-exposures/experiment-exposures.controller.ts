@@ -1,7 +1,7 @@
 import type { Response } from "express";
 import { getValidDate, snapToMinuteEnd, snapToMinuteStart } from "shared/dates";
 import { SQL_ROW_LIMIT } from "shared/sql";
-import { getActivePhaseIndex } from "shared/experiments";
+import { getActivePhaseIndex, getPhaseTrackingKey } from "shared/experiments";
 import type { ExperimentExposureRecord } from "shared/validators";
 import type { RowFilter } from "shared/types/fact-table";
 import type {
@@ -229,6 +229,9 @@ export async function postExposures(
     subUnitIdentifierType,
     phase: {
       index: String(phaseIndex),
+      ...(getPhaseTrackingKey(experiment, phaseIndex) && {
+        key: getPhaseTrackingKey(experiment, phaseIndex),
+      }),
       customFields: phase.customFields ?? {},
     },
     customFields: experiment.customFields,

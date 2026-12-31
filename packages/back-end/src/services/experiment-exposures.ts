@@ -1,5 +1,8 @@
 import { createHash } from "crypto";
-import { getPhaseCustomFieldsKey } from "shared/experiments";
+import {
+  getPhaseCustomFieldsKey,
+  getPhaseKeyForQuery,
+} from "shared/experiments";
 import type { ExperimentExposureRecord } from "shared/validators";
 import type { RowFilter } from "shared/types/fact-table";
 import type { PhaseSQLVar } from "shared/types/sql";
@@ -40,6 +43,10 @@ export function getExposuresCacheKey(params: ExposuresCacheKeyParams): string {
   const phaseCustomFieldsKey = getPhaseCustomFieldsKey(
     params.phase?.customFields,
   );
+  const phaseKey = getPhaseKeyForQuery(
+    params.phase?.key,
+    params.exposureQuerySql,
+  );
   return createHash("sha256")
     .update(
       JSON.stringify([
@@ -61,6 +68,7 @@ export function getExposuresCacheKey(params: ExposuresCacheKeyParams): string {
         params.customFields ?? {},
         // Only when set, so existing cache keys stay unchanged
         ...(phaseCustomFieldsKey ? [phaseCustomFieldsKey] : []),
+        ...(phaseKey ? [phaseKey] : []),
         ...(params.multipleExposuresWindow
           ? [
               params.multipleExposuresWindow.startDate.toISOString(),

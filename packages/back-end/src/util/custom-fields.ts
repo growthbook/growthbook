@@ -302,16 +302,20 @@ export async function validatePhaseCustomFields({
   project,
   customFieldsModel,
 }: {
-  phases: { customFields?: Record<string, unknown> }[];
-  existingPhases: { customFields?: Record<string, unknown> }[];
+  phases: { key?: string; customFields?: Record<string, unknown> }[];
+  existingPhases: { key?: string; customFields?: Record<string, unknown> }[];
   project: string | undefined;
   customFieldsModel: CustomFieldModel;
 }): Promise<void> {
   for (const [i, phase] of phases.entries()) {
-    // Phases move when others are added or removed, so match by value, not index.
-    const existingCustomFieldValues =
-      existingPhases.find((p) => isEqual(p.customFields, phase.customFields))
-        ?.customFields ?? existingPhases[i]?.customFields;
+    // Phases move when others are added or removed, so match by value, then by key.
+    const existingCustomFieldValues = (
+      existingPhases.find((p) => isEqual(p.customFields, phase.customFields)) ??
+      (phase.key
+        ? existingPhases.find((p) => p.key === phase.key)
+        : undefined) ??
+      existingPhases[i]
+    )?.customFields;
     if (
       !shouldValidateCustomFieldsOnUpdate({
         existingCustomFieldValues,

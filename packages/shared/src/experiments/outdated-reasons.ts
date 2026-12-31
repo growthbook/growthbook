@@ -26,6 +26,7 @@ import {
   getAllMetricIdsFromExperiment,
   getClusterSubUnit,
 } from "./experiments";
+import { getPhaseTrackingKey } from "./phases";
 import { getSnapshotDataAsOfDate } from "./new-metrics-update";
 import { isPValueCorrected } from "./results/enrich";
 import { getLatestPhaseVariations } from "./variations";
@@ -45,6 +46,7 @@ export const EXPERIMENT_OUTDATED_REASON_LABELS = {
   startDate: "Analysis start date changed",
   regressionAdjustmentEnabled: "CUPED settings changed",
   phaseCustomFields: "Phase custom fields changed",
+  phaseKey: "Phase key in the assignment query changed",
 } as const;
 
 // Empty values are dropped because SQL templates treat them as unset.
@@ -55,6 +57,14 @@ export function getPhaseCustomFieldsKey(
     .filter(([, value]) => (value ?? "") !== "")
     .sort(([a], [b]) => a.localeCompare(b));
   return entries.length > 0 ? JSON.stringify(entries) : "";
+}
+
+// Only when the assignment query uses it, so other caches keep their keys.
+export function getPhaseKeyForQuery(
+  phaseKey: string | undefined,
+  exposureQuerySql: string | undefined,
+): string {
+  return phaseKey && exposureQuerySql?.includes("phase.key") ? phaseKey : "";
 }
 
 export type ExperimentOutdatedReasonField =
@@ -148,6 +158,7 @@ const RESULTS_OUTDATED_REASON_LABELS = {
   sequential_testing: "Sequential testing settings changed",
   newer_overall_results: "Newer Overall Results are available",
   phase_custom_fields: EXPERIMENT_OUTDATED_REASON_LABELS.phaseCustomFields,
+  phase_key: EXPERIMENT_OUTDATED_REASON_LABELS.phaseKey,
 } as const;
 
 export type ResultsOutdatedReason = keyof typeof RESULTS_OUTDATED_REASON_LABELS;
@@ -180,7 +191,7 @@ export type ResultsOutdatedExperiment = Pick<
   | "sequentialTestingEnabled"
   | "sequentialTestingTuningParameter"
 > & {
-  phases: (Pick<ExperimentPhase, "variations" | "customFields"> & {
+  phases: (Pick<ExperimentPhase, "variations" | "customFields" | "key"> & {
     dateStarted?: string | Date;
     dateEnded?: string | Date;
   })[];
@@ -295,7 +306,10 @@ export function getResultsOutdatedReasons({
     sequentialTesting: boolean;
   };
   phase: number;
-  exposureQueries: Pick<ExposureQuery, "id" | "userIdType" | "userIdTypes">[];
+  exposureQueries: Pick<
+    ExposureQuery,
+    "id" | "userIdType" | "userIdTypes" | "query"
+  >[];
   unjoinableMetricIds: ReadonlySet<string>;
   conversionWindowMetricIds: ReadonlySet<string>;
   newerOverallResultsAvailable: boolean;
@@ -421,6 +435,15 @@ export function getResultsOutdatedReasons({
     getPhaseCustomFieldsKey(snapshotSettings.phase?.customFields)
   ) {
     reasons.push("phase_custom_fields");
+  }
+  const exposureQuerySql = exposureQueries.find(
+    (e) => e.id === expQueryId,
+  )?.query;
+  if (
+    getPhaseKeyForQuery(getPhaseTrackingKey(exp, phase), exposureQuerySql) !==
+    (snapshotSettings.phase?.key ?? "")
+  ) {
+    reasons.push("phase_key");
   }
   if (
     isAnalysisDateRangeOutdated({

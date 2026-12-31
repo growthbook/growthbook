@@ -904,6 +904,27 @@ describe("Experiment exposure Populations", () => {
       expect(await pinnedPhase(saved.id)).toBe(0);
     });
 
+    it("follows a pin by key when an API update drops a phase and moves another's start date", async () => {
+      const saved = await pinPhase(1);
+      adminContext();
+      const { body } = await request(app)
+        .get(`/api/v1/experiments/${EXP_ID}`)
+        .set("Authorization", "Bearer foo");
+      const keys: string[] = body.experiment.phases.map(
+        (p: { key: string }) => p.key,
+      );
+      await updatePhasesViaApi((current) =>
+        current.slice(1).map((p, i) => ({
+          ...apiPhase(
+            p.name,
+            new Date(p.dateStarted.getTime() - (i === 0 ? 3600_000 : 0)),
+          ),
+          key: keys[i + 1],
+        })),
+      );
+      expect(await pinnedPhase(saved.id)).toBe(0);
+    });
+
     it("keeps a pin when an API update changes its phase's start date", async () => {
       const saved = await pinPhase(1);
       await updatePhasesViaApi((current) =>

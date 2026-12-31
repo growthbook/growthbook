@@ -137,6 +137,18 @@ describe("experimentChangeActions", () => {
     ).toEqual(["experiment.phases"]);
   });
 
+  it("names moving a phase key to another phase", () => {
+    const keyed = {
+      ...running,
+      phases: [phase({ key: "ph_a" }), phase({ key: "ph_b" })],
+    };
+    expect(
+      experimentChangeActions(keyed, {
+        phases: [phase({ key: "ph_b" }), phase({ key: "ph_a" })],
+      }),
+    ).toEqual(["experiment.phases"]);
+  });
+
   it("names a field a replacement phase drops", () => {
     expect(
       experimentChangeActions(

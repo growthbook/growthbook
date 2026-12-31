@@ -48,6 +48,7 @@ export type FeatureRule<T = any, A extends Attributes = any> = {
   seed?: string;
   name?: string;
   phase?: string;
+  phaseKey?: string;
   tracks?: Array<{
     experiment: Experiment<T, A>;
     result: Result<T>;
@@ -162,6 +163,7 @@ export type Experiment<T, A extends Attributes = any> = {
   seed?: string;
   name?: string;
   phase?: string;
+  phaseKey?: string;
   urlPatterns?: UrlTarget[];
   weights?: number[];
   condition?: ConditionInterface<A>;

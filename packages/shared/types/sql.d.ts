@@ -66,6 +66,7 @@ export type TemplateVariables = {
 
 export type PhaseSQLVar = {
   index?: string;
+  key?: string;
   customFields?: Record<string, unknown>;
 };
 

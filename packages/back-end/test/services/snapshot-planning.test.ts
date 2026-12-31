@@ -284,6 +284,22 @@ function makeDatasource(
   } as unknown as DataSourceInterface;
 }
 
+function usingPhaseKey(datasource: DataSourceInterface): DataSourceInterface {
+  return {
+    ...datasource,
+    settings: {
+      ...datasource.settings,
+      queries: {
+        ...datasource.settings.queries,
+        exposure: (datasource.settings.queries?.exposure ?? []).map((q) => ({
+          ...q,
+          query: `${q.query} WHERE phase_key = '{{phase.key}}'`,
+        })),
+      },
+    },
+  };
+}
+
 function makeExperiment(
   overrides: Partial<ExperimentInterface> = {},
 ): ExperimentInterface {
@@ -655,6 +671,41 @@ describe("snapshot planning", () => {
     ).toMatchObject({ type: "lookback", windowUnit: "hours", windowValue: 6 });
   });
 
+  it("stores the phase key only when the assignment query uses it", () => {
+    const { datasource, factTableMap, metricMap, settingsForSnapshotMetrics } =
+      makeJoinabilityFixture();
+    const phase = (key: string) => ({
+      dateStarted: new Date("2025-01-01T00:00:00.000Z"),
+      variationWeights: [0.5, 0.5],
+      key,
+    });
+    const experiment = makeExperiment({
+      type: "holdout",
+      exposureQueryId: "exposure_user",
+      metricOverrides: [],
+      phases: [
+        phase("ph_holdout"),
+        phase("ph_analysis"),
+      ] as ExperimentInterface["phases"],
+    });
+    const phaseKeyWith = (source: DataSourceInterface) =>
+      getSnapshotSettings({
+        experiment,
+        phaseIndex: 1,
+        dimension: null,
+        regressionAdjustmentEnabled: false,
+        orgPriorSettings: undefined,
+        settingsForSnapshotMetrics,
+        metricMap,
+        factTableMap,
+        metricGroups: [],
+        datasource: source,
+      }).phase?.key;
+
+    expect(phaseKeyWith(datasource)).toBeUndefined();
+    expect(phaseKeyWith(usingPhaseKey(datasource))).toBe("ph_holdout");
+  });
+
   // Sizing it from the end date instead is a fix that changes results for
   // orgs without a lag, so it ships separately.
   it("still sizes a stopped holdout's analysis window from now", () => {
@@ -834,6 +885,107 @@ describe("snapshot planning", () => {
       index: "0",
       customFields: { release_id: "r-saved" },
     });
+  });
+
+  it("report settings for a Holdout's analysis phase use the key SDKs send", () => {
+    const { datasource, factTableMap, metricMap, settingsForSnapshotMetrics } =
+      makeJoinabilityFixture();
+    const phase = (key: string) => ({
+      dateStarted: new Date("2026-01-01"),
+      name: "Main",
+      coverage: 1,
+      variationWeights: [0.5, 0.5],
+      key,
+    });
+    const report: Pick<
+      ExperimentSnapshotReportInterface,
+      "experimentMetadata"
+    > & {
+      experimentAnalysisSettings: Partial<ExperimentReportAnalysisSettings>;
+    } = {
+      experimentAnalysisSettings: {
+        exposureQueryId: "exposure_user",
+        goalMetrics: [],
+        secondaryMetrics: [],
+        guardrailMetrics: [],
+        metricOverrides: [],
+      },
+      experimentMetadata: {
+        type: "holdout",
+        phases: [phase("ph_holdout"), phase("ph_analysis")],
+        variations: [
+          { id: "0", key: "0", name: "Control" },
+          { id: "1", key: "1", name: "Variation" },
+        ],
+      },
+    };
+
+    const snapshotSettings = getReportSnapshotSettings({
+      report: report as ExperimentSnapshotReportInterface,
+      analysisSettings: makeAnalysisSettings(),
+      phaseIndex: 1,
+      orgPriorSettings: undefined,
+      settingsForSnapshotMetrics,
+      metricMap,
+      factTableMap,
+      metricGroups: [],
+      datasource: usingPhaseKey(datasource),
+    });
+
+    expect(snapshotSettings.phase?.key).toBe("ph_holdout");
+  });
+
+  it("report settings take a key the report lacks from the experiment phase with the same start", () => {
+    const { datasource, factTableMap, metricMap, settingsForSnapshotMetrics } =
+      makeJoinabilityFixture();
+    const phase = (dateStarted: string) => ({
+      dateStarted: new Date(dateStarted),
+      name: "Main",
+      coverage: 1,
+      variationWeights: [0.5, 0.5],
+    });
+    const report: Pick<
+      ExperimentSnapshotReportInterface,
+      "experimentMetadata"
+    > & {
+      experimentAnalysisSettings: Partial<ExperimentReportAnalysisSettings>;
+    } = {
+      experimentAnalysisSettings: {
+        exposureQueryId: "exposure_user",
+        goalMetrics: [],
+        secondaryMetrics: [],
+        guardrailMetrics: [],
+        metricOverrides: [],
+      },
+      experimentMetadata: {
+        type: "standard",
+        phases: [phase("2026-01-01"), phase("2026-02-01")],
+        variations: [
+          { id: "0", key: "0", name: "Control" },
+          { id: "1", key: "1", name: "Variation" },
+        ],
+      },
+    };
+    const experiment = makeExperiment({
+      phases: [
+        { ...phase("2026-02-01"), key: "ph_second" },
+      ] as ExperimentInterface["phases"],
+    });
+
+    const snapshotSettings = getReportSnapshotSettings({
+      report: report as ExperimentSnapshotReportInterface,
+      analysisSettings: makeAnalysisSettings(),
+      phaseIndex: 1,
+      orgPriorSettings: undefined,
+      settingsForSnapshotMetrics,
+      metricMap,
+      factTableMap,
+      metricGroups: [],
+      datasource: usingPhaseKey(datasource),
+      experiment,
+    });
+
+    expect(snapshotSettings.phase?.key).toBe("ph_second");
   });
 
   it("report settings analyze cluster-level metrics at the cluster grain", () => {

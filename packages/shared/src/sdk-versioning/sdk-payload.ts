@@ -37,6 +37,8 @@ export const STICKY_BUCKETING_RULE_KEYS = [
 
 export const PREREQUISITE_RULE_KEYS = ["parentConditions"] as const;
 
+export const PHASE_KEY_RULE_KEYS = ["phaseKey"] as const;
+
 export const CONTEXTUAL_BANDIT_RULE_KEYS = [
   // `contextualBanditRef` (presence identifies a CB rule) points into the top-level contextualBandits map.
   "contextualBanditRef",
@@ -62,10 +64,12 @@ export function getPayloadAllowedKeys(capabilities: SDKCapability[]): {
     ...(capabilities.includes("contextualBandits")
       ? CONTEXTUAL_BANDIT_RULE_KEYS
       : []),
+    ...(capabilities.includes("phaseKey") ? PHASE_KEY_RULE_KEYS : []),
   ];
-  const removedExperimentKeys = capabilities.includes("prerequisites")
-    ? []
-    : [...PREREQUISITE_RULE_KEYS];
+  const removedExperimentKeys = [
+    ...(capabilities.includes("prerequisites") ? [] : PREREQUISITE_RULE_KEYS),
+    ...(capabilities.includes("phaseKey") ? [] : PHASE_KEY_RULE_KEYS),
+  ];
   return {
     featureKeys: [...STRICT_FEATURE_KEYS],
     featureRuleKeys,

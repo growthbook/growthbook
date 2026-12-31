@@ -199,6 +199,87 @@ describe("getResultsOutdatedReasons", () => {
     expect(reasons(overrides)).toEqual([expected]);
   });
 
+  it("compares the key the snapshot ran with to the key the assignment query uses now", () => {
+    const experimentWithKey = experiment({
+      phases: [
+        {
+          dateStarted: START.toISOString(),
+          dateEnded: END.toISOString(),
+          variations: [],
+          key: "ph_b",
+        },
+      ],
+    });
+    const query = (sql: string) => [
+      {
+        id: "user_exposure",
+        userIdType: "user_id",
+        userIdTypes: [],
+        query: sql,
+      },
+    ];
+    const usesKey = query("SELECT * FROM viewed WHERE k = '{{phase.key}}'");
+    const ignoresKey = query("SELECT * FROM viewed");
+    const ranWith = (key?: string) =>
+      snapshot({ phase: { index: "0", ...(key && { key }) } });
+
+    expect(
+      reasons({
+        experiment: experimentWithKey,
+        snapshot: ranWith(),
+        exposureQueries: ignoresKey,
+      }),
+    ).toEqual([]);
+    expect(
+      reasons({
+        experiment: experimentWithKey,
+        snapshot: ranWith("ph_b"),
+        exposureQueries: usesKey,
+      }),
+    ).toEqual([]);
+    expect(
+      reasons({
+        experiment: experimentWithKey,
+        snapshot: ranWith(),
+        exposureQueries: usesKey,
+      }),
+    ).toEqual(["phase_key"]);
+    expect(
+      reasons({
+        experiment: experimentWithKey,
+        snapshot: ranWith("ph_b"),
+        exposureQueries: ignoresKey,
+      }),
+    ).toEqual(["phase_key"]);
+  });
+
+  it("compares a Holdout's analysis phase with the key SDKs send", () => {
+    const phase = (key: string) => ({
+      dateStarted: START.toISOString(),
+      dateEnded: END.toISOString(),
+      variations: [],
+      key,
+    });
+    expect(
+      reasons({
+        experiment: experiment({
+          type: "holdout",
+          phases: [phase("ph_holdout"), phase("ph_analysis")],
+        }),
+        snapshot: snapshot({ phase: { index: "1", key: "ph_holdout" } }),
+        phase: 1,
+        exposureQueries: [
+          {
+            id: "user_exposure",
+            userIdType: "user_id",
+            userIdTypes: [],
+            query: "SELECT * FROM viewed WHERE k = '{{phase.key}}'",
+          },
+        ],
+      }),
+    ).not.toContain("phase_key");
+  });
+
   it("treats empty phase custom field values as unset", () => {
     expect(
       reasons({

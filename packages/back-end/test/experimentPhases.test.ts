@@ -1,5 +1,8 @@
 import { ExperimentPhase } from "shared/types/experiment";
-import { assertValidExperimentPhases } from "back-end/src/services/experiments";
+import {
+  assertValidExperimentPhases,
+  assignPhaseKeys,
+} from "back-end/src/services/experiments";
 
 const phase = (overrides: Partial<ExperimentPhase> = {}): ExperimentPhase => ({
   dateStarted: new Date("2026-01-01T00:00:00Z"),
@@ -124,6 +127,16 @@ describe("assertValidExperimentPhases", () => {
       ).not.toThrow();
     });
 
+    it("allows editing it after deleting a phase before it", () => {
+      const kept = { ...stale, key: "ph_b" };
+      expect(() =>
+        assertValidExperimentPhases(
+          [{ ...kept, name: "Renamed" }],
+          [phase({ key: "ph_a" }), kept],
+        ),
+      ).not.toThrow();
+    });
+
     it("allows replacing them with valid values", () => {
       expect(() =>
         assertValidExperimentPhases(
@@ -144,5 +157,33 @@ describe("assertValidExperimentPhases", () => {
         ),
       ).toThrow(/invalid_variation_weights: phase 0/);
     });
+  });
+});
+
+describe("assignPhaseKeys", () => {
+  const stored = [phase({ key: "ph_a" }), phase({ key: "ph_b" })];
+
+  it("keeps stored keys and gives new phases a key", () => {
+    const keys = assignPhaseKeys(
+      [phase({ key: "ph_b" }), phase(), phase({ key: "ph_a" })],
+      stored,
+    ).map((p) => p.key);
+
+    expect(keys[0]).toBe("ph_b");
+    expect(keys[1]).toMatch(/^ph_/);
+    expect(keys[1]).not.toMatch(/^ph_[ab]$/);
+    expect(keys[2]).toBe("ph_a");
+  });
+
+  it("rejects a key the stored phases don't have", () => {
+    expect(() => assignPhaseKeys([phase({ key: "ph_c" })], stored)).toThrow(
+      /read-only/,
+    );
+  });
+
+  it("rejects a key used twice", () => {
+    expect(() =>
+      assignPhaseKeys([phase({ key: "ph_a" }), phase({ key: "ph_a" })], stored),
+    ).toThrow(/more than once/);
   });
 });

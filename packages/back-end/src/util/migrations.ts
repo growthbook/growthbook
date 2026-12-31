@@ -1,5 +1,6 @@
 import isEqual from "lodash/isEqual";
 import cloneDeep from "lodash/cloneDeep";
+import md5 from "md5";
 import {
   DEFAULT_PROPER_PRIOR_STDDEV,
   DEFAULT_SEQUENTIAL_TESTING_TUNING_PARAMETER,
@@ -710,6 +711,17 @@ export function upgradeOrganizationDoc(
   return org;
 }
 
+export function getLegacyPhaseKey(
+  experimentId: string,
+  index: number,
+  phase: { dateStarted?: Date | string | null },
+): string {
+  const started = phase.dateStarted
+    ? new Date(phase.dateStarted).getTime()
+    : "";
+  return "ph_" + md5(`${experimentId}:${index}:${started}`).slice(0, 20);
+}
+
 export function upgradeExperimentDoc(
   orig: LegacyExperimentInterface,
 ): ExperimentInterface {
@@ -741,7 +753,9 @@ export function upgradeExperimentDoc(
 
   // Populate phase names and targeting properties
   if (experiment.phases) {
-    experiment.phases.forEach((phase) => {
+    experiment.phases.forEach((phase, i) => {
+      // Computed on every read until the next write saves it, so it must be stable
+      phase.key = phase.key || getLegacyPhaseKey(experiment.id, i, phase);
       if (!phase.name) {
         const p = phase.phase || "main";
         phase.name = p.substring(0, 1).toUpperCase() + p.substring(1);

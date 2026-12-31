@@ -33,6 +33,8 @@ import {
   assertValidClusterExperimentConfig,
   assertCanRunExperimentInAffectedEnvironments,
   assertExperimentKeyFormat,
+  assignPhaseKeys,
+  matchStoredPhases,
   normalizeStatusUpdateScheduleChanges,
   syncVisualChangesetsAndUrlRedirectsForExperiment,
   toExperimentApiInterface,
@@ -533,19 +535,24 @@ export const updateExperiment = createApiRequestHandler(
     );
   }
 
-  // Omitted phase custom fields carry over by position, which a removal shifts.
+  // Omitted custom fields carry over from a phase matched without a key, which a removal can get wrong.
   if (
     payload.phases &&
     payload.phases.length < experiment.phases.length &&
     experiment.phases.some(
       (p) => getPhaseCustomFieldsKey(p.customFields) !== "",
     ) &&
-    payload.phases.some((p) => p.customFields === undefined)
+    payload.phases.some((p) => !p.key && p.customFields === undefined)
   ) {
     throw new BadRequestError(
-      "Send `customFields` for every phase when removing phases from an experiment whose phases have custom field values.",
+      "Send `key` or `customFields` for every phase when removing phases from an experiment whose phases have custom field values.",
     );
   }
+  const payloadPhases = payload.phases ?? [];
+  const usesPhaseMatchFallback = matchStoredPhases(
+    payloadPhases,
+    experiment.phases,
+  ).usesFallback;
 
   const resolvedOwner = await resolveOwnerToUserId(payload.owner, req.context);
   const changes = {
@@ -588,6 +595,9 @@ export const updateExperiment = createApiRequestHandler(
       "Adding or removing a variation needs a traffic split with one weight per variation. Send `phases` with `variationWeights` for the latest phase.",
     );
   }
+
+  // Archiving saves before the model checks phase keys, so a bad key must fail first
+  if (changes.phases) assignPhaseKeys(changes.phases, experiment.phases);
 
   // Archiving runs the archive endpoints' checks and cleanup, not a field write.
   const archive =
@@ -857,6 +867,8 @@ export const updateExperiment = createApiRequestHandler(
     ),
     req.context,
   );
+  // RFC 8594: matching phases by position instead of by key is deprecated.
+  if (usesPhaseMatchFallback) req.res?.setHeader("Deprecation", "true");
   return {
     experiment: apiExperiment,
     ...started,

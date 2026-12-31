@@ -20,6 +20,14 @@ export function getActivePhase<T>(experiment: {
   return experiment.phases[getActivePhaseIndex(experiment)];
 }
 
+// A holdout's analysis phase keeps its main phase's key, which SDKs still send.
+export function getPhaseTrackingKey(
+  experiment: { type?: ExperimentType; phases: { key?: string }[] },
+  phaseIndex: number,
+): string | undefined {
+  return experiment.phases[experiment.type === "holdout" ? 0 : phaseIndex]?.key;
+}
+
 // Set on a stored phase index whose phase was deleted, so it fails until
 // re-pinned instead of silently using another phase.
 export const DELETED_PHASE = "deleted";
@@ -37,15 +45,21 @@ export function getPhaseMovesOnDelete(
   }));
 }
 
-// Phases have no ids, so a kept phase is found by its start date, in order.
+// A kept phase is found by its key, or else by its start date, in order.
 // An unmatched phase is taken as a start-date edit only when nothing else
 // moved; otherwise it may have been dropped, so its pins are marked.
 export function getPhaseMovesOnReplace(
-  previous: { dateStarted?: Date }[],
-  next: { dateStarted?: Date }[],
+  previous: { dateStarted?: Date; key?: string }[],
+  next: { dateStarted?: Date; key?: string }[],
 ): PhaseMove[] {
+  const previousKeys = new Set(previous.map((p) => p.key).filter(Boolean));
+  const nextIndicesByKey = new Map<string, number>();
   const nextIndicesByStart = new Map<number, number[]>();
   next.forEach((phase, i) => {
+    if (phase.key && previousKeys.has(phase.key)) {
+      nextIndicesByKey.set(phase.key, i);
+      return;
+    }
     const start = phase.dateStarted?.getTime();
     if (start === undefined) return;
     nextIndicesByStart.set(start, [
@@ -54,6 +68,8 @@ export function getPhaseMovesOnReplace(
     ]);
   });
   const kept = previous.map((phase) => {
+    const byKey = phase.key ? nextIndicesByKey.get(phase.key) : undefined;
+    if (byKey !== undefined) return byKey;
     const start = phase.dateStarted?.getTime();
     return start === undefined
       ? undefined
