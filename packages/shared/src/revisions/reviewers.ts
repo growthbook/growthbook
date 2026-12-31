@@ -241,6 +241,7 @@ type ReviewerEntry =
       state: "approved" | "changes" | "stale" | "commented";
       viaTeamId: string | null;
       ask: RequestedReviewer | null;
+      previousState: PreviousVerdict | null;
     }
   | {
       kind: "ask";
@@ -289,11 +290,16 @@ export function reviewerEntries({
               !open(a),
           )
         : undefined;
-    const state = reviewerState({ type: "user", userId }, verdicts);
+    const ref: ReviewerRef = { type: "user", userId };
+    const state = reviewerState(ref, verdicts);
+    const standing = state === "approved" || state === "changes";
     return {
       kind: "user",
       userId,
-      state: state === "approved" || state === "changes" ? state : "stale",
+      state: standing ? state : "stale",
+      previousState: standing
+        ? null
+        : previousVerdict(ref, verdicts, membersOf),
       viaTeamId: team?.type === "team" ? team.teamId : null,
       ask: direct ?? team ?? null,
     };
@@ -319,6 +325,7 @@ export function reviewerEntries({
         kind: "user",
         userId,
         state: "commented",
+        previousState: null,
         viaTeamId: null,
         ask: null,
       }),

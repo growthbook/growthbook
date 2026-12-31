@@ -25,6 +25,7 @@ import type {
 import LoadingSpinner from "@/components/LoadingSpinner";
 import Callout from "@/ui/Callout";
 import Text from "@/ui/Text";
+import Tooltip from "@/ui/Tooltip";
 import {
   schemaFieldPath,
   schemaFields,
@@ -517,14 +518,17 @@ export function ReviewCopyDiff({
   const diffs = useCodeDiffs(view);
   if (!diffs.length) return null;
   return (
-    <CopyDiffButton
-      variant="ghost"
-      size="sm"
-      entityName={entityName}
-      entityNoun={entityNoun}
-      diffs={diffs.map((d) => ({ title: d.label, a: d.a, b: d.b }))}
-      sides={sideLabels(view)}
-    />
+    <Tooltip content="Copy all changes as a text diff">
+      <span style={{ display: "inline-flex" }}>
+        <CopyDiffButton
+          quiet
+          entityName={entityName}
+          entityNoun={entityNoun}
+          diffs={diffs.map((d) => ({ title: d.label, a: d.a, b: d.b }))}
+          sides={sideLabels(view)}
+        />
+      </span>
+    </Tooltip>
   );
 }
 

@@ -207,6 +207,7 @@ describe("reviewerEntries", () => {
         kind: "user",
         userId: "u_bob",
         state: "changes",
+        previousState: null,
         viaTeamId: "team_rev",
         ask: team("team_rev"),
       },
@@ -264,6 +265,21 @@ describe("reviewerEntries", () => {
     expect(summary(out)).toEqual([
       ["user", "user:u_bob", "stale"],
       ["ask", "team:team_rev", "not-reviewed"],
+    ]);
+  });
+
+  it("says what a stale verdict was", () => {
+    const out = reviewerEntries({
+      asks: [],
+      verdicts: [
+        { userId: "u_bob", decision: "approved", stale: true },
+        { userId: "u_carol", decision: "changes-requested", stale: true },
+      ],
+      membersOf,
+    });
+    expect(out.map((e) => [e.state, e.previousState])).toEqual([
+      ["stale", "approved"],
+      ["stale", "changes"],
     ]);
   });
 });
@@ -607,6 +623,7 @@ describe("applyReviewersPatch", () => {
             kind: "user",
             userId: "u_guy",
             state: "approved",
+            previousState: null,
             viaTeamId: null,
             ask: answered,
           },

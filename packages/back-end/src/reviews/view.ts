@@ -119,7 +119,7 @@ export type ReviewViewReviewer = ReviewerRef & {
   kind: "user" | "ask";
   name: string;
   state: ReviewerState;
-  // Set while a re-request is open.
+  // Their verdict before it went stale or they were asked again.
   previousState: PreviousVerdict | null;
   // The team ask their verdict fulfilled, when they weren't asked by name.
   viaTeamId: string | null;
@@ -247,7 +247,7 @@ export async function buildReviewView(
             ? nameOf(ref.userId)
             : (hydrated.get(refKey(reviewerEntity(ref)))?.name ?? ""),
         state: e.state,
-        previousState: e.kind === "ask" ? e.previousState : null,
+        previousState: e.previousState,
         viaTeamId: e.kind === "user" ? e.viaTeamId : null,
         canApprove: canReview(ref),
         requiredByPolicy:

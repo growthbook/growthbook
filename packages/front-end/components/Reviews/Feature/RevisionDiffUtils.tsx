@@ -234,12 +234,10 @@ export function CollapsedSection({
 }
 
 export function CopyDiffButton({
-  variant = "outline",
-  size = "md",
+  quiet = false,
   ...diff
 }: Parameters<typeof diffText>[0] & {
-  variant?: "outline" | "ghost";
-  size?: "sm" | "md";
+  quiet?: boolean;
 }) {
   const { performCopy, copySuccess, copySupported } = useCopyToClipboard({
     timeout: 2000,
@@ -247,24 +245,38 @@ export function CopyDiffButton({
   if (!copySupported) return null;
   return (
     <Button
-      variant={variant}
-      size={size}
-      icon={copySuccess ? <PiCheckBold /> : <PiCopy />}
-      onClick={() => performCopy(diffText(diff))}
+      variant={quiet ? "ghost" : "outline"}
+      color={quiet ? "gray" : undefined}
+      size={quiet ? "sm" : "md"}
+      aria-label={copySuccess ? "Copied" : "Copy diff"}
+      // Returning its promise would flash the button's loading state.
+      onClick={() => {
+        if (!copySuccess) performCopy(diffText(diff));
+      }}
     >
-      {/* Both labels share one cell, so the button keeps the wider one's width. */}
+      {/* Both states share one cell, so the button keeps the wider one's width. */}
       <Grid align="center">
-        {["Copy diff", "Copied"].map((label) => (
-          <span
+        {[
+          {
+            icon: <PiCopy />,
+            label: quiet ? "Copy" : "Copy diff",
+            copied: false,
+          },
+          { icon: <PiCheckBold />, label: "Copied", copied: true },
+        ].map(({ icon, label, copied }) => (
+          <Flex
             key={label}
+            align="center"
+            gap={quiet ? "1" : "2"}
             style={{
               gridArea: "1 / 1",
-              visibility:
-                (label === "Copied") === copySuccess ? "visible" : "hidden",
+              justifySelf: "center",
+              visibility: copied === copySuccess ? "visible" : "hidden",
             }}
           >
+            {icon}
             {label}
-          </span>
+          </Flex>
         ))}
       </Grid>
     </Button>
