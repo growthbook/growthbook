@@ -79,6 +79,9 @@ export type PostFeatureRuleBody = {
   // Insert the new rule directly above this rule; appends when the id is
   // missing from the revision.
   insertBeforeRuleId?: string;
+  // The rules it goes below, nearest first: it lands under the first one still
+  // in the revision, or at the top when none are.
+  insertAfterRuleIds?: string[];
   allowUnscopedRules?: boolean;
 };
 

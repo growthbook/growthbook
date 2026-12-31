@@ -27,30 +27,32 @@ There are two types of prerequisite features in GrowthBook: **Top-level Prerequi
 Top-level prerequisites are defined per dependent feature. They function similarly to a feature's kill switches: if the prerequisite feature is not serving `true` then the dependent feature will not be enabled.
 
 <Frame>
-  <img src="/static/images/features/feature-top-level-prerequisites.png" alt="Top-level prerequisites" width="800" />
+  <img src="/static/images/features/feature-top-level-prerequisites-2.png" alt="A feature whose prerequisite is met in dev and staging but not in production" width="752" />
 </Frame>
 
-Add one or more top-level prerequisites by clicking **Add Prerequisite Feature** on the feature page and selecting the feature you want to use as a prerequisite.
+To add the first one, open the **Environments** menu on the feature page, choose **Add prerequisite**, and select the feature you want to use. Once a feature has prerequisites, they're listed in their own section. Click anywhere in that section to add, change, or remove them.
 
 For a feature to be eligible as a top-level prerequisite, it must be a boolean (true/false) and in the same project as the dependent feature.
 
 ### Prerequisite States and Values
 
-A summary of the prerequisite state and value appears while adding or editing a prerequisite, as well as on the dependent feature page.
+The feature page and the prerequisite picker show each prerequisite's state in every environment. Hover over an environment to see what the prerequisite evaluates to there.
 
-- **Deterministic** states (**live** and **not live**) are applied to your features within GrowthBook.
-  - **Live** prerequisites which are serving `true` will allow their dependent features to be enabled
-  - **Live** prerequisites which are serving `false` will still block their dependent features (`false` ≠ `true`)
-  - **Not live** prerequisites will always block their dependent features (they evaluate to `null`, and `null` ≠ `true`)
+- **Deterministic** states are known in advance, so GrowthBook applies them to your features for you.
+  - A prerequisite that evaluates to `true` allows its dependent features to be enabled
+  - A prerequisite that evaluates to `false` blocks its dependent features
+  - A prerequisite that is off in the environment evaluates to `null`, which also blocks its dependent features
+
+To see how this affects a feature, click one of its environments. The details show what the feature evaluates to there and why, such as a prerequisite that isn't met.
 
 <Info>
 Prerequisites with deterministic states work "out of the box" regardless of SDK version support.
 
-Any feature that is always "not live" will not be seen by the SDK. Any feature that is always "live" will no longer reference its prerequisites in the SDK. This means that no SDK-level evaluation of prerequisites is needed (these prerequisites work irrespective of SDK version support).
+A feature that is always blocked will not be seen by the SDK. A feature whose prerequisites are always met will no longer reference them in the SDK. This means that no SDK-level evaluation of prerequisites is needed (these prerequisites work irrespective of SDK version support).
 
 </Info>
 
-- **Schrödinger** state means that the prerequisite's state cannot be determined in advance. It may depend on user attributes or other non-deterministic factors. (This is homage to the physicist Erwin Schrödinger who proposed a thought experiment involving a cat in a box that is both alive and dead at the same time.)
+- **Schrödinger** state, shown as "varies by user", means that the prerequisite's state cannot be determined in advance. It may depend on user attributes or other non-deterministic factors. (This is homage to the physicist Erwin Schrödinger who proposed a thought experiment involving a cat in a box that is both alive and dead at the same time.)
 
 <Info>
 Prerequisites with a Schrödinger state must be evaluated at runtime in the SDK. Prerequisite evaluation is supported in the following SDK versions:
@@ -80,17 +82,21 @@ Inline prerequisite targeting provides finer-grained control than top-level prer
 To create an inline prerequisite within a feature, add prerequisite targeting to an existing rule or create a new rule with prerequisite targeting. You can specify one or more prerequisite features within the same project and give each a custom evaluation condition. A similar flow exists while editing the targeting rules of an experiment.
 
 <Frame>
-  <img src="/static/images/features/feature-inline-prerequisite-targeting-2.png" alt="Inline prerequisite targeting" width="700" />
+  <img src="/static/images/features/feature-inline-prerequisite-targeting-3.png" alt="A rule that applies only when the release-2.8 prerequisite is true" width="762" />
 </Frame>
+
+If the rule applies to more than one environment, expand **States by environment** to see what the prerequisite evaluates to in each.
 
 ### Inline Prerequisite States and Values
 
 The same **deterministic** and **Schrödinger** states apply to inline prerequisites as they do to top-level prerequisites ([see above](#prerequisite-states-and-values)). Below is a summary of how they apply to inline prerequisites:
 
-- **Deterministic** states (**live** and **not live**) are calculated using your evaluation condition, which is **_not_** limited to `is true`. As before, no run-time evaluation of prerequisites is required in the SDK.
-  - **Live** prerequisites which pass the evaluation condition will allow their dependent rules or experiments to be enabled.
-  - **Live** prerequisites which fail the evaluation condition will still block their dependent rules or experiments.
-  - **Not live** prerequisites will generally block the dependent rule or experiment, unless the evaluation condition specifically checks for this (e.g. `is not live`)
+- **Deterministic** states are calculated using your evaluation condition, which is **_not_** limited to `is true`. As before, no run-time evaluation of prerequisites is required in the SDK.
+  - Prerequisites which pass the evaluation condition will allow their dependent rules or experiments to be enabled.
+  - Prerequisites which fail the evaluation condition will block their dependent rules or experiments.
+  - Prerequisites that are off in the environment evaluate to `null`. They generally block the dependent rule or experiment, unless the evaluation condition specifically checks for this (e.g. `is not live`)
+
+Use `is live` to check only that the prerequisite is on in the environment. It matches any value except `null`, including `false`. `is not live` matches only `null`.
 
 - **Schrödinger** state prerequisites must be evaluated at runtime in the SDK, and thus a compatible SDK version is required.
 

@@ -1,4 +1,4 @@
-import { ZodSafeParseError } from "zod";
+import { z, ZodSafeParseError } from "zod";
 import { BadRequestError } from "back-end/src/util/errors";
 
 /**
@@ -13,6 +13,17 @@ export const errorStringFromZodResult = (
   safeParseResult.error.issues
     .map((i) => "[" + i.path.join(".") + "] " + i.message)
     .join(", ");
+
+export function parseOrBadRequest<S extends z.ZodType>(
+  schema: S,
+  value: unknown,
+): z.output<S> {
+  const result = schema.safeParse(value);
+  if (!result.success) {
+    throw new BadRequestError(errorStringFromZodResult(result));
+  }
+  return result.data;
+}
 
 // Only for routes whose front-end callers chunk their requests to fit under it.
 export const MAX_IDS_QUERY_LENGTH = 500;

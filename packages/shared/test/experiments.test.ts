@@ -1882,6 +1882,12 @@ describe("Experiments", () => {
     });
 
     describe("getColumnExpression", () => {
+      it("does not emit a saved JSON key as SQL if its base column is gone", () => {
+        expect(() =>
+          getColumnExpression("props.x'y", { columns: [] }, jsonExtract),
+        ).toThrow("Invalid dotted column reference");
+      });
+
       it("replaces JSON column access with proper syntax", () => {
         expect(
           getColumnExpression(`${jsonColumn.column}.a`, factTable, jsonExtract),

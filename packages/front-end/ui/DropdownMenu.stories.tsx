@@ -2,6 +2,7 @@ import { Flex } from "@radix-ui/themes";
 import {
   DropdownMenu,
   DropdownMenuLabel,
+  DropdownMoveSubMenu,
   DropdownSubMenu,
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -26,6 +27,26 @@ export default function DropdownMenuStories() {
         <DropdownMenuItem>Item 3</DropdownMenuItem>
         <DropdownMenuItem disabled>Item 4</DropdownMenuItem>
         <DropdownMenuItem color="red">Item 5</DropdownMenuItem>
+      </DropdownMenu>
+
+      <DropdownMenu trigger="Move items" variant="soft">
+        <DropdownMoveSubMenu
+          trigger="Move rule"
+          onMoveToTop={() => alert("To top")}
+          onMoveUp={() => alert("Up")}
+          onMoveDown={() => alert("Down")}
+          onMoveToBottom={() => alert("To bottom")}
+        />
+        <DropdownMoveSubMenu
+          trigger="Move first field"
+          onMoveDown={() => alert("Down")}
+        />
+        <DropdownMoveSubMenu
+          trigger="Move column"
+          horizontal
+          onMoveUp={() => alert("Left")}
+          onMoveDown={() => alert("Right")}
+        />
       </DropdownMenu>
 
       {/* keepOpenWhileLoading: the menu stays open during an async onClick,

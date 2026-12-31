@@ -119,8 +119,6 @@ export default function CollapsiblePanelLayout({
   const [sheetBox, setSheetBox] = useState<HTMLDivElement | null>(null);
   const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const [dragWidth, setDragWidth] = useState<number | null>(null);
-  // Focusing the handle can scroll the page, which closes a tooltip.
-  const [handleFocused, setHandleFocused] = useState(false);
   const layout = useRef<HTMLDivElement>(null);
   const footerBox = useRef<HTMLDivElement>(null);
   const contentBox = useRef<HTMLDivElement>(null);
@@ -255,12 +253,6 @@ export default function CollapsiblePanelLayout({
   };
 
   const resizeByKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === "Escape") setHandleFocused(false);
-    if (e.key === "Enter" && onWidthReset) {
-      e.preventDefault();
-      onWidthReset();
-      return;
-    }
     const next = keyPanelWidth(
       panelWidth,
       (left && MIRRORED_KEYS[e.key]) || e.key,
@@ -280,8 +272,6 @@ export default function CollapsiblePanelLayout({
 
   // Stays mounted until the closing slide has run.
   const [mounted, setMounted] = useState(showPanel);
-  // React drops the blur from a focused handle as it unmounts.
-  if (handleFocused && (!mounted || sheet)) setHandleFocused(false);
   const [expanded, setExpanded] = useState(showPanel);
   useEffect(() => {
     if (showPanel) {
@@ -397,7 +387,8 @@ export default function CollapsiblePanelLayout({
             ? "1px 0 2px -1px var(--lift-shadow-near), 4px 0 4px -2px var(--lift-shadow-far)"
             : "-1px 0 2px -1px var(--lift-shadow-near), -4px 0 4px -2px var(--lift-shadow-far)",
         }
-      : {};
+      : // Over a pinned section header (10), whose bar runs under the panel.
+        { zIndex: 11 };
   // Matches the tab row's underline.
   const edge = shown ? "1px solid var(--gray-a5)" : "none";
 
@@ -433,11 +424,12 @@ export default function CollapsiblePanelLayout({
     >
       {sheet ? null : (
         <Tooltip
-          content="Drag to resize. Double-click or press Enter to reset."
+          content="Double-click to reset"
           side={left ? "right" : "left"}
-          enabled={!!onWidthReset}
+          // Closing and reopening a panel resets it too, where it can close.
+          enabled={!!onWidthReset && !collapsible}
           // Disabling it mid-drag would remount the handle.
-          open={dragWidth === null ? handleFocused || undefined : false}
+          open={dragWidth === null ? undefined : false}
           touchReveal={false}
         >
           <RailResizeHandle
@@ -448,10 +440,6 @@ export default function CollapsiblePanelLayout({
             dragging={dragWidth !== null}
             onRight={left}
             onKeyDown={resizeByKey}
-            onFocus={(e) =>
-              setHandleFocused(e.currentTarget.matches(":focus-visible"))
-            }
-            onBlur={() => setHandleFocused(false)}
             onPointerDown={startDrag}
             onDoubleClick={onWidthReset}
           />

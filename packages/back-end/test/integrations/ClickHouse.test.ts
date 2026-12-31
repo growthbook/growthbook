@@ -4,8 +4,10 @@ import { mkdtemp, readFile, rm, writeFile } from "fs/promises";
 import https from "https";
 import os from "os";
 import path from "path";
-import { createClient } from "@clickhouse/client";
+import { ClickHouseError, createClient } from "@clickhouse/client";
 import { ClickHouseConnectionParams } from "shared/types/integrations/clickhouse";
+import { DataSourceType } from "shared/types/datasource";
+import { QueryType } from "shared/types/query";
 import ClickHouse, {
   getClickHouseTLSOptions,
   getClickHouseUrl,
@@ -463,6 +465,78 @@ describe("ClickHouse password with TLS", () => {
     await expect(
       agentFor("https://x.clickhouse.cloud@10.0.0.5"),
     ).rejects.toThrow("host resolves to 10.0.0.5");
+  });
+});
+
+describe("ClickHouse query memory cap", () => {
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it.each<[DataSourceType, QueryType, string | undefined]>([
+    ["growthbook_clickhouse", "factTableValidation", "8589934592"],
+    ["growthbook_clickhouse", "columnTopValues", "8589934592"],
+    ["growthbook_clickhouse", "factTableTest", "8589934592"],
+    ["growthbook_clickhouse", "experimentResults", undefined],
+    ["clickhouse", "factTableValidation", undefined],
+  ])("on %s, sets %s's cap to %s", async (type, queryType, expected) => {
+    mockCreateClient.mockReturnValue({
+      query: jest.fn().mockResolvedValue({ json: async () => ({ data: [] }) }),
+      close: jest.fn().mockResolvedValue(undefined),
+    } as unknown as ReturnType<typeof createClient>);
+    // @ts-expect-error -- only the datasource type is needed here
+    const integration = new ClickHouse("", { type });
+    integration.params = {
+      url: "https://clickhouse.local",
+      port: 8443,
+      username: "growthbook",
+      password: "secret",
+      database: "analytics",
+    };
+
+    await integration.runQuery("SELECT 1", undefined, { queryType });
+
+    expect(
+      mockCreateClient.mock.lastCall?.[0]?.clickhouse_settings
+        ?.max_memory_usage,
+    ).toBe(expected);
+  });
+});
+
+describe("ClickHouse out-of-memory error", () => {
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("tells the user what to do, without blaming the timestamp column", async () => {
+    mockCreateClient.mockReturnValue({
+      query: jest.fn().mockRejectedValue(
+        new ClickHouseError({
+          message: "memory limit exceeded",
+          code: "241",
+          type: "MEMORY_LIMIT_EXCEEDED",
+        }),
+      ),
+      close: jest.fn().mockResolvedValue(undefined),
+    } as unknown as ReturnType<typeof createClient>);
+    // @ts-expect-error -- only the datasource type is needed here
+    const integration = new ClickHouse("", { type: "growthbook_clickhouse" });
+    integration.params = {
+      url: "https://clickhouse.local",
+      port: 8443,
+      username: "growthbook",
+      password: "secret",
+      database: "analytics",
+    };
+
+    await expect(
+      integration.runTestQuery(
+        "SELECT 1",
+        ["timestamp", "ts", "time", "date"],
+        "factTableTest",
+        null,
+      ),
+    ).rejects.toThrow(/^The Managed Warehouse ran out of memory/);
   });
 });
 

@@ -38,6 +38,8 @@ export type Props = {
   wrap?: boolean;
   /** Cuts a long label short with an ellipsis instead of overflowing. */
   truncate?: boolean;
+  /** Solid behind its label, for an outline button that floats over content. */
+  opaque?: boolean;
 } & MarginProps &
   Pick<
     ButtonProps,
@@ -68,6 +70,7 @@ const Button = forwardRef<HTMLButtonElement, Props>(
       children,
       wrap = false,
       truncate = false,
+      opaque = false,
       style,
       className,
       ...otherProps
@@ -87,7 +90,11 @@ const Button = forwardRef<HTMLButtonElement, Props>(
       <RadixButton
         ref={ref}
         {...otherProps}
-        className={clsx(size === "xs" && styles.xs, className)}
+        className={clsx(
+          size === "xs" && styles.xs,
+          opaque && styles.opaque,
+          className,
+        )}
         style={
           wrap
             ? {

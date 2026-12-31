@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import clsx from "clsx";
 import { Flex, Grid } from "@radix-ui/themes";
 import type { IconType } from "react-icons";
@@ -6,6 +6,7 @@ import type { AIChatMessage } from "shared/ai-chat";
 import Markdown from "@/components/Markdown/Markdown";
 import Button from "@/ui/Button";
 import Text from "@/ui/Text";
+import HelperText from "@/ui/HelperText";
 import { AIFeedbackEventName } from "@/types/app-events";
 import type { ActiveTurnItem } from "@/enterprise/hooks/useAIChat/types";
 import {
@@ -162,6 +163,7 @@ export default function AgentConversation({
     error,
     askPrompt,
     confirmPrompt,
+    heldPageMessages,
     feedbackMap,
     handleFeedbackSubmit,
     toolDetailsOpenRef,
@@ -176,6 +178,14 @@ export default function AgentConversation({
     handleAskOption,
     handleConfirmAction,
   } = conversation;
+
+  // The conversation does not scroll for a held question, so the newest is brought into view.
+  const lastHeldRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (heldPageMessages.length) {
+      lastHeldRef.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [heldPageMessages.length]);
 
   const latestActivityItem = [...visibleItems]
     .reverse()
@@ -338,6 +348,16 @@ export default function AgentConversation({
           onDecide={handleConfirmAction}
         />
       )}
+
+      {heldPageMessages.map((message, i) => (
+        <HelperText
+          key={i}
+          status="info"
+          ref={i === heldPageMessages.length - 1 ? lastHeldRef : undefined}
+        >
+          Sent once you answer above: {message}
+        </HelperText>
+      ))}
     </>
   );
 }

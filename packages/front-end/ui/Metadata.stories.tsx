@@ -1,5 +1,5 @@
 import { Flex } from "@radix-ui/themes";
-import QuickEditButton from "@/components/Experiment/TabbedPage/QuickEditButton";
+import QuickEditButton from "@/components/QuickEdit";
 import Metadata from "./Metadata";
 
 export default function MetadataStories() {

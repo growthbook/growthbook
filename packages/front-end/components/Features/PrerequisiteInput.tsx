@@ -11,7 +11,7 @@ import {
   getDefaultPrerequisiteCondition,
 } from "shared/util";
 import { getConnectionsSDKCapabilities } from "shared/sdk-versioning";
-import { PiXBold, PiPlusCircleBold, PiCaretRightFill } from "react-icons/pi";
+import { PiXBold, PiPlusCircleBold } from "react-icons/pi";
 import { RxInfoCircled } from "react-icons/rx";
 import {
   Box,
@@ -20,7 +20,6 @@ import {
   Tooltip as RadixTooltip,
   Separator,
 } from "@radix-ui/themes";
-import Collapsible from "react-collapsible";
 import { useFeatureMetaInfo } from "@/hooks/useFeatureMetaInfo";
 import { useArrayIncrementer } from "@/hooks/useIncrementer";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -37,9 +36,7 @@ import {
 import PrerequisiteFeatureSelector, {
   FeatureOptionMeta,
 } from "@/components/Features/PrerequisiteFeatureSelector";
-import PrerequisiteStatesTable, {
-  MinimalFeatureInfo,
-} from "@/components/Features/PrerequisiteStatesTable";
+import PrerequisiteStatesRow from "@/components/Features/PrerequisiteStatesRow";
 import PrerequisiteAlerts from "@/components/Features/PrerequisiteAlerts";
 import {
   useBatchPrerequisiteStates,
@@ -144,6 +141,8 @@ export default function PrerequisiteInput({
   );
 
   useEffect(() => {
+    // Until the flags load, every condition looks too complex to edit simply.
+    if (!featureNames.length) return;
     if (advancedMode.length !== value.length) {
       const parentValueMaps = value.map((v) => {
         const parentFeatureMeta = featureNames.find((f) => f.id === v.id);
@@ -326,19 +325,7 @@ export default function PrerequisiteInput({
         : false;
       const wouldBeCyclic = wouldBeCyclicStates[f.id] || false;
 
-      const states = targetEnv
-        ? [featureStates[targetEnv]].filter(Boolean)
-        : [];
-      const allDeterministic =
-        states.length > 0 && states.every((s) => s.state === "deterministic");
-
-      const deterministicLive =
-        allDeterministic &&
-        states.every((s) => s.value !== null && s.value !== "false");
-      const deterministicNotLive =
-        allDeterministic && states.every((s) => s.value === null);
-      const deterministicFalse =
-        allDeterministic && states.every((s) => s.value === "false");
+      const target = targetEnv ? featureStates[targetEnv] : undefined;
 
       const disabled =
         (!hasSDKWithPrerequisites && conditional) || cyclic || wouldBeCyclic;
@@ -355,9 +342,7 @@ export default function PrerequisiteInput({
           cyclic,
           wouldBeCyclic,
           disabled,
-          deterministicLive,
-          deterministicNotLive,
-          deterministicFalse,
+          evaluated: target?.state === "deterministic" ? target : undefined,
         } as FeatureOptionMeta,
         project: projectId,
         projectName,
@@ -365,6 +350,7 @@ export default function PrerequisiteInput({
         targetingAllProjects: !!f.targetingAllProjects,
         valueType: f.valueType,
         configBackingKey: f.configBackingKey,
+        defaultValue: f.defaultValue,
         tags: f.tags,
         description: f.description,
         states: featuresStates[f.id],
@@ -530,13 +516,10 @@ export default function PrerequisiteInput({
         >
           {value.map((v, i) => {
             const parentFeatureMeta = featureNames.find((f) => f.id === v.id);
-            const parentFeature: MinimalFeatureInfo | undefined =
+            const parentFeature =
               parentFeatureMeta && parentFeatureMeta.defaultValue !== undefined
                 ? {
-                    id: parentFeatureMeta.id,
                     project: parentFeatureMeta.project,
-                    valueType: parentFeatureMeta.valueType,
-                    defaultValue: parentFeatureMeta.defaultValue,
                   }
                 : undefined;
             const prereqStates = prereqStatesArr[i];
@@ -618,6 +601,7 @@ export default function PrerequisiteInput({
                             featureProject={featureProject}
                             environments={environments}
                             hasSDKWithPrerequisites={hasSDKWithPrerequisites}
+                            showValueType
                             outlineStyle={warning ? "warning" : undefined}
                           />
                         }
@@ -833,6 +817,7 @@ export default function PrerequisiteInput({
                             featureProject={featureProject}
                             environments={environments}
                             hasSDKWithPrerequisites={hasSDKWithPrerequisites}
+                            showValueType
                             outlineStyle={warning ? "warning" : undefined}
                           />
                         }
@@ -926,26 +911,13 @@ export default function PrerequisiteInput({
                     </Box>
                   )}
 
-                  {parentFeature && (
-                    <Box my="3">
-                      <Collapsible
-                        trigger={
-                          <Link>
-                            <Text color="text-low">
-                              <PiCaretRightFill className="chevron mr-1" />
-                              Details
-                            </Text>
-                          </Link>
-                        }
-                        transitionTime={100}
-                      >
-                        <PrerequisiteStatesTable
-                          parentFeature={parentFeature}
-                          prereqStates={prereqStates}
-                          environments={environments}
-                          loading={batchStatesLoading}
-                        />
-                      </Collapsible>
+                  {parentFeature && environments.length > 1 && (
+                    <Box mt="2" mb="3">
+                      <PrerequisiteStatesRow
+                        prereqStates={prereqStates}
+                        environments={environments}
+                        loading={batchStatesLoading}
+                      />
                     </Box>
                   )}
 

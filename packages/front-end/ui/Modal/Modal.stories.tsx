@@ -70,6 +70,7 @@ function ModalPagedStory({ close }: { close: () => void }) {
       open={true}
       close={close}
       header="Paged Modal"
+      headerAction={<Link href="#">Read the docs</Link>}
       size="lg"
       trackingEventModalType=""
       cta="Publish"

@@ -12,7 +12,7 @@ import CollapsiblePanelLayout, {
   useSheetClose,
 } from "@/components/CollapsiblePanelLayout";
 import { NARROW_LAYOUT_BREAKPOINT_PX } from "@/components/Layout/constants";
-import { revealsQuickEdit } from "@/components/Experiment/TabbedPage/QuickEditButton";
+import { revealsQuickEdit } from "@/components/QuickEdit";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/Tabs";
 import ScrollArea from "@/ui/ScrollArea";
 import Collapse, { CollapseTrigger } from "@/ui/Collapse";
@@ -42,8 +42,8 @@ const TAB_FILLS_RAIL = {
 export function useDetailsPanel({
   openKey,
   widthKey,
-  tab,
-  homeTab,
+  tab = "",
+  homeTab = "",
   defaultWidth = PANEL_WIDTH_PX,
   minWidth,
   maxWidth,
@@ -52,8 +52,8 @@ export function useDetailsPanel({
 }: {
   openKey: string;
   widthKey: string;
-  tab: string;
-  homeTab: string | string[];
+  tab?: string;
+  homeTab?: string | string[];
   defaultWidth?: number;
   minWidth?: number;
   maxWidth?: number;
