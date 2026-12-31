@@ -405,9 +405,10 @@ export default function IdentifierModal({
         <DataTypeField
           value={datatype}
           setValue={setDatatype}
-          options={ATTRIBUTE_DATA_TYPES.filter((d) =>
-            IDENTIFIER_DATA_TYPES.includes(d.value),
-          )}
+          options={ATTRIBUTE_DATA_TYPES.map((d) => ({
+            ...d,
+            disabled: !IDENTIFIER_DATA_TYPES.includes(d.value),
+          })).filter((d) => !d.disabled || d.value === datatype)}
         />
         {datatype === "string" && (
           <Box pl="4" style={{ borderLeft: "2px solid var(--gray-a5)" }}>
