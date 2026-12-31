@@ -11,13 +11,27 @@ import {
   PiRocketLaunchFill,
   PiXBold,
 } from "react-icons/pi";
+import { reviewerKey } from "shared/enterprise";
 import type { RadixColor } from "@/ui/HelperText";
 import { entityIcon, entityNoun } from "@/components/ReviewRequests/utils";
-import type { NotificationRow } from "./types";
+import type { NotificationRow, WorkItem } from "./types";
 import styles from "./notificationParts.module.scss";
 
-export function isPast(n: NotificationRow): boolean {
+function isPast(n: NotificationRow): boolean {
   return (!n.open && !!n.resolvedAt) || !n.unread;
+}
+
+// One to-do stands for my request and my team's, but only its own row can dismiss it.
+export function rowStanding(
+  n: NotificationRow,
+  todo: WorkItem | undefined,
+): { dismisses: WorkItem | null; resolved: boolean } {
+  const dismisses =
+    todo && reviewerKey(todo.recipient) === reviewerKey(n.recipient)
+      ? todo
+      : null;
+  const stillOwed = !!todo && (!!dismisses || n.open);
+  return { dismisses, resolved: !stillOwed && isPast(n) };
 }
 
 export function pathOf(url: string | null): string | null {

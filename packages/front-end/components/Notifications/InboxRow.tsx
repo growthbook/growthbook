@@ -15,9 +15,9 @@ import Link from "@/ui/Link";
 import Tooltip from "@/ui/Tooltip";
 import {
   dismissLabel,
-  isPast,
   openLabel,
   pathOf,
+  rowStanding,
   Sentence,
   SubjectIcon,
 } from "./notificationParts";
@@ -185,7 +185,7 @@ export function UpdateRow({
   resolve: (n: NotificationRow) => Promise<void>;
 }) {
   const sentTo = useSentTo();
-  const resolved = !todo && isPast(n);
+  const { dismisses, resolved } = rowStanding(n, todo);
   const marked = resolved && view === "all";
   const about = n.sentence?.objectName ?? n.title;
   return (
@@ -208,12 +208,12 @@ export function UpdateRow({
       }}
       past={marked}
       action={
-        todo && dismiss
+        dismisses && dismiss
           ? {
-              label: dismissLabel(todo.recipient),
+              label: dismissLabel(dismisses.recipient),
               about,
               icon: <PiX size={16} />,
-              run: () => dismiss(todo),
+              run: () => dismiss(dismisses),
             }
           : resolved || n.type === "reviews.requested"
             ? null

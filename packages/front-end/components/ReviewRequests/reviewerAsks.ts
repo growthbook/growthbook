@@ -2,6 +2,7 @@ import { z } from "zod";
 import type {
   ReviewEngine,
   ReviewRequestView,
+  ReviewViewReviewer,
 } from "@/components/Notifications/types";
 
 // Editing returns a feature draft to draft; a generic one resubmits from changes-requested.
@@ -20,6 +21,21 @@ export function canSendOptionalReview(view: ReviewRequestView): boolean {
       view.reviewers.some((r) => r.kind === "ask")) &&
     !view.schedule.autoPublishOnApproval &&
     view.schedule.scheduledPublishAt === null
+  );
+}
+
+// An author or contributor can't answer for their team, so don't show them its request.
+export function askToAnswer(
+  view: Pick<ReviewRequestView, "author" | "contributors">,
+  mine: ReviewViewReviewer[],
+  userId: string | undefined,
+): ReviewViewReviewer | undefined {
+  const wroteDraft = [view.author, ...view.contributors].some(
+    (p) => !!p && p.id === userId,
+  );
+  const open = mine.filter((r) => !r.askAnswered);
+  return (
+    open.find((r) => r.type === "user") ?? (wroteDraft ? undefined : open[0])
   );
 }
 

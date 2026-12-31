@@ -89,7 +89,7 @@ import ReviewChanges, {
 import { RevisionAbout, RevisionCoAuthors } from "./ReviewRail";
 import { FeatureChangeSections } from "./ChangeCards";
 import ReviewerList, { AskReviewers, PersonAvatar } from "./ReviewerList";
-import { canRequestReviewNow } from "./reviewerAsks";
+import { askToAnswer, canRequestReviewNow } from "./reviewerAsks";
 import ReviewScroll, {
   type ReviewPopover,
   type RibbonTools,
@@ -444,8 +444,7 @@ function ReviewContent({
         : myTeams.some((t) => t.id === r.teamId)),
   );
   const reviewAskedOfMe = myAsks.length > 0;
-  const openAsks = myAsks.filter((r) => !r.askAnswered);
-  const openAsk = openAsks.find((r) => r.type === "user") ?? openAsks[0];
+  const openAsk = askToAnswer(view, myAsks, userId);
   const lastActivity = [
     view.opened,
     ...view.comments.map((c) => c.dateCreated),

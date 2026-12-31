@@ -1,5 +1,9 @@
-import type { ReviewRequestView } from "@/components/Notifications/types";
+import type {
+  ReviewRequestView,
+  ReviewViewReviewer,
+} from "@/components/Notifications/types";
 import {
+  askToAnswer,
   canRequestReviewNow,
   canSendOptionalReview,
   nonApproverIds,
@@ -117,5 +121,29 @@ describe("nonApproverIds", () => {
     ).toEqual([]);
     expect(nonApproverIds(null)).toEqual([]);
     expect(nonApproverIds({ nonApproverIds: [1] })).toEqual([]);
+  });
+});
+
+describe("askToAnswer", () => {
+  const me = { type: "user", userId: "u_me", askAnswered: false };
+  const myTeam = { type: "team", teamId: "team_mine", askAnswered: false };
+  const mine = (...asks: object[]) => asks as ReviewViewReviewer[];
+  const draft = { author: { id: "u_other", name: "Other" }, contributors: [] };
+
+  it("shows my own request first, then my team's", () => {
+    expect(askToAnswer(draft, mine(myTeam, me), "u_me")).toBe(me);
+    expect(
+      askToAnswer(draft, mine(myTeam, { ...me, askAnswered: true }), "u_me"),
+    ).toBe(myTeam);
+  });
+
+  it("leaves my team's request to others on a draft I worked on", () => {
+    const person = { id: "u_me", name: "Me" };
+    const wrote = { author: person, contributors: [] };
+    const helped = { ...draft, contributors: [person] };
+    for (const view of [wrote, helped]) {
+      expect(askToAnswer(view, mine(myTeam), "u_me")).toBeUndefined();
+      expect(askToAnswer(view, mine(myTeam, me), "u_me")).toBe(me);
+    }
   });
 });
