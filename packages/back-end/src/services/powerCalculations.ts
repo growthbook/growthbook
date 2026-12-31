@@ -3,12 +3,12 @@ import {
   ExperimentMetricInterface,
   getRowFilterViolations,
   getUnjoinableMetricNames,
+  isPowerCalculationMetric,
 } from "shared/experiments";
 import {
   getDetachedTargetMDEOverrides,
   getPowerSyncStatus,
   getTargetMDEsToAttach,
-  isPowerCalculationMetric,
   mergePowerCalculationOverrides,
   TargetMDEOverride,
 } from "shared/power";
