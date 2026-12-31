@@ -1,4 +1,11 @@
 import omit from "lodash/omit";
+import {
+  ExperimentMetricInterface,
+  expandMetricGroups,
+  quantileMetricType,
+} from "shared/experiments";
+import type { ExperimentInterface } from "shared/types/experiment";
+import type { MetricGroupInterface } from "shared/types/metric-groups";
 import type {
   PowerCalculationInterface,
   PowerCalculationMeasured,
@@ -446,4 +453,45 @@ export function getDetachedTargetMDEOverrides(
     const rest = omit(o, "targetMDE");
     return Object.keys(rest).length > 1 ? [rest] : [];
   });
+}
+
+export function isPowerCalculationMetric(metric: ExperimentMetricInterface) {
+  return quantileMetricType(metric) === "";
+}
+
+export function getPowerGoalMetricIds(
+  experiment: Pick<ExperimentInterface, "goalMetrics" | "datasource">,
+  metricGroups: MetricGroupInterface[],
+  getMetricById: (id: string) => ExperimentMetricInterface | null | undefined,
+): string[] {
+  return Array.from(
+    new Set(expandMetricGroups(experiment.goalMetrics ?? [], metricGroups)),
+  ).filter((id) => {
+    const metric = getMetricById(id);
+    return (
+      !!metric &&
+      isPowerCalculationMetric(metric) &&
+      metric.datasource === experiment.datasource
+    );
+  });
+}
+
+// Shared so the app can check an experiment's unsaved plan by the rule the server applies to the saved one.
+export function getPowerCalculateBlockedReason(
+  experiment: Pick<
+    ExperimentInterface,
+    "isClusterExperiment" | "datasource" | "goalMetrics"
+  >,
+  powerGoalMetricIds: string[],
+): string | null {
+  if (experiment.isClusterExperiment) {
+    return "Power analysis is unavailable for cluster experiments.";
+  }
+  if (!experiment.datasource) {
+    return "Select a Data Source for the experiment to estimate how long it needs to run.";
+  }
+  if (powerGoalMetricIds.length) return null;
+  return experiment.goalMetrics?.length
+    ? "None of this experiment's goal metrics can be used for power analysis. Quantile metrics and metrics from another Data Source are not supported."
+    : "Add goal metrics to the experiment to estimate how long it needs to run.";
 }

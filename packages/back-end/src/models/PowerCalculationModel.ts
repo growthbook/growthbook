@@ -81,4 +81,17 @@ export class PowerCalculationModel extends BaseClass {
   public async getByExperimentId(experimentId: string) {
     return this._findOne({ experimentId });
   }
+
+  // Cleanup after an experiment is deleted, so it can't depend on the caller's access to the analysis.
+  public async unlinkDeletedExperiment(experimentId: string) {
+    const [calc] = await this._find(
+      { experimentId },
+      { bypassReadPermissionChecks: true, limit: 1 },
+    );
+    if (!calc) return;
+    await this.dangerousUpdateBypassPermission(calc, {
+      experimentId: undefined,
+      attachedTargetMDEs: undefined,
+    });
+  }
 }

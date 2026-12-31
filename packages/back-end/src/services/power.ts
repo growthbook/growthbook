@@ -2,7 +2,6 @@ import {
   ExperimentMetricInterface,
   getMetricSnapshotSettings,
   isBinomialMetric,
-  quantileMetricType,
 } from "shared/experiments";
 import {
   chanceToWinThresholdToAlpha,
@@ -35,10 +34,6 @@ import {
 const DEFAULT_POWER_EFFECT_SIZE = 0.01;
 
 // Quantile metrics have no closed-form variance, so power skips them.
-export function isPowerCalculationMetric(metric: ExperimentMetricInterface) {
-  return quantileMetricType(metric) === "";
-}
-
 export function getMeasuredInputs(
   populationData: Pick<
     PopulationDataInterface,

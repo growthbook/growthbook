@@ -106,6 +106,7 @@ export async function startPopulationDataRun(
 
     units: [],
     metrics: [],
+    metricIds,
   });
   const queryRunner = new PopulationDataQueryRunner(
     context,

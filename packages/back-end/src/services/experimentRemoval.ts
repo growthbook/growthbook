@@ -146,6 +146,7 @@ export async function deleteExperimentWithCleanup(args: Args): Promise<void> {
     deleteExperimentByIdForOrganization(context, experiment),
     removeExperimentFromPresentations(experiment.id),
   ]);
+  await context.models.powerCalculations.unlinkDeletedExperiment(experiment.id);
 
   if (experiment.holdoutId) {
     try {
