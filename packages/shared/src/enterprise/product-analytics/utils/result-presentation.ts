@@ -387,6 +387,8 @@ function getDimensionLabels(config: ExplorationConfig | null): string[] {
       labels.push(d.column ?? "Dimension");
     else if (d.dimensionType === "static") labels.push(d.column);
     else if (d.dimensionType === "slice") labels.push("Slice");
+    else if (d.dimensionType === "experimentVariation")
+      labels.push("Variation");
     else labels.push("Dimension");
   }
   if (labels.length === 0) labels.push("Total");

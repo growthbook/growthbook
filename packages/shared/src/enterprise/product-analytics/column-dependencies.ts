@@ -82,6 +82,8 @@ function dimensionReferencesColumn(
           rowFilterReferencesColumn(f, columnName, identifierQuote, filters),
         ),
       );
+    case "experimentVariation":
+      return false;
     default:
       return false;
   }

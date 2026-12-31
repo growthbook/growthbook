@@ -310,6 +310,7 @@ function buildFunnelTableData(
     if (d.dimensionType === "dynamic") return d.column ?? "Dimension";
     if (d.dimensionType === "static") return d.column;
     if (d.dimensionType === "slice") return "Slice";
+    if (d.dimensionType === "experimentVariation") return "Variation";
     return "Dimension";
   })();
 

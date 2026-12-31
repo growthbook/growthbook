@@ -250,6 +250,15 @@ describe("metric explorations with a population", () => {
         "Metrics with populations can only be grouped by one date dimension.",
       ],
       [
+        "grouping a fact table Population by variation",
+        explore({
+          metrics: [purchasers],
+          population: mobileRevenueOver10,
+          dimensions: [...DAILY, { dimensionType: "experimentVariation" }],
+        }),
+        "Only an experiment population can be grouped by variation.",
+      ],
+      [
         "grouping by two dates",
         explore({
           metrics: [purchasers],

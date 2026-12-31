@@ -16,7 +16,8 @@ describe("discriminator errors name the accepted values", () => {
     expect(result.success).toBe(false);
     expect(result.error?.issues[0]).toMatchObject({
       path: ["dimensionType"],
-      message: 'must be one of "date", "dynamic", "static", "slice"',
+      message:
+        'must be one of "date", "dynamic", "static", "slice", "experimentVariation"',
     });
   });
 

@@ -971,7 +971,13 @@ export function cleanConfigForSubmission(
   );
   const cleanedDataset = removeIncompleteInputs(configWithoutPrevious.dataset);
   const cleanedDimensions = configWithoutPrevious.dimensions.filter((d) => {
-    if (d.dimensionType === "date" || d.dimensionType === "slice") return true;
+    if (
+      d.dimensionType === "date" ||
+      d.dimensionType === "slice" ||
+      d.dimensionType === "experimentVariation"
+    ) {
+      return true;
+    }
     return "column" in d && d.column !== null;
   });
   return {

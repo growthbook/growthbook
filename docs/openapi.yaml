@@ -45071,6 +45071,22 @@ paths:
                                             - dimensionType
                                             - slices
                                           additionalProperties: false
+                                        - type: object
+                                          properties:
+                                            dimensionType:
+                                              type: string
+                                              const: experimentVariation
+                                            variationIds:
+                                              description: >-
+                                                The variations to show. Every variation
+                                                when omitted.
+                                              minItems: 1
+                                              type: array
+                                              items:
+                                                type: string
+                                          required:
+                                            - dimensionType
+                                          additionalProperties: false
                                   chartType:
                                     type: string
                                     enum:
@@ -45528,6 +45544,22 @@ paths:
                                             - dimensionType
                                             - slices
                                           additionalProperties: false
+                                        - type: object
+                                          properties:
+                                            dimensionType:
+                                              type: string
+                                              const: experimentVariation
+                                            variationIds:
+                                              description: >-
+                                                The variations to show. Every variation
+                                                when omitted.
+                                              minItems: 1
+                                              type: array
+                                              items:
+                                                type: string
+                                          required:
+                                            - dimensionType
+                                          additionalProperties: false
                                   chartType:
                                     type: string
                                     enum:
@@ -45949,6 +45981,22 @@ paths:
                                           required:
                                             - dimensionType
                                             - slices
+                                          additionalProperties: false
+                                        - type: object
+                                          properties:
+                                            dimensionType:
+                                              type: string
+                                              const: experimentVariation
+                                            variationIds:
+                                              description: >-
+                                                The variations to show. Every variation
+                                                when omitted.
+                                              minItems: 1
+                                              type: array
+                                              items:
+                                                type: string
+                                          required:
+                                            - dimensionType
                                           additionalProperties: false
                                   chartType:
                                     type: string
@@ -46389,6 +46437,22 @@ paths:
                                             - dimensionType
                                             - slices
                                           additionalProperties: false
+                                        - type: object
+                                          properties:
+                                            dimensionType:
+                                              type: string
+                                              const: experimentVariation
+                                            variationIds:
+                                              description: >-
+                                                The variations to show. Every variation
+                                                when omitted.
+                                              minItems: 1
+                                              type: array
+                                              items:
+                                                type: string
+                                          required:
+                                            - dimensionType
+                                          additionalProperties: false
                                   chartType:
                                     type: string
                                     enum:
@@ -46827,6 +46891,22 @@ paths:
                                           required:
                                             - dimensionType
                                             - slices
+                                          additionalProperties: false
+                                        - type: object
+                                          properties:
+                                            dimensionType:
+                                              type: string
+                                              const: experimentVariation
+                                            variationIds:
+                                              description: >-
+                                                The variations to show. Every variation
+                                                when omitted.
+                                              minItems: 1
+                                              type: array
+                                              items:
+                                                type: string
+                                          required:
+                                            - dimensionType
                                           additionalProperties: false
                                   chartType:
                                     type: string
@@ -48572,6 +48652,22 @@ paths:
                                             - dimensionType
                                             - slices
                                           additionalProperties: false
+                                        - type: object
+                                          properties:
+                                            dimensionType:
+                                              type: string
+                                              const: experimentVariation
+                                            variationIds:
+                                              description: >-
+                                                The variations to show. Every variation
+                                                when omitted.
+                                              minItems: 1
+                                              type: array
+                                              items:
+                                                type: string
+                                          required:
+                                            - dimensionType
+                                          additionalProperties: false
                                   chartType:
                                     type: string
                                     enum:
@@ -49021,6 +49117,22 @@ paths:
                                             - dimensionType
                                             - slices
                                           additionalProperties: false
+                                        - type: object
+                                          properties:
+                                            dimensionType:
+                                              type: string
+                                              const: experimentVariation
+                                            variationIds:
+                                              description: >-
+                                                The variations to show. Every variation
+                                                when omitted.
+                                              minItems: 1
+                                              type: array
+                                              items:
+                                                type: string
+                                          required:
+                                            - dimensionType
+                                          additionalProperties: false
                                   chartType:
                                     type: string
                                     enum:
@@ -49434,6 +49546,22 @@ paths:
                                           required:
                                             - dimensionType
                                             - slices
+                                          additionalProperties: false
+                                        - type: object
+                                          properties:
+                                            dimensionType:
+                                              type: string
+                                              const: experimentVariation
+                                            variationIds:
+                                              description: >-
+                                                The variations to show. Every variation
+                                                when omitted.
+                                              minItems: 1
+                                              type: array
+                                              items:
+                                                type: string
+                                          required:
+                                            - dimensionType
                                           additionalProperties: false
                                   chartType:
                                     type: string
@@ -49866,6 +49994,22 @@ paths:
                                             - dimensionType
                                             - slices
                                           additionalProperties: false
+                                        - type: object
+                                          properties:
+                                            dimensionType:
+                                              type: string
+                                              const: experimentVariation
+                                            variationIds:
+                                              description: >-
+                                                The variations to show. Every variation
+                                                when omitted.
+                                              minItems: 1
+                                              type: array
+                                              items:
+                                                type: string
+                                          required:
+                                            - dimensionType
+                                          additionalProperties: false
                                   chartType:
                                     type: string
                                     enum:
@@ -50296,6 +50440,22 @@ paths:
                                           required:
                                             - dimensionType
                                             - slices
+                                          additionalProperties: false
+                                        - type: object
+                                          properties:
+                                            dimensionType:
+                                              type: string
+                                              const: experimentVariation
+                                            variationIds:
+                                              description: >-
+                                                The variations to show. Every variation
+                                                when omitted.
+                                              minItems: 1
+                                              type: array
+                                              items:
+                                                type: string
+                                          required:
+                                            - dimensionType
                                           additionalProperties: false
                                   chartType:
                                     type: string
@@ -52270,6 +52430,22 @@ paths:
                                         - dimensionType
                                         - slices
                                       additionalProperties: false
+                                    - type: object
+                                      properties:
+                                        dimensionType:
+                                          type: string
+                                          const: experimentVariation
+                                        variationIds:
+                                          description: >-
+                                            The variations to show. Every variation
+                                            when omitted.
+                                          minItems: 1
+                                          type: array
+                                          items:
+                                            type: string
+                                      required:
+                                        - dimensionType
+                                      additionalProperties: false
                               chartType:
                                 type: string
                                 enum:
@@ -52716,6 +52892,22 @@ paths:
                                         - dimensionType
                                         - slices
                                       additionalProperties: false
+                                    - type: object
+                                      properties:
+                                        dimensionType:
+                                          type: string
+                                          const: experimentVariation
+                                        variationIds:
+                                          description: >-
+                                            The variations to show. Every variation
+                                            when omitted.
+                                          minItems: 1
+                                          type: array
+                                          items:
+                                            type: string
+                                      required:
+                                        - dimensionType
+                                      additionalProperties: false
                               chartType:
                                 type: string
                                 enum:
@@ -53127,6 +53319,22 @@ paths:
                                       required:
                                         - dimensionType
                                         - slices
+                                      additionalProperties: false
+                                    - type: object
+                                      properties:
+                                        dimensionType:
+                                          type: string
+                                          const: experimentVariation
+                                        variationIds:
+                                          description: >-
+                                            The variations to show. Every variation
+                                            when omitted.
+                                          minItems: 1
+                                          type: array
+                                          items:
+                                            type: string
+                                      required:
+                                        - dimensionType
                                       additionalProperties: false
                               chartType:
                                 type: string
@@ -53557,6 +53765,22 @@ paths:
                                         - dimensionType
                                         - slices
                                       additionalProperties: false
+                                    - type: object
+                                      properties:
+                                        dimensionType:
+                                          type: string
+                                          const: experimentVariation
+                                        variationIds:
+                                          description: >-
+                                            The variations to show. Every variation
+                                            when omitted.
+                                          minItems: 1
+                                          type: array
+                                          items:
+                                            type: string
+                                      required:
+                                        - dimensionType
+                                      additionalProperties: false
                               chartType:
                                 type: string
                                 enum:
@@ -53985,6 +54209,22 @@ paths:
                                       required:
                                         - dimensionType
                                         - slices
+                                      additionalProperties: false
+                                    - type: object
+                                      properties:
+                                        dimensionType:
+                                          type: string
+                                          const: experimentVariation
+                                        variationIds:
+                                          description: >-
+                                            The variations to show. Every variation
+                                            when omitted.
+                                          minItems: 1
+                                          type: array
+                                          items:
+                                            type: string
+                                      required:
+                                        - dimensionType
                                       additionalProperties: false
                               chartType:
                                 type: string
@@ -55968,6 +56208,22 @@ paths:
                                         - dimensionType
                                         - slices
                                       additionalProperties: false
+                                    - type: object
+                                      properties:
+                                        dimensionType:
+                                          type: string
+                                          const: experimentVariation
+                                        variationIds:
+                                          description: >-
+                                            The variations to show. Every variation
+                                            when omitted.
+                                          minItems: 1
+                                          type: array
+                                          items:
+                                            type: string
+                                      required:
+                                        - dimensionType
+                                      additionalProperties: false
                               chartType:
                                 type: string
                                 enum:
@@ -56414,6 +56670,22 @@ paths:
                                         - dimensionType
                                         - slices
                                       additionalProperties: false
+                                    - type: object
+                                      properties:
+                                        dimensionType:
+                                          type: string
+                                          const: experimentVariation
+                                        variationIds:
+                                          description: >-
+                                            The variations to show. Every variation
+                                            when omitted.
+                                          minItems: 1
+                                          type: array
+                                          items:
+                                            type: string
+                                      required:
+                                        - dimensionType
+                                      additionalProperties: false
                               chartType:
                                 type: string
                                 enum:
@@ -56825,6 +57097,22 @@ paths:
                                       required:
                                         - dimensionType
                                         - slices
+                                      additionalProperties: false
+                                    - type: object
+                                      properties:
+                                        dimensionType:
+                                          type: string
+                                          const: experimentVariation
+                                        variationIds:
+                                          description: >-
+                                            The variations to show. Every variation
+                                            when omitted.
+                                          minItems: 1
+                                          type: array
+                                          items:
+                                            type: string
+                                      required:
+                                        - dimensionType
                                       additionalProperties: false
                               chartType:
                                 type: string
@@ -57255,6 +57543,22 @@ paths:
                                         - dimensionType
                                         - slices
                                       additionalProperties: false
+                                    - type: object
+                                      properties:
+                                        dimensionType:
+                                          type: string
+                                          const: experimentVariation
+                                        variationIds:
+                                          description: >-
+                                            The variations to show. Every variation
+                                            when omitted.
+                                          minItems: 1
+                                          type: array
+                                          items:
+                                            type: string
+                                      required:
+                                        - dimensionType
+                                      additionalProperties: false
                               chartType:
                                 type: string
                                 enum:
@@ -57683,6 +57987,22 @@ paths:
                                       required:
                                         - dimensionType
                                         - slices
+                                      additionalProperties: false
+                                    - type: object
+                                      properties:
+                                        dimensionType:
+                                          type: string
+                                          const: experimentVariation
+                                        variationIds:
+                                          description: >-
+                                            The variations to show. Every variation
+                                            when omitted.
+                                          minItems: 1
+                                          type: array
+                                          items:
+                                            type: string
+                                      required:
+                                        - dimensionType
                                       additionalProperties: false
                               chartType:
                                 type: string
@@ -62509,6 +62829,22 @@ paths:
                           - dimensionType
                           - slices
                         additionalProperties: false
+                      - type: object
+                        properties:
+                          dimensionType:
+                            type: string
+                            const: experimentVariation
+                          variationIds:
+                            description: >-
+                              The variations to show. Every variation when
+                              omitted.
+                            minItems: 1
+                            type: array
+                            items:
+                              type: string
+                        required:
+                          - dimensionType
+                        additionalProperties: false
                 chartType:
                   type: string
                   enum:
@@ -63043,6 +63379,22 @@ paths:
                                         - dimensionType
                                         - slices
                                       additionalProperties: false
+                                    - type: object
+                                      properties:
+                                        dimensionType:
+                                          type: string
+                                          const: experimentVariation
+                                        variationIds:
+                                          description: >-
+                                            The variations to show. Every variation
+                                            when omitted.
+                                          minItems: 1
+                                          type: array
+                                          items:
+                                            type: string
+                                      required:
+                                        - dimensionType
+                                      additionalProperties: false
                               chartType:
                                 type: string
                                 enum:
@@ -63427,6 +63779,22 @@ paths:
                         required:
                           - dimensionType
                           - slices
+                        additionalProperties: false
+                      - type: object
+                        properties:
+                          dimensionType:
+                            type: string
+                            const: experimentVariation
+                          variationIds:
+                            description: >-
+                              The variations to show. Every variation when
+                              omitted.
+                            minItems: 1
+                            type: array
+                            items:
+                              type: string
+                        required:
+                          - dimensionType
                         additionalProperties: false
                 chartType:
                   type: string
@@ -63935,6 +64303,22 @@ paths:
                                         - dimensionType
                                         - slices
                                       additionalProperties: false
+                                    - type: object
+                                      properties:
+                                        dimensionType:
+                                          type: string
+                                          const: experimentVariation
+                                        variationIds:
+                                          description: >-
+                                            The variations to show. Every variation
+                                            when omitted.
+                                          minItems: 1
+                                          type: array
+                                          items:
+                                            type: string
+                                      required:
+                                        - dimensionType
+                                      additionalProperties: false
                               chartType:
                                 type: string
                                 enum:
@@ -64285,6 +64669,22 @@ paths:
                         required:
                           - dimensionType
                           - slices
+                        additionalProperties: false
+                      - type: object
+                        properties:
+                          dimensionType:
+                            type: string
+                            const: experimentVariation
+                          variationIds:
+                            description: >-
+                              The variations to show. Every variation when
+                              omitted.
+                            minItems: 1
+                            type: array
+                            items:
+                              type: string
+                        required:
+                          - dimensionType
                         additionalProperties: false
                 chartType:
                   type: string
@@ -64810,6 +65210,22 @@ paths:
                                         - dimensionType
                                         - slices
                                       additionalProperties: false
+                                    - type: object
+                                      properties:
+                                        dimensionType:
+                                          type: string
+                                          const: experimentVariation
+                                        variationIds:
+                                          description: >-
+                                            The variations to show. Every variation
+                                            when omitted.
+                                          minItems: 1
+                                          type: array
+                                          items:
+                                            type: string
+                                      required:
+                                        - dimensionType
+                                      additionalProperties: false
                               chartType:
                                 type: string
                                 enum:
@@ -65177,6 +65593,22 @@ paths:
                         required:
                           - dimensionType
                           - slices
+                        additionalProperties: false
+                      - type: object
+                        properties:
+                          dimensionType:
+                            type: string
+                            const: experimentVariation
+                          variationIds:
+                            description: >-
+                              The variations to show. Every variation when
+                              omitted.
+                            minItems: 1
+                            type: array
+                            items:
+                              type: string
+                        required:
+                          - dimensionType
                         additionalProperties: false
                 chartType:
                   type: string
@@ -65705,6 +66137,22 @@ paths:
                                         - dimensionType
                                         - slices
                                       additionalProperties: false
+                                    - type: object
+                                      properties:
+                                        dimensionType:
+                                          type: string
+                                          const: experimentVariation
+                                        variationIds:
+                                          description: >-
+                                            The variations to show. Every variation
+                                            when omitted.
+                                          minItems: 1
+                                          type: array
+                                          items:
+                                            type: string
+                                      required:
+                                        - dimensionType
+                                      additionalProperties: false
                               chartType:
                                 type: string
                                 enum:
@@ -66075,6 +66523,22 @@ paths:
                         required:
                           - dimensionType
                           - slices
+                        additionalProperties: false
+                      - type: object
+                        properties:
+                          dimensionType:
+                            type: string
+                            const: experimentVariation
+                          variationIds:
+                            description: >-
+                              The variations to show. Every variation when
+                              omitted.
+                            minItems: 1
+                            type: array
+                            items:
+                              type: string
+                        required:
+                          - dimensionType
                         additionalProperties: false
                 chartType:
                   type: string
@@ -66596,6 +67060,22 @@ paths:
                                         - dimensionType
                                         - slices
                                       additionalProperties: false
+                                    - type: object
+                                      properties:
+                                        dimensionType:
+                                          type: string
+                                          const: experimentVariation
+                                        variationIds:
+                                          description: >-
+                                            The variations to show. Every variation
+                                            when omitted.
+                                          minItems: 1
+                                          type: array
+                                          items:
+                                            type: string
+                                      required:
+                                        - dimensionType
+                                      additionalProperties: false
                               chartType:
                                 type: string
                                 enum:
@@ -66959,6 +67439,22 @@ paths:
                         required:
                           - dimensionType
                           - slices
+                        additionalProperties: false
+                      - type: object
+                        properties:
+                          dimensionType:
+                            type: string
+                            const: experimentVariation
+                          variationIds:
+                            description: >-
+                              The variations to show. Every variation when
+                              omitted.
+                            minItems: 1
+                            type: array
+                            items:
+                              type: string
+                        required:
+                          - dimensionType
                         additionalProperties: false
                 chartType:
                   type: string
@@ -67501,6 +67997,22 @@ paths:
                                       required:
                                         - dimensionType
                                         - slices
+                                      additionalProperties: false
+                                    - type: object
+                                      properties:
+                                        dimensionType:
+                                          type: string
+                                          const: experimentVariation
+                                        variationIds:
+                                          description: >-
+                                            The variations to show. Every variation
+                                            when omitted.
+                                          minItems: 1
+                                          type: array
+                                          items:
+                                            type: string
+                                      required:
+                                        - dimensionType
                                       additionalProperties: false
                               chartType:
                                 type: string
@@ -89467,6 +89979,22 @@ components:
                                 - dimensionType
                                 - slices
                               additionalProperties: false
+                            - type: object
+                              properties:
+                                dimensionType:
+                                  type: string
+                                  const: experimentVariation
+                                variationIds:
+                                  description: >-
+                                    The variations to show. Every variation when
+                                    omitted.
+                                  minItems: 1
+                                  type: array
+                                  items:
+                                    type: string
+                              required:
+                                - dimensionType
+                              additionalProperties: false
                       chartType:
                         type: string
                         enum:
@@ -89915,6 +90443,22 @@ components:
                                 - dimensionType
                                 - slices
                               additionalProperties: false
+                            - type: object
+                              properties:
+                                dimensionType:
+                                  type: string
+                                  const: experimentVariation
+                                variationIds:
+                                  description: >-
+                                    The variations to show. Every variation when
+                                    omitted.
+                                  minItems: 1
+                                  type: array
+                                  items:
+                                    type: string
+                              required:
+                                - dimensionType
+                              additionalProperties: false
                       chartType:
                         type: string
                         enum:
@@ -90332,6 +90876,22 @@ components:
                               required:
                                 - dimensionType
                                 - slices
+                              additionalProperties: false
+                            - type: object
+                              properties:
+                                dimensionType:
+                                  type: string
+                                  const: experimentVariation
+                                variationIds:
+                                  description: >-
+                                    The variations to show. Every variation when
+                                    omitted.
+                                  minItems: 1
+                                  type: array
+                                  items:
+                                    type: string
+                              required:
+                                - dimensionType
                               additionalProperties: false
                       chartType:
                         type: string
@@ -90767,6 +91327,22 @@ components:
                               required:
                                 - dimensionType
                                 - slices
+                              additionalProperties: false
+                            - type: object
+                              properties:
+                                dimensionType:
+                                  type: string
+                                  const: experimentVariation
+                                variationIds:
+                                  description: >-
+                                    The variations to show. Every variation when
+                                    omitted.
+                                  minItems: 1
+                                  type: array
+                                  items:
+                                    type: string
+                              required:
+                                - dimensionType
                               additionalProperties: false
                       chartType:
                         type: string
@@ -91205,6 +91781,22 @@ components:
                               required:
                                 - dimensionType
                                 - slices
+                              additionalProperties: false
+                            - type: object
+                              properties:
+                                dimensionType:
+                                  type: string
+                                  const: experimentVariation
+                                variationIds:
+                                  description: >-
+                                    The variations to show. Every variation when
+                                    omitted.
+                                  minItems: 1
+                                  type: array
+                                  items:
+                                    type: string
+                              required:
+                                - dimensionType
                               additionalProperties: false
                       chartType:
                         type: string
@@ -93224,6 +93816,22 @@ components:
                           - dimensionType
                           - slices
                         additionalProperties: false
+                      - type: object
+                        properties:
+                          dimensionType:
+                            type: string
+                            const: experimentVariation
+                          variationIds:
+                            description: >-
+                              The variations to show. Every variation when
+                              omitted.
+                            minItems: 1
+                            type: array
+                            items:
+                              type: string
+                        required:
+                          - dimensionType
+                        additionalProperties: false
                 chartType:
                   type: string
                   enum:
@@ -93668,6 +94276,22 @@ components:
                           - dimensionType
                           - slices
                         additionalProperties: false
+                      - type: object
+                        properties:
+                          dimensionType:
+                            type: string
+                            const: experimentVariation
+                          variationIds:
+                            description: >-
+                              The variations to show. Every variation when
+                              omitted.
+                            minItems: 1
+                            type: array
+                            items:
+                              type: string
+                        required:
+                          - dimensionType
+                        additionalProperties: false
                 chartType:
                   type: string
                   enum:
@@ -94084,6 +94708,22 @@ components:
                         required:
                           - dimensionType
                           - slices
+                        additionalProperties: false
+                      - type: object
+                        properties:
+                          dimensionType:
+                            type: string
+                            const: experimentVariation
+                          variationIds:
+                            description: >-
+                              The variations to show. Every variation when
+                              omitted.
+                            minItems: 1
+                            type: array
+                            items:
+                              type: string
+                        required:
+                          - dimensionType
                         additionalProperties: false
                 chartType:
                   type: string
@@ -94518,6 +95158,22 @@ components:
                         required:
                           - dimensionType
                           - slices
+                        additionalProperties: false
+                      - type: object
+                        properties:
+                          dimensionType:
+                            type: string
+                            const: experimentVariation
+                          variationIds:
+                            description: >-
+                              The variations to show. Every variation when
+                              omitted.
+                            minItems: 1
+                            type: array
+                            items:
+                              type: string
+                        required:
+                          - dimensionType
                         additionalProperties: false
                 chartType:
                   type: string
@@ -94955,6 +95611,22 @@ components:
                         required:
                           - dimensionType
                           - slices
+                        additionalProperties: false
+                      - type: object
+                        properties:
+                          dimensionType:
+                            type: string
+                            const: experimentVariation
+                          variationIds:
+                            description: >-
+                              The variations to show. Every variation when
+                              omitted.
+                            minItems: 1
+                            type: array
+                            items:
+                              type: string
+                        required:
+                          - dimensionType
                         additionalProperties: false
                 chartType:
                   type: string
@@ -96685,6 +97357,22 @@ components:
                           - dimensionType
                           - slices
                         additionalProperties: false
+                      - type: object
+                        properties:
+                          dimensionType:
+                            type: string
+                            const: experimentVariation
+                          variationIds:
+                            description: >-
+                              The variations to show. Every variation when
+                              omitted.
+                            minItems: 1
+                            type: array
+                            items:
+                              type: string
+                        required:
+                          - dimensionType
+                        additionalProperties: false
                 chartType:
                   type: string
                   enum:
@@ -97122,6 +97810,22 @@ components:
                           - dimensionType
                           - slices
                         additionalProperties: false
+                      - type: object
+                        properties:
+                          dimensionType:
+                            type: string
+                            const: experimentVariation
+                          variationIds:
+                            description: >-
+                              The variations to show. Every variation when
+                              omitted.
+                            minItems: 1
+                            type: array
+                            items:
+                              type: string
+                        required:
+                          - dimensionType
+                        additionalProperties: false
                 chartType:
                   type: string
                   enum:
@@ -97531,6 +98235,22 @@ components:
                         required:
                           - dimensionType
                           - slices
+                        additionalProperties: false
+                      - type: object
+                        properties:
+                          dimensionType:
+                            type: string
+                            const: experimentVariation
+                          variationIds:
+                            description: >-
+                              The variations to show. Every variation when
+                              omitted.
+                            minItems: 1
+                            type: array
+                            items:
+                              type: string
+                        required:
+                          - dimensionType
                         additionalProperties: false
                 chartType:
                   type: string
@@ -97959,6 +98679,22 @@ components:
                           - dimensionType
                           - slices
                         additionalProperties: false
+                      - type: object
+                        properties:
+                          dimensionType:
+                            type: string
+                            const: experimentVariation
+                          variationIds:
+                            description: >-
+                              The variations to show. Every variation when
+                              omitted.
+                            minItems: 1
+                            type: array
+                            items:
+                              type: string
+                        required:
+                          - dimensionType
+                        additionalProperties: false
                 chartType:
                   type: string
                   enum:
@@ -98385,6 +99121,22 @@ components:
                         required:
                           - dimensionType
                           - slices
+                        additionalProperties: false
+                      - type: object
+                        properties:
+                          dimensionType:
+                            type: string
+                            const: experimentVariation
+                          variationIds:
+                            description: >-
+                              The variations to show. Every variation when
+                              omitted.
+                            minItems: 1
+                            type: array
+                            items:
+                              type: string
+                        required:
+                          - dimensionType
                         additionalProperties: false
                 chartType:
                   type: string
@@ -100367,6 +101119,22 @@ components:
                           - dimensionType
                           - slices
                         additionalProperties: false
+                      - type: object
+                        properties:
+                          dimensionType:
+                            type: string
+                            const: experimentVariation
+                          variationIds:
+                            description: >-
+                              The variations to show. Every variation when
+                              omitted.
+                            minItems: 1
+                            type: array
+                            items:
+                              type: string
+                        required:
+                          - dimensionType
+                        additionalProperties: false
                 chartType:
                   type: string
                   enum:
@@ -100693,6 +101461,22 @@ components:
                           - dimensionType
                           - slices
                         additionalProperties: false
+                      - type: object
+                        properties:
+                          dimensionType:
+                            type: string
+                            const: experimentVariation
+                          variationIds:
+                            description: >-
+                              The variations to show. Every variation when
+                              omitted.
+                            minItems: 1
+                            type: array
+                            items:
+                              type: string
+                        required:
+                          - dimensionType
+                        additionalProperties: false
                 chartType:
                   type: string
                   enum:
@@ -100991,6 +101775,22 @@ components:
                         required:
                           - dimensionType
                           - slices
+                        additionalProperties: false
+                      - type: object
+                        properties:
+                          dimensionType:
+                            type: string
+                            const: experimentVariation
+                          variationIds:
+                            description: >-
+                              The variations to show. Every variation when
+                              omitted.
+                            minItems: 1
+                            type: array
+                            items:
+                              type: string
+                        required:
+                          - dimensionType
                         additionalProperties: false
                 chartType:
                   type: string
@@ -101307,6 +102107,22 @@ components:
                         required:
                           - dimensionType
                           - slices
+                        additionalProperties: false
+                      - type: object
+                        properties:
+                          dimensionType:
+                            type: string
+                            const: experimentVariation
+                          variationIds:
+                            description: >-
+                              The variations to show. Every variation when
+                              omitted.
+                            minItems: 1
+                            type: array
+                            items:
+                              type: string
+                        required:
+                          - dimensionType
                         additionalProperties: false
                 chartType:
                   type: string
@@ -101627,6 +102443,22 @@ components:
                           - dimensionType
                           - slices
                         additionalProperties: false
+                      - type: object
+                        properties:
+                          dimensionType:
+                            type: string
+                            const: experimentVariation
+                          variationIds:
+                            description: >-
+                              The variations to show. Every variation when
+                              omitted.
+                            minItems: 1
+                            type: array
+                            items:
+                              type: string
+                        required:
+                          - dimensionType
+                        additionalProperties: false
                 chartType:
                   type: string
                   enum:
@@ -101938,6 +102770,22 @@ components:
                         required:
                           - dimensionType
                           - slices
+                        additionalProperties: false
+                      - type: object
+                        properties:
+                          dimensionType:
+                            type: string
+                            const: experimentVariation
+                          variationIds:
+                            description: >-
+                              The variations to show. Every variation when
+                              omitted.
+                            minItems: 1
+                            type: array
+                            items:
+                              type: string
+                        required:
+                          - dimensionType
                         additionalProperties: false
                 chartType:
                   type: string
