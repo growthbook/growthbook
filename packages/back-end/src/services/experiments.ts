@@ -104,6 +104,7 @@ import {
   getResultsDateEnd,
   overridesPrecomputedSqlDimensions,
   getPhaseCustomFieldsKey,
+  getEndConditionMetAt,
 } from "shared/experiments";
 import { getValidDate, hoursBetween } from "shared/dates";
 import { buildAnalysisKey } from "shared/snapshot-analysis-chunks";
@@ -4385,15 +4386,15 @@ export async function toExperimentApiInterface(
       if (!stored) return stored === undefined ? undefined : null;
       const s = withoutEndConditionArmer(stored);
       const endStatus = getScheduledEndStatus(experiment);
+      const endConditionMetAt = getEndConditionMetAt(experiment);
       const out = {
         ...(s.startAt ? { startAt: s.startAt.toISOString() } : {}),
         ...(s.stopAt ? { stopAt: s.stopAt.toISOString() } : {}),
         ...(s.stopAfter ? { stopAfter: s.stopAfter } : {}),
         ...(s.minRuntime ? { minRuntime: s.minRuntime } : {}),
-        ...(s.maxRuntime ? { maxRuntime: s.maxRuntime } : {}),
         ...(s.endCondition ? { endCondition: s.endCondition } : {}),
-        ...(s.endConditionMetAt
-          ? { endConditionMetAt: s.endConditionMetAt.toISOString() }
+        ...(endConditionMetAt
+          ? { endConditionMetAt: endConditionMetAt.toISOString() }
           : {}),
         ...(endStatus
           ? {

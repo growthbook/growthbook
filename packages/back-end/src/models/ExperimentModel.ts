@@ -256,11 +256,6 @@ const experimentSchema = new mongoose.Schema({
       value: Number,
       unit: { type: String, enum: [...SCHEDULE_STOP_AFTER_UNITS] },
     },
-    maxRuntime: {
-      _id: false,
-      value: Number,
-      unit: { type: String, enum: [...SCHEDULE_STOP_AFTER_UNITS] },
-    },
     endCondition: {
       _id: false,
       type: { type: String, enum: [...SCHEDULED_END_CONDITION_TYPES] },

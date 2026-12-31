@@ -199,6 +199,24 @@ describe("markScheduledEndConditionMet", () => {
     ).toEqual(metAt);
   });
 
+  it("records the end again once it is met in a new phase", async () => {
+    await seedExperiment({
+      schedule: { endConditionMetAt: new Date("2025-12-20T00:00:00Z") },
+    });
+    const experiment = await loadExperiment();
+
+    expect(
+      await markScheduledEndConditionMet({
+        context: makeContext(),
+        experiment,
+        now,
+      }),
+    ).toBe(true);
+    expect(
+      (await storedExperiment())?.statusUpdateSchedule.endConditionMetAt,
+    ).toEqual(now);
+  });
+
   it("leaves a schedule whose stop date already passed to that date", async () => {
     await seedExperiment({
       schedule: { stopAt: new Date("2026-01-09T00:00:00Z") },
@@ -289,7 +307,7 @@ describe("markScheduledEndConditionMet", () => {
     ).toEqual(now);
   });
 
-  it("ignores a caller-supplied armer and sets the stop date from the maximum runtime", async () => {
+  it("ignores a caller-supplied armer and resolves a relative end on a running experiment", async () => {
     await seedExperiment();
     const context = makeContext();
 
@@ -302,14 +320,14 @@ describe("markScheduledEndConditionMet", () => {
         scheduledBy: "u_spoofed",
       },
       minRuntime: { value: 7, unit: "days" },
-      maxRuntime: { value: 4000, unit: "days" },
+      stopAfter: { value: 4000, unit: "days" },
       scheduledStopPlan: { mode: "notify" },
     });
 
     const stored = (await storedExperiment())?.statusUpdateSchedule;
     expect(stored.endCondition).toEqual({ type: "sample-size", units: 5000 });
     expect(stored.minRuntime).toEqual({ value: 7, unit: "days" });
-    expect(stored.maxRuntime).toEqual({ value: 4000, unit: "days" });
+    expect(stored.stopAfter).toBeUndefined();
     expect(stored.stopAt).toEqual(new Date("2036-12-14T00:00:00Z"));
   });
 });

@@ -6,6 +6,7 @@ import {
   getLatestPhaseVariations,
   getVariationsInSnapshotOrder,
   getSnapshotSideEffects,
+  getEndConditionMetAt,
 } from "shared/experiments";
 import {
   getExperimentResultStatus,
@@ -320,7 +321,7 @@ export const notifyExperimentEndingSoon = async ({
   const daysRemaining = Math.max(0, Math.ceil(msRemaining / DAY_MS));
   const triggered =
     experiment.status === "running" &&
-    !experiment.statusUpdateSchedule?.endConditionMetAt &&
+    !getEndConditionMetAt(experiment) &&
     msRemaining >= 0 &&
     msRemaining <= windowDays * DAY_MS;
 
@@ -1294,6 +1295,15 @@ export const notifyExperimentChange = async ({
     notificationsTriggered.push("no-data");
   }
 
+  // Not tied to a result status: an unreachable target often leaves the experiment without one.
+  const triggeredScheduleTarget = await notifyScheduleTargetUnlikely({
+    context,
+    experiment,
+  });
+  if (triggeredScheduleTarget) {
+    notificationsTriggered.push("schedule-target-unlikely");
+  }
+
   if (currentStatus) {
     const triggeredMultipleExposures = await notifyMultipleExposures({
       context,
@@ -1330,14 +1340,6 @@ export const notifyExperimentChange = async ({
     });
     if (triggeredUnderpowered) {
       notificationsTriggered.push("underpowered");
-    }
-
-    const triggeredScheduleTarget = await notifyScheduleTargetUnlikely({
-      context,
-      experiment,
-    });
-    if (triggeredScheduleTarget) {
-      notificationsTriggered.push("schedule-target-unlikely");
     }
 
     const lastStatus = getExperimentResultStatus({
