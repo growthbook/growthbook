@@ -42,8 +42,6 @@ export interface Props {
   close: () => void;
   onSave?: (property: string) => void;
   attribute?: string;
-  defaultHashAttribute?: boolean;
-  defaultProjects?: string[];
   // Shown when adding, for attributes that should be identifiers instead.
   onAddIdentifier?: () => void;
 }
@@ -77,8 +75,6 @@ export default function AttributeModal({
   close,
   onSave,
   attribute,
-  defaultHashAttribute = false,
-  defaultProjects,
   onAddIdentifier,
 }: Props) {
   const { projects, project, datasources } = useDefinitions();
@@ -95,18 +91,15 @@ export default function AttributeModal({
       datatype: current?.datatype || "string",
       projects: attribute
         ? current?.projects || []
-        : (defaultProjects ??
-          getDefaultProjectsForNewResource({
+        : getDefaultProjectsForNewResource({
             project,
             organizationId: orgId || undefined,
-          })),
+          }),
       format: ((current?.format as unknown) !== "none"
         ? current?.format || ""
         : "") as SDKAttributeFormat,
       enum: current?.enum || "",
-      hashAttribute: attribute
-        ? !!current?.hashAttribute
-        : defaultHashAttribute,
+      hashAttribute: !!current?.hashAttribute,
       disableEqualityConditions: current?.disableEqualityConditions || false,
       tags: current?.tags || [],
       customFields: current?.customFields || {},
@@ -195,7 +188,7 @@ export default function AttributeModal({
       open={true}
       close={close}
       header={attribute ? "Edit Attribute" : "Add Attribute"}
-      cta={attribute ? "Save" : "Add Attribute"}
+      cta={attribute ? "Save" : "Add attribute"}
       size="xl"
       ctaEnabled={!!property.trim() && hasProjectPermission}
       submit={validatedSubmit(form, async (value) => {

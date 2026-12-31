@@ -25,7 +25,7 @@ import {
 } from "shared/util";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
-import AttributeModal from "@/components/Features/AttributeModal";
+import IdentifierModal from "@/components/Features/IdentifierModal";
 import Link from "@/ui/Link";
 import { ExperimentAssignmentQueryModal } from "@/components/Settings/EditDataSource/ExperimentAssignmentQueries/ExperimentAssignmentQueryModal";
 import NewFactTableModal from "@/components/FactTables/NewFactTableModal";
@@ -62,8 +62,7 @@ type IdentifierRow = {
   isNew: boolean;
 };
 
-// Open the attribute modal to create a new identifier or edit an existing one.
-type AttributeModalState = { attribute: string | null } | null;
+type IdentifierModalState = { existing?: SDKAttribute } | null;
 
 // Index of the exposure query being edited, or null to add a new one that
 // starts with the given identifier types.
@@ -252,8 +251,8 @@ export default function FinishSettingUp({
   // Attributes created from this page get a "New" badge until saved.
   const [initialAttributes] = useState(() => hashAttributeNames);
   const [identifierError, setIdentifierError] = useState<string | null>(null);
-  const [attributeModal, setAttributeModal] =
-    useState<AttributeModalState>(null);
+  const [identifierModal, setIdentifierModal] =
+    useState<IdentifierModalState>(null);
   const [queryModal, setQueryModal] = useState<QueryModal>(null);
   const [factTableOpen, setFactTableOpen] = useState(false);
 
@@ -614,7 +613,11 @@ export default function FinishSettingUp({
                           size="1"
                           aria-label={`Edit ${row.name}`}
                           onClick={() =>
-                            setAttributeModal({ attribute: row.attribute })
+                            setIdentifierModal({
+                              existing: hashAttributes.find(
+                                ({ property }) => property === row.attribute,
+                              ),
+                            })
                           }
                         >
                           <PiPencilSimple />
@@ -669,9 +672,9 @@ export default function FinishSettingUp({
                 <Button
                   variant="ghost"
                   icon={<PiPlus />}
-                  onClick={() => setAttributeModal({ attribute: null })}
+                  onClick={() => setIdentifierModal({})}
                 >
-                  Add identifier type
+                  Add identifier
                 </Button>
               </Box>
             )}
@@ -936,13 +939,14 @@ export default function FinishSettingUp({
           close={() => setFactTableOpen(false)}
         />
       )}
-      {attributeModal && (
-        <AttributeModal
-          attribute={attributeModal.attribute ?? undefined}
-          defaultHashAttribute
+      {identifierModal && (
+        <IdentifierModal
+          source="datasource-setup"
+          existing={identifierModal.existing}
+          linkDataSources={false}
           defaultProjects={dataSource.projects ?? []}
           close={() => {
-            setAttributeModal(null);
+            setIdentifierModal(null);
             if (hasEventForwarder) {
               void onRefresh();
             }
