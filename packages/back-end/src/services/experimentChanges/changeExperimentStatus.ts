@@ -437,20 +437,19 @@ export async function executeExperimentStart(
   const { stopAt, stagedStop: nextScheduledStatusUpdate } =
     resolveScheduledStop({
       stopAt: sched?.stopAt,
-      stopAfter: sched?.stopAfter ?? sched?.maxRuntime,
+      stopAfter: sched?.stopAfter,
       base: startedAt,
       active: true,
       now: startedAt,
     });
   // Persist the resolved concrete stop and drop the now-consumed relative
   // offset, so the stored schedule reflects the actual end going forward.
-  if (sched?.stopAfter || sched?.maxRuntime) {
+  if (sched?.stopAfter) {
     changes.statusUpdateSchedule = {
       ...(sched.startAt ? { startAt: sched.startAt } : {}),
       ...(stopAt ? { stopAt } : {}),
       ...(sched.endCondition ? { endCondition: sched.endCondition } : {}),
       ...(sched.minRuntime ? { minRuntime: sched.minRuntime } : {}),
-      ...(sched.maxRuntime ? { maxRuntime: sched.maxRuntime } : {}),
       ...(sched.scheduledStopPlan
         ? { scheduledStopPlan: sched.scheduledStopPlan }
         : {}),
