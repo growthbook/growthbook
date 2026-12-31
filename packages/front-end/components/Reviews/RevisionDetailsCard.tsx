@@ -51,13 +51,11 @@ export default function RevisionDetailsCard({
 
   return (
     <Flex direction="column" gap="3" style={{ width: 360 }}>
-      <Flex align="center" justify="between" gap="3">
-        <Text weight="semibold">
-          <NamedRevision version={version} title={title} />
-        </Text>
-        {badge}
-      </Flex>
+      <Text as="div" weight="semibold">
+        <NamedRevision version={version} title={title} />
+      </Text>
       <Flex direction="column" gap="2">
+        <DetailRow label="Status">{badge}</DetailRow>
         {facts.map(({ label, value }) => (
           <DetailRow key={label} label={label}>
             {value}

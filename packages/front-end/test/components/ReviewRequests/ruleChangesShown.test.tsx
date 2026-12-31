@@ -6,6 +6,7 @@ import type {
   FeatureValueType,
 } from "shared/types/feature";
 import {
+  GeneralValue,
   RuleConflictSide,
   RuleOrderSide,
 } from "@/components/ReviewRequests/ChangeCards";
@@ -250,5 +251,25 @@ describe("a rule's change", () => {
     );
     expect(text).toContain("was");
     expect(text).not.toContain("kept");
+  });
+});
+
+describe("a value change", () => {
+  const boxes = (before: string, after: string) => {
+    const { container } = render(
+      <Theme>
+        <GeneralValue field="defaultValue" before={before} after={after} />
+      </Theme>,
+    );
+    return container.querySelectorAll("del, ins").length ? "inline" : "boxed";
+  };
+
+  it.each([
+    ["two short lines of text", "off", "on", "inline"],
+    ["a value that gains a line", "off", "on\noff", "boxed"],
+    ["a value that loses a line", "on\noff", "off", "boxed"],
+    ["a value that becomes JSON", "off", '{"a":1}', "boxed"],
+  ])("draws %s", (_, before, after, drawn) => {
+    expect(boxes(before, after)).toBe(drawn);
   });
 });

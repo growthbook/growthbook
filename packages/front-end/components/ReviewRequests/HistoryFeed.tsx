@@ -9,6 +9,7 @@ import type { ReviewComment } from "@/components/Notifications/types";
 import UserAvatar from "@/components/Avatar/UserAvatar";
 import EventUser from "@/components/Avatar/EventUser";
 import { ShowCornerActions } from "@/components/Features/CornerActions";
+import { activityRow, activityTime } from "@/components/ActivityPanel";
 import ValueDisplay from "@/components/Features/ValueDisplay";
 import { mentionsAsText } from "@/components/Markdown/mentions";
 import { rowVisual } from "@/components/Reviews/RevisionTimeline";
@@ -29,7 +30,7 @@ export default function HistoryFeed({
 }) {
   if (!logs.length) {
     return (
-      <Box px="3" py="2">
+      <Box px="4" py="2">
         <Text size="sm" color="text-low">
           Nothing recorded yet
         </Text>
@@ -75,7 +76,7 @@ function HistoryComment({
   return (
     <button
       type="button"
-      className={clsx(styles.threadHead, !open && styles.threadHeadOpen)}
+      className={activityRow}
       disabled={!open}
       onClick={open ?? undefined}
     >
@@ -91,9 +92,7 @@ function HistoryComment({
         )}
         {said}
       </span>
-      <span className={styles.historyTime}>
-        {datetimeNoYear(c.dateCreated)}
-      </span>
+      <span className={activityTime}>{datetimeNoYear(c.dateCreated)}</span>
       <span className={styles.historyCaret} />
     </button>
   );
@@ -114,22 +113,20 @@ function HistoryEvent({ log }: { log: RevisionLog }) {
       <span className={clsx(styles.threadSnippet, styles.historyVerb)}>
         {visual.verb}
       </span>
-      <span className={styles.historyTime}>
-        {datetimeNoYear(log.timestamp)}
-      </span>
+      <span className={activityTime}>{datetimeNoYear(log.timestamp)}</span>
       <span className={styles.historyCaret}>
         {details && (open ? <PiCaretDown /> : <PiCaretRight />)}
       </span>
     </>
   );
   if (!details) {
-    return <div className={styles.historyLine}>{line}</div>;
+    return <div className={activityRow}>{line}</div>;
   }
   return (
     <>
       <button
         type="button"
-        className={styles.threadHead}
+        className={activityRow}
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >

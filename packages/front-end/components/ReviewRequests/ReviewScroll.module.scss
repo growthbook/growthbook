@@ -3,7 +3,8 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 .layout {
   display: grid;
   grid-template-columns: 232px minmax(0, 1fr);
-  --review-ribbon-h: 0px;
+  // Room for what stays pinned: the floating buttons, or the phone's bar.
+  --review-ribbon-h: 48px;
   --review-pin-top: calc(var(--review-sticky-top) + var(--review-ribbon-h));
   // Over the page's bottom margin, so the outline stays pinned to the end.
   margin-bottom: calc(-1 * var(--page-bottom-padding));
@@ -214,7 +215,12 @@ button.decisionBox {
     margin-top: 0;
   }
 
-  + .heading {
+  + .floatingActions {
+    margin-top: var(--space-4);
+    margin-bottom: calc(-1 * var(--space-4));
+  }
+
+  ~ .heading {
     padding-top: var(--space-4);
 
     &::before {
@@ -240,12 +246,65 @@ button.decisionBox {
   container: ribbon / inline-size;
 }
 
+.floatingActions {
+  container: ribbon / inline-size;
+  position: sticky;
+  top: calc(var(--review-sticky-top) + var(--space-3));
+  z-index: 6;
+  flex: none;
+  height: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding-right: var(--space-3);
+  pointer-events: none;
+
+  // Fades the page out under the buttons, comments included.
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: calc(-1 * var(--space-3));
+    left: -100vmax;
+    right: -100vmax;
+    height: 72px;
+    background: linear-gradient(var(--color-panel-solid) 50%, transparent);
+    opacity: 0;
+    transition: opacity 0.2s ease;
+  }
+
+  &.afloat::before {
+    opacity: 0.94;
+  }
+}
+
+.actionGroup {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: -1px;
+  pointer-events: auto;
+}
+
+.railTools {
+  position: sticky;
+  top: calc(var(--review-sticky-top) + var(--space-3));
+  z-index: 6;
+  flex: none;
+  height: 32px;
+  margin-bottom: var(--space-3);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+
 .outline {
   position: sticky;
-  top: var(--review-pin-top);
-  transition: top 0.25s $ease;
+  top: var(--review-sticky-top);
   // From CSS alone, so scrolling doesn't relayout it.
-  height: calc(100vh - var(--review-pin-top));
+  height: calc(100vh - var(--review-sticky-top));
   // When both overflow, neither takes over half; spare room goes to the other.
   display: grid;
   grid-template-rows: minmax(0, auto) auto minmax(0, auto);
@@ -596,22 +655,9 @@ button.decisionBox {
   flex-direction: column;
 }
 
-.ribbonComments {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  display: flex;
-  align-items: center;
-}
-
-.ribbonCommentsInline {
-  position: static;
-  flex: none;
-  margin-left: var(--space-2);
-}
-
 .allCommentsTrigger {
-  margin-left: auto;
+  flex: none;
+  pointer-events: auto;
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
@@ -640,7 +686,7 @@ button.decisionBox {
 }
 
 .activitySheetList {
-  margin: 0 calc(-1 * var(--space-3));
+  margin: 0 calc(-1 * var(--space-4));
 }
 
 // As wide as the publish card's 350px buttons and its padding.
@@ -662,35 +708,13 @@ button.decisionBox {
 
 .allComments {
   width: min(460px, calc(100vw - var(--space-6)));
-
-  .threadHead {
-    border-radius: var(--radius-3);
-  }
-
-  .threadAnchor {
-    font-weight: var(--font-weight-bold);
-    color: var(--gray-12);
-  }
 }
 
-.allCommentsTools {
-  min-height: 44px;
-  padding: var(--space-2) var(--space-4);
-  border-bottom: 1px solid var(--gray-a4);
-}
-
-.historyLine {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 7px var(--space-3);
-  font-size: var(--font-size-1);
-}
-
-.historyTime {
-  flex: none;
-  color: var(--gray-11);
-  white-space: nowrap;
+.activityList .threadAnchor {
+  margin-right: -4px;
+  font-size: inherit;
+  font-weight: 600;
+  color: var(--gray-12);
 }
 
 .historyVerb {
@@ -705,7 +729,7 @@ button.decisionBox {
 }
 
 .historyDetails {
-  padding: 0 var(--space-3) var(--space-2) calc(var(--space-3) + 32px);
+  padding: 0 var(--space-4) var(--space-2) calc(var(--space-4) + 34px);
 }
 
 .allCommentsScroll {
@@ -716,7 +740,7 @@ button.decisionBox {
 }
 
 .allCommentsList {
-  padding: var(--space-2);
+  padding: var(--space-1) 0;
 }
 
 .rail {
@@ -888,7 +912,7 @@ button.decisionBox {
 }
 
 .threadSep {
-  margin-right: var(--space-2);
+  margin-right: 6px;
   color: var(--gray-9);
 }
 
@@ -897,10 +921,8 @@ button.decisionBox {
 }
 
 .threadAge {
-  flex: none;
   min-width: 3ch;
   text-align: right;
-  color: var(--gray-11);
 }
 
 .threadCount {

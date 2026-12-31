@@ -10,11 +10,15 @@ import { Box, IconButton } from "@radix-ui/themes";
 import { PiArrowsOutSimple, PiBell, PiCheck, PiX } from "react-icons/pi";
 import useIdle, { useRefetchOnReturn } from "@/hooks/useIdle";
 import { Popover } from "@/ui/Popover";
-import Heading from "@/ui/Heading";
 import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
+import {
+  ActivityPanelHeader,
+  activityRow,
+  activityTime,
+} from "@/components/ActivityPanel";
 import { compactAge } from "@/components/ReviewRequests/utils";
 import {
   dismissLabel,
@@ -55,10 +59,10 @@ function Row({
   const { run, busy, error } = useBusyAttempt();
   return (
     <div className={styles.item}>
-      <button type="button" className={styles.row} onClick={onOpen}>
+      <button type="button" className={activityRow} onClick={onOpen}>
         {icon}
         <span className={styles.title}>{sentence}</span>
-        <span className={styles.when}>{compactAge(date)}</span>
+        <span className={activityTime}>{compactAge(date)}</span>
       </button>
       <RowActionButton
         action={action}
@@ -125,11 +129,7 @@ function Panel({
       role="region"
       aria-label="Notifications"
     >
-      <div className={styles.header}>
-        <Heading as="h2" size="sm" weight="semibold">
-          Notifications
-        </Heading>
-        <Box flexGrow="1" />
+      <ActivityPanelHeader title="Notifications">
         <Tooltip content="Open notifications page">
           <IconButton
             type="button"
@@ -142,7 +142,7 @@ function Panel({
             <PiArrowsOutSimple size={16} />
           </IconButton>
         </Tooltip>
-      </div>
+      </ActivityPanelHeader>
       <div className={styles.list}>
         {error ? (
           <Box p="4">

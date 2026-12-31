@@ -86,7 +86,7 @@ import ReviewChanges, {
   FeatureCodeChangeSections,
   ReviewCopyDiff,
 } from "./ReviewChanges";
-import { RevisionAbout, RevisionCoAuthors } from "./ReviewRail";
+import { RevisionAuthors, RevisionCoAuthors } from "./ReviewRail";
 import { FeatureChangeSections } from "./ChangeCards";
 import ReviewerList, { AskReviewers, PersonAvatar } from "./ReviewerList";
 import { askToAnswer, canRequestReviewNow } from "./reviewerAsks";
@@ -577,6 +577,20 @@ function ReviewContent({
     ...hostActions,
   ];
 
+  const stateBadge = (
+    <RevisionStateBadge
+      status={
+        view.versions.live !== null &&
+        view.versions.live === view.versions.draft
+          ? "live"
+          : view.status === "merged"
+            ? "published"
+            : (view.status as RevisionStatus)
+      }
+      actions={stateActions}
+    />
+  );
+
   // Marking it ready offers review only once the reviewer picker closes.
   const canReview =
     !inviting &&
@@ -810,7 +824,7 @@ function ReviewContent({
           canReview={canReview}
           publishBlockedReason={publishBlockedReason}
           linkedComment={linkedComment}
-          about={<RevisionAbout view={view} title={title} />}
+          about={<RevisionAuthors view={view} />}
           notice={askNotice}
           otherDrafts={
             otherDrafts.length > 0
@@ -833,22 +847,7 @@ function ReviewContent({
           }
           heading={(people, comment) => (
             <Box>
-              <div className={styles.titleRow}>
-                {titleBlock}
-                <div className={styles.titleBadge}>
-                  <RevisionStateBadge
-                    status={
-                      view.versions.live !== null &&
-                      view.versions.live === view.versions.draft
-                        ? "live"
-                        : view.status === "merged"
-                          ? "published"
-                          : (view.status as RevisionStatus)
-                    }
-                    actions={stateActions}
-                  />
-                </div>
-              </div>
+              <div className={styles.titleRow}>{titleBlock}</div>
               {(view.author || dates.length > 0) && (
                 <Flex align="center" gap="2" wrap="wrap" mt="2" mb="3">
                   {view.author && <PersonAvatar name={view.author.name} />}
@@ -872,6 +871,7 @@ function ReviewContent({
                   </Text>
                 </Flex>
               )}
+              <Box mb="3">{stateBadge}</Box>
               {people && (
                 <Flex direction="column" gap="3" mt="5">
                   <RevisionCoAuthors view={view} />

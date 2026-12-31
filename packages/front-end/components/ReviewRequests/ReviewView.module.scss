@@ -1,22 +1,12 @@
 .titleRow {
   display: flex;
-  align-items: flex-start;
-  gap: var(--space-3);
+  min-height: 32px;
+  // Room for the buttons that float over this row.
+  padding-right: var(--review-actions-room, 0px);
 
   > .title {
     flex: 1;
     min-width: 0;
-  }
-}
-
-.titleBadge {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  height: var(--heading-line-height-6);
-
-  @media (max-width: 767px) {
-    height: var(--heading-line-height-5);
   }
 }
 

@@ -552,9 +552,11 @@ function Num({ n, tone }: { n: number | null; tone?: "new" | "removed" }) {
   );
 }
 
+const fitsInline = (v: string) => v.length <= 48 && !v.includes("\n");
+
 function Val({ v }: { v: string }) {
   const [open, setOpen] = useState(false);
-  if (v.length <= 48) {
+  if (fitsInline(v)) {
     return <span className={styles.val}>{v === "" ? "(empty)" : v}</span>;
   }
   if (open) {
@@ -569,7 +571,9 @@ function Val({ v }: { v: string }) {
   }
   return (
     <span className={styles.inline}>
-      <span className={styles.val}>{v.slice(0, 46)}…</span>
+      <span className={styles.val}>
+        {v.trimStart().split("\n")[0].slice(0, 46)}…
+      </span>
       <Link size="sm" onClick={() => setOpen(true)}>
         Show all
       </Link>
@@ -707,6 +711,41 @@ export function BeforeAfter({
         </DifferingValues>
       </ValueDiffProvider>
       {aside && <span className={styles.aside}>{aside}</span>}
+    </div>
+  );
+}
+
+function BoxedValue({ value }: { value: string }) {
+  return (
+    <ValueDisplay
+      value={value}
+      type={looksLikeJson(value) ? "json" : "string"}
+      fullStyle={FULL_WIDTH_VALUE}
+      focusChanges
+    />
+  );
+}
+
+function ValueChange({
+  before,
+  after,
+  json = looksLikeJson(before) || looksLikeJson(after),
+  view,
+}: {
+  before: string;
+  after: string;
+  json?: boolean;
+  view?: ReviewRequestView;
+}) {
+  return !json && fitsInline(before) && fitsInline(after) ? (
+    <InlineChange before={<Val v={before} />} after={<Val v={after} />} />
+  ) : (
+    <div className={styles.valueKey}>
+      <BeforeAfter
+        view={view}
+        before={<BoxedValue value={before} />}
+        after={<BoxedValue value={after} />}
+      />
     </div>
   );
 }
@@ -1448,23 +1487,14 @@ function RuleCard({ row, ctx }: { row: RuleRow<FeatureRule>; ctx: RuleCtx }) {
       {other.map((k) => {
         const was = otherRuleSetting(before, k);
         const now = otherRuleSetting(after, k);
-        return isShortValue(was) && isShortValue(now) ? (
+        return (
           <Row key={k} label={settingLabel(k)} {...at(k, settingLabel(k))}>
             {k === "type" ? (
               <InlineChange before={was} after={now} />
             ) : (
-              <InlineChange before={<Val v={was} />} after={<Val v={now} />} />
+              <ValueChange before={was} after={now} view={ctx.view} />
             )}
           </Row>
-        ) : (
-          <BeforeAfter
-            key={k}
-            label={settingLabel(k)}
-            view={ctx.view}
-            {...at(k, settingLabel(k))}
-            before={<Mono>{was}</Mono>}
-            after={<Mono>{now}</Mono>}
-          />
         );
       })}
       {serveSame && (
@@ -1722,8 +1752,9 @@ function ServeRows({
         <ServeItemRows
           key={it.field}
           item={it}
-          rule={rule}
-          before={before}
+          changes={!!before}
+          sparse={isSparse(rule)}
+          prevSparse={!!before && isSparse(before)}
           ctx={ctx}
           removed={removed}
           note={n === shown.length - 1 ? note : null}
@@ -1865,19 +1896,23 @@ function FieldOnBase({ base, value }: { base?: unknown; value: unknown }) {
   );
 }
 
+const isSparse = (rule: FeatureRule) => "sparse" in rule && !!rule.sparse;
+
 function ServeItemRows({
   item,
-  rule,
-  before,
+  changes = false,
+  sparse = false,
+  prevSparse = false,
   ctx,
   removed,
   note,
   bubble,
 }: {
   item: ServeItem;
-  rule: FeatureRule;
-  before?: FeatureRule;
-  ctx: ServeCtx;
+  changes?: boolean;
+  sparse?: boolean;
+  prevSparse?: boolean;
+  ctx: Omit<ServeCtx, "experiments">;
   removed?: boolean;
   note?: ReactNode;
   bubble: (
@@ -1890,9 +1925,6 @@ function ServeItemRows({
   const [showAll, setShowAll] = useState(false);
   const [showValue, setShowValue] = useState(false);
   const { feature } = ctx;
-  const changes = !!before;
-  const sparse = "sparse" in rule && !!rule.sparse;
-  const prevSparse = !!before && "sparse" in before && !!before.sparse;
   const defaults = useMemo(
     () => (sparse ? parsePlainJSONObject(feature.defaultValue) : null),
     [sparse, feature.defaultValue],
@@ -1948,6 +1980,7 @@ function ServeItemRows({
   const listed = foldable && !showAll ? rows.slice(0, KEYS_SHOWN) : rows;
   const name = item.name ?? "value";
   const struck = clsx(styles.inline, removed && styles.struck);
+  const replaced = !overrides && !rows.length ? item.prev : undefined;
   const json = (v: unknown) => (
     <ValueDisplay
       value={JSON.stringify(v, null, 2)}
@@ -1986,12 +2019,7 @@ function ServeItemRows({
         />
       )}
     </>
-  ) : keys ? null : item.prev !== undefined ? (
-    <InlineChange
-      before={<Val v={item.prev} />}
-      after={<Val v={item.value} />}
-    />
-  ) : (
+  ) : rows.length ? null : (
     <Val v={item.value} />
   );
   return (
@@ -2012,18 +2040,27 @@ function ServeItemRows({
         muted={removed}
         {...bubble(item.field, name.toLowerCase())}
       >
-        <span className={struck}>
-          {configChanged && (
-            <>
-              {prevConfigKey ? configLink(prevConfigKey) : "No Config"}
-              <PiArrowRight aria-hidden />
-              {!configKey && "No Config"}
-            </>
-          )}
-          {whole}
-          {changes && item.prev === undefined && <Tag tone="new">New</Tag>}
-          {!listed.length && !keys && note}
-        </span>
+        {replaced !== undefined ? (
+          <ValueChange
+            before={replaced}
+            after={item.value}
+            json={feature.valueType === "json"}
+            view={ctx.view}
+          />
+        ) : (
+          <span className={struck}>
+            {configChanged && (
+              <>
+                {prevConfigKey ? configLink(prevConfigKey) : "No Config"}
+                <PiArrowRight aria-hidden />
+                {!configKey && "No Config"}
+              </>
+            )}
+            {whole}
+            {changes && item.prev === undefined && <Tag tone="new">New</Tag>}
+            {!rows.length && note}
+          </span>
+        )}
       </Row>
       {overrides && listed.length > 0 && (
         <Row label="" muted={removed}>
@@ -2158,7 +2195,7 @@ function ServeItemRows({
           </Link>
         </div>
       )}
-      {keys && note && <Row label="">{note}</Row>}
+      {rows.length > 0 && note && <Row label="">{note}</Row>}
     </>
   );
 }
@@ -2630,45 +2667,49 @@ export function CardTitle({
   );
 }
 
-function FieldCard({
-  field,
-  title,
-  on,
+const valueText = (v: unknown): string =>
+  typeof v === "string" ? v : JSON.stringify(v ?? null, null, 2);
+
+function DefaultValueCard({
   before,
   after,
   ctx,
-  tone,
 }: {
-  field: string;
-  title: string;
-  on: string;
-  before: ReactNode;
-  after: ReactNode;
-  ctx: CardContext;
-  tone?: "new" | "removed";
+  before: string;
+  after: string;
+  ctx: RuleCtx;
 }) {
-  return (
-    <Card tone={tone} head={<CardTitle title={title} tone={tone} />}>
-      <BeforeAfter
-        view={ctx.view}
-        before={before}
-        after={after}
-        aside={<Bubble ctx={ctx} anchor={{ type: "field", field }} on={on} />}
-        target={`field:${field}`}
+  const spot = {
+    target: "field:defaultValue",
+    aside: (
+      <Bubble
+        ctx={ctx}
+        anchor={{ type: "field", field: "defaultValue" }}
+        on="Default value"
       />
+    ),
+  };
+  return (
+    <Card head={<CardTitle title="Default value changed" />}>
+      {sameValue(before, after, ctx.feature.valueType === "json") ? (
+        <Row label="Serve" {...spot}>
+          <Text size="sm" color="text-low">
+            Only the formatting changed
+          </Text>
+        </Row>
+      ) : (
+        <ServeItemRows
+          item={{ ...SERVE_ITEM, value: after, prev: before }}
+          changes
+          ctx={ctx}
+          bubble={(field) => (field === SERVE_ITEM.field ? spot : {})}
+        />
+      )}
     </Card>
   );
 }
 
-function DefaultValue({ value }: { value: unknown }) {
-  const s =
-    typeof value === "string" ? value : JSON.stringify(value ?? null, null, 2);
-  return looksLikeJson(s) ? (
-    <pre className={styles.pre}>{prettyJson(s)}</pre>
-  ) : (
-    <Val v={s} />
-  );
-}
+const SERVE_ITEM = { field: "serve", valueField: "value", name: null };
 
 function prettyJson(s: string): string {
   try {
@@ -2693,6 +2734,13 @@ export function GeneralValue({
   before: unknown;
   after: unknown;
 }) {
+  if (
+    field === "defaultValue" &&
+    typeof before === "string" &&
+    typeof after === "string"
+  ) {
+    return <ValueChange before={before} after={after} />;
+  }
   if (
     typeof before === "string" &&
     typeof after === "string" &&
@@ -2735,7 +2783,7 @@ export function InlineChange({
   after: ReactNode;
 }) {
   return (
-    <span className={styles.inline}>
+    <span className={clsx(styles.inline, styles.replaced)}>
       <Marked as="del">{before}</Marked>
       <PiArrowRight aria-hidden />
       <Marked as="ins">{after}</Marked>
@@ -3315,8 +3363,6 @@ function HoldoutName({ id }: { id: string }) {
   return <Link href={`/holdout/${id}`}>{holdoutsMap.get(id)?.name ?? id}</Link>;
 }
 
-const isShortValue = (v: string) => v.length <= 48 && !looksLikeJson(v);
-
 function HoldoutCard({
   before,
   after,
@@ -3324,7 +3370,7 @@ function HoldoutCard({
 }: {
   before: unknown;
   after: unknown;
-  ctx: CardContext;
+  ctx: RuleCtx;
 }) {
   const was = holdoutOf(before);
   const now = holdoutOf(after);
@@ -3360,32 +3406,26 @@ function HoldoutCard({
           </span>
         )}
       </Row>
-      {!valueChanged ? (
-        <Row label="Serve" muted={tone === "removed"}>
-          <span className={clsx(styles.inline, struck)}>
-            <DefaultValue value={only.value} />
-            {was && now && (
-              <Text size="sm" color="text-low">
-                unchanged
-              </Text>
-            )}
-          </span>
-        </Row>
-      ) : isShortValue(was.value) && isShortValue(now.value) ? (
-        <Row label="Serve">
-          <InlineChange
-            before={<Val v={was.value} />}
-            after={<Val v={now.value} />}
-          />
-        </Row>
-      ) : (
-        <BeforeAfter
-          label="Serve"
-          view={ctx.view}
-          before={<DefaultValue value={was.value} />}
-          after={<DefaultValue value={now.value} />}
-        />
-      )}
+      <ServeItemRows
+        item={{
+          ...SERVE_ITEM,
+          value: only.value,
+          prev: valueChanged ? was.value : undefined,
+        }}
+        changes={valueChanged}
+        removed={tone === "removed"}
+        note={
+          was &&
+          now &&
+          !valueChanged && (
+            <Text size="sm" color="text-low">
+              unchanged
+            </Text>
+          )
+        }
+        ctx={ctx}
+        bubble={() => ({})}
+      />
     </Card>
   );
 }
@@ -3498,13 +3538,10 @@ export function FeatureChangeSections({ ctx }: { ctx: CardContext }) {
         label="Default Value"
         anchor={{ type: "field", field: "defaultValue" }}
       >
-        <FieldCard
-          field="defaultValue"
-          title={valueSummary(defaultValue.before, defaultValue.after)}
-          on="Default value"
-          before={<DefaultValue value={defaultValue.before} />}
-          after={<DefaultValue value={defaultValue.after} />}
-          ctx={ctx}
+        <DefaultValueCard
+          before={valueText(defaultValue.before)}
+          after={valueText(defaultValue.after)}
+          ctx={rctx}
         />
       </ChangeSection>,
     );
@@ -3533,7 +3570,7 @@ export function FeatureChangeSections({ ctx }: { ctx: CardContext }) {
         label="Holdout"
         anchor={{ type: "field", field: "holdout" }}
       >
-        <HoldoutCard before={holdout.before} after={holdout.after} ctx={ctx} />
+        <HoldoutCard before={holdout.before} after={holdout.after} ctx={rctx} />
       </ChangeSection>,
     );
   }

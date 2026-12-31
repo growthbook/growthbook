@@ -39,6 +39,11 @@ import {
   reviewAnchorSchema,
   type ReviewAnchor,
 } from "shared/validators";
+import {
+  ActivityPanelHeader,
+  activityRow,
+  activityTime,
+} from "@/components/ActivityPanel";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
 import { mentionsAsText } from "@/components/Markdown/mentions";
@@ -363,7 +368,7 @@ function ThreadLine({
               stale={item.stale}
             />
           )}
-          <span className={styles.threadAge}>
+          <span className={clsx(activityTime, styles.threadAge)}>
             {compactAge(lastSaidAt(item))}
           </span>
         </>
@@ -511,7 +516,7 @@ function CommentList({
         <button
           key={p.item.comment.id}
           type="button"
-          className={styles.threadHead}
+          className={activityRow}
           onClick={() => onPick(p)}
         >
           <ThreadLine
@@ -522,7 +527,7 @@ function CommentList({
         </button>
       ))}
       {!threads.length && (
-        <Box px="3" py="2">
+        <Box px="4" py="2">
           <Text size="sm" color="text-low">
             No comments yet
           </Text>
@@ -606,7 +611,9 @@ function ActivityMenu({
           </Flex>
         }
       >
-        <div className={styles.activitySheetList}>{children}</div>
+        <div className={clsx(styles.activityList, styles.activitySheetList)}>
+          {children}
+        </div>
       </BottomSheet>
     );
   }
@@ -622,19 +629,11 @@ function ActivityMenu({
       trigger={trigger}
       content={
         <>
-          <Flex
-            align="center"
-            justify="between"
-            gap="2"
-            className={styles.allCommentsTools}
-          >
-            <Text size="sm" weight="semibold">
-              {title}
-            </Text>
-            {tools}
-          </Flex>
+          <ActivityPanelHeader title={title}>{tools}</ActivityPanelHeader>
           <ScrollArea className={styles.allCommentsScroll}>
-            <div className={styles.allCommentsList}>{children}</div>
+            <div className={clsx(styles.activityList, styles.allCommentsList)}>
+              {children}
+            </div>
           </ScrollArea>
         </>
       }
@@ -1322,30 +1321,39 @@ export default function ReviewScroll({
   const lockTimer = useRef(0);
   const [ribbonH, setRibbonH] = useState(0);
   const [actionsEnd, setActionsEnd] = useState<number | null>(null);
-  const railColRef = useRef<HTMLDivElement>(null);
-  const [railBox, setRailBox] = useState<{
-    end: number;
-    width: number;
-  } | null>(null);
+  const actionsRef = useRef<HTMLDivElement>(null);
+  const [actionsW, setActionsW] = useState(0);
+  const [afloat, setAfloat] = useState(false);
   useEffect(() => {
-    const el = ribbonRef.current;
-    const col = railColRef.current;
-    if (!el || !headingEl || !col) return;
+    const bar = inline ? ribbonRef.current : actionsRef.current;
+    if (!bar || !headingEl) return;
     const observer = new ResizeObserver(() => {
-      const bar = el.getBoundingClientRect();
-      const rail = col.getBoundingClientRect();
-      setRibbonH(el.offsetHeight);
-      setActionsEnd(bar.right - headingEl.getBoundingClientRect().right);
-      setRailBox({
-        end: bar.right - rail.right,
-        width: rail.width,
-      });
+      if (!inline) {
+        setActionsW(bar.offsetWidth);
+        return;
+      }
+      setRibbonH(bar.offsetHeight);
+      setActionsEnd(
+        bar.getBoundingClientRect().right -
+          headingEl.getBoundingClientRect().right,
+      );
     });
-    observer.observe(el);
+    observer.observe(bar);
     observer.observe(headingEl);
-    observer.observe(col);
     return () => observer.disconnect();
-  }, [headingEl]);
+  }, [headingEl, inline]);
+  useEffect(() => {
+    const titleTop = headingEl?.firstElementChild;
+    if (inline || !titleTop) return;
+    const update = () => {
+      const top = actionsRef.current?.getBoundingClientRect().top ?? 0;
+      setAfloat(titleTop.getBoundingClientRect().top < top - 1);
+    };
+    update();
+    window.addEventListener("scroll", update, { capture: true, passive: true });
+    return () =>
+      window.removeEventListener("scroll", update, { capture: true });
+  }, [headingEl, inline]);
 
   useEffect(() => {
     const update = () => {
@@ -2326,6 +2334,70 @@ export default function ReviewScroll({
       </Flex>
     </BottomSheet>
   );
+  const actions = (
+    <Slot
+      render={ribbonActions}
+      with={{ publishPopover, verdictMenu: verdictMenu() }}
+    />
+  );
+  const activity = (
+    <span className={styles.allCommentsTrigger}>
+      <ActivityMenu
+        sheet={inline}
+        open={historyOpen}
+        setOpen={setHistoryOpen}
+        title="Revision history"
+        tools={
+          <Switch
+            id="review-history-comments"
+            size="sm"
+            label="Show comments"
+            value={showHistoryComments}
+            onChange={setShowHistoryComments}
+          />
+        }
+        trigger={
+          <ActivityButton
+            label="Revision history"
+            icon={<HistoryIcon />}
+            compact={inline}
+            tooltip={inline ? undefined : "Revision history"}
+          />
+        }
+      >
+        {historyFeed}
+      </ActivityMenu>
+      <ActivityMenu
+        sheet={inline}
+        open={allOpen}
+        setOpen={setAllOpen}
+        title="Comments"
+        trigger={
+          <ActivityButton
+            label={`Comments: ${commentCount}`}
+            icon={<PiChatsCircle size={20} />}
+            count={commentCount}
+            compact={inline}
+            tooltip={inline ? undefined : "Comments"}
+          />
+        }
+        tools={
+          pageOrder.length > 1 && (
+            <CommentSort sort={commentSort} setSort={setCommentSort} />
+          )
+        }
+      >
+        <CommentList
+          threads={sortThreads(pageOrder, commentSort)}
+          onPick={(p) => {
+            setAllOpen(false);
+            jumpToThread(p, true);
+          }}
+        />
+      </ActivityMenu>
+    </span>
+  );
+
   return (
     <div
       ref={layoutRef}
@@ -2338,91 +2410,25 @@ export default function ReviewScroll({
         {
           "--review-sticky-top":
             stickyTop === undefined ? "var(--tabs-bottom)" : `${stickyTop}px`,
-          ...(actionsEnd !== null && {
-            "--review-actions-end": `${actionsEnd}px`,
-          }),
-          "--review-ribbon-h": `${ribbonH}px`,
+          ...(inline && { "--review-ribbon-h": `${ribbonH}px` }),
+          ...(inline &&
+            actionsEnd !== null && {
+              "--review-actions-end": `${actionsEnd}px`,
+            }),
+          ...(!inline &&
+            actionsW > 0 && {
+              "--review-actions-room": `calc(${actionsW}px + var(--space-5))`,
+            }),
         } as React.CSSProperties
       }
     >
       <div ref={pinProbe} className={styles.pinProbe} aria-hidden />
-      <div ref={ribbonRef} className={styles.ribbon}>
-        <div className={styles.ribbonActions}>
-          <Slot
-            render={ribbonActions}
-            with={{ publishPopover, verdictMenu: verdictMenu() }}
-          />
+      {inline && (
+        <div ref={ribbonRef} className={styles.ribbon}>
+          <div className={styles.ribbonActions}>{actions}</div>
+          {activity}
         </div>
-        {(inline || railBox) && (
-          <div
-            className={clsx(
-              styles.ribbonComments,
-              inline && styles.ribbonCommentsInline,
-            )}
-            style={
-              !inline && railBox
-                ? { right: railBox.end, width: railBox.width }
-                : undefined
-            }
-          >
-            <span className={styles.allCommentsTrigger}>
-              <ActivityMenu
-                sheet={inline}
-                open={historyOpen}
-                setOpen={setHistoryOpen}
-                title="Revision history"
-                tools={
-                  <Switch
-                    id="review-history-comments"
-                    size="sm"
-                    label="Show comments"
-                    value={showHistoryComments}
-                    onChange={setShowHistoryComments}
-                  />
-                }
-                trigger={
-                  <ActivityButton
-                    label="Revision history"
-                    icon={<HistoryIcon />}
-                    compact={inline}
-                    tooltip={inline ? undefined : "Revision history"}
-                  />
-                }
-              >
-                {historyFeed}
-              </ActivityMenu>
-              <ActivityMenu
-                sheet={inline}
-                open={allOpen}
-                setOpen={setAllOpen}
-                title="Comments"
-                trigger={
-                  <ActivityButton
-                    label={`Comments: ${commentCount}`}
-                    icon={<PiChatsCircle size={20} />}
-                    count={commentCount}
-                    compact={inline}
-                    tooltip={inline ? undefined : "Comments"}
-                  />
-                }
-                tools={
-                  pageOrder.length > 1 && (
-                    <CommentSort sort={commentSort} setSort={setCommentSort} />
-                  )
-                }
-              >
-                <CommentList
-                  threads={sortThreads(pageOrder, commentSort)}
-                  onPick={(p) => {
-                    setAllOpen(false);
-                    jumpToThread(p, true);
-                  }}
-                />
-              </ActivityMenu>
-            </span>
-          </div>
-        )}
-      </div>
+      )}
 
       {mode === "full" && (
         <nav className={styles.outline} aria-label="Changes">
@@ -2469,6 +2475,15 @@ export default function ReviewScroll({
             </div>
           )}
           {notice && <div className={styles.headingNotice}>{notice}</div>}
+          {!inline && (
+            <div
+              className={clsx(styles.floatingActions, afloat && styles.afloat)}
+            >
+              <div ref={actionsRef} className={styles.actionGroup}>
+                {actions}
+              </div>
+            </div>
+          )}
           <div ref={setHeadingEl} className={styles.heading}>
             {heading(
               mode !== "full",
@@ -2851,7 +2866,8 @@ export default function ReviewScroll({
           )}
         </div>
 
-        <div ref={railColRef} className={styles.railColumn}>
+        <div className={styles.railColumn}>
+          {!inline && <div className={styles.railTools}>{activity}</div>}
           <div
             ref={railRef}
             className={styles.rail}

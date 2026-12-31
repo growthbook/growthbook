@@ -366,6 +366,10 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   text-decoration-color: var(--red-9);
 }
 
+:is(.struck, .del) .val {
+  text-decoration: inherit;
+}
+
 .env {
   display: inline-flex;
   flex-wrap: wrap;
@@ -550,6 +554,11 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   color: var(--red-12);
   text-decoration: line-through;
   border-radius: 2px;
+}
+
+// Crossed out means gone; the arrow already says it was replaced.
+.replaced > .del {
+  text-decoration: none;
 }
 
 .ins {

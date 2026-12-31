@@ -35,30 +35,18 @@ import {
 } from "./utils";
 import { ReactionPicker, ReactionRow, type Reacting } from "./Reactions";
 
-export function RevisionAbout({
-  view,
-  title,
-}: {
-  view: ReviewRequestView;
-  title: string;
-}) {
+export function RevisionAuthors({ view }: { view: ReviewRequestView }) {
   const authors = [
     ...(view.author ? [{ key: "author", name: view.author.name }] : []),
     ...view.contributors.map((c) => ({ key: c.id, name: c.name })),
   ];
+  if (!authors.length) return null;
   return (
-    <Flex direction="column" gap="3">
-      <Text as="div" size="md" weight="medium" color="text-high" truncate>
-        {title}
-      </Text>
-      {authors.length > 0 && (
-        <PanelSection title={authors.length > 1 ? "Authors" : "Author"} dense>
-          {authors.map((a) => (
-            <ReviewerRow key={a.key} name={a.name} />
-          ))}
-        </PanelSection>
-      )}
-    </Flex>
+    <PanelSection title={authors.length > 1 ? "Authors" : "Author"} dense>
+      {authors.map((a) => (
+        <ReviewerRow key={a.key} name={a.name} />
+      ))}
+    </PanelSection>
   );
 }
 
