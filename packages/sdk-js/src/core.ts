@@ -185,7 +185,7 @@ function onFeatureUsage(
       });
     }
 
-    // Deduped by value above — subscribers only fire on value changes, not every eval.
+    // Deduped by value and phase above — subscribers only fire on changes, not every eval.
     if (ctx.user.featureUsageSubs?.size) {
       ctx.user.featureUsageSubs.forEach((cb) => {
         try {
