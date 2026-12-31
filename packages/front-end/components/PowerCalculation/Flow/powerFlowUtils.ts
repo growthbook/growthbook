@@ -4,6 +4,7 @@ import {
   PowerCalculationResults,
   PowerCalculationSettings,
   PowerSyncStatus,
+  SHARE_PERCENT_DIGITS,
 } from "shared/power";
 import { pluralize } from "shared/util";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
@@ -190,14 +191,12 @@ export type OutOfSyncRow = {
   resolve: "experiment" | "rerun" | "inputs";
 };
 
-const MAX_COMPARED_DIGITS = 4;
-
 function formatDistinct<T>(
   analysis: T,
   experiment: T,
   format: (value: T, digits: number) => string,
 ): { analysis: string; experiment: string } {
-  for (let digits = 0; digits < MAX_COMPARED_DIGITS; digits++) {
+  for (let digits = 0; digits < SHARE_PERCENT_DIGITS; digits++) {
     const shown = {
       analysis: format(analysis, digits),
       experiment: format(experiment, digits),
@@ -205,8 +204,8 @@ function formatDistinct<T>(
     if (shown.analysis !== shown.experiment) return shown;
   }
   return {
-    analysis: format(analysis, MAX_COMPARED_DIGITS),
-    experiment: format(experiment, MAX_COMPARED_DIGITS),
+    analysis: format(analysis, SHARE_PERCENT_DIGITS),
+    experiment: format(experiment, SHARE_PERCENT_DIGITS),
   };
 }
 
