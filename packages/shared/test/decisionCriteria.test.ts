@@ -2053,6 +2053,8 @@ describe("getExperimentResultStatus schedule-driven states", () => {
     analysisSummary,
     status = "running",
     isClusterExperiment,
+    endCondition,
+    minRuntime,
   }: {
     stopAt?: Date;
     dateStarted?: Date;
@@ -2062,6 +2064,8 @@ describe("getExperimentResultStatus schedule-driven states", () => {
     analysisSummary?: ExperimentDataForStatus["analysisSummary"];
     status?: ExperimentDataForStatus["status"];
     isClusterExperiment?: boolean;
+    endCondition?: { type: "sample-size"; units: number };
+    minRuntime?: { value: number; unit: "days" | "hours" };
   } = {}): ExperimentDataForStatus {
     return {
       type: "standard",
@@ -2076,7 +2080,15 @@ describe("getExperimentResultStatus schedule-driven states", () => {
       secondaryMetrics,
       guardrailMetrics,
       datasource: "ds_1",
-      ...(stopAt ? { statusUpdateSchedule: { stopAt } } : {}),
+      ...(stopAt || endCondition
+        ? {
+            statusUpdateSchedule: {
+              ...(stopAt ? { stopAt } : {}),
+              ...(endCondition ? { endCondition } : {}),
+              ...(minRuntime ? { minRuntime } : {}),
+            },
+          }
+        : {}),
       ...(analysisSummary ? { analysisSummary } : {}),
       ...(isClusterExperiment ? { isClusterExperiment } : {}),
     } as unknown as ExperimentDataForStatus;
@@ -2556,6 +2568,158 @@ describe("getExperimentResultStatus schedule-driven states", () => {
 
     expect(result).toMatchObject({ status: "days-left", daysLeft: 10 });
     expect(result?.tooltip ?? "").not.toContain("scheduled to end");
+  });
+
+  describe("data-driven scheduled end", () => {
+    const measured = (
+      collected: number,
+      dailyExposure: number | null,
+    ): ExperimentDataForStatus["analysisSummary"] => ({
+      snapshotId: "snap-1",
+      health: { srm: 0.5, multipleExposures: 0, totalUsers: 1000 },
+      scheduledEndMeasurement: { phase: 0, collected, dailyExposure },
+    });
+    const statusFor = (
+      overrides: Parameters<typeof makeExperimentData>[0],
+      endConditionMetAt?: Date,
+    ) => {
+      const experimentData = makeExperimentData({
+        endCondition: { type: "sample-size", units: 5000 },
+        ...overrides,
+      });
+      if (endConditionMetAt && experimentData.statusUpdateSchedule) {
+        experimentData.statusUpdateSchedule.endConditionMetAt =
+          endConditionMetAt;
+      }
+      return getExperimentResultStatus({
+        experimentData,
+        healthSettings: {
+          ...baseHealthSettings,
+          decisionFrameworkEnabled: false,
+        },
+        decisionCriteria: PRESET_DECISION_CRITERIA,
+        metricGroups: [],
+      });
+    };
+
+    it("counts down to the sample-size estimate ahead of the scheduled stop", () => {
+      const result = statusFor({
+        analysisSummary: measured(1000, 1000),
+        stopAt: hoursFromNow(240),
+      });
+      expect(result).toMatchObject({ status: "days-left", daysLeft: 4 });
+      expect(result?.tooltip).toContain("5,000 units");
+      expect(result).not.toHaveProperty("scheduleWarning");
+    });
+
+    it("keeps the scheduled countdown but warns when the target runs past it", () => {
+      const result = statusFor({
+        analysisSummary: measured(1000, 100),
+        stopAt: hoursFromNow(60),
+      });
+      expect(result).toMatchObject({
+        status: "days-left",
+        daysLeft: 3,
+        scheduleWarning: "unlikely-to-reach-target",
+      });
+      expect(result?.tooltip).toContain("40 more days");
+      expect(result?.tooltip).toContain("in 3 days");
+    });
+
+    it("warns when full days of traffic measured nothing", () => {
+      const result = statusFor({
+        analysisSummary: measured(1000, 0),
+        stopAt: hoursFromNow(60),
+      });
+      expect(result).toMatchObject({
+        status: "days-left",
+        daysLeft: 3,
+        scheduleWarning: "unlikely-to-reach-target",
+      });
+      expect(result?.tooltip).toContain("not expected to reach");
+    });
+
+    it("warns without a day count when there is no scheduled end to count down to", () => {
+      const result = statusFor({ analysisSummary: measured(1000, 0) });
+      expect(result).toMatchObject({
+        status: "days-left",
+        daysLeft: Infinity,
+        scheduleWarning: "unlikely-to-reach-target",
+      });
+      expect(result?.tooltip).toContain("not expected to reach");
+      expect(
+        getStatusIndicatorData({
+          experimentData: makeExperimentData({
+            endCondition: { type: "sample-size", units: 5000 },
+            analysisSummary: measured(1000, 0),
+          }),
+          skipArchived: false,
+          healthSettings: {
+            ...baseHealthSettings,
+            decisionFrameworkEnabled: false,
+          },
+          decisionCriteria: PRESET_DECISION_CRITERIA,
+          metricGroups: [],
+        }).detailedStatus,
+      ).toBe("Target unlikely");
+    });
+
+    it("follows a target or stop date edited since the results were measured", () => {
+      const analysisSummary = measured(1000, 1000);
+      expect(
+        statusFor({
+          analysisSummary,
+          endCondition: { type: "sample-size", units: 9000 },
+        }),
+      ).toMatchObject({ status: "days-left", daysLeft: 8 });
+      expect(
+        statusFor({ analysisSummary, stopAt: hoursFromNow(36) }),
+      ).toMatchObject({ scheduleWarning: "unlikely-to-reach-target" });
+    });
+
+    it("counts down to the end of the minimum runtime when it is the later of the two", () => {
+      const result = statusFor({
+        analysisSummary: measured(5000, 0),
+        dateStarted: daysAgo(10),
+        minRuntime: { value: 16, unit: "days" },
+      });
+      expect(result).toMatchObject({ status: "days-left", daysLeft: 6 });
+      expect(result?.tooltip).toContain("minimum runtime ends in 6 days");
+    });
+
+    it("says one day in the singular", () => {
+      const result = statusFor({ analysisSummary: measured(4500, 1000) });
+      expect(result?.tooltip).toContain("about 1 more day to reach");
+    });
+
+    it("treats a met end condition as the scheduled end, even with the stop date ahead", () => {
+      const result = statusFor(
+        { analysisSummary: measured(5000, 0), stopAt: hoursFromNow(240) },
+        daysAgo(0),
+      );
+      expect(result?.status).toBe("scheduled-end-review");
+    });
+
+    it("does not count an end condition met before the running phase started", () => {
+      const result = statusFor(
+        {
+          analysisSummary: measured(1000, 1000),
+          stopAt: hoursFromNow(240),
+          dateStarted: daysAgo(1),
+        },
+        daysAgo(5),
+      );
+      expect(result?.status).toBe("before-min-duration");
+    });
+
+    it("falls through to the scheduled date when the estimate is unknown", () => {
+      const result = statusFor({
+        analysisSummary: measured(10, null),
+        stopAt: hoursFromNow(60),
+      });
+      expect(result).toMatchObject({ status: "days-left", daysLeft: 3 });
+      expect(result?.tooltip).toContain("scheduled to end in about 3 days");
+    });
   });
 
   it("renders schedule-driven days-left even with the Decision Framework disabled", () => {

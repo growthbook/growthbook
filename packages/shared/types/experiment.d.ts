@@ -59,7 +59,11 @@ export type DecisionFrameworkVariation = {
 };
 
 export type DecisionFrameworkExperimentRecommendationStatus =
-  | { status: "days-left"; daysLeft: number }
+  | {
+      status: "days-left";
+      daysLeft: number;
+      scheduleWarning?: "unlikely-to-reach-target";
+    }
   | {
       status: "ship-now";
       variations: DecisionFrameworkVariation[];

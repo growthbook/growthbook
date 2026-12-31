@@ -8,6 +8,7 @@ import {
   LegacyNotificationEvent,
 } from "shared/types/events/notification-events";
 import { EventInterface } from "shared/types/events/event";
+import { pluralize } from "shared/util";
 import { SlackIntegrationInterface } from "shared/types/slack-integration";
 import {
   ExperimentWarningNotificationPayload,
@@ -2008,6 +2009,19 @@ const buildSlackMessageForExperimentWarningEvent = (
         },
       ];
       break;
+
+    case "schedule-target-unlikely": {
+      const value =
+        data.estimatedDaysRemaining === null
+          ? "At recent traffic levels the experiment is not expected to reach its sample size target."
+          : `At recent traffic levels the experiment needs about ${pluralize(data.estimatedDaysRemaining, "more day")} to reach its sample size target${
+              data.daysToMax !== null
+                ? `, but is scheduled to end in ${pluralize(data.daysToMax, "day")}`
+                : ""
+            }.`;
+      fields = [{ label: "Details", value }];
+      break;
+    }
 
     case "scheduled-status-update-failed": {
       const action =

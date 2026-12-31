@@ -1,6 +1,7 @@
 import { addMinutes, differenceInHours, differenceInMinutes } from "date-fns";
 import {
   expandMetricGroups,
+  getEndConditionMetAt,
   getLatestPhaseVariations,
 } from "shared/experiments";
 import { MetricGroupInterface } from "shared/types/metric-groups";
@@ -41,6 +42,8 @@ import {
   getMultipleExposureHealthData,
   getSRMHealthData,
 } from "../../health";
+import { getScheduledEndStatus, ScheduledEndStatus } from "../scheduled-end";
+import { pluralize } from "../../util/strings";
 import {
   PRESET_DECISION_CRITERIA,
   PRESET_DECISION_CRITERIAS,
@@ -512,6 +515,51 @@ export function getDecisionFrameworkStatus({
   }
 }
 
+function getScheduledEndStatusData(
+  end: ScheduledEndStatus,
+  scheduledDaysLeft: number | null,
+): ExperimentResultStatusData | undefined {
+  const target = `the target of ${end.target.toLocaleString()} units`;
+  const collected =
+    end.collected !== null
+      ? ` ${end.collected.toLocaleString()} collected so far.`
+      : "";
+
+  if (end.unreachable) {
+    return {
+      status: "days-left",
+      daysLeft: scheduledDaysLeft ?? Infinity,
+      scheduleWarning: "unlikely-to-reach-target",
+      tooltip: `At recent traffic levels this experiment is not expected to reach ${target}.`,
+    };
+  }
+  if (end.estimatedDaysRemaining === null) return undefined;
+  const needs = `about ${pluralize(Math.max(1, end.estimatedDaysRemaining), "more day")}`;
+
+  if (end.exceedsMax && scheduledDaysLeft !== null) {
+    return {
+      status: "days-left",
+      daysLeft: scheduledDaysLeft,
+      scheduleWarning: "unlikely-to-reach-target",
+      tooltip: `At recent traffic levels this experiment needs ${needs} to reach ${target}, past its scheduled end in ${pluralize(scheduledDaysLeft, "day")}.${collected}`,
+    };
+  }
+
+  const minRuntimeDays = end.minRuntimeDaysRemaining ?? 0;
+  const daysLeft = Math.max(1, end.estimatedDaysRemaining, minRuntimeDays);
+  const minRuntimeNote =
+    minRuntimeDays > end.estimatedDaysRemaining
+      ? ` Its minimum runtime ends in ${pluralize(daysLeft, "day")}.`
+      : "";
+  return {
+    status: "days-left",
+    daysLeft,
+    tooltip: end.met
+      ? `This experiment has reached ${target} and will end once its minimum runtime has passed.${minRuntimeNote}${collected}`
+      : `At recent traffic levels this experiment will take ${needs} to reach ${target}.${minRuntimeNote}${collected}`,
+  };
+}
+
 function getDaysLeftStatus({
   daysNeeded,
 }: {
@@ -662,8 +710,8 @@ export function getExperimentResultStatus({
   const scheduledStopAt = experimentData.statusUpdateSchedule?.stopAt;
   const scheduledEndPassed =
     experimentData.status === "running" &&
-    !!scheduledStopAt &&
-    getValidDate(scheduledStopAt) <= new Date();
+    ((!!scheduledStopAt && getValidDate(scheduledStopAt) <= new Date()) ||
+      !!getEndConditionMetAt(experimentData));
 
   // A future scheduled end date sets the remaining run time directly, instead
   // of the estimated time to reach the targeted statistical power. Round up so
@@ -871,6 +919,15 @@ export function getExperimentResultStatus({
       status: "scheduled-end-review",
       tooltip: `The scheduled end date has passed and this experiment is still running. ${reason} Review the results and decide whether to ship a variation, roll back, or keep running.`,
     };
+  }
+
+  const scheduledEnd =
+    experimentData.status === "running"
+      ? getScheduledEndStatus(experimentData)
+      : null;
+  if (scheduledEnd) {
+    const status = getScheduledEndStatusData(scheduledEnd, scheduledDaysLeft);
+    if (status) return status;
   }
 
   // 6. A future scheduled end date drives the days-left countdown, ahead of and

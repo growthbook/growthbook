@@ -11,6 +11,7 @@ import {
 import {
   getExperimentResultStatus,
   getHealthSettings,
+  getScheduledEndStatus,
 } from "shared/enterprise";
 import { ExperimentAnalysisSummary } from "shared/validators";
 import type { QueryRunnerFailureCause } from "shared/types/query";
@@ -711,6 +712,46 @@ export const notifyUnderpowered = async ({
   });
 };
 
+export const notifyScheduleTargetUnlikely = async ({
+  context,
+  experiment,
+}: {
+  context: Context;
+  experiment: ExperimentInterface;
+}) => {
+  const end = getScheduledEndStatus(experiment);
+  const triggered =
+    experiment.status === "running" &&
+    !!end &&
+    !end.met &&
+    (end.exceedsMax || end.unreachable);
+
+  return memoizeNotification({
+    context,
+    experiment,
+    type: "schedule-target-unlikely",
+    triggered,
+    dispatch: async () => {
+      if (!end) return;
+      await dispatchEvent({
+        context,
+        experiment,
+        event: "warning",
+        data: {
+          object: {
+            type: "schedule-target-unlikely",
+            experimentId: experiment.id,
+            experimentName: experiment.name,
+            endConditionType: end.type,
+            estimatedDaysRemaining: end.estimatedDaysRemaining,
+            daysToMax: end.daysToMax,
+          },
+        },
+      });
+    },
+  });
+};
+
 export const notifyNoData = async ({
   context,
   experiment,
@@ -1252,6 +1293,15 @@ export const notifyExperimentChange = async ({
   });
   if (triggeredNoData) {
     notificationsTriggered.push("no-data");
+  }
+
+  // Not tied to a result status: an unreachable target often leaves the experiment without one.
+  const triggeredScheduleTarget = await notifyScheduleTargetUnlikely({
+    context,
+    experiment,
+  });
+  if (triggeredScheduleTarget) {
+    notificationsTriggered.push("schedule-target-unlikely");
   }
 
   if (currentStatus) {

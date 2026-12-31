@@ -82,6 +82,18 @@ export const underpowered = z
   })
   .strict();
 
+export const scheduleTargetUnlikely = z
+  .object({
+    type: z.literal("schedule-target-unlikely"),
+    experimentName: z.string(),
+    ownerEmail: ownerEmailField,
+    experimentId: z.string(),
+    endConditionType: z.enum(["sample-size"]),
+    estimatedDaysRemaining: z.number().nullable(),
+    daysToMax: z.number().nullable(),
+  })
+  .strict();
+
 export const updateFailed = z
   .object({
     type: z.literal("update-failed"),
@@ -100,6 +112,7 @@ export const experimentWarningNotificationPayload = z.union([
   noData,
   scheduledStatusUpdateFailed,
   underpowered,
+  scheduleTargetUnlikely,
 ]);
 
 export type ExperimentWarningNotificationPayload = z.infer<
