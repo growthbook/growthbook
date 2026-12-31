@@ -3582,3 +3582,25 @@ export function scheduleWriteNeedsRunPermission(
     scheduleStagesStatusChange(experiment.statusUpdateSchedule);
   return pending || scheduleStagesStatusChange(incoming);
 }
+
+// Here rather than in shared/power: this module's imports reach shared/power, so an import back would cycle.
+export function isPowerCalculationMetric(metric: ExperimentMetricDefinition) {
+  return quantileMetricType(metric) === "";
+}
+
+export function getPowerGoalMetricIds(
+  experiment: Pick<ExperimentInterface, "goalMetrics" | "datasource">,
+  metricGroups: MetricGroupInterface[],
+  getMetricById: (id: string) => ExperimentMetricDefinition | null | undefined,
+): string[] {
+  return Array.from(
+    new Set(expandMetricGroups(experiment.goalMetrics ?? [], metricGroups)),
+  ).filter((id) => {
+    const metric = getMetricById(id);
+    return (
+      !!metric &&
+      isPowerCalculationMetric(metric) &&
+      metric.datasource === experiment.datasource
+    );
+  });
+}

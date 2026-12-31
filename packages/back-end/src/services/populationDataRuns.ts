@@ -10,6 +10,8 @@ import {
   getFactTableMap,
 } from "back-end/src/models/FactTableModel";
 import { getMetricMap } from "back-end/src/models/MetricModel";
+import { getDataSourceById } from "back-end/src/models/DataSourceModel";
+import { getSourceIntegrationObject } from "back-end/src/services/datasource";
 import { PopulationDataQueryRunner } from "back-end/src/queryRunners/PopulationDataQueryRunner";
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
 
@@ -104,6 +106,7 @@ export async function startPopulationDataRun(
 
     units: [],
     metrics: [],
+    metricIds,
   });
   const queryRunner = new PopulationDataQueryRunner(
     context,
@@ -127,4 +130,33 @@ export async function startPopulationDataRun(
     });
 
   return queryRunner;
+}
+
+export async function cancelPopulationDataQueries(
+  context: ReqContext,
+  populationDataId: string,
+): Promise<void> {
+  const populationData =
+    await context.models.populationData.getById(populationDataId);
+  if (!populationData || populationData.status !== "running") return;
+  const datasource = await getDataSourceById(
+    context,
+    populationData.datasourceId,
+  );
+  if (!datasource) {
+    return context.throwNotFoundError(
+      "Could not cancel the queries because their Data Source was not found",
+    );
+  }
+  if (!context.permissions.canRunPopulationDataQueries(datasource)) {
+    context.permissions.throwPermissionError(
+      "You do not have permission to run queries on this Data Source.",
+    );
+  }
+  const queryRunner = new PopulationDataQueryRunner(
+    context,
+    populationData,
+    getSourceIntegrationObject(context, datasource),
+  );
+  await queryRunner.cancelQueries("The queries were cancelled");
 }
