@@ -357,10 +357,12 @@ export function mergeRequestedReviewers({
 }): RequestedReviewer[] {
   const out = new Map<string, RequestedReviewer>();
   for (const r of previous ?? []) {
-    out.set(
-      reviewerKey(r),
-      (r.dateAnswered ?? null) === null ? r : { ...r, dateAnswered: null },
-    );
+    out.set(reviewerKey(r), {
+      ...r,
+      ...((r.dateAnswered ?? null) !== null && { dateAnswered: null }),
+      // Members' own dismissals only lapse once the team is asked anew.
+      ...(r.type === "team" && isLive(r) && { dateRequested: opts.now }),
+    });
   }
   for (const ask of [...manual.map((m) => newAsk(m, opts)), ...policy]) {
     const prior = out.get(reviewerKey(ask));

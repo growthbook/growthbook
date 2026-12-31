@@ -9,7 +9,7 @@ import {
   type ReviewerRef,
   recipientKey,
 } from "shared/validators";
-import { teamMembersLookup } from "shared/enterprise";
+import { mergeRequestedReviewers, teamMembersLookup } from "shared/enterprise";
 import type { Response } from "express";
 import { ReqContextClass } from "back-end/src/services/context";
 import { waitForIndexes } from "back-end/src/models/BaseModel";
@@ -1798,13 +1798,13 @@ test("a review asked of me or my team is a to-do until I dismiss it", async () =
   expect((await work()).map(([subject]) => subject)).toEqual([
     { type: "feature", id: "feat_work", version: 3 },
   ]);
-  const asTeammate = () =>
+  const asTeammate = (role = "admin") =>
     new ReqContextClass({
       org: {
         ...context.org,
         members: [
           ...members,
-          { id: "u_dana", role: "admin", teams: ["team_platform"] },
+          { id: "u_dana", role, teams: ["team_platform"] },
         ] as typeof context.org.members,
       },
       user: { id: "u_dana", email: "dana@example.com" },
@@ -1874,15 +1874,28 @@ test("a review asked of me or my team is a to-do until I dismiss it", async () =
   }
   expect(await work()).toEqual([]);
 
-  // Asked again, it's back for me too.
+  // Setting it aside changes nothing for the team, so it takes no permission.
+  await dismissWork(asTeammate("readonly"), {
+    source: "reviews.requested",
+    subject: { type: "feature", id: "feat_work", version: 3 },
+    recipient: platform,
+  });
+  expect(await listWork(asTeammate("readonly"))).toHaveLength(1);
+
+  // A new round of review asks the team again, so it's back for me too.
   await getCollection("featurerevisions").updateOne(
     { featureId: "feat_work", version: 3 },
     {
       $set: {
-        "requestedReviewers.$[team].dateRequested": new Date(Date.now() + 1000),
+        requestedReviewers: mergeRequestedReviewers({
+          previous: [ask(platform)],
+          policy: [],
+          manual: [],
+          requestedByUserId: "u_priya",
+          now: new Date(Date.now() + 1000),
+        }),
       },
     },
-    { arrayFilters: [{ "team.teamId": "team_platform" }] },
   );
   expect((await work()).map(([subject]) => subject)).toEqual([
     { type: "feature", id: "feat_work", version: 3 },

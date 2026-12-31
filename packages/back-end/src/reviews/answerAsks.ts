@@ -116,12 +116,13 @@ export async function dismissOwnAsk(
   ask: ReviewerRef,
 ): Promise<void> {
   const target = await loadReviewTarget(context, ref);
-  if (!canComment(context, target)) context.permissions.throwPermissionError();
   if (ask.type === "team") {
     await dismissTeamAsk(context, target.target, ask);
-  } else if (ask.userId === context.actorId) {
-    await answerMyAsk(context, target);
+    return;
   }
+  if (ask.userId !== context.actorId) return;
+  if (!canComment(context, target)) context.permissions.throwPermissionError();
+  await answerMyAsk(context, target);
 }
 
 export async function restoreOwnAsk(
@@ -130,13 +131,13 @@ export async function restoreOwnAsk(
   ask: ReviewerRef,
 ): Promise<void> {
   const target = await loadReviewTarget(context, ref);
-  if (!canComment(context, target)) context.permissions.throwPermissionError();
   const { notificationBadgeStates } = context.models;
   if (ask.type === "team") {
     await notificationBadgeStates.restoreMyWork(teamAskKey(target.target, ask));
     return;
   }
   if (ask.userId !== context.actorId) return;
+  if (!canComment(context, target)) context.permissions.throwPermissionError();
   await target.setRequestedReviewers((current) =>
     current.map((a) =>
       sameReviewer(a, ask) ? { ...a, dateAnswered: null } : a,

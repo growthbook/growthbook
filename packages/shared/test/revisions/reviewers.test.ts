@@ -282,7 +282,7 @@ describe("reviewerEntries", () => {
 });
 
 describe("mergeRequestedReviewers", () => {
-  it("carries live asks forward, opened again, and adds new ones", () => {
+  it("carries live asks forward, asks teams anew, and adds new ones", () => {
     const previous = [
       user("u_guy"),
       user("u_gone", { dateRemoved: now }),
@@ -302,7 +302,7 @@ describe("mergeRequestedReviewers", () => {
     expect(out).toEqual([
       user("u_guy"),
       user("u_gone", { dateRemoved: now }),
-      team("team_old", { dateAnswered: null }),
+      team("team_old", { dateAnswered: null, dateRequested: later }),
       user("u_sam", { dateRequested: later }),
       team("team_a", { dateRequested: later }),
     ]);

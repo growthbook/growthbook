@@ -3,7 +3,6 @@ import clsx from "clsx";
 import { useRouter } from "next/router";
 import { Box, Flex, VisuallyHidden } from "@radix-ui/themes";
 import { PiGearSix, PiMagnifyingGlass } from "react-icons/pi";
-import { reviewerKey } from "shared/enterprise";
 import { notificationEntityTypes } from "shared/validators";
 import { PHONE_QUERY } from "@/components/Layout/constants";
 import ListPageTitle from "@/components/Layout/ListPageTitle";
@@ -197,11 +196,7 @@ function ByDate({
                 n={n}
                 todo={todos.find((item) => saysTheSame(item, n))}
                 dismiss={dismiss}
-                dismissed={dismissed.find(
-                  (item) =>
-                    saysTheSame(item, n) &&
-                    reviewerKey(item.recipient) === reviewerKey(n.recipient),
-                )}
+                dismissed={dismissed.find((item) => saysTheSame(item, n))}
                 restore={restore}
                 markRead={list.markRead}
                 resolve={list.resolve}

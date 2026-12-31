@@ -1843,7 +1843,7 @@ async function autoPublishIfArmed(
 
 /**
  * POST /revision/:id/dismiss-ask
- * Answer one of the calling user's open asks, theirs or a team's, without a verdict
+ * Dismiss a review ask for the calling user: their own, or their team's for them alone
  */
 export const postDismissAsk = async (
   req: AuthRequest<{ ask: ReviewerRef }, { id: string }>,

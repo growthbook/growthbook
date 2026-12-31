@@ -343,7 +343,7 @@ export function standingFilters(
     recipient: toRecipient(w.recipient),
   });
   const stillOwed = owed.flatMap((w) => [mine(w), { ...about(w), open: true }]);
-  const setAside = dismissed.map(mine);
+  const setAside = dismissed.map(about);
   const resolvedExcept = (rows: Filter<Document>[]) =>
     rows.length
       ? { $and: [resolvedBy(userId), { $nor: rows }] }

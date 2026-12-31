@@ -70,7 +70,7 @@ export function ResolvedUpdates() {
   return (
     <PastItems
       label="Cleared"
-      count={list.nextCursor ? `${rows.length}+` : rows.length}
+      count={list.nextCursor && rows.length ? `${rows.length}+` : rows.length}
     >
       <ul className={styles.list}>
         {rows.slice(0, shown).map((n) => (
