@@ -43,6 +43,12 @@ type PowerCalculationInputs = Omit<
 const EPSILON = 1e-9;
 const numbersDiffer = (a: number, b: number) => Math.abs(a - b) > EPSILON;
 
+export const SHARE_PERCENT_DIGITS = 4;
+// A share counts as changed only when the difference shows at the precision the UI displays.
+export const sharesDiffer = (a: number, b: number) =>
+  +(a * 100).toFixed(SHARE_PERCENT_DIGITS) !==
+  +(b * 100).toFixed(SHARE_PERCENT_DIGITS);
+
 function everyVariationHasTraffic(variationWeights: number[]) {
   return variationWeights.every((w) => Number.isFinite(w) && w > 0);
 }
@@ -348,7 +354,7 @@ export function getPowerSyncStatus(
   const weightsDiffer =
     variationCountDiffers ||
     calc.variationWeights.some((w, i) =>
-      numbersDiffer(w, experiment.variationWeights[i]),
+      sharesDiffer(w, experiment.variationWeights[i]),
     );
 
   const analysisIdentifierType =
@@ -383,7 +389,7 @@ export function getPowerSyncStatus(
     unmeasuredMetricIds,
     variationCountDiffers,
     weightsDiffer,
-    coverageDiffers: numbersDiffer(calc.coverage, experiment.coverage),
+    coverageDiffers: sharesDiffer(calc.coverage, experiment.coverage),
     identifierMismatch,
     targetMDEChanges,
     attached: calcIds.length > 0 && targetMDEChanges.length === 0,

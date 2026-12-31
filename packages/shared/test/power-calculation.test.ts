@@ -142,6 +142,18 @@ describe("power calculation validators", () => {
       }).success,
     ).toBe(false);
   });
+
+  it("accepts any split an experiment can have, including a 0% variation", () => {
+    const parse = (variationWeights: number[], coverage: number) =>
+      createPowerCalculationBodyValidator.safeParse({
+        population: { type: "manual" },
+        variationWeights,
+        coverage,
+      }).success;
+    expect(parse([1, 0], 0)).toBe(true);
+    expect(parse([1.2, -0.2], 1)).toBe(false);
+    expect(parse([0.5, 0.5], 1.5)).toBe(false);
+  });
 });
 
 const paramsFor = (s: PowerCalculationSettings): PowerCalculationParams => {
@@ -431,6 +443,15 @@ describe("getPowerSyncStatus", () => {
       variationCountDiffers: true,
       coverageDiffers: true,
     });
+  });
+
+  it("ignores share differences too small to show", () => {
+    expect(
+      getPowerSyncStatus(
+        settings({ variationWeights: [0.5 + 1e-8, 0.5 - 1e-8] }),
+        experiment,
+      ),
+    ).toMatchObject({ weightsDiffer: false, coverageDiffers: false });
   });
 
   it("reports a population measured per another identifier type", () => {

@@ -84,6 +84,41 @@ describe("getPowerPopulationCTEs", () => {
       expect(sql).toContain("'O''Brien'");
     });
 
+    it("never runs a filter value through the SQL template", () => {
+      const sql = buildSql({
+        rowFilters: [
+          { operator: "=", column: "country", values: ["{{startDate}}"] },
+        ],
+      });
+      expect(sql).toContain("'{{startDate}}'");
+    });
+
+    it("fills template variables in the Fact Table SQL and in SQL filters", () => {
+      const sql = getPowerPopulationCTEs(postgresDialect, {
+        settings: {
+          ...dates,
+          sourceType: "factTable",
+          sourceId: factTable.id,
+          userIdType: "user_id",
+          rowFilters: [
+            { operator: "sql_expr", values: ["timestamp >= '{{startDate}}'"] },
+          ],
+          rowFiltersMayUseSql: true,
+        },
+        factTableMap: new Map([
+          [
+            factTable.id,
+            {
+              ...factTable,
+              sql: "SELECT * FROM orders WHERE timestamp < '{{endDate}}'",
+            },
+          ],
+        ]),
+        segment: null,
+      });
+      expect(sql).not.toContain("{{");
+    });
+
     it("fails for a filter that can no longer be applied", () => {
       expect(() =>
         buildSql({
