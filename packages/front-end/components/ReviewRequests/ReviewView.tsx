@@ -30,7 +30,6 @@ import {
 } from "shared/enterprise";
 import { ShowCornerActions } from "@/components/Features/CornerActions";
 import useApi from "@/hooks/useApi";
-import { dismissLabel } from "@/components/Notifications/notificationParts";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
 import { pluralize } from "@/services/factTableColumns";
@@ -247,14 +246,14 @@ function AskNotice({
           ? `${asker} asked ${whom} to review this${again}`
           : `${team ? `Your team ${team} has` : "You've"} been asked to review this${again}`}
       </HelperText>
-      <Tooltip content={dismissLabel(ask)}>
+      <Tooltip content="Dismiss">
         <IconButton
           type="button"
           variant="ghost"
           color="gray"
           size="1"
           onClick={onDismiss}
-          aria-label={dismissLabel(ask)}
+          aria-label="Dismiss"
         >
           <PiX />
         </IconButton>

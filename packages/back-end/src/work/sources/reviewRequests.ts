@@ -18,7 +18,10 @@ import {
 import { hydrateRefs, rowContext } from "back-end/src/notifications/hydrate";
 import { getFactory } from "back-end/src/notifications/registry";
 import { recipientsOf } from "back-end/src/notifications/rowQueries";
-import { dismissOwnAsk } from "back-end/src/reviews/answerAsks";
+import {
+  dismissedTeamAsk,
+  dismissOwnAsk,
+} from "back-end/src/reviews/answerAsks";
 import type { ReviewRef } from "back-end/src/reviews/targets";
 import type { WorkSource } from "back-end/src/work/types";
 
@@ -44,11 +47,13 @@ function openAsk(
   userId: string,
   teamIds: string[],
   membersOf: (teamId: string) => string[],
+  isDismissed: (ask: RequestedReviewer) => boolean,
 ): RequestedReviewer | null {
   const open = liveReviewers(asks).filter(
     (a) =>
       (a.type === "user" ? a.userId === userId : teamIds.includes(a.teamId)) &&
       !askAnswered(a) &&
+      !isDismissed(a) &&
       !askFulfilled(a, verdicts, membersOf),
   );
   return open.find((a) => a.type === "user") ?? open[0] ?? null;
@@ -64,6 +69,8 @@ export const reviewRequestsSource: WorkSource = {
     const keys = mine.map(reviewerKey);
     const teamIds = mine.flatMap((r) => (r.type === "team" ? [r.teamId] : []));
     const membersOf = teamMembersLookup(ctx.org);
+    const dismissed =
+      await ctx.models.notificationBadgeStates.getMyDismissedWork();
 
     const openIn = async (subjects: NotificationEntity[]) => {
       const live = await hydrateRefs(ctx, subjects);
@@ -79,6 +86,7 @@ export const reviewRequestsSource: WorkSource = {
           userId,
           entity.authors?.includes(userId) ? [] : teamIds,
           membersOf,
+          (a) => dismissedTeamAsk(dismissed, subject, a),
         );
         return ask ? [{ subject, entity, ask, verdicts }] : [];
       });

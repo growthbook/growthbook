@@ -96,9 +96,6 @@ export function SubjectIcon({ type, event }: { type: string; event: string }) {
 }
 
 // One member's dismissal clears a team's item for all of them.
-export const dismissLabel = (recipient: { type: "user" | "team" }) =>
-  recipient.type === "team" ? "Dismiss for your team" : "Dismiss";
-
 const OPEN_LABELS: Record<string, string> = {
   "reviews.verdict": "View review",
   "reviews.commented": "View comment",

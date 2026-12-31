@@ -20,12 +20,7 @@ import {
   activityTime,
 } from "@/components/ActivityPanel";
 import { compactAge } from "@/components/ReviewRequests/utils";
-import {
-  dismissLabel,
-  pathOf,
-  Sentence,
-  SubjectIcon,
-} from "./notificationParts";
+import { pathOf, Sentence, SubjectIcon } from "./notificationParts";
 import {
   ResolveAll,
   type RowAction,
@@ -173,7 +168,7 @@ function Panel({
                     date={item.since}
                     onOpen={() => go(item.path)}
                     action={{
-                      label: dismissLabel(item.recipient),
+                      label: "Dismiss",
                       about: item.sentence.objectName,
                       icon: <PiX />,
                       run: () => dismiss(item),

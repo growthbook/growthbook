@@ -8,6 +8,7 @@ import {
   NotificationType,
   notificationSchema,
   recipientKey,
+  toRecipient,
   recipientSchema,
   toEntity,
 } from "shared/validators";
@@ -236,10 +237,12 @@ export class NotificationModel extends BaseClass {
   public async markReadAbout(
     entity: NotificationEntity,
     type?: NotificationType,
+    recipient?: NotificationRecipient,
   ): Promise<boolean> {
     const writes = this.readWrites({
       ...entityFilter(toEntity(entity)),
       ...(type ? { type } : {}),
+      ...(recipient ? { $and: [{ recipient: toRecipient(recipient) }] } : {}),
     });
     if (!writes) return false;
     const collection = this._dangerousGetCollection();

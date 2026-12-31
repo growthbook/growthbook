@@ -23,6 +23,7 @@ import {
   refKey,
   reviewerEntity,
 } from "back-end/src/notifications/entities";
+import { dismissedTeamAsk } from "back-end/src/reviews/answerAsks";
 import { reviewerChecks } from "back-end/src/reviews/requestedReviewers";
 import type { ChangeSet } from "back-end/src/reviews/changeSet";
 import { reviewRefKey, type ReviewTarget } from "back-end/src/reviews/targets";
@@ -126,7 +127,7 @@ export type ReviewViewReviewer = ReviewerRef & {
   canApprove: boolean;
   requiredByPolicy: boolean;
   askedById: string | null;
-  // They dismissed or commented on the ask since it was made.
+  // Dismissed or commented on since it was made; for a team's, by the viewer.
   askAnswered: boolean;
 };
 
@@ -195,6 +196,8 @@ export async function buildReviewView(
     id ? { id, name: nameOf(id) } : null;
   const hydratedTarget = hydrated.get(refKey(target.target));
   const membersOf = teamMembersLookup(context.org);
+  const dismissed =
+    await context.models.notificationBadgeStates.getMyDismissedWork();
   const { canReview } = reviewerChecks(context, target.reviewerScope);
   const closed = !(ACTIVE_DRAFT_STATUSES as readonly string[]).includes(
     target.status,
@@ -255,7 +258,10 @@ export async function buildReviewView(
           ref.type === "team" &&
           policyTeams.has(ref.teamId),
         askedById: e.kind === "ask" ? e.ask.requestedByUserId : null,
-        askAnswered: !!e.ask && askAnswered(e.ask),
+        askAnswered:
+          !!e.ask &&
+          (askAnswered(e.ask) ||
+            dismissedTeamAsk(dismissed, target.target, e.ask)),
       };
     }),
     verdicts: engine.verdicts.map((v) => ({

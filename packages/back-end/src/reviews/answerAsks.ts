@@ -1,9 +1,14 @@
 import {
-  answerAsks,
   isInReviewCycle,
+  openAskOf,
+  reviewerKey,
   teamMembersLookup,
 } from "shared/enterprise";
-import type { ReviewerRef } from "shared/validators";
+import type {
+  NotificationEntity,
+  RequestedReviewer,
+  ReviewerRef,
+} from "shared/validators";
 import type { Context } from "back-end/src/models/BaseModel";
 import { closeAnsweredAsks } from "back-end/src/notifications/pipeline";
 import { canCommentOnRevision } from "back-end/src/revisions/revisionActions";
@@ -18,32 +23,27 @@ import {
   type ReviewTarget,
 } from "back-end/src/reviews/targets";
 import { logger } from "back-end/src/util/logger";
+import { workKey } from "back-end/src/work/types";
 
-// An author or contributor answers only asks naming them: their team's still waits on others.
-async function answerOpenAsks(
+async function answerMyAsk(
   context: Context,
   target: ReviewTarget,
-  only?: ReviewerRef,
 ): Promise<void> {
   const userId = context.actorId;
   if (!userId || !isInReviewCycle(target.status)) return;
+  const me: ReviewerRef = { type: "user", userId };
   const verdicts = targetVerdicts(target);
-  const opts = {
-    userId,
-    verdicts,
-    membersOf: teamMembersLookup(context.org),
-    now: new Date(),
-    byNameOnly:
-      userId === target.authorId || target.contributors.includes(userId),
-    only,
-  };
-  let answered: ReviewerRef[] = [];
+  const membersOf = teamMembersLookup(context.org);
+  const now = new Date();
+  let answered = false;
   await target.setRequestedReviewers((current) => {
-    const result = answerAsks(current, opts);
-    answered = result.answered;
-    return answered.length ? result.list : null;
+    const mine = openAskOf(current, me, verdicts, membersOf);
+    answered = !!mine;
+    return (
+      mine && current.map((a) => (a === mine ? { ...a, dateAnswered: now } : a))
+    );
   });
-  await closeAnsweredAsks(context, target.target, answered, opts.now);
+  if (answered) await closeAnsweredAsks(context, target.target, [me], now);
 }
 
 function canComment(context: Context, target: ReviewTarget): boolean {
@@ -60,6 +60,55 @@ function canComment(context: Context, target: ReviewTarget): boolean {
   );
 }
 
+const teamAskKey = (target: NotificationEntity, ask: ReviewerRef) =>
+  `${workKey("reviews.requested", target)}:${reviewerKey(ask)}`;
+
+// A team's ask made again since is new.
+export function dismissedTeamAsk(
+  dismissed: Map<string, Date>,
+  target: NotificationEntity,
+  ask: RequestedReviewer,
+): boolean {
+  const at = dismissed.get(teamAskKey(target, ask));
+  return !!at && at >= new Date(ask.dateRequested);
+}
+
+// Personal: a team's ask stays open for its other members.
+async function dismissTeamAsk(
+  context: Context,
+  target: NotificationEntity,
+  ask: ReviewerRef,
+): Promise<void> {
+  await context.models.notificationBadgeStates.dismissMyWork(
+    teamAskKey(target, ask),
+  );
+  await context.models.notifications.markReadAbout(
+    target,
+    "reviews.requested",
+    ask,
+  );
+}
+
+async function dismissMyTeamsAsks(
+  context: Context,
+  target: ReviewTarget,
+): Promise<void> {
+  const { userId } = context;
+  // Their team's ask isn't shown to an author or contributor.
+  const wroteDraft = [target.authorId, ...target.contributors].includes(userId);
+  if (!userId || wroteDraft || !isInReviewCycle(target.status)) return;
+  const verdicts = targetVerdicts(target);
+  const membersOf = teamMembersLookup(context.org);
+  const dismissed =
+    await context.models.notificationBadgeStates.getMyDismissedWork();
+  for (const teamId of context.models.notifications.myTeamIds()) {
+    const team: ReviewerRef = { type: "team", teamId };
+    const ask = openAskOf(target.requestedReviewers, team, verdicts, membersOf);
+    if (!ask || dismissedTeamAsk(dismissed, target.target, ask)) continue;
+    await dismissTeamAsk(context, target.target, team);
+  }
+}
+
 export async function dismissOwnAsk(
   context: Context,
   ref: ReviewRef,
@@ -67,7 +116,11 @@ export async function dismissOwnAsk(
 ): Promise<void> {
   const target = await loadReviewTarget(context, ref);
   if (!canComment(context, target)) context.permissions.throwPermissionError();
-  await answerOpenAsks(context, target, ask);
+  if (ask.type === "team") {
+    await dismissTeamAsk(context, target.target, ask);
+  } else if (ask.userId === context.actorId) {
+    await answerMyAsk(context, target);
+  }
 }
 
 // Call after the comment is saved: it stands if this fails.
@@ -76,7 +129,9 @@ export async function answerAsksByComment(
   ref: ReviewRef,
 ): Promise<void> {
   try {
-    await answerOpenAsks(context, await loadReviewTarget(context, ref));
+    const target = await loadReviewTarget(context, ref);
+    await answerMyAsk(context, target);
+    await dismissMyTeamsAsks(context, target);
   } catch (e) {
     logger.warn(e, "Could not answer review asks for a comment");
   }

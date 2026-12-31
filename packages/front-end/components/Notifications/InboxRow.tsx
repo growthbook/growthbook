@@ -14,7 +14,6 @@ import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
 import Tooltip from "@/ui/Tooltip";
 import {
-  dismissLabel,
   openLabel,
   pathOf,
   rowStanding,
@@ -154,7 +153,7 @@ export function TodoRow({
       href={item.path}
       opens={item.source === "reviews.requested" ? "Review" : "View draft"}
       action={{
-        label: dismissLabel(item.recipient),
+        label: "Dismiss",
         about: item.sentence.objectName,
         icon: <PiX size={16} />,
         run: () => dismiss(item),
@@ -210,7 +209,7 @@ export function UpdateRow({
       action={
         dismisses && dismiss
           ? {
-              label: dismissLabel(dismisses.recipient),
+              label: "Dismiss",
               about,
               icon: <PiX size={16} />,
               run: () => dismiss(dismisses),

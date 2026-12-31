@@ -1,11 +1,11 @@
 import {
-  answerAsks,
   applyReviewersPatch,
   askAnswered,
   askFulfilled,
   expandPolicyReviewers,
   liveReviewers,
   mergeRequestedReviewers,
+  openAskOf,
   reviewerEntries,
   reviewerKey,
   reviewerState,
@@ -15,10 +15,7 @@ import {
   verdictsFromRevisionReviews,
   withReviewerKeys,
 } from "../../src/revisions/reviewers";
-import type {
-  RequestedReviewer,
-  ReviewerRef,
-} from "../../src/validators/review-requests";
+import type { RequestedReviewer } from "../../src/validators/review-requests";
 
 const now = new Date("2026-10-19T09:00:00Z");
 const later = new Date("2026-10-20T09:00:00Z");
@@ -650,56 +647,15 @@ describe("applyReviewersPatch", () => {
         ).toEqual([["ask", "awaiting"]]);
       });
 
-      it("answers the member's own and their teams' open asks, once", () => {
-        const asks = [user("u_sam"), team("team_a"), user("u_guy")];
-        const first = answerAsks(asks, {
-          userId: "u_sam",
-          verdicts: [],
-          membersOf,
-          now: answeredAt,
-        });
-        expect(first.answered).toEqual([sam, teamA]);
-        expect(first.list.map((a) => a.dateAnswered ?? null)).toEqual([
-          answeredAt,
-          answeredAt,
-          null,
-        ]);
-        expect(
-          answerAsks(first.list, {
-            userId: "u_sam",
-            verdicts: [],
-            membersOf,
-            now: later,
-          }).answered,
-        ).toEqual([]);
-      });
-
-      it("answers only the ask it's given", () => {
-        const asks = [user("u_sam"), team("team_a")];
-        const answer = (only: ReviewerRef) =>
-          answerAsks(asks, {
-            userId: "u_sam",
-            verdicts: [],
-            membersOf,
-            now: answeredAt,
-            only,
-          }).answered;
-        expect(answer(sam)).toEqual([sam]);
-        expect(answer(teamA)).toEqual([teamA]);
-        expect(answer(guy)).toEqual([]);
-      });
-
-      it("leaves a team's ask to its other members when asked by name only", () => {
-        const asks = [user("u_sam"), team("team_a")];
-        const out = answerAsks(asks, {
-          userId: "u_sam",
-          verdicts: [],
-          membersOf,
-          now: answeredAt,
-          byNameOnly: true,
-        });
-        expect(out.answered).toEqual([sam]);
-        expect(out.list[1].dateAnswered ?? null).toBeNull();
+      it("has no open ask once answered, reviewed or removed", () => {
+        const open = (ask: RequestedReviewer, verdicts = [] as typeof before) =>
+          openAskOf([team("team_a"), ask], guy, verdicts, membersOf);
+        const ask = user("u_guy");
+        expect(open(ask)).toBe(ask);
+        expect(open(user("u_guy", { dateAnswered: answeredAt }))).toBeNull();
+        expect(open(user("u_guy", { dateRemoved: later }))).toBeNull();
+        expect(open(ask, [verdict("u_guy", later)])).toBeNull();
+        expect(open(user("u_sam"))).toBeNull();
       });
     });
   });

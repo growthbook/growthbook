@@ -179,43 +179,21 @@ export function askFulfilled(
   );
 }
 
-export function answerAsks(
+export function openAskOf(
   list: RequestedReviewer[],
-  {
-    userId,
-    verdicts,
-    membersOf,
-    now,
-    byNameOnly = false,
-    only,
-  }: {
-    userId: string;
-    verdicts: ReviewerVerdict[];
-    membersOf: TeamLookup;
-    now: Date;
-    byNameOnly?: boolean;
-    only?: ReviewerRef;
-  },
-): { list: RequestedReviewer[]; answered: ReviewerRef[] } {
-  const answered: ReviewerRef[] = [];
-  const next = list.map((a) => {
-    const mine =
-      a.type === "user"
-        ? a.userId === userId
-        : !byNameOnly && membersOf(a.teamId).includes(userId);
-    if (
-      !mine ||
-      (only && !sameReviewer(a, only)) ||
-      !isLive(a) ||
-      askAnswered(a) ||
-      askFulfilled(a, verdicts, membersOf)
-    ) {
-      return a;
-    }
-    answered.push(reviewerRef(a));
-    return { ...a, dateAnswered: now };
-  });
-  return { list: next, answered };
+  reviewer: ReviewerRef,
+  verdicts: ReviewerVerdict[],
+  membersOf: TeamLookup,
+): RequestedReviewer | null {
+  return (
+    list.find(
+      (a) =>
+        sameReviewer(a, reviewer) &&
+        isLive(a) &&
+        !askAnswered(a) &&
+        !askFulfilled(a, verdicts, membersOf),
+    ) ?? null
+  );
 }
 
 export type PreviousVerdict = "approved" | "changes";

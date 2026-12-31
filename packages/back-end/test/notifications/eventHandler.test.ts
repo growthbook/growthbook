@@ -40,7 +40,10 @@ import { badgeCount } from "back-end/src/notifications/center";
 import { getBadge } from "back-end/src/routers/notifications/notifications.controller";
 import type { AuthRequest } from "back-end/src/types/AuthRequest";
 import { listNotifications } from "back-end/src/notifications/list";
+import { answerAsksByComment } from "back-end/src/reviews/answerAsks";
 import { dismissWork, listWork, WORK_LIMIT } from "back-end/src/work/registry";
+import type { ReviewRequestView } from "back-end/src/reviews/view";
+import { getReviewView } from "back-end/src/routers/reviews/reviews.controller";
 import {
   ORG,
   ana,
@@ -1777,7 +1780,6 @@ test("a review asked of me or my team is a to-do until I dismiss it", async () =
     subject: { type: "feature", id: "feat_work", version: 2 },
     recipient: guy,
   });
-  // Their team's request stands for its other members.
   expect(await work()).toContainEqual([
     { type: "feature", id: "feat_work", version: 2 },
     "asked Platform to review",
@@ -1787,6 +1789,73 @@ test("a review asked of me or my team is a to-do until I dismiss it", async () =
     subject: { type: "feature", id: "feat_work", version: 2 },
     recipient: platform,
   });
+  expect((await work()).map(([subject]) => subject)).toEqual([
+    { type: "feature", id: "feat_work", version: 3 },
+  ]);
+  const asTeammate = () =>
+    new ReqContextClass({
+      org: {
+        ...context.org,
+        members: [
+          ...members,
+          { id: "u_dana", role: "admin", teams: ["team_platform"] },
+        ] as typeof context.org.members,
+      },
+      user: { id: "u_dana", email: "dana@example.com" },
+      auditUser: { id: "u_dana", email: "dana@example.com", name: "Dana" },
+      teams,
+    });
+  expect(
+    (await listWork(asTeammate()))
+      .map((w) => (w.subject as { version: number }).version)
+      .sort(),
+  ).toEqual([2, 3]);
+
+  await getCollection("featurerevisions").insertOne({
+    ...revision(1, []),
+    status: "published",
+    datePublished: now,
+  });
+  const askAnsweredFor = async (ctx: ReturnType<typeof asTeammate>) => {
+    let review: ReviewRequestView | undefined;
+    const res = {
+      status: () => res,
+      json: (body: { review: ReviewRequestView }) => (review = body.review),
+    };
+    await getReviewView(
+      {
+        organization: ctx.org,
+        userId: ctx.userId,
+        email: ctx.email,
+        teams,
+        params: { engine: "feature", ref: "feat_work:2" },
+      } as unknown as Parameters<typeof getReviewView>[0],
+      res as unknown as Response,
+    );
+    return review?.reviewers.find((r) => r.type === "team")?.askAnswered;
+  };
+  expect(await askAnsweredFor(asUser("u_guy"))).toBe(true);
+  expect(await askAnsweredFor(asTeammate())).toBe(false);
+
+  // Nor does a comment answer for the team.
+  await answerAsksByComment(asUser("u_guy"), {
+    engine: "feature",
+    featureId: "feat_work",
+    version: 3,
+  });
+  expect(await work()).toEqual([]);
+  expect(await listWork(asTeammate())).toHaveLength(2);
+
+  // Asked again, it's back for me too.
+  await getCollection("featurerevisions").updateOne(
+    { featureId: "feat_work", version: 3 },
+    {
+      $set: {
+        "requestedReviewers.$[team].dateRequested": new Date(Date.now() + 1000),
+      },
+    },
+    { arrayFilters: [{ "team.teamId": "team_platform" }] },
+  );
   expect((await work()).map(([subject]) => subject)).toEqual([
     { type: "feature", id: "feat_work", version: 3 },
   ]);
