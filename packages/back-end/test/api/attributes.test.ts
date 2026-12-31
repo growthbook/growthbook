@@ -1,4 +1,5 @@
 import request from "supertest";
+import { SDKAttribute } from "shared/types/organization";
 import { updateOrganization } from "back-end/src/models/OrganizationModel";
 import { orgHasPremiumFeature } from "back-end/src/enterprise";
 import { setupApp } from "./api.setup";
@@ -983,5 +984,96 @@ describe("attributes API", () => {
     });
     expect(updateOrganization).not.toHaveBeenCalled();
     expect(auditMock).not.toHaveBeenCalled();
+  });
+
+  describe("identifier data types", () => {
+    const setStored = (attribute: SDKAttribute) =>
+      setReqContext({
+        models: {
+          projects: { getAll: () => [] },
+          eventForwarderConfigs: { getAll: () => [] },
+        },
+        org: { id: "org1", settings: { attributeSchema: [attribute] } },
+        permissions: {
+          canCreateAttribute: () => true,
+          canUpdateAttribute: () => true,
+        },
+      });
+    const put = (body: Partial<SDKAttribute>) =>
+      request(app)
+        .put("/api/v1/attributes/attr1")
+        .send(body)
+        .set("Authorization", "Bearer foo");
+
+    it.each(["boolean", "enum", "string[]"])(
+      "refuses to create a %s identifier",
+      async (datatype) => {
+        setStored({ property: "attr1", datatype: "string" });
+
+        const response = await request(app)
+          .post("/api/v1/attributes")
+          .send({ property: "attr2", datatype, hashAttribute: true })
+          .set("Authorization", "Bearer foo");
+
+        expect(response.status).toBe(400);
+        expect(response.body.message).toBe(
+          `Attribute "attr2" can't be an identifier because its data type is ${datatype}. Identifiers must use one of these data types: string, number, secureString.`,
+        );
+        expect(updateOrganization).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each<[string, Partial<SDKAttribute>, Partial<SDKAttribute>]>([
+      [
+        "making a boolean an identifier",
+        { datatype: "boolean" },
+        { hashAttribute: true },
+      ],
+      [
+        "making an identifier a boolean",
+        { datatype: "string", hashAttribute: true },
+        { datatype: "boolean" },
+      ],
+      [
+        "moving an invalid identifier to another invalid data type",
+        { datatype: "boolean", hashAttribute: true },
+        { datatype: "enum" },
+      ],
+    ])("refuses %s", async (_, stored, body) => {
+      setStored({ property: "attr1", datatype: "string", ...stored });
+
+      const response = await put(body);
+
+      expect(response.status).toBe(400);
+      expect(response.body.message).toContain("can't be an identifier");
+      expect(updateOrganization).not.toHaveBeenCalled();
+    });
+
+    it.each<[string, Partial<SDKAttribute>]>([
+      ["an unrelated edit", { description: "new" }],
+      ["archiving", { archived: true }],
+      [
+        "an edit that resends the stored pair",
+        { datatype: "boolean", hashAttribute: true, description: "new" },
+      ],
+      ["a repair of the data type", { datatype: "string" }],
+      ["a repair of the identifier flag", { hashAttribute: false }],
+    ])("allows %s on a stored invalid identifier", async (_, body) => {
+      setStored({
+        property: "attr1",
+        datatype: "boolean",
+        hashAttribute: true,
+      });
+
+      const response = await put(body);
+
+      expect(response.status).toBe(200);
+      expect(response.body.attribute).toMatchObject({
+        datatype: "boolean",
+        hashAttribute: true,
+        ...body,
+      });
+      expect(updateOrganization).toHaveBeenCalledTimes(1);
+    });
   });
 });

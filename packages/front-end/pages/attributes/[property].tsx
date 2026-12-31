@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { IDENTIFIER_DATA_TYPES } from "shared/constants";
 import { useRouter } from "next/router";
 import { Flex } from "@radix-ui/themes";
 import { PiInfo } from "react-icons/pi";
@@ -36,7 +37,6 @@ import {
   ArchiveAttributeItem,
   ConvertToAttributeItem,
 } from "@/components/Features/AttributeRowMenu";
-import { IDENTIFIER_DATA_TYPES } from "@/components/Features/AttributeFormLayout";
 import Tooltip from "@/ui/Tooltip";
 
 export default function AttributeDetailPage() {

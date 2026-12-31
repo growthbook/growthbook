@@ -53,12 +53,6 @@ export const ATTRIBUTE_DATA_TYPES: {
   },
 ];
 
-export const IDENTIFIER_DATA_TYPES: SDKAttributeType[] = [
-  "string",
-  "number",
-  "secureString",
-];
-
 export function DataTypeField({
   value,
   setValue,

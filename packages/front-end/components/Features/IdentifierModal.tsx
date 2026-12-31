@@ -6,6 +6,7 @@ import {
   SDKAttributeFormat,
   SDKAttributeType,
 } from "shared/types/organization";
+import { IDENTIFIER_DATA_TYPES } from "shared/constants";
 import { getDefaultProjectsForNewResource } from "shared/demo-datasource";
 import {
   attributeMatchesDatasourceProjects,
@@ -44,7 +45,6 @@ import AttributeFormLayout, {
   StringFormatField,
   ATTRIBUTE_DATA_TYPES,
   DataTypeField,
-  IDENTIFIER_DATA_TYPES,
 } from "@/components/Features/AttributeFormLayout";
 import { Select, SelectItem, SelectSeparator } from "@/ui/Select";
 import TagsInput from "@/components/Tags/TagsInput";

@@ -98,6 +98,7 @@ import {
   findOrganizationsByDomain,
   updateOrganization,
 } from "back-end/src/models/OrganizationModel";
+import { assertValidIdentifierDataType } from "back-end/src/services/attributes";
 import {
   APP_ORIGIN,
   GEMINI_IMAGE_MODEL,
@@ -1512,6 +1513,15 @@ export async function importConfig(
     );
     if (analysisEndDateError) {
       throw new BadRequestError(analysisEndDateError);
+    }
+    for (const attribute of config.organization.settings.attributeSchema ??
+      []) {
+      assertValidIdentifierDataType(
+        attribute,
+        organization.settings?.attributeSchema?.find(
+          (a) => a.property === attribute.property,
+        ),
+      );
     }
     await sanitizeDefaultRoleUpdate(context, config.organization.settings);
     const settings = {

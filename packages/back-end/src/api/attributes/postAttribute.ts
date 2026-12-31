@@ -6,7 +6,10 @@ import { auditDetailsCreate } from "back-end/src/services/audit";
 import { addTags } from "back-end/src/models/TagModel";
 import { syncManagedWarehouseIdentifiersOnAttributeChange } from "back-end/src/services/clickhouse";
 import { syncEventForwarderAfterAttributeSchemaChange } from "back-end/src/services/eventForwarder/attributeSync";
-import { assertValidAttributeName } from "back-end/src/services/attributes";
+import {
+  assertValidAttributeName,
+  assertValidIdentifierDataType,
+} from "back-end/src/services/attributes";
 import { validatePayload } from "./validations";
 
 export const postAttribute = createApiRequestHandler(postAttributeValidator)(
@@ -32,6 +35,8 @@ export const postAttribute = createApiRequestHandler(postAttributeValidator)(
 
     if (!req.context.permissions.canCreateAttribute(attribute))
       req.context.permissions.throwPermissionError();
+
+    assertValidIdentifierDataType(attribute);
 
     const tags = req.body.tags ?? [];
     if (tags.length > 0) {

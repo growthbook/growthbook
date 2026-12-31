@@ -6,6 +6,8 @@ import {
   type AttributeParts,
   type AttributeProjectMatch,
 } from "shared/util";
+import { IDENTIFIER_DATA_TYPES } from "shared/constants";
+import { SDKAttribute } from "shared/types/organization";
 import { updateOrganization } from "back-end/src/models/OrganizationModel";
 import { BadRequestError } from "back-end/src/util/errors";
 import { ReqContext } from "back-end/types/request";
@@ -17,6 +19,21 @@ export function assertValidAttributeName(name: string): void {
   if (/[\\`]/.test(name)) {
     throw new Error("Attribute names cannot contain backslashes or backticks");
   }
+}
+
+// Stored attributes that already break this rule must stay editable.
+export function assertValidIdentifierDataType(
+  attribute: SDKAttribute,
+  existing?: SDKAttribute,
+): void {
+  if (!attribute.hashAttribute) return;
+  if (IDENTIFIER_DATA_TYPES.includes(attribute.datatype)) return;
+  if (existing?.hashAttribute && existing.datatype === attribute.datatype) {
+    return;
+  }
+  throw new BadRequestError(
+    `Attribute "${attribute.property}" can't be an identifier because its data type is ${attribute.datatype}. Identifiers must use one of these data types: ${IDENTIFIER_DATA_TYPES.join(", ")}.`,
+  );
 }
 
 export async function removeTagInAttribute(
