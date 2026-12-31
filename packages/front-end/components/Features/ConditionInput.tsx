@@ -145,6 +145,28 @@ function isSavedGroupField(field: string): boolean {
   return field === "$savedGroups" || field === "$notSavedGroups";
 }
 
+function defaultConditionFor(
+  prop: {
+    property: string;
+    datatype: string;
+    disableEqualityConditions?: boolean;
+  },
+  attributes: Map<string, AttributeData>,
+): Condition {
+  const attr = attributes.get(prop.property);
+  return {
+    field: prop.property,
+    operator: attr
+      ? getDefaultOperator(attr)
+      : prop.datatype === "boolean"
+        ? "$true"
+        : prop.disableEqualityConditions
+          ? "$regex"
+          : "$eq",
+    value: "",
+  };
+}
+
 function describeConditionSubject(field: string): string {
   return isSavedGroupField(field)
     ? "Saved Group condition"
@@ -292,21 +314,14 @@ export default function ConditionInput({
       !conds.length || (conds.length === 1 && (!conds[0] || !conds[0].length));
     if (!isEmpty || !attributeSchema.length) return;
     const prop = attributeSchema[0];
-    setConds([
-      [
-        {
-          field: prop?.property || "",
-          operator:
-            prop?.datatype === "boolean"
-              ? "$true"
-              : prop?.disableEqualityConditions
-                ? "$regex"
-                : "$eq",
-          value: "",
-        },
-      ],
-    ]);
-  }, [showAddRemoveSelector, addRemoveValue, conds, attributeSchema]);
+    setConds([[defaultConditionFor(prop, attributes)]]);
+  }, [
+    showAddRemoveSelector,
+    addRemoveValue,
+    conds,
+    attributeSchema,
+    attributes,
+  ]);
 
   const jsonWarnings = useMemo(
     () => (advanced ? getJsonConditionWarnings(value, attributes) : []),
@@ -490,16 +505,9 @@ export default function ConditionInput({
                     const prop = attributeSchema[0];
                     setConds([
                       [
-                        {
-                          field: prop?.property || "",
-                          operator:
-                            prop?.datatype === "boolean"
-                              ? "$true"
-                              : prop?.disableEqualityConditions
-                                ? "$regex"
-                                : "$eq",
-                          value: "",
-                        },
+                        prop
+                          ? defaultConditionFor(prop, attributes)
+                          : { field: "", operator: "$eq", value: "" },
                       ],
                     ]);
                   }}
@@ -607,16 +615,7 @@ export default function ConditionInput({
                       const newAndGroups = [...conds];
                       newAndGroups[i] = [
                         ...andGroup,
-                        {
-                          field: prop?.property || "",
-                          operator:
-                            prop?.datatype === "boolean"
-                              ? "$true"
-                              : prop?.disableEqualityConditions
-                                ? "$regex"
-                                : "$eq",
-                          value: "",
-                        },
+                        defaultConditionFor(prop, attributes),
                       ];
                       setConds(newAndGroups);
                     }}
@@ -673,21 +672,7 @@ export default function ConditionInput({
           disabled={locked}
           onClick={() => {
             const prop = attributeSchema[0];
-            setConds([
-              ...conds,
-              [
-                {
-                  field: prop?.property || "",
-                  operator:
-                    prop?.datatype === "boolean"
-                      ? "$true"
-                      : prop?.disableEqualityConditions
-                        ? "$regex"
-                        : "$eq",
-                  value: "",
-                },
-              ],
-            ]);
+            setConds([...conds, [defaultConditionFor(prop, attributes)]]);
           }}
         />
       )}
@@ -1161,7 +1146,11 @@ function ConditionAndGroupInput({
                         legacyHeight
                         disabled={disabled}
                         containerClassName="w-100"
-                        value={value ? value.trim().split(",") : []}
+                        value={
+                          value.trim()
+                            ? value.split(",").map((val) => val.trim())
+                            : []
+                        }
                         onChange={handleListChange}
                         placeholder={
                           attribute?.datatype === "number"
