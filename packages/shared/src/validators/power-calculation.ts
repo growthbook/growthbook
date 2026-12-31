@@ -128,8 +128,8 @@ export const createPowerCalculationBodyValidator = z.strictObject({
   metrics: z
     .record(z.string(), powerCalculationMetricInputValidator)
     .optional(),
-  variationWeights: z.array(z.number().positive()).min(2).optional(),
-  coverage: z.number().positive().max(1).optional(),
+  variationWeights: z.array(z.number().min(0).max(1)).min(2).optional(),
+  coverage: z.number().min(0).max(1).optional(),
   overrides: powerCalculationOverridesInputValidator.optional(),
 });
 

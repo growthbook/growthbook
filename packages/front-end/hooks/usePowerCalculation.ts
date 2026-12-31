@@ -112,7 +112,8 @@ export default function usePowerCalculation(
 
   return {
     loading: enabled && !data && !error,
-    error,
+    // A failed refetch keeps showing what was loaded; the error only matters when there is nothing to show.
+    error: data ? undefined : error,
     powerCalculation,
     results: data?.results ?? null,
     syncStatus: data?.syncStatus ?? null,

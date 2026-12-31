@@ -7,10 +7,13 @@ import {
   getPowerCalculationByExperiment,
   postPowerCalculation,
   postPowerCalculationAttach,
+  postPowerCalculationCancel,
   postPowerCalculationDetach,
   putPowerCalculation,
 } from "back-end/src/routers/power-calculation/power-calculation.controller";
 import { ReqContextClass } from "back-end/src/services/context";
+import { getExperimentById } from "back-end/src/models/ExperimentModel";
+import { deleteExperimentWithCleanup } from "back-end/src/services/experimentRemoval";
 import { getContextFromReq } from "back-end/src/services/organizations";
 import { savePowerCalculationBeforeStart } from "back-end/src/services/powerCalculations";
 import { setupApp } from "./api.setup";
@@ -115,13 +118,13 @@ const insertExperiment = (fields: Record<string, unknown> = {}) =>
     ...fields,
   });
 
-const insertMetric = () =>
+const insertMetric = (id = METRIC_ID, name = "Purchased") =>
   collection("metrics").insertOne({
-    id: METRIC_ID,
+    id,
     organization: org.id,
     owner: "",
     datasource: DATASOURCE_ID,
-    name: "Purchased",
+    name,
     description: "",
     type: "binomial",
     table: "",
@@ -237,9 +240,10 @@ describe("power calculation routes", () => {
   setupApp();
 
   beforeEach(async () => {
+    // Plans come from signed licenses checked against the license server, so the entitlement is stubbed for this one feature.
     jest
       .spyOn(ReqContextClass.prototype, "hasPremiumFeature")
-      .mockReturnValue(true);
+      .mockImplementation((feature) => feature === "historical-power");
     await insertDatasource();
     await insertMetric();
   });
@@ -448,6 +452,101 @@ describe("power calculation routes", () => {
         expect(await storedCalculation()).toEqual(before);
       },
     );
+
+    it("does not query again for a metric the last run found no rows for", async () => {
+      const EMPTY_METRIC_ID = "met_power_routes_empty";
+      await insertMetric(EMPTY_METRIC_ID, "Refunded");
+      await collection("facttables").insertOne({
+        id: "ftb_1",
+        organization: org.id,
+        datasource: DATASOURCE_ID,
+        name: "Events",
+        sql: "SELECT * FROM events",
+        userIdTypes: ["user_id"],
+        eventName: "",
+        columns: [],
+        filters: [],
+        projects: [],
+        tags: [],
+        owner: "",
+        description: "",
+        dateCreated: new Date(),
+        dateUpdated: new Date(),
+      });
+      await insertExperiment({ goalMetrics: [METRIC_ID, EMPTY_METRIC_ID] });
+      await insertRun("success");
+      await collection("populationdata").updateOne(
+        { id: RUN_ID },
+        { $set: { metricIds: [METRIC_ID, EMPTY_METRIC_ID] } },
+      );
+      await insertCalculation({ experimentId: EXP_ID, ...queriedCalculation });
+
+      await call(putPowerCalculation as Handler, "u_admin", {
+        params: { id: CALC_ID },
+        body: { population: queriedCalculation.population },
+      });
+      expect((await storedCalculation())?.populationDataId).toBe(RUN_ID);
+    });
+
+    it("cannot have its run cancelled without permission to edit the experiment", async () => {
+      await insertExperiment({ goalMetrics: [METRIC_ID] });
+      await insertRun("running");
+      await insertCalculation({ experimentId: EXP_ID, ...queriedCalculation });
+      await expect(
+        call(postPowerCalculationCancel as Handler, "u_viewer", {
+          params: { id: CALC_ID },
+        }),
+      ).rejects.toThrow("You do not have permission to edit this experiment.");
+    });
+
+    it("stays available through the API once its experiment is deleted", async () => {
+      await insertExperiment({ goalMetrics: [METRIC_ID] });
+      await insertCalculation({
+        experimentId: EXP_ID,
+        attachedTargetMDEs: { [METRIC_ID]: 0.1 },
+      });
+      const context = getContextFromReq({
+        organization: org,
+        userId: "u_admin",
+        email: "u_admin@example.com",
+        headers: {},
+        audit: jest.fn(),
+      } as never);
+      const experiment = await getExperimentById(context, EXP_ID);
+      if (!experiment) throw new Error("experiment not inserted");
+      await deleteExperimentWithCleanup({
+        context,
+        experiment,
+        eventAudit: { type: "dashboard", id: "u_admin" } as never,
+        audit: jest.fn(),
+      });
+
+      const stored = await storedCalculation();
+      expect(stored?.experimentId).toBeUndefined();
+      expect(stored?.attachedTargetMDEs).toBeUndefined();
+      const { powerCalculation } = await call(
+        getPowerCalculation as Handler,
+        "u_admin",
+        { params: { id: CALC_ID } },
+      );
+      expect(powerCalculation.id).toBe(CALC_ID);
+      await call(deletePowerCalculation as Handler, "u_admin", {
+        params: { id: CALC_ID },
+      });
+      expect(await storedCalculation()).toBeNull();
+    });
+
+    it("can be removed once its experiment is no longer a standard experiment", async () => {
+      await insertExperiment({
+        type: "multi-armed-bandit",
+        goalMetrics: [METRIC_ID],
+      });
+      await insertCalculation({ experimentId: EXP_ID });
+      await call(deletePowerCalculation as Handler, "u_admin", {
+        params: { id: CALC_ID },
+      });
+      expect(await storedCalculation()).toBeNull();
+    });
 
     it("drops the query run when it switches to manual values", async () => {
       await insertExperiment({ goalMetrics: [METRIC_ID] });

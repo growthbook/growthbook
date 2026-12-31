@@ -69,6 +69,8 @@ export const populationDataInterfaceValidator = z
     rowFilters: z.array(rowFilterValidator).optional(),
     trackingKey: z.string().optional(),
     populationId: z.string().optional(),
+    // Optional: runs created before it was recorded only list metrics that returned rows
+    metricIds: z.array(z.string()).optional(),
 
     // data
     units: z.array(

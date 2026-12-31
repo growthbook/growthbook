@@ -3,11 +3,16 @@ import { useGrowthBook } from "@growthbook/growthbook-react";
 import type { AppFeatures } from "shared/types/app-features";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import {
+  getPowerCalculateBlockedReason,
+  getPowerGoalMetricIds,
+} from "shared/power";
+import {
   PowerCalculationAccess,
   PowerCalculationWithRun,
 } from "shared/types/power-calculation";
 import { useExperimentEdits } from "@/components/Experiment/TabbedPage/ExperimentEdits";
 import usePowerCalculation from "@/hooks/usePowerCalculation";
+import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
 import {
   getDaysToPower,
@@ -85,15 +90,31 @@ export default function usePowerAnalysisEntry({
 
   const edits = useExperimentEdits();
   const saveEditsThen = useSaveEditsThen();
+  const { metricGroups, getExperimentMetricById } = useDefinitions();
 
   if (!applies) return null;
-  const { editBlockedReason } = access ?? NOT_BLOCKED;
+  const unsavedCount = edits?.staged.length ?? 0;
+  const serverAccess = access ?? NOT_BLOCKED;
+  const { editBlockedReason } = serverAccess;
+  // The server judges the saved experiment; unsaved plan edits are judged here by the same rule.
+  const calculateBlockedReason =
+    unsavedCount && hasFeature
+      ? getPowerCalculateBlockedReason(
+          experiment,
+          getPowerGoalMetricIds(
+            experiment,
+            metricGroups,
+            getExperimentMetricById,
+          ),
+        )
+      : serverAccess.calculateBlockedReason;
   if (!calc && !error && !loading && editBlockedReason) return null;
 
   const outOfSync = calc ? getOutOfSyncRows(syncStatus, calc, experiment) : [];
   const phase = experiment.phases[experiment.phases.length - 1];
   const resetToExperiment =
     !editBlockedReason &&
+    !calculateBlockedReason &&
     phase &&
     outOfSync.some((r) => r.resolve === "experiment")
       ? () =>
@@ -123,8 +144,9 @@ export default function usePowerAnalysisEntry({
     running: calc?.status === "running",
     outOfSync,
     attachedMDEs,
-    ...(access ?? NOT_BLOCKED),
-    unsavedCount: edits?.staged.length ?? 0,
+    ...serverAccess,
+    calculateBlockedReason,
+    unsavedCount,
     refresh: () => saveEditsThen(refresh),
     remove,
     detach,
