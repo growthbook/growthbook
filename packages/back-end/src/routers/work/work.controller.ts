@@ -1,8 +1,8 @@
 import type { Response } from "express";
-import type { NotificationEntity } from "shared/validators";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { getContextFromReq } from "back-end/src/services/organizations";
 import { dismissWork, listWork } from "back-end/src/work/registry";
+import type { WorkItem } from "back-end/src/work/types";
 
 export async function getWork(req: AuthRequest, res: Response) {
   const context = getContextFromReq(req);
@@ -10,7 +10,7 @@ export async function getWork(req: AuthRequest, res: Response) {
 }
 
 export async function postDismiss(
-  req: AuthRequest<{ source: string; subject: NotificationEntity }>,
+  req: AuthRequest<Pick<WorkItem, "source" | "subject" | "recipient">>,
   res: Response,
 ) {
   const context = getContextFromReq(req);

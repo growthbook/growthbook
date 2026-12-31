@@ -38,5 +38,8 @@ export type WorkSource = {
     ctx: Context,
     limit: number,
   ): Promise<Omit<WorkItem, "key" | "source" | "standsFor" | "inInbox">[]>;
-  dismiss(ctx: Context, subject: NotificationEntity): Promise<void>;
+  dismiss(
+    ctx: Context,
+    item: Pick<WorkItem, "subject" | "recipient">,
+  ): Promise<void>;
 };

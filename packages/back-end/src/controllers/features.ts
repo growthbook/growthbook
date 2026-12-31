@@ -78,6 +78,7 @@ import {
   SafeRolloutInterface,
   SafeRolloutRule,
   reviewerInputListSchema,
+  reviewerRefSchema,
   reviewAnchorSchema,
   featurePrerequisite,
 } from "shared/validators";
@@ -128,7 +129,7 @@ import {
 } from "back-end/src/reviews/rights";
 import {
   answerAsksByComment,
-  dismissOwnAsks,
+  dismissOwnAsk,
 } from "back-end/src/reviews/answerAsks";
 import { canWriteArchiveIntoDraft } from "back-end/src/revisions/landAuthority";
 import { isArmedWithAuthorizedPublisher } from "back-end/src/revisions/approveAndPublish";
@@ -321,7 +322,11 @@ import { getGrowthbookDatasource } from "back-end/src/models/DataSourceModel";
 import { linkFeatureToExperiment } from "back-end/src/services/experiment-feature";
 import { validateSafeRolloutFields } from "back-end/src/validators/safe-rollout";
 import { getSafeRolloutRuleFromFeature } from "back-end/src/routers/safe-rollout/safe-rollout.helper";
-import { UnrecoverableApiError, NotFoundError } from "back-end/src/util/errors";
+import {
+  BadRequestError,
+  UnrecoverableApiError,
+  NotFoundError,
+} from "back-end/src/util/errors";
 import {
   MAX_IDS_QUERY_LENGTH,
   parseIdsQuery,
@@ -1900,15 +1905,21 @@ export async function postFeatureUndoReview(
 }
 
 export async function postFeatureDismissAsk(
-  req: AuthRequest<Record<string, never>, { id: string; version: string }>,
+  req: AuthRequest<{ ask: unknown }, { id: string; version: string }>,
   res: Response,
 ) {
   const context = getContextFromReq(req);
-  await dismissOwnAsks(context, {
-    engine: "feature",
-    featureId: req.params.id,
-    version: parseInt(req.params.version),
-  });
+  const ask = reviewerRefSchema.safeParse(req.body.ask);
+  if (!ask.success) throw new BadRequestError("Choose a request to dismiss");
+  await dismissOwnAsk(
+    context,
+    {
+      engine: "feature",
+      featureId: req.params.id,
+      version: parseInt(req.params.version),
+    },
+    ask.data,
+  );
   res.status(200).json({ status: 200 });
 }
 

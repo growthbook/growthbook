@@ -23,6 +23,7 @@ import { logger } from "back-end/src/util/logger";
 async function answerOpenAsks(
   context: Context,
   target: ReviewTarget,
+  only?: ReviewerRef,
 ): Promise<void> {
   const userId = context.actorId;
   if (!userId || !isInReviewCycle(target.status)) return;
@@ -34,6 +35,7 @@ async function answerOpenAsks(
     now: new Date(),
     byNameOnly:
       userId === target.authorId || target.contributors.includes(userId),
+    only,
   };
   let answered: ReviewerRef[] = [];
   await target.setRequestedReviewers((current) => {
@@ -58,13 +60,14 @@ function canComment(context: Context, target: ReviewTarget): boolean {
   );
 }
 
-export async function dismissOwnAsks(
+export async function dismissOwnAsk(
   context: Context,
   ref: ReviewRef,
+  ask: ReviewerRef,
 ): Promise<void> {
   const target = await loadReviewTarget(context, ref);
   if (!canComment(context, target)) context.permissions.throwPermissionError();
-  await answerOpenAsks(context, target);
+  await answerOpenAsks(context, target, ask);
 }
 
 // Call after the comment is saved: it stands if this fails.

@@ -18,7 +18,7 @@ import {
 import { hydrateRefs, rowContext } from "back-end/src/notifications/hydrate";
 import { getFactory } from "back-end/src/notifications/registry";
 import { recipientsOf } from "back-end/src/notifications/rowQueries";
-import { dismissOwnAsks } from "back-end/src/reviews/answerAsks";
+import { dismissOwnAsk } from "back-end/src/reviews/answerAsks";
 import type { ReviewRef } from "back-end/src/reviews/targets";
 import type { WorkSource } from "back-end/src/work/types";
 
@@ -149,8 +149,8 @@ export const reviewRequestsSource: WorkSource = {
       };
     });
   },
-  async dismiss(ctx, subject) {
+  async dismiss(ctx, { subject, recipient }) {
     const ref = reviewRef(subject);
-    if (ref) await dismissOwnAsks(ctx, ref);
+    if (ref) await dismissOwnAsk(ctx, ref, recipient);
   },
 };

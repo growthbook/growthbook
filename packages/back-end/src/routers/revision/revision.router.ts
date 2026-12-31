@@ -6,7 +6,11 @@ import {
   revisionCreateValidator,
   jsonPatchOperationValidator,
 } from "shared/enterprise";
-import { reviewAnchorSchema, reviewerInputListSchema } from "shared/validators";
+import {
+  reviewAnchorSchema,
+  reviewerInputListSchema,
+  reviewerRefSchema,
+} from "shared/validators";
 import { wrapController } from "back-end/src/routers/wrapController";
 import { validateRequestMiddleware } from "back-end/src/routers/utils/validateRequestMiddleware";
 import * as rawRevisionController from "./revision.controller";
@@ -358,6 +362,7 @@ router.post(
   "/:id/dismiss-ask",
   validateRequestMiddleware({
     params: z.object({ id: z.string() }).strict(),
+    body: z.object({ ask: reviewerRefSchema }).strict(),
   }),
   revisionController.postDismissAsk,
 );

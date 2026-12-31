@@ -1,6 +1,6 @@
 import express from "express";
 import { z } from "zod";
-import { notificationEntitySchema } from "shared/validators";
+import { notificationEntitySchema, reviewerRefSchema } from "shared/validators";
 import { requireNotificationCenter } from "back-end/src/middleware/requireNotificationCenter";
 import { wrapController } from "back-end/src/routers/wrapController";
 import { validateRequestMiddleware } from "back-end/src/routers/utils/validateRequestMiddleware";
@@ -18,7 +18,11 @@ router.post(
   "/dismiss",
   validateRequestMiddleware({
     body: z
-      .object({ source: z.string(), subject: notificationEntitySchema })
+      .object({
+        source: z.string(),
+        subject: notificationEntitySchema,
+        recipient: reviewerRefSchema,
+      })
       .strict(),
   }),
   workController.postDismiss,

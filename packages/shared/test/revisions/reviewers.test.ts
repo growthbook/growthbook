@@ -15,7 +15,10 @@ import {
   verdictsFromRevisionReviews,
   withReviewerKeys,
 } from "../../src/revisions/reviewers";
-import type { RequestedReviewer } from "../../src/validators/review-requests";
+import type {
+  RequestedReviewer,
+  ReviewerRef,
+} from "../../src/validators/review-requests";
 
 const now = new Date("2026-10-19T09:00:00Z");
 const later = new Date("2026-10-20T09:00:00Z");
@@ -652,6 +655,21 @@ describe("applyReviewersPatch", () => {
             now: later,
           }).answered,
         ).toEqual([]);
+      });
+
+      it("answers only the ask it's given", () => {
+        const asks = [user("u_sam"), team("team_a")];
+        const answer = (only: ReviewerRef) =>
+          answerAsks(asks, {
+            userId: "u_sam",
+            verdicts: [],
+            membersOf,
+            now: answeredAt,
+            only,
+          }).answered;
+        expect(answer(sam)).toEqual([sam]);
+        expect(answer(teamA)).toEqual([teamA]);
+        expect(answer(guy)).toEqual([]);
       });
 
       it("leaves a team's ask to its other members when asked by name only", () => {

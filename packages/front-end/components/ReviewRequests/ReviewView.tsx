@@ -26,6 +26,7 @@ import {
   isAutopublishOnApprovalEnabled,
   isInReviewCycle,
   parseAnchor,
+  reviewerRef,
 } from "shared/enterprise";
 import { ShowCornerActions } from "@/components/Features/CornerActions";
 import useApi from "@/hooks/useApi";
@@ -435,14 +436,16 @@ function ReviewContent({
   const p = view.permissions;
   const canRecall = p.canRecall && isInReviewCycle(view.status);
   const canReopen = p.canReopen && view.status === "discarded";
-  const myAsk = view.reviewers.find(
+  const myAsks = view.reviewers.filter(
     (r) =>
       r.state === "awaiting" &&
       (r.type === "user"
         ? r.userId === userId
         : myTeams.some((t) => t.id === r.teamId)),
   );
-  const reviewAskedOfMe = !!myAsk;
+  const reviewAskedOfMe = myAsks.length > 0;
+  const openAsks = myAsks.filter((r) => !r.askAnswered);
+  const openAsk = openAsks.find((r) => r.type === "user") ?? openAsks[0];
   const lastActivity = [
     view.opened,
     ...view.comments.map((c) => c.dateCreated),
@@ -473,14 +476,15 @@ function ReviewContent({
     endpoints.requestReview.body(view.description),
   );
 
-  const askNotice = myAsk &&
-    !myAsk.askAnswered &&
-    isInReviewCycle(view.status) && (
-      <AskNotice
-        ask={myAsk}
-        onDismiss={post(`${endpoints.base}/dismiss-ask`)}
-      />
-    );
+  const askNotice = openAsk && isInReviewCycle(view.status) && (
+    <AskNotice
+      ask={openAsk}
+      onDismiss={post(
+        `${endpoints.base}/dismiss-ask`,
+        JSON.stringify({ ask: reviewerRef(openAsk) }),
+      )}
+    />
+  );
 
   const saveTitle = async () => {
     const next = (editingTitle ?? "").trim();

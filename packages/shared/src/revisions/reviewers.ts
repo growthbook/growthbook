@@ -187,12 +187,14 @@ export function answerAsks(
     membersOf,
     now,
     byNameOnly = false,
+    only,
   }: {
     userId: string;
     verdicts: ReviewerVerdict[];
     membersOf: TeamLookup;
     now: Date;
     byNameOnly?: boolean;
+    only?: ReviewerRef;
   },
 ): { list: RequestedReviewer[]; answered: ReviewerRef[] } {
   const answered: ReviewerRef[] = [];
@@ -203,6 +205,7 @@ export function answerAsks(
         : !byNameOnly && membersOf(a.teamId).includes(userId);
     if (
       !mine ||
+      (only && !sameReviewer(a, only)) ||
       !isLive(a) ||
       askAnswered(a) ||
       askFulfilled(a, verdicts, membersOf)

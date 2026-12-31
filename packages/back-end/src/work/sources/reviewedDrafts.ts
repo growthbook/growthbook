@@ -125,7 +125,7 @@ export const reviewedDraftsSource: WorkSource = {
       };
     });
   },
-  async dismiss(ctx, subject) {
+  async dismiss(ctx, { subject }) {
     await ctx.models.notificationBadgeStates.dismissMyWork(
       workKey(TYPE, subject),
     );

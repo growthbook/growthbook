@@ -1754,7 +1754,7 @@ test("a review asked of me or my team is a to-do until I dismiss it", async () =
     ),
   });
   await getCollection("featurerevisions").insertMany([
-    revision(2, [ask(guy)]),
+    revision(2, [ask(guy), ask(platform)]),
     revision(3, [ask(platform)]),
     revision(4, [ask(ana)]),
   ]);
@@ -1775,6 +1775,17 @@ test("a review asked of me or my team is a to-do until I dismiss it", async () =
   await dismissWork(asUser("u_guy"), {
     source: "reviews.requested",
     subject: { type: "feature", id: "feat_work", version: 2 },
+    recipient: guy,
+  });
+  // Their team's request stands for its other members.
+  expect(await work()).toContainEqual([
+    { type: "feature", id: "feat_work", version: 2 },
+    "asked Platform to review",
+  ]);
+  await dismissWork(asUser("u_guy"), {
+    source: "reviews.requested",
+    subject: { type: "feature", id: "feat_work", version: 2 },
+    recipient: platform,
   });
   expect((await work()).map(([subject]) => subject)).toEqual([
     { type: "feature", id: "feat_work", version: 3 },
@@ -1916,6 +1927,7 @@ test("a draft of mine back from review is a to-do, until it changes or I dismiss
   await dismissWork(asUser("u_priya"), {
     source: "drafts.reviewed",
     subject: { type: "feature", id: "feat_back", version: 2 },
+    recipient: priya,
   });
   expect(await badgeVersion()).toBeGreaterThan(before);
   expect(await resolved()).toBe(1);

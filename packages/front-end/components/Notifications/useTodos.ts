@@ -22,7 +22,11 @@ export function useTodos() {
     dismiss: async (item: WorkItem) => {
       await apiCall("/work/dismiss", {
         method: "POST",
-        body: JSON.stringify({ source: item.source, subject: item.subject }),
+        body: JSON.stringify({
+          source: item.source,
+          subject: item.subject,
+          recipient: item.recipient,
+        }),
       });
       await refresh();
     },

@@ -1,7 +1,11 @@
 import { NO_ENVIRONMENT_BINDING } from "shared/permissions";
 import { proposedProjectScope } from "shared/util";
 import type { Response } from "express";
-import type { ReviewAnchor, ReviewerInput } from "shared/validators";
+import type {
+  ReviewAnchor,
+  ReviewerInput,
+  ReviewerRef,
+} from "shared/validators";
 import { z } from "zod";
 import {
   isReaction,
@@ -36,7 +40,7 @@ import {
 import { retractedVerdictEntry } from "back-end/src/reviews/commentRemoval";
 import {
   answerAsksByComment,
-  dismissOwnAsks,
+  dismissOwnAsk,
 } from "back-end/src/reviews/answerAsks";
 import { holdsMoveDestination } from "back-end/src/revisions/moveAuthority";
 import { buildRevisionStatusFilter } from "back-end/src/api/revisionValidations";
@@ -1839,14 +1843,18 @@ async function autoPublishIfArmed(
 
 /**
  * POST /revision/:id/dismiss-ask
- * Answer the calling user's open asks without a verdict
+ * Answer one of the calling user's open asks, theirs or a team's, without a verdict
  */
 export const postDismissAsk = async (
-  req: AuthRequest<never, { id: string }>,
+  req: AuthRequest<{ ask: ReviewerRef }, { id: string }>,
   res: Response<{ status: 200 } | ApiErrorResponse>,
 ) => {
   const context = getContextFromReq(req);
-  await dismissOwnAsks(context, { engine: "generic", id: req.params.id });
+  await dismissOwnAsk(
+    context,
+    { engine: "generic", id: req.params.id },
+    req.body.ask,
+  );
   res.status(200).json({ status: 200 });
 };
 
