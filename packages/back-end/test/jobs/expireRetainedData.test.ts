@@ -24,7 +24,6 @@ import {
   clearCollections,
 } from "back-end/test/test-helpers";
 
-// The flags come from GrowthBook's CDN, an external service
 jest.mock("back-end/src/services/growthbook", () => ({
   ...jest.requireActual("back-end/src/services/growthbook"),
   getBackendFeatureValue: jest.fn(),

@@ -2,7 +2,6 @@ import { OrganizationInterface } from "shared/types/organization";
 import { isDataRetentionOptInBlocked } from "back-end/src/services/dataRetentionTracking";
 import { getBackendFeatureValue } from "back-end/src/services/growthbook";
 
-// The flag comes from GrowthBook's CDN, an external service
 jest.mock("back-end/src/services/growthbook", () => ({
   ...jest.requireActual("back-end/src/services/growthbook"),
   getBackendFeatureValue: jest.fn(),
