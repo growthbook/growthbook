@@ -31,6 +31,7 @@ import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import Button from "@/ui/Button";
 import ScrollArea from "@/ui/ScrollArea";
+import HelperText from "@/ui/HelperText";
 import Text from "@/ui/Text";
 import CornerActions, {
   ActionsOverlay,
@@ -475,10 +476,10 @@ export function ArchetypeValueDisplay({
                 {prerequisite.id}
               </Text>
               {"hidden" in prerequisite ? (
-                <Text size="sm" color="text-low">
+                <HelperText status="neutral" size="sm">
                   Value hidden. This Feature Flag doesn&apos;t exist, or you
                   don&apos;t have access to everything it uses
-                </Text>
+                </HelperText>
               ) : (
                 <ValueDisplay
                   value={

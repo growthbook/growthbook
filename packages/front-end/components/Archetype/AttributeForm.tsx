@@ -115,9 +115,17 @@ export default function AttributeForm({
             return true;
           }
         })
-        .reduce((obj, [key, value]) => {
-          return { ...obj, [key]: value };
-        }, {});
+        .reduce(
+          (obj, [key, value]) => {
+            return { ...obj, [key]: value };
+          },
+          // Not shown in the form, but saving must keep them
+          Object.fromEntries(
+            Object.entries(attributeValues).filter(
+              ([key]) => !attributesMap.has(key),
+            ),
+          ),
+        );
       const newValues = filteredValues ?? {};
       if (!isEqual(newValues, formValues)) {
         setFormValues(newValues);
@@ -126,7 +134,7 @@ export default function AttributeForm({
         onChange(filteredValues);
       }
     },
-    [attributeFormValues, attributesMap, formValues, onChange],
+    [attributeFormValues, attributeValues, attributesMap, formValues, onChange],
   );
 
   useEffect(() => {

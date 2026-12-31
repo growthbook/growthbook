@@ -223,6 +223,11 @@ export const SimulateFeatureValues: FC<{
         <Callout status="info" mb="5">
           {attributeText} {attributeNodes}
         </Callout>
+        {error && (
+          <Callout status="error" mb="5">
+            {error}
+          </Callout>
+        )}
 
         <div
           style={{
@@ -265,11 +270,6 @@ export const SimulateFeatureValues: FC<{
             </Flex>
           </Flex>
 
-          {error && (
-            <Callout status="error" mb="4">
-              {error}
-            </Callout>
-          )}
           <Table variant="list" stickyHeader roundedCorners scrollX>
             <TableHeader>
               <TableRow>
