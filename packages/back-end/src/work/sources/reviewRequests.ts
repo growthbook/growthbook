@@ -19,8 +19,8 @@ import { hydrateRefs, rowContext } from "back-end/src/notifications/hydrate";
 import { getFactory } from "back-end/src/notifications/registry";
 import { recipientsOf } from "back-end/src/notifications/rowQueries";
 import {
-  dismissOwnAsk,
-  restoreOwnAsk,
+  dismissMyAsks,
+  restoreMyAsks,
   teamAskDismissedAt,
 } from "back-end/src/reviews/answerAsks";
 import type { ReviewRef } from "back-end/src/reviews/targets";
@@ -179,10 +179,10 @@ export const reviewRequestsSource: WorkSource = {
   },
   async dismiss(ctx, { subject, recipient }) {
     const ref = reviewRef(subject);
-    if (ref) await dismissOwnAsk(ctx, ref, recipient);
+    if (ref) await dismissMyAsks(ctx, ref, recipient);
   },
   async restore(ctx, { subject, recipient }) {
     const ref = reviewRef(subject);
-    if (ref) await restoreOwnAsk(ctx, ref, recipient);
+    if (ref) await restoreMyAsks(ctx, ref, recipient);
   },
 };

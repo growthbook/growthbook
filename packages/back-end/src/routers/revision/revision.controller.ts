@@ -8,7 +8,6 @@ import type {
 } from "shared/validators";
 import { z } from "zod";
 import {
-  isReaction,
   Revision,
   RevisionTargetType,
   Conflict,
@@ -38,10 +37,7 @@ import {
   verdictRefusals,
 } from "back-end/src/reviews/rights";
 import { retractedVerdictEntry } from "back-end/src/reviews/commentRemoval";
-import {
-  answerAsksByComment,
-  dismissOwnAsk,
-} from "back-end/src/reviews/answerAsks";
+import { dismissMyAsks } from "back-end/src/reviews/answerAsks";
 import { holdsMoveDestination } from "back-end/src/revisions/moveAuthority";
 import { buildRevisionStatusFilter } from "back-end/src/api/revisionValidations";
 import {
@@ -859,10 +855,6 @@ export const postReview = async (
       ...(comment ? { comment } : {}),
     },
   );
-
-  if (decision === "comment" && !isReaction(req.body.anchor)) {
-    await answerAsksByComment(context, { engine: "generic", id });
-  }
 
   if (decision === "approve" && !skipAutoPublish) {
     const entityModel = getEntityModel(context, existingRevision.target.type);
@@ -1850,7 +1842,7 @@ export const postDismissAsk = async (
   res: Response<{ status: 200 } | ApiErrorResponse>,
 ) => {
   const context = getContextFromReq(req);
-  await dismissOwnAsk(
+  await dismissMyAsks(
     context,
     { engine: "generic", id: req.params.id },
     req.body.ask,

@@ -234,7 +234,7 @@ export async function settleOldNews(
   );
 }
 
-// An ask dismissed or commented on has no event of its own, so its rows close here.
+// A dismissed ask has no event of its own, so its rows close here.
 export async function closeAnsweredAsks(
   ctx: Context,
   entity: NotificationEntity,

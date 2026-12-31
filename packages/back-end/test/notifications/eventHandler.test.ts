@@ -40,7 +40,6 @@ import { badgeCount } from "back-end/src/notifications/center";
 import { getBadge } from "back-end/src/routers/notifications/notifications.controller";
 import type { AuthRequest } from "back-end/src/types/AuthRequest";
 import { listNotifications } from "back-end/src/notifications/list";
-import { answerAsksByComment } from "back-end/src/reviews/answerAsks";
 import {
   dismissWork,
   listDismissedWork,
@@ -1781,19 +1780,11 @@ test("a review asked of me or my team is a to-do until I dismiss it", async () =
   );
   expect(await work()).toHaveLength(2);
 
+  // One dismissal covers my own request and my team's, but only for me.
   await dismissWork(asUser("u_guy"), {
     source: "reviews.requested",
     subject: { type: "feature", id: "feat_work", version: 2 },
     recipient: guy,
-  });
-  expect(await work()).toContainEqual([
-    { type: "feature", id: "feat_work", version: 2 },
-    "asked Platform to review",
-  ]);
-  await dismissWork(asUser("u_guy"), {
-    source: "reviews.requested",
-    subject: { type: "feature", id: "feat_work", version: 2 },
-    recipient: platform,
   });
   expect((await work()).map(([subject]) => subject)).toEqual([
     { type: "feature", id: "feat_work", version: 3 },
@@ -1843,16 +1834,15 @@ test("a review asked of me or my team is a to-do until I dismiss it", async () =
   expect(await askAnsweredFor(asUser("u_guy"))).toBe(true);
   expect(await askAnsweredFor(asTeammate())).toBe(false);
 
-  // Nor does a comment answer for the team.
-  await answerAsksByComment(asUser("u_guy"), {
-    engine: "feature",
-    featureId: "feat_work",
-    version: 3,
+  await dismissWork(asUser("u_guy"), {
+    source: "reviews.requested",
+    subject: { type: "feature", id: "feat_work", version: 3 },
+    recipient: platform,
   });
   expect(await work()).toEqual([]);
   expect(await listWork(asTeammate())).toHaveLength(2);
 
-  // What I dismissed or commented on is listed, and comes back on request.
+  // What I dismissed is listed, and comes back on request.
   const dismissed = await listDismissedWork(asUser("u_guy"));
   expect(
     dismissed.map((w) => [
@@ -1868,6 +1858,7 @@ test("a review asked of me or my team is a to-do until I dismiss it", async () =
     await restoreWork(asUser("u_guy"), { source, subject, recipient });
   }
   expect(await work()).toHaveLength(2);
+  expect(await askAnsweredFor(asUser("u_guy"))).toBe(false);
   expect(await listDismissedWork(asUser("u_guy"))).toEqual([]);
   for (const { source, subject, recipient } of dismissed) {
     await dismissWork(asUser("u_guy"), { source, subject, recipient });

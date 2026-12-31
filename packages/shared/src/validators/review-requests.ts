@@ -12,7 +12,7 @@ const askFields = {
   requestedByUserId: z.string().nullable(),
   dateRequested: z.date(),
   dateRemoved: z.date().nullable().optional(),
-  // Answered without a verdict: dismissed it, or commented.
+  // Dismissed without a verdict.
   dateAnswered: z.date().nullable().optional(),
 };
 

@@ -54,7 +54,6 @@ import {
   statusFromStandingVerdicts,
   getHealthSettings,
   isInReviewCycle,
-  isReaction,
   isShownComment,
   reviewCycleOf,
 } from "shared/enterprise";
@@ -127,10 +126,7 @@ import {
   holdsAnyFeatureReview,
   verdictRefusals,
 } from "back-end/src/reviews/rights";
-import {
-  answerAsksByComment,
-  dismissOwnAsk,
-} from "back-end/src/reviews/answerAsks";
+import { dismissMyAsks } from "back-end/src/reviews/answerAsks";
 import { canWriteArchiveIntoDraft } from "back-end/src/revisions/landAuthority";
 import { isArmedWithAuthorizedPublisher } from "back-end/src/revisions/approveAndPublish";
 import {
@@ -1442,14 +1438,6 @@ export async function postFeatureReviewOrComment(
     { id: logId, anchor },
   );
 
-  if (review === "Comment" && !isReaction(anchor)) {
-    await answerAsksByComment(context, {
-      engine: "feature",
-      featureId: feature.id,
-      version: revision.version,
-    });
-  }
-
   if (review === "Approved") {
     await maybeAutoPublishFeatureRevision(context, feature, finalRevision);
   }
@@ -1911,7 +1899,7 @@ export async function postFeatureDismissAsk(
   const context = getContextFromReq(req);
   const ask = reviewerRefSchema.safeParse(req.body.ask);
   if (!ask.success) throw new BadRequestError("Choose a request to dismiss");
-  await dismissOwnAsk(
+  await dismissMyAsks(
     context,
     {
       engine: "feature",

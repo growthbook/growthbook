@@ -36,7 +36,6 @@ import {
   reviewAuthorityOnRow,
 } from "back-end/src/revisions/revisionAuthority";
 import { getAdapter } from "back-end/src/revisions";
-import { answerAsksByComment } from "back-end/src/reviews/answerAsks";
 import type { ApplyChangesResult } from "back-end/src/revisions/EntityRevisionAdapter";
 import { resolvePublishFootprint } from "back-end/src/revisions/revisionPublishEnvironments";
 import {
@@ -1573,10 +1572,6 @@ export async function submitRevisionReview({
     decision,
     ...(comment ? { comment } : {}),
   });
-
-  if (isComment) {
-    await answerAsksByComment(context, { engine: "generic", id: revision.id });
-  }
 
   if (decision === "approve" && !skipAutoPublish) {
     const after = await maybeAutoPublishRevision(context, updated, entity);

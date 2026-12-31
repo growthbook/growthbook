@@ -127,7 +127,7 @@ export type ReviewViewReviewer = ReviewerRef & {
   canApprove: boolean;
   requiredByPolicy: boolean;
   askedById: string | null;
-  // Dismissed or commented on since it was made; for a team's, by the viewer.
+  // Dismissed since it was made; for a team's, by the viewer.
   askAnswered: boolean;
 };
 

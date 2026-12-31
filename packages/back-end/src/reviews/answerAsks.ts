@@ -23,7 +23,6 @@ import {
   type ReviewRef,
   type ReviewTarget,
 } from "back-end/src/reviews/targets";
-import { logger } from "back-end/src/util/logger";
 import { workKey } from "back-end/src/work/types";
 
 async function answerMyAsk(
@@ -75,87 +74,65 @@ export function teamAskDismissedAt(
 }
 
 // Personal: a team's ask stays open for its other members.
-async function dismissTeamAsk(
-  context: Context,
-  target: NotificationEntity,
-  ask: ReviewerRef,
-): Promise<void> {
-  await context.models.notificationBadgeStates.dismissMyWork(
-    teamAskKey(target, ask),
-  );
-  await context.models.notifications.markReadAbout(
-    target,
-    "reviews.requested",
-    ask,
-  );
-}
-
 async function dismissMyTeamsAsks(
   context: Context,
   target: ReviewTarget,
 ): Promise<void> {
-  const { userId } = context;
-  // Their team's ask isn't shown to an author or contributor.
-  const wroteDraft = [target.authorId, ...target.contributors].includes(userId);
-  if (!userId || wroteDraft || !isInReviewCycle(target.status)) return;
+  if (!isInReviewCycle(target.status)) return;
+  const { notificationBadgeStates, notifications } = context.models;
   const verdicts = targetVerdicts(target);
   const membersOf = teamMembersLookup(context.org);
-  const dismissed =
-    await context.models.notificationBadgeStates.getMyDismissedWork();
-  for (const teamId of context.models.notifications.myTeamIds()) {
+  const dismissed = await notificationBadgeStates.getMyDismissedWork();
+  for (const teamId of notifications.myTeamIds()) {
     const team: ReviewerRef = { type: "team", teamId };
     const ask = openAskOf(target.requestedReviewers, team, verdicts, membersOf);
     if (!ask || teamAskDismissedAt(dismissed, target.target, ask)) continue;
-    await dismissTeamAsk(context, target.target, team);
+    await notificationBadgeStates.dismissMyWork(
+      teamAskKey(target.target, team),
+    );
+    await notifications.markReadAbout(target.target, "reviews.requested", team);
   }
 }
 
-export async function dismissOwnAsk(
+// A draft is one to-do however many ways I was asked, so these cover them all.
+export async function dismissMyAsks(
   context: Context,
   ref: ReviewRef,
-  ask: ReviewerRef,
+  shown: ReviewerRef,
 ): Promise<void> {
   const target = await loadReviewTarget(context, ref);
-  if (ask.type === "team") {
-    await dismissTeamAsk(context, target.target, ask);
-    return;
-  }
-  if (ask.userId !== context.actorId) return;
-  if (!canComment(context, target)) context.permissions.throwPermissionError();
-  await answerMyAsk(context, target);
-}
-
-export async function restoreOwnAsk(
-  context: Context,
-  ref: ReviewRef,
-  ask: ReviewerRef,
-): Promise<void> {
-  const target = await loadReviewTarget(context, ref);
-  const { notificationBadgeStates } = context.models;
-  if (ask.type === "team") {
-    await notificationBadgeStates.restoreMyWork(teamAskKey(target.target, ask));
-    return;
-  }
-  if (ask.userId !== context.actorId) return;
-  if (!canComment(context, target)) context.permissions.throwPermissionError();
-  await target.setRequestedReviewers((current) =>
-    current.map((a) =>
-      sameReviewer(a, ask) ? { ...a, dateAnswered: null } : a,
-    ),
-  );
-  await notificationBadgeStates.dangerousBump([ask]);
-}
-
-// Call after the comment is saved: it stands if this fails.
-export async function answerAsksByComment(
-  context: Context,
-  ref: ReviewRef,
-): Promise<void> {
-  try {
-    const target = await loadReviewTarget(context, ref);
+  if (shown.type === "user") {
+    if (shown.userId !== context.actorId) return;
+    if (!canComment(context, target)) {
+      context.permissions.throwPermissionError();
+    }
     await answerMyAsk(context, target);
-    await dismissMyTeamsAsks(context, target);
-  } catch (e) {
-    logger.warn(e, "Could not answer review asks for a comment");
+  }
+  await dismissMyTeamsAsks(context, target);
+}
+
+export async function restoreMyAsks(
+  context: Context,
+  ref: ReviewRef,
+  shown: ReviewerRef,
+): Promise<void> {
+  const target = await loadReviewTarget(context, ref);
+  const { notificationBadgeStates, notifications } = context.models;
+  if (shown.type === "user") {
+    if (shown.userId !== context.actorId) return;
+    if (!canComment(context, target)) {
+      context.permissions.throwPermissionError();
+    }
+    await target.setRequestedReviewers((current) =>
+      current.map((a) =>
+        sameReviewer(a, shown) ? { ...a, dateAnswered: null } : a,
+      ),
+    );
+    await notificationBadgeStates.dangerousBump([shown]);
+  }
+  for (const teamId of notifications.myTeamIds()) {
+    await notificationBadgeStates.restoreMyWork(
+      teamAskKey(target.target, { type: "team", teamId }),
+    );
   }
 }
