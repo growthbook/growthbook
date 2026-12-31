@@ -65,6 +65,9 @@ const MoreMenu: FC<{
             variant="ghost"
             color="gray"
             radius="full"
+              aria-label="More actions"
+              aria-haspopup="menu"
+              aria-expanded={open}
             size={iconButtonSize}
             highContrast
             ref={refs.setReference}
@@ -79,6 +82,9 @@ const MoreMenu: FC<{
         <a
           href="#"
           className="text-dark"
+            aria-label="More actions"
+            aria-haspopup="menu"
+            aria-expanded={open}
           style={{
             fontSize: "1.5em",
             lineHeight: "1em",
