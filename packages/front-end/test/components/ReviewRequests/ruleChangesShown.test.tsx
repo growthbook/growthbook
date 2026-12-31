@@ -7,6 +7,7 @@ import type {
 } from "shared/types/feature";
 import {
   GeneralValue,
+  HoldoutCard,
   RuleConflictSide,
   RuleOrderSide,
 } from "@/components/ReviewRequests/ChangeCards";
@@ -23,8 +24,13 @@ vi.mock("@/services/DefinitionsContext", async (original) => ({
   }),
 }));
 vi.mock("@/hooks/useApi", () => ({
-  default: () => ({ data: undefined, error: undefined, mutate: vi.fn() }),
+  default: () => ({ data: resolvables, error: undefined, mutate: vi.fn() }),
 }));
+vi.mock("@/hooks/useHoldouts", () => ({
+  useHoldouts: () => ({ holdoutsMap: new Map() }),
+}));
+
+let resolvables: { constants: [] } | undefined;
 
 const force = (value: string, over: object = {}) =>
   ({
@@ -271,5 +277,65 @@ describe("a value change", () => {
     ["a value that becomes JSON", "off", '{"a":1}', "boxed"],
   ])("draws %s", (_, before, after, drawn) => {
     expect(boxes(before, after)).toBe(drawn);
+  });
+
+  const list = `[${"1,".repeat(30)}1]`;
+  const spaced = list.replaceAll(",", ", ");
+  it.each<[string, FeatureValueType, string[], string[]]>([
+    ["a JSON scalar without quotes", "json", ["false", "0"], ["false", "0"]],
+    [
+      "a string that looks like JSON as written",
+      "string",
+      [list, spaced],
+      [`"${list}"`, `"${spaced}"`],
+    ],
+  ])("shows %s", (_, valueType, [before, after], sides) => {
+    const { container } = render(
+      <Theme>
+        <GeneralValue
+          field="defaultValue"
+          before={before}
+          after={after}
+          valueType={valueType}
+        />
+      </Theme>,
+    );
+    container
+      .querySelectorAll("style, .sr-only, [aria-hidden]")
+      .forEach((e) => e.remove());
+    expect(container.textContent).toBe(sides.join(""));
+  });
+});
+
+describe("a holdout's value", () => {
+  afterEach(() => {
+    resolvables = undefined;
+  });
+
+  it("isn't shown as keeping what the default sets, since it's served alone", () => {
+    resolvables = { constants: [] };
+    const value = (over: object) =>
+      JSON.stringify({ $extends: ["@config:base"], ...over });
+    const { container } = render(
+      <Theme>
+        <HoldoutCard
+          before={{ id: "h", value: value({ extra: 7 }) }}
+          after={{ id: "h", value: value({}) }}
+          ctx={
+            {
+              view: { comments: [], permissions: {}, versions: {} },
+              feature: {
+                id: "f",
+                valueType: "json",
+                baseConfig: "base",
+                defaultValue: value({ extra: 2222 }),
+              },
+            } as unknown as Parameters<typeof HoldoutCard>[0]["ctx"]
+          }
+        />
+      </Theme>,
+    );
+    expect(container.textContent).toContain("extra");
+    expect(container.textContent).not.toContain("2222");
   });
 });

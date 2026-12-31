@@ -8,6 +8,14 @@
     flex: 1;
     min-width: 0;
   }
+
+  // Phones keep their buttons in the ribbon.
+  @media (min-width: 768px) {
+    @container review (max-width: 480px) {
+      padding-top: calc(32px + var(--space-3));
+      padding-right: 0;
+    }
+  }
 }
 
 .title {

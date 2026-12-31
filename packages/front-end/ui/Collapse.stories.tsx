@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { Flex, Text } from "@radix-ui/themes";
 import Collapse, { CollapseTrigger } from "./Collapse";
+import Frame from "./Frame";
 
 export default function CollapseStories() {
   const [closed, setClosed] = useState(false);
   const [opened, setOpened] = useState(true);
   const [after, setAfter] = useState(true);
   const [flush, setFlush] = useState(false);
+  const [fill, setFill] = useState(false);
   return (
     <Flex direction="column" gap="4">
       <Flex direction="column" gap="2">
@@ -65,6 +67,25 @@ export default function CollapseStories() {
         <Collapse open={flush}>
           <Text as="p">Opens below the description.</Text>
         </Collapse>
+      </Flex>
+
+      <Flex direction="column" gap="2">
+        <Text size="2" weight="bold">
+          Fill, edge to edge in a Frame
+        </Text>
+        <Frame px="0" py="0">
+          <CollapseTrigger
+            open={fill}
+            onOpenChange={setFill}
+            caret="start"
+            fill
+          >
+            <Text weight="medium">Dismissed (2)</Text>
+          </CollapseTrigger>
+          <Collapse open={fill}>
+            <Text as="p">The whole strip highlights and clicks.</Text>
+          </Collapse>
+        </Frame>
       </Flex>
     </Flex>
   );

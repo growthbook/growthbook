@@ -99,7 +99,16 @@ function SideChange({
       />
     );
   }
-  if (!raw) return <GeneralValue field={field} before={base} after={value} />;
+  if (!raw) {
+    return (
+      <GeneralValue
+        field={field}
+        before={base}
+        after={value}
+        valueType={rules?.feature.valueType}
+      />
+    );
+  }
   return (
     <div className="diff-wrapper" style={{ width: "100%" }}>
       <LazyDiffViewer

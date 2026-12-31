@@ -597,6 +597,12 @@ function ReviewContent({
     view.author?.id !== userId &&
     (p.canRequestChanges || p.canComment);
   const phone = useMediaQuery(PHONE_QUERY);
+  // The reviewer picker unmounts as the layout switches, without closing.
+  const [invitingOnPhone, setInvitingOnPhone] = useState(phone);
+  if (invitingOnPhone !== phone) {
+    setInvitingOnPhone(phone);
+    setInviting(false);
+  }
   const [diffFormat, setDiffFormat] = useDiffFormat();
   const formatValue = diffFormat === "formatted" ? "formatted" : "json";
   const autopublishOnApproval =

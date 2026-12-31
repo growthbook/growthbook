@@ -715,11 +715,11 @@ export function BeforeAfter({
   );
 }
 
-function BoxedValue({ value }: { value: string }) {
+function BoxedValue({ value, json }: { value: string; json: boolean }) {
   return (
     <ValueDisplay
       value={value}
-      type={looksLikeJson(value) ? "json" : "string"}
+      type={json ? "json" : "string"}
       fullStyle={FULL_WIDTH_VALUE}
       focusChanges
     />
@@ -743,8 +743,8 @@ function ValueChange({
     <div className={styles.valueKey}>
       <BeforeAfter
         view={view}
-        before={<BoxedValue value={before} />}
-        after={<BoxedValue value={after} />}
+        before={<BoxedValue value={before} json={json} />}
+        after={<BoxedValue value={after} json={json} />}
       />
     </div>
   );
@@ -1813,6 +1813,7 @@ function useServe(
   feature: FeatureInterface,
   values: string[] | null,
   liveDefaultValue = feature.defaultValue,
+  ontoDefault = true,
 ): {
   serve:
     | ((value: string, sparse: boolean, ontoLiveDefault?: boolean) => string)
@@ -1864,10 +1865,10 @@ function useServe(
       const r = ontoLiveDefault ? liveResolver : resolver;
       return sdkValueText(
         feature.valueType,
-        r.serve(value, sparse || r.configBacked),
+        r.serve(value, ontoDefault && (sparse || r.configBacked)),
       );
     };
-  }, [values, needed, data, feature, liveDefaultValue]);
+  }, [values, needed, data, feature, liveDefaultValue, ontoDefault]);
   return { serve, error };
 }
 
@@ -1903,6 +1904,7 @@ function ServeItemRows({
   changes = false,
   sparse = false,
   prevSparse = false,
+  ontoDefault = true,
   ctx,
   removed,
   note,
@@ -1912,6 +1914,8 @@ function ServeItemRows({
   changes?: boolean;
   sparse?: boolean;
   prevSparse?: boolean;
+  // A holdout's value is served as written, never merged onto the default.
+  ontoDefault?: boolean;
   ctx: Omit<ServeCtx, "experiments">;
   removed?: boolean;
   note?: ReactNode;
@@ -1958,6 +1962,7 @@ function ServeItemRows({
     feature,
     servedValues,
     ctx.liveDefaultValue,
+    ontoDefault,
   );
   const served = useMemo(
     () =>
@@ -2729,17 +2734,25 @@ export function GeneralValue({
   field,
   before,
   after,
+  valueType,
 }: {
   field: string;
   before: unknown;
   after: unknown;
+  valueType?: FeatureInterface["valueType"];
 }) {
   if (
     field === "defaultValue" &&
     typeof before === "string" &&
     typeof after === "string"
   ) {
-    return <ValueChange before={before} after={after} />;
+    return (
+      <ValueChange
+        before={before}
+        after={after}
+        json={valueType && valueType === "json"}
+      />
+    );
   }
   if (
     typeof before === "string" &&
@@ -3363,7 +3376,7 @@ function HoldoutName({ id }: { id: string }) {
   return <Link href={`/holdout/${id}`}>{holdoutsMap.get(id)?.name ?? id}</Link>;
 }
 
-function HoldoutCard({
+export function HoldoutCard({
   before,
   after,
   ctx,
@@ -3413,6 +3426,7 @@ function HoldoutCard({
           prev: valueChanged ? was.value : undefined,
         }}
         changes={valueChanged}
+        ontoDefault={false}
         removed={tone === "removed"}
         note={
           was &&

@@ -35,8 +35,19 @@ function PastItems({
   );
 }
 
+function PastError({ label, error }: { label: string; error: Error }) {
+  return (
+    <PastItems label={label}>
+      <EmptyList>
+        <HelperText status="error">{error.message}</HelperText>
+      </EmptyList>
+    </PastItems>
+  );
+}
+
 export function DismissedTodos() {
-  const { dismissed, restore } = useDismissedTodos();
+  const { dismissed, error, restore } = useDismissedTodos();
+  if (error) return <PastError label="Dismissed" error={error} />;
   if (!dismissed.length) return null;
   return (
     <PastItems label="Dismissed" count={dismissed.length}>
@@ -57,15 +68,7 @@ export function ResolvedUpdates() {
   );
   const [shown, setShown] = useState(ROWS_SHOWN);
 
-  if (list.error) {
-    return (
-      <PastItems label="Cleared">
-        <EmptyList>
-          <HelperText status="error">{list.error.message}</HelperText>
-        </EmptyList>
-      </PastItems>
-    );
-  }
+  if (list.error) return <PastError label="Cleared" error={list.error} />;
   if (!rows.length && !list.nextCursor) return null;
   return (
     <PastItems

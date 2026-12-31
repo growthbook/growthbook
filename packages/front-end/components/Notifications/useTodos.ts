@@ -39,8 +39,9 @@ export function useTodos() {
 
 export function useDismissedTodos() {
   const setAside = useSetAside();
-  const { data } = useApi<WorkResponse>("/work/dismissed");
+  const { data, error } = useApi<WorkResponse>("/work/dismissed");
   return {
+    error,
     dismissed: data?.items ?? [],
     restore: (item: WorkItem) => setAside("restore", item),
   };

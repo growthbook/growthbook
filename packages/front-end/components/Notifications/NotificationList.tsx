@@ -140,78 +140,86 @@ function ByDate({
   const phone = useMediaQuery(PHONE_QUERY);
   const list = useNotificationList({ query: filters.query, repeats: true });
   const { todos, dismiss } = useTodos();
-  const { dismissed, restore } = useDismissedTodos();
+  const { dismissed, error: dismissedError, restore } = useDismissedTodos();
 
   if (list.error) return <Callout status="error">{list.error.message}</Callout>;
   if (!list.loaded) return <LoadingSpinner />;
   return (
-    <Frame mb="0" px="0" py="0" flushOnPhone className={styles.tracksPast}>
-      {list.rows.length === 0 ? (
-        <EmptyList>
-          <Text color="text-mid" align="center">
-            {list.nextCursor && filters.filtered
-              ? "No matches so far"
-              : filters.filtered
-                ? "No notifications match your search"
-                : view === "resolved"
-                  ? "Nothing cleared yet"
-                  : "No notifications yet"}
-          </Text>
-          {filters.filtered && (
-            <Link size="sm" onClick={clearSearch}>
-              Clear search
-            </Link>
-          )}
-        </EmptyList>
-      ) : (
-        <div className={styles.table}>
-          {!phone && (
-            <div className={styles.head}>
-              <span>Notification</span>
-              {SORT_COLUMNS.map(({ label, down, up }) => {
-                const active = sort === down || sort === up;
-                return (
-                  <SortButton
-                    key={label}
-                    active={active}
-                    subtle
-                    dir={sort === up ? 1 : -1}
-                    onClick={() => setSort(sort === down ? up : down)}
-                  >
-                    {label}
-                    {active && (
-                      <VisuallyHidden>
-                        , {sortLabel(sort, view).toLowerCase()}
-                      </VisuallyHidden>
-                    )}
-                  </SortButton>
-                );
-              })}
-            </div>
-          )}
-          <ul className={clsx(styles.list, list.stale && styles.stale)}>
-            {list.rows.map((n) => (
-              <UpdateRow
-                key={n.id}
-                n={n}
-                todo={todos.find((item) => saysTheSame(item, n))}
-                dismiss={dismiss}
-                dismissed={dismissed.find((item) => saysTheSame(item, n))}
-                restore={restore}
-                markRead={list.markRead}
-                resolve={list.resolve}
-              />
-            ))}
-          </ul>
-        </div>
+    <>
+      {dismissedError && (
+        <Callout status="error" mb="3">
+          Couldn&apos;t load dismissed to-dos, so some may show as Cleared:{" "}
+          {dismissedError.message}
+        </Callout>
       )}
-      {list.nextCursor && !list.stale && (
-        <LoadMore
-          label={filters.filtered ? "Search more" : "Load more"}
-          load={list.loadMore}
-        />
-      )}
-    </Frame>
+      <Frame mb="0" px="0" py="0" flushOnPhone className={styles.tracksPast}>
+        {list.rows.length === 0 ? (
+          <EmptyList>
+            <Text color="text-mid" align="center">
+              {list.nextCursor && filters.filtered
+                ? "No matches so far"
+                : filters.filtered
+                  ? "No notifications match your search"
+                  : view === "resolved"
+                    ? "Nothing cleared yet"
+                    : "No notifications yet"}
+            </Text>
+            {filters.filtered && (
+              <Link size="sm" onClick={clearSearch}>
+                Clear search
+              </Link>
+            )}
+          </EmptyList>
+        ) : (
+          <div className={styles.table}>
+            {!phone && (
+              <div className={styles.head}>
+                <span>Notification</span>
+                {SORT_COLUMNS.map(({ label, down, up }) => {
+                  const active = sort === down || sort === up;
+                  return (
+                    <SortButton
+                      key={label}
+                      active={active}
+                      subtle
+                      dir={sort === up ? 1 : -1}
+                      onClick={() => setSort(sort === down ? up : down)}
+                    >
+                      {label}
+                      {active && (
+                        <VisuallyHidden>
+                          , {sortLabel(sort, view).toLowerCase()}
+                        </VisuallyHidden>
+                      )}
+                    </SortButton>
+                  );
+                })}
+              </div>
+            )}
+            <ul className={clsx(styles.list, list.stale && styles.stale)}>
+              {list.rows.map((n) => (
+                <UpdateRow
+                  key={n.id}
+                  n={n}
+                  todo={todos.find((item) => saysTheSame(item, n))}
+                  dismiss={dismiss}
+                  dismissed={dismissed.find((item) => saysTheSame(item, n))}
+                  restore={restore}
+                  markRead={list.markRead}
+                  resolve={list.resolve}
+                />
+              ))}
+            </ul>
+          </div>
+        )}
+        {list.nextCursor && !list.stale && (
+          <LoadMore
+            label={filters.filtered ? "Search more" : "Load more"}
+            load={list.loadMore}
+          />
+        )}
+      </Frame>
+    </>
   );
 }
 
