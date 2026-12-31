@@ -11,13 +11,14 @@ import { useRestApiCall } from "@/services/restApi";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useEnvironments } from "@/services/features";
 import { interleavingStatusIndicatorData } from "@/services/interleaving";
+import useURLHash from "@/hooks/useURLHash";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import ExperimentStatusIndicator from "@/components/Experiment/TabbedPage/ExperimentStatusIndicator";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import ConfirmDialog from "@/ui/ConfirmDialog";
 import Metadata from "@/ui/Metadata";
-import { TabsContent, TabsTrigger } from "@/ui/Tabs";
+import { TabsTrigger } from "@/ui/Tabs";
 import {
   DetailsPageTabs,
   DetailsPageTitleBar,
@@ -52,6 +53,11 @@ export default function InterleavingDetailPage({
   const [confirmStop, setConfirmStop] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const showResults = il.status !== "draft";
+  const tabs = showResults ? ["overview", "results"] : ["overview"];
+  const [urlTab, setTab] = useURLHash();
+  const tab =
+    tabs.find((t) => t === urlTab) ??
+    (il.status === "running" ? "results" : "overview");
 
   const [infoModal, setInfoModal] = useState(false);
   const [statusModal, setStatusModal] = useState(false);
@@ -162,49 +168,45 @@ export default function InterleavingDetailPage({
       </DetailsPageTitleBar>
 
       <DetailsPageTabs
-        defaultValue={il.status === "running" ? "results" : "overview"}
-        persistInURL
+        value={tab}
+        onValueChange={setTab}
         triggers={
           <>
             <TabsTrigger value="overview">Overview</TabsTrigger>
             {showResults && <TabsTrigger value="results">Results</TabsTrigger>}
           </>
         }
-      >
-        <TabsContent value="overview">
-          <Box pt="4">
-            <InterleavingOverview
-              interleaving={il}
-              canEdit={canEdit}
-              editDescription={
-                canEdit ? () => setDescriptionModal(true) : undefined
-              }
-              editEnvironments={
-                canEditServing ? () => setEnvironmentsModal(true) : undefined
-              }
-              editRankers={
-                canEditServing ? () => setRankersModal(true) : undefined
-              }
-              editTargeting={
-                canEditServing ? () => setTargetingModal(true) : undefined
-              }
-              editAnalysis={canEdit ? () => setAnalysisModal(true) : undefined}
-            />
-          </Box>
-        </TabsContent>
-        {showResults && (
-          <TabsContent value="results">
-            <Box pt="4">
-              <InterleavingResults
-                interleaving={il}
-                editAnalysis={
-                  canEdit ? () => setAnalysisModal(true) : undefined
-                }
-              />
-            </Box>
-          </TabsContent>
-        )}
-      </DetailsPageTabs>
+      />
+
+      {tab === "overview" ? (
+        <Box pt="4">
+          <InterleavingOverview
+            interleaving={il}
+            canEdit={canEdit}
+            editDescription={
+              canEdit ? () => setDescriptionModal(true) : undefined
+            }
+            editEnvironments={
+              canEditServing ? () => setEnvironmentsModal(true) : undefined
+            }
+            editRankers={
+              canEditServing ? () => setRankersModal(true) : undefined
+            }
+            editTargeting={
+              canEditServing ? () => setTargetingModal(true) : undefined
+            }
+            editAnalysis={canEdit ? () => setAnalysisModal(true) : undefined}
+          />
+        </Box>
+      ) : null}
+      {tab === "results" ? (
+        <Box pt="4">
+          <InterleavingResults
+            interleaving={il}
+            editAnalysis={canEdit ? () => setAnalysisModal(true) : undefined}
+          />
+        </Box>
+      ) : null}
 
       {infoModal && (
         <EditInterleavingInfoModal

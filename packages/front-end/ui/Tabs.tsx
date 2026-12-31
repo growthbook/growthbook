@@ -74,9 +74,7 @@ type UncontrolledTabsProps = {
   persistInURL?: boolean;
 };
 
-export type TabsValueProps = ControlledTabsProps | UncontrolledTabsProps;
-
-type TabsProps = TabsValueProps &
+type TabsProps = (ControlledTabsProps | UncontrolledTabsProps) &
   Omit<React.ComponentProps<typeof RadixTabs.Root>, "defaultValue" | "value">;
 
 export const Tabs = forwardRef<HTMLDivElement, TabsProps>(function Tabs(
