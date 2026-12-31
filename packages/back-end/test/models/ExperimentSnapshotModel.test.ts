@@ -5,6 +5,7 @@ import {
 } from "shared/types/experiment-snapshot";
 import { buildAnalysisKey } from "shared/snapshot-analysis-chunks";
 import {
+  clearCollections,
   connectTestMongo,
   disconnectTestMongo,
 } from "back-end/test/test-helpers";
@@ -282,10 +283,7 @@ describe("ExperimentSnapshotModel", () => {
 
   afterEach(async () => {
     jest.clearAllMocks();
-    const collections = mongoose.connection.collections;
-    for (const key in collections) {
-      await collections[key].deleteMany({});
-    }
+    await clearCollections(Object.keys(mongoose.connection.collections));
   });
 
   describe("createExperimentSnapshotModel", () => {

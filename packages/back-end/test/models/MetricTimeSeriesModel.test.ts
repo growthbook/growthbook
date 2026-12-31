@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import { CreateMetricTimeSeriesSingleDataPoint } from "shared/validators";
 import {
+  clearCollections,
   connectTestMongo,
   disconnectTestMongo,
 } from "back-end/test/test-helpers";
@@ -57,10 +58,7 @@ describe("MetricTimeSeriesModel", () => {
 
   afterEach(async () => {
     jest.clearAllMocks();
-    const collections = mongoose.connection.collections;
-    for (const key in collections) {
-      await collections[key].deleteMany({});
-    }
+    await clearCollections(Object.keys(mongoose.connection.collections));
   });
 
   it("stores main and dimension series as distinct tuples", async () => {

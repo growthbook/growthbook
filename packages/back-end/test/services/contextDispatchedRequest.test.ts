@@ -1,6 +1,5 @@
 import type { Request } from "express";
 import { ReqContextClass } from "back-end/src/services/context";
-import { waitForIndexes } from "back-end/src/models/BaseModel";
 import {
   connectTestMongo,
   disconnectTestMongo,
@@ -24,10 +23,7 @@ const makeContext = (req?: Partial<Request>) =>
   });
 
 beforeAll(connectTestMongo, 60000);
-afterAll(async () => {
-  await waitForIndexes();
-  await disconnectTestMongo();
-});
+afterAll(disconnectTestMongo);
 
 it.each([
   { caller: "Slack", req: undefined, default: true },

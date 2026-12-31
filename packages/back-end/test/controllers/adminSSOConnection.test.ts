@@ -2,7 +2,6 @@ import { Response } from "express";
 import { SSOConnectionInterface } from "shared/types/sso-connection";
 import { _dangerousAdminUpsertSSOConnection } from "back-end/src/controllers/admin";
 import { getAuditHistory, insertAudit } from "back-end/src/models/AuditModel";
-import { waitForIndexes } from "back-end/src/models/BaseModel";
 import { _dangerousCreateSSOConnection } from "back-end/src/models/SSOConnectionModel";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { getCollection } from "back-end/src/util/mongo.util";
@@ -17,10 +16,7 @@ jest.mock("back-end/src/util/secrets", () => ({
 }));
 
 beforeAll(connectTestMongo);
-afterAll(async () => {
-  await waitForIndexes();
-  await disconnectTestMongo();
-});
+afterAll(disconnectTestMongo);
 
 async function updateSecret(organization: string, clientSecret: string) {
   const connection: SSOConnectionInterface = {

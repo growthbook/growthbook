@@ -8,6 +8,7 @@ import {
   updateNextScheduledDate,
 } from "back-end/src/models/FeatureModel";
 import { ReqContextClass } from "back-end/src/services/context";
+import { clearCollections } from "back-end/test/test-helpers";
 import { setupApp } from "../api/api.setup";
 
 // The feature document has one guarded writer for what a revision owns (the
@@ -46,9 +47,7 @@ const revisions = () => mongoose.connection.collection("featurerevisions");
 const projects = () => mongoose.connection.collection("projects");
 
 async function seed(project = "") {
-  for (const c of [features(), revisions(), projects()]) {
-    await c.deleteMany({ organization: ORG_ID });
-  }
+  await clearCollections(["features", "featurerevisions", "projects"]);
   for (const id of ["prj_a", "prj_b"]) {
     await projects().insertOne({
       id,

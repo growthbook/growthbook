@@ -7,6 +7,7 @@ import { getRevision } from "back-end/src/models/FeatureRevisionModel";
 import { getLiveAndBaseRevisionsForFeature } from "back-end/src/services/features";
 import { mergeDraftForAutoPublish } from "back-end/src/services/featurePublishGates";
 import { repairFeatureDriftIfNeeded } from "back-end/src/services/featureDriftRepair";
+import { clearCollections } from "back-end/test/test-helpers";
 import { setupApp } from "../api/api.setup";
 
 // The flag page repairs the feature from its live record on every load, so a
@@ -94,11 +95,7 @@ describe("publishing a draft behind live", () => {
   const now = new Date();
 
   beforeEach(async () => {
-    for (const c of ["features", "featurerevisions", "audits"]) {
-      await mongoose.connection
-        .collection(c)
-        .deleteMany({ organization: ORG_ID });
-    }
+    await clearCollections(["features", "featurerevisions", "audits"]);
   });
 
   // Bob published v2 over v1 while Alice's draft, based on v1, sat open.

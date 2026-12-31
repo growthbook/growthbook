@@ -6,7 +6,6 @@ import {
   clearCollections,
 } from "back-end/test/test-helpers";
 import { ReqContextClass } from "back-end/src/services/context";
-import { waitForIndexes } from "back-end/src/models/BaseModel";
 import { getCollection } from "back-end/src/util/mongo.util";
 import { deleteFile } from "back-end/src/services/files";
 import { encryptParams } from "back-end/src/services/datasource";
@@ -83,11 +82,10 @@ const isCloud = process.env.IS_CLOUD;
 beforeAll(async () => {
   process.env.IS_CLOUD = "true";
   await connectTestMongo();
-}, 30000);
+});
 afterAll(async () => {
   if (isCloud === undefined) delete process.env.IS_CLOUD;
   else process.env.IS_CLOUD = isCloud;
-  await waitForIndexes();
   await disconnectTestMongo();
 });
 beforeEach(async () => {

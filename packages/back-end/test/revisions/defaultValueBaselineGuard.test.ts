@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import type { Response } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
 import { postFeatureDefaultValue } from "back-end/src/controllers/features";
+import { clearCollections } from "back-end/test/test-helpers";
 import { setupApp } from "../api/api.setup";
 
 const ORG_ID = "org_default_value_guard";
@@ -67,11 +68,7 @@ describe("postFeatureDefaultValue baseline guard", () => {
   };
 
   const seed = async (draftDefaultValue: string) => {
-    for (const c of ["features", "featurerevisions"]) {
-      await mongoose.connection
-        .collection(c)
-        .deleteMany({ organization: ORG_ID });
-    }
+    await clearCollections(["features", "featurerevisions"]);
     await mongoose.connection.collection("features").insertOne({
       id: FEATURE_ID,
       organization: ORG_ID,

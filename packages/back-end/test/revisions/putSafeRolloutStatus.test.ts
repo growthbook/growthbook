@@ -9,6 +9,7 @@ import { checkAndRollbackSafeRollout } from "back-end/src/enterprise/saferollout
 import { getFeature } from "back-end/src/models/FeatureModel";
 import { getContextForAgendaJobByOrgObject } from "back-end/src/services/organizations";
 import type { ReqContext } from "back-end/types/request";
+import { clearCollections } from "back-end/test/test-helpers";
 import { setupApp } from "../api/api.setup";
 
 jest.mock("back-end/src/enterprise", () => ({
@@ -78,11 +79,7 @@ describe("putSafeRolloutStatus", () => {
   setupApp();
 
   beforeEach(async () => {
-    for (const c of ["features", "featurerevisions", "saferollout"]) {
-      await mongoose.connection
-        .collection(c)
-        .deleteMany({ organization: ORG_ID });
-    }
+    await clearCollections(["features", "featurerevisions", "saferollout"]);
     const past = new Date(Date.now() - 60_000);
     const feature = {
       id: FEATURE_ID,

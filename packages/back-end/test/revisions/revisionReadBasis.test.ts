@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import type { Request } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
 import { ReqContextClass } from "back-end/src/services/context";
+import { clearCollections } from "back-end/test/test-helpers";
 import { setupApp } from "../api/api.setup";
 
 /**
@@ -73,11 +74,7 @@ describe("revision read basis", () => {
   }
 
   beforeEach(async () => {
-    for (const c of ["revisions", "constants"]) {
-      await mongoose.connection
-        .collection(c)
-        .deleteMany({ organization: ORG_ID });
-    }
+    await clearCollections(["revisions", "constants"]);
   });
 
   async function seedRevision(targetId: string, version = 1) {

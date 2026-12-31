@@ -1,7 +1,6 @@
 import mongoose from "mongoose";
 import type { OrganizationInterface } from "shared/types/organization";
 import { getSDKCapabilities, getLatestSDKVersion } from "shared/sdk-versioning";
-import { waitForIndexes } from "back-end/src/models/BaseModel";
 import { getContextForAgendaJobByOrgObject } from "back-end/src/services/organizations";
 import { getFeatureDefinitions } from "back-end/src/services/features";
 import {
@@ -97,10 +96,7 @@ beforeAll(async () => {
   context = getContextForAgendaJobByOrgObject(org);
 });
 
-afterAll(async () => {
-  await waitForIndexes();
-  await disconnectTestMongo();
-});
+afterAll(disconnectTestMongo);
 
 const definitionsFor = async (environment: string) =>
   Object.keys(

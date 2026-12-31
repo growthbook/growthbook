@@ -2,7 +2,6 @@ import { ApiKeyInterface } from "shared/types/apikey";
 import { OrganizationInterface } from "shared/types/organization";
 import { hashToken } from "back-end/src/util/oauth-token.util";
 import { ReqContextClass } from "back-end/src/services/context";
-import { waitForIndexes } from "back-end/src/models/BaseModel";
 import { COLLECTION_NAME as API_KEY_COLLECTION } from "back-end/src/models/ApiKeyModel";
 import { getCollection } from "back-end/src/util/mongo.util";
 import {
@@ -261,10 +260,7 @@ describe("secret keys stored as hashes", () => {
     getCollection<ApiKeyInterface>(API_KEY_COLLECTION).findOne({ id });
 
   beforeAll(connectTestMongo);
-  afterAll(async () => {
-    await waitForIndexes();
-    await disconnectTestMongo();
-  });
+  afterAll(disconnectTestMongo);
   beforeEach(async () => {
     await getCollection(API_KEY_COLLECTION).deleteMany({});
   });

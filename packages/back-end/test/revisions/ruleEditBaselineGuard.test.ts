@@ -3,6 +3,7 @@ import type { Response } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
 import type { FeatureRule } from "shared/types/feature";
 import { putFeatureRule } from "back-end/src/controllers/features";
+import { clearCollections } from "back-end/test/test-helpers";
 import { setupApp } from "../api/api.setup";
 
 const ORG_ID = "org_rule_baseline_guard";
@@ -119,11 +120,7 @@ describe("putFeatureRule baseline guard", () => {
       baseVersion?: number;
     }>;
   }) => {
-    for (const c of ["features", "featurerevisions"]) {
-      await mongoose.connection
-        .collection(c)
-        .deleteMany({ organization: ORG_ID });
-    }
+    await clearCollections(["features", "featurerevisions"]);
     await mongoose.connection
       .collection("features")
       .insertOne(featureDoc(opts.liveRules, opts.liveVersion));

@@ -1,5 +1,6 @@
 import { randomUUID } from "crypto";
 import mongoose from "mongoose";
+import { waitForIndexes } from "back-end/src/models/BaseModel";
 
 /**
  * A test helper that will recursively freeze an object using Object.freeze
@@ -46,6 +47,7 @@ export async function clearCollections(names: string[]): Promise<void> {
 }
 
 export async function disconnectTestMongo(): Promise<void> {
+  await waitForIndexes();
   if (mongoose.connection.readyState === 1) {
     await mongoose.connection.dropDatabase();
   }

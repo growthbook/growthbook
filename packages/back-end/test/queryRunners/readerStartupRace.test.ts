@@ -6,6 +6,7 @@ import {
   getPendingDimensionFindingsEntry,
 } from "shared/enterprise";
 import {
+  clearCollections,
   connectTestMongo,
   disconnectTestMongo,
 } from "back-end/test/test-helpers";
@@ -165,10 +166,7 @@ describe("reader interrupted while its queries are starting", () => {
 
   afterEach(async () => {
     jest.clearAllMocks();
-    const collections = mongoose.connection.collections;
-    for (const key in collections) {
-      await collections[key].deleteMany({});
-    }
+    await clearCollections(Object.keys(mongoose.connection.collections));
     // BaseModel collections are not registered with mongoose.
     await mongoose.connection.db!.collection(COLLECTION_NAME).deleteMany({});
     await mongoose.connection

@@ -45,10 +45,7 @@ beforeAll(async () => {
   makeContext("setup");
   await waitForIndexes();
 }, 30000);
-afterAll(async () => {
-  await waitForIndexes();
-  await disconnectTestMongo();
-});
+afterAll(disconnectTestMongo);
 beforeEach(async () => {
   jest.clearAllMocks();
   await collection().deleteMany({});

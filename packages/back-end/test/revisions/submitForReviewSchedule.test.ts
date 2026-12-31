@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import type { Request } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
 import { ReqContextClass } from "back-end/src/services/context";
+import { clearCollections } from "back-end/test/test-helpers";
 import { setupApp } from "../api/api.setup";
 
 const ORG_ID = "org_submit_schedule";
@@ -57,11 +58,7 @@ describe("submitForReview arming a dated publish", () => {
   const REV_ID = "rev_submit_sched";
 
   beforeEach(async () => {
-    for (const c of ["revisions", "constants"]) {
-      await mongoose.connection
-        .collection(c)
-        .deleteMany({ organization: ORG_ID });
-    }
+    await clearCollections(["revisions", "constants"]);
     await mongoose.connection.collection("constants").insertOne({
       id: "cst_sched",
       organization: ORG_ID,

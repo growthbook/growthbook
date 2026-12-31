@@ -1,5 +1,4 @@
 import { ReqContextClass } from "back-end/src/services/context";
-import { waitForIndexes } from "back-end/src/models/BaseModel";
 import { getCollection } from "back-end/src/util/mongo.util";
 import {
   connectTestMongo,
@@ -27,10 +26,7 @@ const expire = (key: string) =>
   );
 
 beforeAll(connectTestMongo);
-afterAll(async () => {
-  await waitForIndexes();
-  await disconnectTestMongo();
-});
+afterAll(disconnectTestMongo);
 beforeEach(async () => {
   await getCollection("slacktaskclaims").deleteMany({});
 });

@@ -14,7 +14,6 @@ import {
   SAVED_GROUP_ERROR_UNKNOWN,
 } from "shared/sdk-versioning";
 import type { ApiReqContext } from "back-end/types/api";
-import { waitForIndexes } from "back-end/src/models/BaseModel";
 import type { SavedGroupModel } from "back-end/src/models/SavedGroupModel";
 import { getContextForAgendaJobByOrgObject } from "back-end/src/services/organizations";
 import {
@@ -845,10 +844,7 @@ beforeAll(async () => {
   context = getContextForAgendaJobByOrgObject(org);
 });
 
-afterAll(async () => {
-  await waitForIndexes();
-  await disconnectTestMongo();
-});
+afterAll(disconnectTestMongo);
 
 describe("fixture", () => {
   let all: Payload;

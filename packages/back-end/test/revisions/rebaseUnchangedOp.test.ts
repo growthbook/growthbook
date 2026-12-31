@@ -3,6 +3,7 @@ import type { Request } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
 import { ReqContextClass } from "back-end/src/services/context";
 import { rebaseRevision } from "back-end/src/revisions/revisionActions";
+import { clearCollections } from "back-end/test/test-helpers";
 import { setupApp } from "../api/api.setup";
 
 // A draft op that still equals the draft's base proposes nothing. Rebasing must
@@ -37,11 +38,7 @@ const context = () =>
 const REV_ID = "rev_rebase_unchanged";
 
 const seed = async () => {
-  for (const c of ["revisions", "constants"]) {
-    await mongoose.connection
-      .collection(c)
-      .deleteMany({ organization: ORG_ID });
-  }
+  await clearCollections(["revisions", "constants"]);
   const constant = {
     id: "cst_ru",
     key: "cst_ru",

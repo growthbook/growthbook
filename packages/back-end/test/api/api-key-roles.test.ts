@@ -4,6 +4,7 @@ import type { ApiKeyInterface } from "shared/types/apikey";
 import type { OrganizationInterface } from "shared/types/organization";
 import { ReqContextClass } from "back-end/src/services/context";
 import { findOrganizationById } from "back-end/src/models/OrganizationModel";
+import { clearCollections } from "back-end/test/test-helpers";
 import { setupApp } from "./api.setup";
 
 // SCIM refuses instances that don't log in through SSO.
@@ -100,7 +101,7 @@ beforeEach(async () => {
     "teams",
     "users",
   ];
-  for (const name of seeded) await collection(name).deleteMany({});
+  await clearCollections(seeded);
   await collection("organizations").insertOne({ ...org });
   const now = new Date();
   const dates = { dateCreated: now, dateUpdated: now };

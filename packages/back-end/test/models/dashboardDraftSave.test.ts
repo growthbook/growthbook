@@ -9,6 +9,7 @@ import {
   getDashboardDraft,
   saveDashboardDraftContent,
 } from "back-end/src/enterprise/services/dashboardVersions";
+import { clearCollections } from "back-end/test/test-helpers";
 import { setupApp } from "../api/api.setup";
 
 // The warehouse query behind a chart block.
@@ -98,11 +99,7 @@ describe("saving a dashboard draft's blocks", () => {
   setupApp();
 
   beforeEach(async () => {
-    for (const name of ["dashboards", "dashboardversions"]) {
-      await mongoose.connection
-        .collection(name)
-        .deleteMany({ organization: ORG_ID });
-    }
+    await clearCollections(["dashboards", "dashboardversions"]);
     await mongoose.connection.collection("dashboards").insertOne({
       id: DASH_ID,
       uid: DASH_ID,

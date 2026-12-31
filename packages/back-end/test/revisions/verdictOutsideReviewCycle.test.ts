@@ -3,6 +3,7 @@ import type { Response, Request } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
 import { ReqContextClass } from "back-end/src/services/context";
 import { postReview } from "back-end/src/routers/revision/revision.controller";
+import { clearCollections } from "back-end/test/test-helpers";
 import { setupApp } from "../api/api.setup";
 
 /**
@@ -84,11 +85,7 @@ describe("a verdict is refused outside the review cycle", () => {
   };
 
   const seed = async (status: string) => {
-    for (const c of ["revisions", "constants"]) {
-      await mongoose.connection
-        .collection(c)
-        .deleteMany({ organization: ORG_ID });
-    }
+    await clearCollections(["revisions", "constants"]);
     await mongoose.connection.collection("constants").insertOne({
       id: "cst_cycle",
       organization: ORG_ID,
