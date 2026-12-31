@@ -2,8 +2,16 @@ import {
   ExperimentInterfaceStringDates,
   ExperimentPhaseStringDates,
 } from "shared/types/experiment";
-import { hasPendingScheduledStart } from "shared/util";
-import { date, daysBetween } from "shared/dates";
+import { hasPendingScheduledStart, pluralize } from "shared/util";
+import {
+  date,
+  daysBetween,
+  getValidDate,
+  hoursBetween,
+  resolveScheduleStopAfter,
+} from "shared/dates";
+import { getScheduledEndStatus } from "shared/enterprise";
+import { getEndConditionMetAt } from "shared/experiments";
 import { format } from "date-fns-tz";
 
 export const scheduledTime = (value: string | Date) =>
@@ -20,16 +28,25 @@ export const runLength = (start: string | Date, end: string | Date) => {
   return days < 1 ? "under a day" : `${days} ${days === 1 ? "day" : "days"}`;
 };
 
-/** When a schedule ends: a date, or a span after the start. */
+type Schedule = ExperimentInterfaceStringDates["statusUpdateSchedule"];
+
+export const endConditionLabel = (schedule: Schedule) => {
+  const condition = schedule?.endCondition;
+  if (!condition) return null;
+  const noun = condition.units === 1 ? "unit" : "units";
+  return `At ${condition.units.toLocaleString()} ${noun}`;
+};
+
 export const scheduledEnd = (
-  schedule: ExperimentInterfaceStringDates["statusUpdateSchedule"],
+  schedule: Schedule,
   formatAt: (value: string | Date) => string = scheduledTime,
 ) =>
-  schedule?.stopAt
+  endConditionLabel(schedule) ??
+  (schedule?.stopAt
     ? formatAt(schedule.stopAt)
     : schedule?.stopAfter
       ? `${stopAfterSpan(schedule.stopAfter)} after start`
-      : null;
+      : null);
 
 /** Whether a start or end is scheduled. A stop plan alone schedules nothing. */
 export const hasStatusSchedule = (target: {
@@ -72,9 +89,9 @@ export const upcomingEnd = (
   now: Date,
 ) => {
   const schedule = experiment.statusUpdateSchedule;
-  // Archived, its schedule never fires.
   return experiment.status === "stopped" ||
     experiment.archived ||
+    schedule?.endConditionMetAt ||
     (schedule?.stopAt && new Date(schedule.stopAt) <= now)
     ? null
     : scheduledEnd(schedule, day);
@@ -170,6 +187,14 @@ export const allDates = (
       ? scheduledEnd(schedule)
       : null;
   if (end) dates.push({ label: "Scheduled end", value: end });
+  if (end && schedule?.endCondition) {
+    const latest = schedule.stopAt
+      ? scheduledTime(schedule.stopAt)
+      : schedule.stopAfter
+        ? `${stopAfterSpan(schedule.stopAfter)} after start`
+        : null;
+    if (latest) dates.push({ label: "No later than", value: latest });
+  }
   return dates;
 };
 
@@ -223,10 +248,108 @@ export const scheduleTimes = (
   const after = schedule?.stopAfter;
   const start = started ?? schedule?.startAt;
   const end = ended ?? schedule?.stopAt;
+  const condition = ended ? null : endConditionLabel(schedule);
   return {
     started: !!started,
     ended: !!ended,
     starts: start ? at(start) : null,
-    ends: end ? at(end) : after ? `After ${stopAfterSpan(after)}` : null,
+    ends:
+      condition ??
+      (end ? at(end) : after ? `After ${stopAfterSpan(after)}` : null),
+  };
+};
+
+export const scheduleDay = (value: string | Date) =>
+  format(new Date(value), "MMM d, yyyy");
+
+const shortDay = (value: string | Date) => format(new Date(value), "MMM d");
+
+const daysUntil = (value: string | Date, now: Date) =>
+  Math.max(1, Math.ceil(hoursBetween(now, value) / 24));
+
+type ScheduledExperiment = Pick<
+  ExperimentInterfaceStringDates,
+  "status" | "statusUpdateSchedule" | "analysisSummary"
+> & {
+  phases: Pick<ExperimentPhaseStringDates, "dateStarted">[];
+};
+
+export const fixedEndCountdown = (
+  experiment: ScheduledExperiment,
+  now: Date,
+) => {
+  const schedule = experiment.statusUpdateSchedule;
+  if (experiment.status !== "running") return null;
+  if (!schedule?.stopAt || schedule.endCondition) return null;
+  if (new Date(schedule.stopAt) <= now) return null;
+  return {
+    date: scheduleDay(schedule.stopAt),
+    daysLeft: pluralize(daysUntil(schedule.stopAt, now), "day"),
+  };
+};
+
+export type DataDrivenEnd = {
+  label: string;
+  limits: string | null;
+  reached: string | null;
+};
+
+export const dataDrivenEnd = (
+  experiment: ScheduledExperiment,
+  now: Date = new Date(),
+): DataDrivenEnd | null => {
+  const schedule = experiment.statusUpdateSchedule;
+  const condition = schedule?.endCondition;
+  const label = endConditionLabel(schedule);
+  if (!schedule || !condition || !label) return null;
+  if (experiment.status === "stopped") return null;
+
+  const { minRuntime, stopAfter } = schedule;
+  const phaseStart = experiment.phases.at(-1)?.dateStarted;
+  if (experiment.status !== "running" || !phaseStart) {
+    const min = minRuntime ? `at least ${stopAfterSpan(minRuntime)}` : null;
+    const max = schedule.stopAt
+      ? `no later than ${shortDay(new Date(schedule.stopAt))}`
+      : stopAfter
+        ? `no more than ${stopAfterSpan(stopAfter)}`
+        : null;
+    const limits = [min, max].filter(Boolean).join(" and ");
+    return {
+      label,
+      limits: limits ? `Runs for ${limits}.` : null,
+      reached: null,
+    };
+  }
+
+  const minEnd = minRuntime
+    ? resolveScheduleStopAfter(getValidDate(phaseStart), minRuntime)
+    : null;
+  // The stored stop is the one the scheduler fires on; a staged edit's relative end has none yet.
+  const maxEnd = schedule.stopAt
+    ? new Date(schedule.stopAt)
+    : stopAfter
+      ? resolveScheduleStopAfter(getValidDate(phaseStart), stopAfter)
+      : null;
+  const limits = [
+    minEnd ? `until at least ${shortDay(minEnd)}` : null,
+    maxEnd ? `no later than ${shortDay(maxEnd)}` : null,
+  ]
+    .filter(Boolean)
+    .join(" and ");
+  const end = { label, limits: limits ? `Runs ${limits}.` : null };
+
+  const metAt = getEndConditionMetAt(experiment);
+  if (metAt) {
+    return { ...end, reached: `Reached ${shortDay(metAt)}` };
+  }
+  const status = getScheduledEndStatus(experiment, now);
+  const heldByMinRuntime = !!status && status.met && !status.minRuntimeMet;
+  return {
+    ...end,
+    reached: !heldByMinRuntime
+      ? null
+      : minEnd
+        ? `Reached. Ends after the min run time, ${shortDay(minEnd)}`
+        : "Reached. Ends after the min run time",
   };
 };

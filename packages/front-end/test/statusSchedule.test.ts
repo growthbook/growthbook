@@ -1,5 +1,7 @@
 import {
   allDates,
+  dataDrivenEnd,
+  fixedEndCountdown,
   hasStatusSchedule,
   headerDates,
   headerDetails,
@@ -154,6 +156,18 @@ describe("headerDates", () => {
     [
       "a running experiment past its end",
       { ...running, statusUpdateSchedule: { stopAt: "2026-10-01T12:00:00Z" } },
+      [started],
+    ],
+    [
+      "a running experiment that met its end condition before its end date",
+      {
+        ...running,
+        statusUpdateSchedule: {
+          ...futureEnd,
+          endCondition: { type: "sample-size" as const, units: 1000 },
+          endConditionMetAt: "2026-10-20T12:00:00Z",
+        },
+      },
       [started],
     ],
     [
@@ -401,5 +415,195 @@ describe("headerDetails", () => {
     ],
   ])("%s", (_, experiment, expected) => {
     expect(headerDetails(experiment, now)).toEqual(expected);
+  });
+});
+
+describe("a data-driven end", () => {
+  const sampleSize = { type: "sample-size" as const, units: 123600 };
+  const now = new Date("2026-11-29T09:00:00");
+  const runningSince = {
+    status: "running" as const,
+    phases: [{ dateStarted: "2026-11-20T09:00:00" }],
+  };
+  const measured = (collected: number) => ({
+    snapshotId: "s",
+    scheduledEndMeasurement: { phase: 0, collected, dailyExposure: 5000 },
+  });
+
+  it("reads as its condition, not as the date that caps it", () => {
+    const statusUpdateSchedule = {
+      endCondition: sampleSize,
+      stopAt: "2026-12-18T09:00:00",
+    };
+    expect(scheduleTimes({ ...runningSince, statusUpdateSchedule }).ends).toBe(
+      "At 123,600 units",
+    );
+    expect(
+      headerDates({ ...running, statusUpdateSchedule }, now).at(-1),
+    ).toEqual({ label: "Ends", value: "At 123,600 units" });
+    expect(
+      scheduleTimes({
+        ...runningSince,
+        statusUpdateSchedule: {
+          ...statusUpdateSchedule,
+          endCondition: { ...sampleSize, units: 1 },
+        },
+      }).ends,
+    ).toBe("At 1 unit");
+  });
+
+  it("gives a draft its limits as durations", () => {
+    expect(
+      dataDrivenEnd({
+        status: "draft",
+        phases: [],
+        statusUpdateSchedule: {
+          endCondition: sampleSize,
+          minRuntime: { value: 14, unit: "days" },
+          stopAfter: { value: 28, unit: "days" },
+        },
+      }),
+    ).toEqual({
+      label: "At 123,600 units",
+      limits: "Runs for at least 14 days and no more than 28 days.",
+      reached: null,
+    });
+  });
+
+  it("gives a running one its limits as dates, and no forecast", () => {
+    expect(
+      dataDrivenEnd(
+        {
+          ...runningSince,
+          statusUpdateSchedule: {
+            endCondition: sampleSize,
+            minRuntime: { value: 14, unit: "days" as const },
+            stopAt: "2026-12-18T09:00:00",
+          },
+          analysisSummary: measured(52400),
+        },
+        now,
+      ),
+    ).toEqual({
+      label: "At 123,600 units",
+      limits: "Runs until at least Dec 4 and no later than Dec 18.",
+      reached: null,
+    });
+  });
+
+  it("says when the target is reached but the min run time holds the end", () => {
+    expect(
+      dataDrivenEnd(
+        {
+          ...runningSince,
+          statusUpdateSchedule: {
+            endCondition: sampleSize,
+            minRuntime: { value: 14, unit: "days" as const },
+          },
+          analysisSummary: measured(123600),
+        },
+        now,
+      )?.reached,
+    ).toBe("Reached. Ends after the min run time, Dec 4");
+  });
+
+  it("shows the max run time of a staged edit, which has no stop date yet", () => {
+    expect(
+      dataDrivenEnd(
+        {
+          ...runningSince,
+          statusUpdateSchedule: {
+            endCondition: { type: "sample-size", units: 123600 },
+            minRuntime: { value: 14, unit: "days" as const },
+            stopAfter: { value: 28, unit: "days" as const },
+          },
+        },
+        now,
+      )?.limits,
+    ).toBe("Runs until at least Dec 4 and no later than Dec 18.");
+  });
+
+  it("does not count a target reached before the running phase started", () => {
+    expect(
+      dataDrivenEnd({
+        ...runningSince,
+        statusUpdateSchedule: {
+          endCondition: sampleSize,
+          endConditionMetAt: "2026-11-01T09:00:00",
+        },
+      })?.reached ?? null,
+    ).toBeNull();
+  });
+
+  it("judges the measurement against the target the schedule has now", () => {
+    expect(
+      dataDrivenEnd(
+        {
+          ...runningSince,
+          statusUpdateSchedule: {
+            endCondition: { type: "sample-size", units: 200000 },
+            minRuntime: { value: 14, unit: "days" as const },
+          },
+          analysisSummary: measured(123600),
+        },
+        now,
+      )?.reached,
+    ).toBeNull();
+  });
+
+  it("says when it was reached", () => {
+    expect(
+      dataDrivenEnd({
+        ...runningSince,
+        statusUpdateSchedule: {
+          endCondition: sampleSize,
+          endConditionMetAt: "2026-11-28T09:00:00",
+        },
+      })?.reached,
+    ).toBe("Reached Nov 28");
+  });
+});
+
+describe("fixedEndCountdown", () => {
+  const now = new Date("2026-11-29T09:00:00");
+  const experiment = {
+    status: "running" as const,
+    phases: [{ dateStarted: "2026-11-20T09:00:00" }],
+  };
+
+  it("counts the days to a fixed end still ahead", () => {
+    expect(
+      fixedEndCountdown(
+        {
+          ...experiment,
+          statusUpdateSchedule: { stopAt: "2026-12-11T09:00:00" },
+        },
+        now,
+      ),
+    ).toEqual({ date: "Dec 11, 2026", daysLeft: "12 days" });
+  });
+
+  it("leaves a passed end, and a data-driven end's max, to their own rows", () => {
+    expect(
+      fixedEndCountdown(
+        {
+          ...experiment,
+          statusUpdateSchedule: { stopAt: "2026-11-28T09:00:00" },
+        },
+        now,
+      ),
+    ).toBeNull();
+    expect(
+      fixedEndCountdown(
+        {
+          ...experiment,
+          statusUpdateSchedule: {
+            endCondition: { type: "sample-size", units: 100 },
+            stopAt: "2026-12-11T09:00:00",
+          },
+        },
+        now,
+      ),
+    ).toBeNull();
   });
 });

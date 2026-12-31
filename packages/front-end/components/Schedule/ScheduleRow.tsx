@@ -13,10 +13,12 @@ const SCHEDULE_ROW_MIN_HEIGHT = 54;
 export default function ScheduleRow({
   label,
   labelColor,
+  labelWidth = SCHEDULE_LABEL_COL_WIDTH,
   children,
 }: {
   label: string;
   labelColor?: "text-high";
+  labelWidth?: number;
   children: ReactNode;
 }) {
   return (
@@ -26,7 +28,7 @@ export default function ScheduleRow({
       py="2"
       style={{ minHeight: SCHEDULE_ROW_MIN_HEIGHT }}
     >
-      <Box style={{ width: SCHEDULE_LABEL_COL_WIDTH }}>
+      <Box flexShrink="0" style={{ width: labelWidth }}>
         <Text as="label" color={labelColor} weight="medium" mb="0">
           {label}
         </Text>
