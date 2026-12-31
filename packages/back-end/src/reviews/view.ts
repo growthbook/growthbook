@@ -23,7 +23,7 @@ import {
   refKey,
   reviewerEntity,
 } from "back-end/src/notifications/entities";
-import { teamAskDismissal } from "back-end/src/reviews/answerAsks";
+import { teamAskDismissedAt } from "back-end/src/reviews/answerAsks";
 import { reviewerChecks } from "back-end/src/reviews/requestedReviewers";
 import type { ChangeSet } from "back-end/src/reviews/changeSet";
 import { reviewRefKey, type ReviewTarget } from "back-end/src/reviews/targets";
@@ -261,7 +261,7 @@ export async function buildReviewView(
         askAnswered:
           !!e.ask &&
           (askAnswered(e.ask) ||
-            !!teamAskDismissal(dismissed, target.target, e.ask)),
+            !!teamAskDismissedAt(dismissed, target.target, e.ask)),
       };
     }),
     verdicts: engine.verdicts.map((v) => ({

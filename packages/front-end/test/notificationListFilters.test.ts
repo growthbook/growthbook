@@ -46,9 +46,10 @@ describe("listQuery", () => {
     expect(shown("hero", "updates")).toBe("all");
     expect(shown("entity:config", "inbox")).toBe("all");
     expect(shown("hero", "resolved")).toBe("resolved");
-    expect(list("hero", { view: "resolved" }).params.get("state")).toBe(
-      "resolved",
-    );
+    const resolved = list("hero", { view: "resolved", sort: "active" }).params;
+    expect(resolved.get("state")).toBe("resolved");
+    // They all have one status, so there's nothing to sort by.
+    expect(resolved.get("sort")).toBe("newest");
   });
 
   it("names requests among the types, which the server leaves out otherwise", () => {

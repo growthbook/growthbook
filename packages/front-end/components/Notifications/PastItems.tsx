@@ -11,11 +11,9 @@ import styles from "./NotificationInbox.module.scss";
 const ROWS_SHOWN = 10;
 
 function PastItems({
-  label,
   count,
   children,
 }: {
-  label: string;
   count?: number | string;
   children: ReactNode;
 }) {
@@ -25,7 +23,7 @@ function PastItems({
       <div className={styles.pastTrigger}>
         <CollapseTrigger open={open} onOpenChange={setOpen} caret="start" fill>
           <Text size="sm" weight="medium" color="text-low">
-            {label}
+            Cleared
             {count ? ` (${count})` : null}
           </Text>
         </CollapseTrigger>
@@ -35,9 +33,9 @@ function PastItems({
   );
 }
 
-function PastError({ label, error }: { label: string; error: Error }) {
+function PastError({ error }: { error: Error }) {
   return (
-    <PastItems label={label}>
+    <PastItems>
       <EmptyList>
         <HelperText status="error">{error.message}</HelperText>
       </EmptyList>
@@ -47,26 +45,16 @@ function PastError({ label, error }: { label: string; error: Error }) {
 
 export function DismissedTodos() {
   const { dismissed, error, restore } = useDismissedTodos();
-  if (error) return <PastError label="Dismissed" error={error} />;
-  const groups = [
-    { label: "Dismissed", items: dismissed.filter((i) => !i.acknowledged) },
-    { label: "Acknowledged", items: dismissed.filter((i) => i.acknowledged) },
-  ];
+  if (error) return <PastError error={error} />;
+  if (!dismissed.length) return null;
   return (
-    <>
-      {groups.map(
-        ({ label, items }) =>
-          items.length > 0 && (
-            <PastItems key={label} label={label} count={items.length}>
-              <ul className={styles.list}>
-                {items.map((item) => (
-                  <TodoRow key={item.key} item={item} restore={restore} />
-                ))}
-              </ul>
-            </PastItems>
-          ),
-      )}
-    </>
+    <PastItems count={dismissed.length}>
+      <ul className={styles.list}>
+        {dismissed.map((item) => (
+          <TodoRow key={item.key} item={item} restore={restore} />
+        ))}
+      </ul>
+    </PastItems>
   );
 }
 
@@ -78,11 +66,10 @@ export function ResolvedUpdates() {
   );
   const [shown, setShown] = useState(ROWS_SHOWN);
 
-  if (list.error) return <PastError label="Cleared" error={list.error} />;
+  if (list.error) return <PastError error={list.error} />;
   if (!rows.length && !list.nextCursor) return null;
   return (
     <PastItems
-      label="Cleared"
       count={list.nextCursor && rows.length ? `${rows.length}+` : rows.length}
     >
       <ul className={styles.list}>

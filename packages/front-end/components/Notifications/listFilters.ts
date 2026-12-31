@@ -22,6 +22,16 @@ export const NOTIFICATION_SORTS = [
   "cleared",
 ] as const;
 export type NotificationSort = (typeof NOTIFICATION_SORTS)[number];
+
+// Everything under Cleared has the same status.
+export const sortsFor = (view: NotificationView): NotificationSort[] =>
+  NOTIFICATION_SORTS.filter(
+    (s) => view !== "resolved" || s === "newest" || s === "oldest",
+  );
+export const shownSort = (
+  view: NotificationView,
+  sort: NotificationSort,
+): NotificationSort => sortsFor(view).find((s) => s === sort) ?? "newest";
 export type ListState = {
   search: string;
   view: NotificationView;
@@ -90,7 +100,7 @@ export function listQuery(
   );
   const params = new URLSearchParams({
     state: view === "resolved" ? "resolved" : "all",
-    sort,
+    sort: shownSort(view, sort),
     types: types.join(","),
     repeats: "show",
   });

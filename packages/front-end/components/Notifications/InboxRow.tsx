@@ -56,7 +56,7 @@ function InboxRow({
   href,
   opens,
   onOpen,
-  past = null,
+  past = false,
   action,
 }: {
   icon: ReactNode;
@@ -69,7 +69,7 @@ function InboxRow({
   href: string | null;
   opens: string;
   onOpen?: () => void;
-  past?: "Cleared" | "Dismissed" | "Acknowledged" | null;
+  past?: boolean;
   action: RowAction | null;
 }) {
   const { run, busy, error } = useBusyAttempt();
@@ -122,7 +122,7 @@ function InboxRow({
         </Tooltip>
       </div>
       <span className={styles.action}>
-        {past && <span className={styles.pastWord}>{past}</span>}
+        {past && <span className={styles.pastWord}>Cleared</span>}
         {action && (
           <RowActionButton action={action} run={run} busy={busy} size="2" />
         )}
@@ -138,9 +138,6 @@ function useSentTo() {
       ? `Sent to ${teams?.find((t) => t.id === recipient.teamId)?.name ?? "your team"}`
       : null;
 }
-
-const setAsideWord = (item: WorkItem) =>
-  item.acknowledged ? "Acknowledged" : "Dismissed";
 
 const restoreAction = (
   item: WorkItem,
@@ -173,7 +170,7 @@ export function TodoRow({
       date={item.dismissedAt ?? item.since}
       href={item.path}
       opens={item.source === "reviews.requested" ? "Review" : "View draft"}
-      past={restore ? setAsideWord(item) : null}
+      past={!!restore}
       action={
         restore
           ? restoreAction(item, restore)
@@ -228,7 +225,7 @@ export function UpdateRow({
       onOpen={() => {
         markRead(n).catch(() => undefined);
       }}
-      past={resolved ? (dismissed ? setAsideWord(dismissed) : "Cleared") : null}
+      past={resolved}
       action={
         dismisses && dismiss
           ? {

@@ -220,7 +220,6 @@ const featureRevisionSchema = new mongoose.Schema({
         dateRequested: Date,
         dateRemoved: Date,
         dateAnswered: Date,
-        answeredByComment: Boolean,
       },
     ],
     default: undefined,

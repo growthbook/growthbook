@@ -35,7 +35,9 @@ import {
   NOTIFICATION_SORTS,
   type NotificationSort,
   type NotificationView,
+  shownSort,
   shownView,
+  sortsFor,
 } from "./listFilters";
 import { NOTIFICATION_GROUPS } from "./notificationGroups";
 import NotificationInbox from "./NotificationInbox";
@@ -54,13 +56,12 @@ const VIEWS: { value: NotificationView; label: string }[] = [
   { value: "resolved", label: "Cleared" },
   { value: "all", label: "All" },
 ];
-const sortLabel = (sort: NotificationSort, view: NotificationView) =>
-  ({
-    newest: "Newest first",
-    oldest: "Oldest first",
-    active: view === "resolved" ? "Dismissed first" : "Active first",
-    cleared: "Cleared first",
-  })[sort];
+const SORT_LABELS: Record<NotificationSort, string> = {
+  newest: "Newest first",
+  oldest: "Oldest first",
+  active: "Active first",
+  cleared: "Cleared first",
+};
 
 const SORT_COLUMNS: {
   label: string;
@@ -140,18 +141,13 @@ function ByDate({
   const phone = useMediaQuery(PHONE_QUERY);
   const list = useNotificationList({ query: filters.query, repeats: true });
   const { todos, dismiss } = useTodos();
-  const { dismissed, error: dismissedError, restore } = useDismissedTodos();
+  const { dismissed, restore } = useDismissedTodos();
+  const sorts = sortsFor(view);
 
   if (list.error) return <Callout status="error">{list.error.message}</Callout>;
   if (!list.loaded) return <LoadingSpinner />;
   return (
     <>
-      {dismissedError && (
-        <Callout status="error" mb="3">
-          Couldn&apos;t load dismissed to-dos, so some may show as Cleared:{" "}
-          {dismissedError.message}
-        </Callout>
-      )}
       <Frame mb="0" px="0" py="0" flushOnPhone className={styles.tracksPast}>
         {list.rows.length === 0 ? (
           <EmptyList>
@@ -176,6 +172,9 @@ function ByDate({
               <div className={styles.head}>
                 <span>Notification</span>
                 {SORT_COLUMNS.map(({ label, down, up }) => {
+                  if (!sorts.includes(down)) {
+                    return <span key={label}>{label}</span>;
+                  }
                   const active = sort === down || sort === up;
                   return (
                     <SortButton
@@ -188,7 +187,7 @@ function ByDate({
                       {label}
                       {active && (
                         <VisuallyHidden>
-                          , {sortLabel(sort, view).toLowerCase()}
+                          , {SORT_LABELS[sort].toLowerCase()}
                         </VisuallyHidden>
                       )}
                     </SortButton>
@@ -333,11 +332,11 @@ export default function NotificationList() {
                 !isInboxView(view) && (
                   <ChoiceMenu
                     label="Sort by"
-                    options={NOTIFICATION_SORTS.map((value) => ({
+                    options={sortsFor(view).map((value) => ({
                       value,
-                      label: sortLabel(value, view),
+                      label: SORT_LABELS[value],
                     }))}
-                    value={state.sort}
+                    value={shownSort(view, state.sort)}
                     setValue={(sort) => update({ sort })}
                   />
                 )
@@ -366,7 +365,7 @@ export default function NotificationList() {
           <ByDate
             filters={filters}
             view={view}
-            sort={state.sort}
+            sort={shownSort(view, state.sort)}
             setSort={(sort) => update({ sort })}
             clearSearch={() => update({ search: "" })}
           />

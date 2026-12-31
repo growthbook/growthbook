@@ -24,10 +24,6 @@ const BaseClass = MakeModelClass({
 
 const MAX_DISMISSED_WORK = 200;
 
-export type DismissedWork = NonNullable<
-  NotificationBadgeState["dismissedWork"]
->[number];
-
 export class NotificationBadgeStateModel extends BaseClass {
   protected canRead(doc: NotificationBadgeState): boolean {
     return this.context.models.notifications.isMine(doc.recipient);
@@ -108,22 +104,19 @@ export class NotificationBadgeStateModel extends BaseClass {
     }
   }
 
-  public async getMyDismissedWork(): Promise<Map<string, DismissedWork>> {
+  public async getMyDismissedWork(): Promise<Map<string, Date>> {
     const me = { type: "user" as const, userId: this.context.userId };
     const state = (await this.getFor([me])).get(recipientKey(me));
-    return new Map(state?.dismissedWork?.map((d) => [d.key, d]));
+    return new Map(state?.dismissedWork?.map((d) => [d.key, d.at]));
   }
 
-  public async dismissMyWork(
-    key: string,
-    { byComment = false }: { byComment?: boolean } = {},
-  ) {
+  public async dismissMyWork(key: string) {
     const now = new Date();
     const update: Document = {
       $inc: { version: 1 },
       $push: {
         dismissedWork: {
-          $each: [{ key, at: now, byComment }],
+          $each: [{ key, at: now }],
           $slice: -MAX_DISMISSED_WORK,
         },
       },

@@ -6,7 +6,7 @@ import type {
 import { recipientKey } from "shared/validators";
 import { matchesWords } from "shared/util";
 import type { Context } from "back-end/src/models/BaseModel";
-import { listDismissedWork, listWork } from "back-end/src/work/registry";
+import { listWork } from "back-end/src/work/registry";
 import type { WorkItem } from "back-end/src/work/types";
 import {
   collapseRepeats,
@@ -56,8 +56,8 @@ type NotificationSort = (typeof notificationSorts)[number];
 type ListCursor = { section: number; after: NotificationCursor | null };
 
 const STATUS_SECTIONS: Partial<Record<NotificationSort, RowStanding[]>> = {
-  active: ["active", "dismissed", "acknowledged", "cleared"],
-  cleared: ["cleared", "acknowledged", "dismissed", "active"],
+  active: ["active", "cleared"],
+  cleared: ["cleared", "active"],
 };
 
 export type NotificationListQuery = {
@@ -87,7 +87,7 @@ function writeCursor({ section, after }: ListCursor): string {
   return `${section}.${after ? `${after.dateCreated.getTime()}_${after.id}` : ""}`;
 }
 
-async function sectionsOf(
+function sectionsOf(
   context: Context,
   sort: NotificationSort,
   state: ResolvedState | null,
@@ -95,11 +95,7 @@ async function sectionsOf(
 ) {
   const standings = STATUS_SECTIONS[sort];
   if (!standings) return [null];
-  const filters = standingFilters(
-    context.userId,
-    owed,
-    await listDismissedWork(context),
-  );
+  const filters = standingFilters(context.userId, owed);
   return standings
     .filter((s) => state !== "resolved" || s !== "active")
     .map((s) => filters[s]);
@@ -202,7 +198,7 @@ export async function listNotifications(
     state === "resolved" || STATUS_SECTIONS[query.sort]
       ? await listWork(context)
       : [];
-  const sections = await sectionsOf(context, query.sort, state, owed);
+  const sections = sectionsOf(context, query.sort, state, owed);
 
   const found: Awaited<ReturnType<typeof renderRows>> = [];
   let cursor: ListCursor | null = query.cursor ?? { section: 0, after: null };

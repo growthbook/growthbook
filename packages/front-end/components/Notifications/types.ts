@@ -56,7 +56,6 @@ export type WorkItem = {
   recipient: NotificationRecipient;
   since: string;
   dismissedAt: string | null;
-  acknowledged: boolean;
   severity: WorkSeverity;
   sentence: NonNullable<NotificationRow["sentence"]>;
   icon: string;

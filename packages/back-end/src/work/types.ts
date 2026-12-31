@@ -25,8 +25,6 @@ export type WorkItem = {
   recipient: NotificationRecipient;
   since: Date;
   dismissedAt: Date | null;
-  // Set aside by commenting on it rather than by dismissing it.
-  acknowledged: boolean;
   severity: WorkSeverity;
   sentence: SentenceParts;
   icon: string;

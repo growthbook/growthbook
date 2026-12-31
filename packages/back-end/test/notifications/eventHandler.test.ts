@@ -1858,11 +1858,10 @@ test("a review asked of me or my team is a to-do until I dismiss it", async () =
     dismissed.map((w) => [
       (w.subject as { version: number }).version,
       w.recipient.type,
-      w.acknowledged,
     ]),
   ).toEqual([
-    [3, "team", true],
-    [2, "user", false],
+    [3, "team"],
+    [2, "user"],
   ]);
   expect(await listDismissedWork(asTeammate())).toEqual([]);
   for (const { source, subject, recipient } of dismissed) {
