@@ -24,6 +24,7 @@ import PowerPopulationSetup from "./PowerPopulationSetup";
 import PowerResult from "./PowerResult";
 import PowerRunning from "./PowerRunning";
 import useSaveEditsThen from "./useSaveEditsThen";
+import { getPowerActionBlocks, usePowerAccess } from "./usePowerAnalysisEntry";
 
 type View = "result" | "setup" | "inputs" | "queries";
 
@@ -52,9 +53,11 @@ export default function PowerAnalysisFlow({
   const [actionError, setActionError] = useState<string | null>(null);
   const edits = useExperimentEdits();
   const saveEditsThen = useSaveEditsThen();
-  const editBlockedReason = access?.editBlockedReason ?? null;
-  const editable = !editBlockedReason;
-  const queriesBlockedReason = access?.queriesBlockedReason ?? null;
+  const effectiveAccess = usePowerAccess(experiment, access);
+  const { queriesBlockedReason } = effectiveAccess;
+  const { changeBlockedReason, runBlockedReason } =
+    getPowerActionBlocks(effectiveAccess);
+  const editable = !changeBlockedReason;
 
   const unsavedCount = edits?.staged.length ?? 0;
   const rerun = () => saveEditsThen(refresh);
@@ -189,7 +192,7 @@ export default function PowerAnalysisFlow({
                 Change population
               </Button>
               <Button
-                disabled={!!queriesBlockedReason}
+                disabled={!!runBlockedReason}
                 setError={setActionError}
                 onClick={async () => {
                   await rerun();
@@ -205,8 +208,8 @@ export default function PowerAnalysisFlow({
           <Callout status="error">
             {calc.error || "The queries for this calculation failed."}
           </Callout>
-          {editable && queriesBlockedReason ? (
-            <Callout status="info">{queriesBlockedReason}</Callout>
+          {runBlockedReason ? (
+            <Callout status="info">{runBlockedReason}</Callout>
           ) : null}
           {actionError ? <Callout status="error">{actionError}</Callout> : null}
         </Flex>
@@ -237,7 +240,7 @@ export default function PowerAnalysisFlow({
         experiment={experiment}
         calc={calc}
         syncStatus={syncStatus}
-        editBlockedReason={editBlockedReason}
+        editBlockedReason={changeBlockedReason}
         update={update}
         refresh={rerun}
         refreshLabel={rerunLabel}

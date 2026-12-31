@@ -18,7 +18,7 @@ import OutOfSyncPopover from "./OutOfSyncPopover";
 import { FocusableTooltip } from "./PopulationBadges";
 import PowerAnalysisDrawer from "./PowerAnalysisDrawer";
 import { MAX_POWER_DAYS } from "./powerFlowUtils";
-import { PowerEntry } from "./usePowerAnalysisEntry";
+import { getPowerActionBlocks, PowerEntry } from "./usePowerAnalysisEntry";
 
 export default function PowerEntryRow({ entry }: { entry: PowerEntry }) {
   const {
@@ -46,7 +46,12 @@ export default function PowerEntryRow({ entry }: { entry: PowerEntry }) {
   const [confirmingRemove, setConfirmingRemove] = useState(false);
   const [clearMDEs, setClearMDEs] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const editable = !editBlockedReason;
+  const { canRemove, changeBlockedReason, runBlockedReason } =
+    getPowerActionBlocks({
+      editBlockedReason,
+      calculateBlockedReason,
+      queriesBlockedReason,
+    });
   const rerunLabel = unsavedCount
     ? "Save changes and re-run analysis"
     : "Re-run analysis";
@@ -172,11 +177,7 @@ export default function PowerEntryRow({ entry }: { entry: PowerEntry }) {
               rows={outOfSync}
               days={days}
               onView={() => setOpen(true)}
-              onRerun={
-                editable && !queriesBlockedReason
-                  ? () => run(refresh)
-                  : undefined
-              }
+              onRerun={runBlockedReason ? undefined : () => run(refresh)}
               rerunLabel={rerunLabel}
               onReset={
                 resetToExperiment ? () => run(resetToExperiment) : undefined
@@ -190,14 +191,10 @@ export default function PowerEntryRow({ entry }: { entry: PowerEntry }) {
             <DropdownMenuItem onClick={() => setOpen(true)}>
               View analysis
             </DropdownMenuItem>
-            {editable ? (
+            {canRemove ? (
               <>
                 <DropdownMenuItem
-                  disabled={
-                    running ||
-                    !!calculateBlockedReason ||
-                    !!queriesBlockedReason
-                  }
+                  disabled={running || !!runBlockedReason}
                   onClick={() => run(refresh)}
                 >
                   {rerunLabel}
@@ -216,6 +213,11 @@ export default function PowerEntryRow({ entry }: { entry: PowerEntry }) {
           </DropdownMenu>
           {actionError ? (
             <HelperText status="error">{actionError}</HelperText>
+          ) : null}
+          {canRemove && changeBlockedReason ? (
+            <Text size="sm" color="text-mid">
+              {changeBlockedReason}
+            </Text>
           ) : null}
         </Flex>
       </Flex>
