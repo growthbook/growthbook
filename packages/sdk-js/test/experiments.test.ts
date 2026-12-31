@@ -352,6 +352,31 @@ describe("experiments", () => {
     growthbook.destroy();
   });
 
+  it("treats experiment keys named like Object.prototype members as normal keys", () => {
+    const growthbook = new GrowthBook({
+      attributes: { id: "1" },
+      groups: { beta: true },
+    });
+
+    for (const key of ["constructor", "toString", "hasOwnProperty"]) {
+      const res = growthbook.run({ key, variations: ["a", "b"] });
+      expect(res.hashUsed).toEqual(true);
+      expect([0, 1]).toContain(res.variationId);
+      expect(res.value).toEqual(["a", "b"][res.variationId]);
+    }
+
+    // A group name that only exists on Object.prototype is not a group
+    expect(
+      growthbook.run({
+        key: "my-test",
+        variations: [0, 1],
+        groups: ["constructor"],
+      }).inExperiment,
+    ).toEqual(false);
+
+    growthbook.destroy();
+  });
+
   it("sets attributes", () => {
     const attributes = {
       id: "1",

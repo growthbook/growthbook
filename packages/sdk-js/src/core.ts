@@ -249,8 +249,13 @@ export function evalFeature<V = unknown>(
     return getFeatureResult(ctx, id, forcedValues.get(id), "override");
   }
 
-  // Unknown feature id
-  if (!ctx.global.features || !ctx.global.features[id]) {
+  // Unknown feature id. Own keys only, so an id like `constructor` isn't
+  // resolved to the inherited property
+  if (
+    !ctx.global.features ||
+    !hasOwn(ctx.global.features, id) ||
+    !ctx.global.features[id]
+  ) {
     process.env.NODE_ENV !== "production" &&
       ctx.global.log("Unknown feature", { id });
     return getFeatureResult(ctx, id, null, "unknownFeature");
@@ -522,7 +527,7 @@ export function runExperiment<T>(
 
   // 4. If a variation is forced in the context, return the forced variation
   const forcedVariations = getForcedVariations(ctx);
-  if (key in forcedVariations) {
+  if (hasOwn(forcedVariations, key)) {
     const variation = forcedVariations[key];
     process.env.NODE_ENV !== "production" &&
       ctx.global.log("Force via dev tools", {
@@ -1168,7 +1173,7 @@ function urlIsValid(urlRegex: RegExp, ctx: EvalContext): boolean {
 function hasGroupOverlap(expGroups: string[], ctx: EvalContext): boolean {
   const groups = ctx.global.groups || {};
   for (let i = 0; i < expGroups.length; i++) {
-    if (groups[expGroups[i]]) return true;
+    if (hasOwn(groups, expGroups[i]) && groups[expGroups[i]]) return true;
   }
   return false;
 }
