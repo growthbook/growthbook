@@ -312,15 +312,23 @@ describe("a holdout's value", () => {
     resolvables = undefined;
   });
 
-  it("isn't shown as keeping what the default sets, since it's served alone", () => {
+  const value = (over: object) =>
+    JSON.stringify({ $extends: ["@config:base"], ...over });
+  it.each([
+    ["a setting it drops", { extra: 7 }, {}, { extra: 2222 }],
+    [
+      "a nested setting it adds",
+      {},
+      { extra: { a: 7 } },
+      { extra: { b: 2222 } },
+    ],
+  ])("never shows the default's part of %s", (_, before, after, byDefault) => {
     resolvables = { constants: [] };
-    const value = (over: object) =>
-      JSON.stringify({ $extends: ["@config:base"], ...over });
     const { container } = render(
       <Theme>
         <HoldoutCard
-          before={{ id: "h", value: value({ extra: 7 }) }}
-          after={{ id: "h", value: value({}) }}
+          before={{ id: "h", value: value(before) }}
+          after={{ id: "h", value: value(after) }}
           ctx={
             {
               view: { comments: [], permissions: {}, versions: {} },
@@ -328,7 +336,7 @@ describe("a holdout's value", () => {
                 id: "f",
                 valueType: "json",
                 baseConfig: "base",
-                defaultValue: value({ extra: 2222 }),
+                defaultValue: value(byDefault),
               },
             } as unknown as Parameters<typeof HoldoutCard>[0]["ctx"]
           }

@@ -1792,20 +1792,19 @@ const KEYS_SHOWN = 8;
 
 function ConfigFieldValue({
   configKey,
-  feature,
+  onto,
+  project,
   field,
   value,
 }: {
   configKey: string;
-  feature: FeatureInterface;
+  onto: string;
+  project: string;
   field: string;
   value: unknown;
 }) {
-  const { resolve } = useConfigResolver(configKey, feature.project || "");
-  const base = useMemo(
-    () => resolve?.(feature.defaultValue)[field],
-    [resolve, feature.defaultValue, field],
-  );
+  const { resolve } = useConfigResolver(configKey, project);
+  const base = useMemo(() => resolve?.(onto)[field], [resolve, onto, field]);
   return <FieldOnBase base={base} value={value} />;
 }
 
@@ -2139,7 +2138,8 @@ function ServeItemRows({
                   ) : configKey ? (
                     <ConfigFieldValue
                       configKey={configKey}
-                      feature={feature}
+                      onto={ontoDefault ? feature.defaultValue : "{}"}
+                      project={feature.project || ""}
                       field={k.label}
                       value={k.after}
                     />

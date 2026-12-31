@@ -7,7 +7,7 @@ import {
   PiCopy,
   PiChatCircleTextFill,
 } from "react-icons/pi";
-import { Box, Flex, Grid } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import { datetime, getValidDate } from "shared/dates";
 import { DRAFT_REVISION_STATUSES } from "shared/util";
 import { FeatureInterface } from "shared/types/feature";
@@ -249,36 +249,15 @@ export function CopyDiffButton({
       color={quiet ? "gray" : undefined}
       size={quiet ? "sm" : "md"}
       aria-label={copySuccess ? "Copied" : "Copy diff"}
+      icon={copySuccess ? <PiCheckBold /> : <PiCopy />}
+      // Fits the longer of its two labels, so it keeps its width.
+      style={{ minWidth: quiet ? 58 : 110 }}
       // Returning its promise would flash the button's loading state.
       onClick={() => {
         if (!copySuccess) performCopy(diffText(diff));
       }}
     >
-      {/* Both states share one cell, so the button keeps the wider one's width. */}
-      <Grid align="center">
-        {[
-          {
-            icon: <PiCopy />,
-            label: quiet ? "Copy" : "Copy diff",
-            copied: false,
-          },
-          { icon: <PiCheckBold />, label: "Copied", copied: true },
-        ].map(({ icon, label, copied }) => (
-          <Flex
-            key={label}
-            align="center"
-            gap={quiet ? "1" : "2"}
-            style={{
-              gridArea: "1 / 1",
-              justifySelf: "center",
-              visibility: copied === copySuccess ? "visible" : "hidden",
-            }}
-          >
-            {icon}
-            {label}
-          </Flex>
-        ))}
-      </Grid>
+      {copySuccess ? "Copied" : quiet ? "Copy" : "Copy diff"}
     </Button>
   );
 }
