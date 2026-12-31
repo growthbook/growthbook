@@ -1,6 +1,7 @@
 import { addMinutes, differenceInHours, differenceInMinutes } from "date-fns";
 import {
   expandMetricGroups,
+  getEndConditionMetAt,
   getLatestPhaseVariations,
 } from "shared/experiments";
 import { MetricGroupInterface } from "shared/types/metric-groups";
@@ -713,7 +714,7 @@ export function getExperimentResultStatus({
   const scheduledEndPassed =
     experimentData.status === "running" &&
     ((!!scheduledStopAt && getValidDate(scheduledStopAt) <= new Date()) ||
-      !!experimentData.statusUpdateSchedule?.endConditionMetAt);
+      !!getEndConditionMetAt(experimentData));
 
   // A future scheduled end date sets the remaining run time directly, instead
   // of the estimated time to reach the targeted statistical power. Round up so

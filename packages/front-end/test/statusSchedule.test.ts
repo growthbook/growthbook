@@ -467,7 +467,7 @@ describe("a data-driven end", () => {
         statusUpdateSchedule: {
           endCondition: sampleSize,
           minRuntime: { value: 14, unit: "days" },
-          maxRuntime: { value: 28, unit: "days" },
+          stopAfter: { value: 28, unit: "days" },
         },
       }),
     ).toEqual({
@@ -522,12 +522,24 @@ describe("a data-driven end", () => {
           statusUpdateSchedule: {
             endCondition: { type: "sample-size", units: 123600 },
             minRuntime: { value: 14, unit: "days" as const },
-            maxRuntime: { value: 28, unit: "days" as const },
+            stopAfter: { value: 28, unit: "days" as const },
           },
         },
         now,
       )?.limits,
     ).toBe("Runs until at least Dec 4 and no later than Dec 18.");
+  });
+
+  it("does not count a target reached before the running phase started", () => {
+    expect(
+      dataDrivenEnd({
+        ...runningSince,
+        statusUpdateSchedule: {
+          endCondition: sampleSize,
+          endConditionMetAt: "2026-11-01T09:00:00",
+        },
+      })?.reached ?? null,
+    ).toBeNull();
   });
 
   it("judges the measurement against the target the schedule has now", () => {

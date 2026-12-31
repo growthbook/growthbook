@@ -6,6 +6,7 @@ import {
   getVariationIdsInSnapshotOrder,
   carryEndConditionMetAt,
   keepStagedEndConditionStop,
+  sameEndCondition,
   stampEndConditionArmer,
   withScheduledBy,
 } from "shared/experiments";
@@ -29,7 +30,7 @@ import {
   getHealthSettings,
   resolveScheduledShipDecision,
 } from "shared/enterprise";
-import { getSnapshotAnalysis, pluralize } from "shared/util";
+import { getSnapshotAnalysis } from "shared/util";
 import { orgHasPremiumFeature } from "back-end/src/enterprise";
 import { Context } from "back-end/src/models/BaseModel";
 import { getLatestSuccessfulSnapshot } from "back-end/src/models/ExperimentSnapshotModel";
@@ -369,7 +370,6 @@ export type ScheduleUpdateInput = {
   stopAt?: string | Date | null;
   stopAfter?: ScheduleStopAfter | null;
   minRuntime?: ScheduleStopAfter | null;
-  maxRuntime?: ScheduleStopAfter | null;
   endCondition?: ScheduledEndCondition | null;
   scheduledStopPlan?: ScheduledStopPlan | null;
 };
@@ -398,21 +398,8 @@ export async function assertPoweredEndPrerequisites(
 type StoredSchedule = NonNullable<ExperimentInterface["statusUpdateSchedule"]>;
 type StoredScheduledEnd = Pick<
   StoredSchedule,
-  | "stopAt"
-  | "stopAfter"
-  | "endCondition"
-  | "endConditionMetAt"
-  | "minRuntime"
-  | "maxRuntime"
+  "stopAt" | "stopAfter" | "endCondition" | "endConditionMetAt" | "minRuntime"
 >;
-
-const sameOffset = (
-  a: ScheduleStopAfter | null | undefined,
-  b: ScheduleStopAfter | null | undefined,
-) => !!a && !!b && a.value === b.value && a.unit === b.unit;
-
-const describeOffset = (o: ScheduleStopAfter) =>
-  pluralize(o.value, o.unit === "days" ? "day" : "hour");
 
 // A relative end resolves to a date once the experiment is running and stays relative for a draft.
 export function buildScheduledEnd({
@@ -425,7 +412,7 @@ export function buildScheduledEnd({
 }: {
   incoming: Pick<
     ScheduleUpdateInput,
-    "stopAt" | "stopAfter" | "minRuntime" | "maxRuntime" | "endCondition"
+    "stopAt" | "stopAfter" | "minRuntime" | "endCondition"
   >;
   stored?: StoredScheduledEnd | null;
   running: boolean;
@@ -437,74 +424,51 @@ export function buildScheduledEnd({
   stagedStop: { type: "stop"; date: Date } | null;
 } {
   const base = phaseStart ? getValidDate(phaseStart) : now;
-  const { stopAt, stopAfter, minRuntime, maxRuntime } = incoming;
+  const { stopAt, stopAfter, minRuntime } = incoming;
+  const incomingCondition = incoming.endCondition ?? null;
 
-  if (!incoming.endCondition) {
-    if (minRuntime || maxRuntime) {
-      throw new BadRequestError(
-        "minRuntime and maxRuntime require an endCondition.",
-      );
-    }
-    const resolved = resolveScheduledStop({
-      stopAt,
-      stopAfter,
-      base,
-      active: running,
-      now,
-    });
-    return {
-      end: {
-        ...(resolved.stopAt ? { stopAt: resolved.stopAt } : {}),
-        ...(resolved.stopAfter ? { stopAfter: resolved.stopAfter } : {}),
-      },
-      stagedStop: resolved.stagedStop,
-    };
-  }
-
-  if (stopAt || stopAfter) {
-    throw new BadRequestError(
-      "With an endCondition, cap the experiment with maxRuntime instead of stopAt or stopAfter.",
-    );
-  }
-  if (
-    minRuntime &&
-    maxRuntime &&
-    resolveScheduleStopAfter(base, minRuntime) >
-      resolveScheduleStopAfter(base, maxRuntime)
-  ) {
-    throw new BadRequestError("minRuntime must not be longer than maxRuntime.");
+  if (minRuntime && !incomingCondition) {
+    throw new BadRequestError("minRuntime requires an endCondition.");
   }
 
   const resolved = resolveScheduledStop({
-    stopAfter: maxRuntime,
+    stopAt,
+    stopAfter,
     base,
     active: running,
     now,
   });
-  if (
-    maxRuntime &&
-    resolved.stopAt &&
-    resolved.stopAt <= now &&
-    !sameOffset(maxRuntime, stored?.maxRuntime)
-  ) {
+  const cap =
+    resolved.stopAt ??
+    (resolved.stopAfter
+      ? resolveScheduleStopAfter(base, resolved.stopAfter)
+      : null);
+  if (minRuntime && cap && resolveScheduleStopAfter(base, minRuntime) > cap) {
     throw new BadRequestError(
-      `This experiment has already run longer than a maxRuntime of ${describeOffset(maxRuntime)}. Choose a longer maximum, or stop the experiment manually.`,
+      "minRuntime must not end after the experiment's end date.",
     );
   }
 
-  const endCondition = stampEndConditionArmer(incoming.endCondition, armer);
+  // The armer is whoever set this end condition, not whoever last saved the schedule.
+  const endCondition =
+    stored?.endCondition &&
+    sameEndCondition(stored.endCondition, incomingCondition)
+      ? stored.endCondition
+      : stampEndConditionArmer(incomingCondition, armer);
   const minRuntimePassed =
     !minRuntime || resolveScheduleStopAfter(base, minRuntime) <= now;
-  const endConditionMetAt = minRuntimePassed
-    ? carryEndConditionMetAt(stored, endCondition)
-    : null;
+  const endConditionMetAt =
+    minRuntimePassed && endCondition
+      ? carryEndConditionMetAt(stored, endCondition, phaseStart)
+      : null;
+
   return {
     end: {
       ...(resolved.stopAt ? { stopAt: resolved.stopAt } : {}),
+      ...(resolved.stopAfter ? { stopAfter: resolved.stopAfter } : {}),
       ...(endCondition ? { endCondition } : {}),
       ...(endConditionMetAt ? { endConditionMetAt } : {}),
       ...(minRuntime ? { minRuntime } : {}),
-      ...(maxRuntime ? { maxRuntime } : {}),
     },
     stagedStop: endConditionMetAt ? null : resolved.stagedStop,
   };

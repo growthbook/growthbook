@@ -6,7 +6,8 @@ import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
 type Schedule = NonNullable<
   ExperimentInterfaceStringDates["statusUpdateSchedule"]
 >;
-type Offset = { value: number; unit: "days" | "hours" };
+type Unit = "days" | "hours";
+export type RunTime = { value: number | null; unit: Unit };
 
 export type EndMode =
   | "manual"
@@ -17,10 +18,10 @@ export type EndMode =
 
 export type ScheduleEnd = {
   mode: EndMode;
-  after: { value: number | null; unit: "days" | "hours" };
+  after: RunTime;
   sampleSize: number | null;
-  minDays: number | null;
-  maxDays: number | null;
+  minRuntime: RunTime;
+  maxRuntime: RunTime;
 };
 
 // The "After a number of days" preset and the date picker open on the same end.
@@ -33,58 +34,67 @@ export type PowerEstimate = {
   users: number | null;
 };
 
+const NO_RUN_TIME: RunTime = { value: null, unit: "days" };
+const days = (value: number): RunTime => ({ value, unit: "days" });
+
 export const isDataDrivenEnd = (mode: EndMode) =>
   mode === "sample-size" || mode === "powered";
 
-const offsetDays = (offset: Offset) =>
-  offset.unit === "days" ? offset.value : Math.ceil(offset.value / 24);
+const HOUR_MS = 60 * 60 * 1000;
+
+// The cap a running experiment stores as a date, shown as time from the start of its phase.
+function runTimeUntil(start: Date, end: Date): RunTime {
+  const hours = Math.round((end.getTime() - start.getTime()) / HOUR_MS);
+  return hours % 24 === 0 ? days(hours / 24) : { value: hours, unit: "hours" };
+}
+
+type Offset = { value: number; unit: Unit };
+
+const toHours = ({ value, unit }: Offset) =>
+  unit === "days" ? value * 24 : value;
+
+const sameRunTime = (a: RunTime, b: RunTime) =>
+  a.value === b.value && a.unit === b.unit;
 
 export function getStoredScheduleEnd(
   schedule: Schedule | null | undefined,
+  runStart: Date | null,
 ): ScheduleEnd {
   const condition = schedule?.endCondition;
   const stopAfter = schedule?.stopAfter;
   if (!condition) {
     return {
       mode: schedule?.stopAt ? "on-date" : stopAfter ? "after" : "manual",
-      after: {
-        value: stopAfter ? stopAfter.value : DEFAULT_END_AFTER_DAYS,
-        unit: stopAfter ? stopAfter.unit : "days",
-      },
+      after: stopAfter ?? days(DEFAULT_END_AFTER_DAYS),
       sampleSize: null,
-      minDays: SUGGESTED_MIN_RUN_DAYS,
-      maxDays: SUGGESTED_MAX_RUN_DAYS,
+      minRuntime: days(SUGGESTED_MIN_RUN_DAYS),
+      maxRuntime: days(SUGGESTED_MAX_RUN_DAYS),
     };
   }
   return {
     mode: condition.type,
-    after: { value: DEFAULT_END_AFTER_DAYS, unit: "days" },
+    after: days(DEFAULT_END_AFTER_DAYS),
     sampleSize: condition.type === "sample-size" ? condition.units : null,
-    minDays: schedule?.minRuntime ? offsetDays(schedule.minRuntime) : null,
-    maxDays: schedule?.maxRuntime ? offsetDays(schedule.maxRuntime) : null,
+    minRuntime: schedule?.minRuntime ?? NO_RUN_TIME,
+    maxRuntime:
+      stopAfter ??
+      (schedule?.stopAt && runStart
+        ? runTimeUntil(runStart, new Date(schedule.stopAt))
+        : NO_RUN_TIME),
   };
 }
-
-// A run time the user did not change keeps its stored unit, which the API may have set in hours.
-const toRuntime = (days: number | null, stored: Offset | null | undefined) =>
-  days === null
-    ? undefined
-    : stored && offsetDays(stored) === days
-      ? stored
-      : { value: days, unit: "days" as const };
 
 export function buildScheduleEnd({
   end,
   stopAt,
   stored,
+  runStart,
 }: {
   end: ScheduleEnd;
   stopAt: string;
   stored: Schedule | null | undefined;
-}): Pick<
-  Schedule,
-  "stopAt" | "stopAfter" | "endCondition" | "minRuntime" | "maxRuntime"
-> {
+  runStart: Date | null;
+}): Pick<Schedule, "stopAt" | "stopAfter" | "endCondition" | "minRuntime"> {
   if (end.mode === "manual") return {};
   if (end.mode === "on-date") return stopAt ? { stopAt } : {};
   if (end.mode === "after") {
@@ -94,15 +104,28 @@ export function buildScheduleEnd({
   }
   if (end.mode === "sample-size" && end.sampleSize === null) return {};
 
-  const minRuntime = toRuntime(end.minDays, stored?.minRuntime);
-  const maxRuntime = toRuntime(end.maxDays, stored?.maxRuntime);
+  const { minRuntime, maxRuntime } = end;
+  // An unchanged cap is sent as stored, so a date resolved at start doesn't move.
+  const opened = getStoredScheduleEnd(stored, runStart).maxRuntime;
+  const cap =
+    stored?.endCondition && sameRunTime(maxRuntime, opened)
+      ? stored.stopAt
+        ? { stopAt: stored.stopAt }
+        : stored.stopAfter
+          ? { stopAfter: stored.stopAfter }
+          : {}
+      : maxRuntime.value !== null
+        ? { stopAfter: { value: maxRuntime.value, unit: maxRuntime.unit } }
+        : {};
   return {
     endCondition:
       end.mode === "sample-size" && end.sampleSize !== null
         ? { type: "sample-size", units: end.sampleSize }
         : { type: "powered" },
-    ...(minRuntime ? { minRuntime } : {}),
-    ...(maxRuntime ? { maxRuntime } : {}),
+    ...(minRuntime.value !== null
+      ? { minRuntime: { value: minRuntime.value, unit: minRuntime.unit } }
+      : {}),
+    ...cap,
   };
 }
 
@@ -110,10 +133,12 @@ export function getScheduleEndError({
   end,
   runStart,
   now,
+  stored,
 }: {
   end: ScheduleEnd;
   runStart: Date | null;
   now: Date;
+  stored: Schedule | null | undefined;
 }): string | null {
   if (end.mode === "after") {
     if (end.after.value === null) {
@@ -134,18 +159,24 @@ export function getScheduleEndError({
   if (end.mode === "sample-size" && end.sampleSize === null) {
     return "Enter a sample size";
   }
+  const { minRuntime: min, maxRuntime: max } = end;
   if (
-    end.minDays !== null &&
-    end.maxDays !== null &&
-    end.minDays > end.maxDays
+    min.value !== null &&
+    max.value !== null &&
+    toHours({ ...min, value: min.value }) >
+      toHours({ ...max, value: max.value })
   ) {
     return "Min run time can't be longer than max run time";
   }
+  const maxChanged = !sameRunTime(
+    max,
+    getStoredScheduleEnd(stored, runStart).maxRuntime,
+  );
   if (
     runStart &&
-    end.maxDays !== null &&
-    resolveScheduleStopAfter(runStart, { value: end.maxDays, unit: "days" }) <=
-      now
+    maxChanged &&
+    max.value !== null &&
+    resolveScheduleStopAfter(runStart, { ...max, value: max.value }) <= now
   ) {
     return "This max run time has already passed — choose a longer one, or stop the experiment manually";
   }
@@ -166,14 +197,18 @@ export function getScheduleEndNotes({
   unitsPerDay?: number | null;
 }): { end?: string; max?: string } {
   const notes: { end?: string; max?: string } = {};
+  const maxDays =
+    end.maxRuntime.value === null
+      ? null
+      : toHours({ ...end.maxRuntime, value: end.maxRuntime.value }) / 24;
   if (
     end.mode === "sample-size" &&
     end.sampleSize !== null &&
-    end.maxDays !== null &&
+    maxDays !== null &&
     unitsPerDay !== null &&
-    end.sampleSize > unitsPerDay * end.maxDays
+    end.sampleSize > unitsPerDay * maxDays
   ) {
-    notes.max = `Not expected to reach ${end.sampleSize.toLocaleString()} units by day ${end.maxDays}.`;
+    notes.max = `Not expected to reach ${end.sampleSize.toLocaleString()} units by ${end.maxRuntime.unit === "hours" ? "hour" : "day"} ${end.maxRuntime.value}.`;
   }
   if (!estimate) return notes;
 
@@ -197,11 +232,7 @@ export function getScheduleEndNotes({
   ) {
     notes.end = `Below the ${estimate.users.toLocaleString()} units the power analysis estimates.`;
   }
-  if (
-    end.mode === "powered" &&
-    end.maxDays !== null &&
-    end.maxDays < estimate.days
-  ) {
+  if (end.mode === "powered" && maxDays !== null && maxDays < estimate.days) {
     notes.max = beforeFullPower;
   }
   return notes;

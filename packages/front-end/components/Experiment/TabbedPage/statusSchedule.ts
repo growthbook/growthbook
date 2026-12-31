@@ -11,6 +11,7 @@ import {
   resolveScheduleStopAfter,
 } from "shared/dates";
 import { getScheduledEndStatus } from "shared/enterprise";
+import { getEndConditionMetAt } from "shared/experiments";
 import { format } from "date-fns-tz";
 
 export const scheduledTime = (value: string | Date) =>
@@ -190,8 +191,8 @@ export const allDates = (
   if (end && schedule?.endCondition) {
     const latest = schedule.stopAt
       ? scheduledTime(schedule.stopAt)
-      : schedule.maxRuntime
-        ? `${stopAfterSpan(schedule.maxRuntime)} after start`
+      : schedule.stopAfter
+        ? `${stopAfterSpan(schedule.stopAfter)} after start`
         : null;
     if (latest) dates.push({ label: "No later than", value: latest });
   }
@@ -304,11 +305,15 @@ export const dataDrivenEnd = (
   if (!schedule || !condition || !label) return null;
   if (experiment.status === "stopped") return null;
 
-  const { minRuntime, maxRuntime } = schedule;
+  const { minRuntime, stopAfter } = schedule;
   const phaseStart = experiment.phases.at(-1)?.dateStarted;
   if (experiment.status !== "running" || !phaseStart) {
     const min = minRuntime ? `at least ${stopAfterSpan(minRuntime)}` : null;
-    const max = maxRuntime ? `no more than ${stopAfterSpan(maxRuntime)}` : null;
+    const max = schedule.stopAt
+      ? `no later than ${shortDay(new Date(schedule.stopAt))}`
+      : stopAfter
+        ? `no more than ${stopAfterSpan(stopAfter)}`
+        : null;
     const limits = [min, max].filter(Boolean).join(" and ");
     return {
       label,
@@ -320,10 +325,11 @@ export const dataDrivenEnd = (
   const minEnd = minRuntime
     ? resolveScheduleStopAfter(getValidDate(phaseStart), minRuntime)
     : null;
-  const maxEnd = maxRuntime
-    ? resolveScheduleStopAfter(getValidDate(phaseStart), maxRuntime)
-    : schedule.stopAt
-      ? new Date(schedule.stopAt)
+  // The stored stop is the one the scheduler fires on; a staged edit's relative end has none yet.
+  const maxEnd = schedule.stopAt
+    ? new Date(schedule.stopAt)
+    : stopAfter
+      ? resolveScheduleStopAfter(getValidDate(phaseStart), stopAfter)
       : null;
   const limits = [
     minEnd ? `until at least ${shortDay(minEnd)}` : null,
@@ -333,11 +339,9 @@ export const dataDrivenEnd = (
     .join(" and ");
   const end = { label, limits: limits ? `Runs ${limits}.` : null };
 
-  if (schedule.endConditionMetAt) {
-    return {
-      ...end,
-      reached: `Reached ${shortDay(schedule.endConditionMetAt)}`,
-    };
+  const metAt = getEndConditionMetAt(experiment);
+  if (metAt) {
+    return { ...end, reached: `Reached ${shortDay(metAt)}` };
   }
   const status = getScheduledEndStatus(experiment, now);
   const heldByMinRuntime = !!status && status.met && !status.minRuntimeMet;

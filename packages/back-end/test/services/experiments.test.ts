@@ -1837,14 +1837,43 @@ describe("normalizeStatusUpdateScheduleChanges", () => {
     expect(changes.nextScheduledStatusUpdate ?? null).toBeNull();
   });
 
+  it("keeps who armed an unchanged end condition when someone else saves the schedule", () => {
+    const endCondition = { type: "sample-size" as const, units: 5000 };
+    const stored = {
+      endCondition: { ...endCondition, scheduledBy: "u_armer" },
+      scheduledStopPlan: { mode: "stop" as const },
+    };
+    const staged = { type: "start" as const, date: new Date("2099-01-01") };
+    const changes: Partial<ExperimentInterface> = {
+      statusUpdateSchedule: {
+        endCondition,
+        scheduledStopPlan: { mode: "stop" },
+      },
+    };
+
+    normalizeStatusUpdateScheduleChanges(
+      makeExperiment({
+        status: "draft",
+        statusUpdateSchedule: stored,
+        nextScheduledStatusUpdate: staged,
+      }),
+      changes,
+      { userId: "u_other" },
+    );
+
+    expect("statusUpdateSchedule" in changes).toBe(false);
+    expect("nextScheduledStatusUpdate" in changes).toBe(false);
+  });
+
   describe("a met end condition", () => {
-    const metAt = new Date("2026-01-05T00:00:00Z");
     const phaseStart = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const maxRuntime = { value: 8, unit: "days" as const };
-    const maxDate = resolveScheduleStopAfter(phaseStart, maxRuntime);
+    const metAt = new Date(phaseStart.getTime() + 60 * 60 * 1000);
+    const maxDate = resolveScheduleStopAfter(phaseStart, {
+      value: 8,
+      unit: "days",
+    });
     const stored = {
       stopAt: maxDate,
-      maxRuntime,
       endCondition: { type: "sample-size" as const, units: 5000 },
       endConditionMetAt: metAt,
       scheduledStopPlan: { mode: "notify" as const },
@@ -1860,7 +1889,7 @@ describe("normalizeStatusUpdateScheduleChanges", () => {
     it("stays met, and does not re-stage the stop date, when the target is unchanged", () => {
       const changes: Partial<ExperimentInterface> = {
         statusUpdateSchedule: {
-          maxRuntime,
+          stopAt: maxDate,
           endCondition: { type: "sample-size", units: 5000 },
           endConditionMetAt: new Date("2020-01-01T00:00:00Z"),
           scheduledStopPlan: { mode: "stop" },
@@ -1873,11 +1902,39 @@ describe("normalizeStatusUpdateScheduleChanges", () => {
       expect(changes.nextScheduledStatusUpdate ?? null).toBeNull();
     });
 
+    it("does not count a condition met in an earlier phase", () => {
+      const changes: Partial<ExperimentInterface> = {
+        statusUpdateSchedule: {
+          stopAt: maxDate,
+          endCondition: { type: "sample-size", units: 5000 },
+          scheduledStopPlan: { mode: "stop" },
+        },
+      };
+
+      normalizeStatusUpdateScheduleChanges(
+        running({
+          statusUpdateSchedule: {
+            ...stored,
+            endConditionMetAt: new Date(phaseStart.getTime() - 60_000),
+          },
+        }),
+        changes,
+      );
+
+      expect(
+        changes.statusUpdateSchedule?.endConditionMetAt ?? null,
+      ).toBeNull();
+      expect(changes.nextScheduledStatusUpdate).toMatchObject({
+        type: "stop",
+        date: maxDate,
+      });
+    });
+
     it("keeps the stop the met condition staged while the job has not fired it", () => {
       const staged = { type: "stop" as const, date: metAt, scheduledBy: "u_1" };
       const changes: Partial<ExperimentInterface> = {
         statusUpdateSchedule: {
-          maxRuntime,
+          stopAt: maxDate,
           endCondition: { type: "sample-size", units: 5000 },
           scheduledStopPlan: { mode: "stop" },
         },
@@ -1896,7 +1953,7 @@ describe("normalizeStatusUpdateScheduleChanges", () => {
       const changes: Partial<ExperimentInterface> = {
         statusUpdateSchedule: {
           minRuntime: { value: 3, unit: "days" },
-          maxRuntime,
+          stopAt: maxDate,
           endCondition: { type: "sample-size", units: 5000 },
           scheduledStopPlan: { mode: "stop" },
         },
@@ -1919,7 +1976,7 @@ describe("normalizeStatusUpdateScheduleChanges", () => {
     it("starts fresh when the target changes, staging the stop date again", () => {
       const changes: Partial<ExperimentInterface> = {
         statusUpdateSchedule: {
-          maxRuntime,
+          stopAt: maxDate,
           endCondition: { type: "sample-size", units: 20000 },
           scheduledStopPlan: { mode: "notify" },
         },
@@ -1937,10 +1994,11 @@ describe("normalizeStatusUpdateScheduleChanges", () => {
       });
     });
 
-    it("keeps a draft's maximum relative until the experiment starts", () => {
+    it("keeps a draft's relative end until the experiment starts", () => {
+      const stopAfter = { value: 8, unit: "days" as const };
       const changes: Partial<ExperimentInterface> = {
         statusUpdateSchedule: {
-          maxRuntime,
+          stopAfter,
           endCondition: { type: "sample-size", units: 5000 },
           scheduledStopPlan: { mode: "notify" },
         },
@@ -1952,7 +2010,7 @@ describe("normalizeStatusUpdateScheduleChanges", () => {
       );
 
       expect(changes.statusUpdateSchedule).toEqual({
-        maxRuntime,
+        stopAfter,
         endCondition: { type: "sample-size", units: 5000 },
         scheduledStopPlan: { mode: "notify" },
       });
@@ -2155,28 +2213,25 @@ describe("validateScheduleUpdate", () => {
     ).not.toThrow();
   });
 
-  it("requires an end condition for a minimum or maximum runtime", () => {
+  it("requires an end condition for a minimum runtime", () => {
     expect(() =>
       run({ incoming: { minRuntime: { value: 7, unit: "days" } } }),
-    ).toThrow("minRuntime and maxRuntime require an endCondition.");
-    expect(() =>
-      run({ incoming: { maxRuntime: { value: 7, unit: "days" } } }),
-    ).toThrow("minRuntime and maxRuntime require an endCondition.");
+    ).toThrow("minRuntime requires an endCondition.");
   });
 
-  it("rejects a minimum runtime longer than the maximum, on a draft too", () => {
+  it("rejects a minimum runtime that ends after the end date, on a draft too", () => {
     expect(() =>
       run({
         incoming: {
           minRuntime: { value: 7, unit: "days" },
-          maxRuntime: { value: 72, unit: "hours" },
+          stopAfter: { value: 72, unit: "hours" },
           endCondition: { type: "sample-size", units: 1000 },
         },
       }),
-    ).toThrow("minRuntime must not be longer than maxRuntime.");
+    ).toThrow("minRuntime must not end after the experiment's end date.");
   });
 
-  it("caps an end condition with a maximum runtime, not a stop date", () => {
+  it("caps an end condition with a stop date or a relative end", () => {
     expect(() =>
       run({
         incoming: {
@@ -2184,22 +2239,22 @@ describe("validateScheduleUpdate", () => {
           endCondition: { type: "sample-size", units: 1000 },
         },
       }),
-    ).toThrow("cap the experiment with maxRuntime");
+    ).not.toThrow();
     expect(() =>
       run({
         incoming: {
           minRuntime: { value: 7, unit: "days" },
-          maxRuntime: { value: 28, unit: "days" },
+          stopAfter: { value: 28, unit: "days" },
           endCondition: { type: "sample-size", units: 1000 },
         },
       }),
     ).not.toThrow();
   });
 
-  it("accepts an unchanged maximum on its last day, and rejects a new one that has passed", () => {
-    const phaseStart = new Date(Date.now() - 28.2 * 24 * 60 * 60 * 1000);
+  it("accepts a running experiment's schedule sent back unchanged", () => {
+    const phaseStart = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+    const stopAt = new Date(Date.now() + 26 * 24 * 60 * 60 * 1000);
     const endCondition = { type: "sample-size" as const, units: 1000 };
-    const maxRuntime = { value: 28, unit: "days" as const };
     expect(() =>
       validateScheduleUpdate({
         context,
@@ -2207,19 +2262,12 @@ describe("validateScheduleUpdate", () => {
         status: "running",
         archived: false,
         phaseStart,
-        existingSchedule: { endCondition, maxRuntime },
+        existingSchedule: { endCondition, stopAt },
         variations: [],
         goalMetrics: [],
-        incoming: { endCondition, maxRuntime },
+        incoming: { endCondition, stopAt: stopAt.toISOString() },
       }),
     ).not.toThrow();
-    expect(() =>
-      run({
-        status: "running",
-        phaseStart,
-        incoming: { endCondition, maxRuntime: { value: 20, unit: "days" } },
-      }),
-    ).toThrow("has already run longer than a maxRuntime of 20 days");
   });
 });
 

@@ -2731,6 +2731,18 @@ describe("getExperimentResultStatus schedule-driven states", () => {
       expect(result?.status).toBe("scheduled-end-review");
     });
 
+    it("does not count an end condition met before the running phase started", () => {
+      const result = statusFor(
+        {
+          analysisSummary: measured(1000, 1000),
+          stopAt: hoursFromNow(240),
+          dateStarted: daysAgo(1),
+        },
+        daysAgo(5),
+      );
+      expect(result?.status).toBe("before-min-duration");
+    });
+
     it("falls through to the scheduled date when the estimate is unknown", () => {
       const result = statusFor({
         analysisSummary: measured(10, null),

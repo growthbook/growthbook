@@ -12,14 +12,14 @@ it.each([
   ["running", "draft"],
   ["draft", "running"],
 ] as const)(
-  "resets both reminders on %s → %s without requiring a scheduler pass",
+  "resets the reminders about the run on %s → %s without requiring a scheduler pass",
   (before, after) => {
     expect(
       getExperimentReminderResets(
         { ...experiment, status: before },
         { ...experiment, status: after },
       ),
-    ).toEqual(["ending-soon", "stale"]);
+    ).toEqual(["ending-soon", "stale", "schedule-target-unlikely"]);
   },
 );
 it.each([new Date("2026-10-01"), new Date("2026-09-12"), undefined])(

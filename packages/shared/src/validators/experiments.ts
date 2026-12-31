@@ -569,7 +569,6 @@ const statusUpdateSchedule = <D extends z.ZodTypeAny>(date: D) =>
       stopAt: date.optional(),
       stopAfter: scheduleStopAfterValidator.optional().nullable(),
       minRuntime: scheduleStopAfterValidator.optional().nullable(),
-      maxRuntime: scheduleStopAfterValidator.optional().nullable(),
       endCondition: scheduledEndConditionValidator.optional().nullable(),
       endConditionMetAt: date.optional().nullable(),
       // The end-of-experiment automation is nested here so a stop plan can
@@ -1080,12 +1079,6 @@ const apiScheduleMinRuntime = apiScheduleRuntime.describe(
     "`endCondition` never ends the experiment before it has passed. Only " +
     "valid with an `endCondition`.",
 );
-const apiScheduleMaxRuntime = apiScheduleRuntime.describe(
-  "Maximum runtime, measured from the start of the running phase. The " +
-    "experiment ends then even if the `endCondition` has not been met. Only " +
-    "valid with an `endCondition`; the server sets `stopAt` from it once the " +
-    "experiment is running.",
-);
 
 const apiScheduledEndCondition = z
   .discriminatedUnion("type", [
@@ -1108,8 +1101,8 @@ const apiScheduledEndCondition = z
       "metric is expected to detect its target minimum detectable effect; it " +
       "needs a power analysis on the experiment. When it is met (and any " +
       "`minRuntime` has passed) the `scheduledStopPlan` is applied once, as it " +
-      "is at a scheduled end date. Cap it with `maxRuntime`, not `stopAt` or " +
-      "`stopAfter`.",
+      "is at a scheduled end date. A `stopAt` or `stopAfter` alongside it is " +
+      "the latest the experiment runs if the condition is never met.",
   );
 
 const apiStatusUpdateScheduleFields = {
@@ -1127,13 +1120,12 @@ const apiStatusUpdateScheduleFields = {
     .meta({ format: "date-time" })
     .optional()
     .describe(
-      "ISO datetime when the experiment should stop. Resolved from `stopAfter` " +
-        "at start when a relative end was set, or from `maxRuntime` when there " +
-        "is an `endCondition`.",
+      "ISO datetime when the experiment should stop, or the latest it runs " +
+        "when there is an `endCondition`. Resolved from `stopAfter` at start " +
+        "when a relative end was set.",
     ),
   stopAfter: apiScheduleStopAfter.optional(),
   minRuntime: apiScheduleMinRuntime.optional(),
-  maxRuntime: apiScheduleMaxRuntime.optional(),
   endCondition: apiScheduledEndCondition.optional(),
   scheduledStopPlan: apiScheduledStopPlanValidator
     .optional()
@@ -1163,8 +1155,9 @@ const apiStatusUpdateSchedule = z
       .meta({ format: "date-time" })
       .optional()
       .describe(
-        "When the `endCondition` was met and the scheduled end was reached. " +
-          "Set by the server; cleared when the `endCondition` is changed.",
+        "When the `endCondition` was met in the running phase and the " +
+          "scheduled end was reached. Set by the server; cleared when the " +
+          "`endCondition` is changed or a new phase starts.",
       ),
     endConditionProgress: z
       .object({
@@ -3089,7 +3082,6 @@ const putExperimentScheduleBody = z
           "experiment's actual start (or now, if already running).",
       ),
     minRuntime: apiScheduleMinRuntime.optional(),
-    maxRuntime: apiScheduleMaxRuntime.optional(),
     endCondition: apiScheduledEndCondition.optional(),
     scheduledStopPlan: apiScheduledStopPlanValidator
       .optional()
@@ -3097,6 +3089,15 @@ const putExperimentScheduleBody = z
         "End-of-experiment automation. Required whenever a `stopAt`, " +
           "`stopAfter` or `endCondition` is set (any mode, including `notify`).",
       ),
+    // Accepted so a schedule read from the API can be sent back as it is.
+    endConditionMetAt: z
+      .unknown()
+      .optional()
+      .describe("Ignored: set by the server."),
+    endConditionProgress: z
+      .unknown()
+      .optional()
+      .describe("Ignored: set by the server."),
   })
   .strict()
   .refine((b) => !(b.stopAt && b.stopAfter), {
