@@ -1,5 +1,4 @@
 import type { Response } from "express";
-import { filterEnvironmentsByFeature, namespacesToMap } from "shared/util";
 import { REMOTE_GROUP_IDS_ATTRIBUTE } from "shared/constants";
 import {
   ArchetypeAttributeValues,
@@ -9,10 +8,7 @@ import { FeatureTestResult } from "shared/types/feature";
 import { orgHasPremiumFeature } from "back-end/src/enterprise";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { ApiErrorResponse, PrivateApiErrorResponse } from "back-end/types/api";
-import {
-  getEnvironments,
-  getContextFromReq,
-} from "back-end/src/services/organizations";
+import { getContextFromReq } from "back-end/src/services/organizations";
 import {
   createArchetype,
   deleteArchetypeById,
@@ -27,11 +23,9 @@ import {
 } from "back-end/src/services/audit";
 import {
   evaluateFeature,
-  getSavedGroupMapForFeatureRevision,
-} from "back-end/src/services/features";
-import { getResolvableValues } from "back-end/src/services/resolvableValues";
+  getFeatureSimulationData,
+} from "back-end/src/services/featureSimulation";
 import { getFeature } from "back-end/src/models/FeatureModel";
-import { getAllPayloadExperiments } from "back-end/src/models/ExperimentModel";
 import { getRevision } from "back-end/src/models/FeatureRevisionModel";
 import { NotFoundError } from "back-end/src/util/errors";
 
@@ -70,8 +64,6 @@ export const getArchetypeAndEval = async (
     null,
     { id: string; version: string },
     {
-      scrubPrerequisites?: string;
-      skipRulesWithPrerequisites?: string;
       project?: string;
       remoteGroupIds?: string;
     }
@@ -81,27 +73,13 @@ export const getArchetypeAndEval = async (
   const context = getContextFromReq(req);
   const { org, userId } = context;
   const { id, version } = req.params;
-  const {
-    scrubPrerequisites: scrubPrerequisitesStr,
-    skipRulesWithPrerequisites: skipRulesWithPrerequisitesStr,
-    project,
-    remoteGroupIds: remoteGroupIdsStr,
-  } = req.query;
+  const { project, remoteGroupIds: remoteGroupIdsStr } = req.query;
   // The remote groups the archetypes are in, which can't be looked up here
   const remoteGroupIds =
     typeof remoteGroupIdsStr === "string"
       ? remoteGroupIdsStr.split(",").filter(Boolean)
       : null;
   const feature = await getFeature(context, id);
-
-  const scrubPrerequisites =
-    scrubPrerequisitesStr === undefined
-      ? undefined
-      : ["1", "true"].includes(scrubPrerequisitesStr ?? "");
-  const skipRulesWithPrerequisites =
-    skipRulesWithPrerequisitesStr === undefined
-      ? undefined
-      : ["1", "true"].includes(skipRulesWithPrerequisitesStr ?? "");
 
   if (!orgHasPremiumFeature(org, "archetypes")) {
     return res.status(403).json({
@@ -131,18 +109,11 @@ export const getArchetypeAndEval = async (
   const featureResults: { [key: string]: FeatureTestResult[] } = {};
 
   if (archetype.length) {
-    const experimentMap = await getAllPayloadExperiments(context);
-    const groupMap = await getSavedGroupMapForFeatureRevision(
+    const simulation = await getFeatureSimulationData(
       context,
       feature,
       revision,
-      experimentMap,
     );
-    const allEnvironments = getEnvironments(org);
-    const environments = filterEnvironmentsByFeature(allEnvironments, feature);
-    const safeRolloutMap =
-      await context.models.safeRollout.getAllPayloadSafeRollouts();
-    const constants = await getResolvableValues(context);
 
     archetype.forEach((arch) => {
       try {
@@ -154,21 +125,14 @@ export const getArchetypeAndEval = async (
         }
         const archEnvironments =
           arch.environments && arch.environments.length
-            ? environments.filter((e) => arch.environments?.includes(e.id))
-            : environments;
+            ? simulation.environments.filter((e) =>
+                arch.environments?.includes(e.id),
+              )
+            : simulation.environments;
         const result = evaluateFeature({
-          feature,
+          ...simulation,
           attributes,
           environments: archEnvironments,
-          experimentMap,
-          groupMap,
-          revision,
-          scrubPrerequisites,
-          skipRulesWithPrerequisites,
-          safeRolloutMap,
-          namespaces: namespacesToMap(org.settings?.namespaces),
-          organization: org,
-          constants,
         });
 
         if (!result) return;

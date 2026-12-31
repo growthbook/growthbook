@@ -31,6 +31,7 @@ import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import Button from "@/ui/Button";
 import ScrollArea from "@/ui/ScrollArea";
+import HelperText from "@/ui/HelperText";
 import Text from "@/ui/Text";
 import CornerActions, {
   ActionsOverlay,
@@ -464,6 +465,44 @@ export function ArchetypeValueDisplay({
           </Text>
         </Box>
       )}
+      {!!result.prerequisites?.length && (
+        <Box>
+          <Text as="div" size="sm" color="text-mid">
+            Prerequisites
+          </Text>
+          {result.prerequisites.map((prerequisite) => (
+            <Flex key={prerequisite.id} align="start" gapX="2" wrap="wrap">
+              <Text mono size="sm" overflowWrap="anywhere">
+                {prerequisite.id}
+              </Text>
+              {"hidden" in prerequisite ? (
+                <HelperText status="neutral" size="sm">
+                  Value hidden. This Feature Flag doesn&apos;t exist, or you
+                  don&apos;t have access to everything it uses
+                </HelperText>
+              ) : (
+                <ValueDisplay
+                  value={
+                    typeof prerequisite.value === "string"
+                      ? prerequisite.value
+                      : JSON.stringify(prerequisite.value)
+                  }
+                  type={
+                    typeof prerequisite.value === "boolean"
+                      ? "boolean"
+                      : typeof prerequisite.value === "string"
+                        ? "string"
+                        : "json"
+                  }
+                  size="sm"
+                  fullStyle={LISTED_VALUE_STYLE}
+                  showCopyButton={false}
+                />
+              )}
+            </Flex>
+          ))}
+        </Box>
+      )}
       {debugLog.length > 0 && (
         <Flex direction="column" gap="1">
           {debugLog.map((log, i) => {
@@ -488,7 +527,9 @@ export function ArchetypeValueDisplay({
               ? result.result.value
               : JSON.stringify(result.result?.value ?? null)
           }
-          type={feature.valueType}
+          type={
+            (result.result?.value ?? null) === null ? "json" : feature.valueType
+          }
           full={true}
           showCopyButton={false}
         />

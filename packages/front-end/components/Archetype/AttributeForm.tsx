@@ -43,10 +43,11 @@ export default function AttributeForm({
   collapsible,
 }: Props) {
   const phone = useMediaQuery(SMALL_PHONE_QUERY);
-  const [formValues, setFormValues] = useState({});
-  const [jsonAttributes, setJsonAttributes] = useState<string>(
-    JSON.stringify(formValues),
+  // Null until mounted, so the first onChange fires even with no values
+  const [formValues, setFormValues] = useState<ArchetypeAttributeValues | null>(
+    null,
   );
+  const [jsonAttributes, setJsonAttributes] = useState("{}");
   const [jsonErrors, setJsonErrors] = useState<string | null>();
   const [activeTab, setActiveTab] = useState<"simple" | "adv">("simple");
 
@@ -114,9 +115,17 @@ export default function AttributeForm({
             return true;
           }
         })
-        .reduce((obj, [key, value]) => {
-          return { ...obj, [key]: value };
-        }, {});
+        .reduce(
+          (obj, [key, value]) => {
+            return { ...obj, [key]: value };
+          },
+          // Not shown in the form, but saving must keep them
+          Object.fromEntries(
+            Object.entries(attributeValues).filter(
+              ([key]) => !attributesMap.has(key),
+            ),
+          ),
+        );
       const newValues = filteredValues ?? {};
       if (!isEqual(newValues, formValues)) {
         setFormValues(newValues);
@@ -125,7 +134,7 @@ export default function AttributeForm({
         onChange(filteredValues);
       }
     },
-    [attributeFormValues, attributesMap, formValues, onChange],
+    [attributeFormValues, attributeValues, attributesMap, formValues, onChange],
   );
 
   useEffect(() => {

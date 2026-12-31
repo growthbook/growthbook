@@ -47,7 +47,6 @@ import {
   liveRevisionFromFeature,
   mergeResultHasChanges,
   mergeRevision,
-  namespacesToMap,
   normalizeTargetingInUpdates,
   computeFeatureHealth,
   FeatureHealthStateEntry,
@@ -161,13 +160,9 @@ import {
   addIdsToFlatRules,
   inheritStoredRolloutSeeds,
   assertFeatureDeletable,
-  evaluateAllFeatures,
-  evaluateFeature,
   FeatureDefinitionSDKPayload,
   getFeatureDefinitions,
   getMergeResultPublishEnvs,
-  getSavedGroupMap,
-  getSavedGroupMapForFeatureRevision,
   getLiveAndBaseRevisionsForFeature,
   getFeatureReviewFootprint,
   getFeatureReviewApproverProjects,
@@ -192,7 +187,6 @@ import {
   assertRevertLandingGuards,
   assertRevertValuesReadable,
 } from "back-end/src/services/revertGuards";
-import { getResolvableValues } from "back-end/src/services/resolvableValues";
 import {
   assertConfigBackedFeatureValuesValid,
   configCheckedRuleValues,
@@ -259,6 +253,7 @@ import {
   buildFeatureLookups,
   getEnabledEnvironments,
   getArchiveFootprint,
+  PREREQUISITE_MAX_DEPTH,
 } from "back-end/src/util/features";
 import { ReqContext } from "back-end/types/request";
 import {
@@ -284,7 +279,6 @@ import {
   removePendingFeatureDraftFromExperiment,
   removeLinkedFeatureFromExperiment,
   unlinkFeatureFromAllExperiments,
-  getAllPayloadExperiments,
   getExperimentById,
   getExperimentsByIds,
   getExperimentsByTrackingKeys,
@@ -351,6 +345,11 @@ import {
   stagedFeatureOf,
   validateRampPlanPatches,
 } from "back-end/src/api/features/validations";
+import {
+  evaluateAllFeatures,
+  evaluateFeature,
+  getFeatureSimulationData,
+} from "back-end/src/services/featureSimulation";
 import { assertValidPrerequisiteParents } from "back-end/src/services/prerequisiteParents";
 import {
   insertNewFeature,
@@ -5710,26 +5709,23 @@ export async function postFeatureEvaluate(
   req: AuthRequest<
     {
       attributes: Record<string, boolean | string | number | object>;
-      scrubPrerequisites?: boolean;
-      skipRulesWithPrerequisites?: boolean;
       evalDate?: string;
     },
     { id: string; version: string }
   >,
   res: Response<
-    { status: 200; results: FeatureTestResult[] },
+    {
+      status: 200;
+      results: FeatureTestResult[];
+      remoteGroups: { id: string; name: string }[];
+    },
     EventUserForResponseLocals
   >,
 ) {
   const { id, version } = req.params;
   const context = getContextFromReq(req);
   const { org } = context;
-  const {
-    attributes,
-    scrubPrerequisites,
-    skipRulesWithPrerequisites,
-    evalDate,
-  } = req.body;
+  const { attributes, evalDate } = req.body;
 
   const feature = await getFeature(context, id);
   if (!feature) {
@@ -5748,37 +5744,17 @@ export async function postFeatureEvaluate(
   }
   const date = evalDate ? new Date(evalDate) : new Date();
 
-  const experimentMap = await getAllPayloadExperiments(context);
-  const groupMap = await getSavedGroupMapForFeatureRevision(
-    context,
-    feature,
-    revision,
-    experimentMap,
-  );
-  const allEnvironments = getEnvironments(org);
-  const environments = filterEnvironmentsByFeature(allEnvironments, feature);
-  const safeRolloutMap =
-    await context.models.safeRollout.getAllPayloadSafeRollouts();
-  const constants = await getResolvableValues(context);
+  const simulation = await getFeatureSimulationData(context, feature, revision);
   const results = evaluateFeature({
-    feature,
-    revision,
+    ...simulation,
     attributes,
-    groupMap,
-    experimentMap,
-    environments,
-    scrubPrerequisites,
-    skipRulesWithPrerequisites,
     date,
-    safeRolloutMap,
-    namespaces: namespacesToMap(org.settings?.namespaces),
-    organization: org,
-    constants,
   });
 
   res.status(200).json({
     status: 200,
     results: results,
+    remoteGroups: simulation.remoteGroups,
   });
 }
 
@@ -5817,17 +5793,13 @@ export async function postFeaturesEvaluate(
   const allEnvironments = getEnvironments(context.org);
   const environments =
     environment !== ""
-      ? [allEnvironments.find((obj) => obj.id === environment)]
-      : getEnvironments(context.org);
-  const safeRolloutMap =
-    await context.models.safeRollout.getAllPayloadSafeRollouts();
+      ? allEnvironments.filter((obj) => obj.id === environment)
+      : allEnvironments;
   const featureResults = await evaluateAllFeatures({
     features,
     context,
     attributeValues: attributes,
-    groupMap: await getSavedGroupMap(context),
     environments: environments,
-    safeRolloutMap,
   });
   res.status(200).json({
     status: 200,
@@ -7016,8 +6988,6 @@ async function evaluateBatchPrerequisiteStates({
     results,
   });
 }
-
-const PREREQUISITE_MAX_DEPTH = 100;
 
 type PrerequisiteState = "deterministic" | "conditional" | "cyclic";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

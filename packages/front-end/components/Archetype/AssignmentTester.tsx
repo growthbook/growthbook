@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
+import isEqual from "lodash/isEqual";
 import { FeatureInterface, FeatureTestResult } from "shared/types/feature";
-import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { filterEnvironmentsByFeature, stemRuleId } from "shared/util";
-import { ArchetypeInterface } from "shared/types/archetype";
-import { SavedGroupMetadata } from "shared/types/saved-group";
-import { savedGroupIdsInTargeting } from "shared/sdk-versioning";
+import {
+  ArchetypeAttributeValues,
+  ArchetypeInterface,
+} from "shared/types/archetype";
 import { REMOTE_GROUP_IDS_ATTRIBUTE } from "shared/constants";
 import { Box, Flex } from "@radix-ui/themes";
 import Heading from "@/ui/Heading";
@@ -23,14 +24,15 @@ import ArchetypeAttributesModal from "@/components/Archetype/ArchetypeAttributes
 import ArchetypeResults from "@/components/Archetype/ArchetypeResults";
 import AttributeForm from "@/components/Archetype/AttributeForm";
 import RemoteSavedGroupsField from "@/components/Archetype/RemoteSavedGroupsField";
-import useApi from "@/hooks/useApi";
+import useDebouncedValue from "@/hooks/useDebouncedValue";
 import SectionFrame from "@/components/SectionFrame";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { useUser } from "@/services/UserContext";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
-import { useArchetype } from "@/hooks/useArchetype";
+import { SIMULATION_DEBOUNCE_MS, useArchetype } from "@/hooks/useArchetype";
 import DatePicker from "@/components/DatePicker";
 import Button from "@/ui/Button";
+import Callout from "@/ui/Callout";
 import Table, {
   TableBody,
   TableCell,
@@ -39,31 +41,28 @@ import Table, {
   TableRow,
 } from "@/ui/Table";
 import Collapse, { CollapseTrigger } from "@/ui/Collapse";
-import Switch from "@/ui/Switch";
 
 export interface Props {
   feature: FeatureInterface;
   version: number;
   project?: string;
-  experiments?: ExperimentInterfaceStringDates[];
 }
 
-export default function AssignmentTester({
-  feature,
-  version,
-  project,
-  experiments,
-}: Props) {
+type RemoteGroup = { id: string; name: string };
+
+export default function AssignmentTester({ feature, version, project }: Props) {
   const [open, setOpen] = useState(false);
   const [adHocOpen, setAdHocOpen] = useState(true);
-  const [formValues, setFormValues] = useState({});
+  // Null until the form reports its defaults
+  const [formValues, setFormValues] = useState<ArchetypeAttributeValues | null>(
+    null,
+  );
   const [results, setResults] = useState<null | FeatureTestResult[]>(null);
+  const [error, setError] = useState<string | null>(null);
   const [showDetails, setShowDetails] = useState(false);
   const [showRaw, setShowRaw] = useState(false);
   const [openArchetypeModal, setOpenArchetypeModal] =
     useState<null | Partial<ArchetypeInterface>>(null);
-  const [skipRulesWithPrerequisites, setSkipRulesWithPrerequisites] =
-    useState(false);
   const [evalDate, setEvalDate] = useState<Date | undefined>(new Date());
   const [selectedEnvs, setSelectedEnvs] = useState<string[]>([]);
   const [allEnvs, setAllEnvs] = useState(true);
@@ -76,33 +75,7 @@ export default function AssignmentTester({
 
   // Remote groups' members can't be looked up here, so the simulated users
   // are in the ones picked, and no others
-  // Linked experiments keep their targeting on the current phase
-  const referencedGroupIds = useMemo(
-    () => [
-      ...new Set(
-        [
-          ...(feature.rules ?? []),
-          ...(experiments ?? []).flatMap((e) => e.phases.slice(-1)),
-        ].flatMap(savedGroupIdsInTargeting),
-      ),
-    ],
-    [feature.rules, experiments],
-  );
-  const metadataPath = referencedGroupIds.length
-    ? `/saved-groups/metadata?ids=${encodeURIComponent(
-        referencedGroupIds.join(","),
-      )}`
-    : "";
-  const { data: groupMetadata } = useApi<{
-    savedGroups: SavedGroupMetadata[];
-  }>(metadataPath, { shouldRun: () => !!metadataPath });
-  const remoteGroups = useMemo(
-    () =>
-      (groupMetadata?.savedGroups ?? [])
-        .filter((g) => g.type === "remote")
-        .map((g) => ({ id: g.id, name: g.groupName })),
-    [groupMetadata],
-  );
+  const [remoteGroups, setRemoteGroups] = useState<RemoteGroup[]>([]);
   const [pickedRemoteGroupIds, setPickedRemoteGroupIds] = useState<string[]>(
     [],
   );
@@ -120,18 +93,16 @@ export default function AssignmentTester({
     feature,
     version,
     project,
-    skipRulesWithPrerequisites,
     remoteGroupIds,
   });
 
   const { apiCall } = useAuth();
-
-  const hasPrerequisites = useMemo(() => {
-    if (feature?.prerequisites?.length) return true;
-    if ((feature?.rules ?? []).some((rule) => !!rule?.prerequisites?.length))
-      return true;
-    return false;
-  }, [feature]);
+  const debouncedValues = useDebouncedValue(
+    JSON.stringify(formValues),
+    formValues,
+    SIMULATION_DEBOUNCE_MS,
+  );
+  const attributes = debouncedValues ?? formValues;
 
   const hasScheduled = useMemo(() => {
     return (feature?.rules ?? []).some(
@@ -142,33 +113,41 @@ export default function AssignmentTester({
   const hasArchetypeAccess = hasCommercialFeature("archetypes");
 
   useEffect(() => {
+    if (!attributes) return;
+    let stale = false;
     apiCall<{
       results: FeatureTestResult[];
+      remoteGroups: RemoteGroup[];
     }>(`/feature/${feature.id}/${version}/eval`, {
       method: "POST",
       body: JSON.stringify({
         attributes: remoteGroupIds
-          ? { ...formValues, [REMOTE_GROUP_IDS_ATTRIBUTE]: remoteGroupIds }
-          : formValues,
-        skipRulesWithPrerequisites,
+          ? { ...attributes, [REMOTE_GROUP_IDS_ATTRIBUTE]: remoteGroupIds }
+          : attributes,
         evalDate: evalDate?.toISOString() ?? new Date().toISOString(),
       }),
     })
       .then((data) => {
+        if (stale) return;
+        setError(null);
         setResults(data.results);
+        // A new array would change remoteGroupIds and evaluate again
+        setRemoteGroups((prev) =>
+          isEqual(prev, data.remoteGroups) ? prev : data.remoteGroups,
+        );
       })
-      .catch((e) => console.error(e));
-  }, [
-    formValues,
-    apiCall,
-    feature,
-    version,
-    skipRulesWithPrerequisites,
-    evalDate,
-    remoteGroupIds,
-  ]);
+      .catch((e) => {
+        if (stale) return;
+        setResults(null);
+        setError(e.message);
+      });
+    return () => {
+      stale = true;
+    };
+  }, [attributes, apiCall, feature, version, evalDate, remoteGroupIds]);
 
   const showResults = () => {
+    if (error) return <Callout status="error">{error}</Callout>;
     if (!results) {
       return <div>Add attributes to see results</div>;
     }
@@ -293,11 +272,10 @@ export default function AssignmentTester({
         </Heading>
         <Text as="p">
           Test how your rules will apply to users{" "}
-          <Tooltip body="Enter attributes and see how Growthbook would evaluate this feature for the different environments. Will use draft rules."></Tooltip>
+          <Tooltip body="Enter attributes and see how GrowthBook would evaluate this Feature Flag for the different environments. Will use draft rules. Prerequisites use their live versions."></Tooltip>
         </Text>
       </Box>
       {(featureEnvironments.length > 1 ||
-        hasPrerequisites ||
         hasScheduled ||
         remoteGroups.length > 0) && (
         <SectionFrame title="Evaluation Settings" compact mb="5">
@@ -347,21 +325,6 @@ export default function AssignmentTester({
                 />
               </SetupFieldRow>
             )}
-            {hasPrerequisites && (
-              <SetupFieldRow
-                label="Prerequisites"
-                content="control"
-                labelAlign="center"
-                tooltip="Prerequisite Feature Flags aren't evaluated here. This Feature Flag's own prerequisites are treated as passing, and so are its rules' prerequisites unless you skip those rules"
-              >
-                <Switch
-                  label="Skip rules with prerequisite targeting"
-                  id="skipRulesWithPrerequisites"
-                  value={skipRulesWithPrerequisites}
-                  onChange={(c) => setSkipRulesWithPrerequisites(c)}
-                />
-              </SetupFieldRow>
-            )}
           </Box>
         </SectionFrame>
       )}
@@ -393,7 +356,7 @@ export default function AssignmentTester({
         <Collapse open={adHocOpen}>
           <Box mt="3">
             <AttributeForm
-              attributeValues={formValues}
+              attributeValues={formValues ?? {}}
               onChange={(attrs) => {
                 setFormValues(attrs);
               }}
@@ -404,7 +367,7 @@ export default function AssignmentTester({
                     variant="outline"
                     onClick={() => {
                       setOpenArchetypeModal({
-                        attributes: JSON.stringify(formValues),
+                        attributes: JSON.stringify(formValues ?? {}),
                         environments: allEnvs ? [] : selectedEnvs,
                       });
                     }}

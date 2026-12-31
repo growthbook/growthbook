@@ -9,10 +9,8 @@ import uniqBy from "lodash/uniqBy";
 import uniqWith from "lodash/uniqWith";
 import type { Request } from "express";
 import {
-  Attributes,
   AutoExperiment,
   FeatureRule as FeatureDefinitionRule,
-  GrowthBook,
 } from "@growthbook/growthbook";
 import {
   MergeResultChanges,
@@ -93,7 +91,6 @@ import {
 } from "shared/types/saved-group";
 import { clone } from "lodash";
 import { VisualChangesetInterface } from "shared/types/visual-changeset";
-import { ArchetypeAttributeValues } from "shared/types/archetype";
 import {
   AutoExperimentWithMetadata,
   ContextualBanditDefinitions,
@@ -134,7 +131,6 @@ import {
   FeatureInterface,
   FeaturePrerequisite,
   FeatureRule,
-  FeatureTestResult,
   ForceRule,
   RolloutRule,
 } from "shared/types/feature";
@@ -1033,31 +1029,6 @@ export async function loadSavedGroupsForDefinitions(
   return loadSavedGroupsWithNested(
     getSavedGroupIdsForFeatureDefinitions(sources),
     (ids) => context.models.savedGroups.getByIdsWithValues(ids),
-  );
-}
-
-// Groups for evaluating one feature revision: what its rules and the
-// experiments they reference can read.
-export async function getSavedGroupMapForFeatureRevision(
-  context: ReqContext | ApiReqContext,
-  feature: FeatureInterface,
-  revision: FeatureRevisionInterface,
-  experimentMap: Map<string, ExperimentInterface>,
-): Promise<GroupMap> {
-  const experiments = [...(feature.rules ?? []), ...(revision.rules ?? [])]
-    .map((rule) =>
-      rule?.type === "experiment-ref"
-        ? experimentMap.get(rule.experimentId)
-        : undefined,
-    )
-    .filter((e): e is ExperimentInterface => !!e);
-  return getSavedGroupMap(
-    context,
-    await loadSavedGroupsForDefinitions(context, {
-      features: [feature],
-      revisions: [revision],
-      experiments,
-    }),
   );
 }
 
@@ -2778,281 +2749,6 @@ export async function getFeatureDefinitions(
       interleavings,
     },
   });
-}
-
-export function evaluateFeature({
-  feature,
-  attributes,
-  environments,
-  groupMap,
-  experimentMap,
-  revision,
-  scrubPrerequisites = true,
-  skipRulesWithPrerequisites = true,
-  date = new Date(),
-  safeRolloutMap,
-  namespaces,
-  organization,
-  constants,
-}: {
-  feature: FeatureInterface;
-  attributes: ArchetypeAttributeValues;
-  groupMap: GroupMap;
-  experimentMap: Map<string, ExperimentInterface>;
-  environments: Environment[];
-  revision: FeatureRevisionInterface;
-  scrubPrerequisites?: boolean;
-  skipRulesWithPrerequisites?: boolean;
-  date?: Date;
-  safeRolloutMap: Map<string, SafeRolloutInterface>;
-  namespaces?: Map<
-    string,
-    { hashAttribute?: string; seed?: string; format?: "legacy" | "multiRange" }
-  >;
-  // Drives project-scoping intersect inside `getFeatureDefinition`; omitting
-  // it leaks `allEnvironments: true` rules into project-scoped-out envs.
-  organization?: OrganizationInterface;
-  // When provided, `@const:` references are resolved so preview/test results
-  // match what the SDK payload actually serves (same as generateFeaturesPayload).
-  constants?: ConstantInterface[];
-}) {
-  const results: FeatureTestResult[] = [];
-  const savedGroups = getSavedGroupsValuesFromGroupMap(groupMap);
-
-  // change the NODE ENV so that we can get the debug log information:
-  let switchEnv = false;
-  if (process.env.NODE_ENV === "production") {
-    process.env = {
-      ...process.env,
-      NODE_ENV: "development",
-    };
-    switchEnv = true;
-  }
-  // I could loop through the feature's defined environments, but if environments change in the org,
-  // the values in the feature will be wrong.
-  environments.forEach((env) => {
-    const thisEnvResult: FeatureTestResult = {
-      env: env.id,
-      result: null,
-      enabled: false,
-      defaultValue: revision.defaultValue,
-    };
-    const settings = feature.environmentSettings[env.id] ?? null;
-    if (settings) {
-      thisEnvResult.enabled = settings.enabled;
-      const envConstantMap = constants?.length
-        ? buildConstantValueMap(constants, env.id)
-        : null;
-      const definition = getFeatureDefinition({
-        feature,
-        groupMap,
-        experimentMap,
-        environment: env.id,
-        revision,
-        date,
-        safeRolloutMap,
-        namespaces: namespaces,
-        organization,
-        // Resolves `@const:` references so the preview matches the served
-        // payload. Cycles are left unresolved (rendered as-is), same as payload
-        // generation — no logging needed in this preview-only path.
-        constantMap: envConstantMap ?? undefined,
-      });
-
-      if (definition) {
-        // Prerequisite scrubbing:
-        const rulesWithPrereqs: FeatureDefinitionRule[] = [];
-        if (scrubPrerequisites) {
-          definition.rules = definition.rules
-            ? definition?.rules
-                ?.map((rule) => {
-                  if (rule?.parentConditions?.length) {
-                    rulesWithPrereqs.push(rule);
-                    if (rule.parentConditions.some((pc) => !!pc.gate)) {
-                      return null;
-                    }
-                    if (skipRulesWithPrerequisites) {
-                      // make rule invalid so it is skipped
-                      delete rule.force;
-                      delete rule.variations;
-                    }
-                    delete rule.parentConditions;
-                  }
-                  return rule;
-                })
-                .filter(isDefined)
-            : undefined;
-        }
-
-        thisEnvResult.featureDefinition = definition;
-
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const log: [string, any][] = [];
-        // Evaluates a customer's feature, so opt out of our own registered types
-        const gb = new GrowthBook<Record<string, unknown>, Attributes>({
-          features: {
-            [feature.id]: definition,
-          },
-          savedGroups: savedGroups,
-          attributes: attributes ? attributes : {},
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          log: (msg: string, ctx: any) => {
-            const ruleId = ctx?.rule?.id ?? null;
-            if (ruleId && rulesWithPrereqs.find((r) => r.id === ruleId)) {
-              if (skipRulesWithPrerequisites) {
-                msg = "Skip rule with prerequisite targeting";
-              } else {
-                msg += " (prerequisite targeting passed)";
-              }
-            }
-            log.push([msg, ctx]);
-          },
-        });
-        gb.debug = true;
-        thisEnvResult.result = gb.evalFeature(feature.id);
-        thisEnvResult.log = log;
-        gb.destroy();
-      }
-    }
-    results.push(thisEnvResult);
-  });
-  if (switchEnv) {
-    // change the NODE ENV back
-    process.env = {
-      ...process.env,
-      NODE_ENV: "production",
-    };
-  }
-  return results;
-}
-
-export async function evaluateAllFeatures({
-  features,
-  context,
-  attributeValues,
-  environments,
-  groupMap,
-  safeRolloutMap,
-}: {
-  features: FeatureInterface[];
-  context: ReqContext | ApiReqContext;
-  attributeValues: ArchetypeAttributeValues;
-  groupMap: GroupMap;
-  environments?: (Environment | undefined)[];
-  safeRolloutMap: Map<string, SafeRolloutInterface>;
-}) {
-  const results: { [key: string]: FeatureTestResult }[] = [];
-  const savedGroups = getSavedGroupsValuesFromGroupMap(groupMap);
-
-  const allFeaturesRaw = await getAllFeatures(context);
-  const constants = await getResolvableValues(context);
-  const allFeatures: Record<string, FeatureDefinition> = {};
-  if (allFeaturesRaw.length) {
-    allFeaturesRaw.map((f) => {
-      allFeatures[f.id] = {
-        ...f,
-        project: f.project,
-      } as unknown as FeatureDefinition;
-    });
-  }
-  // get all features definitions
-  const experimentMap = await getAllPayloadExperiments(context);
-  // I could loop through the feature's defined environments, but if environments change in the org,
-  // the values in the feature will be wrong.
-  if (!environments || environments.length === 0) {
-    return;
-  }
-
-  // change the NODE ENV so that we can get the debug log information:
-  let switchEnv = false;
-  if (process.env.NODE_ENV === "production") {
-    process.env = {
-      ...process.env,
-      NODE_ENV: "development",
-    };
-    switchEnv = true;
-  }
-
-  for (const env of environments) {
-    if (!env) {
-      continue;
-    }
-    const holdoutsMap = await context.models.holdout.getAllPayloadHoldouts(
-      env.id,
-    );
-
-    const featureDefinitions = generateFeaturesPayload({
-      features: allFeaturesRaw,
-      environment: env.id,
-      experimentMap,
-      groupMap,
-      constants,
-      prereqStateCache: {},
-      safeRolloutMap,
-      holdoutsMap,
-      organization: context.org,
-    });
-
-    // now we have all the definitions, lets evaluate them. These are a
-    // customer's features, so opt out of our own registered types
-    const gb = new GrowthBook<Record<string, unknown>, Attributes>({
-      features: featureDefinitions,
-      savedGroups: savedGroups,
-      attributes: attributeValues,
-    });
-    gb.debug = true;
-
-    // now loop through all features to eval them:
-    for (const feature of features) {
-      const revision = await getRevision({
-        context,
-        organization: context.org.id,
-        featureId: feature.id,
-        feature,
-        version: parseInt(feature.version.toString()),
-      });
-      if (!revision) {
-        if (switchEnv) {
-          // change the NODE ENV back
-          process.env = {
-            ...process.env,
-            NODE_ENV: "production",
-          };
-        }
-        throw new Error("Could not find feature revision");
-      }
-      const thisFeatureEnvResult: FeatureTestResult = {
-        env: env.id,
-        result: null,
-        enabled: false,
-        defaultValue: revision.defaultValue,
-      };
-      if (featureDefinitions[feature.id]) {
-        const settings = feature.environmentSettings[env.id] ?? null;
-        if (settings) {
-          thisFeatureEnvResult.enabled = settings.enabled;
-        }
-        const log: [string, Record<string, unknown>][] = [];
-        // set the log for this feature so to avoid overwriting the log from other features
-        gb.log = (msg, ctx) => {
-          log.push([msg, ctx]);
-        };
-        // eval the feature
-        thisFeatureEnvResult.result = gb.evalFeature(feature.id);
-        thisFeatureEnvResult.log = log;
-      }
-      results.push({ [feature.id]: thisFeatureEnvResult });
-    }
-    gb.destroy();
-  }
-  if (switchEnv) {
-    // change the NODE ENV back
-    process.env = {
-      ...process.env,
-      NODE_ENV: "production",
-    };
-  }
-  return results;
 }
 
 export function generateRuleId() {

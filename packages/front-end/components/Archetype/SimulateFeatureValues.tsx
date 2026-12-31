@@ -2,7 +2,6 @@ import React, {
   FC,
   Fragment,
   ReactNode,
-  useCallback,
   useEffect,
   useMemo,
   useState,
@@ -20,6 +19,8 @@ import Callout from "@/ui/Callout";
 import { useEnvironments } from "@/services/features";
 import { useSearch } from "@/services/search";
 import { useFeatureMetaInfo } from "@/hooks/useFeatureMetaInfo";
+import { SIMULATION_DEBOUNCE_MS } from "@/hooks/useArchetype";
+import useDebouncedValue from "@/hooks/useDebouncedValue";
 import { useAuth } from "@/services/auth";
 import TagsFilter, {
   filterByTags,
@@ -71,16 +72,12 @@ export const SimulateFeatureValues: FC<{
   const [featureResultsMap, setFeatureResultsMap] = useState<
     Map<string, FeatureTestResult>
   >(new Map());
-  const [evaluatedAttributes, setEvaluatedAttributes] =
-    useState<ArchetypeAttributeValues>({});
-  const [evaluatedFeatures, setEvaluatedFeatures] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
   const environments = useEnvironments();
   const showAllEnv = environments.length <= maxEnvironments;
   const [selectedEnvironment, setSelectedEnvironment] = useState<string>(
     showAllEnv ? "all" : environments[0].id,
   );
-  const [evaluatedEnvironment, setEvaluatedEnvironment] =
-    useState(selectedEnvironment);
   const { apiCall } = useAuth();
 
   const { project } = useDefinitions();
@@ -121,59 +118,48 @@ export const SimulateFeatureValues: FC<{
     return envFilteredItems.slice(start, end);
   }, [envFilteredItems, currentPage]);
 
-  // refresh the results of the assignment of features for the attributes set
-  const refreshResults = useCallback(() => {
-    // only refresh if the attributes, features, or environment have changed
-    if (
-      evaluatedEnvironment !== selectedEnvironment ||
-      JSON.stringify(attributes) !== JSON.stringify(evaluatedAttributes) ||
-      JSON.stringify(evaluatedFeatures) !==
-        JSON.stringify(featureItems.map((f) => f.id))
-    ) {
-      apiCall<{
-        results: { [key: string]: FeatureTestResult }[];
-      }>(`/features/eval`, {
-        method: "POST",
-        body: JSON.stringify({
-          attributes: attributes,
-          featureIds: featureItems.map((f) => f.id),
-          environment: selectedEnvironment === "all" ? "" : selectedEnvironment,
-        }),
-      })
-        .then((data) => {
-          if (data && data.results) {
-            setFeatureResults(data.results);
-            const featureResultsMap = new Map<string, FeatureTestResult>();
-            data.results.forEach((r) => {
-              Object.keys(r).forEach((featureId) => {
-                featureResultsMap.set(
-                  featureId + r[featureId].env,
-                  r[featureId],
-                );
-              });
-            });
-            setFeatureResultsMap(featureResultsMap);
-            // keep track of what we evaluated so we don't have to do it again.
-            setEvaluatedAttributes(attributes);
-            setEvaluatedFeatures(featureItems.map((f) => f.id));
-            setEvaluatedEnvironment(selectedEnvironment);
-          }
-        })
-        .catch((e) => console.error(e));
-    }
-  }, [
-    featureItems,
+  const simulation = {
     attributes,
-    evaluatedAttributes,
-    evaluatedFeatures,
-    apiCall,
-    selectedEnvironment,
-    evaluatedEnvironment,
-  ]);
+    featureIds: featureItems.map((f) => f.id),
+    environment: selectedEnvironment === "all" ? "" : selectedEnvironment,
+  };
+  const request = useDebouncedValue(
+    JSON.stringify(simulation),
+    simulation,
+    SIMULATION_DEBOUNCE_MS,
+  );
 
   useEffect(() => {
-    refreshResults();
-  }, [featureItems, currentPage, refreshResults, selectedEnvironment]);
+    if (!request.featureIds.length) return;
+    let stale = false;
+    apiCall<{
+      results: { [key: string]: FeatureTestResult }[];
+    }>(`/features/eval`, {
+      method: "POST",
+      body: JSON.stringify(request),
+    })
+      .then((data) => {
+        if (stale || !data?.results) return;
+        setError(null);
+        setFeatureResults(data.results);
+        const featureResultsMap = new Map<string, FeatureTestResult>();
+        data.results.forEach((r) => {
+          Object.keys(r).forEach((featureId) => {
+            featureResultsMap.set(featureId + r[featureId].env, r[featureId]);
+          });
+        });
+        setFeatureResultsMap(featureResultsMap);
+      })
+      .catch((e) => {
+        if (stale) return;
+        setFeatureResults([]);
+        setFeatureResultsMap(new Map());
+        setError(e.message);
+      });
+    return () => {
+      stale = true;
+    };
+  }, [request, apiCall]);
 
   const archetypeMap = new Map<string, ArchetypeInterface>();
   if (archetypes) {
@@ -237,6 +223,11 @@ export const SimulateFeatureValues: FC<{
         <Callout status="info" mb="5">
           {attributeText} {attributeNodes}
         </Callout>
+        {error && (
+          <Callout status="error" mb="5">
+            {error}
+          </Callout>
+        )}
 
         <div
           style={{
@@ -271,7 +262,6 @@ export const SimulateFeatureValues: FC<{
                     options={environmentOptions}
                     onChange={(e) => {
                       setSelectedEnvironment(e);
-                      refreshResults();
                     }}
                     containerStyle={{ marginBottom: 0 }}
                   />
@@ -409,7 +399,6 @@ export const SimulateFeatureValues: FC<{
             setArchetype(archetype);
             setAttributes(attributes);
             setEditAttributesModalOpen(false);
-            refreshResults();
           }}
         />
       )}
