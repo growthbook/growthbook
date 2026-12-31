@@ -10,45 +10,67 @@ const noEnd: ScheduleEnd = {
   mode: "manual",
   after: { value: 30, unit: "days" },
   sampleSize: null,
-  minDays: 14,
-  maxDays: 28,
+  minRuntime: { value: 14, unit: "days" },
+  maxRuntime: { value: 28, unit: "days" },
 };
 const sampleSize: ScheduleEnd = {
   ...noEnd,
   mode: "sample-size",
   sampleSize: 5000,
 };
+const condition = { type: "sample-size" as const, units: 5000 };
 
 describe("getStoredScheduleEnd", () => {
   it("suggests an end, and a min and max run time, when none is stored", () => {
-    expect(getStoredScheduleEnd(null)).toEqual(noEnd);
+    expect(getStoredScheduleEnd(null, null)).toEqual(noEnd);
     expect(
-      getStoredScheduleEnd({ stopAfter: { value: 21, unit: "days" } }),
+      getStoredScheduleEnd({ stopAfter: { value: 21, unit: "days" } }, null),
     ).toEqual({ ...noEnd, mode: "after", after: { value: 21, unit: "days" } });
   });
 
-  it("reads a data-driven end's limits from its run times, not from the stop date", () => {
+  it("reads a draft's max run time from its relative end", () => {
     expect(
-      getStoredScheduleEnd({
-        endCondition: { type: "sample-size", units: 123600 },
-        minRuntime: { value: 14, unit: "days" },
-        maxRuntime: { value: 28, unit: "days" },
-        stopAt: "2026-12-18T11:42:00",
-      }),
+      getStoredScheduleEnd(
+        {
+          endCondition: { type: "sample-size", units: 123600 },
+          minRuntime: { value: 14, unit: "days" },
+          stopAfter: { value: 28, unit: "days" },
+        },
+        null,
+      ),
     ).toMatchObject({
       mode: "sample-size",
       sampleSize: 123600,
-      minDays: 14,
-      maxDays: 28,
+      minRuntime: { value: 14, unit: "days" },
+      maxRuntime: { value: 28, unit: "days" },
     });
+  });
+
+  it("reads a running experiment's max run time from its stop date", () => {
+    expect(
+      getStoredScheduleEnd(
+        { endCondition: condition, stopAt: "2026-12-18T09:00:00" },
+        start,
+      ).maxRuntime,
+    ).toEqual({ value: 28, unit: "days" });
+    expect(
+      getStoredScheduleEnd(
+        { endCondition: condition, stopAt: "2026-11-21T21:00:00" },
+        start,
+      ).maxRuntime,
+    ).toEqual({ value: 36, unit: "hours" });
   });
 
   it("leaves limits a stored data-driven end doesn't have empty", () => {
     expect(
-      getStoredScheduleEnd({
-        endCondition: { type: "sample-size", units: 100 },
-      }),
-    ).toMatchObject({ minDays: null, maxDays: null });
+      getStoredScheduleEnd(
+        { endCondition: { type: "sample-size", units: 100 } },
+        null,
+      ),
+    ).toMatchObject({
+      minRuntime: { value: null, unit: "days" },
+      maxRuntime: { value: null, unit: "days" },
+    });
   });
 });
 
@@ -56,65 +78,77 @@ describe("buildScheduleEnd", () => {
   const build = (
     end: ScheduleEnd,
     stored: Parameters<typeof getStoredScheduleEnd>[0] = null,
-    stopAt = "",
-  ) => buildScheduleEnd({ end, stopAt, stored });
+    runStart: Date | null = null,
+  ) => buildScheduleEnd({ end, stopAt: "", stored, runStart });
 
-  it("sends a sample size with its limits as run times", () => {
+  it("sends a sample size with a minimum run time and a relative end", () => {
     expect(build(sampleSize)).toEqual({
-      endCondition: { type: "sample-size", units: 5000 },
+      endCondition: condition,
       minRuntime: { value: 14, unit: "days" },
-      maxRuntime: { value: 28, unit: "days" },
+      stopAfter: { value: 28, unit: "days" },
     });
   });
 
   it("sends no limit for an emptied min or max run time", () => {
-    expect(build({ ...sampleSize, minDays: null, maxDays: null })).toEqual({
-      endCondition: { type: "sample-size", units: 5000 },
-    });
+    expect(
+      build({
+        ...sampleSize,
+        minRuntime: { value: null, unit: "days" },
+        maxRuntime: { value: null, unit: "days" },
+      }),
+    ).toEqual({ endCondition: condition });
   });
 
   it("drops a stored data-driven end when another option is chosen", () => {
     const stored = {
-      endCondition: { type: "sample-size" as const, units: 5000 },
+      endCondition: condition,
       minRuntime: { value: 7, unit: "days" as const },
-      maxRuntime: { value: 28, unit: "days" as const },
       stopAt: "2026-12-18T09:00:00",
     };
-    const opened = getStoredScheduleEnd(stored);
-    expect(build({ ...opened, mode: "manual" }, stored)).toEqual({});
+    const opened = getStoredScheduleEnd(stored, start);
+    expect(build({ ...opened, mode: "manual" }, stored, start)).toEqual({});
     expect(
       build(
         { ...opened, mode: "after", after: { value: 21, unit: "days" } },
         stored,
+        start,
       ),
     ).toEqual({ stopAfter: { value: 21, unit: "days" } });
   });
 
-  it("never sends the server's stop date back, and keeps run times it did not change", () => {
+  it("keeps a running experiment's stop date unless the max run time changes", () => {
     const stored = {
-      endCondition: { type: "sample-size" as const, units: 5000 },
+      endCondition: condition,
       minRuntime: { value: 36, unit: "hours" as const },
-      maxRuntime: { value: 28, unit: "days" as const },
-      stopAt: "2026-12-18T17:30:00",
+      stopAt: "2026-12-18T09:00:00",
     };
-    const opened = getStoredScheduleEnd(stored);
-    expect(build(opened, stored)).toEqual({
-      endCondition: stored.endCondition,
+    const opened = getStoredScheduleEnd(stored, start);
+    expect(build(opened, stored, start)).toEqual({
+      endCondition: condition,
       minRuntime: stored.minRuntime,
-      maxRuntime: stored.maxRuntime,
+      stopAt: stored.stopAt,
     });
-    expect(build({ ...opened, minDays: 3, maxDays: 35 }, stored)).toEqual({
-      endCondition: stored.endCondition,
-      minRuntime: { value: 3, unit: "days" },
-      maxRuntime: { value: 35, unit: "days" },
+    expect(
+      build(
+        { ...opened, maxRuntime: { value: 35, unit: "days" } },
+        stored,
+        start,
+      ),
+    ).toEqual({
+      endCondition: condition,
+      minRuntime: stored.minRuntime,
+      stopAfter: { value: 35, unit: "days" },
     });
   });
 });
 
 describe("getScheduleEndError", () => {
   const now = new Date("2026-12-01T09:00:00");
-  const error = (end: ScheduleEnd, runStart: Date | null = null) =>
-    getScheduleEndError({ end, runStart, now });
+  const error = (
+    end: ScheduleEnd,
+    runStart: Date | null = null,
+    stored: Parameters<typeof getStoredScheduleEnd>[0] = null,
+  ) => getScheduleEndError({ end, runStart, now, stored });
 
   it("asks for the number an option needs", () => {
     expect(
@@ -126,15 +160,36 @@ describe("getScheduleEndError", () => {
     expect(error(sampleSize)).toBeNull();
   });
 
-  it("rejects a min run time longer than the max", () => {
-    expect(error({ ...sampleSize, minDays: 30, maxDays: 28 })).toMatch(
-      /can't be longer/,
-    );
-    expect(error({ ...sampleSize, minDays: 30, maxDays: null })).toBeNull();
+  it("compares a min and max run time by what will be sent, hours included", () => {
+    expect(
+      error({
+        ...sampleSize,
+        minRuntime: { value: 2, unit: "days" },
+        maxRuntime: { value: 36, unit: "hours" },
+      }),
+    ).toMatch(/can't be longer/);
+    expect(
+      error({
+        ...sampleSize,
+        minRuntime: { value: 1, unit: "days" },
+        maxRuntime: { value: 36, unit: "hours" },
+      }),
+    ).toBeNull();
+    expect(
+      error({
+        ...sampleSize,
+        minRuntime: { value: 30, unit: "days" },
+        maxRuntime: { value: null, unit: "days" },
+      }),
+    ).toBeNull();
   });
 
-  it("rejects a max run time that has passed for a running experiment", () => {
-    const end = { ...sampleSize, minDays: null, maxDays: 7 };
+  it("rejects a new max run time that has passed for a running experiment", () => {
+    const end = {
+      ...sampleSize,
+      minRuntime: { value: null, unit: "days" as const },
+      maxRuntime: { value: 7, unit: "days" as const },
+    };
     expect(error(end, start)).toMatch(/already passed/);
     expect(error(end)).toBeNull();
   });

@@ -284,7 +284,7 @@ export default function EditScheduleModal({
       ? getValidDate(lastPhaseStart)
       : null;
   const [storedEnd] = useState(() =>
-    getStoredScheduleEnd(experiment.statusUpdateSchedule),
+    getStoredScheduleEnd(experiment.statusUpdateSchedule, runStart),
   );
   const [end, setEnd] = useState<ScheduleEnd>(storedEnd);
   const endMode = end.mode;
@@ -305,7 +305,12 @@ export default function EditScheduleModal({
         : "",
     );
   };
-  const endError = getScheduleEndError({ end, runStart, now });
+  const endError = getScheduleEndError({
+    end,
+    runStart,
+    now,
+    stored: experiment.statusUpdateSchedule,
+  });
   const dataDrivenEndsOn = !!useGrowthBook<AppFeatures>()?.isOn(
     "power-analysis-in-experiment",
   );
@@ -335,6 +340,7 @@ export default function EditScheduleModal({
       end,
       stopAt: data.stopAt,
       stored: experiment.statusUpdateSchedule,
+      runStart,
     });
     const hasEndDate = Object.keys(scheduledEnd).length > 0;
     if (!data.startAt && !hasEndDate) return null;

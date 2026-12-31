@@ -4,7 +4,7 @@ import Field from "@/components/Forms/Field";
 import SelectField from "@/components/Forms/SelectField";
 import ScheduleRow from "@/components/Schedule/ScheduleRow";
 import Text from "@/ui/Text";
-import { EndMode, isDataDrivenEnd, ScheduleEnd } from "./scheduleForm";
+import { EndMode, isDataDrivenEnd, RunTime, ScheduleEnd } from "./scheduleForm";
 
 const END_OPTIONS: { value: EndMode; label: string }[] = [
   { value: "after", label: "After a number of days" },
@@ -43,26 +43,64 @@ function CountField({
   );
 }
 
+// A run time keeps its unit; hours only appear when one was set in hours.
+function RunTimeInput({
+  runTime,
+  onChange,
+  label,
+}: {
+  runTime: RunTime;
+  onChange: (runTime: RunTime) => void;
+  label: string;
+}) {
+  return (
+    <Flex align="center" gap="3">
+      <CountField
+        value={runTime.value}
+        onChange={(value) => onChange({ ...runTime, value })}
+        width={78}
+        label={label}
+      />
+      {runTime.unit === "hours" ? (
+        <SelectField
+          label=""
+          value={runTime.unit}
+          sort={false}
+          options={[
+            { value: "hours", label: "hours" },
+            { value: "days", label: "days" },
+          ]}
+          onChange={(v) => onChange({ ...runTime, unit: v as RunTime["unit"] })}
+          containerStyle={{ width: 110 }}
+        />
+      ) : (
+        <Text color="text-mid">days</Text>
+      )}
+    </Flex>
+  );
+}
+
 function RunTimeRow({
   label,
   labelWidth,
-  days,
+  runTime,
   onChange,
   help,
 }: {
   label: string;
   labelWidth: number;
-  days: number | null;
-  onChange: (days: number | null) => void;
-  help: (days: number) => string;
+  runTime: RunTime;
+  onChange: (runTime: RunTime) => void;
+  help: (at: string) => string;
 }) {
   return (
     <ScheduleRow label={label} labelColor="text-high" labelWidth={labelWidth}>
-      <CountField value={days} onChange={onChange} width={78} label={label} />
-      <Text color="text-mid">days</Text>
-      {days !== null ? (
+      <RunTimeInput runTime={runTime} onChange={onChange} label={label} />
+      {runTime.value !== null ? (
         <Text color="text-mid" size="sm">
-          {help(days)}
+          {help(
+            `${runTime.unit === "hours" ? "hour" : "day"} ${runTime.value}`,
+          )}
         </Text>
       ) : null}
     </ScheduleRow>
@@ -124,35 +162,11 @@ export default function ScheduleEndFields({
           />
         )}
         {end.mode === "after" && (
-          <Flex align="center" gap="3">
-            <CountField
-              value={end.after.value}
-              onChange={(value) =>
-                updateEnd({ after: { ...end.after, value } })
-              }
-              width={78}
-              label={`Number of ${end.after.unit}`}
-            />
-            {end.after.unit === "hours" ? (
-              <SelectField
-                label=""
-                value={end.after.unit}
-                sort={false}
-                options={[
-                  { value: "hours", label: "hours" },
-                  { value: "days", label: "days" },
-                ]}
-                onChange={(v) =>
-                  updateEnd({
-                    after: { ...end.after, unit: v as "days" | "hours" },
-                  })
-                }
-                containerStyle={{ width: 110 }}
-              />
-            ) : (
-              <Text color="text-mid">days</Text>
-            )}
-          </Flex>
+          <RunTimeInput
+            runTime={end.after}
+            onChange={(after) => updateEnd({ after })}
+            label={`Number of ${end.after.unit}`}
+          />
         )}
         {end.mode === "sample-size" && (
           <Flex align="center" gap="3">
@@ -174,20 +188,16 @@ export default function ScheduleEndFields({
           <RunTimeRow
             label="Min run time"
             labelWidth={labelWidth}
-            days={end.minDays}
-            onChange={(minDays) => updateEnd({ minDays })}
-            help={(days) =>
-              `If reached sooner, the end date is still day ${days}.`
-            }
+            runTime={end.minRuntime}
+            onChange={(minRuntime) => updateEnd({ minRuntime })}
+            help={(at) => `If reached sooner, the end date is still ${at}.`}
           />
           <RunTimeRow
             label="Max run time"
             labelWidth={labelWidth}
-            days={end.maxDays}
-            onChange={(maxDays) => updateEnd({ maxDays })}
-            help={(days) =>
-              `If not reached by day ${days}, that becomes the end date.`
-            }
+            runTime={end.maxRuntime}
+            onChange={(maxRuntime) => updateEnd({ maxRuntime })}
+            help={(at) => `If not reached by ${at}, that becomes the end date.`}
           />
         </>
       )}
