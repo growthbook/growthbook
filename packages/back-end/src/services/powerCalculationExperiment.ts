@@ -1,8 +1,10 @@
 import { DEFAULT_TARGET_MDE } from "shared/constants";
-import { ExperimentMetricInterface } from "shared/experiments";
+import {
+  ExperimentMetricInterface,
+  getPowerGoalMetricIds,
+} from "shared/experiments";
 import {
   getPowerCalculateBlockedReason,
-  getPowerGoalMetricIds,
   PowerSyncExperiment,
 } from "shared/power";
 import {

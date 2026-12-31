@@ -1,11 +1,5 @@
 import omit from "lodash/omit";
-import {
-  ExperimentMetricDefinition,
-  expandMetricGroups,
-  quantileMetricType,
-} from "shared/experiments";
 import type { ExperimentInterface } from "shared/types/experiment";
-import type { MetricGroupInterface } from "shared/types/metric-groups";
 import type {
   PowerCalculationInterface,
   PowerCalculationMeasured,
@@ -452,27 +446,6 @@ export function getDetachedTargetMDEOverrides(
     if (!stillAsAttached) return [o];
     const rest = omit(o, "targetMDE");
     return Object.keys(rest).length > 1 ? [rest] : [];
-  });
-}
-
-export function isPowerCalculationMetric(metric: ExperimentMetricDefinition) {
-  return quantileMetricType(metric) === "";
-}
-
-export function getPowerGoalMetricIds(
-  experiment: Pick<ExperimentInterface, "goalMetrics" | "datasource">,
-  metricGroups: MetricGroupInterface[],
-  getMetricById: (id: string) => ExperimentMetricDefinition | null | undefined,
-): string[] {
-  return Array.from(
-    new Set(expandMetricGroups(experiment.goalMetrics ?? [], metricGroups)),
-  ).filter((id) => {
-    const metric = getMetricById(id);
-    return (
-      !!metric &&
-      isPowerCalculationMetric(metric) &&
-      metric.datasource === experiment.datasource
-    );
   });
 }
 

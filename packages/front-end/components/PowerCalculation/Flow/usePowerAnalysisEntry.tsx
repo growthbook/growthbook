@@ -2,10 +2,8 @@ import { useEffect } from "react";
 import { useGrowthBook } from "@growthbook/growthbook-react";
 import type { AppFeatures } from "shared/types/app-features";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
-import {
-  getPowerCalculateBlockedReason,
-  getPowerGoalMetricIds,
-} from "shared/power";
+import { getPowerGoalMetricIds } from "shared/experiments";
+import { getPowerCalculateBlockedReason } from "shared/power";
 import {
   PowerCalculationAccess,
   PowerCalculationWithRun,
