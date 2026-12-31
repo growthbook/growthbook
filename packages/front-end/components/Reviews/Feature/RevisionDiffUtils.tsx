@@ -251,7 +251,7 @@ export function CopyDiffButton({
       aria-label={copySuccess ? "Copied" : "Copy diff"}
       icon={copySuccess ? <PiCheckBold /> : <PiCopy />}
       // Fits the longer of its two labels, so it keeps its width.
-      style={{ minWidth: quiet ? 58 : 110 }}
+      minWidth={quiet ? 58 : 110}
       // Returning its promise would flash the button's loading state.
       onClick={() => {
         if (!copySuccess) performCopy(diffText(diff));

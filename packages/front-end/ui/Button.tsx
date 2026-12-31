@@ -40,6 +40,8 @@ export type Props = {
   truncate?: boolean;
   /** Solid behind its label, for an outline button that floats over content. */
   opaque?: boolean;
+  /** Holds the width steady while the label changes, such as Copy to Copied. */
+  minWidth?: number;
 } & MarginProps &
   Pick<
     ButtonProps,
@@ -71,7 +73,8 @@ const Button = forwardRef<HTMLButtonElement, Props>(
       wrap = false,
       truncate = false,
       opaque = false,
-      style,
+      minWidth,
+      style: callerStyle,
       className,
       ...otherProps
     },
@@ -79,6 +82,8 @@ const Button = forwardRef<HTMLButtonElement, Props>(
   ) => {
     const [_internalLoading, setLoading] = useState(false);
     const loading = _externalLoading || _internalLoading;
+    const style =
+      minWidth === undefined ? callerStyle : { minWidth, ...callerStyle };
     const iconNode =
       icon && truncate ? (
         <span style={{ display: "inline-flex", flexShrink: 0 }}>{icon}</span>
