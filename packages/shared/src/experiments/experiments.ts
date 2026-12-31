@@ -3540,21 +3540,52 @@ export function stampEndConditionArmer<
   return withScheduledBy(bare, by);
 }
 
-export function carryEndConditionMetAt<D>(
+type EndConditionTarget = { type: string; units?: number };
+
+export function sameEndCondition(
+  a: EndConditionTarget | null | undefined,
+  b: EndConditionTarget | null | undefined,
+): boolean {
+  return (
+    !!a && !!b && a.type === b.type && (a.units ?? null) === (b.units ?? null)
+  );
+}
+
+// A met time from before the running phase started belongs to an earlier phase's data.
+export function endConditionMetInPhase<D extends Date | string>(
+  metAt: D | null | undefined,
+  phaseStart: Date | string | null | undefined,
+): metAt is D {
+  if (!metAt) return false;
+  return !phaseStart || new Date(metAt) >= new Date(phaseStart);
+}
+
+export function getEndConditionMetAt<D extends Date | string>(experiment: {
+  statusUpdateSchedule?: { endConditionMetAt?: D | null } | null;
+  phases?: { dateStarted?: Date | string | null }[];
+}): D | null {
+  const metAt = experiment.statusUpdateSchedule?.endConditionMetAt;
+  const phaseStart =
+    experiment.phases?.[experiment.phases.length - 1]?.dateStarted;
+  return endConditionMetInPhase(metAt, phaseStart) ? metAt : null;
+}
+
+export function carryEndConditionMetAt<D extends Date | string>(
   stored:
     | {
-        endCondition?: { type: string; units?: number } | null;
+        endCondition?: EndConditionTarget | null;
         endConditionMetAt?: D | null;
       }
     | null
     | undefined,
-  next: { type: string; units?: number } | null | undefined,
+  next: EndConditionTarget | null | undefined,
+  phaseStart?: Date | string | null,
 ): D | null {
-  const prev = stored?.endCondition;
-  if (!prev || !next || !stored?.endConditionMetAt) return null;
-  const same =
-    prev.type === next.type && (prev.units ?? null) === (next.units ?? null);
-  return same ? stored.endConditionMetAt : null;
+  const metAt = stored?.endConditionMetAt;
+  return sameEndCondition(stored?.endCondition, next) &&
+    endConditionMetInPhase(metAt, phaseStart)
+    ? metAt
+    : null;
 }
 
 export function keepStagedEndConditionStop<S extends { type: string }>(

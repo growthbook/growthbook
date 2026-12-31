@@ -6,6 +6,7 @@ import {
   getLatestPhaseVariations,
   getVariationsInSnapshotOrder,
   getSnapshotSideEffects,
+  getEndConditionMetAt,
 } from "shared/experiments";
 import {
   getExperimentResultStatus,
@@ -320,7 +321,7 @@ export const notifyExperimentEndingSoon = async ({
   const daysRemaining = Math.max(0, Math.ceil(msRemaining / DAY_MS));
   const triggered =
     experiment.status === "running" &&
-    !experiment.statusUpdateSchedule?.endConditionMetAt &&
+    !getEndConditionMetAt(experiment) &&
     msRemaining >= 0 &&
     msRemaining <= windowDays * DAY_MS;
 

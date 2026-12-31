@@ -1,3 +1,4 @@
+import { getEndConditionMetAt } from "shared/experiments";
 import Agenda, { Job } from "agenda";
 import { isEqual } from "lodash";
 import { isPermissionError } from "shared/util";
@@ -69,8 +70,8 @@ export const maxDateStopAfterFailedEnd = (
   const schedule = experiment.statusUpdateSchedule;
   if (
     failed.type !== "stop" ||
-    !schedule?.endConditionMetAt ||
-    !schedule.stopAt ||
+    !getEndConditionMetAt(experiment) ||
+    !schedule?.stopAt ||
     schedule.stopAt <= new Date()
   ) {
     return null;

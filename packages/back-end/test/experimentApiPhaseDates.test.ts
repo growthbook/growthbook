@@ -77,7 +77,6 @@ describe("toExperimentApiInterface data-driven scheduled end", () => {
       statusUpdateSchedule: {
         stopAt: new Date("2024-04-01T00:00:00.000Z"),
         minRuntime: { value: 7, unit: "days" },
-        maxRuntime: { value: 31, unit: "days" },
         endCondition: { type: "sample-size", units: 5000, scheduledBy: "u_1" },
         endConditionMetAt: metAt,
         scheduledStopPlan: { mode: "notify" },
@@ -95,7 +94,6 @@ describe("toExperimentApiInterface data-driven scheduled end", () => {
     expect(api.statusUpdateSchedule).toEqual({
       stopAt: "2024-04-01T00:00:00.000Z",
       minRuntime: { value: 7, unit: "days" },
-      maxRuntime: { value: 31, unit: "days" },
       endCondition: { type: "sample-size", units: 5000 },
       endConditionMetAt: metAt.toISOString(),
       endConditionProgress: {

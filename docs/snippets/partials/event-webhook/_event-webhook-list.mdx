@@ -4785,12 +4785,7 @@ Triggered when an experiment is created
                     value: number;
                     unit: "hours" | "days";
                 } | undefined;
-                /** Maximum runtime, measured from the start of the running phase. The experiment ends then even if the `endCondition` has not been met. Only valid with an `endCondition`; the server sets `stopAt` from it once the experiment is running. */
-                maxRuntime?: {
-                    value: number;
-                    unit: "hours" | "days";
-                } | undefined;
-                /** A data-driven end, checked on every results update. `sample-size` ends once `units` have been collected. When it is met (and any `minRuntime` has passed) the `scheduledStopPlan` is applied once, as it is at a scheduled end date. Cap it with `maxRuntime`, not `stopAt` or `stopAfter`. */
+                /** A data-driven end, checked on every results update. `sample-size` ends once `units` have been collected. When it is met (and any `minRuntime` has passed) the `scheduledStopPlan` is applied once, as it is at a scheduled end date. A `stopAt` or `stopAfter` alongside it is the latest the experiment runs if the condition is never met. */
                 endCondition?: ({
                     type: "sample-size";
                     /** Total units to collect across all variations, counted on the experiment's assignment identifier. */
@@ -5140,12 +5135,7 @@ Triggered when an experiment is updated
                     value: number;
                     unit: "hours" | "days";
                 } | undefined;
-                /** Maximum runtime, measured from the start of the running phase. The experiment ends then even if the `endCondition` has not been met. Only valid with an `endCondition`; the server sets `stopAt` from it once the experiment is running. */
-                maxRuntime?: {
-                    value: number;
-                    unit: "hours" | "days";
-                } | undefined;
-                /** A data-driven end, checked on every results update. `sample-size` ends once `units` have been collected. When it is met (and any `minRuntime` has passed) the `scheduledStopPlan` is applied once, as it is at a scheduled end date. Cap it with `maxRuntime`, not `stopAt` or `stopAfter`. */
+                /** A data-driven end, checked on every results update. `sample-size` ends once `units` have been collected. When it is met (and any `minRuntime` has passed) the `scheduledStopPlan` is applied once, as it is at a scheduled end date. A `stopAt` or `stopAfter` alongside it is the latest the experiment runs if the condition is never met. */
                 endCondition?: ({
                     type: "sample-size";
                     /** Total units to collect across all variations, counted on the experiment's assignment identifier. */
@@ -5421,12 +5411,7 @@ Triggered when an experiment is updated
                     value: number;
                     unit: "hours" | "days";
                 } | undefined;
-                /** Maximum runtime, measured from the start of the running phase. The experiment ends then even if the `endCondition` has not been met. Only valid with an `endCondition`; the server sets `stopAt` from it once the experiment is running. */
-                maxRuntime?: {
-                    value: number;
-                    unit: "hours" | "days";
-                } | undefined;
-                /** A data-driven end, checked on every results update. `sample-size` ends once `units` have been collected. When it is met (and any `minRuntime` has passed) the `scheduledStopPlan` is applied once, as it is at a scheduled end date. Cap it with `maxRuntime`, not `stopAt` or `stopAfter`. */
+                /** A data-driven end, checked on every results update. `sample-size` ends once `units` have been collected. When it is met (and any `minRuntime` has passed) the `scheduledStopPlan` is applied once, as it is at a scheduled end date. A `stopAt` or `stopAfter` alongside it is the latest the experiment runs if the condition is never met. */
                 endCondition?: ({
                     type: "sample-size";
                     /** Total units to collect across all variations, counted on the experiment's assignment identifier. */
@@ -5781,12 +5766,7 @@ Triggered when an experiment is deleted
                     value: number;
                     unit: "hours" | "days";
                 } | undefined;
-                /** Maximum runtime, measured from the start of the running phase. The experiment ends then even if the `endCondition` has not been met. Only valid with an `endCondition`; the server sets `stopAt` from it once the experiment is running. */
-                maxRuntime?: {
-                    value: number;
-                    unit: "hours" | "days";
-                } | undefined;
-                /** A data-driven end, checked on every results update. `sample-size` ends once `units` have been collected. When it is met (and any `minRuntime` has passed) the `scheduledStopPlan` is applied once, as it is at a scheduled end date. Cap it with `maxRuntime`, not `stopAt` or `stopAfter`. */
+                /** A data-driven end, checked on every results update. `sample-size` ends once `units` have been collected. When it is met (and any `minRuntime` has passed) the `scheduledStopPlan` is applied once, as it is at a scheduled end date. A `stopAt` or `stopAfter` alongside it is the latest the experiment runs if the condition is never met. */
                 endCondition?: ({
                     type: "sample-size";
                     /** Total units to collect across all variations, counted on the experiment's assignment identifier. */

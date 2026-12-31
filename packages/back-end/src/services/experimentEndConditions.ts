@@ -3,6 +3,7 @@ import {
   getScheduledEndStatus,
   scheduledEndShouldStop,
 } from "shared/enterprise";
+import { getEndConditionMetAt } from "shared/experiments";
 import { CasConflictError, Context } from "back-end/src/models/BaseModel";
 import {
   getExperimentById,
@@ -27,7 +28,7 @@ export async function markScheduledEndConditionMet({
     experiment.status !== "running" ||
     experiment.archived ||
     !schedule?.endCondition ||
-    schedule.endConditionMetAt ||
+    getEndConditionMetAt(experiment) ||
     (schedule.stopAt && schedule.stopAt <= now) ||
     !scheduledEndShouldStop(getScheduledEndStatus(experiment, now))
   ) {
@@ -50,7 +51,8 @@ export async function markScheduledEndConditionMet({
       },
       guard: {
         status: "running",
-        "statusUpdateSchedule.endConditionMetAt": null,
+        "statusUpdateSchedule.endConditionMetAt":
+          schedule.endConditionMetAt ?? null,
         dateUpdated: experiment.dateUpdated,
       },
     });
