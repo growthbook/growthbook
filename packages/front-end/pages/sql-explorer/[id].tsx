@@ -77,7 +77,6 @@ export default function SqlQueryDetail() {
         ]}
       />
       <Flex align="center" gap="3" mb="2" wrap="wrap">
-        {/* Below this width, the actions take a row of their own. */}
         <Box flexGrow="1" flexShrink="1" flexBasis="300px" minWidth="0">
           <Heading
             as="h1"
