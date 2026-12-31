@@ -96,7 +96,6 @@ import {
   areVariationWeightsValid,
   scheduleWriteNeedsRunPermission,
   sdkConnectionServesProject,
-  withScheduledBy,
   isExperimentResultsUpdateDisabled,
   EXPERIMENT_RESULTS_UPDATE_DISABLED_MESSAGE,
   getSnapshotDataAsOfDate,
@@ -105,8 +104,9 @@ import {
   getResultsDateEnd,
   overridesPrecomputedSqlDimensions,
   getPhaseCustomFieldsKey,
+  getEndConditionMetAt,
 } from "shared/experiments";
-import { getValidDate, hoursBetween, resolveScheduledStop } from "shared/dates";
+import { getValidDate, hoursBetween } from "shared/dates";
 import { buildAnalysisKey } from "shared/snapshot-analysis-chunks";
 import { v4 as uuidv4 } from "uuid";
 import { differenceInMinutes } from "date-fns";
@@ -132,9 +132,11 @@ import {
   ApiExperimentMetric,
   ApiExperimentResults,
   ApiMetric,
+  ScheduledEndMeasurement,
   ScheduledStopPlan,
   resolveSavedGroupsInput,
   DagNode,
+  withoutEndConditionArmer,
 } from "shared/validators";
 import { ComboConstituent, Dimension } from "shared/types/integrations";
 import {
@@ -197,6 +199,9 @@ import {
   getUnsupportedIncrementalExperimentTypeReason,
   resolveDecisionCriteria,
   getHealthSettings,
+  getDailyExposure,
+  getScheduledEndStatus,
+  snapshotMatchesExperimentWindow,
 } from "shared/enterprise";
 import { ExperimentChangesetOwner } from "back-end/src/services/changesetOwner";
 import { generateId } from "back-end/src/util/uuid";
@@ -4377,12 +4382,30 @@ export async function toExperimentApiInterface(
     defaultDashboardId: experiment.defaultDashboardId,
     templateId: experiment.templateId || undefined,
     statusUpdateSchedule: (() => {
-      const s = experiment.statusUpdateSchedule;
-      if (!s) return s === undefined ? undefined : null;
+      const stored = experiment.statusUpdateSchedule;
+      if (!stored) return stored === undefined ? undefined : null;
+      const s = withoutEndConditionArmer(stored);
+      const endStatus = getScheduledEndStatus(experiment);
+      const endConditionMetAt = getEndConditionMetAt(experiment);
       const out = {
         ...(s.startAt ? { startAt: s.startAt.toISOString() } : {}),
         ...(s.stopAt ? { stopAt: s.stopAt.toISOString() } : {}),
         ...(s.stopAfter ? { stopAfter: s.stopAfter } : {}),
+        ...(s.minRuntime ? { minRuntime: s.minRuntime } : {}),
+        ...(s.endCondition ? { endCondition: s.endCondition } : {}),
+        ...(endConditionMetAt
+          ? { endConditionMetAt: endConditionMetAt.toISOString() }
+          : {}),
+        ...(endStatus
+          ? {
+              endConditionProgress: {
+                collected: endStatus.collected,
+                target: endStatus.target,
+                estimatedDaysRemaining: endStatus.estimatedDaysRemaining,
+                unlikelyToReachTarget: endStatus.exceedsMax,
+              },
+            }
+          : {}),
         ...(s.scheduledStopPlan
           ? { scheduledStopPlan: s.scheduledStopPlan }
           : {}),
@@ -6041,83 +6064,6 @@ function resolveExperimentUpdateVariationsAndPhases(
 }
 
 /**
- * Normalize `statusUpdateSchedule` / `nextScheduledStatusUpdate` on an in-progress
- * Changeset:
- *  - Explicit null clears both the schedule and any staged start.
- *  - An object resolves `startAt` via getValidDate; missing startAt is treated
- *    as "clear the schedule"; any existing staged start is reset so the schedule
- *    must be re-staged. An unchanged schedule is no change: a staged start stays.
- *  - If `statusUpdateSchedule` is not in the payload but `status` is moving out
- *    of draft, clear any pending staged start so the agenda job won't fire it.
- */
-export function normalizeStatusUpdateScheduleChanges(
-  experiment: ExperimentInterface,
-  changes: Changeset,
-  by?: { userId?: string; apiKey?: string },
-): void {
-  if ("statusUpdateSchedule" in changes) {
-    const incoming = changes.statusUpdateSchedule;
-    if (incoming === null) {
-      changes.statusUpdateSchedule = null;
-      changes.nextScheduledStatusUpdate = null;
-    } else {
-      const startAt = incoming?.startAt
-        ? getValidDate(incoming.startAt)
-        : undefined;
-      // Key off the ACTUAL current status, not `changes.status`: a draft→running
-      // transition must NOT resolve/stage here — executeExperimentStart resolves
-      // a relative stopAfter off the real start time. Resolving off the pre-start
-      // draft (stale/absent dateStarted) would produce a wrong stopAt.
-      const running = experiment.status === "running";
-      const dateStarted =
-        experiment.phases[experiment.phases.length - 1]?.dateStarted;
-      const { stopAt, stopAfter, stagedStop } = resolveScheduledStop({
-        stopAt: incoming?.stopAt,
-        stopAfter: incoming?.stopAfter,
-        base: dateStarted ? getValidDate(dateStarted) : new Date(),
-        active: running,
-      });
-
-      // Past stopAts (whether absolute or a stopAfter that resolves into the
-      // past) are never staged for the scheduler; validateScheduleUpdate
-      // rejects them up front, so here we just build the normalized schedule.
-      // The stop plan only fires at a scheduled end, so it's kept only when
-      // there is one; an inert plan on a start-only schedule is dropped.
-      changes.statusUpdateSchedule =
-        startAt || stopAt || stopAfter
-          ? {
-              ...(startAt ? { startAt } : {}),
-              ...(stopAt ? { stopAt } : {}),
-              ...(stopAfter ? { stopAfter } : {}),
-              ...((stopAt || stopAfter) && incoming?.scheduledStopPlan
-                ? { scheduledStopPlan: incoming.scheduledStopPlan }
-                : {}),
-            }
-          : null;
-      if (
-        isEqual(changes.statusUpdateSchedule, experiment.statusUpdateSchedule)
-      ) {
-        // An echoed schedule is no change, and leaves an armed start armed.
-        delete changes.statusUpdateSchedule;
-      } else {
-        // Re-stage the single pending action from the new schedule:
-        //  - running experiment: (re)stage the stop from the resolved stopAt
-        //  - otherwise (draft): clear any staged start; it must be re-approved
-        changes.nextScheduledStatusUpdate = withScheduledBy(stagedStop, by);
-      }
-    }
-  }
-  if (
-    !("statusUpdateSchedule" in changes) &&
-    changes.status &&
-    changes.status !== "draft" &&
-    experiment.nextScheduledStatusUpdate
-  ) {
-    changes.nextScheduledStatusUpdate = null;
-  }
-}
-
-/**
  * Converts the OpenAPI POST /experiment/:id payload to a {@link ExperimentInterface}
  * @param payload
  * @param organization
@@ -7193,7 +7139,43 @@ export async function getExperimentAnalysisSummary({
     }
   }
 
+  const scheduledEndMeasurement = getScheduledEndMeasurement(
+    experiment,
+    experimentSnapshot,
+  );
+  if (scheduledEndMeasurement) {
+    analysisSummary.scheduledEndMeasurement = scheduledEndMeasurement;
+  }
+
   return analysisSummary;
+}
+
+export function getScheduledEndMeasurement(
+  experiment: Pick<ExperimentInterface, "statusUpdateSchedule" | "phases">,
+  experimentSnapshot: ExperimentSnapshotInterface,
+  now = new Date(),
+): ScheduledEndMeasurement | null {
+  if (!experiment.statusUpdateSchedule?.endCondition) return null;
+  const measuresCurrentPhase = snapshotMatchesExperimentWindow(
+    experiment,
+    experimentSnapshot,
+  );
+  return {
+    phase: experiment.phases.length - 1,
+    collected: measuresCurrentPhase
+      ? (getExperimentVariationUnitsFromHealth(experimentSnapshot)?.reduce(
+          (acc, a) => acc + a,
+          0,
+        ) ?? null)
+      : null,
+    dailyExposure: measuresCurrentPhase
+      ? getDailyExposure(
+          experimentSnapshot.health?.traffic,
+          experiment.phases[experiment.phases.length - 1]?.dateStarted,
+          now,
+        )
+      : null,
+  };
 }
 
 export async function updateExperimentAnalysisSummary({

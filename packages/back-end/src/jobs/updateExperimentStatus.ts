@@ -1,3 +1,4 @@
+import { getEndConditionMetAt } from "shared/experiments";
 import Agenda, { Job } from "agenda";
 import { isEqual } from "lodash";
 import { isPermissionError } from "shared/util";
@@ -61,6 +62,29 @@ const sameStagedUpdate = (
   (a.scheduledByApiKey ?? null) === (b.scheduledByApiKey ?? null) &&
   !!a.bypassApproval === !!b.bypassApproval &&
   isEqual(a.pinnedDrafts ?? null, b.pinnedDrafts ?? null);
+
+export const maxDateStopAfterFailedEnd = (
+  experiment: ExperimentInterface,
+  failed: StagedUpdate,
+): StagedUpdate | null => {
+  const schedule = experiment.statusUpdateSchedule;
+  if (
+    failed.type !== "stop" ||
+    !getEndConditionMetAt(experiment) ||
+    !schedule?.stopAt ||
+    schedule.stopAt <= new Date()
+  ) {
+    return null;
+  }
+  return {
+    type: "stop",
+    date: schedule.stopAt,
+    ...(failed.scheduledBy ? { scheduledBy: failed.scheduledBy } : {}),
+    ...(failed.scheduledByApiKey
+      ? { scheduledByApiKey: failed.scheduledByApiKey }
+      : {}),
+  };
+};
 
 export default async function (agenda: Agenda) {
   agenda.define(QUEUE_EXPERIMENT_STATUS_UPDATES, async () => {
@@ -328,7 +352,10 @@ export const updateSingleExperimentStatus = async (
               },
             }
           : {
-              nextScheduledStatusUpdate: null,
+              nextScheduledStatusUpdate: maxDateStopAfterFailedEnd(
+                latest,
+                scheduled,
+              ),
               scheduledStatusUpdateFailure: {
                 type: scheduled.type,
                 date: new Date(),

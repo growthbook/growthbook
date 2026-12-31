@@ -46,6 +46,8 @@ export const putExperimentSchedule = createApiRequestHandler(
     startAt: req.body.startAt ?? null,
     stopAt: req.body.stopAt ?? null,
     stopAfter: req.body.stopAfter ?? null,
+    minRuntime: req.body.minRuntime ?? null,
+    endCondition: req.body.endCondition ?? null,
     scheduledStopPlan: req.body.scheduledStopPlan ?? null,
   });
 

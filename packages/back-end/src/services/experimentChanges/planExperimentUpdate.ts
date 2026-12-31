@@ -41,7 +41,6 @@ import {
   assertValidExperimentPhases,
   determineNextBanditSchedule,
   getExperimentAttributeScopeProjects,
-  normalizeStatusUpdateScheduleChanges,
   resetExperimentBanditSettings,
   syncVisualChangesetsAndUrlRedirectsForExperiment,
   validateVariationIds,
@@ -50,7 +49,10 @@ import {
   assertRegisteredAttributesScoped,
   lazyAttributeScope,
 } from "back-end/src/services/attributes";
-import { validateScheduleUpdate } from "back-end/src/services/experimentScheduling";
+import {
+  normalizeStatusUpdateScheduleChanges,
+  validateScheduleUpdate,
+} from "back-end/src/services/experimentScheduling";
 import { validateExperimentChange } from "back-end/src/services/experimentChanges/changeExperimentStatus";
 import {
   generateExperimentEmbeddings,

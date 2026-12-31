@@ -176,10 +176,11 @@ type ScheduledStatusUpdateFailureStringDates = Omit<
 
 type StatusUpdateScheduleStringDates = Omit<
   NonNullable<ExperimentInterface["statusUpdateSchedule"]>,
-  "startAt" | "stopAt"
+  "startAt" | "stopAt" | "endConditionMetAt"
 > & {
   startAt?: string;
   stopAt?: string;
+  endConditionMetAt?: string | null;
 };
 
 export type LegacyMetricOverride = MetricOverride & {

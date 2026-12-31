@@ -1,5 +1,6 @@
 import normal from "@stdlib/stats/base/dists/normal";
 import cloneDeep from "lodash/cloneDeep";
+import omit from "lodash/omit";
 import uniqid from "uniqid";
 import {
   DEFAULT_GUARDRAIL_ALPHA,
@@ -3496,8 +3497,15 @@ type ScheduledEndLike = {
   startAt?: Date | string | null;
   stopAt?: Date | string | null;
   stopAfter?: { value: number; unit: string } | null;
+  endCondition?: { type: string } | null;
   scheduledStopPlan?: { mode?: string } | null;
 };
+
+export function scheduleHasEnd(
+  schedule: ScheduledEndLike | null | undefined,
+): boolean {
+  return !!(schedule?.stopAt || schedule?.stopAfter || schedule?.endCondition);
+}
 
 // A schedule stages a status change when it starts the experiment or ends it
 // with a plan other than "notify" (stop or ship); no stop plan means "notify".
@@ -3506,7 +3514,7 @@ export function scheduleStagesStatusChange(
 ): boolean {
   if (!schedule) return false;
   if (schedule.startAt) return true;
-  if (!(schedule.stopAt || schedule.stopAfter)) return false;
+  if (!scheduleHasEnd(schedule)) return false;
   return (schedule.scheduledStopPlan?.mode ?? "notify") !== "notify";
 }
 
@@ -3519,6 +3527,84 @@ export function withScheduledBy<T extends object>(
   if (by?.userId) return { ...staged, scheduledBy: by.userId };
   if (by?.apiKey) return { ...staged, scheduledByApiKey: by.apiKey };
   return staged;
+}
+
+export function stampEndConditionArmer<
+  T extends { scheduledBy?: string; scheduledByApiKey?: string },
+>(
+  endCondition: T | null | undefined,
+  by?: { userId?: string; apiKey?: string },
+): T | null {
+  if (!endCondition) return null;
+  const bare = omit(endCondition, ["scheduledBy", "scheduledByApiKey"]) as T;
+  return withScheduledBy(bare, by);
+}
+
+type EndConditionTarget = { type: string; units?: number };
+
+export function sameEndCondition(
+  a: EndConditionTarget | null | undefined,
+  b: EndConditionTarget | null | undefined,
+): boolean {
+  return (
+    !!a && !!b && a.type === b.type && (a.units ?? null) === (b.units ?? null)
+  );
+}
+
+// A met time from before the running phase started belongs to an earlier phase's data.
+export function endConditionMetInPhase<D extends Date | string>(
+  metAt: D | null | undefined,
+  phaseStart: Date | string | null | undefined,
+): metAt is D {
+  if (!metAt) return false;
+  return !phaseStart || new Date(metAt) >= new Date(phaseStart);
+}
+
+type MetAtOf<E> = E extends {
+  statusUpdateSchedule?: { endConditionMetAt?: infer D | null } | null;
+}
+  ? NonNullable<D>
+  : never;
+
+export function getEndConditionMetAt<
+  E extends {
+    statusUpdateSchedule?: {
+      endConditionMetAt?: Date | string | null;
+    } | null;
+    phases?: { dateStarted?: Date | string | null }[];
+  },
+>(experiment: E): MetAtOf<E> | null {
+  const metAt = experiment.statusUpdateSchedule?.endConditionMetAt as
+    | MetAtOf<E>
+    | null
+    | undefined;
+  const phaseStart =
+    experiment.phases?.[experiment.phases.length - 1]?.dateStarted;
+  return endConditionMetInPhase(metAt, phaseStart) ? metAt : null;
+}
+
+export function carryEndConditionMetAt<D extends Date | string>(
+  stored:
+    | {
+        endCondition?: EndConditionTarget | null;
+        endConditionMetAt?: D | null;
+      }
+    | null
+    | undefined,
+  next: EndConditionTarget | null | undefined,
+  phaseStart?: Date | string | null,
+): D | null {
+  const metAt = stored?.endConditionMetAt;
+  return sameEndCondition(stored?.endCondition, next) &&
+    endConditionMetInPhase(metAt, phaseStart)
+    ? metAt
+    : null;
+}
+
+export function keepStagedEndConditionStop<S extends { type: string }>(
+  staged: S | null | undefined,
+): S | null {
+  return staged?.type === "stop" ? staged : null;
 }
 
 // True when the incoming schedule stages a status change, or a staged one is

@@ -1,8 +1,10 @@
 import { ExperimentSnapshotInterface } from "shared/types/experiment-snapshot";
 import { FactTableInterface } from "shared/types/fact-table";
 import { DimensionInterface } from "shared/types/dimension";
+import { ExperimentInterface } from "shared/types/experiment";
 import {
   toPublicDimension,
+  toPublicExperiment,
   toPublicFactTable,
   toPublicSnapshot,
 } from "back-end/src/util/publicShare";
@@ -71,6 +73,24 @@ describe("public share projections", () => {
           { id: "met_1", computedSettings: { properPrior: true } },
         ],
       },
+    });
+  });
+
+  it("drops who armed a scheduled end condition", () => {
+    const shared = toPublicExperiment({
+      variations: [],
+      phases: [],
+      statusUpdateSchedule: {
+        endCondition: {
+          type: "sample-size",
+          units: 5000,
+          scheduledBy: "u_1",
+          scheduledByApiKey: "key_1",
+        },
+      },
+    } as unknown as ExperimentInterface);
+    expect(shared.statusUpdateSchedule).toEqual({
+      endCondition: { type: "sample-size", units: 5000 },
     });
   });
 

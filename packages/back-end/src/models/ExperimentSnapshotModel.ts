@@ -39,6 +39,7 @@ import { generateId } from "back-end/src/util/uuid";
 import { promiseAllChunks } from "back-end/src/util/promise";
 import { notifyExperimentChange } from "back-end/src/services/experimentNotifications";
 import { updateExperimentAnalysisSummary } from "back-end/src/services/experiments";
+import { evaluateScheduledEndCondition } from "back-end/src/services/experimentEndConditions";
 import { updateExperimentTimeSeries } from "back-end/src/services/experimentTimeSeries";
 import { runEagerExperimentAndUnitDimensionsAnalyses } from "back-end/src/services/experimentDimensionAnalyses";
 import {
@@ -739,6 +740,12 @@ async function writeSnapshot({
           "Unable to update experiment time series",
         );
       }
+
+      // After the summary write, so the stop sees this snapshot's progress.
+      await evaluateScheduledEndCondition({
+        context,
+        experiment: updatedExperimentModel,
+      });
 
       if (shouldRunEagerDimensionAnalyses) {
         runEagerExperimentAndUnitDimensionsAnalyses({
