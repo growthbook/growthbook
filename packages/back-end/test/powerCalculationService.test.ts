@@ -5,8 +5,11 @@ import {
   PowerCalculationInterface,
   PowerCalculationWithRun,
 } from "shared/types/power-calculation";
-import { ExperimentMetricInterface } from "shared/experiments";
-import { isPowerCalculationMetric, powerMetricWeeks } from "shared/power";
+import {
+  ExperimentMetricInterface,
+  isPowerCalculationMetric,
+} from "shared/experiments";
+import { powerMetricWeeks } from "shared/power";
 import {
   buildPowerCalculationMetric,
   computePowerCalculation,
