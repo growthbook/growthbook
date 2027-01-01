@@ -1,5 +1,5 @@
 import React, { FC, useState } from "react";
-import { date } from "shared/dates";
+import { date, datetime } from "shared/dates";
 import { Box, Flex, Separator } from "@radix-ui/themes";
 import Badge from "@/ui/Badge";
 import DataList, { DataListItem } from "@/ui/DataList";
@@ -29,7 +29,13 @@ const ShowLicenseInfo: FC<{
   /** False when the surrounding card already titles the block. */
   showHeading?: boolean;
 }> = ({ showInput = true, showHeading = true }) => {
-  const { accountPlan, license, refreshOrganization, subscription } = useUser();
+  const {
+    accountPlan,
+    license,
+    organization,
+    refreshOrganization,
+    subscription,
+  } = useUser();
   const planNotices = useAccountPlanNotices();
   const permissionsUtil = usePermissionsUtil();
   const [editLicenseOpen, setEditLicenseOpen] = useState(false);
@@ -50,6 +56,9 @@ const ShowLicenseInfo: FC<{
         : actualPlan === "pro_sso"
           ? "Pro + SSO"
           : "Starter") + (license && license.isTrial ? " (trial)" : "");
+
+  const syncsWithLicenseServer =
+    !isCloud() && !!license?.id?.startsWith("license");
 
   const showInstallationChart =
     !isCloud() &&
@@ -87,6 +96,24 @@ const ShowLicenseInfo: FC<{
                 </Button>
               </Flex>
             ),
+          },
+        ]
+      : []),
+    ...(syncsWithLicenseServer
+      ? [
+          {
+            label: "Key source",
+            value: organization.licenseKey
+              ? "Saved in Settings"
+              : "LICENSE_KEY environment variable",
+          },
+          {
+            label: "Last synced",
+            tooltip:
+              "The last time this server received license data from the license server",
+            value: license?.dateUpdated
+              ? datetime(license.dateUpdated)
+              : "Never",
           },
         ]
       : []),
@@ -178,6 +205,14 @@ const ShowLicenseInfo: FC<{
             {permissionsUtil.canManageBilling() && (
               <>
                 <DataList data={licenseDetails} maxColumns={5} />
+                {syncsWithLicenseServer &&
+                  license?.lastFailedFetchDate &&
+                  license.lastServerErrorMessage && (
+                    <HelperText status="warning">
+                      Last sync failed {datetime(license.lastFailedFetchDate)}.{" "}
+                      {license.lastServerErrorMessage}
+                    </HelperText>
+                  )}
                 {license && !license.id?.startsWith("license") && (
                   <Box>
                     <DownloadLicenseUsageButton />

@@ -159,6 +159,22 @@ export default function useAccountPlanNotices(): AppNotice[] {
     }
     if (!license) return null;
 
+    const unreachableDetails = (
+      <>
+        {license.lastServerErrorMessage ||
+          "Could not connect to license server."}{" "}
+        If outbound traffic from this server is restricted, allow the addresses
+        listed in{" "}
+        <Link
+          href="https://docs.growthbook.io/self-host/env#license-keys"
+          external
+        >
+          GrowthBook Docs &gt; License keys
+        </Link>
+        .
+      </>
+    );
+
     // Notices that result in a downgrade to Starter
     if (licenseError) {
       const error = (title: string, details: AppNotice["details"]) => ({
@@ -174,10 +190,7 @@ export default function useAccountPlanNotices(): AppNotice[] {
             "There is something wrong with your license. Please contact support@growthbook.io.",
           );
         case "License server unreachable for too long":
-          return error(
-            "license server unreachable",
-            "Please make sure that you have whitelisted 75.2.109.47",
-          );
+          return error("license server unreachable", unreachableDetails);
         case "License server erroring for too long":
           return error("license server error", license.lastServerErrorMessage);
         case "No support for SSO":
@@ -265,7 +278,7 @@ export default function useAccountPlanNotices(): AppNotice[] {
                 ? `. Fix within ${daysLeftInCache} day${daysLeftInCache !== 1 ? "s" : ""}.`
                 : ""
             }`,
-            details: "Please make sure that you have whitelisted 75.2.109.47",
+            details: unreachableDetails,
           };
         }
         return {
