@@ -24,6 +24,16 @@ describe("getAdminOrgSummary", () => {
     ).toBe("enterprise");
   });
 
+  it("treats an archived license as Starter", () => {
+    expect(
+      getAdminOrgSummary({}, {
+        plan: "pro",
+        archived: true,
+        seats: 5,
+      } as never).plan,
+    ).toBe("starter");
+  });
+
   it("puts disabled ahead of suspended ahead of the subscription", () => {
     const license = { orbSubscription: sub("orb_1", "past_due") } as never;
     expect(

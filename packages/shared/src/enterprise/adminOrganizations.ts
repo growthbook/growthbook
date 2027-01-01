@@ -33,6 +33,7 @@ export function getAdminOrgSummary(
   license: Pick<
     LicenseInterface,
     | "plan"
+    | "archived"
     | "seats"
     | "isTrial"
     | "orbSubscription"
@@ -41,7 +42,9 @@ export function getAdminOrgSummary(
   > | null,
 ): AdminOrgSummary {
   return {
-    plan: org.enterprise ? "enterprise" : license?.plan || "starter",
+    plan: org.enterprise
+      ? "enterprise"
+      : (!license?.archived && license?.plan) || "starter",
     status: getAdminOrgStatus(org, license),
     seats: license?.seats ?? null,
   };
