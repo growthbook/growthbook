@@ -442,6 +442,10 @@ describe("features", () => {
       { attributes: {}, url: "http://localhost/" },
     ]);
 
+    growthbook.evalFeature("feature");
+    await growthbook.fireDeferredTrackingCalls();
+    expect(onExperimentViewed).toHaveBeenCalledTimes(1);
+
     growthbook.destroy();
   });
 
