@@ -159,6 +159,15 @@ function onExperimentViewed(
       }
     });
   }
+
+  if (!calls.length && ctx.global.saveDeferredTrack) {
+    ctx.global.saveDeferredTrack({
+      experiment,
+      result,
+      user: getTrackingUserContext(ctx.user),
+    });
+  }
+
   return calls;
 }
 
@@ -354,14 +363,7 @@ export function evalFeature<V = unknown>(
         // If this was a remotely evaluated experiment, fire the tracking callbacks
         if (rule.tracks) {
           rule.tracks.forEach((t) => {
-            const calls = onExperimentViewed(ctx, t.experiment, t.result);
-            if (!calls.length && ctx.global.saveDeferredTrack) {
-              ctx.global.saveDeferredTrack({
-                experiment: t.experiment,
-                result: t.result,
-                user: getTrackingUserContext(ctx.user),
-              });
-            }
+            onExperimentViewed(ctx, t.experiment, t.result);
           });
         }
 
@@ -828,13 +830,6 @@ export function runExperiment<T>(
   // 14. Fire the tracking callback(s)
   // Store the promise in case we're awaiting it (ex: browser url redirects)
   const trackingCalls = onExperimentViewed(ctx, experiment, result);
-  if (trackingCalls.length === 0 && ctx.global.saveDeferredTrack) {
-    ctx.global.saveDeferredTrack({
-      experiment,
-      result,
-      user: getTrackingUserContext(ctx.user),
-    });
-  }
   const trackingCall = !trackingCalls.length
     ? undefined
     : trackingCalls.length === 1

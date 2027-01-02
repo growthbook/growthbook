@@ -819,6 +819,46 @@ describe("experiments", () => {
 
   // TODO: test setEncryptedExperiments
 
+  it("does not defer a returning user's tracked exposure", async () => {
+    const trackingCallback = jest.fn();
+    const gb = new GrowthBook({ attributes: { id: "1" }, trackingCallback });
+    const exp: Experiment<number> = { key: "my-test", variations: [0, 1] };
+
+    gb.run(exp);
+    await gb.setAttributes({ id: "2" });
+    gb.run(exp);
+    await gb.setAttributes({ id: "1" });
+    gb.run(exp);
+
+    expect(trackingCallback).toHaveBeenCalledTimes(2);
+    await gb.fireDeferredTrackingCalls();
+    expect(trackingCallback).toHaveBeenCalledTimes(2);
+
+    gb.destroy();
+  });
+
+  it("keeps the first user context for deferred tracking calls", async () => {
+    const url = "https://example.com/offer?utm_source=email";
+    const attributes = { id: "1", page: "offer" };
+    const gb = new GrowthBook({ attributes, url });
+    const exp: Experiment<number> = { key: "my-test", variations: [0, 1] };
+
+    const result = gb.run(exp);
+    await gb.setURL("https://example.com/cart");
+    await gb.setAttributes({ id: "1", page: "cart" });
+    gb.run(exp);
+
+    const trackingCallback = jest.fn();
+    gb.setTrackingCallback(trackingCallback);
+    expect(trackingCallback).toHaveBeenCalledTimes(1);
+    expect(trackingCallback).toHaveBeenCalledWith(exp, result, {
+      attributes,
+      url,
+    });
+
+    gb.destroy();
+  });
+
   it("handles deferred tracking calls", () => {
     const trackingCallback = jest.fn();
     const gb = new GrowthBook({
@@ -850,6 +890,7 @@ describe("experiments", () => {
     // Does not call trackingCallback again for the same experiment
     gb.run(exp);
     expect(trackingCallback).toHaveBeenCalledTimes(1);
+    expect(gb.getDeferredTrackingCalls()).toHaveLength(0);
 
     gb.destroy();
 
