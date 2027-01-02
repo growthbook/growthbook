@@ -85311,9 +85311,17 @@ components:
           propertyNames:
             type: string
           additionalProperties: {}
+        queryIds:
+          type: array
+          items:
+            type: string
+          description: >-
+            The IDs of the queries this analysis runs. Use `GET /queries/{id}`
+            to read their SQL and status.
       required:
         - id
         - status
+        - queryIds
       additionalProperties: false
     BulkImportError:
       type: object

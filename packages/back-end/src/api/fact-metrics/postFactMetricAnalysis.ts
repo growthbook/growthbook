@@ -16,7 +16,7 @@ export const postFactMetricAnalysis = createApiRequestHandler(
   const {
     userIdType,
     lookbackDays,
-    populationType,
+    populationType = "factTable",
     populationId,
     useCache,
     additionalNumeratorFilters,
@@ -74,7 +74,7 @@ export const postFactMetricAnalysis = createApiRequestHandler(
     startDate,
     endDate: endOfToday,
     lookbackDays: lookbackDaysValue,
-    populationType: populationType ?? "factTable",
+    populationType,
     populationId: populationId ?? null,
     additionalNumeratorFilters,
     additionalDenominatorFilters,
@@ -94,6 +94,7 @@ export const postFactMetricAnalysis = createApiRequestHandler(
       id: queryRunner.model.id,
       status: queryRunner.model.status,
       settings: queryRunner.model.settings,
+      queryIds: queryRunner.model.queries.map((q) => q.query),
     },
   };
 });

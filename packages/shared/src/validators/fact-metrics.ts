@@ -443,6 +443,11 @@ export const apiMetricAnalysisValidator = namedSchema(
           'The status of the analysis (e.g., "running", "completed", "error")',
         ),
       settings: z.record(z.string(), z.any()).optional(),
+      queryIds: z
+        .array(z.string())
+        .describe(
+          "The IDs of the queries this analysis runs. Use `GET /queries/{id}` to read their SQL and status.",
+        ),
     })
     .strict(),
 );
