@@ -857,11 +857,18 @@ export function getNumberFormatDigits(
   return digits;
 }
 
-export function formatByteSizeString(numBytes: number, inferDigits = false) {
+export function formatByteSizeString(
+  numBytes: number,
+  inferDigits = false,
+): string {
   if (numBytes == 0) return "0 Bytes";
+  if (numBytes < 0) {
+    return "-" + formatByteSizeString(-numBytes, inferDigits);
+  }
   const k = 1024,
     sizes = ["Bytes", "KB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB"],
-    i = Math.floor(Math.log(numBytes) / Math.log(k));
+    unit = Math.floor(Math.log(numBytes) / Math.log(k)),
+    i = Math.min(Math.max(unit, 0), sizes.length - 1);
   const value = numBytes / Math.pow(k, i);
 
   const options = {
